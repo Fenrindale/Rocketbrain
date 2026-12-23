@@ -11,7 +11,15 @@ export interface JavaToken { readonly kind: JavaKind; readonly start: number; re
 
 const isJavaWord = (char: string | undefined) => char !== undefined && /[\p{L}\p{N}_$]/u.test(char);
 export const smartBlanks = (count: number) => ' '.repeat(Math.max(0, count));
-/** The words and signs of a text. A comment that runs into the next one was never closed. */
+/** Whether a backslash takes the sign at a place for itself: one that is itself behind a backslash does not. */
+const isJavaEscaped = (text: string, at: number) => { let from = at; while (text[from - 1] === '\\') from--; return (at - from) % 2 === 1; };
+/**
+ * Whether a comment runs into the next one, so that it was never closed. The slash and star of a path begin none, and none begins
+ * between lines that all have their star. A comment with nothing on its first line may just have been begun above some code: there one
+ * right behind a word counts as well, when it is closed on its own line.
+ */
+const isJavaRunOn = (comment: string) => (/(?<![\p{L}\p{N}*\/.])\/\*/u.test(comment.slice(2)) || /^\/\*+[^\S\n]*\n[\s\S]*\/\*[^\n]*$/u.test(comment)) && !/^[^\n]*(?:\n[^\S\n]*\*[^\n]*)+$/u.test(comment);
+/** The words and signs of a text. A comment that was never closed ends with its line. */
 export function javaTokens(text: string): JavaToken[] {
 	const found: JavaToken[] = [];
 	for (let at = 0; at < text.length;) {
@@ -21,9 +29,9 @@ export function javaTokens(text: string): JavaToken[] {
 		if (text.startsWith('//', at)) { kind = 'line'; const end = text.indexOf('\n', at); at = end < 0 ? text.length : end; }
 		else if (text.startsWith('/*', at)) {
 			kind = text.startsWith('/**', at) && text[at + 3] !== '/' ? 'doc' : 'block';
-			const end = text.indexOf('*/', at + 2), again = text.indexOf('/*', at + 2);
-			if (end < 0 || again >= 0 && again < end) { open = true; const line = text.indexOf('\n', at); at = line < 0 ? text.length : line; } else at = end + 2;
-		} else if (text.startsWith('"""', at)) { kind = 'text'; let end = text.indexOf('"""', at + 3); while (end > 0 && text[end - 1] === '\\') end = text.indexOf('"""', end + 1); open = end < 0; at = end < 0 ? text.length : end + 3; }
+			const end = text.indexOf('*/', at + 2);
+			if (end < 0 || isJavaRunOn(text.slice(at, end + 2))) { open = true; const line = text.indexOf('\n', at); at = line < 0 ? text.length : line; } else at = end + 2;
+		} else if (text.startsWith('"""', at)) { kind = 'text'; let end = text.indexOf('"""', at + 3); while (end > 0 && isJavaEscaped(text, end)) end = text.indexOf('"""', end + 1); open = end < 0; at = end < 0 ? text.length : end + 3; }
 		else if (char === '"' || char === '\'') {
 			kind = char === '"' ? 'string' : 'char'; at++;
 			while (at < text.length && text[at] !== char && text[at] !== '\n') at += text[at] === '\\' ? 2 : 1;
@@ -107,7 +115,45 @@ class JavaPlaces {
 		return start;
 	}
 	/** Whether the brace of a lambda or an anonymous class stands inside an expression. */
-	private inside(brace: number) { return this.is(brace - 1, '->') || this.is(brace - 1, ')') && (() => { const open = this.partner.get(brace - 1); let at = (open ?? 0) - 1; while (at > 0 && (this.code[at].kind === 'word' && !this.is(at, 'new') || this.is(at, '.') || this.is(at, '<') || this.is(at, '>') || this.is(at, ','))) at--; return this.is(at, 'new'); })(); }
+	private inside(brace: number) { return this.is(brace - 1, '->') || this.creation(brace) >= 0; }
+	/** The `new` of the anonymous class that a brace opens, or -1. */
+	private creation(brace: number): number {
+		let at = this.is(brace - 1, ')') ? (this.partner.get(brace - 1) ?? 0) - 1 : -1;
+		while (at > 0 && (this.code[at].kind === 'word' && !this.is(at, 'new') || ['.', '<', '>', ',', '?', '[', ']'].some(sign => this.is(at, sign)))) at--;
+		return this.is(at, 'new') ? at : -1;
+	}
+	/** Whether one of some words stands in the head of what a brace opens. */
+	private isNamed(brace: number, words: readonly string[]) { for (let at = Math.max(0, this.first(brace - 1)); at < brace; at++) if (this.code[at].kind === 'word' && words.includes(this.code[at].value)) return true; return false; }
+	/** Whether a place is among the constants of an enum, before the semicolon that ends them. */
+	private isAmongConstants(index: number) {
+		const up = this.around(index); if (up < 0 || !this.is(up, '{') || !this.isNamed(up, ['enum'])) return false;
+		for (let at = index; at > up; at--) { if (this.is(at, ';')) return false; const from = this.partner.get(at); if (from !== undefined && from < at) at = from; } return true;
+	}
+	/**
+	 * The word that the head of a block begins with: of a class, a method or a statement, the parameters of a lambda, the `new` of an
+	 * anonymous class, the word switch, which may stand in an expression. A head can run over several lines; what stands in its block
+	 * and the brace that closes it go by the line of this word, not by that of the {. A block without a head has only its brace.
+	 */
+	private head(brace: number): number {
+		if (this.is(brace - 1, '->') && !this.isLabel(brace - 1)) return this.is(brace - 2, ')') ? this.partner.get(brace - 2) ?? brace : Math.max(0, brace - 2);
+		const creation = this.creation(brace); if (creation >= 0) return creation;
+		let start = brace;
+		for (let at = brace - 1; at >= 0; at--) {
+			const { kind, value } = this.code[at];
+			if (kind === 'word' && (['if', 'else', 'for', 'while', 'do', 'switch', 'try', 'catch', 'finally'].includes(value) || value === 'synchronized' && this.is(at + 1, '('))) return this.leading(at);
+			if (kind === 'sign') {
+				if (value === ')' || value === ']') at = this.partner.get(at) ?? at;
+				else if ('([{};:'.includes(value) || value === '->' && at < brace - 1 || value === ',' && this.isAmongConstants(at)) break;
+			}
+			start = at;
+		}
+		return start;
+	}
+	/** The statement that a line begins with: behind the head of an if, for or while another one may stand on the line where that ends. */
+	private leading(index: number): number {
+		const open = this.is(index - 1, ')') ? this.partner.get(index - 1) : undefined; if (open === undefined || !['if', 'for', 'while'].includes(this.owner(open))) return index;
+		return this.text.slice(this.code[index - 1].end, this.code[index].start).includes('\n') ? index : this.leading(open - 1);
+	}
 	/** Whether a colon ends the label of a case. */
 	isLabel(colon: number) {
 		for (let at = colon - 1; at >= 0; at--) {
@@ -123,8 +169,8 @@ class JavaPlaces {
 		const brace = this.around(word - 1); if (word < 0 || brace < 0 || !this.is(brace, '{') || !this.is(brace - 1, ')') || this.owner(this.partner.get(brace - 1) ?? -1) !== 'switch') return undefined;
 		return { word, width: this.statement(brace) + this.unit };
 	}
-	/** The indentation of the statement a word stands in. */
-	statement(index: number) { const token = this.code[this.first(index)]; return token ? this.indent(token.start) : 0; }
+	/** The indentation of the statement a word stands in, and of the head that a brace belongs to. */
+	statement(index: number) { const token = this.code[this.is(index, '{') && !this.isArray(index) ? this.head(index) : this.first(index)]; return token ? this.indent(token.start) : 0; }
 	/** The indentation of what stands in the block around a place. */
 	block(index: number): number {
 		const brace = this.around(index); if (brace < 0) return 0; if (!this.is(brace, '{')) return this.statement(brace);
@@ -164,8 +210,7 @@ class JavaPlaces {
 	private isHead(open: number) {
 		if (this.code[open - 1]?.kind !== 'word' || ['if', 'for', 'while', 'switch', 'catch', 'synchronized', 'try', 'return'].includes(this.owner(open))) return false;
 		const brace = this.around(open - 1), before = this.code[open - 2]; if (brace >= 0 && !this.is(brace, '{') || !before || before.value === '.' || before.value === 'new' || before.value === '=' || before.value === '->') return false;
-		if (brace < 0) return this.is(open - 2, 'record'); let head = this.first(brace - 1); for (; head < brace; head++) if (this.code[head].kind === 'word' && ['class', 'interface', 'enum', 'record'].includes(this.code[head].value)) return true;
-		return false;
+		return brace < 0 ? this.is(open - 2, 'record') : this.isNamed(brace, ['class', 'interface', 'enum', 'record']);
 	}
 }
 
@@ -304,9 +349,9 @@ export function javaTyped(text: string, at: number, sign: string, unit = 4): Sma
 export interface ClosedLine { readonly start: number; readonly end: number; readonly width: number }
 
 /**
- * What a typed } or the colon of a case label does to its line, at every caret: the brace goes under the line that opened its block, the
- * label one step into its switch. Code before them on the line keeps them where they are. blocks counts the braces that closed a block
- * on a line of their own: the formatter lays such a block out afterwards, but not the values of an array.
+ * What a typed } or the colon of a case label does to its line, at every caret: the brace goes under the line that the head of its
+ * block begins on, the label one step into its switch. Code before them on the line keeps them where they are. blocks counts the
+ * braces that closed a block on a line of their own: the formatter lays such a block out afterwards, but not the values of an array.
  */
 export function javaClosing(text: string, carets: readonly number[], sign: string, unit: number): { readonly lines: readonly ClosedLine[]; readonly blocks: number } {
 	const places = new JavaPlaces(text, javaTokens(text), unit), lines: ClosedLine[] = []; let blocks = 0;

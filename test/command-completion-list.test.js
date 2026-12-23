@@ -11,11 +11,16 @@ const test = require('node:test');
 const { transformSync } = require('esbuild');
 const { files, headHeight, helpers, patchSource, patchText } = require('../desktop/command-completion-list.cjs');
 const acceptance = require('../desktop/java-completion-acceptance.cjs');
+const { applyDesktopExtensionProfile } = require('../desktop/extension-profile.cjs');
 const { commandEditor } = require('./helpers/java-command-editor.js');
-const { loadList, openEditor, openList, smallPage } = require('./helpers/suggest-list-page.js');
+const { ENGINE_SIGNS, javaSuggestEditor } = require('./helpers/java-suggest-editor.js');
+const { heldClock, loadList, openEditor, openList, smallPage } = require('./helpers/suggest-list-page.js');
+const { javaRows: engineRows, sqlRows, withKeys } = require('./helpers/asked-by-hand.js');
+const { dotsAt } = require('../src/java/command-completion.js');
+const manifest = require('../package.json');
 
 const root = path.join(__dirname, '..'), read = name => fs.readFileSync(path.join(root, name), 'utf8');
-const helper = { exports: {} }; Function('module', 'exports', transformSync(helpers, { loader: 'ts', format: 'cjs' }).code)(helper, helper.exports); const { rocketbrainCommand, rocketbrainCommandsBehind, rocketbrainHeadRow, rocketbrainSaid } = helper.exports;
+const helper = { exports: {} }; Function('module', 'exports', transformSync(helpers, { loader: 'ts', format: 'cjs' }).code)(helper, helper.exports); const { rocketbrainCommand, rocketbrainCommandsBehind, rocketbrainFilter, rocketbrainHeadRow, rocketbrainSaid } = helper.exports;
 
 test('the patch of the suggestion list refuses a changed file, and a missing or repeated place', () => {
   for (const file of files) {
@@ -60,6 +65,8 @@ test('the head stands below a command that was asked for by the whole of its oth
   assert.equal(rocketbrainHeadRow([named, row('0001', { label: "Surround with 'if'", detail: " Tag: 'delete'" }, 'delete', 'delete')]), undefined);
   // Part of the other name finds the command as any other filter does, and a list that was not filtered has no such row.
   const part = row('0000', { label: 'Introduce variable', detail: " Tag: 'Extract local variable'" }, 'extract local variable', 'extract'); assert.equal(rocketbrainHeadRow([member, part, safe]), part);
+  // More of the name goes on with it: the row still shows its other name then.
+  const longer = row('0000', tag, 'delete element', 'delete '); assert.equal(rocketbrainHeadRow([longer]), undefined); assert.equal(rocketbrainHeadRow([row('0000', tag, 'delete element', 'delete'), safe]), safe);
   assert.equal(rocketbrainHeadRow([row('0000', tag, 'delete', ''), safe]).completion.label, tag); assert.equal(rocketbrainHeadRow([row('0000', 'Delete element', 'delete', 'delete')]).completion.label, 'Delete element');
 });
 
@@ -87,6 +94,26 @@ test('letters find a command only where a word of its names begins', () => {
 test('a filter of several words leaves out what fits its last word only', () => {
   const words = [['Method', 'me'], ['~~command:0002', '..extract me'], ['several words', 'extract me'], ['~~postfix:0001', 'me']]; assert.deepEqual(marksOf(rocketbrainCommandsBehind(rowsOf(...words))), ['several words', '~~command:0002']);
   assert.deepEqual(marksOf(rocketbrainCommandsBehind(rowsOf(['Method', 'me'], ['~~command:0002', '..me'], ['~~postfix:0001', 'me']))), ['Method', '~~command:0002', '~~postfix:0001']);
+});
+
+test('the list knows a filter of the commands where the Java provider does', () => {
+  assert.deepEqual([['name..surround ', ';'], ["a();..surround with 'wh", "'"], ['..go to d', ''], ['..go', ' // so']].map(([before, after]) => rocketbrainFilter(before, after)), ['surround ', "surround with 'wh", 'go to d', 'go']);
+  for (const [before, after] of [['name.surround ', ''], ['name.. go', ''], ['name..', ''], ['String...args ', ''], ['name..go ', 'to'], ['name..go ', '.length()'], ['a..if / ', ''], ['name..go; ', '']]) assert.equal(rocketbrainFilter(before, after), undefined, before);
+  // Both read the same lines the same way.
+  for (const dots of ['.', '..', '...']) for (const typed of ['', ' ', 'go', 'go ', 'go to', "'", "'wh", '{ }', '{ ', '1', 'a-b c', 'a/b', 'a; b']) for (const after of ['', ';', ' x', 'x', '.', "'", ')']) { const line = `        name${dots}${typed}${after}`, found = dotsAt(line, line.length - after.length); assert.equal(rocketbrainFilter(`        name${dots}${typed}`, after), found?.dots === 2 && found.filter ? found.filter : undefined, line); }
+});
+
+test('a row that was listed for the first letters stays at every blank and quote behind which it is still meant', async () => {
+  // Only letters ask again. At a blank and a quote the list goes on with the rows it has, whichever letters they came with, and they have to know the rest of their names.
+  const places = ['name.trim();|', 'int half = name|;', 'name|.trim();', 'if (ok) { name.trim(); }|'], offers = [{ title: 'Replace with a call of the other method', edits: [[0, 0, '']] }]; let count = 0;
+  for (const place of places) {
+    const known = new Map(), rowsAt = async filter => { if (!known.has(filter)) { const page = commandEditor(`class A {\n    void a(String name, boolean ok) {\n        ${place.replace('|', `..${filter}|`)}\n    }\n}\n`, { offers }); known.set(filter, (await page.list()).filter(item => item.sortText.startsWith('~~command:')).map(item => ({ name: page.name(item), completion: item }))); } return known.get(filter); };
+    const names = (await rowsAt('')).flatMap(({ name, completion: { filterText } }) => [name, filterText.slice(name.length + 1)]), filters = new Set(names.flatMap(name => [...name.matchAll(/(?<!\p{L})[\p{L}{']/gu)].flatMap(({ index }) => Array.from({ length: name.length - index }, (_, more) => name.slice(index, index + more + 1).toLowerCase()))).filter(filter => rocketbrainFilter(`..${filter}`, '') === filter && !/\p{L}$/u.test(filter)));
+    for (const filter of filters) for (let at = 0; at < filter.length; at++) {
+      const kept = rocketbrainCommandsBehind((await rowsAt(filter.slice(0, at))).map(row => ({ ...row, word: filter }))), fresh = await rowsAt(filter); count++; assert.deepEqual(kept.map(row => row.name).toSorted(), fresh.map(row => row.name).toSorted(), `"${filter.slice(0, at)}" and then "${filter}" at ${place}`);
+    }
+  }
+  assert.ok(count > 1000);
 });
 
 // ---- the sources themselves
@@ -281,4 +308,231 @@ test('a command that stays in the list takes what the editor closed behind the c
   const words = { _debugDisplayName: 'words', provideCompletionItems: (_, { lineNumber, column }) => ({ suggestions: ["'in'", "'out'"].map(label => ({ label, kind: 18, insertText: label, range: { startLineNumber: lineNumber, endLineNumber: lineNumber, startColumn: column, endColumn: column } })) }) };
   const ordinary = async list => { const page = openEditor(list, frame, source('String kind = |;'), [words], tick); page.controller.triggerSuggest(); await page.until(() => page.rows().length === 2); for (const sign of "'i") { page.type(sign); await page.pass(quiet); } const rows = page.rows(); page.accept(); return [rows, page.line().trim()]; };
   assert.deepEqual(await ordinary(patched), [["'in'"], "String kind = 'in'|';"]); assert.deepEqual(await ordinary(original), await ordinary(patched));
+});
+
+// ---- keys typed at any speed, and answers that come late
+
+const java = code => `class A {\n    void a(String name, boolean ok) {\n        ${code}\n    }\n}\n`, SURROUND = ['do / while', 'for', 'if', 'if / else', 'Runnable', 'synchronized', 'try / catch', 'try / catch / finally', 'try / finally', 'while', '{ }'].map(name => `Surround with '${name}'`);
+/** What Alt+Enter has whose names go on behind the whole of another name of a command. */
+const NAMED_ALIKE = [{ title: "Safe delete 'size'", isProblem: true, edits: [[0, 0, '']] }, { title: 'Surround with try-with-resources', edits: [[0, 0, '']] }];
+/** Alt+Enter that never answers: every question waits for it as long as it may. */
+const never = () => new Promise(() => {});
+/** One Java file per run, each with a clock of its own. */
+async function typing(run, code, options, list) { const { frame, patched } = await sources(), clock = heldClock(); try { return await run(javaSuggestEditor(list ?? patched, frame, clock.tick, java(code), options)); } finally { clock.release(); } }
+/** The filters at which a list that had been open for a filter was gone. */
+const gone = states => { const all = states.map(state => /\.\.([^|]+)\|.* (\w+)$/u.exec(state)).filter(Boolean); return all.slice(all.findIndex(([, , state]) => state === 'open')).filter(([, , state]) => state !== 'open').map(([, filter]) => filter); };
+
+test('a filter with blanks keeps the list open at any speed, and Enter runs what is left', real, async () => {
+  const cases = [['name.trim();|', '..surround w', SURROUND], ['name.trim();|', '..surround with', SURROUND.map(name => `${name} Tag: 'surround with'`)], ['name.trim();|', "..surround with 'wh", ["Surround with 'while'"]], ['name.trim();|', "..surround with 'while'", ["Surround with 'while'"]], ['int half = name|;', '..go to d', ['Go to declaration']], ['name.trim();|', '..delete e', ['Delete element']]];
+  for (const [code, signs, rows] of cases) for (const [options, waits] of [[{}, 'at once'], [{ offers: never }, 'without Alt+Enter'], [{ late: 200 }, '200 ms late'], [{ late: 1000 }, '1000 ms late']]) for (const gap of [30, 140, 900]) await typing(async page => {
+    const about = `${signs} at ${gap} ms, answers ${waits}`; await page.keys(signs, gap); await page.watch(2200); assert.ok(page.states.some(state => state.endsWith(' open')), about); assert.deepEqual(gone(page.states), [], about); assert.deepEqual(page.rows(), rows, about);
+    page.accept(); await page.pass(20); assert.deepEqual([page.text(), page.line().trim(), page.ran.map(([id]) => id)], [java(code.replace('|', '')), code, ['rocketbrain.java.completionCommand']], about);
+  }, code, options);
+});
+
+test('behind a blank the rows go with the letters while the answer is out, and Enter runs what the filter names', real, async () => {
+  for (const [code, signs, name, row] of [['name.trim();|', "..surround with 'f", "Surround with 'for'", 'surround:for'], ['int half = name|;', '..go to m', 'Go to members', 'members']]) for (const late of [0, 200, 1000]) for (const wait of [1, 140]) await typing(async page => {
+    const about = `${signs}, Enter after ${wait} ms, answers ${late} ms late`; await page.keys(signs.slice(0, -1)); await page.watch(2200); page.type(signs.at(-1)); await page.pass(wait); assert.deepEqual([page.state(), page.rows()], ['open', [name]], about);
+    page.accept(); await page.pass(20); assert.deepEqual([page.ran.map(([, , id]) => id), page.line().trim()], [[row], code], about); await page.watch(2200); assert.deepEqual([page.ran.length, page.state()], [1, 'hidden'], about);
+  }, code, { late });
+  // What fits nothing leaves no row that Enter could run, a number as well, which begins no word for Code OSS. The letters before it bring the rows back.
+  for (const late of [0, 1000]) for (const sign of ['x', '1']) await typing(async page => { await page.keys('..surround '); await page.watch(2200); assert.equal(page.state(), 'open'); page.type(sign); await page.pass(1); assert.equal(page.state(), 'hidden', sign); await page.watch(2200); assert.equal(page.state(), 'hidden', sign); await page.keys('<w'); await page.watch(3000); assert.deepEqual([page.state(), page.rows()], ['open', SURROUND]); }, 'name.trim();|', { late });
+});
+
+test('a filter with blanks asks for the commands at every letter and never the engine alone', real, async () => {
+  await typing(async page => {
+    await page.keys('..surround with'); await page.watch(500); const behind = page.asked.filter(({ at }) => /\.\.\w/u.test(at)); assert.deepEqual(behind.filter(({ how }) => how === 'at a sign  '), []); assert.deepEqual([...new Set(behind.filter(({ who }) => who === 'commands').map(({ at }) => at.split('..')[1]))], ['s', 'su', 'sur', 'surr', 'surro', 'surrou', 'surroun', 'surround', 'surround w', 'surround wi', 'surround wit', 'surround with']);
+    // Rows that show the other name they were asked for by stand without the head, also behind the next blank.
+    const heads = () => page.controller.widget.value.element.domNode.querySelectorAll('.rocketbrain-command-head').length; assert.equal(heads(), 0); await page.keys(' '); assert.equal(heads(), 0); assert.equal(page.rows()[0], "Surround with 'do / while' Tag: 'surround with'"); await page.keys("'wh"); assert.deepEqual([heads(), page.rows()], [1, ["Surround with 'while'"]]);
+  }, 'name.trim();|');
+});
+
+test('Backspace goes back through a filter with blanks', real, async () => {
+  for (const late of [0, 300]) await typing(async page => {
+    await page.keys("..surround with 'wh"); await page.watch(2000); assert.deepEqual(page.rows(), ["Surround with 'while'"]); await page.keys('<<<'); await page.watch(1000); assert.deepEqual([page.line().trim(), page.rows()], ['name.trim();..surround with |', SURROUND]); await page.keys('<<<<<', 60); await page.watch(1000); assert.deepEqual([page.line().trim(), page.rows()], ['name.trim();..surround |', SURROUND]); await page.keys('d with', 60); await page.watch(1000);
+    assert.deepEqual([page.line().trim(), page.state()], ['name.trim();..surround d with|', 'hidden'], 'words that no command has'); await page.keys('<<<<<<', 60); await page.keys('with'); await page.watch(1000); assert.deepEqual([page.line().trim(), page.rows()[0]], ['name.trim();..surround with|', "Surround with 'do / while' Tag: 'surround with'"]);
+  }, 'name.trim();|', { late });
+});
+
+test('a list that was closed comes back at the letters behind a blank, however late the engine answers', real, async () => {
+  await typing(async page => { await page.keys('..surround'); await page.watch(3000); page.escape(); assert.equal(page.state(), 'hidden'); await page.keys(' wit'); await page.watch(3000); assert.deepEqual([page.state(), page.rows()], ['open', SURROUND]); }, 'name.trim();|', { late: 1000 });
+});
+
+test('Ctrl+Space opens a list that goes on through the blanks and closes when nothing fits', real, async () => {
+  const { patched } = await sources(), none = { dispose() {} };
+  for (const late of [0, 300]) for (const [first, more, left] of [['..surround', " with 'wh", ["Surround with 'while'"]], ['..surround ', "with 'wh", ["Surround with 'while'"]], ['..go', ' to m', ['Go to members']], ['..go', ' to x', undefined], ['..go t', 'x', undefined]]) await typing(async page => {
+    patched.connectCompletionKeys({ editors: { listCodeEditors: () => [page.editor], onCodeEditorAdd: () => none }, setting: () => undefined, keep() {}, active: () => page.editor });
+    await page.keys(first); await page.watch(2000); page.escape(); page.ask(); await page.watch(1000); assert.equal(page.state(), 'open'); await page.keys(more); await page.watch(1000); const line = `name${first}${more}|${more.includes("'") ? "'" : ''};`; assert.deepEqual([page.line().trim(), page.state(), page.state() === 'open' ? page.rows() : undefined], [line, left ? 'open' : 'hidden', left]);
+  }, 'name|;', { late });
+});
+
+test('a blank anywhere else is asked and answered as before', real, async () => {
+  const { original, patched } = await sources(); assert.ok(ENGINE_SIGNS.includes(' '));
+  /** What was asked and shown while keys were typed. */
+  const run = (list, code, keys, options) => typing(async page => { await page.keys(keys); await page.watch(1500); return { asked: page.asked.map(({ who, at, how }) => `${who} ${at} ${how}`), states: page.states, rows: page.state() === 'open' ? page.rows() : [] }; }, code, options, list);
+  // Behind one dot the blank ends the name, in front of code it ends the filter, and without dots there is no filter.
+  for (const [code, keys, at] of [['name|;', '.tr ', 'name.tr'], ['|', 'na ', 'na'], ['|name.trim();', '..go ', '..go'], ['name|;', '.. ', 'name..'], ['foo(name|);', '...ab ', 'foo(name...ab']]) for (const late of [0, 300]) { const { asked } = await run(patched, code, keys, { late, members: ['trim', 'name'] }); assert.equal(asked.at(-1), `engine ${at} at a sign  `, `${code} ${keys}`); }
+  assert.equal((await run(patched, 'name|;', '..go ', { language: 'kotlin' })).asked.at(-1), 'engine name..go at a sign  ', 'only Java has commands');
+  // With the commands switched off, and in a line that asks for none, the list of the build does what Code OSS does.
+  const off = { 'rocketbrain.java.commandCompletion': false };
+  for (const [code, keys, settings] of [['name|;', '..tr a<<b', off], ['name|;', '.tr a<<', off], ['|', 'name tr<<<', off], ['// name|', ' tr a<<', {}]]) for (const late of [0, 300]) { const options = { late, settings, members: ['trim', 'name', 'also'] }; assert.deepEqual(await run(patched, code, keys, options), await run(original, code, keys, options), `${code} ${keys}`); }
+});
+
+// ---- a filter of one word behind the dots
+
+/** Letters that a word has and that somebody could type for it: one left out, two exchanged, one wrong. */
+const typos = word => [...word].flatMap((sign, index) => [word.slice(0, index) + word.slice(index + 1), ...index + 1 < word.length ? [word.slice(0, index) + word[index + 1] + sign + word.slice(index + 2)] : [], word.slice(0, index) + (sign === 'x' ? 'q' : 'x') + word.slice(index + 1)]);
+
+test('the rows of the two dots are left at every letter as a new answer would have them', real, async () => {
+  const { frame, patched } = await sources(), page = openList(patched, frame), offers = [{ title: "Split 'if' into two", isProblem: true, edits: [[0, 0, '']] }, { title: 'Replace with a call', edits: [[0, 0, '']] }, ...NAMED_ALIKE], differ = [], others = []; let count = 0;
+  for (const text of [java('name.trim();|'), java('int half = name|;'), java('if (ok) { name.trim(); }|'), 'class A {\n    int size;\n    |\n}\n']) {
+    const answers = new Map(), answer = async typed => { if (!answers.has(typed)) { const place = commandEditor(text.replace('|', `..${typed}|`), { offers }); answers.set(typed, (await place.list()).map(item => ({ label: item.label, sort: item.sortText, filter: item.filterText, from: 8, kind: item.kind === place.vscode.CompletionItemKind.Snippet ? 28 : 19, isAsked: true }))); } return answers.get(typed); };
+    /** What is listed for a filter of rows that were asked for at some letters of it. */
+    const listed = (rows, asked, filter) => { page.write(`name;..${asked}`); const model = page.model(page.items(rows)); for (let at = asked.length; at <= filter.length; at++) { model.lineContext = { leadingLineContent: `name;..${filter.slice(0, at)}`, characterCountDelta: at - asked.length }; assert.ok(model.items); } return [model.commandHead?.textLabel, ...model.items.map(item => item.textLabel)]; };
+    const all = await answer(''), names = all.filter(({ sort }) => sort.startsWith('~~command:')).flatMap(({ label: { label }, filter }) => [label, filter.slice(label.length + 1)]), words = new Set(names.flatMap(name => [...name.matchAll(/(?<!\p{L})\p{L}/gu)].map(({ index }) => name.slice(index).toLowerCase())));
+    const filters = new Set([...words].flatMap(word => [...word].map((_, index) => word.slice(0, index + 1))).flatMap(typed => typed.length > 1 && typed.length < 5 ? [typed, ...typos(typed)] : [typed]));
+    for (const filter of filters) {
+      const line = `x..${filter}`; if (dotsAt(`class A { int ${line}`, 14 + line.length)?.filter !== filter) continue; count++; const fresh = listed(await answer(filter), filter, filter), kept = listed(all, '', filter);
+      if (JSON.stringify(kept) !== JSON.stringify(fresh)) differ.push([filter, kept, fresh]);
+      // The rows of fewer letters may lack one that the next letter brings, but Enter never runs another one than a new answer has first. An
+      // answer to the whole of another name has its command first, and more letters may mean what stood behind it.
+      for (let length = 1; length < filter.length; length++) { const asked = filter.slice(0, length), [, first] = listed(await answer(asked), asked, filter); if (first !== undefined && first !== fresh[1]) others.push([filter, asked, first, fresh[1]]); }
+    }
+  }
+  assert.ok(count > 1500, `${count} filters`); assert.deepEqual(differ.slice(0, 5), []); assert.deepEqual(others.slice(0, 5), []);
+});
+
+/** The row that ran, and the code behind it. */
+const ran = page => [page.ran.map(([, , id]) => id), page.line().trim(), page.text()];
+
+test('Enter right behind a letter runs what the letters name, whatever the answers do', real, async () => {
+  for (const [code, signs, row] of [['int half = name|;', '..ren', 'rename'], ['name.trim();|', '..del', 'delete'], ['name.trim();|', '..if', 'surround:if'], ['name.trim();|', '..sy', 'surround:synchronized'], ['int half = name|;', '..mem', 'members'], ['int half = name|;', '..tion', undefined], ['int half = name|;', '..renx', undefined]]) for (const options of [{}, { late: 100 }, { late: 400 }, { offers: never }]) for (const gap of [10, 200]) for (const wait of [1, 140]) await typing(async page => {
+    const about = `${signs} at ${gap} ms, Enter after ${wait} ms, ${JSON.stringify(options)}`; await page.keys('..'); await page.watch(2200); assert.equal(page.state(), 'open', about); await page.keys(signs.slice(2, -1), gap); page.type(signs.at(-1)); await page.pass(wait);
+    if (!row) { assert.equal(page.state(), 'hidden', about); await page.watch(2200); assert.deepEqual([page.state(), page.ran.length], ['hidden', 0], about); return; }
+    assert.equal(page.state(), 'open', about); page.accept(); await page.pass(20); assert.deepEqual(ran(page), [[row], code, java(code.replace('|', ''))], about); await page.watch(2200); assert.deepEqual([page.ran.length, page.state()], [1, 'hidden'], about);
+  }, code, options);
+});
+
+test('no key and no answer brings a wrong row to the front', real, async () => {
+  // The answers come after the keys, so that each of them belongs to other letters than there are: with the list open, and before there is one.
+  for (const [code, signs, first] of [['int half = name|;', '..ren', 'Rename'], ['int half = name|;', '..rfn<<en', 'Rename'], ['int half = name|;', '..go<<ren', 'Rename'], ['int half = name|;', '..mem', 'Go to members'], ['name.trim();|', '..us<<sy', "Surround with 'synchronized'"], ['name.trim();|', '..delete ', "Safe delete 'size'"], ['name.trim();|', '..surround with ', 'Surround with try-with-resources']]) for (const late of [100, 300, 700]) for (const gap of [5, 40, 120]) for (const wait of [gap, 1500]) await typing(async page => {
+    await page.keys('..', gap); await page.watch(wait); await page.keys(signs.slice(2), gap); const about = `${signs} at ${gap} ms, ${wait} ms behind the dots, answers ${late} ms late`; for (let time = 0; time < 2400; time += 20) { if (page.state() === 'open') assert.equal(page.rows()[0], first, `${about}, ${time} ms later`); await page.pass(20); } assert.equal(page.state(), 'open', about);
+  }, code, { late, offers: signs.endsWith(' ') ? NAMED_ALIKE : [] });
+});
+
+test('a list that was opened behind the whole of another name goes on with the row that more letters mean', real, async () => {
+  // Ctrl+Space behind the whole name lists its command first. The next letter leaves what a new answer begins with, before that is there.
+  for (const [name, own, first, row] of [['delete', "Delete element Tag: 'delete'", "Safe delete 'size'", 'offer:0'], ['surround with', "Surround with 'do / while' Tag: 'surround with'", 'Surround with try-with-resources', 'offer:1']]) for (const late of [0, 100, 400]) for (const wait of [1, 90, 1500]) await typing(async page => {
+    const about = `${name}, answers ${late} ms late, Enter after ${wait} ms`, heads = () => page.controller.widget.value.element.domNode.querySelectorAll('.rocketbrain-command-head').length;
+    await page.keys(`..${name}`); await page.watch(1500); page.escape(); page.ask(); await page.watch(1500); assert.equal(page.rows()[0], own, about); page.type(' '); await page.pass(wait); assert.deepEqual([page.state(), page.rows()[0], heads()], ['open', first, 1], about);
+    if (name === 'delete') assert.match(page.rows()[1], /^Delete element/u, about); page.accept(); await page.pass(20); assert.deepEqual(ran(page)[0], [row], about);
+  }, 'name.trim();|', { late, offers: NAMED_ALIKE });
+});
+
+test('Backspace shows the rows of the letters that are left, and waits for them where nobody has asked yet', real, async () => {
+  for (const late of [0, 100, 400]) await typing(async page => {
+    await page.keys('..ren'); await page.watch(1500); assert.deepEqual(page.rows(), ['Rename']); page.backspace(); await page.pass(1); assert.deepEqual([page.state(), page.rows().slice(0, 2)], ['open', ['Reformat code', 'Rename']], String(late)); page.accept(); await page.pass(20); assert.deepEqual(ran(page)[0], ['reformat']);
+  }, 'int half = name|;', { late });
+  // A list that was opened behind the letters has no other rows. In front of them it says nothing until it has.
+  for (const late of [100, 400]) await typing(async page => {
+    await page.keys('..ren'); await page.watch(1500); page.escape(); page.ask(); await page.watch(1500); assert.deepEqual([page.state(), page.rows()], ['open', ['Rename']]); page.backspace(); await page.pass(1); assert.equal(page.state(), 'hidden');
+    await page.watch(1500); assert.deepEqual([page.state(), page.rows().slice(0, 2)], ['open', ['Reformat code', 'Rename']]);
+  }, 'int half = name|;', { late });
+});
+
+test('the caret back among the letters closes the list at once, and behind them it is there again', real, async () => {
+  // Nobody lists commands in the middle of a word, so none may run either while that is still being asked.
+  for (const late of [0, 100, 400]) for (const count of [1, 2]) await typing(async page => {
+    const about = `${count} to the left, answers ${late} ms late`; await page.keys('..ren'); await page.watch(1500); assert.deepEqual(page.rows(), ['Rename'], about); page.left(count); await page.pass(1); assert.equal(page.state(), 'hidden', about);
+    // With the answer there the question is over. Before that the rows of the letters are still known.
+    if (late) page.left(-count); else return; await page.pass(1); assert.deepEqual([page.state(), page.rows()], ['open', ['Rename']], about); page.left(count); await page.watch(1500); page.accept(); await page.pass(20); assert.deepEqual([page.state(), page.ran.length, page.text()], ['hidden', 0, java('int half = name..ren;')], about);
+  }, 'int half = name|;', { late });
+  // The members behind one dot are listed there as well, and go with the letters before the caret.
+  for (const late of [0, 100, 400]) await typing(async page => { await page.keys('.tr'); await page.watch(1500); assert.equal(page.rows()[0], 'trim'); page.left(); await page.pass(1); assert.deepEqual([page.state(), page.rows().slice(0, 2)], ['open', ['toString', 'trim']], String(late)); }, 'int half = name|;', { members: ['toString', 'trim', 'length'], late });
+});
+
+test('the row that was chosen stays chosen when the answer comes', real, async () => {
+  for (const late of [100, 400]) await typing(async page => {
+    await page.keys('..'); await page.watch(1500); await page.keys('i', 20); await page.keys('f', 1); const before = page.rows(); page.controller.selectNextSuggestion(); const chosen = page.controller.widget.value.getFocusedItem().item.textLabel; assert.equal(chosen, before[1]); await page.watch(1500);
+    assert.equal(page.state(), 'open'); assert.equal(page.controller.widget.value.getFocusedItem().item.textLabel, chosen); assert.equal(page.rows()[0], before[0]);
+  }, 'name.trim();|', { late });
+});
+
+test('the members behind one dot go with the letters while Alt+Enter is still out', real, async () => {
+  const members = ['toString', 'trim', 'length', 'strip']; for (const options of [{}, { offers: never }, { late: 200 }]) for (const wait of [1, 140]) await typing(async page => {
+    const about = `Enter after ${wait} ms, ${JSON.stringify(options)}`; await page.keys('.'); await page.watch(1500); assert.equal(page.rows()[0], 'length', about); page.type('t'); await page.pass(1); page.type('r'); await page.pass(wait); assert.equal(page.rows()[0], 'trim', about); page.accept(); await page.pass(20); assert.deepEqual([page.line().trim(), page.ran.length], ['int half = name.trim|;', 0], about);
+  }, 'int half = name|;', { members, ...options });
+  // Where nothing has members, one dot asks for the commands as two do.
+  for (const late of [0, 100, 400]) await typing(async page => { await page.keys('.'); await page.watch(1500); await page.keys('s', 20); page.type('y'); await page.pass(1); assert.deepEqual(page.rows(), ["Surround with 'synchronized'"], String(late)); }, 'name.trim();|', { late });
+});
+
+test('a list that was opened by hand closes behind letters that fit nothing', real, async () => {
+  for (const [signs, more] of [['..', 'renx'], ['..re', 'x'], ['..', 'q']]) for (const late of [0, 100, 400]) await typing(async page => {
+    await page.keys(signs); await page.watch(1500); page.escape(); page.ask(); await page.watch(1500); assert.equal(page.state(), 'open'); await page.keys(more, 20); await page.watch(1500); assert.equal(page.state(), 'hidden', `${signs}${more} ${late}`); page.accept(); assert.equal(page.ran.length, 0);
+  }, 'int half = name|;', { late });
+});
+
+// ---- the list that opens by itself
+
+test('the list opens while a word is typed, without a wait for a grey text and beside one', real, async t => {
+  const { original, patched } = await sources(), own = applyDesktopExtensionProfile(manifest).contributes.configurationDefaults['editor.quickSuggestions']; t.after(() => { for (const list of [original, patched]) list.setInlineCompletionsControllerGetter(() => null); });
+  /** How long the list takes to open behind two letters, with somebody who writes grey texts: nothing until it is said, or one that shows. */
+  const opens = (list, quickSuggestions, grey) => typing(async page => {
+    const shown = list.observableValue('state', grey === 'shows' ? { inlineSuggestion: {} } : undefined), status = list.observableValue('status', grey === 'shows' ? 'ghostText' : 'loading'); list.setInlineCompletionsControllerGetter(() => ({ model: list.observableValue('model', { state: shown, status, stop() {} }) }));
+    page.type('n'); await page.pass(1); page.type('a'); for (let time = 0; time < 2000; time += 10) { if (page.state() === 'open') { assert.deepEqual(page.rows(), ['name', 'native']); return time; } await page.pass(10); } return 'never';
+  }, 'int half = |;', { members: ['name', 'native'], editorOptions: { quickSuggestions }, inline: [{ provideInlineCompletions: () => new Promise(() => {}), disposeInlineCompletions() {} }] }, list);
+  for (const grey of ['is asked', 'shows']) assert.ok(await opens(patched, own, grey) <= 60, grey);
+  // The default of Code OSS, for which the setting of the application is there, waits for the grey text as long as it may, and shows no list beside it.
+  assert.ok(await opens(original, undefined, 'is asked') >= 750); assert.equal(await opens(original, undefined, 'shows'), 'never');
+});
+
+// ---- Ctrl+Space, and letters that come before the answer to them
+
+const TABLES = { customers: ['id'], products: ['id'], t: ['amount', 'account_id', 'name', 'note', 'order_id', 'status'] };
+/** A file that Ctrl+Space is pressed in, with the keys of our completion over the list. */
+async function byHand(run, code, provider, { settings = {}, language = 'sql', list } = {}) { const { frame, patched } = await sources(), clock = heldClock(), used = list ?? patched; try { const page = withKeys(used, openEditor(used, frame, code, [provider].flat(), clock.tick, { language, settings }), settings); await page.pass(20); return await run(page); } finally { clock.release(); } }
+/** Keys with so much time behind each. */
+const press = async (page, signs, gap) => { for (const sign of signs) { page.type(sign); await page.pass(gap); } };
+
+test('the only row is written behind Ctrl+Space and never into letters that were typed since', real, async () => {
+  // The list is asked for again at a letter: that is no new Ctrl+Space, and the row that was left was written between two letters.
+  for (const late of [0, 40, 200, 700]) for (const gap of [0, 30, 90, 250]) for (const [code, letters, whole] of [['select * from |', 'customers', 'select * from customers|'], ['select * from |', 'products', 'select * from products|'], ['select | from t', 'status', 'select status| from t']]) await byHand(async page => { page.ask(); await press(page, letters, gap); await page.pass(1500); assert.equal(page.line(), whole, `answers ${late} ms late, a letter in ${gap} ms`); }, code, sqlRows(TABLES, { late }));
+  // The members of a value have a whole list; Alt+Enter, whose commands stand behind them, comes late or never.
+  for (const options of [{ late: 200 }, { offers: never }, { offers: never, late: 60 }]) for (const gap of [0, 40, 120]) for (const letters of ['length', 'strip']) await typing(async page => {
+    withKeys((await sources()).patched, page); await page.keys('.'); await page.watch(1500); page.escape(); page.ask(); await page.keys(letters, gap); await page.watch(1500); assert.equal(page.line().trim(), `int half = name.${letters}|;`, `${gap} ms, ${JSON.stringify(options)}`);
+  }, 'int half = name|;', { members: ['toString', 'trim', 'length', 'strip'], ...options });
+  // A first and a second Ctrl+Space write it, however late the answer is.
+  for (const late of [0, 200, 1500]) for (const isTwice of [false, true]) await byHand(async page => { page.ask(); if (isTwice) { await page.pass(50); page.ask(); } await page.pass(4000); assert.equal(page.line(), 'select * from customers|'); }, 'select * from cus|', sqlRows(TABLES, { late }));
+});
+
+test('letters behind a list of an empty place leave the rows that have them, before the answer to them comes', real, async () => {
+  const asked = [], columns = [['na', 'name'], ['no', 'note'], ['or', 'order_id'], ['st', 'status']];
+  for (const late of [0, 60, 400]) for (const wait of [0, 30, 100, 700]) for (const [letters, name] of columns) {
+    const about = `${letters}, answer ${late} ms late, Enter after ${wait}`; await byHand(async page => { page.ask(); await page.pass(1500); assert.equal(page.state(), 'open'); page.type(letters); await page.pass(wait); page.accept(); await page.pass(10); assert.equal(page.line(), `select ${name}| from t;`, about); }, 'select | from t;', sqlRows(TABLES, { late, asked }));
+    // A sign that takes the chosen row takes the same one.
+    await byHand(async page => { page.ask(); await page.pass(1500); page.type(letters); await page.pass(wait); page.type(','); await page.pass(1500); assert.equal(page.line(), `select ${name},| from t;`, about); }, 'select | from t;', sqlRows(TABLES, { late }));
+  }
+  assert.ok(asked.includes('select n'), 'the first letter still asks again');
+  const names = { variables: ['count', 'half', 'name', 'other'], classes: ['Number', 'NavigableMap', 'Naming'] }; for (const late of [0, 60, 400]) for (const wait of [0, 30, 100, 700]) await byHand(async page => { page.ask(); await page.pass(1500); assert.equal(page.state(), 'open'); page.type('n'); await page.pass(20); page.type('a'); await page.pass(wait); page.accept(); await page.pass(10); assert.equal(page.line().trim(), 'int all = name|;', `answer ${late} ms late, Enter after ${wait}`); }, java('int all = |;'), engineRows({ ...names, late }), { language: 'java' });
+  // Another language has the rows as Code OSS leaves them.
+  const { original, patched } = await sources(), seen = async list => { const states = []; await byHand(async page => { page.ask(); await page.pass(1500); page.type('na'); for (const wait of [0, 100, 700]) { await page.pass(wait); states.push([page.state(), page.rows()]); } }, 'select | from t;', sqlRows(TABLES, { late: 400 }), { language: 'plaintext', list }); return states; }; assert.deepEqual(await seen(patched), await seen(original));
+});
+
+test('the rows of an empty place show nothing that the answer to the letters leaves out', real, async () => {
+  const names = { variables: ['count', 'half', 'name', 'other', 'maxName'], classes: ['Number', 'NavigableMap'] }, shown = async (letters, settings, wait) => { let found; await byHand(async page => { page.ask(); await page.pass(1500); page.type(letters); await page.pass(wait); found = [page.state(), page.state() === 'open' ? page.rows() : []]; }, java('int all = |;'), engineRows({ ...names, settings, late: 400 }), { language: 'java', settings }); return found; };
+  // Match case is a rule of the extension over the answer of the engine: the first letter, every letter, or none.
+  const match = 'rocketbrain.editor.completion.matchCase', letters = 'rocketbrain.editor.completion.matchCaseLetters';
+  for (const [typed, settings, early] of [['n', {}, ['name', 'maxName']], ['N', {}, ['maxName']], ['N', { [match]: false }, ['name', 'maxName']], ['nA', {}, ['name', 'maxName']], ['nA', { [letters]: 'all' }, []], ['mN', { [letters]: 'all' }, ['maxName']], ['q', {}, []]]) {
+    const [state, rows] = await shown(typed, settings, 5), [, later] = await shown(typed, settings, 1500), about = `${typed} ${JSON.stringify(settings)}`; assert.deepEqual([state, rows.filter(name => names.variables.includes(name)).toSorted()], [early.length ? 'open' : 'hidden', early.toSorted()], about); for (const row of rows) assert.ok(later.includes(row), `${row} at ${about}: ${later}`);
+  }
+  // Letters that fit nothing close the list, and Enter is a key of the editor again. Backspace brings back what the rest of them leaves.
+  await byHand(async page => { page.ask(); await page.pass(1500); await press(page, 'xyq', 30); assert.equal(page.state(), 'hidden'); await page.pass(1500); assert.equal(page.state(), 'hidden'); page.accept(); assert.equal(page.line(), 'select xyq| from t;'); }, 'select | from t;', sqlRows(TABLES, { late: 400 }));
+  await byHand(async page => { page.ask(); await page.pass(1500); page.type('no'); await page.pass(5); assert.equal(page.rows()[0], 'note (main.t)'); page.backspace(); await page.pass(1500); assert.deepEqual([page.state(), page.rows()[0]], ['open', 'name (main.t)']); }, 'select | from t;', sqlRows(TABLES, { late: 60 }));
+});
+
+test('the row of an empty place that the arrow keys chose stays chosen when the answer to a letter comes', real, async () => {
+  const names = { variables: ['name', 'none', 'number'], classes: ['Number', 'NavigableMap'] };
+  for (const [code, provider, language] of [['select | from t;', late => sqlRows(TABLES, { late }), 'sql'], [java('int all = |;'), late => engineRows({ ...names, late }), 'java']]) for (const late of [100, 400]) await byHand(async page => {
+    page.ask(); await page.pass(1500); page.type('n'); await page.pass(5); const row = page.rows()[1]; page.controller.selectNextSuggestion(); const chosen = page.controller.widget.value.getFocusedItem().item.textLabel; assert.ok(row.startsWith(chosen)); await page.pass(1500); assert.equal(page.controller.widget.value.getFocusedItem().item.textLabel, chosen);
+  }, code, provider(late), { language });
 });

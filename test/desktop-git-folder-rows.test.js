@@ -60,7 +60,8 @@ test('a folder compares with a revision in the Changes tool window, shows its hi
   const page = await browser.newPage(), errors = []; page.on('pageerror', error => errors.push(error.message));
   const opened = await openGitWindow(page, { root: repo.root }); t.after(() => { opened.extension.dispose(); assert.deepEqual(errors, []); });
   await page.waitForSelector('.rb-gitw-commit');
-  const texts = selector => page.$$eval(selector, list => list.filter(node => node.getClientRects().length).map(node => node.textContent.trim()));
+  // One look at the page: $$eval finds the nodes first and reads them in a second step, when the window may have drawn new ones.
+  const texts = selector => page.evaluate(selector => [...document.querySelectorAll(selector)].filter(node => node.getClientRects().length).map(node => node.textContent.trim()), selector);
   const until = (run, argument) => page.waitForFunction(run, argument, { timeout: 15000 });
 
   // Show History: a Log tab of HEAD with the folder as its path, named as IntelliJ IDEA 2026.3 named it.

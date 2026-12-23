@@ -78,6 +78,15 @@ test('caret outside a statement does nothing and nesting requires review', () =>
   assert.equal(resolveQueryExecution({ text: 'SELECT COUNT(*) FROM t', caretOffset: 13 }).kind, 'execute', 'a function call is not a subquery');
 });
 
+test('the caret inside a body without CREATE … BEGIN runs all of it', () => {
+  for (const [dialect, body, inside] of [
+    ['mariadb', 'BEGIN NOT ATOMIC SET @n = 1; DELETE FROM t WHERE id = @n; END;', 'DELETE'], ['mysql', 'CREATE TRIGGER t BEFORE INSERT ON box FOR EACH ROW IF NEW.n > 1 THEN SET NEW.n = 1; SET NEW.m = 2; END IF;', 'NEW.m'],
+    ['firebird', 'EXECUTE BLOCK AS BEGIN INSERT INTO a VALUES (1); INSERT INTO b VALUES (2); END;', 'INTO b'], ['oracle', '<<outer>> BEGIN DELETE FROM a WHERE n = 1; NULL; END;', 'NULL']]) {
+    const text = `SELECT 1;\n${body}\nSELECT 2;`;
+    for (const caretOffset of [text.indexOf(body) + 1, text.indexOf(inside) + 1, text.indexOf(body) + body.length - 2]) assert.deepEqual(resolveQueryExecution({ text, caretOffset, dialect }).statements, [body], `${dialect} ${caretOffset}`);
+  }
+});
+
 test('a top-level UNION asks for its branch like DataGrip, and a caret at the end counts from the start', () => {
   const union = 'SELECT n FROM big WHERE n <= 300 UNION ALL SELECT n FROM big WHERE n > 600 ORDER BY n';
   const ask = caretOffset => {
@@ -127,6 +136,16 @@ test('the three boxes of Query Execution are read by a run: on at first, off onl
   assert.equal(reviewsParameters(false, asked, new Map([['least', '3'], ['1', "'a'"]])), false);
   assert.equal(reviewsParameters(false, asked, new Map([['least', '3']])), true);
   assert.equal(reviewsParameters(false, asked, undefined), true);
+  // The first ? of another statement is another parameter; a name is the same one everywhere.
+  const { scanSqlConsoleParameters, createSqlConsoleParameterReview } = require('../src/db/sql-console-parameters');
+  const given = sql => { const source = { uri: 'file:///console.sql', version: 1, text: sql }; return createSqlConsoleParameterReview(source).confirm(source); };
+  const asks = (sql, known) => reviewsParameters(false, scanSqlConsoleParameters(sql).rows, known), select = 'select * from customers where id = ?', remove = 'delete from orders where id = ?';
+  let known = new Map(given(select));
+  assert.deepEqual([asks(select, known), asks(remove, known)], [false, true]);
+  known = new Map([...known, ...given(remove)]);
+  assert.deepEqual([asks(select, known), asks(remove, known)], [true, false]);
+  known = new Map([...known, ...given('select :id')]);
+  assert.deepEqual([asks('delete from orders where id = :id', known), asks(remove, known), asks('select :id, ?', known)], [false, false, true]);
   // Each of them is asked for where a statement runs.
   const workbench = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/database-workbench.js'), 'utf8');
   for (const key of ['reviewParameters', 'showExecutionTime', 'warnUnsafeQueries']) assert.ok(workbench.includes(`executionSwitch(document, '${key}')`), key);

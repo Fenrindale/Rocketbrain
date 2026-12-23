@@ -134,7 +134,8 @@ test('the Conflicts dialog and the Branches popup of a stopped cherry-pick show 
   const page = await browser.newPage(), errors = []; page.on('pageerror', error => errors.push(error.message));
   const opened = await openGitWindow(page, { root: repo.root }); t.after(() => { opened.extension.dispose(); assert.deepEqual(errors, []); });
   await page.waitForSelector('.rb-gitw-commit');
-  const texts = selector => page.$$eval(selector, list => list.filter(node => node.getClientRects().length).map(node => node.textContent.trim()));
+  // One look at the page: $$eval finds the nodes first and reads them in a second step, when the window may have drawn new ones.
+  const texts = selector => page.evaluate(selector => [...document.querySelectorAll(selector)].filter(node => node.getClientRects().length).map(node => node.textContent.trim()), selector);
   const until = (run, argument) => page.waitForFunction(run, argument, { timeout: 15000 });
   const dialog = '.rb-gitd[aria-label="Conflicts"]';
   const closed = page.evaluate(() => window.shown.actions.conflicts());

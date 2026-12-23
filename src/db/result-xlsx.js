@@ -1,11 +1,20 @@
 'use strict';
 
-const { zipArchive } = require('../zip-writer');
+const { zipArchive, zipWriter } = require('../zip-writer');
 
 const workbookNamespace = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 const relationshipNamespace = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const packageNamespace = 'http://schemas.openxmlformats.org/package/2006/relationships';
 const worksheetLimit = 20 * 1024 * 1024;
+// What a worksheet has room for.
+const MOST_ROWS = 1048576, MOST_COLUMNS = 16384;
+const packageParts = {
+  '[Content_Types].xml': `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`,
+  '_rels/.rels': `<Relationships xmlns="${packageNamespace}"><Relationship Id="rId1" Type="${relationshipNamespace}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+  'xl/workbook.xml': `<workbook xmlns="${workbookNamespace}" xmlns:r="${relationshipNamespace}"><sheets><sheet name="Query Results" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+  'xl/_rels/workbook.xml.rels': `<Relationships xmlns="${packageNamespace}"><Relationship Id="rId1" Type="${relationshipNamespace}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`
+};
+const SHEET = 'xl/worksheets/sheet1.xml', SHEET_START = `<worksheet xmlns="${workbookNamespace}"><sheetData>`, SHEET_END = '</sheetData></worksheet>';
 function xmlString(value) {
   if (value.length > 32767 || (value.match(/\n/g)?.length || 0) > 253) {
     throw Error('A result value exceeds the Excel text cell limit. Export JSON to preserve the full value.');
@@ -35,26 +44,63 @@ function cell(address, value) {
   return `<c r="${address}" t="inlineStr"><is><t xml:space="preserve">${encoded}</t></is></c>`;
 }
 
+const rowXml = (values, number, addresses) => `<row r="${number}">${values.map((value, col) => cell(addresses[col] + number, value)).join('')}</row>`;
+
 function workbook(columns, rows) {
-  if (columns.length > 16384 || rows.length >= 1048576) throw Error('This result exceeds the Excel worksheet dimensions.');
+  if (columns.length > MOST_COLUMNS || rows.length >= MOST_ROWS) throw Error('This result exceeds the Excel worksheet dimensions.');
   const addresses = columns.map((_, index) => columnAddress(index));
   const worksheet = [];
   let bytes = 0;
   for (const [index, row] of [columns, ...rows].entries()) {
-    const rowNumber = index + 1;
-    const values = row.map((value, col) => cell(addresses[col] + rowNumber, value)).join('');
-    const xml = `<row r="${rowNumber}">${values}</row>`;
+    const xml = rowXml(row, index + 1, addresses);
     bytes += Buffer.byteLength(xml);
     if (bytes > worksheetLimit) throw Error('This result exceeds the 20 MiB Excel worksheet limit. Export a smaller page.');
     worksheet.push(xml);
   }
-  return zipArchive({
-    '[Content_Types].xml': `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`,
-    '_rels/.rels': `<Relationships xmlns="${packageNamespace}"><Relationship Id="rId1" Type="${relationshipNamespace}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
-    'xl/workbook.xml': `<workbook xmlns="${workbookNamespace}" xmlns:r="${relationshipNamespace}"><sheets><sheet name="Query Results" sheetId="1" r:id="rId1"/></sheets></workbook>`,
-    'xl/_rels/workbook.xml.rels': `<Relationships xmlns="${packageNamespace}"><Relationship Id="rId1" Type="${relationshipNamespace}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`,
-    'xl/worksheets/sheet1.xml': `<worksheet xmlns="${workbookNamespace}"><sheetData>${worksheet.join('')}</sheetData></worksheet>`
-  });
+  return zipArchive({ ...packageParts, [SHEET]: SHEET_START + worksheet.join('') + SHEET_END });
 }
 
-module.exports = { workbook };
+/**
+ * The same workbook in parts, for more rows than are kept in memory. `write(bytes)` is awaited. `push(columns, rows)` takes the rows as they
+ * are read, `end()` finishes the file and `stop()` gives it up. Transposed rows are columns, of which a worksheet has far fewer.
+ */
+function workbookWriter(write, { transpose = false } = {}) {
+  const archive = zipWriter(write), kept = [];
+  let names, addresses, count = 0;
+  async function start(width) {
+    if (width > MOST_COLUMNS) throw Error(`An Excel worksheet has ${MOST_COLUMNS.toLocaleString('en-US')} columns at most.`);
+    addresses = Array.from({ length: width }, (_, index) => columnAddress(index));
+    for (const [name, content] of Object.entries(packageParts)) { await archive.open(name); await archive.push(content); }
+    await archive.open(SHEET);
+    await archive.push(SHEET_START);
+  }
+  async function add(rows) {
+    if (count + rows.length > MOST_ROWS) throw Error(`An Excel worksheet has ${MOST_ROWS.toLocaleString('en-US')} rows at most, with the one for the names of the columns. Export fewer rows or choose another format.`);
+    for (let at = 0; at < rows.length; at += 500) await archive.push(rows.slice(at, at + 500).map(row => rowXml(row, ++count, addresses)).join(''));
+  }
+  return {
+    async push(columns, rows) {
+      const first = !names;
+      names = columns;
+      if (transpose) {
+        if (kept.length + rows.length >= MOST_COLUMNS) throw Error(`An Excel worksheet has ${MOST_COLUMNS.toLocaleString('en-US')} columns at most, so no more than ${(MOST_COLUMNS - 1).toLocaleString('en-US')} rows can be transposed.`);
+        for (const row of rows) kept.push(row);
+        return;
+      }
+      if (first) { await start(names.length); await add([names]); }
+      await add(rows);
+    },
+    async end() {
+      if (transpose) {
+        await start(kept.length + 1);
+        await add([['Column', ...kept.map((_row, at) => `Value (${at + 1})`)]]);
+        for (const [at, name] of (names ?? []).entries()) await add([[name, ...kept.map(row => row[at])]]);
+      } else if (!names) await start(0);
+      await archive.push(SHEET_END);
+      await archive.end();
+    },
+    stop: archive.stop
+  };
+}
+
+module.exports = { workbook, workbookWriter };

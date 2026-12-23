@@ -1,5 +1,6 @@
 'use strict';
-const { parseJavaFile, lexJava, literal, strings, rangeAt } = require('../spring/java');
+const { literal, rangeAt } = require('../spring/java');
+const { parsedJava, plainFile, hasQueries, outlineOf, insideString } = require('./java-source');
 const { analyzeQueries, completionsAt, definitionsAt } = require('./query');
 const { enrichMappings } = require('./mapping');
 const JPA_NAMES = new Set(['Entity','Embeddable','MappedSuperclass','Table','Column','Id','EmbeddedId','Embedded','Basic','Transient','Version','GeneratedValue','Access','Inheritance','DiscriminatorColumn','DiscriminatorValue','ManyToOne','OneToOne','OneToMany','ManyToMany','JoinColumn','JoinColumns','JoinTable','CollectionTable','ElementCollection','AttributeOverride','AttributeOverrides','AssociationOverride','AssociationOverrides','Convert','Converts','Converter','IdClass','SecondaryTable','SecondaryTables','PrimaryKeyJoinColumn','PrimaryKeyJoinColumns','Enumerated','EnumeratedValue','Temporal','Lob','MapsId','NamedQuery','NamedQueries','NamedNativeQuery','NamedNativeQueries']);
@@ -119,23 +120,38 @@ function mappingAttributes(record, file, options, issue) {
   }
   return attributes;
 }
+// The parsed files are kept for the next analysis (java-source.js): what this one has to change about them it changes on copies.
+const copyTypes = (file, copyMember) => ({...file,types:file.types.map(type=>({...type,fields:type.fields.map(copyMember),methods:type.methods.map(copyMember)}))});
+const looseNames = new WeakMap();
+/** The simple type names in the members of a file which its parser placed in another package without an import that names them. */
+function looseNamesOf(file) {
+  if(looseNames.has(file))return looseNames.get(file);
+  const names=new Set(),own=file.packageName?file.packageName+'.':'';
+  const collect=ref=>{if(!ref)return;const simple=ref.raw?.split(/[<\[]/)[0];if(simple&&!simple.includes('.')&&!file.imports[simple]&&ref.name!==own+simple)names.add(simple);for(const argument of ref.arguments||[])collect(argument);};
+  for(const type of file.types)for(const member of [...type.fields,...type.methods]){collect(member.type);for(const parameter of member.parameters||[])collect(parameter.type);}
+  looseNames.set(file,names);return names;
+}
+function bindLocalTypes(file, aliases) {
+  if(!aliases||![...looseNamesOf(file)].some(name=>aliases.has(name)))return file;
+  const bind=ref=>{if(!ref)return ref;const simple=ref.raw?.split(/[<\[]/)[0],local=simple&&!simple.includes('.')&&!file.imports[simple]&&aliases.get(simple);return {...ref,...(local&&{name:local}),...(ref.arguments&&{arguments:ref.arguments.map(bind)})};};
+  return copyTypes(file,member=>({...member,type:bind(member.type),...(member.parameters&&{parameters:member.parameters.map(parameter=>({...parameter,type:bind(parameter.type)}))})}));
+}
 function analyzeJPA(javaFiles, supplied={}) {
   const options={physicalNaming:'unknown',basePackages:[],...supplied};
   if(!['unknown','standard','snake_case'].includes(options.physicalNaming)) options.physicalNaming='unknown';
-  const files=javaFiles.filter(file=>typeof file.text==='string').map(file=>({...parseJavaFile(file),tokens:lexJava(file.text).tokens}));
+  let files=javaFiles.filter(file=>typeof file.text==='string').map(parsedJava);
   // A known same-package source type wins over an on-demand import. The
   // generic Java scanner cannot know the other compilation units when parsing
   // one file, so correct member references once the bounded source set exists.
-  const localTypes=new Map();for(const file of files)for(const type of file.types)localTypes.set(type.fqn,(localTypes.get(type.fqn)||0)+1);
-  for(const file of files){
-    const aliases=new Map();for(const [fqn,count]of localTypes)if(count===1&&fqn.slice(0,Math.max(0,fqn.lastIndexOf('.')))===file.packageName){const name=fqn.slice(fqn.lastIndexOf('.')+1);if(!file.imports[name])aliases.set(name,fqn);}
-    const bind=ref=>{if(!ref)return;const simple=ref.raw?.split(/[<\[]/)[0];if(simple&&!simple.includes('.')&&aliases.has(simple))ref.name=aliases.get(simple);for(const argument of ref.arguments||[])bind(argument);};
-    for(const type of file.types)for(const member of [...type.fields,...type.methods]){bind(member.type);for(const parameter of member.parameters||[])bind(parameter.type);}
-  }
+  const declared=new Map(),packages=new Map();for(const file of files)for(const type of file.types)declared.set(type.fqn,(declared.get(type.fqn)||0)+1);
+  for(const [fqn,count]of declared)if(count===1){const dot=fqn.lastIndexOf('.'),name=fqn.slice(0,Math.max(0,dot));if(!packages.has(name))packages.set(name,new Map());packages.get(name).set(fqn.slice(dot+1),fqn);}
+  files=files.map(file=>bindLocalTypes(file,packages.get(file.packageName)));
   if(options.namingStrategy&&(options.namingStrategy.physical||options.namingStrategy.implicit||options.namingStrategy.profile))Object.defineProperty(options,'_naming',{value:require('./naming').createNamingResolver(files,options.namingStrategy,options.physicalNaming)});
-  const xml = supplied.mappingFiles?.length||supplied.mappingFilesComplete===false ? require('./xml').applyOrmMappings(files,supplied.mappingFiles||[],options) : {issues:[],documents:[],queries:[]};
+  const mapped=Boolean(supplied.mappingFiles?.length||supplied.mappingFilesComplete===false);
+  if(mapped)files=files.map(file=>copyTypes(file,member=>({...member})));
+  const xml = mapped ? require('./xml').applyOrmMappings(files,supplied.mappingFiles||[],options) : {issues:[],documents:[],queries:[]};
   const model={entities:[],embeddables:[],mappedSuperclasses:[],queries:[],diagnostics:[],references:[],issues:[],options,
-    files:files.map(file=>({uri:file.uri,text:file.text})),scope:'local-source-model; runtime/XML/other persistence units may differ'};
+    files:javaFiles.filter(file=>typeof file.text==='string').map(plainFile),scope:'local-source-model; runtime/XML/other persistence units may differ'};
   model.issues.push(...(xml.issues||[])); model.mappingQueries=xml.queries||[]; model.mappingDocuments=xml.documents||[];
   model.diagnostics.push(...(xml.issues||[]).filter(value=>value.uri&&value.range).map(value=>({...value,code:'jpa.xml.unknown',severity:'information'})));
   model.files.push(...(supplied.mappingFiles||[]).filter(file=>typeof file.text==='string').map(file=>({uri:file.uri,text:file.text})));
@@ -218,9 +234,40 @@ function analyzeJPA(javaFiles, supplied={}) {
     else if(record.kind==='embeddable') model.embeddables.push(plain);
     else model.mappedSuperclasses.push(plain);
   }
-  analyzeQueries(model,files,{jpa,accepted,resolveType,offsetAt});
+  if(model.mappingQueries.length||javaFiles.some(file=>typeof file.text==='string'&&hasQueries(file)))analyzeQueries(model,files,{jpa,accepted,resolveType,offsetAt});
   return model;
 }
+const mentions = new WeakMap();
+/** The addresses of the files that a model names in its types, queries, references and findings. */
+function filesNamedIn(model) {
+  if(mentions.has(model.queries))return mentions.get(model.queries);
+  const uris=new Set(),add=value=>{if(value?.uri)uris.add(value.uri);},column=value=>{add(value);add(value?.dbType?.converterDeclaration);};
+  for(const type of [...model.entities,...model.embeddables,...model.mappedSuperclasses]) {
+    add(type);for(const attribute of type.attributes){column(attribute);attribute.columns.forEach(column);}
+    for(const binding of type.columnMappings||[]){add(binding);column(binding.column);}
+  }
+  for(const item of [...model.issues,...model.diagnostics,...model.references])add(item);
+  for(const reference of model.references)(reference.targets||[]).forEach(add);
+  for(const query of model.queries){add(query);for(const uri of query._sourceUris||[])uris.add(uri);}
+  mentions.set(model.queries,uris);return uris;
+}
+/**
+ * The model after an edit that changed nothing but the bodies of methods in files the model has nothing from: the same one with the new texts.
+ * Nothing is returned when the files have to be analyzed again. `before` are the Java files the model was made from, `after` those of now.
+ */
+function continueJPA(model, before, after) {
+  // A naming strategy is read from the bodies of its methods, whichever file it is in.
+  if(before.length!==after.length||model.options._naming)return;
+  const files=[...model.files],taken=filesNamedIn(model);
+  for(let i=0;i<after.length;i++) {
+    const old=before[i],now=after[i];if(old===now)continue;
+    if(files[i]!==plainFile(old)||old.uri!==now.uri||taken.has(now.uri)||!outlineOf(now)||outlineOf(old)!==outlineOf(now))return;
+    files[i]=plainFile(now);
+  }
+  return {...model,files};
+}
+/** Whether completionsAt can have an answer there: a query stands between the quotes of a string. Reads this one file only. */
+function mayHoldQuery(file, position) { return insideString(file,offsetAt(file.text,position)); }
 function compareCatalog(model,catalog) {
   const report={matches:[],mismatches:[],unknowns:[],summary:{},source:'read-only database catalog',database:catalog?.database||null,scope:'declared local mapping vs currently visible catalog; no DDL or application queries executed'};
   const tables=[...(catalog?.tables||[]),...(catalog?.views||[])], managed=[...model.entities,...model.embeddables,...model.mappedSuperclasses];
@@ -288,4 +335,4 @@ function compareCatalog(model,catalog) {
   report.summary={matches:report.matches.length,mismatches:report.mismatches.length,unknowns:report.unknowns.length};
   return report;
 }
-module.exports={analyzeJPA,completionsAt,definitionsAt,compareCatalog,offsetAt};
+module.exports={analyzeJPA,continueJPA,mayHoldQuery,completionsAt,definitionsAt,compareCatalog,offsetAt};

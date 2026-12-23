@@ -253,3 +253,61 @@ test('the branch carries the commits ahead of and behind its remote branch', asy
   Object.assign(fixture.repositories[0].state.HEAD, { ahead: 1, behind: 2 });
   assert.deepEqual(await fixture.read(), { label: 'main', available: true, ahead: 1, behind: 2 });
 });
+
+// Git as its extension of Code OSS 1.143.1 hands it out: the interface, the repositories, the lists and the changes in them are new objects
+// at every call, and only the addresses stay until Git looks at the files again.
+function gitExtension(folder, resources) {
+  const heard = { listening: 0, read: 0, status: event(), opened: event(), closed: event() };
+  const uri = fsPath => ({ scheme: 'file', get fsPath() { heard.read++; return fsPath; }, toString() { heard.read++; return 'file:///' + fsPath.replaceAll('\\', '/'); } });
+  const counted = source => run => { const listener = source.on(run); heard.listening++; return { dispose() { heard.listening--; listener.dispose(); } }; };
+  const root = { scheme: 'file', fsPath: folder, toString: () => folder }, list = name => (resources[name] ?? []).map(item => ({ get uri() { return item.uri; }, get status() { return item.status; } }));
+  const wrapped = () => ({ rootUri: root, state: { HEAD: { name: 'main' }, remotes: [], onDidChange: counted(heard.status), get untrackedChanges() { return list('untracked'); }, get workingTreeChanges() { return list('working'); }, get indexChanges() { return list('index'); }, get mergeChanges() { return list('merge'); } } });
+  const exports = { getAPI: () => ({ get repositories() { return [wrapped()]; }, getRepository: () => wrapped(), onDidOpenRepository: counted(heard.opened), onDidCloseRepository: counted(heard.closed), onDidChangeState: counted(event()) }) };
+  return { exports, heard, uri, wrapped };
+}
+
+test('Git is listened to once, however often the header is read', async () => {
+  const fixture = host({ folders: ['C:\\work\\repo'] }), git = gitExtension('C:\\work\\repo', {});
+  fixture.vscode.extensions.getExtension = () => ({ isActive: true, exports: git.exports });
+  for (let round = 0; round < 20; round++) await fixture.read();
+  assert.equal(git.heard.listening, 4, 'the repository, one that opens, one that closes, and the state');
+  const refreshes = () => fixture.notifications.filter(id => id === refreshCommandId).length;
+  git.heard.status.fire(); await delay(10); assert.equal(refreshes(), 1);
+  git.heard.closed.fire(git.wrapped()); await delay(10); assert.equal(git.heard.listening, 3, 'the closed repository is known again though it is another object');
+  git.heard.status.fire(); await delay(10); assert.equal(refreshes(), 2, 'it says nothing any more');
+  git.heard.opened.fire(git.wrapped()); git.heard.opened.fire(git.wrapped()); await delay(10); assert.equal(git.heard.listening, 4);
+  git.heard.status.fire(); await delay(10); assert.equal(refreshes(), 4);
+  fixture.registration.dispose(); assert.equal(git.heard.listening, 0);
+});
+
+test('another tab goes through the changed files of the repository no more', async () => {
+  const tabs = Array.from({ length: 30 }, (_, index) => `C:\\work\\repo\\Open${index}.java`), fixture = host({ folders: ['C:\\work\\repo'], editor: tabs[0], tabs });
+  const resources = {}, git = gitExtension('C:\\work\\repo', resources), found = (count, status) => Array.from({ length: count }, (_, index) => ({ uri: git.uri(`C:\\work\\repo\\new\\File${index}.java`), status }));
+  fixture.vscode.extensions.getExtension = () => ({ isActive: true, exports: git.exports }); resources.working = found(500, 7);
+  await fixture.read(); assert.ok(git.heard.read <= 500 * 3, `each file is looked at once, not once for each tab: ${git.heard.read}`);
+  assert.equal(fixture.files.at(-1).untracked.length, 500); assert.equal(fixture.contexts.filter(([key]) => key === tabsKey).at(-1)[1].length, 30);
+  // The caret goes to another file, a tab closes, and the first key marks one as changed: nothing of Git is new.
+  git.heard.read = 0; fixture.setEditor(tabs[3]); await fixture.read(); fixture.vscode.window.tabGroups.all[0].tabs.pop(); await fixture.read(); await fixture.read();
+  assert.equal(git.heard.read, 0, 'no address of a changed file is read again'); assert.equal(fixture.contexts.filter(([key]) => key === tabsKey).at(-1)[1].length, 29); assert.equal(fixture.files.length, 1);
+  // What Git finds then is seen at once, also when nothing told of it: another status of the same file, a file more, other addresses.
+  resources.working = [...resources.working.slice(1), { uri: git.uri('C:\\work\\repo\\Open3.java'), status: 5 }]; await fixture.read();
+  assert.deepEqual([fixture.files.at(-1).untracked.length, fixture.files.at(-1).changed], [499, ['file:///C:/work/repo/Open3.java']]); assert.deepEqual(fixture.contexts.filter(([key]) => key === changedKey), [[changedKey, true]]);
+  resources.working.at(-1).status = 7; await fixture.read();
+  assert.deepEqual([fixture.files.at(-1).untracked.length, fixture.files.at(-1).changed], [500, []]); assert.deepEqual(fixture.contexts.filter(([key]) => key === untrackedKey), [[untrackedKey, true]]);
+  assert.equal(fixture.contexts.filter(([key]) => key === tabsKey).at(-1)[1].includes('file:///C:/work/repo/Open3.java'), false);
+  // A look of Git that finds the same as before makes new addresses, and nothing is told again.
+  const told = fixture.files.length; resources.working = resources.working.map(({ uri, status }) => ({ uri: git.uri(uri.fsPath), status })); await fixture.read(); assert.equal(fixture.files.length, told);
+  fixture.registration.dispose();
+});
+
+test('a file in several lists of Git, and one in a repository inside another', async () => {
+  const file = fsPath => ({ scheme: 'file', fsPath, toString: () => 'file:///' + fsPath.replaceAll('\\', '/') }), keys = [trackedKey, untrackedKey, addedKey, changedKey];
+  const fixture = host({ roots: [['C:\\work\\repo', 'main'], ['C:\\work\\repo\\lib', 'dev']], folders: ['C:\\work\\repo'], editor: 'C:\\work\\repo\\lib\\A.java' }), [outer, inner] = fixture.repositories;
+  // Added, then edited: the index has it as new and the folder as changed.
+  inner.state.indexChanges = [{ uri: file('C:\\work\\repo\\lib\\A.java'), status: 1 }]; inner.state.workingTreeChanges = [{ uri: file('C:\\work\\repo\\lib\\A.java'), status: 5 }];
+  outer.state.untrackedChanges = [{ uri: file('C:\\work\\repo\\lib\\A.java'), status: 7 }];
+  await fixture.read(); assert.deepEqual(fixture.contexts.filter(([key]) => keys.includes(key)), [[addedKey, true]], 'the repository closest to the file says what it is');
+  inner.state.indexChanges = []; await fixture.read(); assert.deepEqual(fixture.contexts.filter(([key]) => keys.includes(key)).slice(1), [[addedKey, false], [changedKey, true], [trackedKey, true]]);
+  if (process.platform === 'win32') { fixture.setEditor('c:\\work\\REPO\\lib\\a.java'); const before = fixture.contexts.length; await fixture.read(); assert.equal(fixture.contexts.slice(before).filter(([key]) => keys.includes(key)).length, 0, 'the same file in other letters'); }
+  fixture.registration.dispose();
+});

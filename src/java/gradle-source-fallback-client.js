@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { fileURLToPath } = require('node:url');
 const { resolveLaunch, serverSettings } = require('./runtime');
+const { NOT_STARTED, plainAnswers, quietClient } = require('./engine-client');
 
 function contained(root, child) {
   const relative = path.relative(root, child);
@@ -60,7 +61,7 @@ function jdtClassUri(uri, libraryAliases) {
 function createGradleSourceFallbackClient({ vscode, record, output, javaHome, serverPath,
   storagePath, projectJdks = [], protocol = () => require('vscode-languageclient/node'),
   launchFactory = resolveLaunch, readyTimeoutMs = 90000, definitionTimeoutMs = 45000,
-  allowLibraryDefinitions = false }) {
+  allowLibraryDefinitions = false, onExit = () => {} }) {
   if (!vscode?.Uri?.file || !vscode?.workspace || !record?.root || !record?.shadowRoot ||
       !record?.projectRoot || !Array.isArray(record.sourceRoots) || !record.sourceRoots.length) {
     throw Error('A reviewed Java source index is required.');
@@ -191,16 +192,18 @@ function createGradleSourceFallbackClient({ vscode, record, output, javaHome, se
     if (!vscode.workspace.isTrusted) throw Error('Trust the workspace before indexing Java sources.');
     const launch = launchFactory({ javaHome, serverPath, storagePath,
       cacheContext: { sourceOnly: true, sourceIndex: record.projectName } });
-    const { LanguageClient, ErrorAction, CloseAction } = protocol();
-    const active = new LanguageClient('rocketbrain-java-source-index', 'Rocketbrain Java Source Index',
+    const { LanguageClient, ErrorAction, CloseAction, RevealOutputChannelOn } = protocol();
+    const active = new (quietClient(LanguageClient))('rocketbrain-java-source-index', 'Rocketbrain Java Source Index',
       { command: launch.command, args: launch.args, options: launch.options }, {
         workspaceFolder: shadowFolder,
         documentSelector: [],
         outputChannel: output,
+        revealOutputChannelOn: RevealOutputChannelOn.Never,
+        initializationFailedHandler: () => false,
         initializationOptions: { bundles: [], workspaceFolders: [shadowUri], settings,
           ...(allowLibraryDefinitions && { extendedClientCapabilities:
             { classFileContentsSupport: true } }) },
-        middleware: { workspace: { configuration: params => params.items.map(item => {
+        middleware: { sendRequest: plainAnswers(output), workspace: { configuration: params => params.items.map(item => {
           if (!item.section) return settings;
           return item.section.split('.').reduce((value, key) => value?.[key], settings) ?? null;
         }) } },
@@ -215,6 +218,8 @@ function createGradleSourceFallbackClient({ vscode, record, output, javaHome, se
               syncedOwners.clear();
               allowedClassUris.clear();
               disposeListeners();
+              // While it starts, start() fails.
+              if (!startPromise) onExit();
             }
             return { action: CloseAction.DoNotRestart };
           }
@@ -223,7 +228,7 @@ function createGradleSourceFallbackClient({ vscode, record, output, javaHome, se
       });
     client = active;
     try {
-      await active.start();
+      await active.start().catch(cause => { throw Object.assign(Error(NOT_STARTED), { cause }); });
       await active.sendNotification('workspace/didChangeConfiguration', { settings });
       await projectReady(active);
       listeners = [
@@ -232,8 +237,11 @@ function createGradleSourceFallbackClient({ vscode, record, output, javaHome, se
         vscode.workspace.onDidCloseTextDocument(document => { void queue(() => closeDocument(document)).catch(() => {}); })
       ];
       await Promise.all((vscode.workspace.textDocuments || []).map(document => queue(() => syncDocument(document))));
+      if (client !== active) throw Error(NOT_STARTED);
       return { status: 'ready', sourceRoots: sourceRoots.length };
-    } catch (error) {
+    } catch (cause) {
+      // What fails because the engine ended meanwhile has its own words for it.
+      const error = client === active ? cause : Object.assign(Error(NOT_STARTED), { cause });
       disposeListeners();
       if (client === active) client = undefined;
       opened.clear();

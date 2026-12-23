@@ -9,8 +9,13 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
+const { transformSync } = require('esbuild');
+const { helpers } = require('../desktop/command-completion-list.cjs');
+const { readBundledEngine } = require('../src/java/bundled-engine');
 const { COMMAND, asksForCommands } = require('../src/java/command-completion-vscode');
+const { NOT_DONE, plainAnswers } = require('../src/java/engine-client');
 const { registerJavaEditing } = require('../src/java/editing-vscode');
+const { LiveInspector } = require('../src/inspections/java-inspector');
 const { Selection, commandEditor } = require('./helpers/java-command-editor');
 const { Position } = require('./helpers/fake-document');
 
@@ -45,7 +50,7 @@ test('two dots list the commands at once, the repairs and intentions first', asy
 
 test('letters behind the dots filter by the name and by the other name', async () => {
   const list = async typed => { const page = commandEditor(wrapped(`int half = more${typed}| / 2;`), { offers: [{ title: 'Split it', edits: [[0, 0, '']] }] }); return commandsOf(await page.list()).map(item => [page.name(item) + (item.label.detail ?? ''), item.filterText]); };
-  assert.deepEqual(await list('..ren'), [['Rename', 'rename']]); assert.deepEqual(await list('..extract'), [['Extract method', 'extract method'], ["Introduce variable Tag: 'Extract local variable'", 'extract local variable']]); assert.deepEqual(await list('..go to d'), [['Go to declaration', 'go to declaration']]); assert.deepEqual(await list('..split'), [['Split it', 'split it']]); assert.deepEqual(await list('..nothing'), []);
+  assert.deepEqual(await list('..ren'), [['Rename', 'rename']]); assert.deepEqual(await list('..extract'), [['Extract method', 'extract method'], ["Introduce variable Tag: 'Extract local variable'", 'Introduce variable Extract local variable']]); assert.deepEqual(await list('..go to d'), [['Go to declaration', 'go to declaration']]); assert.deepEqual(await list('..split'), [['Split it', 'split it']]); assert.deepEqual(await list('..nothing'), []);
   // The order of the list stays while something is typed.
   const page = commandEditor(wrapped("weight++;..surround with 'try| ")), rows = commandsOf(await page.list()); assert.deepEqual(rows.map(page.name), ["Surround with 'try / catch'", "Surround with 'try / catch / finally'", "Surround with 'try / finally'"]); assert.ok(rows.every((item, index) => !index || rows[index - 1].sortText < item.sortText));
   // A quote that the editor closed goes away with the letters.
@@ -203,6 +208,12 @@ test('a command begins on the code before the dots', async () => {
   assert.deepEqual(await chosen('weight++;\n        ..|\n        weight++;', 'Show live templates'), [['liveTemplates.insert'], wrapped('weight++;\n        |\n        weight++;')]); assert.deepEqual((await chosen('weight++;\n        ..|\n        weight++;', 'Optimize imports'))[0], ['editor.action.organizeImports']); assert.deepEqual((await chosen('weight++;', 'Generate \'Getters\'', '    ..|\n')), [[ 'generateMember' ], wrapped('weight++;', '    |\n')]);
 });
 
+test('the last thing between commas is deleted without the comment of the one before', async () => {
+  for (const [marked, left] of [['enum Kind {\n    ONE, // the first\n    TWO..|\n}\n', 'enum Kind {\n    ONE // the first\n|}\n'], ['enum Kind {\n    ONE, /* the first */ TWO..|;\n}\n', 'enum Kind {\n    ONE /* the first */ |;\n}\n'], ['record Pair(int left, // the left one\n            int right..|) {\n}\n', 'record Pair(int left // the left one\n            |) {\n}\n']]) {
+    const page = commandEditor(marked), plain = commandEditor('enum Kind {\n    ONE,\n    TWO..|\n}\n'); assert.equal(await page.take('Delete element'), left, marked); await plain.take('Delete element'); assert.equal(page.undo.length, plain.undo.length, 'in one step, like any other');
+  }
+});
+
 test('comments, deletions and new statements are written in one step', async () => {
   const chosen = async (code, label, more) => { const page = commandEditor(wrapped(code), more), after = await page.take(label); assert.deepEqual([page.undo.length, page.undo[2]], [3, wrapped(code.replace(/\.\.[^|\n]*\|/u, ''))], 'one Undo comes back to the code without the dots'); return after; };
   assert.equal(await chosen('int half = more..| / 2;', 'Comment with block comment'), wrapped('int half = /*more|*/ / 2;')); assert.equal(await chosen('if (more > 1) {\n        }..line|', 'Comment with line comment'), wrapped('if (more > 1) {\n        }|').replace('        if', '//        if').replace('        }|', '//        }|'));
@@ -226,13 +237,39 @@ test('a new block is indented as the lines around its statement are', async () =
   assert.equal(await surround(narrow('int rest =\n              switch (more) { default -> { weight++;..| yield 1; } };')), narrow('int rest =\n              switch (more) { default -> { if (|) {\n                  weight++;\n              } yield 1; } };'));
   // Where the lines tell nothing, the editor does: no line is deeper than the others, or tabs stand against blanks.
   assert.equal(await surround('class A {\nvoid a() {\nweight++;..|\n}\n}\n', { tabSize: 2, insertSpaces: true }), 'class A {\nvoid a() {\nif (|) {\n  weight++;\n}\n}\n}\n'); assert.equal(await surround('class A {\nvoid a() {\nweight++;..|\n}\n}\n', { tabSize: 4, insertSpaces: false }), 'class A {\nvoid a() {\nif (|) {\n\tweight++;\n}\n}\n}\n');
+  assert.equal(await surround('class A {\nvoid a() {\nweight++;..|\n}\n}\n', { tabSize: 4, indentSize: 2, insertSpaces: true }), 'class A {\nvoid a() {\nif (|) {\n  weight++;\n}\n}\n}\n', 'by the Indent of the code style, not by the size of a tab');
+  // Also inside of a statement that still lacks its semicolon.
+  for (const end of [';', '']) assert.equal(await surround(`class A {\n    void a() {\n        all.forEach(each -> {\n          weight++;..|\n        })${end}\n    }\n}\n`), `class A {\n    void a() {\n        all.forEach(each -> {\n          if (|) {\n            weight++;\n          }\n        })${end}\n    }\n}\n`);
   assert.equal(await surround('class A {\n    void a() {\n\t\tweight++;..|\n    }\n}\n', { tabSize: 4, insertSpaces: false }), 'class A {\n    void a() {\n\t\tif (|) {\n\t\t\tweight++;\n\t\t}\n    }\n}\n');
+});
+
+test('a new statement in a branch without braces brings its own where it has to', async () => {
+  const branch = code => wrapped(`if (more > 1)\n            ${code}\n        else\n            weight--;`);
+  // Behind the code, behind a value at its end, and where the semicolon is still to be typed.
+  for (const code of ['weight++;..|', 'rest()..|;', 'rest()..|']) assert.equal(await commandEditor(branch(code)).take("Surround with 'if'"), wrapped(`if (more > 1) {\n            if (|) {\n                ${code.replace(/\.\.\||;/gu, '')};\n            }\n        } else\n            weight--;`), code);
+  assert.equal(await commandEditor(branch('weight++;..|')).take("Surround with 'while'"), branch('while ([true]) {\n                weight++;\n            }'));
+  const page = commandEditor(wrapped('while (more > weight)\n            weight++;\n        for (int each : new int[2])\n            rest()..|;'));
+  assert.equal(await page.take("Surround with 'Runnable'"), wrapped('while (more > weight)\n            weight++;\n        for (int each : new int[2]) {\n            Runnable runnable| = new Runnable() {\n                public void run() {\n                    rest();\n                }\n            };\n        }'));
+  // A name that another case of the switch reads is declared in front of the new statement.
+  assert.equal(await commandEditor(wrapped('switch (more) {\n            case 1:\n                int left = 1;..|\n                break;\n            case 2:\n                left = 3;\n        }')).take("Surround with 'if'"), wrapped('switch (more) {\n            case 1:\n                int left = 0;\n                if (|) {\n                    left = 1;\n                }\n                break;\n            case 2:\n                left = 3;\n        }'));
 });
 
 test('Reformat code changes the element alone', async () => {
   const asked = [], format = page => ({ 'vscode.executeFormatRangeProvider': (uri, range) => { const text = page().document.getText(); asked.push(text.slice(page().document.offsetAt(range.start), page().document.offsetAt(range.end))); return [...text.matchAll(/(?<=\S) {2,}/gu)].map(({ index, 0: { length } }) => ({ range: { start: page().document.positionAt(index), end: page().document.positionAt(index + length) }, newText: ' ' })); } });
   let page; page = commandEditor(wrapped('int   half =   more;..|\n        int   two;'), { run: format(() => page) }); assert.equal(await page.take('Reformat code'), wrapped('int half = more;|\n        int   two;')); assert.deepEqual(asked, ['        int   half =   more;']); assert.deepEqual(page.ran[0].at(-1), { tabSize: 4, insertSpaces: true });
   page = commandEditor(wrapped('int   half = more..|;'), { run: format(() => page) }); assert.equal(await page.take('Reformat code'), wrapped('int   half = more|;')); assert.equal(asked.length, 1, 'nothing for a name');
+  page = commandEditor(wrapped('int   half =   more;..|'), { run: format(() => page), options: { tabSize: 4, indentSize: 2, insertSpaces: true } }); await page.take('Reformat code'); assert.deepEqual(page.ran[0].at(-1), { tabSize: 2, insertSpaces: true }, 'by the Indent of the code style');
+});
+
+test('Reformat code says at the caret that the engine failed', async () => {
+  // The editor answers with nothing then, as it does where nothing is to be changed. The hook of the engine's client is what hears of the failure.
+  const lines = [], hook = plainAnswers({ error: line => lines.push(line) }), fault = Object.assign(Error('Internal error.'), { code: -32603, data: 'java.lang.IllegalStateException\n\tat engine.Edits.run(Edits.java:7)' }), marked = 'int   half =   more;..|', done = wrapped('int   half =   more;|');
+  const chosen = async (ask, status) => { const page = commandEditor(wrapped(marked), { run: { 'vscode.executeFormatRangeProvider': ask, 'rocketbrain.java.status': () => status } }); assert.equal(await page.take('Reformat code'), done, 'the code stays'); return page.ran.slice(1).filter(([id]) => id !== 'rocketbrain.java.status').map(([id, , ...given]) => [id, ...given]); };
+  const failing = (method, address = uri => uri.toString()) => async uri => { try { await hook({ method }, { textDocument: { uri: address(uri) } }, undefined, async () => { throw fault; }); } catch { /* The editor keeps it to itself. */ } return undefined; };
+  assert.deepEqual(await chosen(failing('textDocument/rangeFormatting')), [['rocketbrain.desktop.refactoring.hint', { message: NOT_DONE }]]); assert.match(lines.join('\n'), /Edits\.java:7/u);
+  assert.deepEqual(await chosen(async () => []), [], 'nothing to change is no failure'); assert.deepEqual(await chosen(failing('textDocument/hover')), [], 'nor is what another request met'); assert.deepEqual(await chosen(failing('textDocument/rangeFormatting', () => 'file:///p/Other.java')), []);
+  // Neither is an engine that is not there to be asked.
+  assert.deepEqual(await chosen(async () => undefined, { state: 'starting' }), [['rocketbrain.desktop.refactoring.hint', { message: 'The Java engine is still starting.' }]]); assert.deepEqual(await chosen(async () => undefined, { state: 'error', message: 'The Java engine ended.' }), [['rocketbrain.desktop.refactoring.hint', { message: 'The Java engine ended.' }]]); assert.deepEqual(await chosen(async () => [], { state: 'ready' }), []);
 });
 
 test('what Alt+Enter has is taken on the text without the dots', async () => {
@@ -272,7 +309,12 @@ test('letters that are the whole other name of a command put it first', async ()
   // Behind the end of a method and of a field it is the member that goes. At their names nothing is deleted: only what Alt+Enter has answers there.
   for (const marked of [wrapped('weight++;', '    void rest() {\n    }..delete|\n'), wrapped('weight++;').replace('int weight;', 'int weight;..delete|')]) assert.deepEqual(await listed(marked, { offers }), ["Delete element Tag: 'delete'", "Safe delete 'weight'"], marked);
   for (const marked of [wrapped('weight++;').replace('int fill', 'int fill..delete|'), wrapped('weight++;').replace('int weight', 'int weight..delete|')]) assert.deepEqual(await listed(marked, { offers }), ["Safe delete 'weight'"], marked);
-  const page = commandEditor(wrapped('weight++;..delete|\n        weight--;'), { offers }), [first, second] = commandsOf(await page.list()); assert.ok(first.sortText < second.sortText); assert.equal(first.filterText, 'delete'); assert.equal(await page.take('Delete element'), wrapped('|weight--;'));
+  const page = commandEditor(wrapped('weight++;..delete|\n        weight--;'), { offers }), [first, second] = commandsOf(await page.list()); assert.ok(first.sortText < second.sortText); assert.equal(first.filterText, 'delete element', 'more of the name may be typed'); assert.equal(await page.take('Delete element'), wrapped('|weight--;'));
+  // The list goes on with the rows of an earlier letter until the next answer is there. It has to see for itself that the other name is typed out: Enter runs what is first.
+  const module = { exports: {} }; Function('module', 'exports', transformSync(helpers, { loader: 'ts', format: 'cjs' }).code)(module, module.exports); const { rocketbrainCommandsBehind } = module.exports;
+  for (const typed of ['', 'd', 'de', 'delet', 'delete']) for (const row of [`weight++;..${typed}|`, `{\n        }..${typed}|`]) {
+    const page = commandEditor(wrapped(row), { offers }), kept = commandsOf(await page.list()).map(completion => ({ completion, word: 'delete' })); assert.deepEqual(rocketbrainCommandsBehind(kept, true).map(({ completion }) => page.name(completion)), ['Delete element', "Safe delete 'weight'"], row);
+  }
   // Every row that puts a statement into another one is called by the same two words.
   const around = await rows('label.trim()..surround with|;'); assert.equal(around.length, 11); for (const row of around) assert.match(row, /^Surround with '.+' Tag: 'surround with'$/u);
   assert.deepEqual(await rows('label.trim()..surround|;'), around.map(row => row.replace(" Tag: 'surround with'", ''))); assert.deepEqual(await rows("label.trim()..surround with 'if|;"), ["Surround with 'if'", "Surround with 'if / else'"]);
@@ -308,6 +350,14 @@ test('a row at a type or at a declared name runs where its command works', async
   const cases = (...rules) => wrapped(`switch (more) {\n${rules.map(rule => `            ${rule}\n`).join('')}        }`); assert.deepEqual(await chosen(cases('case 1 -> weight++;..|', 'default -> weight--;'), 'Delete element'), [cases('|default -> weight--;')]); assert.deepEqual(await chosen(cases('case 1 -> weight++;', 'default -> throw new IllegalStateException();..|'), 'Delete element'), [cases('case 1 -> weight++;').replace('        }', '        |}')]);
 });
 
+test('Type info tells the type of a parameter where it is declared', async () => {
+  // The name is no expression there: the engine has no answer for it.
+  const told = async (head, marked = wrapped('weight++;').replace('int fill(int more, String label)', head)) => { const page = commandEditor(marked), after = await page.take('Type info'), [[id, selected, { text, line, column }]] = page.ran; assert.equal(page.ran.length, 1); assert.equal(id, 'rocketbrain.desktop.typeHint'); assert.deepEqual(after.split('\n')[line - 1].indexOf(`[${selected}]`), column - 1 - selected.length); return [selected, text]; };
+  for (const [head, name, type] of [['int fill(int more..|, String label)', 'more', 'int'], ['int fill(int more, final java.lang.String label..|)', 'label', 'String'], ['int fill(String... all..|)', 'all', 'String[]'], ['int fill(int all..|[])', 'all', 'int[]'], ['int fill(java.util.Map<String,java.util.List<@Checked Crate>> all..|)', 'all', 'Map<String, List<Crate>>'],
+    ['<T> int fill(@Size(max = 3) T[] all..|)', 'all', 'T[]'], ['int fill(List < String > all..|)', 'all', 'List<String>'], ['int fill(java.util.Map<String, /* its place */ @Checked(by = @Rule(2)) Integer> all..|)', 'all', 'Map<String, Integer>'], ['Crate(int more..|)', 'more', 'int'], ['int fill(shop.Crate this..|, int more)', 'this', 'Crate']]) assert.deepEqual(await told(head), [name, type], head);
+  assert.deepEqual(await told('', 'interface Crate {\n    int fill(int more..|);\n}\n'), ['more', 'int'], 'a method without a body');
+});
+
 test('behind a statement stands the template that guards it', async () => {
   const types = typesOf({ 'label.trim()': 'String', 'fill(1, "a")': 'void' }), keys = async code => { const page = commandEditor(wrapped(code), { types }); await page.list(); return page.lists[1].map(item => item.label.label); }, guarded = code => `try {\n            ${code}|\n        } catch (Exception e) {\n            throw new RuntimeException(e);\n        }`;
   // A declaration, an assignment, an increment and a call, behind the colon of a case as anywhere.
@@ -323,6 +373,30 @@ test('behind a statement stands the template that guards it', async () => {
   const cases = rule => wrapped(`switch (more) {\n            ${rule}\n            default -> weight--;\n        }`);
   for (const [rule, found] of [['case 1 -> weight++;..|', ['try']], ['case 1 -> label.trim();..|', ['try']], ['case 1 -> throw new IllegalStateException();..|', []]]) { const page = commandEditor(cases(rule), { types }); await page.list(); assert.deepEqual(page.lists[1].map(item => item.label.label), found, rule); }
   assert.equal(await commandEditor(cases('case 1 -> weight++;..|')).take('try'), cases('case 1 -> {\n                try {\n                    weight++;|\n                } catch (Exception e) {\n                    throw new RuntimeException(e);\n                }\n            }'));
+  // A switch that gives a value needs one behind its arrow: a try gives none, with a semicolon there and without.
+  for (const [head, foot = ';'] of [['return switch (more) {'], ['int kind = switch (more) {'], ['weight = switch (more) {'], ['fill(switch (more) {', ', "a");']]) for (const rule of ['label.trim();..|', '2;..|', 'label.trim()..|']) assert.ok(!(await keys(`${head}\n            case 1 -> ${rule}\n            default -> 3;\n        }${foot}`)).includes('try'), `${head} ${rule}`);
+  // Without its semicolon the code behind an arrow gets the braces too, and what stands in them already does not.
+  const block = 'try {\n                    label.trim()|\n                } catch (Exception e) {\n                    throw new RuntimeException(e);\n                }'; assert.equal(await commandEditor(cases('case 1 -> label.trim()..|'), { types }).take('try'), cases(`case 1 -> {\n                ${block}\n            }`));
+  assert.equal(await commandEditor(cases('case 1 -> {\n                label.trim()..|\n            }'), { types }).take('try'), cases(`case 1 -> {\n                ${block}\n            }`)); assert.equal(await commandEditor(wrapped('Runnable later = () -> label.trim()..|'), { types }).take('try'), wrapped(`Runnable later = () -> {\n            ${block.replaceAll('\n    ', '\n')}\n        }`));
+});
+
+test('the one statement of an if, a loop or a label is guarded by itself', async () => {
+  const types = typesOf({ 'label.trim()': 'String' }), rows = async code => { const page = commandEditor(wrapped(code), { types }); await page.list(); return page.lists[1].map(item => item.label.label); }, guarded = code => `try {\n            ${code}|\n        } catch (Exception e) {\n            throw new RuntimeException(e);\n        }`;
+  for (const head of ['while (more > weight) ', 'for (String each : label.split(" ")) ', 'for (int at = 0; at < more; at++) ', 'if (more > 1) ', 'if (more > 1) weight--; else ', 'again: ', 'again: while (more > 1) for (;;) ', 'if (more > 1)\n            ']) {
+    assert.deepEqual(await rows(`${head}weight++;..|`), ['try'], head); assert.deepEqual(await rows(`${head}label.trim();..|`), ['inst', 'instanceof', 'try'], head); assert.deepEqual(await rows(`${head}label.trim()..tr|`), ['try'], 'in front of its semicolon'); for (const leaving of ['return 1;', 'throw new IllegalStateException();']) assert.deepEqual(await rows(`${head}${leaving}..|`), [], head + leaving);
+    if (!head.endsWith(' '.repeat(12))) assert.equal(await commandEditor(wrapped(`${head}weight++;..|`), { types }).take('try'), wrapped(head + guarded('weight++;')), head); assert.equal(await commandEditor(wrapped(`${head}label.trim();..|`), { types }).take('inst'), wrapped(`${head}label.trim() instanceof | ? (() label.trim()) : null;`), head);
+  }
+  assert.equal(await commandEditor(wrapped('if (more > 1) weight++;..| else weight--;')).take('try'), wrapped(`if (more > 1) ${guarded('weight++;')} else weight--;`)); assert.deepEqual(await rows('do weight++; while (more > 1);..|'), []);
+  // The commands go on taking the whole statement.
+  assert.equal(await commandEditor(wrapped('while (more > weight) weight++;..|')).take('Delete element'), wrapped('weight++;').replace('        weight++;\n    }', '    |}')); assert.equal(await commandEditor(wrapped('while (more > weight) weight++;..|')).take("Surround with '{ }'"), wrapped('{\n            while (more > weight) weight++;\n        }|'));
+});
+
+test('a new catch takes a name that is free, whoever writes it', async () => {
+  const types = typesOf({ 'label.trim()': 'String' }), caught = async (marked, row) => /catch \(Exception (\w+)\) \{\s+\[?throw new RuntimeException\((\w+)\);/u.exec(await commandEditor(marked, { types }).take(row)).slice(1);
+  for (const [own, name] of [['int more', 'e'], ['Object e', 'ex'], ['Object e, Object ex', 'exception'], ['Object e, Object ex, Object exception', 'e1']]) for (const [code, row] of [['label.trim();..|', 'try'], ['label.trim()..|', 'try'], ['label.trim().tr|', 'try'], ["label.trim();..|", "Surround with 'try / catch'"], ["label.trim();..|", "Surround with 'try / catch / finally'"]]) {
+    assert.deepEqual(await caught(wrapped(code).replace('int more', own), row), [name, name], `${own} ${code} ${row}`);
+  }
+  assert.deepEqual(await caught(wrapped('for (String e : label.split(" ")) {\n            e.trim();..|\n        }'), 'try'), ['ex', 'ex'], 'the variable of a loop'); assert.deepEqual(await caught(wrapped('label.trim();..|', '\n    void other(Object e) {\n    }\n'), 'try'), ['e', 'e'], 'a parameter of another method is no matter');
 });
 
 test('templates are written around a value, and around nothing that is only named', async () => {
@@ -330,10 +404,20 @@ test('templates are written around a value, and around nothing that is only name
   // Whatever type the engine knows for the word: a name that is being declared is no value, and neither is the object in the head of a method.
   for (const code of ['int half..| = more / 2;', 'for (String word..| : label.split(" ")) weight++;', 'run(word..| -> weight++);', 'int half.| = more / 2;']) assert.deepEqual(await keys(wrapped(code), { half: 'int', word: 'String' }), [], code);
   assert.deepEqual(await keys(wrapped('weight++;', '    record Load(int size..|, String owner) {\n    }\n'), { size: 'int' }), []); assert.deepEqual(await keys(wrapped('weight++;').replace('int more', 'Crate this..|, int more'), { this: 'Crate' }), []);
+  // Neither is the type in front of a name that is declared, whatever the engine says of the word; a word of the language and the name of a method are none.
+  for (const [type, own = type] of [['String'], ['int'], ['List'], ['var'], ['String[]'], ['java.util.List'], ['List<String>'], ['List<String', 'List<String..|> kept;']]) for (const dots of ['..', '.', '..pa']) {
+    const known = { [type]: 'Class<Integer>', String: '<unknown>' }, code = own === type ? `${type}${dots}| kept;` : own.replace('..', dots); assert.deepEqual(await keys(wrapped(code), known), [], code); assert.deepEqual(await keys(wrapped('weight++;', `    ${code}\n`), known), [], `the field ${code}`);
+    if (type !== 'var') assert.deepEqual(await keys(wrapped('weight++;', `    ${code.replace('kept;', 'made() { return null; }')}\n`), known), [], `the method ${code}`);
+  }
+  for (const [marked, word] of [[wrapped('weight++;').replace('int fill', 'int fill..|'), 'fill'], [wrapped('weight++;', '    Crate..|(int more) {\n    }\n'), 'Crate'], [wrapped('return..| more;'), 'return'], [wrapped('weight++;').replace('int more', 'int..| more'), 'int'], [wrapped('weight++;').replace('String label', 'String..| label'), 'String']]) assert.deepEqual(await keys(marked, { [word]: 'Class<Integer>' }), [], word);
+  // A word of the language can go on behind a value, and the name of a class can begin one.
+  assert.ok((await keys(wrapped('boolean is = label..| instanceof String;'), { label: 'String' })).includes('par')); assert.deepEqual(await keys(wrapped('fill(1, String..|.valueOf(more));'), { String: '<unknown>' }), ['arg', 'cast', 'opt', 'par', 'reqnonnull']);
   // The class of a type is a value like any other object, and an increment is a number.
   const literal = ['arg', 'cast', 'field', 'opt', 'par', 'reqnonnull', 'var']; assert.deepEqual(await keys(wrapped('Object kind = String.class..|;'), { 'String.class': 'Class<String>' }), literal); assert.deepEqual(await keys(wrapped('Object me = this..|;'), { this: 'Crate' }), literal);
   assert.equal(await commandEditor(wrapped('fill(1, String.class..pa|);'), { types: typesOf({ 'String.class': 'Class<String>' }) }).take('par'), wrapped('fill(1, (String.class)|);')); assert.equal(await commandEditor(wrapped('fill(1, int[].class.par|);'), { types: typesOf({ 'int[].class': 'Class<int[]>' }) }).take('par'), wrapped('fill(1, (int[].class)|);'));
   assert.deepEqual(await keys(wrapped('weight++..|;'), { 'weight++': 'int' }), ['arg', 'cast', 'castvar', 'field', 'fori', 'forr', 'lambda', 'opt', 'par', 'return', 'serr', 'souf', 'sout', 'soutv', 'switch', 'var']); assert.equal(await commandEditor(wrapped('weight++..|;'), { types: typesOf({ 'weight++': 'int' }) }).take('sout'), wrapped('System.out.println(weight++);|'));
+  // A text at the end of a sum stands for the whole sum, as a name there does.
+  const sum = { 'label + "b"': 'String', '"b"': 'String', "'b'": 'char' }; assert.equal(await commandEditor(wrapped('label + "b"..|'), { types: typesOf(sum) }).take('sout'), wrapped('System.out.println(label + "b");|')); assert.ok((await keys(wrapped("weight = 'b'..|;"), sum)).includes('cast'));
   // Behind the arrow of a case a value has the templates it has as a statement of its own.
   const cases = rule => wrapped(`switch (more) {\n            ${rule}\n            default -> weight--;\n        }`), thrown = { 'new IllegalStateException()': 'IllegalStateException' };
   assert.deepEqual(await keys(cases('case 1 -> weight++..|;'), { 'weight++': 'int' }), await keys(wrapped('weight++..|;'), { 'weight++': 'int' })); assert.deepEqual(await keys(cases('case 1 -> throw new IllegalStateException()..|;'), thrown), literal);
@@ -343,6 +427,16 @@ test('templates are written around a value, and around nothing that is only name
   assert.deepEqual(await keys(wrapped(tested), known), ['arg', 'cast', 'field', 'not', 'opt', 'par', 'var']); assert.deepEqual(await taken('not'), [wrapped('if (!(label instanceof CharSequence text)|) weight++;')]); assert.deepEqual(await taken('par'), [wrapped('if ((label instanceof CharSequence text)|) weight++;')]);
   assert.deepEqual(await taken('cast'), [wrapped('if (((|) (label instanceof CharSequence text))) weight++;')]); assert.deepEqual(await taken('arg'), [wrapped('if (|(label instanceof CharSequence text)) weight++;')]);
   assert.deepEqual(await taken('field'), [wrapped('if ([label instanceof CharSequence text]) weight++;'), 'extractField label instanceof CharSequence text']); assert.deepEqual(await taken('var'), [wrapped('if ([label instanceof CharSequence text]) weight++;'), 'extractVariable label instanceof CharSequence text']);
+});
+
+const installed = process.env.ROCKETBRAIN_ENGINE_EXTENSION, engine = installed && readBundledEngine(path.resolve(installed)), withEngine = { skip: engine ? false : 'no engine in ROCKETBRAIN_ENGINE_EXTENSION', timeout: 300_000 };
+
+test('the engine of the app knows the types of what ends in a sign', withEngine, async t => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'rocketbrain-command-types-')), source = path.join(folder, 'src'), file = path.join(source, 'shop', 'Crate.java'); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, wrapped('weight++;'));
+  const inspector = new LiveInspector({ engine, storage: path.join(folder, 'storage') }), modules = [{ level: 21, system: engine.javaHome, sources: [source], classpath: [], roots: [source] }]; t.after(async () => { await inspector.dispose(); fs.rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); });
+  const keys = async code => { const page = commandEditor(wrapped(code)), own = page.vscode.commands.executeCommand; page.vscode.commands.executeCommand = (id, ...args) => id === 'rocketbrain.java.expressionTypes' ? inspector.types({ path: file, text: args[1], modules }, args[2]) : own(id, ...args); await page.list(); return page.lists[1].map(item => item.label.label); };
+  const number = ['arg', 'cast', 'castvar', 'field', 'fori', 'forr', 'lambda', 'opt', 'par', 'return', 'serr', 'souf', 'sout', 'soutv', 'switch', 'var']; for (const code of ['weight++..|;', 'weight--..|;', 'this.weight++..|;']) assert.deepEqual(await keys(code), number, code); assert.deepEqual(await keys('switch (more) {\n            case 1 -> weight++..|;\n            default -> weight--;\n        }'), number);
+  assert.deepEqual(await keys('fill(weight++..|, label);'), ['arg', 'cast', 'field', 'opt', 'par', 'switch', 'var']); for (const code of ['String..| kept = label;', 'int..| kept = more;', 'java.util.List<String..|> kept;', 'String[]..| kept;']) assert.deepEqual(await keys(code), [], code);
 });
 
 test('only the desktop app in its Java mode has the commands', async () => {

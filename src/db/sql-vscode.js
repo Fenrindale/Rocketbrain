@@ -9,6 +9,8 @@ const { sqlEditorForAction } = require('./sql-editor-target');
 const overlaySourceScheme='rocketbrain-virtual-schema-source';
 // What the analysis did with a file is nothing the file has wrong. The desktop app marks only problems, as DataGrip does.
 const NOTES=new Set(['sql.script.sessionMode','sql.script.incomplete','sql.script.catalog','sql.virtual.overlay.active','sql.catalog.cached']);
+// The analysis of a window, for the features that show what it has read already.
+const analyses=new WeakMap();
 
 function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChangeDatabase,output,joinCatalog,joinLogicalRelationships,objectDefinition,managedObjectDefinition,objectColumnOrigin,liveCatalogIdentity,completeRelations,confirmObjectReference,routineArgumentTypes,captureProfileSqlTypeCatalog,captureManagedSqlResolveCatalog,isManagedSql=()=>false,managedResolveMode=()=>undefined,desktop=false,
   openTableData,revealDatabaseObject,isProfileConsole=isVirtualProfileConsole,onDidChangeSqlFileProfile,profileCatalog,liveDialect,onDidChangeProfileSessions,
@@ -24,7 +26,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
   const columnOrigins=new Map();
   const engine=()=>require('./sql-analysis');
   const config=()=>vscode.workspace.getConfiguration('rocketbrain.sql.analysis');
-  function invalidate(){epoch++;request++;metadata=null;lastProjectReport=null;cache.clear();navigationCache.clear();columnOrigins.clear();collection.clear();if(!disposed)events.fire();}
+  function invalidate(){epoch++;request++;metadata=null;lastProjectReport=null;cache.clear();keptModels.clear();navigationCache.clear();columnOrigins.clear();collection.clear();if(!disposed)events.fire();}
   function catalogOptions(snapshot){return {dialect:snapshot?.dialect||'mysql',database:snapshot?.database,serverVersion:snapshot?.serverVersion,catalogComplete:Boolean(snapshot?.coverage?.tables==='loaded'&&snapshot?.coverage?.columns==='loaded'),tableNameCaseSensitive:snapshot?.tableNameCaseSensitive,sqlMode:snapshot?.sqlMode};}
   const options = () => catalogOptions(metadata);
   function configuredScope(document){
@@ -100,11 +102,19 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     },delay);
     timer.unref?.();longTimers.set(key,timer);
   }
-  function statementModels(text,base,opts,parts){
+  // What the analysis says of a statement is kept by the text of the statement while the catalog is the same one: at a key only the
+  // statement that changed is read again. Those behind a statement that may change the catalog are read without it and kept apart.
+  const keptModels=new Map();
+  function statementModels(document,text,base,opts,parts){
+    const key=document.uri.toString(),known=keptModels.get(key),before=known?.base===base?known.models:[new Map(),new Map()],models=[new Map(),new Map()];
+    keptModels.set(key,{base,models});
     let contextChanged=false;
     const statements=parts.slice(0,100).map(part=>{
-      const priorContextChange=contextChanged;
-      const source=text.slice(part.start,part.end),model=engine().analyzeSql(source,contextChanged?{tables:[],views:[],complete:false}:base,contextChanged?{...opts,catalogComplete:false,sqlMode:undefined}:opts);
+      const priorContextChange=contextChanged,source=text.slice(part.start,part.end),side=Number(contextChanged);
+      let model=models[side].get(source)??before[side].get(source);
+      // A copy of the statement, which does not hold on to the whole text it was cut from.
+      model??=engine().analyzeSql((' '+source).slice(1),contextChanged?{tables:[],views:[],complete:false}:base,contextChanged?{...opts,catalogComplete:false,sqlMode:undefined}:opts);
+      models[side].set(model.text,model);
       const head=source.replace(/^(?:\s+|--[^\r\n]*(?:\r?\n|$)|#[^\r\n]*(?:\r?\n|$)|\/\*[\s\S]*?\*\/)+/g,'');
       if(/^(?:CREATE|ALTER|DROP|RENAME|TRUNCATE|USE|SET)\b/i.test(head)||/\/\*!/.test(source))contextChanged=true;
       return {start:part.start,end:part.end,model,priorContextChange};
@@ -131,27 +141,50 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     return found;
   }
   // The console of a data source is checked with the catalog of its own session. It is read once the typing stops, dropped when the
-  // session or its schema changes, and read again after two minutes for changes that were made elsewhere.
-  const consoleCatalogs=new Map(),consoleReports=new Map(),consoleReads=new Map();
-  function forgetConsole(key){forgetLong(key);consoleCatalogs.delete(key);consoleReports.delete(key);clearTimeout(consoleReads.get(key));consoleReads.delete(key);}
-  function consoleCatalog(document){
-    const key=document.uri.toString(),id=profileCatalog?.key(document),known=consoleCatalogs.get(key);
-    if(!id)return undefined;
-    const same=known?.id===id,kept=same?known.catalog:undefined;
-    if(same&&known.until>Date.now())return kept;
-    clearTimeout(consoleReads.get(key));
-    const read=setTimeout(async()=>{
-      let catalog;
-      try{catalog=await profileCatalog.read(document);}catch{/* Without a catalog only the checks of the text stay; another try follows after a while. */}
-      if(consoleReads.get(key)!==read)return;
-      consoleReads.delete(key);
-      if(disposed||document.isClosed)return;
-      if(profileCatalog.key(document)===id){consoleCatalogs.set(key,{id,catalog:catalog?.semanticContextObserved||catalog&&liveDialect?.(document)?catalog:kept,until:Date.now()+(catalog?120000:30000)});events.fire(document);}
-      inspectConsole(document);
-    },350);
-    read.unref?.();consoleReads.set(key,read);
-    return kept;
+  // session or its schema changes, and read again after two minutes for changes that were made elsewhere. Consoles that see the same
+  // share one catalog. Typing on does not start a second read, and what cannot be read is asked for less and less often.
+  const consoleCatalogs=new Map(),consoleReports=new Map(),consoles=new Map();
+  let databaseChanges=0;
+  function leaveConsole(key){
+    const id=consoles.get(key)?.id;consoles.delete(key);
+    if(id===undefined||[...consoles.values()].some(item=>item.id===id))return;
+    clearTimeout(consoleCatalogs.get(id)?.timer);consoleCatalogs.delete(id);
   }
+  function forgetConsole(key){forgetLong(key);keptModels.delete(key);consoleReports.delete(key);leaveConsole(key);}
+  function consoleCatalog(document){
+    const key=document.uri.toString(),id=profileCatalog?.key(document);
+    if(!id)return undefined;
+    if(consoles.get(key)?.id!==id)leaveConsole(key);
+    consoles.set(key,{document,id});
+    let known=consoleCatalogs.get(id);
+    if(!known)consoleCatalogs.set(id,known={catalog:undefined,until:0,failures:0,reading:false,timer:undefined});
+    if(known.reading||known.until>Date.now())return known.catalog;
+    clearTimeout(known.timer);
+    known.timer=setTimeout(()=>readConsoles(id,known),350);known.timer.unref?.();
+    return known.catalog;
+  }
+  async function readConsoles(id,known){
+    if(disposed)return;
+    const open=()=>[...consoles.values()].filter(item=>item.id===id&&!item.document.isClosed).map(item=>item.document);
+    const reader=open().find(document=>profileCatalog.key(document)===id);
+    if(reader){
+      let catalog;
+      const changes=databaseChanges;
+      known.reading=true;
+      try{catalog=await profileCatalog.read(reader);}catch{/* Without a catalog only the checks of the text stay; another try follows after a while. */}
+      known.reading=false;
+      if(disposed||consoleCatalogs.get(id)!==known)return;
+      if(profileCatalog.key(reader)===id){
+        if(catalog?.semanticContextObserved||catalog&&liveDialect?.(reader))known.catalog=catalog;
+        known.failures=catalog?0:known.failures+1;
+        known.until=changes!==databaseChanges?0:Date.now()+(catalog?120000:Math.min(120000,15000*2**known.failures));
+        for(const document of open())events.fire(document);
+      }
+    }
+    for(const document of open())analyzeDocument(document);
+  }
+  // Database Explorer connected or was refreshed. The lists stay until they are read again.
+  function renewConsoles(){databaseChanges++;for(const known of consoleCatalogs.values())known.until=0;}
   function inspectConsole(document){
     const key=document.uri.toString(),base=consoleCatalog(document),seen=consoleReports.get(key),text=document.getText();
     if(seen?.version===document.version&&seen.base===base)return;
@@ -164,7 +197,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     if(split.statements.length>LONG_STATEMENTS||split.unknown.some(issue=>issue.reason==='SQL token limit reached.')){checkLong(document,live,base);return;}
     forgetLong(key);
     if(!known){collection.set(document.uri,dmlDiagnostics(document,text,split.statements,undefined));return;}
-    const statements=ddlModel.analyzeLiveDdlScript(text,base,split)?.statements??statementModels(text,base,opts,split.statements).statements;
+    const statements=ddlModel.analyzeLiveDdlScript(text,base,split)?.statements??statementModels(document,text,base,opts,split.statements).statements;
     collection.set(document.uri,[...dmlDiagnostics(document,text,statements.filter(statement=>!statement.contextUncertain),opts.sqlMode),...statementIssues(document,statements)].slice(0,500));
   }
   function analyzeDocument(document){
@@ -218,7 +251,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     const virtual=preview?ddlModel.analyzeDdlScript(text,seed):null;
     const automatic=!preview&&vscode.workspace.isTrusted?ddlModel.analyzeLiveDdlScript(text,seed,split):null;
     const parts=split?.statements||[];
-    const own=virtual?.statements||automatic?.statements?{statements:virtual?.statements||automatic.statements,contextChanged:false}:statementModels(text,metadata,opts,parts),{contextChanged}=own;
+    const own=virtual?.statements||automatic?.statements?{statements:virtual?.statements||automatic.statements,contextChanged:false}:statementModels(document,text,metadata,opts,parts),{contextChanged}=own;
     statements=own.statements;
     const cached = preview?.type === 'local' ? undefined : metadata?.cachedMetadata;
     const diagnostics=dmlDiagnostics(document, text, statements.filter(statement=>!statement.contextUncertain), opts.sqlMode);
@@ -968,6 +1001,9 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     }
     return { model, start: scope.start, offset: scope.offset, options: observedOptions, catalog: snapshot, isCurrent };
   }
+  // Each of these reads the whole schema of the console, so its documentation, declarations and completion by type share what was read.
+  const consoleTypes = require('./kept-server-answers').keptConsoleTypes({ key: document => profileCatalog?.key(document),
+    read: (document, schema) => schema === undefined ? captureProfileSqlTypeCatalog?.(document) : captureManagedSqlResolveCatalog?.(document, schema) });
   async function captureDedicatedCompletion(document, position) {
     if (liveDialect?.(document)) return;
     const version = document.version;
@@ -979,7 +1015,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     if (!editorCurrent()) return;
     const text = document.getText();
     if (Buffer.byteLength(text) > 128 * 1024) return;
-    const scoped = await captureProfileSqlTypeCatalog?.(document);
+    const scoped = await consoleTypes.capture(document);
     if (!editorCurrent() || !scoped?.catalog.semanticContextObserved || scoped.catalog.cachedMetadata ||
         !['mysql', 'mariadb'].includes(scoped.catalog.dialect) || !Array.isArray(scoped.catalog.sqlMode)) return;
     let snapshot = scoped.catalog, observed = catalogOptions(snapshot);
@@ -991,7 +1027,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
       if (resolved.state !== 'resolved') return;
       selected = resolved.statement;
       if (resolved.schema !== snapshot.database) {
-        targeted = await captureManagedSqlResolveCatalog?.(document, resolved.schema);
+        targeted = await consoleTypes.capture(document, resolved.schema);
         if (!targeted?.catalog.semanticContextObserved || targeted.catalog.cachedMetadata ||
             targeted.catalog.database !== resolved.schema || targeted.catalog.dialect !== snapshot.dialect ||
             JSON.stringify(targeted.catalog.sqlMode) !== JSON.stringify(snapshot.sqlMode)) return;
@@ -1151,12 +1187,13 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
   if(vscode.workspace.onDidOpenTextDocument)subscriptions.push(vscode.workspace.onDidOpenTextDocument(document=>{
     if(document.languageId==='sql'&&(configuredScope(document)||isProfileConsole(document)))analyzeDocument(document);
   }));
-  subscriptions.push(vscode.workspace.onDidChangeTextDocument(event=>{if(event.document.languageId==='sql')analyzeDocument(event.document);}),vscode.workspace.onDidCloseTextDocument(document=>{cache.delete(document.uri.toString());navigationCache.delete(document.uri.toString());columnOrigins.delete(document.uri.toString());ddlPreviews.delete(document.uri.toString());preparedRenames.delete(document.uri.toString());forgetConsole(document.uri.toString());collection.delete(document.uri);}),vscode.workspace.onDidChangeConfiguration(event=>{if(event.affectsConfiguration('rocketbrain.sql.analysis')){scopeCache.clear();navigationCache.clear();columnOrigins.clear();reanalyze();}}));
+  subscriptions.push(vscode.workspace.onDidChangeTextDocument(event=>{if(event.document.languageId==='sql')analyzeDocument(event.document);}),vscode.workspace.onDidCloseTextDocument(document=>{cache.delete(document.uri.toString());navigationCache.delete(document.uri.toString());columnOrigins.delete(document.uri.toString());ddlPreviews.delete(document.uri.toString());preparedRenames.delete(document.uri.toString());forgetConsole(document.uri.toString());consoleTypes.forget(document.uri.toString());collection.delete(document.uri);}),vscode.workspace.onDidChangeConfiguration(event=>{if(event.affectsConfiguration('rocketbrain.sql.analysis')){scopeCache.clear();navigationCache.clear();columnOrigins.clear();reanalyze();}}));
   if(onProjectExclusionsChanged)subscriptions.push(onProjectExclusionsChanged(()=>reanalyze()));
   if(onInspectionsChanged)subscriptions.push(onInspectionsChanged(()=>reanalyze()));
   if(onKnownTablesChanged)subscriptions.push(onKnownTablesChanged(()=>reanalyze()));
   if(onDidChangeDatabase)subscriptions.push(onDidChangeDatabase(value=>{
     for(const [uri,preview] of ddlPreviews)if(preview.type==='observed')ddlPreviews.delete(uri);
+    consoleTypes.clear();renewConsoles();
     invalidate();
     if(value?.metadata)metadata=value.metadata;
     reanalyze();
@@ -1277,10 +1314,13 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
   if(vscode.workspace.onDidChangeWorkspaceFolders)subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(()=>{projectGeneration++;projectPlans.clear();lastProjectReport=null;}));
   if(onDidChangeSqlFileProfile)subscriptions.push(onDidChangeSqlFileProfile(document=>{
     projectGeneration++;projectPlans.clear();lastProjectReport=null;
+    consoleTypes.clear();
     analyzeDocument(document);
   }));
   subscriptions.push(vscode.workspace.onDidChangeConfiguration(event=>{if(event.affectsConfiguration('rocketbrain.sql.project')){projectGeneration++;projectPlans.clear();lastProjectReport=null;}}));
-  if(onDidChangeProfileSessions)subscriptions.push(onDidChangeProfileSessions(()=>{for(const document of vscode.workspace.textDocuments)if(document.languageId==='sql'&&!document.isClosed&&isProfileConsole(document))analyzeDocument(document);}));
-  return {consoleCatalog,catalogOf:document=>isProfileConsole(document)?consoleCatalog(document):metadata,analyzeDocument,refreshMetadata,useDdlPreview,clearDdlPreview,virtualActive,analysisOnly,scriptContextAt,virtualSchemas,documentationAt,resolveColumnOrigin,prepareRename,renameDocument,findCatalogReferences,captureCatalogFileUsages,catalogTargetAt,planCatalogRename,validateCatalogRename,catalogRenameEdit,captureExplorerTarget,captureCopyReference,projectSnapshot:()=>lastProjectReport?structuredClone(lastProjectReport):null,invalidate,onDidChange:events.event,snapshot:()=>metadata?{database:metadata.database,dialect:metadata.dialect,loadedAt:metadata.loadedAt,...(Array.isArray(metadata.sqlMode)&&{sqlMode:[...metadata.sqlMode]})}:null,dispose(){disposed=true;scopeCache.clear();ddlPreviews.clear();preparedRenames.clear();projectPlans.clear();invalidate();for(const sub of subscriptions)sub.dispose();}};
+  if(onDidChangeProfileSessions)subscriptions.push(onDidChangeProfileSessions(()=>{consoleTypes.sessionsChanged();for(const document of vscode.workspace.textDocuments)if(document.languageId==='sql'&&!document.isClosed&&isProfileConsole(document))analyzeDocument(document);}));
+  const api={consoleCatalog,catalogOf:document=>isProfileConsole(document)?consoleCatalog(document):metadata,analyzeDocument,refreshMetadata,useDdlPreview,clearDdlPreview,virtualActive,analysisOnly,scriptContextAt,virtualSchemas,documentationAt,resolveColumnOrigin,prepareRename,renameDocument,findCatalogReferences,captureCatalogFileUsages,catalogTargetAt,planCatalogRename,validateCatalogRename,catalogRenameEdit,captureExplorerTarget,captureCopyReference,projectSnapshot:()=>lastProjectReport?structuredClone(lastProjectReport):null,invalidate,onDidChange:events.event,snapshot:()=>metadata?{database:metadata.database,dialect:metadata.dialect,loadedAt:metadata.loadedAt,...(Array.isArray(metadata.sqlMode)&&{sqlMode:[...metadata.sqlMode]})}:null,dispose(){disposed=true;if(analyses.get(vscode)===api)analyses.delete(vscode);scopeCache.clear();ddlPreviews.clear();preparedRenames.clear();projectPlans.clear();consoleTypes.clear();invalidate();for(const sub of subscriptions)sub.dispose();}};
+  analyses.set(vscode,api);
+  return api;
 }
-module.exports={registerSQLAnalysis};
+module.exports={registerSQLAnalysis,analysisOf:vscode=>analyses.get(vscode)};

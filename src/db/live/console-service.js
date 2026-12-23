@@ -1,6 +1,7 @@
 'use strict';
 
 const { driverText, unfilteredChange, countRows } = require('../sql-lexis');
+const { runsAgain } = require('../run-again');
 const { typeText } = require('../column-type');
 const { kindOf, writable } = require('../grid-statements');
 const { failure } = require('./process-lines');
@@ -87,8 +88,10 @@ class LiveConsoleService {
   }
   _switch(connection, name) { return this._source.switches === 'catalog' ? connection.setCatalog(name) : connection.setSchema(name); }
 
-  async query(sql, { sessionId, maxRows = 500, skipRows = 0, timeoutMs = 0, allowUnboundedDml = false } = {}) {
+  /** `page` says that the statement ran before and only other rows of it are wanted, which a statement that changes something must not be asked for. */
+  async query(sql, { sessionId, maxRows = 500, skipRows = 0, timeoutMs = 0, allowUnboundedDml = false, page = false } = {}) {
     const session = this._session(sessionId);
+    if (page && !runsAgain(sql, this.dialect)) throw fail('ROCKETBRAIN_PAGE_WRITE', 'Only a statement that reads rows can fetch another page.');
     if (session.controller) throw fail('ROCKETBRAIN_SESSION_BUSY', 'This console already has a running query.');
     const scope = this.inspectDmlScope(sql);
     if (scope && !scope.hasWhere && !allowUnboundedDml) throw fail('ROCKETBRAIN_UNBOUNDED_DML', `Review the ${scope.command} without an outer WHERE clause before running it.`);
@@ -143,7 +146,8 @@ class LiveConsoleService {
     const messages = (answer.messages ?? []).map(item => item.text).filter(Boolean);
     const executedAt = answer.executedAt ?? ended;
     const before = item => item.start ?? Math.max(0, skipRows);
-    const grid = item => ({ ...gridHead(item), rows: item.rows, rowCount: item.rows.length, truncated: Boolean(item.truncated),
+    // `cut` has the places [row, column] of the values of which only the beginning was read.
+    const grid = item => ({ ...gridHead(item), rows: item.rows, rowCount: item.rows.length, truncated: Boolean(item.truncated), ...(item.cut?.length && { cut: item.cut }),
       durationMs: Math.round((ended - started) * 100) / 100, affectedRows: 0, warningCount: messages.length,
       executionMs: Math.round(executedAt - started), fetchingMs: Math.round(ended - executedAt), ...(before(item) > 0 && { startRow: before(item) + 1 }) });
     const affectedRows = updated.reduce((sum, item) => sum + Math.max(0, item.updated), 0);

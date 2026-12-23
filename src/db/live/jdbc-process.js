@@ -37,6 +37,12 @@ function take(answer, tag, fields) {
       if (!results.length) results.push({ columns: [], rows: [] });
       results.at(-1).rows.push(fields);
       break;
+    // The columns of the last row of which only the beginning came.
+    case 'K': {
+      const last = results.at(-1);
+      (last.cut ??= []).push(...(fields[0] ?? '').split(' ').map(column => [last.rows.length - 1, Number(column)]));
+      break;
+    }
     case 'Z': {
       const list = answer.tables ?? answer.columns;
       if (list) { answer.truncated = fields[0] === 'true'; break; }

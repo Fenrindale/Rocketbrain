@@ -10,7 +10,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { fileURLToPath, pathToFileURL } = require('node:url');
 const { test } = require('node:test');
-const { KIND, declarations, inherits, authored, usagesText, inheritorsText, quietWithoutUsages, implementations, parseBlame, authorText } = require('../src/code-vision');
+const { KIND, declarations, inherits, authored, usagesText, inheritorsText, quietWithoutUsages, implementations, isFunctionAt, parseBlame, authorText } = require('../src/code-vision');
 const { COMMANDS, registerCodeVision } = require('../src/code-vision-vscode');
 
 const point = (line, character = 0) => ({ line, character });
@@ -84,6 +84,17 @@ test('a lambda, a method reference and the declaration itself are no implementat
   const place = (line, character) => ({ uri: 'file:///a', range: { start: point(line, character), end: point(line, character + 1) } });
   const found = implementations([place(0, 9), place(1, 9), place(2, 9), place(3, 6), place(3, 0)], { uri: 'file:///a', position: point(3, 0) }, () => lines);
   assert.deepEqual(found.map(item => item.range.start), [point(3, 6)]);
+});
+
+test('a lambda and a method reference are told however long their head is and whatever stands in it', () => {
+  for (const code of ['(a, b) -> a', 'x\n  -> x', '(int a,\n int b,\n int c)\n -> a', '(@Min(1) int a) -> a', '(@In({1, 2}) int a) -> a', '(a /* (b) */) -> a', '(a, // the first )\n b) -> a', '(@Own(") {") int a) -> a', '() -> { }', 'find()::name', 'int[]::new', 'new Box()::name',
+    'Map<String, List<X>>::get', 'this::go', '"a"::concat', 'java.util.List::of']) assert.equal(isFunctionAt(code), true, code);
+  for (const code of ['Tap() { public int flow(int a) { return a; } }', 'Tap(x -> 1) {', 'Order<String>() {', 'Tap implements Valve { Valve a = x -> 1; }', 'Pair(int a, int b) { }', 'go(int n) { run(x -> 1); }', 'go(int n);', 'ONE(x -> 1), TWO', 'ONE;', 'Box<T extends List<X> & Lid> extends Top<T> { }']) assert.equal(isFunctionAt(code), false, code);
+  assert.deepEqual([isFunctionAt('(int a,\n int b'), isFunctionAt('a /* no end'), isFunctionAt('')], [undefined, undefined, undefined], 'the text ends before that is clear');
+  assert.equal(isFunctionAt('a = (b) -> c', 4), true);
+  // A head of many lines is read to its end.
+  const lines = ['Mix a = (', ...Array.from({ length: 30 }, (_, index) => `    int a${index},`), '    int last) -> 0;', 'class Own implements Mix { }'], range = { start: point(0, 8), end: point(0, 9) };
+  assert.deepEqual(implementations([{ uri: 'file:///a', range }, { uri: 'file:///a', range: { start: point(32, 6), end: point(32, 9) } }], { uri: 'file:///b', position: point(0, 0) }, () => lines).map(item => item.range.start.line), [32]);
 });
 
 test('the author is who wrote the most lines of a declaration', () => {

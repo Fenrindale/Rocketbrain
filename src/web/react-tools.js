@@ -2,8 +2,9 @@
 
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { inside, runWorker, selectNode } = require('./vue-tools');
-const { reactWorker } = require('./react-worker');
+const { inside, selectNode, smallJson } = require('./vue-tools');
+const { keepWorkers, stampOf } = require('./kept-worker');
+const { reactService } = require('./react-service');
 
 const maxSourceBytes=256*1024;
 const nodeSetting='rocketbrain.react.nodePath';
@@ -13,10 +14,9 @@ async function localFile(root,file) {
   if (physical && inside(root,physical) && (await fs.stat(physical)).isFile()) return physical;
 }
 
-async function readManifest(file) {
-  if ((await fs.stat(file)).size>maxSourceBytes) throw Error('React project metadata exceeds its inspection limit.');
-  return JSON.parse((await fs.readFile(file,'utf8')).replace(/^\uFEFF/,''));
-}
+const readManifest=file=>smallJson(file,'React project metadata exceeds its inspection limit.');
+/** The processes that answer. Each keeps the TypeScript of its project loaded, with what it read of the project. */
+const reactWorkers=()=>keepWorkers({label:'React',serve:reactService,timeoutMs:8500});
 
 async function inspectReactProject(workspace,file) {
   const boundary=await fs.realpath(workspace);
@@ -42,26 +42,34 @@ async function inspectReactProject(workspace,file) {
   }
 }
 
-async function inspectReactProps({workspace,file,source,offset,action,nodePath,signal}) {
+/**
+ * workers: the kept ones. Without them a process answers this question only. files: another number once files came or went in the project.
+ * changed: the files that were written since then. drafts: {file,text} of the other files that are open with changes.
+ */
+async function inspectReactProps({workspace,file,source,offset,action,nodePath,signal,workers,files=0,changed=[],drafts=[]}) {
   if (!['complete','definition','references','check'].includes(action) ||
       typeof source!=='string' || Buffer.byteLength(source)>maxSourceBytes ||
       !Number.isSafeInteger(offset) || offset<0 || offset>source.length) return;
   const project=await inspectReactProject(workspace,file);
   if (!project) return;
   const node=await selectNode(nodePath,nodeSetting);
-  const worker=await runWorker(project,node,{source,offset,action,file:project.source,entry:project.entry,config:project.config},
-    signal,{worker:reactWorker,label:'React',timeoutMs:8500});
-  await worker.closed;
-  if (!worker.ready) return;
+  const own=workers ?? reactWorkers();
+  let ready;
+  try {
+    const key=JSON.stringify([node,project.entry,stampOf(await fs.stat(project.entry))]);
+    ready=await own.ask({root:project.root,node,key},{source,offset,action,files,changed,drafts,root:project.root,file:project.source,
+      entry:project.entry,config:project.config},signal);
+  } finally { if (!workers) own.stop(); }
+  if (!ready) return;
   const verified=[];
-  for (const location of worker.ready.locations||[]) {
+  for (const location of ready.locations||[]) {
     const physical=await localFile(project.root,location.file);
     if (physical && /\.[cm]?tsx?$/u.test(physical) &&
         !path.relative(location.file,physical) && !physical.split(path.sep).includes('node_modules')) {
       verified.push({...location,file:physical});
     }
   }
-  return {...worker.ready,locations:verified};
+  return {...ready,locations:verified};
 }
 
-module.exports={inspectReactProps};
+module.exports={inspectReactProps,reactWorkers};

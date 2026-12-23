@@ -2,7 +2,8 @@
 
 const path = require('node:path');
 const fs = require('node:fs/promises');
-const { inspectVueProject, selectNode, checkVueProject, vueDefinition, startVueServer, inside } = require('./vue-tools');
+const { isWithin } = require('../disk-events');
+const { inspectVueProject, selectNode, checkVueProject, vueDefinition, vueWorkers, startVueServer, inside } = require('./vue-tools');
 
 const namespace = 'rocketbrain.vue';
 const selector = { language: 'vue', scheme: 'file' };
@@ -13,6 +14,7 @@ function registerVueWorkbench(context, vscode) {
   const results = new Map();
   const servers = new Map();
   const pendingStarts = new Map();
+  const workers = vueWorkers();
   let definitionCount = 0;
   let closing = false;
   let watcher;
@@ -49,7 +51,7 @@ function registerVueWorkbench(context, vscode) {
   }
 
   function handleSourceChange(file) {
-    if (!/\.(?:vue|[cm]?[jt]sx?|json)$/i.test(file) || file.split(path.sep).some(name => ['node_modules', '.git', 'dist'].includes(name))) return;
+    if (!/\.(?:vue|[cm]?[jt]sx?|json)$/i.test(file) || isWithin(vscode.workspace, file, ['node_modules', '.git', 'dist'])) return;
     for (const root of new Set([...checks.keys(), ...results.keys()])) if (inside(root, file)) clear(root);
   }
 
@@ -172,6 +174,7 @@ function registerVueWorkbench(context, vscode) {
 
   async function disposeWork() {
     for (const controller of [...checks.values(), ...pendingStarts.values()]) controller.abort();
+    workers.stop();
     results.clear();
     if (!closing) diagnostics.clear();
     await Promise.allSettled([...servers.values()].map(server => server.stop()));
@@ -189,7 +192,7 @@ function registerVueWorkbench(context, vscode) {
         const project = await inspect(document.uri);
         const source = document.getText();
         const definition = await vueDefinition(project, await nodeFor(document.uri), {
-          file: document.uri.fsPath, source, offset: document.offsetAt(position), signal: controller.signal });
+          file: document.uri.fsPath, source, offset: document.offsetAt(position), signal: controller.signal, workers });
         if (!definition || document.version !== version || controller.signal.aborted || !vscode.workspace.isTrusted) return;
         const sameFile = definition.file === await fs.realpath(document.uri.fsPath);
         const origin = new vscode.Range(document.positionAt(definition.origin.start), document.positionAt(definition.origin.end));
@@ -214,6 +217,7 @@ function registerVueWorkbench(context, vscode) {
       if (event.contentChanges.length && event.document.uri.scheme === 'file') handleSourceChange(event.document.uri.fsPath);
     }),
     vscode.workspace.onDidChangeWorkspaceFolders(() => { void disposeWork(); }),
+    vscode.workspace.onDidChangeConfiguration(event => { if (event.affectsConfiguration(namespace)) workers.stop(); }),
     register('checkProject', check), register('startDevServer', start), register('stopDevServer', stop),
     { dispose() { closing = true; void disposeWork(); } });
   return { inspect };

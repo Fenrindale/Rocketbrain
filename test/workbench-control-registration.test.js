@@ -53,6 +53,9 @@ test('Workbench Java and Database action targets resolve to a declared or regist
   for (const [, name] of modules.matchAll(/(\w+Dialog): asked\(/gu)) native.add(`rocketbrain.desktop.${name}`);
   // The rows of the main menu register theirs with a helper (rocketbrainMenuCommands.ts).
   for (const [, id] of modules.matchAll(/\bon\('(rocketbrain\.[^']+)', '/gu)) native.add(id);
+  // The keys and clicks of an editor register theirs with a helper of the same name (rocketbrainEditKeys.ts).
+  assert.ok(modules.includes('const on = (id: string, run: (...args: any[]) => unknown) => host.keep(CommandsRegistry.registerCommand(id, '));
+  for (const [, id] of modules.matchAll(/\bon\('(rocketbrain\.[^']+)', \(/gu)) native.add(id);
   // New Project and New Module register theirs through their host (rocketbrainProjectWizard.ts).
   for (const [, id] of modules.matchAll(/\bhost\.command\('(rocketbrain\.[^']+)'/gu)) native.add(id);
   // Code navigation registers its commands from a table.

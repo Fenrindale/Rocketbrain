@@ -22,7 +22,7 @@ function registerRequestEditor(vscode, { service, rootOf, environmentFolders, ch
   // The values a file sees, and which of them only the private file holds.
   async function valuesOf(document) {
     const file = document.uri.fsPath, name = chosen(file); let found = { values: {}, files: {} }; if (name) try { found = await service.environments.values(name, file, rootOf(file), await environmentFolders()); } catch { /* The problem is told when a request is sent. */ }
-    let open = {}; if (found.files.public) try { open = JSON.parse((await textIn(found.files.public)).replace(/^﻿/u, ''))[name] ?? {}; } catch { /* Not a whole file now. */ }
+    let open = {}; if (found.publicText) try { open = JSON.parse(found.publicText.replace(/^﻿/u, ''))[name] ?? {}; } catch { /* Not a whole file now. */ }
     return { name, ...found, hidden: new Set(Object.keys(found.values).filter(key => !Object.hasOwn(open, key))), scopes: { environment: found.values, global: service.memory.global } };
   }
   // The requests and files that `run` can name.
@@ -52,8 +52,9 @@ function registerRequestEditor(vscode, { service, rootOf, environmentFolders, ch
   } }, { label: 'HTTP Request' }));
   subscriptions.push(vscode.languages.registerFoldingRangeProvider(SELECTOR, { provideFoldingRanges: document => { const { text, file } = read(document); return folds(file, text).map(({ start, end }) => new vscode.FoldingRange(start, end, vscode.FoldingRangeKind.Region)); } }));
 
-  async function fileNamed(document, { path: name, response }) {
-    const { scopes } = await valuesOf(document), full = path.resolve(folder(document), name.replace(/\{\{\s*([^}]+?)\s*\}\}/gu, (whole, key) => textOf(scopes.environment[key] ?? scopes.global[key]) || whole)), root = rootOf(document.uri.fsPath);
+  /** The file that a path in the text names. known: what the variables in it stand for, for who asks about many. */
+  async function fileNamed(document, { path: name, response }, known = () => valuesOf(document)) {
+    const { scopes } = name.includes('{{') ? await known() : {}, full = path.resolve(folder(document), name.replace(/\{\{\s*([^}]+?)\s*\}\}/gu, (whole, key) => textOf(scopes.environment[key] ?? scopes.global[key]) || whole)), root = rootOf(document.uri.fsPath);
     return [full, response && root && path.join(service.folderOf(root), name)].find(item => item && fs.existsSync(item));
   }
   // The place of a member in an environment file.
@@ -79,7 +80,8 @@ function registerRequestEditor(vscode, { service, rootOf, environmentFolders, ch
     return new vscode.Hover(hover, range(document, found.start, found.end));
   } }));
   subscriptions.push(vscode.languages.registerDocumentLinkProvider(SELECTOR, { async provideDocumentLinks(document) {
-    const links = []; for (const request of read(document).file.requests) for (const item of request.responses.slice(0, 100)) { const target = await fileNamed(document, { ...item, response: true }); if (target) links.push(new vscode.DocumentLink(range(document, item.start, item.end), vscode.Uri.file(target))); } return links;
+    const links = []; let values; const known = () => values ??= valuesOf(document);
+    for (const request of read(document).file.requests) for (const item of request.responses.slice(0, 100)) { const target = await fileNamed(document, { ...item, response: true }, known); if (target) links.push(new vscode.DocumentLink(range(document, item.start, item.end), vscode.Uri.file(target))); } return links;
   } }));
 
   // Problems, a moment after the last change.

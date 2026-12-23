@@ -5,7 +5,8 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { identities, keyOf, listTitle, marksOf, plan, questions, rowOf, scan, targetAt, tooltip } = require('../src/java/inheritance-marks');
+const { source } = require('../src/java/class-members');
+const { bodyAt, declaredAnew, difference, identities, keyOf, listTitle, marksOf, namedMethod, outline, plan, questions, rowOf, scan, targetAt, targetNamed, tooltip } = require('../src/java/inheritance-marks');
 
 const text = `package shop;
 
@@ -256,4 +257,129 @@ test('the list of several targets is headed like the one of Implementation(s)', 
   assert.equal(listTitle(method('compare', 'Tap'), 2), 'Choose Implementation of Tap.compare(String, String) (2 found)');
   assert.deepEqual(rowOf(targetAt(text, text.indexOf('FINE {'))), { label: "Enum constant 'FINE' in 'Grade'", detail: '(shop)', icon: 'symbol-class' });
   assert.deepEqual(rowOf(targetAt('enum Bare {}', 6)), { label: 'Bare', detail: '', icon: 'symbol-enum' });
+});
+
+const outlineOf = value => outline(source(value));
+/** What an edit of the text changes: "all", or the names. */
+const changedBy = (from, to, before = text) => { assert.ok(before.includes(from), from); const { isAll, names } = difference(outlineOf(before), outlineOf(before.replace(from, () => to))); return isAll ? 'all' : names.sort(); };
+
+test('the outline knows every class and method the reader finds', () => {
+  const file = source(text), { classes, names, isWhole } = outline(file);
+  assert.deepEqual([...classes.keys()].sort((a, b) => a - b), file.parts.filter(part => part.type === 'class-body').map(part => part.start).sort((a, b) => a - b));
+  for (const item of found.methods) { assert.ok(names.has(item.name), item.name); assert.ok(classes.has(item.body), item.name); }
+  assert.equal(isWhole, true);
+  // Classes below names with types, with an annotation, inside another one, and what only looks like the head of a class.
+  const more = outlineOf('class A { Object o = new java.util.HashMap<String, List<A>>() { }, p = outer.new Inner<>(1) { }, q = new @Quiet Thing() { }; void m() { if (a(1)) { } class B { } Class<?> c = A.class; record P(int x) { P { } } int[] all = new int[] { 1 }; } }');
+  assert.equal(more.classes.size, 6); assert.equal(more.isWhole, true);
+});
+
+test('what is written within a method, comments and blanks leave the outline alone, letter by letter', () => {
+  const PAIRS = { '(': ')', '{': '}', '[': ']', '"': '"' }, before = outlineOf(text);
+  for (const [place, code] of [['Runnable again = () -> bend();', 'int all = 0; for (int i = 0; i < 3; i++) { all += Math.max(i, list.get("a").size()); } '], ['return rate <= 0 ? 0', 'if (rate > 3 && name.equals("x")) { run(() -> { bend(); }); } '], ['return n == 0 ? 0', 'int half = switch (n) { case 1 -> 2; default -> 3; }; ']]) {
+    let left = '', right = '';
+    for (const letter of code) {
+      // The editor closes brackets and quotes on its own.
+      if (right[0] === letter && ')}]"'.includes(letter)) right = right.slice(1); else if (PAIRS[letter]) right = PAIRS[letter] + right;
+      left += letter; const { isAll, names } = difference(before, outlineOf(text.replace(place, () => left + right + place))); assert.deepEqual([isAll, names], [false, []], left + right);
+    }
+  }
+  assert.deepEqual(changedBy('    abstract void bend();', '    /** Turns it. */\n    abstract   void bend( ) ; // so'), []);
+  // The statement in front of a class without a name cannot be read, but the class is still there.
+  const open = outlineOf(text.replace('Object inner = new Object()', 'int half = 1 Object inner = new Object()')); assert.deepEqual([difference(before, open).isAll, difference(before, open).names, open.isWhole], [false, [], false]);
+  assert.equal(outlineOf(text.replace('return n == 0', 'run(1; return n == 0')).isWhole, false, 'a bracket is open');
+});
+
+test('an edit of a declaration changes the outline for all that rest on it', () => {
+  for (const [from, to] of [['import java.util.Comparator;', 'import java.util.*;'], ['package shop;', 'package shops;'], ['class Tap extends Pipe', 'class Tap extends Valve'], ['class Tap extends', 'final class Tap extends'], ['    class Step', '    static class Step'], ['record Pair(int left', 'record Pair(long left'],
+    // A class without a name that comes, goes or is one of another type; a constant with a body.
+    ['Runnable again = () -> bend();', 'Runnable again = new Runnable() { };'], ['return new Valve() {', 'return new Pipe() {'], ['LOW,', 'LOW {},']]) assert.equal(changedBy(from, to), 'all', to);
+  assert.deepEqual(changedBy('abstract void bend();', 'abstract void bend(int angle);'), ['bend']);
+  assert.deepEqual(changedBy('abstract void bend();', 'void bend() {}'), ['bend'], 'a body');
+  assert.deepEqual(changedBy('abstract void bend();', 'abstract void bent();'), ['bend', 'bent']);
+  assert.deepEqual(changedBy('final void seal() {}', 'private void seal() {}'), ['seal']);
+  assert.deepEqual(changedBy('return new Valve() { public int flow(int rate)', 'return new Valve() { public int flow(long rate)'), ['flow'], 'a method of a class without a name');
+  assert.deepEqual(changedBy('    LOW,', '    LOW, MID,'), ['FINE', 'LOW', 'MID'], 'the constants of a list together');
+  assert.deepEqual(changedBy('static final Valve SHARED', 'static final Pipe SHARED'), ['SHARED']);
+  assert.deepEqual(changedBy('return rate + 1;', 'return rate + 2;'), []);
+  // Fields with braces in their values.
+  const braces = 'class Sizes {\n    int[] low = { 1 }, high = { 2 };\n    int half = switch (low.length) { default -> 1; };\n    void show() { }\n}\n';
+  const both = changedBy('int[] low', 'long[] low', braces); assert.equal(both.includes('low') && both.includes('high'), true, 'the type is that of both'); assert.deepEqual(changedBy('int half', 'long half', braces), ['half']);
+  assert.deepEqual(changedBy('{ 2 }', '{ 2, 3 }', braces), []); assert.deepEqual(changedBy('void show()', 'int show()', braces), ['show']);
+  // "new Name<>() {" gets its types from the statement around it, and a class within a method may use what the head of the method declares.
+  const inner = 'class Sorts {\n    <T extends Valve> void all() {\n        Order<T, Pipe> order = new Order<>() { public int rank(Pipe one) { return 1; } };\n    }\n}\n';
+  assert.deepEqual(changedBy('Order<T, Pipe>', 'Order<T, Tap>', inner), ['rank']);
+  assert.deepEqual(changedBy('<T extends Valve>', '<T extends Pipe>', inner), ['all', 'rank']);
+  // Which classes a module knows is told by its own file.
+  const module = '@Deprecated\nopen module shop.app {\n    requires java.sql;\n}\n'; assert.equal(changedBy('java.sql', 'java.xml', module), 'all'); assert.deepEqual(changedBy('requires java.sql;', '// a note\n    requires  java.sql;', module), []);
+  // Lombok makes methods of the fields.
+  const fields = 'import lombok.Getter;\n\n@Getter\nclass Sizes implements Sized {\n    private int size;\n}\n';
+  assert.equal(changedBy('int size', 'int width', fields), 'all'); assert.deepEqual(changedBy('int size', 'int width', fields.replaceAll('lombok', 'own')), ['size', 'width']);
+});
+
+test('with the numbers of the classes a declaration keeps its name while a class before it cannot be read', () => {
+  const value = 'class Tap {\n    void open() {\n        run(new Valve() { public int flow(int rate) { return 1; } });\n        run(new Valve() { public int flow(int rate) { return 2; } });\n    }\n}\n', broken = value.replace('run(new Valve() { public int flow(int rate) { return 1;', 'int a = 1 run(new Valve() { public int flow(int rate) { return 1;');
+  const idOf = (code, words, isNumbered) => { const all = scan(code); return identities(all, isNumbered ? outlineOf(code).classes : undefined).get(all.methods.find(item => code.slice(item.at).startsWith(`flow(int rate) { return ${words}`))); };
+  assert.equal(scan(broken).methods.length, scan(value).methods.length - 1);
+  assert.equal(idOf(broken, 2, true), idOf(value, 2, true)); assert.notEqual(idOf(value, 1, true), idOf(value, 2, true));
+  assert.equal(idOf(broken, 2), idOf(value, 1), 'the turn alone would take it for the other one');
+});
+
+test('a method of an interface may stand below one of an interface it extends, and below nothing else', () => {
+  const { methods } = scan('interface Top { void go(); boolean equals(Object other); }\ninterface Low extends Top { void go(); }\nclass Leaf { public boolean equals(Object other) { return true; } }\n');
+  assert.deepEqual(methods.map(item => [item.name, item.up, item.isInterface]), [['go', false, true], ['equals', false, true], ['go', true, true], ['equals', true, false]]);
+});
+
+test('a constant overrides the method of its enum however it writes the types', () => {
+  const locals = (own, constant) => scan(`enum Grade {\n    ONE {\n        ${constant}\n    };\n    ${own}\n}\n`).methods.filter(item => item.owner === 'Grade').map(item => item.local.map(place => place.line));
+  assert.deepEqual(locals('int all(List<String> a) { return 0; }', 'int all(java.util.List<String> a) { return 1; }'), [[2]]);
+  assert.deepEqual(locals('<T> T pick(T a) { return a; }', '<X> X pick(X a) { return a; }'), [[2]]);
+  assert.deepEqual(locals('<T> T pick(T a) { return a; }', 'String pick(String a) { return a; }'), [[]], 'another method of the name');
+  assert.deepEqual(locals('int all(int... a) { return 0; } int all(int a) { return 0; }', 'int all(int[] a) { return 1; }'), [[2], []]);
+  assert.deepEqual(locals('int all(int a) { return 0; }', 'int all(long a) { return 1; }'), [[]]);
+  assert.deepEqual(locals('static int all(int a) { return 0; }', 'static int all(int a) { return 1; }'), [[]]);
+});
+
+test('the code before a call is told by a number that changes with it, also for thousands of calls in one method', () => {
+  const callsOf = code => scan(`class A extends B {\n    int go(int n) {\n        ${code}\n    }\n}\n`).calls, [one] = callsOf('int size = 1; return go(size);');
+  assert.deepEqual([one.uses('size'), one.uses('go'), one.uses('later')], [true, true, false]);
+  assert.equal(callsOf('int size = 1; /* a note */\n return go( size ); // more')[0].basis, one.basis);
+  assert.equal(callsOf('int size = 1; return go(size) + 1;')[0].basis, one.basis, 'what stands behind the call');
+  for (const other of ['long size = 1; return go(size);', 'int size = 1; return go(size + 1);', 'int sized = 1; return go(size);']) assert.notEqual(callsOf(other)[0].basis, one.basis, other);
+  // What stands behind a call is not in its code.
+  const two = callsOf('go(1); int later = 2; return go(later);'); assert.deepEqual(two.map(call => call.uses('later')), [false, true]);
+  // Each call has a number of its own, and none keeps the words before it: a file of generated code has thousands of calls in one method.
+  const many = callsOf(Array.from({ length: 3000 }, (_, index) => `go(${index});`).join('\n        '));
+  assert.deepEqual([many.length, new Set(many.map(call => call.basis)).size], [3000, 3000]);
+  assert.equal(many.every(call => typeof call.basis === 'number' && Object.values(call).every(value => typeof value !== 'object')), true);
+});
+
+test('the place of an answer names a class or the class of a method, and nothing at a lambda', () => {
+  const code = 'class Use {\n    Step first = new Step() { public void go() { } };\n    Step second = x -> { };\n    class Inner { void deep() { } }\n}\nenum Grade { ONE { void go() { } }, TWO }\n', file = source(code);
+  const headAt = (words, add = 0) => { const body = bodyAt(file, code.indexOf(words) + add); return body && code.slice(body.parent.start, body.start).trim(); };
+  assert.deepEqual([headAt('Use'), headAt('Step()'), headAt('go() { } };'), headAt('Inner'), headAt('deep()'), headAt('ONE')], ['class Use', 'new Step()', 'new Step()', 'class Inner', 'class Inner', 'ONE']);
+  assert.deepEqual([headAt('x -> '), headAt('TWO'), headAt('first')], [undefined, undefined, undefined]);
+});
+
+test('a method that a class below declares anew without a body is found in its text', () => {
+  const above = source('package shop;\nclass Tap<T> {\n    protected int size(T a) { return 0; }\n    void near() { }\n    void done() { }\n}\n');
+  const find = (name, code) => { const below = source(code), found = declaredAnew(above, above.text.indexOf(name), below, bodyAt(below, code.indexOf('Low'))); return found && code.slice(...found); };
+  const low = 'abstract class Low extends Tap<String> {\n    protected abstract int size(String a);\n    abstract void near();\n    void done() { }\n}\n';
+  assert.deepEqual([find('size(', `package shop;\n${low}`), find('near(', `package shop;\n${low}`), find('done(', `package shop;\n${low}`)], ['size', 'near', undefined]);
+  // One that takes something else than what Low puts in for T is another method.
+  const many = 'package shop;\n' + low.replace('Tap<String>', 'Tap<Long>'); assert.deepEqual([find('size(', many), find('near(', many)], [undefined, 'near']);
+  // A method without a word of access is not seen in another package.
+  assert.deepEqual([find('size(', `package far;\n${low}`), find('near(', `package far;\n${low}`)], ['size', undefined]);
+});
+
+test('a method the engine names by words alone is found in the text of its library, and told by the words without one', () => {
+  const code = 'package org.jobs;\n\npublic interface Job {\n    void run(int a);\n    void run(Plan a);\n    interface Part { void run(Plan a); }\n}\n', file = source(code), own = { name: 'run', parameters: ['Plan'] };
+  const at = (words, method = own) => { const found = namedMethod(file, words, method); return found && code.slice(0, found[0]).split('\n').length; };
+  assert.deepEqual([at('org.jobs.Job.run'), at('org.jobs.Job$Part.run'), at('Job.class'), at('Job$Part.class')], [5, 6, 5, 6]);
+  assert.equal(at('org.jobs.Job.run', { name: 'run', parameters: ['Other'] }), 4, 'the first one that takes as many');
+  assert.equal(at('org.jobs.Job.stop', { name: 'stop', parameters: [] }), undefined);
+  const told = (path, words) => { const target = targetNamed(path, words); return `${target.label} (${target.package})`; };
+  assert.equal(told('/jobs.jar/org.jobs/Job.class', 'org.jobs.Job.run'), 'Job (org.jobs)');
+  assert.equal(told('/jobs.jar/org.jobs/Job$Part.class', 'org.jobs.Job$Part.run'), 'Part in Job (org.jobs)');
+  assert.equal(told('/jobs.jar/org.jobs/Job$Part.class', 'Job$Part.class'), 'Part in Job (org.jobs)');
+  assert.equal(told('/p/src/shop/Tap.java', 'Tap.java'), 'Tap ()');
 });

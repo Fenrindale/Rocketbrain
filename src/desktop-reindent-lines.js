@@ -3,6 +3,7 @@
 const { lexJava } = require('./spring/java');
 const { sourceLayout } = require('./db/sql-analysis');
 const { splitFormatScript, storedProgramLayout } = require('./db/sql-format-script');
+const { askEditor, missingEngine } = require('./java/engine-client');
 
 const maxSourceBytes = 1024 * 1024;
 const lineStart = (source, offset) => offset === 0 ? 0 : source.lastIndexOf('\n', offset - 1) + 1;
@@ -147,13 +148,14 @@ async function reindentEditorLines(vscode, getSqlOptions) {
   const insertSpaces = editor.options.insertSpaces !== false;
   if (!Number.isSafeInteger(tabSize) || tabSize < 1 || tabSize > 16) return;
 
-  let changes;
+  let changes, reason;
   try {
     if (document.languageId === 'java') {
-      const edits = await vscode.commands.executeCommand('vscode.executeFormatDocumentProvider', document.uri,
-        { tabSize, insertSpaces });
-      const formatted = formattedSource(document, source, edits);
-      changes = javaIndentation(source, formatted);
+      const { answer: edits, failure } = await askEditor(document.uri, ['textDocument/formatting', 'textDocument/rangeFormatting'],
+        () => vscode.commands.executeCommand('vscode.executeFormatDocumentProvider', document.uri, { tabSize, insertSpaces }));
+      // Without an engine there is no layout to take the indentation from, which is not the same as nothing to change.
+      reason = edits?.length ? undefined : failure ?? await missingEngine(vscode, true);
+      changes = reason ? [] : javaIndentation(source, formattedSource(document, source, edits));
     } else {
       const options = getSqlOptions(document) ?? {};
       changes = sqlIndentation(source, options, insertSpaces ? ' '.repeat(tabSize) : '\t');
@@ -166,6 +168,7 @@ async function reindentEditorLines(vscode, getSqlOptions) {
   if (vscode.window.activeTextEditor !== editor || document.isClosed || document.version !== version ||
       selections.length !== editor.selections.length ||
       !selections.every((selection, index) => selection.isEqual(editor.selections[index]))) return;
+  if (reason) return vscode.commands.executeCommand('rocketbrain.desktop.refactoring.hint', { message: reason });
   const selected = changes.filter(change => {
     const { line } = document.positionAt(change.start);
     return selections.some(selection => line >= selection.start.line &&

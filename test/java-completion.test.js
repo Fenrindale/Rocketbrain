@@ -78,6 +78,13 @@ test('what a completed name brings with it', () => {
   assert.equal(shaped(inMethod('name.tri|'), [['trim() : String', 'Method', 9035, 'String']], { brackets: false }).line('trim'), 'name.trim');
 });
 
+test('a completed class keeps the types and the brackets that its name has already', () => {
+  const list = ['ArrayList', 'Class', 9164, 'java.util', 'ArrayList<>()'], line = (code, row = list, mode = 'replacing') => shaped(inMethod(code), [row]).line(row[0], mode);
+  for (const [there, wanted] of [['Arr|;', 'ArrayList<>($0);'], ['Arr|ayList<String>();', 'ArrayList<String>($0);'], ['Lin|kedList<String>(10);', 'ArrayList<String>(10);'], ['Arr|ayList<List<String>>( ).size();', 'ArrayList<List<String>>($0).size();'], ['Arr|ayList<String>;', 'ArrayList<String>($0);'], ['Arr|ayList(10);', 'ArrayList<>(10);'], ['Arr|ayList();', 'ArrayList<>($0);']]) assert.equal(line(`Object o = new ${there}`), `Object o = new ${wanted}`, there);
+  assert.equal(line('Object o = new ArrayList|<String>();', list, 'inserting'), 'Object o = new ArrayList<String>($0);'); assert.equal(line('new Run|nable();', ['Runnable', 'Interface', 9164, 'java.lang', 'Runnable() {\n\t${0}\n};']), 'new Runnable($0);'); assert.equal(line('new Comp|arator<String>();', ['Comparator', 'Interface', 9164, 'java.util', 'Comparator<${1:T}>() {\n\t${0}\n}']), 'new Comparator<String>($0);');
+  assert.equal(line('Object o = new Thr|;', ['Thread', 'Class', 9164, 'java.lang', 'Thread()']), 'Object o = new Thread();', 'without them the text of the engine stays');
+});
+
 test('a call in front of brackets or letters gets its own, or uses them', () => {
   assert.deepEqual(bracketsAfter('name.substring(1);', 14, true), { move: 1 }); assert.deepEqual(bracketsAfter('name.length();', 11, false), { move: 2 }); assert.deepEqual(bracketsAfter('name.substringabc();', 14, true), { insert: '()', move: 1 }); assert.deepEqual(bracketsAfter('name.lengthabc();', 11, false), { insert: '()', move: 2 }); assert.equal(bracketsAfter('name.length;', 11, false), undefined);
 });
@@ -105,7 +112,7 @@ test('the postfix templates write what they wrote in IntelliJ IDEA', () => {
 test('the templates fit the type of the expression', () => {
   const keys = (code, more) => templatesAt(code, more).list.map(item => item.key).join(' ');
   assert.equal(keys('name.|'), 'arg cast castvar format inst instanceof lambda nn notnull null opt par reqnonnull return serr souf sout soutv switch synchronized try var'); assert.equal(keys('all.|'), 'arg cast castvar for fori forr inst instanceof iter lambda nn notnull null opt par reqnonnull return serr souf sout soutv synchronized toList toSet try var');
-  assert.equal(keys('String s = name.|;'), 'arg cast format opt par reqnonnull switch', 'in an expression'); assert.equal(keys('ok.|'), '', 'a primitive value shows nothing before a letter'); assert.equal(keys('ok.a|'), 'assert'); assert.equal(keys('error.th|'), 'throw'); assert.deepEqual(templatesAt('parts.to|').list.map(item => item.example), ['Arrays.asList(exp)', 'List.of(exp)']); assert.equal(keys('name.so|', { off: ['souf'] }), 'sout soutv');
+  assert.equal(keys('String s = name.|;'), 'arg cast format opt par reqnonnull switch', 'in an expression'); assert.equal(keys('ok.|'), '', 'a primitive value shows nothing before a letter'); assert.equal(keys('ok.a|'), 'arg assert'); assert.equal(keys('size.o|'), 'opt'); assert.equal(keys('error.th|'), 'throw'); assert.deepEqual(templatesAt('parts.to|').list.map(item => item.example), ['Arrays.asList(exp)', 'List.of(exp)']); assert.equal(keys('name.so|', { off: ['souf'] }), 'sout soutv');
   // The one for exceptions comes where the statement ends, not in front of its semicolon.
   assert.equal(keys('name.tr|'), 'try'); assert.equal(keys('name.tr|;'), ''); assert.equal(keys('name.trim().|;'), keys('name.trim().|').replace(' try', '')); assert.equal(keys('name.so|;'), 'souf sout soutv');
   // A comment behind the statement ends its line, with the line ends of Windows as well, and capitals find a key as small letters do.

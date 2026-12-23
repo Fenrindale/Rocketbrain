@@ -34,6 +34,41 @@ test('an HTML tag shows the text that stands in it, and HTML5 Outline shows the 
   assert.deepEqual(shown(fileStructure({ languageId: 'html', name: 'plot.html', text, outline: true }).rows), ['tag Plot', '  tag Beds', '    tag Herbs', '  tag Paths']);
 });
 
+test('HTML5 Outline shows the whole text of a heading, whatever tags it holds', () => {
+  const outline = text => shown(fileStructure({ languageId: 'html', name: 'plot.html', text, outline: true }).rows);
+  assert.deepEqual(outline('<h1>Garden</h1><h2><a href="#beds">All the beds</a></h2><h3><span>In <i>the</i> sun</span></h3><h2>Tools</h2>'), ['tag Garden', '  tag All the beds', '    tag In the sun', '  tag Tools']);
+  assert.deepEqual(outline('<h1>Water <code>twice</code> a day</h1>\n<h2><b>Dry</b><br>places &amp; <em>pots</em></h2>'), ['tag Water twice a day', '  tag Dry places & pots']);
+  // A heading without any words keeps its tag, one without its end tag ends where the next one starts, and a long one is cut.
+  assert.deepEqual(outline('<h1><img src="plot.png"></h1><h2>Open <b>one<h2>Next</h2>'), ['tag h1', '  tag Open one', '  tag Next']);
+  assert.deepEqual(outline(`<h1><b>${'x'.repeat(130)}</b></h1>`), [`tag ${'x'.repeat(120)}…`]);
+  // The tree of the tags still shows with each tag what stands right in it.
+  assert.deepEqual(shown(fileStructure({ languageId: 'html', name: 'plot.html', text: '<h1>Water <code>twice</code> a day</h1>' }).rows), ['tag h1 | Water a day', '  tag code | twice']);
+});
+
+test('an HTML tag whose end tag is not written ends where HTML ends it', () => {
+  const tree = text => shown(fileStructure({ languageId: 'html', name: 'plot.html', text }).rows).map(row => row.replace('tag ', ''));
+  assert.deepEqual(tree('<ul><li>Sow<li>Water<ul><li>beds<li>pots</ul><li>Reap</ul>'), ['ul', '  li | Sow', '  li | Water', '    ul', '      li | beds', '      li | pots', '  li | Reap']);
+  assert.deepEqual(tree('<p>One<p>Two <a href="#">there</a><div>Three</div><p>Four<ul><li><p>Five<p>Six</ul>'),
+    ['p | One', 'p | Two', '  a | there', 'div | Three', 'p | Four', 'ul', '  li', '    p | Five', '    p | Six']);
+  assert.deepEqual(tree('<table><caption>Beds<thead><tr><th>Name<th>Soil<tbody><tr><td>North<td><table><tr><td>clay<td>sand</table><tr><td>South</table>'),
+    ['table', '  caption | Beds', '  thead', '    tr', '      th | Name', '      th | Soil', '  tbody', '    tr', '      td | North', '      td', '        table', '          tr', '            td | clay', '            td | sand', '    tr', '      td | South']);
+  assert.deepEqual(tree('<table><colgroup><col><colgroup><col><col><tr><td>North</table>'), ['table', '  colgroup', '    col', '  colgroup', '    col', '    col', '  tr', '    td | North']);
+  assert.deepEqual(tree('<dl><dt>Fern<dt>Moss<dd>shade<dl><dt>inner<dd>one</dl><dt>Sage<dd>sun</dl>'), ['dl', '  dt | Fern', '  dt | Moss', '  dd | shade', '    dl', '      dt | inner', '      dd | one', '  dt | Sage', '  dd | sun']);
+  assert.deepEqual(tree('<select><optgroup label="a"><option>1<option>2<optgroup label="b"><option>3</select>'), ['select', '  optgroup', '    option | 1', '    option | 2', '  optgroup', '    option | 3']);
+  assert.deepEqual(tree('<html><head><title>Plot</title><body><h1>Beds</h1>'), ['html', '  head', '    title | Plot', '  body', '    h1 | Beds']);
+  assert.deepEqual(tree('<head><meta charset="utf-8"><p>Beds'), ['head', '  meta', 'p | Beds']);
+  // Tags that hold others of their kind, a paragraph around a button, and XML stay as they are written.
+  assert.deepEqual(tree('<div>a<div>b</div></div><span><span>c</span></span><p>d <button><div>e</div></button></p>'), ['div | a', '  div | b', 'span', '  span | c', 'p | d', '  button', '    div | e']);
+  assert.deepEqual(shown(fileStructure({ languageId: 'xml', name: 'plot.xml', text: '<p><p/><li><li/></li></p>' }).rows), ['tag p', '  tag p', '  tag li', '    tag li']);
+});
+
+test('a large HTML text without any end tag is read at once', () => {
+  for (const [piece, count] of [['<li>x', 40000], ['<b>x', 40000], ['<div><p>x', 20000]]) {
+    const begun = Date.now(), { rows } = fileStructure({ languageId: 'html', name: 'long.html', text: piece.repeat(count) + '</i>'.repeat(200) });
+    assert.equal(rows.length, 40000); assert.ok(Date.now() - begun < 5000, piece);
+  }
+});
+
 test('an HTTP request file shows each request with its method, its name or path, its host and what it sends', () => {
   const text = ['POST http://shop.test:8080/carts?x=1 HTTP/1.1', 'Content-Type: application/json; charset=utf-8', 'X-Trace: 1', '', '{ "a": 1 }', '', '### Read the cart',
     '# a remark', 'GET http://shop.test/carts/1', 'Accept: text/plain', '', '> {%', '  client.log("GET /hidden");', '%}', '', '###', '// @name ping', '@host = shop.test', '{{host}}/ping', '',

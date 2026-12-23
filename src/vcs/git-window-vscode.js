@@ -9,6 +9,7 @@ const { issueRules: rulesOf, issueSegments } = require('./issue-links');
 const data = require('./git-log-data');
 const model = require('./git-tool-window-model');
 const { createActions } = require('./git-log-actions');
+const { keepGitState } = require('./git-kept-state');
 const selection = require('./git-selection-history');
 const shelf = require('./git-shelf');
 const patches = require('./git-patch');
@@ -19,6 +20,9 @@ const NONE = 'rocketbrain-no-revision', SHELF = 'rocketbrain-shelf', PATCHED = '
 const FAVORITES = 'rocketbrain.gitWindow.favorites', CONSOLE_LIMIT = 2000, SELECTION_LIMIT = 200, UNVERSIONED_LIMIT = 5000, STASH_LIMIT = 500;
 // The preview of a History tab shows a file up to this many characters; a bigger one is shown as binary content.
 const PREVIEW_LIMIT = 5 * 1024 * 1024;
+// The lists of the Git extension. It makes them anew for each question, so the files in them are compared.
+const CHANGES = ['mergeChanges', 'indexChanges', 'workingTreeChanges', 'untrackedChanges'];
+const isSameChanges = (lists, before) => lists.every((list, at) => list.length === before[at].length && list.every(({ uri, status }, index) => status === before[at][index].status && uri?.path === before[at][index].uri?.path));
 const pad = (value, size = 2) => String(value).padStart(size, '0');
 const stamp = date => `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.${pad(date.getMilliseconds(), 3)}`;
 
@@ -419,36 +423,31 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
   void (async () => {
     const git = await api().catch(() => null);
     if (!git || disposed) return;
-    const seen = new WeakSet(), states = new WeakMap(), changes = new WeakMap(), stashed = new Map();
+    const seen = new WeakSet(), states = new WeakMap(), changes = new WeakMap(), stateOf = keepGitState(actions);
     // Unstash Changes… and the Stash tab of the Commit tool window are there while a repository has stashes. Abort Merge and
     // Resolve Conflicts… of the Git menu are there while a merge runs or files are left unmerged (docs/desktop-03820-git-conflicts.md).
     // The Rebase submenu and the Rebasing branch widget are there while a rebase runs (docs/desktop-03850-git-rebase-state.md).
     let checking = false, again = false, anyStash, anyMerge, anyConflict, conflictFiles = '', anyRebase, rebaseName, anyPick;
-    const merges = new Map(), unmerged = new Map(), rebases = new Map(), picks = new Map();
+    const during = new Map();
     const stashCheck = async () => {
       if (checking) { again = true; return; } checking = true;
       try {
         for (const repo of git.repositories) {
           const root = repo.rootUri?.fsPath; if (!root) continue;
-          const top = (await actions.git(root, ['rev-parse', '-q', '--verify', 'refs/stash'], { allow: [1, 128], quiet: true }).catch(() => ({ out: '' }))).out.trim();
-          if (stashed.has(root) && stashed.get(root) !== top) notify('changes');
-          stashed.set(root, top);
-          merges.set(root, !!(await actions.git(root, ['rev-parse', '-q', '--verify', 'MERGE_HEAD'], { allow: [1, 128], quiet: true }).catch(() => ({ out: '' }))).out.trim());
-          rebases.set(root, await actions.rebaseBranch(root).catch(() => null));
-          picks.set(root, !!(await actions.git(root, ['rev-parse', '-q', '--verify', 'CHERRY_PICK_HEAD'], { allow: [1, 128], quiet: true }).catch(() => ({ out: '' }))).out.trim());
-          // The files as the paths of their URIs in lower case, which the editor banner compares (desktop/workbench/rocketbrainEditorBanner.ts).
-          const out = (await actions.git(root, ['ls-files', '-u', '-z'], { quiet: true }).catch(() => ({ out: '' }))).out;
-          unmerged.set(root, [...new Set(out.split('\0').filter(entry => entry.includes('\t')).map(entry => entry.slice(entry.indexOf('\t') + 1)))]
-            .map(file => `/${path.join(root, file).replace(/\\/g, '/').replace(/^\/+/, '')}`.toLowerCase()));
+          const found = await stateOf(root), before = during.get(root);
+          if (before && before.stash !== found.stash) notify('changes');
+          during.set(root, found);
         }
-        const now = git.repositories.some(repo => stashed.get(repo.rootUri?.fsPath));
+        const known = git.repositories.map(repo => ({ root: repo.rootUri?.fsPath, ...during.get(repo.rootUri?.fsPath) })), now = known.some(repo => repo.stash);
         if (now !== anyStash && !disposed) { anyStash = now; await vscode.commands.executeCommand('setContext', 'rocketbrain.git.hasStashes', now); }
-        const merging = git.repositories.some(repo => merges.get(repo.rootUri?.fsPath)), files = git.repositories.flatMap(repo => unmerged.get(repo.rootUri?.fsPath) ?? []).sort(), conflicted = files.length > 0;
+        // The files as the paths of their URIs in lower case, which the editor banner compares (desktop/workbench/rocketbrainEditorBanner.ts).
+        const files = known.flatMap(({ root, unmerged = [] }) => unmerged.map(file => `/${path.join(root, file).replace(/\\/g, '/').replace(/^\/+/, '')}`.toLowerCase())).sort();
+        const merging = known.some(repo => repo.isMerging), conflicted = files.length > 0;
         if (merging !== anyMerge && !disposed) { anyMerge = merging; await vscode.commands.executeCommand('setContext', 'rocketbrain.git.merging', merging); }
-        const rebased = git.repositories.map(repo => rebases.get(repo.rootUri?.fsPath)).find(name => name) ?? '';
+        const rebased = known.find(repo => repo.rebasing)?.rebasing ?? '';
         if (rebased !== rebaseName && !disposed) { rebaseName = rebased; await vscode.commands.executeCommand('setContext', 'rocketbrain.git.rebasingBranch', rebased); }
         if (!!rebased !== anyRebase && !disposed) { anyRebase = !!rebased; await vscode.commands.executeCommand('setContext', 'rocketbrain.git.rebasing', !!rebased); }
-        const picking = git.repositories.some(repo => picks.get(repo.rootUri?.fsPath));
+        const picking = known.some(repo => repo.isPicking);
         if (picking !== anyPick && !disposed) { anyPick = picking; await vscode.commands.executeCommand('setContext', 'rocketbrain.git.cherryPicking', picking); }
         if (conflicted !== anyConflict && !disposed) { anyConflict = conflicted; await vscode.commands.executeCommand('setContext', 'rocketbrain.git.conflicts', conflicted); }
         if (JSON.stringify(files) !== conflictFiles && !disposed) { conflictFiles = JSON.stringify(files); await vscode.commands.executeCommand('setContext', 'rocketbrain.git.conflictFiles', files); }
@@ -458,11 +457,11 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
       if (seen.has(repo)) return; seen.add(repo); void stashCheck();
       const key = () => JSON.stringify([repo.state.HEAD?.name, repo.state.HEAD?.commit, repo.state.HEAD?.ahead, repo.state.HEAD?.behind, repo.state.remotes?.length]);
       // Edits of the working tree reach the Commit tool window only.
-      const files = () => ['indexChanges', 'workingTreeChanges', 'untrackedChanges'].map(name => (repo.state[name] ?? []).slice(0, 2000).map(change => change.status + change.uri?.fsPath).join()).join('|');
+      const files = () => CHANGES.map(name => (repo.state[name] ?? []).map(({ uri, status }) => ({ uri, status })));
       states.set(repo, key()); changes.set(repo, files());
       listeners.push(repo.state.onDidChange(() => {
         const now = key(), edited = files(); if (now !== states.get(repo)) { states.set(repo, now); notify('repository'); }
-        if (edited !== changes.get(repo)) { changes.set(repo, edited); notify('changes'); }
+        if (!isSameChanges(edited, changes.get(repo))) { changes.set(repo, edited); notify('changes'); }
         void stashCheck();
       }));
     };

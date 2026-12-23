@@ -1,9 +1,12 @@
 'use strict';
 
+const fs = require('node:fs');
 const path = require('node:path');
-const { createSourceScopes, key, unique } = require('../java/source-scope');
+const { hearDisk } = require('../disk-events');
+const { createSourceScopes, key, same, unique } = require('../java/source-scope');
 const { bundledEngine } = require('../java/bundled-engine');
 const { changed, smallChange } = require('../java/introduce');
+const { contained } = require('../project-files');
 const { problemTable } = require('./checks');
 const { engineOptions, optionValues } = require('./inspections-vscode');
 const { InspectedFile, fixEdits, stateIn, suppressEdit, suppressPlaces, suppressStatement } = require('./inspection-run');
@@ -17,7 +20,9 @@ const { showTypeInfo, typeInfoOffset } = require('../type-info');
 // caret (docs/desktop-03350-intentions.md) comes from the inspector as well.
 
 const TYPE = 'rocketbrain.java.typeInfo', OFFERS = 'rocketbrain.java.placeOffers', ACT = 'rocketbrain.java.inspections.live', TAKE = 'rocketbrain.desktop.inspections.live', SAFE_DELETE = 'rocketbrain.java.safeDelete', INTRODUCE = 'rocketbrain.java.extractVariable', CLEANUP = 'rocketbrain.java.codeCleanup';
-const NAMING = /\.(?:xml|ya?ml|properties|factories|imports)$/iu, PASSES = 8, MOST_PROBLEMS = 1000, MOST_TEXTS = 2000, MOST_FILE = 1024 * 1024, PATIENCE = 2500;
+const NAMING = /\.(?:xml|ya?ml|properties|factories|imports)$/iu, PASSES = 8, MOST_PROBLEMS = 1000, MOST_TEXTS = 2000, MOST_FILE = 1024 * 1024, PATIENCE = 2500, LOOKING = 2000, NOTHING = [];
+// A build file names a module. The files of the second kind say where its folders and libraries are, and take effect without a reload.
+const JAVA = /\.java$/iu, BUILD = /[\\/](?:pom\.xml|build\.gradle(?:\.kts)?)$/iu, LAYOUT = /\.iml$|[\\/]\.idea[\\/](?:(?:misc|modules)\.xml|libraries[\\/][^\\/]+\.xml)$|[\\/]\.(?:classpath|project)$/iu;
 const DELETED = new Set(['method', 'constructor', 'field', 'constant', 'class', 'interface', 'enum', 'record', 'annotation']);
 
 /** The checks the inspector makes for a profile: what is switched on somewhere, also when only its fix is wanted. */
@@ -30,28 +35,94 @@ function checksOf({ tools }) {
   return { checks, options: engineOptions({ tools: on }) };
 }
 
-/** engine: () => { javaHome, serverPath }; inspections: what registerInspections answers. */
-function registerLiveInspections(context, vscode, { java, inspections, output, engine = bundledEngine, delay = 300, create = options => new LiveInspector(options) }) {
+/**
+ * engine: () => { javaHome, serverPath }; inspections: what registerInspections answers. delay: how long a text rests before it is inspected;
+ * quiet: how long nothing more happens to the project before the shown files are inspected again; settled: when the Java engine has surely
+ * taken over what a file of a module says.
+ */
+function registerLiveInspections(context, vscode, { java, inspections, output, engine = bundledEngine, delay = 300, quiet = 1000, settled = 5000, create = options => new LiveInspector(options) }) {
   const subscriptions = [], rows = new Map(catalog('java').map(row => [row.id, row])), found = new Map(), timers = new Map(), running = new Map(), taken = new Set();
   const names = Object.entries(problemTable()).filter(([code]) => code.startsWith('java:')).map(([code, id]) => [code.slice(5), id]);
   const execute = (...args) => vscode.commands.executeCommand(...args), note = error => output?.appendLine?.(`Live inspections: ${error.message}`);
   const sources = createSourceScopes(vscode, { java, note }), collection = vscode.languages.createDiagnosticCollection('rocketbrain-java-inspections'); subscriptions.push(collection);
-  let disposed = false, inspector, project, failures = 0;
+  const storage = path.join(context.globalStorageUri.fsPath, 'java-inspector'), waits = new Map(), soon = (name, time, run) => { clearTimeout(waits.get(name)); if (!disposed) waits.set(name, setTimeout(run, time)); };
+  let disposed = false, inspector, failures = 0, pause = LOOKING;
 
   const address = document => document.uri.toString(), isWanted = document => document.languageId === 'java' && document.uri.scheme === 'file' && !document.isClosed && inspections.mode() === 'java' && vscode.workspace.isTrusted !== false;
   const shown = () => [...new Set((vscode.window.visibleTextEditors ?? []).map(editor => editor.document).filter(isWanted))];
-  const live = () => inspector ??= create({ engine: engine(), storage: path.join(context.globalStorageUri.fsPath, 'java-inspector'), onReady: () => { for (const document of shown()) later(document, 0); } });
+  const live = () => inspector ??= create({ engine: engine(), storage, onReady: () => { clearTimeout(waits.get('look')); for (const document of shown()) later(document, 0); } });
 
-  // The modules as the inspector takes them, with the texts that may name classes. They are read again when the build changed.
-  async function readProject() {
-    const modules = (await sources.readModules()).filter(item => item.sources.length), list = modules.map(module => {
+  // What the project is gets read when somebody asks for the first time, and again only once something tells that it is another one: a text
+  // that is typed reads nothing but itself. isOld: the engine has to say anew what its projects are. round counts what happened around the
+  // shown files, so an answer of an earlier round is old. unseen, look: see textsNow.
+  let project, texts, given, isOld = false, round = 0, look = 0; const unseen = new Set();
+  const modelText = projects => JSON.stringify(projects, (name, value) => name === 'packages' ? undefined : value);
+  // The modules as the inspector takes them.
+  async function modulesOf(projects) {
+    const modules = (await sources.readModules(projects)).filter(item => item.sources.length), list = modules.map(module => {
       const near = new Set([module]); for (const item of near) for (const { module: other } of item.uses) near.add(other);
       return { module, level: Number(/\d+$/u.exec(String(module.level ?? ''))?.[0]) || 21, system: module.system, classpath: module.classpath, roots: unique(module.sources.map(root => root.path)),
         sources: unique([...near].flatMap(item => item.sources.filter(root => item === module || !root.test).map(root => root.path))) };
     });
-    return { modules, list, texts: (await sources.allFiles(modules)).filter(file => NAMING.test(file)).slice(0, MOST_TEXTS) };
+    return { modules, list, text: JSON.stringify(list.map(({ module, ...item }) => [module.folder, item])) };
   }
-  const projectNow = () => project ??= readProject().catch(error => { project = undefined; throw error; });
+  function projectNow() {
+    if (project) return project.read; const own = project = { work: workNow() }, isKept = !isOld; isOld = false;
+    own.read = (async () => {
+      const projects = await sources.readProjects({ isKept }); own.model = modelText(projects); own.missing = projects.flatMap(item => item.sourceRoots ?? []).filter(root => root.unavailable && path.isAbsolute(root.path)).map(root => root.path);
+      Object.assign(own, await modulesOf(projects)); own.roots = own.modules.flatMap(item => item.sources.map(root => root.path)); return own;
+    })().catch(error => { if (project === own) project = undefined; throw error; });
+    return own.read;
+  }
+  // The files that may name classes. The inspector looks through the files of the project only now and then, and tells when it is done only
+  // if the list is another one than before. So once another file than the inspected one changed, a name that no file has goes with the list.
+  async function textsNow(document, areWanted) {
+    let list = NOTHING; const inspected = key(document.uri.fsPath); if ([...unseen].some(file => file !== inspected)) { unseen.clear(); look++; }
+    if (areWanted) {
+      const own = texts ??= {}; own.read ??= sources.allFiles(NOTHING).then(files => { const all = files.filter(file => NAMING.test(file)).slice(0, MOST_TEXTS); own.keys = all.map(key); return all; });
+      try { list = await own.read; } catch (error) { if (texts === own) texts = undefined; throw error; }
+    }
+    if (given?.list !== list || given.look !== look) given = { list, look, all: look ? [...list, path.join(storage, `look-${look}`)] : list }; return given.all;
+  }
+
+  /** The project is another one. Whoever asks next gets it read anew, and the shown files are inspected once it is quiet. */
+  function renew(isEngineAsked = false) { project = texts = undefined; isOld ||= isEngineAsked; round++; unseen.add(''); soon('again', quiet, again); }
+  // Another file says something else, so what is said about the uses in other files is old. The file itself shows what it did, or is just
+  // being inspected. A file that waits already isn't put off: some programs write all the time.
+  function usesChanged(file) {
+    for (const state of [...found.values(), ...running.values()]) if (state.round === round && same(state.path, file)) state.round++;
+    round++; unseen.add(key(file)); for (const document of shown()) if (!timers.has(address(document)) && !same(document.uri.fsPath, file)) later(document);
+  }
+  // The Java tools tell of a program that starts or ends and of a look that found nothing new as well.
+  function modelChanged() {
+    if (disposed || project && project.model === undefined) return; // It is being read, with what there is now.
+    if (!project || modelText(sources.knownProjects()) !== project.model) renew(); else soon('libraries', 200, () => { compareLibraries().catch(note); });
+  }
+  // They don't tell of the libraries of the tests.
+  async function compareLibraries() { const own = project; if (!own?.text) return; const { text } = await modulesOf(sources.knownProjects()); if (project === own && text !== own.text) renew(); }
+  function askAgain() { if (project) project.read.then(() => java.workbench?.refresh?.()).then(modelChanged).catch(note); else isOld = true; }
+  // The engine reads a build by itself, some time after it was told to reload it, and says only that it was at work. What it had read when
+  // the project was read here: nothing yet while it is at work, so it is asked again once it rests.
+  const workNow = () => { const work = java.getState?.()?.projectAnalysis; return work?.active === false ? work.generation : undefined; };
+  function engineChanged(own) { const work = workNow(); if (work === undefined || own.work === work) return; own.work = work; askAgain(); }
+
+  /** What came, went or changed on the disk. A folder is told of without the files in it. */
+  async function hear(file, what) {
+    if (JAVA.test(file)) { usesChanged(file); return; }
+    if (LAYOUT.test(file)) { renew(true); soon('settled', settled, askAgain); return; }
+    const isNaming = NAMING.test(file); if (what === 'changed' && !isNaming) return; const isSearched = sources.isSearched(file), isText = isSearched && isNaming; if (what === 'changed') { if (isText) usesChanged(file); return; }
+    // A source folder that the build names but that wasn't there, such as the one of the generated sources.
+    if (project?.missing?.some(root => contained(root, file) || contained(file, root))) { renew(true); return; }
+    if (isSearched && BUILD.test(file)) { renew(); return; } if (isText) { texts = undefined; usesChanged(file); return; }
+    // Most of what is left are files that say nothing about Java. What was a folder can only be told by what was in it, so what is being read
+    // just now is waited for: a program that makes and deletes a file all the time must not have it read again and again.
+    while (project && !project.modules || texts && !texts.keys) await Promise.allSettled([project?.read, texts?.read]);
+    if (!project && what === 'gone') { isOld = true; texts = undefined; return; } // Nothing is kept: whoever asks next gets it read anew.
+    const isInside = project?.roots?.some(root => contained(root, file)) === true, below = key(file) + path.sep, holds = list => list.some(item => item.startsWith(below)); if (!isSearched && !isInside) return;
+    if (what === 'new' ? !isInside && await isFolder(file) : project.modules.some(item => contained(file, item.folder)) || project.roots.some(root => contained(file, root))) renew(true);
+    else if (what === 'new' ? isInside && await isFolder(file) : isInside || texts && (!texts.keys || holds(texts.keys))) { texts = undefined; usesChanged(file); }
+  }
+  const isFolder = file => fs.promises.stat(file).then(about => about.isDirectory(), () => false);
 
   function take(document, isTaken) {
     const name = address(document); if (taken.has(name) === isTaken) return; if (isTaken) taken.add(name); else { taken.delete(name); collection.delete(document.uri); }
@@ -84,22 +155,25 @@ function registerLiveInspections(context, vscode, { java, inspections, output, e
 
   /** Inspects the text of a document as it is now. Answers its state, or nothing when there is none. */
   function inspect(document) {
-    const name = address(document), before = running.get(name); if (before?.version === document.version) return before.done;
+    const name = address(document), before = running.get(name); if (before?.version === document.version && before.round === round) return before.done;
     clearTimeout(timers.get(name)); timers.delete(name);
-    const turn = { version: document.version }; running.set(name, turn);
+    const turn = { version: document.version, round, path: document.uri.fsPath }; running.set(name, turn);
     turn.done = (async () => {
       const text = document.getText(); if (text.length > MOST_FILE) { forget(document); return undefined; }
-      const all = await projectNow(), module = sources.moduleOf(all.modules, document.uri.fsPath), own = sources.rootOf(all.modules, document.uri.fsPath), first = own && all.list.find(item => item.module === module);
+      const all = await projectNow(); engineChanged(all); const module = sources.moduleOf(all.modules, document.uri.fsPath), own = sources.rootOf(all.modules, document.uri.fsPath), first = own && all.list.find(item => item.module === module);
       if (!first || /(?:^|[\\/])(?:module|package)-info\.java$/iu.test(document.uri.fsPath)) { forget(document); return undefined; }
       const at = inspections.active(), { checks, options } = checksOf(at), scopes = Object.values(at.tools).some(tool => tool.scopes.length) ? (await inspections.filesInScopes([name], at.tools))[name] ?? [] : [];
-      const isNow = () => !disposed && !document.isClosed && document.version === turn.version && running.get(name) === turn, next = { version: turn.version, scopes, file: new InspectedFile(document.uri.fsPath, text) };
+      const isNow = () => !disposed && !document.isClosed && document.version === turn.version && running.get(name) === turn, next = { version: turn.version, path: turn.path, scopes, file: new InspectedFile(turn.path, text) };
       // What the rest of the project says stays until it is asked again.
       const old = found.get(name); if (old) { old.file.follow(text); next.file.owners = old.file.owners; next.file.problems = old.file.problems.filter(item => item.part === 2); }
-      const took = (answer, part) => { if (!isNow()) return; accept(next, answer, part); found.set(name, next); take(document, true); show(document, next); };
-      const answer = await live().inspect({ path: document.uri.fsPath, text, checks, names, options, modules: [first, ...all.list.filter(item => item !== first)], texts: at.tools.unused?.on ? all.texts : [] }, part => { if (!part.isBroken) took(part, 1); });
+      const took = (answer, part) => { if (!isNow()) return; next.round = turn.round; accept(next, answer, part); found.set(name, next); take(document, true); show(document, next); };
+      const naming = await textsNow(document, at.tools.unused?.on);
+      const answer = await live().inspect({ path: document.uri.fsPath, text, checks, names, options, modules: [first, ...all.list.filter(item => item !== first)], texts: naming }, part => { if (!part.isBroken) took(part, 1); });
       if (!isNow()) return undefined; failures = 0;
       // A text with a syntax error keeps what was found before, until it can be read again.
-      if (answer.isBroken) return undefined; if (!answer.isLater) took(answer, 2); return next;
+      if (answer.isBroken) return undefined; if (!answer.isLater) { pause = LOOKING; took(answer, 2); return next; }
+      // It says when it knows the project, but not if it was asked about another one meanwhile.
+      next.isPart = true; soon('look', pause, again); pause = Math.min(pause * 2, 60_000); return next;
     })().catch(error => {
       if (error instanceof Superseded || disposed) return undefined;
       note(error); if (running.get(name) === turn) forget(document); if (++failures >= 5) inspector = { inspect: () => Promise.reject(new Superseded()), dispose() {} }; return undefined;
@@ -110,7 +184,7 @@ function registerLiveInspections(context, vscode, { java, inspections, output, e
   const again = () => { for (const document of [...taken].map(name => (vscode.workspace.textDocuments ?? []).find(item => address(item) === name)).filter(Boolean)) if (!isWanted(document)) forget(document); for (const document of shown()) later(document, 0); };
   /** The state of exactly this text, waiting for it a moment. */
   async function stateNow(document, wait = PATIENCE) {
-    const name = address(document); if (!isWanted(document)) return undefined; const now = found.get(name); if (now?.version === document.version && !timers.has(name)) return now; let timer;
+    const name = address(document); if (!isWanted(document)) return undefined; const now = found.get(name); if (now?.version === document.version && now.round === round && !timers.has(name)) return now; let timer;
     const answer = await Promise.race([inspect(document), new Promise(resolve => { timer = setTimeout(resolve, wait); })]); clearTimeout(timer); return answer ?? (found.get(name)?.version === document.version ? found.get(name) : undefined);
   }
 
@@ -145,17 +219,22 @@ function registerLiveInspections(context, vscode, { java, inspections, output, e
     const all = await projectNow().catch(() => ({ modules: [], list: [] })), module = sources.moduleOf(all.modules, document.uri.fsPath), first = all.list.find(item => item.module === module);
     return first ? [first, ...all.list.filter(item => item !== first)] : [{ level: 21, sources: [], classpath: [], roots: [] }];
   }
+  /** Edits as the editor counts lines and columns. */
+  const shownEdits = (document, list) => list.map(([start, end, text]) => { const from = document.positionAt(start), to = document.positionAt(end); return { range: { startLineNumber: from.line + 1, startColumn: from.character + 1, endLineNumber: to.line + 1, endColumn: to.character + 1 }, text }; });
   /** What ACT is asked for to carry out an offer. Undefined for one that is only an edit. */
-  function requestOf(document, { edits, copied, ways, value }) {
-    const uri = address(document), { version } = document, shown = list => list.map(([start, end, text]) => { const from = document.positionAt(start), to = document.positionAt(end); return { range: { startLineNumber: from.line + 1, startColumn: from.character + 1, endLineNumber: to.line + 1, endColumn: to.character + 1 }, text }; });
-    if (ways) return { do: 'choose', uri, version, now: ways.findIndex(way => way.isNow), ways: ways.map(way => ({ name: way.name, edits: shown(way.edits) })) };
-    if (value) return { do: 'introduce', uri, version, start: value[0], end: value[1], preview: shown(edits) }; return copied === undefined ? undefined : { do: 'copy', text: copied };
+  function requestOf(document, { copied, ways, value }) {
+    const uri = address(document), { version } = document;
+    if (ways) return { do: 'choose', uri, version, now: ways.findIndex(way => way.isNow), ways: ways.map(way => ({ name: way.name, edits: shownEdits(document, way.edits) })) };
+    if (value) return { do: 'introduce', uri, version, start: value[0], end: value[1] }; return copied === undefined ? undefined : { do: 'copy', text: copied };
   }
+  // The arguments of a command stay with the extension, so the list of Alt+Enter asks for the lines of an offer that is no edit yet.
+  let previews;
   // What can be done at the caret besides repairing a problem. It is looked up only when somebody asks, not whenever the caret moves.
   const intentions = { async provideCodeActions(document, range, asked, token) {
     const kind = vscode.CodeActionKind.RefactorRewrite; if (asked.triggerKind !== vscode.CodeActionTriggerKind?.Invoke || asked.only && !asked.only.contains(kind) || !isWanted(document)) return []; const text = document.getText(); if (text.length > MOST_FILE) return [];
     const editor = vscode.window.activeTextEditor, at = editor?.document === document && range.contains(editor.selection.active) ? editor.selection.active : range.start, { version } = document;
     const offers = await Promise.resolve().then(async () => live().offers?.({ path: document.uri.fsPath, text, modules: await modulesFor(document) }, document.offsetAt(at)) ?? []).catch(error => { note(error); return []; }); if (token?.isCancellationRequested || document.version !== version) return [];
+    previews = { uri: address(document), version, edits: new Map(offers.filter(offer => offer.value).map(offer => [offer.title, shownEdits(document, offer.edits)])) };
     return offers.map(offer => { const made = new vscode.CodeAction(offer.title, kind), request = requestOf(document, offer); if (request) made.command = { command: ACT, title: offer.title, arguments: [request] }; else made.edit = editOf(document, offer.edits); return made; });
   } };
   subscriptions.push(vscode.languages.registerCodeActionsProvider({ language: 'java', scheme: 'file' }, intentions, { providedCodeActionKinds: [vscode.CodeActionKind.RefactorRewrite] }));
@@ -202,6 +281,8 @@ function registerLiveInspections(context, vscode, { java, inspections, output, e
   const itemAt = (state, { id, start }) => problemsAt(state, start, start).find(item => item.id === id);
   const acts = {
     nothing: () => undefined,
+    // The lines are those of the last answer, and of no other text.
+    preview: ({ uri, title }) => previews?.uri === uri && vscode.workspace.textDocuments.find(item => address(item) === uri)?.version === previews.version ? previews.edits.get(title) : undefined,
     copy: ({ text }) => vscode.env.clipboard.writeText(text),
     // The ways stand in a list at the caret, and the text shows the one that is looked at.
     async choose({ uri, version, now, ways }) {
@@ -246,17 +327,18 @@ function registerLiveInspections(context, vscode, { java, inspections, output, e
     try { return await acts[Object.hasOwn(acts, request?.do) ? request.do : 'nothing'](request); } catch (error) { note(error); void vscode.window.showErrorMessage(error.message); return undefined; }
   }));
 
-  let built; const rebuilt = () => { clearTimeout(built); built = setTimeout(() => { project = undefined; again(); }, 1000); };
-  for (const subscription of [vscode.window.onDidChangeVisibleTextEditors?.(() => { for (const document of shown()) if (found.get(address(document))?.version !== document.version) later(document, 0); }),
+  const isKnown = (document, state = found.get(address(document))) => state?.version === document.version && state.round === round && !state.isPart;
+  for (const subscription of [hearDisk(vscode, (file, what) => { hear(file, what).catch(note); }), vscode.window.onDidChangeVisibleTextEditors?.(() => { for (const document of shown()) if (!isKnown(document)) later(document, 0); }),
     vscode.workspace.onDidChangeTextDocument?.(({ document, contentChanges }) => { if (!contentChanges || contentChanges.length) { if (taken.has(address(document)) || shown().includes(document)) later(document); } }),
     vscode.workspace.onDidCloseTextDocument?.(document => { if (document.languageId === 'java') forget(document); }),
     // Another file that was saved may use what is shown.
-    vscode.workspace.onDidSaveTextDocument?.(document => { if (document.languageId === 'java') for (const other of shown()) if (other !== document) later(other); }),
-    vscode.workspace.onDidChangeWorkspaceFolders?.(rebuilt), vscode.workspace.onDidGrantWorkspaceTrust?.(rebuilt), inspections.onDidChange?.(again), java.workbench?.onDidChange?.(rebuilt)]) if (subscription) subscriptions.push(subscription);
+    vscode.workspace.onDidSaveTextDocument?.(document => { if (document.uri.scheme === 'file') hear(document.uri.fsPath, 'changed').catch(note); }),
+    vscode.workspace.onDidChangeConfiguration?.(event => { if (event.affectsConfiguration('files.exclude')) renew(); }),
+    vscode.workspace.onDidChangeWorkspaceFolders?.(() => renew(true)), vscode.workspace.onDidGrantWorkspaceTrust?.(() => renew(true)), inspections.onDidChange?.(() => { round++; again(); }), java.workbench?.onDidChange?.(modelChanged)]) if (subscription) subscriptions.push(subscription);
   void Promise.resolve(inspections.ready).then(again, () => {});
 
   const api = { inspect: stateNow, provider, intentions, act: request => acts[request.do](request), isTaken: document => taken.has(address(document)),
-    dispose() { disposed = true; clearTimeout(built); for (const timer of timers.values()) clearTimeout(timer); inspector?.dispose(); for (const item of subscriptions) item.dispose(); } };
+    dispose() { disposed = true; for (const timer of waits.values()) clearTimeout(timer); for (const timer of timers.values()) clearTimeout(timer); inspector?.dispose(); for (const item of subscriptions) item.dispose(); } };
   context.subscriptions.push(api); return api;
 }
 

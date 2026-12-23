@@ -9,6 +9,7 @@ const { createMicronautDebugger } = require('./micronaut-debugger');
 const { createMicronautRestart, captureRestartInputs } = require('./micronaut-restart');
 const { createMicronautNative } = require('./micronaut-native');
 const { distribution }=require('./micronaut-distribution');
+const { keepFiles }=require('./framework-files');
 const { workspacePath,workspaceRoots,inside,fail,cancelled,hash } = require('./workbench-model');
 
 const COMMANDS={inspect:'rocketbrain.micronaut.inspect',run:'rocketbrain.micronaut.run',debug:'rocketbrain.micronaut.debug',
@@ -20,7 +21,9 @@ function registerMicronautWorkbench(vscode,java) {
   const output=vscode.window.createOutputChannel('Rocketbrain Micronaut');
   const runtime=createMicronautRuntime({log:chunk => output.append(chunk)});
   const native=createMicronautNative({log:chunk => output.append(chunk)});
-  const subscriptions=[output], jobs=new Set();
+  // For the editor alone. Whoever inspects, builds or runs the application reads what is saved at that moment.
+  const kept=keepFiles(vscode);
+  const subscriptions=[output,kept], jobs=new Set();
   let pendingStart, debuggerControl, disposed=false, closing;
 
   function trusted(cancellation) {
@@ -282,9 +285,11 @@ function registerMicronautWorkbench(vscode,java) {
   function matchDocument(document,position,completion,cancellation) {
     trusted(cancellation);
     if (document.uri.scheme!=='file' || document.uri.authority || !CONFIG_FILE.test(path.basename(document.uri.fsPath))) return undefined;
-    const project=available().find(item => !path.relative(path.join(item.root,'src/main/resources'),path.dirname(document.uri.fsPath)));
+    const project=java.workbench.getSnapshot().projects.find(item => !path.relative(path.join(item.root,'src/main/resources'),path.dirname(document.uri.fsPath)));
     if (!project) return undefined;
-    workspacePath(document.uri.fsPath,roots(),{directory:false});
+    const workspace=roots();
+    workspacePath(project.root,workspace);
+    workspacePath(document.uri.fsPath,workspace,{directory:false});
     let key, range;
     if (document.uri.fsPath.endsWith('.properties')) {
       const line=document.lineAt(position.line).text;
@@ -299,7 +304,7 @@ function registerMicronautWorkbench(vscode,java) {
       if (!found) return undefined;
       key=found.key;
     } else return undefined;
-    return {key,range,report:inspectMicronautProject(project,cancellation)};
+    return {key,range,report:inspectMicronautProject(project,cancellation,kept.now(project.root))};
   }
 
   const properties={scheme:'file',pattern:'**/src/main/resources/application*.properties'};

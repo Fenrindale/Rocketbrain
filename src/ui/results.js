@@ -845,12 +845,16 @@
       row.onmousedown = event => { event.preventDefault(); chosen = at; take(false); };
       return row;
     };
-    /** Shows the choices for the word at the caret. A word that is written out already needs none; `asked` (Ctrl+Space) shows them without a word too. */
+    /**
+     * Shows the choices for the word at the caret. A keyword, or one of the choices, that is written out already needs none: Enter has
+     * to run the condition then. `asked` (Ctrl+Space) shows them for every word, and without one too.
+     */
     const open = (asked = false) => {
       const choices = current()?.tableChoices?.[kind], caret = input.selectionStart;
       word = caret !== input.selectionEnd ? undefined : queryField.wordAt(input.value, caret, parts) ?? (asked ? { from: caret, to: caret, typed: '' } : undefined);
       const found = word && choices ? queryField.choose(choices, word.typed) : [];
-      if (!found.length || !asked && found[0].label.toLowerCase() === word.typed.toLowerCase()) { close(); return; }
+      const written = word && (parts.some(piece => piece.kind === 'keyword' && piece.start === word.from) || choices?.some(item => item.label.toLowerCase() === word.typed.toLowerCase()));
+      if (!found.length || !asked && written) { close(); return; }
       items = found; chosen = 0;
       if (!list) {
         list = document.createElement('div');
@@ -953,7 +957,7 @@
   function tableFilterItems(record, cell, parent, add, separator) {
     const position = cellPositions.get(cell), name = record.result.columns[position.column], column = record.result.edit?.columns?.[position.column];
     const value = record.result.rows[sourceRowIndex(cell)]?.[position.column], sql = columnSql(record, name);
-    const numeric = ['integer', 'decimal', 'float'].includes(column?.kind), literal = value === null || value === undefined ? undefined
+    const numeric = ['integer', 'decimal', 'float'].includes(column?.kind), literal = value === null || value === undefined || isCut(record, sourceRowIndex(cell), position.column) ? undefined
       : numeric && /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/iu.test(String(value)) ? String(value) : barLiteral(value);
     const joined = clause => { const before = record.tableQuery.where; return before ? before + ' AND ' + clause : clause; };
     const row = clause => add(clause, true, () => { closeCellMenu(true); queryTable(record, { where: joined(clause) }); }, '', parent);
@@ -2487,6 +2491,24 @@
     }
     render(); focusCellEditor(typed === undefined);
   }
+  // A key that goes on to the main window may begin a shortcut of two strokes, such as Ctrl+Alt+X, F; Code OSS waits 5 seconds for the
+  // second. The letter behind it goes there too, and is written into the cell only when the focus is still on it a moment later.
+  let strokeAt = -Infinity, heldLetter;
+  window.addEventListener('keydown', event => {
+    if (!['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) strokeAt = (event.ctrlKey || event.altKey || event.metaKey) && !event.defaultPrevented ? event.timeStamp : -Infinity;
+  });
+  function holdLetter(event, cell, write) {
+    if (!(event.timeStamp - strokeAt < 5000)) return false;
+    strokeAt = -Infinity; event.preventDefault();
+    const held = heldLetter = { cell, write };
+    setTimeout(() => { if (heldLetter === held) writeHeldLetter(); }, 200);
+    return true;
+  }
+  function writeHeldLetter() {
+    const held = heldLetter; heldLetter = undefined;
+    if (!held || !document.hasFocus() || document.activeElement !== held.cell) return false;
+    held.write(); return true;
+  }
   function editableCell(td, record, rowId, column, value, inserted) {
     if (td.tagName !== 'TD') td.tabIndex = 0;
     td.classList.add('editable'); td.setAttribute('role', 'button');
@@ -2494,9 +2516,12 @@
     const edit = (separate = false, typed) => openCell(record, rowId, column, value, inserted, cellPositions.get(td), separate, undefined, false, typed);
     td.ondblclick = () => edit();
     td.onkeydown = event => {
+      // The editor that a letter opened late takes the key.
+      if (event.target === td && writeHeldLetter()) { editingCell?.inline?.onkeydown(event); return; }
       if (event.target !== td || event.isComposing || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return;
       // A character opens the editor with itself in place of the old value.
       if (event.key.length === 1 && !(event.key === ' ' && event.shiftKey) && directEditing(record) && column.kind !== 'binary' && cellPositions.get(td)?.mode === 'grid') {
+        if (holdLetter(event, td, () => edit(false, event.key))) return;
         event.preventDefault(); event.stopPropagation();
         edit(false, event.key);
         return;
@@ -2525,17 +2550,24 @@
     const lines = value.replace(/\r?\n$/, '').split(/\r?\n/).map(line => line.split('\t'));
     const rows = [...$('grid').querySelectorAll('tbody tr:not([hidden])')], from = rows.indexOf(findDataCell(position)?.parentElement);
     const columns = columnOrder(resultLayout(record)).filter(index => !resultLayout(record).hidden.has(index)), first = columns.indexOf(position.column);
+    const item = draft(record), { updates, inserts } = item;
     try {
       for (const [down, cells] of lines.entries()) {
         const row = cellPositions.get(rows[from + down]?.cells[1]);
         if (!row || draft(record).deletes.has(row.rowId)) continue;
         for (const [right, text] of cells.entries()) {
           const column = record.result.edit.columns[columns[first + right]];
+          if (column?.editable && !row.inserted && isCut(record, record.result.edit.rowIds.indexOf(row.rowId), columns[first + right])) throw Error(cutMessage(column.name));
           if (column?.editable) stageCell(record, { ...row, column }, validateCellText(text, column));
         }
       }
       changed(record, position);
-    } catch (error) { record.gridError = { message: error.message }; render(position); }
+    } catch (error) {
+      // All of it goes in or nothing.
+      Object.assign(item, { updates, inserts });
+      record.gridError = { message: error.message };
+      render(position);
+    }
   }
   function pasteDraft(record) {
     const item = draft(record);
@@ -2876,7 +2908,7 @@
       const choose = size => () => {
         state.pageSize = size; state.start = 0;
         if (current() !== record || record.paging) return;
-        const view = outputPageWindow(record, state, record.result.rows);
+        const view = outputPageWindow(record, state, resultRows(record));
         if (!view.local(0) && view.reachable(0)) {
           vscode.postMessage({ type: 'fetchResultPage', id: record.id, skipRows: 0, maxRows: size || 5000 });
           return;
@@ -2919,9 +2951,10 @@
   // The rows on hand are one window of the result from result.startRow. A page outside it is read from the server
   // when the host can run the statement again (DataGrip's page buttons do); otherwise only the window's pages are reachable.
   function outputPageWindow(record, state, rows) {
-    const loaded = rows.filter(row => !row.inserted && localFilterVisible(record, row)), result = record.result;
+    const read = rows.filter(row => !row.inserted), loaded = read.filter(row => localFilterVisible(record, row)), result = record.result;
     const offset = Number.isSafeInteger(result.startRow) && result.startRow > 1 ? result.startRow - 1 : 0;
-    const more = result.truncated === true, windowEnd = offset + loaded.length;
+    // The rows end where the reading stopped, which large values may do before the page is full. A local filter hides rows of them.
+    const more = result.truncated === true, windowEnd = offset + loaded.length, readEnd = offset + read.length;
     // A server Count Rows gives the whole count; otherwise the client may know it from the rows it read past the page.
     const counted = Number.isSafeInteger(record.countedRows) ? record.countedRows : undefined;
     const known = more ? counted ?? (Number.isSafeInteger(result.totalRowCount) ? result.totalRowCount : undefined) : windowEnd;
@@ -2929,18 +2962,27 @@
     const all = !(state.pageSize > 0), size = all ? Math.max(1, loaded.length) : state.pageSize;
     // Pages are named by the row they begin with. The last one holds the last rows, wherever the pages before it ended.
     const last = all ? offset : Math.max(0, (canFetch ? known ?? Infinity : windowEnd) - size);
-    const local = start => start >= offset && start < Math.max(windowEnd, offset + 1) &&
-      (!canFetch || (all ? !more : Math.min(start + size, known ?? Infinity) <= windowEnd));
+    // Where a local filter hides rows, the pages divide what is seen of the rows on hand, and only the first of them asks whether enough was read.
+    const whole = start => loaded.length < read.length ? start > offset || Math.min(start + size, known ?? Infinity) <= readEnd : Math.min(start + size, known ?? Infinity) <= windowEnd;
+    const local = start => start >= offset && start < Math.max(windowEnd, offset + 1) && (!canFetch || (all ? !more : whole(start)));
     const reachable = start => start >= 0 && (start === 0 || start < (canFetch ? known ?? Infinity : windowEnd)) && (local(start) || canFetch);
-    return { loaded, offset, more, windowEnd, known, all, size, last, canFetch, local, reachable };
+    // The page after one goes on behind the last row that was read, so that none is passed over.
+    const after = start => start + size < windowEnd ? start + size : readEnd;
+    // The page before one is as long as a page, unless it was a shorter one that led here. Behind Last Page nothing led here, and
+    // large values may have left that page short: the one before it is as long then.
+    const before = start => state.before?.get(start) ?? Math.max(0, start - (state.fromEnd ? Math.min(size, read.length || size) : size));
+    return { loaded, offset, more, windowEnd, known, all, size, last, canFetch, local, reachable, after, before };
   }
   function goOutputPage(where) {
     const record = current(), state = record && queryPages.get(record.id);
     if (!state?.enabled || !record.result || record.result.browse || record.paging) return;
-    const view = outputPageWindow(record, state, record.result.rows);
-    const start = { first: 0, previous: Math.max(0, state.start - view.size), next: state.start + view.size, last: view.last }[where];
+    const view = outputPageWindow(record, state, resultRows(record));
+    const start = { first: 0, previous: view.before(state.start), next: view.after(state.start), last: view.last }[where];
     if (where !== 'last' && !view.reachable(start)) return;
-    if (!view.local(start)) {
+    if (where === 'next') (state.before ??= new Map()).set(start, state.start);
+    if (where === 'last') state.fromEnd = true;
+    // With more rows than are on hand the last of them have to be read.
+    if (!view.local(start) || where === 'last' && view.canFetch && view.more) {
       if (view.canFetch) vscode.postMessage({ type: 'fetchResultPage', id: record.id, skipRows: where === 'last' ? -view.size : start, maxRows: view.size });
       return;
     }
@@ -2953,6 +2995,8 @@
     // Rows read from the server begin with the page that was asked for.
     if (state.offset !== offset || state.start < offset || state.start > offset && state.start >= windowEnd) state.start = offset;
     state.offset = offset;
+    // While another page is read the rows of the first one are still there.
+    if (!state.start && !record.paging) state.before = state.fromEnd = undefined;
     const start = view.all ? offset : state.start, end = Math.min(windowEnd, view.all ? windowEnd : start + size);
     const paged = more || offset > 0 || !view.all && windowEnd > size;
     $('browse-pagination').hidden = false;
@@ -2968,8 +3012,8 @@
     outputPaging.total.title = more && known === undefined && record.canCountRows !== true ? 'Count Rows is not available for this result' : 'Count Rows';
     outputPaging.size.disabled = record.paging === true;
     outputPaging.first.disabled = start === 0 || !view.reachable(0);
-    $('page-previous').disabled = start === 0 || !view.reachable(Math.max(0, start - size));
-    $('page-next').disabled = view.all || !view.reachable(start + size);
+    $('page-previous').disabled = start === 0 || !view.reachable(view.before(start));
+    $('page-next').disabled = view.all || !view.reachable(view.after(start));
     outputPaging.last.disabled = $('page-next').disabled;
     // While a page is read from the server the bar waits for it.
     if (record.paging) for (const button of [outputPaging.first, $('page-previous'), $('page-next'), outputPaging.last]) button.disabled = true;
@@ -3741,7 +3785,7 @@
     field.readOnly = !cell.classList.contains('editable') || !directEditing(record);
     field.classList.toggle('modified', value.changed && !value.wrong);
     field.classList.toggle('wrong-value', Boolean(value.wrong));
-    field.title = value.wrong ?? '';
+    field.title = value.wrong ?? (isCut(record, row.index, index) ? 'Only the beginning of this value was read.' : '');
     field.sidePlace = { cell, key, value, line };
     return value;
   }
@@ -4396,6 +4440,9 @@
     if (column?.autoIncrement || column?.generated) return '<generated>';
     return pending || column?.defaultValue !== null && column?.defaultValue !== undefined ? '<default>' : '<null>';
   }
+  /** Whether only the beginning of a value was read: it is not written back, copied into another row or compared with in SQL. */
+  const isCut = (record, row, column) => Boolean(record.result.cut?.some(place => place[0] === row && place[1] === column));
+  const cutMessage = name => `Only the beginning of ${name} was read, so it cannot be changed here.`;
   function presentDataCell(cell, record, row, index, enabled) {
     const column = record.result.edit?.columns[index];
     const pending = column && row.pending && Object.hasOwn(row.pending, column.name) ? row.pending[column.name] : undefined;
@@ -4423,6 +4470,11 @@
     if (pending) cell.classList.add('modified');
     // A row of the grid is one line high, so a line break is a character of its own there.
     if (!centralTable && cellPositions.get(cell)?.mode === 'grid' && /[\r\n]/u.test(cell.textContent)) cell.textContent = cell.textContent.replace(/\r\n|\r|\n/gu, '⏎');
+    if (isCut(record, row.index, index)) {
+      cell.title = 'Only the beginning of this value was read.';
+      if (enabled && column?.editable && !row.deleted) refuseCutCell(cell, record, column);
+      return;
+    }
     if ((enabled || canBeginImplicitCell(record)) &&
         column && !row.deleted && (row.inserted ? column.insertable ?? column.editable : column.editable)) {
       editableCell(cell, record, row.id, column, value, row.inserted);
@@ -4431,6 +4483,17 @@
         if (edits.length) cell.setAttribute('aria-keyshortcuts', [cell.getAttribute('aria-keyshortcuts'), ...edits].join(' '));
       }
     }
+  }
+
+  /** The keys that open a cell say why this one stays closed. */
+  function refuseCutCell(cell, record, column) {
+    const refuse = () => { record.gridError = { message: cutMessage(column.name) }; render(cellPositions.get(cell)); };
+    cell.ondblclick = refuse;
+    cell.onkeydown = event => {
+      if (event.target !== cell || event.isComposing || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey || !['Enter', 'F2'].includes(event.key)) return;
+      event.preventDefault(); event.stopPropagation();
+      if (!event.repeat) refuse();
+    };
   }
 
   const gridCellKeys = 'Shift+F10 Control+Enter Control+Alt+Shift+Enter Control+Alt+Shift+M Control+F12 Control+F Control+G Control+C Control+Q Alt+Shift+B Shift+Space' + (canOpenObjectDefinition ? ' Control+Alt+B' : '');
@@ -5783,6 +5846,8 @@
     const item = draft(record), source = position.inserted ? item.inserts.find(row => row.id === position.rowId) : undefined;
     const rowIndex = position.inserted ? -1 : model.rowIds.indexOf(position.rowId);
     if (position.inserted ? !source : rowIndex < 0) return;
+    const part = model.columns.find((column, index) => column.insertable && isCut(record, rowIndex, index));
+    if (part) { record.gridError = { message: `Only the beginning of ${part.name} was read, so this row cannot be cloned.` }; render(position); return; }
     const values = {};
     for (const [index, column] of model.columns.entries()) {
       if (!column.insertable || column.kind === 'binary') continue;

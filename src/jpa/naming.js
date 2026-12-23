@@ -1,5 +1,6 @@
 'use strict';
-const { parseJavaFile, lexJava } = require('../spring/java');
+const { lexJava } = require('../spring/java');
+const { parsedJava } = require('./java-source');
 
 // This interpreter evaluates a deliberately small Java expression language. It
 // never loads a class, invokes Java, evaluates JavaScript, or reads environment.
@@ -75,20 +76,30 @@ class Parser {
   }
   body(){const out=[];while(this.i<this.tokens.length)out.push(this.statement());return {block:out};}
 }
+// Whether the lexer has nothing to say against a file. The parse repeats what it says, so a file without issues is not lexed again, and for
+// the others the answer is kept with the tokens of the parse, which stay the same as long as the text does.
+const lexed=new WeakMap();
+function isReadable(file){
+  if(file.issues&&!file.issues.length)return true;
+  const key=file.tokens||file;if(!lexed.has(key))lexed.set(key,!lexJava(file.text).issues.length);
+  return lexed.get(key);
+}
+/** The types of all files by their names. A type is compiled when a strategy leads to it: most of a project has nothing to do with one. */
 function compileFiles(files){
-  const types=[];
-  for(const input of files){let file;try{file=input.types?input:parseJavaFile(input);file={...file,tokens:tokensFor(file.text)};}catch(error){continue;}
-    for(const type of file.types)types.push({type,file,methods:new Map(),constants:new Map()});
+  const types=[],named=new Map();
+  for(const input of files){let file;try{file=input.types?input:parsedJava(input);if(!isReadable(file))continue;}catch(error){continue;}
+    for(const type of file.types){const record={type,file};types.push(record);named.set(type.fqn,named.has(type.fqn)?null:record);}
   }
   function resolve(raw,file){
     if(KNOWN.has(raw))return raw;
-    const short=raw.split('.').at(-1);if(types.some(value=>value.type.fqn===raw))return raw;
+    const short=raw.split('.').at(-1);if(named.has(raw))return raw;
     if(file.imports[short]&&(raw===file.imports[short]||raw===(file.packageName?file.packageName+'.':'')+short))return file.imports[short];
     if(raw===(file.packageName?file.packageName+'.':'')+short&&file.wildcards.includes(NS.slice(0,-1))&&KNOWN.has(NS+short))return NS+short;
     return raw;
   }
-  for(const record of types){
-    const {file,type}=record;record.parent=type.superTypes.length?resolve(type.superTypes[0],file):null;
+  function compile(record){
+    // The parse leaves out the tokens of most bodies.
+    const {type}=record,file={...record.file,tokens:tokensFor(record.file.text)};Object.assign(record,{methods:new Map(),constants:new Map(),parent:type.superTypes.length?resolve(type.superTypes[0],file):null});
     for(const method of type.methods.filter(m=>!m.constructor)){
       const index=file.tokens.findIndex(t=>t.start===method.start);let p=index;while(p<file.tokens.length&&file.tokens[p].text!=='(')p++;
       const endParams=close(file.tokens,p),start=endParams+1;let end=-1,ast,error;
@@ -105,12 +116,14 @@ function compileFiles(files){
       if(eq<0||!declaration.some(t=>t.text==='static')||!declaration.some(t=>t.text==='final'))continue;
       try{record.constants.set(field.name,new Parser([]).expression(declaration.slice(eq+1)));}catch(e){/* Nonconstant fields remain unavailable. */}
     }
+    return record;
   }
-  return types;
+  /** The type of a name that no other type has. */
+  const find=fqn=>{const record=named.get(fqn);return !record||record.methods?record||null:compile(record);};
+  return {find,names:types.map(record=>record.type.fqn)};
 }
 function createNamingResolver(files,config={},fallback='unknown'){
-  const types=compileFiles(files),profile=config.profile;
-  const find=fqn=>{const found=types.filter(t=>t.type.fqn===fqn);return found.length===1?found[0]:null;};
+  const {find,names}=compileFiles(files),profile=config.profile;
   const lookup=(fqn,name,depth=0)=>{if(depth>12)fail('Naming inheritance is cyclic or too deep.');const rec=find(fqn);if(!rec)return {builtin:fqn};const list=rec.methods.get(name);if(list?.length)return list.length===1?list[0]:fail('Overloaded naming helper is ambiguous.');return rec.parent?lookup(rec.parent,name,depth+1):{builtin:null};};
   function evaluate(ast,env,frame){
     if(++frame.budget.steps>2000)fail('Naming evaluation step limit reached.');
@@ -243,6 +256,6 @@ function createNamingResolver(files,config={},fallback='unknown'){
       boundedString(value.text);return {name,logicalName:logical.name,quoted:value.quoted,physicalName:value.text,certainty:'configured',namingSource:source};
     }catch(error){return unknown(error.message);}
   }
-  return {physical,implicit,describe:()=>({physical:config.physical||null,implicit:config.implicit||null,profile:profile?{source:profile.source}:null,analysis:'bounded-local-Java-naming; no arbitrary Java execution',sourceTypes:types.map(t=>t.type.fqn)})};
+  return {physical,implicit,describe:()=>({physical:config.physical||null,implicit:config.implicit||null,profile:profile?{source:profile.source}:null,analysis:'bounded-local-Java-naming; no arbitrary Java execution',sourceTypes:names})};
 }
 module.exports={createNamingResolver};

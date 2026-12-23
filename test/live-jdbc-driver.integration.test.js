@@ -3,6 +3,7 @@
 // The consoles and grids of JDBC data sources with real drivers. Not part of a plain run:
 //   ROCKETBRAIN_JDBC_JAVA_HOME     a JDK 25 or later
 //   ROCKETBRAIN_JDBC_SQLITE_JAR    the SQLite driver, for a file of this test
+//   ROCKETBRAIN_JDBC_H2_JAR        the H2 database, for one in the memory of the driver process
 //   ROCKETBRAIN_JDBC_MYSQL_JARS    the MySQL driver and its libraries, separated like a PATH, for the server of ROCKETBRAIN_TEST_MYSQL_CONFIG
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -14,7 +15,7 @@ const { gridStatements } = require('../src/db/grid-statements');
 const { LiveConsoleService } = require('../src/db/live/console-service');
 const { createJdbcSource } = require('../src/db/live/jdbc-source');
 
-const { ROCKETBRAIN_JDBC_JAVA_HOME: javaHome, ROCKETBRAIN_JDBC_SQLITE_JAR: sqliteJar, ROCKETBRAIN_JDBC_MYSQL_JARS: mysqlJars, ROCKETBRAIN_TEST_MYSQL_CONFIG: mysqlConfig } = process.env;
+const { ROCKETBRAIN_JDBC_JAVA_HOME: javaHome, ROCKETBRAIN_JDBC_SQLITE_JAR: sqliteJar, ROCKETBRAIN_JDBC_H2_JAR: h2Jar, ROCKETBRAIN_JDBC_MYSQL_JARS: mysqlJars, ROCKETBRAIN_TEST_MYSQL_CONFIG: mysqlConfig } = process.env;
 const artifact = jar => ({ jar: path.resolve(jar), sha256: crypto.createHash('sha256').update(fs.readFileSync(jar)).digest('hex') });
 
 async function consoleOf(t, { jars, driverClass, credential, dialect }) {
@@ -25,7 +26,18 @@ async function consoleOf(t, { jars, driverClass, credential, dialect }) {
   return (sql, options) => service.query(sql, { sessionId: 'a', allowUnboundedDml: true, ...options }).then(result => Object.assign(result, { service }));
 }
 
-async function scenario(t, run, { dialect, big, box }) {
+/** `long` writes a text of so many characters. */
+async function longValues(t, run, long) {
+  await t.test('a value that is longer than a grid takes is named, and all of it is read for an export', async () => {
+    const { service, ...result } = await run(`SELECT 1, ${long(524288)}, ${long(524289)}, 'a'`);
+    assert.deepEqual([result.rows.map(row => row.map(value => String(value).length)), result.cut], [[[1, 524288, 524288, 1]], [[0, 2]]]);
+    const lengths = [];
+    await service.readRows(`SELECT ${long(600000)}`, { sessionId: 'a' }, ({ rows }) => { lengths.push(rows[0][0].length); });
+    assert.deepEqual(lengths, [600000]);
+  });
+}
+async function scenario(t, run, { dialect, big, box, long }) {
+  await longValues(t, run, long);
   const text = rows => rows.map(row => row.map(value => value === null ? null : String(value)));
   const { service } = await run(`SELECT n FROM ${big} WHERE n = 1`);
   await t.test('pages and the last rows', async () => {
@@ -88,7 +100,13 @@ test('a SQLite file through the JDBC driver', { skip: !(javaHome && sqliteJar) &
     credential: { url: 'jdbc:sqlite:' + path.join(folder, 'own.sqlite').replaceAll('\\', '/'), user: '', password: '', noAuth: true } });
   t.after(() => fs.rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   for (const sql of ['CREATE TABLE big(n INTEGER PRIMARY KEY)', `INSERT INTO big ${numbers}`, 'CREATE TABLE box(id INTEGER PRIMARY KEY, label TEXT)', "INSERT INTO box VALUES (1, 'a'), (2, NULL)"]) await run(sql);
-  await scenario(t, run, { dialect: 'sqlite', big: 'big', box: 'box' });
+  await scenario(t, run, { dialect: 'sqlite', big: 'big', box: 'box', long: length => `replace(hex(zeroblob(${length})), '00', 'x')` });
+});
+
+test('an H2 database in memory through the JDBC driver', { skip: !(javaHome && h2Jar) && 'set ROCKETBRAIN_JDBC_JAVA_HOME and ROCKETBRAIN_JDBC_H2_JAR', timeout: 120000 }, async t => {
+  const run = await consoleOf(t, { jars: [h2Jar], driverClass: 'org.h2.Driver', dialect: 'h2', credential: { url: 'jdbc:h2:mem:own', user: 'sa', password: '' } });
+  await longValues(t, run, length => `REPEAT('x', ${length})`);
+  await longValues(t, run, length => `CAST(REPEAT('x', ${length}) AS CLOB)`);
 });
 
 test('a MariaDB or MySQL server through the JDBC driver', { skip: !(javaHome && mysqlJars && mysqlConfig) && 'set ROCKETBRAIN_JDBC_JAVA_HOME, ROCKETBRAIN_JDBC_MYSQL_JARS and ROCKETBRAIN_TEST_MYSQL_CONFIG', timeout: 120000 }, async t => {
@@ -97,6 +115,6 @@ test('a MariaDB or MySQL server through the JDBC driver', { skip: !(javaHome && 
     credential: { url: `jdbc:mysql://${config.host ?? '127.0.0.1'}:${config.port}/${config.database}`, user: config.user, password: config.password } });
   try {
     for (const sql of [`CREATE TABLE ${big}(n INT PRIMARY KEY)`, `INSERT INTO ${big} ${numbers}`, `CREATE TABLE ${box}(id INT PRIMARY KEY, label VARCHAR(20)) ENGINE=InnoDB`, `INSERT INTO ${box} VALUES (1, 'a'), (2, NULL)`]) await run(sql);
-    await scenario(t, run, { dialect: 'mysql', big, box });
+    await scenario(t, run, { dialect: 'mysql', big, box, long: length => `REPEAT('x', ${length})` });
   } finally { await run(`DROP TABLE IF EXISTS ${big}, ${box}`); }
 });

@@ -6,11 +6,13 @@ const { sqlBlockDestination } = require('./db/sql-format-script');
 const { registerDesktopSurround } = require('./desktop-surround-selection');
 const { reindentEditorLines } = require('./desktop-reindent-lines');
 const { unwrapChoices } = require('./java/unwrap');
+const { askEditor, missingEngine } = require('./java/engine-client');
 
-function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () => undefined,
+function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () => undefined, dialectOf = () => undefined,
   onScratchCreated = () => {}, getMode = () => 'java' } = {}) {
   const history = clipboardHistory(vscode.env.clipboard);
-  const surroundSelection = registerDesktopSurround(vscode, getSqlOptions);
+  // A console has the dialect of its data source. The options above are those of the workspace, and Reindent Lines writes only for MySQL.
+  const surroundSelection = registerDesktopSurround(vscode, document => dialectOf(document) ?? getSqlOptions(document)?.dialect);
   const command = (id, action) => vscode.commands.registerCommand('rocketbrain.editor.' + id, action);
   const execute = (id, ...args) => vscode.commands.executeCommand(id, ...args);
   // Reads and writes of a name differ in color, in the text and beside the scrollbar.
@@ -153,13 +155,18 @@ function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () =>
     const position = editor.selection.active;
     const isStale = () => ticket !== highlightRequest || vscode.window.activeTextEditor !== editor || document.version !== version ||
       !editor.selection.active.isEqual(position);
-    let usages = (await execute('vscode.executeDocumentHighlights', uri, position) || [])
+    const { answer: marks, failure } = await askEditor(uri, ['textDocument/documentHighlight'], () => execute('vscode.executeDocumentHighlights', uri, position));
+    let usages = (marks || [])
       .map(({ range, kind }) => ({ range, isWrite: kind === (vscode.DocumentHighlightKind?.Write ?? 2) }));
     if (isStale()) return;
     if (!usages.length) {
-      usages = (await execute('vscode.executeReferenceProvider', uri, position) || [])
-        .filter(location => location.uri.toString() === uri.toString()).map(({ range }) => ({ range, isWrite: false }));
+      const { answer: references, failure: unread } = await askEditor(uri, ['textDocument/references'], () => execute('vscode.executeReferenceProvider', uri, position));
       if (isStale()) return;
+      usages = (references || []).filter(location => location.uri.toString() === uri.toString()).map(({ range }) => ({ range, isWrite: false }));
+      // Nothing is marked where there is nothing. That the engine could not look, or is not there, is said at the caret.
+      const reason = references?.length ? undefined : failure ?? unread ?? (document.languageId === 'java' ? await missingEngine(vscode) : undefined);
+      if (isStale()) return;
+      if (reason) return execute('rocketbrain.desktop.refactoring.hint', { message: reason });
     }
     if (!usages.length) return;
     usageDecorations.forEach((decoration, index) => editor.setDecorations(decoration,

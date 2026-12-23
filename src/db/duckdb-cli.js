@@ -118,18 +118,18 @@ async function sampleRelation(engine, expression, opts) {
   const expressions = names.map(name => `LEFT(CAST(${name} AS VARCHAR), ${maxCellCharacters + 1}) AS ${name}`);
   const data = await engine(`WITH rb_result(${names.join(',')}) AS (${expression})
     SELECT ${expressions.join(',')} FROM rb_result LIMIT ${maxRows + 1}`, opts);
-  let clippedCells = 0;
-  const rows = data.slice(0, maxRows).map(row => names.map(name => {
+  const cut = [];
+  const rows = data.slice(0, maxRows).map((row, at) => names.map((name, column) => {
     const value = row[name];
     if (value === null || value === undefined) return null;
     if (value.length <= maxCellCharacters) return value;
     const codepoints = Array.from(value);
     if (codepoints.length <= maxCellCharacters) return value;
-    clippedCells++;
+    cut.push([at, column]);
     return codepoints.slice(0, maxCellCharacters).join('') + '…';
   }));
   return { columns: schema.map(column => ({ name: column.column_name, type: column.column_type })),
-    rows, clippedCells, truncated: data.length > maxRows };
+    rows, clippedCells: cut.length, ...(cut.length && { cut }), truncated: data.length > maxRows };
 }
 
 async function openDuckDb(clientPath, databasePath, options = {}) {

@@ -6,10 +6,18 @@
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
+const { pathToFileURL } = require('node:url');
 const esbuild = require('esbuild');
 const { browserRuntime } = require('./helpers/browser-runtime');
+const { problemTable } = require('../src/inspections/checks');
+const { readInspection } = require('../src/inspections/java-inspector');
+const { registerLiveInspections } = require('../src/inspections/java-live');
+const { PROJECT_DEFAULT, inspections: catalog, newProfile, toolState } = require('../src/inspections/profile');
+// The choice of the first fix is the one that is put into the tooltip of Code OSS.
+const { problemFix } = require('../desktop/problem-tooltip.cjs');
 
 const workbench = path.join(__dirname, '..', 'desktop', 'workbench'), runtime = browserRuntime(), options = { skip: runtime.skip };
 const contents = `export const IConfigurationService = 'configuration', IContextKeyService = 'contexts', IViewsService = 'views', ConfigurationTarget = { USER: 2 };
@@ -19,14 +27,16 @@ export class MarkdownHoverParticipant { constructor(editor) { this._editor = edi
 // The tooltip of Code OSS has a part for each problem at the place.
 export class MarkerHoverParticipant { constructor(editor) { this._editor = editor; } computeSync(anchor, decorations) { return decorations.filter(item => item.marker).map(item => 'problem ' + item.marker.message); } }
 export const IKeybindingService = 'keybindings', IMarkerDecorationsService = 'markers', ILanguageFeaturesService = 'features', ILanguageService = 'languages', tokenizeToString = () => '';
-export const EditorOption = { hover: 'hover', readOnly: 'readOnly' }, CodeActionTriggerType = { Invoke: 1 }, CodeActionKind = { QuickFix: 'quickfix' }, CodeActionTriggerSource = { QuickFixHover: 'quickfix hover' };
+export const EditorOption = { hover: 'hover', readOnly: 'readOnly', fontInfo: 'fontInfo' }, CodeActionTriggerType = { Invoke: 1 }, CodeActionKind = { QuickFix: 'quickfix' }, CodeActionTriggerSource = { QuickFixHover: 'quickfix hover' };
 export const ApplyCodeActionReason = { FromProblemsHover: 'fromProblemsHover' }, Progress = { None: {} };
 export class Range { constructor(startLineNumber, startColumn, endLineNumber, endColumn) { Object.assign(this, { startLineNumber, startColumn, endLineNumber, endColumn }); } }
 export class StandardKeyboardEvent { constructor(event) { this.browserEvent = event; } }
-export const getCodeActions = (...args) => globalThis.codeActions(...args), CodeActionController = { get: editor => globalThis.fixer };`;
+export const getCodeActions = (...args) => globalThis.codeActions(...args), CodeActionController = { get: editor => globalThis.fixer }, ContentHoverController = { get: editor => globalThis.tooltip };
+export class CancellationTokenSource { token = { isCancellationRequested: false }; cancel() { this.token.isCancellationRequested = true; } dispose(cancel) { if (cancel) this.cancel(); } }
+${problemFix}`;
 const codeOss = { name: 'code-oss', setup(build) {
   build.onResolve({ filter: /^\.\.\/(?:\.\.|contrib|services|common)\// }, () => ({ path: 'all', namespace: 'code-oss' }));
-  build.onLoad({ filter: /.*/, namespace: 'code-oss' }, () => ({ contents, loader: 'js' }));
+  build.onLoad({ filter: /.*/, namespace: 'code-oss' }, () => ({ contents, loader: 'ts' }));
 } };
 const entry = "export * from './rocketbrainDocumentation'; export { showRecordedMenu, keepMenuInWindow } from './rocketbrainToolWindowLayouts'; export { MarkdownHoverParticipant } from '../../editor/contrib/hover/browser/markdownHoverParticipant.js'; export { MarkerHoverParticipant } from '../../editor/contrib/hover/browser/markerHoverParticipant.js';";
 let bundle;
@@ -43,7 +53,7 @@ async function open(t, { mode = 'java', settings = {} } = {}) {
     const root = document.querySelector('.monaco-workbench'), none = { dispose() {} };
     Object.assign(window, { calls: [], keys: {}, settings, mode, visible: true, answers: {}, kept: {}, delay: 0, readOnly: false, fixes: () => [], dropped: 0 });
     // The keys as the profile of Rocketbrain binds them; a pressed key is told by its modifiers and its name.
-    const bound = { 'rocketbrain.desktop.applyShownFix': ['Alt+Shift+Enter', 'alt+shift+Enter'], 'editor.action.quickFix': ['Alt+Enter', 'alt+Enter'] };
+    const bound = window.bound = { 'rocketbrain.desktop.applyShownFix': ['Alt+Shift+Enter', 'alt+shift+Enter'], 'editor.action.quickFix': ['Alt+Enter', 'alt+Enter'] };
     const chord = event => [event.ctrlKey && 'ctrl', event.altKey && 'alt', event.shiftKey && 'shift', event.key].filter(Boolean).join('+');
     // The actions of a place: what window.fixes gives for it, in a set that tells when it is dropped.
     window.codeActions = async (registry, model, range, trigger) => { calls.push(['fixes', registry, range.startColumn, range.endColumn, trigger.filter.include]); return { validActions: window.fixes(range).map(action => ({ action })), dispose() { window.dropped++; } }; };
@@ -52,7 +62,7 @@ async function open(t, { mode = 'java', settings = {} } = {}) {
       configuration: { getValue: key => settings[key], inspect: key => ({ userValue: settings[key] }), async updateValue(key, value) { if (value === undefined) delete settings[key]; else settings[key] = value; window.changed({ affectsConfiguration: name => name === key }); }, onDidChangeConfiguration(run) { window.changed = run; return none; } },
       contexts: { createKey: (name, value) => { keys[name] = value; return { set(next) { keys[name] = next; } }; }, getContextKeyValue: name => keys[name], onDidChangeContext(run) { window.told = names => run({ affectsSome: set => names.some(name => set.has(name)) }); return none; } },
       views: { isViewVisible: () => window.visible },
-      keybindings: { lookupKeybinding: command => bound[command] && { getLabel: () => bound[command][0], getDispatchChords: () => [bound[command][1]] }, resolveKeyboardEvent: event => ({ getDispatchChords: () => [chord(event.browserEvent)] }) },
+      keybindings: { lookupKeybinding: command => bound[command] && { getLabel: () => bound[command][0], getDispatchChords: () => bound[command].slice(1) }, resolveKeyboardEvent: event => ({ getDispatchChords: () => [chord(event.browserEvent)] }) },
       markers: { getMarker: (uri, decoration) => decoration.marker ?? null }, features: { codeActionProvider: 'actions' },
     };
     window.run = async (id, ...args) => { if (window.rbCommands?.[id]) return window.rbCommands[id]({ get: name => services[name] }, ...args); calls.push([id, ...args]); return window.answers[id]?.(...args); };
@@ -60,20 +70,23 @@ async function open(t, { mode = 'java', settings = {} } = {}) {
       menu: (point, label, entries) => { window.menu = entries; }, tree: () => document.querySelector('.monaco-list'), editor: () => window.editor, key: name => keys[name],
       read: key => kept[key] ?? null, write: (key, value) => { kept[key] = value; } });
     // An editor at 400, 100 with columns of 8 and lines of 20 pixels: the words of a line are the columns 5 to 10 and 13 to 18.
-    const box = document.querySelector('#code'), editorOf = language => ({ getDomNode: () => box, getScrolledVisiblePosition: ({ lineNumber, column }) => ({ left: column * 8, top: lineNumber * 20, height: 20 }), getPosition: () => null, getModel: () => models[language],
-      getOption: name => name === 'hover' ? { delay: window.delay } : window.readOnly, setPosition: ({ lineNumber, column }) => calls.push(['caret', lineNumber, column]), focus: () => { calls.push(['focus']); box.focus(); } });
+    const box = document.querySelector('#code'), editorOf = language => ({ getDomNode: () => box, getScrolledVisiblePosition: ({ lineNumber, column }) => column > window.wrapAt ? { left: (column - window.wrapAt) * 8, top: lineNumber * 20 + 20, height: 20 } : { left: column * 8, top: lineNumber * 20, height: 20 }, getPosition: () => null, getModel: () => models[language],
+      getOption: name => name === 'hover' ? { delay: window.delay } : name === 'fontInfo' ? { typicalHalfwidthCharacterWidth: 8 } : window.readOnly, setPosition: ({ lineNumber, column }) => calls.push(['caret', lineNumber, column]), focus: () => { calls.push(['focus']); box.focus(); } });
     const models = Object.fromEntries(['java', 'sql', 'json'].map(language => [language, { getLanguageId: () => language, getVersionId: () => 1, uri: { toString: () => 'file:///a' }, getOffsetAt: ({ lineNumber, column }) => lineNumber * 100 + column, getLineMaxColumn: () => 40,
       getWordAtPosition: ({ column }) => column >= 5 && column <= 11 ? { startColumn: 5, endColumn: 11 } : column >= 13 && column <= 19 ? { startColumn: 13, endColumn: 19 } : null }]));
     window.token = { isCancellationRequested: false };
+    // The hover of Code OSS: what it shows stays when it has nothing for the next place and the mouse comes nearer to it.
+    window.tooltip = { isHoverVisible: false, hideContentHover() { this.isHoverVisible = false; } };
     // What the hover of Code OSS shows, as it asks its parts: the problems at once, the rest as it comes. Empty when it shows nothing.
     // problem: the messages at the place, each with its severity (8 an error, 4 a warning, 1 a hint) and the columns it takes. kind: 1 for
-    // a place of the text, 2 for a hint that stands between its words.
-    window.hover = async (source, { language = 'java', problem = false, column = 7, kind = 1 } = {}) => {
+    // a place of the text, 2 for a hint that stands between its words. end: the column behind the character, the same one behind a line.
+    window.hover = async (source, { language = 'java', problem = false, column = 7, end = column + 1, kind = 1 } = {}) => {
       const marks = (problem === true ? [['unused']] : problem || []).map(([message, severity = 4, startColumn = 5, endColumn = 11]) => ({ options: { description: 'marker-decoration' }, range: { startLineNumber: 4, startColumn, endLineNumber: 4, endColumn },
         marker: { message, severity, startLineNumber: 4, startColumn, endLineNumber: 4, endColumn } }));
-      const editor = editorOf(language), anchor = { type: kind, range: { startLineNumber: 4, startColumn: column } }, parts = [];
+      const editor = editorOf(language), anchor = { type: kind, range: { startLineNumber: 4, startColumn: column, endLineNumber: 4, endColumn: end } }, parts = [];
       for await (const part of new doc.MarkdownHoverParticipant(editor).computeAsync(anchor, marks, source, token)) parts.push(part);
-      return [...new doc.MarkerHoverParticipant(editor).computeSync(anchor, marks, source), ...parts].join(' + ') || 'empty';
+      parts.unshift(...new doc.MarkerHoverParticipant(editor).computeSync(anchor, marks, source)); if (parts.length) tooltip.isHoverVisible = true;
+      return parts.join(' + ') || 'empty';
     };
   }, { mode, settings });
   return { page, errors, taken: () => page.evaluate(() => calls.splice(0)), values: names => page.evaluate(names => names.map(name => keys[name]), names) };
@@ -276,7 +289,7 @@ test('a problem nothing fixes has its message alone, several problems stand belo
   const shown = async problem => { assert.equal(await page.evaluate(problem => window.hover(0, { problem }), problem), 'empty'); await head.waitFor(); return taken(); };
   await page.evaluate(lampPage); await page.evaluate(typedKeys); await page.locator('#code').focus(); await page.mouse.move(456, 190); await taken();
   // The options of an inspection are no fix (the list of Alt+Enter shows them in the same way).
-  await page.evaluate(() => { fixes = () => [{ title: "Inspection 'Lamps' options", command: { id: 'rocketbrain.java.inspections.live' } }]; });
+  await page.evaluate(() => { fixes = () => [{ title: "Inspection 'Lamps' options", command: { $ident: 'rocketbrain.java.inspections.live /7', id: '__vsc0', arguments: ['rocketbrain.java.inspections.live /7'] } }]; });
   await shown([['The lamp is lit twice', 1]]); assert.equal(await links.count(), 0); assert.equal((await head.boundingBox()).height, 37); assert.equal(await page.evaluate(() => dropped), 1);
   // Without links their keys are keys like any other.
   await page.keyboard.press('Alt+Shift+Enter'); assert.equal(await popup.count(), 0); assert.deepEqual(await page.evaluate(() => typed.splice(0)), ['Alt', 'Shift', 'Enter']); assert.deepEqual(await taken(), []);
@@ -358,4 +371,195 @@ test('in SQL the head stands above the page of a table, the page scrolls below i
   assert.ok(small.x >= 8 && small.x + small.width <= 322, JSON.stringify(small)); assert.equal(Math.round(small.y + small.height), 180, 'above the line of the name');
   assert.ok(parts.every(([left, right]) => left >= small.x && right <= small.x + small.width), JSON.stringify(parts)); assert.ok(parts[2][2] > parts[0][2], 'the links wrap');
   await page.keyboard.press('Escape'); assert.equal(await popup.count(), 0); assert.deepEqual(errors, []);
+});
+
+// ----- The popup under the mouse beside other windows, other names and slow answers
+const top = 180, bottom = 200; // of the line with the names
+const popupOf = page => page.locator('.rb-source-doc'), headOf = page => page.locator('.rb-doc-problems');
+const over = async (page, { x = 456, ...more } = {}) => { await page.mouse.move(x, 190); return page.evaluate(more => window.hover(0, { problem: [['An error', 8]], ...more }), more); };
+
+test('an editor in a window above the popup keeps the tooltip of Code OSS, and a window with the focus keeps its keys', options, async t => {
+  const { page, errors, taken } = await open(t);
+  await page.evaluate(lampPage); await page.evaluate(() => { fixes = () => [{ title: 'Light the lamp' }]; }); await taken();
+  // The preview of Find in Files, of Search Everywhere and of Quick Definition: these windows cover the popup, so the editor draws what it has.
+  for (const name of ['rb-fd', 'rb-se', 'rb-qd']) {
+    const height = await page.evaluate(name => { const box = document.createElement('div'); box.className = name; box.style.cssText = 'left:380px;top:60px;width:700px;height:500px'; box.innerHTML = '<input id="field">'; document.querySelector('.monaco-workbench').append(box); box.append(document.querySelector('#code')); document.querySelector('#field').focus(); return Number(getComputedStyle(box).zIndex); }, name);
+    assert.ok(height > 990, `${name} stands above the popup`);
+    assert.equal(await over(page), 'problem An error + popup', name); assert.equal(await over(page, { problem: false }), 'popup', name); await page.waitForTimeout(50); assert.equal(await popupOf(page).count(), 0); assert.deepEqual(await taken(), [], 'nothing is asked for a popup');
+    await page.evaluate(() => { document.querySelector('.monaco-workbench').append(document.querySelector('#code')); document.querySelector('#field').parentElement.remove(); });
+  }
+  // An editor of another window: the popup would open in this one.
+  await page.evaluate(() => { const frame = document.createElement('iframe'); frame.id = 'other'; document.body.append(frame); frame.contentDocument.body.append(document.querySelector('#code')); });
+  assert.equal(await over(page), 'problem An error + popup'); assert.equal(await popupOf(page).count(), 0);
+  await page.evaluate(() => { document.querySelector('.monaco-workbench').append(document.querySelector('#other').contentDocument.querySelector('#code')); document.querySelector('#other').remove(); });
+  // The mouse on the editor beside such a window: the popup shows, and Escape and the keys of the fixes go to the window at the first press.
+  await page.evaluate(() => { const box = document.createElement('div'); box.className = 'rb-fd'; box.style.cssText = 'left:10px;top:500px;width:300px;height:200px'; box.innerHTML = '<input id="field">'; document.querySelector('.monaco-workbench').append(box); window.pressed = []; box.addEventListener('keydown', event => { if (!['Alt', 'Shift'].includes(event.key)) pressed.push(event.key); }); document.querySelector('#field').focus(); });
+  for (const key of ['Escape', 'Alt+Shift+Enter', 'Alt+Enter']) {
+    assert.equal(await over(page), 'empty'); await headOf(page).waitFor(); await page.locator('.rb-doc-problem-fixes').waitFor(); await taken();
+    await page.keyboard.press(key); assert.equal(await popupOf(page).count(), 0); assert.deepEqual(await page.evaluate(() => pressed.splice(0)), [key.split('+').at(-1)], key); assert.deepEqual(await taken(), [], key);
+  }
+  // With the focus in the editor the popup answers them as ever.
+  await page.evaluate(() => { document.querySelector('#code').focus(); document.querySelector('.rb-fd').remove(); }); await page.evaluate(typedKeys);
+  await over(page); await headOf(page).waitFor(); await page.keyboard.press('Escape'); assert.equal(await popupOf(page).count(), 0); assert.deepEqual(await page.evaluate(() => typed), []); assert.deepEqual(errors, []);
+});
+
+test('the link is a fix of the problem on show, not of another one inside it', options, async t => {
+  const { page, errors, taken } = await open(t), links = page.locator('.rb-doc-problem-link'), shown = async problem => { await over(page, { problem }); await headOf(page).waitFor(); await page.waitForTimeout(30); const found = await links.allInnerTexts(); await taken(); return found; };
+  const wide = [['The text is put together in a loop', 4, 1, 40]], place = { startLineNumber: 4, endLineNumber: 4 };
+  // Two inspections at one place, as the live inspections of Java answer: each action names its problem.
+  await page.evaluate(place => {
+    window.wide = { message: 'The text is put together in a loop', ...place, startColumn: 1, endColumn: 40 }; window.call = { message: 'The call is not needed', ...place, startColumn: 20, endColumn: 30 };
+    window.optionsOf = (name, problem) => ({ title: `Inspection '${name}' options`, command: { $ident: 'rocketbrain.java.inspections.live /7', id: '__vsc0', arguments: ['rocketbrain.java.inspections.live /7'] }, diagnostics: [problem] });
+    fixes = () => [{ title: 'Remove call', isPreferred: true, diagnostics: [call] }, { title: 'Cleanup code', diagnostics: [call] }, optionsOf('Loops', wide)];
+  }, place);
+  assert.deepEqual(await shown(wide), [], 'nothing fixes the wide one'); assert.equal(await page.evaluate(() => dropped), 1);
+  await page.keyboard.press('Alt+Shift+Enter'); assert.deepEqual(await taken(), []); assert.equal(await popupOf(page).count(), 0);
+  assert.deepEqual(await shown([['The call is not needed', 4, 20, 30]]), ['Remove call', 'More actions…']); await page.keyboard.press('Escape');
+  // A fix for it alone goes before one that is for several, and one that names no problem is taken as before.
+  await page.evaluate(() => { fixes = () => [{ title: 'For both', isPreferred: true, diagnostics: [call, wide] }, { title: 'Use a builder', diagnostics: [wide] }, optionsOf('Calls', call)]; });
+  assert.deepEqual(await shown(wide), ['Use a builder', 'More actions…']); await page.keyboard.press('Escape');
+  await page.evaluate(() => { fixes = () => [optionsOf('Calls', call), { title: 'For both', diagnostics: [call, wide] }, { title: 'For the place', isPreferred: true }]; });
+  assert.deepEqual(await shown(wide), ['For the place', 'More actions…']); assert.deepEqual(errors, []);
+});
+
+/** The problems that the live inspections of Java show in a text, and what they answer for the place of each, as both reach the workbench. */
+async function liveProblems(t, text, found) {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-hover-')), none = { dispose() {} }, quiet = () => none, uri = file => ({ scheme: 'file', authority: '', fsPath: file, toString: () => pathToFileURL(file).href }), profile = newProfile(PROJECT_DEFAULT), said = []; let shown = [];
+  const kinds = Object.fromEntries(['quickfix', 'refactor.rewrite'].map(value => [value, { value, contains: other => other.value === value }])), Range = class { constructor(start, end) { Object.assign(this, { start, end }); } };
+  const document = { uri: uri(path.join(folder, 'Loop.java')), languageId: 'java', version: 1, isClosed: false, getText: () => text, offsetAt: ({ line, character }) => text.split('\n').slice(0, line).reduce((sum, item) => sum + item.length + 1, character), positionAt: offset => { const before = text.slice(0, offset).split('\n'); return { line: before.length - 1, character: before.at(-1).length }; } };
+  const vscode = { Uri: { file: uri }, Range, Diagnostic: class { constructor(range, message) { Object.assign(this, { range, message }); } }, DiagnosticSeverity: { Error: 0, Warning: 1, Information: 2 }, CodeActionKind: { QuickFix: kinds.quickfix, RefactorRewrite: kinds['refactor.rewrite'] }, CodeActionTriggerKind: { Invoke: 1 }, CodeAction: class { constructor(title, kind) { Object.assign(this, { title, kind }); } }, WorkspaceEdit: class { replace() {} }, RelativePattern: class {},
+    languages: { createDiagnosticCollection: () => ({ set: (_uri, list) => { shown = list; }, delete() {}, dispose() {} }), registerCodeActionsProvider: quiet }, window: { visibleTextEditors: [{ document }], onDidChangeVisibleTextEditors: quiet }, commands: { registerCommand: quiet, executeCommand: async id => id === 'rocketbrain.project.findModules' ? [] : undefined },
+    workspace: { isTrusted: true, workspaceFolders: [{ name: 'loop', uri: uri(folder) }], textDocuments: [document], findFiles: async () => [], onDidChangeTextDocument: quiet, onDidCloseTextDocument: quiet, onDidSaveTextDocument: quiet } };
+  const active = () => ({ order: [], tools: Object.fromEntries(catalog('java').filter(row => problemTable()[`own:${row.id}`]).map(row => [row.id, toolState(profile, row)])) }), project = { id: 'p', root: folder, name: 'loop', uri: 'x', compliance: '21', outputRoots: [], libraries: [], sourceRoots: [{ path: folder, scope: 'main' }] };
+  const part = registerLiveInspections({ subscriptions: [], globalStorageUri: uri(folder) }, vscode, { delay: 0, engine: () => undefined, output: { appendLine: line => said.push(line) }, inspections: { mode: () => 'java', active, ready: Promise.resolve(), onDidChange: quiet, filesInScopes: async () => ({}), takeOver() {} },
+    java: { start: async () => {}, projectSdks: { list: () => [] }, requestWorkspaceCommand: async () => ({ classpaths: [] }), workbench: { onDidChange: quiet, refresh: async () => ({ projects: [project] }) } }, create: () => ({ dispose() {}, inspect: async () => ({ isBroken: false, isLater: false, ...readInspection(['in\t0', ...found, 'end']) }) }) });
+  t.after(() => { part.dispose(); fs.rmSync(folder, { recursive: true, force: true }); });
+  // The extension host keeps a command with arguments and sends a number for it (CommandsConverter.toInternal in extHostCommands.ts).
+  const range = ({ start, end }) => ({ startLineNumber: start.line + 1, startColumn: start.character + 1, endLineNumber: end.line + 1, endColumn: end.character + 1 }), sent = ({ command, title, arguments: given }) => given?.length ? { $ident: `${command} /1`, id: '__vsc0', title, arguments: [`${command} /1`] } : { id: command, title };
+  const problems = []; for (const until = Date.now() + 10_000; !shown.length && !said.length && Date.now() < until;) await new Promise(resolve => { setTimeout(resolve, 10); }); assert.deepEqual(said, []);
+  for (const item of shown) problems.push({ message: item.message, ...range(item.range), actions: (await part.provider.provideCodeActions(document, item.range, { triggerKind: 1, only: kinds.quickfix })).map(({ title, command, diagnostics }) => ({ title, ...command && { command: sent(command) }, diagnostics: diagnostics.map(({ message, range: at }) => ({ message, ...range(at) })) })) });
+  return problems;
+}
+
+test('the options of an inspection are no fix, and of two problems on show the first that has a fix gives the link', options, async t => {
+  const text = 'class Loop {\n  static String all(int[] list) { String text = "";\n    for (int i : list)\n      text += ", " + String.valueOf(i);\n    return text; } }\n', from = text.indexOf('text +='), call = text.indexOf('String.valueOf'), end = text.indexOf(';\n    return');
+  const [wide, inside] = await liveProblems(t, text, [`problem\tStringConcatenationInLoops\t${from}\t${end}\t\t0\tThe text is put together in a loop`, `problem\tUnnecessaryCallToStringValueOf\t${call}\t${end}\t\t0\tThe call is not needed`, 'fix\tRemove call', `edit\t${call}\t${end}\ti`]);
+  assert.deepEqual([wide, inside].map(item => [item.startLineNumber, item.startColumn, item.endColumn, item.actions[0].title]), [[4, 7, 39, 'Remove call'], [4, 22, 39, 'Remove call']]); assert.match(wide.actions.at(-1).title, /^Inspection '.*' options$/u); assert.ok(wide.actions.at(-1).command.arguments.length, 'the command has something to tell');
+  const { page, errors, taken } = await open(t), problem = [wide, inside].map(item => [item.message, 4, item.startColumn, item.endColumn]), links = page.locator('.rb-doc-problem-link'), messages = page.locator('.rb-doc-problem');
+  await page.evaluate(answers => { fixes = range => answers[range.startColumn]; }, { [wide.startColumn]: wide.actions, [inside.startColumn]: inside.actions }); await page.locator('#code').focus(); await taken();
+  // The mouse on the variable: the loop is all that is wrong there, and nothing repairs it.
+  await over(page, { problem: [problem[0]] }); await headOf(page).waitFor(); await page.waitForTimeout(50); assert.deepEqual(await messages.allInnerTexts(), [wide.message]); assert.deepEqual(await links.allInnerTexts(), []); await taken();
+  await page.keyboard.press('Alt+Shift+Enter'); assert.equal(await popupOf(page).count(), 0); assert.deepEqual(await taken(), []);
+  // On the call both are wrong. The link repairs the second one, where it is.
+  await over(page, { x: 590, column: 23, problem }); await links.first().waitFor(); assert.deepEqual(await messages.allInnerTexts(), [wide.message, inside.message]); assert.deepEqual(await links.allInnerTexts(), ['Remove call', 'More actions…']);
+  await taken(); await page.keyboard.press('Alt+Shift+Enter'); assert.deepEqual(await taken(), [['caret', 4, 22], ['focus'], ['apply', 'Remove call', false, false, 'fromProblemsHover']]);
+  await over(page, { x: 590, column: 23, problem }); await links.first().waitFor(); await taken(); await page.keyboard.press('Alt+Enter'); assert.deepEqual(await taken(), [['caret', 4, 22], ['focus'], ['editor.action.quickFix']]);
+  // Each set that gave nothing is let go at once, the others with their popup.
+  await page.waitForFunction(() => dropped === 5); assert.deepEqual(errors, []);
+});
+
+test('the popup stays while the mouse is on the character behind the name, on the whole problem or behind the end of the line', options, async t => {
+  const { page, errors, taken } = await open(t), stays = async (name, x, more, moves = [1, 0, 1, 0]) => {
+    await over(page, { x, ...more }); await popupOf(page).waitFor(); for (const by of moves) await page.mouse.move(x + by, 190); await page.waitForTimeout(350); assert.equal(await popupOf(page).count(), 1, name);
+  };
+  await page.evaluate(lampPage); await page.locator('#code').focus();
+  // The name takes 440 to 488. The mouse is on the next character, which Code OSS counts to it; it does not ask again there.
+  await stays('an error on the character behind the name', 489, { column: 11, problem: [['Nothing may stand here', 8, 11, 12]] }); await page.keyboard.press('Escape');
+  await stays('a problem of the whole line', 489, { column: 11, problem: [['A wide one', 4, 1, 40]] }); await page.keyboard.press('Escape');
+  await stays('a problem that ends with the name', 489, { column: 11 }); await page.keyboard.press('Escape');
+  await stays('a name with nothing wrong', 489, { column: 11, problem: false }); await page.keyboard.press('Escape');
+  await stays('behind the last character of a line', 489, { column: 11, end: 11, problem: false }, [2, 1, 2, 1]); await page.keyboard.press('Escape');
+  await stays('at the other end of the problem', 456, { problem: [['A wide one', 4, 1, 40]] }, [100, 200, 201]);
+  // Another name in the same problem has its own popup, and away from both the popup goes.
+  await taken(); await over(page, { x: 520, column: 15, problem: [['A wide one', 4, 1, 40]] }); await page.waitForFunction(() => document.querySelector('.rb-source-doc')?.getBoundingClientRect().left === 520);
+  assert.deepEqual((await taken()).filter(call => call[0] !== 'fixes'), [['rocketbrain.java.documentationUnderMouse', 'file:///a', 3, 14]]); assert.equal(await popupOf(page).count(), 1);
+  await page.mouse.move(456, 120, { steps: 4 }); await page.waitForFunction(() => !document.querySelector('.rb-source-doc'));
+  // A soft wrap breaks the line behind column 20: the problem goes on in the next row, and no further than the editor.
+  await page.evaluate(() => { window.wrapAt = 20; }); await stays('in the next row', 456, { problem: [['A wide one', 4, 1, 40]] }, []); await page.mouse.move(560, 190); await page.mouse.move(561, 190); await page.waitForTimeout(350); assert.equal(await popupOf(page).count(), 1, 'the rest of the first row');
+  await page.mouse.move(380, 190); await page.waitForFunction(() => !document.querySelector('.rb-source-doc')); assert.deepEqual(errors, []);
+});
+
+test('there is one popup at a time, ours or that of Code OSS', options, async t => {
+  const { page, errors } = await open(t), visible = async () => [await page.evaluate(() => tooltip.isHoverVisible), await popupOf(page).count()];
+  // The alias of a table has the hover of Code OSS alone, its column our popup.
+  await page.evaluate(() => { answers['rocketbrain.java.documentationUnderMouse'] = (uri, line, character) => character === 6 ? undefined : { id: 1, page: { kind: 'field', name: 'n', label: 'n', definition: ['int n'], content: [], sections: [] } }; });
+  await page.locator('#code').focus(); assert.equal(await over(page, { problem: false }), 'popup'); assert.deepEqual(await visible(), [true, 0]);
+  assert.equal(await over(page, { x: 520, column: 15, problem: false }), 'empty'); await popupOf(page).waitFor(); assert.deepEqual(await visible(), [false, 1]);
+  // Back on the first name the hover of Code OSS shows, and ours goes; so it is with what is wrong.
+  assert.equal(await over(page, { problem: false }), 'popup'); assert.deepEqual(await visible(), [true, 0]);
+  await over(page, { x: 520, column: 15 }); await popupOf(page).waitFor(); assert.deepEqual(await visible(), [false, 1]);
+  // An answer that comes when the mouse has gone on to the next name leaves the popup there.
+  assert.equal(await page.evaluate(() => { token = { isCancellationRequested: true }; return window.hover(0).finally(() => { token = { isCancellationRequested: false }; }); }), 'popup'); assert.equal(await popupOf(page).count(), 1); await page.evaluate(() => { tooltip.isHoverVisible = false; });
+  // A popup that got the focus stays.
+  await popupOf(page).locator('.rb-java-doc-definition').click(); assert.equal(await over(page, { problem: false }), 'popup'); assert.deepEqual(await visible(), [true, 1]); assert.deepEqual(errors, []);
+});
+
+test('the message shows when the mouse has rested, and the links and the page join it when they are found', options, async t => {
+  const { page, errors, taken } = await open(t), links = page.locator('.rb-doc-problem-fixes'), popup = popupOf(page), box = async () => { const { x, y, height } = await popup.boundingBox(); return [x, y, y + height]; };
+  await page.evaluate(lampPage); await page.evaluate(() => {
+    const page = answers['rocketbrain.java.documentationUnderMouse']; answers['rocketbrain.java.documentationUnderMouse'] = () => new Promise(done => { window.givePage = () => done(page()); });
+    window.sets = []; window.codeActions = (registry, model, range, trigger, progress, own) => new Promise(done => { sets.push({ own, give: (...titles) => done({ validActions: titles.map(title => ({ action: { title } })), dispose() { dropped++; } }) }); });
+  });
+  await page.evaluate(typedKeys); await page.locator('#code').focus();
+  // The engine is busy: neither the fixes nor the page are there.
+  await over(page); await headOf(page).waitFor({ timeout: 1000 }); assert.equal(await headOf(page).innerText(), 'An error'); assert.equal(await links.count(), 0); assert.deepEqual(await box(), [456, bottom, 238]);
+  // The mouse goes on to the next character of the name: Code OSS gives up its question, the popup and the lookup stay.
+  await page.evaluate(() => { token.isCancellationRequested = true; }); await page.mouse.move(464, 190); await page.evaluate(() => { token = { isCancellationRequested: false }; return window.hover(0, { problem: [['An error', 8]], column: 8 }); });
+  assert.deepEqual(await page.evaluate(() => sets.map(set => set.own.isCancellationRequested)), [false]);
+  await page.evaluate(() => sets[0].give('Light the lamp')); await links.waitFor(); assert.deepEqual(await links.locator('button').allInnerTexts(), ['Light the lamp', 'More actions…']);
+  await page.evaluate(() => givePage()); await page.locator('.rb-java-doc').waitFor(); assert.equal(await popup.count(), 1); assert.deepEqual(await popup.evaluate(element => [...element.children].map(child => child.className.split(' ')[0])), ['rb-doc-problems', 'rb-source-doc-body', 'rb-source-doc-more']);
+  assert.equal(await headOf(page).count(), 1); assert.deepEqual(await links.locator('button').allInnerTexts(), ['Light the lamp', 'More actions…']); assert.deepEqual((await box()).slice(0, 2), [456, bottom]); assert.equal(await page.evaluate(() => document.activeElement.id), 'code');
+  // It is still watched, and its keys run the fix that came later.
+  await page.mouse.move(470, 230, { steps: 3 }); await page.waitForTimeout(300); assert.equal(await popup.count(), 1); await taken(); await page.keyboard.press('Alt+Shift+Enter'); assert.equal(await popup.count(), 0); assert.deepEqual((await taken()).at(-1), ['apply', 'Light the lamp', false, false, 'fromProblemsHover']);
+  await page.waitForFunction(() => dropped === 1); await page.evaluate(() => { typed.length = 0; });
+  // Before the fixes are there their keys are the editor's. Then nobody needs them: the lookup ends, and what it still brings is let go.
+  await over(page); await headOf(page).waitFor(); await page.keyboard.press('Alt+Shift+Enter'); assert.equal(await popup.count(), 0); assert.deepEqual(await page.evaluate(() => typed), ['Alt', 'Shift', 'Enter']);
+  assert.equal(await page.evaluate(() => sets[1].own.isCancellationRequested), true); await page.evaluate(() => { sets[1].give('Too late'); givePage(); }); await page.waitForFunction(() => dropped === 2); assert.equal(await popup.count(), 0);
+  // Above the line the popup grows upwards and does not cover the name. A press in it gives it the focus: then the page leaves it as it is.
+  await page.setViewportSize({ width: 1300, height: 240 }); await over(page); await headOf(page).waitFor(); assert.deepEqual(await box(), [456, top - 38, top]); await page.evaluate(() => sets[2].give('Light the lamp')); await links.waitFor(); assert.deepEqual(await box(), [456, top - 63, top]);
+  await headOf(page).locator('.rb-doc-problem').click(); await page.evaluate(() => givePage()); await page.waitForTimeout(50); assert.equal(await page.locator('.rb-java-doc').count(), 0); assert.equal(await popup.count(), 1); assert.deepEqual(errors, []);
+});
+
+test('Escape closes the popup and is not the editor\'s, also after the page has joined the message', options, async t => {
+  for (const mode of ['java', 'database']) {
+    const { page, errors } = await open(t, { mode }), language = mode === 'java' ? 'java' : 'sql'; await page.evaluate(typedKeys); await page.locator('#code').focus();
+    await page.evaluate(() => { const give = page => () => new Promise(done => { window.givePage = () => done(page); }); answers['rocketbrain.java.documentationUnderMouse'] = give({ id: 1, page: { kind: 'field', name: 'n', label: 'n', definition: ['int n'], content: [], sections: [] } }); answers['rocketbrain.sql.nameDocumentation'] = give({ title: 'crate', rows: [['Table', 'crate']], contents: [] }); });
+    for (const isJoined of [false, true]) {
+      await over(page, { language }); await headOf(page).waitFor(); await page.evaluate(isJoined => { if (isJoined) givePage(); }, isJoined); if (isJoined) await page.waitForFunction(() => !document.querySelector('.rb-doc-problem-only')); assert.equal(await popupOf(page).count(), 1);
+      await page.keyboard.press('Escape'); assert.equal(await popupOf(page).count(), 0); assert.deepEqual(await page.evaluate(() => typed), [], `${mode}, ${isJoined ? 'with' : 'without'} its page`);
+    }
+    assert.deepEqual(errors, []);
+  }
+});
+
+test('the popup goes when the mouse leaves at one stroke, into a page of its own or out of the window', options, async t => {
+  const { page, errors } = await open(t), popup = popupOf(page), gone = () => page.waitForFunction(() => !document.querySelector('.rb-source-doc'), undefined, { timeout: 1500 });
+  const shown = async () => { await over(page); await headOf(page).waitFor(); }; await page.locator('#code').focus();
+  await shown(); await page.mouse.move(1200, 700); await gone();
+  await shown(); await page.mouse.move(457, 190); await page.mouse.move(1200, 700); await gone();
+  // The way into the popup leads over its corner: one step beside both, and the next one nearer.
+  await page.evaluate(() => { fixes = () => [{ title: 'Light the lamp' }]; }); await shown(); await page.mouse.move(500, 198); await page.waitForTimeout(60); await page.mouse.move(500, 199); await page.waitForTimeout(60); await page.mouse.move(505, 215); await page.waitForTimeout(350); assert.equal(await popup.count(), 1);
+  // A preview fills the space below the editor: from inside it nothing more is heard. Through the popup, and with the popup above the line.
+  await page.evaluate(() => { const frame = document.createElement('iframe'); frame.id = 'preview'; frame.style.cssText = 'position:absolute;left:300px;top:204px;width:800px;height:500px;border:0;z-index:1'; document.querySelector('.monaco-workbench').append(frame); });
+  const box = await popup.boundingBox(); await page.mouse.move(box.x + 40, box.y + box.height + 60, { steps: 12 }); await gone();
+  await page.setViewportSize({ width: 1300, height: 240 }); await shown(); await page.mouse.move(470, 235, { steps: 9 }); await gone(); await page.setViewportSize({ width: 1300, height: 800 });
+  // Out of the window; a mouse that comes back at once finds it.
+  const leave = () => page.mouse.move(-20, 300);
+  await shown(); await leave(); await page.waitForTimeout(60); await page.mouse.move(457, 190); await page.waitForTimeout(300); assert.equal(await popup.count(), 1); await leave(); await gone();
+  // With the focus in it, it stays.
+  await shown(); await headOf(page).locator('.rb-doc-problem').click(); await leave(); await page.waitForTimeout(350); assert.equal(await popup.count(), 1); await page.mouse.move(1200, 60); await page.waitForTimeout(350); assert.equal(await popup.count(), 1); assert.deepEqual(errors, []);
+});
+
+test('Show Quick Fixes leaves a popup above the line at the line', options, async t => {
+  const { page, errors } = await open(t), edge = async () => { const { y, height } = await popupOf(page).boundingBox(); return [y, y + height]; };
+  await page.setViewportSize({ width: 1300, height: 240 }); await page.evaluate(() => { fixes = () => [{ title: 'Light the lamp' }]; }); await page.locator('#code').focus();
+  await over(page); await page.locator('.rb-doc-problem-fixes').waitFor(); assert.deepEqual(await edge(), [top - 63, top]); const press = async () => { await headOf(page).getByRole('button', { name: 'More', exact: true }).click(); await page.evaluate(() => { menu[0].run(); }); };
+  await press(); assert.deepEqual(await edge(), [top - 38, top]); await press(); assert.deepEqual(await edge(), [top - 63, top]); assert.deepEqual(errors, []);
+});
+
+test('a key of two strokes is not taken at its first one, and the head does not name it', options, async t => {
+  const { page, errors, taken } = await open(t), keys = page.locator('.rb-doc-problem-key');
+  await page.evaluate(() => { fixes = () => [{ title: 'Light the lamp' }]; bound['rocketbrain.desktop.applyShownFix'] = ['Ctrl+K F', 'ctrl+k', 'f']; }); await page.evaluate(typedKeys); await page.locator('#code').focus();
+  await over(page); await page.locator('.rb-doc-problem-fixes').waitFor(); assert.deepEqual(await keys.allInnerTexts(), ['Alt+Enter']); await taken();
+  await page.keyboard.press('Control+k'); assert.deepEqual(await taken(), []); assert.deepEqual(await page.evaluate(() => typed), ['Control', 'k'], 'the editor has it'); assert.deepEqual(errors, []);
 });

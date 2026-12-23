@@ -89,7 +89,8 @@ test('a failed Quick Definition command leaves Java activated and native definit
     ['./eclipse-isolated-model', { hasEclipseMetadata: () => false,
       inspectEclipseMetadata: () => ({ present: false, incomplete: false }) }],
     ['./gradle-runtime-compat', { resolveGradleImportJdk: () => ({ javaHome: 'C:\\jdk', selectedAutomatically: false }) }],
-    ['vscode-languageclient/node', { LanguageClient, ErrorAction: { Continue: 1 }, CloseAction: { DoNotRestart: 1 } }],
+    ['./engine-client', require('../src/java/engine-client')],
+    ['vscode-languageclient/node', { LanguageClient, ErrorAction: { Continue: 1 }, CloseAction: { DoNotRestart: 1 }, RevealOutputChannelOn: { Never: 4 } }],
   ]);
   const source = fs.readFileSync(path.join(__dirname, '../src/java/index.js'), 'utf8');
   const module = { exports: {} };

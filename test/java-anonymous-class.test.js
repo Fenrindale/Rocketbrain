@@ -32,6 +32,12 @@ test('types that the engine left open come from the variable', () => {
   assert.equal(anonymousHead({ name: 'Shelf', generics: '<Integer>', isOpen: false }, declared), 'Shelf<Integer>', 'what the engine knows stays'); assert.equal(anonymousHead({ name: 'Shelf', generics: '<E>', isOpen: true }, undefined), 'Shelf<>');
 });
 
+test('a class is never created with a wildcard', () => {
+  const head = (generics, proposal = {}) => anonymousHead({ name: 'Shelf', generics: '<E>', isOpen: true, ...proposal }, { name: 'Shelf', generics });
+  assert.deepEqual(['<? super String>', '<? extends Part>', '<?>', '< ?  extends List<? extends Part> >', '<List<?>>', '<@Marked String>'].map(generics => head(generics)), ['Shelf<String>', 'Shelf<Part>', 'Shelf<Object>', 'Shelf<List<? extends Part>>', 'Shelf<List<?>>', 'Shelf<@Marked String>'], 'only the types of the class itself count');
+  assert.equal(head('<? super Map<String, Part>, ?, Integer>', { generics: '<K, V, W>' }), 'Shelf<Map<String, Part>, Object, Integer>'); assert.equal(head('<?>', { generics: '<? extends Part>', isOpen: false }), 'Shelf<Part>');
+});
+
 test('the class around the caret is found in code that is not finished', () => {
   const text = 'class Kettle {\n    void boil() {\n        Comparator<String> order = new java.util.Comparator <String> () {\n            \n        }\n    }\n', at = text.indexOf('{\n            \n') + 6, own = anonymousAt(text, at);
   assert.deepEqual({ type: own.type, isEmpty: own.isEmpty, before: own.before, new: text.slice(own.start, own.start + 3), braces: text.slice(own.open, own.close) }, { type: 'java.util.Comparator<String>', isEmpty: true, before: '=', new: 'new', braces: '{\n            \n        }' });
@@ -69,7 +75,15 @@ test('default results and the names of parameters', () => {
   // The name of one letter stood for the type parameter; the class was given String for it.
   assert.deepEqual(heads([['public boolean put', ['String e']], ['public void put', ['int index', 'String element']], ['public boolean has', ['Object o']], ['public <T> T[] copy', ['T[] a']], ['public boolean all', ['Collection<? extends String> c']], ['public void both', ['String t', 'Part u']], ['public void same', ['String t', 'String u']]], ['String', 'Part']),
     ['String s', 'int index, String element', 'Object o', 'T[] a', 'Collection<? extends String> c', 'String s, Part part', 'String s, String s1']);
+  assert.deepEqual(classBody([{ ...method('public void accept'), parameters: [{ type: 'Map<String, Part>', name: 't' }] }], { types: ['Map<String,Part>'] }).text.includes('accept(Map<String, Part> map)'), true, 'the blanks of a type say nothing');
   assert.deepEqual(heads([['public int compare', ['String arg0', 'String arg1']], ['public void run', ['Runnable arg0', 'int arg1']]], []), ['String s, String s1', 'Runnable runnable, int i'], 'names that the engine does not know');
+});
+
+test('a default result means the type that the method gives back', () => {
+  const result = (type, about) => { const { text, imports } = classBody([{ ...method('public int all'), type }], about); return [/return (.*);/u.exec(text)[1], ...imports]; }, isTaken = name => name === 'java.util.List';
+  assert.deepEqual(result('List<String>', {}), ['List.of()', 'java.util.List']); assert.deepEqual(result('java.util.List<String>', {}), ['java.util.List.of()'], 'the engine writes the package where another type has the name'); assert.deepEqual(result('java.util.stream.Stream<String>', {}), ['java.util.stream.Stream.empty()']); assert.deepEqual(result('java.util.Map<String, java.awt.List>', {}), ['java.util.Map.of()']);
+  assert.deepEqual(result('Collection<String>', { isTaken }), ['java.util.List.of()']); assert.deepEqual(result('Collection<String>', {}), ['List.of()', 'java.util.List']); assert.deepEqual(result('List', { isTaken }), ['null'], 'a List of another kind has no such method'); assert.deepEqual(result('demo.List<String>', {}), ['null']); assert.deepEqual(result('Kettle.Set', {}), ['null']);
+  const variables = new Set(['T']); assert.deepEqual(result('T[]', { variables }), ['null'], 'a type parameter of the code around the class makes no array'); assert.deepEqual(result('T[][]', { variables }), ['null']); assert.deepEqual(result('Part[]', { variables }), ['new Part[0]']); assert.deepEqual(result('T', { variables }), ['null']);
 });
 
 test('an import comes only for a type that the text does not know', () => {
@@ -116,7 +130,10 @@ function desk(marked, { eol = '\n', options = { tabSize: 4, insertSpaces: true }
     workspace: { getWorkspaceFolder: () => ({}), openTextDocument: async () => { throw Error('No file of the project is read here.'); } },
     commands: { registerCommand: (id, run) => { commands.set(id, run); return { dispose() {} }; }, executeCommand: async (id, ...given) => commands.get(id)?.(...given) } };
   const show = () => { const [a, b] = [Math.min(...chosen), Math.max(...chosen)], all = a === b ? `${text.slice(0, a)}|${text.slice(a)}` : `${text.slice(0, a)}«${text.slice(a, b)}»${text.slice(b)}`; return all.replaceAll(eol, '\n'); };
-  return { vscode, editor, document, written, shown, show, text: () => text, type(next) { text = text.slice(0, chosen[1]) + next + text.slice(chosen[1]); chosen = [chosen[1] + next.length, chosen[1] + next.length]; version++; },
+  return { vscode, editor, document, written, shown, show, text: () => text,
+    /** Text that comes in elsewhere. The caret goes along; an extension may hear of that later than of the text. */
+    arrive(next, before = 'class Kettle', { isTold = true } = {}) { const at = text.indexOf(before), moved = chosen.map(offset => offset >= at ? offset + next.length : offset), seen = isTold ? undefined : chosen.map(positionAt); text = text.slice(0, at) + next + text.slice(at); version++; chosen = seen ? seen.map(offsetAt) : moved; },
+    type(next) { text = text.slice(0, chosen[1]) + next + text.slice(chosen[1]); chosen = [chosen[1] + next.length, chosen[1] + next.length]; version++; },
     /** What the editor does with a completed proposal: its text goes in with the indentation of the line, and the caret to its $0. */
     take(item, mode = 'inserting') {
       const start = offsetAt(item.range[mode].start), end = offsetAt(item.range[mode].end), indent = /^[ \t]*/u.exec(text.slice(text.lastIndexOf('\n', start - 1) + 1))[0], body = item.insertText.value.replaceAll('\n', `${eol}${indent}`).replaceAll('\t', options.insertSpaces ? ' '.repeat(options.tabSize) : '\t'), caret = body.search(/\$\{?0\}?/u);
@@ -138,12 +155,12 @@ const KNOWN = {
 const SHELF = 'package demo;\n\nimport java.util.List;\n\n/** A row of things. */\npublic interface Shelf<E> {\n    int count();\n\n    boolean put(E e);\n\n    void put(int index, E element);\n\n    E take(int index);\n\n    <T> T[] copy(T[] a);\n\n    void clear();\n\n    List<E> all();\n}\n';
 
 /** An engine for a desk. sources: the texts of library types by their full names; imports: what it brings in with the methods. */
-function engineOf(made, { sources = {}, imports = '', asked = [], known = KNOWN, during } = {}) {
+function engineOf(made, { sources = {}, imports = '', asked = [], known = KNOWN, during, listing } = {}) {
   const request = async (method, params) => {
-    asked.push(method); const text = made.text();
+    asked.push(method); if (method === 'java/listOverridableMethods') await listing?.(); const text = made.text();
     if (method === 'workspace/symbol') return Object.keys(sources).filter(name => name === params.query).map(name => ({ name: name.slice(name.lastIndexOf('.') + 1), containerName: name.slice(0, name.lastIndexOf('.')), location: { uri: `jdt://contents/lib/${name}.class` } }));
     if (method === 'java/classFileContents') return sources[/lib\/(.*)\.class$/u.exec(params.uri)[1]];
-    const context = params.context?.textDocument ? params.context : params, at = made.document.offsetAt(context.range.start), head = /new\s+(?:[\w.]+\.)?(\w+)(?:<[^()]*>)?\s*\([^()]*\)\s*\{\s*$/u.exec(text.slice(0, at)); assert.equal(context.textDocument.uri, 'file:///c:/work/demo/Kettle.java'); assert.deepEqual(context.range.start, context.range.end);
+    const context = params.context?.textDocument ? params.context : params, at = made.document.offsetAt(context.range.start), head = /new\s+(?:[\w.]+\.)?(\w+)(?:<[^()]*>)?\s*\([^()]*\)\s*\{(?:\s|\/\/[^\n]*|\/\*[^*]*\*\/)*$/u.exec(text.slice(0, at)); assert.equal(context.textDocument.uri, 'file:///c:/work/demo/Kettle.java'); assert.deepEqual(context.range.start, context.range.end);
     const methods = (head && known[head[1]] || []).map(([owner, name, parameters, stub, unimplemented = true]) => ({ bindingKey: `${owner}.${name}(${parameters})`, name, parameters, unimplemented, declaringClass: owner, declaringClassType: 'interface', stub }));
     if (method === 'java/listOverridableMethods') return { type: head?.[1] ?? '', methods: methods.map(({ stub, ...told }) => told) };
     assert.equal(method, 'java/addOverridableMethods'); await during?.();
@@ -187,6 +204,42 @@ test('the imports of the engine come along, tabs and Windows line ends are kept'
   assert.match(own.show(), /^package demo;\n\nimport java\.util\.List;\n\nclass Kettle \{[\s\S]*«return List\.of\(\);»/u, 'the default result brings its own import');
 });
 
+test('the default results go by what the file and the code around the class know', async () => {
+  const filled = async (text, stubs, options = {}) => { const made = desk(text), type = /new (\w+)/u.exec(text)[1]; assert.equal(await fillAnonymous(made.vscode, engineOf(made, { known: { [type]: stubs.map(([name, head]) => [`demo.${type}`, name, [], `public ${head} ${name}() {\n\treturn null;\n}`]) }, ...options }), made.editor), true); return made; };
+  const inFile = (head, code, name = 'class Kettle') => `package demo;\n\n${head}${name} {\n    ${code} {\n            |\n        };\n    }\n}\n`, results = made => [...made.text().matchAll(/return (.*);/gu)].map(match => match[1]), importsOf = made => [...made.text().matchAll(/^import (.*);$/gmu)].map(match => match[1]);
+  const other = await filled(inFile('import java.awt.List;\n\n', 'void boil() {\n        Source source = new Source()'), [['rows', 'java.util.List<String>'], ['all', 'Collection<String>'], ['shown', 'List']], { imports: 'import java.util.Collection;\n\n' });
+  assert.deepEqual(results(other), ['java.util.List.of()', 'java.util.List.of()', 'null']); assert.deepEqual(importsOf(other), ['java.awt.List', 'java.util.Collection']);
+  const own = await filled(inFile('/** A class List of things. */\n', 'record List(int size) {}\n    void boil() {\n        Source source = new Source()'), [['all', 'Collection<String>']]); assert.deepEqual(results(own), ['java.util.List.of()'], 'a type of the file');
+  const said = await filled(inFile('/** A class List of things. */\n', 'void boil() {\n        Source source = new Source()'), [['all', 'Collection<String>']]); assert.deepEqual([results(said), importsOf(said)], [['List.of()'], ['java.util.List']], 'a comment declares nothing');
+  // The engine imports a type whose name begins with List: List itself is still missing, and it goes among the imports of the engine.
+  const rows = await filled(inFile('', 'void boil() {\n        Rows rows = new Rows()'), [['all', 'Collection<String>'], ['walk', 'ListIterator<String>']], { imports: 'import java.util.Collection;\nimport java.util.ListIterator;\n\n' });
+  assert.match(rows.show(), /^package demo;\n\nimport java\.util\.Collection;\nimport java\.util\.List;\nimport java\.util\.ListIterator;\n\nclass Kettle \{[\s\S]*\n {16}«return List\.of\(\);»\n/u); assert.deepEqual(rows.written.map(item => item.changes), [2]);
+  const all = await filled(inFile('', 'void boil() {\n        Rows rows = new Rows()'), [['all', 'Collection<String>']], { imports: 'import java.util.*;\n\n' }); assert.deepEqual(importsOf(all), ['java.util.*']);
+  // An array of a type parameter can't be made, whoever declares it.
+  const around = await filled(inFile('', '@Marks({1}) <U> void boil(List<Part> parts) {\n        Rows<T> rows = new Rows<T>()', 'class Kettle<@Marked S, T extends Comparable<T>> extends Pot<Lid>'), [['one', 'T[]'], ['two', 'U[]'], ['three', 'Lid[]'], ['four', 'Part[]'], ['five', 'V[]'], ['six', 'S[]']]);
+  assert.deepEqual(results(around), ['null', 'null', 'new Lid[0]', 'new Part[0]', 'new V[0]', 'null']);
+  const deep = await filled(inFile('', 'static <V> void cool() {\n    }\n    public <W> Kettle(W cup) {\n        Rows<W> rows = new Rows<W>()'), [['one', 'V[]'], ['two', 'W[]']]); assert.deepEqual(results(deep), ['new V[0]', 'null'], 'another method knows its own ones only');
+});
+
+test('an import that comes in while the engine answers has the engine asked again', async () => {
+  const code = inKettle('Comparator<String> order = new Comparator<String>() {\n            |\n        };').replace('import java.util.*;\n\n', ''), IMPORT = 'import java.util.Comparator;\n\n';
+  const whole = `${IMPORT}class Kettle`, filled = code.replace('class Kettle', whole).replace('            |\n', '            @Override\n            public int compare(String o1, String o2) {\n                «return 0;»\n            }\n');
+  const run = async (hook, { isTold = true, times = 1 } = {}) => { const made = desk(code); let left = times; const java = engineOf(made, { [hook]: () => { if (left-- > 0) made.arrive(left ? '// later\n' : IMPORT, 'class Kettle', { isTold }); } }); return [await fillAnonymous(made.vscode, java, made.editor), made, java.asked]; };
+  for (const options of [{}, { isTold: false }]) for (const hook of ['during', 'listing']) { const [isDone, made] = await run(hook, options); assert.equal(isDone, true, hook); assert.equal(made.show(), filled, hook); assert.equal(made.written.length, 1); }
+  const [isDone, , asked] = await run('during', { times: 9 }); assert.equal(isDone, false, 'a text that goes on changing is left'); assert.equal(asked.filter(name => name === 'java/addOverridableMethods').length, 3);
+  // The editor refuses a change of a text that it has changed itself in the meantime.
+  const refused = desk(code), { edit } = refused.editor; refused.editor.edit = async () => { refused.editor.edit = edit; refused.arrive(IMPORT); return false; }; assert.equal(await fillAnonymous(refused.vscode, engineOf(refused), refused.editor), true); assert.equal(refused.show(), filled);
+  const failing = desk(code), java = engineOf(failing), { request } = java.projectFiles; java.projectFiles.request = async (...given) => { java.projectFiles.request = request; failing.arrive(IMPORT); throw Error('The text was changed.'); }; assert.equal(await fillAnonymous(failing.vscode, java, failing.editor), true); assert.equal(failing.show(), filled);
+  // What is typed into the braces in the meantime stays, a comment as well.
+  for (const typed of ['int count;', '// later', '/* later */']) {
+    const made = desk(code); let isFirst = true; assert.equal(await fillAnonymous(made.vscode, engineOf(made, { during: () => { if (isFirst) made.type(typed); isFirst = false; } }), made.editor), false, typed);
+    assert.equal(made.show(), code.replace('|', `${typed}|`)); assert.deepEqual(made.written, []);
+  }
+  // Behind a completion the same: the command waits for the engine while the editor brings the import in.
+  const typed = desk(inKettle('Comparator<String> order = new Comp|;').replace('import java.util.*;\n\n', '')); let isLate = true; typed.vscode.commands.registerCommand(jdtCommand, original => runOriginalCompletionCommand(typed.vscode, original)); registerAnonymousClass(typed.vscode, { java: engineOf(typed, { listing: () => { if (isLate) typed.arrive(IMPORT); isLate = false; } }) });
+  const [item] = listed(typed, [proposed(typed, ['Comparator', 'Interface', 8684, 'java.util', 'Comparator<String>() {\n\t${0}\n}'])]); typed.take(item); await typed.vscode.commands.executeCommand(item.command.command, ...item.command.arguments); assert.equal(typed.show(), filled);
+});
+
 test('nothing is written where nothing is missing, the engine is silent or the text went on', async () => {
   const untouched = async (marked, options, change) => { const made = desk(marked), before = made.text(); change?.(made); assert.equal(await fillAnonymous(made.vscode, engineOf(made, options), made.editor).catch(() => false), false, marked); assert.equal(made.text(), change ? made.text() : before); assert.deepEqual(made.written, []); return made; };
   await untouched(inKettle('Thread worker = new Thread() {\n            |\n        };')); await untouched(inKettle('Object other = new Other() {\n            |\n        };')); await untouched(inKettle('Runnable job = () -> {\n            |\n        };'));
@@ -228,6 +281,15 @@ test('Tab over a name that is there replaces it with its brackets; without an ex
   const over = await completed(inKettle('Runnable job = new Runn|able();'), ['Runnable', 'Interface', 8684, 'java.lang', 'Runnable() {\n\t${0}\n}'], { mode: 'replacing' });
   assert.equal(body(over.show()), '        Runnable job = new Runnable() {\n            @Override\n            public void run() {\n                |\n            }\n        };');
   const end = await completed(inKettle('Runnable job = new Runnable|();'), ['Runnable', 'Interface', 8684, 'java.lang', 'Runnable() {\n\t${0}\n}']); assert.equal(body(end.show()).split('\n')[0], '        Runnable job = new Runnable() {', 'Enter at the end of the name takes the brackets too'); assert.equal(body(end.show()).at(-1), ';');
+  // The types that the name has go with it as well, with brackets behind them or without.
+  const sorted = '        Comparator<String> order = new Comparator<String>() {\n            @Override\n            public int compare(String o1, String o2) {\n                «return 0;»\n            }\n        };', comparator = ['Comparator', 'Interface', 8684, 'java.util', 'Comparator<String>() {\n\t${0}\n}'];
+  for (const there of ['Comp|arator<String>();', 'Comp|arator<Map<String, Integer>> ( );', 'Comp|arator<String>;', 'Comp|arator<>();', 'Comp|arator ();']) assert.equal(body((await completed(inKettle(`Comparator<String> order = new ${there}`), comparator, { mode: 'replacing' })).show()), sorted, there);
+  assert.equal(body((await completed(inKettle('Comparator<String> order = new Comparator|<String>();'), comparator)).show()), sorted, 'Enter at the end of the name'); assert.match(body((await completed(inKettle('sort(new Comp|arator<String>(), cups < 3, cups > 1);'), comparator, { mode: 'replacing' })).show()), /\n {8}\}, cups < 3, cups > 1\);$/u);
+  // A class that has its braces already only gets another name: its brackets and what stands in it stay.
+  const renamed = (code, proposal) => { const made = desk(inKettle(code)), [item] = listed(made, [proposed(made, proposal)]); made.take(item, 'replacing'); assert.notEqual(item.command.arguments[0]?.command, FILL, code); return body(made.show()).trim(); }, gauge = ['Gauge', 'Class', 8684, 'demo', 'Gauge(${1:top}) {\n\t${0}\n}'];
+  for (const [there, wanted] of [['Comp|arator<String>() {\n            int cups;\n        };', 'Comparator<String>(|) {\n            int cups;\n        };'], ['Runn|able() {};', 'Comparator<String>(|) {};']]) assert.equal(renamed(`Comparator<String> order = new ${there}`, comparator), `Comparator<String> order = new ${wanted}`, there);
+  assert.equal(renamed('Gauge gauge = new Gau|ge(level(3)) {\n        };', gauge), 'Gauge gauge = new Gauge|(level(3)) {\n        };'); assert.equal(renamed('new Gau|ge() {\n        };', gauge), 'new Gauge(|) {\n        };');
+  assert.match(body((await completed(inKettle('if (new Comp|) {\n        }'), comparator)).show()), /^ {8}if \(new Comparator<String>\(\) \{\n[\s\S]*\n {8}\}\) \{\n {8}\}$/u, 'the brace of an if is none of a class');
   const plain = await completed(inKettle('new Runna|'), ['Runnable', 'Interface', 9164, 'java.lang', 'Runnable() {\n\t${0}\n};']); assert.equal(body(plain.show()), '        new Runnable()|'); assert.deepEqual(plain.java.asked, [], 'the engine is not asked for methods'); assert.equal(plain.item.command.arguments[0], null);
   const concrete = await completed(inKettle('Thread worker = new Thr|'), ['Thread', 'Class', 8684, 'java.lang', 'Thread() {\n\t${0}\n}']); assert.equal(body(concrete.show()), '        Thread worker = new Thread() {\n            |\n        }', 'a class with nothing to implement keeps what the engine proposed');
 });
@@ -269,6 +331,9 @@ test('smart completion lists the expected type first and writes it with its meth
   assert.deepEqual(one.written.map(({ undoStopBefore, undoStopAfter }) => [undoStopBefore, undoStopAfter]), [[true, false], [false, true]], 'one step of undo');
   const kept = await smart(inKettle('Comparator<String> order = new |;'), [raw('Comparator', 8684, 'Comparator<String>() {\n\t${0}\n}', 'java.util.Comparator')]);
   assert.equal(body(kept.show()), '        Comparator<String> order = new Comparator<String>() {\n            @Override\n            public int compare(String o1, String o2) {\n                «return 0;»\n            }\n        };', 'a semicolon that is there is not doubled');
+  for (const there of ['|Comparator<String>();', 'Comp|arator<String>();', 'Comparator|<String>;', '|Comparator();']) assert.equal(body((await smart(inKettle(`Comparator<String> order = new ${there}`), [raw('Comparator', 8684, 'Comparator<String>() {\n\t${0}\n}', 'java.util.Comparator')])).show()), body(kept.show()), there);
+  const renamed = await smart(inKettle('Comparator<String> order = new |Runnable<Part>() {\n            int cups;\n        };'), [raw('Comparator', 8684, 'Comparator<String>() {\n\t${0}\n}', 'java.util.Comparator')]);
+  assert.equal(body(renamed.show()), '        Comparator<String> order = new Comparator<String>|() {\n            int cups;\n        };', 'the braces that are there stay'); assert.deepEqual([renamed.written.map(item => [item.undoStopBefore, item.undoStopAfter]), renamed.java.asked], [[[true, true]], []]);
   const inCall = await smart(inKettle('new Thread(new |);'), [raw('Runnable', 8684, 'Runnable() {\n\t${0}\n}', 'java.lang.Runnable')]); assert.equal(body(inCall.show()), '        new Thread(new Runnable() {\n            @Override\n            public void run() {\n                |\n            }\n        });');
   const back = await smart(inKettle('return new |').replace('void boil', 'Runnable boil'), [raw('Runnable', 8684, 'Runnable() {\n\t${0}\n};', 'java.lang.Runnable')]); assert.match(back.show(), /return new Runnable\(\) \{\n {12}@Override\n {12}public void run\(\) \{\n {16}\|\n {12}\}\n {8}\};\n/u);
   const gauge = await smart(inKettle('Gauge gauge = new Ga|'), [raw('Gauge', 8684, 'Gauge(${1:top}) {\n\t${0}\n}', 'demo.Kettle.Gauge.Gauge(int)'), raw('Tap', 8684, 'Tap() {\n\t${0}\n}', 'demo.Tap')]);

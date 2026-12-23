@@ -78,6 +78,28 @@ test('the owned action filters symbols and reveals their exact active source, na
   } finally {service.dispose();}
 });
 
+test('File Structure of a Java file outside the project opens the popup of the other files',async()=>{
+  const uri=name=>({scheme:'file',fsPath:path.resolve(name),toString:()=>pathToFileURL(path.resolve(name)).href});
+  const start=(document,{trusted=true,known=['rocketbrain.files.fileStructure']}={})=>{
+    const commands=new Map(),ran=[],errors=[];
+    const vscode={workspace:{isTrusted:trusted,getWorkspaceFolder:()=>undefined},
+      commands:{registerCommand(id,run){commands.set(id,run);return {dispose(){}};},getCommands:async()=>known,executeCommand:async (...call)=>{ran.push(call);}},
+      window:{activeTextEditor:document&&{document,selection:{active:{line:0,character:0}}},showQuickPick:assert.fail,showErrorMessage:message=>{errors.push(message);}}};
+    const service=registerFileStructure(vscode,{java:{start:assert.fail},readJava:assert.fail,output:{appendLine(){}}});
+    return {run:commands.get('rocketbrain.java.fileStructure'),ran,errors,service};
+  };
+  const loose={uri:uri('Loose.java'),languageId:'java',version:1,isClosed:false,getText:()=>'class Loose {}'};
+  for (const [document,options] of [[loose],[{...loose,languageId:'kotlin'}],[{...loose,uri:{...loose.uri,scheme:'jdt'}}],[loose,{trusted:false}]]) {
+    const {run,ran,errors,service}=start(document,options);
+    try { await run(); assert.deepEqual([ran,errors],[[['rocketbrain.files.fileStructure']],[]]); } finally {service.dispose();}
+  }
+  // Without an editor, and without the popup of the desktop application, there is only the message.
+  for (const [document,options] of [[undefined],[loose,{known:[]}]]) {
+    const {run,ran,errors,service}=start(document,options);
+    try { await run(); assert.deepEqual(ran,[]); assert.match(errors[0],/Open a trusted Java or Kotlin workspace source/); } finally {service.dispose();}
+  }
+});
+
 test('a file that was read while the engine was busy gets its structure later without an edit',async()=>{
   const uri={scheme:'file',fsPath:path.resolve('Busy.java'),toString:()=>pathToFileURL(path.resolve('Busy.java')).href};
   const text='class Busy {\n}\n',document={uri,languageId:'java',version:1,isClosed:false,getText:()=>text};

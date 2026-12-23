@@ -38,6 +38,39 @@ test('a typed } goes under the line that opened its block', async () => {
   assert.deepEqual(await ruled('class Kettle {\n    void boil() {\n        pour();\n    |', '}'), { text: 'class Kettle {\n    void boil() {\n        pour();\n    }|', blocks: 1 }, 'a brace that stands right still closes a block');
 });
 
+test('a head of several lines: the brace goes under the line that the head begins on', async () => {
+  const member = code => `class Kettle {\n    ${code}`, statement = code => member(`void boil(int level) {\n        ${code}`);
+  const row = async (code, wanted) => { const { text, blocks } = await ruled(`${code}\n   |`, '}'); assert.equal(text.split('\n').at(-1), `${' '.repeat(wanted)}}|`, code); assert.equal(blocks, 1, code); };
+  for (const [code, wanted] of [
+    ['class Kettle extends Pot\n        implements Tool<Cup, Lid>, Thing {\n    int level;', 0], ['record Cup(int size,\n           int level) {\n    static int count;', 0], ['enum Size\n        implements Tool,\n                   Thing {\n    SMALL;', 0],
+    [member('void boil(int level,\n              int time) {\n        pour();'), 4], [member('Kettle(int level,\n           int time) {\n        pour();'), 4], [member('void boil(int level)\n            throws Cold,\n                   Empty {\n        pour();'), 4],
+    [member('@Marks({\n        1, 2\n    })\n    public synchronized <T extends Cup> Map<T,\n            Lid> boil(int level) {\n        pour();'), 4]
+  ]) await row(code, wanted);
+  for (const [code, wanted] of [['if (level > 1 &&\n                level < 3) {\n            pour();', 8], ['if (hot) {\n            pour();\n        } else if (level > 1 &&\n                level < 3) {\n            stop();', 8], ['while (level > 1\n                && hot) {\n            pour();', 8], ['for (int cup = 0;\n             cup < 3; cup++) {\n            pour();', 8],
+    ['try (Cup one = cup();\n             Cup two = cup()) {\n            pour();', 8], ['try {\n            pour();\n        } catch (final Cold\n                 problem) {\n            stop();', 8], ['synchronized (\n                lid) {\n            pour();', 8], ['if (hot)\n            for (int cup = 0;\n                 cup < 3; cup++) {\n                pour();', 12],
+    // A statement behind another head on the same line: both go by the line of the first one.
+    ['if (level > 1 &&\n                hot) for (Cup cup : cups) {\n            pour();', 8], ['for (Cup cup :\n                cups) while (hot &&\n                cold) synchronized (cup) {\n            pour();', 8], ['if (hot && // later\n                cold) // now\n            try {\n                pour();', 12],
+    ['if (hot) {\n            pour();\n        } else\n        {\n            stop();', 8], ['outer:\n            while (hot &&\n                    cold) {\n                pour();', 12], ['pour(1)\n            if (hot) {\n                stop();', 12],
+    // What stands in an expression goes by its own line: the switch, the lambda, the class.
+    ['int cups =\n                switch (level) {\n                    default -> 1;', 16], ['int cups = switch (level +\n                1) {\n            default -> 1;', 8], ['cups.stream()\n                .map(cup -> {\n                    return cup;', 16], ['use((one,\n             two) -> {\n            pour();', 8], ['use(1,\n                new Tool<int[]>() {\n                    int size;', 16],
+    ['Tool tool = new Tool(1,\n                2) {\n            int size;', 8], ['Tool tool = new Tool<Map<Cup, ? extends Lid>>(1,\n                2) {\n            int size;', 8], ['switch (size) {\n            case SMALL,\n                 LARGE -> {\n                pour();', 12], ['switch (size) {\n            case 1: {\n                pour();', 12]
+  ]) await row(statement(code), wanted);
+  // A constant of an enum has a head of its own, wherever the one before it stands.
+  await row('enum Size { SMALL,\n    LARGE(1,\n          2) {\n        int count;', 4); await row('enum Size {\n    SMALL, LARGE;\n    Map<Cup,\n            Lid> lids() {\n        pour();', 4);
+  const label = await ruled('class Kettle {\n    int cups(int level) {\n        return switch (level *\n                2) {\n  case 2|', ':'); assert.equal(label.text.split('\n').at(-1), '            case 2:|');
+});
+
+test('a comment with the path of a pattern in it, and a text that ends with a backslash, end where they end', async () => {
+  const under = async before => assert.deepEqual(await ruled(`class Kettle {\n${before}\n    void boil() {\n        pour();\n   |`, '}'), { text: `class Kettle {\n${before}\n    void boil() {\n        pour();\n    }|`, blocks: 1 }, before);
+  await under('    /**\n     * Takes /cups/** and "/*" { as well.\n     */'); await under('    /* Takes cups/* {\n       and lids/* as well. */'); await under('    /*\n      Takes cups/* {\n      and lids.\n    */'); await under('    String text = """\n            {\n            one\\\\""";'); await under('    String text = """\n            a \\""" { \\\\\\""" {\n            """;');
+  assert.deepEqual(blocksOf('class Kettle {\n    /**\n     * Takes /cups/** { too.\n     */\n    String text = "";\n}|'), [' {\n    /**\n     * Takes /cups/** { too.\n     */\n    String text = "";\n}']);
+  assert.deepEqual(blocksOf('    /**\n     * Takes { and /cups/* too.\n     */\n    void boil() {\n        pour();\n    }\n}|'), [], 'the brace of a comment has no partner');
+  assert.deepEqual(blocksOf('    void boil() {\n        String text = """\n            }\n            one\\\\""";\n    }|'), [' {\n        String text = """\n            }\n            one\\\\""";\n    }']);
+  // One that was never closed still ends before the next one, also when that touches a word.
+  assert.deepEqual(blocksOf('    /*\n    void boil(int level/* in cups */) {\n        pour();\n    }|'), [' {\n        pour();\n    }']);
+  assert.deepEqual(blocksOf('    /* later\n    void boil() {\n        pour(); /* now */\n    }|'), [' {\n        pour(); /* now */\n    }']);
+});
+
 test('a brace behind code, the end of an array and a brace without a partner stay where they are', async () => {
   assert.deepEqual(await ruled('class Kettle {\n    void boil() {\n        while (hot) { pour();|', '}'), { text: 'class Kettle {\n    void boil() {\n        while (hot) { pour();}|', blocks: 0 });
   assert.deepEqual(await ruled('class Kettle {\n    int[] marks = {5, 6,\n  7,\n  |', '}'), { text: 'class Kettle {\n    int[] marks = {5, 6,\n  7,\n  }|', blocks: 0 });
@@ -150,6 +183,51 @@ test('the lines of a block move to where its brace stands', () => {
   assert.ok(change.start >= block.from && change.end < block.to, 'the typed brace is not written again');
   assert.equal(laidOut(text, block, []), undefined); assert.equal(laidOut(text, block, engineEdits(text, text, block.from, block.to)), undefined);
   const done = after(text, change), [again] = closedBlocks(done, [done.lastIndexOf('}') + 1]); assert.equal(laidOut(done, again, engineEdits(done, formatted, again.from, again.to)), undefined, 'a block that is laid out stays');
+});
+
+test('what is laid out already stays under a head of several lines', async () => {
+  for (const laid of ['class Kettle extends Pot\n        implements Tool {\n    int level;\n\n    void boil() {\n        pour();\n    }\n}', 'class Kettle {\n    void boil(int level,\n              int time) {\n        pour();\n    }', 'class Kettle {\n    void boil(int level) {\n        if (level > 1 &&\n                level < 3) {\n            pour();\n        }', 'class Kettle {\n    void boil(int level) {\n        Tool tool = new Tool(1,\n                2) {\n            int size;\n        }']) {
+    const marked = laid.replace(/ *\}$/u, '|'), { text, carets } = split((await ruled(marked, '}')).text), [block] = closedBlocks(text, carets), change = laidOut(text, block, engineEdits(text, laid, block.from, block.to));
+    assert.equal(after(text, change), laid); assert.equal(change, undefined, 'the brace alone finds its place');
+  }
+});
+
+test('comments keep their words and lines, and go with their block', () => {
+  const head = 'class Kettle {\n    void boil() {\n', text = `${head}  pour( ); // one, two and three\n  /* first\n     second\n\n   * third */\n      // fourth\n      // fifth\n  stop();\n    }`;
+  // The engine cuts a long line in two, joins two short ones and writes stars before the lines of a block.
+  const laid = `${head}        pour(); // one, two\n                // and three\n        /*\n         * first second\n         *\n         * third\n         */\n        // fourth fifth\n        stop();\n    }`, [block] = closedBlocks(text, [text.length]);
+  const wanted = `${head}        pour(); // one, two and three\n        /* first\n           second\n\n         * third */\n        // fourth\n        // fifth\n        stop();\n    }`;
+  assert.equal(after(text, laidOut(text, block, engineEdits(text, laid, block.from, block.to))), wanted);
+  assert.equal(after(text, laidOut(text, block, [{ start: block.from, end: block.to, text: laid.slice(laid.indexOf(') {') + 1) }])), wanted, 'one change for the whole range');
+  // Only the inside of the comments is changed: nothing is left to do.
+  const long = `${head}        pour(); // one, two and three\n    }`, [own] = closedBlocks(long, [long.length]); assert.equal(laidOut(long, own, [{ start: long.indexOf(' and'), end: long.indexOf(' and') + 1, text: '\n                // ' }]), undefined);
+  // A comment that is gone, or one that nobody wrote, makes the answer worthless.
+  const at = long.indexOf(' // one'), end = long.indexOf('\n', at), pour = { start: long.indexOf('pour'), end: long.indexOf('pour'), text: ' ' };
+  assert.ok(laidOut(long, own, [pour])); assert.equal(laidOut(long, own, [pour, { start: at, end, text: '' }]), undefined); assert.deepEqual(laidOut(long, own, [pour, { start: at, end, text: ' // one &amp; two' }]), laidOut(long, own, [pour]), 'other words are not taken');
+  assert.equal(laidOut(`${head}pour();\n    }`, closedBlocks(`${head}pour();\n    }`, [head.length + 13])[0], [{ start: head.length, end: head.length, text: '        // done\n        ' }]), undefined);
+});
+
+test('line comments that the formatter joins go under each other', () => {
+  const head = 'class Kettle {\n    void boil() {\n', laid = `${head}        // one two three\n        pour(); // four five\n    }`;
+  // The later ones stood deeper or less deep than the first. Behind code a comment keeps its distance to the one before it.
+  const text = `${head}    // one\n         // two\n  // three\n      pour(); // four\n              // five\n    }`, [block] = closedBlocks(text, [text.length]);
+  assert.equal(after(text, laidOut(text, block, engineEdits(text, laid, block.from, block.to))), `${head}        // one\n        // two\n        // three\n        pour(); // four\n                // five\n    }`);
+  const tabbed = 'class Kettle {\n\tvoid boil() {\n// one\n\t\t\t// two\n\t}', [own] = closedBlocks(tabbed, [tabbed.length]); assert.equal(after(tabbed, laidOut(tabbed, own, [{ start: own.from, end: own.to, text: ' {\n\t\t// one two\n\t}' }], { tabSize: 4, insertSpaces: false })), 'class Kettle {\n\tvoid boil() {\n\t\t// one\n\t\t// two\n\t}');
+});
+
+test('a long class with many comments is laid out in time', () => {
+  // Reading the whole text again for every comment took seconds here. The best of three counts: other work may run beside the test.
+  const member = index => `    /** What cup ${index} holds,\n     * and more. */\n    void cup${index}() {\n        pour( ); // ${index}\n    }\n\n`, text = `class Kettle {\n${Array.from({ length: 8000 }, (_, index) => member(index)).join('')}}`, [block] = closedBlocks(text, [text.length]), laid = text.slice(block.from).replaceAll('pour( )', 'pour()').replace(/\/\*\* (.*)\n( +)\* (.*) \*\//gu, '/**\n$2* $1 $3\n$2*/');
+  let best = Infinity, change; for (let run = 0; run < 3 && best > 1000; run++) { const from = performance.now(); change = laidOut(text, block, [{ start: block.from, end: block.to, text: laid }]); best = Math.min(best, performance.now() - from); }
+  assert.equal(after(text, change), text.replaceAll('pour( )', 'pour()')); assert.ok(best < 1000, `${Math.round(best)} ms`);
+});
+
+test('a comment moves with the brace of its block, with tabs and the line ends of Windows as well', () => {
+  // The method stands two blanks in and the engine counts four, so all lines go back by two; the later lines of a comment with them.
+  const text = 'class Kettle {\r\n  void boil() {\r\n  pour( ); /** One\r\n            * two. */\r\n  // three   \r\n  }', laid = 'class Kettle {\n    void boil() {\n        pour();\n        /**\n         * One two.\n         */\n        // three\n    }', [block] = closedBlocks(text, [text.length]);
+  assert.equal(after(text, laidOut(text, block, engineEdits(text, laid, block.from, block.to))), 'class Kettle {\r\n  void boil() {\r\n      pour();\r\n      /** One\r\n       * two. */\r\n      // three\r\n  }');
+  const tabbed = 'class Kettle {\n\tvoid boil() {\n/* one\n * two */\n\tstop();\n\t}', formatted = 'class Kettle {\n\tvoid boil() {\n\t\t/*\n\t\t * one two\n\t\t */\n\t\tstop();\n\t}', [deep] = closedBlocks(tabbed, [tabbed.length]);
+  assert.equal(after(tabbed, laidOut(tabbed, deep, engineEdits(tabbed, formatted, deep.from, deep.to), { tabSize: 4, insertSpaces: false })), 'class Kettle {\n\tvoid boil() {\n\t\t/* one\n\t\t * two */\n\t\tstop();\n\t}');
 });
 
 test('changes outside the block and changes of the code are not taken', () => {

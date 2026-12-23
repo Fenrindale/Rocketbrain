@@ -656,7 +656,7 @@ const stateKeys = new Set(['rocketbrain.dbFiles.canSelectOpenedFile', 'rocketbra
 	'rocketbrain.sqlToolbarAutocommit', 'rocketbrain.sqlToolbarExplainable', 'rocketbrain.sqlToolbarAnalysable', 'rocketbrain.sqlToolbarCanCancel',
 	'rocketbrain.sqlToolbarSchema', 'rocketbrain.sqlToolbarIntrospectedSchema', 'rocketbrain.sqlToolbarResolveMode',
 	'rocketbrain.sqlInEditorResults', 'rocketbrain.dbFiles.managedConsoleActive', 'rocketbrain.profileDdlEditor',
-	'rocketbrain.databaseQuickStart', 'rocketbrain.db.sqlFileToolbar', 'rocketbrain.sqlToolbarDataSource',
+	'rocketbrain.databaseQuickStart', 'rocketbrain.db.sqlFileToolbar', 'rocketbrain.sqlToolbarDataSource', 'rocketbrain.mysqlConnected',
 ]);
 const modeStateKeys = new Set([modeKey]);
 const editorBannerStateKeys = new Set([modeKey, javaSdkBannerKey, gitConflictFilesKey, sqlDialectBannerKey]);
@@ -2057,8 +2057,9 @@ class RocketbrainWorkbench {
 		// These are public, zero-argument IDE commands with a usable toolbar entry point.
 		// Keep this catalog explicit: the Code OSS command registry includes hidden,
 		// argument-dependent, AI, and workbench-only commands that must not surface here.
-		const javaEditor = () => project() && this.context.getContextKeyValue('editorLangId') === 'java';
-		const sqlEditor = () => trusted() && this.context.getContextKeyValue('editorLangId') === 'sql';
+		// editorLangId is only there inside an editor; the window has the language of the editor in front (mainMenuEditorKeys).
+		const javaEditor = () => project() && this.context.getContextKeyValue('rocketbrain.activeEditor.langId') === 'java';
+		const sqlEditor = () => trusted() && this.context.getContextKeyValue('rocketbrain.activeEditor.langId') === 'sql';
 		const connected = () => trusted() && this.context.getContextKeyValue('rocketbrain.mysqlConnected') === true;
 		const stoppedJavaDebug = () => trusted() && this.context.getContextKeyValue('debugState') === 'stopped' &&
 			this.context.getContextKeyValue('debugType') === 'rocketbrain-java';
@@ -2071,7 +2072,7 @@ class RocketbrainWorkbench {
 			{ label: 'Call Hierarchy', icon: 'list-tree', category: 'Navigate', command: 'rocketbrain.java.callHierarchy', enabled: javaEditor },
 			{ label: 'Type Hierarchy', icon: 'symbol-class', category: 'Navigate', command: 'rocketbrain.java.typeHierarchy', enabled: javaEditor },
 			{ label: 'Method Hierarchy', icon: 'type-hierarchy', category: 'Navigate', command: 'rocketbrain.java.methodHierarchy', enabled: javaEditor },
-			{ label: 'File Structure', icon: 'symbol-method', category: 'Navigate', command: 'rocketbrain.java.fileStructure', enabled: javaEditor },
+			{ label: 'File Structure', icon: 'symbol-method', category: 'Navigate', command: 'rocketbrain.desktop.editorFileStructure', enabled: () => !!this.context.getContextKeyValue('rocketbrain.activeEditor.langId') },
 			{ label: 'Go to Test', icon: 'beaker', category: 'Test', command: 'rocketbrain.java.goToTest', enabled: javaEditor },
 			{ label: 'Create Test', icon: 'new-file', category: 'Test', command: 'rocketbrain.java.createTest', enabled: javaEditor },
 			{ label: 'Extract Method', icon: 'symbol-method', category: 'Refactor', command: 'rocketbrain.java.extractMethod', enabled: javaEditor },
@@ -2403,7 +2404,13 @@ class RocketbrainWorkbench {
 		const navigationBarActiveEditor = this.editors.onDidActiveEditorChange?.(() => this.bindNavigationBarEditor());
 		if (navigationBarActiveEditor) this.disposables.add(navigationBarActiveEditor);
 		const menuEditor = mainMenuEditorKeys(key => this.context.createKey<string | undefined>(key, undefined));
-		const menuEditorState = () => menuEditor(this.editors.activeTextEditorLanguageId, this.editors.activeEditor?.resource);
+		let menuEditorLanguage: { dispose(): void } | undefined;
+		const menuEditorState = () => {
+			menuEditor(this.editors.activeTextEditorLanguageId, this.editors.activeEditor?.resource);
+			// The language can change in place: an editor that comes back at the start is plain text until the languages are there.
+			menuEditorLanguage?.dispose(); menuEditorLanguage = (this.editors.activeTextEditorControl as ICodeEditor | undefined)?.onDidChangeModelLanguage?.(() => { menuEditorState(); this.updateActions(); });
+		};
+		this.disposables.add({ dispose: () => menuEditorLanguage?.dispose() });
 		menuEditorState();
 		const menuEditorChange = this.editors.onDidActiveEditorChange?.(menuEditorState);
 		if (menuEditorChange) this.disposables.add(menuEditorChange);
@@ -2654,11 +2661,12 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toolWindowOptions', (_accessor, point) => this.showViewToolWindowOptions(point)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.hideToolWindow', (_accessor: unknown, which: unknown) =>
 			this.hideViewToolWindow(which === 'documentation' ? this.documentationWindow() : resultsContainer)));
-		// The editor closes its hover as Ctrl+Q goes down, before the key is resolved; this key keeps the hover's state for the
-		// second Ctrl+Q (docs/desktop-04510-java-documentation-tabs.md).
+		// The editor closes its hover as a key goes down, before the key is resolved; this key keeps the hover's state for the
+		// second Ctrl+Q (docs/desktop-04510-java-documentation-tabs.md), and for the Escape that only closes the hover.
 		const hoverOnKey = this.context.createKey('rocketbrain.hoverOnKey', false), keyWindow = this.root.ownerDocument.defaultView!;
 		const hoverKey = (event: KeyboardEvent) => {
-			if (!event.ctrlKey || event.code !== 'KeyQ' || !this.context.getContext(event.target as HTMLElement).getValue('editorHoverVisible')) return;
+			if (event.ctrlKey ? event.code !== 'KeyQ' : event.key !== 'Escape' || event.shiftKey || event.altKey || event.metaKey) return;
+			if (!this.context.getContext(event.target as HTMLElement).getValue('editorHoverVisible')) return;
 			hoverOnKey.set(true); keyWindow.setTimeout(() => hoverOnKey.set(false));
 		};
 		keyWindow.addEventListener('keydown', hoverKey, true);

@@ -9,7 +9,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { kindOf, literal, quoteName } = require('./grid-statements');
 const { createExtractor, extractors, fieldKind, resultColumns } = require('./result-extract');
-const { createResultExport } = require('./result-export');
+const { workbookWriter } = require('./result-xlsx');
 const { FORMATS, createStatement, delimitedReader, detectFormat, familyOf, fileColumns, newType, transferRows } = require('./data-transfer');
 
 const XLSX = { label: 'Excel (xlsx)', extension: 'xlsx', options: ['transpose', 'separateSheet'] };
@@ -112,12 +112,14 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
         await service.readRows(selectOf(source, target, columns), { sessionId: id, signal }, read => each({ columns, rows: whole(read) }));
       }) };
   }
-  /** A result grid, or without `rows` a statement. `read(signal, each)` runs the statement; without it the rows that were read are all there is. */
-  function gridItem({ name, shown, dialect, table, columns, fields, rows, read }) {
+  /** A result grid, or without `rows` a statement. `read(signal, each)` runs the statement; without it the rows that were read are all there is, and of the values in `cut` only the beginning. */
+  function gridItem({ name, shown, dialect, table, columns, fields, rows, read, cut }) {
     const loaded = rows ? { columns, rows: whole({ fields, rows }) } : MADE_UP;
-    return { name, shown, dialect, table, first: async () => loaded, rows: async (_service, _kept, signal, each) => read
+    return { name, shown, dialect, table, cut: cut?.length, first: async () => loaded, rows: async (_service, _kept, signal, each) => read
       ? read(signal, part => each({ columns: columns ?? resultColumns(part), rows: whole(part) })) : each(loaded) };
   }
+  /** What is to be said of rows that cannot be read again, where some of their values are not whole. */
+  const partsOf = items => { const cut = items.reduce((sum, item) => sum + (item.cut ?? 0), 0); return cut ? `Only the beginning of ${cut === 1 ? 'one value' : `${count(cut)} values`} was read from the database.` : undefined; };
   // Computed columns stay out of SQL Inserts unless they are asked for.
   const keptOf = (extractor, options) => columns => columns.filter(column => extractor !== 'insert' || options.computed || !column.generated);
   const writerOf = async ({ dialect, table, ddl }, columns, extractor, options) => createExtractor(extractor, { columns: columns.map(({ name, type, kind, key }) => ({ name, type, kind, key })), table, dialect,
@@ -145,22 +147,20 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
   }
   /** Writes one item into a file. An earlier file of that name stays until the new one is complete. */
   async function exportItem(service, item, { file, extractor, options, signal, progress }) {
-    const part = `${file}.${randomUUID().slice(0, 8)}.part`, handle = await fs.promises.open(part, 'wx'), all = [];
-    let done = 0, writer, names = [];
+    const part = `${file}.${randomUUID().slice(0, 8)}.part`, handle = await fs.promises.open(part, 'wx');
+    const book = extractor === 'xlsx' ? workbookWriter(bytes => handle.writeFile(bytes), { transpose: options.transpose === true }) : undefined;
+    let done = 0, writer;
     try {
       await item.rows(service, keptOf(extractor, options), signal, async ({ columns, rows }) => {
-        if (extractor === 'xlsx') { names = columns.map(({ name }) => name); for (const row of rows) all.push(row.map(shown)); }
+        if (book) await book.push(columns.map(({ name }) => name), rows.map(row => row.map(shown)));
         else { writer ??= await writerOf(item, columns, extractor, options); await handle.writeFile(writer.push(rows)); }
         done += rows.length; progress?.(done);
       });
-      if (writer) await handle.writeFile(writer.end());
-      else if (extractor === 'xlsx') {
-        const sheet = options.transpose ? { columns: ['Column', ...all.map((_row, at) => `Value (${at + 1})`)], rows: names.map((name, at) => [name, ...all.map(row => row[at])]) } : { columns: names, rows: all };
-        await handle.writeFile(createResultExport(sheet, 'xlsx').data);
-      }
+      if (book) await book.end();
+      else if (writer) await handle.writeFile(writer.end());
       await handle.close();
       await fs.promises.rename(part, file);
-    } catch (error) { await handle.close().catch(() => {}); await fs.promises.unlink(part).catch(() => {}); throw error; }
+    } catch (error) { book?.stop(); await handle.close().catch(() => {}); await fs.promises.unlink(part).catch(() => {}); throw error; }
     return done;
   }
   /** Export to File, Export to Files: the window stays open with the message when it answers one. */
@@ -178,7 +178,8 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
       for (const [at, item] of items.entries()) rows += await exportItem(service, item, { file: files[at], extractor, options, signal, progress: done => progress(`${item.name}: ${count(done)} rows`) });
       return rows;
     })).then(async rows => {
-      if (await say(`${rowsWere(rows)} exported to ${several ? `${files.length} files` : path.basename(files[0])}.`, 'Show in Explorer')) await execute('revealFileInOS', vscode.Uri.file(files[0]));
+      const part = partsOf(items);
+      if (await (part ? warn : say)([`${rowsWere(rows)} exported to ${several ? `${files.length} files` : path.basename(files[0])}.`, part].filter(Boolean).join(' '), 'Show in Explorer')) await execute('revealFileInOS', vscode.Uri.file(files[0]));
     }, error => vscode.window.showErrorMessage(`Export failed: ${error.message}`));
     return { state: 'started' };
   }
@@ -191,6 +192,7 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
       return parts.join('') + (writer?.end() ?? '');
     }));
     await vscode.env.clipboard.writeText(text.replace(/\n$/u, ''));
+    if (item.cut) void warn(partsOf([item]));
     return { state: 'copied' };
   }
   async function browse({ what, at, name, extension, title }) {

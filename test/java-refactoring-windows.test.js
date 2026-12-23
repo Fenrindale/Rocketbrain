@@ -156,6 +156,15 @@ test('a parameter of an overridden method goes through the head of the method', 
   assert.ok(one.texts[TILL].includes('total(int first, int extra)') && one.texts[TILL].includes('return sum + extra;') && one.texts[TILL].includes('total(4, 7)') && one.texts[SHOP].includes('till.total(1, 7)'), one.texts[TILL]);
 });
 
+test('a new parameter counts on only from a name that a variable has', async () => {
+  // The engine calls the value as the method or a variable is called. Only the variables of this method and the fields have taken their names.
+  for (const [named, own, asked] of [['total', '', 'total'], ['run', '', 'run'], ['till', 'void other(Till till) { till.run(); }\n\n    ', 'till'], ['sum', '', 'sum2'], ['first', '', 'first2'], ['count', '', 'count2']]) {
+    const start = till.replace('return sum + first * 2 + sum;', 'return sum + 7;').replace('void run', `${own}void run`), guess = start.replace('return sum + 7;', `int ${named} = 7;\n        return sum + ${named};`), names = [], stop = Error('the head is asked for');
+    const engine = { introduceParameter: () => ({ errorMessage: 'overridden' }), extractVariable: { changes: { [TILL]: guess }, named: guess.indexOf(`${named} = 7`), length: named.length }, 'java/getChangeSignatureInfo': info, changeSignature: ({ commandArguments }) => { names.push(commandArguments[5].at(-1).name); throw stop; } };
+    const one = app({ files: { [TILL]: start }, engine }); one.select('sum + 7', 6, 1); await one.run('parameter'); assert.deepEqual(names, [asked], named);
+  }
+});
+
 test('Change Signature shows the new head, refuses what is wrong and leaves blanks for a missing value', async () => {
   const more = till.replace('total(int first)', 'total(int first, long times)').replace('total(4)', 'total(4, rocketbrainBlankValue1)'), states = [];
   const engine = { 'java/getChangeSignatureInfo': info, changeSignature: params => { assert.deepEqual(params.commandArguments, ['=p/total', false, 'total', '', 'int', [{ type: 'int', name: 'first', defaultValue: '', originalIndex: 0 }, { type: 'long', name: 'times', defaultValue: 'rocketbrainBlankValue1', originalIndex: -1 }], [], false]); return { changes: { [TILL]: more } }; } };

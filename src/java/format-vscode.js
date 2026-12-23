@@ -2,6 +2,7 @@
 
 const {editorConfig,styleOptions} = require('./editorconfig');
 const {lineEnding,protocolRange,formatterOptions,buildFormatEdits} = require('./format-edits');
+const {noteFailure} = require('./engine-client');
 
 const MAX_SOURCE_BYTES = 1024*1024;
 
@@ -84,7 +85,8 @@ function registerSourceFormatting(vscode,{start,refactoring,request,output,name,
       const {edits,endOfLine} = await analyze({document,folder,original,config,options,cancellation});
       return nativeEdits(edits,endOfLine);
     } catch (error) {
-      if (!cancellation?.isCancellationRequested) output.appendLine(name+' formatter: '+error.message);
+      // The editor gets no edits, and whoever asked it to format hears why (askEditor in engine-client.js).
+      if (!cancellation?.isCancellationRequested) { output.appendLine(name+' formatter: '+error.message); noteFailure(range?'textDocument/rangeFormatting':'textDocument/formatting',document.uri,error.message); }
       return [];
     }
   }

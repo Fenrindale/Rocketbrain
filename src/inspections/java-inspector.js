@@ -47,9 +47,12 @@ function prepareInspector(engine, folder) {
 }
 
 const FLAGS = ['-Dfile.encoding=UTF-8', '-Duser.language=en', '--enable-native-access=ALL-UNNAMED', '--sun-misc-unsafe-memory-access=allow'];
+// The editor asks with the same modules and the same list of files after every key, so what is made of them is made once.
+const keep = () => { const kept = new WeakMap(); return (item, make) => { if (!kept.has(item)) kept.set(item, make(item)); return kept.get(item); }; }, lomboks = keep(), written = keep();
 // The agent of Lombok lets the compiler see what its annotations make.
-const lombokOf = modules => modules.flatMap(item => item.classpath).find(file => /^lombok-\d[\w.-]*\.jar$/iu.test(path.basename(file)) && fs.existsSync(file)), agent = lombok => lombok ? [`-javaagent:${lombok}=ECJ`] : [];
+const lombokOf = modules => modules.flatMap(item => lomboks(item, ({ classpath }) => classpath.filter(file => /^lombok-\d[\w.-]*\.jar$/iu.test(path.basename(file))))).find(file => fs.existsSync(file)), agent = lombok => lombok ? [`-javaagent:${lombok}=ECJ`] : [];
 const settings = ({ level, system, sources, classpath }) => ['module', `level\t${level}`, ...system ? [`system\t${plain(system)}`] : [], ...sources.map(item => `sources\t${plain(item)}`), ...classpath.map(item => `classpath\t${plain(item)}`)];
+const settingsOf = module => written(module, item => [...settings(item), ...item.roots?.map(root => `root\t${plain(root)}`) ?? []].join('\n'));
 
 const asked = ({ checks, names, options, texts }) => [...Object.entries(options).map(([name, value]) => `option\t${name}\t${value}`), ...checks.map(id => `check\t${id}`), ...names.map(([number, id]) => `name\t${number}\t${id}`), ...texts.map(file => `text\t${plain(file)}`)];
 
@@ -128,8 +131,9 @@ class LiveInspector {
    * shows by itself; the answer holds what its uses in other files show.
    */
   inspect({ path: file, text, checks, names = [], options = {}, modules, texts = [] }, onPart = () => {}) {
-    const lines = asked({ checks, names, options, texts });
-    for (const [at, item] of modules.entries()) lines.push(...settings(item), ...item.roots.map(root => `root\t${plain(root)}`), ...at ? [] : [`file\t0\t${plain(file)}\t1`, `unsaved\t0\t${escaped(text)}`]);
+    const lines = asked({ checks, names, options, texts: [] }); if (texts.length) lines.push(written(texts, list => list.map(name => `text\t${plain(name)}`).join('\n')));
+    // Whatever file is asked about, the modules stand in the same order: for source folders in another order the inspector looks through all of them anew.
+    for (const item of [...modules].sort((a, b) => settingsOf(a) < settingsOf(b) ? -1 : settingsOf(a) > settingsOf(b) ? 1 : 0)) lines.push(settingsOf(item), ...item === modules[0] ? [`file\t0\t${plain(file)}\t1`, `unsaved\t0\t${escaped(text)}`] : []);
     for (const old of this.waiting.filter(item => item.file === file)) { this.waiting.splice(this.waiting.indexOf(old), 1); old.reject(new Superseded()); }
     return new Promise((resolve, reject) => { this.waiting.push({ file, lombok: lombokOf(modules), text: `${lines.join('\n')}\ngo\n`, lines: [], onPart, resolve, reject }); this.#next(); });
   }
@@ -140,7 +144,9 @@ class LiveInspector {
   async #ask({ path: file, text, options = {}, modules }, at, wanted = '') {
     if (this.isDisposed) return []; if (!this.starting) { this.lombok = lombokOf(modules); this.starting = this.#start(); this.starting.catch(() => { this.starting = undefined; }); }
     try { await this.starting; } catch { return []; } if (!this.child) return [];
-    const number = ++this.offer, lines = [`offer\t${number}\t${at}${wanted}`, ...asked({ checks: [], names: [], options, texts: [] })]; for (const [index, item] of modules.entries()) lines.push(...settings(item), ...index ? [] : [`file\t0\t${plain(file)}\t1`, `unsaved\t0\t${escaped(text)}`]);
+    const number = ++this.offer, lines = [`offer\t${number}\t${at}${wanted}`, ...asked({ checks: [], names: [], options, texts: [] })];
+    // The other modules matter only for the uses in other files, which nobody asks for here.
+    for (const item of modules.slice(0, 1)) lines.push(settingsOf(item), `file\t0\t${plain(file)}\t1`, `unsaved\t0\t${escaped(text)}`);
     return new Promise(resolve => { this.asked.set(number, resolve); this.child.stdin.write(`${lines.join('\n')}\ngo\n`); });
   }
   dispose() { this.isDisposed = true; clearTimeout(this.timer); for (const job of this.waiting.splice(0)) job.reject(new Superseded()); this.#stop(); }

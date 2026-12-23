@@ -61,7 +61,8 @@ test('the Conflicts dialog of a stopped rebase names the sides as IntelliJ IDEA 
   const page = await browser.newPage(), errors = []; page.on('pageerror', error => errors.push(error.message));
   const opened = await openGitWindow(page, { root: repo.root }); t.after(() => { opened.extension.dispose(); assert.deepEqual(errors, []); });
   await page.waitForSelector('.rb-gitw-commit');
-  const texts = selector => page.$$eval(selector, list => list.filter(node => node.getClientRects().length).map(node => node.textContent.trim()));
+  // One look at the page: $$eval finds the nodes first and reads them in a second step, when the window may have drawn new ones.
+  const texts = selector => page.evaluate(selector => [...document.querySelectorAll(selector)].filter(node => node.getClientRects().length).map(node => node.textContent.trim()), selector);
   const dialog = '.rb-gitd[aria-label="Conflicts"]';
   const closed = page.evaluate(() => window.shown.actions.conflicts());
   await page.waitForFunction(dialog => document.querySelectorAll(`${dialog} .rb-gitd-conflicts-row`).length === 1, dialog, { timeout: 15000 });

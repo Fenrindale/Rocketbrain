@@ -11,7 +11,9 @@ const { createSqliteSource } = require('../src/db/live/sqlite-source');
 const { LiveGrid } = require('../src/live-grid');
 const { LiveTables, tableStatement, sortColumns, fieldChoices } = require('../src/live-table');
 const { ResultsView } = require('../src/results');
+const { MysqlTables } = require('../src/db/live/mysql-tables');
 const { browserRuntime } = require('./helpers/browser-runtime');
+const { mariaService } = require('./helpers/result-console');
 
 const runtime = browserRuntime();
 
@@ -19,10 +21,10 @@ const SCHEMA = `CREATE TABLE big(n INTEGER PRIMARY KEY, label TEXT); WITH RECURS
   CREATE VIEW small AS SELECT * FROM big WHERE n < 4`;
 
 /** Tables of a real SQLite file with the panels the workbench would give them. */
-async function tablesOf(t, { answers = [], size = 10 } = {}) {
+async function tablesOf(t, { answers = [], size = 10, more = '', service: made } = {}) {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-live-table-')), file = path.join(folder, 'grid.sqlite');
   const db = new DatabaseSync(file);
-  db.exec(SCHEMA);
+  db.exec(SCHEMA + more);
   db.close();
   const panels = [], contexts = {}, asked = [], opened = [], remembered = new Map();
   let grid, tables, width = size;
@@ -47,7 +49,7 @@ async function tablesOf(t, { answers = [], size = 10 } = {}) {
   const services = [], changed = [];
   const open = async (table = 'big', kind = 'table') => {
     const id = await tables.open({ key: table, source: { id: 's1', name: 'grid.sqlite' }, table, schema: 'main', kind, dialect: 'sqlite', openDefinition: () => opened.push(table), changed: change => changed.push(change),
-      createService: () => { const service = new LiveConsoleService(createSqliteSource({ file })); services.push(service); return service; } });
+      createService: () => { const service = made?.() ?? new LiveConsoleService(createSqliteSource({ file })); services.push(service); return service; } });
     return host.history.find(record => record.id === id);
   };
   const read = sql => { const other = new DatabaseSync(file); try { return other.prepare(sql).all().map(row => Object.values(row).join('|')); } finally { other.close(); } };
@@ -86,6 +88,24 @@ test('a table opens on a connection of its own and reads page after page', async
   assert.deepEqual(output(), ['(connected) SELECT t.* FROM big t LIMIT 11', 'SELECT t.* FROM big t LIMIT 11 OFFSET 20', 'SELECT t.* FROM big t LIMIT 11']);
   assert.equal(host.webviewRecord(record).canOpenTableDdl, true);
   assert.equal(tables.sessions().length, 1);
+});
+
+test('the last page of a table ends with its last row, also where large values end a reading early', async t => {
+  const { open, output, host } = await tablesOf(t, { size: 500, more: `; CREATE TABLE wide(n INTEGER PRIMARY KEY, body TEXT); INSERT INTO wide WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM c WHERE i < 400) SELECT i, printf('%.*c', 20000, 'x') FROM c` });
+  const record = await open('wide'), read = record.result.rows.length;
+  assert.ok(record.result.truncated && read < 400);
+  await host.fetchResultPage(record, -500, 500);
+  assert.deepEqual([record.result.rows.length, Number(record.result.rows.at(-1)[0]), record.result.truncated, record.result.startRow, record.countedRows], [read, 400, false, 401 - read, 400]);
+  assert.deepEqual(output().slice(-3), ['SELECT COUNT(*) FROM wide t ', 'SELECT t.* FROM wide t LIMIT 501', `SELECT t.* FROM wide t LIMIT 501 OFFSET ${400 - read}`]);
+});
+
+test('Export Data reads every row of an open MySQL or MariaDB table', async t => {
+  const sent = [], db = mariaService(sent, { rows: 1200 });
+  t.after(() => db.dispose());
+  const { open, host } = await tablesOf(t, { service: () => new MysqlTables().service(db) }), record = await open('log'), parts = [];
+  assert.deepEqual([record.error, record.result.rows.length], [undefined, 10]);
+  await host.exportedGrid(record).read(undefined, ({ rows }) => { parts.push(...rows.map(([id]) => id)); });
+  assert.deepEqual([parts.length, parts.at(-1), sent.at(-1)], [1200, 1200, 'SELECT t.*\nFROM main.log t']);
 });
 
 test('WHERE and ORDER BY are written into the statement, remembered, and a wrong one leaves the rows', async t => {

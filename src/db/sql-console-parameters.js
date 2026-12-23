@@ -2,13 +2,14 @@
 
 const { createHash } = require('node:crypto');
 const { parameters, parameterContext } = require('./sql-lexis');
+const { MAX_SQL_LENGTH, POSITIONAL_SOURCE } = require('./query-execution-settings');
 
 // A statement is as long as a console can run one; the values are typed into a window and stay short.
-const LIMITS = Object.freeze({ sqlLength: require('./query-execution-settings').MAX_SQL_LENGTH, names: 1000, valueBytes: 128 * 1024, combinedValueBytes: 1024 * 1024 });
+const LIMITS = Object.freeze({ sqlLength: MAX_SQL_LENGTH, names: 1000, valueBytes: 128 * 1024, combinedValueBytes: 1024 * 1024 });
 const error = (code, message) => Object.assign(Error(message), { code });
 const size = value => Buffer.byteLength(value ?? '', 'utf8');
 
-/** The placeholders of a statement, each once, with the expression the first one stands in. Runs nothing. */
+/** The placeholders of a statement, each once, with the expression the first one stands in; a `?` also with its statement. Runs nothing. */
 function scanSqlConsoleParameters(text, { dialect = 'mysql' } = {}) {
   if (typeof text !== 'string' || text.length > LIMITS.sqlLength || text.includes('\0')) {
     throw error('ROCKETBRAIN_PARAMETERS_INPUT', 'Use a SQL draft of at most 20 MB without NUL.');
@@ -18,7 +19,8 @@ function scanSqlConsoleParameters(text, { dialect = 'mysql' } = {}) {
     const known = found.get(item.key);
     if (known) { known.occurrences++; continue; }
     if (found.size >= LIMITS.names) throw error('ROCKETBRAIN_PARAMETERS_LIMIT', 'The draft has too many distinct parameters.');
-    found.set(item.key, { key: item.key, name: item.key, kind: item.kind, context: parameterContext(text, item, dialect), occurrences: 1, start: item.start, end: item.end });
+    found.set(item.key, { key: item.key, name: item.key, kind: item.kind, context: parameterContext(text, item, dialect), occurrences: 1, start: item.start, end: item.end,
+      ...(item.kind === 'positional' && { statement: text.trim() }) });
   }
   return { rows: [...found.values()] };
 }
@@ -55,8 +57,11 @@ function createSqlConsoleParameterReview(source, { dialect, known } = {}) {
       if (total > LIMITS.combinedValueBytes) throw error('ROCKETBRAIN_PARAMETERS_LIMIT', 'Combined parameter values exceed 1 MiB.');
       values.set(key, value);
     },
-    /** The text of each parameter. It goes into the statement as it is, so a string needs its quotes. */
-    confirm(current) { assertCurrent(current); closed = true; return new Map(values); },
+    /** The text of each parameter. It goes into the statement as it is, so a string needs its quotes. With a `?` among them, the statement too. */
+    confirm(current) {
+      assertCurrent(current); closed = true;
+      return new Map(rows.some(row => row.statement !== undefined) ? [...values, [POSITIONAL_SOURCE, source.text.trim()]] : values);
+    },
     cancel() { closed = true; values.clear(); }
   };
 }

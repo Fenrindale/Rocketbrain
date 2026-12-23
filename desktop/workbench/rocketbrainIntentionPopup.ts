@@ -11,7 +11,7 @@ import { disabledIntentionsKey, intentionOf } from './rocketbrainIntentionsPage.
 interface IntentionRange { startLineNumber: number; startColumn: number; endLineNumber: number; endColumn: number }
 interface IntentionMarker extends IntentionRange { message: string; severity: number; source?: string; code?: string | { value: string } }
 interface IntentionChange { resource?: { toString(): string; path?: string }; textEdit?: { range: IntentionRange; text: string } }
-export interface IntentionAction { title: string; kind?: string; disabled?: string; diagnostics?: readonly IntentionMarker[]; edit?: { edits: readonly IntentionChange[] }; command?: { id: string; arguments?: unknown[] } }
+export interface IntentionAction { title: string; kind?: string; disabled?: string; diagnostics?: readonly IntentionMarker[]; edit?: { edits: readonly IntentionChange[] }; command?: { id: string; $ident?: string; arguments?: unknown[] } }
 export interface IntentionItem { action: IntentionAction; provider?: { resolveCodeAction?: unknown }; resolve?(token: unknown): Promise<unknown> }
 interface IntentionModel { uri: { toString(): string }; getLanguageId(): string; getValue(): string; getOffsetAt(position: { lineNumber: number; column: number }): number; getVersionId?(): number }
 interface IntentionDelegate { onSelect(item: IntentionItem, preview?: boolean): unknown; onHide(cancelled?: boolean): void; onFocus?(item: IntentionItem | undefined): void }
@@ -231,13 +231,16 @@ interface IntentionHost {
 }
 export function connectIntentions(host: IntentionHost) {
 	const { root, widgets, run } = host, show = widgets.show; let open: IntentionPopup | undefined, request = 0;
-	const isNamed = (action: IntentionAction) => /^Inspection '.*' options$/u.test(action.title) && action.command?.id === intentionLive;
+	// A command with arguments stays with the extension: here it has a number, and its name in $ident.
+	const isLive = ({ command }: IntentionAction) => (command?.$ident ?? command?.id ?? '').split(' ')[0] === intentionLive, isNamed = (action: IntentionAction) => /^Inspection '.*' options$/u.test(action.title) && isLive(action);
 
 	// What the window beside the list shows for an action.
 	const preview = (item: IntentionItem, model: IntentionModel) => async (): Promise<IntentionShown | undefined> => {
 		const { action } = item; if (isNamed(action)) return { groups: [], note: 'Nothing can fix this problem by itself. The options lead to its settings and to the ways to keep it quiet.' };
 		if (!action.edit && item.provider?.resolveCodeAction) try { await item.resolve?.({ isCancellationRequested: false, onCancellationRequested: () => ({ dispose() { /* Nobody cancels it. */ } }) }); } catch { return undefined; }
-		const edits = action.edit?.edits.filter(edit => edit.textEdit) ?? (action.command?.arguments?.[0] as { preview?: IntentionChange['textEdit'][] } | undefined)?.preview?.map((textEdit): IntentionChange => ({ resource: model.uri, textEdit })) ?? [], own = edits.filter(edit => edit.resource?.toString() === model.uri.toString()), text = model.getValue();
+		// An action that asks for more before it writes, such as for a name, is no edit; the extension knows its lines.
+		const asked = !action.edit && isLive(action) ? await run<IntentionChange['textEdit'][]>(intentionLive, { do: 'preview', uri: model.uri.toString(), title: action.title }).catch(() => undefined) : undefined;
+		const edits = action.edit?.edits.filter(edit => edit.textEdit) ?? asked?.map((textEdit): IntentionChange => ({ resource: model.uri, textEdit })) ?? [], own = edits.filter(edit => edit.resource?.toString() === model.uri.toString()), text = model.getValue();
 		const changes = own.map(({ textEdit }) => ({ start: model.getOffsetAt({ lineNumber: textEdit!.range.startLineNumber, column: textEdit!.range.startColumn }), end: model.getOffsetAt({ lineNumber: textEdit!.range.endLineNumber, column: textEdit!.range.endColumn }), text: textEdit!.text.replace(/\r?\n/gu, text.includes('\r\n') ? '\r\n' : '\n') })), groups = intentionPreview(text, changes);
 		const files = [...new Set((action.edit?.edits ?? []).filter(edit => !own.includes(edit)).map(edit => (edit.resource ?? (edit as { newResource?: { path?: string } }).newResource)?.path?.split('/').at(-1)).filter((name): name is string => Boolean(name)))];
 		if (!groups.length || text.length > mostColored) return { groups, files };

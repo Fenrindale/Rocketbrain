@@ -1,11 +1,12 @@
 'use strict';
-const {parseJavaFile,rangeAt,literal,lexJava}=require('../spring/java');
+const {rangeAt,literal,lexJava}=require('../spring/java');
+const {parsedJava}=require('./java-source');
 const typeCache=new WeakMap(),tokenCache=new WeakMap();
 const NUMERIC=['java.lang.Byte','java.lang.Short','java.lang.Integer','java.lang.Long','java.math.BigInteger','java.lang.Float','java.lang.Double','java.math.BigDecimal'];
 const boxed=name=>({byte:'java.lang.Byte',short:'java.lang.Short',int:'java.lang.Integer',long:'java.lang.Long',float:'java.lang.Float',double:'java.lang.Double',boolean:'java.lang.Boolean',char:'java.lang.Character',String:'java.lang.String',Integer:'java.lang.Integer',Long:'java.lang.Long',Boolean:'java.lang.Boolean'}[name]||name);
 const typed=(javaType,extra={})=>({javaType:boxed(javaType),nullable:!['byte','short','int','long','float','double','boolean','char'].includes(javaType),...extra});
 const unresolved=reason=>typed(null,{state:'unknown',reason});
-function indexes(model,file){if(model&&typeCache.has(model))return typeCache.get(model);const files=(model?.files||[file]).filter(f=>f.uri?.endsWith('.java')).map(f=>f.types?f:parseJavaFile(f));if(!files.some(f=>f.uri===file.uri))files.push(file);const types=new Map();for(const f of files)for(const t of f.types||[]){if(!types.has(t.fqn))types.set(t.fqn,[]);types.get(t.fqn).push({type:t,file:f});}const result={files,types};if(model)typeCache.set(model,result);return result;}
+function indexes(model,file){if(model&&typeCache.has(model))return typeCache.get(model);const files=(model?.files||[file]).filter(f=>f.uri?.endsWith('.java')).map(f=>f.types?f:parsedJava(f));if(!files.some(f=>f.uri===file.uri))files.push(file);const types=new Map();for(const f of files)for(const t of f.types||[]){if(!types.has(t.fqn))types.set(t.fqn,[]);types.get(t.fqn).push({type:t,file:f});}const result={files,types,raw:new Map((model?.files||[file]).map(f=>[f.uri,f]))};if(model)typeCache.set(model,result);return result;}
 function fromRef(ref,file,index){if(!ref)return unresolved('Declared Java type is unavailable.');const raw=ref.raw?.replace(/<.*>/,'').replace(/\[\]/g,'').trim();let name=ref.name;
   if(raw&&boxed(raw)!==raw)name=boxed(raw);else if(raw&&['byte','short','int','long','float','double','boolean','char'].includes(raw))name=boxed(raw);
   else if(raw&&!raw.includes('.')&&!file?.imports?.[raw]&&index?.types.has(file?.packageName+'.'+raw))name=file.packageName+'.'+raw;
@@ -17,8 +18,7 @@ function analyzeExpression(text,context={},base=0,decoded){
   const file=context.file,method=context.method,model=context.model,index=indexes(model,file),params=method?.parameters||[],variables=new Map();
   for(const p of params){const ann=p.annotations?.find(a=>a.shortName==='Param'&&(a.name==='org.springframework.data.repository.query.Param'||file.imports?.Param==='org.springframework.data.repository.query.Param'||file.wildcards?.includes('org.springframework.data.repository.query')));const name=literal(ann,'value',p.name);if(name)variables.set(name,fromRef(p.type,file,index));}
   const diagnostics=[],reasons=[];let tokens,at=0,steps=0;
-  const rawFiles=new Map((model?.files||[file]).map(f=>[f.uri,f]));
-  function location(start,end){const a=base+start,b=base+Math.max(start+1,end),uri=decoded?.sourceUris?.[a]||file.uri;const source=rawFiles.get(uri)||file;const first=decoded?.map?.[a]??a,last=decoded?.ends?.[b-1]??first;return{uri,range:rangeAt(source.text,first,last)};}
+  function location(start,end){const a=base+start,b=base+Math.max(start+1,end),uri=decoded?.sourceUris?.[a]||file.uri;const source=index.raw.get(uri)||file;const first=decoded?.map?.[a]??a,last=decoded?.ends?.[b-1]??first;return{uri,range:rangeAt(source.text,first,last)};}
   function problem(token,message,code='jpa.spel.unknown',severity='information'){diagnostics.push({...location(token.start,token.end),code,severity,message});if(severity==='information')reasons.push(message);return unresolved(message);}
   function numeric(a,b){return typed(NUMERIC[Math.max(2,NUMERIC.indexOf(a.javaType),NUMERIC.indexOf(b.javaType))]);}
   function common(a,b){if(!a?.javaType||!b?.javaType)return unresolved(a?.reason||b?.reason||'SpEL branch type is unresolved.');if(a.javaType==='null')return{...b,nullable:true};if(b.javaType==='null')return{...a,nullable:true};if(a.javaType===b.javaType)return{...a,nullable:a.nullable||b.nullable};if(NUMERIC.includes(a.javaType)&&NUMERIC.includes(b.javaType))return numeric(a,b);return unresolved('SpEL branch types do not have a proven common declared type.');}

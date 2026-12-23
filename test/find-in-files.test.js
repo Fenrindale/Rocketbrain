@@ -7,6 +7,8 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const { fileURLToPath, pathToFileURL } = require('node:url');
+const { countedDisk } = require('./helpers/counted-disk');
+const { OLD } = require('../src/disk-events');
 const { findGroup, findModules, findScopeList, isTestRoot, registerFindInFiles } = require('../src/find-in-files-vscode');
 
 const root = path.resolve('/work/shop'), at = (...names) => path.join(root, ...names), uri = file => ({ scheme: 'file', authority: '', fsPath: file });
@@ -74,4 +76,46 @@ test('from the tree the search starts in the selected folder, or in the folder o
   const database = await host(t, { mode: 'database' }); await fs.writeFile(database.inside('pom.xml'), ''); await database.run('findInFiles');
   assert.deepEqual(database.sent, [['rocketbrain.desktop.findInFilesDialog', { directory: database.inside() }]]); assert.deepEqual(await database.run('findGroups', [database.inside('pom.xml')]), {});
   database.part.dispose(); assert.equal(database.commands.size, 0);
+});
+
+/** The part over a folder that is really searched, with every search counted. */
+async function counted(t, how) {
+  const folder = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'rb-find-'))); t.after(() => fs.rm(folder, { recursive: true, force: true })); const view = countedDisk(folder, how), commands = new Map(); view.disk.write('pom.xml'); view.disk.write('src/main/java/a/A.java'); view.disk.write('api/pom.xml');
+  const vscode = { Uri: { parse: address => uri(fileURLToPath(address)) }, window: { tabGroups: { all: [] } }, workspace: view.workspace, commands: { registerCommand(id, run) { commands.set(id, run); return { dispose: () => commands.delete(id) }; }, executeCommand: async () => {} } };
+  const part = registerFindInFiles({ subscriptions: [] }, vscode, { project: { availableSourceRoots: async () => [uri(view.at('src/main/java'))] }, fileScopes: { snapshot: () => ({ scopes: [] }) }, projectView: { selection: [] }, getMode: () => 'java' }), run = (name, ...args) => commands.get('rocketbrain.project.' + name)(...args);
+  return { ...view, part, run, names: async () => (await run('findModules')).map(item => item.name) };
+}
+
+test('the build files are looked for once, however often the modules are asked for', async t => {
+  const view = await counted(t), file = view.at('src/main/java/a/A.java'); assert.deepEqual((await Promise.all([view.names(), view.names()]))[1], ['shop', 'api']); assert.equal(view.searches.length, 1, 'two that ask at once wait for the same search');
+  // Every key of a search asks for the groups of what it found, and typing in a file saves it now and then.
+  for (let key = 0; key < 20; key++) { assert.deepEqual(await view.run('findGroups', [file]), { [file]: { module: 'shop', test: false, package: 'a' } }); assert.deepEqual(await view.run('findScope', { id: 'module:api' }), { folders: [view.at('api')] }); assert.ok((await view.run('findScopes')).some(row => row.id === 'module:api')); view.disk.write('src/main/java/a/A.java', `package a; // ${key}`); }
+  assert.equal(view.searches.length, 1);
+  // What a build writes is nowhere a build file of the project may stand.
+  view.disk.write('target/classes/a/A.class'); view.disk.write('api/target/pom.xml'); view.disk.remove('target'); assert.deepEqual(await view.names(), ['shop', 'api']); assert.equal(view.searches.length, 1);
+});
+
+test('a build file or a folder that comes, goes or moves is seen at the next request', async t => {
+  const view = await counted(t); assert.deepEqual(await view.names(), ['shop', 'api']);
+  for (const by of [view.disk, view.app]) {
+    by.write('web/build.gradle'); assert.deepEqual(await view.names(), ['shop', 'api', 'web']);
+    // A folder moves with the build file in it, and only the folder is told of.
+    by.move('web', 'site'); assert.deepEqual(await view.names(), ['shop', 'api', 'site']); by.write('site/pages.iml'); assert.deepEqual(await view.names(), ['shop', 'api', 'pages']); by.remove('site'); assert.deepEqual(await view.names(), ['shop', 'api']);
+  }
+  const before = view.searches.length; view.workspace.workspaceFolders = []; view.fire('folders', {}); assert.deepEqual(await view.names(), []); view.fire('configuration', { affectsConfiguration: name => name === 'files.exclude' }); await view.names(); assert.equal(view.searches.length, before + 2);
+  view.fire('configuration', { affectsConfiguration: name => name === 'editor.fontSize' }); await view.names(); assert.equal(view.searches.length, before + 2); view.part.dispose(); view.disk.write('late/pom.xml');
+});
+
+test('a file that comes while the build files are looked for is not missed, and a search that failed is not kept', async t => {
+  const view = await counted(t), first = view.names(); view.disk.write('web/pom.xml'); await first; assert.deepEqual(await view.names(), ['shop', 'api', 'web']);
+  const { findFiles } = view.workspace; view.disk.write('new/pom.xml'); view.workspace.findFiles = async () => { throw Error('It broke.'); }; await assert.rejects(view.names(), /It broke/u); view.workspace.findFiles = findFiles; assert.equal((await view.names()).length, 4);
+});
+
+test('a build file that nobody told of is found once the list is some seconds old, and nobody waits for that search', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() }); const view = await counted(t); await view.names(); await fs.mkdir(view.at('far')); await fs.writeFile(view.at('far/pom.xml'), ''); t.mock.timers.tick(OLD - 1); assert.deepEqual(await view.names(), ['shop', 'api']); assert.equal(view.searches.length, 1);
+  t.mock.timers.tick(1); assert.deepEqual(await view.names(), ['shop', 'api']); await new Promise(setImmediate); assert.deepEqual(await view.names(), ['shop', 'api', 'far']); assert.equal(view.searches.length, 2);
+});
+
+test('without a watcher the build files are looked for each time', async t => {
+  const view = await counted(t, { isWatched: false }); assert.deepEqual(await view.names(), ['shop', 'api']); await fs.rm(view.at('api'), { recursive: true }); assert.deepEqual(await view.names(), ['shop']); assert.equal(view.searches.length, 2);
 });

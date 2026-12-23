@@ -96,18 +96,28 @@ function locators({ columns, keySize }) {
 }
 
 /**
- * `target`: { dialect, name (the written table), columns: [{ name, kind, type, primaryKey }], keySize (columns in the key of the table), rowIds, rows }
+ * `target`: { dialect, name (the written table), columns: [{ name, kind, type, primaryKey }], keySize (columns in the key of the table), rowIds, rows,
+ *   cut (the places [row, column] of values of which only the beginning was read) }
  * `changes`: { deletes: [rowId], updates: [{ rowId, values: { column: input } }], inserts: [{ values }] }
  * Answers [{ kind, rowId or insert, sql, line }].
  */
 function gridStatements(target, { deletes = [], updates = [], inserts = [] }) {
-  const { dialect, name, columns, rowIds, rows } = target;
+  const { dialect, name, columns, rowIds, rows, cut = [] } = target;
   if (!writable(dialect)) throw fail('The rows of this data source cannot be changed from the grid.');
   if (deletes.length + updates.length + inserts.length > MAX_ROWS) throw fail(`Submit at most ${MAX_ROWS} changed rows at a time.`);
   const named = new Map(columns.map(column => [column.name, column])), finders = locators(target), statements = [];
+  const isCut = (rowId, column) => { const row = rowIds.indexOf(rowId), at = columns.indexOf(column); return cut.some(place => place[0] === row && place[1] === at); };
+  // The beginning of a value that was copied into another cell is no more the whole value there.
+  const parts = new Set(cut.map(([row, at]) => rows[row]?.[at]));
+  const written = (input, column, rowId) => {
+    if (parts.size && parts.has(input?.text ?? input)) throw fail(`The value for ${column.name} was copied from a cell of which only the beginning was read. Use an SQL statement.`, rowId);
+    return given(input, column, dialect);
+  };
   const columnOf = (key, rowId) => {
     const column = named.get(key);
     if (!column || column.editable === false) throw fail(`${key} cannot be changed.`, rowId);
+    // What the grid shows of it would take the place of the whole value.
+    if (isCut(rowId, column)) throw fail(`Only the beginning of ${key} was read, so it cannot be changed here. Use an SQL statement.`, rowId);
     return column;
   };
   const rowOf = rowId => {
@@ -115,17 +125,21 @@ function gridStatements(target, { deletes = [], updates = [], inserts = [] }) {
     if (!row) throw fail('The rows changed. Reload the page and make the change again.', rowId);
     return row;
   };
-  const where = row => finders.map(column => {
-    const value = row[columns.indexOf(column)];
-    return quoteName(column.name, dialect) + (value === null ? ' IS NULL' : ' = ' + literal(value, column, dialect));
-  });
+  const where = rowId => {
+    const row = rowOf(rowId);
+    return finders.map(column => {
+      const value = row[columns.indexOf(column)];
+      if (isCut(rowId, column)) throw fail(`This row cannot be found by ${column.name}, of which only the beginning was read. Use an SQL statement.`, rowId);
+      return quoteName(column.name, dialect) + (value === null ? ' IS NULL' : ' = ' + literal(value, column, dialect));
+    });
+  };
   const push = (kind, about, sql, line) => statements.push({ kind, ...about, sql, line });
   for (const rowId of deletes) {
-    const found = where(rowOf(rowId));
+    const found = where(rowId);
     push('delete', { rowId }, `DELETE\nFROM ${name}\nWHERE ${found.join('\n  AND ')}`, `DELETE FROM ${name} WHERE ${found.join(' AND ')}`);
   }
   for (const { rowId, values } of updates) {
-    const found = where(rowOf(rowId)), set = Object.entries(values).map(([key, input]) => { const column = columnOf(key, rowId); return [quoteName(key, dialect), given(input, column, dialect)]; });
+    const found = where(rowId), set = Object.entries(values).map(([key, input]) => { const column = columnOf(key, rowId); return [quoteName(key, dialect), written(input, column, rowId)]; });
     if (!set.length) continue;
     const width = Math.max(...set.map(([key]) => key.length));
     push('update', { rowId }, `UPDATE ${name}\nSET ${set.map(([key, value]) => `${key.padEnd(width)} = ${value}`).join(',\n    ')}\nWHERE ${found.join('\n  AND ')}`,
@@ -135,7 +149,7 @@ function gridStatements(target, { deletes = [], updates = [], inserts = [] }) {
     // A generated or default value is the server's to give; every other column that was left alone is null.
     const list = columns.filter(column => column.insertable !== false).map(column => [column, values[column.name]])
       .filter(([column, input]) => input === undefined ? !column.autoIncrement && column.defaultValue == null : input?.kind !== 'default')
-      .map(([column, input]) => [quoteName(column.name, dialect), given(input === undefined ? null : input, column, dialect)]);
+      .map(([column, input]) => [quoteName(column.name, dialect), written(input === undefined ? null : input, column)]);
     const empty = dialect === 'mysql' || dialect === 'mariadb' ? '() VALUES ()' : 'DEFAULT VALUES';
     const [head, tail] = list.length ? [`INSERT INTO ${name} (${list.map(([key]) => key).join(', ')})`, `VALUES (${list.map(([, value]) => value).join(', ')})`] : [`INSERT INTO ${name}`, empty];
     push('insert', { insert }, `${head}\n${tail}`, `${head} ${tail}`);

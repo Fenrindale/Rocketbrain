@@ -35,7 +35,7 @@ function registerMixedJvmWorkbench(vscode,{trusted,java,ensureProject,getProject
       assertSaved(project);
       if (action === 'run' && project.tool !== 'gradle') throw fail('The mixed JVM run command uses an observed Gradle application run task.');
       const names = action === 'run' ? [':run','run'] : project.tool === 'maven' ? ['compile'] : [':classes','classes'];
-      const sources = action === 'build' ? snapshotMixedSources(project,cancellation) : null;
+      const sources = action === 'build' ? await snapshotMixedSources(project,cancellation) : null;
       if (sources) indexes.delete(project.root);
       const options = {projectUri:project.uri,allowProjectExecution:true,cancellation};
       const tasks = await discoverTasks(options);
@@ -61,7 +61,8 @@ function registerMixedJvmWorkbench(vscode,{trusted,java,ensureProject,getProject
     } finally { running.delete(project.root); }
   }
 
-  async function definition({document,position,cancellation} = {}) {
+  // offered: asked by the editor for whatever is at the pointer, which goes on without a word where there is nothing to go to.
+  async function definition({document,position,cancellation,offered = false} = {}) {
     trusted();
     if (!document || !sourceUri(document.uri) || document.isDirty || document.isClosed || !position || cancelled(cancellation)) return undefined;
     const root = document.uri.fsPath, version = document.version;
@@ -72,17 +73,21 @@ function registerMixedJvmWorkbench(vscode,{trusted,java,ensureProject,getProject
     const use = index.sources.files.find(source => !path.relative(source.file,root));
     const editorText = document.getText();
     if (use.text !== normalizeMixedText(editorText)) return undefined;
-    assertMixedCurrent(index,cancellation);
     const offset = normalizeMixedText(editorText.slice(0,document.offsetAt(position))).length;
-    const target = definitionForCompiledReference(index,{file:root,offset});
+    let target, refusal;
+    try { target = definitionForCompiledReference(index,{file:root,offset}); } catch (error) { refusal = error; }
+    if (!target && offered) return undefined;
+    const uri = target && vscode.Uri.file(target.file);
+    const targetDocument = uri && await Promise.resolve(vscode.workspace.openTextDocument(uri)).catch(() => undefined);
+    // The files are looked at once, after everything else that takes time: what follows is answered from them as they are.
+    await assertMixedCurrent(index,cancellation);
+    if (refusal) throw refusal;
     if (!target) return undefined;
-    const uri = vscode.Uri.file(target.file), targetDocument = await vscode.workspace.openTextDocument(uri);
     const original = index.sources.files.find(source => source.file === target.file);
     trusted();
-    if (!sourceUri(uri) || document.isClosed || document.isDirty || document.version !== version ||
+    if (!sourceUri(uri) || document.isClosed || document.isDirty || document.version !== version || !targetDocument ||
         targetDocument.isClosed || targetDocument.isDirty || normalizeMixedText(targetDocument.getText()) !== original.text ||
         cancelled(cancellation)) throw fail('A source or editor changed after the mixed JVM build.');
-    assertMixedCurrent(index,cancellation);
     const {start,end} = rangeAt(original.text,target.range.start,target.range.end);
     return {...target,uri,selection:new vscode.Range(start.line,start.character,end.line,end.character)};
   }
@@ -128,7 +133,7 @@ function registerMixedJvmWorkbench(vscode,{trusted,java,ensureProject,getProject
     subscriptions.push(vscode.languages.registerDefinitionProvider([
       {language:'java',scheme:'file'},{language:'kotlin',scheme:'file'}
     ],{async provideDefinition(document,position,cancellation) {
-      const target = await definition({document,position,cancellation}).catch(() => undefined);
+      const target = await definition({document,position,cancellation,offered:true}).catch(() => undefined);
       return target && new vscode.Location(target.uri,target.selection);
     }}));
   }

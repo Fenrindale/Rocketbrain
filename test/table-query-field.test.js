@@ -8,6 +8,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { fieldChoices } = require('../src/live-table');
+const { page } = require('./helpers/results-page');
 
 const source = fs.readFileSync(path.join(__dirname, '../src/ui/results.js'), 'utf8');
 function part(name, gives) {
@@ -108,42 +109,6 @@ test('every sign of a toolbar button has a drawing, and no button is given a cha
   assert.equal(drawnSign(page, 'constructor'), undefined);
 });
 
-// A page that takes whatever is asked of it and remembers what the script made: enough to read the whole file as the tab of a
-// table does, and to press keys in the two fields. It has no layout and draws nothing.
-function page(body) {
-  const vm = require('node:vm'), known = new Set(vm.runInNewContext('Object.getOwnPropertyNames(globalThis)')), made = [];
-  const loose = (seed = {}) => {
-    const kept = new Map(Object.entries(seed));
-    const node = new Proxy(function () {}, {
-      get(_target, key) {
-        if (key === Symbol.toPrimitive) return () => '';
-        if (key === Symbol.iterator) return function* () {};
-        if (typeof key === 'symbol' || key === 'then' || key === 'toJSON') return undefined;
-        if (!kept.has(key)) kept.set(key, loose());
-        return kept.get(key);
-      },
-      set(_target, key, value) { kept.set(key, value); return true; },
-      has: () => true, apply: () => loose(), construct: () => loose()
-    });
-    return node;
-  };
-  const element = (tag, space) => {
-    const self = { tagName: tag.toUpperCase(), space, style: {}, dataset: {}, attributes: {}, children: [], listeners: {} };
-    const node = loose({ ...self, setAttribute(name, value) { self.attributes[name] = String(value); }, getAttribute: name => self.attributes[name] ?? null, removeAttribute(name) { delete self.attributes[name]; },
-      append(...nodes) { self.children.push(...nodes); }, prepend(...nodes) { self.children.unshift(...nodes); }, replaceChildren(...nodes) { self.children.splice(0, Infinity, ...nodes); },
-      addEventListener(type, listener) { (self.listeners[type] ??= []).push(listener); }, getBoundingClientRect: () => ({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }), contains: other => self.children.includes(other) });
-    made.push(node);
-    return node;
-  };
-  const ids = new Map(), document = loose({ body: loose({ dataset: body }), createElement: tag => element(tag), createElementNS: (space, tag) => element(tag, space),
-    getElementById(id) { if (!ids.has(id)) { ids.set(id, element('div')); ids.get(id).id = id; } return ids.get(id); }, querySelectorAll: () => [], querySelector: () => element('div'), addEventListener() {} });
-  const given = { document, window: loose({ addEventListener() {} }), console, TextEncoder, TextDecoder, structuredClone, performance, URL,
-    setTimeout: () => 0, setInterval: () => 0, clearTimeout() {}, clearInterval() {}, requestAnimationFrame: () => 0, cancelAnimationFrame() {}, queueMicrotask() {}, innerWidth: 1200, innerHeight: 800 };
-  const scope = new Proxy({}, { has: (_target, key) => typeof key === 'string' && !known.has(key), get: (_target, key) => typeof key === 'symbol' ? undefined : Object.hasOwn(given, key) ? given[key] : (given[key] = loose()) });
-  vm.runInNewContext(`with (scope) { (function () { ${source}\n})(); }`, { scope }, { timeout: 20000 });
-  return { made, document, byId: id => made.find(node => node.id === id || node.attributes.id === id) };
-}
-
 test('the script of the page is read to its end for a table tab, and its buttons are drawn', () => {
   const { made, byId } = page({ resultSurface: 'output', liveTable: 'true' });
   const drawn = made.filter(node => node.tagName === 'SVG');
@@ -192,4 +157,28 @@ test('a field of the bar draws its text in the colours of SQL and marks the pair
   Object.assign(input, { selectionStart: 3, selectionEnd: 3 });
   input.listeners.keyup[0]({ key: 'ArrowLeft' });
   assert.equal(shown.children.some(span => span.style.outline), false);
+});
+
+test('Enter runs a condition that ends with a written out word, and takes the choice of a word that is not', () => {
+  const typed = (dialect, kind, text, { names = ['id', 'label'], last = [] } = {}) => {
+    const sent = [], { document, byId, receive } = page({ resultSurface: 'output', liveTable: 'true' }, message => { if (message.type === 'queryTable') sent.push(message[kind]); });
+    receive({ type: 'results', history: [{ id: 1, surface: 'table', live: true, sql: 'select 1', source: 'one', state: 'done', clientId: 'c', tableQuery: { where: '', order: '', sort: [] }, tableChoices: fieldChoices(dialect, names.map(name => ({ name, type: 'text' }))),
+      result: { columns: names, rows: [], rowCount: 0, durationMs: 1, state: { autocommit: true } }, sessionState: {} }], selectedResultId: 1, activeClientId: 'c', showResults: true });
+    const input = byId(`table-${kind}`), press = key => input.onkeydown({ key, preventDefault() {}, stopPropagation() {}, ...(key === ' ' && { ctrlKey: true }) });
+    document.activeElement = input;
+    input.value = '';
+    for (const letter of text) { input.value += letter; input.setSelectionRange(input.value.length, input.value.length); input.listeners.input[0](); }
+    for (const key of [...last, 'Enter']) press(key);
+    return [input.value, ...sent];
+  };
+  for (const [dialect, kind, text, names] of [['sqlite', 'where', 'label is null'], ['mysql', 'order', 'label asc'], ['postgresql', 'order', 'label desc', ['id', 'label', 'description']], ['postgresql', 'order', 'label desc nulls last'],
+    ['sqlite', 'where', 'id in (1)'], ['postgresql', 'where', 'ok = true'], ['sqlite', 'where', 'label is null and id = 2'], ['sqlite', 'where', 'LABEL IS NOT NULL'],
+    // A column whose name begins others, and a function that is written out behind one that has its name inside.
+    ['sqlite', 'order', 'label', ['label_long', 'label']], ['sqlite', 'order', 'id', ['idle', 'width', 'id']]]) {
+    assert.deepEqual(typed(dialect, kind, text, { names }), [text, text], `${dialect}: ${text}`);
+  }
+  // A word that is only begun is completed first, and Ctrl+Space offers the choices of every word.
+  assert.deepEqual(typed('sqlite', 'where', 'id > 1 and lab'), ['id > 1 and label']);
+  assert.deepEqual(typed('sqlite', 'where', 'label is null', { last: [' '] }), ['label is nullif()']);
+  assert.deepEqual(typed('sqlite', 'order', 'label', { names: ['label', 'label_long'], last: [' ', 'ArrowDown'] }), ['label_long']);
 });

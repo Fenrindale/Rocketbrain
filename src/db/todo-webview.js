@@ -160,10 +160,20 @@ function searchFor(step){
 }
 function openSearch(letter=''){$('search').hidden=false;searching+=letter;searchFor(0);}
 function closeSearch(){$('search').hidden=true;searching='';markSearch();}
+// A key that is left to the main window may begin a shortcut of two strokes, such as Ctrl+Alt+X, F; Code OSS waits 5 seconds for the second.
+// The letter behind it goes there too, and is looked for only when the focus is still here a moment later.
+let leftAt=-Infinity,held=null,holding=0;
+function dropHeld(){if(held===null)return null;const letter=held;clearTimeout(holding);held=null;return letter;}
+function takeHeld(){const letter=dropHeld();if(letter!==null)openSearch(letter);}
+function searchLetter(e,letter){
+  if(e.timeStamp-leftAt<5000){leftAt=-Infinity;held=letter;holding=setTimeout(takeHeld,200);e.preventDefault();return true;}
+  openSearch(letter);return false;
+}
 function searchKey(e){
+  takeHeld();
   const open=!$('search').hidden;if(e.isComposing||e.metaKey||e.altKey)return false;
-  if(e.ctrlKey){if(e.code!=='KeyF'||e.shiftKey)return false;openSearch();}
-  else if(e.key.length===1&&(open||e.key!==' '))openSearch(e.key);
+  if(e.ctrlKey){if(e.code!=='KeyF'||e.shiftKey)return false;if(searchLetter(e,''))return true;}
+  else if(e.key.length===1&&(open||e.key!==' ')){if(searchLetter(e,e.key))return true;}
   else if(!open)return false;
   else if(e.key==='Backspace'){searching=searching.slice(0,-1);markSearch();}
   else if(e.key==='ArrowDown'||e.key==='ArrowUp')searchFor(e.key==='ArrowDown'?1:-1);
@@ -171,7 +181,7 @@ function searchKey(e){
   else{if(!['Shift','Control','Alt','Meta'].includes(e.key))closeSearch();return false;}
   e.preventDefault();e.stopPropagation();return true;
 }
-tree.addEventListener('blur',()=>{if(!$('search').hidden)closeSearch();});
+tree.addEventListener('blur',()=>{dropHeld();if(!$('search').hidden)closeSearch();});
 function render(message){
   Object.assign(state,message);
   for(const button of document.querySelectorAll('.tool'))button.disabled=false;
@@ -200,7 +210,8 @@ function showPreview(message){
     if(number===message.line)requestAnimationFrame(()=>line.scrollIntoView({block:'center'}));
   }
 }
-function closeMenu(){menu.hidden=true;menu.replaceChildren();const a=menuAnchor;menuAnchor=null;if(a&&document.activeElement&&menu.contains(document.activeElement))a.focus();}
+// The row with the focus goes away with the menu, and the page would be left without a focus.
+function closeMenu(){const a=menuAnchor,held=menu.contains(document.activeElement);menuAnchor=null;menu.hidden=true;menu.replaceChildren();if(a&&held)a.focus();}
 function openMenu(box,entries,anchor){
   menu.replaceChildren();menuAnchor=anchor||tree;
   for(const entry of entries){
@@ -226,7 +237,8 @@ menu.addEventListener('keydown',e=>{
   if(e.key==='ArrowDown'){e.preventDefault();items[(at+1)%items.length]?.focus();}
   else if(e.key==='ArrowUp'){e.preventDefault();items[(at-1+items.length)%items.length]?.focus();}
   else if(e.key==='Enter'||e.key===' '){e.preventDefault();document.activeElement?.click();}
-  else if(e.key==='Escape'||e.key==='Tab'){e.preventDefault();closeMenu();}
+  // The key ends here: the main window takes an Escape that leaves the page as the way to the editor.
+  else if(e.key==='Escape'||e.key==='Tab'){e.preventDefault();e.stopPropagation();closeMenu();}
 });
 document.addEventListener('mousedown',e=>{if(!menu.hidden&&!menu.contains(e.target))closeMenu();});
 function filterMenu(){
@@ -277,6 +289,7 @@ document.addEventListener('keydown',e=>{
   else if(e.ctrlKey&&e.altKey&&/^Key[MPC]$/.test(e.code)){e.preventDefault();
     if(e.code==='KeyM')send('group',{modules:!state.modules});else if(e.code==='KeyP')send('group',{packages:!state.packages});
     else if(state.packages)send('group',{flatten:!state.flatten});}
+  if(!['Shift','Control','Alt','Meta'].includes(e.key))leftAt=(e.ctrlKey||e.altKey||e.metaKey)&&!e.defaultPrevented?e.timeStamp:-Infinity;
 });
 send('ready');
 </script></body></html>`;

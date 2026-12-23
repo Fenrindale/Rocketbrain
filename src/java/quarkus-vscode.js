@@ -10,6 +10,7 @@ const { createQuarkusNative } = require('./quarkus-native');
 const { gradleNativeInputs } = require('./quarkus-native-gradle');
 const { createQuarkusProject } = require('./quarkus-create');
 const { workspacePath,workspaceRoots,inside,fail,cancelled } = require('./workbench-model');
+const { keepFiles } = require('./framework-files');
 const { DEBUG_TYPE,processAttachTarget } = require('./debug');
 
 const DEBUG_MARKER='__rocketbrainQuarkusOwnedLaunch';
@@ -29,7 +30,9 @@ function registerQuarkusWorkbench(vscode,java) {
   const dev=createQuarkusDev({log:chunk => output.append(chunk),
     resolveDescendant:(target,cancellation) => java.debug.processes.resolveDescendant(target,cancellation)});
   const native=createQuarkusNative({log:chunk=>output.append(chunk)});
-  subscriptions.push(output);
+  // For the editor alone. Whoever inspects, builds or runs the application reads what is saved at that moment.
+  const kept=keepFiles(vscode);
+  subscriptions.push(output,kept);
 
   function trusted(cancellation) {
     if (disposed || !vscode.workspace.isTrusted) throw fail('Trust the local workspace before using Quarkus tools.');
@@ -292,16 +295,17 @@ function registerQuarkusWorkbench(vscode,java) {
     trusted();
     if (!document || document.uri.scheme!=='file' || document.uri.authority ||
         profileFile(path.basename(document.uri.fsPath))===null) return undefined;
-    const project=available().find(item => !path.relative(document.uri.fsPath,
+    const project=java.workbench.getSnapshot().projects.find(item => !path.relative(document.uri.fsPath,
       path.join(item.root,'src/main/resources',path.basename(document.uri.fsPath))));
     if (!project) return undefined;
+    workspacePath(project.root,roots());
     const text=document.lineAt(position.line).text;
     const match=/^(\s*)((?:%[A-Za-z][A-Za-z0-9-]{0,45}\.)?)([A-Za-z0-9_.-]*)/.exec(text);
     if (!match || (text[match[0].length] && !/[ =:\t]/.test(text[match[0].length]))) return undefined;
     const start=match[1].length+match[2].length, end=match[0].length;
     if (position.character<start || position.character>end) return undefined;
     const key=includePartial ? match[3].slice(0,position.character-start) : profileKey(match[2]+match[3])?.key;
-    const report=inspectQuarkusProject(project);
+    const report=inspectQuarkusProject(project,undefined,kept.now(project.root));
     return {key,report,range:new vscode.Range(position.line,start,position.line,end)};
   }
 

@@ -1,5 +1,6 @@
 'use strict';
 
+const fs = require('node:fs/promises');
 const path = require('node:path');
 const { openDuckDb } = require('./duckdb-cli');
 
@@ -35,6 +36,7 @@ function registerDuckDb(context, vscode, { openDatabase = openDuckDb, publishRes
   let extensionChange = false;
   const operations = new Set();
   const queryBindings = new Map();
+  let functionReads = [];
   context.subscriptions.push(vscode.workspace.onDidCloseTextDocument(document =>
     queryBindings.delete(document.uri.toString())));
   const boundToCurrentSource = document => Boolean(document && selected && vscode.workspace.isTrusted &&
@@ -63,6 +65,7 @@ function registerDuckDb(context, vscode, { openDatabase = openDuckDb, publishRes
     for (const controller of operations) controller.abort();
     selected = undefined;
     savedBinding = undefined;
+    functionReads = [];
     panel?.dispose();
     void vscode.commands.executeCommand('setContext', 'rocketbrain.duckdbConnected', false);
   }
@@ -99,7 +102,7 @@ function registerDuckDb(context, vscode, { openDatabase = openDuckDb, publishRes
       if (database !== selected || !vscode.workspace.isTrusted) throw Error('The selected DuckDB file changed. Run the operation again.');
       return result;
     } finally {
-      if (method === 'manageExtension') extensionChange = false;
+      if (method === 'manageExtension') { extensionChange = false; functionReads = []; }
       op.release();
     }
   }
@@ -255,15 +258,47 @@ function registerDuckDb(context, vscode, { openDatabase = openDuckDb, publishRes
     return result;
   });
 
-  async function functionsAt(document, prefix, token, exact = false) {
-    if (!boundToCurrentSource(document) || prefix.length < 3 || token?.isCancellationRequested || operations.size) return [];
-    const controller = new AbortController();
-    const cancellation = token?.onCancellationRequested(() => controller.abort());
+  // The state of the client, the database file and its log. Without it nothing is kept.
+  async function sourceStamp({ client, path: file }) {
+    const stamp = async name => { const info = await fs.stat(name, { bigint: true }); return [info.dev, info.ino, info.size, info.mtimeNs].join(':'); };
     try {
-      const result = await api.functions(prefix, { prefix: !exact, exact, signal: controller.signal });
-      return boundToCurrentSource(document) ? result.matches : [];
+      return (await Promise.all([stamp(client), ...(file === ':memory:' ? [] :
+        [stamp(file), stamp(file + '.wal').catch(error => { if (error.code !== 'ENOENT') throw error; return ''; })])])).join('|');
+    } catch { return undefined; }
+  }
+  // The functions are read by a process of the DuckDB client. The answer to the first letters of a name holds those of a longer one,
+  // so it is kept while the source is open and its files are the same, and the letters typed on only choose from it.
+  async function functionsOf(name, exact, token) {
+    const reads = functionReads, stamp = await sourceStamp(selected.source);
+    for (const item of reads.filter(item => stamp && item.stamp === stamp)) {
+      const own = item.name === name && item.exact === exact;
+      if (!own && (item.exact || !name.startsWith(item.name))) continue;
+      const { matches, truncated } = await item.answer.catch(() => ({ truncated: true }));
+      if (own && matches) return matches;
+      if (truncated) continue;
+      const nameOf = match => match.name.toLowerCase(), same = matches.filter(match => nameOf(match) === name);
+      return exact ? same : [...same, ...matches.filter(match => nameOf(match) !== name && nameOf(match).startsWith(name))];
+    }
+    // Another name is read now. Its process ends first, and what it brought is looked at as well.
+    const running = reads.find(item => item.running);
+    if (running && !token?.isCancellationRequested) {
+      await running.answer.catch(() => {});
+      return reads === functionReads ? functionsOf(name, exact, token) : [];
+    }
+    if (operations.size || token?.isCancellationRequested) return [];
+    const item = { name, exact, stamp, running: true };
+    item.answer = api.functions(name, { prefix: !exact, exact }).finally(() => { item.running = false; });
+    if (stamp) reads.push(item);
+    if (reads.length > 20) reads.shift();
+    try { return (await item.answer).matches; }
+    catch (error) { const at = reads.indexOf(item); if (at >= 0) reads.splice(at, 1); throw error; }
+  }
+  async function functionsAt(document, prefix, token, exact = false) {
+    if (!boundToCurrentSource(document) || prefix.length < 3 || token?.isCancellationRequested) return [];
+    try {
+      const matches = await functionsOf(prefix.toLowerCase(), exact, token);
+      return boundToCurrentSource(document) ? matches : [];
     } catch { return []; }
-    finally { cancellation?.dispose(); }
   }
 
   context.subscriptions.push(vscode.languages.registerCompletionItemProvider({ language }, {

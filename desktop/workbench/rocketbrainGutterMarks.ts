@@ -85,7 +85,7 @@ interface GutterMarkBound { readonly collection: IEditorDecorationsCollection; s
 export function createGutterMarks(host: GutterMarkHost): { set(uri: string, version: number, marks: readonly GutterMark[]): void; sync(): void; dispose(): void } {
 	const sets = new Map<string, { version: number; marks: readonly GutterMark[] }>(), bound = new Map<ICodeEditor, GutterMarkBound>();
 	type Hovered = { readonly editor: ICodeEditor; readonly line: number; readonly kind: GutterMarkKind; timer?: ReturnType<typeof setTimeout> };
-	let tip: { readonly box: HTMLElement; readonly editor: ICodeEditor } | undefined, hovered: Hovered | undefined, list: { close(focus?: boolean): void } | undefined;
+	let tip: { readonly box: HTMLElement; readonly editor: ICodeEditor } | undefined, hovered: Hovered | undefined, list: { close(focus?: boolean): void } | undefined, presses = 0;
 	const kindOf = (target: EventTarget | null): GutterMarkKind | undefined => { const classes = (target as Element | null)?.classList; return classes?.contains('cgmr') ? gutterMarkKinds.find(kind => classes.contains(gutterMarkClass + kind)) : undefined; };
 	const rootOf = (node: HTMLElement): HTMLElement => node.closest<HTMLElement>('.monaco-workbench') ?? node.ownerDocument.body;
 	const hideTip = () => { if (hovered?.timer !== undefined) clearTimeout(hovered.timer); hovered = undefined; tip?.box.remove(); tip = undefined; };
@@ -133,7 +133,8 @@ export function createGutterMarks(host: GutterMarkHost): { set(uri: string, vers
 	};
 	const moved = (editor: ICodeEditor, event: MouseEvent) => {
 		const kind = kindOf(event.target), line = kind && editor.getTargetAtClientPoint(event.clientX, event.clientY)?.position?.lineNumber;
-		if (!kind || !line) { hideTip(); return; }
+		// Over a list that is open no tooltip comes.
+		if (!kind || !line || list) { hideTip(); return; }
 		if (hovered && hovered.editor === editor && hovered.line === line && hovered.kind === kind) return;
 		hideTip(); const glyph = event.target as HTMLElement, own: Hovered = { editor, line, kind }; hovered = own;
 		own.timer = setTimeout(async () => {
@@ -142,15 +143,17 @@ export function createGutterMarks(host: GutterMarkHost): { set(uri: string, vers
 		}, host.rest ?? 500);
 	};
 	const pressed = (editor: ICodeEditor, event: MouseEvent) => {
-		hideTip(); const kind = kindOf(event.target), line = kind && event.button === 0 ? editor.getTargetAtClientPoint(event.clientX, event.clientY)?.position?.lineNumber : undefined; if (!kind || !line) return;
+		hideTip(); const press = ++presses, kind = kindOf(event.target), line = kind && event.button === 0 ? editor.getTargetAtClientPoint(event.clientX, event.clientY)?.position?.lineNumber : undefined; if (!kind || !line) return;
 		// The click belongs to the mark: the editor neither moves its caret nor sets a breakpoint for it.
 		event.preventDefault(); event.stopPropagation();
 		const glyph = event.target as HTMLElement, root = rootOf(glyph), place = glyph.getBoundingClientRect(), request = requestAt(editor, line, kind); if (!request) return;
 		list?.close(false); list = undefined;
 		void (async () => {
 			const answer = await host.navigate(request); if (answer?.status !== 'several' || typeof answer.title !== 'string' || !Array.isArray(answer.rows)) return;
-			// Several targets: their list opens beside the mark.
-			const made = list = showTargetList(root, { left: place.left, top: place.top, bottom: place.bottom }, { title: answer.title, rows: answer.rows }), chosen = await made.answer; if (list === made) list = undefined;
+			// A press since then has called this answer off, and so has another text in the editor.
+			const now = press === presses && bound.has(editor) ? requestAt(editor, line, kind) : undefined; if (now?.uri !== request.uri || now.version !== request.version) return;
+			// Several targets: their list opens beside the mark, in the place of a tooltip that has come meanwhile.
+			hideTip(); const made = list = showTargetList(root, { left: place.left, top: place.top, bottom: place.bottom }, { title: answer.title, rows: answer.rows }), chosen = await made.answer; if (list === made) list = undefined;
 			if (chosen && 'row' in chosen) await host.navigate({ ...request, row: chosen.row }); else if (chosen && 'find' in chosen) await host.navigate({ ...request, find: true });
 		})().catch(() => undefined);
 	};
@@ -175,7 +178,7 @@ export function createGutterMarks(host: GutterMarkHost): { set(uri: string, vers
 	return {
 		set(uri, version, marks) { if (marks.length) sets.set(uri, { version, marks }); else sets.delete(uri); for (const editor of bound.keys()) if (editor.getModel()?.uri.toString() === uri) apply(editor); },
 		sync,
-		dispose() { hideTip(); list?.close(false); for (const editor of [...bound.keys()]) part(editor); sets.clear(); },
+		dispose() { presses++; hideTip(); list?.close(false); for (const editor of [...bound.keys()]) part(editor); sets.clear(); },
 	};
 }
 

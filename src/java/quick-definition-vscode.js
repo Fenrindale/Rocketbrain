@@ -8,18 +8,36 @@ const { calledAt, definitionAt, methodAround, placeOf } = require('./definition-
 const { destination, requestLocations } = require('./navigation-symbols');
 const { libraryLabel } = require('./project-structure-vscode');
 const { offsetAt, pointAt } = require('./usage-target');
+const { hearDisk, isSkipped, keepList } = require('../disk-events');
 
 const COMMAND = 'rocketbrain.editor.quickDefinition', TYPE = 'rocketbrain.java.quickTypeDefinition', SIBLINGS = 'rocketbrain.java.showSiblings', SHOW = 'rocketbrain.desktop.definitions.show';
 const MOST = 200;
 const inside = (folder, file) => { const way = path.relative(folder, file); return way === '' || !way.startsWith('..') && !path.isAbsolute(way); };
 
+// The names are asked for wherever the caret rests while the documentation follows it, and the list of the modules comes from a search of
+// the folders. It is kept until something comes or goes where that search looks (src/find-in-files-vscode.js): the place of a build file
+// names a module, not what is in it.
+const moduleLists = new WeakMap(), NOT_SEARCHED = ['.git', '.gradle', '.idea', 'node_modules', 'build', 'target', 'out', 'bin'];
+const askModules = vscode => Promise.resolve(vscode.commands.executeCommand('rocketbrain.project.findModules'));
+function keepModules(vscode) {
+  const { workspace } = vscode, folders = () => (workspace.workspaceFolders ?? []).map(folder => folder.uri.fsPath);
+  const disk = hearDisk(vscode, file => { if (kept.isKept && !isSkipped(folders(), file, NOT_SEARCHED)) kept.forget(); }, { changes: false });
+  // No list is no answer: the command may not be there yet.
+  const kept = keepList(disk, async () => { const modules = await askModules(vscode); if (!modules) throw Error('The modules are not known yet.'); return modules; });
+  const events = [disk, workspace.onDidChangeWorkspaceFolders?.(kept.forget), workspace.onDidChangeConfiguration?.(kept.forget)];
+  moduleLists.set(vscode, kept.now);
+  return { dispose() { moduleLists.delete(vscode); for (const event of events) event?.dispose(); } };
+}
+
 /** For each address the module of the project it belongs to, or the JDK or the library it comes from. */
 async function placeNames(vscode, java) {
-  const modules = await Promise.resolve(vscode.commands.executeCommand('rocketbrain.project.findModules')).catch(() => undefined) ?? [], projects = java.workbench?.getSnapshot?.()?.projects ?? [], sdks = java.projectSdks?.list?.() ?? [];
-  const closest = (list, file) => list.filter(([folder]) => inside(folder, file)).sort((a, b) => b[0].length - a[0].length)[0]?.[1], sdkOf = file => file && sdks.find(item => path.relative(item.path, file) === '')?.name;
+  const modules = await (moduleLists.get(vscode)?.() ?? askModules(vscode)).catch(() => undefined) ?? [];
+  // Only a class of a library or a JDK needs these. The JDKs are looked for on the disk each time.
+  let known, sdks; const projectsNow = () => known ??= java.workbench?.getSnapshot?.()?.projects ?? [], sdksNow = () => sdks ??= java.projectSdks?.list?.() ?? [];
+  const closest = (list, file) => list.filter(([folder]) => inside(folder, file)).sort((a, b) => b[0].length - a[0].length)[0]?.[1], sdkOf = file => file && sdksNow().find(item => path.relative(item.path, file) === '')?.name;
   return (uri, from) => {
     if (uri.scheme === 'file') return { where: closest(modules.map(item => [item.folder, item.name]), uri.fsPath) ?? vscode.workspace.getWorkspaceFolder?.(uri)?.name ?? '', isLibrary: false };
-    const [archive = ''] = uri.path.slice(1).split('/'), project = from?.scheme === 'file' ? closest(projects.map(item => [item.root, item]), from.fsPath) : projects[0];
+    const projects = projectsNow(), [archive = ''] = uri.path.slice(1).split('/'), project = from?.scheme === 'file' ? closest(projects.map(item => [item.root, item]), from.fsPath) : projects[0];
     if (!/\.jar$/iu.test(archive)) return { where: `< ${sdkOf(project?.jdk) ?? sdkOf(java.projectSdks?.current?.()) ?? 'JDK'} >`, isLibrary: true };
     const known = [project, ...projects].flatMap(item => item?.libraries ?? []).find(item => item.path && path.basename(item.path).toLowerCase() === archive.toLowerCase()); return { where: known ? libraryLabel(known.path) : archive, isLibrary: true };
   };
@@ -85,8 +103,8 @@ function registerQuickDefinition(vscode, { java, output } = {}) {
       return { status: 'error' };
     }
   }
-  const commands = [[COMMAND, 'definition'], [TYPE, 'type'], [SIBLINGS, 'siblings']].map(([id, kind]) => vscode.commands.registerCommand(id, () => run(kind)));
-  return { showRow, dispose() { disposed = true; for (const command of commands) command.dispose(); } };
+  const modules = keepModules(vscode), commands = [[COMMAND, 'definition'], [TYPE, 'type'], [SIBLINGS, 'siblings']].map(([id, kind]) => vscode.commands.registerCommand(id, () => run(kind)));
+  return { showRow, dispose() { disposed = true; modules.dispose(); for (const command of commands) command.dispose(); } };
 }
 
 module.exports = { COMMAND, SHOW, SIBLINGS, TYPE, placeNames, registerQuickDefinition };

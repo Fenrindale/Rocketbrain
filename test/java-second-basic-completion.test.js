@@ -12,6 +12,8 @@ const { BASIC_COMMAND, COMMAND, THIRD_COMMAND, ACCEPT_COMMAND, SECOND_PICKER_CON
 const { resolveLaunch,serverSettings } = require('../src/java/runtime');
 const { StdioLsp,positionOf,until } = require('./helpers/stdio-lsp');
 const { runJavaFixture } = require('./helpers/instance-inline-fixture');
+const { ConvertedCommands } = require('./helpers/converted-commands');
+const { suggestControllers } = require('./helpers/suggest-acceptance');
 
 const source = 'package editor.consumer;\nclass Current { Object create() { return new LayerSec(); } }';
 const hidden = 'package editor.hidden;\nclass LayerSecondHidden {}\n';
@@ -273,19 +275,22 @@ test('repeated Java completion adds reviewed candidates to the editor suggestion
     assert.equal(editor.selection.active.offset,source.indexOf('LayerSec')+'editor.hidden.LayerSecondVisible'.length);
     assert.equal(quickPickCount,0);
 
+    // Enter and Tab as the editor answers them, with the candidate and its command as they arrive there.
+    const host=new ConvertedCommands((id,...args)=>vscode.commands.executeCommand(id,...args));
+    const controllers=suggestControllers({executeCommand:(id,...args)=>host.execute(id,...args)});
     const midSource=source.replace('LayerSec','LayerSecSuffix');
-    for (const [mode,expected] of [
-      [undefined,source.replace('LayerSec','editor.hidden.LayerSecondVisibleSuffix')],
-      ['tab',source.replace('LayerSec','editor.hidden.LayerSecondVisible')]
-    ]) {
+    for (const [form,mode,expected] of Object.keys(controllers).flatMap(form=>[
+      [form,'Enter',source.replace('LayerSec','editor.hidden.LayerSecondVisibleSuffix')],
+      [form,'Tab',source.replace('LayerSec','editor.hidden.LayerSecondVisible')]
+    ])) {
       buffer=midSource;document.version++;editor.selection=new Selection(pointAt(contextOffset),pointAt(contextOffset));
       await press();await press({suggestionsVisible:true});await press({suggestionsVisible:true});
       const choices=await provider.provideCompletionItems(document,editor.selection.active,cancellation);
       const candidate=choices.find(item=>item.label==='LayerSecondVisible');
       assert.ok(candidate);
       assert.equal(buffer,midSource,'the widget must leave the right-hand text intact before acceptance');
-      await vscode.commands.executeCommand(candidate.command.command,...candidate.command.arguments,mode);
-      assert.equal(buffer,expected,mode === 'tab' ? 'Tab must replace the right-hand identifier text' :
+      await controllers[form](mode,host.completion(candidate));
+      assert.equal(buffer,expected,mode === 'Tab' ? 'Tab must replace the right-hand identifier text' :
         'Enter must insert before the right-hand identifier text');
       assert.equal(editor.selection.active.offset,source.indexOf('LayerSec')+'editor.hidden.LayerSecondVisible'.length);
     }
@@ -294,7 +299,7 @@ test('repeated Java completion adds reviewed candidates to the editor suggestion
     await press();await press({suggestionsVisible:true});
     const stale=(await provider.provideCompletionItems(document,editor.selection.active,cancellation))[0];
     buffer+='\n// changed';document.version++;
-    await vscode.commands.executeCommand(stale.command.command,...stale.command.arguments,'tab');
+    for (const accept of Object.values(controllers)) for (const key of ['Enter','Tab']) await accept(key,host.completion(stale));
     assert.equal(buffer,source+'\n// changed','a stale completion must not edit the Java source');
   } finally { basic.dispose();expanded.dispose(); }
 });

@@ -6,20 +6,29 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { KIND, declarations, inherits, authored, usagesText, inheritorsText, quietWithoutUsages, implementations, parseBlame, authorText } = require('./code-vision');
+const { SCRIPTS, isWord, keepCounts } = require('./code-vision-kept');
 const { invokeGit } = require('./vcs/changelist-git');
 
-const SCRIPTS = ['javascript', 'javascriptreact', 'typescript', 'typescriptreact'];
 const COMMANDS = Object.freeze({ declarations: 'rocketbrain.codeVision.declarations', count: 'rocketbrain.codeVision.count',
   inheritors: 'rocketbrain.codeVision.inheritors', annotate: 'rocketbrain.vcs.annotate', showDiff: 'rocketbrain.vcs.annotationDiff',
   open: 'rocketbrain.vcs.annotationRevision' });
 const CHANGED = 'rocketbrain.desktop.codeVisionChanged';
-const MAX_BYTES = 2 * 1024 * 1024, MAX_FAMILY = 40;
+const MAX_BYTES = 2 * 1024 * 1024, MAX_FAMILY = 40, MAX_FILES = 200, MAX_BLAMES = 20, MAX_MESSAGES = 5000;
+// So long the authors beside the declarations do without a Git that has failed, in ms.
+const AGAIN = 30_000;
+const TYPES = [KIND.class, KIND.enum, KIND.interface];
+// The status of a file that was added with --intent-to-add (Status in the interface of the Git extension).
+const INTENT_TO_ADD = 9;
 
 const plain = range => ({ start: { line: range.start.line, character: range.start.character }, end: { line: range.end.line, character: range.end.character } });
 const place = ({ uri, range }) => `${uri}#${range.start.line}:${range.start.character}`;
 
-function registerCodeVision(vscode, { java, output } = {}) {
-  const subscriptions = [], read = new Map(), blames = new Map();
+/**
+ * quiet: the time the Java engine gets to hear of a file that came, went or changed. longest: how long the numbers on the screen may be old
+ * while files go on changing. runGit: a test looks at what Git is asked.
+ */
+function registerCodeVision(vscode, { java, output, runGit = invokeGit, quiet = 5000, longest } = {}) {
+  const subscriptions = [], read = new Map(), counts = keepCounts(vscode, quiet, { tell: () => tell(), longest });
   let disposed = false, timer;
 
   const source = uri => {
@@ -28,7 +37,19 @@ function registerCodeVision(vscode, { java, output } = {}) {
   };
   const usable = document => !disposed && vscode.workspace.isTrusted && document && !document.isClosed;
 
-  // The declarations of one version of a text, and what was counted for them.
+  // What a declaration is known by when the text around it changes, and the words its usages are written with. An annotation's value is
+  // set by the name of the annotation alone, and the constructor of a class above by "super".
+  function recognized(key, symbols, list) {
+    const owners = new Map(), turns = new Map(), at = ({ line, character }) => `${line}:${character}`, bare = name => name.replace(/[<(].*$/s, '').trim();
+    const visit = (items, around) => { for (const item of items) { owners.set(at(item.selectionRange.start), around); visit(item.children, TYPES.includes(item.kind) && isWord(bare(item.name)) ? [...around, bare(item.name)] : around); } };
+    visit(symbols, []);
+    return list.map(item => {
+      const own = JSON.stringify([key, item.kind, item.name, item.head]), turn = turns.get(own) ?? 0;
+      turns.set(own, turn + 1);
+      return { ...item, id: `${own} ${turn}`, words: [bare(item.name), ...owners.get(at(item.position)) ?? [], ...item.kind === KIND.constructor ? ['super', 'this'] : []] };
+    });
+  }
+  // The declarations of one version of a text.
   async function symbolsOf(document) {
     const key = document.uri.toString(), known = read.get(key);
     if (known?.version === document.version && known.list) return known;
@@ -41,14 +62,17 @@ function registerCodeVision(vscode, { java, output } = {}) {
     }).filter(Boolean);
     const symbols = convert(await vscode.commands.executeCommand('vscode.executeDocumentSymbolProvider', document.uri));
     if (!usable(document) || document.version !== version) return undefined;
-    const entry = { version, text, language, list: declarations(symbols, text, language) };
+    const entry = { version, text, language, list: recognized(key, symbols, declarations(symbols, text, language)) };
     // A language service that is still starting knows no symbols yet.
     if (symbols.length) read.set(key, entry);
     return entry;
   }
 
   // ---- Git ------------------------------------------------------------------------------------------------------------------
-  const git = async (cwd, args, input) => (await invokeGit(cwd, args, input, { localOnly: true })).stdout.toString('utf8');
+  // blames: the answers of Git, the newest last. roots: the repository of a folder, or nothing where there is none. unknown: the texts of
+  // files Git does not have. committed: the lines of a file in the last commit. All of it holds until the Git extension tells of a change.
+  const blames = [], roots = new Map(), unknown = new Set(), committed = new Map(), messages = new Map(), heads = new Map();
+  const git = async (cwd, args, input) => (await runGit(cwd, args, input, { localOnly: true })).stdout.toString('utf8');
   // Where a text comes from: a file of the working tree, or a file of a revision that Git opened.
   function origin(uri) {
     if (uri.scheme === 'file' && !uri.authority) return { file: uri.fsPath };
@@ -59,33 +83,107 @@ function registerCodeVision(vscode, { java, output } = {}) {
     } catch { return undefined; }
   }
   const moves = options => [...options.whitespace === false ? [] : ['-w'], ...options.within ? ['-M'] : [], ...options.across ? ['-C'] : []];
-  async function blame(document, options = {}) {
-    const from = origin(document.uri);
-    if (!from || document.getText().length > MAX_BYTES) return undefined;
-    const key = JSON.stringify([document.uri.toString(), document.version, document.isDirty, moves(options)]), known = blames.get(key);
+  let hearsGit = false;
+  // Fails when Git could not say whether there is a repository.
+  function rootOf(directory) {
+    const known = roots.get(directory);
     if (known) return known;
+    const asked = git(directory, ['rev-parse', '--show-toplevel']).then(found => found.trim(), error => {
+      if (/not a git repository/i.test(String(error.stderr))) return undefined;
+      if (roots.get(directory) === asked) roots.delete(directory);
+      throw error;
+    });
+    if (hearsGit) roots.set(directory, asked);
+    return asked;
+  }
+  // Whether a commit in this repository is heard of. Without that an answer holds for one version of a document only.
+  const isHeard = root => [...heads.keys()].some(repository => repository.rootUri?.fsPath && !path.relative(repository.rootUri.fsPath, root));
+  const bare = line => line.replace(/\s+/g, ''), indent = line => /^\s*/.exec(line)[0];
+  // Every line of the file in the last commit, and in the one that is being merged. More lines than these do no harm.
+  const committedLines = (key, directory, file) => {
+    const known = committed.get(key);
+    if (known) return known;
+    const asked = git(directory, ['cat-file', '--batch'], `HEAD:./${file}\nMERGE_HEAD:./${file}\n`).then(found => /^[0-9a-f]+ blob /.test(found) ? new Set(found.split('\n').map(bare)) : undefined,
+      () => { if (committed.get(key) === asked) committed.delete(key); });
+    committed.set(key, asked);
+    return asked;
+  };
+  // Whether only lines were typed in that Git does not know and that the last commit has nowhere, neither before nor now: Git then
+  // compares the same lines as before, and every line keeps its author.
+  async function sameAuthors(last, now, key, directory, file) {
+    const found = await last.reading;
+    if (!found || !last.isLasting) return false;
+    const before = last.text.split('\n'), lines = now.split('\n'), changed = [];
+    if (before.length !== lines.length) return false;
+    for (const [index, line] of lines.entries()) if (line !== before[index]) changed.push(index);
+    if (changed.some(index => found.lines[index] !== '' || !bare(before[index]) || !bare(lines[index]) || indent(before[index]) !== indent(lines[index]))) return false;
+    const old = changed.length ? await committedLines(key, directory, file) : new Set();
+    return Boolean(old) && changed.every(index => !old.has(bare(before[index])) && !old.has(bare(lines[index])));
+  }
+  // isChosen: somebody has asked for it and waits, so Git is asked again when it has failed before.
+  async function blame(document, options = {}, isChosen = false) {
+    const from = origin(document.uri), text = document.getText(), { version, isDirty } = document;
+    if (!from || text.length > MAX_BYTES) return undefined;
+    const uri = document.uri.toString(), how = moves(options), own = blames.filter(item => item.uri === uri && item.how === how.join(' '));
+    // What Git said about the text of an unsaved editor does not hold for the saved file, whose signs can be written in another way.
+    // The versions of a file that is opened again start anew, perhaps with another text.
+    const known = own.find(item => item.text === text && (item.version === version && item.isDirty === isDirty || item.isLasting && (isDirty || !item.isDirty)));
+    if (known && !(known.hasFailed && (isChosen || Date.now() >= known.until))) return known.reading;
+    if (known) blames.splice(blames.indexOf(known), 1);
+    if (unknown.has(uri)) return undefined;
     const directory = path.dirname(from.file), file = path.basename(from.file);
-    const reading = (async () => {
-      const root = (await git(directory, ['rev-parse', '--show-toplevel'])).trim();
+    // The text that was compared before this one. Options that look for moved lines weigh each letter of a line.
+    const last = isDirty && !options.within && !options.across ? own.findLast(item => !item.isWaiting) : undefined;
+    const entry = { uri, how: how.join(' '), version, isDirty, text, isLasting: false, isWaiting: Boolean(last) };
+    entry.reading = (async () => {
+      const root = await rootOf(directory);
+      if (!root) return undefined;
+      const hasEvents = isHeard(root);
+      if (hasEvents && last) {
+        if (await sameAuthors(last, text, uri, directory, file)) { entry.isLasting = true; entry.isWaiting = false; return last.reading; }
+        // Typed on while Git was busy with the text before: nobody waits for this one any more.
+        if (document.version !== version) return undefined;
+      }
+      entry.isWaiting = false;
       // The text of an unsaved editor is compared as it stands.
-      const own = from.revision ? [from.revision] : document.isDirty ? ['--contents', '-'] : [];
-      const found = parseBlame(await git(directory, ['blame', '--porcelain', ...moves(options), ...own, '--', file], !from.revision && document.isDirty ? document.getText() : undefined));
-      return { root, file: from.file, ...found };
-    })().catch(() => undefined);
-    for (const old of blames.keys()) if (blames.size >= 20) blames.delete(old);
-    blames.set(key, reading);
-    return reading;
+      const revision = from.revision ? [from.revision] : isDirty ? ['--contents', '-'] : [];
+      const output = await git(directory, ['blame', '--porcelain', ...how, ...revision, '--', file], !from.revision && isDirty ? text : undefined).catch(error => {
+        if (!/no such path/i.test(String(error.stderr))) throw error;
+        if (hasEvents && blames.includes(entry)) unknown.add(uri);
+      });
+      if (output === undefined) return undefined;
+      // What Git has read may not be the text of the editor: the file is written in another encoding, or has just been changed.
+      const compared = output.split('\n').filter(line => line.startsWith('\t')).map(line => line.slice(1).replace(/\r$/, '')).join('\n').replace(/^\uFEFF/, '');
+      entry.isLasting = hasEvents && compared === text.replace(/\r\n/g, '\n').replace(/\n$/, '');
+      return { root, file: from.file, ...parseBlame(output) };
+    })().catch(error => {
+      // Git was too slow or broke down. An answer that is too long is so each time.
+      entry.hasFailed = true; entry.until = error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' ? Infinity : Date.now() + AGAIN;
+      return undefined;
+    });
+    if (blames.length >= MAX_BLAMES) blames.shift();
+    blames.push(entry);
+    return entry.reading;
   }
 
   // ---- Counting --------------------------------------------------------------------------------------------------------------
   const javaReady = () => java?.getState?.()?.ready === true;
+  // The lines of files that are not open, until the file is another one.
+  const files = new Map();
+  async function linesIn(file) {
+    const stat = await fs.stat(file).catch(() => undefined), stamp = stat && [stat.mtimeMs, stat.ctimeMs, stat.size].join(' '), known = files.get(file);
+    files.delete(file);
+    const lines = !stat ? undefined : known?.stamp === stamp ? known.lines : (await fs.readFile(file, 'utf8').catch(() => undefined))?.split(/\r?\n/);
+    if (lines) files.set(file, { stamp, lines });
+    if (files.size > MAX_FILES) files.delete(files.keys().next().value);
+    return lines;
+  }
   const linesOf = async uris => {
     const texts = new Map();
     await Promise.all([...new Set(uris)].slice(0, 100).map(async uri => {
       const open = source(uri), target = vscode.Uri.parse(uri, true);
-      if (!open && target.scheme !== 'file') return;
-      const text = open ? open.getText() : await fs.readFile(target.fsPath, 'utf8').catch(() => undefined);
-      if (text !== undefined) texts.set(uri, text.split(/\r?\n/));
+      const lines = open ? open.getText().split(/\r?\n/) : target.scheme === 'file' ? await linesIn(target.fsPath) : undefined;
+      if (lines) texts.set(uri, lines);
     }));
     return uri => texts.get(uri);
   };
@@ -145,13 +243,22 @@ function registerCodeVision(vscode, { java, output } = {}) {
       if (!script && !javaReady()) return null;
       const cancellation = new vscode.CancellationTokenSource(), limit = setTimeout(() => cancellation.cancel(), 15000);
       const stop = vscode.workspace.onDidChangeTextDocument(event => { if (event.document === document && event.contentChanges.length) cancellation.cancel(); });
+      // The engine is asked again only for what may be another number by now.
+      const counted = async (what, words, find) => {
+        const id = `${what} ${declaration.id}`, state = counts.settle(), known = counts.get(id);
+        if (known) return known.value;
+        const value = await find();
+        if (!cancellation.token.isCancellationRequested) counts.keep(id, state, value, words);
+        return value;
+      };
       try {
         const result = { usages: '', inheritors: '' };
         if (usages && !declaration.anonymous) {
-          const number = script ? await scriptUsages(document, declaration) : await javaUsages(own, declaration, cancellation.token);
+          const number = script ? await scriptUsages(document, declaration) : await counted('usages', declaration.words, () => javaUsages(own, declaration, cancellation.token));
           if (number || number === 0 && !(!script && quietWithoutUsages(declaration, entry.text))) result.usages = usagesText(number, script);
         }
-        if (inheritors && inherits(declaration, entry.language)) result.inheritors = inheritorsText((await inheritorsOf(own, declaration.position, cancellation.token)).length, declaration);
+        // No name in a method body gives or takes an inheritor.
+        if (inheritors && inherits(declaration, entry.language)) result.inheritors = inheritorsText(await counted('inheritors', [], async () => (await inheritorsOf(own, declaration.position, cancellation.token)).length), declaration);
         return cancellation.token.isCancellationRequested || document.version !== version ? null : result;
       } catch (error) {
         if (!disposed && !cancellation.token.isCancellationRequested) output?.appendLine(`Code vision: ${error.message}`);
@@ -175,7 +282,7 @@ function registerCodeVision(vscode, { java, output } = {}) {
           const symbol = (list ?? []).find(item => item.range?.contains(at));
           return symbol ? [symbol, ...around(symbol.children, at)] : [];
         };
-        const isType = symbol => [KIND.class, KIND.enum, KIND.interface].includes(symbol.kind), bare = symbol => symbol.name.replace(/<.*$/s, '').replace(/\(.*$/s, '');
+        const isType = symbol => TYPES.includes(symbol.kind), bare = symbol => symbol.name.replace(/<.*$/s, '').replace(/\(.*$/s, '');
         // "Second", or "Anonymous in run() in Second".
         const named = symbols => {
           const at = symbols.findLastIndex(isType), symbol = symbols[at];
@@ -196,10 +303,13 @@ function registerCodeVision(vscode, { java, output } = {}) {
     },
     // Who wrote every line, for the column at the left of the editor.
     async [COMMANDS.annotate]({ uri, options } = {}) {
-      const document = source(uri), found = usable(document) ? await blame(document, options) : undefined;
+      const document = source(uri), found = usable(document) ? await blame(document, options, true) : undefined;
       if (!found || !found.commits.size) return null;
-      const ids = [...found.commits.keys()], messages = new Map();
-      const list = await git(found.root, ['log', '--no-walk=unsorted', '--format=%H%x00%B%x01', ...ids.slice(0, 500)]).catch(() => '');
+      const ids = [...found.commits.keys()];
+      if (messages.size > MAX_MESSAGES) messages.clear();
+      // A commit never changes: its message is asked for once.
+      const asked = ids.slice(0, 500).filter(id => !messages.has(id));
+      const list = asked.length ? await git(found.root, ['log', '--no-walk=unsorted', '--format=%H%x00%B%x01', ...asked]).catch(() => '') : '';
       for (const part of list.split('\x01')) { const [id, message] = part.trimStart().split('\0'); if (message !== undefined) messages.set(id, message.trim()); }
       // The order of the commits: the newest has the strongest color.
       const order = [...found.commits.values()].sort((a, b) => a.time - b.time).map(commit => commit.id);
@@ -209,7 +319,7 @@ function registerCodeVision(vscode, { java, output } = {}) {
     },
     // A revision of the file beside the one before it.
     async [COMMANDS.showDiff]({ uri, id } = {}) {
-      const document = source(uri), api = await gitApi(), found = document && await blame(document), commit = found?.commits.get(id);
+      const document = source(uri), api = await gitApi(), found = document && await blame(document, {}, true), commit = found?.commits.get(id);
       if (!commit || !api) return false;
       const at = (file, ref) => api.toGitUri(vscode.Uri.file(path.join(found.root, ...file.split('/'))), ref), file = commit.filename;
       const before = commit.previous ? at(commit.previous.path, commit.previous.id) : vscode.Uri.from({ scheme: 'rocketbrain-no-revision', path: `/${file}` });
@@ -219,7 +329,7 @@ function registerCodeVision(vscode, { java, output } = {}) {
     },
     // The file as it was in a commit, or before it. The workbench opens it under this title with its own annotations.
     async [COMMANDS.open]({ uri, id, previous = false } = {}) {
-      const document = source(uri), api = await gitApi(), found = document && await blame(document), commit = found?.commits.get(id);
+      const document = source(uri), api = await gitApi(), found = document && await blame(document, {}, true), commit = found?.commits.get(id);
       const target = previous ? commit?.previous && { id: commit.previous.id, path: commit.previous.path } : commit && { id, path: commit.filename };
       if (!target || !api) return null;
       const revision = api.toGitUri(vscode.Uri.file(path.join(found.root, ...target.path.split('/'))), target.id);
@@ -235,29 +345,34 @@ function registerCodeVision(vscode, { java, output } = {}) {
   }
 
   // The workbench reads again when a commit is made or the Java engine has started.
-  const changed = () => {
+  const tell = () => {
     clearTimeout(timer);
-    timer = setTimeout(() => {
-      if (disposed) return;
-      blames.clear(); read.clear();
-      Promise.resolve(vscode.commands.executeCommand(CHANGED)).catch(() => {});
-    }, 400);
+    timer = setTimeout(() => { if (!disposed) Promise.resolve(vscode.commands.executeCommand(CHANGED)).catch(() => {}); }, 400);
   };
-  const heads = new Map();
+  // Other projects or another engine can give each name another meaning. Who wrote a line stays the same.
+  const changed = () => { counts.forget(true); read.clear(); dropUnsure(); tell(); };
+  // Answers of repositories whose commits are not heard of, and of files whose text could not be compared. They hold until something happens.
+  const dropUnsure = uri => { blames.splice(0, blames.length, ...blames.filter(item => item.isLasting || uri !== undefined && item.uri !== uri)); };
+  const forgetGit = () => { blames.length = 0; roots.clear(); unknown.clear(); committed.clear(); };
+  // The last commit, and what is on its way into the next one: a file is added there, if only by its name, and a merge brings another commit into it.
+  const headOf = ({ state }) => ({ commit: state?.HEAD?.commit, next: JSON.stringify([...state?.mergeChanges ?? [], ...state?.indexChanges ?? [], ...(state?.workingTreeChanges ?? []).filter(change => change.status === INTENT_TO_ADD)].map(change => [change.status, String(change.uri)])) });
   const watch = repository => {
-    heads.set(repository, repository.state?.HEAD?.commit);
+    heads.set(repository, headOf(repository));
     const listener = repository.state?.onDidChange?.(() => {
-      const commit = repository.state.HEAD?.commit;
-      if (heads.get(repository) === commit) return;
-      heads.set(repository, commit); changed();
+      const before = heads.get(repository), now = headOf(repository);
+      if (!before || before.commit === now.commit && before.next === now.next) return;
+      heads.set(repository, now); forgetGit();
+      if (before.commit !== now.commit) { counts.committed(); tell(); }
     });
     if (listener) subscriptions.push(listener);
   };
+  // The Git extension makes a new object of a repository each time it is asked or tells of one: what stays is its folder.
+  const unwatch = ({ rootUri }) => { for (const repository of heads.keys()) if (repository.rootUri?.fsPath === rootUri?.fsPath) heads.delete(repository); };
   void gitApi().then(api => {
     if (disposed || !api) return;
+    hearsGit = true;
     for (const repository of api.repositories ?? []) watch(repository);
-    const opened = api.onDidOpenRepository?.(watch);
-    if (opened) subscriptions.push(opened);
+    subscriptions.push(api.onDidOpenRepository?.(repository => { watch(repository); forgetGit(); }), api.onDidCloseRepository?.(repository => { unwatch(repository); forgetGit(); }));
   }, () => {});
 
   for (const [id, run] of Object.entries(handlers)) {
@@ -267,13 +382,18 @@ function registerCodeVision(vscode, { java, output } = {}) {
     }));
   }
   subscriptions.push(vscode.workspace.registerTextDocumentContentProvider('rocketbrain-no-revision', { provideTextDocumentContent: () => '' }),
-    vscode.workspace.onDidSaveTextDocument(document => { for (const key of blames.keys()) if (key.includes(JSON.stringify(document.uri.toString()))) blames.delete(key); }),
+    vscode.workspace.onDidSaveTextDocument(({ uri }) => {
+      dropUnsure(uri.toString());
+      // The Git extension does not open every repository, so a folder without one is looked at again.
+      const folder = uri.scheme === 'file' ? path.dirname(uri.fsPath) : '', root = roots.get(folder);
+      void root?.then(found => { if (!found && roots.get(folder) === root) roots.delete(folder); }, () => {});
+    }),
     vscode.workspace.onDidCloseTextDocument(document => read.delete(document.uri.toString())));
 
   // The editors that are open already ask once the answers are there.
-  changed();
+  tell();
 
-  return { COMMANDS, changed, dispose() { disposed = true; clearTimeout(timer); for (const item of subscriptions) item?.dispose?.(); read.clear(); blames.clear(); } };
+  return { COMMANDS, changed, dispose() { disposed = true; clearTimeout(timer); for (const item of subscriptions) item?.dispose?.(); counts.dispose(); read.clear(); files.clear(); messages.clear(); forgetGit(); } };
 }
 
 module.exports = { COMMANDS, registerCodeVision };

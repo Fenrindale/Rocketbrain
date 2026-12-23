@@ -1319,3 +1319,42 @@ test('Select Opened File selects the editor file in the Project tree without the
   await selectOpenedFileInProject(vscode, project, projectView)();
   assert.equal(reveals.length, 1, 'no editor file, nothing to select');
 });
+
+test('a tab that is only chosen, pinned or changed leaves Open Files as it is, and the menus hear only what is new', async t => {
+  const h = await host(t), other = path.join(h.packagePath, 'Other.java'), group = h.vscode.window.tabGroups.all[0], published = [];
+  await fs.writeFile(other, 'package com.example; class Other {}');
+  const execute = h.vscode.commands.executeCommand;
+  h.vscode.commands.executeCommand = async (id, ...args) => { if (id === 'setContext') published.push(args); return execute(id, ...args); };
+  let fired = 0;
+  h.project.onDidChangeTreeData(() => { fired++; });
+  const files = async parent => (await Promise.all((await h.project.getChildren(parent)).map(async row => row.contextValue === 'rocketbrain.project.file' ? [row.label] : files(row)))).flat();
+  // Another view does not go by the tabs.
+  h.tabs.fire();
+  assert.equal(fired, 0);
+  h.project.setViewMode('openFiles');
+  assert.deepEqual(await files(), ['Service.java']);
+  fired = 0; published.length = 0;
+  for (const change of [{ isDirty: true }, { isDirty: false }, { isPinned: true }, { isActive: false }]) { Object.assign(group.tabs[0], change); h.tabs.fire(); }
+  group.tabs.push({ input: { uri: { ...uri(h.file) } } }, { input: undefined });
+  h.tabs.fire();
+  assert.equal(fired, 0, 'the same file in a second tab, and a tab without a file');
+  group.tabs.push({ input: { uri: uri(other) } });
+  h.tabs.fire();
+  assert.equal(fired, 1);
+  assert.deepEqual(await files(), ['Other.java', 'Service.java']);
+  group.tabs.reverse(); h.tabs.fire();
+  assert.equal(fired, 1, 'the order of the tabs');
+  group.tabs = [{ input: { uri: uri(other) } }];
+  h.tabs.fire();
+  assert.equal(fired, 2);
+  assert.deepEqual(await files(), ['Other.java']);
+  // A row that is drawn again leaves the selection as it was.
+  h.project.refresh(); h.project.refresh();
+  assert.deepEqual(published.filter(([key]) => key !== 'rocketbrain.project.emptyView'), []);
+  h.projectView.activeItem = await h.project.findFile(uri(other)); h.activeItems.fire();
+  assert.deepEqual(published.filter(([key]) => /Selected$/u.test(key)), [['rocketbrain.project.fileSelected', true]]);
+  assert.equal(h.contextKeys.get('rocketbrain.project.fileSelected'), true);
+  h.projectView.visible = false; h.visibility.fire();
+  assert.equal(h.contextKeys.get('rocketbrain.project.fileSelected'), false);
+  assert.deepEqual(h.errors, []);
+});

@@ -4,6 +4,7 @@ const { formatSql }=require('./sql-format');
 const { templates,resolveTemplate }=require('./sql-templates');
 const { sqlQuickFixes,missingObjectIntent }=require('./sql-quick-fixes');
 const { sqlJoinFixes }=require('./sql-join-fixes');
+const { keptJoinCatalog }=require('./kept-server-answers');
 const { isProfileConsole: isVirtualProfileConsole }=require('./profile-console-files');
 const { sqlEditorForAction } = require('./sql-editor-target');
 const { completeStatement, moveStatement, moveElement } = require('./sql-shortcut-edit');
@@ -88,20 +89,28 @@ function registerSqlEditing(context,vscode,{database,sqlAnalysis,captureDeclarat
   const missingCommand='rocketbrain.sql.designMissingObject';
   const joinIdentity=()=>JSON.stringify(database.liveCatalogIdentity());
   const nameIdentity=catalog=>JSON.stringify([joinIdentity(),catalog?.database,catalog?.revision,catalog?.cachedMetadata?.id]);
+  // The light bulb is asked for at every caret move and key. The workbench hands out a copy of the whole catalog each time, so one is
+  // kept for each state of the database; what a chosen action checks before it changes the text is read anew.
+  const copies=new Map();
+  function catalogCopy(name) {
+    if(!database.onDidChangeDatabase)return database[name]();
+    if(!copies.has(name))copies.set(name,database[name]());
+    return copies.get(name);
+  }
+  const keptJoins=keptJoinCatalog(request=>database.joinCompletionCatalog(request),()=>nameIdentity(catalogCopy('liveCatalogSnapshot')));
   const projected=(document,offset)=>sqlAnalysis?.virtualActive(document)||sqlAnalysis?.scriptContextAt?.(document,offset);
-  function objectAction(document,offset) {
-    const catalog=database.liveCatalogSnapshot();
+  function objectAction(document,offset,catalog=database.liveCatalogSnapshot()) {
     if (!openDesigner||disposed||!vscode.workspace.isTrusted||!catalog||document.isClosed||
         isProfileConsole(document)||projected(document,offset)) return null;
     return missingObjectIntent(document.getText(),offset,catalog);
   }
-  async function joinActions(document,offset,cancellation) {
-    const catalog=database.liveCatalogSnapshot(),identity=joinIdentity(),version=document.version;
+  async function joinActions(document,offset,cancellation,catalog=database.liveCatalogSnapshot(),relations=database.joinCompletionCatalog) {
+    const identity=joinIdentity(),version=document.version;
     if(!catalog||!identity||identity==='null'||isProfileConsole(document))return [];
     const current=()=>!disposed&&!cancellation?.isCancellationRequested&&vscode.workspace.isTrusted&&
       !document.isClosed&&document.version===version&&joinIdentity()===identity&&!projected(document,offset);
     if(!current())return [];
-    const fixes=await sqlJoinFixes(document.getText(),offset,catalog,database.joinCompletionCatalog);
+    const fixes=await sqlJoinFixes(document.getText(),offset,catalog,relations);
     return current()?fixes.map(fix=>({...fix,identity,version})):[];
   }
   async function applyShortcut(plan) {
@@ -154,6 +163,9 @@ function registerSqlEditing(context,vscode,{database,sqlAnalysis,captureDeclarat
     return true;
   }
   const subscriptions=[
+    database.onDidChangeDatabase?.(()=>{copies.clear();keptJoins.clear();}),
+    // A statement of a console that ran may have made another foreign key.
+    database.onDidChangeProfileSessions?.(()=>keptJoins.clear()),
     command('rocketbrain.sql.format',formatEditor),
     command('rocketbrain.sql.insertTemplate',chooseTemplate),
     command('rocketbrain.sql.copyReference',copyReference),
@@ -202,7 +214,7 @@ function registerSqlEditing(context,vscode,{database,sqlAnalysis,captureDeclarat
       {async provideCodeActions(document,range,_context,cancellation){
         const offset=document.offsetAt(range.start);
         if(disposed||!vscode.workspace.isTrusted||isProfileConsole(document)||projected(document,offset))return [];
-        const catalog=database.catalogSnapshot();
+        const live=catalogCopy('liveCatalogSnapshot'),catalog=live??catalogCopy('catalogSnapshot');
         const identity=nameIdentity(catalog);
         const nameActions=sqlQuickFixes(document.getText(),offset,catalog).map(fix=>{
           const action=new vscode.CodeAction('Use '+fix.replacement,vscode.CodeActionKind.QuickFix);
@@ -211,8 +223,8 @@ function registerSqlEditing(context,vscode,{database,sqlAnalysis,captureDeclarat
           }]};
           return action;
         });
-        const joins=await joinActions(document,offset,cancellation);
-        const missing=objectAction(document,offset);
+        const joins=await joinActions(document,offset,cancellation,live,database.joinCompletionCatalog&&keptJoins);
+        const missing=objectAction(document,offset,catalogCopy('liveCatalogSnapshot'));
         if (missing&&!cancellation?.isCancellationRequested) {
           const action=new vscode.CodeAction(missing.title,vscode.CodeActionKind.QuickFix);
           action.command={command:missingCommand,title:action.title,arguments:[{
@@ -255,7 +267,8 @@ function registerSqlEditing(context,vscode,{database,sqlAnalysis,captureDeclarat
   return {format,insert,dispose(){
     if(disposed)return;
     disposed=true;
-    for(const subscription of subscriptions)subscription.dispose();
+    copies.clear();keptJoins.clear();
+    for(const subscription of subscriptions)subscription?.dispose();
   }};
 }
 

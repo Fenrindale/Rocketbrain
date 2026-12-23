@@ -48,7 +48,7 @@ async function duckDbObjectTableRequest({ adapter, duckdb, target }) {
       const result = await duckdb.query(sql, { maxRows: 500 });
       currentSavedSession(adapter, duckdb, target);
       return { columns: result.columns.map(column => column.name), rows: result.rows,
-        rowCount: result.rows.length, truncated: result.truncated,
+        rowCount: result.rows.length, truncated: result.truncated, ...(result.cut?.length && { cut: result.cut }),
         durationMs: performance.now() - started, affectedRows: 0 };
     }
   };

@@ -1,5 +1,6 @@
 import type { ICodeEditor } from '../../editor/browser/editorBrowser.js';
 import { EditorContributionInstantiation, registerEditorContribution } from '../../editor/browser/editorExtensions.js';
+import { StableEditorScrollState } from '../../editor/browser/stableEditorScroll.js';
 import { TokenArray } from '../../editor/common/tokens/lineTokens.js';
 import { FoldingController } from '../../editor/contrib/folding/browser/folding.js';
 import { ICommandService } from '../../platform/commands/common/commands.js';
@@ -20,12 +21,14 @@ import type { IColorTheme, ICssStyleCollector } from '../../platform/theme/commo
 
 /** A place the extension wants folded; lines and characters count from 0. */
 export interface CodeFold { kind: string; startLine: number; endLine: number; startCharacter?: number; endCharacter?: number; placeholder?: string }
-interface CodeFoldSpan { startLineNumber: number; startColumn: number; endLineNumber: number; endColumn: number; positionLineNumber?: number }
+interface CodeFoldSpan { startLineNumber: number; startColumn: number; endLineNumber: number; endColumn: number; positionLineNumber?: number; positionColumn?: number }
 interface CodeFoldDrop { dispose(): void }
 interface CodeFoldText {
 	uri: { toString(): string };
 	getLanguageId(): string;
 	getVersionId(): number;
+	/** Comes back to an earlier number when an edit is undone. */
+	getAlternativeVersionId(): number;
 	getLineCount(): number;
 	getLineContent(line: number): string;
 	getLineMaxColumn(line: number): number;
@@ -42,29 +45,38 @@ export interface CodeFoldEditor {
 	getSelections(): CodeFoldSpan[] | null;
 	setSelections(selections: readonly object[]): void;
 	getVisibleRanges(): CodeFoldSpan[];
+	getScrollTop(): number;
+	setScrollTop(top: number): void;
+	hasPendingScrollAnimation(): boolean;
+	getTopForLineNumber(line: number): number;
 	hasTextFocus(): boolean;
 	createDecorationsCollection(): CodeFoldMarks;
 	_getViewModel(): { getHiddenAreas(): CodeFoldSpan[] } | null;
 	onDidChangeModel(listener: () => void): CodeFoldDrop;
 	onDidChangeHiddenAreas(listener: () => void): CodeFoldDrop;
-	onDidChangeModelContent(listener: () => void): CodeFoldDrop;
+	onDidChangeModelContent(listener: (event: { changes: readonly { range: CodeFoldSpan }[] }) => void): CodeFoldDrop;
 	onDidChangeModelTokens(listener: () => void): CodeFoldDrop;
 	onDidScrollChange(listener: () => void): CodeFoldDrop;
 	onDidChangeCursorPosition(listener: (event: CodeFoldCaret) => void): CodeFoldDrop;
 	onMouseDown(listener: (event: CodeFoldPress) => void): CodeFoldDrop;
 }
-interface CodeFoldRegion { startLineNumber: number; isCollapsed: boolean }
+interface CodeFoldRegion { startLineNumber: number; endLineNumber: number; isCollapsed: boolean; source?: number }
 /** The part of the folding of Code OSS this module uses. */
 export interface CodeFoldFolding {
-	saveViewState(): { provider?: string; foldedImports?: boolean } | undefined;
+	saveViewState(): { collapsedRegions?: CodeFoldRegion[]; provider?: string; foldedImports?: boolean } | undefined;
 	restoreViewState(state: object): void;
 	getFoldingModel(): Promise<{ getRegionAtLine(line: number): CodeFoldRegion | null; toggleCollapseState(regions: CodeFoldRegion[]): void } | null> | null;
 }
 export interface CodeFoldHost {
 	run(command: string, ...args: unknown[]): Promise<unknown>;
 	setting(key: string): unknown;
-	/** Tells the command that is about to run. */
+	/** Tells the command that is about to run, and the one that has run. */
 	beforeCommand(listener: (command: string) => void): CodeFoldDrop;
+	afterCommand(listener: (command: string) => void): CodeFoldDrop;
+	/** Tells that a setting the look depends on has changed. */
+	onSettings(listener: () => void): CodeFoldDrop;
+	/** Remembers the first visible line; what it answers brings the editor back to it. */
+	keepTop(): () => void;
 	folding(): CodeFoldFolding | null;
 	/** An editor of a file tab, not a part of a comparison or of a window inside the text. */
 	main(): boolean;
@@ -76,15 +88,22 @@ export interface CodeFoldDress { line: number; from: number; box: string; text?:
 
 export const codeFoldBoxClass = 'rocketbrain-fold-box';
 export const codeFoldGoneClass = 'rocketbrain-fold-gone';
+/** A box that stands for hidden lines; one inside a line does not take the place of the "..." of its line. */
+export const codeFoldDressClass = 'rocketbrain-fold-dress';
 export const codeFoldOneLineKey = 'rocketbrain.editor.folding.oneLineMethods';
 export const codeFoldCommand = 'rocketbrain.java.defaultFolds';
 // The files that got their folds in this window: a tab that is shown again keeps what the user made of them.
 export const codeFoldsOpened = new Set<string>();
 // Folds that end on the line of their closing brace are ranges of our own; the others are ranges a provider knows too.
 const codeFoldOwnRanges: ReadonlySet<string> = new Set(['oneLineMethod', 'methodBody', 'innerClass', 'anonymousClass']);
-// Commands that work on the line of the caret take the lines folded into it along.
-const codeFoldLineCommands: ReadonlySet<string> = new Set(['editor.action.deleteLines', 'editor.action.duplicateSelection', 'editor.action.clipboardCutAction',
+// Commands that work on the line of the caret take the lines folded into it along. The first of them work on whole lines, also when
+// a part of a line is selected; the others take a selection as it is.
+const codeFoldDuplicate = 'editor.action.duplicateSelection', codeFoldMoveUp = 'editor.action.moveLinesUpAction', codeFoldMoveDown = 'editor.action.moveLinesDownAction';
+const codeFoldWholeLines: ReadonlySet<string> = new Set(['editor.action.deleteLines', 'editor.action.commentLine', codeFoldMoveUp, codeFoldMoveDown]);
+const codeFoldLineCommands: ReadonlySet<string> = new Set([...codeFoldWholeLines, codeFoldDuplicate, 'editor.action.clipboardCutAction',
 	'editor.action.clipboardCopyAction', 'rocketbrain.desktop.copyEditorSelection']);
+// Behind these the caret is where the command left it, since its lines are gone.
+const codeFoldRemovals: ReadonlySet<string> = new Set(['editor.action.deleteLines', 'editor.action.clipboardCutAction']);
 const codeFoldOpenCommands: ReadonlySet<string> = new Set(['editor.unfold', 'editor.unfoldRecursively', 'editor.toggleFold', 'editor.unfoldAll']);
 // The text Code OSS attaches to a click on an inserted text.
 const codeFoldMark = 'rocketbrain.fold';
@@ -101,20 +120,36 @@ const codeFoldWidth = (text: string, tabSize: number): number => {
 	return cells;
 };
 
+/** Selections as one text, to see whether they are still the same. */
+const codeFoldSign = (selections: readonly CodeFoldSpan[] | null): string =>
+	(selections ?? []).map(({ startLineNumber, startColumn, endLineNumber, endColumn }) => [startLineNumber, startColumn, endLineNumber, endColumn].join(':')).join(' ');
+/** A place in the form the editor takes selections; a selection made upwards keeps its caret at the start. */
+const codeFoldSelection = (span: CodeFoldSpan, isUpwards: boolean): object => isUpwards
+	? { selectionStartLineNumber: span.endLineNumber, selectionStartColumn: span.endColumn, positionLineNumber: span.startLineNumber, positionColumn: span.startColumn }
+	: { selectionStartLineNumber: span.startLineNumber, selectionStartColumn: span.startColumn, positionLineNumber: span.endLineNumber, positionColumn: span.endColumn };
+const codeFoldIsUpwards = (span: CodeFoldSpan): boolean => span.positionLineNumber === span.startLineNumber && span.positionColumn === span.startColumn &&
+	(span.startLineNumber !== span.endLineNumber || span.startColumn !== span.endColumn);
+
 /** The dress of the fold that hides the lines after `line` up to `last`; undefined keeps the plain look. */
 export function codeFoldDress(lineText: (line: number) => string, line: number, last: number, oneLine: boolean, margin: number, tabSize: number): CodeFoldDress | undefined {
 	const head = lineText(line), imports = /^\s*import\s+/.exec(head);
 	if (imports) return { line, from: imports[0].length + 1, box: '...' };
-	const brace = /\s*\{\s*$/.exec(head), foot = lineText(last), end = /^\s*\}/.exec(foot);
-	if (!brace || !end) return undefined;
-	const body = last === line + 2 ? lineText(line + 1) : '', statement = body.trim();
-	if (oneLine && statement && foot.trim() === '}' && codeFoldWidth(head.slice(0, brace.index), tabSize) + 2 + 1 + statement.length + 2 <= margin) {
+	// The brace ends the first line, or stands alone on it or on the next one, as some write a method.
+	const isBelow = !!head.trim() && !/\{\s*$/.test(head) && /^\s*\{\s*$/.test(lineText(line + 1)), isAlone = head.trim() === '{';
+	const at = isBelow ? line + 1 : line, opening = lineText(at), brace = /\s*\{\s*$/.exec(opening), foot = lineText(last), end = /^\s*\}/.exec(foot);
+	if (!brace || !end || last <= at) return undefined;
+	// A deeper brace closes a block inside; the one that belongs to this line is still on the screen, below the fold.
+	if (codeFoldWidth(end[0].slice(0, -1), tabSize) > codeFoldWidth(/^\s*/.exec(opening)![0], tabSize)) return undefined;
+	// What stays of the first line: all before the brace, and the indentation of a brace that stands alone.
+	const kept = isBelow ? head.trimEnd().length : isAlone ? head.indexOf('{') : brace.index;
+	const body = last === at + 2 ? lineText(at + 1) : '', statement = body.trim(), box = isAlone ? '{ ' : ' { ';
+	if (oneLine && statement && foot.trim() === '}' && codeFoldWidth(head.slice(0, kept), tabSize) + box.length + statement.length + 2 <= margin) {
 		const from = body.length - body.trimStart().length;
-		return { line, from: brace.index + 1, box: ' { ', text: { line: line + 1, from, to: from + statement.length }, tail: ' }' };
+		return { line, from: kept + 1, box, text: { line: at + 1, from, to: from + statement.length }, tail: ' }' };
 	}
 	// What stands behind the closing brace, as in "});", stays readable.
-	const rest = foot.trimEnd().length;
-	return { line, from: head.lastIndexOf('{') + 1, box: '{...}', text: rest > end[0].length ? { line: last, from: end[0].length, to: rest } : undefined };
+	const rest = foot.trimEnd().length, text = rest > end[0].length ? { line: last, from: end[0].length, to: rest } : undefined;
+	return isBelow ? { line, from: kept + 1, box: ' {...}', text } : { line, from: head.lastIndexOf('{') + 1, box: '{...}', text };
 }
 
 /** The rules of the look; without colours of the theme for folded text the boxes are grey. */
@@ -124,7 +159,7 @@ export function codeFoldStyles(box: string, ink: string): string[] {
 		'.monaco-editor .inline-folded:after { content: "..."; margin: 0; line-height: inherit; }',
 		// The real text of a folded place keeps its nodes, so every column can still be measured, but takes no room.
 		`.monaco-editor .${codeFoldGoneClass} { font-size: 0; }`,
-		`.monaco-editor .view-line:has(.${codeFoldBoxClass}) .inline-folded:after { content: none; }`,
+		`.monaco-editor .view-line:has(.${codeFoldDressClass}) .inline-folded:after { content: none; }`,
 	];
 }
 
@@ -134,6 +169,8 @@ export class CodeFolds {
 	private readonly inline: CodeFoldMarks;
 	/** The placeholders of the folds inside a line, in the order of their marks. */
 	private placeholders: string[] = [];
+	/** The texts these folds hide. */
+	private insides: string[] = [];
 	/** First line of a dressed fold -> the column its hidden text starts at. */
 	private dressed = new Map<number, number>();
 	private drawn = '';
@@ -141,21 +178,29 @@ export class CodeFolds {
 	private caretLine = 0;
 	private turn = 0;
 	private timer: ReturnType<typeof setTimeout> | undefined;
+	/** The places of the user's selections while a command works on the lines folded into them. */
+	private readonly places: CodeFoldMarks;
+	private taken: { command: string; version: number; wide: string; own: { isWide: boolean; isUpwards: boolean; at: object }[] } | undefined;
+	/** State of the text -> the selections a command was given or left there, and those of the user, for Undo and Redo. */
+	private readonly given = new Map<number, { wide: string; own: object[] }>();
+	/** The selections change because of this module, not because of the user. */
+	private isOwn = false;
 
 	constructor(private readonly editor: CodeFoldEditor, private readonly host: CodeFoldHost) {
 		this.dresses = editor.createDecorationsCollection();
 		this.inline = editor.createDecorationsCollection();
+		this.places = editor.createDecorationsCollection();
 		const soon = () => this.soon();
-		this.drops.push(editor.onDidChangeModel(() => this.shown()), editor.onDidChangeHiddenAreas(soon), editor.onDidChangeModelContent(soon), editor.onDidScrollChange(soon),
+		this.drops.push(editor.onDidChangeModel(() => this.shown()), editor.onDidChangeHiddenAreas(soon), editor.onDidChangeModelContent(event => this.edited(event.changes)), editor.onDidScrollChange(soon),
 			editor.onDidChangeModelTokens(() => { this.stale = true; this.soon(); }), editor.onDidChangeCursorPosition(event => this.caret(event)),
-			editor.onMouseDown(event => this.pressed(event)), host.beforeCommand(command => this.before(command)));
+			editor.onMouseDown(event => this.pressed(event)), host.beforeCommand(command => this.before(command)), host.afterCommand(command => this.after(command)), host.onSettings(soon));
 		this.shown();
 	}
 
 	dispose(): void {
 		clearTimeout(this.timer); this.turn++;
 		for (const drop of this.drops.splice(0)) drop.dispose();
-		this.dresses.clear(); this.inline.clear();
+		this.dresses.clear(); this.inline.clear(); this.places.clear();
 	}
 
 	/** The folds inside a line travel with the state of the tab; those of whole lines are kept by Code OSS. */
@@ -191,7 +236,7 @@ export class CodeFolds {
 			const visible = this.editor.getVisibleRanges(), top = (visible[0]?.startLineNumber ?? 1) - codeFoldReach, bottom = (visible.at(-1)?.endLineNumber ?? 0) + codeFoldReach;
 			const oneLine = this.host.setting(codeFoldOneLineKey) !== false, margin = Number(this.host.setting('editor.wordWrapColumn')) || 120, tabSize = model.getOptions().tabSize;
 			const piece = (content: string, boxed: boolean, colours?: unknown) => ({ content, cursorStops: codeFoldNoStop, attachedData: codeFoldMark,
-				...(boxed ? { inlineClassName: codeFoldBoxClass, inlineClassNameAffectsLetterSpacing: true } : { tokens: colours }) });
+				...(boxed ? { inlineClassName: `${codeFoldBoxClass} ${codeFoldDressClass}`, inlineClassNameAffectsLetterSpacing: true } : { tokens: colours }) });
 			for (const area of view.getHiddenAreas()) {
 				const line = area.startLineNumber - 1;
 				if (line < 1 || line < top || line > bottom || area.endLineNumber > model.getLineCount()) continue;
@@ -199,7 +244,8 @@ export class CodeFolds {
 				if (!dress) continue;
 				const end = model.getLineMaxColumn(line), text = dress.text ? model.getLineContent(dress.text.line).slice(dress.text.from, dress.text.to) : '';
 				marks.push({ range: { startLineNumber: line, startColumn: dress.from, endLineNumber: line, endColumn: end }, options: { description: 'rocketbrain-fold-dress',
-					inlineClassName: codeFoldGoneClass, inlineClassNameAffectsLetterSpacing: true, before: piece(dress.box, true) } });
+					// Behind a header whose brace is on the next line there is no text to hide, only the box to show.
+					inlineClassName: codeFoldGoneClass, inlineClassNameAffectsLetterSpacing: true, showIfCollapsed: true, before: piece(dress.box, true) } });
 				if (text || dress.tail) {
 					marks.push({ range: { startLineNumber: line, startColumn: end, endLineNumber: line, endColumn: end }, options: { description: 'rocketbrain-fold-dress', showIfCollapsed: true,
 						before: text ? piece(text, false, this.host.colours?.(dress.text!.line, dress.text!.from, dress.text!.to)) : undefined, after: dress.tail ? piece(dress.tail, true) : undefined } });
@@ -216,6 +262,17 @@ export class CodeFolds {
 		if (ranges.some(range => range.startLineNumber !== range.endLineNumber || range.endColumn <= range.startColumn)) this.dropInline(range => range.startLineNumber !== range.endLineNumber || range.endColumn <= range.startColumn);
 	}
 
+	private edited(changes: readonly { range: CodeFoldSpan }[]): void {
+		// Lines replaced as one piece, as when the file has changed on disk, leave the marks among them on whatever stands at their old places.
+		if (changes.some(({ range }) => range.endLineNumber > range.startLineNumber)) this.dropInline((range, at) => this.inside(range) !== this.insides[at]);
+		else this.insides = this.inline.getRanges().map(range => this.inside(range));
+		this.soon();
+	}
+
+	private inside(range: CodeFoldSpan): string {
+		return range.startLineNumber === range.endLineNumber ? this.editor.getModel()?.getLineContent(range.startLineNumber).slice(range.startColumn - 1, range.endColumn - 1) ?? '' : '';
+	}
+
 	private soon(): void {
 		if (this.timer === undefined) this.timer = setTimeout(() => this.refresh(), 0);
 	}
@@ -224,6 +281,7 @@ export class CodeFolds {
 	private shown(): void {
 		const model = this.editor.getModel(), turn = ++this.turn;
 		this.setInline([]); this.dresses.clear(); this.dressed.clear(); this.drawn = '';
+		this.places.clear(); this.taken = undefined; this.given.clear();
 		this.caretLine = this.editor.getSelections()?.[0]?.positionLineNumber ?? 0;
 		if (!model || !this.host.main()) return;
 		this.soon();
@@ -255,9 +313,9 @@ export class CodeFolds {
 			const line = fold.startLine + 1, last = fold.endLine + 1;
 			if (!(line >= 1 && last >= line && last <= lines)) continue;
 			if (last > line) {
+				imports ||= fold.kind === 'imports';
 				if (selections.some(selection => selection.endLineNumber > line && selection.startLineNumber <= last)) continue;
 				regions.push({ startLineNumber: line, endLineNumber: last, isCollapsed: true, source: codeFoldOwnRanges.has(fold.kind) ? 1 : 0 });
-				imports ||= fold.kind === 'imports';
 			} else if (fold.placeholder && fold.startCharacter !== undefined && fold.endCharacter !== undefined && fold.endCharacter > fold.startCharacter) {
 				const span = { startLineNumber: line, startColumn: fold.startCharacter + 1, endLineNumber: line, endColumn: fold.endCharacter + 1 };
 				if (span.endColumn > model.getLineMaxColumn(line) || selections.some(selection => selection.startLineNumber <= line && selection.endLineNumber >= line &&
@@ -266,10 +324,11 @@ export class CodeFolds {
 			}
 		}
 		const folding = this.host.folding();
-		if (folding && regions.length) {
-			// The state Code OSS restores for a tab takes ranges on top of the present ones; imports folded here are not folded by it again.
+		if (folding && (regions.length || imports)) {
+			// The state Code OSS restores for a tab takes ranges on top of the present ones. What becomes of the imports is decided here, so it
+			// does not fold them again: not those that are folded now, and not those the caret stands in.
 			const state = folding.saveViewState();
-			folding.restoreViewState({ collapsedRegions: regions, lineCount: lines, provider: state?.provider, foldedImports: imports || !!state?.foldedImports });
+			this.keepPlace(() => folding.restoreViewState({ collapsedRegions: regions, lineCount: lines, provider: state?.provider, foldedImports: imports || !!state?.foldedImports }));
 		}
 		const kept = this.inline.getRanges().map((span, at) => ({ span, placeholder: this.placeholders[at] }));
 		const known = new Set(kept.map(mark => `${mark.span.startLineNumber}:${mark.span.startColumn}`));
@@ -277,17 +336,31 @@ export class CodeFolds {
 		this.soon();
 	}
 
+	/** Hides lines without moving what the user looks at: the line of the caret if it is in view, as after Go to Declaration, else the first line. */
+	private keepPlace(hide: () => void): void {
+		const { editor } = this, caret = editor.getSelections()?.[0], line = caret?.positionLineNumber ?? caret?.startLineNumber ?? 0;
+		if (editor.hasPendingScrollAnimation() || !editor.getVisibleRanges().some(range => line >= range.startLineNumber && line <= range.endLineNumber)) {
+			const back = this.host.keepTop();
+			hide(); back();
+			return;
+		}
+		const above = editor.getTopForLineNumber(line) - editor.getScrollTop();
+		hide();
+		editor.setScrollTop(editor.getTopForLineNumber(line) - above);
+	}
+
 	private setInline(marks: readonly { span: CodeFoldSpan; placeholder: string }[]): void {
 		this.placeholders = marks.map(mark => mark.placeholder);
 		this.inline.set(marks.map(mark => ({ range: mark.span, options: { description: 'rocketbrain-fold-inline', inlineClassName: codeFoldGoneClass, inlineClassNameAffectsLetterSpacing: true,
 			// TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges: what is typed beside a folded place is not part of it.
 			stickiness: 1, before: { content: mark.placeholder, inlineClassName: codeFoldBoxClass, inlineClassNameAffectsLetterSpacing: true, cursorStops: codeFoldNoStop, attachedData: codeFoldMark } } })));
+		this.insides = marks.map(mark => this.inside(mark.span));
 	}
 
 	/** Opens the folds inside a line that `gone` names. */
-	private dropInline(gone: (range: CodeFoldSpan) => boolean): void {
+	private dropInline(gone: (range: CodeFoldSpan, at: number) => boolean): void {
 		const marks = this.inline.getRanges().map((span, at) => ({ span, placeholder: this.placeholders[at] }));
-		const left = marks.filter(mark => !gone(mark.span));
+		const left = marks.filter((mark, at) => !gone(mark.span, at));
 		if (left.length !== marks.length) this.setInline(left);
 	}
 
@@ -300,8 +373,8 @@ export class CodeFolds {
 	private caret(event: CodeFoldCaret): void {
 		const { lineNumber, column } = event.position, passing = this.caretLine !== lineNumber && (event.source ?? 'keyboard') === 'keyboard';
 		this.caretLine = lineNumber;
-		// An edit elsewhere that shifts the caret along is no move of the user.
-		if (event.source === 'modelChange') return;
+		// An edit elsewhere that shifts the caret along is no move of the user, and neither is what this module does around a command.
+		if (this.isOwn || event.source === 'modelChange') return;
 		// Inside a line the hidden text is where the caret now is, so it shows in any case.
 		this.dropInline(range => range.startLineNumber === lineNumber && column > range.startColumn && column < range.endColumn);
 		const from = this.dressed.get(lineNumber);
@@ -318,7 +391,8 @@ export class CodeFolds {
 	}
 
 	private before(command: string): void {
-		if (!this.editor.hasTextFocus()) return;
+		// A comparison hides the lines that are the same on both sides: they are no fold, and a command must not take them along unseen.
+		if (!this.editor.hasTextFocus() || !this.host.main()) return;
 		const model = this.editor.getModel(), selections = this.editor.getSelections();
 		if (!model || !selections) return;
 		if (codeFoldOpenCommands.has(command)) {
@@ -327,20 +401,79 @@ export class CodeFolds {
 				selection.startColumn >= range.startColumn && selection.startColumn <= range.endColumn));
 			return;
 		}
+		if (command === codeFoldMoveUp || command === codeFoldMoveDown) this.openBeside(selections, command === codeFoldMoveDown);
 		const areas = codeFoldLineCommands.has(command) ? this.editor._getViewModel()?.getHiddenAreas() ?? [] : [];
-		if (!areas.length) return;
-		let widened = false;
-		const wide = selections.map(selection => {
-			const area = selection.startLineNumber === selection.endLineNumber && selection.startColumn === selection.endColumn
-				? areas.find(hidden => hidden.startLineNumber === selection.startLineNumber + 1) : undefined;
+		// The copy command of the workbench runs the one of the editor, which finds the lines selected already.
+		if (!areas.length || this.taken?.wide === codeFoldSign(selections)) return;
+		const isWhole = codeFoldWholeLines.has(command), wide = selections.map(selection => {
+			const isCaret = selection.startLineNumber === selection.endLineNumber && selection.startColumn === selection.endColumn;
+			const area = isCaret || isWhole ? areas.find(hidden => hidden.startLineNumber === this.lastLine(selection) + 1) : undefined;
 			if (!area) return selection;
-			widened = true;
-			// Deleting takes whole lines by itself; the other commands take what is selected.
-			const next = command !== 'editor.action.deleteLines' && area.endLineNumber < model.getLineCount();
-			return { selectionStartLineNumber: selection.startLineNumber, selectionStartColumn: 1, positionLineNumber: next ? area.endLineNumber + 1 : area.endLineNumber,
-				positionColumn: next ? 1 : model.getLineMaxColumn(area.endLineNumber) };
+			// The commands for whole lines find them by themselves; the others take what is selected. Behind the last line of the text a copy
+			// begins with the line break before the lines.
+			const line = selection.startLineNumber, next = !isWhole && area.endLineNumber < model.getLineCount(), isLast = command === codeFoldDuplicate && !next && line > 1;
+			return { startLineNumber: isLast ? line - 1 : line, startColumn: isLast ? model.getLineMaxColumn(line - 1) : isCaret ? 1 : selection.startColumn,
+				endLineNumber: next ? area.endLineNumber + 1 : area.endLineNumber, endColumn: next ? 1 : model.getLineMaxColumn(area.endLineNumber) };
 		});
-		if (widened) this.editor.setSelections(wide);
+		if (wide.every((lines, at) => lines === selections[at])) return;
+		// The places move with the text while the command edits it, as a caret does.
+		this.places.set(selections.map(selection => ({ range: selection, options: { description: 'rocketbrain-fold-place', stickiness: 1 } })));
+		const own = selections.map((selection, at) => { const isUpwards = codeFoldIsUpwards(selection); return { isWide: wide[at] !== selection, isUpwards, at: codeFoldSelection(selection, isUpwards) }; });
+		this.select(wide.map((lines, at) => own[at].isWide ? codeFoldSelection(lines, false) : own[at].at));
+		this.taken = { command, version: model.getAlternativeVersionId(), wide: codeFoldSign(this.editor.getSelections()), own };
+	}
+
+	/** Puts the carets back where they were, so that the next key does not replace the lines the command took along. */
+	private after(command: string): void {
+		const model = this.editor.getModel(), taken = this.taken;
+		if (!model) return;
+		if (command === 'undo' || command === 'redo') {
+			const given = this.given.get(model.getAlternativeVersionId());
+			if (given && given.wide === codeFoldSign(this.editor.getSelections())) this.select(given.own);
+			return;
+		}
+		if (taken?.command !== command) return;
+		const places = this.places.getRanges(), left = this.editor.getSelections() ?? [], isSame = places.length === left.length, version = model.getAlternativeVersionId();
+		this.taken = undefined; this.places.clear();
+		if (version !== taken.version) this.given.set(taken.version, { wide: taken.wide, own: taken.own.map(({ at }) => at) });
+		if (!places.length || codeFoldRemovals.has(command) && version !== taken.version) return;
+		const own = places.map((place, at) => {
+			const { isWide, isUpwards } = taken.own[at], lines = left[at];
+			if (isSame && !isWide) return codeFoldSelection(lines, codeFoldIsUpwards(lines));
+			if (!isSame || command !== codeFoldDuplicate) return codeFoldSelection(place, isUpwards);
+			// Duplicate leaves the copy of the lines selected: the caret goes to the same place in it, as it does for one line.
+			const line = lines.startColumn > 1 ? lines.startLineNumber + 1 : lines.startLineNumber;
+			return codeFoldSelection({ startLineNumber: line, startColumn: place.startColumn, endLineNumber: line, endColumn: place.startColumn }, false);
+		});
+		if (version !== taken.version) this.given.set(version, { wide: codeFoldSign(left), own });
+		this.select(own);
+	}
+
+	/** The last line a command for whole lines works on: a selection that ends before the first letter of a line leaves that line out. */
+	private lastLine(selection: CodeFoldSpan): number {
+		return selection.endColumn === 1 && selection.endLineNumber > selection.startLineNumber ? selection.endLineNumber - 1 : selection.endLineNumber;
+	}
+
+	/**
+	 * Lines are moved over one line at a time. A fold they would be moved into is opened, so that nothing changes behind it. A range of our
+	 * own that begins or ends on the line they pass is left to the language: that line is written anew on the other side of them, where the
+	 * range would end among them, and Code OSS would give up their own fold for it.
+	 */
+	private openBeside(selections: readonly CodeFoldSpan[], isDown: boolean): void {
+		const folding = this.host.folding(), state = folding?.saveViewState(), areas = this.editor._getViewModel()?.getHiddenAreas() ?? [];
+		const moved = selections.map(selection => {
+			const last = this.lastLine(selection), area = areas.find(hidden => hidden.startLineNumber === last + 1);
+			return { first: selection.startLineNumber, last: area?.endLineNumber ?? last };
+		});
+		const passed = new Set(moved.map(({ first, last }) => isDown ? last + 1 : first - 1).filter(line => !moved.some(({ first, last }) => line >= first && line <= last)));
+		const regions = (state?.collapsedRegions ?? []).filter(region => passed.has(region.startLineNumber) || passed.has(region.endLineNumber))
+			.map(({ startLineNumber, endLineNumber }) => ({ startLineNumber, endLineNumber, isCollapsed: false, source: 0 }));
+		if (folding && regions.length) folding.restoreViewState({ ...state, collapsedRegions: regions });
+	}
+
+	private select(selections: readonly object[]): void {
+		this.isOwn = true;
+		try { this.editor.setSelections(selections); } finally { this.isOwn = false; }
 	}
 }
 
@@ -355,6 +488,11 @@ class CodeFoldsContribution {
 			run: (command, ...args) => commands.executeCommand(command, ...args),
 			setting: key => settings.getValue(key),
 			beforeCommand: listener => commands.onWillExecuteCommand((event: { commandId: string }) => listener(event.commandId)),
+			afterCommand: listener => commands.onDidExecuteCommand((event: { commandId: string }) => listener(event.commandId)),
+			onSettings: listener => settings.onDidChangeConfiguration((event: { affectsConfiguration(key: string): boolean }) => {
+				if (event.affectsConfiguration(codeFoldOneLineKey) || event.affectsConfiguration('editor.wordWrapColumn')) listener();
+			}),
+			keepTop: () => { const state = StableEditorScrollState.capture(editor); return () => state.restore(editor); },
 			folding: () => FoldingController.get(editor) as unknown as CodeFoldFolding | null,
 			main: () => {
 				const node = editor.getContainerDomNode();

@@ -115,6 +115,9 @@ const savedSource = databaseTree +
   ' && (focusedView == rocketbrain.databases || focusedView == rocketbrain.connections) && rocketbrain.connections.sourceSelected';
 const sqlEditor = editor + ' && !codeActionMenuVisible && isWorkspaceTrusted && editorLangId == sql';
 const databaseSqlEditor = sqlEditor + ' && ' + databaseMode;
+// The files whose structure has a window of its own.
+const javaStructure = 'rocketbrain.workspaceMode == intellij && resourceScheme == file && isWorkspaceTrusted && (editorLangId == java || editorLangId == kotlin)';
+const sqlStructure = databaseMode + ' && isWorkspaceTrusted && editorLangId == sql';
 const diffEditor = editor + ' && isInDiffEditor';
 // Parameter Info with several overloads in the Java mode. Ctrl+Up and Ctrl+Down go through them there: the keymap of
 // IntelliJ IDEA has Method Overload Switch Up and Down on these keys, and DataGrip registers neither.
@@ -267,9 +270,10 @@ const newBindings = [
   ['f12', 'rocketbrain.desktop.focusLastTool', workspace + ' && !inQuickInput'],
   ['ctrl+n', 'rocketbrain.goToClass', javaWorkspace],
   ['ctrl+alt+shift+n', 'rocketbrain.desktop.searchEverywhereDialog', javaWorkspace, { tab: 'symbols' }],
-  // Outside a SQL editor Go to Symbol of the Database mode opens Search Everywhere on its tab, as in the Java mode.
-  ['ctrl+alt+shift+n', 'rocketbrain.desktop.searchEverywhereDialog', databaseWorkspace + ' && !(' + databaseSqlEditor + ')', { tab: 'symbols' }],
-  ['ctrl+alt+shift+n', 'rocketbrain.sql.goToSymbol', databaseSqlEditor],
+  // Outside a SQL editor Go to Symbol of the Database mode opens Search Everywhere on its tab, as in the Java mode. Only the
+  // place counts: a list that is open in the SQL editor changes nothing, as with Ctrl+N and Ctrl+Shift+N.
+  ['ctrl+alt+shift+n', 'rocketbrain.desktop.searchEverywhereDialog', databaseWorkspace + ' && !(editorTextFocus && editorLangId == sql)', { tab: 'symbols' }],
+  ['ctrl+alt+shift+n', 'rocketbrain.sql.goToSymbol', 'editorTextFocus && editorLangId == sql && ' + databaseWorkspace],
   ['ctrl+f', 'actions.find', editor],
   ['ctrl+r', 'editor.action.startFindReplaceAction', editable],
   // Search History of both keymaps: the earlier searches of the find bar, in a list below its field.
@@ -348,11 +352,12 @@ const newBindings = [
   ['ctrl+alt+shift+insert', 'rocketbrain.editor.scratchFile', workspace + ' && !inQuickInput'],
   ['ctrl+alt+insert', 'rocketbrain.editor.newNearbyFile', editor + ' && resourceScheme == file && isWorkspaceTrusted && workspaceFolderCount > 0'],
   ['ctrl+alt+insert', 'rocketbrain.project.newInSelectedDirectory', javaWorkspace + ' && !inQuickInput && listFocus && !editorTextFocus && focusedView == rocketbrain.project'],
-  ['f4', 'rocketbrain.project.openModuleSettings', javaWorkspace + ' && !inQuickInput && listFocus && !editorTextFocus && focusedView == rocketbrain.project && !rocketbrain.project.fileSelected'],
-  // F4 on a file opens it with the focus in the editor, in the Project view and in Files of the Database mode. Alt+F7 on a
-  // file of Files looks for its usages (DataGrip 2026.3); the hint of a search that found nothing names Ctrl+Alt+Shift+F7 for
-  // its link, which looks again.
+  ['f4', 'rocketbrain.project.openModuleSettings', javaWorkspace + ' && !inQuickInput && listFocus && !editorTextFocus && focusedView == rocketbrain.project && !rocketbrain.project.fileSelected && !rocketbrain.project.specialFileSelected'],
+  // F4 on a file opens it with the focus in the editor, in the Project view (a scratch file or a console too) and in Files of
+  // the Database mode. Alt+F7 on a file of Files looks for its usages (DataGrip 2026.3); the hint of a search that found
+  // nothing names Ctrl+Alt+Shift+F7 for its link, which looks again.
   ['f4', 'rocketbrain.project.openSelected', javaProjectTree + ' && rocketbrain.project.fileSelected'],
+  ['f4', 'rocketbrain.project.openSpecial', javaProjectTree + ' && rocketbrain.project.specialFileSelected && isWorkspaceTrusted'],
   ...['alt+f7', 'ctrl+alt+shift+f7'].map(key => [key, 'rocketbrain.desktop.tree.fileUsages', databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && !inputFocus && !editorTextFocus && rocketbrain.dbFiles.fileSelected']),
   ['ctrl+alt+insert', 'rocketbrain.project.newItem', databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && isWorkspaceTrusted && !inputFocus'],
   ['ctrl+alt+t', 'rocketbrain.editor.surroundSelection', editable + ' && !editorHasMultipleSelections && (editorLangId == java || editorLangId == sql)'],
@@ -416,7 +421,8 @@ const newBindings = [
   ['ctrl+f12', 'rocketbrain.java.fileStructure', editorJava + ' && isWorkspaceTrusted'],
   ['ctrl+f12', 'rocketbrain.sql.fileStructure', databaseSqlEditor],
   // Every other file has the popup too: what a JSON, XML, HTML or HTTP request file holds, and an empty tree for plain text.
-  ['ctrl+f12', 'rocketbrain.files.fileStructure', editor + ' && editorLangId != java && editorLangId != kotlin && editorLangId != sql'],
+  // So have the languages of the two rows above in the other mode, and a Java source that comes from a library.
+  ['ctrl+f12', 'rocketbrain.files.fileStructure', editor + ` && !(${javaStructure}) && !(${sqlStructure})`],
   ['alt+down', 'rocketbrain.java.nextMethod', editorJava + ' && editorLangId == java && isWorkspaceTrusted && workspaceFolderCount > 0'],
   ['alt+up', 'rocketbrain.java.previousMethod', editorJava + ' && editorLangId == java && isWorkspaceTrusted && workspaceFolderCount > 0'],
   ['alt+down', 'rocketbrain.sql.nextRoutine', databaseSqlEditor],
@@ -528,7 +534,7 @@ const newBindings = [
   // A list elsewhere drops its selection, as Code OSS has it.
   ['escape', 'rocketbrain.desktop.tool.focusEditor', toolTree + ' && !treeFindOpen && (sideBarFocus || auxiliaryBarFocus || panelFocus)'],
   ['escape', 'list.clear', toolTree + ' && !treeFindOpen && listHasSelectionOrFocus && !sideBarFocus && !auxiliaryBarFocus && !panelFocus'],
-  ['escape', 'rocketbrain.editor.clearUsages', editor + ' && rocketbrain.usagesHighlighted && !findWidgetVisible && !suggestWidgetVisible && !parameterHintsVisible && !editorHasSelection && !editorHasMultipleSelections && !renameInputVisible && !inSnippetMode'],
+  ['escape', 'rocketbrain.editor.clearUsages', editor + ' && rocketbrain.usagesHighlighted && !findWidgetVisible && !suggestWidgetVisible && !parameterHintsVisible && !editorHasSelection && !editorHasMultipleSelections && !renameInputVisible && !inSnippetMode && !editorHoverVisible && !rocketbrain.hoverOnKey'],
   ['ctrl+f1', 'rocketbrain.editor.showDiagnostic', editor],
   ['ctrl+alt+left', 'workbench.action.navigateBack', workspace],
   ['ctrl+alt+right', 'workbench.action.navigateForward', workspace],
@@ -726,8 +732,9 @@ const newBindings = [
   ['ctrl+shift+d', 'rocketbrain.desktop.compareOptions', diffEditor],
   ['ctrl+shift+tab', 'workbench.action.compareEditor.focusOtherSide', diffEditor],
   // Close Diff Editor of both keymaps, for a comparison that a tool window opened: Escape closes its tab and the tool window
-  // has the focus again. What Escape ends in the editor itself and a notification come first.
-  ['escape', 'rocketbrain.desktop.closeToolDiff', diffEditor + ' && rocketbrain.diffFromTool && !findWidgetVisible && !parameterHintsVisible && !editorHasSelection && !editorHasMultipleSelections && !inSnippetMode && !referenceSearchVisible && !codeActionMenuVisible && !breakpointWidgetVisible && !notificationToastsVisible && !notificationCenterVisible && !editorPartModal && !rocketbrain.usagesHighlighted'],
+  // has the focus again. What Escape ends in the editor itself and a notification come first. The hover is gone before the key
+  // is resolved, and rocketbrain.hoverOnKey tells that it was on show.
+  ['escape', 'rocketbrain.desktop.closeToolDiff', diffEditor + ' && rocketbrain.diffFromTool && !findWidgetVisible && !parameterHintsVisible && !editorHasSelection && !editorHasMultipleSelections && !inSnippetMode && !referenceSearchVisible && !codeActionMenuVisible && !breakpointWidgetVisible && !notificationToastsVisible && !notificationCenterVisible && !editorPartModal && !rocketbrain.usagesHighlighted && !editorHoverVisible && !rocketbrain.hoverOnKey'],
   // Keys recorded from IntelliJ IDEA and DataGrip 2026.3 on 2026-12-10 (docs/original-keymap-20261210.md).
   ['alt+1', 'rocketbrain.databases.focus', workspace + ' && rocketbrain.workspaceMode == datagrip'],
   ['ctrl+n', 'rocketbrain.desktop.searchEverywhereDialog', databaseWorkspace, { tab: 'database' }],

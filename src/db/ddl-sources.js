@@ -8,6 +8,7 @@ const { SQL_DIALECTS } = require('./sql-dialect-mappings');
 const { catalogObjectAt } = require('./sql-catalog-object');
 const { liveCompletions, subjectAt } = require('./live/console-completion');
 const { compare, filesOf: dumpedFiles, normalLayout, write: writeFiles } = require('./ddl-dump');
+const { folderLook } = require('./kept-reads');
 
 // DDL data sources (docs/desktop-04820-ddl-data-source.md): a data source that is made of SQL files. It is set up in Data Sources and
 // Drivers, stands in Database Explorer with the schemas, tables and views the files make, and is read again when they change.
@@ -20,6 +21,13 @@ const READS = { MySQL: 'mysql', MariaDB: 'mariadb', PostgreSQL: 'postgresql', Co
 const NAMES = { mysql: 'MySQL', mariadb: 'MariaDB', postgresql: 'PostgreSQL', cockroachdb: 'CockroachDB', cockroach: 'CockroachDB', sqlite: 'SQLite', sqlserver: 'Microsoft SQL Server', mssql: 'Microsoft SQL Server', oracle: 'Oracle', h2: 'H2', hsqldb: 'HSQLDB', derby: 'Apache Derby', clickhouse: 'ClickHouse', duckdb: 'DuckDB' };
 const readsAs = name => READS[SQL_DIALECTS.find(item => item.name === name)?.id];
 const same = (one, other) => String(one).toLowerCase() === String(other).toLowerCase();
+const plain = file => process.platform === 'win32' ? path.normalize(file).toLowerCase() : path.normalize(file);
+const SQL_FILE = /\.(?:sql|ddl)$/iu, LEFT_OUT = /^(?:\.git|node_modules)$/u;
+/** What make(key) gives for an object, made once for as long as the object is there. */
+function onceFor(make) {
+  const made = new WeakMap();
+  return key => { if (!made.has(key)) made.set(key, make(key)); return made.get(key); };
+}
 
 const text = (value, longest) => typeof value === 'string' && value.length <= longest && !/[\0\r\n]/u.test(value) ? value : undefined;
 function normal(value) {
@@ -30,7 +38,13 @@ function normal(value) {
     layout: normalLayout(value.layout), ...text(value.origin, 100) && { origin: value.origin } };
 }
 function createDdlStore(state) {
-  const list = () => (Array.isArray(state.get(KEY)) ? state.get(KEY) : []).map(normal).filter(Boolean).slice(0, MAX);
+  // The state gives the same value until it is another one. Editors ask for the list at every key.
+  let value, items;
+  const list = () => {
+    const now = state.get(KEY);
+    if (!items || now !== value) { value = now; items = (Array.isArray(now) ? now : []).map(normal).filter(Boolean).slice(0, MAX); }
+    return items;
+  };
   return { list, find: id => list().find(item => item.id === id), save: items => state.update(KEY, items.map(normal).filter(Boolean).slice(0, MAX)) };
 }
 
@@ -41,33 +55,46 @@ async function filesOf(source) {
     if (found.length >= FILES) return;
     let about;
     try { about = await fs.stat(place); } catch { if (top) missing.push(place); return; }
-    if (about.isFile()) { if (top || /\.(?:sql|ddl)$/iu.test(place)) found.push({ file: place, size: about.size }); return; }
+    if (about.isFile()) { if (top || SQL_FILE.test(place)) found.push({ file: place, size: about.size, sign: [about.size, about.mtimeMs, about.ctimeMs, about.ino].join() }); return; }
     if (!about.isDirectory()) return;
-    const inside = (await fs.readdir(place, { withFileTypes: true })).filter(entry => !entry.isSymbolicLink() && !/^(?:\.git|node_modules)$/u.test(entry.name));
+    const inside = (await fs.readdir(place, { withFileTypes: true })).filter(entry => !entry.isSymbolicLink() && !LEFT_OUT.test(entry.name));
     for (const entry of inside.sort((one, other) => one.name < other.name ? -1 : 1)) await visit(path.join(place, entry.name), false);
   }
   for (const file of source.files) await visit(file, true);
   return { files: found, missing };
 }
-async function readSource(source) {
-  const { files, missing } = await filesOf(source), texts = [], problems = missing.map(file => `${path.basename(file)} is missing`), seen = new Set();
+/** What the files of a source make. `last` keeps their texts from one reading to the next: only a file with another time or size is read again. */
+async function readSource(source, last = {}) {
+  const { files, missing } = await filesOf(source), texts = new Map(), problems = missing.map(file => `${path.basename(file)} is missing`), seen = new Set(), dialect = readsAs(source.dialect);
   let total = 0;
-  for (const { file, size } of files) {
+  for (const { file, size, sign } of files) {
     if (seen.has(file)) continue;
     seen.add(file);
     if (size > BYTES || total + size > ALL_BYTES) { problems.push(`${path.basename(file)} is too large to read`); continue; }
     total += size;
-    texts.push({ file, text: (await fs.readFile(file, 'utf8')).replace(/^﻿/u, '') });
+    const before = last.texts?.get(file);
+    texts.set(file, before?.sign === sign ? before : { sign, text: (await fs.readFile(file, 'utf8')).replace(/^﻿/u, '') });
   }
-  return { ...readDdl(texts, { dialect: readsAs(source.dialect) }), files: texts.map(item => item.file), problems };
+  // One file can change what another one made, so they are read as SQL together, unless they are what they were.
+  const kept = last.texts && [...last.texts], isSame = kept?.length === texts.size && last.dialect === dialect && [...texts].every(([file, { text }], at) => kept[at][0] === file && kept[at][1].text === text);
+  const made = isSame ? last.made : readDdl([...texts].map(([file, { text }]) => ({ file, text })), { dialect });
+  Object.assign(last, { texts, dialect, made });
+  return { ...made, files: [...texts.keys()], problems };
 }
 
 function createDdlTree(vscode, { store, options, read = readSource }) {
-  const rows = createTreeRows(vscode, options), kept = new Map(), { Collapsed } = vscode.TreeItemCollapsibleState;
+  const rows = createTreeRows(vscode, options), kept = new Map(), texts = new Map(), { Collapsed } = vscode.TreeItemCollapsibleState;
+  const keyOf = onceFor(source => JSON.stringify([source.files, source.dialect]));
+  const foldersOf = onceFor(found => {
+    const folders = new Set();
+    for (const file of found.files) for (let at = path.dirname(plain(file)); !folders.has(at); at = path.dirname(at)) folders.add(at);
+    return folders;
+  });
   function outline(source) {
-    const key = JSON.stringify([source.files, source.dialect]), before = kept.get(source.id);
+    const key = keyOf(source), before = kept.get(source.id);
     if (before?.key === key) return before.outline;
-    const reading = { key, outline: read(source).then(found => reading.found = { ...found, loadedAt: new Date().toISOString() }) };
+    if (!texts.has(source.id)) texts.set(source.id, {});
+    const reading = { key, outline: read(source, texts.get(source.id)).then(found => reading.found = { ...found, loadedAt: new Date().toISOString() }) };
     kept.set(source.id, reading);
     return reading.outline;
   }
@@ -88,7 +115,16 @@ function createDdlTree(vscode, { store, options, read = readSource }) {
     outline,
     /** What was read of a source, or nothing while it has not been. */
     read: source => kept.get(source.id)?.found,
-    forget(id) { if (id === undefined) kept.clear(); else kept.delete(id); },
+    /** Whether files of a source are in a folder. One that is being read just now may have some. */
+    holds(id, folder) { const reading = kept.get(id); return Boolean(reading) && (!reading.found || foldersOf(reading.found).has(plain(folder))); },
+    /** Looks at the files again when a source, or any of them, is asked for the next time, and reads those that are not as they were. */
+    renew(id) {
+      if (id !== undefined) { kept.delete(id); return; }
+      kept.clear();
+      for (const own of texts.keys()) if (!store.find(own)) texts.delete(own);
+    },
+    /** Reads all files again. */
+    forget(id) { for (const own of [kept, texts]) if (id === undefined) own.clear(); else own.delete(id); },
     /** The DDL data source a row of Database Explorer belongs to. */
     of(node) { for (let at = node; at; at = at.parent) if (at.kind === 'ddl-source') return at.ddlSourceId; return undefined; },
     getChildren(parent) {
@@ -105,7 +141,10 @@ function createDdlTree(vscode, { store, options, read = readSource }) {
  * of all of them. `complete` offers tables, views and columns, `find` answers the places where the name at the caret is made.
  */
 function createDdlNames({ store, tree, fileDialect = () => undefined }) {
-  const plain = file => process.platform === 'win32' ? path.normalize(file).toLowerCase() : path.normalize(file);
+  const shapeOf = onceFor(outline => ({ files: new Set(outline.files.map(plain)), catalogs: outline.schemas.map(({ name, objects }) => {
+    const all = objects.map(object => ({ ...object, kind: /view/u.test(object.kind) ? 'view' : 'table', columns: object.columns.map(column => ({ ...column, type: column.type ?? '' })) }));
+    return { database: name, tables: all.filter(object => object.kind === 'table'), views: all.filter(object => object.kind === 'view') };
+  }) }));
   // A table that is not in a query stands behind one of these words.
   // The query of CREATE VIEW is looked at by itself.
   const HEAD = /\bcreate\b(?:(?!\bas\b)[^;])*?\bview\b(?:(?!\bas\b)[^;])*\bas\s+(?=select\b|with\b)/giu, bare = text => text.replace(HEAD, part => part.replace(/[^\r\n]/gu, ' '));
@@ -114,14 +153,10 @@ function createDdlNames({ store, tree, fileDialect = () => undefined }) {
     const file = plain(document.uri.fsPath), found = [];
     for (const source of store.list()) {
       if (!source.files.length) continue;
-      try { found.push({ source, outline: await tree.outline(source) }); } catch { /* A source that cannot be read has no names. */ }
+      try { found.push({ source, shape: shapeOf(await tree.outline(source)) }); } catch { /* A source that cannot be read has no names. */ }
     }
-    const own = found.filter(({ outline }) => outline.files.some(item => plain(item) === file));
-    return (own.length ? own : found).map(({ source, outline }) => ({ dialect: readsAs(source.dialect) ?? fileDialect(document.uri) ?? 'generic',
-      catalogs: outline.schemas.map(({ name, objects }) => {
-        const all = objects.map(object => ({ ...object, kind: /view/u.test(object.kind) ? 'view' : 'table', columns: object.columns.map(column => ({ ...column, type: column.type ?? '' })) }));
-        return { database: name, tables: all.filter(object => object.kind === 'table'), views: all.filter(object => object.kind === 'view') };
-      }) }));
+    const own = found.filter(({ shape }) => shape.files.has(file));
+    return (own.length ? own : found).map(({ source, shape }) => ({ dialect: readsAs(source.dialect) ?? fileDialect(document.uri) ?? 'generic', catalogs: shape.catalogs }));
   }
   return {
     /** The tables and views a file knows: [{ schema, name, columns }]. */
@@ -230,16 +265,27 @@ function registerDdlSources(vscode, { state, options, refresh, ownSource = () =>
   let objectsOf;
   const store = createDdlStore(state), tree = createDdlTree(vscode, { store, options }), names = createDdlNames({ store, tree, fileDialect });
   let watchers = [], timer;
-  const again = () => { clearTimeout(timer); timer = setTimeout(() => { tree.forget(); refresh(); tell(); }, 300); timer.unref?.(); };
+  const findFolder = folderLook(), due = new Set(), namesOf = onceFor(found => new Set(found.schemas.flatMap(schema => schema.objects.map(object => object.name.toLowerCase()))));
+  function again(id) {
+    due.add(id); clearTimeout(timer);
+    timer = setTimeout(() => { for (const one of due) tree.renew(one); due.clear(); refresh(); tell(); }, 300); timer.unref?.();
+  }
+  /** Something happened below a directory of a source. A folder that comes or goes with its files is told without them. */
+  function hear(id, directory, what, file) {
+    if (file !== undefined && path.relative(directory, file).split(path.sep).some(part => LEFT_OUT.test(part))) return;
+    if (file === undefined || SQL_FILE.test(file)) again(id);
+    else if (what === 'new') findFolder(file, () => !due.has(id), () => again(id));
+    else if (!due.has(id) && tree.holds(id, file)) again(id);
+  }
   function watch() {
     for (const watcher of watchers.splice(0)) watcher.dispose();
-    for (const source of store.list()) if (source.autoSync) for (const file of source.files) {
+    for (const { id, files, autoSync } of store.list()) if (autoSync) for (const file of files) {
       // A file is watched in its directory, so that one that is written anew is still seen.
-      for (const pattern of [new vscode.RelativePattern(vscode.Uri.file(path.dirname(file)), path.basename(file)), new vscode.RelativePattern(vscode.Uri.file(file), '**/*.{sql,ddl}')]) {
-        const watcher = vscode.workspace.createFileSystemWatcher(pattern);
-        watcher.onDidCreate(again); watcher.onDidChange(again); watcher.onDidDelete(again);
-        watchers.push(watcher);
-      }
+      const own = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(path.dirname(file)), path.basename(file)));
+      const inside = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(file), '**/*'));
+      own.onDidCreate(() => again(id)); own.onDidChange(() => again(id)); own.onDidDelete(() => again(id));
+      inside.onDidCreate(uri => hear(id, file, 'new', uri?.fsPath)); inside.onDidChange(uri => hear(id, file, 'changed', uri?.fsPath)); inside.onDidDelete(uri => hear(id, file, 'gone', uri?.fsPath));
+      watchers.push(own, inside);
     }
   }
   async function open(at) {
@@ -252,7 +298,7 @@ function registerDdlSources(vscode, { state, options, refresh, ownSource = () =>
       ...!folders && { filters: { 'SQL files': ['sql', 'ddl'], 'All files': ['*'] } } });
     return chosen?.filter(uri => uri.scheme === 'file').map(uri => uri.fsPath);
   }
-  const changed = () => { tree.forget(); watch(); refresh(); tell(); }, sourceOf = node => store.find(tree.of(node ?? selected()));
+  const changed = () => { tree.renew(); watch(); refresh(); tell(); }, sourceOf = node => store.find(tree.of(node ?? selected()));
   const need = node => { const source = sourceOf(node); if (!source) throw Error('Select a DDL data source in Database Explorer.'); return source; };
   const dialog = values => vscode.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog', values);
   /** Reads the files of a source again, also when Auto sync is off. */
@@ -342,12 +388,12 @@ function registerDdlSources(vscode, { state, options, refresh, ownSource = () =>
     /** Whether a table or view a SQL file names is made by a DDL data source. A source that was not read yet is read, and the listeners are told. */
     knows(document, name) {
       if (document?.uri?.scheme !== 'file' || !serves(document)) return false;
-      const wanted = String(name).replace(/^["`[]|["`\]]$/gu, '');
+      const wanted = String(name).replace(/^["`[]|["`\]]$/gu, '').toLowerCase();
       return store.list().some(source => {
         const found = tree.read(source);
         if (!found && source.files.length) { const reading = tree.outline(source); if (!waited.has(reading)) { waited.add(reading); reading.then(tell, () => {}); } }
         if (!found) return false;
-        return found.schemas.some(schema => schema.objects.some(object => same(object.name, wanted)));
+        return namesOf(found).has(wanted);
       });
     },
     /** The tables and views a SQL file of the DDL data sources knows, with their columns. */

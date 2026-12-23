@@ -89,7 +89,21 @@ module.exports = oneShot.slice(0, boundary).replace(reader, () => reader + '    
 
     private static String clipped(String value, int most) { return value != null && value.length() > most ? value.substring(0, most) : value; }
 
-    private static String shown(ResultSet row, int at, int type, String typeName) throws Exception { return shown(row, at, type, typeName, CLIP); }
+    // One more than a grid takes, so that a value that is longer is told from one that just fits.
+    private static String shown(ResultSet row, int at, int type, String typeName) throws Exception { return shown(row, at, type, typeName, CLIP + 2); }
+
+    /** Says a row of a grid, and behind it the places of the values of which it has only the beginning. */
+    private static void row(String id, String[] values, int[] types) {
+        var cut = new StringBuilder();
+        for (int i = 0; i < values.length; i++) {
+            int most = switch (types[i]) { case Types.BINARY, Types.VARBINARY, Types.LONGVARBINARY, Types.BLOB -> CLIP + 2; default -> CLIP; };
+            if (values[i] == null || values[i].length() <= most) continue;
+            values[i] = values[i].substring(0, most);
+            cut.append(cut.isEmpty() ? "" : " ").append(i);
+        }
+        say(id, "R", values);
+        if (!cut.isEmpty()) say(id, "K", cut.toString());
+    }
 
     private static String shown(ResultSet row, int at, int type, String typeName, int most) throws Exception {
         switch (type) {
@@ -153,7 +167,7 @@ module.exports = oneShot.slice(0, boundary).replace(reader, () => reader + '    
                 kept.add(values);
                 while (kept.size() > maxRows || kept.size() > 1 && bytes > maxBytes) for (String value : kept.remove()) bytes -= size(value);
             }
-            for (String[] values : kept) say(id, "R", values);
+            for (String[] values : kept) row(id, values, types);
             say(id, "Z", "false", String.valueOf(count - kept.size()));
             return;
         }
@@ -162,7 +176,7 @@ module.exports = oneShot.slice(0, boundary).replace(reader, () => reader + '    
             if (count - skip > maxRows || bytes > maxBytes) { more = true; break; }
             String[] values = new String[width];
             for (int i = 0; i < width; i++) { values[i] = shown(result, i + 1, types[i], names[i]); bytes += size(values[i]); }
-            say(id, "R", values);
+            row(id, values, types);
         }
         say(id, "Z", Boolean.toString(more));
     }

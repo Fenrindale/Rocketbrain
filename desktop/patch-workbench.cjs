@@ -39,6 +39,8 @@ const { sourcePath: lineNumberMenuPath, sourceSha256: lineNumberMenuSha256,
   patchSource: patchLineNumberMenuSource } = require('./editor-line-number-menu.cjs');
 const { sourcePath: problemTooltipPath, sourceSha256: problemTooltipSha256, patchSource: patchProblemTooltipSource } = require('./problem-tooltip.cjs');
 const { sourcePath: markerLookPath, sourceSha256: markerLookSha256, patchSource: patchMarkerLookSource } = require('./marker-look.cjs');
+const { sourcePath: aiFeaturesPath, sourceSha256: aiFeaturesSha256, patchSource: patchAiFeaturesSource } = require('./ai-features-off.cjs');
+const { files: foldEdgeFiles, patchSource: patchFoldEdgeSource } = require('./fold-edges.cjs');
 const { files: detectedIndentFiles, patchSource: patchDetectedIndentSource } = require('./detected-indent.cjs');
 const { files: commandListFiles, patchSource: patchCommandListSource } = require('./command-completion-list.cjs');
 const { menubarPath: nativeMenubarPath, menuPath: nativeMenuPath, actionsPath: nativeMenuActionsPath,
@@ -399,6 +401,7 @@ function installSourcePatch(checkout) {
   const lineNumberMenuFile = path.join(checkout, lineNumberMenuPath);
   const problemTooltipFile = path.join(checkout, problemTooltipPath);
   const markerLookFile = path.join(checkout, markerLookPath);
+  const aiFeaturesFile = path.join(checkout, aiFeaturesPath);
   const javaDefinitionFile = path.join(checkout, javaDefinitionPreviewPath);
   const javaLinkGestureFile = path.join(checkout, javaLinkGesturePath);
   const javaNavigationActionFile = path.join(checkout, javaNavigationActionPath);
@@ -428,6 +431,9 @@ function installSourcePatch(checkout) {
   const lineNumberMenu = fs.readFileSync(lineNumberMenuFile, 'utf8').replaceAll('\r\n', '\n');
   const problemTooltip = fs.readFileSync(problemTooltipFile, 'utf8').replaceAll('\r\n', '\n');
   const markerLook = fs.readFileSync(markerLookFile, 'utf8').replaceAll('\r\n', '\n');
+  const aiFeatures = fs.readFileSync(aiFeaturesFile, 'utf8').replaceAll('\r\n', '\n');
+  const foldEdges = foldEdgeFiles.map(file => ({ name: path.join(checkout, file.sourcePath),
+    text: patchFoldEdgeSource(file, fs.readFileSync(path.join(checkout, file.sourcePath), 'utf8')) }));
   const detectedIndents = detectedIndentFiles.map(file => ({ name: path.join(checkout, file.sourcePath),
     text: patchDetectedIndentSource(file, fs.readFileSync(path.join(checkout, file.sourcePath), 'utf8')) }));
   const commandLists = commandListFiles.map(file => ({ name: path.join(checkout, file.sourcePath),
@@ -455,6 +461,7 @@ function installSourcePatch(checkout) {
   verify(lineNumberMenuPath, digest(lineNumberMenu), lineNumberMenuSha256);
   verify(problemTooltipPath, digest(problemTooltip), problemTooltipSha256);
   verify(markerLookPath, digest(markerLook), markerLookSha256);
+  verify(aiFeaturesPath, digest(aiFeatures), aiFeaturesSha256);
   verify(ddlTabLabelPath, digest(ddlTabLabel), ddlTabLabelSha256);
   verify(editorTabNamesPath, digest(editorTabNames), editorTabNamesSha256);
   verify(ddlToolbarRowPath, digest(ddlToolbarRow), ddlToolbarRowSha256);
@@ -557,7 +564,9 @@ function installSourcePatch(checkout) {
   fs.writeFileSync(lineNumberMenuFile, patchLineNumberMenuSource(lineNumberMenu));
   fs.writeFileSync(problemTooltipFile, patchProblemTooltipSource(problemTooltip));
   fs.writeFileSync(markerLookFile, patchMarkerLookSource(markerLook));
+  fs.writeFileSync(aiFeaturesFile, patchAiFeaturesSource(aiFeatures));
   for (const { name, text } of detectedIndents) fs.writeFileSync(name, text);
+  for (const { name, text } of foldEdges) fs.writeFileSync(name, text);
   for (const { name, text } of commandLists) fs.writeFileSync(name, text);
   // The clicks of the keymaps (editor-clicks.cjs) go in first, on the pinned text; the Java patches keep their own anchors.
   fs.writeFileSync(javaDefinitionFile, patchJavaNavigationActionTrace(

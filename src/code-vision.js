@@ -106,14 +106,40 @@ function quietWithoutUsages(declaration, text) {
   return declaration.type && declaration.kind !== KIND.enum && MAIN.test(text.split(/\r?\n/).slice(declaration.line, declaration.end + 1).join('\n'));
 }
 
+// The words, signs, texts and comments of Java code, one after the other.
+const PIECE = /\s+|\/\/[^\n]*|\/\*(?:[\s\S]*?\*\/|[\s\S]*)|"""(?:(?:\\[\s\S]|[^\\])*?"""|[\s\S]*)|"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?|->|::|[\p{L}\p{Nl}_$][\p{L}\p{Nl}\p{M}\p{N}\p{Pc}$]*|[\s\S]/yu;
+/**
+ * Whether a lambda or a method reference begins at a place, however long its head is: "(@Min(1) int a, // first" and more lines before
+ * the arrow. Nothing is known when the text ends before that is clear.
+ */
+function isFunctionAt(text, offset = 0) {
+  // The brackets that are open, and those of the types of a class: "Map<String, List<X>>::get".
+  let depth = 0, types = 0;
+  for (let at = offset; at < text.length;) {
+    PIECE.lastIndex = at; const [value] = PIECE.exec(text); at += value.length;
+    if (/^(?:\s|\/[/*])/u.test(value)) continue;
+    if ('([{'.includes(value) && (depth || value !== '{')) depth++;
+    else if (depth) { if (')]}'.includes(value)) depth--; }
+    else if (value === '->' || value === '::') return true;
+    else if (value === '<') types++;
+    else if (value === '>') types--;
+    // The names, texts and dots in front of a "::". Anything else ends what begins here.
+    else if (!/^[\p{L}\p{Nl}_$"'.@]/u.test(value) && !(types > 0 && (value === ',' || value === '?' || value === '&'))) return false;
+  }
+  return undefined;
+}
+
 // A lambda or a method reference is no implementation, and the declaration is none of its own.
 function implementations(locations, own, textOf) {
   return locations.filter(({ uri, range }) => {
     if (uri === own.uri && range.start.line === own.position.line && range.start.character === own.position.character) return false;
-    const lines = textOf(uri);
+    const lines = textOf(uri), { line, character } = range.start;
     if (!lines) return true;
-    const rest = `${(lines[range.start.line] ?? '').slice(range.start.character)}\n${lines[range.start.line + 1] ?? ''}`;
-    return !/^\s*(?:\([^()]*\)|[\p{L}_$][\p{L}\p{N}_$]*)\s*->/u.test(rest) && !/^\s*(?:->|[\p{L}\p{N}_$.<>]+\s*::)/u.test(rest);
+    // Most heads end on their own line; of a long one more lines are read.
+    for (let count = 2; ; count *= 4) {
+      const isFunction = isFunctionAt([(lines[line] ?? '').slice(character), ...lines.slice(line + 1, line + count)].join('\n'));
+      if (isFunction !== undefined || line + count >= lines.length) return !isFunction;
+    }
   });
 }
 
@@ -149,4 +175,4 @@ function authorText(authors, from, to) {
   return counts.size > 1 ? `${main} +${counts.size - 1}` : main;
 }
 
-module.exports = { KIND, declarations, inherits, authored, usagesText, inheritorsText, quietWithoutUsages, implementations, parseBlame, authorText };
+module.exports = { KIND, declarations, inherits, authored, usagesText, inheritorsText, quietWithoutUsages, implementations, isFunctionAt, parseBlame, authorText };

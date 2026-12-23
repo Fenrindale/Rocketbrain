@@ -5,6 +5,7 @@ const { DEFAULT_PATTERNS, languageForFile, normalizePatterns, normalizeFilters, 
 const { matchesScope } = require('./scopes-model');
 const { todoTreeRows } = require('./todo-tree');
 const { webviewHtml } = require('./todo-webview');
+const { fold, keepReads, takingTurns } = require('./kept-reads');
 
 const VIEW_ID = 'rocketbrain.todo.view';
 const CONTAINER_ID = 'rocketbrain-db-todo';
@@ -32,6 +33,8 @@ function normalizedSettings(vscode) {
 }
 
 function safeRootId(uri) { return uri.toString(); }
+// Scratch files open under the user data address (the installed 0.284.0 left them out); both name a file on disk.
+const onDisk = uri => ['file', 'vscode-userdata'].includes(uri?.scheme) && Boolean(uri.fsPath);
 
 async function projectRoots(vscode, defaultProject) {
   const roots = [], seen = new Set();
@@ -50,8 +53,16 @@ async function projectRoots(vscode, defaultProject) {
   return roots;
 }
 
+/** The entries of a folder by their names, without links: { name, folder } or { file }. Only a file that can hold a TODO is named. */
+async function entriesOf(vscode, uri) {
+  const other = { file: undefined }, { Directory, File, SymbolicLink } = vscode.FileType;
+  return (await vscode.workspace.fs.readDirectory(uri)).filter(([, kind]) => !(kind & SymbolicLink) && kind & (Directory | File))
+    .sort((left, right) => left[0].localeCompare(right[0])).map(([name, kind]) => kind & Directory ? { name, folder: vscode.Uri.joinPath(uri, name) }
+      : languageForFile(name) ? { file: vscode.Uri.joinPath(uri, name) } : other);
+}
+
 async function collectFiles(vscode, roots, { maxFiles = MAX_FILES,
-  includeFile, maxScannedFiles = MAX_SCANNED_FILES } = {}) {
+  includeFile, maxScannedFiles = MAX_SCANNED_FILES, list = uri => entriesOf(vscode, uri) } = {}) {
   const files = [], queue = roots.map(root => ({ uri: root.uri, rootId: root.id, depth: 0 }));
   const visited = new Set();
   let truncated = false, scannedFiles = 0;
@@ -61,20 +72,18 @@ async function collectFiles(vscode, roots, { maxFiles = MAX_FILES,
     if (visited.has(directoryId)) continue;
     visited.add(directoryId);
     let children;
-    try { children = await vscode.workspace.fs.readDirectory(entry.uri); }
+    try { children = await list(entry.uri); }
     catch { continue; }
-    for (const [name, kind] of children.sort((left, right) => left[0].localeCompare(right[0]))) {
-      if (kind & vscode.FileType.SymbolicLink) continue;
-      const uri = vscode.Uri.joinPath(entry.uri, name);
-      if (kind & vscode.FileType.Directory) {
+    for (const { name, folder, file } of children) {
+      if (folder) {
         if (entry.depth < MAX_DEPTH && !OMIT_DIRECTORIES.has(name.toLocaleLowerCase())) {
           if (queue.length >= MAX_DIRECTORIES) { truncated = true; break; }
-          queue.push({ uri, rootId: entry.rootId, depth: entry.depth + 1 });
+          queue.push({ uri: folder, rootId: entry.rootId, depth: entry.depth + 1 });
         }
-      } else if (kind & vscode.FileType.File) {
+      } else {
         if (++scannedFiles > maxScannedFiles) { truncated = true; break; }
-        if (languageForFile(name) && (!includeFile || includeFile(uri, entry.rootId))) {
-          files.push({ uri, rootId: entry.rootId });
+        if (file && (!includeFile || includeFile(file, entry.rootId))) {
+          files.push({ uri: file, rootId: entry.rootId });
           if (files.length >= maxFiles) { truncated = true; break; }
         }
       }
@@ -125,12 +134,15 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
   }));
   const state = { tab: 'project', scopeId: typeof savedScopeId === 'string' ? savedScopeId : 'all', filter: '', selected: '',
     singleClick: flag('singleClick', false), preview: flag('preview', true), collapsed: new Set(), summary: undefined, problem: '' };
-  const subscriptions = [];
+  // The folders and what was found in each file, for the patterns and the filter of `rule`. An open document counts as it is now.
+  const disk = keepReads(vscode, undefined, [...OMIT_DIRECTORIES]), drafts = new WeakMap(), turn = takingTurns();
+  // isBehind: something the rows follow was another one while the window was hidden.
+  let rule = '', isBehind = false;
+  const subscriptions = [disk];
   // The open file as the originals name it: "…" and its path in the project (orig-idea/todo-scope-combo-0283.json), or its full path.
   const openFile = () => {
-    // Scratch files open under the user data address (the installed 0.284.0 left them out); both name a file on disk.
     const uri = vscode.window.activeTextEditor?.document?.uri;
-    if (!['file', 'vscode-userdata'].includes(uri?.scheme) || !uri.fsPath) return undefined;
+    if (!onDisk(uri)) return undefined;
     for (const root of roots) {
       const relative = path.relative(root.uri.fsPath, uri.fsPath);
       if (relative && !relative.startsWith('..') && !path.isAbsolute(relative)) return `…${path.sep}${relative}`;
@@ -210,8 +222,28 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
   const setTab = tab => {
     state.tab = tab; state.selected = ''; state.collapsed = new Set(); tellMenus();
   };
+  /** The items of a text, or nothing for one that is too long or no text. */
+  const itemsOf = (text, uri, { patterns, multiline }, filterPatternIds) => {
+    const lines = text.split(/\r?\n/);
+    return scanTodoText(text, uri.fsPath, patterns, { multiline, filterPatternIds })
+      .map(item => ({ ...item, preview: String(lines[item.line - 1] || '').slice(0, 500) }));
+  };
+  const itemsOfFile = (uri, settings, filterPatternIds) => disk.file(uri.fsPath, () => vscode.workspace.fs.stat(uri), async stat => {
+    if (stat.size > MAX_FILE_BYTES) return undefined;
+    const bytes = await vscode.workspace.fs.readFile(uri);
+    return bytes.length > MAX_FILE_BYTES || bytes.includes(0) ? undefined : itemsOf(new TextDecoder().decode(bytes), uri, settings, filterPatternIds);
+  });
+  const itemsOfDocument = (document, uri, settings, filterPatternIds) => {
+    const last = drafts.get(document);
+    if (last?.rule === rule && last.version !== undefined && last.version === document.version) return last.items;
+    const text = document.getText(), isLeftOut = Buffer.byteLength(text) > MAX_FILE_BYTES || text.includes('\0');
+    const items = isLeftOut ? undefined : itemsOf(text, uri, settings, filterPatternIds);
+    drafts.set(document, { rule, version: document.version, items });
+    return items;
+  };
   const load = async () => {
     const revision = ++generation;
+    isBehind = false;
     if (!active()) { rows = []; files = []; state.summary = undefined; send(); return; }
     state.summary = 'Looking for TODO items…'; state.problem = ''; send();
     try {
@@ -241,7 +273,7 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
           : scope === 'attached' ? roots.filter(root => root.attached)
             : scope.startsWith('module:') ? roots.filter(root => `module:${root.id}` === scope) : roots;
         const rootById = new Map([...roots, ...specials].map(root => [root.id, root]));
-        const result = await collectFiles(vscode, chosenRoots, {
+        const result = await collectFiles(vscode, chosenRoots, { list: async uri => { await turn(); return disk.folder(uri.fsPath, () => entriesOf(vscode, uri)); },
           includeFile: selectedFileScope ? (uri, rootId) => {
             const root = rootById.get(rootId);
             return Boolean(root && matchesScope(selectedFileScope, path.relative(root.uri.fsPath, uri.fsPath)));
@@ -251,25 +283,24 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
         truncated = result.truncated;
         candidates = result.files;
       }
-      const next = [], scanned = [];
+      const next = [], scanned = [], now = JSON.stringify([settings.patterns, settings.multiline, filter?.patterns]);
+      if (now !== rule) { rule = now; disk.forgetFiles(); }
+      const open = new Map((vscode.workspace.textDocuments || []).filter(document => !document.isClosed && onDisk(document.uri))
+        .map(document => [fold(document.uri.fsPath), document]));
       for (const candidate of candidates) {
+        await turn();
         if (revision !== generation || disposed) return;
-        let text = candidate.text;
-        if (text === undefined) {
-          try {
-            const stat = await vscode.workspace.fs.stat(candidate.uri);
-            if (stat.size > MAX_FILE_BYTES) continue;
-            const bytes = await vscode.workspace.fs.readFile(candidate.uri);
-            if (bytes.length > MAX_FILE_BYTES || bytes.includes(0)) continue;
-            text = new TextDecoder().decode(bytes);
-          } catch { continue; }
+        let items;
+        if (candidate.text !== undefined) items = itemsOf(candidate.text, candidate.uri, settings, filterPatternIds);
+        else {
+          const document = open.get(fold(candidate.uri.fsPath));
+          try { items = document ? itemsOfDocument(document, candidate.uri, settings, filterPatternIds) : await itemsOfFile(candidate.uri, settings, filterPatternIds); }
+          catch { continue; }
+          if (!items) continue;
         }
         scanned.push(candidate);
-        const sourceLines = text.split(/\r?\n/);
-        for (const item of scanTodoText(text, candidate.uri.fsPath, settings.patterns,
-          { multiline: settings.multiline, filterPatternIds })) {
-          next.push({ ...item, uri: candidate.uri, rootId: candidate.rootId,
-            preview: String(sourceLines[item.line - 1] || '').slice(0, 500) });
+        for (const item of items) {
+          next.push({ ...item, uri: candidate.uri, rootId: candidate.rootId });
           if (next.length >= MAX_RESULTS) { truncated = true; break; }
         }
         if (next.length >= MAX_RESULTS) break;
@@ -334,6 +365,7 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
   };
   // Previous TODO and Next TODO select the item before or after the selected row, unfolding its rows, and show it in the editor.
   const step = async offset => {
+    if (isBehind) await load();
     const { previous, next } = neighbours();
     const target = offset < 0 ? previous : next;
     if (!target) return;
@@ -347,7 +379,9 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
   const handleMessage = async message => {
     if (!active() || !message || typeof message !== 'object') return;
     switch (message.type) {
-      case 'ready': case 'refresh': await load(); break;
+      case 'refresh': disk.forget();
+      // falls through
+      case 'ready': await load(); break;
       case 'tab': if (TABS.has(message.value)) { setTab(message.value); await load(); } break;
       case 'scope': if (usable(message.value)) {
         state.scopeId = message.value; state.selected = ''; await load();
@@ -397,7 +431,7 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
   });
   // The header's Project, Current File and Scope Based tabs (desktop/workbench/rocketbrainFilesHeader.ts updateTodoHeader).
   register('tab', async tab => { if (active() && TABS.has(tab) && tab !== state.tab) { setTab(tab); await load(); } });
-  register('refresh', () => load());
+  register('refresh', () => { disk.forget(); return load(); });
   register('next', () => step(1));
   register('previous', () => step(-1));
   register('settings', () => active() ? openSettings() : undefined);
@@ -406,15 +440,15 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
   for (const name of GROUPS) register(name, () => { if (active() && (name !== 'flatten' || grouping[state.tab].packages)) group({ [name]: !grouping[state.tab][name] }); });
   register('speedSearch', () => { if (!active() || !view) return; view.show?.(false); post({ type: 'speedSearch' }); });
   tellMenus();
+  // A hidden window reads when it is shown, or when Next TODO and Previous TODO go through its rows.
+  const follow = () => { if (view?.visible) void load(); else if (view) isBehind = true; };
   subscriptions.push(vscode.workspace.onDidChangeConfiguration(event => {
-    if (event.affectsConfiguration('rocketbrain.database.todoPatterns') ||
-        event.affectsConfiguration('rocketbrain.database.todoFilters') ||
-        event.affectsConfiguration('rocketbrain.database.todoMultiline')) void load();
+    if (['todoPatterns', 'todoFilters', 'todoMultiline'].some(name => event.affectsConfiguration('rocketbrain.database.' + name))) follow();
   }));
   subscriptions.push(vscode.window.onDidChangeActiveTextEditor?.(() => {
     // Current File follows the active editor, on its tab and as a Scope Based scope.
-    if (state.tab === 'current' || (state.tab === 'scope' && state.scopeId === 'current')) void load();
-    else if (state.tab === 'scope') send();
+    if (state.tab === 'current' || (state.tab === 'scope' && state.scopeId === 'current')) follow();
+    else if (state.tab === 'scope' && view?.visible) send();
   }) || { dispose() {} });
   if (defaultProject?.onDidChange) subscriptions.push(defaultProject.onDidChange(() => {
     if (view?.visible) void load();

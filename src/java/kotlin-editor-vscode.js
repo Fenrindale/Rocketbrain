@@ -10,11 +10,13 @@ const {registerKotlinRename} = require('./kotlin-rename-vscode');
 const {registerKotlinNullability} = require('./kotlin-nullability-vscode');
 const {createKotlinEditorScope}=require('./kotlin-editor-scope');
 const {isReactorComponent,reviewKotlinReactor,prepareKotlinReactor} = require('./kotlin-maven-reactor');
+const {failureTexts,plainAnswers,quietClient} = require('./engine-client');
 
 const COMMANDS={start:'rocketbrain.kotlinEditor.start',stop:'rocketbrain.kotlinEditor.stop',output:'rocketbrain.kotlinEditor.output',reactor:'rocketbrain.kotlinEditor.startMavenReactor'};
+const OUTPUT='Rocketbrain Kotlin Editor',TEXTS=failureTexts('Kotlin',OUTPUT);
 
 function registerKotlinEditor(context,vscode,java) {
-  const output=vscode.window.createOutputChannel('Rocketbrain Kotlin Editor',{log:true});
+  const output=vscode.window.createOutputChannel(OUTPUT,{log:true});
   const subscriptions=[output];
   const reactorReviews=new WeakMap();
   let state={state:'stopped'}, active, preparation, closing, disposed=false, suspended=false, pending=Promise.resolve();
@@ -106,21 +108,30 @@ function registerKotlinEditor(context,vscode,java) {
       if (!folder) throw fail('Keep the Kotlin project inside an open workspace.');
       const scope={uri,name:path.basename(launch.root),index:folder.index};
       const selected=createKotlinEditorScope(launch.root,()=>active===record&&!record.stopping&&vscode.workspace.isTrusted);
-      const { LanguageClient,ErrorAction,CloseAction }=require('vscode-languageclient/node');
+      const { LanguageClient,ErrorAction,CloseAction,RevealOutputChannelOn }=require('vscode-languageclient/node');
       const files=launch.buildTool==='maven'
         ? '**/{*.kt,*.kts,*.java,pom.xml,build.gradle,build.gradle.kts,kls-classpath*,kotlinLspClasspath*}'
         : '**/{*.kt,*.kts,build.gradle,settings.gradle,gradle.properties}';
       record.watcher=vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(scope,files));
       if (reactor) watchReactor(record);
-      record.client=new LanguageClient('rocketbrain-kotlin-editor','Rocketbrain Kotlin Editor',
+      // The library doesn't call closed() when it shuts the server down after an error of the connection.
+      const ended=()=>{
+        if (active!==record || record.stopping) return;
+        active=undefined;
+        nullability.clear();
+        report('error',{message:'The Kotlin language server exited. Check the Rocketbrain Kotlin Editor output.'});
+        void release(record).catch(error=>output.appendLine(error.message));
+      };
+      record.client=new (quietClient(LanguageClient))('rocketbrain-kotlin-editor',OUTPUT,
         {command:launch.command,args:launch.args,options:launch.options},{
-          workspaceFolder:scope,outputChannel:output,
+          workspaceFolder:scope,outputChannel:output,revealOutputChannelOn:RevealOutputChannelOn.Never,initializationFailedHandler:()=>false,
           documentSelector:[{scheme:'file',language:'kotlin',pattern:new vscode.RelativePattern(scope,'**/*.kt')}],
           uriConverters:{code2Protocol:uri=>uri.scheme==='file' && !uri.authority ? kotlinProtocolUri(uri.fsPath) : uri.toString(),
             protocol2Code:value=>vscode.Uri.parse(value)},
           synchronize:{fileEvents:record.watcher},markdown:{isTrusted:false},
           middleware:{
             ...selected.middleware,
+            sendRequest:plainAnswers(output,TEXTS),
             provideCompletionItem:selected.request,
             provideHover:selected.request,
             provideSignatureHelp:selected.request,
@@ -168,17 +179,9 @@ function registerKotlinEditor(context,vscode,java) {
               }
             }
           },
-          errorHandler:{error:()=>({action:ErrorAction.Shutdown}),closed:()=>{
-            if (active===record && !record.stopping) {
-              active=undefined;
-              nullability.clear();
-              report('error',{message:'The Kotlin language server exited. Check the Rocketbrain Kotlin Editor output.'});
-              void release(record).catch(error=>output.appendLine(error.message));
-            }
-            return {action:CloseAction.DoNotRestart};
-          }}
+          errorHandler:{error:()=>{ended();return {action:ErrorAction.Shutdown};},closed:()=>{ended();return {action:CloseAction.DoNotRestart};}}
         });
-      await Promise.race([record.client.start(),new Promise((_,reject)=>{
+      await Promise.race([record.client.start().catch(cause=>{throw Object.assign(fail(TEXTS.notStarted),{cause});}),new Promise((_,reject)=>{
         timeout=setTimeout(()=>reject(fail('Kotlin editor startup timed out. Check its Output channel.')),90000);
       })]);
       trusted();

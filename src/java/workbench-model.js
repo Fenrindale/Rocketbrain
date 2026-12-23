@@ -9,8 +9,10 @@ const fail=message=>Object.assign(new Error(message),{code:'ROCKETBRAIN_JAVA_WOR
 const id=(kind,value)=>kind+':'+hash(value).slice(0,24),cancelled=c=>c?.isCancellationRequested||c?.aborted;
 function local(value){if(typeof value!=='string'||!value||value.length>4096||value.includes('\0'))throw fail('Use a bounded local Java project path.');if(value.startsWith('file:')){const u=new URL(value);if(u.hostname&&u.hostname!=='localhost')throw fail('Network file hosts are unsupported.');return fileURLToPath(u);}if(!path.isAbsolute(value)||/^[a-z]+:/i.test(value)&&!(/^[A-Za-z]:[\\/]/.test(value)))throw fail('Use an absolute local file path or file URI.');return value;}
 function workspacePath(value,roots,{directory=true}={}){const candidate=local(value),stat=fs.lstatSync(candidate);if(stat.isSymbolicLink())throw fail('Project paths must not be symbolic links.');const real=fs.realpathSync(candidate);if(!roots.some(root=>inside(root,real))||directory&&!stat.isDirectory()||!directory&&!stat.isFile())throw fail('Java project/source paths must remain inside an open local workspace.');return real;}
-function workspaceRoots(folders){return folders.filter(f=>f?.uri?.scheme==='file'||typeof f==='string').map(f=>fs.realpathSync(local(typeof f==='string'?f:f.uri.toString())));}
-function buildFingerprint(root){return hash(['pom.xml','build.gradle','build.gradle.kts','settings.gradle','settings.gradle.kts','gradle.properties'].map(name=>{const p=path.join(root,name);if(!fs.existsSync(p))return[name,null];const st=fs.lstatSync(p);if(!st.isFile()||st.isSymbolicLink()||st.size>LIMITS.fileBytes)throw fail('Build files must be bounded regular local files.');return[name,hash(fs.readFileSync(p))];}));}
+const localFolders=folders=>folders.filter(f=>f?.uri?.scheme==='file'||typeof f==='string').map(f=>local(typeof f==='string'?f:f.uri.toString()));
+function workspaceRoots(folders){return localFolders(folders).map(folder=>fs.realpathSync(folder));}
+const BUILD_FILES=Object.freeze(['pom.xml','build.gradle','build.gradle.kts','settings.gradle','settings.gradle.kts','gradle.properties']);
+function buildFingerprint(root){return hash(BUILD_FILES.map(name=>{const p=path.join(root,name);if(!fs.existsSync(p))return[name,null];const st=fs.lstatSync(p);if(!st.isFile()||st.isSymbolicLink()||st.size>LIMITS.fileBytes)throw fail('Build files must be bounded regular local files.');return[name,hash(fs.readFileSync(p))];}));}
 const includeNonJavaProjects=Object.freeze([Object.freeze({includeNonJava:true})]);
 function projectToolFromNatures(natures){if(!Array.isArray(natures))return null;const known=new Set();if(natures.includes('org.eclipse.m2e.core.maven2Nature'))known.add('maven');if(natures.includes('org.eclipse.buildship.core.gradleprojectnature'))known.add('gradle');return known.size===1?[...known][0]:null;}
 function projectToolFromDescriptor(natures,root){const nature=projectToolFromNatures(natures);if(nature)return nature;if(Array.isArray(natures)&&natures.includes('org.eclipse.jdt.core.javanature')&&!natures.includes('org.eclipse.m2e.core.maven2Nature')&&!natures.includes('org.eclipse.buildship.core.gradleprojectnature')&&fs.existsSync(path.join(root,'.project')))return 'eclipse';return fs.existsSync(path.join(root,'pom.xml'))?'maven':fs.existsSync(path.join(root,'build.gradle'))||fs.existsSync(path.join(root,'build.gradle.kts'))?'gradle':'java';}
@@ -28,6 +30,82 @@ function physicalWorkspacePath(value,roots,{directory=true}={}) {
  return physical;
 }
 
+// What a refresh has read of a file counts until the file has another time, size or identity. The files are read by path here, whoever
+// asks, so that a refresh without a change reads none of them.
+const TICK_MS=20,kept=Object.freeze({source:new Map(),build:new Map(),pom:new Map()});
+const fileKey=file=>process.platform==='win32'?file.toLowerCase():file;
+const markOf=stat=>[stat.dev,stat.ino,stat.size,stat.mtimeMs,stat.ctimeMs].join('|');
+const ageOf=stat=>Date.now()-Math.max(stat.mtimeMs,stat.ctimeMs);
+// The times of files go by the ticks of the clock: a file written in this very tick could be written once more without a trace. It is
+// looked at a moment later, and what still has the time of now, or one to come, is not kept. The time of a file has parts of a
+// millisecond and the one of now has none, so a file that was just written may seem to be written a little later.
+async function look(file,stat){
+ let found=await stat(file);
+ if(Math.abs(ageOf(found))<TICK_MS){await new Promise(resolve=>setTimeout(resolve,TICK_MS));found=await stat(file);}
+ return {stat:found,isSettled:ageOf(found)>=TICK_MS};
+}
+async function readKept(store,file,{stat,isSettled},read){
+ const key=fileKey(file),mark=markOf(stat),before=store.get(key);
+ if(before?.mark===mark)return before.value;
+ const value=await read();
+ if(isSettled)store.set(key,{mark,value});else store.delete(key);
+ return value;
+}
+
+// fs.realpathSync for a refresh. The folders above its many paths are the same ones: each is looked at once, and only a path with a
+// link in it is followed.
+function createRealPath(){
+ const links=new Map();
+ const isLink=folder=>{
+  if(!links.has(folder))links.set(folder,fs.promises.lstat(folder).then(stat=>stat.isSymbolicLink()));
+  return links.get(folder);
+ };
+ return async value=>{
+  const file=path.resolve(value),{root}=path.parse(file);
+  for(let current=file;current!==root;current=path.dirname(current))if(await isLink(current))return fs.realpathSync(file);
+  return file;
+ };
+}
+
+const nextTurn=()=>new Promise(resolve=>setImmediate(resolve));
+// Gives the thread back whenever this work has held it for a few milliseconds.
+function createPause(most=4){
+ let since=performance.now(),turn;
+ const free=()=>turn??=nextTurn().then(()=>{turn=undefined;since=performance.now();});
+ return async()=>{while(performance.now()-since>=most)await free();};
+}
+// Runs a step for every item, a few at a time, and answers in the order of the items.
+async function inOrder(items,step,most=8){
+ const answers=new Array(items.length);let next=0;
+ await Promise.all(Array.from({length:Math.min(most,items.length)},async()=>{
+  try{while(next<items.length){const at=next++;answers[at]=await step(items[at]);}}
+  catch(error){next=items.length;throw error;}
+ }));
+ return answers;
+}
+
+// buildFingerprint for a refresh: the same value, from the build files that changed.
+async function readFingerprint(root,used,pause){
+ const files=[];
+ for(const name of BUILD_FILES){
+  const file=path.join(root,name);
+  try{await fs.promises.access(file);}catch{files.push([name,null]);continue;}
+  const found=await look(file,fs.promises.lstat).catch(isGone);
+  if(!found){files.push([name,null]);continue;}
+  const {stat}=found;
+  if(!stat.isFile()||stat.isSymbolicLink()||stat.size>LIMITS.fileBytes)throw fail('Build files must be bounded regular local files.');
+  used.build.add(fileKey(file));
+  files.push([name,await readKept(kept.build,file,found,async()=>hashBytes(await fs.promises.readFile(file),pause))]);
+ }
+ return hash(files);
+}
+// The hash of the bytes as hash() makes it, piece by piece.
+async function hashBytes(bytes,pause){
+ const sum=crypto.createHash('sha256').update('{"type":"Buffer","data":[');
+ for(let at=0;at<bytes.length;at+=8192){await pause();sum.update((at?',':'')+bytes.subarray(at,at+8192).join(','));}
+ return sum.update(']}').digest('hex');
+}
+
 function localMavenFacts(root) {
  const file=path.join(root,'pom.xml');
  try {
@@ -37,9 +115,19 @@ function localMavenFacts(root) {
  } catch { /* An unsupported descriptor supplies no build-only identity. */ }
 }
 
+async function readMavenFacts(root,used) {
+ const file=path.join(root,'pom.xml');
+ try {
+  const found=await look(file,fs.promises.lstat),{stat}=found;
+  if(!stat.isFile()||stat.isSymbolicLink()||stat.size>LIMITS.fileBytes)return;
+  used.pom.add(fileKey(file));
+  return await readKept(kept.pom,file,found,async()=>pomFacts({path:file,text:await fs.promises.readFile(file,'utf8')}));
+ } catch { /* An unsupported descriptor supplies no build-only identity. */ }
+}
+
+const buildOnlyPackaging=pom=>pom?.gav.artifact&&['pom','ear'].includes(pom.packaging)?pom.packaging:undefined;
 function mavenBuildOnlyPackaging(root) {
- const pom=localMavenFacts(root);
- if(pom?.gav.artifact&&['pom','ear'].includes(pom.packaging))return pom.packaging;
+ return buildOnlyPackaging(localMavenFacts(root));
 }
 
 function observedProjectRoots(values,roots) {
@@ -50,11 +138,13 @@ function observedProjectRoots(values,roots) {
  return physical;
 }
 
-function mavenReactorMembers(root,roots) {
+// The members of a reactor as its POMs prove them. It asks for the facts of one POM after the other, so that a refresh can read them
+// without holding the thread.
+function* reactorMembers(root,roots) {
  const members=new Set(), visiting=new Set();
  const safeModule=/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/;
- function visit(parent,depth){
-  const reactor=localMavenFacts(parent),gav=reactor?.gav;
+ function* visit(parent,depth){
+  const reactor=yield parent,gav=reactor?.gav;
   if(reactor?.packaging!=='pom'||reactor.profiles||!gav.group||!gav.artifact||!gav.version||
      !reactor.modules.length||depth>8)return false;
   if(visiting.has(parent))return false;
@@ -67,18 +157,24 @@ function mavenReactorMembers(root,roots) {
    try { member=physicalWorkspacePath(candidate,roots); } catch { return false; }
    if(member!==candidate||!inside(root,member)||member===root||members.has(member)||
       members.size>=LIMITS.projects-1)return false;
-   const child=localMavenFacts(member);
+   const child=yield member;
    if(!child?.parent||!child.gav.artifact||!child.gav.group||!child.gav.version||
       ['group','artifact','version'].some(key=>child.parent[key]!==gav[key]))return false;
    const parentPom=path.join(parent,'pom.xml');
    if(path.resolve(member,child.parentRelativePath||'')!==parentPom)return false;
    members.add(member);
-   if(child.packaging==='pom'&&child.modules.length&&!visit(member,depth+1))return false;
+   if(child.packaging==='pom'&&child.modules.length&&!(yield* visit(member,depth+1)))return false;
   }
   visiting.delete(parent);
   return true;
  }
- return visit(root,0)?[...members]:undefined;
+ return (yield* visit(root,0))?[...members]:undefined;
+}
+function mavenReactorMembers(root,roots) {
+ const walk=reactorMembers(root,roots);
+ let step=walk.next();
+ while(!step.done)step=walk.next(localMavenFacts(step.value));
+ return step.value;
 }
 function gradleStaticReview(root,roots) {
  const choices=['settings.gradle','settings.gradle.kts'].filter(name=>fs.existsSync(path.join(root,name)));
@@ -164,23 +260,30 @@ function verifiedModuleGraph(root,tool,roots){
  return {members,fingerprint:hash(members.map(member=>[member,buildFingerprint(member)]))};
 }
 
-async function collectMavenBuildProjects(projects,roots,request,cancellation) {
+async function collectMavenBuildProjects(projects,roots,request,cancellation,used,pause) {
  const observed=await request('java.project.getAll',includeNonJavaProjects,cancellation);
  if(!Array.isArray(observed)||observed.length>LIMITS.projects)return;
- const seen=new Set(projects.map(project=>physicalWorkspacePath(project.root,roots)));
- const physical=observedProjectRoots(observed,roots);
- function add(root,packaging,reactorMembers){
+ const seen=new Set(),physical=new Set(),facts=root=>readMavenFacts(root,used);
+ for(const project of projects){await pause();seen.add(physicalWorkspacePath(project.root,roots));}
+ for(const value of observed){await pause();for(const root of observedProjectRoots([value],roots))physical.add(root);}
+ async function membersOf(root){
+  const walk=reactorMembers(root,roots);
+  let step=walk.next();
+  while(!step.done){const pom=await facts(step.value);await pause();step=walk.next(pom);}
+  return step.value;
+ }
+ async function add(root,packaging,reactorMembers){
   if(projects.length>=LIMITS.projects)throw fail(`Inspect at most ${LIMITS.projects} imported Java and Maven build projects.`);
   projects.push({id:id('project',root),uri:pathToFileURL(root).href,root,name:path.basename(root),jdk:null,
-   compliance:null,natures:[],tool:'maven',buildOnly:true,packaging,buildFingerprint:buildFingerprint(root),
+   compliance:null,natures:[],tool:'maven',buildOnly:true,packaging,buildFingerprint:await readFingerprint(root,used,pause),
    ...(reactorMembers&&{reactorMembers}),sourceRoots:[],libraries:[],languages:[],outputRoots:[]});
   seen.add(root);
  }
  for(const root of physical){
   if(cancelled(cancellation))throw fail('Java project refresh cancelled.');
   if(seen.has(root))continue;
-  const packaging=mavenBuildOnlyPackaging(root);
-  if(packaging)add(root,packaging);
+  const packaging=buildOnlyPackaging(await facts(root));
+  if(packaging)await add(root,packaging);
  }
  // m2e can keep the aggregator itself under Eclipse metadata while giving its
  // imported members their actual source paths. Prove the reactor from the POMs.
@@ -195,26 +298,180 @@ async function collectMavenBuildProjects(projects,roots,request,cancellation) {
  for(const root of candidateAggregators){
   if(cancelled(cancellation))throw fail('Java project refresh cancelled.');
   if(seen.has(root))continue;
+  await pause();
   try { if(physicalWorkspacePath(root,roots)!==root)continue; } catch { continue; }
-   const members=mavenReactorMembers(root,roots);
-   const importable=members?.filter(member=>!mavenBuildOnlyPackaging(member));
-   if(importable?.length&&importable.every(member=>physical.has(member)))add(root,'pom',members);
+   const members=await membersOf(root),importable=[];
+   for(const member of members||[])if(!buildOnlyPackaging(await facts(member)))importable.push(member);
+   if(importable.length&&importable.every(member=>physical.has(member)))await add(root,'pom',members);
  }
 }
 
-function packageName(source,language='java'){const {tokens,issues}=lexJava(source);if(issues.some(x=>/Unicode|Unterminated/.test(x)))return null;const at=tokens.findIndex(t=>t.kind==='id'&&t.text==='package');if(at<0)return'';const parts=[];for(let i=at+1;i<tokens.length;i++){const t=tokens[i];if(language!=='java'&&/\r?\n/.test(source.slice(tokens[i-1].end,t.start)))return parts.length%2===1?parts.join(''):null;if(t.text===';')return parts.length%2===1?parts.join(''):null;if(parts.length%2===0&&t.kind==='id'||parts.length%2===1&&t.text==='.')parts.push(t.text);else return null;}return language!=='java'&&parts.length%2===1?parts.join(''):null;}
-async function collectProjects({request,folders,cancellation}={}){const roots=workspaceRoots(folders||[]),raw=await request('java.project.getAll',[],cancellation);if(!Array.isArray(raw)||raw.length>LIMITS.projects)throw fail('Inspect at most ' + LIMITS.projects + ' imported Java projects.');const projects=[];let files=0,bytes=0,entries=0;for(const value of raw){if(cancelled(cancellation))throw fail('Java project refresh cancelled.');let root;try{root=workspacePath(String(value),roots);}catch{continue;}if(projects.some(p=>p.root===root))continue;const uri=pathToFileURL(root).href,keys=['org.eclipse.jdt.ls.core.sourcePaths','org.eclipse.jdt.ls.core.vm.location','org.eclipse.jdt.ls.core.outputPath','org.eclipse.jdt.ls.core.natureIds','org.eclipse.jdt.ls.core.classpathEntries','org.eclipse.jdt.core.compiler.compliance'],settings=await request('java.project.getSettings',[uri,keys],cancellation);if(!settings||typeof settings!=='object'||Array.isArray(settings))throw fail('The Java engine returned invalid project settings.');const sources=settings[keys[0]]||[];if(!Array.isArray(sources)||sources.length>LIMITS.sourceRoots)throw fail('A Java project supports at most 100 source roots.');const cp=await request('java.project.getClasspaths',[uri,{scope:'runtime'}],cancellation);if(!cp||!Array.isArray(cp.classpaths)||!Array.isArray(cp.modulepaths)||cp.classpaths.length+cp.modulepaths.length>LIMITS.libraries)throw fail('The Java engine returned an unsupported classpath.');const project={id:id('project',root),uri,root,name:path.basename(root),jdk:typeof settings[keys[1]]==='string'?settings[keys[1]]:null,compliance:settings[keys[5]]||null,natures:Array.isArray(settings[keys[3]])?settings[keys[3]]:[],tool:projectToolFromDescriptor(settings[keys[3]],root),buildFingerprint:buildFingerprint(root),sourceRoots:[],libraries:[],languages:[]};
- const conventional=project.tool==='java'?[]:['src/main/kotlin','src/test/kotlin','src/main/groovy','src/test/groovy'].map(folder=>path.join(root,folder)).filter(folder=>fs.existsSync(folder)&&!fs.lstatSync(folder).isSymbolicLink()&&fs.statSync(folder).isDirectory());
- const seenRoots=new Set(),languages=new Set();
- for(const source of [...new Set([...sources,...conventional])]){let sourceRoot;try{sourceRoot=workspacePath(source,roots);}catch{project.sourceRoots.push({id:id('source-unavailable',String(source)),path:String(source),unavailable:true,packages:[]});continue;}if(seenRoots.has(sourceRoot))continue;seenRoots.add(sourceRoot);const packages=new Map(),walk=(directory,depth=0)=>{if(depth>LIMITS.directoryDepth)throw fail('Logical Java browsing exceeds 64 directory levels.');const handle=fs.opendirSync(directory);try{let entry;while((entry=handle.readSync())!==null){if(++entries>LIMITS.entries)throw fail('Logical Java browsing exceeds 20000 directory entries.');if(cancelled(cancellation))throw fail('Java project refresh cancelled.');const file=path.join(directory,entry.name);if(entry.isSymbolicLink())continue;if(entry.isDirectory()){if(!['.git','node_modules','.gradle','.metadata'].includes(entry.name))walk(file,depth+1);continue;}if(!entry.isFile()||!/\.(?:java|kt|groovy)$/.test(entry.name))continue;const language=entry.name.endsWith('.kt')?'kotlin':entry.name.endsWith('.groovy')?'groovy':'java';languages.add(language);const st=fs.statSync(file);if(++files>LIMITS.files||st.size>LIMITS.fileBytes||(bytes+=st.size)>LIMITS.sourceBytes)throw fail('Logical Java browsing exceeds 8192 files, 1 MiB/file or 32 MiB total.');const pkg=packageName(fs.readFileSync(file,'utf8'),language),label=pkg===null?'(unresolved package)':pkg||'(default package)';if(!packages.has(label))packages.set(label,{id:id('package',[sourceRoot,label]),name:label,unresolved:pkg===null,files:[]});packages.get(label).files.push({id:id('file',file),name:entry.name,path:file,uri:pathToFileURL(file).href,language});}}finally{handle.closeSync();}};walk(sourceRoot);project.sourceRoots.push({id:id('source',sourceRoot),path:sourceRoot,name:path.relative(root,sourceRoot)||'.',packages:[...packages.values()].sort((a,b)=>a.name.localeCompare(b.name))});}
- for(const [kind,values]of [['classpath',cp.classpaths],['modulepath',cp.modulepaths]])for(const value of values){if(typeof value!=='string'||value.length>4096||value.includes('\0'))throw fail('Invalid observed Java library path.');let file;try{file=local(value);}catch{project.libraries.push({id:id('library',[kind,value]),name:value,kind,unavailable:true});continue;}project.libraries.push({id:id('library',[kind,file]),name:path.basename(file),path:file,kind});}project.languages=[...languages].sort();
- describeSourceLayout(project,settings[keys[4]],settings[keys[2]]);
- applyImlLayout(project,roots);
- projects.push(project);}
- bindProjectOutputs(projects);
- await collectMavenBuildProjects(projects,roots,request,cancellation);
- return{format:'RocketbrainJavaWorkbench',formatVersion:1,projects,limits:LIMITS,observed:true,sourceFiles:files,sourceBytes:bytes,classpathSource:'Public JDT project settings/classpaths; package declarations from bounded local source, archive contents are not followed.'};}
+const OPENING=/\/\/|\/\*|"""|["']/g,PACKAGE=/(?<![\p{L}\p{N}_$])package(?![\p{L}\p{N}_$])/u;
+// Where the word package stands as code, or -1. Undefined when a comment or a text of the file has no end: such a file is being written.
+function packageAt(source){
+ for(let at=0,found=-1;;){
+  OPENING.lastIndex=at;
+  const opening=OPENING.exec(source),end=opening?opening.index:source.length;
+  if(found<0){const word=source.slice(at,end).search(PACKAGE);if(word>=0)found=at+word;}
+  if(!opening)return found;
+  const mark=opening[0],start=end+mark.length;
+  let close=start;
+  if(mark==='//'||mark==='/*')close=source.indexOf(mark==='//'?'\n':'*/',start);
+  else for(;;close++){
+   close=source.indexOf(mark,close);
+   let slashes=0;while(close-slashes>start&&source[close-slashes-1]==='\\')slashes++;
+   if(close<0||slashes%2===0)break;
+  }
+  if(close<0)return mark==='//'?found:undefined;
+  at=close+(mark==='//'?1:mark.length);
+ }
+}
+// The name after the word package, null for one that is none; undefined when the tokens end before the statement does.
+function declaredPackage(source,tokens,language){
+ const parts=[];
+ for(let i=1;i<tokens.length;i++){
+  const t=tokens[i],isName=parts.length%2===1;
+  if(language!=='java'&&/\r?\n/.test(source.slice(tokens[i-1].end,t.start))||t.text===';')return isName?parts.join(''):null;
+  if(!isName&&t.kind==='id'||isName&&t.text==='.')parts.push(t.text);else return null;
+ }
+ return undefined;
+}
+function packageName(source,language='java'){
+ if(/\\u+[a-fA-F0-9]{4}/.test(source))return null;
+ const start=packageAt(source);
+ if(start===undefined)return null;
+ if(start<0)return'';
+ for(let size=1024;;size*=4){
+  const head=source.slice(start,start+size),isAll=start+size>=source.length,{tokens}=lexJava(head);
+  // The last token of a piece may go on behind it.
+  const name=declaredPackage(head,isAll?tokens:tokens.slice(0,-1),language);
+  if(name!==undefined)return name;
+  if(isAll)return language!=='java'&&tokens.length%2===0?tokens.slice(1).map(t=>t.text).join(''):null;
+ }
+}
+
+const languageOf=file=>file.endsWith('.kt')?'kotlin':file.endsWith('.groovy')?'groovy':'java';
+/** The package a source file stands in when this is its text; null when it can't be told. */
+const packageIn=(file,text)=>packageName(text,languageOf(file));
+const oversized=()=>fail('Logical Java browsing exceeds 8192 files, 1 MiB/file or 32 MiB total.');
+const isGone=error=>{if(error.code!=='ENOENT')throw error;return undefined;};
+// The source files under a root, in the order of the disk.
+async function listSources(root,count,check){
+ const files=[];
+ async function walk(directory,depth){
+  if(depth>LIMITS.directoryDepth)throw fail('Logical Java browsing exceeds 64 directory levels.');
+  const opened=fs.promises.opendir(directory),handle=await(depth?opened.catch(isGone):opened);
+  if(!handle)return;
+  for await(const entry of handle){
+   if(++count.entries>LIMITS.entries)throw fail('Logical Java browsing exceeds 20000 directory entries.');
+   check();
+   const file=path.join(directory,entry.name);
+   if(entry.isSymbolicLink())continue;
+   if(entry.isDirectory()){if(!['.git','node_modules','.gradle','.metadata'].includes(entry.name))await walk(file,depth+1);continue;}
+   if(!entry.isFile()||!/\.(?:java|kt|groovy)$/.test(entry.name))continue;
+   if(++count.files>LIMITS.files)throw oversized();
+   files.push(file);
+  }
+ }
+ await walk(root,0);
+ return files;
+}
+const sourceEntry=file=>Object.freeze({id:id('file',file),name:path.basename(file),path:file,uri:pathToFileURL(file).href,language:languageOf(file)});
+// A source file as the model names it and its package, null when that can't be told. Undefined when the file is gone meanwhile.
+async function readSource(file,{count,openText,pause}={}){
+ const found=await look(file,fs.promises.stat).catch(isGone);
+ if(!found)return undefined;
+ if(count&&(found.stat.size>LIMITS.fileBytes||(count.bytes+=found.stat.size)>LIMITS.sourceBytes))throw oversized();
+ const known=kept.source.get(fileKey(file))?.value.entry,entry=known?.path===file?known:sourceEntry(file),open=openText?.(file);
+ if(open!==undefined)return{entry,package:packageIn(file,open)};
+ const read=async()=>{const text=await fs.promises.readFile(file,'utf8');await pause?.();return{entry,package:packageIn(file,text)};};
+ const source=await readKept(kept.source,file,found,read).catch(isGone);
+ return source&&(source.entry===entry?source:{...source,entry});
+}
+/** Whether a source file that was written stands in another package than when the projects were read, or was not among them. */
+async function packageMoved(file){
+ const before=kept.source.get(fileKey(file))?.value;
+ return !before||(await readSource(file).catch(()=>undefined))?.package!==before.package;
+}
+
+/**
+ * The Java projects of the workspace as the engine and the disk give them. openText answers the text of a file that is changed in an editor;
+ * onRead is called when the disk is read from here on. The thread is given back every few milliseconds, and what was read of a file is kept.
+ */
+async function collectProjects({request,folders,cancellation,openText,onRead}={}){
+ const realPath=createRealPath(),roots=[];
+ for(const folder of localFolders(folders||[]))roots.push(await realPath(folder));
+ const raw=await request('java.project.getAll',[],cancellation);
+ if(!Array.isArray(raw)||raw.length>LIMITS.projects)throw fail('Inspect at most ' + LIMITS.projects + ' imported Java projects.');
+ onRead?.();
+ // workspacePath without holding the thread.
+ const folderAt=async value=>{
+  const folder=local(value),stat=await fs.promises.lstat(folder),real=await realPath(folder);
+  if(stat.isSymbolicLink()||!stat.isDirectory()||!roots.some(root=>inside(root,real)))throw fail('Java project/source paths must remain inside an open local workspace.');
+  return real;
+ };
+ const isFolder=folder=>fs.promises.lstat(folder).then(stat=>stat.isDirectory(),()=>false);
+ const projects=[],count={files:0,bytes:0,entries:0},pause=createPause(),used={source:new Set(),build:new Set(),pom:new Set()};
+ const check=()=>{if(cancelled(cancellation))throw fail('Java project refresh cancelled.');};
+ let sourceFiles=0;
+ for(const value of raw){
+  check();await pause();
+  let root;try{root=await folderAt(String(value));}catch{continue;}
+  if(projects.some(p=>p.root===root))continue;
+  const uri=pathToFileURL(root).href,keys=['org.eclipse.jdt.ls.core.sourcePaths','org.eclipse.jdt.ls.core.vm.location','org.eclipse.jdt.ls.core.outputPath','org.eclipse.jdt.ls.core.natureIds','org.eclipse.jdt.ls.core.classpathEntries','org.eclipse.jdt.core.compiler.compliance'];
+  const settings=await request('java.project.getSettings',[uri,keys],cancellation);
+  if(!settings||typeof settings!=='object'||Array.isArray(settings))throw fail('The Java engine returned invalid project settings.');
+  const sources=settings[keys[0]]||[];
+  if(!Array.isArray(sources)||sources.length>LIMITS.sourceRoots)throw fail('A Java project supports at most 100 source roots.');
+  const cp=await request('java.project.getClasspaths',[uri,{scope:'runtime'}],cancellation);
+  if(!cp||!Array.isArray(cp.classpaths)||!Array.isArray(cp.modulepaths)||cp.classpaths.length+cp.modulepaths.length>LIMITS.libraries)throw fail('The Java engine returned an unsupported classpath.');
+  await pause();
+  const project={id:id('project',root),uri,root,name:path.basename(root),jdk:typeof settings[keys[1]]==='string'?settings[keys[1]]:null,compliance:settings[keys[5]]||null,natures:Array.isArray(settings[keys[3]])?settings[keys[3]]:[],tool:projectToolFromDescriptor(settings[keys[3]],root),buildFingerprint:await readFingerprint(root,used,pause),sourceRoots:[],libraries:[],languages:[]};
+  const conventional=[];
+  for(const folder of project.tool==='java'?[]:['src/main/kotlin','src/test/kotlin','src/main/groovy','src/test/groovy'].map(folder=>path.join(root,folder)))if(await isFolder(folder))conventional.push(folder);
+  const seenRoots=new Set(),languages=new Set();
+  for(const source of [...new Set([...sources,...conventional])]){
+   await pause();
+   let sourceRoot;
+   try{sourceRoot=await folderAt(source);}
+   catch{project.sourceRoots.push({id:id('source-unavailable',String(source)),path:String(source),unavailable:true,packages:[]});continue;}
+   if(seenRoots.has(sourceRoot))continue;
+   seenRoots.add(sourceRoot);
+   const listed=await listSources(sourceRoot,count,check);
+   const read=await inOrder(listed,async file=>{check();await pause();used.source.add(fileKey(file));return readSource(file,{count,openText,pause});});
+   const packages=new Map();
+   for(const found of read){
+    if(!found)continue;
+    await pause();
+    sourceFiles++;languages.add(found.entry.language);
+    const label=found.package===null?'(unresolved package)':found.package||'(default package)';
+    if(!packages.has(label))packages.set(label,{id:id('package',[sourceRoot,label]),name:label,unresolved:found.package===null,files:[]});
+    packages.get(label).files.push(found.entry);
+   }
+   project.sourceRoots.push({id:id('source',sourceRoot),path:sourceRoot,name:path.relative(root,sourceRoot)||'.',packages:[...packages.values()].sort((a,b)=>a.name.localeCompare(b.name))});
+  }
+  for(const [kind,values]of [['classpath',cp.classpaths],['modulepath',cp.modulepaths]])for(const value of values){
+   await pause();
+   if(typeof value!=='string'||value.length>4096||value.includes('\0'))throw fail('Invalid observed Java library path.');
+   let file;
+   try{file=local(value);}catch{project.libraries.push({id:id('library',[kind,value]),name:value,kind,unavailable:true});continue;}
+   project.libraries.push({id:id('library',[kind,file]),name:path.basename(file),path:file,kind});
+  }
+  project.languages=[...languages].sort();
+  await pause();
+  describeSourceLayout(project,settings[keys[4]],settings[keys[2]]);
+  await pause();
+  applyImlLayout(project,roots);
+  projects.push(project);
+ }
+ // The libraries of one project after the other: all the outputs are wanted for each, and there may be thousands of libraries.
+ for(const project of projects){await pause();bindProjectOutputs(projects.map(other=>other===project?other:{...other,libraries:[]}));}
+ await collectMavenBuildProjects(projects,roots,request,cancellation,used,pause);
+ for(const [name,store]of Object.entries(kept))for(const key of store.keys())if(!used[name].has(key))store.delete(key);
+ await nextTurn();
+ return{format:'RocketbrainJavaWorkbench',formatVersion:1,projects,limits:LIMITS,observed:true,sourceFiles,sourceBytes:count.bytes,classpathSource:'Public JDT project settings/classpaths; package declarations from bounded local source, archive contents are not followed.'};
+}
 function argumentsList(value=[]){if(!Array.isArray(value)||value.length>LIMITS.arguments||value.some(v=>typeof v!=='string'||v.includes('\0'))||Buffer.byteLength(JSON.stringify(value))>LIMITS.argumentBytes)throw fail('Use at most 64 arguments totaling 8 KiB.');return [...value];}
 function environment(value={}){if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length>LIMITS.environment||Buffer.byteLength(JSON.stringify(value))>LIMITS.environmentBytes)throw fail('Use at most 64 environment variables totaling 64 KiB.');for(const [k,v]of Object.entries(value))if(!/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)||typeof v!=='string'||v.includes('\0'))throw fail('Invalid environment variable.');return{...value};}
 function splitArguments(text){const result=[];let value='',quote=null,active=false;for(let i=0;i<text.length;i++){const c=text[i];if(c==='\\'&&['"',"'",'\\'].includes(text[i+1])){value+=text[++i];active=true;}else if(quote){if(c===quote)quote=null;else value+=c;}else if(c==='"'||c==="'"){quote=c;active=true;}else if(/\s/.test(c)){if(active){result.push(value);value='';active=false;}}else{value+=c;active=true;}}if(quote)throw fail('Close the quoted argument.');if(active)result.push(value);return argumentsList(result);}
-module.exports={LIMITS,fail,hash,id,inside,local,workspacePath,workspaceRoots,buildFingerprint,projectToolFromNatures,packageName,collectProjects,argumentsList,environment,splitArguments,cancelled,physicalWorkspacePath,mavenBuildOnlyPackaging,mavenReactorMembers,gradleStaticReview,gradleStaticMembers,verifiedModuleGraph,observedProjectRoots,includeNonJavaProjects};
+module.exports={LIMITS,fail,hash,id,inside,local,workspacePath,workspaceRoots,buildFingerprint,projectToolFromNatures,packageName,packageIn,packageMoved,fileKey,nextTurn,collectProjects,argumentsList,environment,splitArguments,cancelled,physicalWorkspacePath,mavenBuildOnlyPackaging,mavenReactorMembers,gradleStaticReview,gradleStaticMembers,verifiedModuleGraph,observedProjectRoots,includeNonJavaProjects};

@@ -178,6 +178,9 @@ function applyDesktopExtensionProfile(manifest) {
     'extensions.allowOpenInModalEditor': false,
     'html.format.wrapAttributes': 'aligned-multiple',
     'html.format.maxPreserveNewLines': 2,
+    // Settings > Editor > General > Code Completion > Popup, "Show suggestions as you type": the originals list whatever a grey inline text
+    // does. The default of Code OSS waits for the inline text first (src/ai/editor-inline-vscode.js can give one), and has no list beside it.
+    'editor.quickSuggestions': { other: 'on', comments: 'off', strings: 'off' },
     // Settings > Editor > General > Smart Keys > HTML/CSS, Languages > Markdown and TypeScript: both tags of a pair change together,
     // the preview's text is 13 px, and errors of the whole TypeScript project show.
     'editor.linkedEditing': true,

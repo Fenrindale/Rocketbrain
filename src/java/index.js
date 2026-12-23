@@ -29,6 +29,7 @@ const { registerJavaAutostart, shouldRestartJavaAfterSettings,
 const { resolveGradleImportJdk, inspectJdk } = require('./gradle-runtime-compat');
 const { compactJavaDefinitionHover } = require('./definition-hover');
 const { answerConfiguration, askedContext, offeredActions } = require('./engine-actions');
+const { NOT_DONE, NOT_STARTED, plainAnswers, quietClient, reopenWhenBack } = require('./engine-client');
 const { inspectLocalDefinition, registerLocalDefinitionHover } = require('./local-definition');
 const { definitionFeedback, clearsDefinitionFeedback } = require('./definition-feedback');
 const { definitionPoint } = require('./navigation-symbols');
@@ -58,6 +59,7 @@ const { createHash } = require('node:crypto');
 const samePath = (left, right) => process.platform === 'win32'
   ? path.normalize(left).toLowerCase() === path.normalize(right).toLowerCase()
   : path.normalize(left) === path.normalize(right);
+const ENGINE_EXITED = 'Java server exited. Check Rocketbrain Java output, then restart.';
 
 function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, buildStarted } = {}) {
   const output = vscode.window.createOutputChannel('Rocketbrain Java', { log: true });
@@ -168,6 +170,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
   let workspaceMode, sdkBanner, autostart, workspaceResetting = false;
   let definitionRetryAt = 0;
   const projectAnalysis = createProjectAnalysisMonitor(() => showStatus());
+  const projectListeners = new Set();
   const javaModeActive = () => javaEngineAllowed(desktop, workspaceMode, vscode.workspace.textDocuments);
   const canStartDesktop = () => javaModeActive() && Boolean(vscode.workspace.workspaceFolders?.length ||
     vscode.workspace.textDocuments.some(document => document.uri.scheme === 'file' && ['java', 'kotlin', 'groovy'].includes(document.languageId)));
@@ -227,7 +230,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
       sourceFallbackStatus.tooltip = !valid ?
         'The saved cache source index changed. Normal Gradle and Maven import remain enabled. Click to detach after review.' :
         sourceFallbackError ?
-          'The source-only Java index could not start. Gradle and Maven import remain paused. Click to detach after review.' :
+          'The source-only Java index is not running. Gradle and Maven import remain paused. Click to detach after review.' :
         sourceFallbackClient ?
           'Source-only Java navigation is active. Click to detach the cache index. Gradle build model and dependencies are not verified.' :
           'The cache source index is waiting for its separate Java engine. Click to detach it.';
@@ -253,7 +256,9 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     if (sourceFallbackClient) return sourceFallbackClient;
     if (sourceFallbackStarting) return sourceFallbackStarting;
     sourceFallbackStarting = (async () => {
-      const service = createGradleSourceFallbackClient(fallbackOptions(record));
+      const service = createGradleSourceFallbackClient({ ...fallbackOptions(record), onExit() {
+        if (sourceFallbackClient === service) { sourceFallbackClient = undefined; sourceFallbackError = ENGINE_EXITED; showSourceFallback(); }
+      } });
       try {
         await service.start();
         if (sourceFallbackRecord !== record || disposed) {
@@ -389,7 +394,13 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     await server.sendNotification('workspace/didChangeConfiguration',{settings});
     if(client===server)lastSettings=settings;
   }
+  // Until the engine has ended the state is still 'running'.
+  let isStopping = false;
   async function stopNow(strict = false) {
+    isStopping = true;
+    try { await stopEngine(strict); } finally { isStopping = false; }
+  }
+  async function stopEngine(strict) {
     const jdtReadyAtStop = managedJdtReady && definitionReadiness?.isReady;
     refreshProjectModel.cancelAll();
     if (!strict) {
@@ -559,7 +570,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
       if (!eclipseStarting) eclipseStarting = (async () => {
         const service = createGradleSourceFallbackClient({ vscode, record, output, javaHome, serverPath,
           storagePath: path.join(eclipseStorage, 'jdt', path.basename(record.shadowRoot)),
-          projectJdks: projectJdks(), allowLibraryDefinitions: true });
+          projectJdks: projectJdks(), allowLibraryDefinitions: true,
+          onExit() { if (eclipseClient === service) { eclipseClient = undefined; update('error', ENGINE_EXITED); } } });
         try {
           await service.start();
           if (disposed || !hasEclipseMetadata(workspacePaths())) {
@@ -653,12 +665,13 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
       const {profile:nullChecks,...nullAnalysis}=readNullChecks(config);
       settings.java.compile.nullAnalysis=nullAnalysis;
       if (inspections) settings.java.settings = { url: await inspections.engineSettingsUrl() };
-      const { LanguageClient, ErrorAction, CloseAction, Trace } = require('vscode-languageclient/node');
+      const { LanguageClient, ErrorAction, CloseAction, RevealOutputChannelOn, Trace } = require('vscode-languageclient/node');
       if (generatedBefore && context.globalState?.update) {
         await context.globalState.update(generatedKey, generatedBefore);
       }
       if (!fileWatcher) {
-        fileWatcher = vscode.workspace.createFileSystemWatcher('**/{*.java,pom.xml,build.gradle,build.gradle.kts,settings.gradle,settings.gradle.kts,gradle.properties}');
+        // The engine asks for watchers of its own, .project and .classpath among them, but only once its first build is done.
+        fileWatcher = vscode.workspace.createFileSystemWatcher('**/{*.java,pom.xml,build.gradle,build.gradle.kts,settings.gradle,settings.gradle.kts,gradle.properties,.project,.classpath}');
         const created = fileWatcher.onDidCreate?.(uri => {
           if (uri.scheme === 'file' && path.basename(uri.fsPath) === 'pom.xml') checkAddedMavenProject();
         });
@@ -666,13 +679,20 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
         subscriptions.push(fileWatcher);
       }
       const readiness = createDefinitionReadiness(), startFiles = await triggerFiles(vscode);
-      const next = new LanguageClient('rocketbrain-java', 'Rocketbrain Java', { command: launch.command, args: launch.args, options: launch.options }, {
+      const next = new (quietClient(LanguageClient))('rocketbrain-java', 'Rocketbrain Java', { command: launch.command, args: launch.args, options: launch.options }, {
         documentSelector: javaDocumentSelector,
         outputChannel: output,
         ...(definitionTrace ? { traceOutputChannel: definitionTrace.traceOutputChannel } : {}),
         initializationOptions: { bundles: launch.bundles, workspaceFolders: (vscode.workspace.workspaceFolders || []).map(folder => folder.uri.toString()), ...(startFiles.length && { triggerFiles: startFiles }), settings, extendedClientCapabilities: { progressReportProvider: true, classFileContentsSupport: true, overrideMethodsPromptSupport: false, hashCodeEqualsPromptSupport: false, advancedOrganizeImportsSupport: false,advancedExtractRefactoringSupport:false } },
         synchronize: { fileEvents: fileWatcher },
+        // What went wrong stands in the output and the log, never in a notification with the engine's own words.
+        revealOutputChannelOn: RevealOutputChannelOn.Never,
+        initializationFailedHandler: () => false,
         middleware: {
+          sendRequest: plainAnswers(output),
+          sendNotification: reopenWhenBack(vscode, javaDocumentSelector, async document => {
+            if (client === next) await next.sendNotification('textDocument/didOpen', next.code2ProtocolConverter.asOpenTextDocumentParams(document));
+          }),
           async provideCompletionItem(document, position, how, token, provide) {
             // Two dots ask for what can be done with the code before them (command-completion-vscode.js).
             if (desktop && asksForCommands(vscode, document, position)) return [];
@@ -765,11 +785,16 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
               return reviewed;
             });
           },
-          resolveCodeAction(item,token,resolve) {
-            return Object.values(ACTIONS).some(action => action.command === item.command?.command) ? item : resolve(item,token);
+          async resolveCodeAction(item,token,resolve) {
+            if (Object.values(ACTIONS).some(action => action.command === item.command?.command)) return item;
+            try { return await resolve(item,token); } catch (error) {
+              // The editor drops this error without a word, and the chosen action would just do nothing.
+              if (error?.message === NOT_DONE) vscode.window.setStatusBarMessage(NOT_DONE, 5000);
+              throw error;
+            }
           }
         },
-        errorHandler: { error: () => ({ action: ErrorAction.Continue }), closed: () => { if (!disposed && client === next) { client = undefined; lastSettings = undefined; managedJdtReady = false; readiness.stop(); if (definitionReadiness === readiness) definitionReadiness = undefined; update('error', 'Java server exited. Check Rocketbrain Java output, then restart.'); } return { action: CloseAction.DoNotRestart }; } },
+        errorHandler: { error: () => ({ action: ErrorAction.Continue }), closed: () => { if (!disposed && client === next) { client = undefined; lastSettings = undefined; managedJdtReady = false; readiness.stop(); if (definitionReadiness === readiness) definitionReadiness = undefined; update('error', ENGINE_EXITED); } return { action: CloseAction.DoNotRestart }; } },
         markdown: { isTrusted: false }
       });
       state = { ...state, serverPath: launch.serverPath, javaHome: launch.javaHome, debugBundlePath: launch.bundles[0], debugBuild: launch.debugBuild, runtimeIdentity: launch.identity,
@@ -780,7 +805,11 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
       definitionReadiness = readiness;
       if (vscode.workspace.workspaceFolders?.length) projectAnalysis.begin();
       update('starting', 'Starting the independent Eclipse JDT Language Server.');
+      // Before the engine is ready it tells the same of the projects that it finds; they are read when it is.
+      const tellProjects = what => { if (client === next && readiness.isReady && state.state === 'running') for (const listener of [...projectListeners]) listener(what); };
       next.onNotification('language/status', event => {
+        // Sent at the end of an import and of every reload of a build.
+        if (event.type === 'ProjectStatus') tellProjects('done');
         if (event.type === 'ServiceReady') {
           readiness.complete();
           if (client === next && generatedBefore && JSON.stringify(workspacePaths()) === JSON.stringify(roots) &&
@@ -809,11 +838,13 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
         if (event.type === 'Error') output.appendLine(`JDT LS: ${event.message}`);
         else output.appendLine(`JDT LS ${event.type}: ${event.message}`);
       });
+      // 100: a project has another classpath. 200 and 210: projects were imported or deleted, and 'ProjectStatus' follows.
+      next.onNotification('language/eventNotification', event => { if ([100, 200, 210].includes(event?.eventType)) tellProjects('changed'); });
       next.onNotification('language/progressReport', event => {
         if (client !== next) return;
         projectAnalysis.progress(event);
       });
-      await next.start();
+      try { await next.start(); } catch (cause) { throw Object.assign(Error(NOT_STARTED), { cause }); }
       if (definitionTrace) await next.setTrace(Trace.Messages).catch(() => {
         output.appendLine('definition diagnostic protocol trace unavailable');
       });
@@ -858,6 +889,14 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     return { ...state };
   }
   const api = {
+    /**
+     * The engine has changed what it knows of the projects by itself: 'changed' for a classpath, 'done' when it is through with an import or a
+     * reload. The command that asked for it was answered long before.
+     */
+    onDidChangeProjects(listener) {
+      projectListeners.add(listener);
+      return { dispose: () => projectListeners.delete(listener) };
+    },
     /** The running engine, for the thread dump. */
     engineProcess: () => ({ pid: client?._serverProcess?.pid, javaHome: state.javaHome }),
     async prepareSettingsOnlyMaven(root) {
@@ -1092,6 +1131,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
       ready: state.state === 'eclipse-isolated' && Boolean(eclipseClient) ||
         state.state === 'running' && Boolean(definitionReadiness?.isReady) && !state.gradleImportIssue,
       indexingPending: (state.state === 'starting' || state.state === 'running') && Boolean(definitionReadiness && !definitionReadiness.isReady),
+      stopping: isStopping,
       springMode: 'local-semantic-index', springLimit: 'Local source/configuration model; runtime and custom Conditions remain unknown. This is not the full Spring Language Server.' }),
     executeWorkspaceCommand: async (command, ...args) => {
       await api.start();
@@ -1219,7 +1259,19 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     if(eclipseClient)return true;
     return Boolean(await definitionReadiness?.wait(cancellation));
   };
+  // The implementations of a method and the method above one, put right where the engine names too much or nothing (real-implementations.js).
+  let methodRelations;
+  const relations=()=>{if(!methodRelations)subscriptions.push(methodRelations=require('./real-implementations').createMethodRelations(vscode));return methodRelations;};
   api.navigationLocations=async(kind,position,cancellation)=>{
+    const found=await api.engineLocations(kind,position,cancellation);
+    if(kind!=='implementation'&&(kind!=='super'||[found??[]].flat().length))return found;
+    // Several questions share what is asked here, so it is not called off with one of them.
+    const server=client,ask=(method,params)=>{if(!server||client!==server||!vscode.workspace.isTrusted)throw Error('The Java language server changed during navigation.');return server.sendRequest(method,params);};
+    const check=()=>{if(cancellation?.isCancellationRequested)throw Error('Java navigation was cancelled.');};
+    return kind==='super'?relations().superOf(position,ask):relations().implementations(position,found,ask,check);
+  };
+  // What the engine answers, as it is. The marks beside the text have those rules themselves and keep what they were told.
+  api.engineLocations=async(kind,position,cancellation)=>{
     const methods={declaration:'textDocument/definition',type:'textDocument/typeDefinition',
       implementation:'textDocument/implementation',super:'java/findLinks',references:'textDocument/references'};
     if(!Object.hasOwn(methods,kind))throw Error('Choose a supported Java navigation relation.');

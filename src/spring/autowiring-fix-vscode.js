@@ -3,13 +3,16 @@
 const path=require('node:path');
 const crypto=require('node:crypto');
 const {FIX_CODE,candidateChoices,prepareQualifier,snapshotFingerprint}=require('./autowiring-fix');
+const {springPlaces}=require('./model');
 
 const SCHEME='rocketbrain-spring-qualifier';
 const PREVIEW='rocketbrain.spring.reviewQualifier';
 const SOURCE='Rocketbrain Spring (local model)';
 const TTL=5*60*1000;
 
-function registerAutowiringFix(vscode,{analyze,refresh,inputsFor,enabled,output}) {
+const readInjections=document=>springPlaces({uri:document.uri.toString(),text:document.getText()}).injections;
+
+function registerAutowiringFix(vscode,{analyze,refresh,inputsFor,injectionsIn=readInjections,enabled,output}) {
   const reviews=new Map(),subscriptions=[];
   const digest=value=>crypto.createHash('sha256').update(value).digest('hex');
   const range=item=>new vscode.Range(item.start.line,item.start.character,item.end.line,item.end.character);
@@ -85,6 +88,8 @@ function registerAutowiringFix(vscode,{analyze,refresh,inputsFor,enabled,output}
   subscriptions.push(vscode.languages.registerCodeActionsProvider({scheme:'file',language:'java'},{
     async provideCodeActions(document,selection,context,token){
       if (!enabled() || !vscode.workspace.isTrusted || !vscode.workspace.getWorkspaceFolder(document.uri)) return [];
+      // The editor asks at every rest of the caret. Only an injected Bean of this file can carry the finding, and the file alone tells where they are.
+      if (!injectionsIn(document).some(item=>!item.valueRange&&range(item.range).intersection(selection))) return [];
       const version=document.version, model=await analyze();
       if (token.isCancellationRequested || document.version!==version || !vscode.workspace.isTrusted || disposed) return [];
       const uri=document.uri.toString(), input=inputsFor(model)?.java.find(file=>file.uri===uri);

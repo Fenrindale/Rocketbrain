@@ -41,6 +41,7 @@ function registerPython(vscode) {
   const selector = { scheme: 'file', language: 'python' };
   const subscriptions = [diagnostics];
   const running = new Set();
+  const inspections = new WeakMap();
   let disposed = false;
   const config = uri => vscode.workspace.getConfiguration('rocketbrain.python', uri);
   const types = registerPythonTypes(vscode, () => {
@@ -67,21 +68,44 @@ function registerPython(vscode) {
     return { ...selected, source, cwd, args: launchArguments(input.args) };
   }
 
+  // The structure of a file and its syntax errors are asked for one after the other. One start of the interpreter answers everybody who
+  // asks for the same text, and a later text stops the start for an earlier one.
+  function inspection(document, python) {
+    const { version } = document, { mtimeMs, size } = fs.statSync(python), key = [version, mtimeMs, size, python].join(' ');
+    const before = inspections.get(document);
+    if (before?.key === key) return before;
+    // Who asked before another interpreter was chosen still gets an answer: the text is the same.
+    if (before?.version !== version) before?.stop();
+    const abort = new AbortController();
+    const forget = () => { if (inspections.get(document) === run) inspections.delete(document); };
+    const run = { key, version, asking: 0, stop() { forget(); abort.abort(); } };
+    run.result = inspectPythonSource(python, document.getText(), { signal: abort.signal }).finally(() => { run.isDone = true; running.delete(run); });
+    run.result.catch(forget);
+    running.add(run);
+    inspections.set(document, run);
+    return run;
+  }
+
   async function inspect(document, cancellation) {
-    if (disposed || !vscode.workspace.isTrusted || document.languageId !== 'python' || document.uri.scheme !== 'file') return null;
+    if (disposed || !vscode.workspace.isTrusted || document.languageId !== 'python' || document.uri.scheme !== 'file' ||
+        cancellation?.isCancellationRequested) return null;
     const folder = vscode.workspace.getWorkspaceFolder(document.uri);
     if (!folder || !config(folder.uri).get('path')) return null;
     const { python } = localContext(folder);
     const version = document.version;
-    const abort = new AbortController();
-    const listener = cancellation?.onCancellationRequested?.(() => abort.abort());
-    if (cancellation?.isCancellationRequested) abort.abort();
-    running.add(abort);
+    const run = inspection(document, python);
+    let isCancelled = false;
+    run.asking++;
+    const listener = cancellation?.onCancellationRequested?.(() => {
+      if (isCancelled) return;
+      isCancelled = true;
+      if (!--run.asking && !run.isDone) run.stop();
+    });
     try {
-      const result = await inspectPythonSource(python, document.getText(), { signal: abort.signal });
-      if (disposed || !vscode.workspace.isTrusted || document.version !== version || document.isClosed || abort.signal.aborted) return null;
+      const result = await run.result;
+      if (disposed || !vscode.workspace.isTrusted || document.version !== version || document.isClosed || isCancelled) return null;
       return result;
-    } finally { listener?.dispose(); running.delete(abort); }
+    } finally { listener?.dispose(); if (!isCancelled) run.asking--; }
   }
 
   function range([start, end]) {
@@ -183,7 +207,7 @@ function registerPython(vscode) {
 
   return { inspect, launchConfig, types, dispose() {
     disposed = true;
-    for (const abort of running) abort.abort();
+    for (const run of [...running]) run.stop();
     subscriptions.forEach(item => item.dispose());
   } };
 }

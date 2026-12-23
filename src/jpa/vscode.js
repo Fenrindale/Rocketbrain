@@ -1,7 +1,7 @@
 'use strict';
 
-const path = require('node:path');
-const { analyzeJPA, completionsAt, definitionsAt, compareCatalog } = require('./model');
+const { analyzeJPA, continueJPA, mayHoldQuery, completionsAt, definitionsAt, compareCatalog } = require('./model');
+const { createSourceIndex } = require('./source-index');
 const { isPlainQualifiedCall } = require('../java/definition-position');
 
 function derivedQueryHover(query) {
@@ -34,93 +34,85 @@ function registerJPAFeatures(context, vscode, { catalog, output } = {}) {
   const config = () => vscode.workspace.getConfiguration('rocketbrain.jpa');
   const observer = require('./observer-vscode').registerObserver(context,vscode,channel,{source:()=>snapshot()});
   let providerSnapshotKey='';
-  subscriptions.push(observer,observer.onDidChange(value=>{const key=value.state+':'+value.fetchedAt;if(key!==providerSnapshotKey){providerSnapshotKey=key;invalidate();}else events.fire();}));
+  subscriptions.push(observer,observer.onDidChange(value=>{const key=value.state+':'+value.fetchedAt;if(key!==providerSnapshotKey){providerSnapshotKey=key;invalidate();}events.fire();}));
   const relationshipDiagram=require('./relationship-diagram-vscode').registerRelationshipDiagram(vscode,context,{
     source:()=>snapshot(),revision:()=>revision,getObserver:observer.snapshot,refreshObserver:observer.refresh,onChange:events.event
   });
   subscriptions.push(relationshipDiagram);
   const range = value => new vscode.Range(value.start.line, value.start.character, value.end.line, value.end.character);
+  const sources = createSourceIndex(vscode, { mappingFiles: () => config().get('mappingFiles', []), changed: invalidate });
+  subscriptions.push(sources);
+  const shown = new Map(), edited = new Set(), forgetProblems = collection => { if (shown.delete(collection)) collection.clear(); };
+  /** Tells the editor only of the files whose problems are others than before, and of the edited ones: their marks moved with the text. */
   function publish(items, collection, source) {
-    collection.clear();
-    if (!config().get('diagnostics.enabled', true)) return;
-    const groups = new Map();
-    for (const issue of items || []) {
+    const groups = new Map(), before = shown.get(collection), now = new Map();
+    if (config().get('diagnostics.enabled', true)) for (const issue of items || []) {
       if (!issue.uri || !issue.range) continue;
       const severity = issue.severity === 'error' ? vscode.DiagnosticSeverity.Error : issue.severity === 'information' ? vscode.DiagnosticSeverity.Information : vscode.DiagnosticSeverity.Warning;
       const item = new vscode.Diagnostic(range(issue.range), issue.message || issue.reason || issue.code || 'JPA analysis finding', severity);
       item.source = source; item.code = issue.code;
       if (!groups.has(issue.uri)) groups.set(issue.uri, []);
-      groups.get(issue.uri).push(item);
+      groups.get(issue.uri).push(item); now.set(issue.uri, (now.get(issue.uri) || '') + JSON.stringify([issue.range, item.message, severity, issue.code]));
     }
-    for (const [uri, values] of groups) collection.set(vscode.Uri.parse(uri), values);
+    for (const uri of before?.keys() || []) if (!groups.has(uri)) collection.delete(vscode.Uri.parse(uri));
+    for (const [uri, values] of groups) if (before?.get(uri) !== now.get(uri) || edited.has(uri)) collection.set(vscode.Uri.parse(uri), values);
+    shown.set(collection, now);
   }
-  function invalidateCatalog() { catalogEpoch++; comparison = undefined; catalogDiagnostics.clear(); if (!disposed) events.fire(); }
-  async function readSources() {
-    const exclude='**/{node_modules,.git,.idea,target,build,bin,out,.gradle,.vscode-test,test-output}/**';
-    const uris = await vscode.workspace.findFiles('**/*.java', exclude, 2001);
-    const files = [], mappingFiles = [], issues = []; let mappingFilesComplete=true;
-    if (uris.length > 2000) issues.push({ message: 'JPA source index capped at 2000 Java files.' });
-    let bytes = 0;
-    for (const uri of uris.slice(0, 2000)) {
-      try {
-        const open = vscode.workspace.textDocuments.find(document => document.uri.toString() === uri.toString());
-        const size = open ? Buffer.byteLength(open.getText(), 'utf8') : (await vscode.workspace.fs.stat(uri)).size;
-        if (size > 1024 * 1024 || bytes + size > 20 * 1024 * 1024) { issues.push({ uri: uri.toString(), message: 'A source file exceeded JPA index size limits and was omitted.' }); continue; }
-        const text = open ? open.getText() : Buffer.from(await vscode.workspace.fs.readFile(uri)).toString('utf8');
-        bytes += size; files.push({ uri: uri.toString(), text });
-      } catch { issues.push({ uri: uri.toString(), message: 'A JPA source file could not be read.' }); }
+  function forgetComparison() { catalogEpoch++; comparison = undefined; forgetProblems(catalogDiagnostics); }
+  function invalidateCatalog() { forgetComparison(); if (!disposed) events.fire(); }
+  // What the model was made from. An edit that cannot change what is in it leaves it as it is, and only the texts are exchanged.
+  let made;
+  const issuesOf = source => JSON.stringify([source.issues, source.mappingFilesComplete]);
+  const isMade = source => made?.issues === issuesOf(source) && ['files', 'mappingFiles'].every(kind => made[kind].length === source[kind].length && source[kind].every((file, index) => file === made[kind][index]));
+  async function analyze(source, before) {
+    const packages = config().get('basePackages', []);
+    const namingStrategy=config().get('namingStrategy',{});
+    const providerProfile=require('./provider').providerProfileFromSnapshot(observer.snapshot());
+    const options = { physicalNaming: config().get('physicalNaming', 'unknown'), basePackages: Array.isArray(packages) ? packages.filter(value => typeof value === 'string' && value.trim()) : [],mappingFilesComplete:source.mappingFilesComplete,namingStrategy:namingStrategy&&typeof namingStrategy==='object'&&!Array.isArray(namingStrategy)?namingStrategy:{},providerProfile };
+    const settings = JSON.stringify([options, config().get('diagnostics.enabled', true), source.issues]);
+    const sameMappings = made?.mappingFiles.length === source.mappingFiles.length && source.mappingFiles.every((file, index) => file === made.mappingFiles[index]);
+    let next = model && sameMappings && made.settings === settings ? continueJPA(model, made.files, source.files) : undefined;
+    const fresh = !next;
+    if (fresh) {
+      next = analyzeJPA(source.files, { ...options, mappingFiles: source.mappingFiles });
+      next.issues.push(...source.issues);
+      next.sourceCoverage = { files: source.files.length, mappingFiles:source.mappingFiles.length,complete: source.issues.length === 0 };
+      if (source.issues.length) next.diagnostics = next.diagnostics.map(issue => ({ ...issue, severity: 'information', message: issue.message + ' (Partial source index; verify the project scope.)' }));
     }
-    let mappingUris=[];
-    const configured=config().get('mappingFiles',[]);
-    if(Array.isArray(configured)&&configured.length){
-      for(const value of configured.slice(0,40)){
-        if(typeof value!=='string'||!value.trim()||value.includes('\0')||/^\\\\/.test(value)) {issues.push({message:'An ORM mapping file setting is not a local workspace path.'});mappingFilesComplete=false;continue;}
-        const candidates=path.isAbsolute(value)?[vscode.Uri.file(value)]:(vscode.workspace.workspaceFolders||[]).map(folder=>vscode.Uri.file(path.resolve(folder.uri.fsPath,value)));
-        for(const uri of candidates)if(uri.scheme==='file'&&vscode.workspace.getWorkspaceFolder(uri))mappingUris.push(uri);else {issues.push({message:'ORM mapping paths must stay inside a workspace folder.'});mappingFilesComplete=false;}
-      }
-      if(configured.length>40){issues.push({message:'ORM mapping file settings capped at 40 documents.'});mappingFilesComplete=false;}
-    }else mappingUris=await vscode.workspace.findFiles('**/META-INF/orm.xml',exclude,41);
-    mappingUris=[...new Map(mappingUris.map(uri=>[uri.toString(),uri])).values()];
-    if(mappingUris.length>40){issues.push({message:'ORM mapping file index capped at 40 documents.'});mappingFilesComplete=false;}
-    for(const uri of mappingUris.slice(0,40)){
-      try{
-        const open=vscode.workspace.textDocuments.find(document=>document.uri.toString()===uri.toString());
-        const stat=await vscode.workspace.fs.stat(uri),size=open?Buffer.byteLength(open.getText(),'utf8'):stat.size;
-        if(size>1024*1024||bytes+size>20*1024*1024||vscode.FileType?.SymbolicLink&&(stat.type&vscode.FileType.SymbolicLink))throw new Error('ORM XML size or local file limit exceeded.');
-        const text=open?open.getText():Buffer.from(await vscode.workspace.fs.readFile(uri)).toString('utf8');bytes+=size;mappingFiles.push({uri:uri.toString(),text});
-      }catch{issues.push({uri:uri.toString(),message:'An ORM XML file could not be indexed; annotation defaults may be overridden.'});mappingFilesComplete=false;}
-    }
-    return { files, mappingFiles, mappingFilesComplete, issues };
+    next.revision = before; next.indexedAt = new Date().toISOString();
+    if (disposed) return;
+    model = next; made = { settings, issues: issuesOf(source), files: source.files, mappingFiles: source.mappingFiles };
+    // The marks may have moved also where the text is the old one again: a line that was cut and pasted has lost its mark.
+    if (fresh || [...edited].some(uri => shown.get(diagnostics)?.has(uri))) publish(model.diagnostics, diagnostics, 'Rocketbrain JPA (source model)');
+    edited.clear();
   }
   async function snapshot() {
     if (disposed) return model || analyzeJPA([]);
     if (pending) { await pending; return snapshot(); }
-    if (model && !dirty) return model;
-    const before = revision; dirty = false;
+    const checks = sources.pending(); if (checks) { await checks; return snapshot(); }
+    // Where not every change is told, the files are looked at again after some seconds. The same files leave everything as it is.
+    const isEnabled = config().get('enabled', true), isLook = Boolean(model) && !dirty;
+    if (isLook && !(isEnabled && sources.mayBeOld())) return model;
+    let before = revision; dirty = false;
     pending = (async () => {
-      if (!config().get('enabled', true)) { model = analyzeJPA([]); diagnostics.clear(); invalidateCatalog(); return model; }
-      const source = await readSources();
-      const packages = config().get('basePackages', []);
-      const namingStrategy=config().get('namingStrategy',{});
-      const providerProfile=require('./provider').providerProfileFromSnapshot(observer.snapshot());
-      const next = analyzeJPA(source.files, { physicalNaming: config().get('physicalNaming', 'unknown'), basePackages: Array.isArray(packages) ? packages.filter(value => typeof value === 'string' && value.trim()) : [],mappingFiles:source.mappingFiles,mappingFilesComplete:source.mappingFilesComplete,namingStrategy:namingStrategy&&typeof namingStrategy==='object'&&!Array.isArray(namingStrategy)?namingStrategy:{},providerProfile });
-      next.issues.push(...source.issues); next.revision = before; next.indexedAt = new Date().toISOString();
-      next.sourceCoverage = { files: source.files.length, mappingFiles:source.mappingFiles.length,complete: source.issues.length === 0 };
-      if (source.issues.length) next.diagnostics = next.diagnostics.map(issue => ({ ...issue, severity: 'information', message: issue.message + ' (Partial source index; verify the project scope.)' }));
-      if (!disposed) {
-        model = next; invalidateCatalog(); publish(model.diagnostics, diagnostics, 'Rocketbrain JPA (source model)'); events.fire();
-      }
-      return next;
+      if (isEnabled) {
+        const source = await sources.read(); if (isLook && isMade(source)) return;
+        // What holds the former model must see that no event told of this one.
+        if (isLook && before === revision) before = ++revision;
+        await analyze(source, before);
+      } else { model = analyzeJPA([]); made = undefined; forgetProblems(diagnostics); }
+      if (!disposed) invalidateCatalog();
     })();
-    try { await pending; } finally { pending = undefined; if (before !== revision) dirty = true; }
-    return dirty && !disposed ? snapshot() : model;
+    try { await pending; } catch (error) { dirty = true; throw error; } finally { pending = undefined; if (before !== revision) dirty = true; }
+    return dirty && !disposed ? snapshot() : model || analyzeJPA([]);
   }
+  /** The model is made again when somebody asks for it or when it stayed quiet for a moment; only then its listeners are told. */
   function invalidate() {
     if (disposed) return;
-    revision++; dirty = true; invalidateCatalog(); clearTimeout(timer);
+    revision++; dirty = true; forgetComparison(); clearTimeout(timer);
     timer = setTimeout(() => { void snapshot().catch(() => channel.appendLine('JPA source refresh failed.')); }, 250);
   }
-  async function refresh() { revision++; dirty = true; return snapshot(); }
+  async function refresh() { sources.renew(); revision++; dirty = true; return snapshot(); }
   async function compareConnectedCatalog() {
     if (!vscode.workspace.isTrusted) throw new Error('Trust the workspace before comparing JPA with database metadata.');
     if (typeof catalog !== 'function') throw new Error('Connect to MySQL or MariaDB before comparing JPA mappings.');
@@ -133,9 +125,16 @@ function registerJPAFeatures(context, vscode, { catalog, output } = {}) {
     return comparison;
   }
   const selector = [{ scheme: 'file', language: 'java' },{scheme:'file',language:'xml'}];
+  /** The model says nothing about any other document, so nobody has to wait for it there. */
+  const inModel = document => sources.isJava(document.uri) || sources.isMapping(document.uri);
+  function mayComplete(document, position) {
+    if (!sources.isJava(document.uri)) return sources.isMapping(document.uri);
+    const file = sources.javaFile(document);
+    return Boolean(file && mayHoldQuery(file, position));
+  }
   subscriptions.push(vscode.languages.registerCompletionItemProvider(selector, {
     async provideCompletionItems(document, position, token) {
-      if (!config().get('enabled', true)) return [];
+      if (!config().get('enabled', true) || !mayComplete(document, position)) return [];
       const current = await snapshot(); if (token.isCancellationRequested) return [];
       return completionsAt(current, document.uri.toString(), position).map(value => {
         const item = new vscode.CompletionItem(value.label, value.kind === 'entity' ? vscode.CompletionItemKind.Class : vscode.CompletionItemKind.Field);
@@ -147,14 +146,14 @@ function registerJPAFeatures(context, vscode, { catalog, output } = {}) {
   }, '.'));
   subscriptions.push(vscode.languages.registerDefinitionProvider(selector, {
     async provideDefinition(document, position, token) {
-      if (token.isCancellationRequested || !config().get('enabled', true) || isPlainQualifiedCall(document, position)) return [];
+      if (token.isCancellationRequested || !config().get('enabled', true) || isPlainQualifiedCall(document, position) || !inModel(document)) return [];
       const current = await snapshot(); if (token.isCancellationRequested) return [];
       return definitionsAt(current, document.uri.toString(), position).filter(item => item.uri && item.range).map(item => new vscode.Location(vscode.Uri.parse(item.uri), range(item.range)));
     }
   }));
   if(vscode.languages.registerHoverProvider)subscriptions.push(vscode.languages.registerHoverProvider(selector,{
     async provideHover(document,position,token){
-      if(!config().get('enabled',true))return;
+      if(!config().get('enabled',true)||!inModel(document))return;
       const current=await snapshot();if(token?.isCancellationRequested)return;
       const offset=document.offsetAt(position),uri=document.uri.toString();
       const query=current.queries.find(q=>q.uri===uri&&q.range&&offset>=document.offsetAt(new vscode.Position(q.range.start.line,q.range.start.character))&&offset<=document.offsetAt(new vscode.Position(q.range.end.line,q.range.end.character)));
@@ -193,9 +192,11 @@ function registerJPAFeatures(context, vscode, { catalog, output } = {}) {
     const selected = await vscode.window.showQuickPick(current.entities.map(entity => ({ label: entity.name, description: entity.fqn, detail: entity.table.physicalName || 'Physical table name unresolved', entity })), { title: 'JPA entities · source mappings', matchOnDescription: true, matchOnDetail: true });
     if (selected) await vscode.window.showTextDocument(vscode.Uri.parse(selected.entity.uri), { selection: range(selected.entity.range) });
   });
-  subscriptions.push(vscode.workspace.onDidChangeTextDocument(event => { if (event.document.languageId === 'java'||event.document.languageId==='xml') invalidate(); }),
-    vscode.workspace.onDidCreateFiles(invalidate), vscode.workspace.onDidDeleteFiles(invalidate), vscode.workspace.onDidRenameFiles(invalidate), vscode.workspace.onDidChangeWorkspaceFolders(invalidate),
-    vscode.workspace.onDidChangeConfiguration(event => { if (event.affectsConfiguration('rocketbrain.jpa')) invalidate(); }));
+  // An event without a change of the text only says that the document has or has no unsaved edits.
+  subscriptions.push(vscode.workspace.onDidChangeTextDocument(event => { if (event.contentChanges?.length !== 0 && (event.document.languageId === 'java'||event.document.languageId==='xml')) { edited.add(event.document.uri.toString()); invalidate(); } }),
+    vscode.workspace.onDidChangeConfiguration(event => {
+      if (event.affectsConfiguration('files.exclude')) { sources.renew(); invalidate(); } else if (event.affectsConfiguration('rocketbrain.jpa')) invalidate();
+    }));
   void snapshot().catch(() => channel.appendLine('JPA source index could not initialize.'));
   return { snapshot, refresh, observer, relationshipDiagram, compareCatalog: compareConnectedCatalog, catalogComparison: () => comparison, invalidateCatalog, onDidChange: events.event, dispose() { disposed = true; clearTimeout(timer); for (const item of subscriptions) item.dispose(); } };
 }

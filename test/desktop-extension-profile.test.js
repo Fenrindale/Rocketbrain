@@ -114,6 +114,9 @@ test('Desktop projection removes exclusive extension contributions and leaves or
   assert.equal(contributions.configurationDefaults['html.format.wrapAttributes'], 'aligned-multiple');
   assert.equal(contributions.configurationDefaults['html.format.maxPreserveNewLines'], 2);
   assert.deepEqual(['workbench.editor.useModal', 'extensions.allowOpenInModalEditor'].map(key => contributions.configurationDefaults[key]), ['off', false]);
+  // Editor > General > Code Completion > Popup, "Show suggestions as you type": the list waits for no grey text, in any language of ours.
+  assert.deepEqual(contributions.configurationDefaults['editor.quickSuggestions'], { other: 'on', comments: 'off', strings: 'off' });
+  assert.deepEqual(Object.entries(contributions.configurationDefaults).filter(([key, value]) => key.startsWith('[') && Object.hasOwn(value, 'editor.quickSuggestions')).map(([key]) => key), []);
   // desktop/workbench/rocketbrainRecordedPages.ts: Smart Keys > HTML/CSS, Markdown and TypeScript as both originals start.
   assert.equal(contributions.configurationDefaults['editor.linkedEditing'], true);
   // Editor > Inlay Hints: rounded boxes, literal arguments with names, and types where the code has none.

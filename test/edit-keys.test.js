@@ -1,7 +1,8 @@
 'use strict';
 
 // The keys and clicks of an editor, its find bar, the terminal and a comparison: their rows in desktop/keyboard-defaults.cjs and
-// what the workbench does for them (desktop/workbench/rocketbrainEditKeys.ts), on small stand-ins for the editor of Code OSS.
+// what the workbench does for them (desktop/workbench/rocketbrainEditKeys.ts), on small stand-ins for the editor of Code OSS. With a
+// checkout of the pinned Code OSS in ROCKETBRAIN_CODEOSS_SOURCE the folds and the links of the editor are its own.
 
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -100,6 +101,13 @@ test('Go to Symbol outside a SQL editor opens Search Everywhere on Symbols', () 
     assert.deepEqual(pressed('ctrl+alt+shift+n', state), symbols, JSON.stringify(state));
   }
   assert.equal(pressed('ctrl+alt+shift+n', inSql), 'rocketbrain.sql.goToSymbol');
+  // What is open in the SQL editor does not make another place of it, as with Ctrl+N and Ctrl+Shift+N.
+  for (const open of ['suggestWidgetVisible', 'codeActionMenuVisible', 'parameterHintsVisible', 'editorHasSelection']) {
+    assert.equal(pressed('ctrl+alt+shift+n', { ...inSql, [open]: true }), 'rocketbrain.sql.goToSymbol', open);
+    assert.deepEqual([pressed('ctrl+n', { ...inSql, [open]: true }), pressed('ctrl+shift+n', { ...inSql, [open]: true })], [pressed('ctrl+n', inSql), pressed('ctrl+shift+n', inSql)], open);
+  }
+  // The field of Rename and the lists of the workbench are no such place.
+  assert.equal(pressed('ctrl+alt+shift+n', { ...inSql, editorTextFocus: false, renameInputVisible: true }), undefined); assert.equal(pressed('ctrl+alt+shift+n', { ...inSql, inQuickOpen: true }), undefined);
   assert.equal(table.some(row => row.command === 'workbench.action.showAllSymbols'), false, 'no key opens the symbol list of Code OSS');
 });
 
@@ -128,6 +136,10 @@ test('Escape closes a comparison that a tool window opened, after what Escape en
   assert.equal(pressed('escape', compared), 'rocketbrain.desktop.closeToolDiff'); assert.equal(pressed('escape', { ...inSql, isInDiffEditor: true, 'rocketbrain.diffFromTool': true }), 'rocketbrain.desktop.closeToolDiff');
   for (const [key, command] of [['findWidgetVisible', 'closeFindWidget'], ['parameterHintsVisible', 'closeParameterHints'], ['editorHasSelection', 'cancelSelection'], ['editorHasMultipleSelections', 'removeSecondaryCursors'],
     ['inSnippetMode', 'leaveSnippet'], ['notificationToastsVisible', 'notifications.hideToasts'], ['rocketbrain.usagesHighlighted', 'rocketbrain.editor.clearUsages']]) assert.equal(pressed('escape', { ...compared, [key]: true }), command, key);
+  // The hover is a popup too. It is gone by the time the key is resolved, and then rocketbrain.hoverOnKey says that it was there.
+  for (const popup of ['editorHoverVisible', 'rocketbrain.hoverOnKey']) for (const state of [compared, { ...compared, 'rocketbrain.usagesHighlighted': true }, { ...inJava, 'rocketbrain.usagesHighlighted': true }]) {
+    assert.equal(pressed('escape', { ...state, [popup]: true }), undefined, popup);
+  }
   // Another comparison, and another editor while the key of the workbench still stands, keep Escape as it was.
   assert.equal(pressed('escape', { ...compared, 'rocketbrain.diffFromTool': false }), undefined); assert.equal(pressed('escape', { ...compared, isInDiffEditor: false }), undefined);
 });
@@ -175,35 +187,43 @@ function changesOf(before, now) {
 
 /**
  * A workbench with one editor. `before` is what the file was and `now` what the editor shows; `lines` are the selections, each
- * [first line, last line] or [first, last, column of the end]. `context` holds the keys of the window and of the editor.
+ * [first line, last line] or [first, last, column of the end]. `context` holds the keys of the window and of the editor; `field`
+ * those of a field that is an editor too and has the focus. `folded` are the hidden lines, and `links` the addresses that the editor
+ * found, each [line, first column, column behind it]. `page` is an editor of the sources of Code OSS to stand in for all of this.
  */
-async function workbench({ before = '', now = before, lines = [[1, 1]], context = {}, settings = {}, searches = [], extra = [], hidden = [], known = true } = {}) {
+async function workbench({ before = '', now = before, lines = [[1, 1]], context = {}, settings = {}, searches = [], extra = [], hidden = [], known = true, field, folded = [], links = [], page } = {}) {
   const { connectEditKeys } = await loaded; registered.clear();
-  const keys = { ...context }, ran = [], menus = [], log = [], model = textOf(now), original = textOf(before, 'git:/sample');
+  const keys = { ...context }, ran = [], menus = [], log = [], model = page?.model ?? textOf(now), original = textOf(before, 'git:/sample');
   const [onWillOpen, willOpen] = event(), [onActive, activeChanged] = event(), [onClose, closedEditor] = event();
   // An element knows the places it stands in: a part of the window, or the field of the find bar.
-  const around = { getBoundingClientRect: () => ({ left: 40, bottom: 90 }) }, element = (inside, name) => ({ name, isConnected: true, closest: selector => inside.some(one => selector.split(', ').includes(one)) ? around : null, focus() { document.activeElement = this; } });
+  const around = { getBoundingClientRect: () => ({ left: 40, bottom: 90 }) }, element = (inside, name) => ({ name, isConnected: true, checkVisibility: () => true, closest: selector => inside.some(one => selector.split(', ').includes(one)) ? around : null, focus() { document.activeElement = this; } });
   const document = { activeElement: element([], 'text') };
   // The gutter knows the changes against the file as it was, first among its comparisons.
   const diff = { changes: [...changesOf(before, now).map(change => ({ providerId: 'working', original: 'git:/sample', change })), ...extra], quickDiffs: [{ id: 'staged', kind: 'secondary' }, { id: 'working', kind: 'primary' }],
-    changesVersionId: 1, getDiffEditorModel: uri => uri === 'git:/sample' ? { original } : undefined };
+    changesVersionId: model.getVersionId(), getDiffEditorModel: uri => uri === 'git:/sample' ? { original } : undefined };
   let selections = lines, held = 0; const finder = { state: undefined, getState: () => ({ change: (state, move) => { finder.state = [state, move]; } }) };
   const contexts = { createKey: (name, value) => { keys[name] = value; return { set: next => { keys[name] = next; } }; }, getContextKeyValue: name => keys[name] };
-  const editor = { getModel: () => model, getSelections: () => selections.map(([first, last, column = 2]) => ({ startLineNumber: first, startColumn: 1, endLineNumber: last, endColumn: column })),
+  // The part of the editor that finds addresses in the text and opens them.
+  const detector = { getLinkOccurrence: at => links.find(([line, from, to]) => at?.lineNumber === line && at.column >= from && at.column <= to) ?? null };
+  const editor = page ? new Proxy(page.editor, { get: (own, key) => key === 'invokeWithinContext' ? run => run({ get: () => contexts }) : own[key] }) : { getModel: () => model, getSelections: () => selections.map(([first, last, column = 2]) => ({ startLineNumber: first, startColumn: 1, endLineNumber: last, endColumn: column })),
     pushUndoStop: () => log.push('stop'), executeEdits: (source, edits) => { log.push(source); model.apply(edits); },
-    invokeWithinContext: run => run({ get: () => contexts }), getContribution: id => id === 'editor.contrib.findController' ? finder : null, getContainerDomNode: () => ({ contains: () => true }) };
+    getPosition: () => ({ lineNumber: selections[0][1], column: selections[0][2] ?? 2 }), _getViewModel: () => ({ getHiddenAreas: () => folded.map(([startLineNumber, endLineNumber]) => ({ startLineNumber, startColumn: 1, endLineNumber, endColumn: 1 })) }),
+    invokeWithinContext: run => run({ get: () => contexts }), getContribution: id => ({ 'editor.contrib.findController': finder, 'editor.linkDetector': detector })[id] ?? null, getContainerDomNode: () => ({ contains: () => true }) };
   const editors = { activeEditor: undefined, activeEditorPane: undefined, closed: [], onWillOpenEditor: onWillOpen, onDidActiveEditorChange: onActive, onDidCloseEditor: onClose,
     open(input) { willOpen({ editor: input, groupId: 3 }); editors.show(input); }, show(input) { editors.activeEditor = input; editors.activeEditorPane = input && { input, group: { id: 3 } }; activeChanged(); },
-    async closeEditor(identifier) { editors.closed.push(identifier); closedEditor({ editor: identifier.editor, groupId: identifier.groupId }); editors.show(undefined); } };
-  const services = { code: { getFocusedCodeEditor: () => editor, getActiveCodeEditor: () => editor }, contexts, storage: { searches: new Set(searches) }, editors, settings: { getValue: key => settings[key] },
+    // The tab behind opens in its own time, after the promise is kept, and takes the focus unless it is told not to.
+    behind: undefined, async closeEditor(identifier, options) { editors.closed.push(identifier); closedEditor({ editor: identifier.editor, groupId: identifier.groupId }); editors.show(editors.behind?.input);
+      if (editors.behind && !options?.preserveFocus) setTimeout(() => editors.behind.text.focus()); } };
+  const input = field && { isSimpleWidget: true, invokeWithinContext: run => run({ get: () => ({ getContextKeyValue: name => ({ ...context, ...field })[name] }) }) };
+  const services = { code: { getFocusedCodeEditor: () => input ?? editor, getActiveCodeEditor: () => editor }, contexts, storage: { searches: new Set(searches) }, editors, settings: { getValue: key => settings[key] },
     quick: { isQuickDiffProviderVisible: id => !hidden.includes(id) }, diffs: { createQuickDiffModelReference: uri => { if (!known || uri !== model.uri) return undefined; held++; return { object: diff, dispose: () => { held--; } }; } } };
   connectEditKeys({ get: id => services[id] }, { root: { ownerDocument: document }, run: async (command, ...args) => { ran.push([command, ...args]); }, menu: (point, label, rows) => menus.push({ point, label, rows }), keep() {} });
-  return { keys, ran, menus, log, model, editors, element, document, finder, diff, command: (id, ...args) => registered.get(id)({}, ...args), text: () => model.value(), held: () => held, select(...next) { selections = next; } };
+  return { keys, ran, menus, log, model, editors, element, document, finder, diff, command: (id, ...args) => registered.get(id)({}, ...args), text: () => page ? model.getValue() : model.value(), held: () => held, select(...next) { selections = next; } };
 }
 
 test('the workbench answers the command that a click of the build asks for', async () => {
   await workbench(); assert.ok(registered.has(clickCommandId), clickCommandId);
-  assert.deepEqual([...registered.keys()].sort(), ['rocketbrain.desktop.clickNavigation', 'rocketbrain.desktop.closeToolDiff', 'rocketbrain.desktop.findHistory', 'rocketbrain.desktop.rollbackLines']);
+  assert.deepEqual([...registered.keys()].sort(), ['rocketbrain.desktop.clickNavigation', 'rocketbrain.desktop.closeToolDiff', 'rocketbrain.desktop.editorFileStructure', 'rocketbrain.desktop.findHistory', 'rocketbrain.desktop.rollbackLines']);
 });
 
 test('a click runs the command of the key of its action', async () => {
@@ -231,11 +251,67 @@ test('the workbench takes a click when it has a command for it', async () => {
   assert.equal(await script.command(clickCommandId, 'declaration'), false); assert.equal(await script.command(clickCommandId, 'type'), true); assert.equal(await script.command(clickCommandId, 'implementation'), true); assert.deepEqual(script.ran, []);
 });
 
+test('a click on an address in the text only opens the address', async () => {
+  const providers = { editorHasDefinitionProvider: true, editorHasReferenceProvider: true, editorHasTypeDefinitionProvider: true, editorHasImplementationProvider: true };
+  const now = 'select 1;\n-- https://example.com/notes on rows', links = [[2, 4, 29]], kinds = ['declaration', 'type', 'implementation'];
+  for (const context of [inJava, inSql, { ...java, ...typing, editorLangId: 'typescript' }]) {
+    const bench = await workbench({ now, links, lines: [[2, 2, 12]], context: { ...context, ...providers } });
+    for (const kind of kinds) assert.equal(await bench.command(clickCommandId, kind), true, `${context.editorLangId} ${kind}`);
+    assert.deepEqual(bench.ran, [], context.editorLangId);
+  }
+  // Beside the address, and where the editor found none, a click goes where it always went.
+  for (const [lines, found] of [[[[2, 2, 34]], links], [[[1, 1, 3]], links], [[[2, 2, 12]], []]]) {
+    const bench = await workbench({ now, links: found, lines, context: { ...inJava, ...providers } }); for (const kind of kinds) assert.equal(await bench.command(clickCommandId, kind), true);
+    assert.deepEqual(bench.ran, [['rocketbrain.goToDeclarationOrUsages'], ['editor.action.goToTypeDefinition'], ['rocketbrain.java.goToImplementation']]);
+  }
+});
+
+// The folds and the links of an editor as Code OSS makes them; without its sources the stand-ins above speak for them.
+const checkout = process.env.ROCKETBRAIN_CODEOSS_SOURCE, real = { skip: checkout ? false : 'set ROCKETBRAIN_CODEOSS_SOURCE to a checkout of the pinned Code OSS' };
+let foldsOfCodeOss;
+const realPage = async (text, options) => { const { loadFolds, openFolds } = require('./helpers/folds-editor.js'); return openFolds(await (foldsOfCodeOss ??= loadFolds(checkout)), text, options); };
+
+test('the link detector of Code OSS opens the address of the click that the workbench leaves to it', real, async () => {
+  const page = await realPage('select 1;\n-- https://example.com/notes on rows', { language: 'sql' }), opened = [], heard = new Map(), vs = path.join(path.resolve(checkout), 'src', 'vs');
+  const styles = { name: 'styles', setup(build) { build.onResolve({ filter: /\.css$/ }, args => ({ path: args.path, namespace: 'empty' })); build.onLoad({ filter: /.*/, namespace: 'empty' }, () => ({ contents: '', loader: 'js' })); } };
+  const { outputFiles: [built] } = await esbuild.build({ stdin: { contents: "export { LinkDetector } from './editor/contrib/links/browser/links.js'; export { computeLinks } from './editor/common/languages/linkComputer.js';", resolveDir: vs, loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node',
+    logLevel: 'silent', plugins: [styles], tsconfigRaw: { compilerOptions: { experimentalDecorators: true, useDefineForClassFields: false, target: 'ES2022' } } });
+  const module = { exports: {} }; Function('module', 'exports', 'require', built.text)(module, module.exports, require); const { LinkDetector, computeLinks } = module.exports;
+  const provider = { provideLinks: model => ({ links: computeLinks({ getLineCount: () => model.getLineCount(), getLineContent: line => model.getLineContent(line) }) }) };
+  // The editor of the page tells of no mouse and no keys; here it does.
+  const editor = new Proxy(page.editor, { get: (own, key) => key === 'getContribution' ? id => id === LinkDetector.ID ? detector : null : typeof key === 'string' && (/^on(?:Mouse|Key)/u.test(key) || /^on[A-Z]/u.test(key) && !own[key]) ? run => { heard.set(key, run); return { dispose() {} }; } : own[key] });
+  const detector = new LinkDetector(editor, { open: async uri => { opened.push(String(uri)); } }, { warn() {} }, { linkProvider: { onDidChange: () => ({ dispose() {} }), has: () => true, ordered: () => [provider] } }, { for: () => ({ get: () => 0, update() {} }) }); await page.settle();
+  const bench = await workbench({ page: { ...page, editor }, now: page.model.getValue(), context: { ...inSql, editorHasDefinitionProvider: true } });
+  /** The click as both parts hear it: the caret goes there first, as desktop/editor-clicks.cjs does it. */
+  const click = async column => {
+    const position = page.place(2, column).getPosition(), event = { target: { type: 6, position }, event: { leftButton: true, middleButton: false, rightButton: false, ctrlKey: true, altKey: false, shiftKey: false, metaKey: false, detail: 1 } };
+    opened.length = bench.ran.length = 0; heard.get('onMouseDown')(event); heard.get('onMouseUp')(event); editor.setSelections([page.place(2, column)]); await bench.command(clickCommandId, 'declaration'); await page.settle(); return [[...opened], [...bench.ran]];
+  };
+  for (const column of [4, 12, 29]) assert.deepEqual(await click(column), [['https://example.com/notes'], []], `column ${column}`);
+  for (const column of [2, 34]) assert.deepEqual(await click(column), [[], [['rocketbrain.goToDeclarationOrUsages']]], `column ${column}`);
+  detector.dispose(); page.close();
+});
+
+test('File Structure of the menu opens what Ctrl+F12 opens, for every file in both modes', async () => {
+  const { structureCommand } = await loaded, seen = new Set();
+  for (const mode of [java, database]) for (const isWorkspaceTrusted of [true, false]) for (const resourceScheme of ['file', 'untitled', 'jdt']) for (const editorLangId of ['java', 'kotlin', 'sql', 'json', 'html', 'plaintext']) {
+    const state = { ...mode, isWorkspaceTrusted, ...typing, resourceScheme, editorLangId }, command = structureCommand(name => state[name]); seen.add(command);
+    assert.equal(command, pressed('ctrl+f12', state), JSON.stringify(state));
+  }
+  assert.deepEqual([...seen].sort(), ['rocketbrain.files.fileStructure', 'rocketbrain.java.fileStructure', 'rocketbrain.sql.fileStructure']);
+  // The menu has the focus then, so the editor in front is asked what it holds.
+  for (const [context, command] of [[inJava, 'rocketbrain.java.fileStructure'], [inSql, 'rocketbrain.sql.fileStructure'], [{ ...inJava, editorLangId: 'json' }, 'rocketbrain.files.fileStructure'], [{ ...inSql, editorLangId: 'java' }, 'rocketbrain.files.fileStructure']]) {
+    const bench = await workbench({ context }); await bench.command('rocketbrain.desktop.editorFileStructure'); assert.deepEqual(bench.ran, [[command]]);
+    // The input of a console that had the focus before the menu has it again by then, and is no file.
+    const console = await workbench({ context, field: { editorLangId: 'java', resourceScheme: 'rb-console' } }); await console.command('rocketbrain.desktop.editorFileStructure'); assert.deepEqual(console.ran, [[command]]);
+  }
+});
+
 test('Search History lists the texts of the find bar, the last one first', async () => {
   const bench = await workbench({ searches: ['select', 'from', 'where'] }); bench.document.activeElement = bench.element(['.find-part .monaco-findInput'], 'find');
   bench.command('rocketbrain.desktop.findHistory'); const [menu, ...more] = bench.menus;
   assert.deepEqual(more, []); assert.equal(menu.label, 'Search History'); assert.deepEqual(menu.point, { x: 40, y: 90 }, 'below the field'); assert.deepEqual(menu.rows.map(row => row.title), ['where', 'from', 'select']);
-  menu.rows[1].run(); assert.deepEqual(bench.finder.state, [{ searchString: 'from' }, false], 'the text is looked for and the caret stays');
+  menu.rows[1].run(); assert.deepEqual(bench.finder.state, [{ searchString: 'from' }, true], 'the find bar goes to the first match, as after typing the text');
   const many = await workbench({ searches: Array.from({ length: 30 }, (_, at) => `text ${at}`) }); many.document.activeElement = many.element(['.find-part .monaco-findInput'], 'find');
   many.command('rocketbrain.desktop.findHistory'); assert.deepEqual(many.menus[0].rows.map(row => row.title), Array.from({ length: 20 }, (_, at) => `text ${29 - at}`));
 });
@@ -277,6 +353,33 @@ test('Rollback Lines takes back every change of the selected lines', async () =>
   // A selection that ends before the first sign of a line does not reach that line; several carets count each.
   const edge = await workbench({ before: was, now, lines: [[1, 2, 1]] }); edge.command('rocketbrain.desktop.rollbackLines'); assert.equal(edge.text(), now);
   const carets = await workbench({ before: was, now, lines: [[2, 2], [6, 6]] }); carets.command('rocketbrain.desktop.rollbackLines'); assert.equal(carets.text(), 'one\ntwo\nthree\nfour\nnew\nfive\nsix');
+});
+
+test('Rollback Lines takes the lines of a fold along with the row that shows them', async () => {
+  // Lines 3 to 5 stand behind line 2, and line 7 behind line 6. Four was changed.
+  const before = 'one\ntwo\nthree\nfour\nfive\nsix\nseven\neight', now = before.replace('four', 'FOUR'), folded = [[3, 5], [7, 7]], context = { 'rocketbrain.git.fileChanged': true };
+  const after = async (lines, more = {}) => { const bench = await workbench({ before, now, lines, folded, context, ...more }); bench.command('rocketbrain.desktop.rollbackLines'); assert.equal(bench.held(), 0); return [bench.text(), bench.ran]; };
+  // The caret on the row, a word selected in it, a selection down to it, and one that ends before the row behind the fold.
+  for (const lines of [[[2, 2]], [[2, 2, 4]], [[1, 2]], [[2, 6, 1]]]) assert.deepEqual(await after(lines), [before, []], JSON.stringify(lines));
+  // A row whose fold holds no change, and the rows beside a fold, still mean the file. Opened, only the changed line itself has the change.
+  for (const lines of [[[6, 6]], [[1, 1]], [[1, 2, 1]], [[8, 8]]]) assert.deepEqual(await after(lines), [now, [rollbackOfFile]], JSON.stringify(lines));
+  assert.deepEqual(await after([[2, 2]], { folded: [] }), [now, [rollbackOfFile]]); assert.deepEqual(await after([[4, 4]], { folded: [] }), [before, []]);
+  // Each caret has its own fold, and what no caret stands on stays.
+  const both = now.replace('seven', 'SEVEN'); assert.deepEqual(await after([[2, 2], [6, 6]], { now: both }), [before, []]); assert.deepEqual(await after([[6, 6]], { now: both }), [now, []]);
+  // Lines that are gone from behind the fold, and lines that were added there.
+  assert.deepEqual(await after([[2, 2]], { now: before.replace('four\n', ''), folded: [[3, 4], [6, 6]] }), [before, []]); assert.deepEqual(await after([[2, 2]], { now: before.replace('four', 'four\nnew'), folded: [[3, 6]] }), [before, []]);
+});
+
+test('on the folds of opening, Rollback Lines puts back what the row of the caret hides', real, async () => {
+  const before = ['package depot;', '', 'import java.util.List;', 'import java.util.Map;', 'import java.util.Set;', '', 'class Shelf {', '    int rows;', '', '    int rows() {', '        return rows;', '    }', '', '    int half() {', '        return rows / 2;', '    }', '}', ''].join('\n');
+  const change = { rows: ['return rows;', 'return rows + 1;'], half: ['rows / 2', 'rows / 3'], map: ['util.Map', 'util.Queue'] }, changed = (...names) => names.reduce((text, name) => text.replace(...change[name]), before);
+  for (const [name, now, carets, left] of [['the body of a method', changed('rows'), [10], before], ['an import', changed('map'), [3], before], ['one of two methods', changed('rows', 'half'), [10], changed('half')],
+    ['both of them', changed('rows', 'half'), [10, 14], before], ['a method that is as it was', changed('rows'), [14], undefined]]) {
+    const page = await realPage(now); const hidden = () => page.view.getHiddenAreas().map(area => [area.startLineNumber, area.endLineNumber]);
+    await page.select(carets.map(line => page.place(line, 5))); assert.deepEqual(hidden(), [[4, 5], [11, 12], [15, 16]], 'opened with its folds');
+    const bench = await workbench({ page, before, now, context: { 'rocketbrain.git.fileChanged': true } }); bench.command('rocketbrain.desktop.rollbackLines'); await page.settle();
+    assert.equal(bench.text(), left ?? now, name); assert.deepEqual(bench.ran, left === undefined ? [rollbackOfFile] : [], name); assert.deepEqual(hidden(), [[4, 5], [11, 12], [15, 16]], 'the folds stay'); page.close();
+  }
 });
 
 test('rolled back from end to end, a text is what it was', async () => {
@@ -327,6 +430,15 @@ test('Escape closes a comparison that a tool window opened and gives the tool wi
   assert.deepEqual(bench.editors.closed, [{ editor: first, groupId: 3 }]); assert.equal(bench.document.activeElement, row); assert.equal(bench.keys['rocketbrain.diffFromTool'], false);
   // The panel and the other side bar count as well; a comparison that is found again is the same one.
   for (const place of ['.part.panel', '.part.auxiliarybar']) { bench.document.activeElement = bench.element([place], place); bench.editors.open(compare(place)); assert.equal(bench.keys['rocketbrain.diffFromTool'], true, place); bench.editors.show(compare(place)); assert.equal(bench.keys['rocketbrain.diffFromTool'], true); }
+});
+
+test('the tab behind a comparison leaves the focus to the tool window, and takes it when the window is gone', async () => {
+  for (const [name, more, holder] of [['shown', {}, 'row'], ['hidden', { checkVisibility: () => false }, 'next'], ['drawn anew', { isConnected: false }, 'next']]) {
+    const bench = await workbench(), row = Object.assign(bench.element(['.part.auxiliarybar'], 'row'), more), tool = { name: 'tool', original: {}, modified: {}, isDisposed: () => false, matches(other) { return other === this; } };
+    bench.document.activeElement = row; bench.editors.open(tool); bench.document.activeElement = bench.element([], 'text'); bench.editors.behind = { input: { name: 'next', isDisposed: () => false }, text: bench.element([], 'next') };
+    await bench.command('rocketbrain.desktop.closeToolDiff'); await new Promise(done => setTimeout(done, 5));
+    assert.equal(bench.document.activeElement.name, holder, name); assert.equal(bench.editors.closed.length, 1);
+  }
 });
 
 test('Escape leaves every other editor open', async () => {

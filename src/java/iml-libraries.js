@@ -16,6 +16,29 @@ const inside = (parent, child) => { const relative = path.relative(parent, child
 const isFile = file => { try { const stat = fs.statSync(file); return stat.isFile(); } catch { return false; } };
 const isFolder = folder => { try { return fs.statSync(folder).isDirectory(); } catch { return false; } };
 
+// What the libraries are is told in steps that say what to read next, so that the same rules serve a caller that waits for the answer
+// (the settings of the engine, the dialogs) and the rows of the Project view: the extension host must not stand still for those.
+const reading = (wait, ask) => file => ({ now: () => wait(file), later: () => ask(file) });
+const fileAt = reading(isFile, file => fs.promises.stat(file).then(stat => stat.isFile(), () => false));
+const folderAt = reading(isFolder, folder => fs.promises.stat(folder).then(stat => stat.isDirectory(), () => false));
+const anyAt = reading(fs.existsSync, file => fs.promises.access(file).then(() => true, () => false));
+const entriesOf = reading(folder => { try { return fs.readdirSync(folder, { withFileTypes: true }); } catch { return []; } },
+  folder => fs.promises.readdir(folder, { withFileTypes: true }).catch(() => []));
+// The elements are taken in one go; the file was read ahead, so it comes from the memory of the system then.
+const elementsOf = reading(elements, file => fs.promises.readFile(file).catch(() => undefined).then(() => elements(file)));
+const now = steps => (...args) => {
+  const run = steps(...args);
+  let step = run.next();
+  while (!step.done) step = run.next(step.value.now());
+  return step.value;
+};
+const later = steps => async (...args) => {
+  const run = steps(...args);
+  let step = run.next();
+  while (!step.done) step = run.next(await step.value.later());
+  return step.value;
+};
+
 // An address of a module or library file to a path: file:// or jar://…!/ under $MODULE_DIR$, $PROJECT_DIR$, $MAVEN_REPOSITORY$ or
 // $USER_HOME$, the path variables IntelliJ IDEA writes there by itself, or a whole local path. Other path variables are not known here.
 function addressPath(url, { moduleDir, projectDir, home = os.homedir() }) {
@@ -47,12 +70,11 @@ function libraryOf(list, start, places) {
 }
 
 // The project libraries by name, from the files in .idea/libraries.
-function projectLibraries(projectDir) {
+function* projectLibraries(projectDir) {
   const folder = path.join(projectDir, '.idea', 'libraries'), found = new Map();
-  let names = [];
-  try { names = fs.readdirSync(folder).filter(name => /\.xml$/iu.test(name)).sort().slice(0, LIBRARY_FILES); } catch { return found; }
+  const names = (yield entriesOf(folder)).map(entry => entry.name).filter(name => /\.xml$/iu.test(name)).sort().slice(0, LIBRARY_FILES);
   for (const name of names) {
-    const list = elements(path.join(folder, name));
+    const list = yield elementsOf(path.join(folder, name));
     if (!list || list[0]?.name !== 'component' || list[0].attributes.name !== 'libraryTable') continue;
     list.forEach((item, index) => {
       if (item.name === 'library' && item.depth === 1 && typeof item.attributes.name === 'string' && !found.has(item.attributes.name)) {
@@ -64,70 +86,76 @@ function projectLibraries(projectDir) {
 }
 
 // The module files of a project: those .idea/modules.xml names, or the one module file in the project folder.
-function moduleFiles(projectDir) {
-  const list = elements(path.join(projectDir, '.idea', 'modules.xml'));
-  const named = (list ?? []).filter(item => item.component === 'ProjectModuleManager' && item.name === 'module')
-    .map(item => addressPath(`file://${item.attributes.filepath ?? ''}`, { moduleDir: projectDir, projectDir }))
-    .filter(file => file && /\.iml$/iu.test(file) && inside(projectDir, file) && isFile(file));
-  if (named.length) return [...new Set(named)].slice(0, MODULES);
-  let own = [];
-  try { own = fs.readdirSync(projectDir).filter(name => /\.iml$/iu.test(name)); } catch { /* None. */ }
+function* moduleFiles(projectDir) {
+  const list = yield elementsOf(path.join(projectDir, '.idea', 'modules.xml')), named = new Set();
+  for (const item of list ?? []) {
+    if (item.component !== 'ProjectModuleManager' || item.name !== 'module') continue;
+    const file = addressPath(`file://${item.attributes.filepath ?? ''}`, { moduleDir: projectDir, projectDir });
+    if (file && /\.iml$/iu.test(file) && inside(projectDir, file) && (yield fileAt(file))) named.add(file);
+  }
+  if (named.size) return [...named].slice(0, MODULES);
+  const own = (yield entriesOf(projectDir)).map(entry => entry.name).filter(name => /\.iml$/iu.test(name));
   return own.length === 1 ? [path.join(projectDir, own[0])] : [];
+}
+function* hasBuildFile(folder) {
+  for (const name of BUILD_FILES) if (yield anyAt(path.join(folder, name))) return true;
+  return false;
+}
+// Adds the JAR files of a folder of JAR files to a library's own.
+function* addFolderJars(classes, folder, deep) {
+  for (const entry of yield entriesOf(folder)) {
+    if (classes.length >= FOLDER_JARS) return;
+    if (entry.isFile() && /\.jar$/iu.test(entry.name)) classes.push(path.join(folder, entry.name));
+    else if (deep && entry.isDirectory()) yield* addFolderJars(classes, path.join(folder, entry.name), deep);
+  }
+}
+function* jarsAt(files) {
+  const found = [];
+  for (const file of files) if (/\.jar$/iu.test(file) && (yield fileAt(file))) found.push(file);
+  return found;
 }
 
 /**
  * The JAR files the libraries of the modules of the projects in these workspace folders hold, with the source JAR of each JAR whose
  * library has one class JAR and one source JAR. A module with a build file is left to its build tool. Only files that exist count.
  */
-function imlLibraryJars(workspaceRoots = []) {
+function* imlLibraryJars(workspaceRoots = []) {
   const jars = new Set(), sources = {};
   for (const root of workspaceRoots) {
-    if (!isFolder(path.join(root, '.idea'))) continue;
+    if (!(yield folderAt(path.join(root, '.idea')))) continue;
     let libraries;
-    for (const file of moduleFiles(root)) {
+    for (const file of yield* moduleFiles(root)) {
       const moduleDir = path.dirname(file);
-      if (BUILD_FILES.some(name => fs.existsSync(path.join(moduleDir, name)))) continue;
-      const list = elements(file);
+      if (yield* hasBuildFile(moduleDir)) continue;
+      const list = yield elementsOf(file);
       if (!list || list[0]?.name !== 'module') continue;
-      list.forEach((item, index) => {
-        if (item.name !== 'orderEntry' || item.component !== 'NewModuleRootManager' || item.parent !== 'component') return;
+      for (const [index, item] of list.entries()) {
+        if (item.name !== 'orderEntry' || item.component !== 'NewModuleRootManager' || item.parent !== 'component') continue;
         let library;
         if (item.attributes.type === 'library' && item.attributes.level === 'project') {
-          libraries ??= projectLibraries(root);
+          libraries ??= yield* projectLibraries(root);
           library = libraries.get(item.attributes.name);
         } else if (item.attributes.type === 'module-library') {
           const own = list.findIndex((entry, at) => at > index && entry.name === 'library' && entry.depth === item.depth + 1);
           if (own > index && list.slice(index + 1, own).every(entry => entry.depth > item.depth)) library = libraryOf(list, own, { moduleDir, projectDir: root });
         }
-        if (!library) return;
-        const classes = library.classes.filter(jar => /\.jar$/iu.test(jar) && isFile(jar));
-        for (const folder of library.folders) {
-          if (!isFolder(folder.path)) continue;
-          const walk = (at, deep) => {
-            let entries = [];
-            try { entries = fs.readdirSync(at, { withFileTypes: true }); } catch { return; }
-            for (const entry of entries) {
-              if (classes.length >= FOLDER_JARS) return;
-              if (entry.isFile() && /\.jar$/iu.test(entry.name)) classes.push(path.join(at, entry.name));
-              else if (deep && entry.isDirectory()) walk(path.join(at, entry.name), deep);
-            }
-          };
-          walk(folder.path, folder.recursive);
-        }
-        const sourceJars = library.sources.filter(jar => /\.jar$/iu.test(jar) && isFile(jar));
+        if (!library) continue;
+        const classes = yield* jarsAt(library.classes);
+        for (const folder of library.folders) if (yield folderAt(folder.path)) yield* addFolderJars(classes, folder.path, folder.recursive);
+        const sourceJars = yield* jarsAt(library.sources);
         if (classes.length === 1 && sourceJars.length === 1) sources[classes[0]] = sourceJars[0];
         for (const jar of classes) if (jars.size < JARS) jars.add(jar);
-      });
+      }
     }
   }
   return { jars: [...jars], sources };
 }
 
 // The folder of the IntelliJ IDEA project a file is in: the nearest folder with .idea from the file up to its workspace folder.
-function projectDirOf(file, workspaceRoots) {
+function* projectDirOf(file, workspaceRoots) {
   const root = workspaceRoots.filter(folder => inside(folder, file)).sort((a, b) => b.length - a.length)[0];
   for (let current = path.dirname(file); root && inside(root, current);) {
-    if (isFolder(path.join(current, '.idea'))) return current;
+    if (yield folderAt(path.join(current, '.idea'))) return current;
     const parent = path.dirname(current);
     if (parent === current) break;
     current = parent;
@@ -136,8 +164,8 @@ function projectDirOf(file, workspaceRoots) {
 }
 
 /** Whether a folder holds a JAR file itself, as the folders IntelliJ IDEA 2026.3 offers Add as Library… for. */
-function holdsJars(directory) {
-  try { return fs.readdirSync(directory, { withFileTypes: true }).some(entry => entry.isFile() && /\.jar$/iu.test(entry.name)); } catch { return false; }
+function* holdsJars(directory) {
+  return (yield entriesOf(directory)).some(entry => entry.isFile() && /\.jar$/iu.test(entry.name));
 }
 
 /**
@@ -146,22 +174,23 @@ function holdsJars(directory) {
  * the name of the file without .jar or of the folder, with " (2)" and on when taken, as IntelliJ IDEA 2026.3 suggested. Null outside an
  * IntelliJ IDEA project with module files, or for a module with a build file.
  */
-function libraryPlace(target, workspaceRoots = []) {
-  const projectDir = projectDirOf(target, workspaceRoots);
+function* libraryPlace(target, workspaceRoots = []) {
+  const projectDir = yield* projectDirOf(target, workspaceRoots);
   if (!projectDir) return null;
-  const modules = moduleFiles(projectDir).map(file => {
-    const list = elements(file), dir = path.dirname(file);
-    if (!list || list[0]?.name !== 'module' || BUILD_FILES.some(name => fs.existsSync(path.join(dir, name)))) return null;
+  const modules = [];
+  for (const file of yield* moduleFiles(projectDir)) {
+    const list = yield elementsOf(file), dir = path.dirname(file);
+    if (!list || list[0]?.name !== 'module' || (yield* hasBuildFile(dir))) continue;
     const contents = list.filter(item => item.component === 'NewModuleRootManager' && item.name === 'content' && item.parent === 'component')
       .map(item => addressPath(item.attributes.url, { moduleDir: dir, projectDir })).filter(Boolean);
     const names = list.filter(item => item.name === 'library' && item.parent === 'orderEntry' && typeof item.attributes.name === 'string').map(item => item.attributes.name);
-    return { name: path.basename(file).replace(/\.iml$/iu, ''), file, dir, contents, names };
-  }).filter(Boolean);
+    modules.push({ name: path.basename(file).replace(/\.iml$/iu, ''), file, dir, contents, names });
+  }
   if (!modules.length) return null;
   const holder = modules.map(module => ({ module, depth: Math.max(-1, ...module.contents.filter(content => inside(content, target)).map(content => content.length)) }))
     .sort((a, b) => b.depth - a.depth)[0];
-  const project = [...projectLibraries(projectDir).keys()];
-  const folder = isFolder(target), base = folder ? path.basename(target) : path.basename(target).replace(/\.jar$/iu, '');
+  const project = [...(yield* projectLibraries(projectDir)).keys()];
+  const folder = yield folderAt(target), base = folder ? path.basename(target) : path.basename(target).replace(/\.jar$/iu, '');
   let name = base;
   for (let count = 2; project.includes(name); count++) name = `${base} (${count})`;
   return { projectDir, target, folder, name, module: holder.depth >= 0 ? holder.module.name : modules[0].name,
@@ -230,4 +259,6 @@ function referencedLibraries(found) {
   return { include: [DEFAULT, ...found.jars], exclude: [], sources };
 }
 
-module.exports = { addressPath, imlLibraryJars, referencedLibraries, holdsJars, libraryPlace, addLibrary };
+module.exports = { BUILD_FILES, addressPath, imlLibraryJars: now(imlLibraryJars), referencedLibraries, holdsJars: now(holdsJars), libraryPlace: now(libraryPlace), addLibrary,
+  // The same questions for a caller that goes on while the disk is read.
+  later: { imlLibraryJars: later(imlLibraryJars), holdsJars: later(holdsJars), libraryPlace: later(libraryPlace) } };

@@ -163,8 +163,9 @@ class TemplateSession {
 		if (shift) return this.previous();
 		const suggestion = this.keeper.suggestion();
 		if (suggestion) {
-			// A template or a method with parameters that was taken from the suggestions goes first.
-			this.keeper.trigger('acceptSelectedSuggestion', {}); if (suggestion.item?.completion?.command?.id === 'rocketbrain.desktop.liveTemplates.expand') return true;
+			// A template or a method with parameters that was taken from the suggestions goes first. The extension host gives a command with
+			// arguments an id of its own and keeps the name in $ident.
+			const command = suggestion.item?.completion?.command; this.keeper.accept(key); if ((command?.$ident ?? command?.id)?.split(' ')[0] === 'rocketbrain.desktop.liveTemplates.expand') return true;
 			return new Promise<void>(resolve => setTimeout(resolve, 0)).then(() => this.keeper.inSnippet() ? undefined : this.next());
 		}
 		return this.next();
@@ -209,7 +210,9 @@ class EditorTemplates {
 	}
 	trigger(command: string, payload: unknown) { if (this.host.trigger) this.host.trigger(this.editor, command, payload); else this.editor.trigger('rocketbrain.template', command, payload); }
 	/** The row that is chosen in the suggestions of the editor. */
-	suggestion(): { item?: { completion?: { command?: { id: string } } } } | undefined { const suggest = this.editor.getContribution?.('editor.contrib.suggestController') as unknown as { widget?: { value?: { getFocusedItem?(): never } } } | null | undefined; try { return suggest?.widget?.value?.getFocusedItem?.(); } catch { return undefined; } }
+	suggestion(): { item?: { completion?: { command?: { id: string; $ident?: string } } } } | undefined { const suggest = this.editor.getContribution?.('editor.contrib.suggestController') as unknown as { widget?: { value?: { getFocusedItem?(): never } } } | null | undefined; try { return suggest?.widget?.value?.getFocusedItem?.(); } catch { return undefined; } }
+	/** Takes the chosen suggestion as the key does without templates: Tab replaces the name behind the caret, Enter leaves it. */
+	accept(key: string): void { this.trigger(key === 'Tab' ? 'rocketbrain.java.acceptSuggestionByTab' : 'acceptSelectedSuggestion', {}); }
 	inSnippet(): boolean { const snippets = this.editor.getContribution?.('snippetController2') as unknown as { isInSnippet?(): boolean } | null | undefined; return snippets?.isInSnippet?.() === true; }
 
 	// ----- Keys
@@ -246,7 +249,7 @@ class EditorTemplates {
 		if (key === 'Enter' && this.suggestion()) return false;
 		void this.hold(this.expand({ with: key === 'Tab' ? 'tab' : key === ' ' ? 'space' : 'enter' }).then(done => {
 			if (done) return undefined; if (key === ' ') { this.trigger('type', { text: ' ' }); return undefined; }
-			const suggestion = this.suggestion(); if (suggestion && !this.top) { this.trigger('acceptSelectedSuggestion', {}); return undefined; }
+			const suggestion = this.suggestion(); if (suggestion && !this.top) { this.accept(key); return undefined; }
 			const taken = this.top?.key(key, false); if (taken) return taken === true ? undefined : taken;
 			if (key === 'Tab') this.trigger('tab', {}); else this.trigger('type', { text: '\n' }); return undefined;
 		}));

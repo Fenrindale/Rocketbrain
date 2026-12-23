@@ -6,14 +6,16 @@ const scheme = 'rocketbrain-extractor-preview';
 
 function registerDataExtractors(context, vscode, command, results) {
   const captures = () => results.history.filter(record => results.exportable(record));
+  const cutNote = id => { const record = captures().find(item => item.id === id); return record && results.cutNote(record, 'captured'); };
   const api = createExtractorReviews({ getCapture: id => captures().find(record => record.id === id)?.result,
     canRead: () => vscode.workspace.isTrusted });
   context.subscriptions.push(api, vscode.workspace.registerTextDocumentContentProvider(scheme, {
     provideTextDocumentContent(uri) {
       try {
-        const report = api.preview(uri.path.slice(1));
+        const report = api.preview(uri.path.slice(1)), cut = cutNote(report.resultId);
         return ['Custom extractor preview · ' + report.script,
           'Captured input: ' + report.rowCount + ' rows' + (report.partial ? ' · captured page or truncated result' : ''),
+          ...(cut ? [cut] : []),
           'Source schema: ' + (report.schema || 'multiple or unobserved'),
           'Output: ' + report.bytes + ' bytes · .' + report.extension, 'Script SHA-256 ' + report.scriptSha256,
           'Output SHA-256 ' + report.sha256, 'Review expires ' + report.expires,
@@ -62,9 +64,9 @@ function registerDataExtractors(context, vscode, command, results) {
     const report = await withProgress('Preparing Captured Result with Extractor', signal => api.prepare(resultId, script, { signal }));
     const uri = vscode.Uri.from({ scheme, path: '/' + report.id });
     await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri), { preview: true });
-    const save = 'Save Reviewed Export';
-    if (await vscode.window.showInformationMessage('Prepared ' + report.bytes + ' output bytes from ' + report.rowCount +
-       ' captured rows.' + (report.partial ? ' This is a partial result.' : ''), save) !== save) return report;
+    const save = 'Save Reviewed Export', cut = cutNote(resultId);
+    if (await vscode.window[cut ? 'showWarningMessage' : 'showInformationMessage']('Prepared ' + report.bytes + ' output bytes from ' + report.rowCount +
+       ' captured rows.' + (report.partial ? ' This is a partial result.' : '') + (cut ? ' ' + cut : ''), save) !== save) return report;
     const folder = vscode.workspace.workspaceFolders?.find(item => item.uri.scheme === 'file' && !item.uri.authority);
     const target = await vscode.window.showSaveDialog({ title: 'Save Reviewed Extractor Output', filters: { Output: [report.extension] },
       defaultUri: folder ? vscode.Uri.joinPath(folder.uri, 'query-results.' + report.extension) : undefined });

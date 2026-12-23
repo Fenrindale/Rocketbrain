@@ -556,7 +556,7 @@ function registerSecondBasicCompletion(vscode, { java, searchSymbols, requestHie
   if (typeof searchSymbols !== 'function') throw Error('A JDT language-server symbol request is required.');
 
   let inlineRequest;
-  let nextChoice = 0;
+  // The choices of the shown list by their qualified names: Tab names one by what its row shows.
   const inlineChoices = new Map();
   const hasInlineProvider = typeof vscode.languages?.registerCompletionItemProvider === 'function';
   const clearInline = () => { inlineRequest = undefined; inlineChoices.clear(); };
@@ -617,8 +617,7 @@ function registerSecondBasicCompletion(vscode, { java, searchSymbols, requestHie
       seen.add(item.fqn);
       return true;
     }).slice(0,MAX_RESULTS).sort((a,b) => a.fqn.localeCompare(b.fqn)).map(item => {
-      const id = String(++nextChoice);
-      inlineChoices.set(id,{request,runtime,item});
+      inlineChoices.set(item.fqn,{request,runtime,item});
       const kind = item.kind === 'method' ? vscode.CompletionItemKind?.Method :
         item.kind === 'field' ? vscode.CompletionItemKind?.Field : vscode.CompletionItemKind?.Class;
       const suggestion = new vscode.CompletionItem(item.name,kind);
@@ -631,13 +630,13 @@ function registerSecondBasicCompletion(vscode, { java, searchSymbols, requestHie
       // Java file before its command can recheck the source and binary index.
       suggestion.insertText = '';
       suggestion.range = new vscode.Range(position,position);
-      suggestion.command = {command:ACCEPT_COMMAND,title:'Insert reviewed Java completion',arguments:[id]};
+      suggestion.command = {command:ACCEPT_COMMAND,title:'Insert reviewed Java completion',arguments:[item.fqn]};
       return suggestion;
     });
   }
 
-  async function acceptInline(id, mode) {
-    const choice = inlineChoices.get(id);
+  async function acceptInline(name, mode) {
+    const choice = inlineChoices.get(name);
     if (!choice) return;
     const {request,runtime,item:selected} = choice;
     const {editor,document,text,context,position} = request;
@@ -657,7 +656,7 @@ function registerSecondBasicCompletion(vscode, { java, searchSymbols, requestHie
       if (!indexCurrent() || !await selected.validateBinary(findProject(java,document)).catch(() => false) ||
           !current() || !indexCurrent()) return;
     }
-    // Code OSS passes the input key only for this provider's focused item.
+    // The editor names Tab only for this provider's focused item (desktop/java-completion-acceptance.cjs).
     // Enter inserts at the caret; Tab replaces the remainder of the identifier.
     const end = mode === 'tab' ? context.end : document.offsetAt(position);
     const range = new vscode.Range(document.positionAt(context.start),document.positionAt(end));

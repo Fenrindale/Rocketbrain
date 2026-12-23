@@ -11,6 +11,7 @@ const esbuild = require('esbuild');
 const { browserRuntime } = require('./helpers/browser-runtime');
 const { fakeDocument, fakeVscode } = require('./helpers/fake-document');
 const { fakeEditor } = require('./helpers/fake-editor');
+const { ConvertedCommands } = require('./helpers/converted-commands');
 const { registerLiveTemplates } = require('../src/live-templates');
 
 const workbench = path.join(__dirname, '..', 'desktop', 'workbench'), runtime = browserRuntime(), options = { skip: runtime.skip };
@@ -95,6 +96,19 @@ test('a template inside a variable of another one', options, async t => {
   await editor.key('Tab'); assert.equal(await editor.seen(), 'for (int i = 0; i < sizes[sizes.length - 1]|; i++) {\n            \n        }'); await editor.key('Tab'); assert.equal(await editor.seen(), 'for (int i = 0; i < sizes[sizes.length - 1]; i++) {\n            |\n        }'); assert.equal(await editor.key('Tab'), false);
 });
 
+test('a template that is taken from the suggestions goes into the variable of another one', options, async t => {
+  for (const [typed, key] of [['lst', 'Enter'], ['ls', 'Tab']]) {
+    const editor = await open(t, 'fori|'); await editor.key('Tab'); await editor.key('Tab'); await editor.type(typed);
+    // The command of the suggestion goes to the extension host and comes back from there as the command of the desktop.
+    const { document } = editor.made.vscode.window.activeTextEditor, host = new ConvertedCommands((id, ...args) => editor.page.evaluate(([id, args]) => rbCommands[id](services, ...args), [id, args])); document.set(await editor.text());
+    const offered = (await Promise.all(editor.made.providers.map(([, provider]) => provider.provideCompletionItems(document, document.positionAt(document.getText().indexOf(`< ${typed};`) + 2 + typed.length))))).find(Boolean).find(item => item.label === 'lst');
+    await editor.page.exposeFunction('runOnHost', (id, args) => host.execute(id, ...args));
+    await editor.page.evaluate(item => { const { trigger } = editor; editor.suggestion = item; editor.trigger = (...args) => { const chosen = ['acceptSelectedSuggestion', 'rocketbrain.java.acceptSuggestionByTab'].includes(args[1]) && editor.suggestion; trigger(...args); if (chosen) void runOnHost(chosen.command.id, chosen.command.arguments); }; }, host.completion(offered));
+    assert.equal(await editor.key(key), true); await editor.settle(); assert.equal(await editor.seen(), 'for (int i = 0; i < «sizes»[sizes.length - 1]; i++) {\n            \n        }');
+    await editor.key('Tab'); await editor.key('Tab'); assert.equal(await editor.seen(), 'for (int i = 0; i < sizes[sizes.length - 1]; i++) {\n            |\n        }');
+  }
+});
+
 test('Escape first closes the list, then ends the template; so does writing elsewhere', options, async t => {
   const editor = await open(t, 'iter|'); await editor.key('Tab'); await editor.key('Escape'); assert.deepEqual(await editor.rows(), []); assert.equal((await editor.marks('rb-template-active')).length, 1);
   await editor.key('Escape'); assert.deepEqual(await editor.marks('rb-template-active'), []); assert.equal(await editor.key('Tab'), false); assert.equal(await editor.seen(), 'for (int size : «sizes») {\n            \n        }');
@@ -110,6 +124,16 @@ test('keys that come before the template stands wait for it', options, async t =
 
 test('a suggestion of the editor is taken with Tab or Enter, and the template goes on', options, async t => {
   const editor = await open(t, 'fori|'); await editor.key('Tab'); await editor.key('Tab'); await editor.type('si'); await editor.page.evaluate(() => { editor.suggestion = { insertText: 'sizes' }; }); await editor.key('Enter'); assert.equal(await editor.seen(), 'for (int i = 0; i < sizes; i++) {\n            |\n        }');
+});
+
+test('Tab replaces the name behind the caret with the suggestion, Enter leaves it', options, async t => {
+  for (const [key, limit] of [['Tab', 'sizes'], ['Enter', 'sizeses']]) {
+    const editor = await open(t, 'fori|'); await editor.key('Tab'); await editor.key('Tab'); await editor.type('sizes');
+    await editor.page.evaluate(() => { const { lineNumber, column } = editor.getPosition(); editor.setPosition({ lineNumber, column: column - 2 }); editor.suggestion = { insertText: 'sizes' }; });
+    assert.equal(await editor.key(key), true); await editor.settle(); assert.equal(await editor.seen(), `for (int i = 0; i < ${limit}; i++) {\n            |\n        }`);
+  }
+  // The word before the caret is the name of a template that has no place there.
+  const other = await open(t, 'int sout|Max'); await other.page.evaluate(() => { editor.suggestion = { insertText: 'soutLimit' }; }); assert.equal(await other.key('Tab'), true); assert.equal(await other.seen(), 'int soutLimit|');
 });
 
 test('Space and Enter expand where they were chosen for it, Enter not over a suggestion', options, async t => {

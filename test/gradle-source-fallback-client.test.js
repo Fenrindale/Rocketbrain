@@ -65,7 +65,7 @@ function fixture(t) {
     sourceRoots: [source], libraryPaths: [library] }, storagePath: path.join(base, 'cache'), javaHome: base,
     serverPath: base, projectJdks: [], launchFactory: () => ({ command: 'java', args: [], options: {} }),
     protocol: () => ({ LanguageClient: FakeLanguageClient, ErrorAction: { Continue: 1 },
-      CloseAction: { DoNotRestart: 2 } }) };
+      CloseAction: { DoNotRestart: 2 }, RevealOutputChannelOn: { Never: 4 } }) };
   return { base, root, shadowRoot, projectRoot, caller, target, outside, library, document, vscode,
     events, requests, notifications, clients, options,
     setText(value) { text = value; document.version++; events.change.forEach(callback => callback({ document })); },

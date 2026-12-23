@@ -67,8 +67,8 @@ function formatStatement(source,options) {
   return formatted;
 }
 
-// What the reader of a script takes at once. A longer script is formatted in pieces that each end with a statement.
-const AT_ONCE=128*1024, PIECE=48*1024;
+/** The reader takes 128 KiB and 24,000 tokens at once. Whether that is all it has against a text, or against what became of it. */
+const tooLong=error=>/^SQL token limit reached|^SQL source exceeds limits|at most 128 KiB/u.test(error?.message);
 function formatSql(text,options={}) {
   if (typeof text!=='string'||text.includes('\0')) throw Error('Format SQL text without NUL.');
   if (options.indent!==undefined&&!/^(?: {1,8}|\t)$/.test(options.indent)) throw Error('Use an indentation width of one to eight spaces or one tab.');
@@ -82,24 +82,23 @@ function formatSql(text,options={}) {
   }
   const settings={...options,dialect,keywordCase:options.keywordCase||'preserve',indent:options.indent||'  ',
     eol:options.eol??(text.includes('\r\n')?'\r\n':'\n')};
-  if (text.length<=AT_ONCE/3||Buffer.byteLength(text)<=AT_ONCE) return formatPiece(text,settings);
-  const {ends,delimiters}=statementBounds(text,{dialect,noBackslashEscapes:Boolean(options.sqlMode?.includes('NO_BACKSLASH_ESCAPES'))}), output=[];
-  let from=0;
-  const piece=to=>{
-    const source=text.slice(from,to);
+  try { return formatPiece(text,settings); }
+  catch (error) { if (!tooLong(error)) throw error; }
+  // A longer script is formatted in pieces that each end with a statement. Between a DELIMITER line and the one that brings the
+  // semicolon back nothing is cut, but behind that line.
+  const {starts,ends,delimiters}=statementBounds(text,{dialect,noBackslashEscapes:Boolean(options.sqlMode?.includes('NO_BACKSLASH_ESCAPES'))});
+  const places=[0,...ends.flatMap((end,at)=>delimiters[at]!==';'?[]:at&&delimiters[at-1]!==';'?[starts[at],end]:end).filter(at=>at<text.length),text.length];
+  const halves=(from,to)=>{
     // One statement that is longer than what is read at once (the rows of a dump) stays as it was written.
-    try { output.push(formatPiece(source,settings)); }
-    catch (error) { if (Buffer.byteLength(source)<=AT_ONCE) throw error; output.push(source); }
-    from=to;
+    if (to-from<2) return text.slice(places[from],places[to]);
+    const middle=from+to>>1;
+    return piece(from,middle)+piece(middle,to);
   };
-  for (const [at,end] of ends.entries()) {
-    // Between a DELIMITER line and the one that brings the semicolon back nothing is cut.
-    if (delimiters[at]!==';'||end<=from) continue;
-    const next=ends[at+1]??text.length;
-    if (next-from>PIECE) piece(end);
-  }
-  if (from<text.length) piece(text.length);
-  return output.join('');
+  const piece=(from,to)=>{
+    try { return formatPiece(text.slice(places[from],places[to]),settings); }
+    catch (error) { if (!tooLong(error)) throw error; return halves(from,to); }
+  };
+  return halves(0,places.length-1);
 }
 
 function formatPiece(text,settings) {

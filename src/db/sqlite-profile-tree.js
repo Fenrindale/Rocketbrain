@@ -1,5 +1,6 @@
 'use strict';
 
+const fs = require('node:fs/promises');
 const { createTreeRows } = require('./source-tree');
 const { createSqliteSource } = require('./live/sqlite-source');
 const { sourceDocumentation } = require('./source-documentation');
@@ -53,6 +54,16 @@ async function readTable(file, name, options) {
   try { return await connection.table(name, options); } finally { await connection.close(); }
 }
 
+/** Another text after every commit: it changes the time of the file, or of the log beside it. Nothing when the file cannot be looked at. */
+async function signOf(file) {
+  const look = async place => { const { ino, size, mtimeNs } = await fs.stat(place, { bigint: true }); return { size, sign: `${ino} ${size} ${mtimeNs}` }; };
+  try {
+    const { sign } = await look(file), log = await look(file + '-wal').catch(error => { if (error.code !== 'ENOENT') throw error; });
+    // To read a file that nobody else has open leaves an empty log beside it, which says as little as none.
+    return log?.size ? `${sign} ${log.sign}` : sign;
+  } catch { return undefined; }
+}
+
 /** The rows of the saved SQLite files. Each file is read when its row is opened for the first time, and again after `forget`. */
 function createSqliteProfileTree(vscode, { adapter, options, read = readOutline, about = readAbout, definition = readDefinition, preview = readPreview, column: columnOf = readColumn, script = readScript }) {
   const rows = createTreeRows(vscode, options), { Collapsed } = vscode.TreeItemCollapsibleState, kept = new Map();
@@ -64,6 +75,23 @@ function createSqliteProfileTree(vscode, { adapter, options, read = readOutline,
     kept.set(row.id, reading);
     return reading.outline;
   }
+  // Every text of Quick Documentation is read by a process of its own. What was read of a file is kept while the file stays the same.
+  const texts = new Map();
+  async function once(row, what, readText) {
+    const sign = await signOf(row.profile.file), key = JSON.stringify(what);
+    if (sign === undefined) return readText();
+    let own = texts.get(row.id);
+    if (own?.sign !== sign || own.file !== row.profile.file) texts.set(row.id, own = { sign, file: row.profile.file, found: new Map() });
+    if (!own.found.has(key)) {
+      const reading = Promise.resolve().then(readText);
+      own.found.set(key, reading);
+      reading.catch(() => { if (own.found.get(key) === reading) own.found.delete(key); });
+    }
+    return own.found.get(key);
+  }
+  const definitionOf = (row, name, options = {}) => once(row, ['definition', name, options], () => definition(row.profile.file, name, options));
+  const columnTextOf = (row, table, column) => once(row, ['column', table, column], () => columnOf(row.profile.file, table, column));
+  const forget = id => { kept.delete(id); texts.delete(id); };
   function objectRow(row, object) {
     const objectTarget = { profileId: row.id, revision: row.revision, object: { name: object.name, kind: object.kind } };
     return { kind: 'sqlite-object', contextValue: 'rocketbrain.sqliteObject', objectTarget, command: { command: 'rocketbrain.sqlite.openSavedObject', title: 'Open Data', arguments: [objectTarget] } };
@@ -146,18 +174,20 @@ function createSqliteProfileTree(vscode, { adapter, options, read = readOutline,
       const row = saved(target?.profileId, target?.revision);
       if (!row) return '-- The SQLite data source changed. Search again.';
       if (typeof target.object?.name !== 'string' || typeof target.constraint === 'string') return NO_TEXT;
-      if (typeof target.column === 'string') return (await columnOf(row.profile.file, target.object.name, target.column)).text;
-      if (typeof target.trigger === 'string') return (await definition(row.profile.file, target.trigger, { kind: 'trigger' })).text;
-      if (typeof target.index?.name === 'string')
-        return script(row.profile.file, { kind: 'index', name: target.index.name, table: target.object.name, unique: target.index.unique, columns: target.index.columns }, { bare: true });
-      return (await definition(row.profile.file, target.object.name, {})).text;
+      if (typeof target.column === 'string') return (await columnTextOf(row, target.object.name, target.column)).text;
+      if (typeof target.trigger === 'string') return (await definitionOf(row, target.trigger, { kind: 'trigger' })).text;
+      if (typeof target.index?.name === 'string') {
+        const index = { kind: 'index', name: target.index.name, table: target.object.name, unique: target.index.unique, columns: target.index.columns };
+        return once(row, index, () => script(row.profile.file, index, { bare: true }));
+      }
+      return (await definitionOf(row, target.object.name)).text;
     },
     /** Quick Documentation of a saved file (docs/desktop-04380-data-source-documentation.md). DataGrip 2026.3 named the case
      *  sensitivity of a SQLite file so; the driver is node:sqlite, which Rocketbrain uses in place of a JDBC driver. */
     async documentation(id) {
       const row = adapter.list().find(item => item.id === id);
       if (!row) return undefined;
-      const [found, told] = await Promise.all([outline(row), about(row.profile.file)]);
+      const [found, told] = await Promise.all([outline(row), once(row, 'about', () => about(row.profile.file))]);
       return sourceDocumentation({ title: row.profile.name, dialect: 'SQLite', product: 'SQLite', version: told?.version,
         caseSensitivity: 'plain=mixed, delimited=mixed', driver: told?.node ? `node:sqlite (Node.js ${told.node})` : 'node:sqlite', outline: found });
     },
@@ -166,7 +196,7 @@ function createSqliteProfileTree(vscode, { adapter, options, read = readOutline,
     async tableDocumentation(id, name) {
       const row = adapter.list().find(item => item.id === id);
       if (!row) return undefined;
-      const found = await definition(row.profile.file, name, {});
+      const found = await definitionOf(row, name);
       return { title: found.name ?? name, rows: [['Data Source', row.profile.name], ['Schema', 'main'], [found.kind === 'view' ? 'View' : 'Table', found.name ?? name]],
         contents: [], code: found.text.trimEnd(),
         preview: { profileId: id, name: found.name ?? name } };
@@ -175,7 +205,7 @@ function createSqliteProfileTree(vscode, { adapter, options, read = readOutline,
     async columnDocumentation(id, table, column) {
       const row = adapter.list().find(item => item.id === id);
       if (!row) return undefined;
-      const found = await columnOf(row.profile.file, table, column);
+      const found = await columnTextOf(row, table, column);
       return { title: found.column, rows: [['Data Source', row.profile.name], ['Schema', 'main'], ['Table', found.table], ['Column', found.column]], contents: [], code: found.text };
     },
     /** Quick Documentation of the name under the caret of a SQL console of a saved file: a table or a view of main, or a column of the
@@ -227,7 +257,7 @@ function createSqliteProfileTree(vscode, { adapter, options, read = readOutline,
     async triggerDocumentation(id, table, name) {
       const row = adapter.list().find(item => item.id === id);
       if (!row) return undefined;
-      const found = await definition(row.profile.file, name, { kind: 'trigger' });
+      const found = await definitionOf(row, name, { kind: 'trigger' });
       return { title: found.name ?? name, rows: [['Data Source', row.profile.name], ['Schema', 'main'], ['Table', table], ['Trigger', found.name ?? name]], contents: [], code: found.text.trimEnd() };
     },
     /** Quick Documentation of a collation, a module or a routine below Server Objects. A module shows nothing but the More button,
@@ -269,11 +299,11 @@ function createSqliteProfileTree(vscode, { adapter, options, read = readOutline,
       return row ? preview(row.profile.file, name, { count }) : undefined;
     },
     /** Reads a file anew: at once for `refresh`, else when its row is opened. */
-    forget(id) { kept.delete(id); },
+    forget,
     async refresh(id, revision) {
       const row = saved(id, revision);
       if (!row) throw Error('The SQLite data source changed. Reopen Database Explorer.');
-      kept.delete(id);
+      forget(id);
       await outline(row);
     },
     getChildren(parent) {

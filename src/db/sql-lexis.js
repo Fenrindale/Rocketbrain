@@ -1,20 +1,25 @@
 'use strict';
 
 // What differs between the SQL dialects before any grammar: quotes, comments, and where a statement with a body ends.
+// `events`: an event has a body. `declares`: a routine may have declarations with semicolons of their own before its BEGIN. `packages`:
+// a package ends at an END that has no BEGIN. `ends`: the words that go with an END whose block has no BEGIN, where they are not END IF,
+// END LOOP and the others of ENDS. `flow`: the body of a routine may be an IF or a loop without a BEGIN, and MariaDB runs such a body, or
+// BEGIN NOT ATOMIC, by itself. Its consoles are read as those of MySQL, where the same text is only an error. `block`: EXECUTE BLOCK runs a
+// body. `rules`: a rule may have several statements in parentheses.
 const TRAITS = Object.freeze({
-  mysql: { backslash: true, backtick: true, hash: true, dashSpace: true },
-  mariadb: { backslash: true, backtick: true, hash: true, dashSpace: true },
+  mysql: { backslash: true, backtick: true, hash: true, dashSpace: true, events: true, flow: true },
+  mariadb: { backslash: true, backtick: true, hash: true, dashSpace: true, events: true, flow: true, packages: true },
   sqlite: { backtick: true, bracket: true },
   duckdb: { dollar: true, escapeString: true },
-  postgresql: { dollar: true, escapeString: true, nestedComment: true },
+  postgresql: { dollar: true, escapeString: true, nestedComment: true, rules: true },
   cockroach: { dollar: true, escapeString: true, nestedComment: true },
-  sqlserver: { bracket: true, nestedComment: true, batch: true },
-  oracle: { alternativeQuote: true, programs: true, slash: true },
-  clickhouse: { backslash: true, backtick: true },
+  sqlserver: { bracket: true, nestedComment: true, batch: true, ends: ['CONVERSATION'] },
+  oracle: { alternativeQuote: true, programs: true, slash: true, declares: true, packages: true },
+  clickhouse: { backslash: true, backtick: true, hashSpace: true },
   h2: { dollar: true },
   hsqldb: {},
   derby: {},
-  firebird: { alternativeQuote: true },
+  firebird: { alternativeQuote: true, declares: true, block: true, ends: [] },
   generic: {}
 });
 const traitsOf = dialect => TRAITS[dialect] ?? TRAITS.generic;
@@ -27,7 +32,7 @@ function lexemeAt(text, i, dialect) {
   const until = (kind, mark, from) => { const at = text.indexOf(mark, from); return at < 0 ? { kind, end: text.length, closed: false } : { kind, end: at + mark.length, closed: true }; };
   const line = () => { const at = text.indexOf('\n', i); return { kind: 'comment', end: at < 0 ? text.length : at, closed: true }; };
   if (c === '-' && next === '-' && (!traits.dashSpace || /\s/u.test(text[i + 2] ?? ' '))) return line();
-  if (c === '#' && traits.hash) return line();
+  if (c === '#' && (traits.hash || traits.hashSpace && /[\s!]/u.test(next ?? ' '))) return line();
   if (c === '/' && next === '*') {
     if (!traits.nestedComment) return until('comment', '*/', i + 2);
     let depth = 1;
@@ -58,34 +63,114 @@ function lexemeAt(text, i, dialect) {
   return undefined;
 }
 
-/** Follows the words of one statement and tells whether a semicolon ends it. */
+// END IF closes an IF, which is not counted when it opens inside a BEGIN.
+const ENDS = ['IF', 'LOOP', 'WHILE', 'REPEAT', 'FOR'];
+// What MariaDB runs without a routine around it, and what a label may stand before.
+const ALONE = new Set([...ENDS, 'CASE']), LABELLED = new Set(['BEGIN', 'LOOP', 'WHILE', 'REPEAT', 'FOR']);
+// What may stand between CREATE or ALTER and the kind of the object. The user after DEFINER is passed over by itself.
+const BEFORE_KIND = new Set(['OR', 'REPLACE', 'ALTER', 'TEMP', 'TEMPORARY', 'EDITIONABLE', 'NONEDITIONABLE', 'AGGREGATE', 'CONSTRAINT']);
+const PROGRAMS = new Set(['PROCEDURE', 'PROC', 'FUNCTION', 'TRIGGER', 'PACKAGE']);
+
+/** Follows the words and signs of one statement and tells whether a semicolon ends it. */
 function createBody(dialect) {
-  const traits = traitsOf(dialect);
-  let words = [], depth = 0, seen = false, last = '', program = false, pack = false;
+  const traits = traitsOf(dialect), ends = traits.ends ?? ENDS, isProgram = word => PROGRAMS.has(word) || word === 'EVENT' && Boolean(traits.events);
+  // `place` is what is read of the head: 'kind' until the kind of the object is known, 'user' behind DEFINER, 'type' behind TYPE, 'second'
+  // until the second word of a statement that creates nothing. `last` and `earlier` are the two words before.
+  // `blocks` holds what waits for its END, `closed` what the last END closed. What stands before a BEGIN waits as DECLARED, and the
+  // BEGIN takes its place. The functions of a query wait as WITH until the query follows them: `ended` is on behind a semicolon.
+  // `heading` is on between the word PROCEDURE or FUNCTION and the IS or AS of that routine. `waiting` holds the depths at which a WHEN
+  // or ELSEIF waits for its THEN. `label` is on inside the << >> before an Oracle block.
+  let first, place, last, earlier, blocks, closed, heading, parentheses, program, pack, waiting, ended, label, rule;
+  const reset = () => { first = place = last = earlier = ''; blocks = []; waiting = []; closed = undefined; parentheses = 0; heading = program = pack = ended = label = rule = false; };
+  reset();
+  /** Only the kind of the object makes a program. A column, an index or a trigger that is switched off has such a word further on. */
+  function head(word) {
+    if (place === 'user' ? !isProgram(word) && word !== 'VIEW' : BEFORE_KIND.has(word)) return;
+    if (place === 'kind' && (word === 'DEFINER' || word === 'TYPE' && traits.programs)) { place = word === 'TYPE' ? 'type' : 'user'; return; }
+    pack = place === 'type' ? word === 'BODY' : word === 'PACKAGE' && Boolean(traits.packages);
+    rule = word === 'RULE' && Boolean(traits.rules);
+    program = pack || place !== 'type' && isProgram(word);
+    place = '';
+    if (pack) blocks.push('PACKAGE');
+    if (word === 'TRIGGER' && traits.programs) blocks.push('DECLARED');
+  }
+  // The readers take words of the letters a to z. Beside another letter such a word is only a part of a name.
+  const letter = c => c > '\x7f' && /\p{L}/u.test(c);
+  /** Whether the word is a name for certain: @end, #end, t.end, and :end where it is no block behind its label. */
+  const named = (text, at, end) => { const sign = text[at - 1]; return letter(sign) || letter(text[end]) || sign === '@' || sign === '#' || sign === '.' || sign === ':' && !traits.events && !/[\w$"\]]/u.test(text[at - 2] ?? ''); };
+  const labelled = (text, at) => /[\w$`]:\s*$/u.test(text.slice(Math.max(0, at - 80), at));
+  /** The second word of a statement that creates nothing. BEGIN alone is a transaction. */
+  function second(word, text, at) {
+    place = '';
+    if (first === 'BEGIN' && word === 'NOT') { program = true; blocks.push('BEGIN'); }
+    else if (LABELLED.has(word) && labelled(text, at)) program = true;
+  }
+  /** Follows the IF and the loops of a body that has no BEGIN around them. An IF is known by its THEN: a function and IF EXISTS have none. */
+  function flow(word, before, older, text, at) {
+    if (word === 'WHEN' || word === 'ELSEIF') waiting.push(blocks.length);
+    else if (word === 'THEN') { if (waiting.at(-1) === blocks.length) waiting.pop(); else blocks.push('IF'); }
+    else if (word === 'WHILE' || word === 'LOOP' || word === 'REPEAT' && !/^\s*\(/u.test(text.slice(at + 6, at + 86))) blocks.push(word);
+    else if (word === 'IN' && (before === 'FOR' || older === 'FOR')) blocks.push('FOR');
+  }
   return {
-    word(value) {
-      const word = value.toUpperCase(), before = last;
-      last = word;
-      if (words.length < 9) words.push(word);
-      const first = words[0], head = first === 'CREATE' || first === 'ALTER' || first === 'RECREATE';
-      if (words.length < 9 || !program) {
-        if (head && ['PROCEDURE', 'PROC', 'FUNCTION', 'TRIGGER', 'PACKAGE', 'EVENT'].includes(word) && words.length < 9) { program = true; pack ||= word === 'PACKAGE'; if (pack && !seen) { depth = 1; seen = true; } }
-        if (traits.programs && (word === 'BODY' && before === 'TYPE')) { program = pack = seen = true; depth = 1; }
-        if (traits.programs && words.length === 1 && (word === 'DECLARE' || word === 'BEGIN')) program = true;
-      }
-      const blocks = program || traits.batch;
-      if (!blocks) return;
-      // END IF, END LOOP and their like close what was never counted.
-      if (before === 'END' && ['IF', 'LOOP', 'WHILE', 'REPEAT', 'FOR'].includes(word)) { depth++; return; }
+    /** A word of `text` that begins at `at`. */
+    word(value, text, at) {
+      if (label) return;
+      if (named(text, at, at + value.length)) { last = earlier = ''; return; }
+      const word = value.toUpperCase(), before = last, older = earlier, begins = ended;
+      last = word; earlier = before; ended = false;
+      if (!first) {
+        first = word;
+        // ALTER only compiles a program in Oracle, or switches it on and off.
+        if (word === 'CREATE' || word === 'RECREATE' || word === 'ALTER' && !traits.programs) place = 'kind';
+        else if (traits.programs && (word === 'DECLARE' || word === 'BEGIN')) program = true;
+        else if (traits.flow) { if (ALONE.has(word) || word === 'BEGIN' && labelled(text, at)) program = true; else place = 'second'; }
+      } else if (place === 'second') second(word, text, at);
+      else if (place) head(word);
+      if (!program && traits.block && before === 'EXECUTE' && word === 'BLOCK') program = heading = true;
+      // A function behind WITH has a name of its own. Without one it is itself the name of a query: WITH function AS (…).
+      if (!program && traits.programs && before === 'WITH' && (word === 'FUNCTION' || word === 'PROCEDURE') && /^\s+(?!as\b)["\p{L}]/iu.test(text.slice(at + value.length, at + value.length + 80))) { program = true; blocks.push('WITH'); }
+      if (!program && !traits.batch) return;
+      // END IF and its like close what was never counted. The END of a CASE in an expression is its own: … END FOR UPDATE.
+      if (before === 'END' && closed !== 'CASE' && ends.includes(word)) { if (closed && closed !== word) blocks.push(closed); return; }
       if (before === 'END' && word === 'CASE') return;
-      if (before === 'BEGIN' && ['TRAN', 'TRANSACTION', 'DISTRIBUTED'].includes(word)) { depth--; return; }
-      if (word === 'BEGIN' || word === 'CASE') { depth++; if (word === 'BEGIN') seen = true; }
-      else if (word === 'END') depth = Math.max(0, depth - 1);
+      if (traits.batch && before === 'BEGIN' && ['TRAN', 'TRANSACTION', 'DISTRIBUTED', 'DIALOG', 'CONVERSATION'].includes(word)) { blocks.pop(); return; }
+      const top = blocks.at(-1);
+      // The query itself is no program: its driver gets no semicolon.
+      if (top === 'WITH' && begins && word !== 'FUNCTION' && word !== 'PROCEDURE') { blocks.pop(); program = false; return; }
+      if (traits.flow && !blocks.includes('BEGIN')) flow(word, before, older, text, at);
+      if (word === 'CASE') blocks.push(word);
+      else if (word === 'END') closed = blocks.pop();
+      else if (word === 'BEGIN') {
+        // What a package does when it is first used stands behind its routines, and ends with the package.
+        if (top === 'DECLARED' || top === 'PACKAGE' && !heading) blocks.pop();
+        blocks.push(word); heading = false;
+      } else if (traits.declares || pack) {
+        // The statements of an Oracle block declare nothing, so there these words are names.
+        if (word === 'PROCEDURE' || word === 'FUNCTION' || word === 'TRIGGER' && !traits.programs) heading = !traits.programs || top !== 'BEGIN';
+        else if (heading && !parentheses && (word === 'IS' || word === 'AS')) { heading = false; blocks.push('DECLARED'); }
+        else if (word === 'DECLARE' && traits.programs && top !== 'DECLARED') blocks.push('DECLARED');
+        // A routine that is written elsewhere has no BEGIN.
+        else if (heading && word === 'EXTERNAL') heading = false;
+        else if (top === 'DECLARED' && (before === 'IS' || before === 'AS') && ['LANGUAGE', 'EXTERNAL', 'MLE'].includes(word)) blocks.pop();
+        else if (word === 'TRIGGER' && before === 'COMPOUND') { if (top === 'DECLARED') blocks.pop(); blocks.push(word); }
+      }
     },
-    /** Between a program's head and its body Oracle ends declarations with semicolons of their own. */
-    open() { return depth > 0 || Boolean(program && !seen && traits.programs) || Boolean(program && traits.batch); },
+    /** A sign outside quotes and comments. What stands behind it does not go on from the word before it. */
+    sign(value) {
+      last = earlier = '';
+      if (value === '(') parentheses++; else if (value === ')') parentheses--;
+      else if (value === '<' || value === '>') label = value === '<' && !first && Boolean(traits.programs);
+      else if (value === ';') {
+        heading = false; ended = true; waiting = [];
+        if (!rule) parentheses = 0;
+        if (blocks.at(-1) === 'CASE') blocks[blocks.length - 1] = 'CASE STATEMENT';
+      }
+    },
+    /** A program is open until every routine declared in it, and its own statements, had their BEGIN and END, and a rule until its parentheses are closed. */
+    open() { return blocks.length > 0 || program && Boolean(traits.batch) || rule && parentheses > 0; },
     isProgram: () => program,
-    reset() { words = []; depth = 0; seen = program = pack = false; last = ''; }
+    reset
   };
 }
 
@@ -100,37 +185,71 @@ function batchEnd(text, i, dialect) {
 /** The text a driver takes: no closing semicolon, but for a program, whose own END needs it. */
 function driverText(sql, dialect) {
   const body = createBody(dialect);
-  let end = 0, word = '';
-  const close = () => { if (word) { body.word(word); word = ''; } };
+  let end = 0, word = '', from = 0;
+  const close = () => { if (word) { body.word(word, sql, from); word = ''; } };
   for (let i = 0; i < sql.length; i++) {
     const skip = lexemeAt(sql, i, dialect);
     if (skip) { close(); if (skip.kind === 'quote') end = skip.end; i = skip.end - 1; continue; }
-    if (wordPart.test(sql[i])) { word += sql[i]; end = i + 1; continue; }
+    if (wordPart.test(sql[i])) { if (!word) from = i; word += sql[i]; end = i + 1; continue; }
     close();
-    if (!/\s|﻿/u.test(sql[i])) end = i + 1;
+    if (/\s|\uFEFF/u.test(sql[i])) continue;
+    body.sign(sql[i]); end = i + 1;
   }
   close();
   const code = sql.slice(0, end);
   return body.isProgram() && traitsOf(dialect).programs ? code : code.replace(/(?:\s*;)+$/u, '');
 }
 
-/** The words, quoted names and signs outside comments, for checks that need no grammar. */
+/** The words outside quotes and comments, for checks that need no grammar. `sign` is what stands right before a word: a sign, 'value' for a number or a quoted text, or nothing behind another word. */
 function words(sql, dialect) {
   const found = [];
-  let depth = 0;
+  let depth = 0, sign = '';
   for (let i = 0; i < sql.length; i++) {
     const skip = lexemeAt(sql, i, dialect);
-    if (skip) { i = skip.end - 1; continue; }
+    if (skip) { if (skip.kind === 'quote') sign = 'value'; i = skip.end - 1; continue; }
     const c = sql[i];
+    if (/[A-Za-z_]/u.test(c)) { let end = i + 1; while (end < sql.length && wordPart.test(sql[end])) end++; found.push({ word: sql.slice(i, end).toUpperCase(), depth, start: i, end, sign }); sign = ''; i = end - 1; continue; }
+    if (/\d/u.test(c)) { while (i + 1 < sql.length && wordPart.test(sql[i + 1])) i++; sign = 'value'; continue; }
     if (c === '(') depth++; else if (c === ')') depth--;
-    else if (/[A-Za-z_]/u.test(c)) { let end = i + 1; while (end < sql.length && wordPart.test(sql[end])) end++; found.push({ word: sql.slice(i, end).toUpperCase(), depth, start: i, end }); i = end - 1; }
-    else if (/\d/u.test(c)) { while (i + 1 < sql.length && wordPart.test(sql[i + 1])) i++; }
+    if (!/\s/u.test(c)) sign = c;
   }
   return found;
 }
 
-/** UPDATE and DELETE outside parentheses, and whether a WHERE follows: what Unsafe query warns about. */
+// SQL Server takes statements without a semicolon between them. DELETE and UPDATE are reserved there, so behind no other word than these do
+// they stand for something else: a part of MERGE, a cursor, a right, a name of a column.
+const NO_CHANGE_AFTER = new Set(['THEN', 'FOR', 'OF', 'AFTER', 'BEFORE', 'GRANT', 'DENY', 'REVOKE', 'AS', 'SELECT', 'DISTINCT', 'FROM', 'WHERE', 'AND', 'OR', 'NOT', 'BY']);
+// ON DELETE CASCADE, NO ACTION or SET NULL, a right ON a table.
+const NO_TARGET = new Set(['ON', 'CASCADE', 'NO', 'SET', 'AS']);
+// What has a WHERE of its own.
+const STATEMENTS = new Set(['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'MERGE', 'CREATE']);
+/** Every UPDATE and DELETE of a batch, each with the words up to the next statement. What a routine or a trigger does is not done yet. */
+function changesOf(sql, dialect) {
+  const all = words(sql, dialect), body = createBody(dialect);
+  for (const { word, start } of all.slice(0, 6)) body.word(word, sql, start);
+  if (body.isProgram()) return [];
+  // A name, or a parameter such as :delete, has its sign right before it. Behind a label, or a name in letters other than a to z, a statement may begin.
+  const begins = ({ sign, start }) => ['', 'value', ';', ')'].includes(sign) || /[:\p{L}\p{M}]/u.test(sign) && (sql[start - 1] !== sign || sign === ':' && /[\w$\p{L}]/u.test(sql[start - 2] ?? ''));
+  const top = all.filter(item => item.depth === 0), changes = [];
+  for (const [at, item] of top.entries()) {
+    if (!['UPDATE', 'DELETE'].includes(item.word) || !begins(item) || !item.sign && NO_CHANGE_AFTER.has(top[at - 1]?.word)) continue;
+    let from = item.end;
+    for (let skip; from < sql.length; from = skip?.end ?? from + 1) { skip = lexemeAt(sql, from, dialect); if (skip ? skip.kind === 'quote' : !/\s/u.test(sql[from])) break; }
+    const next = top[at + 1];
+    if (!(from > item.end ? /[\p{L}_[\]"@#]/u : /[["]/u).test(sql[from] ?? '') || next?.start === from && (NO_TARGET.has(next.word) || next.word === 'STATISTICS' && top[at + 2]?.word !== 'SET')) continue;
+    let end = at + 1;
+    while (end < top.length && !(STATEMENTS.has(top[end].word) && begins(top[end]))) end++;
+    changes.push({ command: item, after: top.slice(at + 1, end).filter(begins) });
+  }
+  return changes;
+}
+
+/** UPDATE and DELETE outside parentheses, and whether a WHERE follows: what Unsafe query warns about. Of several in a batch the first without one. */
 function unfilteredChange(sql, dialect) {
+  if (traitsOf(dialect).batch) {
+    const changes = changesOf(sql, dialect).map(({ command, after }) => ({ command: command.word, start: command.start, end: command.end, hasWhere: after.some(item => item.word === 'WHERE'), hasLimit: false }));
+    return changes.find(item => !item.hasWhere) ?? changes[0];
+  }
   const top = words(sql, dialect).filter(item => item.depth === 0);
   const command = top[0]?.word === 'WITH' ? top.slice(1).find(item => ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'MERGE'].includes(item.word)) : top[0];
   if (!command || !['UPDATE', 'DELETE'].includes(command.word)) return undefined;

@@ -141,7 +141,12 @@ function registerJavaSourceAnalysis(context,vscode,{java}) {
       !/(?:^|[\\/])src[\\/](?:test|testFixtures|integrationTest)[\\/]/i.test(root.path));
     if (!production.length) throw Error('Import a production Java source root for analysis.');
     const root = vscode.Uri.parse(project.uri);
-    const candidates = await vscode.workspace.findFiles(new vscode.RelativePattern(root,'**/*.java'),EXCLUDE,MAX_UNITS + 1,cancellation);
+    let candidates;
+    try { candidates = await vscode.workspace.findFiles(new vscode.RelativePattern(root,'**/*.java'),EXCLUDE,MAX_UNITS + 1,cancellation); }
+    // Unlike what is wrong with the files themselves, this may be over at the next search.
+    catch (error) { throw Object.assign(error,{isPassing:true}); }
+    // A search that was stopped answers as if there were no file.
+    assertReady(cancellation);
     if (candidates.length > MAX_UNITS) throw Error('Compiler analysis supports at most 240 Java files per imported project.');
     const sources = [];
     let total = 0;

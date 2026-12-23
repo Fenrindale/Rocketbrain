@@ -3111,6 +3111,31 @@ test('Main Toolbar catalog adds IDE actions in each mode, filters choices, and r
   assert.ok(labels(0).includes('Rebuild Project'), 'restoring Database preserves the Java layout');
 });
 
+test('Main Toolbar actions for a Java or SQL file are on while such a file is in front', () => {
+  // The keys of an editor, such as editorLangId, are not there in the window; the harness has none either.
+  const java = ['Go to Code Target', 'Find Usages', 'Call Hierarchy', 'Type Hierarchy', 'Method Hierarchy', 'Go to Test', 'Create Test', 'Extract Method', 'Extract Variable', 'Inline Method', 'Change Signature', 'Encapsulate Fields', 'Move Class', 'Safe Delete', 'Generate Members', 'Implement Methods', 'Override Methods'],
+    sql = ['Save Query', 'Format SQL', 'Open Referenced Table Data'], plans = ['Explain Plan', 'Explain Analyse'];
+  const listeners = [], languages = [], none = { dispose() {} }, file = name => ({ resource: { scheme: 'file', path: `/C:/Orders/${name}`, toString: () => `file:///c%3A/Orders/${name}` } });
+  const open = (mode, language, control) => {
+    const settings = { activeTextEditorLanguageId: language, activeEditor: file('App.java'), activeTextEditorControl: control, onDidActiveEditorChange: listener => { listeners.push(listener); return none; },
+      profileStorage: new Map([['rocketbrain.workbench.mainToolbar.v1', JSON.stringify({ java: [...java, 'Force Run to Cursor'], database: [...sql, ...plans], common: [], icons: {} })]]) }, workbench = createWorkbench(mode, false, 1, [], settings);
+    const isOn = labels => { const all = labels.map(label => !workbench.button(label).disabled); assert.equal(new Set(all).size, 1, JSON.stringify(labels.map((label, at) => [label, all[at]]))); return all[0]; };
+    return { workbench, settings, isOn, show: next => { settings.activeTextEditorLanguageId = next; for (const listener of listeners) listener(); } };
+  };
+  const own = open('intellij', 'java'); assert.equal(own.isOn(java), true); own.show('sql'); assert.equal(own.isOn(java), false); own.show('java'); assert.equal(own.isOn(java), true); own.show(undefined); assert.equal(own.isOn(java), false, 'no editor');
+  // Force Run to Cursor also waits for the debugger to stop.
+  own.show('java'); assert.equal(own.isOn(['Force Run to Cursor']), false); own.workbench.updateContext('debugType', 'rocketbrain-java'); own.workbench.updateContext('debugState', 'stopped'); own.show('java'); assert.equal(own.isOn(['Force Run to Cursor']), true); own.show('sql'); assert.equal(own.isOn(['Force Run to Cursor']), false);
+  own.show('java'); own.workbench.updateContext('isWorkspaceTrusted', false); assert.equal(own.isOn(java), false);
+  // The plans need a connection as well, and follow it without another file coming to the front.
+  listeners.length = 0; const data = open('datagrip', 'sql'); assert.deepEqual([data.isOn(sql), data.isOn(plans)], [true, false]); data.workbench.updateContext('rocketbrain.mysqlConnected', true); assert.deepEqual([data.isOn(sql), data.isOn(plans)], [true, true]);
+  data.show('java'); assert.deepEqual([data.isOn(sql), data.isOn(plans)], [false, false]); data.show('sql'); data.workbench.updateContext('rocketbrain.mysqlConnected', false); assert.deepEqual([data.isOn(sql), data.isOn(plans)], [true, false]);
+  // An editor that comes back at the start is plain text until the languages are there; Override File Type changes one in place.
+  listeners.length = 0; const control = name => ({ onDidChangeModelLanguage: listener => { const item = { name, listener }; languages.push(item); return { dispose: () => { languages.splice(languages.indexOf(item), 1); } }; } });
+  const late = open('intellij', 'plaintext', control('first')), told = () => { for (const { listener } of [...languages]) listener(); }; assert.equal(late.isOn(java), false); late.settings.activeTextEditorLanguageId = 'java'; told(); assert.equal(late.isOn(java), true); assert.equal(late.workbench.contextValue('rocketbrain.activeEditor.langId'), 'java');
+  late.settings.activeTextEditorLanguageId = 'json'; told(); assert.equal(late.isOn(java), false); late.settings.activeTextEditorControl = control('second'); late.show('java'); assert.equal(late.isOn(java), true);
+  assert.deepEqual([languages.filter(({ name }) => name === 'first').length, languages.filter(({ name }) => name === 'second').length], [0, 1], 'only the editor in front is listened to');
+});
+
 test('Main Menu edits stage View and Appearance actions, apply to the actual menus, and persist', async () => {
   const profileStorage = new Map();
   let workbench = createWorkbench('intellij', false, 1, [], { profileStorage });
@@ -3393,10 +3418,10 @@ test('Main menu rows read the active editor through window keys', () => {
   const workbench = createWorkbench('intellij', false, 1, [], settings);
   assert.deepEqual(['langId', 'scheme', 'extname'].map(key => workbench.contextValue(`rocketbrain.activeEditor.${key}`)), ['java', 'file', '.java']);
   const D = workbench.contextKeyExpr;
-  workbench.menuRegistry.appendMenuItem('go', { group: '1_main', command: { id: 'rocketbrain.java.fileStructure', title: 'File Structure',
+  workbench.menuRegistry.appendMenuItem('go', { group: '1_main', command: { id: 'rocketbrain.java.typeHierarchy', title: 'Type Hierarchy',
     precondition: D.deserialize('isWorkspaceTrusted && resourceScheme == file && (editorLangId == java || editorLangId == kotlin)') } });
-  const row = workbench.menuRegistry.getMenuItems('go').find(item => item.command?.id === 'rocketbrain.java.fileStructure');
-  assert.equal(row.command.title, 'File Structure');
+  const row = workbench.menuRegistry.getMenuItems('go').find(item => item.command?.id === 'rocketbrain.java.typeHierarchy');
+  assert.equal(row.command.title, 'Type Hierarchy');
   const enabled = () => row.command.precondition.evaluate({ getValue: key => key === 'isWorkspaceTrusted' || workbench.contextValue(key) });
   assert.equal(enabled(), true, 'the menu bar has no editorLangId, but the window key follows the active editor');
   // The condition a recorded row carries itself is read the same way. It sits in a submenu that the main menu makes.
@@ -3408,6 +3433,13 @@ test('Main menu rows read the active editor through window keys', () => {
   for (const listener of listeners) listener();
   assert.equal(workbench.contextValue('rocketbrain.activeEditor.extname'), '.sql');
   assert.equal(enabled(), false);
+  // File Structure has a popup for every file, so its row is on with any text editor in front and off without one.
+  const structure = workbench.menuRegistry.getMenuItems('go').find(item => item.command?.title === 'File Structure').command;
+  assert.equal(structure.id, 'rocketbrain.desktop.editorFileStructure');
+  for (const [language, isOn] of [['sql', true], ['json', true], ['plaintext', true], ['java', true], [undefined, false]]) {
+    settings.activeTextEditorLanguageId = language; for (const listener of listeners) listener();
+    assert.equal(structure.precondition.evaluate({ getValue: key => workbench.contextValue(key) }), isOn, language);
+  }
 });
 
 test('The tab and editor menus of a Git project have the Git rows of the original for the file of the tab or editor', async () => {

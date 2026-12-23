@@ -284,7 +284,8 @@ async function activate(context) {
   });
   if (desktop) context.subscriptions.push(...require('./typed-pairs').registerTypedPairs(vscode));
   if (desktop) require('./desktop-editor-shortcuts').registerDesktopEditorShortcuts(vscode, context,
-    { getSqlOptions: () => sqlAnalysis?.snapshot(), inspectJavaSurround: async options => activeJavaSourceAnalysis?.inspectSurround(options),
+    { getSqlOptions: () => sqlAnalysis?.snapshot(), dialectOf: document => database.liveConsoleDialect(document) ?? (database.describeEditorFile(document.uri) ? 'mysql' : sqlFileDialect(document.uri)),
+      inspectJavaSurround: async options => activeJavaSourceAnalysis?.inspectSurround(options),
       onScratchCreated: () => dataGripFiles.refresh(), getMode: () => workspaceMode === 'datagrip' ? 'database' : 'java' });
   context.subscriptions.push(navigation);
   if (desktop) context.subscriptions.push(require('./desktop-recent-working-tree').registerRecentWorkingTreeChanges(vscode));
@@ -299,9 +300,9 @@ async function activate(context) {
     context.subscriptions.push(gitWindow, gitToolWindows);
   }
   if (desktop) {
-    const codeVision = require('./code-vision-vscode').registerCodeVision(vscode, { java });
-    // The project model is read again when the Java engine has finished indexing: from then on it counts.
-    context.subscriptions.push(codeVision, java.workbench.onDidChange(codeVision.changed));
+    const codeVision = require('./code-vision-vscode').registerCodeVision(vscode, { java }), { engineOf, onDidChangeModel } = require('./project-model-changes');
+    // The project model is read again when the Java engine has finished indexing: from then on it counts, and so does another engine.
+    context.subscriptions.push(codeVision, onDidChangeModel(java.workbench, projects => [engineOf(java), projects], codeVision.changed));
   }
   const codeReview = require('./vcs/code-review-vscode').registerCodeReview(context,vscode);
   context.subscriptions.push(codeReview);
@@ -321,7 +322,8 @@ async function activate(context) {
   if (desktop) {
     database.setProjectSourceRoots(() => java.workbench.getSnapshot().projects.flatMap(project => project.sourceRoots));
     database.setProjectImportedProjects(() => java.workbench.getSnapshot().projects);
-    context.subscriptions.push(java.workbench.onDidChange(() => database.refreshProjectTree()));
+    const { engineOf, modulesInView, onDidChangeModel } = require('./project-model-changes');
+    context.subscriptions.push(onDidChangeModel(java.workbench, projects => [engineOf(java), modulesInView(projects)], () => database.refreshProjectTree()));
     context.subscriptions.push(require('./java/project-build-rows-vscode').registerProjectBuildRows(vscode,
       { getProjects: () => java.workbench.getSnapshot().projects, onDidChange: listener => java.workbench.onDidChange(listener) }));
   }

@@ -115,3 +115,30 @@ test('Speed Search in the TODO tree goes from match to match, and Group By has i
   await show('', 'current'); await page.evaluate(() => { window.sent.length = 0; }); await page.focus('#tree'); await page.keyboard.press('Control+Alt+p'); await page.keyboard.press('Control+Alt+m');
   assert.deepEqual(await page.evaluate(() => window.sent.filter(message => message.type === 'group').map(message => message.value)), [{ packages: false }, { modules: true }]); assert.deepEqual(errors, []);
 });
+
+test('the letter that ends a shortcut of two strokes is not looked for in the TODO tree', { skip: runtime.skip }, async t => {
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true }); t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 900, height: 320 } }), errors = []; page.on('pageerror', error => errors.push(String(error)));
+  // The page stands in a frame, which hands every key that reaches its window on to the main window, as that of Code OSS does. The main window
+  // waits for the second stroke of a shortcut, and the command of this one puts the focus into a dialog.
+  const html = webviewHtml({ cspSource: "'self'" }), nonce = html.match(/'nonce-([^']+)'/)[1], open = `<script nonce="${nonce}">`;
+  const inner = html.replace(open, `${open}window.sent=[];window.acquireVsCodeApi=()=>({postMessage:message=>window.sent.push(message)});window.addEventListener('keydown',e=>parent.postMessage({code:e.code,both:e.ctrlKey&&e.altKey,at:Date.now()},'*'));</script>${open}`);
+  await page.setContent('<input id="dialog"><iframe style="border:0;width:880px;height:270px"></iframe>');
+  await page.evaluate(inner => { Object.assign(window, { heard: [], ran: 0, shortcut: true, first: false }); addEventListener('message', ({ data }) => { heard.push(data.code); if (/^(?:Control|Alt)/u.test(data.code)) return; if (window.first && data.code === 'KeyF') { ran++; document.getElementById('dialog').focus(); } window.first = window.shortcut && data.both && data.code === 'KeyX'; }); document.querySelector('iframe').srcdoc = inner; }, inner);
+  await page.waitForFunction(() => document.querySelector('iframe').contentWindow.sent?.some(message => message.type === 'ready')); const frame = page.frames()[1];
+  const files = [{ id: 'a', name: 'Fable.java', root: { id: 'r', label: 'work' }, folders: [], items: [{ index: 'a0', line: 3, source: 'TODO fix the lamp', column: 0, length: 17 }] }], rows = todoTreeRows(files, { tab: 'project' }).map(({ shown, ...row }) => row);
+  await frame.evaluate(rows => window.postMessage({ type: 'results', tab: 'project', selected: 'summary', rows, canPrevious: false, canNext: false, scopes: [], scopeId: 'all', filters: [], filter: '', singleClick: false, preview: false, modules: false, packages: true, flatten: false }, '*'), rows); await frame.waitForSelector('.row');
+  // The keys come by message: what was sent before has arrived when a message sent now has.
+  let turn = 0; const arrived = async () => { const code = `Now ${++turn}`; await frame.evaluate(code => parent.postMessage({ code }, '*'), code); await page.waitForFunction(code => heard.includes(code), code); };
+  const start = async shortcut => { await arrived(); await page.evaluate(shortcut => { Object.assign(window, { shortcut, first: false, ran: 0 }); heard.length = 0; }, shortcut); await frame.evaluate(() => { document.activeElement.blur(); sent.length = 0; }); await frame.focus('#tree'); }, search = () => frame.evaluate(() => document.getElementById('search').hidden ? undefined : document.getElementById('search-text').textContent), taken = () => frame.evaluate(() => sent.filter(({ type }) => type === 'select').length), heard = async () => { await arrived(); return page.evaluate(() => heard.filter(code => code.startsWith('Key'))); };
+
+  await start(true); await page.keyboard.press('Control+Alt+x'); await page.keyboard.press('f'); await page.waitForFunction(() => window.ran === 1);
+  await page.waitForTimeout(400); assert.deepEqual([await search(), await taken(), await heard()], [undefined, 0, ['KeyX', 'KeyF']], 'the shortcut runs, and nothing is looked for'); assert.equal(await page.evaluate(() => document.activeElement.id), 'dialog');
+  // Where the first stroke begins no shortcut the letter opens the search a moment later, or with the next key.
+  await start(false); await page.keyboard.press('Control+Alt+x'); await page.keyboard.press('f'); await frame.waitForFunction(() => !document.getElementById('search').hidden); assert.deepEqual([await search(), await page.evaluate(() => ran)], ['f', 0]);
+  await start(false); await page.keyboard.press('Control+Alt+x'); await page.keyboard.type('fi'); assert.equal(await search(), 'fi'); await page.keyboard.press('Escape'); assert.equal(await search(), undefined);
+  // Any other letter is taken at once and stays in the page, also behind a key of the page and behind one that ends the wait.
+  await start(true); await page.keyboard.press('f'); assert.deepEqual([await search(), await heard()], ['f', []]);
+  await start(true); await page.keyboard.press('Control+Alt+m'); await page.keyboard.press('f'); assert.equal(await search(), 'f'); await start(true); await page.keyboard.press('Control+Alt+x'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('f'); assert.equal(await search(), 'f');
+  assert.deepEqual(errors, []);
+});

@@ -61,12 +61,14 @@ export function connectCompletionKeys(host: CompletionKeysHost): void {
 		const controller = editor.getContribution?.('editor.contrib.suggestController') as unknown as CompletionController | null;
 		// An editor that is being made has no contributions yet.
 		if (!controller?.model?.onDidTrigger) { if (!isAgain) setTimeout(() => { if (host.editors.listCodeEditors().includes(editor)) meet(editor, true); }, 0); return; }
-		// isAsked: Ctrl+Space opened the list; isFresh: nothing was shown since then; hasCommands: it ends with commands.
-		let isAsked = false, isFresh = false, hasCommands = false, typed: { sign: string; kind: number } | undefined; const language = () => editor.getModel()?.getLanguageId(), isOurs = () => language() === 'java' || language() === 'sql';
+		// isAsked: Ctrl+Space opened the list; freshAt: the version of the text it was pressed at, until something is shown; hasCommands: the
+		// list ends with commands. isRepeated: Code OSS asks again by itself, as at each letter of a list that is not whole. That is no new
+		// Ctrl+Space, and with something typed since the key nothing is written by itself.
+		let isAsked = false, isRepeated = false, freshAt: number | undefined, hasCommands = false, typed: { sign: string; kind: number } | undefined; const language = () => editor.getModel()?.getLanguageId(), isOurs = () => language() === 'java' || language() === 'sql';
 		const listeners = [
-			controller.model.onDidTrigger(event => { isAsked = isFresh = !event.auto; }),
+			controller.model.onDidTrigger(event => { isAsked = !event.auto; freshAt = event.auto ? undefined : isRepeated ? freshAt : editor.getModel()?.getVersionId(); isRepeated = false; }),
 			controller.model.onDidSuggest(({ completionModel, isFrozen }) => {
-				const isFirst = isFresh, [first, ...others] = completionModel.items.filter(item => !completionCommand(item.completion)); isFresh = false; hasCommands = completionModel.items.some(item => completionCommand(item.completion));
+				const isFirst = freshAt !== undefined && freshAt === editor.getModel()?.getVersionId(), [first, ...others] = completionModel.items.filter(item => !completionCommand(item.completion)); freshAt = undefined; hasCommands = completionModel.items.some(item => completionCommand(item.completion));
 				// Code OSS keeps a list that fits no longer, and Ctrl+Space does nothing until it is closed. The originals close it.
 				if (isFrozen && isOurs()) { setTimeout(() => controller.cancelSuggestWidget?.(), 0); return; }
 				// The same name with other arguments counts as one, and the commands behind it count as nothing.
@@ -77,7 +79,7 @@ export function connectCompletionKeys(host: CompletionKeysHost): void {
 				const next = model.getLineContent(caret.lineNumber).slice(caret.column - 1); if (language() === 'java' ? !completionWritesOnly(model.getValueInRange(new Range(Math.max(1, caret.lineNumber - 20), 1, caret.lineNumber, caret.column)), next) : /^[\p{L}\p{N}_$]/u.test(next)) return;
 				setTimeout(() => { if (editor.getModel() === model && model?.getVersionId() === version && controller.model.state !== 0 && controller.widget.value.getFocusedItem() && !completionCommand(controller.widget.value.getFocusedItem()?.item.completion)) controller.acceptSelectedSuggestion(true, false); }, 0);
 			}),
-			controller.model.onDidCancel(event => { if (!event.retrigger) isAsked = isFresh = false; }),
+			controller.model.onDidCancel(event => { isRepeated = event.retrigger; if (!event.retrigger) { isAsked = false; freshAt = undefined; } }),
 			editor.onWillType(text => {
 				typed = undefined; if (!isAsked || !isOurs() || controller.model.state === 0 || controller.widget.value.isFrozen()) return;
 				const chosen = controller.widget.value.getFocusedItem()?.item.completion, kind = chosen?.kind; if (kind === undefined || completionCommand(chosen) || !completionTakes(text, kind)) return;

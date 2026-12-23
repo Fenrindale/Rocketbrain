@@ -18,7 +18,7 @@ const listWidth = 542;
 const wordsWidth = 320, codeWidth = [300, 500];
 
 const helpers = `/** Rocketbrain: what the suggestion list has to know of a row to tell a command from an ordinary suggestion. */
-export interface IRocketbrainRow { readonly completion: { readonly sortText?: string; readonly filterText?: string; readonly label?: string | { readonly detail?: string } }; readonly word?: string }
+export interface IRocketbrainRow { readonly completion: { readonly sortText?: string; readonly filterText?: string; readonly label?: string | { readonly label?: string; readonly detail?: string } }; readonly word?: string }
 
 /** Rocketbrain: the place of a command among the commands and whether it fixes a warning. Undefined for every other row. */
 export function rocketbrainCommand(row: IRocketbrainRow | undefined): { readonly order: number; readonly isFix: boolean } | undefined {
@@ -27,12 +27,36 @@ export function rocketbrainCommand(row: IRocketbrainRow | undefined): { readonly
 }
 
 /**
- * Rocketbrain: the command that has the head "Commands" above it. A command that was asked for by the whole of its other name, which its
- * row then shows as a tag, stands above the head; a list of such rows alone has no head.
+ * Rocketbrain: whether every letter behind the last dots of a line asks for the commands again: behind two dots, and behind one where
+ * nothing has members. The rows are then those of the letters, and rows of fewer letters have to be narrowed as the extension does it.
  */
-export function rocketbrainHeadRow<T extends IRocketbrainRow>(rows: readonly T[]): T | undefined {
-	const isNamed = ({ word, completion: { label, filterText } }: T) => !!word && typeof label === 'object' && !!label.detail?.startsWith(' Tag: ') && filterText?.toLowerCase() === word.toLowerCase();
-	return rows.find(row => !!rocketbrainCommand(row) && !isNamed(row));
+export function rocketbrainAsks(before: string): boolean {
+	return /(?:(?:^|[^.])\\.|^|[\\s;{}])\\.[^.]*$/.test(before);
+}
+
+/** Rocketbrain: the name and the other name of a command that was listed before a letter was typed. The row of a later answer has what is left of one of them. */
+function rocketbrainNames({ completion: { label, filterText } }: IRocketbrainRow): readonly [string, string] | undefined {
+	const name = typeof label === 'object' ? label.label : label; return name && filterText?.startsWith(\`\${name} \`) ? [name, filterText.slice(name.length + 1)] : undefined;
+}
+
+/** Rocketbrain: whether the whole of the other name was typed. */
+function rocketbrainIsWhole(row: IRocketbrainRow): boolean {
+	return !!row.word && rocketbrainNames(row)?.[1].toLowerCase() === row.word.toLowerCase();
+}
+
+/** Rocketbrain: how many more letters are typed than the other name that a row of an answer shows as its tag. Undefined where the letters are not that name or there is no tag. */
+function rocketbrainBehindTag({ word, completion: { label } }: IRocketbrainRow): number | undefined {
+	const tag = typeof label === 'object' ? /^ Tag: '(.+)'$/.exec(label.detail ?? '')?.[1] : undefined;
+	return word && tag && word.toLowerCase().startsWith(tag.toLowerCase()) ? word.length - tag.length : undefined;
+}
+
+/**
+ * Rocketbrain: the command that has the head "Commands" above it. A command that was asked for by the whole of its other name, which its
+ * row then shows as a tag, stands above the head, also while more is typed behind that name; a list of such rows alone has no head.
+ * isAsked: whether the letters ask for the commands again (rocketbrainAsks).
+ */
+export function rocketbrainHeadRow<T extends IRocketbrainRow>(rows: readonly T[], isAsked = false): T | undefined {
+	return rows.find(row => !!rocketbrainCommand(row) && rocketbrainBehindTag(row) === undefined && !(isAsked && rocketbrainIsWhole(row)));
 }
 
 /**
@@ -44,29 +68,75 @@ export function rocketbrainSaid(text: string): string {
 	return text.split(/^(\\x60{3,})[^\\n]*\\n([^]*?)\\n\\1[ \\t]*$/m).map((part, index) => index % 3 === 0 ? words(part) : index % 3 === 2 ? part : '').join('').trim();
 }
 
-/** Rocketbrain: whether a word in the names of a command, or of a template behind the commands, begins with what was typed. Other letters of a word find members only. */
-function rocketbrainFits({ word, completion: { filterText } }: IRocketbrainRow): boolean {
-	if (!word || filterText === undefined) { return true; }
-	const names = filterText.toLowerCase(), typed = word.toLowerCase(), isLetter = (sign: string | undefined) => !!sign && /[\\p{L}\\p{N}_$]/u.test(sign); if (/^\\s/.test(typed)) { return false; }
-	for (let at = names.indexOf(typed); at >= 0; at = names.indexOf(typed, at + 1)) { if (!isLetter(names[at - 1]) || !isLetter(names[at])) { return true; } }
+/** Rocketbrain: whether a word of a name begins with what was typed. */
+function rocketbrainBegins(name: string, typed: string): boolean {
+	const letters = name.toLowerCase(), wanted = typed.toLowerCase(), isLetter = (sign: string | undefined) => !!sign && /[\\p{L}\\p{N}_$]/u.test(sign);
+	for (let at = letters.indexOf(wanted); at >= 0; at = letters.indexOf(wanted, at + 1)) { if (!isLetter(letters[at - 1]) || !isLetter(letters[at])) { return true; } }
 	return false;
 }
 
 /**
- * Rocketbrain: the commands go behind the ordinary rows and keep their own order whatever was typed; the templates marked as such go behind
- * the commands. While a command fits a filter of several words, rows that start at its last word are about something else.
+ * Rocketbrain: whether a word in the names of a command, or of a template behind the commands, begins with what was typed. Other letters of
+ * a word find members only. Where the letters ask for the commands again this finds what matchOf in src/java/command-completion.js finds:
+ * one of the two names, and the first two letters of the other name may be exchanged.
  */
-export function rocketbrainCommandsBehind<T extends IRocketbrainRow>(rows: T[]): T[] {
+export function rocketbrainFits(row: IRocketbrainRow, isAsked = false): boolean {
+	const { word, completion: { filterText } } = row; if (!word || filterText === undefined) { return true; } if (/^\\s/.test(word)) { return false; }
+	const names = isAsked && rocketbrainCommand(row) ? rocketbrainNames(row) : undefined; if (!names) { return rocketbrainBegins(filterText, word); }
+	return names.some(name => rocketbrainBegins(name, word)) || word.length > 1 && rocketbrainBegins(names[1], word[1] + word[0] + word.slice(2));
+}
+
+/**
+ * Rocketbrain: the commands go behind the ordinary rows and keep their own order whatever was typed; the templates marked as such go behind
+ * the commands. While a command fits a filter of several words, rows that start at its last word are about something else. Where the letters
+ * ask for the commands again, one that is asked for by the whole of its other name is the first. An answer to that name has it there, and
+ * says nothing of where it stands otherwise. Behind more letters it goes behind the rest: only repairs and intentions still fit then, and
+ * those stand before every command.
+ */
+export function rocketbrainCommandsBehind<T extends IRocketbrainRow>(rows: T[], isAsked = false): T[] {
 	if (!rows.some(row => row.completion.sortText?.startsWith('~~'))) { return rows; }
-	const before: T[] = [], commands: { row: T; order: number }[] = [], behind: T[] = [];
+	const before: T[] = [], commands: { row: T; order: number }[] = [], behind: T[] = [], moved = (row: T) => rocketbrainIsWhole(row) ? -1e4 : (rocketbrainBehindTag(row) ?? 0) > 0 ? 1e4 : 0;
 	for (const row of rows) {
-		const command = rocketbrainCommand(row), isTemplate = /^~~postfix:\\d{4}$/.test(row.completion.sortText ?? ''); if ((command || isTemplate) && !rocketbrainFits(row)) { continue; }
-		if (command) { commands.push({ row, order: command.order }); } else { (isTemplate ? behind : before).push(row); }
+		const command = rocketbrainCommand(row), isTemplate = /^~~postfix:\\d{4}$/.test(row.completion.sortText ?? ''); if ((command || isTemplate) && !rocketbrainFits(row, isAsked)) { continue; }
+		if (command) { commands.push({ row, order: command.order + (isAsked ? moved(row) : 0) }); } else { (isTemplate ? behind : before).push(row); }
 	}
 	commands.sort((a, b) => a.order - b.order);
 	const hasBlank = (row: T) => /\\s/.test(row.word ?? ''), isWords = commands.some(({ row }) => hasBlank(row));
 	const fitting = (list: T[]) => isWords ? list.filter(hasBlank) : list;
 	return [...fitting(before), ...commands.map(({ row }) => row), ...fitting(behind)];
+}
+
+/** Rocketbrain: whether the caret stands in front of a letter or a dot. Commands are listed at the end of what was typed only. */
+export function rocketbrainIsInside(after: string): boolean {
+	return /^[\\p{L}\\p{N}_$.]/u.test(after);
+}
+
+/**
+ * Rocketbrain: the filter of the commands that a caret stands behind: what was typed behind two dots, with blanks as the names of the
+ * commands have them. before, after: the line of the caret on both sides of it. dotsAt in src/java/command-completion.js reads the same.
+ */
+export function rocketbrainFilter(before: string, after: string): string | undefined {
+	return rocketbrainIsInside(after) ? undefined : /(?:^|[^.])\\.\\.([\\p{L}\\p{N}_]+|[\\p{L}{'][\\p{L}\\p{N}_ '{}-]*)$/u.exec(before)?.[1];
+}
+
+/** Rocketbrain: where a row stands in another list, -1 when it is not there. A command is found by its name and another row by all it says: the places in a list go with the letters. */
+export function rocketbrainPlace<T extends IRocketbrainRow & { readonly textLabel: string }>(rows: readonly T[], row: T): number {
+	const isCommand = !!rocketbrainCommand(row), at = rows.indexOf(row), said = JSON.stringify(row.completion.label);
+	return at >= 0 ? at : rows.findIndex(other => other.textLabel === row.textLabel && !!rocketbrainCommand(other) === isCommand && (isCommand || JSON.stringify(other.completion.label) === said));
+}
+
+/**
+ * Rocketbrain: whether the rows of a list go on with the letters while they are asked for again: those with commands, and in Java and SQL those
+ * of every list that is not whole, as at a place where nothing was typed yet.
+ */
+export function rocketbrainGoesOn(rows: { readonly isAskedAgain: boolean; readonly isIncomplete: boolean } | undefined, language: string | undefined): boolean {
+	return !!rows && (rows.isAskedAgain || (language === 'java' || language === 'sql') && rows.isIncomplete);
+}
+
+/** Rocketbrain: whether a name has the typed letters as they were typed, its first letter or all of them. fitsCase in src/java/completion-list.js answers the same. */
+export function rocketbrainFitsCase(name: string, typed: string, letters: 'first' | 'all'): boolean {
+	if (!typed || letters === 'first') { return !typed || name[0] === typed[0] || name[0]?.toLowerCase() !== typed[0].toLowerCase(); }
+	let at = 0; for (const letter of name) { if (letter === typed[at]) { at++; } } return at >= typed.length;
 }
 
 `;
@@ -77,10 +147,93 @@ const files = [
     sourceSha256: '943c88a124075585b69a82c5afff9536e0b453df38b9103362397df55dec40b5',
     edits: [
       ['/**\n * Sorted, filtered completion view model\n * */\n', `${helpers}/**\n * Sorted, filtered completion view model\n * */\n`],
-      ['\tprivate _filteredItems?: StrictCompletionItem[];\n', '\tprivate _filteredItems?: StrictCompletionItem[];\n\tprivate _firstCommand?: CompletionItem;\n\tprivate _commandHead?: CompletionItem;\n'],
-      ['\tgetItemsByProvider(): ReadonlyMap<', '\t/** Rocketbrain: the first command of the list. */\n\tget firstCommand(): CompletionItem | undefined {\n\t\tthis._ensureCachedState();\n\t\treturn this._firstCommand;\n\t}\n\n\t/** Rocketbrain: the row that has the head of the commands above it. */\n\tget commandHead(): CompletionItem | undefined {\n\t\tthis._ensureCachedState();\n\t\treturn this._commandHead;\n\t}\n\n\tgetItemsByProvider(): ReadonlyMap<'],
+      ['\tprivate _filteredItems?: StrictCompletionItem[];\n', '\tprivate _filteredItems?: StrictCompletionItem[];\n\tprivate _firstCommand?: CompletionItem;\n\tprivate _commandHead?: CompletionItem;\n' +
+        "\t/** Rocketbrain: which letters of the rows that are asked for again have to be written as they were typed. */\n\tletterCase: 'first' | 'all' | undefined;\n"],
+      ['\tgetItemsByProvider(): ReadonlyMap<', '\t/** Rocketbrain: the first command of the list. */\n\tget firstCommand(): CompletionItem | undefined {\n\t\tthis._ensureCachedState();\n\t\treturn this._firstCommand;\n\t}\n\n\t/** Rocketbrain: the row that has the head of the commands above it. */\n\tget commandHead(): CompletionItem | undefined {\n\t\tthis._ensureCachedState();\n\t\treturn this._commandHead;\n\t}\n\n' +
+        '\t/** Rocketbrain: whether the next letter asks for the commands of the list again. */\n\tget isAskedAgain(): boolean {\n\t\treturn this._items.some(item => !!item.container.incomplete && !!rocketbrainCommand(item));\n\t}\n\n' +
+        '\t/** Rocketbrain: whether the next letter asks for some of the rows again. */\n\tget isIncomplete(): boolean {\n\t\treturn this._items.some(item => !!item.container.incomplete);\n\t}\n\n' +
+        '\t/** Rocketbrain: whether every row of another list is one of this list, whichever of them the letters leave. */\n\tcovers(other: CompletionModel): boolean {\n\t\tconst known = new Set(this._items.map(item => item.textLabel));\n\t\treturn other._items.every(item => known.has(item.textLabel));\n\t}\n\n\tgetItemsByProvider(): ReadonlyMap<'],
+      // Exchanged letters find a command that the first of them did not find.
+      ['this._lineContext.characterCountDelta < value.characterCountDelta && this._filteredItems ? Refilter.Incr', 'this._lineContext.characterCountDelta < value.characterCountDelta && this._filteredItems && !this.isAskedAgain ? Refilter.Incr'],
+      ['\t\tconst target: StrictCompletionItem[] = [];\n', '\t\tconst target: StrictCompletionItem[] = [];\n\t\tconst isAsked = this.isAskedAgain && rocketbrainAsks(leadingLineContent);\n'],
+      // The Java engine leaves out what is written in another way than the letters, and the rows of before must not bring that back.
+      ['\t\t\titem.word = word;\n', "\t\t\titem.word = word;\n\t\t\tif (this.letterCase && item.container.incomplete && !item.completion.sortText?.startsWith('~~') && !rocketbrainFitsCase(item.textLabel, word, this.letterCase)) {\n\t\t\t\tcontinue;\n\t\t\t}\n"],
+      ['item.completion.filterText, item.filterTextLow!, 0, this._fuzzyScoreOptions);\n', 'item.completion.filterText, item.filterTextLow!, 0, this._fuzzyScoreOptions) ?? (isAsked && rocketbrainCommand(item) && rocketbrainFits(item, true) ? FuzzyScore.Default : undefined);\n'],
       ['\t\tthis._filteredItems = target.sort(this._snippetCompareFn);\n',
-        '\t\tthis._filteredItems = rocketbrainCommandsBehind(target.sort(this._snippetCompareFn));\n\t\tthis._firstCommand = this._filteredItems.find(rocketbrainCommand);\n\t\tthis._commandHead = rocketbrainHeadRow(this._filteredItems);\n'],
+        '\t\tthis._filteredItems = rocketbrainCommandsBehind(target.sort(this._snippetCompareFn), isAsked);\n\t\tthis._firstCommand = this._filteredItems.find(rocketbrainCommand);\n\t\tthis._commandHead = rocketbrainHeadRow(this._filteredItems, isAsked);\n'],
+    ],
+  },
+  {
+    // A blank in the filter behind two dots is a sign of the filter. The Java engine has the blank among the signs it wants to be asked at,
+    // and Code OSS then asks the engine alone: the question to the commands that was still open was dropped, the engine has no row behind
+    // two dots, and letters typed until it had said so asked nobody. That closed the list wherever the answers came later than the keys.
+    // A list that stays open must not stay as it was either: the commands are asked for again at every letter, and with the rows of fewer
+    // letters still in it Enter ran the first of them. The rows go with the letters at once, and the answer finds the same ones.
+    // The lists of Java and SQL that are asked for again at the first letter had the same fault: Enter wrote a name without that letter.
+    sourcePath: `${folder}suggestModel.ts`,
+    sourceSha256: '3459e180357186800a4b1b45c12bb95238e71ff298e6fc362069db190f2873fc',
+    edits: [
+      ["import { CompletionModel } from './completionModel.js';\n", "import { CompletionModel, rocketbrainAsks, rocketbrainFilter, rocketbrainGoesOn, rocketbrainIsInside } from './completionModel.js';\n"],
+      ['\t\t\tconst supports = supportsByTriggerCharacter.get(lastChar);\n\t\t\tif (supports) {\n',
+        '\t\t\tconst supports = supportsByTriggerCharacter.get(lastChar);\n' +
+        "\t\t\tif (supports && lastChar === ' ' && this._commandFilter() !== undefined) {\n" +
+        '\t\t\t\t// Rocketbrain: the names of the commands have blanks. The list goes on as it does at a letter.\n\t\t\t\treturn;\n\t\t\t}\n' +
+        '\t\t\tif (supports) {\n'],
+      ['\tprivate _completionModel: CompletionModel | undefined;\n',
+        '\tprivate _completionModel: CompletionModel | undefined;\n\t/** Rocketbrain: the rows the list shows while they are asked for again, the column of the question they came with, and the first column where they are all there is. */\n\tprivate _listed: { readonly rows: CompletionModel; readonly column: number; readonly from: number } | undefined;\n'],
+      ['\t\t\tthis._completionModel = undefined;\n\t\t\tthis._context = undefined;\n',
+        '\t\t\tthis._listed = retrigger ? this._widestRows() : undefined;\n' +
+        '\t\t\tthis._completionModel = undefined;\n\t\t\tthis._context = undefined;\n'],
+      ['\t\tconst ctx = new LineContext(model, position, { ...this._triggerState, refilter: true });\n\t\tthis._onNewContext(ctx);\n',
+        '\t\tconst ctx = new LineContext(model, position, { ...this._triggerState, refilter: true });\n\t\tthis._onNewContext(ctx);\n\t\tthis._narrowListed(ctx);\n'],
+      // An answer that came after more letters were typed asks for the commands again, and the list showed nothing of it.
+      ['\t\t\tthis._onNewContext(ctx);\n\n\t\t\t// finally report telemetry', '\t\t\tthis._onNewContext(ctx);\n\t\t\tthis._narrowListed(ctx);\n\n\t\t\t// finally report telemetry'],
+      ['\tprivate _refilterCompletionItems(): void {\n',
+        '\t/** Rocketbrain: the filter of the commands before the caret of a Java editor. The setting is the one of the extension that lists them. */\n' +
+        '\tprivate _commandFilter(): string | undefined {\n' +
+        '\t\tconst model = this._editor.getModel(), caret = this._editor.getPosition();\n' +
+        "\t\tif (!model || !caret || model.getLanguageId() !== 'java' || this._configurationService.getValue('rocketbrain.java.commandCompletion') === false) {\n\t\t\treturn undefined;\n\t\t}\n" +
+        '\t\tconst line = model.getLineContent(caret.lineNumber);\n\t\treturn rocketbrainFilter(line.slice(0, caret.column - 1), line.slice(caret.column - 1));\n\t}\n\n' +
+        '\t/** Rocketbrain: whether that filter has a blank. */\n\tprivate _isBehindBlank(): boolean {\n\t\treturn !!this._commandFilter()?.includes(\' \');\n\t}\n\n' +
+        '\t/** Rocketbrain: whether the list goes with the letters while its rows are asked for again. */\n\tprivate _goesOn(rows: CompletionModel | undefined): boolean {\n\t\treturn rocketbrainGoesOn(rows, this._editor.getModel()?.getLanguageId());\n\t}\n\n' +
+        "\t/** Rocketbrain: which letters the Java engine takes as they were typed: Editor | General | Code Completion. */\n\tprivate _letterCase(): 'first' | 'all' | undefined {\n" +
+        "\t\tif (this._editor.getModel()?.getLanguageId() !== 'java' || this._configurationService.getValue('rocketbrain.editor.completion.matchCase') === false) {\n\t\t\treturn undefined;\n\t\t}\n" +
+        "\t\treturn this._configurationService.getValue('rocketbrain.editor.completion.matchCaseLetters') === 'all' ? 'all' : 'first';\n\t}\n\n" +
+        '\t/** Rocketbrain: the rows to go on with while they are asked for again. A later answer has those of its own letters only, so the first one stays until there is one with other rows. */\n' +
+        '\tprivate _widestRows(): typeof this._listed {\n' +
+        '\t\tconst rows = this._completionModel, known = this._listed;\n\t\tif (!rows || !this._context || !known && !this._goesOn(rows)) {\n\t\t\treturn known;\n\t\t}\n' +
+        '\t\tconst { column } = this._context;\n\t\treturn known?.rows.covers(rows) ? known : { rows, column, from: known && rows.covers(known.rows) ? known.from : column };\n\t}\n\n' +
+        '\t/**\n\t * Rocketbrain: every letter asks for the commands again, the first one for the names of an empty place, and the answer can come late. The rows\n' +
+        '\t * that are there go with the letters at once, so that Enter takes what the letters name. In front of the letters they came for others can stand before them, and the list waits for those.\n' +
+        '\t * With the caret back among the letters there are none.\n\t */\n' +
+        '\tprivate _narrowListed({ leadingLineContent, lineNumber, column, triggerOptions: { refilter } }: LineContext): void {\n' +
+        '\t\tif (!this._listed || !this._goesOn(this._listed.rows) || !this._triggerState || this._completionModel) {\n\t\t\treturn;\n\t\t}\n' +
+        "\t\tlet { rows } = this._listed;\n\t\tconst isBefore = column < this._listed.from, after = this._editor.getModel()?.getLineContent(lineNumber).slice(column - 1) ?? '';\n" +
+        '\t\tif (rows.isAskedAgain && (isBefore || rocketbrainIsInside(after)) && rocketbrainAsks(leadingLineContent)) {\n' +
+        "\t\t\trows = new CompletionModel([], column, { leadingLineContent, characterCountDelta: 0 }, WordDistance.None, this._editor.getOption(EditorOption.suggest), this._editor.getOption(EditorOption.snippetSuggestions));\n" +
+        '\t\t\tif (isBefore) {\n\t\t\t\tthis._listed = undefined;\n\t\t\t}\n' +
+        '\t\t} else if (!isBefore) {\n\t\t\trows.letterCase = this._letterCase();\n\t\t\trows.lineContext = { leadingLineContent, characterCountDelta: column - this._listed.column };\n\t\t} else {\n\t\t\treturn;\n\t\t}\n' +
+        '\t\t// A list that Ctrl+Space opened would say that there are no suggestions.\n\t\tthis._onDidSuggest.fire({ completionModel: rows, triggerOptions: { ...this._triggerState, auto: this._triggerState.auto || !rows.items.length, refilter }, isFrozen: false });\n\t}\n\n' +
+        '\tprivate _refilterCompletionItems(): void {\n'],
+      ['\t\t\tif (ctx.leadingWord.word) {\n', '\t\t\t// Rocketbrain: behind a blank of a filter there is no word, and the letters before it still ask for commands.\n\t\t\tif (ctx.leadingWord.word || this._commandFilter() !== undefined) {\n'],
+      // A list that Ctrl+Space opened behind two dots says that there are no suggestions, and stays. From the next key on it closes instead.
+      ['\t\t\t\tthis.trigger({ auto: this._context.triggerOptions.auto, retrigger: true });\n\t\t\t} else {\n\t\t\t\tthis.cancel();\n', '\t\t\t\tthis.trigger({ auto: this._commandFilter() !== undefined || this._context.triggerOptions.auto, retrigger: true });\n\t\t\t} else {\n\t\t\t\tthis.cancel();\n'],
+      // A number begins no word for Code OSS, and the list stood still at one.
+      ['\t\t\tconst shouldAutoTrigger = LineContext.shouldAutoTrigger(this._editor);\n\t\t\tif (shouldAutoTrigger && this._context) {\n',
+        '\t\t\tconst isNextWord = this._isBehindBlank(), shouldAutoTrigger = isNextWord || LineContext.shouldAutoTrigger(this._editor);\n\t\t\tif (shouldAutoTrigger && this._context) {\n'],
+      ['\t\t\t\tconst map = this._completionModel.getItemsByProvider();\n\t\t\t\tthis.trigger({\n\t\t\t\t\tauto: this._context.triggerOptions.auto,\n',
+        '\t\t\t\t// Rocketbrain: the next word of a filter with blanks asks for the commands again, as every other letter does: a row that is called by\n' +
+        '\t\t\t\t// more of its name can look different.\n' +
+        '\t\t\t\tconst map = new Map([...this._completionModel.getItemsByProvider()].filter(([, items]) => !isNextWord || !items[0]?.container.incomplete));\n' +
+        '\t\t\t\tthis.trigger({\n\t\t\t\t\tauto: this._commandFilter() !== undefined || this._context.triggerOptions.auto,\n'],
+      ['\t\t\t\tauto: this._context.triggerOptions.auto,\n\t\t\t\ttriggerKind: CompletionTriggerKind.TriggerForIncompleteCompletions,\n',
+        '\t\t\t\tauto: this._commandFilter() !== undefined || this._context.triggerOptions.auto,\n\t\t\t\ttriggerKind: CompletionTriggerKind.TriggerForIncompleteCompletions,\n'],
+      ['\t\t\t\tif (!this._context.triggerOptions.auto) {\n\t\t\t\t\t// freeze when IntelliSense was manually requested\n',
+        '\t\t\t\tif (ctx.column > this._context.column && !this._completionModel.isAskedAgain && this._commandFilter() !== undefined) {\n' +
+        '\t\t\t\t\t// Rocketbrain: no command was found for the letters of the question, and more were typed since. Those can find one.\n' +
+        '\t\t\t\t\tthis.trigger({ auto: true, retrigger: true });\n\t\t\t\t\treturn;\n\t\t\t\t}\n\n' +
+        '\t\t\t\t// Rocketbrain: a list that was asked for again closes when nothing fits, as rocketbrainCompletionKeys.ts closes a frozen one.\n' +
+        '\t\t\t\tif (!this._context.triggerOptions.auto && !this._goesOn(this._listed?.rows)) {\n\t\t\t\t\t// freeze when IntelliSense was manually requested\n'],
     ],
   },
   {
@@ -237,7 +390,7 @@ const files = [
       ["import { DisposableStore, dispose, IDisposable, MutableDisposable, toDisposable } from '../../../../base/common/lifecycle.js';\n",
         "import { DisposableMap, DisposableStore, dispose, IDisposable, MutableDisposable, toDisposable } from '../../../../base/common/lifecycle.js';\n"],
       ["import { CompletionItem, Context as SuggestContext, ISuggestItemPreselector, suggestWidgetStatusbarMenu } from './suggest.js';\n",
-        "import { rocketbrainCommand } from './completionModel.js';\nimport { CompletionItem, Context as SuggestContext, ISuggestItemPreselector, suggestWidgetStatusbarMenu } from './suggest.js';\n"],
+        "import { rocketbrainCommand, rocketbrainGoesOn, rocketbrainPlace } from './completionModel.js';\nimport { CompletionItem, Context as SuggestContext, ISuggestItemPreselector, suggestWidgetStatusbarMenu } from './suggest.js';\n"],
       ['\tprivate readonly _lineSuffix = new MutableDisposable<LineSuffix>();\n',
         '\tprivate readonly _lineSuffix = new MutableDisposable<LineSuffix>();\n' +
         '\t/** Rocketbrain: what stood behind the caret at each request of the open list, by the place of the request. */\n' +
@@ -247,6 +400,12 @@ const files = [
         '\t\t\tthis._requestSuffixes.set(`${e.position.lineNumber}:${e.position.column}`, new LineSuffix(this.editor.getModel()!, e.position));\n'],
       ['\t\t\tif (!e.retrigger) {\n\t\t\t\tthis.widget.value.hideWidget();\n\t\t\t}\n',
         '\t\t\tif (!e.retrigger) {\n\t\t\t\tthis.widget.value.hideWidget();\n\t\t\t\tthis._requestSuffixes.clearAndDisposeAll();\n\t\t\t}\n'],
+      ['\t\t\tif (index === -1) {\n\t\t\t\tindex = 0;\n\t\t\t}\n\t\t\tif (this.model.state === State.Idle) {\n',
+        '\t\t\tif (index === -1) {\n\t\t\t\tindex = 0;\n\t\t\t}\n' +
+        '\t\t\t// Rocketbrain: the rows are asked for again while they are there already. A row that was chosen before the answer stays chosen.\n' +
+        '\t\t\tconst chosen = e.triggerOptions.retrigger && !e.triggerOptions.refilter ? this.widget.value.getFocusedItem() : undefined;\n' +
+        '\t\t\tif (chosen?.index && rocketbrainGoesOn(chosen.model, this.editor.getModel()?.getLanguageId())) {\n\t\t\t\tindex = Math.max(0, rocketbrainPlace(e.completionModel.items, chosen.item));\n\t\t\t}\n' +
+        '\t\t\tif (this.model.state === State.Idle) {\n'],
       ['\t\tthis._lineSuffix.dispose();\n', '\t\tthis._lineSuffix.dispose();\n\t\tthis._requestSuffixes.dispose();\n'],
       ['\t\tconst suffixDelta = this._lineSuffix.value ? this._lineSuffix.value.delta(this.editor.getPosition()) : 0;\n',
         '\t\t// Rocketbrain: a command counts from its own request, every other row as before.\n' +

@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { scanSqlConsoleParameters, createSqlConsoleParameterReview } = require('../src/db/sql-console-parameters');
 const { withParameters } = require('../src/db/sql-lexis');
+const { POSITIONAL_SOURCE, reviewsParameters } = require('../src/db/query-execution-settings');
 
 const source = (text, overrides = {}) => ({ uri: 'file:///owned/console.sql', version: 5, text,
   target: { profileId: 'owned-maria', sessionId: 'console-1', connectionEpoch: 3, connectionId: 81, key: 'owned-key' },
@@ -46,7 +47,10 @@ test('positional parameters are numbered in their order; a closed window gives n
   const draft = source('SELECT ? + ?;'), review = createSqlConsoleParameterReview(draft);
   assert.deepEqual(review.snapshot().rows.map(row => [row.name, row.context]), [['1', '_ + ?'], ['2', '? + _']]);
   review.setValue('1', '7');
-  assert.deepEqual([...review.confirm(draft)], [['1', '7'], ['2', null]]);
+  assert.deepEqual([...review.confirm(draft)], [['1', '7'], ['2', null], [POSITIONAL_SOURCE, 'SELECT ? + ?;']], 'numbers mean something only with their statement');
+  // View Parameters takes a selection with the line end behind it, Execute the statement in it.
+  const line = source('SELECT ?;\n'), known = createSqlConsoleParameterReview(line, { known: new Map([['1', '7']]) }).confirm(line);
+  assert.deepEqual([reviewsParameters(false, scanSqlConsoleParameters('SELECT ?;').rows, known), reviewsParameters(false, scanSqlConsoleParameters('SELECT -?;').rows, known)], [false, true]);
   const closed = createSqlConsoleParameterReview(draft);
   closed.cancel();
   assert.throws(() => closed.confirm(draft), { code: 'ROCKETBRAIN_PARAMETERS_CLOSED' });

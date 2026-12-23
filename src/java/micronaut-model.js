@@ -8,6 +8,7 @@ const { parseJavaFile,lexJava,matching,literal,rangeAt } = require('../spring/ja
 const { parseProperties,parseYaml } = require('../spring/configuration');
 const { pomFacts,gradleStatements } = require('./dependency-builds');
 const { inside,fail,cancelled,LIMITS,buildFingerprint } = require('./workbench-model');
+const { SAVED,readFolder,plainLines:normalize } = require('./framework-files');
 
 const KEY=/^[a-z][a-z0-9_-]*(?:\.[a-z0-9][a-z0-9_-]*)*$/;
 const PART=/^[a-z][a-z0-9-]{0,39}$/;
@@ -22,16 +23,17 @@ const VERBS=['Get','Post','Put','Delete','Patch','Head','Options','Trace'];
 const TYPES=new Set(['boolean','Boolean','byte','Byte','short','Short','int','Integer','long','Long','float','Float',
   'double','Double','String','java.lang.String','Duration','java.time.Duration','URI','java.net.URI']);
 const annotation=(items,name) => items.find(item => item.name===name);
-const normalize=text => text.replace(/\r\n/g,'\n');
+const MOST_FILE=512*1024, MOST_ENTRIES=10000;
 
-function readPhysical(project,file,limit=512*1024) {
+function readPhysical(project,file,limit=MOST_FILE) {
   const real=fs.realpathSync(file), stat=fs.lstatSync(file);
   if (path.relative(file,real) || !inside(project.root,real) || !stat.isFile() || stat.isSymbolicLink() || stat.size>limit) {
     throw fail('Micronaut analysis uses bounded physical files inside the selected project.');
   }
   const bytes=fs.readFileSync(real);
   if (bytes.length>limit) throw fail('A Micronaut source file exceeds its analysis limit.');
-  return {path:real,uri:pathToFileURL(real).href,text:normalize(new TextDecoder('utf-8',{fatal:true}).decode(bytes)),
+  const text=normalize(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+  return {path:real,name:path.basename(file),uri:pathToFileURL(real).href,text,bytes:Buffer.byteLength(text),
     digest:createHash('sha256').update(bytes).digest('hex')};
 }
 
@@ -128,107 +130,117 @@ function route(annotationNode) {
     value.split('/').every(part => !part || part!=='.' && part!=='..' && /^[A-Za-z0-9_{}.-]+$/.test(part)) ? value : undefined;
 }
 
-function modelMicronaut(javaSources,configurationSources) {
-  const settings=[], configured=[], routes=[], injection=[], issues=[], types=[];
-  for (const source of javaSources) {
-    const file={...source,text:normalize(source.text)};
-    const parsed=parseJavaFile(file);
-    const sourceAt=node => ({uri:file.uri,range:rangeAt(file.text,node.start,node.end)});
-    for (const type of parsed.types) {
-      const binding=annotation(type.annotations,PACKAGE_CONFIG+'ConfigurationProperties');
-      const controller=annotation(type.annotations,HTTP+'Controller');
-      const singleton=annotation(type.annotations,'jakarta.inject.Singleton');
-      if (binding || controller || singleton) types.push({name:type.fqn,source:sourceAt(type),kind:binding ? 'configuration' : controller ? 'controller' : 'singleton'});
-      const prefix=literal(binding,'value');
-      if (binding && typeof prefix==='string' && KEY.test(prefix)) {
-        // The JavaBeans binding only emits unambiguous writable scalar properties, or interface accessors.
-        const members=type.methods.filter(method => type.kind==='interface'
-          ? /^get[A-Z]/.test(method.name) && !method.parameters.length && TYPES.has(method.type.raw)
-          : /^set[A-Z]/.test(method.name) && method.parameters.length===1 && method.type.raw==='void' && TYPES.has(method.parameters[0].type.raw));
-        for (const method of members) {
-          if (type.methods.some(other => other!==method && other.name===method.name)) continue;
-          const property=settingName(method.name.slice(3));
-          if (property) settings.push({key:prefix+'.'+property,type:type.kind==='interface' ? method.type.raw : method.parameters[0].type.raw,
-            kind:'configurationProperties',source:sourceAt(method)});
-        }
-      } else if (binding) issues.push({message:'Micronaut ConfigurationProperties needs a literal prefix.',source:sourceAt(type)});
+// What one file says is kept with its object: who hands in the same objects again pays for the changed files alone.
+const told=new WeakMap();
+function factsOf(source,read) {
+  let facts=told.get(source);
+  if (facts?.text!==source.text) {facts={text:source.text,value:read({...source,text:normalize(source.text)})};told.set(source,facts);}
+  return facts.value;
+}
 
-      function readInjection(node) {
-        const property=annotation(node.annotations,PACKAGE_CONFIG+'Property');
-        const value=annotation(node.annotations,PACKAGE_CONFIG+'Value');
-        if (!property && !value) return false;
-        const literalValue=literal(value,'value');
-        const placeholder=typeof literalValue==='string' && /^\$\{([a-z0-9_.-]+)(:[^{}]*)?}$/.exec(literalValue);
-        const key=property ? literal(property,'name') : placeholder?.[1];
-        if (typeof key==='string' && KEY.test(key)) settings.push({key,type:node.type.raw,kind:property ? 'property' : 'placeholder',
-          hasDefault:Boolean(placeholder?.[2]),source:sourceAt(node)});
-        else issues.push({message:'Only literal Micronaut property names and single placeholders have source navigation.',source:sourceAt(node)});
-        return true;
+function readJava(file) {
+  const settings=[], routes=[], injection=[], issues=[], types=[];
+  const parsed=parseJavaFile(file);
+  const sourceAt=node => ({uri:file.uri,range:rangeAt(file.text,node.start,node.end)});
+  for (const type of parsed.types) {
+    const binding=annotation(type.annotations,PACKAGE_CONFIG+'ConfigurationProperties');
+    const controller=annotation(type.annotations,HTTP+'Controller');
+    const singleton=annotation(type.annotations,'jakarta.inject.Singleton');
+    if (binding || controller || singleton) types.push({name:type.fqn,source:sourceAt(type),kind:binding ? 'configuration' : controller ? 'controller' : 'singleton'});
+    const prefix=literal(binding,'value');
+    if (binding && typeof prefix==='string' && KEY.test(prefix)) {
+      // The JavaBeans binding only emits unambiguous writable scalar properties, or interface accessors.
+      const members=type.methods.filter(method => type.kind==='interface'
+        ? /^get[A-Z]/.test(method.name) && !method.parameters.length && TYPES.has(method.type.raw)
+        : /^set[A-Z]/.test(method.name) && method.parameters.length===1 && method.type.raw==='void' && TYPES.has(method.parameters[0].type.raw));
+      for (const method of members) {
+        if (type.methods.some(other => other!==method && other.name===method.name)) continue;
+        const property=settingName(method.name.slice(3));
+        if (property) settings.push({key:prefix+'.'+property,type:type.kind==='interface' ? method.type.raw : method.parameters[0].type.raw,
+          kind:'configurationProperties',source:sourceAt(method)});
       }
-      for (const field of type.fields) readInjection(field);
-      for (const method of type.methods) {
-        for (const parameter of method.parameters) {
-          if (readInjection(parameter)) continue;
-          const constructors=type.methods.filter(item => item.constructor);
-          if (method.constructor && (controller || singleton) && (constructors.length===1 || annotation(method.annotations,'jakarta.inject.Inject'))) {
-            injection.push({from:type.fqn,type:parameter.type.name,source:sourceAt(parameter)});
-          }
+    } else if (binding) issues.push({message:'Micronaut ConfigurationProperties needs a literal prefix.',source:sourceAt(type)});
+
+    function readInjection(node) {
+      const property=annotation(node.annotations,PACKAGE_CONFIG+'Property');
+      const value=annotation(node.annotations,PACKAGE_CONFIG+'Value');
+      if (!property && !value) return false;
+      const literalValue=literal(value,'value');
+      const placeholder=typeof literalValue==='string' && /^\$\{([a-z0-9_.-]+)(:[^{}]*)?}$/.exec(literalValue);
+      const key=property ? literal(property,'name') : placeholder?.[1];
+      if (typeof key==='string' && KEY.test(key)) settings.push({key,type:node.type.raw,kind:property ? 'property' : 'placeholder',
+        hasDefault:Boolean(placeholder?.[2]),source:sourceAt(node)});
+      else issues.push({message:'Only literal Micronaut property names and single placeholders have source navigation.',source:sourceAt(node)});
+      return true;
+    }
+    for (const field of type.fields) readInjection(field);
+    for (const method of type.methods) {
+      for (const parameter of method.parameters) {
+        if (readInjection(parameter)) continue;
+        const constructors=type.methods.filter(item => item.constructor);
+        if (method.constructor && (controller || singleton) && (constructors.length===1 || annotation(method.annotations,'jakarta.inject.Inject'))) {
+          injection.push({from:type.fqn,type:parameter.type.name,source:sourceAt(parameter)});
         }
-        const verb=VERBS.find(name => annotation(method.annotations,HTTP+name));
-        if (!controller || !verb) continue;
-        const base=route(controller), leaf=route(annotation(method.annotations,HTTP+verb));
-        if (base===undefined || leaf===undefined) continue;
-        routes.push({verb:verb.toUpperCase(),path:('/'+base+'/'+leaf).replace(/\/{2,}/g,'/').replace(/\/$/,'') || '/',
-          method:method.name,source:sourceAt(method)});
       }
+      const verb=VERBS.find(name => annotation(method.annotations,HTTP+name));
+      if (!controller || !verb) continue;
+      const base=route(controller), leaf=route(annotation(method.annotations,HTTP+verb));
+      if (base===undefined || leaf===undefined) continue;
+      routes.push({verb:verb.toUpperCase(),path:('/'+base+'/'+leaf).replace(/\/{2,}/g,'/').replace(/\/$/,'') || '/',
+        method:method.name,source:sourceAt(method)});
     }
   }
-  for (const file of configurationSources) {
-    const safe={...file,text:normalize(file.text)};
-    const parser=file.name.endsWith('.properties') ? parseProperties : parseYaml;
-    const parsed=parser(safe);
-    for (const entry of parsed.entries) {
-      if (KEY.test(entry.key)) configured.push({key:entry.key,environment:resourceProfile(file.name),uri:entry.uri,range:entry.range});
-    }
-  }
-  const bindings=injection.map(item => {
+  return {settings,routes,injection,issues,types};
+}
+
+function readConfiguration(file) {
+  const parser=file.name.endsWith('.properties') ? parseProperties : parseYaml;
+  return parser(file).entries.filter(entry => KEY.test(entry.key))
+    .map(entry => ({key:entry.key,environment:resourceProfile(file.name),uri:entry.uri,range:entry.range}));
+}
+
+function modelMicronaut(javaSources,configurationSources) {
+  const files=javaSources.map(source => factsOf(source,readJava)), all=name => files.flatMap(file => file[name]);
+  const settings=all('settings'), types=all('types');
+  const configured=configurationSources.flatMap(source => factsOf(source,readConfiguration));
+  const bindings=all('injection').map(item => {
     const observed=types.filter(type => type.name===item.type);
     return {...item,targets:observed.map(type => type.source),state:observed.length===1 ? 'source-type' : 'unknown'};
   });
-  return {settings:settings.sort((a,b) => a.key.localeCompare(b.key)),configured,routes,bindings,issues};
+  return {settings:settings.sort((a,b) => a.key.localeCompare(b.key)),configured,routes:all('routes'),bindings,issues:all('issues')};
 }
 
-function micronautInputs(project,cancellation,{debug=false}={}) {
+function micronautInputs(project,cancellation,{debug=false,disk=SAVED}={}) {
   const java=[], configuration=[];
   const sourceRoot=path.join(project.root,'src/main/java'), resources=path.join(project.root,'src/main/resources');
   let examined=0,bytes=0;
   function add(target,file) {
-    const source=readPhysical(project,file);
-    bytes+=Buffer.byteLength(source.text);
+    const source=disk.file(file,() => readPhysical(project,file));
+    if (source.bytes>MOST_FILE) throw fail('A Micronaut source file exceeds its analysis limit.');
+    bytes+=source.bytes;
     if (bytes>8*1024*1024) throw fail('Micronaut source input exceeds its byte limit.');
-    target.push({...source,name:path.basename(file)});
+    target.push(source);
   }
   function visit(directory,depth,files,predicate,recursive) {
-    if (depth>24 || path.relative(directory,fs.realpathSync(directory))) throw fail('Use physical Micronaut source directories.');
-    const handle=fs.opendirSync(directory);
-    try {
-      for (let entry; (entry=handle.readSync())!==null;) {
-        if (++examined>10000 || cancelled(cancellation)) throw fail('Micronaut source inspection exceeded its budget or was cancelled.');
-        if (entry.isSymbolicLink()) {
-          if (debug) throw fail('Use unlinked Micronaut source and configuration for debugging.');
-          continue;
-        }
-        const file=path.join(directory,entry.name);
-        if (recursive && entry.isDirectory()) visit(file,depth+1,files,predicate,recursive);
-        else if (entry.isFile() && predicate(entry.name)) {
-          if (files.length>=240) throw fail('Micronaut source inspection supports at most 240 files per group.');
-          add(files,file);
-        }
+    const folder=disk.folder(directory,'entries',() => readFolder(directory,MOST_ENTRIES+1));
+    if (!folder) return;
+    if (depth>24 || !folder.isPhysical) throw fail('Use physical Micronaut source directories.');
+    for (const entry of folder.entries) {
+      if (++examined>MOST_ENTRIES || cancelled(cancellation)) throw fail('Micronaut source inspection exceeded its budget or was cancelled.');
+      if (entry.isSymbolicLink()) {
+        if (debug) throw fail('Use unlinked Micronaut source and configuration for debugging.');
+        continue;
       }
-    } finally {handle.closeSync();}
+      const file=path.join(directory,entry.name);
+      if (recursive && entry.isDirectory()) visit(file,depth+1,files,predicate,recursive);
+      else if (entry.isFile() && predicate(entry.name)) {
+        if (files.length>=240) throw fail('Micronaut source inspection supports at most 240 files per group.');
+        add(files,file);
+      }
+    }
   }
-  if (fs.existsSync(sourceRoot)) visit(sourceRoot,0,java,name => name.endsWith('.java'),true);
-  if (fs.existsSync(resources)) visit(resources,0,configuration,name => CONFIG_FILE.test(name),false);
+  visit(sourceRoot,0,java,name => name.endsWith('.java'),true);
+  visit(resources,0,configuration,name => CONFIG_FILE.test(name),false);
   configuration.sort((a,b) => a.name.localeCompare(b.name));
   return {java,configuration,resources,sourceRoot};
 }
@@ -240,8 +252,10 @@ function snapshotMicronautDebugSources(project,cancellation) {
   return {sourcePaths:[sourceRoot],digest:buildFingerprint(project.root)+'/'+JSON.stringify(files)};
 }
 
-function inspectMicronautProject(project,cancellation) {
-  const build=micronautProject(project), {java,configuration,resources}=micronautInputs(project,cancellation);
+/** The settings, routes and wiring of an application. `disk` gives its files where they are kept for the editor (framework-files.js). */
+function inspectMicronautProject(project,cancellation,disk=SAVED) {
+  const build=disk.folder(project.root,'build '+project.tool,() => micronautProject(project));
+  const {java,configuration,resources}=micronautInputs(project,cancellation,{disk});
   return {...build,...modelMicronaut(java,configuration),projectUri:project.uri,resources};
 }
 

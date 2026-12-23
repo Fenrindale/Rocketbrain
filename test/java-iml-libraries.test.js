@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
-const { addressPath, imlLibraryJars, referencedLibraries } = require('../src/java/iml-libraries');
+const { addressPath, holdsJars, imlLibraryJars, later, libraryPlace, referencedLibraries } = require('../src/java/iml-libraries');
 
 function project(t, files) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-iml-libraries-'));
@@ -98,4 +98,25 @@ test('no setting when the project has no such library, and a module with a build
   const single = project(t, { '.idea/libraries/util.xml': libraryText('util', ['jar://$PROJECT_DIR$/jars/util.jar!/']), 'jars/util.jar': 'jar',
     'shop.iml': moduleText('    <orderEntry type="library" name="util" level="project" />') });
   assert.deepEqual(imlLibraryJars([single]).jars, [path.join(single, 'jars', 'util.jar')]);
+});
+
+test('a caller that goes on while the disk is read gets the same answers', async t => {
+  const root = project(t, {
+    '.idea/modules.xml': modules(['shop.iml', 'web/web.iml', 'gone.iml']),
+    '.idea/libraries/util.xml': libraryText('util', ['jar://$PROJECT_DIR$/jars/util.jar!/'], ['jar://$PROJECT_DIR$/jars/util-sources.jar!/']),
+    '.idea/libraries/folder.xml': libraryText('folder', ['file://$PROJECT_DIR$/more'], [], '    <jarDirectory url="file://$PROJECT_DIR$/more" recursive="true" />'),
+    'shop.iml': moduleText('    <orderEntry type="library" name="util" level="project" />\n    <orderEntry type="library" name="folder" level="project" />'), 'web/web.iml': moduleText(''), 'web/pom.xml': '<project />\n',
+    'jars/util.jar': 'jar', 'jars/util-sources.jar': 'jar', 'more/one.jar': 'jar', 'more/deeper/two.jar': 'jar', 'web/own.jar': 'jar', 'empty/notes.txt': 'text'
+  });
+  const bare = project(t, { 'jars/util.jar': 'jar' }), at = (...parts) => path.join(root, ...parts);
+  assert.equal(imlLibraryJars([root, bare]).jars.length, 3);
+  assert.deepEqual(await later.imlLibraryJars([root, bare]), imlLibraryJars([root, bare]));
+  for (const folder of [at('jars'), at('more'), at('empty'), at('none')]) assert.equal(await later.holdsJars(folder), holdsJars(folder), folder);
+  assert.deepEqual([holdsJars(at('jars')), holdsJars(at('empty')), holdsJars(at('none'))], [true, false, false]);
+  for (const target of [at('jars', 'util.jar'), at('more'), at('web', 'own.jar'), path.join(bare, 'jars', 'util.jar')]) assert.deepEqual(await later.libraryPlace(target, [root, bare]), libraryPlace(target, [root, bare]), target);
+  assert.equal(libraryPlace(at('jars', 'util.jar'), [root]).name, 'util (2)');
+  // Nothing of it stands still for a folder.
+  const still = t.mock.method(fs, 'readdirSync');
+  await later.imlLibraryJars([root]); await later.libraryPlace(at('more'), [root]); await later.holdsJars(at('jars'));
+  assert.equal(still.mock.callCount(), 0);
 });

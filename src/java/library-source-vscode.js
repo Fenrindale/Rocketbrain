@@ -2,6 +2,7 @@
 
 const path=require('node:path');
 const {libraryClass,archiveFile,inspectSourceArchive,attachment,contentMode,normalized,sameFile}=require('./library-source');
+const {askEditor,missingEngine}=require('./engine-client');
 
 const COMMAND='rocketbrain.java.manageLibrarySources';
 const PROJECT_COMMAND='rocketbrain.java.openProjectLibraryClass';
@@ -85,7 +86,7 @@ function registerLibrarySources(vscode,{java,readContent,output}) {
       throw Error('Open a Java library class or place the cursor on a reference in a workspace Java file.');
     }
     const original=editor.document.version,point=editor.selection.active;
-    const found=await vscode.commands.executeCommand('vscode.executeDefinitionProvider',editor.document.uri,point);
+    const {answer:found,failure}=await askEditor(editor.document.uri,['textDocument/definition'],()=>vscode.commands.executeCommand('vscode.executeDefinitionProvider',editor.document.uri,point));
     if(editor.document.isClosed||editor.document.version!==original)throw Error('The Java source changed. Select the library reference again.');
     const choices=new Map();
     for(const location of found??[]) {
@@ -93,7 +94,7 @@ function registerLibrarySources(vscode,{java,readContent,output}) {
       if(uri?.scheme==='jdt')choices.set(uri.toString(),uri);
     }
     if(choices.size===1)return choices.values().next().value;
-    if(!choices.size)throw Error('The definition provider did not resolve a Java library class here.');
+    if(!choices.size)throw Error((found?.length?undefined:failure??await missingEngine(vscode))??'The definition provider did not resolve a Java library class here.');
     return (await vscode.window.showQuickPick([...choices.values()].map(uri=>({label:path.posix.basename(uri.path),description:uri.path,uri})),
       {title:'Select Java Library Class'}))?.uri;
   }
@@ -140,7 +141,7 @@ function registerLibrarySources(vscode,{java,readContent,output}) {
     await java.start?.();
     const expected=request.classPath.slice(0,-'.class'.length)+'.java';
     const simple=path.posix.basename(request.classPath,'.class');
-    const symbols=await vscode.commands.executeCommand('vscode.executeWorkspaceSymbolProvider',simple);
+    const {answer:symbols,failure}=await askEditor(undefined,['workspace/symbol'],()=>vscode.commands.executeCommand('vscode.executeWorkspaceSymbolProvider',simple));
     if (!Array.isArray(symbols) || symbols.length > 2000) {
       throw Error('The Java class search returned an unsupported result.');
     }
@@ -160,7 +161,7 @@ function registerLibrarySources(vscode,{java,readContent,output}) {
       candidates.set(target.uri,uri);
     }
     if (candidates.size !== 1) {
-      throw Error(candidates.size ? 'The selected library class has multiple JDT locations.' :
+      throw Error(candidates.size ? 'The selected library class has multiple JDT locations.' : failure ??
         'JDT did not resolve this class from the selected JAR. Refresh the Java project model.');
     }
     const uri=candidates.values().next().value;

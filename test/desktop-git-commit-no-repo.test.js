@@ -13,7 +13,7 @@ const runtime = browserRuntime();
 
 test('the Commit tool window tells nothing in a project without Git', { skip: runtime.skip, timeout: 120000 }, async t => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rb-no-git-'));
-  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  t.after(() => fs.rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }));
   await fs.writeFile(path.join(root, 'notes.txt'), 'one\n');
   const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
   t.after(() => browser.close());

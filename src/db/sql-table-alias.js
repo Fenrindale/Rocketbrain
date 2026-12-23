@@ -71,4 +71,4 @@ function prepareTableAlias(sql, offset, { isTable } = {}) {
   return { alias, edits, names, primary };
 }
 
-module.exports = { prepareTableAlias };
+module.exports = { aliasFor, prepareTableAlias };

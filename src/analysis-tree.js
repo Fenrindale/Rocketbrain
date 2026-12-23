@@ -102,7 +102,9 @@ function registerAnalysisTree(context, vscode, { spring, jpa }) {
       try { comparison = await jpa.compareCatalog(); refresh(); return comparison; }
       catch (error) { await vscode.window.showErrorMessage(`Rocketbrain JPA: ${error.message}`); }
     }),
-    vscode.workspace.onDidChangeWorkspaceFolders(refresh), vscode.workspace.onDidSaveTextDocument(refresh)
+    vscode.workspace.onDidChangeWorkspaceFolders(refresh),
+    // The rows come from the two models, and each model tells when it is another one. A saved file as such changes neither.
+    spring.onDidChange ? spring.onDidChange(refresh) : vscode.workspace.onDidSaveTextDocument(document => { if (document.languageId === 'java') refresh(); })
   ];
   if (spring.runtime?.onDidChange) subscriptions.push(spring.runtime.onDidChange(refresh));
   if (spring.runtime?.health?.onDidChange) subscriptions.push(spring.runtime.health.onDidChange(refresh));

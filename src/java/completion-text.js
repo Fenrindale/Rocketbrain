@@ -4,7 +4,7 @@
 // of a while, the block of a try, a blank behind a keyword, the semicolon of a statement that is there already. A `$0` is the caret.
 
 const { lexJava } = require('../spring/java');
-const { anonymousHead, anonymousProposal } = require('./anonymous-class');
+const { anonymousHead, anonymousProposal, behindName } = require('./anonymous-class');
 
 const HEADS = new Set(['if', 'while', 'for', 'switch', 'synchronized', 'catch']);
 const BLOCKS = new Set(['do', 'try', 'finally']);
@@ -14,6 +14,8 @@ const VALUED = new Set(['SuppressWarnings', 'Target', 'Retention', 'Repeatable',
 const STATEMENT = ['abstract class', 'assert', 'class', 'do', 'enum', 'final', 'for', 'if', 'interface', 'new', 'record', 'return', 'super', 'switch', 'synchronized', 'this', 'throw', 'try', 'var', 'while'];
 const PRIMITIVES = ['boolean', 'byte', 'char', 'double', 'float', 'int', 'long', 'short', 'void'];
 const NO_VALUE = new Set(['return', 'throw', 'new', 'case', 'assert', 'else', 'do', 'instanceof', 'extends', 'implements', 'throws', 'yield', 'final']);
+/** Empty braces behind the brackets of a class. */
+const BRACES = /\s*\{\s*\$\{?0\}?\s*\};?$/u;
 const isWord = char => char !== undefined && /[\p{L}\p{N}_$]/u.test(char);
 
 const opening = (tokens, at) => { for (let depth = 0; at >= 0; at--) { const { text } = tokens[at]; if (text === ')' || text === '}' || text === ']') depth++; else if ((text === '(' || text === '{' || text === '[') && !--depth) return at; } return -1; };
@@ -59,6 +61,14 @@ function keywordText(word, { facts, rest }) {
   return ALONE.has(word) || word === 'default' && !facts.isSwitch ? { text: word, swallow: 0 } : word === 'default' ? { text: 'default -> ', swallow: 0 } : blank(word);
 }
 
+/** What is written of a new object: the engine's brackets, unless the name has brackets or types there already, which stay. */
+function creationText(text, rest) {
+  const { types, all } = behindName(rest), hasBrackets = /^\s*\(/u.test(rest.slice(types));
+  if (!types && !hasBrackets) return { text: /<>\(\)$/u.test(text) ? `${text.slice(0, -1)}$0)` : text, swallow: 0 };
+  const name = types ? text.replace(/(?:<[\s\S]*>)?\(\)$/u, '') + rest.slice(0, types).trim().replace(/[\\$}]/gu, sign => `\\${sign}`) : text.slice(0, -2);
+  return hasBrackets && all === types ? { text: name, swallow: types } : { text: `${name}($0)`, swallow: all };
+}
+
 /**
  * What is written instead of the text of the engine: { text, swallow }, or nothing where the engine is right. `rest` is what stands
  * behind the name that is completed, `isWanted` whether the type is the one that is expected, `declared` the type of the variable that
@@ -72,11 +82,11 @@ function completedText({ name, kind, text, place, facts, rest, isWanted = false,
     // A getter, a setter and an overriding method: what is in their braces is selected.
     const body = /^((?:@Override\s+)?(?:public|protected)[^{]*\{\r?\n\s*)([^$\s][^\r\n]*)(\r?\n\s*\})$/u.exec(text); if (body) return { text: `${body[1]}\${0:${body[2].replace(/[\\$}]/gu, sign => `\\${sign}`)}}${body[3]}`, swallow: 0, isMember: true };
     if (facts.isMember && /^(?:@Override\s|public\s|protected\s)[\s\S]*\}$/u.test(text)) return { text, swallow: 0, isMember: true };
-    // The type that is expected: empty brackets that are there go, and the original writes no semicolon in basic completion.
-    const anonymous = place.kind === 'new' && isWanted ? anonymousProposal(text) : undefined; if (anonymous) return { text: `${anonymousHead(anonymous, declared).replace(/[\\$}]/gu, sign => `\\${sign}`)}() {\n\t$0\n}`, swallow: rest.startsWith('()') ? 2 : 0, isAnonymous: true };
+    // The type that is expected: types and empty brackets that are there go, and the original writes no semicolon in basic completion.
+    const anonymous = place.kind === 'new' ? anonymousProposal(text) : undefined, head = anonymous && anonymousHead(anonymous, declared).replace(/[\\$}]/gu, sign => `\\${sign}`), { all, hasBody } = anonymous ? behindName(rest) : {}; if (anonymous && isWanted && !hasBody) return { text: `${head}() {\n\t$0\n}`, swallow: all, isAnonymous: true };
     if (/;(?:\$\{0\}|\$0)?$/u.test(text) && rest[0] === ';') return { text, swallow: 1 };
-    if (place.kind === 'new' && !isWanted && /\(\)\s*\{\s*\$\{?0\}?\s*\};?$/u.test(text)) return { text: text.replace(/\s*\{\s*\$\{?0\}?\s*\};?$/u, ''), swallow: 0 };
-    if (place.kind === 'new' && /<>\(\)$/u.test(text)) return { text: `${text.slice(0, -1)}$0)`, swallow: 0 };
+    // A class that has its braces already only gets another name.
+    const created = place.kind !== 'new' ? '' : hasBody ? `${head}()` : isWanted ? text : text.replace(BRACES, ''); if (created.endsWith('()')) return creationText(created, rest);
   }
   if (place.kind === 'annotation' && !text.includes('(')) return { text: VALUED.has(name) && rest[0] !== '(' ? `${text.trimEnd()}($0)` : text.trimEnd(), swallow: 0 };
   return undefined;

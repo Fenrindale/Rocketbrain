@@ -5,14 +5,12 @@
 // editor and knows no types: the type of a chosen expression is handed in.
 
 const { javaFile } = require('./java-syntax');
-const { surroundOf } = require('./command-completion');
+const { isBranch, scopeEnd, surroundOf, tokenFrom } = require('./command-completion');
 
 const STATEMENTS = new Set(['if', 'for', 'while', 'do', 'try', 'synchronized', 'switch', 'block', 'labeled', 'return', 'throw', 'yield', 'jump', 'assert', 'declaration', 'expression', 'local-class', 'empty']);
 const VALUES = new Set(['call', 'creation', 'value', 'chain', 'lambda', 'ternary', 'assignment', 'unary', 'cast', 'instanceof', 'new-array']);
 /** The expressions that stay one piece behind a cast or in front of instanceof. Everything else gets brackets of its own there. */
 const WHOLE = new Set(['call', 'creation', 'value', 'new-array']);
-/** The statements whose one statement without braces can be chosen by itself: `if (ready) send();`. */
-const HOLDERS = new Set(['if', 'for', 'while', 'do', 'labeled']);
 const NUMBERS = new Set(['byte', 'short', 'char', 'int', 'long', 'float', 'double']), OPENING = new Set(['(', '[', '{', '<']), CLOSING = new Set([')', ']', '}', '>']), WORD = /^[\p{L}_$][\p{L}\p{N}_$]*$/u;
 
 /** The rows around statements in the order of the popup, and every label of a row that this module writes. */
@@ -33,7 +31,7 @@ const HIDDEN = '/* */';
  */
 function declared(tokens, node) {
   const names = []; let depth = 0;
-  for (let at = tokens.findIndex(token => token.start >= node.start); at >= 0 && tokens[at]?.end <= node.end; at++) {
+  for (let at = tokenFrom(tokens, node.start); tokens[at]?.end <= node.end; at++) {
     const { value, start } = tokens[at]; if (node.values?.some(item => item.start <= start && start < item.end)) continue;
     if (OPENING.has(value)) { depth++; continue; } if (CLOSING.has(value)) { depth--; continue; } if (depth || !WORD.test(value)) continue;
     // int sizes[] = …: the brackets may stand behind the name.
@@ -41,6 +39,35 @@ function declared(tokens, node) {
     if (['=', ',', ';'].includes(tokens[next]?.value)) names.push(at);
   }
   return names;
+}
+
+/** Whether a statement always leaves the code around it, so that nothing goes on behind it. */
+const leaves = node => ['return', 'throw', 'yield', 'jump'].includes(node?.type) || node?.type === 'block' && leaves(node.statements.at(-1)) || node?.type === 'if' && leaves(node.then) && leaves(node.otherwise) ||
+  node?.type === 'synchronized' && leaves(node.body) || node?.type === 'try' && (leaves(node.always) || leaves(node.body) && node.catches.every(item => leaves(item.body)));
+
+/**
+ * The variables of tests with instanceof that the code behind the statements of a block or a case knows, as places in the tokens: of
+ * those that must have held where the code goes on, as behind `if (!(item instanceof Box box)) return;` and behind an if whose else leaves.
+ */
+function heldTests(text, { parts, tokens }, { parent, start, end }) {
+  return parts.filter(item => item.type === 'instanceof' && item.start > start && item.end < end).flatMap(test => {
+    // From the test out to the whole condition. holds: what the code read so far has to be for the test to be true for certain.
+    let holds = true, node = test.parent;
+    for (; ; node = node.parent) {
+      const { type, start, end, operands } = node;
+      if (type === 'unary' && text[start] === '!') holds = !holds;
+      else if (!(type === 'value' && text[start] === '(' && text[end - 1] === ')') && !(type === 'chain' && tokens[tokenFrom(tokens, operands[0].end)].value === (holds ? '&&' : '||'))) break;
+    }
+    // An if says what its condition was when just one of its two ways goes on behind it. Behind a loop it was false.
+    const isOver = node.type === 'if' ? leaves(holds ? node.otherwise : node.then) && !leaves(holds ? node.then : node.otherwise) : !holds && ['while', 'do'].includes(node.type) && !parts.some(item => item.type === 'jump' && item.word === 'break' && item.start > node.start && item.end <= node.end);
+    if (!isOver || node.parent !== parent) return []; const names = [];
+    // Behind the type stands the name, or names for the parts of a record.
+    let place = tokenFrom(tokens, test.start); while (tokens[place].value !== 'instanceof') place++;
+    for (place += 2; tokens[place]?.end <= test.end; place++) {
+      const before = tokens[place - 1].value; if (WORD.test(tokens[place].value) && (tokens[place].end === test.end || [',', ')'].includes(tokens[place + 1].value)) && (WORD.test(before) || ['>', ']'].includes(before))) names.push(place);
+    }
+    return names;
+  });
 }
 
 /** The comments between two tokens, where nothing else but blanks can stand, each as [start, end]. */
@@ -78,13 +105,18 @@ function javaPlace(text, from, to) {
   const codeStart = tokens[one].start, codeEnd = tokens[other].end;
   if (from < codeStart && !commentsBetween(text, tokens[one - 1]?.end ?? 0, codeStart).some(([start]) => start === from)) return lines;
   if (to > codeEnd && !commentsBetween(text, codeEnd, tokens[other + 1]?.start ?? text.length).some(([, end]) => end === to)) return lines;
-  const first = parts.find(node => node.start === codeStart && STATEMENTS.has(node.type) && node.parent && (node.parent.statements?.includes(node) || HOLDERS.has(node.parent.type) && node.type !== 'block' && [node.parent.then, node.parent.otherwise, node.parent.body].includes(node)));
+  const first = parts.find(node => node.start === codeStart && STATEMENTS.has(node.type) && node.parent && (node.parent.statements?.includes(node) || isBranch(node)));
   if (!first) return lines;
   const { parent } = first, list = parent.statements ?? [first], begin = list.indexOf(first), last = list.findIndex((node, at) => at >= begin && node.end === codeEnd); if (last < 0) return lines;
   const chosen = list.slice(begin, last + 1);
   // The call of another constructor has to stay the first statement of its own.
   if (chosen.some(node => node.type === 'expression' && node.value?.type === 'call' && /^(?:this|super)$/u.test(text.slice(...node.value.name)))) return lines;
-  const isRead = at => tokens.some((token, index) => token.start >= codeEnd && token.end <= parent.end && token.value === tokens[at].value && tokens[index - 1]?.value !== '.' && tokens[index + 1]?.value !== '(');
+  // What the code behind names as far as the names of this one are known: all words that stand behind no dot, and those that are no calls,
+  // each with the end of its first place.
+  const until = scopeEnd(parent), named = new Map(), read = new Map(), isRead = at => read.has(tokens[at].value), isNear = end => end <= parent.end;
+  for (let index = other + 1; tokens[index]?.end <= until; index++) if (tokens[index - 1].value !== '.') { const { end, value } = tokens[index]; if (!named.has(value)) named.set(value, end); if (tokens[index + 1]?.value !== '(' && !read.has(value)) read.set(value, end); }
+  // A class and the variable of a test can't move out. Other than a variable, they are not known in the later groups of a switch.
+  if (chosen.some(node => node.type === 'local-class' && isNear(named.get(text.slice(...parts.find(item => item.type === 'type' && item.parent === node).name)))) || heldTests(text, file, { parent, start: codeStart, end: codeEnd }).some(at => isNear(read.get(tokens[at].value)))) return lines;
   const names = chosen.map(node => node.type === 'declaration' ? declared(tokens, node) : []), needed = names.map(list => list.some(isRead));
   // Only the declaration at the start can move out in front of the new statement, and only when it is one name with a value of its own.
   if (needed.slice(1).some(Boolean)) return lines;

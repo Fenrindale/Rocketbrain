@@ -7,6 +7,7 @@ const { changed, constantNames, declarationAt, delegateEdit, expressionsAt, fiel
 const { javaFile } = require('./java-syntax');
 const { Hint } = require('./refactoring-flows');
 const { tidy } = require('./signature-window');
+const { takenAt } = require('./taken-names');
 
 const TITLES = { variable: 'Introduce Variable', constant: 'Introduce Constant', field: 'Introduce Field', parameter: 'Introduce Parameter', method: 'Extract Method' };
 const PLACES = { method: 'Current method', declaration: 'Field declaration', constructor: 'Class constructors' };
@@ -72,7 +73,7 @@ function createIntroduce(tools, shown) {
   async function byHead(at, range, base) {
     const method = methodAround(javaFile(at.text).parts, range[0]), guess = await textAfter(at, await engine('extractVariable', at, range)); if (!method || !guess?.name) return undefined;
     const type = declarationAt(guess.after, namePlaces(at.text, guess.after, smallChange(at.text, guess.after), guess.name, guess.near)[0]?.[0] ?? guess.near)?.type; if (!type) return undefined;
-    const taken = new Set(javaFile(at.text).tokens.map(token => token.value)), selected = at.text.slice(...range); let { name } = guess;
+    const taken = takenAt(at.text, range[0]), selected = at.text.slice(...range); let { name } = guess;
     for (let count = 2; taken.has(name); count++) name = `${guess.name}${count}`;
     const { plan, file } = await withParameter(at, base ?? { uri: at.uri, text: at.text, offset: method.name[0] }, { type, name, value: selected }); if (!file) return undefined;
     const start = moved(range[0], file.edits), end = start + selected.length; if (file.after.slice(start, end) !== selected) return undefined;

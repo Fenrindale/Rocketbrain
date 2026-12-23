@@ -6,6 +6,7 @@ const { performance } = require('node:perf_hooks');
 const { AsyncLocalStorage } = require('node:async_hooks');
 const { validateQuery, validateReadQuery, parameters, tokenize } = require('./sql-policy');
 const { describeStatement } = require('./sql-lexis');
+const { runsAgain } = require('./run-again');
 const { operationOf, outcomeOf, driverActivity } = require('./activity-log');
 const { readMetadata, attachCheckMetadata, readForeignKeyTargetCatalog, readRelationshipJoinCatalog } = require('./metadata');
 const { readCatalogRefresh } = require('./catalog-refresh');
@@ -522,7 +523,8 @@ class MysqlService {
       // A writable console sends what its user wrote, whatever it is. `direct` is how the console path asks for that.
       const direct = options.direct === true && !session.readOnly;
       const policy = direct ? describeStatement(sql, 'mysql') : validateQuery(sql, { readOnly: session.readOnly, ...(sqlMode && { sqlMode }) });
-      if (bounded.skipRows && policy.mayWrite) throw fail('ROCKETBRAIN_PAGE_WRITE', 'Only a statement that reads rows can fetch another page.');
+      // `page` says that the statement ran before and only other rows of it are wanted. A function such as REPLACE(…) or a FOR UPDATE changes nothing.
+      if ((options.page === true || bounded.skipRows) && !runsAgain(sql, 'mysql')) throw fail('ROCKETBRAIN_PAGE_WRITE', 'Only a statement that reads rows can fetch another page.');
       if (policy.unboundedDml && options.allowUnboundedDml !== true) {
         throw fail('ROCKETBRAIN_UNBOUNDED_DML', 'Review the ' + policy.unboundedDml.command + ' without an outer WHERE clause before running it.');
       }
@@ -1483,7 +1485,8 @@ class MysqlService {
           if (target.truncated || target.rows.length >= maxRows) { skip(); return; }
           take(row);
         });
-        const take = row => {
+        /** A row as the grid shows it, the geometries in it and its size. Undefined where the connection was given up for it. */
+        const shape = row => {
           let normalized;
           const cells = {};
           try {
@@ -1498,18 +1501,25 @@ class MysqlService {
           }
           catch { this._lose(session, fail('ROCKETBRAIN_RESULT_INVALID', 'A result cell could not be represented.'), mayWrite); return; }
           const spatial = target === result && Object.keys(cells).length ? { row: result.rows.length, cells } : undefined;
-          const rowBytes = Buffer.byteLength(JSON.stringify(normalized), 'utf8') +
-            (spatial ? Buffer.byteLength(JSON.stringify(spatial), 'utf8') : 0);
-          if (bytes + rowBytes > MAX_RESULT_BYTES) {
-            if (!target.rows.length) this._lose(session, fail('ROCKETBRAIN_RESULT_LIMIT', 'One result row exceeds the 4 MiB preview limit.'), mayWrite);
-            else skip();
-            return;
-          }
+          return { normalized, spatial, rowBytes: Buffer.byteLength(JSON.stringify(normalized), 'utf8') +
+            (spatial ? Buffer.byteLength(JSON.stringify(spatial), 'utf8') : 0) };
+        };
+        const add = ({ normalized, spatial, rowBytes }) => {
           if (spatial) {
             result.spatial ||= [];
-            result.spatial.push(spatial);
+            result.spatial.push({ ...spatial, row: result.rows.length });
           }
           bytes += rowBytes; target.rows.push(normalized);
+        };
+        const tooLarge = () => this._lose(session, fail('ROCKETBRAIN_RESULT_LIMIT', 'One result row exceeds the 4 MiB preview limit.'), mayWrite);
+        const take = row => {
+          const shaped = shape(row);
+          if (!shaped) return;
+          if (bytes + shaped.rowBytes > MAX_RESULT_BYTES) {
+            if (!target.rows.length) tooLarge(); else skip();
+            return;
+          }
+          add(shaped);
           if (onRows && target === result && (result.rows.length >= maxRows || bytes > HANDED_BYTES)) hand();
         };
         query.on('error', error => {
@@ -1526,9 +1536,17 @@ class MysqlService {
           if (end) {
             if (finished) return;
             target = result;
-            const first = Math.max(0, leading - maxRows);
-            for (let at = first; at < leading && !finished; at++) take(end[at % maxRows]);
-            if (first) result.startRow = first + 1;
+            // Where large values leave no room for a whole page, the last row stays and the first of them are left out.
+            const kept = [];
+            for (let at = leading - 1, room = MAX_RESULT_BYTES - bytes; at >= Math.max(0, leading - maxRows); at--) {
+              const shaped = shape(end[at % maxRows]);
+              if (!shaped) return;
+              room -= shaped.rowBytes;
+              if (room < 0) { if (!kept.length) { tooLarge(); return; } break; }
+              kept.unshift(shaped);
+            }
+            for (const shaped of kept) add(shaped);
+            if (kept.length < leading) result.startRow = leading - kept.length + 1;
             if (!more.length) result.totalRowCount = leading;
           } else if (!more.length && (skipped || leading)) result.totalRowCount = leading + result.rows.length + skipped;
           finish();

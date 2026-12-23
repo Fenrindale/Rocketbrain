@@ -67,8 +67,20 @@ function makeInjection(file, owner, member, annotations, origin, factoryBeanId, 
   };
 }
 
+const stereotypeOf = type => type.annotations.find(item => item.known && COMPONENTS.includes(item.shortName));
+// A file is parsed once: the callers hand in the same object again for a file that did not change, and one edit costs one file.
+const parsedFiles = new WeakMap();
+function parsedFile(file) {
+  const kept = parsedFiles.get(file);
+  if (kept && kept.text === file.text && kept.uri === file.uri) return kept;
+  const parsed = parseJavaFile(file);
+  for (const type of parsed.types) if (!stereotypeOf(type)) type.fields = type.methods = []; // Asked for in components only, and most of what would be kept.
+  parsedFiles.set(file, parsed);
+  return parsed;
+}
+
 function analyzeSpring(javaFiles, configFiles = [], options = {}) {
-  const files = javaFiles.map(parseJavaFile), config = configuration(configFiles, options), beans = [], injections = [], bindings = [], issues = [...config.issues];
+  const files = javaFiles.map(parsedFile), config = configuration(configFiles, options), beans = [], injections = [], bindings = [], issues = [...config.issues];
   const types = new Map();
   for (const file of files) for (const type of file.types) types.set(type.fqn, type);
   const inScope = type => !options.basePackages?.length || options.basePackages.some(pkg => type.fqn === pkg || type.fqn.startsWith(pkg + '.'));
@@ -80,7 +92,7 @@ function analyzeSpring(javaFiles, configFiles = [], options = {}) {
     if (inScopeFile(file)) for (const message of file.issues) issues.push({ uri: file.uri, message });
     for (const type of file.types) {
       if (!inScope(type) || type.kind !== 'class') continue;
-      const stereotype = type.annotations.find(item => item.known && COMPONENTS.includes(item.shortName));
+      const stereotype = stereotypeOf(type);
       if (!stereotype) continue;
       const names = beanAliases(stereotype, decapitalize(type.name));
       const condition = conditions(type.annotations, config, conditionOptions);
@@ -132,18 +144,39 @@ function analyzeSpring(javaFiles, configFiles = [], options = {}) {
       }
     }
   }
-  function assignable(candidate, requested, visited = new Set()) {
-    if (candidate === requested || requested === 'java.lang.Object') return true;
-    if (visited.has(candidate)) return false; visited.add(candidate);
-    const type = types.get(candidate);
-    if (!type) return null;
-    const matches = type.superTypes.map(parent => assignable(parent, requested, new Set(visited)));
-    return matches.includes(true) ? true : matches.includes(null) ? null : false;
+  // The types above a type are walked once: `names` holds them, `open` says that one of them is not in the source.
+  const hierarchies = new Map();
+  function hierarchy(name) {
+    if (hierarchies.has(name)) return hierarchies.get(name);
+    const names = new Set([name]); let open = false;
+    for (const above of names) { const type = types.get(above); if (type) for (const parent of type.superTypes) names.add(parent); else open = true; }
+    const found = { names, open };
+    hierarchies.set(name, found);
+    return found;
+  }
+  function assignable(candidate, requested) {
+    if (requested === 'java.lang.Object') return true;
+    const { names, open } = hierarchy(candidate);
+    return names.has(requested) || (open ? null : false);
+  }
+  // Each Bean stands under the types it is known to be of. One with a type above it that is not in the source may be of any other as well.
+  const owners = new Map(), places = new Map(), beansOf = new Map(), unclear = [], fitting = new Map([['java.lang.Object', beans]]);
+  for (const bean of beans) {
+    if (!owners.has(bean.id)) owners.set(bean.id, bean);
+    places.set(bean, places.size);
+    const { names, open } = hierarchy(bean.type);
+    if (open) unclear.push(bean);
+    else for (const name of names) if (beansOf.has(name)) beansOf.get(name).push(bean); else beansOf.set(name, [bean]);
+  }
+  /** The Beans that are or may be of a type, in the order of all Beans. */
+  function beansFor(requested) {
+    if (!fitting.has(requested)) fitting.set(requested, [...beansOf.get(requested) || [], ...unclear].sort((left, right) => places.get(left) - places.get(right)));
+    return fitting.get(requested);
   }
   const diagnosticItems = [];
   const diagnostics = (injection, code, message, severity = 'warning') => diagnosticItems.push({ uri: injection.uri, range: injection.valueRange || injection.range, code, message, severity });
   for (const injection of injections) {
-    const owner = beans.find(bean => bean.id === injection.ownerBeanId);
+    const owner = owners.get(injection.ownerBeanId);
     if (owner?.state !== 'active') { injection.resolution = { state: owner?.state === 'inactive' ? 'inactive' : 'unknown', reason: 'The owning Bean is inactive or conditional.', candidates: [] }; continue; }
     if (injection.expression !== undefined || annotation(injection.annotations, 'Value')) {
       const resolution = resolveTemplate(injection.expression, config.entries);
@@ -158,7 +191,7 @@ function analyzeSpring(javaFiles, configFiles = [], options = {}) {
     const optional = simple === 'Optional' || simple === 'ObjectProvider' || !injection.required;
     const requested = collection || ['Optional', 'ObjectProvider'].includes(simple) ? (simple === 'Map' ? ref.arguments[1] : ref.arguments[0])?.name || (ref.array ? ref.name : '') : ref.name;
     if (!requested || injection.qualifierPresent && typeof injection.qualifier !== 'string') { injection.resolution = { state: 'unknown', reason: 'Generic type or qualifier is not a supported literal.', candidates: [] }; continue; }
-    const qualifierCandidates = beans.filter(bean => bean.state !== 'inactive' && bean.autowireCandidate!==false && assignable(bean.type, requested) !== false);
+    const qualifierCandidates = beansFor(requested).filter(bean => bean.state !== 'inactive' && bean.autowireCandidate!==false);
     let candidates = qualifierCandidates.filter(bean=>injection.qualifierPresent||bean.defaultCandidate!==false);
     if (injection.qualifierPresent) candidates = candidates.filter(bean => bean.qualifierUnknown || bean.nameUnknown || bean.qualifiers.includes(injection.qualifier) || bean.aliases.includes(injection.qualifier));
     const possible = candidates.filter(bean => bean.state === 'unknown' || assignable(bean.type, requested) === null), active = candidates.filter(bean => bean.state === 'active' && assignable(bean.type, requested) === true);
@@ -191,10 +224,28 @@ function analyzeSpring(javaFiles, configFiles = [], options = {}) {
   };
 }
 
-function definitionsAt(model, uri, position) {
-  const within = range => (position.line > range.start.line || position.line === range.start.line && position.character >= range.start.character) && (position.line < range.end.line || position.line === range.end.line && position.character <= range.end.character);
-  const injections = model.injections.filter(item => item.uri === uri && (within(item.range) || item.valueRange && within(item.valueRange) || item.qualifierRange && within(item.qualifierRange)));
-  return [...injections.flatMap(item => item.resolution.kind === 'property' ? (item.resolution.definitions || []).filter(entry => entry.uri && entry.range) : (item.resolution.selected?.length ? item.resolution.selected : item.resolution.candidates || []).map(id => model.beans.find(bean => bean.id === id)).filter(Boolean)), ...(model.bindings || []).filter(item => item.uri === uri && within(item.range)).flatMap(item => (item.resolution.definitions || []).filter(entry => entry.uri && entry.range))];
+const STEREOTYPE = new RegExp(COMPONENTS.join('|'));
+/**
+ * The places of one file that the model can say something about, read from this file alone: its injections and the fields of its configuration
+ * properties. What they resolve to needs the other files; that a position is none of them does not.
+ */
+function springPlaces(file) {
+  if (!STEREOTYPE.test(file.text)) return { injections: [], bindings: [] };
+  const { injections, bindings } = analyzeSpring([file]);
+  return { injections, bindings };
 }
 
-module.exports = { analyzeSpring, definitionsAt, profileExpression, conditions };
+function placesAt(model, uri, position) {
+  const within = range => (position.line > range.start.line || position.line === range.start.line && position.character >= range.start.character) && (position.line < range.end.line || position.line === range.end.line && position.character <= range.end.character);
+  return {
+    injections: model.injections.filter(item => item.uri === uri && (within(item.range) || item.valueRange && within(item.valueRange) || item.qualifierRange && within(item.qualifierRange))),
+    bindings: (model.bindings || []).filter(item => item.uri === uri && within(item.range))
+  };
+}
+
+function definitionsAt(model, uri, position) {
+  const { injections, bindings } = placesAt(model, uri, position);
+  return [...injections.flatMap(item => item.resolution.kind === 'property' ? (item.resolution.definitions || []).filter(entry => entry.uri && entry.range) : (item.resolution.selected?.length ? item.resolution.selected : item.resolution.candidates || []).map(id => model.beans.find(bean => bean.id === id)).filter(Boolean)), ...bindings.flatMap(item => (item.resolution.definitions || []).filter(entry => entry.uri && entry.range))];
+}
+
+module.exports = { analyzeSpring, springPlaces, placesAt, definitionsAt, profileExpression, conditions };

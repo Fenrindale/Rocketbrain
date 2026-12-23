@@ -1,3 +1,4 @@
+import type { ICodeEditor } from '../../editor/browser/editorBrowser.js';
 import { ICodeEditorService } from '../../editor/browser/services/codeEditorService.js';
 import { FindWidgetSearchHistory } from '../../editor/contrib/find/browser/findWidgetSearchHistory.js';
 import { CommandsRegistry } from '../../platform/commands/common/commands.js';
@@ -13,9 +14,10 @@ import { IEditorService } from '../services/editor/common/editorService.js';
 
 // BEGIN ROCKETBRAIN EDIT KEYS
 // Keys and clicks of an editor that need more than a row of desktop/keyboard-defaults.cjs: the clicks that go to a declaration, an
-// implementation or a type (desktop/editor-clicks.cjs asks here), Search History of the find bar, Rollback Lines, and Escape in a
-// comparison that a tool window opened. The keymaps of IntelliJ IDEA and DataGrip 2026.3 name these actions and their keys; how they
-// look was not watched there, so each one does the plain thing its name says with what the workbench already has.
+// implementation or a type (desktop/editor-clicks.cjs asks here), File Structure of the Navigate menu, Search History of the find
+// bar, Rollback Lines, and Escape in a comparison that a tool window opened. The keymaps of IntelliJ IDEA and DataGrip 2026.3 name
+// these actions and their keys; how they look was not watched there, so each one does the plain thing its name says with what the
+// workbench already has.
 
 export type ClickKind = 'declaration' | 'implementation' | 'type';
 export interface EditKeysHost {
@@ -29,6 +31,7 @@ export interface ChangedLines { readonly originalStartLineNumber: number; readon
 interface EditKeysText { getLineCount(): number; getLineMaxColumn(line: number): number; getEOL(): string }
 interface EditKeysEdit { readonly range: { startLineNumber: number; startColumn: number; endLineNumber: number; endColumn: number }; readonly text: string }
 interface EditKeysFinder { getState(): { change(state: { searchString: string }, moveCursor: boolean): void } }
+interface EditKeysLinks { getLinkOccurrence(position: { lineNumber: number; column: number } | null): unknown }
 
 /**
  * The command of a click, read from the context of the editor as the rows of Ctrl+B, Ctrl+Alt+B and Ctrl+Shift+B in
@@ -42,6 +45,13 @@ export function clickCommand(kind: ClickKind, key: (name: string) => unknown): s
 		return key('rocketbrain.workspaceMode') === 'intellij' && key('resourceScheme') === 'file' && isTrusted && Number(key('workspaceFolderCount')) > 0 ? 'rocketbrain.java.goToImplementation' : undefined;
 	}
 	return isTrusted && (language === 'java' || language === 'sql') && (key('editorHasDefinitionProvider') || key('editorHasReferenceProvider')) ? 'rocketbrain.goToDeclarationOrUsages' : undefined;
+}
+
+/** File Structure for the file in the editor, as the rows of Ctrl+F12 in desktop/keyboard-defaults.cjs choose it. */
+export function structureCommand(key: (name: string) => unknown): string {
+	const language = key('editorLangId'), mode = key('isWorkspaceTrusted') ? key('rocketbrain.workspaceMode') : undefined;
+	if (mode === 'intellij' && key('resourceScheme') === 'file' && (language === 'java' || language === 'kotlin')) return 'rocketbrain.java.fileStructure';
+	return mode === 'datagrip' && language === 'sql' ? 'rocketbrain.sql.fileStructure' : 'rocketbrain.files.fileStructure';
 }
 
 /** Whether the lines first to last of the changed file belong to a change. Removed lines count at the line they followed, or at the first one. */
@@ -73,12 +83,25 @@ export function connectEditKeys(accessor: ServicesAccessor, host: EditKeysHost):
 		editors = accessor.get(IEditorService), diffs = accessor.get(IQuickDiffModelService), quick = accessor.get(IQuickDiffService), document = host.root.ownerDocument;
 	const on = (id: string, run: (...args: any[]) => unknown) => host.keep(CommandsRegistry.registerCommand(id, (_accessor, ...args) => run(...args)));
 
+	// The context of an editor: the keys of the window do not say what its file is.
+	const keysOf = (editor: ICodeEditor) => { const keys = editor.invokeWithinContext(inner => inner.get(IContextKeyService)); return (name: string) => keys.getContextKeyValue(name); };
+
 	// ----- Clicks: true says that the click was taken, so Code OSS opens nothing of its own
 	on('rocketbrain.desktop.clickNavigation', (kind: ClickKind) => {
 		const editor = code.getFocusedCodeEditor() ?? code.getActiveCodeEditor(); if (!editor) return false;
-		const keys = editor.invokeWithinContext(inner => inner.get(IContextKeyService)), command = clickCommand(kind, name => keys.getContextKeyValue(name));
+		// The links of the editor hear the same click and open an address by themselves, and the caret stands where the click was.
+		const links = editor.getContribution('editor.linkDetector') as unknown as EditKeysLinks | null;
+		if (links?.getLinkOccurrence(editor.getPosition())) return true;
+		const command = clickCommand(kind, keysOf(editor));
 		if (command) void host.run(command).then(undefined, () => undefined);
 		return !!command || kind !== 'declaration';
+	});
+
+	// ----- File Structure of the menu and of the toolbar: the one command for every file
+	on('rocketbrain.desktop.editorFileStructure', () => {
+		// A field such as the input of a console has the focus again when the menu is gone; the file is that of the editor behind it.
+		const focused = code.getFocusedCodeEditor(), editor = focused && !focused.isSimpleWidget ? focused : code.getActiveCodeEditor();
+		return editor ? host.run(structureCommand(keysOf(editor))) : undefined;
 	});
 
 	// ----- Search History of the find bar
@@ -88,7 +111,7 @@ export function connectEditKeys(accessor: ServicesAccessor, host: EditKeysHost):
 		// The find bar keeps its texts for the project only with this setting; otherwise there is no list to show.
 		if (!editor || !field || !finder || !editor.getContainerDomNode().contains(field) || settings.getValue('editor.find.history') === 'never') return;
 		const rows = findHistoryRows(FindWidgetSearchHistory.getOrCreate(storage)), box = field.getBoundingClientRect(); if (!rows.length) return;
-		host.menu({ x: box.left, y: box.bottom }, 'Search History', rows.map(title => ({ title, run: () => finder.getState().change({ searchString: title }, false) })));
+		host.menu({ x: box.left, y: box.bottom }, 'Search History', rows.map(title => ({ title, run: () => finder.getState().change({ searchString: title }, true) })));
 	});
 
 	// ----- Rollback Lines: the changes of the gutter that the caret or the selection touches go back to what the file was. The key
@@ -97,8 +120,11 @@ export function connectEditKeys(accessor: ServicesAccessor, host: EditKeysHost):
 		const editor = code.getFocusedCodeEditor(), model = editor?.getModel(), diff = model ? diffs.createQuickDiffModelReference(model.uri) : undefined;
 		try {
 			const isLocked = !!editor?.invokeWithinContext(inner => inner.get(IContextKeyService)).getContextKeyValue('editorReadonly');
-			// A selection that ends before the first sign of a line leaves that line out.
-			const lines = (editor?.getSelections() ?? []).map(range => [range.startLineNumber, range.endColumn === 1 && range.endLineNumber > range.startLineNumber ? range.endLineNumber - 1 : range.endLineNumber]);
+			// A selection that ends before the first sign of a line leaves that line out. The lines of a fold belong to the row that shows it.
+			const hidden: readonly { startLineNumber: number; endLineNumber: number }[] = editor?._getViewModel()?.getHiddenAreas() ?? [], lines = (editor?.getSelections() ?? []).map(range => {
+				const last = range.endColumn === 1 && range.endLineNumber > range.startLineNumber ? range.endLineNumber - 1 : range.endLineNumber;
+				return [range.startLineNumber, hidden.find(area => area.startLineNumber === last + 1)?.endLineNumber ?? last];
+			});
 			const found = diff && !isLocked ? diff.object.changes.filter(item => quick.isQuickDiffProviderVisible(item.providerId) && lines.some(([first, last]) => touchesChange(item.change, first, last))) : [];
 			if (!editor || !model || !diff || !found.length) {
 				if (contexts.getContextKeyValue('rocketbrain.git.fileChanged') || contexts.getContextKeyValue('rocketbrain.git.fileAdded')) void host.run('rocketbrain.desktop.git', 'rollbackFile').then(undefined, () => undefined);
@@ -131,9 +157,12 @@ export function connectEditKeys(accessor: ServicesAccessor, host: EditKeysHost):
 	host.keep(editors.onDidCloseEditor(event => { opened = opened.filter(item => item.input !== event.editor && !item.input.matches(event.editor)); }));
 	on('rocketbrain.desktop.closeToolDiff', async () => {
 		const pane = editors.activeEditorPane, input = pane?.input, tool = fromTool(input); if (!pane || !input || !tool) return;
-		await editors.closeEditor({ editor: input, groupId: pane.group.id });
+		// The next tab takes the focus as it opens, which may be after this, so it has to know that the tool window gets it. A window
+		// that was hidden or drawn anew meanwhile cannot have it; then the next tab does.
+		const goesBack = tool.back.isConnected && tool.back.checkVisibility();
+		await editors.closeEditor({ editor: input, groupId: pane.group.id }, { preserveFocus: goesBack });
 		// A changed file may ask before it closes; while the comparison stays, so does the focus.
-		if (editors.activeEditor !== input && tool.back.isConnected) tool.back.focus();
+		if (goesBack && editors.activeEditor !== input) tool.back.focus();
 	});
 }
 // END ROCKETBRAIN EDIT KEYS

@@ -1,5 +1,6 @@
 'use strict';
-const { parseJavaFile, rangeAt } = require('../spring/java');
+const { rangeAt } = require('../spring/java');
+const { parsedJava } = require('./java-source');
 const { parseExpression } = require('./type-parser');
 const provider = require('./provider');
 
@@ -48,7 +49,7 @@ function environmentFor(model) {
   const environment = new Map();
   for (const file of model.files || []) {
     if (!/\.java(?:$|[?#])/i.test(file.uri)) continue;
-    const parsed = parseJavaFile(file);
+    const parsed = parsedJava(file);
     for (const type of parsed.types) { if (!environment.has(type.fqn)) environment.set(type.fqn, []); environment.get(type.fqn).push({ type, file: parsed }); }
   }
   return environment;

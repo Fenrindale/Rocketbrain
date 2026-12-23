@@ -89,3 +89,114 @@ test('saving again and again is one change, and old days go away', async t => {
   assert.equal((await names(store, 'a.txt')).length, 5); assert.ok(count() < kept, 'contents that nothing needs are removed');
   assert.equal(await text(store, (await store.before('a.txt', (await store.rows('a.txt')).at(-1).id)).hash), 'day 0');
 });
+
+test('a save adds a line and leaves the list of all files alone, and nothing is lost when the IDE ends without a word', async t => {
+  const names_ = Array.from({ length: 60 }, (_, index) => `src/part${index % 6}/File${index}.java`), { directory, put, at, open, names, later } = await project(t, Object.fromEntries(names_.map(name => [name, 'one'])));
+  let store = open(); t.after(() => store.dispose()); await store.scan();
+  const { writeFile, readFile } = fs.promises, written = [], read = []; t.mock.method(fs.promises, 'writeFile', async (file, ...rest) => { written.push(path.basename(file)); return writeFile(file, ...rest); });
+  t.mock.method(fs.promises, 'readFile', async (file, ...rest) => { read.push(file); return readFile(file, ...rest); });
+  const lists = () => written.filter(name => name.startsWith('files.json.')).length, readAgain = () => read.splice(0).filter(file => !file.startsWith(directory)).length;
+  for (let count = 0; count < 10; count++) { await put(names_[0], `two ${count}`); await store.record([at(names_[0])], 'Modify File0.java'); assert.equal((await names(store, names_[0])).length, 1); }
+  assert.deepEqual([lists(), readAgain()], [0, 10], 'only the saved file is read');
+  later(); await fs.promises.unlink(at(names_[1])); await store.record([at(names_[1])], 'Delete File1.java');
+  later(); await fs.promises.rename(at('src/part2'), at('src/other')); await store.record([], 'Rename part2 to other', { moved: [[at('src/part2'), at('src/other')]] });
+  assert.deepEqual([lists(), readAgain()], [0, 0], 'a moved file is the same file');
+  const before = await names(store, ''); assert.deepEqual(before, ['Rename part2 to other', 'Delete File1.java', 'Modify File0.java']);
+
+  // The next start knows all of it, and finds what was changed meanwhile and nothing else.
+  store = open(); assert.deepEqual(await names(store, ''), before);
+  later(); await put(names_[3], 'while closed'); store = open(); assert.deepEqual(await names(store, ''), ['External change', ...before]);
+  assert.deepEqual((await store.changes('', [(await store.rows(''))[0].id])).map(({ kind, file }) => [kind, file]), [['modify', names_[3]]]);
+  // A line that was cut off spoils neither the ones before it nor those after it.
+  fs.appendFileSync(path.join(directory, 'files.jsonl'), '["src/part4/fi'); store = open(); await store.scan();
+  for (const name of [names_[4], names_[5]]) { later(); await put(name, 'after'); await store.record([at(name)], `Modify ${path.basename(name)}`); }
+  store = open(); assert.deepEqual(await names(store, ''), ['Modify File5.java', 'Modify File4.java', 'External change', ...before]);
+});
+
+test('the list of all files is written again when many lines follow it', async t => {
+  const { directory, put, at, open, names, later } = await project(t, { 'a.txt': '0', 'b.txt': '0' }), lines = () => fs.existsSync(path.join(directory, 'files.jsonl')) ? fs.readFileSync(path.join(directory, 'files.jsonl'), 'utf8').split('\n').length - 1 : 0;
+  let store = open({ lines: 3 }); t.after(() => store.dispose()); await store.scan(); const counts = [];
+  for (let count = 0; count < 9; count++) { later(); await put('a.txt', `text ${count}`); await store.record([at('a.txt')], 'Modify a.txt'); counts.push(lines()); }
+  assert.deepEqual(counts, [1, 2, 3, 0, 1, 2, 3, 0, 1]);
+  store = open({ lines: 3 }); assert.equal((await names(store, '')).length, 9);
+  // Another program keeps the lines from going, or the IDE ends before they are gone: they belong to the list before and say nothing.
+  for (const text of ['x', 'xx']) { later(); await put('a.txt', text); await store.record([at('a.txt')], 'Modify a.txt'); } assert.equal(lines(), 3);
+  const file = path.join(directory, 'files.jsonl'), old = fs.readFileSync(file, 'utf8'), { rm } = fs.promises, held = t.mock.method(fs.promises, 'rm', async (name, ...rest) => { if (name === file) throw Object.assign(Error('held'), { code: 'EBUSY' }); return rm(name, ...rest); });
+  later(); await put('a.txt', 'while held'); await store.record([at('a.txt')], 'Modify a.txt'); assert.equal((await names(store, '')).length, 12);
+  const next = open({ lines: 3 }); assert.equal((await names(next, '')).length, 12, 'nothing changed since then'); later(); await put('b.txt', 'while held'); await next.record([at('b.txt')], 'Modify b.txt'); assert.equal((await names(next, '')).length, 13);
+  held.mock.restore(); assert.equal(fs.readFileSync(file, 'utf8'), old); store = open({ lines: 3 }); assert.equal((await names(store, '')).length, 13);
+  // Many files at once are no lines at all.
+  for (let count = 0; count < 5; count++) await put(`c/${count}.txt`, 'new'); await store.record([at('c')], 'External change'); assert.equal(lines(), 0);
+  store = open({ lines: 3 }); assert.equal((await names(store, '')).length, 14); assert.equal(store.has('c/4.txt'), true);
+});
+
+test('a start that cannot write down what it saw does it with the next change, and an entry behind a cut-off one stays', async t => {
+  const { directory, put, at, open, names, later } = await project(t, { 'a.txt': 'one' }), { appendFile } = fs.promises, file = path.join(directory, 'files.jsonl');
+  await open().scan(); later(); await put('a.txt', 'while closed'); let store = open(); t.after(() => store.dispose());
+  const held = t.mock.method(fs.promises, 'appendFile', async (name, ...rest) => { if (name === file) throw Object.assign(Error('held'), { code: 'EBUSY' }); return appendFile(name, ...rest); });
+  await store.scan(); held.mock.restore(); assert.equal(fs.existsSync(file), false);
+  later(); await put('a.txt', 'two'); await store.record([at('a.txt')], 'Modify a.txt'); assert.deepEqual(await names(store, ''), ['Modify a.txt', 'External change']);
+
+  // The IDE ended in the middle of an entry.
+  fs.appendFileSync(path.join(directory, 'log.jsonl'), '{"id":"cut'); store = open(); await store.scan(); later(); await put('a.txt', 'three'); await store.record([at('a.txt')], 'Modify a.txt');
+  store = open(); assert.deepEqual(await names(store, ''), ['Modify a.txt', 'Modify a.txt', 'External change']);
+});
+
+test('two windows with the same history lose nothing of each other, whoever writes the list of all files', async t => {
+  for (const [isOld, lines] of [[true, 2000], [false, 2]]) {
+    const { directory, put, at, open, names, later } = await project(t, { 'a.txt': '0', 'b.txt': '0', 'c.txt': '0', 'd.txt': '0' }), file = path.join(directory, 'files.json'), change = async (store, name, text) => { later(); await put(name, text); assert.ok(await store.record([at(name)], `Modify ${name}`)); };
+    // The list of a former version has no id.
+    await open().scan(); if (isOld) fs.writeFileSync(file, JSON.stringify({ files: JSON.parse(fs.readFileSync(file, 'utf8')).files }));
+    const one = open({ lines }), other = open({ lines }); t.after(() => { one.dispose(); other.dispose(); }); await one.scan(); await other.scan();
+    // Both hear of a change of the same file. Then only one of them is left for a while.
+    later(); await put('a.txt', '1'); await one.record([at('a.txt')], 'Modify a.txt'); await other.record([at('a.txt')], 'Modify a.txt'); await change(one, 'b.txt', '1'); await change(one, 'c.txt', '1');
+    let next = open({ lines }); assert.deepEqual(await names(next, ''), ['Modify c.txt', 'Modify b.txt', 'Modify a.txt', 'Modify a.txt']);
+    // A file that comes and goes is told to both, and the first one that looks writes it down.
+    for (let turn = 0; turn < 4; turn++) { await change(one, 'b.txt', `one ${turn}`); await change(other, 'd.txt', `other ${turn}`); later(); if (turn % 2) fs.rmSync(at('new.txt')); else await put('new.txt', `${turn}`); for (const store of turn < 2 ? [one, other] : [other, one]) await store.record([at('new.txt')], 'Say so'); }
+    next = open({ lines }); const found = await names(next, ''); assert.equal(found.includes('External change'), false); assert.deepEqual([found.length, next.has('new.txt')], [20, false]);
+    // A list that is written by turns costs one writing for each limit, not one for each save.
+    if (isOld) { const written = t.mock.method(fs.promises, 'writeFile'); for (let turn = 0; turn < 5; turn++) { await change(one, 'b.txt', `b ${turn}`); await change(other, 'd.txt', `d ${turn}`); } assert.equal(written.mock.calls.filter(({ arguments: [name] }) => path.basename(name).startsWith('files.json')).length, 0); written.mock.restore(); }
+  }
+});
+
+test('a window goes on with the list that another one has written meanwhile', async t => {
+  const { directory, put, at, open, names, later } = await project(t, { 'a.txt': '0', 'b.txt': '0', 'c.txt': '0' }), id = () => JSON.parse(fs.readFileSync(path.join(directory, 'files.json'), 'utf8')).id, change = async (store, name, text) => { later(); await put(name, text); await store.record([at(name)], `Modify ${name}`); };
+  await open().scan(); const first = id(), one = open({ lines: 3 }), other = open({ lines: 3 }); t.after(() => { one.dispose(); other.dispose(); }); await one.scan(); await other.scan();
+  // The first window has a line in the list and room for more when the other one writes the next list.
+  await change(one, 'a.txt', '1'); for (let turn = 0; id() === first; turn++) await change(other, 'b.txt', `${turn}`); await other.dispose(); await change(one, 'c.txt', '1'); await change(one, 'a.txt', '2');
+  assert.deepEqual(await names(open(), ''), ['Modify a.txt', 'Modify c.txt', 'Modify b.txt', 'Modify b.txt', 'Modify b.txt', 'Modify a.txt']);
+});
+
+test('a list of all files that is gone or broken is written anew, while the window is open and at a start', async t => {
+  for (const broken of ['', '\0'.repeat(300), '{"id":"0a1b2c3d","files":[["a.txt",1', undefined]) {
+    const { directory, put, at, open, names, later } = await project(t, { 'a.txt': '0', 'b.txt': '0', 'c.txt': '0' }), file = path.join(directory, 'files.json'), spoil = () => { if (broken === undefined) fs.rmSync(file); else fs.writeFileSync(file, broken); };
+    const change = async (store, name, text) => { later(); await put(name, text); await store.record([at(name)], `Modify ${name}`); }; await open().scan(); let store = open(); await store.scan();
+    await change(store, 'a.txt', '1'); spoil(); await change(store, 'b.txt', '1'); await store.dispose(); assert.deepEqual(await names(open(), ''), ['Modify b.txt', 'Modify a.txt']);
+    // What was changed while the window was closed can't be known then, but from there on everything is written down.
+    spoil(); await put('c.txt', 'while closed'); store = open(); await store.scan(); await change(store, 'a.txt', '2'); await store.dispose(); assert.deepEqual(await names(open(), ''), ['Modify a.txt', 'Modify b.txt', 'Modify a.txt']);
+  }
+});
+
+test('a line that another window or a full disk cut off spoils no line behind it', async t => {
+  const { directory, put, at, open, names, later } = await project(t, { 'a.txt': '0', 'b.txt': '0' }), store = open(), log = path.join(directory, 'log.jsonl'), { appendFile } = fs.promises; t.after(() => store.dispose()); await store.scan();
+  const change = async (name, text) => { later(); await put(name, text); await store.record([at(name)], `Modify ${name}`); }; await change('a.txt', '1');
+  fs.appendFileSync(log, '{"id":"cut'); fs.appendFileSync(path.join(directory, 'files.jsonl'), '["cut'); await change('b.txt', '1'); assert.deepEqual(await names(open(), ''), ['Modify b.txt', 'Modify a.txt']);
+  // The disk is full in the middle of an entry, and has room again later.
+  const full = t.mock.method(fs.promises, 'appendFile', async (file, text, ...rest) => { await appendFile(file, text.slice(0, 9), ...rest); throw Object.assign(Error('full'), { code: 'ENOSPC' }); }); await assert.rejects(change('a.txt', '2'), /full/u); full.mock.restore();
+  await change('b.txt', '2'); const found = await names(open(), ''); assert.equal(found.filter(name => name === 'Modify b.txt').length, 2); assert.ok(found.length >= 3);
+});
+
+test('only a folder is compared with all files that were seen, also one that became a file', async t => {
+  const { put, at, open, names, later } = await project(t, Object.fromEntries(Array.from({ length: 300 }, (_, index) => [`src/part${index % 3}/File${index}.java`, 'one']))), store = open(); t.after(() => store.dispose()); await store.scan();
+  const paths = Array.from({ length: 20 }, (_, index) => `src/part${index % 3}/File${index}.java`); for (const file of paths) await put(file, 'two');
+  const { startsWith } = String.prototype; let compared = 0; const counting = t.mock.method(String.prototype, 'startsWith', function (...given) { compared++; return startsWith.apply(this, given); });
+  await store.record(paths.map(at), 'Git checkout'); counting.mock.restore(); assert.ok(compared < 300, `${compared} comparisons for 20 files`);
+  const did = async row => (await store.changes('', [row.id], { next: true })).map(({ kind, file }) => `${kind} ${file}`);
+
+  later(); await fs.promises.rm(at('src/part0'), { recursive: true }); await put('src/part0', 'a file now'); await store.record([at('src/part0')], 'External change');
+  const [first] = await store.rows(''), changes = await did(first); assert.equal(changes.length, 101); assert.ok(changes.includes('create src/part0') && changes.includes('delete src/part0/File0.java'));
+  later(); await fs.promises.unlink(at('src/part0')); await put('src/part0/File0.java', 'back'); await store.record([at('src/part0')], 'External change');
+  assert.deepEqual((await did((await store.rows(''))[0])).sort(), ['create src/part0/File0.java', 'delete src/part0']); assert.equal((await names(store, '')).length, 3);
+  // The project itself is a folder as well.
+  later(); await fs.promises.rm(at('src/part1'), { recursive: true }); await store.record([at('')], 'External change'); assert.equal((await did((await store.rows(''))[0])).length, 100);
+});

@@ -134,6 +134,19 @@ test('a one-line method keeps its lines when the joined line would pass the righ
   assert.deepEqual(rows(fits.replace('    int', '\tint'), { tabSize: 8 }), []);
 });
 
+test('a method whose brace stands alone below its header starts its fold on the header', () => {
+  const method = (head, body = '        return 1;') => ['class A', '{', ...head.split('\n'), '    {', body, '    }', '}'].join('\n');
+  assert.deepEqual(rows(method('    int f()')), ['oneLineMethod 2-5']);
+  assert.deepEqual(rows(method('    <T> T f(T a,\n            T b)')), ['oneLineMethod 3-6'], 'the last line of a header of several lines');
+  // Something between the header and the brace would be hidden with the brace: the fold stays on the line of the brace.
+  assert.deepEqual(rows(method('    int f() // why')), ['oneLineMethod 3-5']);
+  assert.deepEqual(rows(method('    int f()\n')), ['oneLineMethod 4-6']);
+  // The joined line is "    int f() { return 1; }", 25 cells wide.
+  assert.deepEqual([24, 25].map(rightMargin => rows(method('    int f()'), { rightMargin }).length), [0, 1]);
+  // A body of several statements is a fold of its lines from the brace on, as before.
+  assert.deepEqual(rows(method('    int f()', '        go();\n        return 1;'), { methodBodies: true }), ['methodBody 3-6']);
+});
+
 test('what only looks like a fold is left alone', () => {
   const kinds = text => defaultFolds(text).map(fold => fold.kind);
   assert.deepEqual(kinds('import a.B;\nclass C {}'), [], 'one import');
@@ -169,4 +182,22 @@ test('a file of many thousand lines is read in a moment', () => {
   assert.equal(folds.filter(fold => fold.kind === 'oneLineMethod').length, 4000);
   assert.equal(folds[0].kind, 'imports');
   assert.equal(ms < 1000, true, `${ms} ms`);
+});
+
+test('one statement with many thousand blocks is read in a moment too', () => {
+  const many = (count, row) => Array.from({ length: count }, (_, at) => row.replaceAll('%', String(at))).join('\n');
+  const texts = {
+    'a table': `class A {\n    int[][] cells = {\n${many(40000, '        { %, 1 },')}\n    };\n}`,
+    'a list of arrays': `class A {\n    List<int[]> cells = List.of(\n${many(20000, '        new int[] { %, 1 },')}\n        null);\n}`,
+    'the values of an annotation': `@Rows({\n${many(20000, '    @Row(names = { "a%" }),')}\n})\nclass A {\n}`,
+    'anonymous classes': `class A {\n    List<Runnable> all = List.of(\n${many(8000, '        new Runnable() {\n            public void run() {\n                go(%);\n            }\n        },')}\n        null);\n}`,
+  };
+  for (const [name, text] of Object.entries(texts)) {
+    const started = process.hrtime.bigint(), folds = defaultFolds(text), ms = Number(process.hrtime.bigint() - started) / 1e6;
+    assert.equal(folds.length, name === 'anonymous classes' ? 8000 : 0, name);
+    assert.equal(ms < 1500, true, `${name}: ${ms} ms`);
+  }
+  // Type arguments behind a block of the same statement are still found.
+  assert.deepEqual(rows('class A {\n    Map<String, Long> a = new TreeMap<String, Long>(new Order() {\n        int go() {\n            return 1;\n        }\n    }), b = null;\n}'),
+    ['genericParameters 1:37-51 <~>', 'oneLineMethod 2-4']);
 });

@@ -27,6 +27,27 @@ const INDEX_ADDED = 1, UNTRACKED = 7, IGNORED = 8, INTENT_TO_ADD = 9;
 // repositories and the files Git does not track, and marks the row the tree moves its focus to (docs/desktop-03710-git-tree-menus.md).
 const filesCommandId = 'rocketbrain.desktop.gitFiles';
 const FILES_LIMIT = 20000;
+const LISTS = ['untrackedChanges', 'workingTreeChanges', 'indexChanges', 'mergeChanges'];
+const fileKey = file => process.platform === 'win32' ? path.resolve(file).toLowerCase() : path.resolve(file);
+
+/**
+ * What the lists of a repository say of its files. A file is untracked when Git lists it with the status 7 (among the changes, or apart
+ * by a setting of Git), added when it is in the index as new but in no commit yet, changed when Git lists another change of it, and
+ * tracked otherwise. `before` comes back as long as the lists name the same: Git makes them anew for every question, with the addresses
+ * of its last look at the files in them.
+ */
+function readRepository(repository, before) {
+  const found = LISTS.map(name => repository.state?.[name] || []);
+  const isSame = (list, old) => list.length === old.length && list.every((change, index) => change?.uri === old[index].uri && change?.status === old[index].status);
+  if (before && found.every((list, at) => isSame(list, before.lists[at]))) return before;
+  const lists = found.map(list => list.map(change => ({ uri: change?.uri, status: change?.status }))), [apart, working, index, merge] = lists, states = new Map();
+  const untracked = [...apart, ...working.filter(change => change.status === UNTRACKED)];
+  const added = [...index.filter(change => change.status === INDEX_ADDED), ...working.filter(change => change.status === INTENT_TO_ADD)];
+  const changed = [...index, ...working, ...merge].filter(change => ![UNTRACKED, IGNORED].includes(change.status));
+  // A file can stand in several lists: untracked comes before added, and that before changed.
+  for (const [state, changes] of [['changed', changed], ['added', added], ['untracked', untracked]]) for (const { uri } of changes) if (typeof uri?.fsPath === 'string') states.set(fileKey(uri.fsPath), state);
+  return { lists, untracked, added, changed, stateOf: file => states.get(fileKey(file)) ?? 'tracked' };
+}
 
 function registerDesktopGitWidget(vscode, { above = repositoryAbove } = {}) {
   let latest = unavailable;
@@ -37,9 +58,14 @@ function registerDesktopGitWidget(vscode, { above = repositoryAbove } = {}) {
   let anyChanges;
   let trackedTabs;
   let gitFiles;
+  let looks = new Map();
+  let toldRoots;
+  let toldLooks;
   let apiWithListeners;
+  let extensionWithListeners;
   let refreshTimer;
   const listeners = [];
+  const apiListeners = [];
   const repositoryListeners = new Map();
   const lookedAbove = new Set();
 
@@ -54,27 +80,37 @@ function registerDesktopGitWidget(vscode, { above = repositoryAbove } = {}) {
     }, 0);
   }
 
-  function watchRepository(repository) {
-    if (repositoryListeners.has(repository)) return;
-    const listener = repository?.state?.onDidChange?.(scheduleRefresh);
-    if (listener) repositoryListeners.set(repository, listener);
+  // Git answers a new object for the same repository each time, so a repository is known by its folder.
+  function forgetRepository(repository) {
+    const root = String(repository?.rootUri);
+    repositoryListeners.get(root)?.dispose();
+    repositoryListeners.delete(root);
   }
 
-  function listenForGitChanges(api) {
-    if (apiWithListeners === api) return;
+  function watchRepository(repository) {
+    forgetRepository(repository);
+    const listener = repository?.state?.onDidChange?.(scheduleRefresh);
+    if (listener) repositoryListeners.set(String(repository.rootUri), listener);
+  }
+
+  // The interface of Git is a new object at every call as well. What it belongs to stays, and is listened to once.
+  function listenForGitChanges(api, extension) {
+    if (apiWithListeners === api || extensionWithListeners === extension) return;
     apiWithListeners = api;
+    extensionWithListeners = extension;
+    for (const listener of [...apiListeners.splice(0), ...repositoryListeners.values()]) listener.dispose();
+    repositoryListeners.clear();
     for (const repository of api.repositories || []) watchRepository(repository);
     const opened = api.onDidOpenRepository?.(repository => {
       watchRepository(repository);
       scheduleRefresh();
     });
     const closed = api.onDidCloseRepository?.(repository => {
-      repositoryListeners.get(repository)?.dispose();
-      repositoryListeners.delete(repository);
+      forgetRepository(repository);
       scheduleRefresh();
     });
     const state = api.onDidChangeState?.(scheduleRefresh);
-    for (const listener of [opened, closed, state]) if (listener) listeners.push(listener);
+    for (const listener of [opened, closed, state]) if (listener) apiListeners.push(listener);
   }
 
   // A project folder inside a repository uses that repository, without the question Code OSS asks at the start.
@@ -103,9 +139,10 @@ function registerDesktopGitWidget(vscode, { above = repositoryAbove } = {}) {
       if (disposed || !extension.isActive) return latest = unavailable;
       const api = extension.exports?.getAPI(1);
       if (!api) return latest = unavailable;
-      listenForGitChanges(api);
+      listenForGitChanges(api, extension.exports);
+      const all = [...(api.repositories || [])], repositories = all.filter(item => item.rootUri?.scheme === 'file');
       // With several repositories, one with a remote is enough (a Rocketbrain decision; only one repository was observed).
-      const anyRemote = (api.repositories || []).some(item => (item.state?.remotes?.length ?? 0) > 0);
+      const anyRemote = all.some(item => (item.state?.remotes?.length ?? 0) > 0);
       if (anyRemote !== remotes) {
         remotes = anyRemote;
         Promise.resolve(vscode.commands.executeCommand('setContext', remotesKey, anyRemote)).catch(() => {});
@@ -118,20 +155,13 @@ function registerDesktopGitWidget(vscode, { above = repositoryAbove } = {}) {
 
       const folders = vscode.workspace.workspaceFolders || [];
       const editor = vscode.window.activeTextEditor?.document?.uri;
-      // A file of a repository is untracked when Git lists it with the status 7 (among the changes, or apart by a setting of Git),
-      // added when it is in the index as new but in no commit yet, changed when Git lists another change of it, and tracked otherwise.
-      const untrackedOf = repository => [...(repository.state?.untrackedChanges || []), ...(repository.state?.workingTreeChanges || []).filter(change => change.status === UNTRACKED)];
-      const addedOf = repository => [...(repository.state?.indexChanges || []).filter(change => change.status === INDEX_ADDED),
-        ...(repository.state?.workingTreeChanges || []).filter(change => change.status === INTENT_TO_ADD)];
-      const changesOf = repository => [...(repository.state?.indexChanges || []), ...(repository.state?.workingTreeChanges || []), ...(repository.state?.mergeChanges || [])]
-        .filter(change => ![UNTRACKED, IGNORED].includes(change?.status));
+      looks = new Map(repositories.map(item => [item.rootUri.toString(), readRepository(item, looks.get(item.rootUri.toString()))]));
+      const lookOf = repository => looks.get(repository.rootUri.toString());
       const stateOf = uri => {
         if (uri?.scheme !== 'file') return undefined;
-        const owner = [...(api.repositories || [])]
-          .filter(item => item.rootUri?.scheme === 'file' && inside(item.rootUri.fsPath, uri.fsPath))
+        const owner = repositories.filter(item => inside(item.rootUri.fsPath, uri.fsPath))
           .sort((left, right) => right.rootUri.fsPath.length - left.rootUri.fsPath.length)[0];
-        const same = change => typeof change?.uri?.fsPath === 'string' && path.relative(change.uri.fsPath, uri.fsPath) === '';
-        return !owner ? undefined : untrackedOf(owner).some(same) ? 'untracked' : addedOf(owner).some(same) ? 'added' : changesOf(owner).some(same) ? 'changed' : 'tracked';
+        return owner && lookOf(owner).stateOf(uri.fsPath);
       };
       const isTracked = uri => ['tracked', 'changed'].includes(stateOf(uri));
       const editorState = stateOf(editor), known = ['tracked', 'changed'].includes(editorState);
@@ -141,20 +171,25 @@ function registerDesktopGitWidget(vscode, { above = repositoryAbove } = {}) {
         }
         fileState = editorState;
       }
-      const repositories = [...(api.repositories || [])].filter(item => item.rootUri?.scheme === 'file');
-      const uris = changes => [...new Set(changes.map(change => change?.uri).filter(uri => uri?.scheme === 'file').map(uri => uri.toString()))].slice(0, FILES_LIMIT);
-      const added = repositories.flatMap(addedOf), addedText = new Set(uris(added));
-      const files = { roots: repositories.map(item => item.rootUri.toString()), untracked: uris(repositories.flatMap(untrackedOf)), added: [...addedText],
-        changed: uris(repositories.flatMap(changesOf)).filter(uri => !addedText.has(uri)) };
-      const someChanges = repositories.some(item => changesOf(item).length > 0);
-      if (someChanges !== anyChanges) {
-        anyChanges = someChanges;
-        Promise.resolve(vscode.commands.executeCommand('setContext', changesKey, someChanges)).catch(() => {});
-      }
-      const filesText = JSON.stringify(files);
-      if (filesText !== gitFiles) {
-        gitFiles = filesText;
-        Promise.resolve(vscode.commands.executeCommand(filesCommandId, files)).catch(() => {});
+      // The lists of all files are made again only after Git found something else, or for other repositories.
+      const roots = [...looks.keys()].join('\n'), now = [...looks.values()];
+      if (roots !== toldRoots || now.some((look, at) => look !== toldLooks[at])) {
+        toldRoots = roots;
+        toldLooks = now;
+        const uris = changes => [...new Set(changes.map(change => change.uri).filter(uri => uri?.scheme === 'file').map(uri => uri.toString()))].slice(0, FILES_LIMIT);
+        const added = uris(now.flatMap(look => look.added)), isAdded = new Set(added);
+        const files = { roots: repositories.map(item => item.rootUri.toString()), untracked: uris(now.flatMap(look => look.untracked)), added,
+          changed: uris(now.flatMap(look => look.changed)).filter(uri => !isAdded.has(uri)) };
+        const someChanges = now.some(look => look.changed.length > 0);
+        if (someChanges !== anyChanges) {
+          anyChanges = someChanges;
+          Promise.resolve(vscode.commands.executeCommand('setContext', changesKey, someChanges)).catch(() => {});
+        }
+        const filesText = JSON.stringify(files);
+        if (filesText !== gitFiles) {
+          gitFiles = filesText;
+          Promise.resolve(vscode.commands.executeCommand(filesCommandId, files)).catch(() => {});
+        }
       }
       const tabs = [...new Set((vscode.window.tabGroups?.all || []).flatMap(group => group.tabs || [])
         .map(tab => tab.input?.uri).filter(isTracked).map(uri => uri.toString()))];
@@ -171,8 +206,7 @@ function registerDesktopGitWidget(vscode, { above = repositoryAbove } = {}) {
       let repository = inWorkspace ? getRepository(editor) : undefined;
 
       if (!repository && inWorkspace) {
-        repository = [...(api.repositories || [])]
-          .filter(item => item.rootUri?.scheme === 'file' && inside(item.rootUri.fsPath, editor.fsPath))
+        repository = repositories.filter(item => inside(item.rootUri.fsPath, editor.fsPath))
           .sort((left, right) => right.rootUri.fsPath.length - left.rootUri.fsPath.length)[0];
       }
 
@@ -180,7 +214,7 @@ function registerDesktopGitWidget(vscode, { above = repositoryAbove } = {}) {
         const candidates = folders.map(folder => getRepository(folder.uri)).filter(Boolean);
         const unique = new Map(candidates.map(item => [item.rootUri.toString(), item]));
         if (!unique.size) {
-          for (const item of api.repositories || []) {
+          for (const item of all) {
             if (folders.some(folder => folder.uri?.scheme === 'file' && item.rootUri?.scheme === 'file' &&
               (inside(folder.uri.fsPath, item.rootUri.fsPath) || inside(item.rootUri.fsPath, folder.uri.fsPath)))) {
               unique.set(item.rootUri.toString(), item);
@@ -211,8 +245,7 @@ function registerDesktopGitWidget(vscode, { above = repositoryAbove } = {}) {
       latest = unavailable;
       clearTimeout(refreshTimer);
       registration.dispose();
-      for (const listener of [...listeners, ...repositoryListeners.values()]) listener.dispose();
-      listeners.length = 0;
+      for (const listener of [...listeners.splice(0), ...apiListeners.splice(0), ...repositoryListeners.values()]) listener.dispose();
       repositoryListeners.clear();
     }
   };

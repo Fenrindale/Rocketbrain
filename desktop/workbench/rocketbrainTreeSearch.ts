@@ -1,3 +1,4 @@
+import { StandardKeyboardEvent } from '../../base/browser/keyboardEvent.js';
 import { ICodeEditorService } from '../../editor/browser/services/codeEditorService.js';
 import { CommandsRegistry } from '../../platform/commands/common/commands.js';
 import type { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
@@ -175,9 +176,21 @@ export function connectTreeSearch(host: TreeSearchHost): { dispose(): void } {
 		list.addEventListener('focusout', left);
 		seek();
 	};
+	// The keys of the workbench know when the first stroke of a key of two was pressed. Services are handed to commands only.
+	let keys: IKeybindingService | undefined;
+	disposables.push(CommandsRegistry.registerCommand('rocketbrain.desktop.tree.connectKeys', (accessor: ServicesAccessor) => { keys = accessor.get(IKeybindingService); }));
+	void host.run('rocketbrain.desktop.tree.connectKeys').catch(() => undefined);
 	const searchKeys = (event: KeyboardEvent) => {
 		const target = event.target as HTMLElement | null, list = target?.closest?.('.monaco-list') as HTMLElement | null;
 		if (search && list !== search.list) closeSearch();
+		// The second stroke of a key such as Ctrl+Alt+X, F is no text. It goes to its command from here, before this box or the
+		// ones of Problems and of the Git trees, which listen below the window, take the letter.
+		if (keys?.inChordMode) {
+			if (!inTool(target) || typing(target!)) return;
+			closeSearch();
+			if (keys.dispatchEvent(new StandardKeyboardEvent(event), target!)) { event.preventDefault(); event.stopImmediatePropagation(); }
+			return;
+		}
 		if (!list || event.isComposing || typing(target!) || list.closest('.markers-panel') || !inTool(list)) return;
 		const control = event.ctrlKey || event.metaKey, find = control && !event.altKey && !event.shiftKey && event.code === 'KeyF';
 		const letter = !control && !event.altKey && event.key.length === 1 && !(event.code.startsWith('Numpad') && '+-*/'.includes(event.key));

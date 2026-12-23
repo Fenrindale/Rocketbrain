@@ -1,15 +1,38 @@
 'use strict';
 
-const { inspectReactProps } = require('./react-tools');
+const { inspectReactProps, reactWorkers } = require('./react-tools');
+const { OLD, hearDisk, isSkipped } = require('../disk-events');
 const { createHash } = require('node:crypto');
 
 const namespace='rocketbrain.react';
+const MOST_CHANGED=100;
 const selector={language:'typescriptreact',scheme:'file'};
 
 function registerReactWorkbench(context,vscode) {
   const diagnostics=vscode.languages.createDiagnosticCollection('rocketbrain-react');
   let epoch=0;
   const active=new Set();
+  const workers=reactWorkers();
+  const isSource=file=>/\.(?:[cm]?[jt]sx?|json)$/iu.test(file);
+  // The folders of a project are listed again once something came or went. Git makes and deletes files of its own all the time.
+  // changed: the files that were written since then. One that a list doesn't have was away while it was made.
+  let files=0, listedAt=0;
+  const changed=new Set();
+  const folders=()=>(vscode.workspace.workspaceFolders||[]).map(folder=>folder.uri.fsPath);
+  const listAgain=()=>{ files++; changed.clear(); };
+  const disk=hearDisk(vscode,(file,what)=>{
+    if (what==='changed' ? !isSource(file) : isSkipped(folders(),file,['.git'])) return;
+    if (what==='changed' && changed.size<MOST_CHANGED) changed.add(file);
+    else listAgain();
+  });
+  /** The number for a request. Where files can come and go without a word, a list counts for one request or for some seconds only. */
+  function listing(folder) {
+    const isOld=!disk.isWatching || Date.now()-listedAt>=OLD && disk.mayMiss(folder,['.git','node_modules']);
+    if (isOld) { listAgain(); listedAt=Date.now(); }
+    return files;
+  }
+  const drafts=document=>vscode.workspace.textDocuments.filter(item=>item!==document && item.isDirty && item.uri.scheme==='file' &&
+    isSource(item.uri.fsPath)).map(item=>({file:item.uri.fsPath,text:item.getText()}));
 
   async function inspect({document,position,action},token) {
     const folder=document && vscode.workspace.getWorkspaceFolder(document.uri);
@@ -23,7 +46,8 @@ function registerReactWorkbench(context,vscode) {
     try {
       const result=await inspectReactProps({workspace:folder.uri.fsPath,file:document.uri.fsPath,
         source:document.getText(),offset:position ? document.offsetAt(position) : 0,
-        action,nodePath:settings.get('nodePath'),signal:control.signal});
+        action,nodePath:settings.get('nodePath'),signal:control.signal,workers,
+        files:listing(folder.uri.fsPath),changed:[...changed],drafts:drafts(document)});
       if (document.version===version && started===epoch && vscode.workspace.isTrusted && !control.signal.aborted) return result;
     } finally {
       active.delete(control);
@@ -58,7 +82,9 @@ function registerReactWorkbench(context,vscode) {
         diagnostics.clear();
       }
     }),
-    {dispose(){for (const worker of active) worker.abort();}},
+    {dispose(){for (const control of active) control.abort(); workers.stop(); disk.dispose();}},
+    vscode.workspace.onDidChangeWorkspaceFolders(()=>{listAgain(); workers.stop();}),
+    vscode.workspace.onDidChangeConfiguration(event=>{if (event.affectsConfiguration(namespace)) workers.stop();}),
     vscode.languages.registerCompletionItemProvider(selector,{
       async provideCompletionItems(document,position,token) {
         if (!automatic(document)) return [];

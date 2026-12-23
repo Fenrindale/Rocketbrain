@@ -174,6 +174,35 @@ test('a click on a mark belongs to the mark; a click beside it is left to the ed
   marks.dispose();
 });
 
+test('a second press calls the first one off: one list, whatever the engine takes for the answer', async () => {
+  const { first, state, marks, lists } = setup(), uri = 'file:///p/Tap.java', several = { status: 'several', title: 'Two found', rows: [{ label: 'Drip' }, { label: 'Leak' }] }, answers = [];
+  marks.set(uri, 3, [{ line: 1, kind: 'overridden' }]); state.answer = () => new Promise(resolve => answers.push(resolve));
+  const glyph = first.glyph(2, 'overridden', 44), press = (target = glyph) => send(target, 'mousedown', { clientX: 48, clientY: 25 });
+  press(); press(); assert.equal(answers.length, 2); for (const answer of answers.splice(0)) { answer(several); await turn(); }
+  assert.equal(lists().length, 1); marks.sync(); press(); await turn(); assert.equal(lists().length, 0, 'the next press closes it');
+  // A press beside the marks calls the answer off, too.
+  press(first.container); answers.shift()(several); await turn(); assert.equal(lists().length, 0);
+  // The editor shows another version of the text, another text or nothing any more when the answer comes.
+  press(); first.model().version = 4; answers.shift()(several); await turn(); assert.equal(lists().length, 0); first.model().version = 3;
+  press(); first.setModel({ uri: 'file:///p/Leak.java', version: 3 }); answers.shift()(several); await turn(); assert.equal(lists().length, 0); first.setModel({ uri, version: 3 });
+  press(); state.editors = []; marks.sync(); answers.shift()(several); await turn(); assert.equal(lists().length, 0); state.editors = [first.editor]; marks.sync();
+  press(); answers.shift()(several); await turn(); assert.equal(lists().length, 1); marks.dispose(); assert.equal(lists().length, 0);
+});
+
+test('no tooltip lies over the list of targets', async () => {
+  const { first, state, marks, lists, tips } = setup(), answers = []; state.tip = { lines: [[{ text: 'Is subclassed by' }]] };
+  marks.set('file:///p/Tap.java', 3, [{ line: 1, kind: 'overridden' }]); state.answer = () => new Promise(resolve => answers.push(resolve));
+  const glyph = first.glyph(2, 'overridden', 44), move = clientX => send(glyph, 'mousemove', { clientX, clientY: 25 }), several = { status: 'several', title: 'Two found', rows: [{ label: 'Drip' }, { label: 'Leak' }] };
+  // The pointer moves while the engine looks: the tooltip goes when the list comes, and none comes while that is open.
+  send(glyph, 'mousedown', { clientX: 48, clientY: 25 }); move(49); await turn(); assert.equal(tips().length, 1);
+  answers.shift()(several); await turn(); assert.deepEqual([lists().length, tips().length], [1, 0]);
+  move(50); await turn(); assert.deepEqual([lists().length, tips().length], [1, 0]);
+  // A tooltip the extension is still asked for when the list opens does not come behind it either.
+  send(glyph, 'mousedown', { clientX: 48, clientY: 25 }); let told; state.wait = new Promise(resolve => { told = resolve; }); move(51); await turn();
+  answers.shift()(several); await turn(); told(); state.wait = undefined; await turn(); assert.deepEqual([lists().length, tips().length], [1, 0]);
+  send(first.container, 'mousedown', { clientX: 300, clientY: 25 }); marks.dispose();
+});
+
 test('the tooltip of a mark comes when the pointer rests on it', async () => {
   const { first, state, marks, tips, view } = setup(), uri = 'file:///p/Tap.java';
   marks.set(uri, 3, [{ line: 4, kind: 'implemented' }, { line: 7, kind: 'implementing' }]);

@@ -167,6 +167,13 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
     try { return await action(...args); }
     catch (error) { reportError(error); return null; }
   }));
+  // Only what is another value than before: the tree tells of each row it draws again.
+  const published = new Map();
+  const publishContext = (key, value) => {
+    if (published.get(key) === value) return;
+    published.set(key, value);
+    void vscode.commands.executeCommand('setContext', key, value);
+  };
   const publishSelection = () => {
     const item = selectedItem();
     const current = projectView.visible && item?.viewMode === project.viewMode;
@@ -178,16 +185,16 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
         ['rocketbrain.project.file', 'rocketbrain.project.directory'].includes(row.contextValue) &&
         localUri(row.resourceUri) && project.containingFolder(row.resourceUri));
     if (previewUri && (!current || item.resourceUri?.toString() !== previewUri.toString())) closePreview();
-    void vscode.commands.executeCommand('setContext', 'rocketbrain.project.directorySelected',
+    publishContext('rocketbrain.project.directorySelected',
       Boolean(current && item.contextValue === 'rocketbrain.project.directory'));
-    void vscode.commands.executeCommand('setContext', 'rocketbrain.project.fileSelected',
+    publishContext('rocketbrain.project.fileSelected',
       Boolean(current && ['rocketbrain.project.file', 'rocketbrain.project.libraryEntry'].includes(item.contextValue)));
-    void vscode.commands.executeCommand('setContext', 'rocketbrain.project.specialFileSelected', Boolean(specialFile));
-    void vscode.commands.executeCommand('setContext', 'rocketbrain.project.specialConsoleSelected',
+    publishContext('rocketbrain.project.specialFileSelected', Boolean(specialFile));
+    publishContext('rocketbrain.project.specialConsoleSelected',
       Boolean(specialFile && item.kind === 'console'));
-    void vscode.commands.executeCommand('setContext', 'rocketbrain.project.specialFolderSelected', Boolean(specialFolder));
-    void vscode.commands.executeCommand('setContext', 'rocketbrain.project.comparableSelection', Boolean(comparable));
-    void vscode.commands.executeCommand('setContext', 'rocketbrain.project.openSingleClick',
+    publishContext('rocketbrain.project.specialFolderSelected', Boolean(specialFolder));
+    publishContext('rocketbrain.project.comparableSelection', Boolean(comparable));
+    publishContext('rocketbrain.project.openSingleClick',
       Boolean(projectView.visible && project.options.openSingleClick));
   };
 
@@ -685,7 +692,8 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
     } catch (error) { reportError(error); }
   }));
   if (vscode.window.tabGroups?.onDidChangeTabs) subscriptions.push(vscode.window.tabGroups.onDidChangeTabs(() => {
-    if (project.viewMode === 'openFiles') project.refresh();
+    // The event comes with each key in a saved file, each save and each change of the tab in front too.
+    if (project.viewMode === 'openFiles' && project.openFilesChanged()) project.refresh();
   }));
   // A scope added, renamed or removed in Settings › Scopes changes the views; a removed current scope falls back to Project Files.
   if (fileScopes?.onDidChange) subscriptions.push(fileScopes.onDidChange(state => {

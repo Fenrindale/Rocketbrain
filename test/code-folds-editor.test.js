@@ -1,0 +1,272 @@
+'use strict';
+
+// The folds of opening in an editor made of the sources of Code OSS (test/helpers/folds-editor.js): what stands on the screen, where the
+// caret and the window are, and what commands and edits do to the text behind a fold. ROCKETBRAIN_CODEOSS_SOURCE names a checkout of the
+// pinned Code OSS; the parts that need no sources are tested in code-folds.test.js and fold-edges.test.js.
+
+const assert = require('node:assert/strict');
+const test = require('node:test');
+
+const checkout = process.env.ROCKETBRAIN_CODEOSS_SOURCE, real = { skip: checkout ? false : 'set ROCKETBRAIN_CODEOSS_SOURCE to a checkout of the pinned Code OSS' };
+let loaded;
+const open = async (text, options) => { const { loadFolds, openFolds } = require('./helpers/folds-editor.js'); return openFolds(await (loaded ??= loadFolds(checkout)), text, options); };
+
+const SHELF = [
+  'package depot;',            // 1
+  '',                          // 2
+  'class Shelf {',             // 3
+  '    int rows;',             // 4
+  '',                          // 5
+  '    int rows() {',          // 6
+  '        return rows;',      // 7
+  '    }',                     // 8
+  '',                          // 9
+  '    int half() {',          // 10
+  '        return rows / 2;',  // 11
+  '    }',                     // 12
+  '}',                         // 13
+].join('\n');
+const ROWS = '    int rows()[ { ]return rows;[ }]', HALF = '    int half()[ { ]return rows / 2;[ }]';
+const HEAD = ['1 package depot;', '2 ', '3 class Shelf {', '4     int rows;', '5 '], OPENED = [...HEAD, `6 ${ROWS}`, '9 ', `10 ${HALF}`, '13 }'];
+
+/** Ranges as the language server of Java names them: a block ends on the line of its brace, before "else" on the line above. */
+const java = { async provideFoldingRanges(model) {
+  const ranges = [], open = [], lines = model.getValue().split('\n'), imports = lines.flatMap((text, at) => text.startsWith('import ') ? [at + 1] : []);
+  lines.forEach((text, at) => {
+    const closes = /^\s*\}/.test(text), opens = /\{\s*$/.test(text);
+    if (closes) { const start = open.pop(), end = opens ? at : at + 1; if (end > start) ranges.push({ start, end }); }
+    if (opens) open.push(at + 1);
+  });
+  if (imports.length > 1) ranges.push({ start: imports[0], end: imports.at(-1), kind: { value: 'imports' } });
+  return ranges.sort((left, right) => left.start - right.start);
+} };
+
+test('Comment with Line Comment takes the whole folded method, and Undo gives it back', real, async () => {
+  const page = await open(SHELF, { caret: [6, 10] });
+  assert.deepEqual(page.screen(), OPENED);
+  await page.run('editor.action.commentLine');
+  assert.deepEqual(page.model.getValue().split('\n').slice(5, 8), ['    // int rows() {', '    //     return rows;', '    // }']);
+  assert.deepEqual([page.screen(6, 9), page.carets()], [['6     // int rows() {...', '9 '], '6:13:6:13']);
+  // The next key types at the caret instead of replacing three lines.
+  await page.type('x');
+  assert.equal(page.model.getLineContent(6), '    // int rxows() {');
+  await page.run('undo'); await page.run('undo');
+  assert.deepEqual([page.screen(), page.carets()], [OPENED, '6:10:6:10']);
+  await page.run('redo');
+  assert.equal(page.carets(), '6:13:6:13');
+  await page.run('editor.action.commentLine');
+  assert.deepEqual([page.screen(), page.carets(), page.model.getValue()], [OPENED, '6:10:6:10', SHELF]);
+  // Several carets and a selection that was made upwards.
+  await page.select([page.place(4, 9), page.place(6, 10), page.place(10, 17, 10, 9)]);
+  await page.run('editor.action.commentLine');
+  assert.equal(page.model.getValue().split('\n').filter(line => line.startsWith('    // ')).length, 7);
+  assert.equal(page.carets(), '4:12:4:12 6:13:6:13 10:20:10:12');
+  await page.run('undo');
+  assert.deepEqual([page.model.getValue(), page.carets()], [SHELF, '4:9:4:9 6:10:6:10 10:17:10:9']);
+  page.close();
+});
+
+test('deleting, duplicating and copying a folded method leave a caret behind, not selected lines', real, async () => {
+  const page = await open(SHELF, { caret: [6, 10] }); let copied;
+  page.commands['editor.action.clipboardCopyAction'] = () => { copied = page.model.getValueInRange(page.editor.getSelection()); };
+  await page.run('editor.action.clipboardCopyAction');
+  assert.deepEqual([copied, page.carets(), page.screen()], [`${SHELF.split('\n').slice(5, 8).join('\n')}\n`, '6:10:6:10', OPENED]);
+  await page.run('editor.action.duplicateSelection');
+  assert.deepEqual([page.screen(6, 12), page.carets()], [[`6 ${ROWS}`, '9     int rows() {', '10         return rows;', '11     }', '12 '], '9:10:9:10']);
+  await page.run('undo');
+  assert.deepEqual([page.screen(), page.carets()], [OPENED, '6:10:6:10']);
+  await page.run('editor.action.deleteLines');
+  assert.deepEqual([page.screen(), page.carets()], [[...HEAD, '6 ', `7 ${HALF}`, '10 }'], '6:1:6:1']);
+  await page.run('undo');
+  assert.deepEqual([page.model.getValue(), page.carets()], [SHELF, '6:10:6:10']);
+  page.close();
+  // The last lines of a text have no line end to copy.
+  const last = await open(SHELF.split('\n').slice(0, 12).join('\n'), { caret: [10, 9] });
+  await last.run('editor.action.duplicateSelection');
+  assert.deepEqual([last.screen(10), last.carets()], [[`10 ${HALF}`, '13     int half() {', '14         return rows / 2;', '15     }'], '13:9:13:9']);
+  last.close();
+});
+
+test('Move Line takes the folded lines along and opens a fold it would move into', real, async () => {
+  const page = await open(SHELF, { caret: [6, 10] });
+  await page.run('editor.action.moveLinesUpAction');
+  assert.deepEqual([page.screen(), page.carets()], [[...HEAD.slice(0, 4), `5 ${ROWS}`, '8 ', '9 ', `10 ${HALF}`, '13 }'], '5:10:5:10']);
+  await page.run('undo');
+  assert.deepEqual([page.screen(), page.carets()], [OPENED, '6:10:6:10']);
+  for (let step = 0; step < 2; step++) await page.run('editor.action.moveLinesDownAction');
+  assert.deepEqual([page.screen(), page.carets()], [[...HEAD, '6 ', '7     int half() {', `8 ${ROWS}`, '11         return rows / 2;', '12     }', '13 }'], '8:10:8:10']);
+  await page.run('undo');
+  assert.deepEqual(page.screen(6), ['6 ', `7 ${ROWS}`, '10     int half() {', '11         return rows / 2;', '12     }', '13 }']);
+  // A plain line that moves up into a fold.
+  await page.select([page.place(10, 5)]); await page.run('editor.action.moveLinesUpAction');
+  assert.deepEqual(page.screen(6), ['6 ', '7     int rows() {', '8         return rows;', '9     int half() {', '10     }', '11         return rows / 2;', '12     }', '13 }']);
+  page.close();
+});
+
+test('a folded method moves past another one in one piece, folded or opened, however fast the key repeats', real, async () => {
+  const lines = SHELF.split('\n'), rows = lines.slice(5, 8), half = lines.slice(9, 12), quick = { providers: [java], delay: 250 };
+  // The folding of the app asks the language 200 ms behind an edit at the earliest; the presses come sooner.
+  for (const options of [quick, { providers: [java] }, {}]) {
+    const up = await open(SHELF, { ...options, caret: [10, 9] }); await up.settle(400);
+    for (let step = 0; step < 6; step++) await up.run('editor.action.moveLinesUpAction');
+    assert.deepEqual([up.model.getValue().split('\n'), up.carets()], [[...lines.slice(0, 3), ...half, lines[3], '', ...rows, '', '}'], '4:9:4:9']);
+    await up.settle(500);
+    assert.deepEqual(up.screen(4, 7), [`4 ${HALF}`, '7     int rows;']);
+    for (let step = 0; step < 6; step++) await up.run('undo');
+    assert.deepEqual([up.model.getValue(), up.carets()], [SHELF, '10:9:10:9']);
+    up.close();
+    const down = await open(SHELF, { ...options, caret: [6, 9] }); await down.settle(400);
+    for (let step = 0; step < 4; step++) await down.run('editor.action.moveLinesDownAction');
+    assert.deepEqual([down.model.getValue().split('\n'), down.carets()], [[...lines.slice(0, 5), '', ...half, ...rows, '}'], '10:9:10:9']);
+    await down.settle(500);
+    assert.deepEqual(down.screen(10), [`10 ${ROWS}`, '13 }']);
+    down.close();
+  }
+  // The other one was opened with a click before.
+  const opened = await open(SHELF, quick); await opened.toggle(6); await opened.select([opened.place(10, 9)]);
+  for (let step = 0; step < 4; step++) await opened.run('editor.action.moveLinesUpAction');
+  assert.deepEqual(opened.model.getValue().split('\n').slice(5, 12), [...half, ...rows, '']);
+  await opened.settle(500);
+  // Its range is the one the language names, not one that begins where the moved method was.
+  assert.deepEqual([opened.screen(6, 9), await opened.regions()], [[`6 ${HALF}`, '9     int rows() {'], '-3-13 +6-8 -9-11']);
+  opened.close();
+  // So does a plain line that is moved into an opened one.
+  const plain = await open(SHELF, quick); await plain.toggle(6); await plain.select([plain.place(4, 9)]);
+  for (let step = 0; step < 2; step++) await plain.run('editor.action.moveLinesDownAction');
+  await plain.settle(500);
+  assert.deepEqual([plain.screen(4, 9), await plain.regions()], [['4 ', '5     int rows() {', '6     int rows;', '7         return rows;', '8     }', '9 '], '-3-13 -5-8 +10-12']);
+  plain.close();
+});
+
+test('a fold the language named stays closed when a method is written behind it', real, async () => {
+  const text = [...SHELF.split('\n').slice(0, 5), '    void sort() {', '        begin();', '        finish();', '    }', '}'].join('\n');
+  for (const delay of [0, 250]) {
+    const page = await open(text, { providers: [java], delay }); await page.settle(400); await page.toggle(6);
+    page.editor.executeEdits('generate', [{ range: new page.code.Range(9, 6, 9, 6), text: '\n\n    void more() {\n        rows++;\n    }' }], [page.place(12, 9)]);
+    await page.settle(500);
+    assert.deepEqual(page.screen(6), ['6     void sort() [{...}]', '10 ', '11     void more() {', '12         rows++;', '13     }', '14 }']);
+    page.close();
+  }
+});
+
+test('a file that changes on disk hides no other lines than the folded ones', real, async () => {
+  const lines = ['package depot;', '', 'import java.util.List;', 'import java.util.Map;', '', ...SHELF.split('\n').slice(2, -1), '', '    Map<String, List<Long>> boxes = new TreeMap<String, List<Long>>();', '}'];
+  const all = changed => changed.map((line, at) => `${at + 1} ${line}`);
+  for (const [providers, delay] of [[[java], 250], [[java], 0], [[], 250]]) {
+    // One line more at the top and one near the end: Code OSS replaces all that is between them as one piece.
+    const page = await open(lines.join('\n'), { providers, delay }), changed = [...lines.slice(0, 5), '/* Boards. */', ...lines.slice(5, -2), '    int depth;', ...lines.slice(-2)]; await page.settle(400);
+    assert.deepEqual(page.screen(17), ['17     Map<String, List<Long>> boxes = new TreeMap[<~>]();', '18 }']);
+    await page.reload(changed); await page.settle(20);
+    const shown = [...all(changed).slice(0, 2), '3 import [...]', ...all(changed).slice(4)];
+    assert.deepEqual(page.screen(), shown.map(line => line.startsWith('19 ') ? '19     Map<String, List<Long>> boxes = new TreeMap[<~>]();' : line), 'at once');
+    await page.settle(500);
+    assert.equal(page.screen().length, shown.length);
+    // A fold outside the replaced lines stays with its lines.
+    await page.toggle(14); await page.reload([...changed.slice(0, 5), '/* Boards', ' * and rows. */', ...changed.slice(6)]); await page.settle(500);
+    assert.deepEqual(page.screen(15, 18), providers.length ? [`15 ${HALF}`, '18 '] : ['15     int half() {...', '17     }', '18 ']);
+    page.close();
+  }
+  // Another import becomes the first one: they are folded again when the language names them.
+  const page = await open(lines.join('\n'), { providers: [java], delay: 250 }); await page.settle(400);
+  await page.reload([...lines.slice(0, 2), 'import java.io.File;', 'import java.util.Set;', ...lines.slice(4)]); await page.settle(500);
+  assert.deepEqual(page.screen(1, 6), ['1 package depot;', '2 ', '3 import [...]', '5 ', '6 class Shelf {']);
+  page.close();
+});
+
+test('the lines a comparison hides are not taken along, and a box inside the line does not take the "..." away', real, async () => {
+  const page = await open(SHELF, { isMain: false, caret: [4, 9] });
+  page.editor.setHiddenAreas([new page.code.Range(5, 1, 12, 1)], 'unchanged');
+  await page.run('editor.action.deleteLines');
+  assert.equal(page.model.getLineCount(), 12);
+  page.close();
+  const inside = await open(['class Shelf {', '    @SuppressWarnings("unchecked") void spin() {', '        while (go()) {', '            rows++;', '        }', '    }', '}'].join('\n'));
+  await inside.toggle(2);
+  assert.deepEqual(inside.screen(2), ['2     [/unchecked/] void spin() {...', '6     }', '7 }']);
+  inside.close();
+});
+
+test('a method written behind a folded one is not swallowed by its fold', real, async () => {
+  const more = '\n\n    int more() {\n        int more = rows;\n        return more;\n    }';
+  // With and without the arrows of the gutter, with the ranges of a language and those of the indentation.
+  for (const [options, providers] of [[{}, []], [{}, [java]], [{ showFoldingControls: 'never' }, [java]]]) {
+    const page = await open(SHELF, { providers, options });
+    page.editor.executeEdits('generate', [{ range: new page.code.Range(12, 6, 12, 6), text: more }]);
+    const wanted = [...OPENED.slice(0, -1), '13 ', '14     int more() {', '15         int more = rows;', '16         return more;', '17     }', '18 }'];
+    assert.deepEqual(page.screen(), wanted, 'at once');
+    await page.settle(300);
+    assert.deepEqual(page.screen(), wanted);
+    assert.ok((await page.regions()).split(' ').includes('+10-12'), await page.regions());
+    // An open one keeps its range too.
+    await page.toggle(6); await page.select([page.place(8, 6)]); await page.type('\n    // checked');
+    await page.settle(300);
+    await page.select([page.place(1, 1)]); await page.toggle(6);
+    assert.deepEqual(page.screen(6, 10), [`6 ${ROWS}`, '9         // checked', '10 ']);
+    page.close();
+  }
+});
+
+test('a line put into a fold stays hidden, also in front of its only hidden line', real, async () => {
+  const text = ['class Shelf {', '    void sort(boolean up) {', '        if (up) {', '            rows = 0;', '        } else {', '            rows = 1;', '        }', '    }', '}'].join('\n');
+  const page = await open(text, { providers: [java] });
+  await page.toggle(3);
+  assert.deepEqual(page.screen(3, 5), ['3         if (up) {...', '5         } else {']);
+  // One edit in front of the hidden line, then two at once, one of them above the fold. Nothing shows up, not even until the ranges come.
+  page.editor.executeEdits('edit', [{ range: new page.code.Range(4, 1, 4, 1), text: '            check();\n' }]);
+  assert.deepEqual(page.screen(3, 6), ['3         if (up) {...', '6         } else {']);
+  await page.settle(300);
+  assert.deepEqual(page.screen(3, 6), ['3         if (up) {...', '6         } else {']);
+  page.editor.executeEdits('edit', [{ range: new page.code.Range(1, 14, 1, 14), text: '\n    int rows;\n' }, { range: new page.code.Range(5, 1, 5, 1), text: '            count();\n' }]);
+  assert.deepEqual(page.screen(), ['1 class Shelf {', '2     int rows;', '3 ', '4     void sort(boolean up) {', '5         if (up) {...', '9         } else {', '10             rows = 1;', '11         }', '12     }', '13 }']);
+  await page.settle(300);
+  assert.equal(page.screen(5, 9).length, 2);
+  page.close();
+});
+
+test('the line of the caret stays where it is in the window when the folds of opening come', real, async () => {
+  const lines = ['package depot;', '', 'class Rows {'];
+  for (let at = 0; at < 60; at++) lines.push(`    int row${at}() {`, `        return ${at};`, '    }', '');
+  lines.push('}');
+  for (const line of [84, 124, 127, 164, 204]) {
+    const page = await open(lines.join('\n'), { caret: [line, 5], rows: 36 }), [first, last] = page.window();
+    assert.ok(page.view.getHiddenAreas().length >= 59);
+    assert.deepEqual([page.row(line), first < line && line < last], [18, true], `line ${line}`);
+    page.close();
+  }
+});
+
+test('imports with the caret in them stay open, whoever names the ranges', real, async () => {
+  const text = ['package depot;', '', 'import java.util.List;', 'import java.util.Map;', 'import java.util.Set;', '', 'class Shelf {', '}'].join('\n');
+  // Code OSS folds the imports of every other language by itself.
+  for (const language of ['java', 'kotlin']) {
+    const page = await open(text, { caret: [5, 8], providers: [java], language }), shown = ['3 import java.util.List;', '4 import java.util.Map;', '5 import java.util.Set;', '6 '];
+    await page.settle(300);
+    assert.deepEqual([page.screen(3, 6), page.carets()], [shown, '5:8:5:8'], language);
+    // They are not folded later either, when the caret is somewhere else and the ranges are named anew.
+    await page.select([page.place(7, 1)]); page.editor.executeEdits('edit', [{ range: new page.code.Range(6, 1, 6, 1), text: '\n' }]);
+    await page.settle(300);
+    assert.deepEqual(page.screen(3, 6), shown, language);
+    page.close();
+  }
+  const above = await open(text, { providers: [java] });
+  assert.deepEqual(above.screen(3, 6), ['3 import [...]', '6 ']);
+  above.close();
+});
+
+test('a fold shows the brace it hides, a brace on its own line, and no brace of a block inside', real, async () => {
+  const text = ['class Shelf {', '    int rows()', '    {', '        return rows;', '    }', '', '    void go(String a,', '            String b) {', '        run(a, b);', '    }', '', '    void spin() {', '        while (rows-- > 0) {', '        }', '    }', '}'].join('\n');
+  const page = await open(text);
+  assert.deepEqual(page.screen(), ['1 class Shelf {', `2 ${ROWS}`, '6 ', '7     void go(String a,', '8             String b)[ { ]run(a, b);[ }]', '11 ', '12     void spin() {', '13         while (rows-- > 0) {', '14         }', '15     }', '16 }']);
+  // The ranges of the indentation end above the brace: that of the loop is not the one of the method.
+  await page.toggle(12);
+  assert.deepEqual(page.screen(12), ['12     void spin() {...', '15     }', '16 }']);
+  // A click on the box of the header opens it.
+  page.press(2, 15, { options: { attachedData: 'rocketbrain.fold' } }); await page.settle();
+  assert.deepEqual(page.screen(1, 6), text.split('\n').slice(0, 6).map((line, at) => `${at + 1} ${line}`));
+  await page.toggle(2);
+  // The row One-line methods and the right margin change what is on the screen.
+  await page.set('rocketbrain.editor.folding.oneLineMethods', false);
+  assert.deepEqual(page.screen(1, 11), ['1 class Shelf {', '2     int rows()[ {...}]', '6 ', '7     void go(String a,', '8             String b) [{...}]', '11 ']);
+  await page.set('rocketbrain.editor.folding.oneLineMethods', true); await page.set('editor.wordWrapColumn', 34);
+  assert.deepEqual([page.screen(2, 2), page.screen(8, 8)], [[`2 ${ROWS}`], ['8             String b) [{...}]']]);
+  page.close();
+});

@@ -6,6 +6,9 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { createProjectAnalysisMonitor } = require('./project-analysis-core');
 const { statementRanges } = require('./sql-analysis');
+const { isSkipped } = require('../disk-events');
+const { contained } = require('../project-files');
+const { folderLook, keepReads, takingTurns } = require('./kept-reads');
 
 const stateKey = 'rocketbrain.datagripProjectAnalysis.exclusions.v1';
 const skippedDirectories = new Set(['.git', '.gradle', '.vscode-test', 'node_modules',
@@ -15,6 +18,7 @@ const maximumFiles = 5000;
 const maximumDirectories = 30000;
 const maximumFileBytes = 128 * 1024;
 const maximumTotalBytes = 16 * 1024 * 1024;
+const isSource = file => sourceExtensions.has(path.extname(file).toLowerCase());
 
 function keyOf(value) {
   let absolute = path.resolve(value);
@@ -43,6 +47,8 @@ function registerDataGripProjectAnalysis(context, vscode, { defaultProject,
   let disposed = false, timer, totalBytes = 0, restartAfterResume = false;
   let refreshNeeded = true;
   let sourceIndex = new Map();
+  const disk = keepReads(vscode, hear, [...skippedDirectories]), findFolder = folderLook(), turn = takingTurns();
+  subscriptions.push(disk);
   const status = vscode.window.createStatusBarItem('rocketbrain.db.projectAnalysis',
     vscode.StatusBarAlignment.Right, 50);
   status.name = 'DataGrip Project Analysis';
@@ -80,6 +86,12 @@ function registerDataGripProjectAnalysis(context, vscode, { defaultProject,
     if (exclusions.files.includes(candidate)) return 'file';
     return null;
   }
+  /** The folders to go into and the SQL files of a folder, by their names. */
+  async function entriesOf(directory) {
+    const children = await fs.readdir(directory, { withFileTypes: true });
+    return children.filter(child => child.isDirectory() ? !skippedDirectories.has(child.name) : child.isFile() && isSource(child.name))
+      .sort((a, b) => a.name.localeCompare(b.name)).map(child => ({ file: path.join(directory, child.name), isDirectory: child.isDirectory() }));
+  }
   async function inventory(current) {
     if (!vscode.workspace.isTrusted) throw Error('Project analysis needs a trusted workspace.');
     const sourceRoots = await roots();
@@ -91,15 +103,13 @@ function registerDataGripProjectAnalysis(context, vscode, { defaultProject,
       visited.add(keyOf(directory));
       if (++directories > maximumDirectories) { limited = true; break; }
       let children;
-      try { children = await fs.readdir(directory, { withFileTypes: true }); }
+      await turn();
+      try { children = await disk.folder(directory, () => entriesOf(directory)); }
       catch { limited = true; continue; }
-      for (const child of children.sort((a, b) => a.name.localeCompare(b.name))) {
-        if (child.isSymbolicLink()) continue;
-        const file = path.join(directory, child.name);
-        if (child.isDirectory()) {
-          if (!skippedDirectories.has(child.name) && !isExcluded(file, 'directory')) pending.push(file);
-        } else if (child.isFile() && sourceExtensions.has(path.extname(child.name).toLowerCase()) &&
-            !isExcluded(file)) {
+      for (const { file, isDirectory } of children) {
+        if (isDirectory) {
+          if (!isExcluded(file, 'directory')) pending.push(file);
+        } else if (!isExcluded(file)) {
           if (items.length < maximumFiles) items.push(file);
           else { limited = true; break; }
         }
@@ -108,17 +118,23 @@ function registerDataGripProjectAnalysis(context, vscode, { defaultProject,
     }
     return { items, limited };
   }
+  async function describe(file) {
+    const text = await fs.readFile(file, 'utf8'), bytes = Buffer.byteLength(text);
+    return bytes > maximumFileBytes ? { bytes } : { bytes, statements: statementRanges(text).statements.length,
+      digest: crypto.createHash('sha256').update(text).digest('hex') };
+  }
   async function analyze(file, current) {
+    await turn();
     if (!current()) return { skipped: true };
-    const stat = await fs.lstat(file);
-    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > maximumFileBytes ||
-        totalBytes + stat.size > maximumTotalBytes) return { skipped: true };
-    if (keyOf(await fs.realpath(file)) !== keyOf(file)) return { skipped: true };
-    const text = await fs.readFile(file, 'utf8');
-    if (!current() || Buffer.byteLength(text) > maximumFileBytes) return { skipped: true };
-    totalBytes += Buffer.byteLength(text);
-    const statements = statementRanges(text).statements.length;
-    return { file, statements, digest: crypto.createHash('sha256').update(text).digest('hex') };
+    const record = await disk.file(file, () => fs.lstat(file), async stat => ({ size: stat.size,
+      isRead: stat.isFile() && stat.size <= maximumFileBytes && keyOf(await fs.realpath(file)) === keyOf(file) }));
+    if (!record.isRead || totalBytes + record.size > maximumTotalBytes) return { skipped: true };
+    // The text is read once for each record, and not at all while the files before it use up the limit.
+    record.about ??= describe(file).catch(error => { record.about = undefined; throw error; });
+    const { bytes, statements, digest } = await record.about;
+    if (!current() || digest === undefined) return { skipped: true };
+    totalBytes += bytes;
+    return { file, statements, digest };
   }
   function showStatus(snapshot) {
     if (disposed || getMode() !== 'datagrip') { status.hide(); return; }
@@ -151,6 +167,13 @@ function registerDataGripProjectAnalysis(context, vscode, { defaultProject,
     if (monitor.snapshot().phase === 'paused') { restartAfterResume = true; return; }
     clearTimeout(timer);
     timer = setTimeout(() => { timer = undefined; void start(); }, 450);
+  }
+  function hear(file, what, isFolder) {
+    const folders = (vscode.workspace.workspaceFolders || []).map(folder => folder.uri.fsPath).filter(folder => contained(folder, file));
+    if (disposed || folders.length && isSkipped(folders, file, [...skippedDirectories])) return;
+    if (isFolder || isSource(file)) schedule();
+    // A folder that came with its files is told alone. A run that is due anyway will find them.
+    else if (what === 'new') findFolder(file, () => !disposed && !timer && !refreshNeeded && !restartAfterResume, schedule);
   }
   function refreshMode() {
     showStatus(monitor.snapshot());
@@ -200,7 +223,7 @@ function registerDataGripProjectAnalysis(context, vscode, { defaultProject,
     if (resumed && restartAfterResume) { restartAfterResume = false; schedule(); }
     return resumed;
   });
-  register('rocketbrain.db.projectAnalysis.restart', () => { sourceIndex.clear(); return start(); });
+  register('rocketbrain.db.projectAnalysis.restart', () => { sourceIndex.clear(); disk.forget(); return start(); });
   register('rocketbrain.db.projectAnalysis.invalidateAndRestart', async () => {
     if (disposed || getMode() !== 'datagrip' || !vscode.workspace.isTrusted)
       throw Error('Open a trusted DataGrip project before restarting analysis.');
@@ -214,21 +237,10 @@ function registerDataGripProjectAnalysis(context, vscode, { defaultProject,
   register('rocketbrain.db.projectAnalysis.includeFile', target => setExclusion(target, 'files', true));
   const workspace = vscode.workspace;
   if (workspace.onDidChangeWorkspaceFolders) subscriptions.push(workspace.onDidChangeWorkspaceFolders(schedule));
-  const changedSource = event => {
-    const paths = event?.files?.flatMap(file => [file.uri?.fsPath, file.oldUri?.fsPath,
-      file.newUri?.fsPath]) || [event?.uri?.fsPath];
-    if (paths.some(file => typeof file === 'string' && sourceExtensions.has(path.extname(file).toLowerCase())))
-      schedule();
-  };
-  for (const name of ['onDidCreateFiles', 'onDidDeleteFiles', 'onDidRenameFiles', 'onDidSaveTextDocument']) {
-    if (typeof workspace[name] === 'function') subscriptions.push(workspace[name](changedSource));
-  }
+  if (workspace.onDidSaveTextDocument) subscriptions.push(workspace.onDidSaveTextDocument(({ uri }) => {
+    if (uri?.fsPath && isSource(uri.fsPath)) schedule();
+  }));
   if (defaultProject?.onDidChange) subscriptions.push(defaultProject.onDidChange(schedule));
-  const watcher = workspace.createFileSystemWatcher?.('**/*.{sql,SQL,ddl,DDL}');
-  if (watcher) {
-    subscriptions.push(watcher, watcher.onDidCreate(schedule), watcher.onDidChange(schedule),
-      watcher.onDidDelete(schedule));
-  }
   refreshMode();
   return { snapshot: monitor.snapshot, isExcluded, exclusionState,
     onDidChangeExclusions: events.event, refreshMode,

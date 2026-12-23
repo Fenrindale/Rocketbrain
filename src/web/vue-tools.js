@@ -3,13 +3,14 @@
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const { spawn } = require('node:child_process');
 const { setTimeout: delay } = require('node:timers/promises');
+const { keepWorkers, launch, stampOf } = require('./kept-worker');
 const { vueWorker } = require('./vue-worker');
 
 const maxFile = 256 * 1024;
 const maxOutput = 1024 * 1024;
 const maxDiagnostics = 250;
+const maxManifests = 100;
 const tools = ['@vue/compiler-sfc', 'typescript', 'vue-tsc', 'vite'];
 
 function inside(root, file) {
@@ -22,13 +23,20 @@ async function ordinary(file) {
   return actual && (await fs.stat(actual).catch(() => null))?.isFile() ? actual : null;
 }
 
-async function smallJson(file) {
+// A manifest is read again only when it is another one on the disk. What is given out is never changed.
+const manifests = new Map();
+async function smallJson(file, excess = 'Vue project configuration exceeds 256 KiB.') {
+  const stamp = stampOf(await fs.stat(file)), kept = manifests.get(file);
+  if (kept?.stamp === stamp) return kept.value;
   const handle = await fs.open(file, 'r');
   try {
     const bytes = Buffer.alloc(maxFile + 1);
     const { bytesRead } = await handle.read(bytes);
-    if (bytesRead > maxFile) throw Error('Vue project configuration exceeds 256 KiB.');
-    return JSON.parse(bytes.subarray(0, bytesRead).toString('utf8').replace(/^\uFEFF/, ''));
+    if (bytesRead > maxFile) throw Error(excess);
+    const value = JSON.parse(bytes.subarray(0, bytesRead).toString('utf8').replace(/^\uFEFF/, ''));
+    if (manifests.size >= maxManifests) manifests.clear();
+    manifests.set(file, { stamp, value });
+    return value;
   } finally { await handle.close(); }
 }
 
@@ -76,15 +84,6 @@ async function selectNode(explicit, setting='rocketbrain.vue.nodePath') {
     }
   }
   throw Error('Set '+setting+' to the absolute path of a standalone Node.js executable.');
-}
-
-function childEnvironment() {
-  const names = new Set(['path', 'systemroot', 'windir', 'comspec', 'temp', 'tmp', 'tmpdir', 'userprofile', 'home', 'lang', 'lc_all']);
-  return Object.fromEntries(Object.entries(process.env).filter(([key]) => names.has(key.toLowerCase())));
-}
-
-function launch(node, args, cwd, stdio) {
-  return spawn(node, args, { cwd, stdio, env: childEnvironment(), windowsHide: true, shell: false });
 }
 
 async function runCompiler(node, cli, project, scratch, signal) {
@@ -171,21 +170,17 @@ async function checkVueProject(project, node, { signal } = {}) {
   }
 }
 
-function workerCode(worker) {
-  return `process.once('message', input => {
-    (${worker.toString()})(input).then(value => {
-      process.send({ value }, () => { if (input.action !== 'serve' && process.connected) process.disconnect(); });
-    }, () => { process.exitCode = 1; if (process.connected) process.disconnect(); });
+const serverCode = `process.once('message', input => {
+    (${vueWorker})(input).then(value => process.send({ value }),
+      () => { process.exitCode = 1; if (process.connected) process.disconnect(); });
   });`;
-}
 
-async function runWorker(project, node, input, signal, {worker=vueWorker,label='Vue',timeoutMs}={}) {
-  if (signal?.aborted) throw Error(label+' operation cancelled.');
-  const child = launch(node, ['-e', workerCode(worker)], project.root, ['ignore', 'ignore', 'ignore', 'ipc']);
+async function runServer(project, node, signal) {
+  if (signal?.aborted) throw Error('Vue operation cancelled.');
+  const child = launch(node, ['-e', serverCode], project.root, ['ignore', 'ignore', 'ignore', 'ipc']);
   const closed = new Promise(resolve => child.once('close', resolve));
-  const serve = input.action === 'serve';
   const ready = await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => finish(Error(label+' tooling did not respond in time.')), timeoutMs ?? (serve ? 25000 : 3500));
+    const timer = setTimeout(() => finish(Error('Vue tooling did not respond in time.')), 25000);
     let settled = false;
     function finish(error, result) {
       if (settled) return;
@@ -196,13 +191,13 @@ async function runWorker(project, node, input, signal, {worker=vueWorker,label='
       if (error) { child.kill(); reject(error); }
       else resolve(result);
     }
-    const abort = () => finish(Error(label+' operation cancelled.'));
+    const abort = () => finish(Error('Vue operation cancelled.'));
     const respond = message => finish(null, message?.value);
     signal?.addEventListener('abort', abort, { once: true });
-    child.once('error', () => finish(Error('Could not launch the project-local '+label+' tools.')));
-    child.once('close', () => finish(Error('The project-local '+label+' tools exited before responding.')));
+    child.once('error', () => finish(Error('Could not launch the project-local Vue tools.')));
+    child.once('close', () => finish(Error('The project-local Vue tools exited before responding.')));
     child.once('message', respond);
-    child.send({ ...input, root: project.root }, error => { if (error) finish(Error('Could not initialize the '+label+' tools.')); });
+    child.send({ action: 'serve', root: project.root }, error => { if (error) finish(Error('Could not initialize the Vue tools.')); });
     if (signal?.aborted) abort();
   });
   return { ready, closed, stop: async () => {
@@ -212,11 +207,22 @@ async function runWorker(project, node, input, signal, {worker=vueWorker,label='
   } };
 }
 
-async function vueDefinition(project, node, { file, source, offset, signal }) {
+/** The processes that find definitions. They keep the compiler of the project loaded. */
+const vueWorkers = () => keepWorkers({ label: 'Vue', serve: `() => ${vueWorker}`, timeoutMs: 3500 });
+
+/** workers: the kept ones. Without them a process answers this question only. */
+async function vueDefinition(project, node, { file, source, offset, signal, workers }) {
   const sourceFile = await ordinary(file);
   if (!project.installed.typescript || !project.installed['@vue/compiler-sfc'] || Buffer.byteLength(source) > maxFile ||
       !Number.isInteger(offset) || offset < 0 || offset >= source.length || !sourceFile || !inside(project.root, sourceFile)) return null;
-  const { ready } = await runWorker(project, node, { action: 'definition', file: sourceFile, source, offset }, signal);
+  const own = workers ?? vueWorkers();
+  let ready;
+  try {
+    const loaded = ['typescript', '@vue/compiler-sfc'].map(name => project.installed[name].manifest);
+    const stamps = await Promise.all(loaded.map(async manifest => [manifest, stampOf(await fs.stat(manifest))]));
+    ready = await own.ask({ root: project.root, node, key: JSON.stringify([node, stamps]) },
+      { action: 'definition', root: project.root, file: sourceFile, source, offset }, signal);
+  } finally { if (!workers) own.stop(); }
   if (!ready || typeof ready.file !== 'string' || !inside(project.root, ready.file) ||
       ![ready.origin, ready.target].every(range => Number.isSafeInteger(range?.start) && Number.isSafeInteger(range?.end) &&
         range.start >= 0 && range.start <= range.end && range.end <= source.length)) return null;
@@ -225,7 +231,7 @@ async function vueDefinition(project, node, { file, source, offset, signal }) {
 
 async function startVueServer(project, node, { signal } = {}) {
   if (!project.installed.vite) throw Error('Install Vite in this Vue project before launching it.');
-  const worker = await runWorker(project, node, { action: 'serve' }, signal);
+  const worker = await runServer(project, node, signal);
   const { ready, stop, closed } = worker;
   if (ready?.ready !== true || !Number.isInteger(ready.port) || ready.port < 1 || ready.port > 65535 ||
       typeof ready.base !== 'string' || !/^\/(?:[A-Za-z0-9_-]+\/)*$/.test(ready.base)) {
@@ -235,4 +241,4 @@ async function startVueServer(project, node, { signal } = {}) {
   return { url: 'http://127.0.0.1:' + ready.port + ready.base, stop, closed };
 }
 
-module.exports = { inspectVueProject, selectNode, checkVueProject, parseVueDiagnostics, vueDefinition, startVueServer, inside, runWorker };
+module.exports = { inspectVueProject, selectNode, checkVueProject, parseVueDiagnostics, vueDefinition, vueWorkers, startVueServer, inside, smallJson };

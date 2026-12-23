@@ -8,11 +8,12 @@ const { parseProperties } = require('../spring/configuration');
 const { mavenTasks } = require('./workbench-tasks');
 const { fail,inside,cancelled,buildFingerprint } = require('./workbench-model');
 const { analyzeConfigMappings,profileFile,KEY:PROPERTY,PROFILE } = require('./quarkus-config-mapping');
+const { SAVED,readFolder,plainLines:normalized } = require('./framework-files');
 
 const VERBS=['GET','POST','PUT','DELETE','PATCH','HEAD','OPTIONS'];
 const CONFIG='org.eclipse.microprofile.config.inject.ConfigProperty';
 const byName=(items,name) => items.find(item => item.name === name);
-const normalized=text => text.replace(/\r\n/g,'\n');
+const MOST_FILE=512*1024, MOST_ENTRIES=10000;
 
 function quarkusMavenProject(project) {
   if (project.tool !== 'maven') throw fail('Choose an imported Maven Quarkus application.');
@@ -85,8 +86,27 @@ function profileKey(text) {
   return PROFILE.test(profile) && PROPERTY.test(key) ? {key,profile} : null;
 }
 
-function modelQuarkus(sources,properties) {
-  const parsedFiles=sources.map(source=>parseJavaFile({...source,text:normalized(source.text)},{nestedTypes:true}));
+// What is read from a file is kept with its object: who hands in the same objects again pays for the changed files alone.
+const parsed=new WeakMap(), modelled=new WeakMap();
+function parsedJava(source) {
+  let entry=parsed.get(source);
+  if (entry?.text!==source.text) {
+    entry={text:source.text,file:parseJavaFile({...source,text:normalized(source.text)},{nestedTypes:true})};
+    parsed.set(source,entry);
+  }
+  return entry.file;
+}
+
+/** What the sources say. A mapping leads from one file into others, so this belongs to all of them together. */
+function modelSources(sources) {
+  const files=sources.map(parsedJava), last=modelled.get(files[0]);
+  if (last?.files.length===files.length&&last.files.every((file,index)=>file===files[index])) return last.model;
+  const model=readSources(files);
+  if (files.length) modelled.set(files[0],{files,model});
+  return model;
+}
+
+function readSources(parsedFiles) {
   const {configuration,issues}=analyzeConfigMappings(parsedFiles),endpoints=[],templates=[];
   for (const file of parsedFiles) {
     const sourceOf = member => ({uri:file.uri,range:rangeAt(file.text,member.start,member.end)});
@@ -124,70 +144,72 @@ function modelQuarkus(sources,properties) {
       }
     }
   }
-  const files=properties?(Array.isArray(properties)?properties:[properties]):[];
+  return {configuration:configuration.sort((a,b) => a.key.localeCompare(b.key)),endpoints,templates,issues};
+}
+
+function modelQuarkus(sources,properties) {
+  const model=modelSources(sources), files=properties?(Array.isArray(properties)?properties:[properties]):[];
   const configured=[];
   for(const file of files)for(const item of parseProperties({...file,text:normalized(file.text)}).entries){
     const name=profileKey(item.key);
     if(name) configured.push({...name,profile:name.profile||file.profile||'',uri:item.uri,range:item.range});
     if(configured.length>10000)throw fail('Quarkus profile sources exceed their property count limit.');
   }
-  return {configuration:configuration.sort((a,b) => a.key.localeCompare(b.key)),configured,endpoints,templates,issues};
+  return {...model,templates:model.templates.map(template=>({...template})),configured};
 }
 
-function inspectQuarkusProject(project,cancellation) {
-  const model=quarkusProject(project), root=project.root;
+/** The settings, endpoints and templates of an application. `disk` gives its files where they are kept for the editor (framework-files.js). */
+function inspectQuarkusProject(project,cancellation,disk=SAVED) {
+  const root=project.root, model=disk.folder(root,'build '+project.tool,()=>quarkusProject(project));
   const base=path.join(root,'src/main/java'), propertiesFile=path.join(root,'src/main/resources/application.properties');
   const sources=[];
   let entries=0, size=0;
-  function readPhysical(file,max=512*1024) {
+  function readPhysical(file) {
     const real=fs.realpathSync(file), stat=fs.lstatSync(file);
-    if (!inside(root,real) || path.relative(file,real) || !stat.isFile() || stat.isSymbolicLink() || stat.size > max) {
+    if (!inside(root,real) || path.relative(file,real) || !stat.isFile() || stat.isSymbolicLink() || stat.size > MOST_FILE) {
       throw fail('Quarkus analysis uses bounded physical files inside the selected project.');
     }
     const data=fs.readFileSync(file);
-    if (data.length > max || (size+=data.length)>8*1024*1024) throw fail('Quarkus source inputs exceed their byte limit.');
-    return new TextDecoder('utf-8',{fatal:true}).decode(data);
+    return {uri:pathToFileURL(file).href,text:new TextDecoder('utf-8',{fatal:true}).decode(data),bytes:data.length,profile:profileFile(path.basename(file))};
   }
+  function counted(source) {
+    if (source.bytes > MOST_FILE || (size+=source.bytes)>8*1024*1024) throw fail('Quarkus source inputs exceed their byte limit.');
+    return source;
+  }
+  const sourceIn=file=>counted(disk.file(file,()=>readPhysical(file)));
+  const entriesOf=directory=>disk.folder(directory,'entries',()=>readFolder(directory,MOST_ENTRIES+1));
   function walk(directory,depth) {
-    if (depth>32 || path.relative(directory,fs.realpathSync(directory))) throw fail('Unsupported Quarkus source directory.');
-    const handle=fs.opendirSync(directory);
-    try {
-      for (let item; (item=handle.readSync()) !== null;) {
-        if (++entries>10000 || cancelled(cancellation)) throw fail('Quarkus inspection exceeded its directory limit or was cancelled.');
-        const file=path.join(directory,item.name);
-        if (item.isSymbolicLink()) continue;
-        if (item.isDirectory()) walk(file,depth+1);
-        else if (item.isFile() && file.endsWith('.java')) {
-          if (sources.length>=240) throw fail('Inspect at most 240 Quarkus Java sources.');
-          sources.push({uri:pathToFileURL(file).href,text:readPhysical(file)});
-        }
+    const folder=entriesOf(directory);
+    if (!folder) return;
+    if (depth>32 || !folder.isPhysical) throw fail('Unsupported Quarkus source directory.');
+    for (const item of folder.entries) {
+      if (++entries>MOST_ENTRIES || cancelled(cancellation)) throw fail('Quarkus inspection exceeded its directory limit or was cancelled.');
+      const file=path.join(directory,item.name);
+      if (item.isSymbolicLink()) continue;
+      if (item.isDirectory()) walk(file,depth+1);
+      else if (item.isFile() && file.endsWith('.java')) {
+        if (sources.length>=240) throw fail('Inspect at most 240 Quarkus Java sources.');
+        sources.push(sourceIn(file));
       }
-    } finally { handle.closeSync(); }
+    }
   }
-  if (fs.existsSync(base)) walk(base,0);
-  const resources=path.dirname(propertiesFile), properties=[];
-  if (fs.existsSync(resources)) {
-    if(path.relative(resources,fs.realpathSync(resources)))throw fail('Quarkus resources must be a physical project directory.');
-    const handle=fs.opendirSync(resources);
-    try{
-      for(let item;(item=handle.readSync())!==null;){
-        if(++entries>10000||cancelled(cancellation))throw fail('Quarkus source inspection exceeded its directory limit or was cancelled.');
-        const profile=profileFile(item.name);
-        if(profile===null)continue;
-        if(properties.length>=16)throw fail('Inspect at most 16 Quarkus application properties files.');
-        const file=path.join(resources,item.name);
-        properties.push({uri:pathToFileURL(file).href,text:readPhysical(file),profile});
-      }
-    }finally{handle.closeSync();}
+  walk(base,0);
+  const resources=path.dirname(propertiesFile), properties=[], settings=entriesOf(resources);
+  if (settings) {
+    if(!settings.isPhysical)throw fail('Quarkus resources must be a physical project directory.');
+    for(const item of settings.entries){
+      if(++entries>MOST_ENTRIES||cancelled(cancellation))throw fail('Quarkus source inspection exceeded its directory limit or was cancelled.');
+      if(profileFile(item.name)===null)continue;
+      if(properties.length>=16)throw fail('Inspect at most 16 Quarkus application properties files.');
+      properties.push(sourceIn(path.join(resources,item.name)));
+    }
     properties.sort((left,right)=>left.profile.localeCompare(right.profile));
   }
   const report=modelQuarkus(sources,properties);
   for (const template of report.templates) {
     const file=path.join(root,'src/main/resources/templates',template.name);
-    if (fs.existsSync(file)) {
-      readPhysical(file);
-      template.uri=pathToFileURL(file).href;
-    }
+    const source=disk.file(file,()=>fs.existsSync(file)?readPhysical(file):undefined);
+    if (source) template.uri=counted(source).uri;
   }
   return {...model,...report,projectUri:project.uri,propertiesFile};
 }

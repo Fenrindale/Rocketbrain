@@ -16,7 +16,7 @@ const { registerKotlinNativeDebug } = require('./kmp-native-debug-vscode');
 const { registerKmpIosDebug } = require('./kmp-ios-debug-vscode');
 const { DEBUG_TYPE,KMP_DEBUG_MARKER:debugMarker,processAttachTarget } = require('./debug');
 const { KOTLIN_LINE_BUILDS } = require('./debug-runtime');
-const { definitionForKmp } = require('./kmp-sources');
+const { definitionForKmp,findKmpDefinition } = require('./kmp-sources');
 const {previewCandidates,renderComposePreview}=require('./kmp-compose-preview');
 const { fileKey } = require('./dependency-builds');
 const { workspacePath,workspaceRoots,inside,fail,cancelled } = require('./workbench-model');
@@ -329,14 +329,16 @@ function registerKmpWorkbench(vscode,java) {
     return receipt;
   }
 
-  function definition({document,position}={},cancellation) {
+  function indexed({document,position}={},cancellation) {
     trusted(cancellation);
-    if (!document || document.uri.scheme!=='file' || document.uri.authority || !document.uri.fsPath.endsWith('.kt')) return [];
+    if (!document || document.uri.scheme!=='file' || document.uri.authority || !document.uri.fsPath.endsWith('.kt')) return undefined;
     const file=workspacePath(document.uri.fsPath,roots(),{directory:false});
     const key=fileKey(file);
     const matches=[...indexes.values()].filter(index => index.files.has(key));
-    if (matches.length!==1) return [];
-    const results=definitionForKmp(matches[0],{file,text:document.getText(),position},cancellation);
+    return matches.length===1 ? [matches[0],{file,text:document.getText(),position},cancellation] : undefined;
+  }
+
+  function inWorkspace(results) {
     return results.map(item => {
       const uri=vscode.Uri.parse(item.uri);
       if (uri.scheme!=='file' || uri.authority || uri.query || uri.fragment || !vscode.workspace.getWorkspaceFolder(uri)) {
@@ -346,6 +348,11 @@ function registerKmpWorkbench(vscode,java) {
       const {start,end}=item.range;
       return {...item,uri,range:new vscode.Range(start.line,start.character,end.line,end.character)};
     });
+  }
+
+  function definition(request,cancellation) {
+    const known=indexed(request,cancellation);
+    return known ? inWorkspace(definitionForKmp(...known)) : [];
   }
 
   async function stop() {
@@ -361,9 +368,14 @@ function registerKmpWorkbench(vscode,java) {
   }
 
   subscriptions.push(vscode.languages.registerDefinitionProvider({scheme:'file',language:'kotlin',pattern:'**/*.kt'}, {
-    provideDefinition(document,position,cancellation) {
-      try {return definition({document,position},cancellation).map(item => new vscode.Location(item.uri,item.range));}
-      catch {return undefined;}
+    async provideDefinition(document,position,cancellation) {
+      try {
+        const known=indexed({document,position},cancellation), {version}=document;
+        const results=known ? await findKmpDefinition(...known) : [];
+        trusted(cancellation);
+        if (known && (document.version!==version || ![...indexes.values()].includes(known[0]))) return undefined;
+        return inWorkspace(results).map(item => new vscode.Location(item.uri,item.range));
+      } catch {return undefined;}
     }
   }));
   if (vscode.workspace.onDidChangeWorkspaceFolders) subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(() => {

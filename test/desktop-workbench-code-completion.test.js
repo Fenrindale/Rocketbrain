@@ -6,11 +6,14 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
+const { applyDesktopExtensionProfile } = require('../desktop/extension-profile.cjs');
 const { createWorkbench } = require('./support/desktop-workbench-harness.js');
 
 // The settings of Rocketbrain behind the rows of Java (package.json, docs/desktop-04880-java-completion.md).
 const own = Object.entries(require('../package.json').contributes.configuration.properties).filter(([key]) => key.startsWith('rocketbrain.editor.completion.') || key === 'rocketbrain.java.commandCompletion').map(([key, item]) => [key, item.default]);
-const defaults = new Map([...own, ['editor.quickSuggestions', { other: 'on', comments: 'off', strings: 'off' }],
+// As the application sets it (desktop/extension-profile.cjs).
+const quickSuggestions = applyDesktopExtensionProfile(require('../package.json')).contributes.configurationDefaults['editor.quickSuggestions'];
+const defaults = new Map([...own, ['editor.quickSuggestions', quickSuggestions],
   ['editor.acceptSuggestionOnCommitCharacter', true], ['editor.parameterHints.enabled', true],
   ['javascript.suggest.includeAutomaticOptionalChainCompletions', true], ['javascript.suggest.classMemberSnippets.enabled', true]]);
 

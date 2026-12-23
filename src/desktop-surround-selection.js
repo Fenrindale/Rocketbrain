@@ -38,15 +38,18 @@ function surroundRows(ids, templates = []) {
   return rows;
 }
 
-/** Surround With for the editor that has the keys. Answers the command: nothing happens where nothing can go around the code. */
-function registerDesktopSurround(vscode, getSqlOptions = () => undefined) {
+/**
+ * Surround With for the editor that has the keys. Answers the command: nothing happens where nothing can go around the code.
+ * dialectOf: the SQL dialect of a document, which says what begins a comment and what a quote. Without one it is read as MySQL.
+ */
+function registerDesktopSurround(vscode, dialectOf = () => undefined) {
   const execute = (id, ...args) => Promise.resolve(vscode.commands.executeCommand(id, ...args));
   return async function surround() {
     const editor = vscode.window.activeTextEditor, document = editor?.document, family = FAMILIES[document?.languageId];
     if (!family || editor.selections.length !== 1 || document.isClosed || vscode.workspace.fs.isWritableFileSystem(document.uri.scheme) === false) return undefined;
     const text = document.getText(), { selection } = editor, { version } = document; if (text.length > LONGEST) return undefined;
     const isSame = () => vscode.window.activeTextEditor === editor && !document.isClosed && document.version === version && editor.selections.length === 1 && editor.selection.isEqual(selection);
-    const place = family === 'java' ? javaPlace(text, document.offsetAt(selection.start), document.offsetAt(selection.end)) : sqlPlace(text, document.offsetAt(selection.start), document.offsetAt(selection.end), getSqlOptions(document) ?? {});
+    const place = family === 'java' ? javaPlace(text, document.offsetAt(selection.start), document.offsetAt(selection.end)) : sqlPlace(text, document.offsetAt(selection.start), document.offsetAt(selection.end), { dialect: dialectOf(document) });
     if (!place) return undefined; const { start, end } = place; let ids = place.rows, templates = [];
     if (family === 'java') {
       let type;
@@ -72,7 +75,7 @@ function registerDesktopSurround(vscode, getSqlOptions = () => undefined) {
       if (!text.slice(0, start).endsWith(row.abbreviation) && await execute('rocketbrain.desktop.liveTemplates.expand', { key: row.template, selection: [start, end] }).catch(() => false)) return true;
       return execute('rocketbrain.liveTemplates.insert', { prefix: row.abbreviation });
     }
-    const size = Number(editor.options.tabSize) || 4, step = editor.options.insertSpaces === false ? '\t' : ' '.repeat(Math.max(1, Math.min(8, size)));
+    const size = Number(editor.options.indentSize) || Number(editor.options.tabSize) || 4, step = editor.options.insertSpaces === false ? '\t' : ' '.repeat(Math.max(1, Math.min(8, size)));
     const made = row.id === 'fold' || row.id === 'region' ? foldForm(text, place, row.id, COMMENT[family]) : family === 'java' ? javaForm(text, place, row.id, { step }) : sqlForm(text, place, row.id);
     // One change, which one Undo takes back.
     if (!await editor.edit(builder => { for (const [from, to, words] of made.edits) builder.replace(new vscode.Range(point(from), point(to)), words); })) return false;

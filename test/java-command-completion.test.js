@@ -201,7 +201,7 @@ test('behind its type this is the receiver of a method', async () => {
   const lift = wrapped('rest();', 'void lift(Crate this..|, int more)'); assert.deepEqual(await commandEditor(lift).labels(), ['Comment with block comment', 'Reformat code', 'Change signature', 'Move', 'Type info', 'Extract method', 'Go to members']);
   // The commands of the method go to its name, those of the value take the word.
   const taken = async row => { const page = commandEditor(lift), after = await page.take(row); return [after.split('\n')[8].trim(), ...page.ran.map(([id, selected]) => [id.split('.').at(-1), selected].join(' ').trim())]; };
-  assert.deepEqual(await taken('Change signature'), ['void lift|(Crate this, int more) {', 'changeSignature']); assert.deepEqual(await taken('Move'), ['void lift|(Crate this, int more) {', 'moveSelected']); assert.deepEqual(await taken('Type info'), ['void lift(Crate [this], int more) {', 'typeInfo this']);
+  assert.deepEqual(await taken('Change signature'), ['void lift|(Crate this, int more) {', 'changeSignature']); assert.deepEqual(await taken('Move'), ['void lift|(Crate this, int more) {', 'moveSelected']); assert.deepEqual(await taken('Type info'), ['void lift(Crate [this], int more) {', 'typeHint this']);
   assert.deepEqual(await taken('Comment with block comment'), ['void lift(Crate /*this|*/, int more) {']); assert.deepEqual(await taken('Reformat code'), ['void lift(Crate this|, int more) {'], 'nothing for a single word');
   // Its type and the parameters behind it are what they are without it.
   assert.equal(kindAt(wrapped('rest();', 'void lift(Crate| this, int more)'))[0], 'parameterType'); assert.deepEqual(kindAt(wrapped('rest();', 'void lift(Crate this, int more|)')), ['parameter', 'more']);
@@ -249,6 +249,40 @@ test('code that is still being typed is read as it is meant', () => {
   assert.equal(placed(wrapped('String[] all = {\n            run(() -> {\n                make(2)|\n            })\n        };')).place.isOpen, true, 'a statement inside of a value');
 });
 
+/** What is known of a place, without what the end of its statement decides. */
+const known = marked => { const { text, place } = placed(marked); return place && { kind: place.kind, code: text.slice(place.start, place.end), name: place.name && text.slice(...place.name), statement: place.statement && text.slice(place.statement.start, place.statement.end).replace(/;$/u, ''), value: place.value && text.slice(place.value.start, place.value.end), isOpen: place.isOpen, ids: idsAt(marked) }; };
+
+test('a place inside of a statement that is being typed is read as in the finished one', () => {
+  // The editor has closed the bracket, so something stands behind the place. The finished statement has a semicolon, or a block where one belongs.
+  for (const [code, end = ';'] of [['make(label.trim()|)'], ['String own = label.concat(label.trim()|)'], ['return Math.max(more, label.length()|)'], ['make(more++|)'], ['make(label.trim()|, 1)'], ['return label.length()| + 1'], ['make(new Crate()|)'], ['make(all[0]|)'], ['int[] all = { label.length()| }'], ['make(label.trim()|\n        )'], ['if (label.isEmpty()|)'], ['while (any instanceof String text|)'], ['for (String each : names.subList(0, 1)|)'], ['switch (label.trim()|)', ' { }'], ['synchronized (names.get(0)|)', ' { }'], ['try (var in = open(label.trim()|))', ' { }'], ['names.forEach(each -> make(each.trim()|))'], ['make(label.trim()|) // note', ' // note']]) for (const next of ['', '\n        rest();', '\n        return 0;']) {
+    const wanted = known(wrapped(code.endsWith('// note') ? code.replace(' // note', '; // note') + next : code + end + next)), found = known(wrapped(code + next)); assert.ok(wanted?.ids.length > 4, code); assert.deepEqual(found, wanted, code + next);
+  }
+  // On one line with the braces around it, in a branch and in a switch.
+  for (const [open, shut] of [['if (more > 0) { make(label.trim()|)', ' }'], ['if (more > 0) make(label.trim()|)', '\n        else rest();'], ['do make(label.trim()|)', '\n        while (more > 0);'], ['switch (more) {\n            case 1 -> make(label.trim()|)', '\n            default -> rest();\n        }'], ['switch (more) {\n            case 1:\n                make(label.trim()|)', '\n            default:\n        }']]) assert.deepEqual(known(wrapped(open + shut)), known(wrapped(`${open};${shut}`)), open);
+  // What is typed in the body of a lambda or of an object stands in a statement that is not finished either, so that nothing around it could be read.
+  for (const [body, isOpen] of [['label.trim()|;'], ['label.trim();|'], ['label.trim()|', true], ['make(label.trim()|)'], ['if (label.isEmpty()|) return;\n            rest();']]) for (const [head, foot] of [['names.forEach(each -> {', '})'], ['Runnable later = () -> {', '}'], ['new Thread(new Runnable() {\n            public void run() {', '}\n        })'], ['make(new java.util.ArrayList<String>() {\n            public int size() {', '}\n        })']]) for (const next of ['', '\n        rest();']) {
+    const code = shut => wrapped(`${head}\n            ${body}\n        ${foot}${shut}${next}`), found = known(code('')); assert.ok(found?.ids.length > 4, code('')); assert.deepEqual(found, known(code(';')), code('')); assert.equal(found.isOpen, isOpen, code(''));
+  }
+  assert.deepEqual(kindAt(wrapped('Object own = new Object() {\n            public String toString|() { return ""; }\n        }')), ['methodName', 'public String toString() { return ""; }'], 'a member of such an object');
+  // Finished code that goes on over a line stays one statement, and what can't be told stays unread.
+  assert.deepEqual(known(wrapped('make(label.trim()|,\n            1);')).ids, known(wrapped('make(label.trim()|, 1);')).ids); assert.equal(placed(wrapped('make("a"|')).place.isLast, undefined, 'the call goes on'); assert.equal(placed(wrapped('make(label.trim()|')).place?.isOpen, undefined);
+});
+
+test('a block inside of a statement that is being typed ends without a semicolon', () => {
+  const each = (...lines) => ['names.forEach(each -> {', ...lines.map(line => `    ${line}`), '})'].join('\n        '), kind = (...lines) => ['int kind = switch (more) {', ...lines.map(line => `    ${line}`), '}'].join('\n        ');
+  for (const code of [
+    // Behind the block of an arrow case no semicolon may stand, wherever the switch is.
+    kind('case 1 -> {', '    rest();|', '    yield 2;', '}', 'default -> 3;'), kind('case 1 -> {', '    make(label.trim()|);', '    yield 2;', '}', 'case 2, 3 -> {', '    yield 4;', '}', 'default -> 3;'), kind('case 1 -> {', '    yield 2;', '}|', 'default -> 3;'), kind('case 1 -> {', '    yield 2;', '}', 'case MOST| -> {', '    yield 3;', '}', 'default -> 3;'),
+    kind('case 1 -> {', '    names.forEach(each -> {', '        each.trim()|;', '    });', '    yield 2;', '}', 'default -> 3;'), kind('case 1: {', '    label.trim();|', '    yield 2;', '}', 'default:', '    yield 3;'), kind('case 1 -> {', '    rest();|', '    yield 2;', '}', 'default -> 3;').replace('int kind =', 'return'), each('switch (more) {', '    case 1 -> {', '        each.trim();|', '    }', '    default -> rest();', '}'),
+    // What goes on behind a block on a line of its own.
+    each('if (more > 1) {', '    each.trim()|;', '}', 'else {', '    rest();', '}'), each('if (more > 1) {', '    rest();', '}|', 'else {', '    rest();', '}'), each('try {', '    each.trim()|;', '}', 'catch (RuntimeException e) {', '    rest();', '}', 'finally {', '    rest();', '}'), each('do {', '    each.trim()|;', '}', 'while (more > 1);'), each('{', '    each.trim()|;', '    rest();', '}'),
+    // The last brace belongs to a value: of a lambda, of an object, whose members end by themselves, of an array.
+    each('rest();').replace('})', '}|)'), 'Runnable later = () -> {\n            rest();\n        }|', 'Object own = new Object() {\n            void open() {\n                rest();\n            }|\n        }', 'List<String> own = new java.util.ArrayList<>() {{\n            add(label.trim()|);\n        }}', 'int[] all = new int[] {1, 2}|'
+  ]) for (const next of ['', '\n        rest();', '\n        return 0;']) { const wanted = known(wrapped(`${code};${next}`)), found = known(wrapped(code + next)); assert.ok(wanted?.ids.length > 2, code); assert.deepEqual({ ...found, isOpen: undefined }, wanted, code + next); }
+  // Finished code stays what it is: a lambda in an array ends with its brace, and what an annotation stands in front of can begin on the next line.
+  assert.deepEqual(kindAt(wrapped('Runnable[] all = {() -> {\n            rest();\n        }|, null};')), ['call', '() -> {\n            rest();\n        }']); const above = member => idsAt(wrapped(`Object own = new Object() {\n            @Override|${member}\n        };`)), line = ' public String toString() { return ""; }'; assert.ok(above(line).includes('declaration')); assert.deepEqual(above(line.replace(' ', '\n            ')), above(line));
+});
+
 test('what is not closed yet is not taken along', () => {
   assert.equal(placed(wrapped('foo("a"|')).place.isLast, undefined, 'the call goes on'); assert.deepEqual(kindAt('class A {\n    void a() {\n    }|'), ['method', 'void a() {\n    }'], 'not the class'); assert.deepEqual(kindAt('class A {\n    void a() {\n        if (b) {\n        }|\n'), ['block', 'if (b) {\n        }']);
   // Behind the last semicolon of such a file the statement is meant, not the method that is still open.
@@ -263,7 +297,7 @@ test('letters find a command at its words, by its other name too', () => {
   assert.deepEqual(find('if'), ["Surround with 'if'", "Surround with 'if / else'", 'Go to members (File Structure)', 'Introduce field (Extract field)'], 'two letters that were exchanged'); assert.deepEqual(find('extract'), ['Extract method', 'Introduce constant (Extract constant)', 'Introduce field (Extract field)', 'Introduce parameter (Extract parameter)', 'Introduce variable (Extract local variable)']);
   assert.deepEqual(find('introduce'), ['Extract method (Introduce method)', 'Introduce constant', 'Introduce field', 'Introduce parameter', 'Introduce variable']); assert.equal(find('').length, rows.length); assert.deepEqual(C.matchOf({ label: 'Rename' }, 'ren'), { isTag: false, rest: 'ame' }); assert.deepEqual(find('block'), ['Comment with block comment']);
   // Letters that are the whole other name are told from those that begin a word of the name: the row shows the other name then, and comes first.
-  const gone = C.COMMANDS.find(item => item.id === 'delete'); assert.deepEqual(C.matchOf(gone, 'delete'), { isTag: true, isWhole: true, rest: '' }); assert.deepEqual(C.matchOf(gone, 'DELETE'), { isTag: true, isWhole: true, rest: '' }); assert.deepEqual(C.matchOf(gone, 'del'), { isTag: false, rest: 'ete element' }); assert.deepEqual(C.matchOf(gone, 'delete e'), { isTag: false, rest: 'lement' });
+  const gone = C.COMMANDS.find(item => item.id === 'delete'); assert.deepEqual(C.matchOf(gone, 'delete'), { isTag: true, isWhole: true, rest: ' element' }); assert.deepEqual(C.matchOf(gone, 'DELETE'), { isTag: true, isWhole: true, rest: ' element' }); assert.deepEqual(C.matchOf({ label: 'Extract method', tag: 'Introduce method' }, 'introduce method'), { isTag: true, isWhole: true, rest: '' }); assert.deepEqual(C.matchOf(gone, 'del'), { isTag: false, rest: 'ete element' }); assert.deepEqual(C.matchOf(gone, 'delete e'), { isTag: false, rest: 'lement' });
   assert.deepEqual(find('delete'), ['Delete element (delete)', 'Safe delete']); assert.deepEqual(find('surround with'), SURROUND.map(id => `${C.COMMANDS.find(item => item.id === id).label} (surround with)`)); assert.deepEqual(find('surround'), SURROUND.map(id => C.COMMANDS.find(item => item.id === id).label)); assert.deepEqual(find('surround with \'f'), ["Surround with 'for'"]);
 });
 
@@ -293,6 +327,15 @@ test('comments and the deletion of an element', () => {
   assert.equal(deleted(wrapped('switch (more) { case 1 -> weight++;| default -> rest(); }')), wrapped('switch (more) {  default -> rest(); }'), 'on one line');
 });
 
+test('a new statement inside of an unfinished one is the one of the finished code', () => {
+  const made = (marked, kind) => { const { text, place } = placed(marked), { edits, select } = C.surroundOf(text, place, kind); return shown(text, edits, select); };
+  // The code behind needs the variable, the else belongs to the if around the statement, and an object takes a variable that nobody changes.
+  for (const code of ['int size = each.length();|\n            make(size);', 'int size = each.length()|\n            make(size);', 'if (more > 1)\n                each.trim();|\n            else\n                rest();', 'if (more > 1)\n                each.trim()|\n            else\n                rest();', 'while (more > 1) each.trim();|', 'String own = each;\n            make(own);|']) for (const kind of ['if', 'while', 'tryCatch', 'runnable']) {
+    const around = end => wrapped(`names.forEach(each -> {\n            ${code}\n        })${end}\n        rest();`); assert.equal(made(around(''), kind), made(around(';'), kind).replace('\n        });\n        rest();', '\n        })\n        rest();'), `${kind} ${code}`);
+  }
+  assert.match(made(wrapped('names.forEach(each -> {\n            int size = each.length();|\n            make(size);\n        })'), 'if'), /int size = 0;\n {12}if \(\|\) \{\n {16}size = each\.length\(\);\n {12}\}\n/u);
+});
+
 test('a statement is taken into a new one', () => {
   const around = (marked, kind, more) => { const { text, place } = placed(marked), made = C.surroundOf(text, place, kind, more); return [shown(text, made.edits, made.select), made.isNamed]; }, block = (code, more) => kind => around(wrapped(code), kind, more)[0], rest = block('rest();|');
   const body = '{\n            rest();\n        }';
@@ -300,6 +343,12 @@ test('a statement is taken into a new one', () => {
   assert.equal(rest('tryCatch'), wrapped(`try ${body} catch (Exception e) {\n            [throw new RuntimeException(e);]\n        }`)); assert.equal(rest('tryFinally'), wrapped(`try ${body} finally {\n            |\n        }`)); assert.equal(rest('tryCatchFinally'), wrapped(`try ${body} catch (Exception e) {\n            [throw new RuntimeException(e);]\n        } finally {\n        }`));
   // A call at the end of its statement takes the whole statement along, and names that are taken are not used again.
   assert.equal(block('label.trim()|;')('if'), wrapped('if (|) {\n            label.trim();\n        }')); assert.match(block('int e = 1;\n        rest();|')('tryCatch'), /catch \(Exception ex\) \{\n {12}\[throw new RuntimeException\(ex\);\]/u);
+  // A name is taken where a variable has it. A method that is called has none, neither has what stands behind a dot, nor a variable of another method.
+  const named = (kind, code, own = '') => /Runnable \[(\w+)\]|\(Exception (\w+)\)/u.exec(around(wrapped(`${code}rest();|`).replace('class Crate {', `class Crate {\n    ${own}`), kind)[0]).slice(1).find(Boolean);
+  for (const [name, next, kind] of [['runnable', 'runnable1', 'runnable'], ['e', 'ex', 'tryCatch'], ['e', 'ex', 'tryCatchFinally']]) {
+    for (const [code, own] of [[`${name}();\n        `], [`label.${name}();\n        `], [`this.${name} = more;\n        `], [`run(Crate::${name});\n        `], ['', `void other() { int ${name} = 1; }`], ['', `void ${name}(int ${name}) { }`]]) assert.equal(named(kind, code, own), name, `${kind} ${code}${own ?? ''}`);
+    for (const [code, own] of [[`int ${name} = 1;\n        `], ['', `int ${name};`], ['', `int first, ${name} = 2;`]]) assert.equal(named(kind, code, own), next, `${kind} ${code}${own ?? ''}`);
+  }
   // What the code behind it needs is declared before it, when that can be written.
   assert.equal(block('int half = more / 2;|\n        rest(half);')('if'), wrapped('int half = 0;\n        if (|) {\n            half = more / 2;\n        }\n        rest(half);')); assert.equal(block('List<String> all = make();|\n        all.clear();')('if'), wrapped('List<String> all = null;\n        if (|) {\n            all = make();\n        }\n        all.clear();')); assert.match(block('int half = more / 2;|\n        rest();')('if'), /\{\n {12}int half = more \/ 2;\n {8}\}/u); assert.match(block('var half = more / 2;|\n        rest(half);')('if'), /\{\n {12}var half = more \/ 2;\n {8}\}/u);
   const [text, isNamed] = around(wrapped('label.trim(more);|'), 'runnable'); assert.equal(isNamed, true); assert.equal(text, wrapped('Runnable [runnable] = new Runnable() {\n            public void run() {\n                label.trim(more);\n            }\n        };', 'int fill(final int more, final String label)'));
@@ -369,6 +418,13 @@ test('the window beside the list shows all that Delete element takes', () => {
   // Whatever the deletion leaves in the file is not shown either.
   for (const marked of [inClass('    /** How much fits. */\n    int size;|\n', name), inClass('    /** How much fits. */\n    int size();|\n').replace('class', 'interface'), inClass(name, '\n    /**\n     * Opens it.\n     */\n    public void open() {\n    }|\n\n', name), inClass('    // How much fits.\n    int size;|\n', name),
     inClass('    int first; /** The one before. */\n    int size;|\n'), inClass('    /* How much fits. */\n    int size;|\n'), inClass('    void open() {\n        /** No documentation of a member. */\n        name = "";|\n    }\n', name)]) assert.equal(about(marked).code, gone(marked), marked);
+  // The last of some things between commas takes the comma in front of it. A comment behind that comma tells of the one before: it stays, and is not shown.
+  const without = marked => { const { text, place } = placed(marked), [start, end, comma = [0, 0]] = C.deletionOf(text, place); return text.slice(0, comma[0]) + text.slice(comma[1], start) + text.slice(end); };
+  for (const [marked, left, code, line] of [
+    ['enum Kind {\n    ONE, // the first\n    TWO|\n}\n', 'enum Kind {\n    ONE // the first\n}\n', ',\nTWO', 2], ['enum Kind {\n    ONE, // the first\n    TWO| // the second\n}\n', 'enum Kind {\n    ONE // the first\n     // the second\n}\n', ',\nTWO', 2],
+    ['enum Kind {\n    ONE, // the first\n    // the second\n    TWO|(2);\n}\n', 'enum Kind {\n    ONE // the first\n    ;\n}\n', ',\n// the second\nTWO(2)', 2], ['enum Kind {\n    ONE, /* the first */ TWO|\n}\n', 'enum Kind {\n    ONE /* the first */ \n}\n', ', TWO', 2],
+    ['record Pair(\n    int left, // the left one\n    int right|\n) {\n}\n', 'record Pair(\n    int left // the left one\n) {\n}\n', ',\nint right', 2], ['record Pair(\n    // the left one\n    int left|,\n    int right\n) {\n}\n', 'record Pair(\n    int right\n) {\n}\n', '// the left one\nint left,', 2],
+    ['enum Kind {\n    ONE,\n    // the second\n    TWO|\n}\n', 'enum Kind {\n    ONE\n}\n', ',\n// the second\nTWO', 2], ['enum Kind { ONE, TWO| }\n', 'enum Kind { ONE }\n', ', TWO', 1]]) { assert.equal(without(marked), left, marked); assert.deepEqual(about(marked), { code, line }, marked); }
   assert.deepEqual(about(inClass(name, '\n    // Opens it.\n    void open() {\n    }|\n')), { code: '// Opens it.\nvoid open() {\n}', line: 4 }, 'a line comment alike'); assert.deepEqual(about(inClass('    // Sizes.\n\n    int size;|\n', name)), { code: 'int size;', line: 4 }, 'not one that an empty line parts from it');
 });
 

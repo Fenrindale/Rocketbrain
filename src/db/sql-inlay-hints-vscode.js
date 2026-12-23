@@ -1,24 +1,39 @@
 'use strict';
 
 const { insertValueColumnHints } = require('./sql-inlay-hints');
+const { analysisOf } = require('./sql-vscode');
+
+// The SQL mode of a session decides how " and \ are read, and a statement may have set another one.
+const MODES = [[], ['ANSI_QUOTES'], ['NO_BACKSLASH_ESCAPES'], ['ANSI_QUOTES', 'NO_BACKSLASH_ESCAPES']];
+function sameInEachMode(text, catalog) {
+  if (!/["\\]/.test(text)) return true;
+  const [first, ...others] = MODES.map(sqlMode => JSON.stringify(insertValueColumnHints(text, { ...catalog, sqlMode })));
+  return others.every(other => other === first);
+}
 
 function registerSqlInlayHints(vscode, { getMode, catalogSnapshot, isProfileSql,
   captureProfileSqlCatalog, onDidChangeDatabase, onDidChangeProfileSessions,
   onDidChangeSqlFileProfile } = {}) {
   const changes = new vscode.EventEmitter();
   const subscriptions = [changes];
-  const profileCatalogs = new Map();
-  let disposed = false;
+  const profileCatalogs = new Map(), analysis = analysisOf(vscode);
+  let disposed = false, activeCatalog;
   const active = document => !disposed && getMode?.() === 'datagrip' &&
     vscode.workspace.isTrusted && document?.languageId === 'sql' && !document.isClosed &&
     vscode.window.activeTextEditor?.document === document;
   const config = document => vscode.workspace.getConfiguration('rocketbrain.sql.inlayHints', document.uri);
   const enabled = document => config(document).get('enabled', true) && config(document).get('insertValues', true);
   const refresh = () => { if (!disposed) changes.fire(); };
-  const invalidate = () => { profileCatalogs.clear(); refresh(); };
+  const invalidate = () => { profileCatalogs.clear(); activeCatalog = undefined; refresh(); };
 
-  async function catalogFor(document) {
+  async function catalogFor(document, text) {
     if (isProfileSql?.(document)) {
+      // The checks of a console keep its catalog and renew it when the schema changes, so the hints read none of their own after each
+      // statement that ran. Only where the mode of the session decides what is shown, the session is asked.
+      if (analysis) {
+        const catalog = analysis.consoleCatalog(document);
+        if (!catalog || sameInEachMode(text, catalog)) return catalog;
+      }
       const key = document.uri.toString();
       let frame = profileCatalogs.get(key);
       try { frame?.assertCurrent(); }
@@ -33,19 +48,22 @@ function registerSqlInlayHints(vscode, { getMode, catalogSnapshot, isProfileSql,
     }
     // The ordinary query console is an untitled SQL editor bound to the active data source.
     if (document.uri.scheme !== 'untitled') return;
-    return catalogSnapshot?.();
+    // This is a copy of the whole catalog, so it is taken once for each state of the database.
+    return onDidChangeDatabase ? activeCatalog ??= catalogSnapshot?.() : catalogSnapshot?.();
   }
 
   async function provideInlayHints(document, range, token) {
     if (!active(document) || !enabled(document) || token?.isCancellationRequested) return [];
-    const version = document.version;
+    const version = document.version, text = document.getText();
+    // Without an INSERT there is nothing to hint, and nothing is read for it.
+    if (!/insert/iu.test(text) || !/values/iu.test(text)) return [];
     try {
-      const catalog = await catalogFor(document);
+      const catalog = await catalogFor(document, text);
       if (!active(document) || !enabled(document) || token?.isCancellationRequested ||
           document.version !== version || !catalog) return [];
       const start = range ? document.offsetAt(range.start) : 0;
-      const end = range ? document.offsetAt(range.end) : document.getText().length;
-      return insertValueColumnHints(document.getText(), catalog)
+      const end = range ? document.offsetAt(range.end) : text.length;
+      return insertValueColumnHints(text, catalog)
         .filter(hint => hint.offset >= start && hint.offset <= end)
         .map(hint => {
           const item = new vscode.InlayHint(document.positionAt(hint.offset), hint.label,
@@ -62,6 +80,7 @@ function registerSqlInlayHints(vscode, { getMode, catalogSnapshot, isProfileSql,
   subscriptions.push(vscode.workspace.onDidChangeConfiguration(event => {
     if (event.affectsConfiguration('rocketbrain.sql.inlayHints')) refresh();
   }));
+  if (analysis) subscriptions.push(analysis.onDidChange(refresh));
   if (onDidChangeDatabase) subscriptions.push(onDidChangeDatabase(invalidate));
   if (onDidChangeProfileSessions) subscriptions.push(onDidChangeProfileSessions(invalidate));
   if (onDidChangeSqlFileProfile) subscriptions.push(onDidChangeSqlFileProfile(invalidate));
@@ -72,6 +91,7 @@ function registerSqlInlayHints(vscode, { getMode, catalogSnapshot, isProfileSql,
   return { refresh, dispose() {
     disposed = true;
     profileCatalogs.clear();
+    activeCatalog = undefined;
     for (const subscription of subscriptions) subscription.dispose();
   } };
 }

@@ -180,8 +180,9 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   context.subscriptions.push(sourcePlaces.onDidChange(() => schemaTree.refresh()));
   const mysqlTables = new (require('./db/live/mysql-tables').MysqlTables)();
   const tableQueries = 'rocketbrain.database.tableQueries';
+  const pageSize = () => { const size = vscode.workspace.getConfiguration('rocketbrain.database').get('dataEditor.pageSize', 500); return Number.isInteger(size) && size >= 1 && size <= 5000 ? size : 500; };
   liveTables = new LiveTables({ results, grid: liveGrid, trusted: () => vscode.workspace.isTrusted && !state.disposed,
-    pageSize: () => { const size = vscode.workspace.getConfiguration('rocketbrain.database').get('dataEditor.pageSize', 500); return Number.isInteger(size) && size >= 1 && size <= 5000 ? size : 500; },
+    pageSize,
     memory: { read: key => context.workspaceState.get(tableQueries, {})[key],
       write(key, value) {
         const { [key]: _, ...others } = context.workspaceState.get(tableQueries, {});
@@ -300,8 +301,22 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         openEditors: editors.filter(binding => open.has(binding.uri.toString())).length };
     });
   }
+  // Other connections see what a schema statement did in a transaction only once that ends. For each console that has such a one:
+  // whether its session tells of the transaction. MySQL and MariaDB commit such a statement by itself.
+  const openSchemaChanges = new Map();
+  function schemaChangesEnded(id) {
+    if (!openSchemaChanges.delete(id)) return;
+    consoleSchemaChanges++;
+    profileSessions.get(id)?.changed?.({ schema: true });
+  }
   let lastProfileState = '[]';
   function publishProfileSessions() {
+    // However it ended: a statement, the toolbar, Services or a lost connection.
+    if (!state.disposed) for (const [id, told] of openSchemaChanges) {
+      const record = profileSessions.get(id);
+      if (!told && !record) openSchemaChanges.delete(id);
+      else if (told && !record?.db.getSessionState(id).inTransaction) schemaChangesEnded(id);
+    }
     const next = JSON.stringify(profileSessionList());
     if (lastProfileState === next) return;
     lastProfileState = next;
@@ -1117,20 +1132,21 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     publishProfileSessions();
     return { sessionId: selection.sessionId, uri: editor.document.uri.toString() };
   }
-  async function inspectProfileSessionCatalog(selection, { observeReference = false } = {}) {
+  async function readProfileSessionCatalog(selection, record, { observeReference = false } = {}) {
+    const session = record.db.getSessionState(selection.sessionId);
+    if (!session.connected || session.needsReconnect || session.outcomeUnknown) {
+      throw Error('Resolve the selected profile session before opening its catalog.');
+    }
+    const referenceContext = observeReference && await record.db.observeSqlReferenceContext(selection.sessionId);
+    const catalog = await record.db.metadata();
+    if (requireProfileSession(selection) !== record || catalog.database !== record.profile.database) {
+      throw Error('The profile session changed during catalog inspection.');
+    }
+    return { profile: { ...record.profile }, catalog, ...(referenceContext && { referenceContext }) };
+  }
+  async function inspectProfileSessionCatalog(selection) {
     const record = requireProfileSession(selection);
-    return withSession(selection.sessionId, async () => {
-      const session = record.db.getSessionState(selection.sessionId);
-      if (!session.connected || session.needsReconnect || session.outcomeUnknown) {
-        throw Error('Resolve the selected profile session before opening its catalog.');
-      }
-      const referenceContext = observeReference && await record.db.observeSqlReferenceContext(selection.sessionId);
-      const catalog = await record.db.metadata();
-      if (requireProfileSession(selection) !== record || catalog.database !== record.profile.database) {
-        throw Error('The profile session changed during catalog inspection.');
-      }
-      return { profile: { ...record.profile }, catalog, ...(referenceContext && { referenceContext }) };
-    });
+    return withSession(selection.sessionId, () => readProfileSessionCatalog(selection, record));
   }
   const pendingProfileCatalogReads = new Map(), profileCatalogReadTails = new Map();
   function sharedProfileCatalogRead(sessionId, key, read) {
@@ -1154,57 +1170,52 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (!origin?.sessionId || !binding || currentDocument() !== document) return;
     const selection = { sessionId: origin.sessionId, profileId: origin.profileId };
     const record = requireProfileSession(selection);
-    const documentVersion = document.version, resolveMode = managedResolveMode(document);
-    const assertSelection = () => {
+    const { connectionId, database, schemaRevision } = record.db.getSessionState(selection.sessionId);
+    const changed = () => Error(typeCompletion ? 'The bound database session changed. Open completion again.' :
+      'The bound database session changed. Copy the reference again.');
+    // A catalog belongs to the session and its schema. What was typed, run or looked at while it was read makes nobody read it again.
+    function sameSession() {
       origin.assertCurrent();
-      if (document.isClosed || document.version !== documentVersion || currentDocument() !== document ||
-          managedResolveMode(document) !== resolveMode) {
-        throw Error('The SQL document or resolve mode changed. Resolve the symbol again.');
-      }
-    };
-    assertSelection();
-    const session = record.db.getSessionState(selection.sessionId);
-    const schemaRevision = session.schemaRevision;
-    const key = JSON.stringify([selection.sessionId, record.epoch, session.connectionId, schemaRevision,
+      const session = record.db.getSessionState(selection.sessionId);
+      if (document.isClosed || requireProfileSession(selection) !== record || existingBinding(document) !== binding ||
+          !session.connected || session.connectionId !== connectionId || session.database !== database ||
+          session.schemaRevision !== schemaRevision || session.needsReconnect || session.outcomeUnknown) throw changed();
+      return session;
+    }
+    function assertCurrent() {
+      const session = sameSession();
+      if (typeCompletion) assertBinding(document, binding);
+      if (currentDocument() !== document || session.inTransaction || session.busy || state.running.has(selection.sessionId)) throw changed();
+    }
+    // A reading that began before another console changed a table, or before Refresh, is not the one to wait for: it may show the old schema.
+    const key = JSON.stringify([selection.sessionId, record.epoch, connectionId, schemaRevision, consoleSchemaChanges, state.epoch, state.metadata?.revision ?? null,
       document.uri.toString(), origin.schema, typeCompletion ? 'types' : 'references', requestedSchema ?? null]);
     const captured = await sharedProfileCatalogRead(selection.sessionId, key, () => {
-      assertSelection();
-      if (requireProfileSession(selection) !== record || existingBinding(document) !== binding) {
-        throw Error('The SQL console changed while reading its catalog. Resolve the symbol again.');
-      }
-      return typeCompletion
-        ? record.db.captureSqlTypeCompletionCatalog(selection.sessionId, requestedSchema)
-        : inspectProfileSessionCatalog(selection, { observeReference: true });
+      sameSession();
+      if (currentDocument() !== document) throw changed();
+      if (typeCompletion) return record.db.captureSqlTypeCompletionCatalog(selection.sessionId, requestedSchema);
+      if (state.running.has(selection.sessionId)) throw Error('Cancel or finish the query in this console first.');
+      return readProfileSessionCatalog(selection, record, { observeReference: true });
     });
-    assertSelection();
+    // Whether it may be shown now is for those to ask who show it.
+    if (typeCompletion) sameSession(); else assertCurrent();
     const { catalog, referenceContext } = captured;
     if (!catalog.semanticContextObserved || !referenceContext ||
-        catalog.database !== (requestedSchema ?? referenceContext.database) || catalog.dialect !== referenceContext.dialect ||
+        referenceContext.connectionId !== connectionId || referenceContext.database !== database ||
+        catalog.database !== (requestedSchema ?? database) || catalog.dialect !== referenceContext.dialect ||
         catalog.serverVersion !== referenceContext.serverVersion) return;
-    function assertCurrent() {
-      origin.assertCurrent();
-      if (typeCompletion) assertBinding(document, binding);
-      const session = record.db.getSessionState(selection.sessionId);
-      if (currentDocument() !== document || document.isClosed || requireProfileSession(selection) !== record ||
-          !session.connected || session.connectionId !== referenceContext.connectionId || session.database !== referenceContext.database ||
-          session.schemaRevision !== schemaRevision ||
-          session.needsReconnect || session.outcomeUnknown || session.inTransaction || session.busy ||
-          state.running.has(selection.sessionId)) {
-        throw Error(typeCompletion ? 'The bound database session changed. Open completion again.' :
-          'The bound database session changed. Copy the reference again.');
-      }
-    }
-    assertCurrent();
     const frame = { catalog: { ...catalog, sqlMode: referenceContext.sqlMode }, assertCurrent };
     if (!typeCompletion) return frame;
-    const guardedRead = async operation => {
-      assertCurrent();
-      const result = await withSession(selection.sessionId, operation);
-      assertCurrent();
+    // A question of the editor is no statement of the user: the console is not shown as running, and what is run meanwhile waits for it.
+    const guardedRead = (operation, assert) => sharedProfileCatalogRead(selection.sessionId, `question:${randomUUID()}`, async () => {
+      assert();
+      const result = await operation();
+      assert();
       return result;
-    };
-    return { ...frame, revalidate: () => guardedRead(() => captured.revalidate()),
-      routineArgumentTypes: target => guardedRead(() => captured.routineArgumentTypes(target)) };
+    });
+    // Behind a statement that runs there, and one that was started since says nothing against the answer: it is asked for again after that.
+    return { ...frame, revalidate: () => guardedRead(() => captured.revalidate(), sameSession),
+      routineArgumentTypes: target => guardedRead(() => captured.routineArgumentTypes(target), assertCurrent) };
   }
   async function withManagedSqlObjectSource(document, action, assertSelection = () => {}, { allowInactive = false } = {}) {
     if (!isManagedConsole(document) || !allowInactive && currentDocument() !== document || typeof action !== 'function') {
@@ -1558,7 +1569,13 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       target.key === current.key && target.database === current.database;
   }
   // A console that ran one of these may see other tables and columns afterwards.
-  const changesSchema = sql => !/^(?:\s+|--[^\r\n]*|#[^\r\n]*|\/\*[\s\S]*?\*\/|\()*(?:SELECT|WITH|TABLE|VALUES|INSERT|REPLACE|UPDATE|DELETE|SHOW|DESC|DESCRIBE|EXPLAIN|SET|COMMIT|ROLLBACK)\b/iu.test(sql);
+  // What stands before the first word is a pattern of its own with nothing behind it, so nothing in it is tried a second way: together with
+  // the words, a comment that is a ruler of forty dashes took ten seconds.
+  const lead = /^(?:[\s(]+|--[^\r\n]*|#[^\r\n]*|\/\*[^]*?\*\/)*/u;
+  // BEGIN and END on their own belong to a transaction; a block of statements may hold anything.
+  const harmless = /^(?:(?:SELECT|WITH|TABLE|VALUES|INSERT|REPLACE|UPDATE|DELETE|SHOW|DESC|DESCRIBE|EXPLAIN|SET|COMMIT|ROLLBACK|ABORT|START\s+TRANSACTION|SAVEPOINT|RELEASE)\b|(?:BEGIN|END)(?:\s+(?:WORK|TRANSACTION|DEFERRED|IMMEDIATE|EXCLUSIVE))*\s*;?\s*$)/iu;
+  const changesSchema = sql => !harmless.test(sql.replace(lead, ''));
+  const endsTransaction = sql => /^(?:(?:COMMIT|END|ABORT)\b|ROLLBACK\b(?!\s+(?:(?:WORK|TRANSACTION)\s+)?TO\b))/iu.test(sql.replace(lead, ''));
   let consoleSchemaChanges = 0;
   /** A check box of Settings > Database > Query Execution: reviewParameters, showExecutionTime or warnUnsafeQueries. All are on at first. */
   const executionSwitch = (document, name) => require('./db/query-execution-settings').executionSwitch((key, fallback) => vscode.workspace.getConfiguration('rocketbrain.database', document?.uri).get(key, fallback), name);
@@ -1701,22 +1718,26 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
           viewColumn: editor?.document === document ? editor.viewColumn : undefined,
           ...(afterLineNumber && { afterLineNumber }),
           ...(dedicated && { profileSessionId: binding.id }) } }) };
-      id = results.begin(executionSql, source, { ...origin,
+      // The first run reads a whole page, or 500 rows where a page is smaller: its pages are then turned without another run.
+      const pageLimit = Math.max(500, pageSize());
+      id = results.begin(executionSql, source, { ...origin, ...(db.consoleQueryLimits && { pageLimit }),
         ...(session && { cancelQuery: () => cancelBoundQuery(binding, db) }),
         // DataGrip's page buttons run the statement again on the same console and read another page;
         // Count Rows runs its COUNT statement there.
         ...(session && db.consoleQueryLimits && (() => {
           const countSql = live ? db.countRowsSql(executionSql) : require('./db/count-rows-sql').countRowsSql(executionSql);
+          // They are sent as the first run is, so what ran there runs here.
+          const direct = dedicated && { direct: true };
           return {
             fetchPage: async (skipRows, maxRows) => {
               sameConsole();
-              const page = await withSession(binding.id, (sessionId, database) => database.query(executionSql, { sessionId, ...database.consoleQueryLimits, maxRows, skipRows }));
+              const page = await withSession(binding.id, (sessionId, database) => database.query(executionSql, { sessionId, ...database.consoleQueryLimits, maxRows, skipRows, page: true, ...direct }));
               if (gridConsole) await liveGrid.describe(gridConsole, page);
               return page;
             },
             readRows: (signal, each) => { sameConsole(); return withSession(binding.id, (sessionId, database) => database.readRows(executionSql, { sessionId, signal }, each)); },
             ...(countSql && { countRows: { sql: countSql, run: () => { sameConsole(); return withSession(binding.id, (sessionId, database) =>
-              database.query(countSql, { sessionId, ...database.consoleQueryLimits, maxRows: 1 })); } } })
+              database.query(countSql, { sessionId, ...database.consoleQueryLimits, maxRows: 1, ...direct })); } } })
           };
         })()) });
       if (inlineQuery) await results.show(queryAnchor, id);
@@ -1729,7 +1750,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         cancel: () => cancelBoundQuery(binding, db) ?? false
       });
       // MySQL and MariaDB consoles run without a practical timeout; the other engines keep their own bounds.
-      const consoleLimits = db.consoleQueryLimits ?? { maxRows: 500, timeoutMs: 5000 };
+      const consoleLimits = db.consoleQueryLimits ? { ...db.consoleQueryLimits, maxRows: pageLimit } : { maxRows: 500, timeoutMs: 5000 };
       if (range) mark = runMarks.begin(document, range);
       startedAt = performance.now();
       try { result = await db.query(executionSql, { sessionId: binding.id, ...consoleLimits, allowUnboundedDml, ...(dedicated && { direct: true }) }); }
@@ -1772,9 +1793,21 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         if (stopOnExecutionError) throw error;
       } else throw error;
     } finally {
-      if (dedicated && id && !session?.readOnly && changesSchema(sql)) consoleSchemaChanges++;
+      const schema = Boolean(id && session && !session.readOnly) && changesSchema(sql), own = live && id && !session?.readOnly ? profileSessions.get(binding.id) : undefined;
+      if (schema) consoleSchemaChanges++;
       state.running.delete(binding.id); updateStatus();
-      if (live && id && !session?.readOnly) profileSessions.get(binding.id)?.changed?.({ schema: changesSchema(sql) });
+      // The sessions of the dedicated consoles tell nothing of a statement in an ordinary one.
+      if (schema && !dedicated) profileSessionEvents.fire();
+      own?.changed?.({ schema });
+      if (own && !state.disposed && profileSessions.get(binding.id) === own) {
+        const told = own.db.getSessionState(binding.id).inTransaction;
+        // A driver may not know of a transaction that was typed, or that a typed COMMIT ended it. Then the words say it.
+        if (endsTransaction(sql) && openSchemaChanges.has(binding.id)) {
+          schemaChangesEnded(binding.id); profileSessionEvents.fire();
+          if (told) openSchemaChanges.set(binding.id, told);
+        }
+        if (schema) openSchemaChanges.set(binding.id, told);
+      }
     }
     return id;
   }
@@ -2700,7 +2733,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
 
   function jdbcResult(report) {
     return { columns: report.columns.map(column => column.name), rows: report.rows,
-      rowCount: report.rows.length, truncated: report.truncated === true,
+      rowCount: report.rows.length, truncated: report.truncated === true, ...(report.cut?.length && { cut: report.cut }),
       durationMs: report.durationMs ?? 0, affectedRows: 0 };
   }
 
@@ -3371,10 +3404,13 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       if(!state.mysql||request.connectionEpoch!==state.epoch)throw new Error('The database connection changed. Preview the script again.');
       const binding=bindings.get(request.documentUri);
       if(!binding||binding.id!==request.sessionId||binding.epoch!==state.epoch)throw new Error('The SQL console changed. Preview the script again.');
-      const db=state.db;return withSession(binding.id,()=>db.runScript({reviewId:request.reviewId,
+      const db=state.db,report=await withSession(binding.id,()=>db.runScript({reviewId:request.reviewId,
         allowImplicitCommit:request.allowImplicitCommit===true,allowUnboundedDml:request.allowUnboundedDml===true,
         allowTransactionCommit:request.allowTransactionCommit===true,
         cancellation:request.cancellation}));
+      // As after such a statement of its own. A called routine may hold one.
+      if(report.statements.some(statement=>(statement.ddl||statement.first==='CALL')&&statement.status!=='not-run')){consoleSchemaChanges++;profileSessionEvents.fire();}
+      return report;
     },
     discardSqlScript(reviewId, connectionEpoch) {
       return state.mysql && state.epoch === connectionEpoch ? state.db.discardScript(reviewId) : false;

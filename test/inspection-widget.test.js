@@ -9,7 +9,7 @@ const path = require('node:path');
 const test = require('node:test');
 const esbuild = require('esbuild');
 const { browserRuntime } = require('./helpers/browser-runtime');
-const { sourcePath, edits, patchText, patchSource } = require('../desktop/problem-tooltip.cjs');
+const { sourcePath, problemFix, edits, patchText, patchSource } = require('../desktop/problem-tooltip.cjs');
 
 const workbench = path.join(__dirname, '..', 'desktop', 'workbench'), runtime = browserRuntime(), options = { skip: runtime.skip };
 const contents = `${['URI', 'IModelService', 'ICommandService', 'IContextKeyService', 'IKeybindingService', 'IMarkerService'].map(name => `export const ${name} = '${name}';`).join('\n')}
@@ -124,6 +124,86 @@ test('the tooltip of a problem has the message, the first fix and More actions�
   const fixture = edits.map(([before]) => before).join('\n'), patched = patchText(fixture);
   assert.ok(!patched.includes('Quick Fix...') && patched.includes('More actions…') && patched.includes("commandId: 'rocketbrain.desktop.applyShownFix'") && patched.includes('export const shownProblemFix'));
   assert.throws(() => patchText(`${fixture}\nconst $ = dom.$;\n`), /missing or repeated/); assert.throws(() => patchText(fixture.replace('Quick Fix...', 'Fix')), /missing or repeated/); assert.throws(() => patchSource(fixture), /Unexpected original/);
+  // The tooltip takes the fix that is chosen for its own problem; without one it has no row below the message.
+  assert.ok(patched.includes(problemFix) && patched.includes('firstFix = problemFix(actions.validActions, marker);') && patched.includes('hasCodeActions: !!firstFix };') && patched.includes('if (!firstFix) {') && !patched.includes('actions.validActions[0]'));
   const patcher = fs.readFileSync(path.join(__dirname, '..', 'desktop', 'patch-workbench.cjs'), 'utf8');
   assert.match(patcher, /verify\(problemTooltipPath, digest\(problemTooltip\), problemTooltipSha256\);/); assert.match(patcher, /fs\.writeFileSync\(problemTooltipFile, patchProblemTooltipSource\(problemTooltip\)\);/);
+});
+
+// The changed parts of the tooltip at work: marks are the problems at one place, actionsOf what can be done there for each range asked about.
+async function tooltip(marks, actionsOf) {
+  const [dollar, source, severity, place, status, head, ask, then, known, row, get] = edits.map(([before]) => before);
+  const code = patchText(`${dollar}export class Tooltip {
+	recentMarkerCodeActionsInfo: any; _languageFeaturesService: any = {};
+	constructor(private readonly _editor: any) {}
+	render(context: any, hoverParts: any[]) {
+		const markerHoverForStatusbar = hoverParts.sort((a, b) => b.marker.severity - a.marker.severity)[0];
+${status}		return disposables;
+	}
+	words(markerHover: any, source: any, code: any) {
+${source}		}
+${severity}		}
+	}
+${head}		const disposables = new DisposableStore();
+${place}${ask}		disposables.add(toDisposable(() => codeActionsPromise.cancel()));
+${then}${known}					actions.dispose();
+					return;
+				}
+				let showing = false;
+				disposables.add(toDisposable(() => { if (!showing) { actions.dispose(); } }));
+${row}					commandId: 'more', run: () => { showing = true; shown(actions); }
+				});
+		}, () => undefined);
+		return disposables;
+	}
+${get}}`), calls = [], rows = [], module_ = { exports: {} }, toDisposable = dispose => ({ dispose });
+  const stand = {
+    dom: { $: () => ({ style: {} }) }, nls: { localize: (_key, text) => text }, MarkerSeverity: { Error: 8, Warning: 4, Info: 2 }, Progress: {}, markerCodeActionTrigger: {}, ApplyCodeActionReason: {}, shown: set => calls.push(['more', set.of]), toDisposable,
+    DisposableStore: class { all = []; add(item) { this.all.push(item); return item; } dispose() { for (const item of this.all.splice(0)) item.dispose(); } }, Range: class { constructor(...at) { this.at = at.join(); } },
+    CodeActionController: { get: () => ({ applyCodeAction: async item => { calls.push(['apply', item.action.title]); } }) },
+    getCodeActions: async (_providers, _model, range) => { calls.push(['ask', range.at]); await new Promise(setImmediate); return { of: range.at, validActions: actionsOf(range.at), dispose: () => calls.push(['dispose', range.at]) }; },
+    // As in Code OSS: what comes after the end is disposed of.
+    createCancelablePromise(run) {
+      const token = { isCancellationRequested: false }, made = run(token), promise = new Promise((resolve, reject) => { made.then(value => { if (!token.isCancellationRequested) return resolve(value); value?.dispose?.(); reject(Error('Canceled')); }, reject); });
+      return { cancel: () => { token.isCancellationRequested = true; }, then: (...then) => promise.then(...then) };
+    },
+  };
+  new Function('module', 'exports', ...Object.keys(stand), esbuild.transformSync(code, { loader: 'ts', format: 'cjs' }).code)(module_, module_.exports, ...Object.values(stand));
+  const made = new module_.exports.Tooltip({ getModel: () => ({}), focus() {} }), box = made.render({ statusBar: { append: element => element, addAction: item => rows.push(item) }, hide: () => calls.push(['hide']) }, marks.map(marker => ({ marker })));
+  return { rows, box, take: () => calls.splice(0), key: () => module_.exports.shownProblemFix.run, settled: async () => { for (let at = 0; at < 8; at++) await new Promise(setImmediate); } };
+}
+
+test('of two problems at one place the tooltip has the fix of the worst one that has a fix', async () => {
+  const at = (message, severity, startColumn, endColumn) => ({ message, severity, startLineNumber: 5, startColumn, endLineNumber: 5, endColumn }), warning = at('not needed', 4, 23, 43), error = at('wrong', 8, 7, 43), wide = '5,7,5,43', narrow = '5,23,5,43';
+  const fix = (title, marker) => ({ action: { title, diagnostics: [{ ...marker }] } }), named = { action: { title: "Inspection 'Loops' options", diagnostics: [{ ...error }], command: { $ident: 'rocketbrain.java.inspections.live /7', id: '__vsc0' } } }, titles = shown => shown.rows.map(row => row.label);
+  // Every action of the place comes for either problem, as the Java engine answers.
+  for (const [name, all] of Object.entries({ 'nothing for the error': [fix('Remove call', warning)], 'only the options of its inspection': [named, fix('Remove call', warning)] })) {
+    const shown = await tooltip([warning, error], () => all); await shown.settled(); assert.deepEqual(titles(shown), ['Remove call', 'More actions…'], name); assert.deepEqual(shown.take(), [['ask', wide], ['dispose', wide], ['ask', narrow]], name);
+    // More actions… has the list of the same problem; the fix keeps it until it is done.
+    shown.rows[1].run(); assert.deepEqual(shown.take(), [['more', narrow]]); assert.equal(typeof shown.key(), 'function'); shown.rows[0].run(); await shown.settled(); assert.deepEqual(shown.take(), [['hide'], ['apply', 'Remove call'], ['dispose', narrow]]); shown.box.dispose(); assert.equal(shown.key(), undefined);
+  }
+  const worst = await tooltip([warning, error], () => [fix('Remove call', warning), fix('Correct it', error)]); await worst.settled(); assert.deepEqual(titles(worst), ['Correct it', 'More actions…']); assert.deepEqual(worst.take(), [['ask', wide]], 'the others are not asked about'); worst.box.dispose(); assert.deepEqual(worst.take(), [['dispose', wide]]);
+  const none = await tooltip([warning, error], () => [named]); await none.settled(); assert.deepEqual(titles(none), []); assert.deepEqual(none.take(), [['ask', wide], ['dispose', wide], ['ask', narrow], ['dispose', narrow]]);
+  // A tooltip that is gone asks no more and keeps nothing.
+  const gone = await tooltip([warning, error], () => [fix('Remove call', warning)]); gone.box.dispose(); await gone.settled(); assert.deepEqual(titles(gone), []); assert.deepEqual(gone.take(), [['ask', wide], ['dispose', wide]]);
+});
+
+test('the first fix of a problem is not one of another problem at its place', () => {
+  const module_ = { exports: {} }; new Function('module', 'exports', esbuild.transformSync(problemFix, { loader: 'ts', format: 'cjs' }).code)(module_, module_.exports);
+  const at = (message, startColumn, endColumn, line = 5) => ({ message, startLineNumber: line, startColumn, endLineNumber: line, endColumn }), loop = at('put together in a loop', 7, 43), call = at('not needed', 23, 43), copy = marker => ({ ...marker });
+  const action = (title, diagnostics, more = {}) => ({ action: { title, ...diagnostics && { diagnostics: diagnostics.map(copy) }, ...more } }), options = marker => action("Inspection 'Loops' options", [marker], { command: { $ident: 'rocketbrain.java.inspections.live /7', id: '__vsc0', arguments: ['rocketbrain.java.inspections.live /7'] } });
+  const chosen = (marker, ...actions) => module_.exports.problemFix(actions, marker)?.action.title;
+  // The narrow problem comes first in the answer, and it alone has a fix.
+  assert.equal(chosen(loop, action('Remove call', [call]), action('Cleanup code', [call]), options(loop)), undefined); assert.equal(chosen(call, action('Remove call', [call]), action('Cleanup code', [call]), options(loop)), 'Remove call');
+  assert.equal(chosen(call, options(loop), action('Remove call', [call])), 'Remove call', 'the options of the other problem do not hide the fix');
+  // The options are no fix, whatever stands beside them.
+  assert.equal(chosen(loop, options(loop)), undefined); assert.equal(chosen(loop, options(loop), action('Use a builder', [loop])), 'Use a builder'); assert.equal(chosen(loop, options(loop), action('First', [loop]), action('Second', [loop], { isPreferred: true })), 'Second');
+  assert.equal(chosen(loop, action("Inspection 'Loops' options", [loop], { command: { $ident: 'other.command /7', id: '__vsc1' } })), "Inspection 'Loops' options", 'only the options of Rocketbrain');
+  // The same message twice at one start or at one end is two problems.
+  assert.equal(chosen(at('not needed', 7, 43), action('Remove call', [call])), undefined); assert.equal(chosen(at('not needed', 23, 30), action('Remove call', [call])), undefined); assert.equal(chosen(at('not needed', 23, 43, 6), action('Remove call', [call])), undefined);
+  // The engine names every problem of the place in each action, and the fixes of SQL name none.
+  assert.equal(chosen(loop, action('For both', [call, loop]), action('Use a builder', [loop])), 'Use a builder'); assert.equal(chosen(loop, action('First', [call, loop]), action('Second', [call, loop], { isPreferred: true })), 'Second');
+  assert.equal(chosen(loop, action('First'), action('Second', undefined, { isPreferred: true })), 'Second'); assert.equal(chosen(loop, action('First', [])), 'First'); assert.equal(chosen(loop), undefined);
+  // The marker of a whole line begins at its first word by the time the tooltip asks.
+  assert.equal(chosen(at('a line', 5, Number.MAX_VALUE), action('Remove line', [at('a line', 1, Number.MAX_VALUE)])), 'Remove line');
 });

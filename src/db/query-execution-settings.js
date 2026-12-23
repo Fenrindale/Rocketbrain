@@ -69,9 +69,14 @@ function executionSwitch(get, key) {
   if (!BOOLEAN_KEYS.includes(key)) throw fail('Unknown query execution switch.');
   return get(key, DEFAULTS[key]) !== false;
 }
-/** Whether the Parameters window opens before a run: always while their review is on, otherwise only for a parameter that has no value yet. */
+/** Among the values of a console: the statement that the values of its `?` were given for. The first `?` of another statement is another parameter. */
+const POSITIONAL_SOURCE = Symbol('statement of the positional values');
+/**
+ * Whether the Parameters window opens before a run: always while their review is on, otherwise only for a parameter that has no value yet.
+ * A name keeps its value in every statement of the console, a `?` in the statement it was given for (`row.statement`).
+ */
 function reviewsParameters(review, asked, known) {
-  return review || !asked.every(row => known?.has(row.key));
+  return review || !asked.every(row => known?.has(row.key) && (row.statement === undefined || known.get(POSITIONAL_SOURCE) === row.statement));
 }
 
 function supportedChoices(key) {
@@ -138,7 +143,7 @@ function* scan(text, { dialect = 'mysql', noBackslashEscapes } = {}, state = { a
     }
     if (depth === 0 && /^(?:UNION|INTERSECT|EXCEPT)$/i.test(code)) { operators.push({ start: codeStart, end: codeStart + code.length }); tail = []; }
     if (depth === 0 && operators.length && /^(?:ORDER|LIMIT)$/i.test(code)) tail.push(codeStart);
-    if (code) body.word(code);
+    body.word(code, text, codeStart);
     code = '';
   };
   for (let i = start; i < text.length; i++) {
@@ -191,25 +196,26 @@ function* scan(text, { dialect = 'mysql', noBackslashEscapes } = {}, state = { a
       if (WORD.test(text)) { code = text.slice(i, WORD.lastIndex); codeStart = i; mark(i, code.length); i = WORD.lastIndex - 1; continue; }
     } else if (/[A-Za-z0-9_$]/.test(c)) { if (!code) codeStart = i; code += c; mark(i); continue; }
     word();
-    if (c === '-' && next === '-' && /\s/.test(text[i + 2] || ' ')) {
+    // The comments of the other dialects were taken above: there a # begins a name (#temp, serial#) or is an operator.
+    if (!foreign && c === '-' && next === '-' && /\s/.test(text[i + 2] || ' ')) {
       lineComment = true; i++; continue;
     }
-    if (c === '#') { lineComment = true; continue; }
-    if (c === '/' && next === '*') {
+    if (!foreign && c === '#') { lineComment = true; continue; }
+    if (!foreign && c === '/' && next === '*') {
       // MySQL and MariaDB run what stands in /*! … */ and /*M! … */; dumps keep their triggers in it.
-      blockComment = !foreign && /^M?!/u.test(text.slice(i + 2, i + 4)) ? 'code' : true;
+      blockComment = /^M?!/u.test(text.slice(i + 2, i + 4)) ? 'code' : true;
       if (blockComment === 'code') mark(i);
       i++; continue;
     }
     if (!foreign && (c === "'" || c === '"' || c === '`')) { quote = c; quoteStart = i; mark(i); continue; }
-    if (c === '(') { depth++; parens.push({ start: i, query: false, operators: [] }); mark(i); continue; }
+    if (c === '(') { depth++; parens.push({ start: i, query: false, operators: [] }); body.sign(c); mark(i); continue; }
     if (c === ')') {
       const open = parens.pop();
       if (open?.query) nestedRanges.push({ start: open.start, end: i + 1, operators: open.operators });
-      depth = Math.max(0, depth - 1); mark(i); continue;
+      depth = Math.max(0, depth - 1); body.sign(c); mark(i); continue;
     }
-    if (c === ';') { mark(i); if (delimiter === ';' && !body.open()) finish(i + 1); continue; }
-    if (c !== ' ' && c !== '\n' && c !== '\r' && c !== '\t' && !/\s|\uFEFF/.test(c)) mark(i);
+    if (c === ';') { mark(i); body.sign(c); if (delimiter === ';' && !body.open()) finish(i + 1); continue; }
+    if (c !== ' ' && c !== '\n' && c !== '\r' && c !== '\t' && !/\s|\uFEFF/.test(c)) { body.sign(c); mark(i); }
   }
   word();
   if (quote) throw fail(`The SQL quote at offset ${quoteStart} is not closed.`);
@@ -426,5 +432,5 @@ function resolveQueryExecution(input, settingsInput = DEFAULTS) {
     ranges: [{ start: current.start, end: current.end }] };
 }
 
-module.exports = { OPTIONS, DEFAULTS, MAX_SQL_LENGTH, supportedChoices, validateSettings, readQueryExecutionSettings, executionSwitch, reviewsParameters,
+module.exports = { OPTIONS, DEFAULTS, MAX_SQL_LENGTH, supportedChoices, validateSettings, readQueryExecutionSettings, executionSwitch, reviewsParameters, POSITIONAL_SOURCE,
   eachStatement, splitVisibleStatements, statementsFrom, statementEndBefore, statementBounds, lastStatement, caretOnStatement, resolveQueryExecution };

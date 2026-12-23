@@ -1,13 +1,14 @@
 'use strict';
 
 const path = require('node:path');
+const { isWithin } = require('../disk-events');
 
 // The builds behind the Build tool window: each one is told to the window when it starts, what it writes, and the problems it left
 // (desktop/workbench/rocketbrainBuildWindow.ts draws it).
 
 const WINDOW = 'rocketbrain.desktop.buildWindow', VIEW = 'rocketbrain.java.buildOutput';
 const SOURCES = '**/*.{java,kt,kts,groovy,gradle,xml,properties,yml,yaml,json,toml}';
-const OUTPUT = /[\\/](?:target|build|out|bin|node_modules|\.git|\.gradle|\.idea|\.settings)[\\/]/i;
+const OUTPUT = ['target', 'build', 'out', 'bin', 'node_modules', '.git', '.gradle', '.idea', '.settings'];
 // Of its warnings a Java compiler tells of its own accord only the use of what will be removed. The others belong to the
 // inspections, which show them in the editor and in Problems.
 const REMOVED = new Set([1400, 1401, 1402, 1403, 1404, 1410, 1411, 1412, 1413, 1414, 1427, 1428, 1431, 1432]);
@@ -52,7 +53,7 @@ function registerBuilds(vscode, { output, backgroundTasks, quiet = 250, longest 
   const title = () => vscode.workspace.name || (root() ? path.basename(root()) : 'Project');
   const send = event => Promise.resolve(vscode.commands.executeCommand(WINDOW, event)).catch(() => undefined);
   const watcher = vscode.workspace.createFileSystemWatcher?.(SOURCES);
-  const touch = uri => { if (!OUTPUT.test(uri.fsPath)) changed = true; };
+  const touch = uri => { if (!isWithin(vscode.workspace, uri.fsPath, OUTPUT)) changed = true; };
   // The desktop draws the view itself.
   const view = vscode.window.registerTreeDataProvider?.(VIEW, { getTreeItem: item => item, getChildren: () => [] });
   const subscriptions = [view, watcher, watcher?.onDidChange(touch), watcher?.onDidCreate(touch), watcher?.onDidDelete(touch)].filter(Boolean);

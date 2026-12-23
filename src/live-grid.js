@@ -3,7 +3,7 @@
 const { randomUUID } = require('node:crypto');
 const { gridSource } = require('./db/grid-source');
 const { gridStatements, previewText, quoteName, writable } = require('./db/grid-statements');
-const { relationsOf, relationWhere } = require('./live-relations');
+const { relationsOf, relationWhere, same } = require('./live-relations');
 
 const rowsOf = changes => {
   if (!changes || !['updates', 'inserts', 'deletes'].every(key => Array.isArray(changes[key])) || Buffer.byteLength(JSON.stringify(changes), 'utf8') > 1024 * 1024) throw Error('The changes of this grid cannot be read. Reload the page.');
@@ -92,6 +92,8 @@ class LiveGrid {
     const links = relationsOf(await this._links(console, edit), name, edit.columns);
     const link = links.length === 1 ? links[0] : links[target];
     if (!link) return links.length ? links.map(item => ({ table: item.table, columns: item.incoming ? item.referenced : item.columns })) : undefined;
+    const part = (record.result.cut ?? []).find(([row, at]) => chosen.includes(rows[row]) && link.columns.some(key => same(key, edit.columns[at].name)));
+    if (part) throw Error(`Only the beginning of ${edit.columns[part[1]].name} was read, so its related rows cannot be found.`);
     await console.openRelated({ name: link.table, schema: link.schema ?? undefined, catalog: link.catalog ?? undefined, kind: 'table' }, relationWhere(link, { shown: edit.columns, rows: chosen, dialect: console.dialect }));
     return undefined;
   }
@@ -102,9 +104,9 @@ class LiveGrid {
     return { console, record };
   }
   _statements(record, console, changes) {
-    const { edit, rows } = record.result;
+    const { edit, rows, cut } = record.result;
     if (!edit.canEdit) throw Error('The rows of this result cannot be changed.');
-    return gridStatements({ dialect: console.dialect, name: edit.name, columns: edit.columns, keySize: edit.keySize, rowIds: edit.rowIds, rows }, rowsOf(changes));
+    return gridStatements({ dialect: console.dialect, name: edit.name, columns: edit.columns, keySize: edit.keySize, rowIds: edit.rowIds, rows, cut }, rowsOf(changes));
   }
   /** Asks before unsubmitted changes go. Answers whether they are gone. */
   async leaveChanges(id) {

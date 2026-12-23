@@ -62,10 +62,28 @@ test('an indentation of two and the depth of empty lines follow the code around 
   assert.deepEqual([['select id,\n|\nfrom crate;', 4], ['select 1;\n|', 0], ['|', 0]].map(([marked, wanted]) => { const [text, at] = split(marked); return sqlIndent(text, at, { unit: 4, dialect: 'sqlite' }) === wanted; }), [true, true, true]);
 });
 
+test('Enter and Backspace go by the line that a head of several lines begins on', async () => {
+  const { javaEnter, javaBackspace } = await java, run = marked => { const [text, at] = split(marked), edit = javaEnter(text, at, { unit: 4 }); return joined(...applied(text, at, edit)); };
+  assert.equal(run('class Kettle {\n    void boil(int level,\n              int time) {|\n}\n'), 'class Kettle {\n    void boil(int level,\n              int time) {\n        |\n    }\n}\n');
+  assert.equal(run('class Kettle {\n    void boil() {\n        if (hot &&\n                full) {|}\n    }\n}\n'), 'class Kettle {\n    void boil() {\n        if (hot &&\n                full) {\n            |\n        }\n    }\n}\n');
+  assert.equal(run('class Kettle {\n    void boil() {\n        if (hot &&\n                full) {\n            pour();|\n        }\n    }\n}\n'), 'class Kettle {\n    void boil() {\n        if (hot &&\n                full) {\n            pour();\n            |\n        }\n    }\n}\n');
+  assert.equal(run('class Kettle extends Pot\n        implements Tool {|'), 'class Kettle extends Pot\n        implements Tool {\n    |\n}'); assert.equal(run('class Kettle {\n    int cups =\n            switch (level) {|\n}\n'), 'class Kettle {\n    int cups =\n            switch (level) {\n                |\n            }\n}\n', 'a switch in an expression has its own line');
+  const [text, at] = split('class Kettle {\n    void boil(int level,\n              int time) {\n                      |pour();\n    }\n}\n'); assert.equal(joined(...applied(text, at, javaBackspace(text, at, 4))), 'class Kettle {\n    void boil(int level,\n              int time) {\n        |pour();\n    }\n}\n');
+});
+
+test('a path in a comment and a backslash before the end of a text hide no code', async () => {
+  const { javaEnter, javaTokens } = await java, run = marked => { const [text, at] = split(marked); return joined(...applied(text, at, javaEnter(text, at, { unit: 4 }))); };
+  assert.equal(run('class Kettle {\n    /**\n     * Takes /cups/** and more.|\n     */\n    void boil() {\n    }\n}\n'), 'class Kettle {\n    /**\n     * Takes /cups/** and more.\n     * |\n     */\n    void boil() {\n    }\n}\n', 'no second end of the comment');
+  assert.equal(run('class Kettle {\n    String text = """\n            one\\\\""";\n    void boil() {|\n}\n'), 'class Kettle {\n    String text = """\n            one\\\\""";\n    void boil() {\n        |\n    }\n}\n');
+  assert.deepEqual(javaTokens('"""\n one\\\\""" + """\n two\\""" three\\\\\\""" four"""').map(token => token.value), ['"""\n one\\\\"""', '+', '"""\n two\\""" three\\\\\\""" four"""'], 'only an odd number of them takes the quote');
+  assert.equal(run('class Kettle {\n    /**|\n    int boil(int level/* in cups */) {\n    }\n}\n'), 'class Kettle {\n    /**\n     * |\n     * @param level\n     * @return\n     */\n    int boil(int level/* in cups */) {\n    }\n}\n', 'one that was just begun is closed, whatever comment follows');
+  assert.deepEqual(javaTokens('/* one\n int two; /* three */').map(token => [token.kind, token.open === true]), [['block', true], ['word', false], ['word', false], ['sign', false], ['block', false]], 'a comment that was never closed ends before the next one');
+});
+
 test('a text that is being written keeps Enter, Backspace and the signs from failing', async () => {
-  const { javaEnter, javaBackspace, javaTyped, docTags } = await java, { sqlEnter } = await sql;
-  const texts = ['class A { void go( { [ } ) ] "one \'a /* b', '}}}}((((', '"""', '/**', '@', 'case', 'a ? b : c ? d', '<<<>>>', 'x -> { y -> {', "select 'a", '((((select', 'begin begin end if then', '/* /* */', '"a\\', 'switch (a) { case 1 -> { default: '];
-  for (const text of texts) for (let at = 0; at <= text.length; at++) { for (const dialect of ['sqlite', 'mysql', 'postgresql']) sqlEnter(text, at, { unit: 4, dialect }); javaEnter(text, at, { unit: 4 }); javaBackspace(text, at, 4); for (const sign of ['{', '<', '>', ';', '"']) javaTyped(text, at, sign); docTags(text.slice(at)); }
+  const { javaEnter, javaBackspace, javaTyped, javaClosing, docTags } = await java, { sqlEnter } = await sql;
+  const texts = ['class A { void go( { [ } ) ] "one \'a /* b', '}}}}((((', '"""', '/**', '@', 'case', 'a ? b : c ? d', '<<<>>>', 'x -> { y -> {', "select 'a", '((((select', 'begin begin end if then', '/* /* */', '"a\\', 'switch (a) { case 1 -> { default: ', '{ foo(a, b', '-> { ) {', 'enum A { B(1), C(, ) { , { D', '<T> { case A, B -> { new A<B[]>( ) {'];
+  for (const text of texts) for (let at = 0; at <= text.length; at++) { for (const dialect of ['sqlite', 'mysql', 'postgresql']) sqlEnter(text, at, { unit: 4, dialect }); javaEnter(text, at, { unit: 4 }); javaBackspace(text, at, 4); for (const sign of ['{', '<', '>', ';', '"']) javaTyped(text, at, sign); for (const sign of ['}', ':']) javaClosing(text, [at], sign, 4); docTags(text.slice(at)); }
 });
 
 test('the signs that bring the closing one', () => {

@@ -7,13 +7,15 @@ const { pathToFileURL } = require('node:url');
 const { lexJava,rangeAt } = require('../spring/java');
 const { inside,fail,cancelled } = require('./workbench-model');
 const { fileKey } = require('./dependency-builds');
-const { regular,safeDirectory,buildSnapshot } = require('./kmp-gradle');
+const { regular,safeDirectory } = require('./kmp-gradle');
+const { createKeptFiles } = require('./kept-files');
 
 const TYPED_SCALARS=new Set(['Any','Unit','Nothing','Boolean','Byte','Short','Int','Long','Float','Double','Char','String',
   'UByte','UShort','UInt','ULong']);
 const IDENTIFIER=/^[A-Za-z_][A-Za-z0-9_]*$/;
 const decode=new TextDecoder('utf-8',{fatal:true});
 const normal=text => text.replace(/\r\n/g,'\n');
+const digest=bytes => createHash('sha256').update(bytes).digest('hex');
 const shadowsScalar=text => [...text.matchAll(/\b(?:class|interface|object|typealias)\s+([A-Za-z_][\w]*)\b/g)]
   .some(item => TYPED_SCALARS.has(item[1]));
 
@@ -87,42 +89,64 @@ function kotlinDeclarations(text) {
   return declarations;
 }
 
-function snapshotKmpSources(model,module,targetNames,cancellation) {
+// What a check asks the disk for, step by step: a build gets its answers at once, a request of the editor beside the other work of the window.
+const AT_ONCE={list:directory => fs.readdirSync(directory,{withFileTypes:true}),
+  stats:files => files.map(file => fs.lstatSync(file,{throwIfNoEntry:false}))};
+const BESIDE={list:directory => fs.promises.readdir(directory,{withFileTypes:true}),
+  stats:files => Promise.all(files.map(file => fs.promises.lstat(file).catch(() => undefined)))};
+function atOnce(steps) {
+  let step=steps.next();
+  while (!step.done) step=steps.next(step.value);
+  return step.value;
+}
+async function beside(steps) {
+  let step=steps.next();
+  while (!step.done) step=steps.next(await step.value);
+  return step.value;
+}
+
+// kept: what an earlier snapshot has read; only the files that are other ones since then are read again.
+function* sourceSteps(disk,model,module,targetNames,cancellation,kept) {
   const allowed=new Set(module.targets.filter(target => targetNames.includes(target.name)).flatMap(target => target.main));
   const files=new Map();
   let examined=0,totalSize=0;
-  function walk(directory,sourceSet,depth) {
-    if (depth>24 || path.relative(directory,fs.realpathSync(directory))) throw fail('Kotlin source directories must be bounded physical paths.');
-    const handle=fs.opendirSync(directory);
-    try {
-      for (let entry; (entry=handle.readSync())!==null;) {
-        if (++examined>10000 || cancelled(cancellation)) throw fail('Kotlin source inspection exceeded its limit or was cancelled.');
-        if (entry.isSymbolicLink()) continue;
-        const file=path.join(directory,entry.name);
-        if (entry.isDirectory()) walk(file,sourceSet,depth+1);
-        else if (entry.isFile() && file.endsWith('.kt')) {
-          const key=fileKey(file), existing=files.get(key);
-          if (existing) {existing.sets.add(sourceSet);continue;}
-          if (files.size>=240) throw fail('Inspect at most 240 Kotlin source files.');
-          const bytes=regular(file,model.root,512*1024);
-          totalSize+=bytes.length;
-          if (totalSize>8*1024*1024) throw fail('Kotlin sources exceed their analysis byte limit.');
-          const text=normal(decode.decode(bytes));
-          files.set(key,{file,uri:pathToFileURL(file).href,text,sets:new Set([sourceSet]),
-            sha256:createHash('sha256').update(bytes).digest('hex')});
-        }
+  function* walk(directory,sourceSet,depth) {
+    // Links are passed by below, so what lies under a physical directory is physical.
+    if (depth>24 || depth===0 && path.relative(directory,fs.realpathSync(directory))) throw fail('Kotlin source directories must be bounded physical paths.');
+    const entries=yield disk.list(directory);
+    const sources=entries.filter(entry => entry.isFile() && entry.name.endsWith('.kt')).map(entry => path.join(directory,entry.name));
+    if (sources.length>240) throw fail('Inspect at most 240 Kotlin source files.');
+    const asked=Date.now(), found=yield disk.stats(sources), stats=new Map(sources.map((file,at) => [file,found[at]]));
+    for (const entry of entries) {
+      if (++examined>10000 || cancelled(cancellation)) throw fail('Kotlin source inspection exceeded its limit or was cancelled.');
+      const file=path.join(directory,entry.name);
+      if (entry.isDirectory()) yield* walk(file,sourceSet,depth+1);
+      else if (stats.has(file)) {
+        const key=fileKey(file), existing=files.get(key);
+        if (existing) {existing.sets.add(sourceSet);continue;}
+        if (files.size>=240) throw fail('Inspect at most 240 Kotlin source files.');
+        const place=kept.at(file,stats.get(file),asked), bytes=place.value ? undefined : regular(file,model.root,512*1024);
+        totalSize+=place.value?.size ?? bytes.length;
+        if (totalSize>8*1024*1024) throw fail('Kotlin sources exceed their analysis byte limit.');
+        const {source}=place.value || place.keep({size:bytes.length,
+          source:{file,uri:pathToFileURL(file).href,text:normal(decode.decode(bytes)),sha256:digest(bytes)}});
+        files.set(key,{...source,sets:new Set([sourceSet])});
       }
-    } finally {handle.closeSync();}
+    }
   }
   for (const set of module.sourceSets.filter(item => allowed.has(item.name))) {
     for (const directory of set.directories) {
       safeDirectory(model.root,directory);
-      if (fs.existsSync(directory)) walk(directory,set.name,0);
+      if (fs.existsSync(directory)) yield* walk(directory,set.name,0);
     }
   }
   const fingerprint=[...files].sort(([left],[right]) => left.localeCompare(right))
     .map(([file,info]) => [file,info.sha256,[...info.sets].sort()]);
-  return {files,fingerprint:JSON.stringify(fingerprint)};
+  return {files,fingerprint:JSON.stringify(fingerprint),kept};
+}
+
+function snapshotKmpSources(model,module,targetNames,cancellation) {
+  return atOnce(sourceSteps(AT_ONCE,model,module,targetNames,cancellation,createKeptFiles()));
 }
 
 function indexesFor(model,module,targetNames,snapshot) {
@@ -157,21 +181,36 @@ function indexesFor(model,module,targetNames,snapshot) {
       relate(actual,expected,target.name);
     }
   }
-  return {model,module,targetNames,files,links,fingerprint:snapshot.fingerprint,key};
+  return {model,module,targetNames,files,links,fingerprint:snapshot.fingerprint,kept:snapshot.kept,key};
 }
 
-function definitionForKmp(index,{file,text,position}={},cancellation) {
+// Whether the build files are the ones the model was made of.
+function* buildSteps(disk,{model,kept}) {
+  const asked=Date.now(), stats=yield disk.stats(model.digests.map(([file]) => file));
+  return model.digests.every(([file,expected],at) => {
+    if (!stats[at] || !fs.existsSync(file)) return expected===null;
+    const place=kept.at(file,stats[at],asked);
+    return (place.value || place.keep(digest(regular(file,model.root,1024*1024))))===expected;
+  });
+}
+
+function* definitionSteps(disk,index,{file,text,position}={},cancellation) {
   if (!index || typeof file!=='string' || !inside(index.model.root,file) || !position || typeof text!=='string') return [];
   const source=index.files.get(fileKey(file));
   const selected=source?.declarations.find(item => item.range.start.line===position.line &&
     position.character>=item.range.start.character && position.character<item.range.end.character);
   if (!selected) return [];
-  if (normal(text)!==source.text || JSON.stringify(buildSnapshot(index.model.root,index.model.modules))!==JSON.stringify(index.model.digests) ||
-      snapshotKmpSources(index.model,index.module,index.targetNames,cancellation).fingerprint!==index.fingerprint) {
+  const {model,module,targetNames,kept}=index;
+  if (normal(text)!==source.text || !(yield* buildSteps(disk,index)) ||
+      (yield* sourceSteps(disk,model,module,targetNames,cancellation,kept)).fingerprint!==index.fingerprint) {
     throw fail('Kotlin sources or Gradle settings changed after compile. Inspect and build again.');
   }
   return [...(index.links.get(index.key(selected))?.values()||[])].map(item => ({name:item.name,role:item.role,
     sourceSet:item.set,targets:item.targets,uri:item.uri,range:item.range}));
 }
 
-module.exports = { kotlinDeclarations,snapshotKmpSources,indexesFor,definitionForKmp };
+const definitionForKmp=(...request) => atOnce(definitionSteps(AT_ONCE,...request));
+/** definitionForKmp for the editor, which asks while the pointer moves: the same answer, later. */
+const findKmpDefinition=(...request) => beside(definitionSteps(BESIDE,...request));
+
+module.exports = { kotlinDeclarations,snapshotKmpSources,indexesFor,definitionForKmp,findKmpDefinition };

@@ -32,6 +32,8 @@ function database() {
     const text = typeof value === 'number' && Number.isInteger(value) && Math.abs(value) < 1e15 ? value.toFixed(1) : String(value);
     return text.length > CLIP ? text.slice(0, CLIP) : text;
   };
+  /** Whether a grid gets only the beginning of the value. */
+  const tooLong = value => value instanceof Uint8Array ? value.byteLength > CLIP / 2 : typeof value === 'string' && value.length > CLIP;
   // The whole value for another table or a file. Bytes keep telling that they are bytes, whatever the type of their column.
   const whole = value => value instanceof Uint8Array ? { hex: Buffer.from(value.buffer, value.byteOffset, value.byteLength).toString('hex') } : value === null || value === undefined ? null
     : typeof value === 'number' && Number.isInteger(value) && Math.abs(value) < 1e15 ? value.toFixed(1) : String(value);
@@ -62,7 +64,14 @@ function database() {
       statement.setReturnArrays(true); statement.setReadBigInts(true);
       const rows = [], result = { columns: given.map(about), rows, done: true, truncated: false };
       let count = 0, bytes = 0;
-      const take = row => { typed(result.columns, row); const cells = row.map(shown); for (const cell of cells) bytes += cell === null ? 4 : cell.length; return cells; };
+      const cut = new Map();
+      const take = row => {
+        typed(result.columns, row);
+        const cells = row.map(shown);
+        for (const cell of cells) bytes += cell === null ? 4 : cell.length;
+        if (row.some(tooLong)) cut.set(cells, [...row.keys()].filter(at => tooLong(row[at])));
+        return cells;
+      };
       // A negative skip asks for the last rows: everything is read, and only the end is kept.
       const end = skipRows < 0 ? [] : undefined;
       for (const row of statement.iterate()) {
@@ -77,6 +86,8 @@ function database() {
         rows.reverse();
         result.start = count - rows.length;
       }
+      // The places of the values that were cut, so that none of them is taken for the whole one.
+      if (cut.size) result.cut = rows.flatMap((cells, at) => (cut.get(cells) ?? []).map(column => [at, column]));
       return { results: [result], executedAt: true };
     },
     // A statement that stays open while its rows are fetched in parts.

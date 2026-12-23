@@ -114,7 +114,8 @@ test('file changes while Java mode is open are analyzed when DataGrip mode retur
     host.mode.current = 'intellij';
     host.api.refreshMode();
     await fs.writeFile(path.join(base, 'two.sql'), 'SELECT 2;');
-    host.fileChanges.fire({ files: [{ uri: uri(path.join(base, 'two.sql')) }] });
+    // The editor gives the addresses themselves (vscode.d.ts, FileCreateEvent).
+    host.fileChanges.fire({ files: [uri(path.join(base, 'two.sql'))] });
     host.mode.current = 'datagrip';
     host.api.refreshMode();
     await new Promise(resolve => setTimeout(resolve, 510));

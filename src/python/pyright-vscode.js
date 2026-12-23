@@ -3,10 +3,12 @@
 const path = require('node:path');
 const { fileURLToPath } = require('node:url');
 const { workspaceRoots, workspacePath } = require('../java/workbench-model');
+const { failureTexts, plainAnswers, quietClient } = require('../java/engine-client');
 const { pyrightLaunch, analysisSettings } = require('./pyright-runtime');
 
 const identifier = /^[_\p{ID_Start}][_\p{ID_Continue}]*$/u;
 const modeValues = ['basic', 'standard', 'strict'];
+const outputName = 'Rocketbrain Python Analysis', texts = failureTexts('Python', outputName);
 
 function reviewedRename(edit, root, newName) {
   if (!edit) return undefined;
@@ -34,7 +36,7 @@ function reviewedRename(edit, root, newName) {
 }
 
 function registerPythonTypes(vscode, onChanged) {
-  const output = vscode.window.createOutputChannel('Rocketbrain Python Analysis', { log: true });
+  const output = vscode.window.createOutputChannel(outputName, { log: true });
   let active, stopped = false, epoch = 0, pending = Promise.resolve();
   const subscriptions = [output];
   const config = uri => vscode.workspace.getConfiguration('rocketbrain.python', uri);
@@ -60,6 +62,7 @@ function registerPythonTypes(vscode, onChanged) {
     active = undefined;
     if (!old) return;
     try { await old.client.stop(5000); }
+    catch (error) { output.appendLine('Python language-server shutdown: ' + error.message); }
     finally { old.watcher.dispose(); onChanged(); }
   }
 
@@ -87,7 +90,7 @@ function registerPythonTypes(vscode, onChanged) {
       if (requestedAt !== epoch) return undefined;
       const scope = { uri: vscode.Uri.file(launch.root), name: folder.name, index: folder.index };
       const settings = analysisSettings(launch.interpreter, mode);
-      const { LanguageClient, ErrorAction, CloseAction } = require('vscode-languageclient/node');
+      const { LanguageClient, ErrorAction, CloseAction, RevealOutputChannelOn } = require('vscode-languageclient/node');
       const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(scope,
         '**/{*.py,*.pyi,pyrightconfig.json,pyproject.toml}'));
       const record = { launch, watcher, ready: false };
@@ -95,12 +98,21 @@ function registerPythonTypes(vscode, onChanged) {
         const document = event.document ?? event;
         return contains(document, record) ? next(event) : undefined;
       };
-      record.client = new LanguageClient('rocketbrain-python-types', 'Rocketbrain Python Analysis',
+      // The library doesn't call closed() when it shuts the server down after an error of the connection.
+      const ended = () => {
+        if (active !== record) return;
+        active = undefined;
+        watcher.dispose();
+        onChanged();
+      };
+      record.client = new (quietClient(LanguageClient))('rocketbrain-python-types', outputName,
         { command: launch.command, args: launch.args, options: launch.options }, {
           workspaceFolder: scope, outputChannel: output, markdown: { isTrusted: false },
+          revealOutputChannelOn: RevealOutputChannelOn.Never, initializationFailedHandler: () => false,
           documentSelector: [{ scheme: 'file', language: 'python', pattern: new vscode.RelativePattern(scope, '**/*.{py,pyi}') }],
           synchronize: { fileEvents: watcher },
           middleware: {
+            sendRequest: plainAnswers(output, texts),
             didOpen: bounded, didChange: bounded, didSave: bounded,
             workspace: {
               configuration: params => params.items.map(item => item.section?.split('.')
@@ -124,19 +136,12 @@ function registerPythonTypes(vscode, onChanged) {
               return verified ? client.protocol2CodeConverter.asWorkspaceEdit(verified) : undefined;
             }
           },
-          errorHandler: { error: () => ({ action: ErrorAction.Shutdown }), closed: () => {
-            if (active === record) {
-              active = undefined;
-              watcher.dispose();
-              onChanged();
-            }
-            return { action: CloseAction.DoNotRestart };
-          } }
+          errorHandler: { error: () => { ended(); return { action: ErrorAction.Shutdown }; }, closed: () => { ended(); return { action: CloseAction.DoNotRestart }; } }
         });
       active = record;
       let timer;
       try {
-        await Promise.race([record.client.start(), new Promise((_, reject) => {
+        await Promise.race([record.client.start().catch(cause => { throw Object.assign(Error(texts.notStarted), { cause }); }), new Promise((_, reject) => {
           timer = setTimeout(() => reject(Error('Python type analysis did not start. Check its Output channel.')), 30000);
         })]);
         trusted();

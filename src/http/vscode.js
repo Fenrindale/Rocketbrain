@@ -3,9 +3,11 @@
 const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const { isSkipped, keepList } = require('../disk-events');
 const { fromCurl, toCurl } = require('./curl');
 const { PRIVATE, PUBLIC } = require('./environments');
 const { insertion } = require('./json-insert');
+const { NOT_SEARCHED, isEnvironment, keepEnvironments } = require('./kept-environments');
 const { SHAPES, shapeText } = require('./shapes');
 const { entryAt, parseRequestFile } = require('./request-file');
 const { createHttpService } = require('./service');
@@ -13,7 +15,7 @@ const { createHttpService } = require('./service');
 // The HTTP client in the editor: what runs the requests of .http files, which environment each file uses, and what the buttons over
 // the text do. The answers show in the Services tool window, where a run of requests is a session like a program.
 
-const LANGUAGE = 'rocketbrain-http', CHOICES = 'rocketbrain.http.environments.v1', SELECT = '?', SKIPPED = '**/{.git,node_modules,build,target,bin,out,.gradle}/**';
+const LANGUAGE = 'rocketbrain-http', CHOICES = 'rocketbrain.http.environments.v1', SELECT = '?', SKIPPED = `**/{${NOT_SEARCHED}}/**`;
 const CHANGED = 'rocketbrain.desktop.debug.httpRun', TOOLBAR = 'rocketbrain.desktop.http.changed';
 const same = (a, b) => path.relative(a, b) === '';
 const inside = (folder, file) => { const way = path.relative(folder, file); return way !== '' && !way.startsWith('..') && !path.isAbsolute(way); };
@@ -22,7 +24,7 @@ const identity = entry => entry.kind === 'run' ? `run ${entry.target}` : entry.n
 const findEntry = (file, { request, index }) => file.entries.find(entry => identity(entry) === request) ?? file.requests.find(entry => entry.named && entry.name.startsWith(`${request} #`)) ?? (index ? file.requests.find(entry => String(entry.index) === String(index)) : undefined);
 
 function registerHttpTools(context, vscode, { java = {}, getMode = () => 'intellij', service: given } = {}) {
-  const scratches = path.join(context.globalStorageUri?.fsPath ?? '', 'scratches'), subscriptions = []; let disposed = false, protos;
+  const scratches = path.join(context.globalStorageUri?.fsPath ?? '', 'scratches'), subscriptions = []; let disposed = false;
   const trusted = () => { if (disposed || !vscode.workspace.isTrusted) throw Error('Trust this workspace before sending its requests.'); };
   const rootOf = file => { const folder = file && vscode.workspace.getWorkspaceFolder(vscode.Uri.file(file)) || (vscode.workspace.workspaceFolders ?? []).find(item => item.uri.scheme === 'file'); return folder?.uri.fsPath; };
   const isScratch = file => Boolean(context.globalStorageUri) && inside(scratches, file), isLog = file => path.basename(file) === 'http-requests-log.http' && path.basename(path.dirname(file)) === 'httpRequests';
@@ -31,8 +33,14 @@ function registerHttpTools(context, vscode, { java = {}, getMode = () => 'intell
   const textOf = file => opened(file)?.getText() ?? fs.readFileSync(file, 'utf8');
   const tell = (name, ...values) => { void Promise.resolve(vscode.commands.executeCommand(name, ...values)).catch(() => undefined); };
 
+  // What is kept no longer counts once something happened to its files. A folder is told of without them; what the runs write themselves holds none.
+  const isProto = file => /\.proto$/iu.test(file), forgetProtos = () => protos.forget(), typed = ({ uri }) => { if (isProto(uri.fsPath)) forgetProtos(); };
+  const mayHoldProtos = file => !isSkipped((vscode.workspace.workspaceFolders ?? []).map(item => item.uri.fsPath), file, [...NOT_SEARCHED, '.idea']);
+  const environments = keepEnvironments(vscode, { draftOf: file => { const document = opened(file); return document?.isDirty ? document.getText() : undefined; },
+    heard: (file, what) => { if (isProto(file) || protos.isKept && what !== 'changed' && mayHoldProtos(file)) forgetProtos(); if (isEnvironment(file)) tell(TOOLBAR); } });
+  subscriptions.push(environments, ...[vscode.workspace.onDidChangeWorkspaceFolders?.(forgetProtos), vscode.workspace.onDidChangeTextDocument?.(({ document }) => typed(document)), vscode.workspace.onDidCloseTextDocument?.(typed)].filter(Boolean));
   // The services of the project's .proto files, read again when one of them changes.
-  const grpcServices = () => protos ??= (async () => { const files = (await vscode.workspace.findFiles('**/*.proto', SKIPPED, 2000)).map(uri => uri.fsPath); return require('./rpc').readServices(files, file => { try { return textOf(file); } catch { return undefined; } }); })();
+  const protos = keepList(environments.disk, async () => { const files = (await vscode.workspace.findFiles('**/*.proto', SKIPPED, 2000)).map(uri => uri.fsPath); return require('./rpc').readServices(files, file => { try { return textOf(file); } catch { return undefined; } }); }), grpcServices = protos.now;
   const proxy = address => {
     const settings = vscode.workspace.getConfiguration('http'), url = settings.get('proxy'), off = settings.get('noProxy') ?? [];
     return url && settings.get('proxySupport') !== 'off' && !['localhost', '127.0.0.1', '::1'].includes(address.hostname) && !off.some(item => address.hostname === item.replace(/^\*?\./u, '') || address.hostname.endsWith(`.${item.replace(/^\*?\./u, '')}`)) ? url : undefined;
@@ -49,13 +57,11 @@ function registerHttpTools(context, vscode, { java = {}, getMode = () => 'intell
     const at = document.positionAt(before ? text.lastIndexOf('\n', before.start) + 1 : kept); edit.insert(document.uri, at, before ? `<> ${name}\n` : `\n\n<> ${name}`); await vscode.workspace.applyEdit(edit);
   }
 
-  // The folders of the project that hold environments.
-  async function environmentFolders() { const files = await vscode.workspace.findFiles(`**/{${PUBLIC},${PRIVATE}}`, SKIPPED, 200); return [...new Set(files.map(uri => path.dirname(uri.fsPath)))].sort(); }
   const choices = () => context.workspaceState.get(CHOICES) ?? {}, chosen = file => choices()[path.normalize(file).toLowerCase()] ?? '';
   async function choose({ uri, name = '' }) { const file = fileOf(uri), { [path.normalize(file).toLowerCase()]: old, ...rest } = choices(); await context.workspaceState.update(CHOICES, Object.fromEntries([...name ? [[path.normalize(file).toLowerCase(), name]] : [], ...Object.entries(rest)].slice(0, 300))); tell(TOOLBAR); return old; }
   const written = file => file.replace(/^[a-z]:/u, drive => drive.toUpperCase()); // VS Code gives drives in lower case.
   const fileOf = uri => { const found = typeof uri === 'string' ? uri.includes('://') || uri.startsWith('file:') ? vscode.Uri.parse(uri).fsPath : uri : uri?.fsPath ?? vscode.window.activeTextEditor?.document.uri.fsPath; if (!found) throw Error('Open a file with requests first.'); return found; };
-  const listed = async file => { try { return await service.environments.list(file, rootOf(file), await environmentFolders()); } catch (error) { return { own: [], others: [], problem: error.message }; } };
+  const listed = async file => { try { return await environments.list(file, rootOf(file), await environments.folders()); } catch (error) { return { own: [], others: [], problem: error.message }; } };
   async function pickEnvironment(file, title = 'Run with Environment') {
     const { own, others } = await listed(file), none = { label: 'No Environment', name: '' }, separator = label => ({ label, kind: vscode.QuickPickItemKind?.Separator ?? -1 });
     const rows = [none, ...own.length ? [separator('For File'), ...own.map(name => ({ label: name, name }))] : [], ...others.length ? [separator('From Whole Project'), ...others.map(({ name, folder }) => ({ label: name, description: path.relative(rootOf(file) ?? '', folder), name }))] : []];
@@ -69,7 +75,7 @@ function registerHttpTools(context, vscode, { java = {}, getMode = () => 'intell
     trusted(); const root = rootOf(file), full = path.resolve(root ?? '', file); if (!fs.existsSync(full)) throw Error(`There is no file ${full}.`);
     const text = textOf(full), read = parseRequestFile(text), one = runType === 'one', entry = one ? findEntry(read, { request, index }) : undefined;
     if (one && !entry) throw Error(`${path.basename(full)} has no request ${request}.`); if (!read.entries.length) throw Error(`${path.basename(full)} has no requests.`);
-    const started = service.open({ name, file: full, text, root, folders: await environmentFolders(), environment, scratch: isScratch(full), saveFolder: savedBeside(full, root), pick: one ? now => [now.entries[read.entries.indexOf(entry)]] : undefined });
+    const started = service.open({ name, file: full, text, root, folders: await environments.folders(), environment, scratch: isScratch(full), saveFolder: savedBeside(full, root), pick: one ? now => [now.entries[read.entries.indexOf(entry)]] : undefined });
     return { id: started.id, task: started.task };
   }
   async function describe(file) {
@@ -116,7 +122,7 @@ function registerHttpTools(context, vscode, { java = {}, getMode = () => 'intell
   }
   // Puts a value with fields into a JSON file at the end of the object that `keys` lead to.
   async function intoJson(file, keys, snippet) {
-    if (!fs.existsSync(file) || !textOf(file).trim()) fs.writeFileSync(file, '{}\n');
+    if (!fs.existsSync(file) || !textOf(file).trim()) { fs.writeFileSync(file, '{}\n'); environments.forget(); }
     const editor = await show(file), { start, end, snippet: shaped } = insertion(editor.document.getText(), keys, snippet);
     return editor.insertSnippet(new vscode.SnippetString(shaped), new vscode.Range(editor.document.positionAt(start), editor.document.positionAt(end)));
   }
@@ -135,7 +141,7 @@ function registerHttpTools(context, vscode, { java = {}, getMode = () => 'intell
   // cURL and back.
   async function asCurl({ uri, line } = {}) {
     const document = await documentOf(uri), file = parseRequestFile(document.getText()), at = line ?? vscode.window.activeTextEditor?.selection.active.line ?? 0, entry = entryAt(file, document.offsetAt(new vscode.Position(at, 0)) + document.lineAt(at).text.length); if (entry?.kind !== 'request') throw Error('Put the caret into a request.');
-    const name = chosen(document.uri.fsPath), { values } = await service.environments.values(name === SELECT ? '' : name, document.uri.fsPath, rootOf(document.uri.fsPath), await environmentFolders()).catch(() => ({ values: {} }));
+    const name = chosen(document.uri.fsPath), { values } = await environments.values(name === SELECT ? '' : name, document.uri.fsPath, rootOf(document.uri.fsPath), await environments.folders()).catch(() => ({ values: {} }));
     return toCurl(entry, { file, environment: values, global: service.memory.global, places: { projectRoot: rootOf(document.uri.fsPath) } });
   }
   // Requests made elsewhere stand in one scratch file, the newest on top.
@@ -154,7 +160,7 @@ function registerHttpTools(context, vscode, { java = {}, getMode = () => 'intell
     for (let count = 0; !file; count++) { const name = path.join(into, `${base}${count ? `-${count}` : ''}.http`); try { await fs.promises.writeFile(name, made.text, { flag: 'wx' }); file = name; } catch (error) { if (error.code !== 'EEXIST') throw error; } }
     if (read) {
       for (const [name, values] of [[PUBLIC, read.values], [PRIVATE, read.secrets]]) { if (name === PRIVATE && !Object.keys(values).length) continue; const at = path.join(into, name); let old = {}; if (fs.existsSync(at)) old = JSON.parse(textOf(at).replace(/^\uFEFF/u, '') || '{}'); await fs.promises.writeFile(at, `${JSON.stringify({ ...old, [read.name]: { ...old[read.name], ...values } }, undefined, 2)}\n`); }
-      await choose({ uri: file, name: read.name });
+      environments.forget(); await choose({ uri: file, name: read.name });
     }
     await show(file); return { file, requests: made.requests };
   }
@@ -220,8 +226,7 @@ function registerHttpTools(context, vscode, { java = {}, getMode = () => 'intell
   register('add', add); register('create', create); register('addEnvironment', addEnvironment); register('addVariable', addVariable); register('addAuth', addAuth); register('history', history); register('examples', examples); register('show', showRequest);
   register('asCurl', asCurl, true); register('importCurl', importCurl, true); register('copyCurl', copyCurl); register('generate', generate); register('importPostman', importPostman, true); register('movable', movable, true); register('moveRequests', move, true); register('move', async where => { const found = await movable(where); if (!found.requests.length) throw Error('This file has no requests.'); return vscode.commands.executeCommand('rocketbrain.desktop.http.move', found); }); register('listNamedRequests', listNamedRequests, true); register('runNamedRequest', runNamedRequest);
 
-  const watchers = [['**/*.proto', () => { protos = undefined; }], [`**/{${PUBLIC},${PRIVATE}}`, () => tell(TOOLBAR)]].map(([pattern, changed]) => { const watcher = vscode.workspace.createFileSystemWatcher?.(pattern); for (const event of ['onDidCreate', 'onDidChange', 'onDidDelete']) if (watcher?.[event]) subscriptions.push(watcher[event](changed)); return watcher; }).filter(Boolean);
-  subscriptions.push(...watchers, require('./editor-vscode').registerRequestEditor(vscode, { service, rootOf, environmentFolders, chosen: file => { const name = chosen(file); return name === SELECT ? '' : name; }, isScratch, show: showLine, grpcServices }));
+  subscriptions.push(require('./editor-vscode').registerRequestEditor(vscode, { service: { ...service, environments }, rootOf, environmentFolders: environments.folders, chosen: file => { const name = chosen(file); return name === SELECT ? '' : name; }, isScratch, show: showLine, grpcServices }));
   // What the run rows name at each line of a file.
   const runs = document => { if (!isRequests(document) || isLog(document.uri.fsPath)) return undefined; const base = path.basename(document.uri.fsPath, path.extname(document.uri.fsPath)), { entries } = parseRequestFile(document.getText()); return entries.map((entry, index) => ({ name: `${base} | ${identity(entry)}`, from: index ? document.positionAt(entry.blockStart).line : 0, to: document.positionAt(Math.max(entry.end - 1, entry.start)).line })); };
   java.httpRequests = { open, describe, runs };

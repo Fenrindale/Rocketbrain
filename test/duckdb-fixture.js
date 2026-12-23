@@ -66,6 +66,7 @@ async function verifyDuckDb(api, file) {
     assert.equal(sampled.rows.length, 2);
     assert.equal(sampled.truncated, true);
     assert.equal(sampled.clippedCells, 2);
+    assert.deepEqual(sampled.cut, [[0, 1], [1, 1]]);
     assert.equal(Array.from(sampled.rows[0][1]).length, 2049);
     assert.deepEqual((await api.query('SELECT NULL AS absent WHERE FALSE')).rows, []);
     await assert.rejects(api.query('SELECT 1; SELECT 2'), /Expected a single SELECT/);

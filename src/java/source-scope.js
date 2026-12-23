@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { isSkipped } = require('../disk-events');
 const { contained } = require('../project-files');
 const { isTestRoot } = require('../find-in-files-vscode');
 const changelistGit = require('../vcs/changelist-git');
@@ -9,7 +10,7 @@ const changelistGit = require('../vcs/changelist-git');
 // The modules of the project and the files of a scope, for the commands that read the sources of a whole project: Analyze
 // Dependencies… and Inspect Code….
 
-const SKIPPED = '**/{.git,.idea,.gradle,.metadata,node_modules,target,build,out,bin,dist}/**', MOST_OTHERS = 20_000, MOST_ASKED = 5000;
+const SKIPPED = ['.git', '.idea', '.gradle', '.metadata', 'node_modules', 'target', 'build', 'out', 'bin', 'dist'], OUTSIDE = `**/{${SKIPPED}}/**`, MOST_OTHERS = 20_000, MOST_ASKED = 5000;
 
 const local = uri => uri?.scheme === 'file' && !uri.authority && path.isAbsolute(uri.fsPath);
 const key = file => process.platform === 'win32' ? path.resolve(file).toLowerCase() : path.resolve(file);
@@ -27,11 +28,16 @@ function createSourceScopes(vscode, { java, note = () => {}, git = changelistGit
   const opened = file => (vscode.workspace.textDocuments || []).find(item => local(item.uri) && !item.isClosed && same(item.uri.fsPath, file));
   const textOf = async file => opened(file)?.getText() ?? (await fs.promises.readFile(file, 'utf8')).replace(/^﻿/u, '');
 
-  // The modules: their names as in the Find window, their sources, libraries and JDK as the Java engine read them from the build.
-  async function readModules() {
-    const named = await execute('rocketbrain.project.findModules') ?? []; let projects = [];
-    try { await java.start?.(); projects = (await java.workbench.refresh())?.projects ?? []; } catch (error) { note(error); }
-    if (!projects.length) projects = java.workbench?.getSnapshot?.().projects ?? [];
+  const knownProjects = () => java.workbench?.getSnapshot?.().projects ?? [];
+  /** The projects as the Java engine read them from the build. isKept: what it told the last time is enough, if it told of any. */
+  async function readProjects({ isKept = false } = {}) {
+    let projects = [];
+    try { await java.start?.(); if (isKept) projects = knownProjects(); if (!projects.length) projects = (await java.workbench.refresh())?.projects ?? []; } catch (error) { note(error); }
+    return projects.length ? projects : knownProjects();
+  }
+  // The modules: their names as in the Find window, their sources, libraries and JDK. Without projects the engine is asked for them now.
+  async function readModules(projects) {
+    const named = await execute('rocketbrain.project.findModules') ?? []; projects ??= await readProjects();
     const sdks = java.projectSdks?.list?.() ?? [], modules = new Map(named.map(({ name, folder }) => [key(folder), { name, folder, sources: [], classpath: [], labels: new Map(), uses: [], outputs: [] }]));
     const byId = new Map();
     for (const project of projects) {
@@ -57,12 +63,15 @@ function createSourceScopes(vscode, { java, note = () => {}, git = changelistGit
   const moduleOf = (modules, file) => firstAbove(modules, file, item => item.folder);
   const rootOf = (modules, file) => firstAbove(modules.flatMap(item => item.sources), file, item => item.path);
 
-  // The files of a scope. Sources are taken from their folders, so a package may be called "build".
+  // The files of a scope. Sources are taken from their folders, so a package may be called "build". Without modules these are the files of
+  // the folders, among them every one that isn't Java.
   async function allFiles(modules) {
     const roots = modules.flatMap(item => item.sources.map(root => root.path)), find = async (folder, pattern, skip, most) => (await vscode.workspace.findFiles(new vscode.RelativePattern(vscode.Uri.file(folder), pattern), skip, most)).filter(local).map(uri => uri.fsPath);
-    const found = await Promise.all([...unique(roots).map(root => find(root, '**/*.java', null)), ...folders().map(({ folder }) => find(folder, '**/*', SKIPPED, MOST_OTHERS))]);
+    const found = await Promise.all([...unique(roots).map(root => find(root, '**/*.java', null)), ...folders().map(({ folder }) => find(folder, '**/*', OUTSIDE, MOST_OTHERS))]);
     return unique(found.flat()).sort((a, b) => a.localeCompare(b));
   }
+  /** Whether the search of the folders looks where a file stands. */
+  const isSearched = file => !isSkipped(folders().map(item => item.folder), file, SKIPPED);
   async function filesOf(scope, tests, modules) {
     if (scope.kind === 'file' || scope.kind === 'files') return (scope.files ?? [scope.path]).filter(file => fs.existsSync(file));
     const all = await allFiles(modules), inside = found => found.files ? (names => all.filter(file => names.has(key(file))))(new Set(found.files.map(key))) : found.folders ? all.filter(file => found.folders.some(folder => contained(folder, file))) : all;
@@ -87,7 +96,7 @@ function createSourceScopes(vscode, { java, note = () => {}, git = changelistGit
   /** A scope in words, as the titles of the tabs give it. */
   const inWords = scope => ({ project: `Project '${projectName()}'`, module: `Module '${scope.name}'`, directory: `Directory '${scope.label}'`, file: `File '${scope.label}'`, changes: 'Uncommitted Files', scope: `Scope '${scope.label}'` })[scope.kind] ?? scope.label;
   const fileAt = (item, items) => { const row = item?.resourceUri ? item : Array.isArray(items) && items[0]?.resourceUri ? items[0] : undefined, uri = row?.resourceUri ?? (typeof item === 'string' ? vscode.Uri.parse(item) : item?.scheme ? item : vscode.window.activeTextEditor?.document.uri); return local(uri) && moduleOf(folders(), uri.fsPath) ? uri.fsPath : undefined; };
-  return { folders, projectName, shown, opened, textOf, readModules, moduleOf, rootOf, allFiles, filesOf, describe, inWords, fileAt };
+  return { folders, projectName, shown, opened, textOf, knownProjects, readProjects, readModules, moduleOf, rootOf, allFiles, isSearched, filesOf, describe, inWords, fileAt };
 }
 
 module.exports = { createSourceScopes, firstAbove, key, local, same, unique, written };

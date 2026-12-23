@@ -54,16 +54,18 @@ const errors = [];
 
 /** The modules of the list out of a checkout of Code OSS. */
 async function loadList(checkout, isPatched) {
-  const root = path.resolve(checkout), patched = new Map(files.map(file => [path.join(root, file.sourcePath), file])), code = {
+  const root = path.resolve(checkout), workbench = path.join(__dirname, '..', '..', 'desktop', 'workbench'), patched = new Map(files.map(file => [path.join(root, file.sourcePath), file])), code = {
     name: 'code-oss', setup(build) {
+      // The keys of the completion popup are a module of the workbench: two folders above it are the sources of Code OSS.
+      build.onResolve({ filter: /^\.\.\/\.\.\// }, args => path.dirname(args.importer) === workbench ? { path: path.join(root, 'src/vs', args.path.slice(6)).replace(/\.js$/u, '.ts') } : undefined);
       build.onResolve({ filter: /^\./ }, args => { const name = path.posix.basename(args.path); return name in stubs || name.endsWith('.css') ? { path: name, namespace: 'stub' } : { path: path.resolve(args.resolveDir, args.path).replace(/\.js$/u, file => fs.existsSync(path.resolve(args.resolveDir, args.path)) ? file : '.ts') }; });
       build.onLoad({ filter: /.*/, namespace: 'stub' }, args => ({ contents: stubs[args.path] ?? '', loader: 'js' }));
       build.onLoad({ filter: /[\\/]suggest[\\/]browser[\\/].*\.ts$/ }, args => { const file = isPatched && patched.get(path.normalize(args.path)), text = fs.readFileSync(args.path, 'utf8'); return { contents: file ? patchSource(file, text) : text, loader: 'ts' }; });
     }
   };
   const contents = `export { CompletionModel } from './completionModel.js'; export { CompletionItem } from './suggest.js'; export { SuggestWidget } from './suggestWidget.js'; export { WordDistance } from './wordDistance.js'; export { EditorOption } from '../../../common/config/editorOptions.js'; export { CommitCharacterController } from './suggestCommitCharacters.js'; export { Emitter } from '../../../../base/common/event.js'; export { setUnexpectedErrorHandler } from '../../../../base/common/errors.js'; export { MarkdownString } from '../../../../base/common/htmlContent.js';
-    export { SuggestController } from './suggestController.js'; export { SnippetController2 } from '../../snippet/browser/snippetController2.js'; export { TextModel } from '../../../common/model/textModel.js'; export { ViewModel } from '../../../common/viewModel/viewModelImpl.js'; export { MonospaceLineBreaksComputerFactory } from '../../../common/viewModel/monospaceLineBreaksComputer.js'; export { OutgoingViewModelEventKind } from '../../../common/viewModelEventDispatcher.js'; export { EditSources, TextModelEditSource } from '../../../common/textModelEditSource.js'; export { Selection } from '../../../common/core/selection.js';
-    export { editorOptionsRegistry } from '../../../common/config/editorOptions.js'; export { FontInfo } from '../../../common/config/fontInfo.js'; export { LanguageConfigurationService } from '../../../common/languages/languageConfigurationRegistry.js'; export { LanguageFeatureRegistry } from '../../../common/languageFeatureRegistry.js'; export { _util } from '../../../../platform/instantiation/common/instantiation.js';`;
+    export { SuggestController } from './suggestController.js'; export { SnippetController2 } from '../../snippet/browser/snippetController2.js'; export { TextModel } from '../../../common/model/textModel.js'; export { ViewModel } from '../../../common/viewModel/viewModelImpl.js'; export { MonospaceLineBreaksComputerFactory } from '../../../common/viewModel/monospaceLineBreaksComputer.js'; export { OutgoingViewModelEventKind } from '../../../common/viewModelEventDispatcher.js'; export { EditSources, TextModelEditSource } from '../../../common/textModelEditSource.js'; export { Selection } from '../../../common/core/selection.js'; export { DeleteOperations } from '../../../common/cursor/cursorDeleteOperations.js';
+    export { editorOptionsRegistry } from '../../../common/config/editorOptions.js'; export { FontInfo } from '../../../common/config/fontInfo.js'; export { LanguageConfigurationService } from '../../../common/languages/languageConfigurationRegistry.js'; export { LanguageFeatureRegistry } from '../../../common/languageFeatureRegistry.js'; export { _util } from '../../../../platform/instantiation/common/instantiation.js'; export { observableValue } from '../../../../base/common/observable.js'; export { setInlineCompletionsControllerGetter } from '../../inlineCompletions/browser/controller/common.js'; export { connectCompletionKeys } from ${JSON.stringify(path.join(workbench, 'rocketbrainCompletionKeys.ts'))};`;
   const { outputFiles: [{ text }] } = await esbuild.build({ stdin: { contents, resolveDir: path.join(root, folder), loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent', plugins: [code], tsconfigRaw: { compilerOptions: { experimentalDecorators: true, useDefineForClassFields: false, target: 'ES2022' } } });
   const module = { exports: {} }; Function('module', 'exports', 'require', text)(module, module.exports, require); module.exports.setUnexpectedErrorHandler(error => errors.push(error)); return module.exports;
 }
@@ -82,8 +84,8 @@ function openList(list, frame, { isWanted = false, size, options: own = {} } = {
   const made = { createInstance: (Class, ...first) => new Class(...first, ...Class.length === 3 && first.length === 1 ? [theme, markdown] : first.length === 1 ? [{}, {}, theme] : []) }, widget = new list.SuggestWidget(editor, storage, context, theme, made); widget.onDidSelect(({ item }) => chosen.push(item.textLabel)); let isShown = false;
   const page = {
     widget, editor, writes, log, chosen, markdown, willType, write(text) { line = text; column = text.length + 1; },
-    /** Rows whose text begins at a column, or at the caret. */
-    items: rows => rows.map(({ label, sort = typeof label === 'string' ? label : label.label, filter, from = column, kind = 0, docs, signs, resolve }) => new list.CompletionItem({ lineNumber: 1, column }, { label, sortText: sort, filterText: filter, kind, insertText: '', commitCharacters: signs, documentation: docs && { value: docs }, range: { startLineNumber: 1, endLineNumber: 1, startColumn: from, endColumn: column } }, { suggestions: [] }, resolve ? { resolveCompletionItem: resolve } : {})),
+    /** Rows whose text begins at a column, or at the caret. isAsked: who gave the row wants to be asked again at the next letter. */
+    items: rows => rows.map(({ label, sort = typeof label === 'string' ? label : label.label, filter, from = column, kind = 0, docs, signs, resolve, isAsked = false }) => new list.CompletionItem({ lineNumber: 1, column }, { label, sortText: sort, filterText: filter, kind, insertText: '', commitCharacters: signs, documentation: docs && { value: docs }, range: { startLineNumber: 1, endLineNumber: 1, startColumn: from, endColumn: column } }, { suggestions: [], incomplete: isAsked }, resolve ? { resolveCompletionItem: resolve } : {})),
     model: (items, snippets = 'inline') => new list.CompletionModel(items, column, { leadingLineContent: line, characterCountDelta: 0 }, list.WordDistance.None, suggest, snippets),
     async show(model, isUnfocused = false) { if (!isShown) widget.showTriggered(true, 50); isShown = true; widget.showSuggestions(model, 0, false, true, isUnfocused); await page.rest(); }, hide() { isShown = false; widget.hideWidget(); },
     /** Until nothing waits for an answer or a frame. */
@@ -100,22 +102,24 @@ const never = () => ({ dispose() {} }), loose = (own = {}) => new Proxy(own, { g
  * One editor for the suggest controller of Code OSS: its own text model, view model, snippets, list and controller around a text, the caret
  * where the text has a "|". Ours is only what an editor widget does between them: it hands the keys to the view model and its events on.
  * Quotes and braces are closed as in Java, and the undo steps of the text are counted. providers: who is asked for rows. The test holds the
- * clock: tick lets that much time pass for the list and for who is asked, and nothing here waits for a real one.
+ * clock: tick lets that much time pass for the list and for who is asked, and nothing here waits for a real one. settings: those of the
+ * window, by their whole names. language: what the text is written in. editorOptions: options of the editor by their names, where they are
+ * not as Code OSS has them. inline: who writes grey text behind the caret.
  */
-function openEditor(list, frame, marked, providers, tick) {
+function openEditor(list, frame, marked, providers, tick, { settings = {}, language = 'java', editorOptions = {}, inline = [] } = {}) {
   const steps = [], ran = [], parts = new Map(), listen = () => { const emitter = new list.Emitter(); return [emitter.event, value => emitter.fire(value)]; }, features = new Proxy({}, { get: (own, key) => own[key] ??= new list.LanguageFeatureRegistry() });
   const context = { createKey: (_, value) => ({ set(next) { value = next; }, reset() { value = undefined; }, get: () => value }), getContextKeyValue: () => undefined, onDidChangeContext: never, bufferChangeEvents: run => run() }, theme = { onDidColorThemeChange: never, getColorTheme: () => ({ type: 'dark' }), getFileIconTheme: () => ({}) };
   // The services by the names their users ask for them. The undo steps are a plain stack: what goes into one step is decided by the text model.
-  const services = new Map(Object.entries({ contextKeyService: context, themeService: theme, ILanguageFeaturesService: features, configurationService: loose(), languageService: loose({ isRegisteredLanguageId: () => true, languageIdCodec: { encodeLanguageId: () => 1, decodeLanguageId: () => 'java' } }),
+  const services = new Map(Object.entries({ contextKeyService: context, themeService: theme, ILanguageFeaturesService: features, configurationService: loose({ getValue: key => settings[key] }), languageService: loose({ isRegisteredLanguageId: () => true, languageIdCodec: { encodeLanguageId: () => 1, decodeLanguageId: () => 'java' } }),
     undoRedoService: { getLastElement: () => steps.at(-1) ?? null, pushElement: step => steps.push(step), canUndo: () => steps.length > 0, undo: () => steps.pop()?.undo(), createSnapshot: () => null }, storageService: { get: () => undefined, getBoolean: (_, __, other) => other },
     ISuggestMemories: { memorize() {}, select: () => 0 }, commandService: { executeCommand: async (...call) => { ran.push(call); } }, environmentService: { isBuilt: true } }));
   const made = { createInstance: (Class, ...first) => new Class(...first, ...list._util.getServiceDependencies(Class).sort((a, b) => a.index - b.index).map(({ id }) => services.get(String(id)) ?? loose())) }; services.set('instantiationService', made);
   const languages = made.createInstance(list.LanguageConfigurationService); services.set('languageConfigurationService', languages); languages.register('java', { brackets: [['{', '}'], ['(', ')']], autoClosingPairs: [{ open: '{', close: '}' }, { open: '(', close: ')' }, { open: "'", close: "'", notIn: ['string', 'comment'] }] });
-  const at = marked.indexOf('|'), model = made.createInstance(list.TextModel, marked.slice(0, at) + marked.slice(at + 1), 'java', list.TextModel.DEFAULT_CREATION_OPTIONS, null), start = model.getPositionAt(at);
+  const at = marked.indexOf('|'), model = made.createInstance(list.TextModel, marked.slice(0, at) + marked.slice(at + 1), language, list.TextModel.DEFAULT_CREATION_OPTIONS, null), start = model.getPositionAt(at);
   // Every option of the editor as it is without settings, for a font of which each sign is 8 wide.
   const fontInfo = new list.FontInfo({ pixelRatio: 1, fontFamily: 'mono', fontWeight: 'normal', fontSize: 13, fontFeatureSettings: '', fontVariationSettings: '', lineHeight: 24, letterSpacing: 0, isMonospace: true, typicalHalfwidthCharacterWidth: 8, typicalFullwidthCharacterWidth: 16, canUseHalfwidthRightwardsArrow: true, spaceWidth: 8, middotWidth: 8, wsmiddotWidth: 8, maxDigitWidth: 8 }, true);
   const around = { memory: null, outerWidth: 1500, outerHeight: 900, fontInfo, extraEditorClassName: '', isDominatedByLongLines: false, viewLineCount: model.getLineCount(), lineNumbersDigitCount: 1, emptySelectionClipboard: true, pixelRatio: 1, tabFocusMode: false, inputMode: 'insert', accessibilitySupport: 0, glyphMarginDecorationLaneCount: 1, editContextSupported: true };
-  const values = [], options = { get: id => values[id] }; for (const option of list.editorOptionsRegistry) values[option.id] = option.compute(around, options, option.validate(undefined));
+  const values = [], options = { get: id => values[id] }; for (const option of list.editorOptionsRegistry) values[option.id] = option.compute(around, options, option.validate(editorOptions[option.name]));
   const breaks = list.MonospaceLineBreaksComputerFactory.create(options), view = new list.ViewModel(1, { options, onDidChangeFast: never, onDidChange: never, setModelLineCount() {}, setViewLineCount() {} }, model, breaks, breaks, never, languages, theme, { setVisibleLines() {} }, { batchChanges: run => run() });
   const [onDidChangeCursorSelection, selected] = listen(), [onDidChangeCursorPosition, moved] = listen(), [onDidChangeModelContent, changed] = listen(), [onWillType, willType] = listen(), [onDidType, didType] = listen(), kinds = list.OutgoingViewModelEventKind;
   view.onEvent(event => {
@@ -124,19 +128,30 @@ function openEditor(list, frame, marked, providers, tick) {
   });
   const node = document.createElement('div'); document.body.append(node); node.style.width = '1500px'; const sourceOf = source => source instanceof list.TextModelEditSource ? [source.metadata.source, source] : [source, list.EditSources.unknown({ name: source })];
   const editor = { getModel: () => model, hasModel: () => true, getPosition: () => view.getPosition(), getSelection: () => view.getSelection(), getSelections: () => view.getSelections(), getOption: id => values[id], getOptions: () => options, getDomNode: () => node, getContribution: id => parts.get(id) ?? null, hasWidgetFocus: () => true, focus() {},
-    onDidChangeModel: never, onDidChangeModelLanguage: never, onDidChangeConfiguration: never, onDidCompositionStart: never, onDidCompositionEnd: never, onDidBlurEditorWidget: never, onMouseDown: never, onDidChangeCursorSelection, onDidChangeCursorPosition, onDidChangeModelContent, onWillType, onDidType,
+    onDidChangeModel: never, onDidChangeModelLanguage: never, onDidChangeConfiguration: never, onDidDispose: never, onDidCompositionStart: never, onDidCompositionEnd: never, onDidBlurEditorWidget: never, onMouseDown: never, onDidChangeCursorSelection, onDidChangeCursorPosition, onDidChangeModelContent, onWillType, onDidType,
     pushUndoStop: () => { model.pushStackElement(); return true; }, executeEdits(source, edits, end) { view.executeEdits(sourceOf(source)[0], edits, !end ? () => null : Array.isArray(end) ? () => end : end, sourceOf(source)[1]); return true; }, trigger(source, handler, { text }) { if (handler !== 'type') throw Error(`The test editor does not know ${handler}`); willType(text); view.type(text, source); didType(text); },
     invokeWithinContext: run => run({ get: id => services.get(String(id)) ?? loose() }), revealRange() {}, revealPosition() {}, getScrollTop: () => 0, getContentHeight: () => 0,
     getEditorType: () => 'x', getScrolledVisiblePosition: () => ({ top: 100, left: 50, height: 24 }), setAriaOptions() {}, addContentWidget: widget => node.append(widget.getDomNode()), layoutContentWidget() {}, addOverlayWidget: widget => node.append(widget.getDomNode()), removeOverlayWidget: widget => widget.getDomNode().remove(), layoutOverlayWidget() {} };
   // With the focus Undo puts the caret back where it was, as in an editor that is typed in.
-  view.setHasFocus(true); view.setSelections('api', [new list.Selection(start.lineNumber, start.column, start.lineNumber, start.column)]); parts.set(list.SnippetController2.ID, made.createInstance(list.SnippetController2, editor)); const controller = made.createInstance(list.SuggestController, editor); parts.set(list.SuggestController.ID, controller); for (const provider of providers) features.completionProvider.register('*', provider);
+  view.setHasFocus(true); view.setSelections('api', [new list.Selection(start.lineNumber, start.column, start.lineNumber, start.column)]); parts.set(list.SnippetController2.ID, made.createInstance(list.SnippetController2, editor)); const controller = made.createInstance(list.SuggestController, editor); parts.set(list.SuggestController.ID, controller); for (const provider of providers) features.completionProvider.register('*', provider); for (const provider of inline) features.inlineCompletionsProvider.register('*', provider);
   const page = {
-    controller, model, ran, steps,
+    controller, editor, model, ran, steps,
     /** Keys, one sign after the other. */
     type(signs) { for (const text of signs) editor.trigger('keyboard', 'type', { text }); },
+    /** The Backspace key, which takes a quote that the editor closed along with the one before it. */
+    backspace() {
+      const [isStep, commands] = list.DeleteOperations.deleteLeft(view.getPrevEditOperationType(), view.cursorConfig, model, view.getSelections(), view.getCursorAutoClosedCharacters());
+      if (isStep) editor.pushUndoStop(); view.executeCommands(commands, 'deleteLeft'); view.setPrevEditOperationType(2);
+    },
+    /** The Left key so many times, or the Right key where the number is negative. */
+    left(count = 1) { const { lineNumber, column } = view.getPosition(); view.setSelections('keyboard', [new list.Selection(lineNumber, column - count, lineNumber, column - count)], 3); },
     /** The line of the caret with the caret in it, and the whole text. */
     line: () => { const { lineNumber, column } = view.getPosition(), now = model.getLineContent(lineNumber); return `${now.slice(0, column - 1)}|${now.slice(column - 1)}`; }, text: () => model.getValue(),
     rows: () => controller.widget.value.element.domNode.querySelectorAll('.monaco-list-row').sort((a, b) => a.dataset.index - b.dataset.index).map(row => row.querySelectorAll('.left')[0].textContent),
+    /** What the list shows: nothing (hidden), that it waits, that there is nothing, or its rows (open). */
+    state: () => ['hidden', 'loading', 'empty', 'open', 'frozen', 'details'][controller.widget.value._state],
+    /** Ctrl+Space and Escape. */
+    ask() { controller.triggerSuggest(); }, escape() { controller.cancelSuggestWidget(); },
     /** Enter or Tab on the chosen row, and Undo. */
     accept(isTab = false) { controller.acceptSelectedSuggestion(true, false, isTab); }, undo() { model.undo(); },
     /** Until nothing goes on that waits for no clock. */
@@ -148,4 +163,18 @@ function openEditor(list, frame, marked, providers, tick) {
   return page;
 }
 
-module.exports = { loadList, openEditor, openList, smallPage };
+/**
+ * The time of a test: setTimeout and Date stand still until tick lets some of it pass, and what is due then runs in its order. With the
+ * timers of node:test one that is set without a time never comes and can hold up the others, and Code OSS sets such ones.
+ */
+function heldClock() {
+  let now = Date.now(), count = 0; const timers = new Map(), { setTimeout: set, clearTimeout: clear, Date: RealDate } = globalThis;
+  globalThis.setTimeout = (run, wait = 0, ...args) => { timers.set(++count, { at: now + Math.max(0, Number(wait) || 0), run, args }); return count; }; globalThis.clearTimeout = key => { timers.delete(key); };
+  globalThis.Date = class extends RealDate { constructor(...args) { if (args.length) super(...args); else super(now); } static now() { return now; } };
+  return {
+    tick(time) { for (const end = now + time; ; ) { const due = [...timers].filter(([, { at }]) => at <= end).sort(([one, a], [other, b]) => a.at - b.at || one - other)[0]; if (!due) { now = end; return; } const [key, { at, run, args }] = due; timers.delete(key); now = Math.max(now, at); run(...args); } },
+    release() { Object.assign(globalThis, { setTimeout: set, clearTimeout: clear, Date: RealDate }); }
+  };
+}
+
+module.exports = { heldClock, loadList, openEditor, openList, smallPage };

@@ -17,7 +17,9 @@ const base = path.resolve(path.parse(process.cwd()).root, 'work');
 const project = path.join(base, 'demo'), scratch = path.join(base, 'data', 'scratches');
 const uriOf = file => pathToFileURL(file).toString();
 
-function setup({ scopes = [], tabs = [], extensions } = {}) {
+const tabOf = (file, more) => ({ input: { uri: { fsPath: file } }, ...more });
+
+function setup({ scopes = [], tabs = [], extensions, onDidChangeTabGroups } = {}) {
   const commands = new Map(), contexts = [], listeners = { scopes: [], tree: [], tabs: [] };
   const listen = list => listener => { list.push(listener); return { dispose() { list.splice(list.indexOf(listener), 1); } }; };
   const vscode = { EventEmitter, extensions,
@@ -29,7 +31,7 @@ function setup({ scopes = [], tabs = [], extensions } = {}) {
     commands: { registerCommand(id, run) { commands.set(id, run); return { dispose() { commands.delete(id); } }; },
       async executeCommand(id, key, value) { contexts.push([id, key, value]); } },
     workspace: { onDidChangeWorkspaceFolders: () => ({ dispose() {} }) },
-    window: { tabGroups: { all: [{ tabs: tabs.map(file => ({ input: { uri: { fsPath: file } } })) }], onDidChangeTabs: listen(listeners.tabs) } }
+    window: { tabGroups: { all: [{ tabs: tabs.map(file => tabOf(file)) }], onDidChangeTabs: listen(listeners.tabs), ...onDidChangeTabGroups ? { onDidChangeTabGroups } : {} } }
   };
   const context = { subscriptions: [] }, asked = [];
   const service = registerFileColors(context, vscode, { delay: 5,
@@ -38,7 +40,7 @@ function setup({ scopes = [], tabs = [], extensions } = {}) {
     sourceRootPaths: async kind => { asked.push(kind); return kind === 'test' ? [path.join(project, 'src', 'test', 'java')] : [path.join(project, 'src', 'main', 'java')]; },
     onDidChangeProject: listen(listeners.tree) });
   const match = async (scopeIds, items) => (await commands.get(MATCH_COMMAND)({ scopeIds, items })).matches;
-  return { service, match, contexts, listeners, commands, asked };
+  return { service, match, contexts, listeners, commands, asked, tabGroups: vscode.window.tabGroups };
 }
 
 test('a test source root and everything under it is in Tests, its parent folder is not', async () => {
@@ -90,7 +92,7 @@ test('the first scope of the list that holds the file gives the color; named sco
 });
 
 test('a change of scopes, source roots or open files counts the revision up once per burst', async () => {
-  const { match, service, contexts, listeners, commands, asked } = setup();
+  const { match, service, contexts, listeners, commands, asked, tabGroups } = setup();
   assert.deepEqual(contexts, [['setContext', REVISION_KEY, 1]]);
   await match(['tests'], []); await match(['tests'], []);
   assert.deepEqual(asked, ['test'], 'source roots are read once until something changes');
@@ -102,6 +104,7 @@ test('a change of scopes, source roots or open files counts the revision up once
   assert.deepEqual(contexts.at(-1), ['setContext', REVISION_KEY, 2]); assert.equal(contexts.length, 2);
   await match(['tests', 'open-files'], []);
   assert.deepEqual(asked, ['test', 'test']);
+  tabGroups.all[0].tabs.push(tabOf(path.join(project, 'readme.md')));
   for (const listener of listeners.tabs) listener();
   await wait(20);
   assert.deepEqual(contexts.at(-1), ['setContext', REVISION_KEY, 3]);
@@ -109,4 +112,20 @@ test('a change of scopes, source roots or open files counts the revision up once
   assert.equal(await commands.get(MATCH_COMMAND)({ scopeIds: ['all'], items: Array(501).fill('file:///x') }), undefined);
   service.dispose();
   assert.equal(commands.has(MATCH_COMMAND), false); assert.deepEqual(listeners, { scopes: [], tree: [], tabs: [] });
+});
+
+test('a tab that is edited, saved, pinned, selected or moved gives no file another color, only an opened or closed file does', async () => {
+  const app = path.join(project, 'App.java'), notes = path.join(project, 'notes.md'), readme = path.join(project, 'readme.md'), groups = new EventEmitter();
+  const { match, service, contexts, listeners, tabGroups } = setup({ tabs: [app, notes], onDidChangeTabGroups: groups.event }), left = tabGroups.all[0];
+  const revision = async () => { for (const listener of [...listeners.tabs]) listener(); await wait(20); return contexts.at(-1)[2]; }, ask = () => match(['open-files'], [app, notes, readme].map(uriOf));
+  left.tabs.push(tabOf(readme)); assert.equal(await revision(), 1, 'nothing asked for the open files yet'); left.tabs.pop();
+  assert.deepEqual(await ask(), ['open-files', 'open-files', null]);
+  left.tabs[0] = tabOf(app, { isDirty: true }); assert.equal(await revision(), 1); left.tabs[0] = tabOf(app, { isPinned: true, isActive: true }); assert.equal(await revision(), 1);
+  left.tabs.reverse(); assert.equal(await revision(), 1); left.tabs.push({ label: 'Settings', input: undefined }); assert.equal(await revision(), 1, 'a page without a file');
+  tabGroups.all.push({ tabs: [tabOf(app)] }); assert.equal(await revision(), 1, 'the same file in a second group');
+  left.tabs.push(tabOf(readme)); assert.equal(await revision(), 2); assert.equal(await revision(), 2); assert.deepEqual(await ask(), ['open-files', 'open-files', 'open-files']); assert.equal(await revision(), 2);
+  left.tabs = [tabOf(readme)]; assert.equal(await revision(), 3); assert.deepEqual(await ask(), ['open-files', null, 'open-files']);
+  // A group that closes with its tabs is told without a word about the tabs.
+  tabGroups.all.pop(); groups.fire({}); await wait(20); assert.equal(contexts.at(-1)[2], 4); assert.deepEqual(await ask(), [null, null, 'open-files']);
+  service.dispose(); assert.equal(groups.listeners.size, 0);
 });

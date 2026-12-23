@@ -9,6 +9,8 @@ const {localGlobalStorageUri} = require('./local-storage-uri');
 const { makeScratch, pickScratchLanguage } = require('../scratch-files');
 const { moveEarlierConsoles } = require('./earlier-console-files');
 const { followDisk } = require('../follow-disk');
+const { hearDisk } = require('../disk-events');
+const { contained } = require('../project-files');
 
 async function relativeToTreeRoot(rootPath, targetPath) {
   const rootReal = await fs.realpath(rootPath);
@@ -54,13 +56,42 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
   const storageUri = localGlobalStorageUri(context, vscode);
   const managed = createManagedConsoleFiles(storageUri);
   const scratchDirectory = vscode.Uri.joinPath(storageUri, 'scratches');
-  let disposed = false, view, openedFileRevision = 0;
+  let disposed = false, view, openedFileRevision = 0, canSelectOpenedFile;
   const trusted = () => {
     if (disposed || !vscode.workspace.isTrusted) throw Error('Trust the workspace to manage DataGrip scratch files and consoles.');
   };
   const earlier = moveEarlierConsoles(storageUri.fsPath, managed).catch(() => 0);
-  const refresh = () => { if (!disposed) { events.fire(); if (view?.visible) publishOpenedFile(); } };
-  const disk = followDisk(vscode, refresh); subscriptions.push(disk);
+  // The attached directories as they were read last, and what the rows say of the data sources and of the sessions of the consoles.
+  let attached, sourcesShown;
+  const consolesShown = new Map();
+  const refresh = () => {
+    if (disposed) return;
+    attached = undefined; consolesShown.clear(); sourcesShown = sourcesText();
+    events.fire(); publishOpenedFile();
+  };
+  function readDefaultProject() {
+    const reading = defaultProject.read(), directories = reading.then(({ attachedDirectories }) => {
+      if (attached === directories) followAttached(attachedDirectories);
+      return attachedDirectories;
+    });
+    attached = directories;
+    directories.catch(() => { if (attached === directories) attached = undefined; });
+    return reading;
+  }
+  // Scratches and consoles are outside of the project, where the files of every window of the application are.
+  const beside = (folder, draw) => followDisk({ workspace: { createFileSystemWatcher: (glob, ...ignored) =>
+    vscode.RelativePattern && vscode.workspace.createFileSystemWatcher?.(new vscode.RelativePattern(folder, glob), ...ignored) } }, draw);
+  const drawSpecial = () => { if (!disposed) { events.fire(special); publishOpenedFile(); } };
+  const followers = [followDisk(vscode, refresh), beside(scratchDirectory, drawSpecial), beside(vscode.Uri.file(managed.root), drawSpecial)];
+  // So are the attached directories of the project without a folder.
+  const attachedFollowers = new Map();
+  function followAttached(directories) {
+    const wanted = disposed ? [] : directories;
+    for (const [directory, follower] of attachedFollowers) if (!wanted.includes(directory)) { follower.dispose(); attachedFollowers.delete(directory); }
+    for (const directory of wanted) if (!attachedFollowers.has(directory)) attachedFollowers.set(directory, beside(vscode.Uri.file(directory), refresh));
+  }
+  subscriptions.push(...followers, { dispose: () => followAttached([]) });
+  const follow = folder => { for (const follower of [...followers, ...attachedFollowers.values()]) follower.add(folder); };
   const node = (label, kind, parent, collapsible) => {
     const item = new vscode.TreeItem(label, collapsible ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None);
     item.kind = kind;
@@ -121,6 +152,24 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
       .map(row => ({ id: row.id, revision: row.revision, name: row.name, description: row.label, engine: row.dialect || row.engine }))
   ];
   const profileRow = id => sourceRows().find(row => row.id.toLowerCase() === String(id ?? '').toLowerCase());
+  const sourcesText = () => JSON.stringify(sourceRows().map(row => [row.id, row.name]));
+  sourcesShown = sourcesText();
+  function sessionText(uri) {
+    const session = database?.managedConsoleSession?.(uri);
+    return session ? session.outcomeUnknown ? 'Outcome unknown' : session.needsReconnect ?
+      'Reconnect required' : session.connected ? 'Connected' : 'Disconnected' : 'Offline file';
+  }
+  // Every statement tells of its session twice. The folders are read again only when a row would say something else.
+  function followSessions() {
+    if (disposed) return;
+    if (sourcesText() !== sourcesShown) { refresh(); return; }
+    let isChanged = false;
+    for (const shown of consolesShown.values()) {
+      const text = sessionText(shown.uri);
+      if (text !== shown.text) { shown.text = text; isChanged = true; }
+    }
+    if (isChanged) events.fire(consoles);
+  }
   function managedNode(row, parent) {
     const item = node(row.name, row.directory ? 'consoleDirectory' : 'console', parent, row.directory);
     item.id = vscode.Uri.file(row.path).toString();
@@ -128,9 +177,8 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
     item.profileId = row.profileId;
     item.iconPath = new vscode.ThemeIcon(row.directory ? 'folder' : 'file-code');
     if (!row.directory) {
-      const session = database?.managedConsoleSession?.(item.resourceUri);
-      item.description = session ? session.outcomeUnknown ? 'Outcome unknown' : session.needsReconnect ?
-        'Reconnect required' : session.connected ? 'Connected' : 'Disconnected' : 'Offline file';
+      item.description = sessionText(item.resourceUri);
+      consolesShown.set(item.id, { uri: item.resourceUri, text: item.description });
       item.command = { command: commands.openConsole, title: 'Open Query Console', arguments: [item] };
     }
     return item;
@@ -143,7 +191,7 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
       if (!parent) {
         const folders = vscode.workspace.workspaceFolders || [];
         if (!folders.length && defaultProject && isDataGripMode()) {
-          await defaultProject.read();
+          await readDefaultProject();
           special.parent = defaultNode;
           return [defaultNode];
         }
@@ -158,7 +206,7 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
         return [...projectRoots, special];
       }
       if (parent.kind === 'defaultProject') {
-        const project = await defaultProject.read();
+        const project = await readDefaultProject();
         return [
           ...project.attachedDirectories.map(directory => {
             const item = fileNode(vscode.Uri.file(directory), path.basename(directory), true, parent);
@@ -172,6 +220,7 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
       if (parent.kind === 'special') return [scratches, consoles];
       if (parent.kind === 'consoles') {
         await earlier;
+        follow(vscode.Uri.file(managed.root));
         const profiles = sourceRows().map(row => sourceNode(row.id, row.name, true));
         const known = new Set(profiles.map(item => item.profileId.toLowerCase()));
         const retained = (await managed.listSources()).filter(row => !known.has(row.profileId.toLowerCase()))
@@ -179,6 +228,7 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
         return [...profiles, ...retained];
       }
       if (['consoleSource', 'consoleSourceOrphan', 'consoleDirectory'].includes(parent.kind)) {
+        follow(parent.resourceUri);
         try {
           return (await managed.listDirectory(parent.resourceUri, parent.profileId))
             .sort((a, b) => Number(b.directory) - Number(a.directory) || byName(a.name, b.name))
@@ -192,7 +242,7 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
         ['directory', 'defaultAttachedRoot'].includes(parent.kind) ? parent.resourceUri : undefined;
       if (!directory) return [];
       let children;
-      disk.add(directory);
+      follow(directory);
       try { children = await vscode.workspace.fs.readDirectory(directory); }
       catch (error) {
         if (['scratches', 'defaultAttachedRoot'].includes(parent.kind) &&
@@ -599,27 +649,46 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
     const uri = vscode.window.activeTextEditor?.document.uri;
     try { managed.inspectFile(uri); return true; } catch { return false; }
   }
+  // The names from a folder down to a file, when the file is in it.
+  const pathsOf = uri => uri.scheme === 'file' ? path : path.posix, resourcePath = uri => uri.scheme === 'file' ? uri.fsPath : uri.path;
+  function namesDown(owner, uri) {
+    if (owner?.scheme !== uri.scheme || owner.authority !== uri.authority) return;
+    const paths = pathsOf(uri), value = paths.relative(resourcePath(owner), resourcePath(uri));
+    if (value && !paths.isAbsolute(value) && value !== '..' && !value.startsWith('..' + paths.sep)) return value.split(paths.sep);
+  }
+  const nearest = (owners, uri, folderOf) => owners.filter(owner => namesDown(folderOf(owner), uri))
+    .sort((a, b) => resourcePath(folderOf(b)).length - resourcePath(folderOf(a)).length)[0];
+  // Whether the tree has a row for a file: it goes by the paths, and looks only at the file and at the folders above it. The rows of a
+  // folder are read when somebody wants to see them.
+  async function hasRow(uri) {
+    if (!uri?.path) return false;
+    const folders = vscode.workspace.workspaceFolders || [], consolesFolder = vscode.Uri.file(managed.root);
+    const owners = [...folders.map(folder => folder.uri), scratchDirectory, consolesFolder];
+    if (!folders.length && defaultProject && isDataGripMode()) {
+      if (!attached) void readDefaultProject().catch(() => undefined);
+      owners.push(...(await attached).map(directory => vscode.Uri.file(directory)));
+    }
+    const owner = nearest(owners, uri, folder => folder);
+    if (!owner) return false;
+    if (owner === consolesFolder) managed.inspectFile(uri);
+    const names = namesDown(owner, uri);
+    const kinds = await Promise.all(names.map(async (_, at) => (await vscode.workspace.fs.stat(vscode.Uri.joinPath(owner, ...names.slice(0, at + 1)))).type));
+    // Nothing is shown below a link, and no link among the consoles.
+    return kinds.every((kind, at) => at < names.length - 1 ? kind === vscode.FileType.Directory : owner !== consolesFolder || kind === vscode.FileType.File);
+  }
   async function openedFileItem(uri) {
     if (!uri?.path) return;
-    const paths = uri.scheme === 'file' ? path : path.posix;
-    const resourcePath = item => uri.scheme === 'file' ? item.fsPath : item.path;
-    const relative = owner => {
-      if (owner?.scheme !== uri.scheme || owner.authority !== uri.authority) return;
-      const value = paths.relative(resourcePath(owner), resourcePath(uri));
-      if (value && !paths.isAbsolute(value) && value !== '..' && !value.startsWith('..' + paths.sep)) return value;
-    };
-    const roots = await provider.getChildren();
+    const paths = pathsOf(uri), roots = await provider.getChildren();
     if (roots[0]?.kind === 'defaultProject') roots.push(...await provider.getChildren(roots[0]));
     const owners = roots.map(item => [item, item.resourceUri]);
     owners.push([scratches, scratchDirectory]);
-    if (relative(vscode.Uri.file(managed.root))) {
+    if (namesDown(vscode.Uri.file(managed.root), uri)) {
       for (const source of await provider.getChildren(consoles)) owners.push([source, source.resourceUri]);
     }
-    const owner = owners.filter(([, directory]) => relative(directory))
-      .sort((a, b) => resourcePath(b[1]).length - resourcePath(a[1]).length)[0];
+    const owner = nearest(owners, uri, ([, directory]) => directory);
     if (!owner) return;
     let parent = owner[0], directory = resourcePath(owner[1]);
-    for (const name of relative(owner[1]).split(paths.sep)) {
+    for (const name of namesDown(owner[1], uri)) {
       directory = paths.join(directory, name);
       const children = await provider.getChildren(parent);
       parent = children.find(item => item.resourceUri && paths.relative(directory, resourcePath(item.resourceUri)) === '');
@@ -647,12 +716,17 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
   }
   function publishOpenedFile() {
     const revision = ++openedFileRevision;
-    const uri = vscode.window.activeTextEditor?.document.uri;
-    void openedFileItem(uri).catch(() => undefined).then(item => {
-      if (!disposed && revision === openedFileRevision)
-        void vscode.commands.executeCommand('setContext', 'rocketbrain.dbFiles.canSelectOpenedFile', Boolean(item));
+    void hasRow(vscode.window.activeTextEditor?.document.uri).catch(() => false).then(isShown => {
+      if (disposed || revision !== openedFileRevision || isShown === canSelectOpenedFile) return;
+      canSelectOpenedFile = isShown;
+      void vscode.commands.executeCommand('setContext', 'rocketbrain.dbFiles.canSelectOpenedFile', isShown);
     });
   }
+  // The file of the editor, or a folder it is in, came or went.
+  subscriptions.push(hearDisk(vscode, file => {
+    const uri = vscode.window.activeTextEditor?.document.uri;
+    if (uri?.scheme === 'file' && contained(file, uri.fsPath)) publishOpenedFile();
+  }, { changes: false }));
   function publishActiveEditor() {
     void vscode.commands.executeCommand('setContext', 'rocketbrain.dbFiles.managedConsoleActive', managedActive());
     publishOpenedFile();
@@ -677,9 +751,9 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
   for (const event of ['onDidChangeWorkspaceFolders', 'onDidCreateFiles', 'onDidDeleteFiles', 'onDidRenameFiles']) {
     if (vscode.workspace[event]) subscriptions.push(vscode.workspace[event](refresh));
   }
-  if (dbConnections?.onDidChange) subscriptions.push(dbConnections.onDidChange(refresh));
-  if (dbConnections?.onDidChangeSources) subscriptions.push(dbConnections.onDidChangeSources(refresh));
-  if (database?.onDidChangeProfileSessions) subscriptions.push(database.onDidChangeProfileSessions(refresh));
+  if (dbConnections?.onDidChange) subscriptions.push(dbConnections.onDidChange(followSessions));
+  if (dbConnections?.onDidChangeSources) subscriptions.push(dbConnections.onDidChangeSources(followSessions));
+  if (database?.onDidChangeProfileSessions) subscriptions.push(database.onDidChangeProfileSessions(followSessions));
   if (database?.onDidChangeSqlFileProfile) subscriptions.push(database.onDidChangeSqlFileProfile(refresh));
   publishSelection(); publishActiveEditor();
   // Where scratch files and database consoles live, for TODO's All Places and Scratches and Consoles.

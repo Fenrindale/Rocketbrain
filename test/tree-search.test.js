@@ -48,11 +48,12 @@ function page() {
   const make = (tag, className = '', parent) => { const element = new Element(document, tag); element.className = className; parent?.append(element); return element; };
   document.body = make('body');
   Object.assign(window, { innerWidth: 1280, innerHeight: 800, setTimeout: () => 0, clearTimeout() {} });
-  // A key goes down through the capturing listeners of the window and comes back up to the others, unless one stops it.
+  // A key goes down through the capturing listeners of the window and of the elements and comes back up to the others, unless one stops it.
   const press = (target, key, more = {}) => {
     const event = { key, code: more.code ?? (key.length === 1 ? `Key${key.toUpperCase()}` : key), ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, isComposing: false, target, defaultPrevented: false, stopped: false, ...more,
       preventDefault() { event.defaultPrevented = true; }, stopPropagation() { event.stopped = true; }, stopImmediatePropagation() { event.stopped = true; } };
-    for (const capture of [true, false]) for (const item of window.listeners.keydown ?? []) if (item.capture === capture && !event.stopped) item.listener(event);
+    const path = [window]; for (let at = target; at; at = at.parentElement) path.splice(1, 0, at);
+    for (const capture of [true, false]) for (const element of capture ? path : path.reverse()) for (const item of element.listeners.keydown ?? []) if (item.capture === capture && !event.stopped) item.listener(event);
     return event;
   };
   return { window, document, make, press };
@@ -70,9 +71,18 @@ function workbench() {
   const list = dom.make('div', 'monaco-list', side), ran = [], registered = new Map(), state = { editor: 0, dispatched: [], selection: undefined, focused: 0, tree: undefined };
   list.box = { left: 40, top: 96, width: 260, height: 500 };
   const code = { getActiveCodeEditor: () => ({ setSelection: range => { state.selection = range; }, revealRangeInCenterIfOutsideViewport() {}, focus: () => { state.focused++; }, getDomNode: () => editor }) };
-  const keys = { dispatchByUserSettingsLabel: (label, target) => state.dispatched.push([label, target]) };
-  const module = load({ CommandsRegistry: { registerCommand: (id, run) => { registered.set(id, (...args) => run({ get: service => service }, ...args)); return { dispose: () => registered.delete(id) }; } }, ICodeEditorService: code, IKeybindingService: keys });
-  const connected = module.connectTreeSearch({ root, run: async (id, ...args) => { ran.push([id, ...args]); }, say: error => { throw error; }, list: () => state.tree, parts: () => [side, undefined], editor: () => { state.editor++; },
+  // The keys of Code OSS: a first stroke waits for the second one, and a second one that fits no key ends the wait.
+  let first; class StandardKeyboardEvent { constructor(browserEvent) { this.browserEvent = browserEvent; } }
+  const keys = { dispatchByUserSettingsLabel: (label, target) => state.dispatched.push([label, target]), get inChordMode() { return !!first; }, dispatchEvent({ browserEvent: event }, target) {
+    if (event.isComposing || ['Control', 'Shift', 'Alt', 'Meta'].includes(event.key)) return false;
+    const stroke = `${event.ctrlKey ? 'ctrl+' : ''}${event.altKey ? 'alt+' : ''}${event.key.toLowerCase()}`, before = first; first = undefined;
+    if (!before && stroke === 'ctrl+alt+x') { first = stroke; return true; }
+    if (before && stroke === 'f') state.dispatched.push([`${before} ${stroke}`, target]);
+    return !!before;
+  } };
+  dom.window.addEventListener('keydown', event => { if (keys.dispatchEvent(new StandardKeyboardEvent(event), event.target)) event.preventDefault(); });
+  const module = load({ StandardKeyboardEvent, CommandsRegistry: { registerCommand: (id, run) => { registered.set(id, (...args) => run({ get: service => service }, ...args)); return { dispose: () => registered.delete(id) }; } }, ICodeEditorService: code, IKeybindingService: keys });
+  const connected = module.connectTreeSearch({ root, run: async (id, ...args) => registered.has(id) ? registered.get(id)(...args) : void ran.push([id, ...args]), say: error => { throw error; }, list: () => state.tree, parts: () => [side, undefined], editor: () => { state.editor++; },
     command: (id, run) => { registered.set(id, run); return { dispose: () => registered.delete(id) }; } });
   return { ...dom, root, side, editor, list, ran, registered, state, module, connected, box: () => root.querySelector('.rb-tree-speed-search') };
 }
@@ -228,6 +238,30 @@ test('F4 and Alt+F7 on a row, and the keys of a member of Structure', async () =
   tree.focus = [{ label: 'no member' }];
   w.registered.get('rocketbrain.desktop.structure.usages')();
   assert.equal(w.state.dispatched.length, 2);
+});
+
+test('the second stroke of a key of two goes to its command and into no search box', () => {
+  const w = workbench(), rows = [{ label: 'fern' }, { label: 'xylem' }], tree = w.state.tree = nativeTree(w.list, rows), given = 'ctrl+alt+x f';
+  // Problems and the Git trees have boxes of their own, which listen on their part of the window.
+  const problems = w.make('div', 'markers-panel', w.side), other = w.make('div', 'monaco-list', problems), taken = [];
+  problems.addEventListener('keydown', event => { if (event.key.length === 1 && !event.ctrlKey && !event.altKey) { taken.push(event.key); event.preventDefault(); event.stopPropagation(); } }, true);
+  for (const place of [w.list, other]) {
+    w.state.dispatched = [];
+    w.press(place, 'x', { ctrlKey: true, altKey: true }); w.press(place, 'Shift', { shiftKey: true });
+    const event = w.press(place, 'f');
+    assert.deepEqual(w.state.dispatched, [[given, place]], 'once');
+    assert.deepEqual([w.box(), taken, event.defaultPrevented], [null, [], true]);
+  }
+  // A search that is open ends with the first stroke, and a second stroke that belongs to no key does nothing.
+  tree.focus = [rows[0]]; w.state.dispatched = [];
+  w.press(w.list, 'x'); assert.deepEqual(tree.focus, [rows[1]]);
+  w.press(w.list, 'x', { ctrlKey: true, altKey: true }); assert.equal(w.box(), null);
+  w.press(w.list, 'e'); assert.deepEqual([w.box(), w.state.dispatched], [null, []]);
+  // The letters after that are text again, and so is a letter in a field or in the editor.
+  w.press(w.list, 'f'); assert.equal(w.box().textContent, 'f'); w.press(w.list, 'Escape');
+  w.press(other, 'f'); assert.deepEqual(taken, ['f']);
+  for (const place of [w.make('input', '', w.side), w.editor]) { w.press(place, 'x', { ctrlKey: true, altKey: true }); w.press(place, 'f'); }
+  assert.equal(w.state.dispatched.length, 2, 'the key service itself hears those');
 });
 
 test('the File Structure popup shows the rows as a tree and answers with the chosen one', async () => {

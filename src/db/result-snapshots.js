@@ -19,6 +19,14 @@ function normalizeFields(columns,fields) {
   });
 }
 
+/** The stored places [row, column] of the values of which only the beginning was read, undefined without any, null where the list is wrong. */
+function restoredCut(cut, rows, columns) {
+  if (cut === undefined) return undefined;
+  const inside = (value, end) => Number.isSafeInteger(value) && value >= 0 && value < end;
+  return Array.isArray(cut) && cut.every(place => Array.isArray(place) && place.length === 2 && inside(place[0], rows) && inside(place[1], columns))
+    ? cut.map(place => [...place]) : null;
+}
+
 function captureCoverage(result, truncated) {
   if (!result.browse) return { kind: 'query-capture', truncated };
   const { page, filters, hasNext, hasPrevious } = result.browse;
@@ -50,7 +58,7 @@ function captureRows(result) {
     return row.map(value=>Object.is(value,-0)?['-0']:value);
   });
   const truncated = result.truncated === true || result.browse?.hasNext === true;
-  return {columns:[...columns],fields:normalizeFields(columns,result.fields),rows:encoded,truncated,
+  return {columns:[...columns],fields:normalizeFields(columns,result.fields),rows:encoded,truncated,...(result.cut?.length && { cut: structuredClone(result.cut) }),
     coverage: captureCoverage(result, truncated)};
 }
 
@@ -58,14 +66,14 @@ function restoredRows(value) {
   if(!value||!Array.isArray(value.columns)||!value.columns.length||value.columns.length>limits.columns||
       !value.columns.every(fitsColumn)||!Array.isArray(value.rows)||value.rows.length>limits.rows||typeof value.truncated!=='boolean')return null;
   const {columns}=value;
-  const coverage = restoredCoverage(value.coverage, value.truncated);
-  if (coverage === null) return null;
+  const coverage = restoredCoverage(value.coverage, value.truncated), cut = restoredCut(value.cut, value.rows.length, columns.length);
+  if (coverage === null || cut === null) return null;
   const rows=[];
   for(const row of value.rows) {
     if(!Array.isArray(row)||row.length!==columns.length||!row.every(cell=>scalar(cell)||isNegativeZero(cell)))return null;
     rows.push(row.map(cell=>isNegativeZero(cell)?-0:cell));
   }
-  return {columns:[...columns],fields:normalizeFields(columns,value.fields),rows,rowCount:rows.length,truncated:value.truncated,
+  return {columns:[...columns],fields:normalizeFields(columns,value.fields),rows,rowCount:rows.length,truncated:value.truncated,...(cut && { cut }),
     durationMs:0,affectedRows:0,offlineCapture:true,...(coverage && { captureCoverage: coverage })};
 }
 
@@ -138,7 +146,11 @@ function registerResultSnapshots(context,vscode,results,command) {
   function save(id,title,revision) {
     const current=results.history.find(record=>record.id===id);
     if(!eligible(current)||(current.chart?.revision||0)!==revision)throw Error('Choose a completed, current read-only result without a pending transaction.');
-    return store.save(title,current.result);
+    const note=results.cutNote(current,'saved');
+    return store.save(title,current.result).then(summary=>{
+      if(note)void vscode.window.showWarningMessage(note);
+      return summary;
+    });
   }
   async function open(id) {
     const {title,result}=store.get(id);
@@ -175,7 +187,14 @@ function registerResultSnapshots(context,vscode,results,command) {
       await store.remove(item.id);
     }
   });
-  const comparison = registerSavedResultComparison(context, vscode, store, choose, command);
+  // The comparison takes every value for a whole one, and two that begin alike for the same.
+  const whole = id => {
+    const item = store.get(id), [place] = item.result.cut ?? [];
+    if (place) throw Error('Only the beginning of ' + item.result.columns[place[1]] + ' was read for ' + item.title + ', so this saved result cannot be compared.');
+    return item;
+  };
+  const chooseWhole = async (...args) => { const item = await choose(...args); if (item) whole(item.id); return item; };
+  const comparison = registerSavedResultComparison(context, vscode, { ...store, get: whole }, chooseWhole, command);
   return {candidates,save,open,list:store.list,remove:store.remove,comparison};
 }
 

@@ -1,5 +1,5 @@
 'use strict';
-const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),{pathToFileURL}=require('node:url');
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),{pathToFileURL}=require('node:url'),{isDeepStrictEqual}=require('node:util');
 const M=require('./workbench-model'),{join:joinArguments}=require('./run-configuration-model'),{BuildTasks,nativeTaskRunner}=require('./workbench-tasks'),{independentJavaExecutable}=require('./debug-runtime');
 const {registerMixedJvmWorkbench}=require('./mixed-jvm-vscode');
 const { observedOutput } = require('./workbench-source-layout');
@@ -17,6 +17,7 @@ const { registerProjectImport, IMPORT_COMMAND, REVIEW_PENDING_MODEL_COMMAND,
  CANCEL_PENDING_COMMAND } = require('./project-import-vscode');
 const { registerProjectStructure } = require('./project-structure-vscode');
 const { registerModuleFromExisting } = require('./module-from-existing-vscode');
+const { createModelRenewal } = require('./model-renewal');
 const IMPORT_BUDGET_MS=180000;
 const CONFIG_KEY='rocketbrain.java.workbench.configurations.v18',SELECTED_CONFIG_KEY='rocketbrain.java.workbench.selectedConfiguration.v1',SECRET_PREFIX='rocketbrain.java.workbench.environment.',RUN_MARKER=Spring.marker,SPRING_SECRET_PREFIX='rocketbrain.java.workbench.spring.';
 const COMMANDS=['refresh','resync','build','tasks','runTask','configureRun','configureSpringRun','run','debug','startRunGroup','stop','deleteRunConfiguration','exportSharedRun','importSharedRun','reviewRuntimes','changeRuntime','revealProjectDependency','revealBuildOutput','mavenResolution','sourceTarget','openSource'].map(n=>'rocketbrain.java.workbench.'+n);
@@ -237,9 +238,78 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
   }
  };
  const tree=vscode.window.createTreeView('rocketbrain.javaProjects',{treeDataProvider:provider,showCollapseAll:true});subscriptions.push(tree);
- async function refresh(options={},operation){trusted();const key=operation||null;if(refreshing.has(key))return refreshing.get(key);const ticket=generation,pending=(async()=>{const next=await M.collectProjects({request:(name,args,cancellation)=>request(name,args,cancellation,operation),folders:vscode.workspace.workspaceFolders||[],cancellation:options.cancellation});trusted();if(ticket!==generation)throw M.fail('Workspace folders changed during Java project refresh.');snapshot=next;refreshTree();return getSnapshot();})().finally(()=>refreshing.delete(key));refreshing.set(key,pending);return pending;}
+ // Which engine answers, and whether it has read everything: its listeners ask it anew when that changed, also about the same projects.
+ const engineNow=()=>JSON.stringify([java.engineProcess?.().pid,java.getState?.().ready]);
+ // buildReadings: how many readings came after the engine had taken in a build. Who compares the projects (src/project-model-changes.js) hears
+ // of those by this number.
+ let readings=0,latest=0,buildReadings=0,toldEngine,hasNews=false;
+ // Every request starts an engine that isn't there. Who waits for a reading that ended because the engine was stopped or broke down must not
+ // have it back by asking once more.
+ const isEngineGone=()=>{const state=java.getState?.();return Boolean(state?.stopping)||['stopped','error'].includes(state?.state);};
+ // One reading serves everyone who asks before it looks at the disk. Who asks later may have changed what it has read already, and gets the
+ // next one; so does who asks after the engine has said that it knows something new (hasNews). A change is told only when the projects are
+ // others than before, or when the build was read anew (operation, hasNews): what the engine has learnt of its tests and their libraries
+ // isn't in the projects.
+ async function refresh(options={},operation){
+  trusted();
+  const key=operation||null,running=refreshing.get(key),
+   shared=running&&(!running.isReading&&!hasNews?running:running.next??={cancellation:options.cancellation,answer:running.answer.catch(error=>{if(isEngineGone())throw error;}).then(()=>refresh(options,operation))});
+  // When the one who asked first gives up, the others still get their projects.
+  if(shared)return shared.answer.catch(error=>{if(!M.cancelled(shared.cancellation)||M.cancelled(options.cancellation)||isEngineGone())throw error;return refresh(options,operation);});
+  const reading={isReading:false,cancellation:options.cancellation},ticket=generation,order=++readings,isNews=hasNews;
+  hasNews=false;
+  let textOf;
+  reading.answer=(async()=>{
+   const engine=engineNow(),next=await M.collectProjects({request:(name,args,cancellation)=>request(name,args,cancellation,operation),
+    folders:vscode.workspace.workspaceFolders||[],cancellation:options.cancellation,openText:file=>(textOf??=renewal.openText())(file),onRead:()=>{reading.isReading=true;}});
+   const stillHere=()=>{trusted();if(ticket!==generation)throw M.fail('Workspace folders changed during Java project refresh.');};
+   stillHere();
+   if(operation||isNews)buildReadings++;
+   if(order<latest){if(operation||isNews)refreshTree();return getSnapshot();} // A reading that began later was faster.
+   latest=order;
+   const isSame=isDeepStrictEqual(next.projects,snapshot.projects);
+   snapshot=isSame?{...next,projects:snapshot.projects}:next;
+   if(!isSame||operation||isNews||engine!==toldEngine){toldEngine=engine;refreshTree();}
+   await M.nextTurn();stillHere();
+   return getSnapshot();
+  })().catch(error=>{hasNews||=isNews;throw error;}).finally(()=>{if(refreshing.get(key)===reading)refreshing.delete(key);});
+  refreshing.set(key,reading);
+  return reading.answer;
+ }
+ // Whether a saved source file stands in another package than the view shows, or than it was read last. A reading that failed may have read
+ // the file as it is now, and one that somebody else asked for may still be on its way with what the file was a moment ago.
+ let shown={};
+ async function packageMoved(file){
+  if(await M.packageMoved(file))return true;
+  const {projects}=snapshot;
+  if(shown.projects!==projects)shown={projects,packages:new Map(projects.flatMap(item=>(item.sourceRoots||[]).flatMap(root=>root.packages.flatMap(one=>one.files.map(entry=>[M.fileKey(entry.path),one])))))};
+  const before=shown.packages.get(M.fileKey(file)),text=before&&await fs.promises.readFile(file,'utf8').catch(()=>undefined);
+  return text===undefined||M.packageIn(file,text)!==(before.unresolved?null:before.name==='(default package)'?'':before.name);
+ }
+ // The projects have real paths, and the editor and the disk name a file by the folder that was opened, which may be reached through a link.
+ let links;
+ function placeOf(file){
+  links??=(vscode.workspace.workspaceFolders||[]).filter(folder=>folder.uri?.scheme==='file').flatMap(({uri})=>{try{const real=fs.realpathSync(uri.fsPath);return path.relative(real,uri.fsPath)?[[uri.fsPath,real]]:[];}catch{return[];}});
+  const link=links.find(([opened])=>M.inside(opened,file));
+  return link?path.join(link[1],path.relative(link[0],file)):file;
+ }
+ const renewal=createModelRenewal(vscode,{projects:()=>snapshot.projects,packageIn:M.packageIn,packageMoved,fileKey:M.fileKey,placeOf,read:()=>track(()=>refresh()),isBusy:error=>/^Java project metadata timed out\./.test(error?.message||''),
+  canRead:()=>{const state=java.getState?.();return vscode.workspace.isTrusted&&state?.state==='running'&&!state.indexingPending&&!state.stopping;},
+  note:error=>{if(!disposed)output.appendLine('Java Projects: '+error.message);}});
+ subscriptions.push(renewal);
+ // An import, a reload or a changed module file: a command of the engine is answered before its work is done, and what was read then may be old.
+ const toldByEngine=java.onDidChangeProjects?.(what=>{hasNews=true;renewal.engineSays(what);});
+ if(toldByEngine)subscriptions.push(toldByEngine);
 
- function getSnapshot(){return structuredClone({...snapshot,limits:{...snapshot.limits,importMs:IMPORT_BUDGET_MS},configurations:configurations().map(publicConfiguration),runs:[...active.values()].map(r=>({runId:r.runId,configurationId:r.configurationId,sessionId:r.session.id,state:r.state,debug:r.debug})),taskRunning:tasks.running});}
+ // Many ask for the model, some at every caret or row: this copy of plain data takes a tenth of the time of structuredClone.
+ const copyOf=value=>{
+  if(Array.isArray(value))return value.map(copyOf);
+  if(!value||typeof value!=='object')return value;
+  const copy={...value};
+  for(const key in copy)if(typeof copy[key]==='object')copy[key]=copyOf(copy[key]);
+  return copy;
+ };
+ function getSnapshot(){return copyOf({...snapshot,buildReadings,limits:{...snapshot.limits,importMs:IMPORT_BUDGET_MS},configurations:configurations().map(publicConfiguration),runs:[...active.values()].map(r=>({runId:r.runId,configurationId:r.configurationId,sessionId:r.session.id,state:r.state,debug:r.debug})),taskRunning:tasks.running});}
  async function ensureProject(value){if(!snapshot.projects.length)await refresh();return project(value);}
  async function resyncProject(options){
   trusted();
@@ -354,6 +424,7 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
   const descriptor=(replaceModel?selectedDescriptor:configuration)&&
    M.physicalWorkspacePath(replaceModel?selectedDescriptor:configuration,workspace,{directory:false});
   if(buildIdentity&&M.buildFingerprint(root)!==buildIdentity)throw M.fail('The reviewed Maven build descriptor changed.');
+  renewal.importStarts();
   await request('java.project.changeImportedProjects',[
    descriptor?[pathToFileURL(descriptor).href]:[],replaceModel||partialNeedsRootImport?[]:updates,replaceModel?[uri]:[]
   ],options.cancellation,operation);
@@ -414,7 +485,7 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
   return result;
  }
  async function discoverTasks(options){trusted();const p=await ensureProject(options.projectUri||options.projectId);const value=await tasks.discover(p,options);trusted();refreshTree();return value;}
- async function runTask(options){trusted();const p=await ensureProject(options.projectUri||options.projectId),value=await tasks.run(p,options.taskId,options);refreshTree();return value;}
+ async function runTask(options){trusted();const p=await ensureProject(options.projectUri||options.projectId),value=await tasks.run(p,options.taskId,options);refreshTree();renewal.soon();return value;}
  async function mainClasses(options){const p=await ensureProject(options.projectUri||options.projectId);if(p.buildOnly)return[];const raw=await request('vscode.java.resolveMainClass',[p.uri],options.cancellation);if(!Array.isArray(raw)||raw.length>100)throw M.fail('Select a project with at most 100 observed Java main classes.');return raw.filter(v=>typeof v.mainClass==='string'&&/^(?:[\p{L}_$][\p{L}\p{N}_$]*\.)*[\p{L}_$][\p{L}\p{N}_$]*$/u.test(v.mainClass)&&typeof v.projectName==='string').map(v=>({mainClass:v.mainClass,projectName:v.projectName}));}
  function saveRunConfiguration(options, verifyReview){
   return serialConfigWrite(async()=>{
@@ -674,7 +745,7 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
    }
    return state;
   }});
-  refreshTree();return answer;
+  refreshTree();renewal.soon();return answer;
  }
  async function moduleOf(arg){
   if(!snapshot.projects.length)await refresh();
@@ -693,7 +764,7 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
    build.line(recompile&&file?`Compiling ${path.basename(file)} and the rest of ${module.name} again`:kind==='rebuild'?`Deleting the compiled classes and compiling all of ${module.name}`:`Compiling what has changed in ${module.name}`);
    return compiled(java.buildProjects([module.uri],{full:kind==='rebuild'||recompile,cancellation:build.token}),build.token);
   }});
-  refreshTree();return answer;
+  refreshTree();renewal.soon();return answer;
  }
  async function chooseConfiguration(arg){const value=typeof arg==='string'?arg:arg?.id;if(value&&configurations().some(c=>c.id===value))return value;const chosen=await vscode.window.showQuickPick(configurations().map(c=>({label:c.name,description:c.mainClass,id:c.id})),{title:'Java Projects · Select run configuration'});return chosen?.id;}
  async function launchConfiguration(arg, debug) {
@@ -832,7 +903,8 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
  const importer=registerProjectImport(vscode,{java,workspaceRoots:roots,resyncProject,chooseProject,getSnapshot,refresh,
   configuredJdks:()=>config().get('projectJdks',[])||[],output,pendingState:context.globalState,
   onContinuationState:state=>{
-   importContinuation=state;refreshTree();
+   const isSame=isDeepStrictEqual(state??null,importContinuation??null);
+   importContinuation=state;if(!isSame)refreshTree();
    const attention=state?.origin==='clone' && ['trust-needed','setup-needed','retry-required',
     'not-discovered','review-required','model-review'].includes(state.state);
    if(!attention)lastFocusedImport=undefined;
@@ -848,7 +920,7 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
   resyncProject,awaitWorkspaceReset:()=>workspaceReset,configuredJdks:()=>config().get('projectJdks',[])||[],
   java,output}));
  subscriptions.push(registerProjectStructure(vscode,{getSnapshot,refresh,workspaceRoots:roots,java,output,mainClasses,state:context.workspaceState}));
- if(vscode.workspace.onDidChangeWorkspaceFolders)subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(()=>{generation++;runAnything.close();sharedRuns.clear();mavenResolution.cancel();sourceTarget.clear();snapshot={...snapshot,projects:[]};importContinuation=null;tasks.catalog.clear();refreshTree();workspaceReset=stop().then(async()=>{await onWorkspaceReset?.({ok:true});return true;},async error=>{output.appendLine('Java Projects workspace reset: '+error.message);await onWorkspaceReset?.({ok:false});return false;}).catch(error=>{output.appendLine('Java Projects workspace reset callback: '+error.message);return false;});}));
+ if(vscode.workspace.onDidChangeWorkspaceFolders)subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(()=>{generation++;links=undefined;runAnything.close();sharedRuns.clear();mavenResolution.cancel();sourceTarget.clear();snapshot={...snapshot,projects:[]};importContinuation=null;tasks.catalog.clear();refreshTree();workspaceReset=stop().then(async()=>{await onWorkspaceReset?.({ok:true});return true;},async error=>{output.appendLine('Java Projects workspace reset: '+error.message);await onWorkspaceReset?.({ok:false});return false;}).catch(error=>{output.appendLine('Java Projects workspace reset callback: '+error.message);return false;});}));
  const mixed=registerMixedJvmWorkbench(vscode,{trusted,java,ensureProject,getProjects:()=>snapshot.projects,
    refreshProjects:()=>refresh(),discoverTasks,runTask,track});
  subscriptions.push(mixed);

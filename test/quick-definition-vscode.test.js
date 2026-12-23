@@ -4,8 +4,12 @@
 // (src/java/quick-definition-vscode.js, src/java/definition-rows.js).
 
 const assert = require('node:assert/strict');
+const path = require('node:path');
 const test = require('node:test');
-const { COMMAND, SHOW, SIBLINGS, TYPE, registerQuickDefinition } = require('../src/java/quick-definition-vscode');
+const { OLD } = require('../src/disk-events');
+const { registerFindInFiles } = require('../src/find-in-files-vscode');
+const { createJavaDocumentation } = require('../src/java/documentation-lookup-vscode');
+const { COMMAND, SHOW, SIBLINGS, TYPE, placeNames, registerQuickDefinition } = require('../src/java/quick-definition-vscode');
 const { calledAt, definitionAt, methodAround, placeOf } = require('../src/java/definition-rows');
 const { offsetAt, pointAt } = require('../src/java/usage-target');
 
@@ -121,4 +125,56 @@ test('nothing opens without a definition, after a change, or for other files', a
 
 test("without the window the editor's own view opens", async () => {
   const fixture = harness((_relation, range) => range(FILE, 'Form {'), { show: () => { throw Error(`command '${SHOW}' not found`); } }); await fixture.run(TYPE); assert.equal(fixture.calls.at(-1)[0], 'editor.action.peekTypeDefinition');
+});
+
+// While the documentation follows the caret, the place of what it stands on is named again and again (src/java/documentation-lookup-vscode.js).
+// Here with the command that finds the modules as it is, over a project whose files are a list.
+function caretProject({ watched = true } = {}) {
+  const event = () => { const all = new Set(); return { on: run => { all.add(run); return { dispose: () => all.delete(run) }; }, fire: value => { for (const run of [...all]) run(value); }, get count() { return all.size; } }; };
+  const events = Object.fromEntries(['onDidCreateFiles', 'onDidDeleteFiles', 'onDidRenameFiles', 'onDidChangeWorkspaceFolders', 'onDidChangeConfiguration', 'onDidCreate', 'onDidDelete', 'onDidChange'].map(name => [name, event()]));
+  const root = path.join(path.parse(process.cwd()).root, 'work', 'shop'), at = file => path.join(root, ...file.split('/')), uriOf = file => ({ scheme: 'file', authority: '', path: file.replaceAll('\\', '/'), fsPath: file, toString: () => `file:///${file.replaceAll('\\', '/')}` });
+  const disk = new Set(['pom.xml', 'src/A.java'].map(at)), count = { searches: 0, asked: 0, jdks: 0, projects: 0 }, commands = new Map(), folder = { name: 'shop', uri: uriOf(root) };
+  const text = `package shop;\nclass A {\n    void go() {\n${'        int step = 1;\n'.repeat(3)}    }\n}\n`, document = { uri: uriOf(at('src/A.java')), languageId: 'java', version: 1, isClosed: false, getText: () => text, offsetAt: point => offsetAt(text, point), positionAt: offset => pointAt(text, offset) };
+  const vscode = { Position: class { constructor(line, character) { Object.assign(this, { line, character }); } }, Uri: { parse: uriOf }, CancellationTokenSource: class { token = {}; cancel() {} dispose() {} },
+    workspace: { isTrusted: true, workspaceFolders: [folder], textDocuments: [document], getWorkspaceFolder: () => folder, openTextDocument: async () => document,
+      findFiles: async () => { count.searches++; return [...disk].filter(file => /(?:pom\.xml|build\.gradle(?:\.kts)?|\.iml)$/u.test(file) && !/[\\/](?:target|\.git)[\\/]/u.test(path.relative(root, file))).map(uriOf); },
+      ...Object.fromEntries(Object.entries(events).slice(0, 5).map(([name, { on }]) => [name, on])), ...watched && { createFileSystemWatcher: () => ({ onDidCreate: events.onDidCreate.on, onDidDelete: events.onDidDelete.on, onDidChange: events.onDidChange.on, dispose() {} }) } },
+    window: { tabGroups: { all: [] } }, commands: { registerCommand: (id, run) => { commands.set(id, run); return { dispose: () => commands.delete(id) }; }, executeCommand: async (id, ...args) => { if (id === 'rocketbrain.project.findModules') count.asked++; if (!commands.has(id)) throw Error(`command '${id}' not found`); return commands.get(id)(...args); } } };
+  const java = { navigationLocations: async () => null, workbench: { getSnapshot: () => { count.projects++; return { projects: [{ root, jdk: at('jdk'), libraries: [{ path: at('lib/tools-2.jar') }] }] }; } }, projectSdks: { list: () => { count.jdks++; return [{ name: '21', path: at('jdk') }]; }, current: () => '' } };
+  const context = { subscriptions: [] }, register = () => registerFindInFiles(context, vscode, { project: { availableSourceRoots: async () => [] }, projectView: {}, getMode: () => 'java' });
+  const registration = registerQuickDefinition(vscode, { java }), lookup = createJavaDocumentation(vscode, { java, readHover: async () => undefined, request: async () => [] });
+  const place = async (word = 'go') => { const page = await lookup.pageAt(document, document.positionAt(text.indexOf(word))); return page.place?.text; }, named = async file => (await placeNames(vscode, java))(uriOf(at(file)), document.uri).where;
+  return { vscode, java, events, disk, at, uriOf, count, register, registration, place, named, folder, document, close() { registration.dispose(); lookup.dispose(); for (const item of context.subscriptions) item.dispose(); } };
+}
+
+test('the caret that rests on one name after another searches the folders once', async () => {
+  const { register, place, named, count, java, vscode, close } = caretProject(); register();
+  for (let step = 0; step < 15; step++) assert.equal(await place(step % 2 ? 'go' : 'A {'), 'shop');
+  assert.deepEqual(count, { searches: 1, asked: 1, jdks: 0, projects: 0 }, 'and looks for no JDK to name a file of the project');
+  // A class of a JDK or of a library is named by them.
+  const names = await placeNames(vscode, java); assert.deepEqual([names({ scheme: 'jdt', path: '/java.base/java.util/List.class' }).where, names({ scheme: 'jdt', path: '/java.sql/java.sql/Date.class' }).where, names({ scheme: 'jdt', path: '/tools-2.jar/tools/One.class' }).where], ['< 21 >', '< 21 >', 'tools-2.jar']);
+  assert.deepEqual([count.jdks, count.projects, count.searches], [1, 1, 1]); assert.equal(await named('src/B.java'), 'shop'); close();
+});
+
+test('a module that came or went is named at the next question, however it came', async () => {
+  const project = caretProject(), { register, named, count, disk, at, uriOf, events, folder } = project; register(); assert.equal(await named('api/src/B.java'), 'shop');
+  const uris = (...files) => files.map(file => uriOf(at(file))), watched = (name, file) => events[name].fire(uriOf(at(file)));
+  disk.add(at('api/pom.xml')); events.onDidCreateFiles.fire({ files: uris('api/pom.xml') }); assert.equal(await named('api/src/B.java'), 'api', 'made in the app');
+  disk.delete(at('api/pom.xml')); disk.add(at('web/pom.xml')); events.onDidRenameFiles.fire({ files: [{ oldUri: uriOf(at('api')), newUri: uriOf(at('web')) }] }); assert.deepEqual([await named('web/B.java'), await named('api/B.java')], ['web', 'shop'], 'its folder got another name');
+  disk.delete(at('web/pom.xml')); events.onDidDeleteFiles.fire({ files: uris('web') }); assert.equal(await named('web/B.java'), 'shop'); disk.add(at('core/core-app.iml')); watched('onDidCreate', 'core'); assert.equal(await named('core/B.java'), 'core-app', 'another program put a folder there');
+  disk.delete(at('core/core-app.iml')); watched('onDidDelete', 'core'); assert.equal(await named('core/B.java'), 'shop'); folder.name = 'store'; events.onDidChangeWorkspaceFolders.fire({}); assert.equal(await named('B.java'), 'store');
+  const before = { ...count }; for (const file of ['target/classes/A.class', '.git/index.lock', 'api/target/pom.xml']) { watched('onDidCreate', file); watched('onDidDelete', file); } watched('onDidChange', 'src/A.java'); assert.equal(await named('B.java'), 'store'); assert.deepEqual(count, before, 'a build and Git write where no module is looked for');
+  events.onDidChangeConfiguration.fire({ affectsConfiguration: () => true }); await named('B.java'); assert.equal(count.searches, before.searches + 1, 'a setting can leave out folders');
+  project.close(); for (const [name, { count: listening }] of Object.entries(events)) assert.equal(listening, 0, name);
+});
+
+test('a module that nobody told of has its name some seconds later', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() }); const project = caretProject(), { register, named, disk, at } = project; register(); await named('far/B.java'); disk.add(at('far/pom.xml')); assert.equal(await named('far/B.java'), 'shop');
+  // Both this list and the one it is made of are some seconds old before they are looked at again.
+  for (let turn = 0; turn < 2; turn++) { t.mock.timers.tick(OLD); await named('far/B.java'); await new Promise(setImmediate); } assert.equal(await named('far/B.java'), 'far'); project.close();
+});
+
+test('no list is kept that is none, or that nobody can say is old', async () => {
+  let project = caretProject(); assert.equal(await project.named('api/B.java'), 'shop', 'the name of the folder while the command is not there'); project.disk.add(project.at('api/pom.xml')); project.register(); assert.equal(await project.named('api/B.java'), 'api'); project.close();
+  project = caretProject({ watched: false }); project.register(); await project.named('api/B.java'); project.disk.add(project.at('api/pom.xml')); assert.equal(await project.named('api/B.java'), 'api'); project.close();
 });

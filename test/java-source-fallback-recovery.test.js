@@ -117,8 +117,9 @@ test(`saved source index (${failureCause}) preserves or restores ordinary import
       async definition() { fallbackDefinitions++; return [{ kind: 'source-index-definition' }]; },
       async stop() {}
     }) }],
+    ['./engine-client', require('../src/java/engine-client')],
     ['vscode-languageclient/node', { LanguageClient: MainLanguageClient,
-      ErrorAction: { Continue: 1 }, CloseAction: { DoNotRestart: 1 } }]
+      ErrorAction: { Continue: 1 }, CloseAction: { DoNotRestart: 1 }, RevealOutputChannelOn: { Never: 4 } }]
   ]);
   const source = fs.readFileSync(path.join(__dirname, '../src/java/index.js'), 'utf8');
   const loaded = { exports: {} };

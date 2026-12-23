@@ -22,6 +22,7 @@ export interface VisionEditor {
 	getVisibleRanges(): readonly VisionRange[];
 	getTopForLineNumber(line: number): number;
 	getScrollTop(): number; setScrollTop(top: number): void;
+	hasPendingScrollAnimation?(): boolean;
 	getOffsetForColumn?(line: number, column: number): number;
 	getTargetAtClientPoint?(x: number, y: number): { readonly detail?: { readonly injectedText?: { readonly options?: { readonly attachedData?: unknown } } } } | null;
 	getLayoutInfo(): { readonly width: number; readonly height: number };
@@ -63,7 +64,8 @@ export interface CodeVisionHost {
 type VisionPlace = { readonly line: number; readonly character: number };
 type VisionKind = 'usages' | 'inheritors' | 'author';
 interface VisionDeclaration { line: number; name: string; kind: number; position: VisionPlace; usages: boolean; inheritors: boolean; author: string }
-interface VisionItem extends VisionDeclaration { at: number; text: { usages: string; inheritors: string }; counted: boolean }
+// counted: for the text of now. known: at some time, so that the text is one or there is none to come.
+interface VisionItem extends VisionDeclaration { at: number; text: { usages: string; inheritors: string }; counted: boolean; known: boolean }
 interface VisionInheritor { name: string; package: string; anonymous: boolean; module: string; kind: number; uri: string; range: { start: VisionPlace; end: VisionPlace } }
 
 export const annotatedKey = 'rocketbrain.annotated';
@@ -75,6 +77,8 @@ const visionTitles: Readonly<Record<VisionKind, string>> = { usages: 'Usages', i
 const visionNoCursorStop = 3;
 // InlayHintKind.Parameter.
 const visionParameterHint = 2;
+// How many lines above and below the ones on screen are counted with them, and how long the view rests before that, in ms.
+const visionLinesAround = 20, visionRest = 150;
 
 // What stands beside a declaration and what in a line above it, each in the order of the original and no more than the page allows.
 export function visionParts(item: { author: string; text: { usages: string; inheritors: string } }, options: Readonly<Record<string, unknown>>) {
@@ -103,6 +107,8 @@ function createVisionView(host: CodeVisionHost, editor: VisionEditor, act: (edit
 	const document = host.root.ownerDocument, view = document.defaultView!, container = editor.getContainerDomNode();
 	const decorations = editor.createDecorationsCollection();
 	let items: VisionItem[] = [], zones: string[] = [], drawnAbove = '', token = 0, tries = 0, gone = false, stale = false, failed = 0;
+	// What the items were read from, the token of the count that runs, and whether the engine has counted anything in this file.
+	let source: { model: VisionModel; version: number; own: number } | undefined, counting = 0, answers = false, restTimer: number | undefined;
 	let readTimer: number | undefined, drawTimer: number | undefined, tip: HTMLElement | undefined, tipTimer: number | undefined, hovered: HTMLElement | undefined;
 
 	const applies = () => {
@@ -110,17 +116,31 @@ function createVisionView(host: CodeVisionHost, editor: VisionEditor, act: (edit
 		return !gone && host.enabled() && !!model && model.uri.scheme === 'file' && visionLanguages.includes(model.getLanguageId()) &&
 			visionKinds.some(kind => options[`vision.${kind}`] !== false) ? model : undefined;
 	};
+	// Whether something can stand beside a declaration: a folded method shows only its placeholder.
+	const drawable = (model: VisionModel) => {
+		const hidden = editor._getViewModel?.()?.getHiddenAreas?.() ?? [];
+		const folded = (line: number) => hidden.some(area => line >= area.startLineNumber && line <= area.endLineNumber);
+		return (item: VisionItem) => item.at >= 1 && item.at <= model.getLineCount() && !folded(item.at) && !folded(item.at + 1);
+	};
+	// Rows that come or go above the first line on screen do not move the text that is read there.
+	const inPlace = (change: () => void) => {
+		const scrolled = editor.getScrollTop(), line = scrolled > 0 && !editor.hasPendingScrollAnimation?.() ? editor.getVisibleRanges()[0]?.startLineNumber : undefined;
+		if (line === undefined) { change(); return; }
+		const top = editor.getTopForLineNumber(line);
+		change();
+		const moved = editor.getTopForLineNumber(line) - top;
+		if (moved) editor.setScrollTop(scrolled + moved);
+	};
 	const partClass = (index: number, kind: VisionKind) => `rb-vision rb-vision-${kind} rb-vision-at-${index}`;
 	const draw = () => {
 		view.clearTimeout(drawTimer); drawTimer = undefined;
 		if (gone) return;
 		const model = applies(), options = host.options(), beside: unknown[] = [], above: { line: number; index: number; parts: { kind: VisionKind; text: string }[] }[] = [];
 		if (model) {
-			const hidden = editor._getViewModel?.()?.getHiddenAreas?.() ?? [];
-			const folded = (line: number) => hidden.some(area => line >= area.startLineNumber && line <= area.endLineNumber);
+			// The line above a declaration is there before its numbers are, so that the text does not move when they come.
+			const isDrawable = drawable(model), hasLine = answers && visionParts({ author: '', text: { usages: ' ', inheritors: '' } }, options).above.length > 0;
 			for (const [index, item] of items.entries()) {
-				// A folded method shows only its placeholder.
-				if (item.at < 1 || item.at > model.getLineCount() || folded(item.at) || folded(item.at + 1)) continue;
+				if (!isDrawable(item)) continue;
 				const parts = visionParts(item, options), end = model.getLineMaxColumn(item.at), start = Math.max(1, model.getLineFirstNonWhitespaceColumn(item.at));
 				const range = { startLineNumber: item.at, startColumn: Math.min(start, end), endLineNumber: item.at, endColumn: end };
 				const add = (content: string, inlineClassName: string) => beside.push({ range, options: { description: 'Rocketbrain code vision', showIfCollapsed: true,
@@ -131,7 +151,7 @@ function createVisionView(host: CodeVisionHost, editor: VisionEditor, act: (edit
 					if (part.kind === 'author') add(' ', `rb-vision-person ${partClass(index, part.kind)}`);
 					add(part.text.replace(/ /g, ' '), partClass(index, part.kind));
 				}
-				if (parts.above.length) above.push({ line: item.at, index, parts: parts.above });
+				if (parts.above.length || hasLine && item.usages && !item.known) above.push({ line: item.at, index, parts: parts.above });
 			}
 		}
 		decorations.set(beside);
@@ -139,7 +159,7 @@ function createVisionView(host: CodeVisionHost, editor: VisionEditor, act: (edit
 		const state = JSON.stringify([above, offsets]);
 		if (state === drawnAbove) return;
 		drawnAbove = state;
-		editor.changeViewZones(accessor => {
+		inPlace(() => editor.changeViewZones(accessor => {
 			for (const id of zones) accessor.removeZone(id);
 			zones = above.map((row, place) => {
 				// The editor sets the display of the zone itself, so the row is an element of its own.
@@ -157,27 +177,52 @@ function createVisionView(host: CodeVisionHost, editor: VisionEditor, act: (edit
 				}
 				return accessor.addZone({ afterLineNumber: row.line - 1, heightInLines: 1, domNode, showInHiddenAreas: true });
 			});
-		});
+		}));
 	};
 	const drawSoon = () => { drawTimer ??= view.setTimeout(draw, 20); };
 
-	async function count(model: VisionModel, version: number, own: number) {
+	// The next declaration to count: one on screen, one that is on screen as a sticky line, or one close by. The others wait until they come
+	// on screen, as the engine works on each number for a while.
+	function nextOpen(model: VisionModel, isOpen: (item: VisionItem) => boolean): VisionItem | undefined {
+		const shown = items.filter(drawable(model)), open = shown.filter(isOpen), ranges = editor.getVisibleRanges();
+		if (!open.length || !ranges.length) return undefined;
+		const first = ranges[0].startLineNumber, last = ranges[ranges.length - 1].endLineNumber;
+		const seen = open.find(item => ranges.some(range => item.at >= range.startLineNumber && item.at <= range.endLineNumber));
+		if (seen) return seen;
+		// The declarations around the first line: each one further up that is indented less than those below it.
+		let indent = Infinity;
+		for (const item of shown.filter(one => one.at < first).sort((a, b) => b.at - a.at)) {
+			const column = model.getLineFirstNonWhitespaceColumn(item.at);
+			if (column >= indent) continue;
+			indent = column;
+			if (isOpen(item)) return item;
+		}
+		return open.find(item => item.at >= first - visionLinesAround && item.at <= last + visionLinesAround);
+	}
+	async function count({ model, version, own }: { model: VisionModel; version: number; own: number }) {
+		if (counting === own) return;
+		counting = own;
 		const options = host.options(), uri = model.uri.toString();
 		const wanted = (item: VisionItem) => ({ usages: item.usages && options['vision.usages'] !== false, inheritors: item.inheritors && options['vision.inheritors'] !== false });
-		for (;;) {
-			if (own !== token || gone) return;
-			const open = items.filter(item => !item.counted && (wanted(item).usages || wanted(item).inheritors));
-			if (!open.length) return;
-			const ranges = editor.getVisibleRanges();
-			const item = open.find(one => ranges.some(range => one.at >= range.startLineNumber && one.at <= range.endLineNumber)) ?? open[0];
-			const answer = await host.run<{ usages: string; inheritors: string }>('rocketbrain.codeVision.count', { uri, version, line: item.line, ...wanted(item) });
-			if (own !== token || gone) return;
-			item.counted = true;
-			if (answer) { failed = 0; item.text = { usages: answer.usages, inheritors: answer.inheritors }; drawSoon(); }
-			// The engine is not there yet; it tells when it is.
-			else if (++failed >= 3) return;
-		}
+		try {
+			while (own === token && !gone) {
+				const item = nextOpen(model, one => !one.counted && (wanted(one).usages || wanted(one).inheritors));
+				if (!item) return;
+				const answer = await host.run<{ usages: string; inheritors: string }>('rocketbrain.codeVision.count', { uri, version, line: item.line, ...wanted(item) });
+				if (own !== token || gone) return;
+				item.counted = item.known = true;
+				if (answer) { failed = 0; answers = true; item.text = { usages: answer.usages, inheritors: answer.inheritors }; drawSoon(); }
+				// The engine is not there yet; it tells when it is.
+				else if (++failed >= 3) { answers = false; drawSoon(); return; }
+			}
+		} finally { if (counting === own) counting = 0; }
 	}
+	// Other lines are on screen. They are counted when the view rests, unless the count that runs comes to them or the file is read again.
+	const goOn = () => {
+		view.clearTimeout(restTimer); restTimer = undefined;
+		if (!source || source.own !== token || counting === token || failed >= 3 || items.every(item => item.counted)) return;
+		restTimer = view.setTimeout(() => { restTimer = undefined; if (!gone && !readTimer && source?.own === token) void count(source); }, visionRest);
+	};
 	async function read() {
 		const own = ++token, model = applies();
 		failed = 0; stale = false;
@@ -196,10 +241,11 @@ function createVisionView(host: CodeVisionHost, editor: VisionEditor, act: (edit
 			const seen = new Map<string, number>();
 			return list.map(item => { const key = `${item.kind}:${item.name}`, nth = (seen.get(key) ?? 0) + 1; seen.set(key, nth); return `${key}:${nth}`; });
 		};
-		const before = named(items), old = new Map(items.map((item, index) => [before[index], item.text])), keys = named(answer.items);
-		items = answer.items.map((item, index) => ({ ...item, at: item.line + 1, text: old.get(keys[index]) ?? { usages: '', inheritors: '' }, counted: false }));
+		const before = named(items), old = new Map(items.map((item, index) => [before[index], item.text])), known = new Set(before.filter((_, index) => items[index].known)), keys = named(answer.items);
+		items = answer.items.map((item, index) => ({ ...item, at: item.line + 1, text: old.get(keys[index]) ?? { usages: '', inheritors: '' }, counted: false, known: known.has(keys[index]) }));
+		source = { model, version, own };
 		draw();
-		await count(model, version, own);
+		await count(source);
 	}
 	function refresh(delay = 150) {
 		view.clearTimeout(readTimer);
@@ -279,15 +325,16 @@ function createVisionView(host: CodeVisionHost, editor: VisionEditor, act: (edit
 	const pointer: [string, (event: MouseEvent) => void][] = [['mousemove', move], ['mouseleave', leave], ['mousedown', down], ['mouseup', down], ['click', click], ['contextmenu', context]];
 	for (const [type, listener] of pointer) container.addEventListener(type, listener as EventListener, true);
 	const listeners = [
-		editor.onDidChangeModel(() => { items = []; tries = 0; draw(); refresh(50); }),
+		editor.onDidChangeModel(() => { items = []; source = undefined; tries = 0; answers = false; draw(); refresh(50); }),
 		editor.onDidChangeModelContent(event => {
 			++token; tries = 0;
 			items = items.flatMap(item => { const at = visionMovedLine(item.at, event.changes); return at ? [{ ...item, at }] : []; });
 			// At once, so that what is typed at the end of a line stands before the hints.
 			draw(); refresh(500);
 		}),
-		editor.onDidChangeHiddenAreas(drawSoon),
-		editor.onDidScrollChange(leave),
+		editor.onDidChangeHiddenAreas(() => { drawSoon(); goOn(); }),
+		editor.onDidScrollChange(() => { leave(); goOn(); }),
+		editor.onDidLayoutChange(goOn),
 		editor.onDidFocusEditorText(() => { if (stale) refresh(50); }),
 	];
 	return {
@@ -297,7 +344,7 @@ function createVisionView(host: CodeVisionHost, editor: VisionEditor, act: (edit
 		dispose(alive = true) {
 			if (gone) return;
 			gone = true; ++token;
-			view.clearTimeout(readTimer); view.clearTimeout(drawTimer); leave();
+			view.clearTimeout(readTimer); view.clearTimeout(drawTimer); view.clearTimeout(restTimer); leave();
 			for (const [type, listener] of pointer) container.removeEventListener(type, listener as EventListener, true);
 			for (const listener of listeners) listener.dispose();
 			if (!alive) return;

@@ -1,6 +1,6 @@
 'use strict';
 const { toolJavaHome } = require('./bundled-engine');
-const path=require('node:path'),crypto=require('node:crypto'),fs=require('node:fs/promises');
+const path=require('node:path'),crypto=require('node:crypto'),fs=require('node:fs/promises'),{lstatSync}=require('node:fs');
 const {resolveTestingProjects,inside}=require('./testing-projects');
 const {createTestDebugger}=require('./testing-debug');
 const {createTestHistory,describeFailure,historicalSelection,MAX_FAILURES}=require('./testing-history');
@@ -8,23 +8,40 @@ const {registerTestHistoryView}=require('./testing-history-vscode');
 const {createTestResultsStore,runName}=require('./test-results-model');
 const {chosenOf}=require('./test-result-file');
 const {trackCancellationSource}=require('../desktop-background-tasks');
+const {hearDisk,isSkipped}=require('../disk-events');
+const {modulesInView,onDidChangeModel}=require('../project-model-changes');
+const {fileKey}=require('./dependency-builds');
+const {markOf}=require('./kept-files');
+
+const GONE=markOf(undefined);
+const BUILD_FILE=/[\\/](?:pom\.xml|(?:build|settings)\.gradle(?:\.kts)?|gradle\.properties|[^\\/]+\.versions\.toml|[^\\/]+\.iml|\.idea[\\/](?:misc|modules|libraries[\\/][^\\/]+)\.xml)$/iu;
+// The folders no test is looked for in.
+const NOT_SOURCES=['node_modules','.git','.gradle','target','build','out','bin'];
+// A folder as a text that everything below it begins with. The disk tells of thousands of files, and each is held against every source root.
+const keyOf=folder=>path.join(fileKey(folder),path.sep);
+const keysOf=folders=>(folders||[]).map(folder=>folder.path).filter(folder=>typeof folder==='string'&&path.isAbsolute(folder)).map(keyOf);
 
 function registerJavaTesting(context,vscode,{java,backend,backgroundTasks}={}) {
   const controller=vscode.tests.createTestController('rocketbrain-java-tests','Rocketbrain Java Tests');
   const channel=vscode.window.createOutputChannel('Rocketbrain Java Tests');
   let coverageTool;
-  const subscriptions=[controller,channel],items=new Map(),projects=new Map(),failed=new Set(),coverageDetails=new WeakMap();
+  const subscriptions=[controller,channel],items=new Map(),projects=new Map(),sourceRoots=new Set(),failed=new Set(),coverageDetails=new WeakMap();
   const operations=new Set(),testDebugger=createTestDebugger(vscode,{java});
   const testResults=createTestResultsStore();
   const discovered=vscode.EventEmitter?new vscode.EventEmitter():null;if(discovered)subscriptions.push(discovered);
-  let generation=0,dirty=true,disposed=false,busy=false,activeCancellation,lastReport=null;
+  // The list of tests is an old one (dirty) once a source is another one on the disk. Typing only counts: the lines of a coverage are of one text.
+  let generation=0,edits=0,dirty=true,owed=false,disposed=false,busy=false,activeCancellation,lastReport=null;
   const engine=()=>backend||require('./testing');
   const trusted=()=>{if(disposed)throw new Error('Java testing is closed.');if(!vscode.workspace.isTrusted)throw new Error('Trust the workspace before loading or executing Java tests.');};
   const history=createTestHistory(context.workspaceState),historyView=registerTestHistoryView(vscode,{history,trusted,replay:replayHistory});
   subscriptions.push(historyView,testResults);
   const itemId=(project,id)=>JSON.stringify([project.id,id]);
-  const snapshot=()=>({state:disposed?'closed':busy?'running':dirty?'stale':'ready',projects:[...projects.values()].map(p=>({id:p.id,label:p.label,workspace:p.workspace,framework:p.framework||'junit',...(p.testModule?{testModule:p.testModule}:{})})),tests:[...items.values()].map(({data,item,project})=>({...data,nativeId:item.id,projectId:project.id,framework:project.framework||'junit'})),lastReport:lastReport?structuredClone(lastReport):null});
-  function markDirty(){generation++;dirty=true;}
+  const snapshot=()=>({state:disposed?'closed':busy?'running':isOld()?'stale':'ready',projects:[...projects.values()].map(p=>({id:p.id,label:p.label,workspace:p.workspace,framework:p.framework||'junit',...(p.testModule?{testModule:p.testModule}:{})})),tests:[...items.values()].map(({data,item,project})=>({...data,nativeId:item.id,projectId:project.id,framework:project.framework||'junit'})),lastReport:lastReport?structuredClone(lastReport):null});
+  function markDirty(){generation++;edits++;dirty=true;}
+  // Tests run on saved sources. While one is not saved nothing can be read anew, and the lines of the list may be other ones than in the editor.
+  function isOld(){return dirty||(vscode.workspace.textDocuments||[]).some(d=>d.languageId==='java'&&d.isDirty&&vscode.workspace.getWorkspaceFolder(d.uri));}
+  // The projects changed while tests were read or run: who waits for these tests still gets them, the next one gets new ones.
+  function ended(){activeCancellation=undefined;busy=false;if(owed){owed=false;setImmediate(()=>{dirty=true;});}}
   function upsert(project,data){
     if(!data||typeof data.id!=='string')return;
     const id=itemId(project,data.id),existing=items.get(id);if(existing)return existing.item;
@@ -48,7 +65,7 @@ function registerJavaTesting(context,vscode,{java,backend,backgroundTasks}={}) {
     return trackCancellationSource(backgroundTasks,'java',{label},cancellation,()=>!disposed&&activeCancellation===cancellation);
   }
   async function discoverImpl(options={}){
-    trusted();if(busy)throw new Error('Wait for the current Java test operation or cancel it.');busy=true;dirty=true;
+    trusted();if(busy)throw new Error('Wait for the current Java test operation or cancel it.');busy=true;
     const cancellation=new vscode.CancellationTokenSource();activeCancellation=cancellation;
     const external=options.cancellation?.onCancellationRequested(()=>cancellation.cancel());
     if(options.cancellation?.isCancellationRequested)cancellation.cancel();
@@ -58,6 +75,7 @@ function registerJavaTesting(context,vscode,{java,backend,backgroundTasks}={}) {
       if(cancellation.token.isCancellationRequested)throw new Error('Java test discovery cancelled.');
       const unsaved=vscode.workspace.textDocuments.filter(d=>d.languageId==='java'&&d.isDirty);
       if(unsaved.length)throw new Error('Save Java sources before discovering compiled tests: '+unsaved.slice(0,3).map(d=>path.basename(d.uri.fsPath||d.uri.toString())).join(', '));
+      dirty=true;lookAgain();
       const configured=options.projects||vscode.workspace.getConfiguration('rocketbrain.java.testing').get('projects',[]);
       const prebuiltModules=Array.isArray(configured)&&configured.length>0&&configured.every(project=>project?.testModule);
       if(options.build!==false&&!prebuiltModules&&java?.buildWorkspace)await bounded(token=>java.buildWorkspace(token,{refreshTestSources:true}),cancellation);
@@ -82,10 +100,11 @@ function registerJavaTesting(context,vscode,{java,backend,backgroundTasks}={}) {
       controller.items.replace([]);items.clear();projects.clear();
       for(const {project,result} of results){
         const root=controller.createTestItem('project:'+crypto.createHash('sha256').update(project.id).digest('hex'),project.label,vscode.Uri.file(project.workspace));project.root=root;controller.items.add(root);projects.set(project.id,project);
+        for(const folder of project.sourceRoots||[])sourceRoots.add(keyOf(folder));
         for(const test of result.tests||[])upsert(project,test);
       }
       dirty=false;const found=snapshot();discovered?.fire(found);return found;
-    }finally{lease?.dispose();external?.dispose();cancellation.dispose();activeCancellation=undefined;busy=false;}
+    }finally{lease?.dispose();external?.dispose();cancellation.dispose();ended();}
   }
   function track(work){operations.add(work);void work.finally(()=>operations.delete(work)).catch(()=>{});return work;}
   function discover(options={}){return track(discoverImpl(options));}
@@ -146,15 +165,15 @@ function registerJavaTesting(context,vscode,{java,backend,backgroundTasks}={}) {
     if(options.debug&&(options.coverage||options.perTestCoverage))throw new Error('Use separate test debugging and coverage profiles.');
     // A refresh can pair old compiled classes with newly saved sources. Run an
     // existing named selection against its previous discovery instead.
-    const reviewedModule=dirty&&[...selectedProjects(request).keys()].some(project=>project.testModule);
-    if(options.projects||dirty&&!reviewedModule)await discover({projects:options.projects,build:options.build,cancellation:token});
+    const old=isOld(),reviewedModule=old&&[...selectedProjects(request).keys()].some(project=>project.testModule);
+    if(options.projects||old&&!reviewedModule)await discover({projects:options.projects,build:options.build,cancellation:token});
     if(busy)throw new Error('Wait for the current Java test operation or cancel it.');
     assertSaved([...projects.values()]);
     const historySelection=options.historySelection;
     const selection=historySelection?historicalSelection(historySelection,projects.values(),(project,id)=>items.get(itemId(project,id))):selectedProjects(request);
     if(!selection.size)throw new Error('No runnable Java tests match this selection. Refresh discovery for test templates or dynamic cases.');
     if(historySelection)request=new vscode.TestRunRequest([...selection.values()].flatMap(value=>value.items),undefined,runProfile);
-    busy=true;const before=generation,cancellation=new vscode.CancellationTokenSource();activeCancellation=cancellation;
+    busy=true;const before=edits,cancellation=new vscode.CancellationTokenSource();activeCancellation=cancellation;
     const title=options.debug?'Debug Java tests':options.perTestCoverage?'Java tests with serial per-test coverage':options.coverage?'Java tests with JaCoCo coverage':'Java tests';
     const resultSelectionIds=[...selection].flatMap(([project,chosen])=>chosen.items?.length?chosen.items.map(item=>item.id):
       chosen.selectors?.length?chosen.selectors.map(selector=>items.get(itemId(project,selector.value))?.item.id).filter(Boolean):[project.root.id]);
@@ -229,10 +248,10 @@ function registerJavaTesting(context,vscode,{java,backend,backgroundTasks}={}) {
         reports.push({projectId:project.id,framework:project.framework||'junit',state:result.state,summary:result.summary,runDirectory:result.runDirectory,coverage:result.coverage,perTestCoverage:result.perTestCoverage,debug:result.debug,...(result.module?{module:result.module}:{})});
         if(keepHistory)historyProjects.push({project,summary:result.summary});
         if(ownCoverage)recorded.push({file:result.coverage?.execFile,folders:[...project.classDirectories||[],...project.testClassPaths||[]],sources:project.sourceRoots||[]});
-        else if(generation===before&&!cancellation.token.isCancellationRequested)publishCoverage(run,result.coverage,project,result.perTestCoverage);
+        else if(edits===before&&!cancellation.token.isCancellationRequested)publishCoverage(run,result.coverage,project,result.perTestCoverage);
         else run.appendOutput('Source changed or run was cancelled; coverage was not applied to editor lines.\r\n');
       }
-      lastReport={state:cancellation.token.isCancellationRequested?'cancelled':'completed',sourceChanged:generation!==before,coverageScope:options.perTestCoverage?'test-execution-interval':'run',perTestCoverage:!cancellation.token.isCancellationRequested&&generation===before&&reports.some(report=>['available','partial'].includes(report.perTestCoverage?.state)&&!report.perTestCoverage.concurrencyObserved),perTestCoverageRequested:Boolean(options.perTestCoverage),projects:reports};
+      lastReport={state:cancellation.token.isCancellationRequested?'cancelled':'completed',sourceChanged:edits!==before,coverageScope:options.perTestCoverage?'test-execution-interval':'run',perTestCoverage:!cancellation.token.isCancellationRequested&&edits===before&&reports.some(report=>['available','partial'].includes(report.perTestCoverage?.state)&&!report.perTestCoverage.concurrencyObserved),perTestCoverageRequested:Boolean(options.perTestCoverage),projects:reports};
       resultTerminalState=lastReport.state;
       if(ownCoverage&&lastReport.state==='completed')void coverageTool.tests({name:runTitle,projects:recorded,...options.measures}).catch(error=>{channel.appendLine(error.message);void vscode.window.showErrorMessage(error.message);});
       if(keepHistory&&historyView.enabled()&&lastReport.state==='completed'&&historyProjects.length){
@@ -243,7 +262,7 @@ function registerJavaTesting(context,vscode,{java,backend,backgroundTasks}={}) {
       }
       return structuredClone(lastReport);
     }catch(error){if(error.code==='STALE_MODULE_TEST')markDirty();if(!disposed&&vscode.workspace.isTrusted){run.appendOutput(error.message+'\r\n');for(const project of selection.keys())run.errored(project.root,new vscode.TestMessage(error.message));for(const item of pendingItems.values())run.errored(item,new vscode.TestMessage(error.message));}throw error;}
-    finally{testResults.finish(resultSessionId,cancellation.token.isCancellationRequested?'cancelled':resultTerminalState);lease?.dispose();run.end();external?.dispose();cancellation.dispose();activeCancellation=undefined;busy=false;}
+    finally{testResults.finish(resultSessionId,cancellation.token.isCancellationRequested?'cancelled':resultTerminalState);lease?.dispose();run.end();external?.dispose();cancellation.dispose();ended();}
   }
   function run(options={}){const request=options.request||new vscode.TestRunRequest(options.includeIds?.map(id=>items.get(id)?.item).filter(Boolean),options.excludeIds?.map(id=>items.get(id)?.item).filter(Boolean),options.debug?debugProfile:options.perTestCoverage?perTestProfile:options.coverage?coverageProfile:runProfile);return track(execute(request,options.cancellation,options));}
   function replayHistory(id,index,options={}) {
@@ -279,12 +298,50 @@ function registerJavaTesting(context,vscode,{java,backend,backgroundTasks}={}) {
   command('rocketbrain.java.testing.history',historyView.open);
   command('rocketbrain.java.testing.clearHistory',historyView.clear);
   command('rocketbrain.java.testing.cancel',()=>activeCancellation?.cancel());
-  subscriptions.push(vscode.workspace.onDidChangeTextDocument(event=>{if(event.document.languageId==='java')markDirty();}),vscode.workspace.onDidCreateFiles(markDirty),vscode.workspace.onDidDeleteFiles(markDirty),vscode.workspace.onDidRenameFiles(markDirty),vscode.workspace.onDidChangeWorkspaceFolders(markDirty),vscode.workspace.onDidChangeConfiguration(event=>{if(event.affectsConfiguration('rocketbrain.java'))markDirty();}));
-  const sourceWatcher=vscode.workspace.createFileSystemWatcher?.('**/*.java');
-  if(sourceWatcher){
-    const changed=uri=>{if(disposed||uri.scheme!=='file')return;const roots=[...projects.values()].flatMap(project=>project.sourceRoots||[]);if(roots.length?roots.some(root=>inside(root,uri.fsPath)):vscode.workspace.getWorkspaceFolder(uri)&&/[\\/]src[\\/](?:main|test)[\\/]/.test(uri.fsPath))markDirty();};
-    subscriptions.push(sourceWatcher,sourceWatcher.onDidChange(changed),sourceWatcher.onDidCreate(changed),sourceWatcher.onDidDelete(changed));
+  // The disk tells what the app wrote once more, a moment later: a list that was read in between is no old one because of that.
+  const told=new Map();
+  function isNews(file){
+    let mark;try{mark=markOf(lstatSync(file,{throwIfNoEntry:false}));}catch{/* It cannot be looked at now. */}
+    const key=fileKey(file),before=told.get(key);told.set(key,mark);return mark===undefined||mark!==before;
   }
+  // A file that is gone looks the same each time. What came back while nobody listened, or with its folder, may go once more after this reading.
+  function lookAgain(){for(const [file,mark] of told)if(mark===GONE)isNews(file);}
+  const isLeftOut=file=>isSkipped((vscode.workspace.workspaceFolders||[]).filter(folder=>folder.uri.scheme==='file').map(folder=>folder.uri.fsPath),file,NOT_SOURCES);
+  // What the Java model says of the folders. A build before the tests builds every project of it, also the ones without tests.
+  let model;
+  function modelFolders(){
+    if(!model){
+      const all=java?.workbench?.getSnapshot?.()?.projects||[],sources=all.flatMap(project=>project.sourceRoots||[]);
+      // Whether the sources of a folder are generated is not known while the folder is not there.
+      const made=sources.filter(root=>root.generated||root.unavailable&&isLeftOut(root.path));
+      model={roots:keysOf(sources).filter(root=>!isLeftOut(root)),made:keysOf(made),outputs:all.flatMap(project=>keysOf(project.outputRoots))};
+    }
+    return model;
+  }
+  // The folder of a module can be its source root: then the class files, .git and the like lie below that root, too.
+  const isPackage=(root,key,outputs)=>key.startsWith(root)&&!key.slice(root.length).split(path.sep).some(name=>name.startsWith('.'))&&
+    !outputs.some(output=>output!==root&&output.startsWith(root)&&key.startsWith(output));
+  const isFolder=file=>{try{return Boolean(lstatSync(file,{throwIfNoEntry:false})?.isDirectory());}catch{return false;}};
+  function concerns(file,what){
+    if(/\.class$/iu.test(file))return false;// A build tells of thousands.
+    const key=keyOf(file),{roots,made,outputs}=modelFolders();let all=[...sourceRoots,...roots];
+    // While the tests are read the list is an old one. The build at the beginning of it writes the generated sources anew.
+    if(dirty){if(made.some(root=>key.startsWith(root)))return false;all=all.filter(root=>!made.includes(root));}
+    if(/\.java$/iu.test(file)||BUILD_FILE.test(file))return all.some(root=>key.startsWith(root))||!isLeftOut(file);
+    // Of a folder that comes or goes with its files only the folder itself is told, and as changed when another one took its place within a
+    // moment. A source folder that went may come back.
+    return all.some(root=>root.startsWith(key)||path.extname(file)===''&&isPackage(root,key,outputs))&&(what!=='changed'||isFolder(file));
+  }
+  const changedByApp=files=>{for(const uri of files)isNews(uri.fsPath);markDirty();};
+  subscriptions.push(vscode.workspace.onDidChangeTextDocument(event=>{if(event.document.languageId==='java')edits++;}),
+    vscode.workspace.onDidCreateFiles(event=>changedByApp(event.files)),vscode.workspace.onDidDeleteFiles(event=>changedByApp(event.files)),
+    vscode.workspace.onDidRenameFiles(event=>changedByApp(event.files.flatMap(({oldUri,newUri})=>[oldUri,newUri]))),
+    vscode.workspace.onDidChangeWorkspaceFolders(()=>{model=undefined;markDirty();}),vscode.workspace.onDidChangeConfiguration(event=>{if(event.affectsConfiguration('rocketbrain.java'))markDirty();}),
+    hearDisk(vscode,(file,what)=>{if(!disposed&&(busy||!dirty)&&concerns(file,what)&&isNews(file))markDirty();}));
+  const saved=vscode.workspace.onDidSaveTextDocument?.(({languageId,uri})=>{if(uri.scheme==='file'&&(languageId==='java'&&vscode.workspace.getWorkspaceFolder(uri)||concerns(uri.fsPath,'changed')))changedByApp([uri]);});
+  if(saved)subscriptions.push(saved);
+  // The engine reads a changed build file in its own time: only then are the class paths other ones.
+  if(java?.workbench?.onDidChange)subscriptions.push(onDidChangeModel(java.workbench,modulesInView,()=>{model=undefined;if(busy)owed=true;else dirty=true;}));
   let disposing;
   // The Project view names its run rows from each discovery.
   return {controller,discover,run,snapshot,testResults,showCoverage:tool=>{coverageTool=tool;},onDidDiscover:listener=>discovered?discovered.event(listener):{dispose(){}},cancel:()=>activeCancellation?.cancel(),rerunFailed:options=>failed.size?run({...options,includeIds:[...failed]}):Promise.resolve({state:'no-failures'}),

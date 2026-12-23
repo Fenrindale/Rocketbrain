@@ -9,6 +9,7 @@ const path = require('node:path');
 const test = require('node:test');
 const esbuild = require('esbuild');
 const { browserRuntime } = require('./helpers/browser-runtime');
+const { ConvertedCommands } = require('./helpers/converted-commands');
 
 const runtime = browserRuntime(), browser = { skip: runtime.skip, timeout: 120_000 }, workbench = path.join(__dirname, '..', 'desktop', 'workbench');
 const services = { name: 'code-oss', setup(made) {
@@ -69,7 +70,7 @@ async function withPopup(work) {
 }
 const actions = () => {
   found.unused = { id: 'unused', name: 'Unused declaration' }; found.Raw = { id: 'Raw', name: 'Raw use of parameterized class' };
-  open([{ title: 'Split variable declaration', kind: 'refactor.rewrite', command: { id: 'x' } }, { title: "Inspection 'Raw use of parameterized class' options", kind: 'quickfix', diagnostics: [marker('Raw', 'String')], command: { id: 'rocketbrain.java.inspections.live', arguments: [{ do: 'nothing' }] } },
+  open([{ title: 'Split variable declaration', kind: 'refactor.rewrite', command: { id: 'x' } }, { title: "Inspection 'Raw use of parameterized class' options", kind: 'quickfix', diagnostics: [marker('Raw', 'String')], command: { $ident: 'rocketbrain.java.inspections.live /7', id: '__vsc0', arguments: ['rocketbrain.java.inspections.live /7'] } },
     { title: 'Split into declaration and assignment', kind: 'refactor' }, { title: 'Surround with if / else', kind: 'refactor' }, { title: 'Extract to field', kind: 'refactor.extract.field' }, { title: "Remove local variable 'unused'", kind: 'quickfix', diagnostics: [marker('unused', 'unused')], edit: { edits: [edit('        int unused = 3;\n', '        int unused = 3;\n')] } }, { title: 'Not now', disabled: true, kind: 'refactor' }, { title: "Cast expression to 'int'", kind: 'quickfix', diagnostics: [marker('16777233', 'text', 8)], resolve: { edits: [edit('text.length()', 'text.length()', 'text.isEmpty()'), { resource: { toString: () => 'file:///d%3A/p/B.java', path: '/d:/p/B.java' }, textEdit: { range: {}, text: '' } }] } }]);
 };
 
@@ -85,6 +86,15 @@ test('fixes stand first with a bulb, the other actions below a line, and the cha
   // A click does the same, a click elsewhere and Escape close it.
   await page.evaluate(actions); await page.locator('.rb-intents-row', { hasText: 'Split' }).click(); assert.deepEqual(await take(), [['hide', false], ['select', 'Split into declaration and assignment']]); await page.evaluate(actions); await page.mouse.click(900, 500); assert.deepEqual(await take(), [['hide', true]]);
   await page.evaluate(actions); await page.keyboard.press('Escape'); assert.deepEqual(await take(), [['hide', true]]); assert.equal(await page.evaluate(() => document.activeElement.className), 'editor');
+}));
+
+test('the lines of an action that is no edit yet come from the extension, which keeps the arguments of its command', browser, () => withPopup(async ({ page, rows, preview, take }) => {
+  const host = new ConvertedCommands(), action = (title, request) => ({ title, kind: 'refactor.rewrite', command: host.command({ command: 'rocketbrain.java.inspections.live', title, arguments: [request] }) });
+  await page.evaluate(list => { answers.preview = [{ range: { startLineNumber: 4, startColumn: 13, endLineNumber: 4, endColumn: 13 }, text: 'int length = ' }]; open(list); }, [action('Introduce local variable', { do: 'introduce', start: 4, end: 6 })]);
+  assert.deepEqual(await rows(), ['> Introduce local variable']); assert.deepEqual(await preview(), ['4if (int length = text.length() == 0) {']); assert.deepEqual((await take()).filter(([name]) => name === 'rocketbrain.java.inspections.live'), [['rocketbrain.java.inspections.live', { do: 'preview', uri: 'file:///d%3A/p/A.java', title: 'Introduce local variable' }]]);
+  // One that has no lines to show, and one of another extension that is not asked.
+  await page.keyboard.press('Escape'); await take(); await page.evaluate(list => { delete answers.preview; open(list); }, [action('Copy the text', { do: 'copy' }), { title: 'Something else', kind: 'refactor.rewrite', command: host.command({ command: 'other.run', title: '', arguments: [{ preview: [] }] }) }]);
+  assert.deepEqual(await preview(), []); await page.keyboard.press('ArrowDown'); assert.deepEqual(await preview(), []); assert.deepEqual((await take()).filter(([, value]) => value?.do === 'preview').map(([, { title }]) => title), ['Copy the text']);
 }));
 
 test('typing looks for a row, and Escape first clears it', browser, () => withPopup(async ({ page, rows, take, shot, count }) => {

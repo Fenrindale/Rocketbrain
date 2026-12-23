@@ -5,10 +5,10 @@ const fs = require('node:fs/promises');
 const yauzl = require('yauzl');
 const { normalizeScopes, matchesScope, scopeMayContain } = require('./db/scopes-model');
 const {normalizeFileNesting, groupFileNames} = require('./project-file-nesting');
-const { ignoredPatterns, ignoredNameMatcher } = require('./ignored-files');
+const { createIgnoredNames } = require('./ignored-files');
 const { createClassNames } = require('./java/class-names');
 const { fileRole, folderRole } = require('./java/folder-roles');
-const { holdsJars, imlLibraryJars, libraryPlace } = require('./java/iml-libraries');
+const { BUILD_FILES, later: libraries } = require('./java/iml-libraries');
 
 const HIDDEN = new Set(['.git', '.rocketbrain', 'node_modules', 'dist', 'target', '.vscode-test']);
 const EXCLUDED = new Set(['dist', 'target']);
@@ -17,6 +17,8 @@ const VIEW_MODES = Object.freeze(['project', 'packages', 'projectFiles', 'produc
 const VIEW_LABELS = Object.freeze({ project: 'Project', packages: 'Packages', projectFiles: 'Project Files', production: 'Production',
   tests: 'Tests', markdown: 'Markdown', openFiles: 'Open Files', scratches: 'Scratches and Consoles' });
 const SCOPE_ID = /^scope:[a-z0-9-]{1,64}$/u;
+// When a file whose members came back empty is asked for them again: an engine that is busy or still starts answers with nothing.
+const MEMBERS_AGAIN = [2000, 10000, 30000];
 // A folder whose files are unknown is read this far to see whether it holds a file of the view; past it, the folder stays shown.
 const FOLDER_PROBE_LIMIT = 2000;
 const DEFAULT_OPTIONS = Object.freeze({
@@ -34,6 +36,7 @@ const SELECT_IN = 'rocketbrain.project.selectIn';
 const COPY_REFERENCE = 'rocketbrain.project.copyReference';
 const COPY_PATH = 'rocketbrain.project.copyPath';
 const NEIGHBOURS = 'rocketbrain.project.neighbours';
+const SPECIAL_FILES = 'rocketbrain.project.specialFiles';
 const nativeExplorer = 'workbench.files.action.showActiveFileInExplorer';
 const systemExplorer = 'revealFileInOS';
 const samePath = (left, right) => path.relative(left, right) === '';
@@ -41,6 +44,19 @@ const holdsPath = (folder, inner) => {
   const relative = path.relative(folder, inner);
   return relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
 };
+// One path as the key of a row, however it is written.
+const placeOf = file => process.platform === 'win32' ? path.resolve(file).toLowerCase() : path.resolve(file);
+const DIRECTORY = 'rocketbrain.project.directory';
+// What happened to these files changes what rows other than their own say: a module file or a library of the project was written; a build
+// file, .idea or a usual folder of sources came or went.
+const MODULE_FILE = /(?:^|\/)(?:[^/]+\.iml|\.idea\/(?:modules\.xml|libraries\/[^/]+\.xml))$/iu;
+const saysMore = (relative, isNews) => MODULE_FILE.test(relative) || isNews && (/(?:^|\/)\.idea(?:\/libraries)?$/iu.test(relative) ||
+  BUILD_FILES.includes(path.posix.basename(relative)) || SOURCE_ROOTS.some(root => root === relative || root.startsWith(`${relative}/`)));
+// The part of the symbols the rows of Show Members are made of, to see whether they differ.
+const membersText = symbols => { try { return JSON.stringify(symbols ?? [], ['name', 'detail', 'selectionRange', 'start', 'end', 'line', 'character', 'children']); } catch { return undefined; } };
+// What was read for the rows since the last refresh: the rows under each folder, the row of each place, the folders that were read, those
+// that are links and the files that were looked for and that the view leaves out.
+const nothingKept = () => ({ rows: new Map(), own: new WeakSet(), places: new Map(), read: new Set(), linked: new Set(), leftOut: new Set(), special: undefined });
 const localUri = uri => uri?.scheme === 'file' && !uri.authority && !uri.query && !uri.fragment &&
   typeof uri.fsPath === 'string' && path.isAbsolute(uri.fsPath);
 const abbreviatedPackage = qualified => {
@@ -121,20 +137,19 @@ class ProjectTree {
     this.activeMemberTasks = 0;
     this.memberRefreshTimers = new Map();
     this.memberReadyTimer = undefined;
+    this.membersCame = new Set();
     this.memberChanges = this.vscode.workspace.onDidChangeTextDocument?.(event => {
-      const uri = event.document?.uri;
-      if (!localUri(uri)) return;
-      const key = uri.toString();
-      if (!this.memberState.delete(key) && !this.memberRefreshTimers.has(key)) return;
-      clearTimeout(this.memberRefreshTimers.get(key));
-      const timer = setTimeout(() => {
-        this.memberRefreshTimers.delete(key);
-        if (!this.disposed) this.events.fire();
-      }, 250);
-      this.memberRefreshTimers.set(key, timer);
+      if (localUri(event.document?.uri)) this.renewMembers(event.document.uri);
     });
     this.disposed = false;
-    this.classNames = createClassNames(vscode, () => { if (!this.disposed) this.events.fire(); });
+    this.ignoredNames = createIgnoredNames(vscode);
+    this.kept = nothingKept();
+    this.statLater = new Set();
+    this.drawing = 0;
+    this.tellLater = new Set();
+    this.disk = vscode.workspace.createFileSystemWatcher?.('**/*');
+    this.diskChanges = [this.disk, ...['onDidCreate', 'onDidDelete', 'onDidChange'].map(name => this.disk?.[name]?.(uri => this.hearDisk(uri, name !== 'onDidChange')))];
+    this.classNames = createClassNames(vscode, uris => this.drawAgain(uris.map(uri => uri.fsPath)));
     // The navigation bar asks for the files beside the one it is on.
     this.neighbourCommand = vscode.commands?.registerCommand?.(NEIGHBOURS, uri => this.neighbours(uri));
   }
@@ -148,14 +163,28 @@ class ProjectTree {
   // A file whose file type is overridden says ".typed", for Revert File Type Override (docs/desktop-03980-override-file-type.md). A Java
   // file of a source folder says ".java", for Find Usages of its class (docs/desktop-03990-find-usages-row.md). A file a module file
   // can exclude says ".kinds", and ".excluded" when it does (docs/desktop-04010-mark-file-excluded.md).
+  // The editor knows the rows of a folder only when all of them are drawn, and what a row says of itself before that is lost. So a change
+  // that comes while rows are drawn is told right after them.
   async getTreeItem(item) {
+    this.drawing++;
+    try { return await this.drawnItem(item); }
+    finally { if (!--this.drawing && this.tellLater.size) setImmediate(() => this.tellRows([])); }
+  }
+  tellRows(rows) {
+    for (const row of rows) this.tellLater.add(row);
+    if (this.drawing || this.disposed || !this.tellLater.size) return;
+    const told = [...this.tellLater];
+    this.tellLater.clear();
+    this.events.fire(told.length > 1 ? told : told[0]);
+  }
+  async drawnItem(item) {
     if (!['rocketbrain.project.directory', 'rocketbrain.project.file'].includes(item?.contextValue) || !localUri(item.resourceUri)) return item;
     const folder = this.containingFolder(item.resourceUri), note = this.fileNote?.(item.resourceUri.fsPath);
     const kind = (await this.sourcePaths()).some(root => { const relative = path.relative(root, item.resourceUri.fsPath); return !relative || relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative); }) ? 'source'
       : folder && samePath(folder.uri.fsPath, item.resourceUri.fsPath) ? 'root' : undefined;
     const marked = item.contextValue === 'rocketbrain.project.directory' ? this.folderRole(item.resourceUri.fsPath) : null;
     const patch = item.contextValue === 'rocketbrain.project.file' && /\.(?:patch|diff)$/iu.test(item.resourceUri.fsPath);
-    const library = this.libraryFlag(item, folder);
+    const library = await this.libraryFlag(item, folder);
     const typed = item.contextValue === 'rocketbrain.project.file' && this.fileTypeOverride?.(item.resourceUri.fsPath) === true;
     const java = item.contextValue === 'rocketbrain.project.file' && kind === 'source' && /\.java$/iu.test(item.resourceUri.fsPath);
     const fileKind = item.contextValue === 'rocketbrain.project.file' ? this.fileRole(item.resourceUri.fsPath) : null;
@@ -164,26 +193,34 @@ class ProjectTree {
     const className = java ? await this.classNames.nameOf(item.resourceUri) : undefined;
     return own !== item.contextValue || note || className ? Object.assign(Object.create(Object.getPrototypeOf(item)), item, { contextValue: own, ...className && item.label === path.basename(item.resourceUri.fsPath) && { label: className }, ...note && { description: [item.description, note].filter(value => typeof value === 'string' && value).join('  ') } }) : item;
   }
-  // Whether Add as Library… is offered for a row, with the JAR files the libraries of the project already have read once a refresh.
-  libraryFlag(item, folder) {
-    const file = item.resourceUri.fsPath, directory = item.contextValue === 'rocketbrain.project.directory';
-    if (!folder || (directory ? !holdsJars(file) : !/\.jar$/iu.test(file))) return '';
-    const roots = [folder.uri.fsPath], key = path.normalize(roots[0]).toLowerCase(), known = this.libraryJarsNow ??= new Map();
-    if (!directory) {
-      if (!known.has(key)) { try { known.set(key, new Set(imlLibraryJars(roots).jars.map(jar => path.normalize(jar).toLowerCase()))); } catch { known.set(key, new Set()); } }
-      if (known.get(key).has(path.normalize(file).toLowerCase())) return '';
-    }
-    let project = null;
-    try { project = libraryPlace(file, roots); } catch { /* No project to add to. */ }
-    return `.${directory ? 'jars' : 'jar'}${project ? '.iml' : ''}`;
+  // Whether Add as Library… is offered for a row: the JAR files the libraries of the project already have, whether a folder holds one and
+  // whether a project can take a library there. Each is asked once, until a refresh or until the disk says otherwise.
+  async libraryFlag(item, folder) {
+    const file = item.resourceUri.fsPath, directory = item.contextValue === DIRECTORY, holdsJars = () => libraries.holdsJars(file);
+    if (!folder || (directory ? !await (this.isLinked(file) ? holdsJars() : this.asked('jarFoldersNow', placeOf(file), holdsJars)) : !/\.jar$/iu.test(file))) return '';
+    const root = folder.uri.fsPath;
+    if (!directory && (await this.asked('libraryJarsNow', placeOf(root), () => libraries.imlLibraryJars([root])
+      .then(found => new Set(found.jars.map(placeOf)), () => new Set()))).has(placeOf(file))) return '';
+    const isTaken = await this.asked('libraryPlacesNow', placeOf(path.dirname(file)), () => libraries.libraryPlace(file, [root]).then(Boolean, () => false));
+    return `.${directory ? 'jars' : 'jar'}${isTaken ? '.iml' : ''}`;
+  }
+  asked(name, key, ask) {
+    // Nobody tells of a change where the disk isn't watched, so it is looked at for each row.
+    if (!this.disk) return ask();
+    const known = this[name] ??= new Map();
+    if (!known.has(key)) known.set(key, ask());
+    return known.get(key);
+  }
+  // The imported Java modules, read once a refresh: each question gets a copy of the whole model.
+  importedNow() {
+    if (this.projectsNow) return this.projectsNow;
+    try { return this.projectsNow = this.importedProjects() || []; } catch { return []; /* A Java model may still be importing. */ }
   }
   // What a file is to the imported Java modules, read once a refresh.
   fileRole(file) {
     const roles = this.fileRolesNow ??= new Map(), key = path.normalize(file).toLowerCase();
     if (!roles.has(key)) {
-      let projects = [];
-      try { projects = this.importedProjects() || []; } catch { /* A Java model may still be importing. */ }
-      try { roles.set(key, fileRole(projects, file)); } catch { roles.set(key, null); }
+      try { roles.set(key, fileRole(this.importedNow(), file)); } catch { roles.set(key, null); }
     }
     return roles.get(key);
   }
@@ -191,9 +228,7 @@ class ProjectTree {
   folderRole(directory) {
     const roles = this.folderRolesNow ??= new Map(), key = path.normalize(directory).toLowerCase();
     if (!roles.has(key)) {
-      let projects = [];
-      try { projects = this.importedProjects() || []; } catch { /* A Java model may still be importing. */ }
-      try { roles.set(key, folderRole(projects, directory)); } catch { roles.set(key, null); }
+      try { roles.set(key, folderRole(this.importedNow(), directory)); } catch { roles.set(key, null); }
     }
     return roles.get(key);
   }
@@ -204,7 +239,7 @@ class ProjectTree {
   }
   // In the Scratches and Consoles view the Scratches and Consoles row itself is not shown, so its children are at the top.
   getParent(item) {
-    return this.viewMode === 'scratches' && item?.parent?.id === 'rocketbrain.project.specialFiles' ? undefined : item.parent;
+    return this.viewMode === 'scratches' && item?.parent?.id === SPECIAL_FILES ? undefined : item.parent;
   }
   // An empty filtered view says so in the view (package.json viewsWelcome on rocketbrain.project.emptyView).
   setEmptyView(empty) {
@@ -216,9 +251,7 @@ class ProjectTree {
   setSpecialFilesProvider(provider) {
     this.specialFilesChanges?.dispose();
     this.specialFilesProvider = provider;
-    this.specialFilesChanges = provider?.onDidChangeTreeData?.(() => {
-      if (!this.disposed) this.events.fire();
-    });
+    this.specialFilesChanges = provider?.onDidChangeTreeData?.(() => this.drawSpecialFiles());
     this.refresh();
   }
 
@@ -226,16 +259,20 @@ class ProjectTree {
     this.javaScratchChanges?.dispose();
     this.javaScratchSource = source;
     this.javaScratchMigrationWarned = false;
-    this.javaScratchChanges = source?.onDidChangeScratch?.(() => {
-      if (!this.disposed) this.events.fire();
-    });
+    this.javaScratchChanges = source?.onDidChangeScratch?.(() => this.drawSpecialFiles());
     this.refresh();
+  }
+  // The scratches and consoles are under a row of their own; in their own view they are at the top.
+  drawSpecialFiles() {
+    if (this.disposed) return;
+    if (this.viewMode === 'project' && this.kept.special) this.tellRows([this.kept.special]);
+    else this.events.fire();
   }
 
   specialFilesNode(parent) {
     const row = new this.vscode.TreeItem('Scratches and Consoles',
       this.vscode.TreeItemCollapsibleState.Collapsed);
-    row.id = 'rocketbrain.project.specialFiles';
+    row.id = SPECIAL_FILES;
     row.kind = 'special';
     row.nodeKind = 'specialFiles';
     row.viewMode = this.viewMode;
@@ -348,7 +385,8 @@ class ProjectTree {
     if (scope) return { mode, file: relative => matchesScope(scope, relative), folder: relative => scopeMayContain(scope, relative), probe: true };
     if (this.viewMode === 'markdown') return { mode, file: relative => /\.(md|markdown)$/iu.test(relative), folder: () => true, probe: true };
     if (this.viewMode === 'openFiles') {
-      const open = (await this.openFileUris()).map(uri => uri.fsPath);
+      const open = this.openFiles().map(uri => uri.fsPath);
+      this.openFilesNow = this.openFilesText();
       const under = (parent, child) => { const relative = path.relative(parent, child); return relative && !relative.startsWith('..') && !path.isAbsolute(relative); };
       return { mode, file: (relative, uri) => open.some(item => samePath(item, uri.fsPath)),
         folder: (relative, uri) => open.some(item => under(uri.fsPath, item)) };
@@ -383,8 +421,10 @@ class ProjectTree {
   // Whether a folder holds a file of the view, read a bounded number of entries deep; a folder too large to read stays shown.
   async folderHasMatch(filter, folder, uri) {
     const { FileType, Uri } = this.vscode;
-    const key = `${this.viewMode}|${uri.toString()}`;
-    if (this.folderMatches?.has(key)) return this.folderMatches.get(key);
+    // By the filter, which a reading that began before a change of the view still has.
+    const key = uri.toString(), matches = this.folderMatches ??= new WeakMap(), known = matches.get(filter) ?? new Map();
+    matches.set(filter, known);
+    if (known.has(key)) return known.get(key);
     const pending = (async () => {
       const queue = [uri]; let read = 0;
       while (queue.length) {
@@ -400,7 +440,7 @@ class ProjectTree {
       }
       return false;
     })();
-    (this.folderMatches ||= new Map()).set(key, pending);
+    known.set(key, pending);
     return pending;
   }
   async shownInView(filter, uri, directory) {
@@ -443,9 +483,7 @@ class ProjectTree {
     this.refresh();
   }
   externalLibraries() {
-    let projects;
-    try { projects = this.importedProjects(); }
-    catch { return []; }
+    const projects = this.importedNow();
     if (!Array.isArray(projects)) return [];
     const seen = new Set(), libraries = [];
     for (const project of projects) {
@@ -580,13 +618,49 @@ class ProjectTree {
         }).catch(() => []).then(symbols => {
           if (this.disposed || this.memberState.get(key) !== pending ||
               pending.generation !== this.memberGeneration) return;
+          // An answer to a text that has changed since, often an empty one, counts for nothing: the file is asked again in a moment.
+          if (this.memberRefreshTimers.has(key)) return;
+          const before = membersText(pending.symbols), next = membersText(symbols), asked = pending.asked ?? 0;
+          if (!symbols.length && MEMBERS_AGAIN[asked] && this.rowOf(uri.fsPath)) this.renewMembers(uri, MEMBERS_AGAIN[asked], asked + 1);
           pending.symbols = symbols;
+          // The same members make the same rows.
+          if (this.rowOf(uri.fsPath) && next !== undefined && next === before) return;
+          this.membersCame.add(uri);
           if (!this.memberReadyTimer) this.memberReadyTimer = setTimeout(() => {
             this.memberReadyTimer = undefined;
-            if (!this.disposed) this.events.fire();
+            const uris = [...this.membersCame];
+            this.membersCame.clear();
+            for (const own of uris) {
+              const row = this.rowOf(own.fsPath);
+              if (row) this.showMembers(row, this.memberState.get(own.toString())?.symbols);
+            }
+            this.drawAgain(uris.map(own => own.fsPath));
           }, 25);
         }).finally(() => { this.activeMemberTasks--; this.runMemberTasks(); });
     }
+  }
+  // A file with types opens into them; a file that nests others has its members after those.
+  showMembers(row, symbols) {
+    const opens = Boolean(symbols?.length), { None, Collapsed } = this.vscode.TreeItemCollapsibleState;
+    if (row.nodeKind === 'nestedParent') { row.nestedMemberFile = opens; return; }
+    row.nodeKind = opens ? 'memberFile' : undefined;
+    row.collapsibleState = opens ? Collapsed : None;
+  }
+  // The text of a file changed: its members are asked again once it is quiet. Those on show stay until the new ones are here.
+  renewMembers(uri, delay = 250, asked = 0) {
+    const key = uri.toString();
+    if (!this.memberState.has(key) && !this.memberRefreshTimers.has(key)) return;
+    if (!this.rowOf(uri.fsPath)) this.memberState.delete(key);
+    clearTimeout(this.memberRefreshTimers.get(key));
+    this.memberRefreshTimers.set(key, setTimeout(() => {
+      this.memberRefreshTimers.delete(key);
+      if (this.disposed) return;
+      const before = this.memberState.get(key);
+      this.memberState.delete(key);
+      if (!before || !this.rowOf(uri.fsPath)) { this.events.fire(); return; }
+      const next = this.ensureMemberState(uri);
+      if (next) Object.assign(next, { symbols: before.symbols, asked });
+    }, delay));
   }
   memberRows(parent, symbols) {
     return symbols.filter(symbol => symbol && typeof symbol.name === 'string' && symbol.selectionRange)
@@ -644,12 +718,16 @@ class ProjectTree {
     if (!roots.size && includeFallback) for (const folder of this.workspaceFolders()) roots.set(folder.uri.toString(), folder.uri);
     return [...roots.values()].sort((a, b) => a.fsPath.localeCompare(b.fsPath));
   }
-  async openFileUris() {
+  openFiles() {
     const tabs = (this.vscode.window.tabGroups?.all || []).flatMap(group => group.tabs || []);
     const uris = tabs.flatMap(tab => tab.input?.uri ? [tab.input.uri] : []);
     return [...new Map(uris.filter(uri => localUri(uri) && this.containingFolder(uri))
       .map(uri => [uri.toString(), uri])).values()];
   }
+  openFilesText() { return JSON.stringify(this.openFiles().map(uri => placeOf(uri.fsPath)).sort()); }
+  // Whether the tabs hold other files than the rows of Open Files were read for. A tab that is only selected, pinned, moved or changed
+  // makes no difference, and rows nobody asked for are read with the tabs of then.
+  openFilesChanged() { return this.openFilesNow !== undefined && this.openFilesNow !== this.openFilesText(); }
   sourceItem(uri, parent) {
     const folder = this.containingFolder(uri);
     const relative = folder && path.relative(folder.uri.fsPath, uri.fsPath);
@@ -732,17 +810,19 @@ class ProjectTree {
     }
     return this.nestRows(rows);
   }
+  hides(name) { return HIDDEN.has(name) && !(this.viewMode === 'project' && this.options.excludedFiles && EXCLUDED.has(name)); }
+  needsStat() { return this.options.fileDetails || this.options.sortBy.startsWith('modified'); }
   async readEntries(uri) {
     const { workspace, FileType } = this.vscode;
     const generated = this.viewMode === 'project' && !this.options.excludedFiles &&
       localUri(uri) ? new Set(this.generatedMetadataForDirectory(uri.fsPath)) : new Set();
     // Editor | File Types | Ignored Files and Folders.
-    const ignored = ignoredNameMatcher(ignoredPatterns(this.vscode));
+    const ignored = this.ignoredNames.of(this.containingFolder(uri)), { kept } = this;
+    kept.read.add(placeOf(uri.fsPath));
     this.onDidReadFolder?.(uri);
-    const entries = (await workspace.fs.readDirectory(uri)).filter(([name]) =>
-      !generated.has(name) && !ignored(name) && (!HIDDEN.has(name) ||
-        this.viewMode === 'project' && this.options.excludedFiles && EXCLUDED.has(name)));
-    const needStat = this.options.fileDetails || this.options.sortBy.startsWith('modified');
+    const entries = (await workspace.fs.readDirectory(uri)).filter(([name]) => !generated.has(name) && !ignored(name) && !this.hides(name));
+    for (const [name, kind] of entries) if (kind & FileType.SymbolicLink && kind & FileType.Directory) kept.linked.add(placeOf(path.join(uri.fsPath, name)));
+    const needStat = this.needsStat();
     const decorated = await Promise.all(entries.map(async ([name, kind]) => {
       let stat;
       if (needStat) try { stat = await workspace.fs.stat(this.vscode.Uri.joinPath(uri, name)); } catch { /* Keep the file visible. */ }
@@ -766,8 +846,116 @@ class ProjectTree {
     return decorated.map(row => [row.name, row.kind, row.stat]);
   }
 
+  // The rows of a folder are read once and stay the same objects until refresh(), so that a single row can be drawn again and a file is
+  // found without reading its folders. This needs somebody who follows the disk and calls refresh() when a name comes or goes in a folder
+  // that was read (onDidReadFolder, src/follow-disk.js); the content of a linked folder isn't watched.
+  isFollowed() { return Boolean(this.disk && this.onDidReadFolder); }
+  isLinked(file) {
+    const { linked } = this.kept;
+    for (let at = file; linked.size && path.dirname(at) !== at; at = path.dirname(at)) if (linked.has(placeOf(at))) return true;
+    return false;
+  }
   async getChildren(parent) {
-    const { FileType, TreeItemCollapsibleState, Uri } = this.vscode;
+    const { kept } = this, isOwn = this.isFollowed() && (!parent || kept.own.has(parent) && !(localUri(parent.resourceUri) && this.isLinked(parent.resourceUri.fsPath)));
+    // The scratch files at the top of their own view come from their provider each time.
+    if (isOwn && (parent ? parent.contextValue === DIRECTORY : this.viewMode !== 'scratches')) {
+      if (!kept.rows.has(parent)) {
+        const reading = this.readChildren(parent);
+        kept.rows.set(parent, reading);
+        // A folder that could not be read is asked again.
+        const again = () => { if (kept.rows.get(parent) === reading) kept.rows.delete(parent); };
+        reading.then(rows => { if (rows.isUnread) again(); }, again);
+      }
+      const rows = await kept.rows.get(parent);
+      this.keepPlaces(kept, rows);
+      return rows;
+    }
+    const rows = await this.readChildren(parent);
+    if (isOwn) this.keepPlaces(kept, rows);
+    return rows;
+  }
+  keepPlaces(kept, rows) {
+    for (const row of rows) {
+      if (kept.own.has(row)) continue;
+      kept.own.add(row);
+      if (row.id === SPECIAL_FILES) kept.special = row;
+      if (![DIRECTORY, 'rocketbrain.project.file'].includes(row.contextValue) || !localUri(row.resourceUri)) continue;
+      kept.places.set(placeOf(row.resourceUri.fsPath), row);
+      // The members can have come while the other rows were still made.
+      const members = this.options.members && this.memberState.get(row.resourceUri.toString())?.symbols;
+      if (members?.length) this.showMembers(row, members);
+      // A file under another one can change while that is closed.
+      if (row.nestedChildren) this.keepPlaces(kept, row.nestedChildren);
+    }
+  }
+  rowOf(file) { return this.isFollowed() ? this.kept.places.get(placeOf(file)) : undefined; }
+  // Draws the rows of these files again and leaves the others. A file without a row has nothing to draw.
+  drawAgain(files) {
+    if (this.disposed) return;
+    if (!this.isFollowed() || files.some(file => !this.rowOf(file) && this.isLinked(file))) { this.events.fire(); return; }
+    const rows = [...new Set(files.map(file => this.rowOf(file)).filter(Boolean))];
+    this.tellRows(rows);
+  }
+
+  // The disk changes more than the names in a folder: whether it holds a JAR file, what the libraries of the modules are, the members in a
+  // file no editor has open, a size and a date. isNews: the file came or went.
+  hearDisk(uri, isNews) {
+    const folder = !this.disposed && localUri(uri) && this.containingFolder(uri);
+    if (!folder) return;
+    const relative = this.relativeTo(folder, uri), directory = path.dirname(uri.fsPath);
+    if (relative.split('/').some(name => this.hides(name))) return;
+    if (isNews) this.forgetRows(directory);
+    if (isNews && /\.jar$/iu.test(relative)) {
+      this.libraryJarsNow = undefined; this.jarFoldersNow?.delete(placeOf(directory));
+      // The rows of a folder that was read come with refresh().
+      if (!this.kept.read.has(placeOf(directory))) this.drawAgain([directory]);
+    }
+    if (saysMore(relative, isNews)) this.refreshSoon();
+    // What an editor has open tells its changes itself.
+    const key = uri.toString();
+    if (!isNews && this.memberState.has(key) && !this.vscode.workspace.textDocuments?.some(document => !document.isClosed && document.uri.toString() === key)) this.renewMembers(uri);
+    if (this.needsStat() && !(isNews && this.kept.read.has(placeOf(directory))) && this.rowOf(isNews ? directory : uri.fsPath)) {
+      // A folder has the date of the last file that came or went in it.
+      this.statLater.add(isNews ? directory : uri.fsPath);
+      this.statTimer ??= setTimeout(() => { this.statTimer = undefined; void this.drawStats(); }, 250);
+    }
+  }
+  // Until refresh() comes, a search for the new file reads its folder; the folder can stand in a row with a longer name.
+  forgetRows(directory) {
+    const { rows, places, read } = this.kept;
+    if (!read.has(placeOf(directory))) return;
+    this.folderMatches = undefined;
+    for (let at = directory; ; at = path.dirname(at)) {
+      const row = places.get(placeOf(at));
+      if (row) rows.delete(row);
+      if (row || path.dirname(at) === at) return;
+    }
+  }
+  // A little later than src/follow-disk.js, whose refresh() then serves for both.
+  refreshSoon() { this.refreshTimer ??= setTimeout(() => { this.refreshTimer = undefined; if (!this.disposed) this.refresh(); }, 350); }
+  // The files got another size or date: the row says it, or the folder is sorted again.
+  async drawStats() {
+    const { kept } = this, files = [...this.statLater], rows = files.map(file => kept.places.get(placeOf(file))).filter(Boolean);
+    this.statLater.clear();
+    if (this.disposed) return;
+    if (this.options.sortBy.startsWith('modified')) {
+      const folders = new Set();
+      for (const row of rows) {
+        let folder = row.parent;
+        while (folder && folder.contextValue !== DIRECTORY) folder = folder.parent;
+        if (folder) { kept.rows.delete(folder); folders.add(folder); }
+      }
+      this.tellRows([...folders]);
+      return;
+    }
+    await Promise.all(rows.filter(row => row.description).map(async row => {
+      try { this.withFileDetails(row, await this.vscode.workspace.fs.stat(row.resourceUri)); } catch { /* Gone; its row goes too. */ }
+    }));
+    if (kept === this.kept) this.drawAgain(files);
+  }
+
+  async readChildren(parent) {
+    const { FileType, TreeItemCollapsibleState, Uri } = this.vscode, { kept } = this;
     if (!parent) {
       this.setEmptyView(false);
       if (this.viewMode === 'packages') {
@@ -789,7 +977,8 @@ class ProjectTree {
       // Scratches and Consoles lists what is under the Project view's Scratches and Consoles row (orig-idea/project-view-scratches-0284.png).
       if (this.viewMode === 'scratches') return this.specialFilesProvider ? this.specialFilesChildren(this.specialFilesNode()) : [];
       const filter = await this.viewFilter();
-      this.viewFilterNow = filter;
+      // A refresh that came meanwhile has a filter of its own.
+      if (kept === this.kept) this.viewFilterNow = filter;
       const folders = [];
       for (const folder of filter ? this.workspaceFolders() : (this.vscode.workspace.workspaceFolders || [])) {
         if (!filter || await this.shownInView(filter, folder.uri, true)) folders.push(folder);
@@ -843,7 +1032,7 @@ class ProjectTree {
             Boolean(kind & FileType.Directory), name, parent), stat);
         }));
     } catch {
-      return [];
+      return Object.defineProperty([], 'isUnread', { value: true });
     }
   }
 
@@ -859,20 +1048,28 @@ class ProjectTree {
       row.contextValue = 'rocketbrain.project.file';
       row.command = { command: this.activateCommand, title: 'Open File', arguments: [uri] };
       const member = this.ensureMemberState(uri);
-      if (member?.symbols?.length) {
-        row.nodeKind = 'memberFile';
-        row.collapsibleState = TreeItemCollapsibleState.Collapsed;
-      }
+      if (member?.symbols?.length) this.showMembers(row, member.symbols);
     }
     return row;
   }
 
-  async findFile(uri) {
+  // The rows that are kept may not know a file that was made this moment, so a file they lack is looked for on the disk. One that is there
+  // and that the view leaves out stays left out until a refresh.
+  async found(uri, search) {
+    const row = await search(parent => this.getChildren(parent)), { kept } = this;
+    if (row || !this.isFollowed() || !localUri(uri) || !this.containingFolder(uri) || kept.leftOut.has(placeOf(uri.fsPath))) return row;
+    if (!await this.vscode.workspace.fs.stat(uri).then(() => true, () => false)) return undefined;
+    if (!await search(parent => this.readChildren(parent))) { kept.leftOut.add(placeOf(uri.fsPath)); return undefined; }
+    this.refresh();
+    return search(parent => this.getChildren(parent));
+  }
+  findFile(uri) { return this.found(uri, children => this.searchFile(uri, children)); }
+  async searchFile(uri, children) {
     const folder = localUri(uri) && this.containingFolder(uri);
     if (!folder || !localUri(folder.uri)) return;
     const relative = path.relative(folder.uri.fsPath, uri.fsPath);
     if (!relative || relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) return;
-    let nodes = await this.getChildren();
+    let nodes = await children();
     for (let depth = 0; depth < 64; depth++) {
       const direct = nodes.find(item => item.command && samePath(item.resourceUri.fsPath, uri.fsPath));
       if (direct) return direct;
@@ -885,7 +1082,7 @@ class ProjectTree {
         path.relative(item.resourceUri.fsPath, uri.fsPath) !== '..');
       if (!ancestors.length) return;
       const next = ancestors.sort((a, b) => b.resourceUri.fsPath.length - a.resourceUri.fsPath.length)[0];
-      nodes = await this.getChildren(next);
+      nodes = await children(next);
     }
   }
 
@@ -922,10 +1119,11 @@ class ProjectTree {
       ...row.kind === 'console' && { profileId: row.profileId } }));
   }
 
-  async findPath(uri) {
+  findPath(uri) { return this.found(uri, children => this.searchPath(uri, children)); }
+  async searchPath(uri, children) {
     const folder = localUri(uri) && this.containingFolder(uri);
     if (!folder || !localUri(folder.uri)) return;
-    let nodes = await this.getChildren();
+    let nodes = await children();
     for (let depth = 0; depth < 64; depth++) {
       const direct = nodes.find(item => localUri(item.resourceUri) &&
         samePath(item.resourceUri.fsPath, uri.fsPath));
@@ -939,16 +1137,20 @@ class ProjectTree {
         path.relative(item.resourceUri.fsPath, uri.fsPath) !== '..');
       if (!ancestors.length) return;
       const next = ancestors.sort((a, b) => b.resourceUri.fsPath.length - a.resourceUri.fsPath.length)[0];
-      nodes = await this.getChildren(next);
+      nodes = await children(next);
     }
   }
 
+  // Everything that was read counts no longer.
   refresh() {
+    this.kept = nothingKept(); this.projectsNow = undefined; this.openFilesNow = undefined; this.jarFoldersNow = undefined; this.libraryPlacesNow = undefined;
     this.folderMatches = undefined; this.viewFilterNow = undefined; this.sourcePathsNow = undefined; this.folderRolesNow = undefined; this.fileRolesNow = undefined; this.libraryJarsNow = undefined;
-    this.memberGeneration++; this.memberState.clear(); this.memberQueue = [];
+    clearTimeout(this.refreshTimer); this.refreshTimer = undefined; this.statLater.clear(); this.tellLater.clear();
+    this.memberGeneration++; this.memberState.clear(); this.memberQueue = []; this.membersCame.clear();
     clearTimeout(this.memberReadyTimer); this.memberReadyTimer = undefined;
     for (const timer of this.memberRefreshTimers.values()) clearTimeout(timer);
     this.memberRefreshTimers.clear();
+    this.classNames.renew();
     this.events.fire();
   }
   dispose() {
@@ -956,7 +1158,9 @@ class ProjectTree {
     this.memberState.clear(); this.memberQueue = [];
     clearTimeout(this.memberReadyTimer); this.memberReadyTimer = undefined;
     for (const timer of this.memberRefreshTimers.values()) clearTimeout(timer);
-    this.memberRefreshTimers.clear(); this.memberChanges?.dispose(); this.classNames.dispose();
+    this.memberRefreshTimers.clear(); this.memberChanges?.dispose(); this.tellLater.clear(); this.classNames.dispose(); this.ignoredNames.dispose();
+    clearTimeout(this.refreshTimer); clearTimeout(this.statTimer);
+    for (const change of this.diskChanges) change?.dispose?.();
     this.specialFilesChanges?.dispose();
     this.javaScratchChanges?.dispose();
     this.neighbourCommand?.dispose();

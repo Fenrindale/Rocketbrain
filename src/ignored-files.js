@@ -6,9 +6,11 @@
 
 const MAX_PATTERNS = 200;
 
-function ignoredPatterns(vscode) {
+// The folder of the project the patterns are for: each can have its own. Without one the value outside any folder is meant, and the
+// editor wants to hear that (null), or it warns in its log each time.
+function ignoredPatterns(vscode, resource = null) {
   let value;
-  try { value = vscode?.workspace?.getConfiguration?.('files')?.get?.('exclude'); } catch { return []; }
+  try { value = vscode?.workspace?.getConfiguration?.('files', resource)?.get?.('exclude'); } catch { return []; }
   if (!value || typeof value !== 'object' || Array.isArray(value)) return [];
   return Object.keys(value).filter(key => value[key] === true && key.length <= 255 && !/[\x00-\x1f]/u.test(key)).slice(0, MAX_PATTERNS);
 }
@@ -41,6 +43,23 @@ function ignoredNameMatcher(patterns, caseless = process.platform === 'win32') {
   return name => test.test(name);
 }
 
+/** The tests of the project folders, each made once until the setting changes: `of(folder)` with a workspace folder or none. */
+function createIgnoredNames(vscode) {
+  const known = new Map();
+  const changes = vscode.workspace.onDidChangeConfiguration?.(event => { if (event.affectsConfiguration('files.exclude')) known.clear(); });
+  return {
+    of(folder) {
+      const key = folder?.uri.toString() ?? '';
+      if (known.has(key)) return known.get(key);
+      const ignored = ignoredNameMatcher(ignoredPatterns(vscode, folder?.uri));
+      // Where nobody tells of a change, the setting is read each time.
+      if (changes) known.set(key, ignored);
+      return ignored;
+    },
+    dispose() { changes?.dispose(); known.clear(); }
+  };
+}
+
 // The exclude glob of a search for files: the folders it always skips and every ignored pattern, with what is under it.
 function excludeGlob(base, patterns) {
   const parts = [...base];
@@ -52,4 +71,4 @@ function excludeGlob(base, patterns) {
   return parts.length === 1 ? parts[0] : `{${parts.join(',')}}`;
 }
 
-module.exports = { ignoredPatterns, ignoredNameMatcher, excludeGlob };
+module.exports = { ignoredPatterns, ignoredNameMatcher, createIgnoredNames, excludeGlob };

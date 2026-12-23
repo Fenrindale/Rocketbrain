@@ -23,6 +23,12 @@ function expanded(snippet) {
 const DEFAULTS = { 'editor.autoClosingBrackets': 'languageDefined', 'editor.autoClosingQuotes': 'languageDefined' };
 
 /**
+ * Where the expressions end that the engine finds for a place (Types.at in runtime/java-inspections/Types.java). Behind a name and a closing
+ * bracket it looks at the sign before the place, everywhere else at the one behind it: at size++| that is the semicolon, and nothing is found.
+ */
+const endAt = (text, at) => /[\p{L}\p{N}_$)\]]/u.test(text[at - 1] ?? '') && !/[\p{L}\p{N}_$"']/u.test(text[at] ?? '') ? at : at + 1;
+
+/**
  * settings: by their whole names, those for one language under its name: { '[java]': { … } }. offers: what Alt+Enter has, or a function
  * of the text without dots. types: the expressions that end at a place, by the text before it. run: { command: what it does } for the
  * commands of others. It answers the lists and what was run.
@@ -45,7 +51,7 @@ function commandEditor(marked, { path = '/p/A.java', settings = {}, offers = [],
     languages: { registerCompletionItemProvider: (selector, provider, ...signs) => { providers.push({ selector, provider, signs }); return none; } },
     commands: { registerCommand: (id, command) => { commands.set(id, command); return none; }, executeCommand: async (id, ...args) => {
       if (id === 'rocketbrain.java.placeOffers') { asked.push(args[1]); return { offers: typeof offers === 'function' ? await offers(args[1], args[2]) : offers, isVoid }; }
-      if (id === 'rocketbrain.java.expressionTypes') return types(args[1].slice(0, args[2]), args[2]);
+      if (id === 'rocketbrain.java.expressionTypes') { const end = endAt(args[1], args[2]); return types(args[1].slice(0, end), end); }
       if (commands.has(id)) return commands.get(id)(...args); const { start, end } = editor.selection; ran.push([id, document.getText().slice(document.offsetAt(start), document.offsetAt(end)), ...args]); return run[id]?.(...args); } } };
   const asked = [], java = { generateMember: async kind => { ran.push(['generateMember', kind]); } }, part = registerJavaCommandCompletion(vscode, { java, isActive }), templates = registerJavaPostfixTemplates(vscode, { commands: part });
   const name = item => item.label?.label ?? item.label, marks = () => { const { start, end } = editor.selection, from = document.offsetAt(start), to = document.offsetAt(end), now = document.getText(); return from === to ? `${now.slice(0, from)}|${now.slice(from)}` : `${now.slice(0, from)}[${now.slice(from, to)}]${now.slice(to)}`; };

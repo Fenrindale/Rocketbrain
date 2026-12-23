@@ -59,7 +59,7 @@ test('Desktop Java reopens its own JDT-generated Maven metadata but reviews an e
       } },
     workspace: { isTrusted: true, workspaceFolders: [{ uri: uri(root), name: 'maven', index: 0 }],
       textDocuments: [], getConfiguration: () => ({ get(key, fallback) { return configValues.get(key) ?? fallback; } }),
-      createFileSystemWatcher: pattern => pattern.includes('.project')
+      createFileSystemWatcher: pattern => pattern.includes('.settings')
         ? { ...disposable(), onDidChange(listener) { metadataChanged = listener; return disposable(); } }
         : { ...disposable(), onDidCreate(listener) { pomCreated = listener; return disposable(); } }, onDidChangeWorkspaceFolders: disposable,
       onDidOpenTextDocument: disposable, onDidGrantWorkspaceTrust: disposable,
@@ -125,8 +125,9 @@ test('Desktop Java reopens its own JDT-generated Maven metadata but reviews an e
     ['./maven-importer-runtime', require('../src/java/maven-importer-runtime')],
     ['./maven-import-settings', require('../src/java/maven-import-settings')],
     ['./null-checks', { resolveNullChecks: () => ({ profile: 'off', enabled: false }), nullCheckUpdates: () => [] }],
+    ['./engine-client', require('../src/java/engine-client')],
     ['vscode-languageclient/node', { LanguageClient, ErrorAction: { Continue: 1 },
-      CloseAction: { DoNotRestart: 1 } }]
+      CloseAction: { DoNotRestart: 1 }, RevealOutputChannelOn: { Never: 4 } }]
   ]);
   const source = fs.readFileSync(path.join(__dirname, '../src/java/index.js'), 'utf8');
   const loaded = { exports: {} };

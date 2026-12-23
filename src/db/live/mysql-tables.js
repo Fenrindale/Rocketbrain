@@ -32,6 +32,7 @@ class MysqlTables {
         return state.readOnly === readOnly || state.inTransaction ? state : db.setReadOnly(readOnly, own());
       },
       async query(sql, options) { await ready(); return db.query(sql, own({ ...options, ...db.consoleQueryLimits, maxRows: options.maxRows, direct: true })); },
+      async readRows(sql, options, each) { await ready(); return db.readRows(sql, own(options), each); },
       gridTable: source => db.gridTable(source, id),
       gridLinks: source => db.gridLinks(source),
       submitRows: (statements, options) => db.submitRows(statements, own(options)),

@@ -194,6 +194,13 @@ test('the second Ctrl+Q knows the editor hover was on show, though the editor cl
   assert.equal(workbench.contextValue('rocketbrain.hoverOnKey'), true, 'the key is resolved while this is true');
   await new Promise(resolve => setTimeout(resolve, 5));
   assert.equal(workbench.contextValue('rocketbrain.hoverOnKey'), false);
+  // Escape closes the hover the same way, and the rows of Escape must know that it did; with Shift the key is another one.
+  keydown({ key: 'Escape', code: 'Escape', target: plain }); keydown({ key: 'Escape', code: 'Escape', shiftKey: true, target: hovered });
+  assert.equal(workbench.contextValue('rocketbrain.hoverOnKey'), false);
+  keydown({ key: 'Escape', code: 'Escape', target: hovered });
+  assert.equal(workbench.contextValue('rocketbrain.hoverOnKey'), true);
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(workbench.contextValue('rocketbrain.hoverOnKey'), false);
   // The key map opens the Documentation tool window on this key, and the popup only without it.
   const defaults = require('../desktop/keyboard-defaults.cjs');
   const rows = defaults.newBindings.filter(row => row[0] === 'ctrl+q');

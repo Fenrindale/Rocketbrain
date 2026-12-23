@@ -6,6 +6,8 @@
 
 const C = require('./command-completion');
 const { javaFile, partsAround } = require('./java-syntax');
+const { askEditor, missingEngine } = require('./engine-client');
+const { showTypeInfo } = require('../type-info');
 const { typedPairs } = require('../typed-pairs');
 
 const COMMAND = 'rocketbrain.java.completionCommand', OFFERS = 'rocketbrain.java.placeOffers', ACT = 'rocketbrain.java.inspections.live', HINT = 'rocketbrain.desktop.refactoring.hint';
@@ -117,8 +119,9 @@ function registerJavaCommandCompletion(vscode, { java, isActive = () => true }) 
     for (const { row, match } of [...rows.filter(({ match }) => match.isWhole), ...rows.filter(({ match }) => !match.isWhole)]) {
       add({ label: row.label, ...match.isTag ? { detail: ` Tag: '${row.tag}'` } : {}, description: row.key ? `(${row.key})` : '' }, {
         additionalTextEdits: taken, documentation: aboutOf(session, row), command: { command: COMMAND, title: row.label, arguments: [session.id, row.id] },
-        // Every row fits what is typed equally well, so their order stays.
-        filterText: hasMembers || !filter ? [row.label, row.tag].filter(Boolean).join(' ') : `${filter}${match.rest}` }, row.isFix);
+        // Every row fits what is typed equally well, so their order stays. A row whose other name begins with the letters keeps both names: until the
+        // next answer is there, the list has to see for itself when that name is typed out.
+        filterText: hasMembers || !filter || !match.isWhole && row.tag?.toLowerCase().startsWith(filter.toLowerCase()) ? [row.label, row.tag].filter(Boolean).join(' ') : `${filter}${match.rest}` }, row.isFix);
     }
     return items.length ? new vscode.CompletionList(items, !hasMembers || !session.isReady) : undefined;
   }
@@ -140,7 +143,7 @@ function registerJavaCommandCompletion(vscode, { java, isActive = () => true }) 
     const { document } = editor, { text, at, place, offers } = session, point = offset => document.positionAt(offset), select = (start, end = start) => { editor.selection = new vscode.Selection(point(start), point(end)); }, range = (start, end) => new vscode.Range(point(start), point(end));
     /** One change that one Undo takes back, and what is selected after it. */
     const write = async (edits, [start, end]) => { if (edits.length && !await editor.edit(builder => { for (const [from, to, words] of edits) builder.replace(range(from, to), words); })) return false; select(start, end); editor.revealRange?.(range(start, end)); return true; };
-    const { tabSize, insertSpaces } = editor.options, options = { tabSize: Number.isInteger(tabSize) ? tabSize : 4, insertSpaces: insertSpaces !== false };
+    const { indentSize, tabSize, insertSpaces } = editor.options, options = { tabSize: [indentSize, tabSize].find(Number.isInteger) ?? 4, insertSpaces: insertSpaces !== false };
     select(at);
 
     if (row.startsWith('offer:')) {
@@ -150,18 +153,22 @@ function registerJavaCommandCompletion(vscode, { java, isActive = () => true }) 
       return undefined;
     }
     if (row === 'commentBlock' || row === 'commentLine') { const made = C.commentOf(text, place, row === 'commentLine'); return made && write(made.edits, [at + made.move, at + made.move]); }
-    if (row === 'delete') { const [start, end] = C.deletionOf(text, place), rest = text.slice(end), indent = start === end || text[start - 1] === '\n' || !start ? /^[ \t]*/u.exec(rest)[0].length : 0; return write([[start, end, '']], [start + indent, start + indent]); }
+    if (row === 'delete') { const [start, end, comma = [0, 0]] = C.deletionOf(text, place), rest = text.slice(end), indent = start === end || text[start - 1] === '\n' || !start ? /^[ \t]*/u.exec(rest)[0].length : 0, caret = start + indent - (comma[1] - comma[0]); return write([...comma[1] ? [[...comma, '']] : [], [start, end, '']], [caret, caret]); }
     if (row === 'reformat') {
-      const code = C.formatted(place); if (!code) return undefined; const first = text.lastIndexOf('\n', code.start - 1) + 1, found = await execute('vscode.executeFormatRangeProvider', document.uri, range(text.slice(first, code.start).trim() ? code.start : first, code.end), options);
-      if (document.getText() !== text) return undefined; const made = C.formatEdits(text, at, place, (found ?? []).map(edit => [document.offsetAt(edit.range.start), document.offsetAt(edit.range.end), edit.newText])); return write(made.edits, [made.caret, made.caret]);
+      const code = C.formatted(place); if (!code) return undefined; const first = text.lastIndexOf('\n', code.start - 1) + 1, asked = range(text.slice(first, code.start).trim() ? code.start : first, code.end);
+      // The editor answers with nothing where the engine failed, where none is up and where there is nothing to change. The last is no failure.
+      const { answer: found, failure } = await askEditor(document.uri, ['textDocument/rangeFormatting'], () => execute('vscode.executeFormatRangeProvider', document.uri, asked, options));
+      const reason = found?.length ? undefined : failure ?? await missingEngine(vscode, true); if (reason) throw Error(reason); if (document.getText() !== text) return undefined; const made = C.formatEdits(text, at, place, (found ?? []).map(edit => [document.offsetAt(edit.range.start), document.offsetAt(edit.range.end), edit.newText])); return write(made.edits, [made.caret, made.caret]);
     }
     if (row.startsWith('surround:')) {
-      const made = C.surroundOf(text, place, row.slice(9), { step: stepAt(text, (place.statement ?? place).start, options) }); if (!await write(made.edits, made.select) || !made.isNamed) return undefined;
+      const made = C.surroundOf(text, place, row.slice(9), { step: stepAt(C.asRead(text, place), (place.statement ?? place).start, options) }); if (!await write(made.edits, made.select) || !made.isNamed) return undefined;
       select(made.select[1]); return execute(KEYS.rename);
     }
     // The accessors of one field are those of Generate with the caret in that field.
     if (row.startsWith('generate:') || row.startsWith('generateOne:')) return java.generateMember?.(row.slice(row.indexOf(':') + 1));
     if (!Object.hasOwn(KEYS, row)) return undefined;
+    // A name that a method gets in its head is no expression, so its type is told as it is written there.
+    if (row === 'typeInfo' && place.valueType) { const { start, end, valueType: type } = place; select(start, end); await showTypeInfo(vscode, editor, [{ start, end, type }]); return undefined; }
     // The variable of a test with instanceof stands for the test. In front of a name that is declared, Safe delete means that name.
     if (SELECTED.has(row)) { const { start, end } = place.value ?? place; select(start, end); } else if (row === 'safeDelete' && place.of) select(place.of[1]);
     // Behind the brace of a method, on an empty line and at a parameter these are about the declaration around it.

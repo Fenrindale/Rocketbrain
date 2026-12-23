@@ -1409,6 +1409,10 @@ test('the rows of the trees answer F4, the usage keys, Delete and the keys of Ex
     // F4 opens a file with the focus in the editor; a module row keeps its settings.
     one('f4', { ...project, 'rocketbrain.project.fileSelected': true }, 'rocketbrain.project.openSelected');
     one('f4', { ...project, 'rocketbrain.project.directorySelected': true }, 'rocketbrain.project.openModuleSettings');
+    // A scratch file and a console are files too, their folder is not.
+    one('f4', { ...project, 'rocketbrain.project.specialFileSelected': true }, 'rocketbrain.project.openSpecial');
+    one('f4', { ...project, 'rocketbrain.project.specialFileSelected': true, isWorkspaceTrusted: false });
+    one('f4', { ...project, 'rocketbrain.project.specialFolderSelected': true }, 'rocketbrain.project.openModuleSettings');
     one('f4', { ...files, 'rocketbrain.dbFiles.fileSelected': true }, 'rocketbrain.desktop.tree.open');
     for (const key of ['alt+f7', 'ctrl+alt+shift+f7']) {
       one(key, { ...files, 'rocketbrain.dbFiles.fileSelected': true }, 'rocketbrain.desktop.tree.fileUsages');
@@ -1443,5 +1447,15 @@ test('the rows of the trees answer F4, the usage keys, Delete and the keys of Ex
     one('ctrl+f12', { ...text, editorLangId: 'java' }, 'rocketbrain.java.fileStructure');
     one('ctrl+f12', { ...text, 'rocketbrain.workspaceMode': 'datagrip', editorLangId: 'sql' }, 'rocketbrain.sql.fileStructure');
     one('ctrl+f12', { ...text, 'rocketbrain.workspaceMode': 'datagrip', editorLangId: 'json' }, 'rocketbrain.files.fileStructure');
+    // So has a language with a window of its own where that window is not: in the other mode, in the source of a library, in a
+    // file that is not saved yet, and in a project that is not trusted.
+    for (const editorLangId of ['java', 'kotlin']) {
+      one('ctrl+f12', { ...text, 'rocketbrain.workspaceMode': 'datagrip', editorLangId }, 'rocketbrain.files.fileStructure');
+      for (const other of [{ resourceScheme: 'jdt' }, { resourceScheme: 'untitled' }, { isWorkspaceTrusted: false }]) one('ctrl+f12', { ...text, editorLangId, ...other }, 'rocketbrain.files.fileStructure');
+    }
+    one('ctrl+f12', { ...text, editorLangId: 'sql' }, 'rocketbrain.files.fileStructure');
+    one('ctrl+f12', { ...text, 'rocketbrain.workspaceMode': 'datagrip', editorLangId: 'sql', isWorkspaceTrusted: false }, 'rocketbrain.files.fileStructure');
+    // Under the popup of Alt+Enter a SQL editor has no File Structure, and none of the other files either.
+    one('ctrl+f12', { ...text, 'rocketbrain.workspaceMode': 'datagrip', editorLangId: 'sql', codeActionMenuVisible: true });
   }
 });

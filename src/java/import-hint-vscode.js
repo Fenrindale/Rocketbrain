@@ -4,7 +4,11 @@
 // may come from, and the import of the chosen one. The workbench draws the hint and the Class to Import list
 // (desktop/workbench/rocketbrainImportHint.ts); the candidates are the engine's own Import quick fixes.
 
+const path = require('node:path');
+const { protocolRange } = require('./format-edits');
+const { javaFile } = require('./java-syntax');
 const { placeNames } = require('./quick-definition-vscode');
+const { hearDisk, isWithin } = require('../disk-events');
 
 const UNDEFINED_TYPE = '16777218';
 const candidatesId = 'rocketbrain.java.importHint.candidates', applyId = 'rocketbrain.java.importHint.apply', placesId = 'rocketbrain.java.importHint.places';
@@ -47,9 +51,43 @@ function packageOf(text) {
   return match ? match[1].replace(/\s+/gu, '') : '';
 }
 
-function registerImportHint(vscode, { java, most = 8 } = {}) {
-  const cache = new Map();
-  let disposed = false;
+const ENDS = new Set(['{', '}', ';']), DECLARES = new Set(['package', 'import', 'class', 'interface', 'enum', 'record']);
+const isHead = words => words.some((word, index) => DECLARES.has(word) && /^[\p{L}_$]/u.test(words[index + 1] ?? ''));
+/** What in the whole of a file decides which classes a name can come from: the package, the imports, and the heads of the types with their depth. */
+function headsOf(tokens) {
+  const heads = []; let words = [], depth = 0;
+  for (const { value } of tokens) {
+    if (!ENDS.has(value)) { words.push(value); continue; }
+    if (isHead(words)) heads.push(`${depth} ${words.join(' ')}`);
+    words = []; depth += value === '{' ? 1 : value === '}' ? -1 : 0;
+  }
+  return heads.join('\n');
+}
+/** Where a name stands: its statement, as the engine offers other classes behind "implements" than behind "new", and the types around it. */
+function standingOf(tokens, offset) {
+  const at = tokens.findIndex(token => token.start === offset); if (at < 0) return undefined;
+  const before = index => { let from = index; while (from > 0 && !ENDS.has(tokens[from - 1].value)) from--; return tokens.slice(from, index).map(token => token.value); };
+  let to = at; while (to < tokens.length && !ENDS.has(tokens[to].value)) to++;
+  const around = [];
+  for (let index = at - 1, closed = 0; index >= 0; index--) {
+    const { value } = tokens[index]; if (value === '}') closed++; if (value !== '{') continue;
+    if (closed) closed--; else { const words = before(index); if (isHead(words)) around.push(words.join(' ')); }
+  }
+  return [before(at).join(' '), tokens.slice(at, to + 1).map(token => token.value).join(' '), ...around].join('\n');
+}
+
+// What the engine reads classes from. Of a file that is open the text in the editor counts, which the engine is told of at once.
+const READ_BY_ENGINE = /\.(?:java|jar|xml|gradle|kts|properties|toml|iml|classpath)$/iu;
+const FILES = 12, NAMES = 200;
+
+/**
+ * settles: how long after a change on the disk the engine may still answer as before it, in ms. keeps: how long an answer is used at most;
+ * a library can come without a word.
+ */
+function registerImportHint(vscode, { java, most = 8, settles = 3000, keeps = 30_000, clock = Date.now } = {}) {
+  // By file: the classes found for each name, for as long as nothing they depend on changed.
+  const files = new Map();
+  let disposed = false, movedAt = -Infinity, lastState;
   const code = diagnostic => String(diagnostic.code?.value ?? diagnostic.code);
   // The engine's "cannot be resolved to a type" problems whose words still stand where it found them.
   const unresolved = (document, lines) => vscode.languages.getDiagnostics(document.uri).filter(diagnostic => {
@@ -60,6 +98,43 @@ function registerImportHint(vscode, { java, most = 8 } = {}) {
   });
   const actionsAt = (uri, range, resolve) => vscode.commands.executeCommand('vscode.executeCodeActionProvider', uri, range,
     vscode.CodeActionKind.QuickFix.value, ...resolve ? [resolve] : []);
+  // The engine alone is asked: the actions of all others are worked out for nothing.
+  async function importsAt(opened, diagnostic, name, ownPackage) {
+    if (!java?.typeImportActions) return importCandidates(await actionsAt(opened.uri, diagnostic.range), name, ownPackage);
+    const { state = 'running' } = java.getState?.() ?? {}, range = protocolRange(diagnostic.range); if (state !== 'running') return [];
+    return importCandidates(await java.typeImportActions({ uri: opened.uri.toString() }, range, { range, severity: 1, code: code(diagnostic), source: 'Java', message: diagnostic.message }), name, ownPackage);
+  }
+  const forgetOthers = uri => { for (const key of [...files.keys()]) if (key !== uri) files.delete(key); };
+  const renew = () => { movedAt = clock(); files.clear(); };
+  const isOpen = file => vscode.workspace.textDocuments.some(item => !item.isClosed && item.uri.scheme === 'file' && path.relative(item.uri.fsPath, file) === '');
+  // What comes or goes can be a folder with classes in it.
+  const disk = java?.typeImportActions && hearDisk(vscode, (file, what) => { if (!isWithin(vscode.workspace, file, ['.git']) && (what !== 'changed' || READ_BY_ENGINE.test(file) && !isOpen(file))) renew(); });
+  /** Whether an answer can outlive an edit of its file. The engine must have read the project; what it said before that is forgotten. */
+  function canKeep() {
+    const state = java?.getState?.(), isReady = state?.ready === true && !state.projectAnalysis?.active, now = [isReady, state?.state, state?.runtimeIdentity, state?.indexGeneration].join();
+    if (now !== lastState) { lastState = now; files.clear(); }
+    return isReady && Boolean(disk?.isWatching);
+  }
+  /** What is known of a file as it is now. An edit that changes no head leaves the names of before. */
+  function knownOf(opened, isLasting) {
+    const uri = opened.uri.toString(), before = files.get(uri); if (before?.document === opened && before.version === opened.version) return before;
+    const tokens = isLasting ? javaFile(opened.getText()).tokens : undefined, heads = tokens && headsOf(tokens);
+    const known = { document: opened, version: opened.version, tokens, heads, names: tokens && before?.document === opened && before.heads === heads ? before.names : new Map() };
+    files.delete(uri); files.set(uri, known); if (files.size > FILES) files.delete(files.keys().next().value);
+    return known;
+  }
+  function classesFor(opened, diagnostic, name, ownPackage) {
+    const { start } = diagnostic.range, { names, tokens, version } = knownOf(opened, canKeep()), standing = tokens && standingOf(tokens, opened.offsetAt(start)), now = clock();
+    const key = `${name}\n${standing ?? `${version}:${start.line}:${start.character}`}`, kept = names.get(key);
+    // The engine looks at the place it was asked about in the text of the moment when it answers, and a line typed above has moved the name
+    // away by then. So an answer counts for later texts only when nothing was typed before it came.
+    if (kept && now - kept.asked < keeps && (kept.isSure || kept.version === version)) return kept.found;
+    const own = { asked: now, version, isSure: false, found: importsAt(opened, diagnostic, name, ownPackage) };
+    if (now - movedAt < settles) return own.found;
+    names.delete(key); names.set(key, own); if (names.size > NAMES) names.delete(names.keys().next().value);
+    own.found.then(() => { own.isSure = opened.version === version; }, () => { if (names.get(key) === own) names.delete(key); });
+    return own.found;
+  }
   async function document(value) {
     if (typeof value !== 'string') return undefined;
     const uri = vscode.Uri.parse(value), open = vscode.workspace.textDocuments.find(item => item.uri.toString() === uri.toString());
@@ -79,14 +154,9 @@ function registerImportHint(vscode, { java, most = 8 } = {}) {
     for (const diagnostic of near) {
       const { start, end } = diagnostic.range, name = opened.getText(diagnostic.range);
       if (!identifier.test(name)) continue;
-      const key = `${opened.uri}@${version}:${start.line}:${start.character}:${end.character}`;
-      let found = cache.get(key);
-      if (!found) {
-        found = importCandidates(await actionsAt(opened.uri, diagnostic.range), name, ownPackage);
-        if (opened.version !== version || disposed) return { version: -1, items: [] };
-        cache.set(key, found);
-        if (cache.size > 200) cache.delete(cache.keys().next().value);
-      }
+      // Without an answer of the engine there is nothing to offer.
+      const found = await classesFor(opened, diagnostic, name, ownPackage).catch(() => []);
+      if (opened.version !== version || disposed) return { version: -1, items: [] };
       if (found.length) items.push({ line: start.line, character: start.character, end: end.character, name, candidates: found });
     }
     return { version, items: items.sort((a, b) => a.line - b.line || a.character - b.character) };
@@ -133,9 +203,12 @@ function registerImportHint(vscode, { java, most = 8 } = {}) {
     const shown = new Set(vscode.window.visibleTextEditors.filter(editor => editor.document.languageId === 'java').map(editor => editor.document.uri.toString()));
     for (const uri of event.uris) if (shown.has(uri.toString())) void Promise.resolve(vscode.commands.executeCommand(changedId, uri.toString())).catch(() => undefined);
   });
-  const subscriptions = [changed, vscode.commands.registerCommand(candidatesId, candidates), vscode.commands.registerCommand(applyId, apply),
+  // What is typed in another file can make a class, and what a closed one had unsaved is gone.
+  const subscriptions = [changed, disk, java?.workbench?.onDidChange?.(renew), vscode.workspace.onDidChangeWorkspaceFolders?.(renew), vscode.workspace.onDidChangeConfiguration?.(renew),
+    vscode.workspace.onDidChangeTextDocument?.(({ document: edited, contentChanges }) => { if (edited.languageId === 'java' && contentChanges.length) forgetOthers(edited.uri.toString()); }),
+    vscode.workspace.onDidCloseTextDocument?.(closed => { if (closed.languageId === 'java') files.clear(); }), vscode.commands.registerCommand(candidatesId, candidates), vscode.commands.registerCommand(applyId, apply),
     vscode.commands.registerCommand(placesId, places)];
-  return { candidates, apply, places, dispose: () => { disposed = true; for (const item of subscriptions) item.dispose(); cache.clear(); } };
+  return { candidates, apply, places, dispose: () => { disposed = true; for (const item of subscriptions) item?.dispose(); files.clear(); } };
 }
 
 module.exports = { applyId, candidatesId, changedId, importCandidates, packageOf, placesId, rankCandidates, registerImportHint };

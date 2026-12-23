@@ -30,7 +30,8 @@ async function open(t, { mode = 'java', log = false } = {}) {
     window.shown.header(title, false); for (const child of [...body.children]) child.remove();
     window.committing = gitw.createGitCommitWindow(window.host, window.shown, () => window.opened); window.committing.header(title, true); window.committing.attach(body);
   });
-  const texts = selector => page.$$eval(selector, list => list.filter(node => node.getClientRects().length).map(node => node.textContent.trim()));
+  // One look at the page: $$eval finds the nodes first and reads them in a second step, when the window may have drawn new ones.
+  const texts = selector => page.evaluate(selector => [...document.querySelectorAll(selector)].filter(node => node.getClientRects().length).map(node => node.textContent.trim()), selector);
   // Every row: its name, its count or folder, * when it is bold, [x] or [ ] for its box.
   const rows = () => page.$$eval('.rb-gitc-page .rb-gitw-row', list => list.map(row => { const box = row.querySelector('.rb-gitw-check'), text = row.querySelector('.rb-gitw-text');
     return `${box ? box.checked ? '[x]' : '[ ]' : ''}${Number(getComputedStyle(text).fontWeight) > 500 ? '*' : ''}${text.textContent}${row.querySelector('.rb-gitw-detail') ? ` ${row.querySelector('.rb-gitw-detail').textContent}` : ''}`; }));

@@ -136,29 +136,39 @@ function registerCodeInformation(vscode,{java,readJava,request,desktop}) {
       label:name.slice(0,80),text:informationBody(report)};
   }
 
+  // Whether a place is in the name that another place of the document is in.
+  const isSameName=(document,first,second)=>Boolean(first&&second)&&hasPages(document)&&lookup.isSameName(document,first,second);
+  // Whether the question under way is about the name at a place already, and nothing changed since it was asked.
+  const isAsked=(document,position)=>following?.document===document&&following.version===document.version&&isSameName(document,following.position,position)&&following.changes===lookup.changes();
+  function stopFollowing(){following?.cancellation.cancel();following=undefined;}
   // The tab that follows the source shows the name at a place, unless something else was asked meanwhile.
   async function followAt(document,position,still=()=>true) {
-    following?.cancel();
-    const cancellation=new vscode.CancellationTokenSource();
-    following=cancellation;
+    if(isAsked(document,position))return;
+    stopFollowing();
+    const cancellation=new vscode.CancellationTokenSource(),own={cancellation,document,version:document.version,position,changes:lookup?.changes()};
+    following=own;
     try {
       if(hasPages(document)) {
-        const page=await lookup.pageAt(document,position,cancellation.token);
-        if(page&&page.kind!=='none'&&following===cancellation&&tabs.following()&&still())tabs.remember(keepPage(page));
+        const page=await lookup.pageAt(document,position,cancellation.token,{canBeKept:true});
+        // A page that is on show already is not drawn again: it would go back to its first line.
+        const isShown=page&&tabs.snapshot().selectedPin===undefined&&JSON.stringify(tabs.page()?.page)===JSON.stringify(page);
+        if(page&&page.kind!=='none'&&!isShown&&following===own&&tabs.following()&&still())tabs.remember(keepPage(page));
         return;
       }
       const report=await inspect({document,position,kind:'documentation',cancellation:cancellation.token});
-      if(following===cancellation&&tabs.following()&&still())tabs.remember(documentationPage(document,position,report));
-    }catch{}finally{if(following===cancellation)following=undefined;cancellation.dispose();}
+      if(following===own&&tabs.following()&&still())tabs.remember(documentationPage(document,position,report));
+    }catch{}finally{if(following===own)following=undefined;cancellation.dispose();}
   }
   // Auto-Update from Source: while the window is on show, the tab that follows the source follows the caret.
   function followCaret(event) {
     clearTimeout(followTimer);
-    following?.cancel();
-    const editor=event?.textEditor;
-    if(!tabs.following()||!documentationView||documentationView.visible===false||editor!==vscode.window.activeTextEditor||!hasPages(editor?.document)&&!available(editor?.document))return;
-    const position=editor.selection?.active;
-    followTimer=setTimeout(()=>void followAt(editor.document,position,()=>vscode.window.activeTextEditor===editor&&editor.selection.active.isEqual(position)),400);
+    const editor=event?.textEditor,isFollowed=tabs.following()&&documentationView&&documentationView.visible!==false&&editor===vscode.window.activeTextEditor&&(hasPages(editor?.document)||available(editor?.document));
+    const position=isFollowed?editor.selection?.active:undefined;
+    // The question goes on while the caret stays in the name it is about.
+    if(!isFollowed||!isAsked(editor.document,position))stopFollowing();
+    if(!isFollowed)return;
+    const isThere=()=>editor.selection.active.isEqual(position)||isSameName(editor.document,position,editor.selection.active);
+    followTimer=setTimeout(()=>void followAt(editor.document,position,()=>vscode.window.activeTextEditor===editor&&isThere()),400);
   }
   // Show on Mouse Move: the workbench tells the place under the mouse while the window follows the source.
   async function hover(uri,line,character) {
@@ -223,7 +233,7 @@ function registerCodeInformation(vscode,{java,readJava,request,desktop}) {
     if(!hasPages(document)||!Number.isSafeInteger(line)||!Number.isSafeInteger(character)||line<0||character<0)return undefined;
     const cancellation=hovering=new vscode.CancellationTokenSource(),version=document.version;
     try {
-      const page=await lookup.pageAt(document,new vscode.Position(line,character),cancellation.token);
+      const page=await lookup.pageAt(document,new vscode.Position(line,character),cancellation.token,{canBeKept:true});
       if(!page||page.kind==='none'||hovering!==cancellation||document.version!==version)return undefined;
       const {id}=keepPage(page);
       return {id,page};
@@ -293,7 +303,7 @@ function registerCodeInformation(vscode,{java,readJava,request,desktop}) {
   return {inspect,show,showRow,openDocumentationToolWindow,
     getDocumentationState:()=>({hasView:Boolean(documentationView),hasResult:Boolean(tabs.page()),...tabs.snapshot(),followCaret:tabs.follows()}),
     documentationTabs:tabs,
-    dispose(){closed=true;clearTimeout(followTimer);following?.cancel();changes.dispose();panel?.dispose();for(const command of [...commands,...subscriptions])command.dispose();}};
+    dispose(){closed=true;clearTimeout(followTimer);stopFollowing();lookup?.dispose();changes.dispose();panel?.dispose();for(const command of [...commands,...subscriptions])command.dispose();}};
 }
 
 module.exports={registerCodeInformation,COMMANDS,PROTOCOL,DOCUMENTATION_VIEW,OPEN_DOCUMENTATION_WINDOW,DOCUMENTATION_COMMANDS,SHOW_POPUP,FOLLOW_LINK,OPEN_PAGE,SET_SIZE,UNDER_MOUSE};

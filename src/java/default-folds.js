@@ -2,7 +2,8 @@
 // Which places of a Java file IntelliJ IDEA shows folded when the file is opened. They are found from the text alone in
 // one pass over its tokens: no syntax tree is built, so a file of many thousand lines costs a few milliseconds.
 // Lines and characters count from 0. A fold of whole lines hides the lines after `startLine` up to and including `endLine`;
-// the folds of a body (oneLineMethod, methodBody, innerClass, anonymousClass) end on the line of the closing brace.
+// the folds of a body (oneLineMethod, methodBody, innerClass, anonymousClass) end on the line of the closing brace. They start on
+// the line of the opening one, but for a one-line method whose brace stands alone below its header: that starts on the header.
 // suppressWarnings and genericParameters lie inside one line and carry the text that is drawn in their place.
 
 // A comment, a text block, a string, a character, a word, a number or one other character.
@@ -71,10 +72,12 @@ function defaultFolds(text, options = {}) {
     return -1;
   };
   const spell = (from, to) => { let out = ''; for (let at = from; at <= to; at++) out += text.slice(S[header[at]], E[header[at]]); return out; };
-  // `Type<A, B> name = new Other<A, B>(`: the arguments of the constructor repeat those of the declared type.
+  // `Type<A, B> name = new Other<A, B>(`: the arguments of the constructor repeat those of the declared type. The statement of a
+  // long table is asked at each of its rows, so a search goes on where the last one in the same header stopped.
   const repeatedArguments = () => {
     if (!on.genericParameters) return;
-    for (let at = 2; at + 3 < header.length; at++) {
+    let at = header.searched ?? 2;
+    for (; at + 3 < header.length; at++) {
       if (sign(header[at]) !== '=' || word(header[at + 1]) !== 'new' || K[header[at - 1]] !== 'w' || sign(header[at - 2]) !== '>') continue;
       const declared = pairBefore(at - 2, '<', '>');
       let from = at + 2;
@@ -82,11 +85,13 @@ function defaultFolds(text, options = {}) {
       if (declared < 0 || K[header[from]] !== 'w' || sign(header[from + 1]) !== '<') continue;
       let to = ++from;
       for (let level = 0; to < header.length; to++) { const mark = sign(header[to]); if (mark === '<') level++; else if (mark === '>' && --level === 0) break; }
-      if (to >= header.length || sign(header[to + 1]) !== '(') continue;
+      if (to + 1 >= header.length) break;   // a block inside the arguments: the next search sees the rest of them
+      if (sign(header[to + 1]) !== '(') continue;
       const first = header[from], last = header[to];
       if (L[first] !== L[last] || E[last] - S[first] <= SHORT_ARGUMENTS || spell(declared, at - 2) !== spell(from, to)) continue;
       folds.push({ kind: 'genericParameters', startLine: L[first], endLine: L[first], startCharacter: column(first), endCharacter: column(last) + 1, placeholder: '<~>' });
     }
+    header.searched = at;
   };
 
   // What the brace that follows the header opens.
@@ -96,19 +101,21 @@ function defaultFolds(text, options = {}) {
     const mark = sign(header[size - 1]);
     if (mark === '>' && size > 1 && sign(header[size - 2]) === '-' && E[header[size - 2]] === S[header[size - 1]]) return 'lambda';
     if (mark === '=' || mark === '(' || mark === ',' || mark === ']') return 'array';
-    let depth = 0, type = '', assigned = false, throwsAt = -1;
-    for (let at = 0; at < size; at++) {
-      const sort = sign(header[at]);
-      if (sort === '(' || sort === '[') depth++;
-      else if (sort === ')' || sort === ']') depth--;
-      else if (depth === 0 && sort === '=') assigned = true;
-      else if (depth === 0 && K[header[at]] === 'w') {
+    // What the header says is read once, however often its statement goes on behind a block.
+    const read = header.read ??= { at: 0, depth: 0, type: '', assigned: false, throwsAt: -1 };
+    for (; read.at < size; read.at++) {
+      const at = read.at, sort = sign(header[at]);
+      if (sort === '(' || sort === '[') read.depth++;
+      else if (sort === ')' || sort === ']') read.depth--;
+      else if (read.depth === 0 && sort === '=') read.assigned = true;
+      else if (read.depth === 0 && K[header[at]] === 'w') {
         const name = word(header[at]);
-        if ((name === 'class' || name === 'interface' || name === 'enum') && sign(header[at - 1]) !== '.') type = type || name;
-        else if (name === 'record' && K[header[at + 1]] === 'w' && (sign(header[at + 2]) === '(' || sign(header[at + 2]) === '<')) type = type || name;
-        else if (name === 'throws') throwsAt = at;
+        if ((name === 'class' || name === 'interface' || name === 'enum') && sign(header[at - 1]) !== '.') read.type ||= name;
+        else if (name === 'record' && K[header[at + 1]] === 'w' && (sign(header[at + 2]) === '(' || sign(header[at + 2]) === '<')) read.type ||= name;
+        else if (name === 'throws') read.throwsAt = at;
       }
     }
+    const { type, assigned, throwsAt } = read;
     if (type && !assigned) return type === 'enum' ? 'enum' : 'type';
     const top = blocks.at(-1);
     if (top?.kind === 'enum' && top.constants && parens === 0) return 'constant';
@@ -123,8 +130,14 @@ function defaultFolds(text, options = {}) {
     return top && isType(top) && parens === 0 && !assigned ? 'method' : 'other';
   };
 
-  // One statement on a line of its own between the braces, short enough to stand beside them.
-  const oneLine = (open, close) => {
+  // The line a one-line method starts on: that of its opening brace, or the one above it when the header ends there and nothing but
+  // the brace stands on its own line.
+  const firstLine = ({ at, header: head }) => {
+    const end = head.at(-1);
+    return end !== undefined && firstOnLine(at) && lastOnLine(end) && M[end] === L[at] - 1 ? M[end] : L[at];
+  };
+  // One statement on a line of its own between the braces, short enough to stand beside them on the line `line`.
+  const oneLine = (open, close, line) => {
     if (L[close] !== L[open] + 2 || !lastOnLine(close)) return false;
     let first = -1, last = -1, ends = 0;
     for (let at = open + 1; at < close; at++) {
@@ -137,13 +150,15 @@ function defaultFolds(text, options = {}) {
       if (mark === ';') ends++;
     }
     if (first < 0 || ends !== 1 || sign(last) !== ';' || KEEPS_LINES.has(word(first))) return false;
-    return width(lineText(L[open]).trimEnd()) + 1 + lineText(L[open] + 1).trim().length + 2 <= margin;
+    // Behind a header above the brace " {" is added to its line.
+    return width(lineText(line).trimEnd()) + (line < L[open] ? 2 : 0) + 1 + lineText(L[open] + 1).trim().length + 2 <= margin;
   };
   const foldBlock = (block, close) => {
     const open = block.at, from = L[open], to = L[close];
     if (to === from || !lastOnLine(open) || !firstOnLine(close)) return;
     if (block.kind === 'method') {
-      if (on.oneLineMethods && oneLine(open, close)) folds.push({ kind: 'oneLineMethod', startLine: from, endLine: to });
+      const line = firstLine(block);
+      if (on.oneLineMethods && oneLine(open, close, line)) folds.push({ kind: 'oneLineMethod', startLine: line, endLine: to });
       else if (on.methodBodies && to > from + 1) whole('methodBody', from, to);
     } else if (block.kind === 'anonymous') { if (on.anonymousClasses && to > from + 1) whole('anonymousClass', from, to); }
     else if ((block.kind === 'type' || block.kind === 'enum') && block.inner && on.innerClasses && to > from + 1) whole('innerClass', from, to);

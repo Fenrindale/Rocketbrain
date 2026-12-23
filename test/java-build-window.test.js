@@ -9,7 +9,7 @@ const { pathToFileURL } = require('node:url');
 const { buildBefore, consoleProblems, registerBuilds } = require('../src/java/build-window');
 
 const root = path.resolve('D:/shop'), at = name => path.join(root, name);
-function rig(t, settings = {}) {
+function rig(t, settings = {}, folder = root) {
   const told = [], commands = new Map(), watched = {}, problems = [], noted = [];
   const uri = file => ({ scheme: 'file', fsPath: file, toString: () => pathToFileURL(file).href });
   const vscode = {
@@ -17,12 +17,12 @@ function rig(t, settings = {}) {
     DiagnosticSeverity: { Error: 0, Warning: 1 }, Uri: { file: uri },
     commands: { registerCommand: (id, run) => { commands.set(id, run); return { dispose: () => commands.delete(id) }; }, executeCommand: async (id, event) => { if (id === 'rocketbrain.desktop.buildWindow') told.push(structuredClone(event)); } },
     window: { registerTreeDataProvider: () => ({ dispose() {} }) }, languages: { getDiagnostics: () => problems, onDidChangeDiagnostics: () => ({ dispose() {} }) },
-    workspace: { name: 'shop', workspaceFolders: [{ uri: uri(root) }], saveAll: async () => { noted.push('saved'); }, getConfiguration: () => ({ get: (key, fallback) => settings[key] ?? fallback }),
+    workspace: { name: 'shop', workspaceFolders: [{ uri: uri(folder) }], saveAll: async () => { noted.push('saved'); }, getConfiguration: () => ({ get: (key, fallback) => settings[key] ?? fallback }),
       createFileSystemWatcher: () => ({ onDidChange: run => { watched.change = run; return { dispose() {} }; }, onDidCreate: () => ({ dispose() {} }), onDidDelete: () => ({ dispose() {} }), dispose() {} }) }
   };
   const builds = registerBuilds(vscode, { quiet: 1, longest: 20 }); t.after(() => builds.dispose());
   const problem = (file, line, severity, message, code, source = 'Java') => problems.push([uri(at(file)), [{ source, severity, message, code, range: { start: { line: line - 1, character: 2 } } }]]);
-  return { builds, told, commands, problems, problem, noted, touch: file => watched.change(uri(at(file))), end: () => told.at(-1) };
+  return { builds, told, commands, problems, problem, noted, touch: file => watched.change(uri(path.join(folder, file))), end: () => told.at(-1) };
 }
 
 test('a build is told from its start to its end, and nothing new is up to date', async t => {
@@ -35,6 +35,8 @@ test('a build is told from its start to its end, and nothing new is up to date',
   r.touch('target/classes/a.xml'); await r.builds.run({ whole: true, work }); assert.equal(r.end().upToDate, true);
   r.touch('src/A.java'); await r.builds.run({ whole: true, work }); assert.equal(r.end().upToDate, false);
   await r.builds.run({ whole: true, kind: 'rebuild', work }); assert.equal(r.end().upToDate, false);
+  // The project itself may stand in a folder with the name of an output.
+  const inner = rig(t, {}, path.resolve('D:/build/shop')); await inner.builds.run({ whole: true, work }); inner.touch('build/classes/a.xml'); await inner.builds.run({ whole: true, work }); assert.equal(inner.end().upToDate, true); inner.touch('src/A.java'); await inner.builds.run({ whole: true, work }); assert.equal(inner.end().upToDate, false);
 });
 
 test('the problems of the compiler, by file and line, with the warnings a compiler gives of its own accord', async t => {

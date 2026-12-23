@@ -7,8 +7,10 @@ const { fileURLToPath } = require('node:url');
 const { workspacePath, workspaceRoots, fail } = require('./workbench-model');
 const { projectSbt } = require('./scala-sbt');
 const { scalaEditorLaunch, configureScalaTransport } = require('./scala-editor-runtime');
+const { failureTexts, plainAnswers, quietClient } = require('./engine-client');
 
 const ids = {start:'rocketbrain.scala.startLanguage',import:'rocketbrain.scala.importLanguageBuild',stop:'rocketbrain.scala.stopLanguage'};
+const OUTPUT='Rocketbrain Scala Language', texts=failureTexts('Scala',OUTPUT);
 
 function validateRename(edit, root, newName) {
   if (!edit) return undefined;
@@ -32,7 +34,7 @@ function validateRename(edit, root, newName) {
 }
 
 function registerScalaEditor(vscode,java) {
-  const output=vscode.window.createOutputChannel('Rocketbrain Scala Language',{log:true});
+  const output=vscode.window.createOutputChannel(OUTPUT,{log:true});
   const subscriptions=[output];
   let active, disposed=false, serial=Promise.resolve();
 
@@ -72,6 +74,7 @@ function registerScalaEditor(vscode,java) {
       clearTimeout(deadline);
       cancel.dispose();
       try { if (record.client.needsStop()) await record.client.stop(6500); }
+      catch (error) { output.appendLine('Scala language-server shutdown: '+error.message); }
       finally { record.watcher.dispose(); }
     }
   }
@@ -95,7 +98,7 @@ function registerScalaEditor(vscode,java) {
         sbtCacheDirectory:settings.get('cacheDirectory')});
       trusted();
       const scope={uri:vscode.Uri.file(root),name:folder.name,index:folder.index};
-      const {LanguageClient,ErrorAction,CloseAction}=require('vscode-languageclient/node');
+      const {LanguageClient,ErrorAction,CloseAction,RevealOutputChannelOn}=require('vscode-languageclient/node');
       const watcher=vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(scope,
         '**/{*.scala,*.sbt,build.properties}'));
       const record={launch,watcher,ready:false,usesOwnedBuildServer:!bsp?.some(file=>file.endsWith('.json'))};
@@ -104,20 +107,29 @@ function registerScalaEditor(vscode,java) {
         const document=event.document??event;
         if (forwarded.has(document.uri.toString()) && eligible(document,record)) return next(event);
       };
-      class ScalaLanguageClient extends LanguageClient {
+      class ScalaLanguageClient extends quietClient(LanguageClient) {
         async createMessageTransports(encoding) {
           return configureScalaTransport(await super.createMessageTransports(encoding),
             error=>output.appendLine('Scala configuration response failed: '+error.message));
         }
       }
-      record.client=new ScalaLanguageClient('rocketbrain-scala-language','Rocketbrain Scala Language',
+      // Without this a server that is gone would count as started, and Start would do nothing. The library doesn't call closed() when it
+      // shuts the server down after an error of the connection.
+      const ended=()=>{
+        if (active!==record) return;
+        active=undefined;
+        watcher.dispose();
+      };
+      record.client=new ScalaLanguageClient('rocketbrain-scala-language',OUTPUT,
         {command:launch.command,args:launch.args,options:launch.options},{
           workspaceFolder:scope,outputChannel:output,markdown:{isTrusted:false},
+          revealOutputChannelOn:RevealOutputChannelOn.Never,initializationFailedHandler:()=>false,
           initializationOptions:{isHttpEnabled:false,statusBarProvider:'off'},
           documentSelector:[{scheme:'file',language:'scala',pattern:new vscode.RelativePattern(scope,'**/*.scala')}],
           synchronize:{fileEvents:watcher},
-          errorHandler:{error:()=>({action:ErrorAction.Shutdown}),closed:()=>({action:CloseAction.DoNotRestart})},
+          errorHandler:{error:()=>{ended();return {action:ErrorAction.Shutdown};},closed:()=>{ended();return {action:CloseAction.DoNotRestart};}},
           middleware:{
+            sendRequest:plainAnswers(output,texts),
             async didOpen(document,next) {
               if (!eligible(document,record)) return;
               forwarded.add(document.uri.toString());
@@ -142,7 +154,7 @@ function registerScalaEditor(vscode,java) {
         });
       active=record;
       try {
-        await record.client.start();
+        await record.client.start().catch(cause=>{throw Object.assign(fail(texts.notStarted),{cause});});
         trusted();
         record.ready=true;
         return state();

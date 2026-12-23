@@ -24,7 +24,7 @@ function inside(folder, target) {
 function registerFileColors(context, vscode, { fileScopes, projectRoots = async () => [], specialRoots = () => [],
   sourceRootPaths = async () => [], onDidChangeProject, onDidChangeRoots, delay = CHANGE_DELAY } = {}) {
   const announced = new vscode.EventEmitter(), subscriptions = [announced];
-  let disposed = false, revision = 0, timer, roots, sources = new Map(), openFilesAsked = false;
+  let disposed = false, revision = 0, timer, roots, sources = new Map(), openFilesNow;
 
   const announce = () => {
     revision++; announced.fire();
@@ -57,6 +57,14 @@ function registerFileColors(context, vscode, { fileScopes, projectRoots = async 
 
   const openFiles = () => (vscode.window.tabGroups?.all || []).flatMap(group => group.tabs || [])
     .flatMap(tab => tab.input?.uri?.fsPath ? [tab.input.uri.fsPath] : []);
+  const openFilesText = () => [...new Set(openFiles())].sort().join('\0');
+  // A tab that is only selected, pinned, moved or edited gives no file another color. openFilesNow: the open files that the workbench was
+  // told of last, or that it saw when it asked first.
+  const tabsChanged = () => {
+    const now = openFilesNow === undefined ? undefined : openFilesText();
+    if (now === openFilesNow) return;
+    openFilesNow = now; changed();
+  };
   const sourceRoots = kind => {
     if (!sources.has(kind)) sources.set(kind, Promise.resolve().then(() => sourceRootPaths(kind)).catch(() => []));
     return sources.get(kind);
@@ -97,7 +105,7 @@ function registerFileColors(context, vscode, { fileScopes, projectRoots = async 
         const paths = await sourceRoots(id === 'tests' ? 'test' : 'main');
         result.push([id, item => !item.library && Boolean(item.file) && paths.some(folder => inside(folder, item.file))]);
       } else if (id === 'open-files') {
-        openFilesAsked = true;
+        openFilesNow ??= openFilesText();
         const open = openFiles();
         result.push([id, item => Boolean(item.file) && open.some(file => path.relative(file, item.file) === '')]);
       } else if (id === 'changed') {
@@ -139,8 +147,11 @@ function registerFileColors(context, vscode, { fileScopes, projectRoots = async 
     const subscription = listen?.(changed);
     if (subscription) subscriptions.push(subscription);
   }
-  const tabs = vscode.window.tabGroups?.onDidChangeTabs?.(() => { if (openFilesAsked) changed(); });
-  if (tabs) subscriptions.push(tabs);
+  // Tabs that come or go with their group are told with the group alone.
+  for (const listen of ['onDidChangeTabs', 'onDidChangeTabGroups']) {
+    const tabs = vscode.window.tabGroups?.[listen]?.(tabsChanged);
+    if (tabs) subscriptions.push(tabs);
+  }
   announce();
   const named = () => fileScopes?.snapshot().scopes || [];
   const api = { match, members, named, onDidChange: announced.event, dispose() { disposed = true; clearTimeout(timer); for (const item of subscriptions) item.dispose(); } };

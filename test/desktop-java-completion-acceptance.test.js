@@ -6,12 +6,8 @@ const vm = require('node:vm');
 const { patchJavaCompletionAcceptance, tabCommand, candidateCommand, jdtCommand } =
   require('../desktop/java-completion-acceptance.cjs');
 const { markJdtCompletions } = require('../src/java/jdt-completion-acceptance');
-
-const original = [
-  'a.push(this._commandService.executeCommand(r.completion.command.id,...r.completion.command.arguments?[...r.completion.command.arguments]:[]).catch',
-  'acceptSelectedSuggestion(o,e){let t=this.widget.value.getFocusedItem(),i=0;o&&(i|=4),e&&(i|=8),this._insertSuggestion(t,i)}',
-  'id:"acceptSelectedSuggestion",precondition:D.and(jr.Visible,jr.HasFocusedSuggestion),handler(s){s.acceptSelectedSuggestion(!0,!1)},kbOpts:[{primary:2,kbExpr:D.and(jr.Visible,Ee.textInputFocus),weight:YP},{primary:3,kbExpr:D.and(jr.Visible,Ee.textInputFocus,jr.AcceptSuggestionsOnEnter,jr.MakesTextEdit),weight:YP}]'
-].join('\n');
+const { ConvertedCommands } = require('./helpers/converted-commands');
+const { compiled: original, loadSource, source } = require('./helpers/suggest-acceptance');
 
 test('Code OSS accepts Tab through a separate focused-suggestion command while Enter retains its rules', () => {
   const patched = patchJavaCompletionAcceptance(original,true);
@@ -24,16 +20,19 @@ test('Code OSS accepts Tab through a separate focused-suggestion command while E
 
 test('JDT Enter and Tab select distinct insert and replace modes without changing other providers', () => {
   const patched = patchJavaCompletionAcceptance(original,true);
-  const call = /this\._commandService\.executeCommand\(([^)]+)\)\.catch/.exec(patched)?.[1];
+  const call = /this\._commandService\.executeCommand\((.+)\)\.catch/.exec(patched)?.[1];
   assert.ok(call,'the patched Code OSS command call must remain present');
   const forward = new Function('r','e','capture',`return capture(${call});`);
   const capture = (...args) => args;
-  const command = (id,args=['choice']) => ({completion:{command:{id,arguments:args}}});
-  assert.deepEqual(forward(command(candidateCommand),0,capture),[candidateCommand,'choice']);
-  assert.deepEqual(forward(command(candidateCommand),16,capture),[candidateCommand,'choice','tab']);
-  assert.deepEqual(forward(command('org.eclipse.jdt.ls.complete'),16,capture),
-    ['org.eclipse.jdt.ls.complete','choice']);
+  // A command with arguments reaches the editor under the id of the extension host, which takes nothing but the $ident.
+  const host = new ConvertedCommands(), command = (id,args=['choice'],detail) => ({completion:host.completion({label:'x',detail,command:{command:id,title:'x',arguments:args}})});
+  const candidate = command(candidateCommand,['p.Choice'],'p.Choice'), other = command('org.eclipse.jdt.ls.complete');
+  assert.deepEqual(forward(candidate,0,capture),[host.id,`${candidateCommand} /1`]);
+  assert.deepEqual(forward(candidate,16,capture),[candidateCommand,'p.Choice','tab']);
+  assert.deepEqual(forward(other,16,capture),[host.id,'org.eclipse.jdt.ls.complete /2']);
   assert.deepEqual(forward(command('org.eclipse.jdt.ls.complete',[]),0,capture),
+    ['org.eclipse.jdt.ls.complete']);
+  assert.deepEqual(forward(command('org.eclipse.jdt.ls.complete',[]),16,capture),
     ['org.eclipse.jdt.ls.complete']);
   assert.deepEqual(forward({completion:{command:{id:'__vsc-delegated',$ident:`${jdtCommand} /42`,arguments:[`${jdtCommand} /42`]}}},16,capture),
     ['__vsc-delegated',`${jdtCommand} /42`]);
@@ -74,7 +73,21 @@ test('JDT Enter and Tab select distinct insert and replace modes without changin
 test('the source of Code OSS reads the item inside the focused suggestion', () => {
   // SuggestWidget.getFocusedItem answers { item, index, model }; reading the completion of that itself threw, and Enter and Tab did nothing from 2026-12-05 to 0.486.0.
   const text = require('node:fs').readFileSync(require.resolve('../desktop/java-completion-acceptance.cjs'), 'utf8');
-  assert.equal((text.match(/\?\.item\.completion\.command\?\.\$ident/gu) ?? []).length, 2); assert.doesNotMatch(text, /[a-z]\?\.completion\.command\?/u);
+  assert.equal((text.match(/\?\.item\.completion\.command(?:\?| as \{ \$ident\?: string \} \| undefined\)\?)\.\$ident/gu) ?? []).length, 2); assert.doesNotMatch(text, /[a-z]\?\.completion\.command\?/u);
+});
+
+test('the source of Code OSS gets the same split as the compiled one, and reads $ident through a type that has it', () => {
+  const patched = patchJavaCompletionAcceptance(source);
+  // The type of a command in the editor has no $ident; a build that looks at types refuses a plain read.
+  assert.match(patched, /\(item\?\.item\.completion\.command as \{ \$ident\?: string \} \| undefined\)\?\.\$ident\?\.startsWith\(/u); assert.doesNotMatch(patched, /completion\.command\??\.\$ident/u);
+  const taken = [], { Controller, commands } = loadSource(patched, taken);
+  const [tab, enter] = commands, jdtIdent = `${jdtCommand} /42`; assert.deepEqual([[tab.id, tab.kbOpts.primary], [enter.id, enter.kbOpts.primary]], [[tabCommand, 'Tab'], ['acceptSelectedSuggestion', 'Enter']]);
+  const controller = new Controller(), press = (key, command, insertMode, language = 'java') => {
+    controller.widget = { value: { getFocusedItem: () => command === null ? undefined : { item: { completion: { command } }, index: 0, model: {} } } }; controller.editor = { hasModel: () => true, getModel: () => ({ getLanguageId: () => language }), getOption: () => ({ insertMode }) };
+    key.handler(controller); return taken.pop();
+  }, jdt = { id: '__vsc-delegated', $ident: jdtIdent, arguments: [jdtIdent] };
+  assert.deepEqual([press(enter, jdt, 'insert'), press(tab, jdt, 'insert'), press(enter, jdt, 'replace'), press(tab, jdt, 'replace')], [4, 28, 12, 20]);
+  for (const [command, language] of [[{ id: 'rocketbrain.javafx.complete' }], [undefined], [null], [jdt, 'sql'], [{ id: '__vsc-delegated', $ident: `${candidateCommand} /1`, arguments: [`${candidateCommand} /1`] }]]) assert.deepEqual([press(enter, command, 'insert', language), press(tab, command, 'insert', language)], [4, 20]);
 });
 
 test('marked JDT ranges preserve the right-hand identifier for Enter and a single undo restores either edit', () => {

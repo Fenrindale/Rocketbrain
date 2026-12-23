@@ -5,6 +5,7 @@ const { parseEndpointContracts, endpointContractFile, inheritedFeignContracts, m
 const { lexJava, splitTop } = require('../spring/java');
 const { yamlCompletionContext } = require('../spring/configuration-yaml');
 const { metadataProperties,metadataModule,workspaceMetadata,selectMetadata,declarationAt,metadataJavaSource } = require('../spring/configuration-metadata');
+const { keepFiles } = require('../kept-project-files');
 const ENDPOINT_KINDS = { mvc: 'MVC server', webflux: 'WebFlux server', feign: 'Feign client' };
 
 const BASIC_PROPERTIES = [
@@ -127,17 +128,28 @@ function endpointDescription(item) {
 
 function yamlPrefix(text,line){return yamlCompletionContext(text,line)?.prefix||'';}
 function registerSpringFeatures(vscode, context, output, { verifiedLocalPid } = {}) {
-  const subscriptions = [], cache = new Map();
+  const subscriptions = [];
   const semantic = registerSemanticSpring(vscode, context, output);
   const runtime = registerRuntimeSpring(vscode, context, output, { analyze: semantic.analyze, verifiedLocalPid });
   subscriptions.push(semantic);
   subscriptions.push(runtime);
   const enabled = () => vscode.workspace.getConfiguration('rocketbrain.spring').get('enabled', true);
-  const invalidate = () => cache.clear();
+  const badMetadata = () => output.appendLine('Spring metadata file was unavailable or malformed.');
+  // The names in the metadata files of the project, which a build writes: null where a file is no JSON.
+  const metadataFiles = keepFiles(vscode, { pattern:'**/META-INF/*spring-configuration-metadata.json', named:/[\\/]META-INF[\\/][^\\/]*spring-configuration-metadata\.json$/i,
+    skipped:['node_modules','.git','.idea','.gradle','test-output','.vscode-test'], most:101, make(text,uri) {
+      let json; try { json=JSON.parse(text); } catch { badMetadata(); return null; }
+      const moduleRoot=metadataModule(uri.path);
+      return metadataProperties(json,vscode.workspace.asRelativePath(uri)).map(entry=>({...entry,moduleRoot}));
+    } });
+  // The endpoints and interfaces that each Java file declares by itself.
+  const javaFiles = keepFiles(vscode, { pattern:'**/*.java', named:/\.java$/i, skipped:['node_modules','.git','.idea','target','build'], most:2000, make(text,uri) {
+    const contracts=endpointContractFile(text,uri.toString(),true);
+    return {items:[...parseSpringEndpoints(text,uri.toString(),true).map(item=>({kind:'mvc',state:'declared',...item})),...contracts.items],interfaces:contracts.interfaces};
+  } });
+  subscriptions.push(metadataFiles, javaFiles);
   async function properties(documentUri,token) {
-    const candidates=[], limit=100;
-    const excludes='**/{node_modules,.git,.idea,.gradle,test-output,.vscode-test}/**';
-    const metadata=await vscode.workspace.findFiles('**/META-INF/*spring-configuration-metadata.json',excludes,limit+1,token);
+    const candidates=[], limit=100, {uris:metadata,look,saved}=await metadataFiles.now();
     const owner=documentUri&&vscode.workspace.getWorkspaceFolder(documentUri);
     const records=metadata.flatMap(uri=>{
       if(owner&&vscode.workspace.getWorkspaceFolder(uri)?.uri.toString()!==owner.uri.toString())return [];
@@ -147,14 +159,13 @@ function registerSpringFeatures(vscode, context, output, { verifiedLocalPid } = 
     for(const item of workspaceMetadata(records,documentUri?.path).slice(0,limit)){
       if(token?.isCancellationRequested)return [];
       try{
-        const stat=await vscode.workspace.fs.stat(item.uri);
-        if(stat.size>2*1024*1024||total+stat.size>8*1024*1024)continue;
-        const contents=await vscode.workspace.fs.readFile(item.uri);
-        if(contents.byteLength>2*1024*1024)continue;
-        total+=contents.byteLength;
-        const json=JSON.parse(Buffer.from(contents).toString('utf8'));
-        candidates.push(...metadataProperties(json,vscode.workspace.asRelativePath(item.uri)).map(entry=>({...entry,moduleRoot:item.moduleRoot})));
-      }catch{output.appendLine('Spring metadata file was unavailable or malformed.');}
+        const file=await look(item.uri);
+        if(file.size>2*1024*1024||total+file.size>8*1024*1024)continue;
+        total+=file.size;
+        // While it is being typed, an open file is no JSON most of the time. Until it is one again, the saved file counts.
+        const entries=await file.value()??await (await saved(item.uri)).value();
+        if(entries)candidates.push(...entries);
+      }catch{badMetadata();}
     }
     const result=new Map(BASIC_PROPERTIES.map(item=>[item.name,item]));
     for(const item of selectMetadata(candidates))result.set(item.name,item);
@@ -187,8 +198,7 @@ function registerSpringFeatures(vscode, context, output, { verifiedLocalPid } = 
   }
   async function endpoints(token) {
     if (!enabled()) return [];
-    const uris = await vscode.workspace.findFiles('**/*.java', '**/{node_modules,.git,.idea,target,build}/**', 2000, token);
-    const result = [], byWorkspace = new Map();
+    const { uris, look } = await javaFiles.now(), result = [], byWorkspace = new Map();
     function collect(uri, sheet) {
       result.push(...sheet.items);
       const scope = vscode.workspace.getWorkspaceFolder(uri)?.uri.toString();
@@ -196,31 +206,11 @@ function registerSpringFeatures(vscode, context, output, { verifiedLocalPid } = 
       if (!byWorkspace.has(scope)) byWorkspace.set(scope,[]);
       byWorkspace.get(scope).push(...sheet.interfaces);
     }
-    function scan(text, uri) {
-      const contracts=endpointContractFile(text,uri,true);
-      return {items:[...parseSpringEndpoints(text,uri,true).map(item=>({kind:'mvc',state:'declared',...item})),
-        ...contracts.items],interfaces:contracts.interfaces};
-    }
     for (const uri of uris) {
       if (token?.isCancellationRequested) return [];
       try {
-        const uriString = uri.toString();
-        const open = vscode.workspace.textDocuments.find(doc => doc.uri.toString() === uriString);
-        if (open) {
-          const text=open.getText();
-          if (text.length<=1024*1024) collect(uri,scan(text,uriString));
-          continue;
-        }
-        const stat = await vscode.workspace.fs.stat(uri);
-        if (stat.size>1024*1024) continue;
-        const key = stat.mtime+'|'+stat.size, previous=cache.get(uriString);
-        if (previous?.key === key) { collect(uri,previous); continue; }
-        const bytes=await vscode.workspace.fs.readFile(uri);
-        if(bytes.byteLength>1024*1024)continue;
-        const sheet=scan(Buffer.from(bytes).toString('utf8'),uriString);
-        if(cache.size>=2000&&!cache.has(uriString))cache.delete(cache.keys().next().value);
-        cache.set(uriString,{key,...sheet});
-        collect(uri,sheet);
+        const file = await look(uri);
+        if (file.size<=1024*1024) collect(uri,await file.value());
       } catch (error) { output.appendLine('Spring endpoint scan: '+error.message); }
     }
     const resolved=new Set(), inherited=[];
@@ -232,6 +222,8 @@ function registerSpringFeatures(vscode, context, output, { verifiedLocalPid } = 
     return [...result.filter(item=>!(item.kind==='feign'&&item.reason==='Inherited Feign contracts require cross-file resolution.'&&
       resolved.has(item.uri+'\0'+item.containerName))),...inherited];
   }
+  /** Asked for by the user or by a program that has just written the files: whatever nobody told of is found as well. */
+  const endpointsAnew = token => { javaFiles.checkAll(); return endpoints(token); };
   const selector = [{ scheme: 'file', pattern: '**/application*.properties' }, { scheme: 'file', pattern: '**/application*.yml' }, { scheme: 'file', pattern: '**/application*.yaml' }];
   subscriptions.push(vscode.languages.registerDefinitionProvider(selector,{provideDefinition:propertyDefinition}));
   subscriptions.push(vscode.languages.registerCompletionItemProvider(selector, {
@@ -275,7 +267,7 @@ function registerSpringFeatures(vscode, context, output, { verifiedLocalPid } = 
   subscriptions.push(vscode.commands.registerCommand('rocketbrain.spring.endpointList', async () =>
     (await endpoints()).map(({ name, containerName, method, uri, range }) => ({ name, container: [containerName, method].filter(Boolean).join('.'), uri, range }))));
   subscriptions.push(vscode.commands.registerCommand('rocketbrain.spring.endpoints', async (endpoint) => {
-    const items = await endpoints();
+    const items = await endpointsAnew();
     let item;
     if (endpoint) {
       item = items.find(candidate => candidate.uri === endpoint.uri && candidate.kind === endpoint.kind &&
@@ -290,10 +282,9 @@ function registerSpringFeatures(vscode, context, output, { verifiedLocalPid } = 
     await vscode.window.showTextDocument(vscode.Uri.parse(item.uri), { selection: new vscode.Range(item.range.start.line, item.range.start.character, item.range.end.line, item.range.end.character) });
     return item;
   }));
-  subscriptions.push(vscode.workspace.onDidChangeTextDocument(invalidate), vscode.workspace.onDidCreateFiles(invalidate), vscode.workspace.onDidDeleteFiles(invalidate), vscode.workspace.onDidRenameFiles(invalidate));
-  return { endpoints, properties, analyze: semantic.analyze, snapshot: semantic.snapshot, definitions: semantic.definitions, refresh: semantic.refresh,
+  return { endpoints: endpointsAnew, properties, analyze: semantic.analyze, snapshot: semantic.snapshot, onDidChange: semantic.onDidChange, definitions: semantic.definitions, refresh: semantic.refresh,
     beanGraph:semantic.beanGraph,autowiring:semantic.autowiring,qualifierInputs:semantic.qualifierInputs,runtime,
-    dispose() { for (const item of subscriptions) item.dispose(); cache.clear(); } };
+    dispose() { for (const item of subscriptions) item.dispose(); } };
 }
 
 module.exports = { parseSpringEndpoints, sourceEndpoints, metadataProperties, yamlPrefix, registerSpringFeatures };

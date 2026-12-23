@@ -56,6 +56,17 @@ test('the actions of a file use the active data source; names that can be typed 
   own.dispose(); assert.equal(host.commands.size, 0);
 });
 
+test('the catalog of the active data source is copied once for each of its states, not at each caret move', () => {
+  const host = editor(), changed = new host.vscode.EventEmitter(); let copies = 0, now = catalog;
+  const own = registerSqlIntentions(host.vscode, { database: { catalogSnapshot: () => { copies++; return structuredClone(now); }, onDidChangeDatabase: changed.event, isProfileSql: () => false, canRunSql: () => true } });
+  const expanded = () => plain(host.actions('select |* from people;').find(action => action.title === 'Expand column list'))[0][2];
+  for (let at = 0; at < 5; at++) assert.equal(expanded(), 'id, city');
+  assert.equal(copies, 1);
+  now = { ...catalog, tables: [{ ...people, columns: [...people.columns, { name: 'street', type: 'text' }] }] }; changed.fire();
+  assert.deepEqual([expanded(), expanded(), copies], ['id, city, street', 'id, city, street', 2]);
+  own.dispose(); assert.equal(changed.listeners.size, 0);
+});
+
 test('a console uses the catalog of its session; a text of another database its own rules', () => {
   const host = editor(), asked = [];
   registerSqlIntentions(host.vscode, { database: { catalogSnapshot: () => assert.fail('not this one'), isProfileSql: () => true, canRunSql: () => true }, consoleCatalog: document => { asked.push(document); return catalog; }, readOnly: document => document.text.includes('locked') });

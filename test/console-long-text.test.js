@@ -136,6 +136,34 @@ test('a long script is formatted like a short one, and rows too long to read sta
   assert.throws(() => formatSql(text + "select 'open", { sqlMode: [] }));
 });
 
+test('scripts of every length are formatted, also where the reader stops at its number of tokens', () => {
+  const times = (count, one) => Array.from({ length: count }, (_, at) => one(at)).join('\n');
+  for (const count of [2000, 2200, 3500, 4600]) {
+    assert.equal(formatSql(times(count, () => 'select a,b from t where x=1;')), times(count, () => 'select a,b\nfrom t\nwhere x=1;'), `${count} short queries`);
+  }
+  const numbers = Array.from({ length: 20 }, (_, at) => at).join(',');
+  for (const count of [1000, 1500, 3000]) {
+    assert.equal(formatSql(times(count, at => `insert into m (id) values (${at}, ${numbers});`)), times(count, at => `insert into m (id)\nvalues (${at}, ${numbers});`), `${count} rows of numbers`);
+  }
+  // One statement alone that is too long stays as it is, and the ones around it do not.
+  const rows = `insert into t  values ${Array.from({ length: 6000 }, (_, at) => `(${at},1)`).join(',')};`;
+  assert.ok(Buffer.byteLength(rows) < 128 * 1024);
+  assert.equal(formatSql(rows), rows);
+  assert.equal(formatSql(`select a  from t;\n${rows}\nselect b  from t;`), `select a\nfrom t;\n${rows}\nselect b\nfrom t;`);
+  // So does what stands between two DELIMITER lines, and only that.
+  const program = `DELIMITER $$\ncreate procedure p()\nbegin\n${times(3500, () => 'select a,b  from t where x=1;')}\nend$$\nDELIMITER ;`;
+  assert.equal(formatSql(`select a  from t;\n${program}\nselect b  from t;\nselect c  from t;`), `select a\nfrom t;\n${program}\nselect b\nfrom t;\nselect c\nfrom t;`);
+  // Below 128 KiB as written and above it with its new lines.
+  const wide = at => `select first_long_column_name, second_long_column_name, third_long_column_name from shelf_${at} where id = ${at};`, options = { indent: '        ' };
+  const text = times(1100, wide), formatted = formatSql(text, options);
+  assert.ok(Buffer.byteLength(text) < 128 * 1024 && Buffer.byteLength(formatted) > 128 * 1024);
+  assert.equal(formatted, times(1100, at => wide(at).replaceAll(', ', `,\n${options.indent}`).replace(' from ', '\nfrom ').replace(' where ', '\nwhere ')));
+  // What is wrong with a text is still said, wherever it stands.
+  const long = times(3500, () => 'select a,b from t where x=1;');
+  assert.throws(() => formatSql(`${long}\nselect (1;\n${long}`), /parenthes/u);
+  assert.throws(() => formatSql(`${long}\nselect 'open`), /quote/u);
+});
+
 test('checks of a long text keep what they read and go on where they stopped', () => {
   let clock = 0, reads = [];
   const checks = createLongChecks({ budgetMs: 10, most: 3, now: () => clock });

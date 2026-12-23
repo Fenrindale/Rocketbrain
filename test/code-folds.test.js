@@ -17,7 +17,8 @@ const root = path.join(__dirname, '..'), source = path.join(root, 'desktop', 'wo
 const codeOss = `const seen = globalThis.codeFoldsSeen = { parts: [], defaults: [], themes: [] };
 export const registerEditorContribution = (id, ctor, when) => seen.parts.push({ id, ctor, when }), EditorContributionInstantiation = { Eager: 0, AfterFirstRender: 1 };
 export const Registry = { as: key => ({ registerDefaultConfigurations: rows => seen.defaults.push([key, ...rows]) }) }, registerThemingParticipant = participant => seen.themes.push(participant);
-export const ICommandService = 'commands', IConfigurationService = 'settings', FoldingController = { get: editor => editor.folding }, TokenArray = { create: parts => ({ parts }) };`;
+export const ICommandService = 'commands', IConfigurationService = 'settings', FoldingController = { get: editor => editor.folding }, TokenArray = { create: parts => ({ parts }) };
+export const StableEditorScrollState = { capture: editor => { const [first] = editor.getVisibleRanges(), top = editor.getTopForLineNumber(first.startLineNumber) - editor.getScrollTop(); return { restore: () => editor.setScrollTop(editor.getTopForLineNumber(first.startLineNumber) - top) }; } };`;
 let loaded;
 const load = () => loaded ??= (async () => {
   const built = await esbuild.build({ entryPoints: [source], bundle: true, write: false, format: 'cjs', logLevel: 'silent', plugins: [{ name: 'code-oss', setup(build) {
@@ -58,7 +59,7 @@ const selection = (line, column, toLine = line, toColumn = column) => ({ startLi
   selectionStartLineNumber: line, selectionStartColumn: column, positionLineNumber: toLine, positionColumn: toColumn });
 function fakeModel(uri, text, languageId = 'java') {
   let lines = text.split('\n'), version = 1;
-  const model = { reads: 0, uri: { toString: () => uri }, getLanguageId: () => languageId, getVersionId: () => version, getLineCount: () => lines.length,
+  const model = { reads: 0, uri: { toString: () => uri }, getLanguageId: () => languageId, getVersionId: () => version, getAlternativeVersionId: () => version, getLineCount: () => lines.length,
     getLineContent: line => { model.reads++; return lines[line - 1]; }, getLineMaxColumn: line => lines[line - 1].length + 1, getOptions: () => ({ tabSize: 4 }),
     text: () => lines.join('\n'), edit(next) { lines = next.split('\n'); version++; },
     // Two colours a line: its indentation and the rest.
@@ -68,8 +69,11 @@ function fakeModel(uri, text, languageId = 'java') {
 }
 function fakeEditor(model, commands, settings = {}) {
   const events = { model: emitter(), hidden: emitter(), content: emitter(), tokens: emitter(), scroll: emitter(), caret: emitter(), mouse: emitter() };
-  const regions = [], restored = [];
-  const editor = { events, regions, restored, model, selections: [selection(1, 1)], visible: [{ startLineNumber: 1, endLineNumber: 60 }], focused: true, inTab: true, foldedImports: false,
+  const regions = [], restored = [], changed = emitter();
+  // A line is 10 high. Hiding lines leaves the scroll position where it is; the lines after them come up.
+  let scrollTop = 0;
+  const topOf = line => 10 * Array.from({ length: line - 1 }, (_, at) => at + 1).filter(at => !editor._getViewModel().getHiddenAreas().some(area => at >= area.startLineNumber && at <= area.endLineNumber)).length;
+  const editor = { getScrollTop: () => scrollTop, setScrollTop: top => { scrollTop = Math.max(0, top); }, getTopForLineNumber: topOf, hasPendingScrollAnimation: () => false, events, regions, restored, model, selections: [selection(1, 1)], visible: [{ startLineNumber: 1, endLineNumber: 60 }], focused: true, inTab: true, foldedImports: false,
     getModel: () => editor.model, getSelections: () => editor.selections, getVisibleRanges: () => editor.visible, hasTextFocus: () => editor.focused,
     setSelections: next => { editor.selections = next.map(item => item.startLineNumber ? item : selection(item.selectionStartLineNumber, item.selectionStartColumn, item.positionLineNumber, item.positionColumn)); },
     createDecorationsCollection() { let marks = []; const own = { sets: 0, set: next => { marks = [...next]; own.sets++; }, clear: () => { marks = []; }, getRanges: () => marks.map(mark => mark.range), marks: () => marks }; return own; },
@@ -77,10 +81,12 @@ function fakeEditor(model, commands, settings = {}) {
       .map(region => ({ startLineNumber: region.startLineNumber + 1, startColumn: 1, endLineNumber: region.endLineNumber, endColumn: 1 })) }),
     onDidChangeModel: events.model.on, onDidChangeHiddenAreas: events.hidden.on, onDidChangeModelContent: events.content.on, onDidChangeModelTokens: events.tokens.on,
     onDidScrollChange: events.scroll.on, onDidChangeCursorPosition: events.caret.on, onMouseDown: events.mouse.on,
-    invokeWithinContext: run => run({ get: id => id === 'commands' ? commands : { getValue: key => settings[key] } }),
-    getContainerDomNode: () => ({ closest: selector => selector === '.editor-group-container' && editor.inTab ? {} : null }),
+    invokeWithinContext: run => run({ get: id => id === 'commands' ? commands : { getValue: key => settings[key], onDidChangeConfiguration: changed.on } }),
+    changeSetting(key, value) { settings[key] = value; changed.fire({ affectsConfiguration: asked => asked === key }); },
+    getContainerDomNode: () => ({ closest: selector => selector === '.editor-group-container' && editor.inTab || selector.includes('.monaco-diff-editor') && editor.inComparison ? {} : null }),
     folding: {
-      saveViewState: () => ({ provider: 'syntax', foldedImports: editor.foldedImports }),
+      // Code OSS keeps the folded ranges, and those of our own also when they are open.
+      saveViewState: () => ({ collapsedRegions: regions.filter(region => region.isCollapsed || region.source).map(region => ({ ...region })), provider: 'syntax', foldedImports: editor.foldedImports }),
       restoreViewState(state) {
         restored.push(state); editor.foldedImports = !!state.foldedImports;
         for (const range of state.collapsedRegions ?? []) {
@@ -96,11 +102,11 @@ function fakeEditor(model, commands, settings = {}) {
 }
 // The extension with the documents of the models, and the command service of the workbench in front of it.
 function fakeHost(models, values = {}) {
-  const registered = new Map(), will = emitter(), calls = [];
+  const registered = new Map(), will = emitter(), did = emitter(), calls = [];
   const vscode = { commands: { registerCommand: (id, run) => { registered.set(id, run); return { dispose() {} }; } }, window: { visibleTextEditors: [] },
     workspace: { get textDocuments() { return models.map(model => ({ uri: model.uri, languageId: model.getLanguageId(), version: model.getVersionId(), getText: () => model.text() })); },
       getConfiguration: section => ({ get: key => values[section ? `${section}.${key}` : key] }) } };
-  const commands = { calls, will, onWillExecuteCommand: will.on, async executeCommand(id, ...args) { calls.push(id); if (!registered.has(id)) throw new Error(`command '${id}' not found`); return registered.get(id)(...args); } };
+  const commands = { calls, will, did, onWillExecuteCommand: will.on, onDidExecuteCommand: did.on, async executeCommand(id, ...args) { calls.push(id); if (!registered.has(id)) throw new Error(`command '${id}' not found`); return registered.get(id)(...args); } };
   return { vscode, commands, start: () => registerDefaultFolds({ subscriptions: [] }, vscode) };
 }
 const settle = (ms = 20) => new Promise(done => setTimeout(done, ms));
@@ -137,7 +143,7 @@ test('a Java file that is new to the window gets the folds of opening through th
   const [, , statement] = dresses.marks();
   assert.deepEqual(statement.options.before.tokens, { parts: [{ length: 13, metadata: 7 }] });
   assert.equal(statement.options.before.inlineClassName, undefined);
-  assert.equal(statement.options.after.inlineClassName, 'rocketbrain-fold-box');
+  assert.equal(statement.options.after.inlineClassName, 'rocketbrain-fold-box rocketbrain-fold-dress');
   assert.equal(statement.options.showIfCollapsed, true);
   assert.equal(dresses.marks()[1].options.inlineClassName, 'rocketbrain-fold-gone');
   assert.equal(model.text(), SAMPLE, 'no text is touched');
@@ -213,9 +219,10 @@ test('an answer for another version of the text is not used, and the extension m
   const late = fakeModel(`file:///depot/File${++files}.java`, SAMPLE), behind = fakeHost([late]);
   behind.vscode.commands.registerCommand('rocketbrain.java.defaultFolds', () => ({ version: late.getVersionId() - 1, folds: [{ kind: 'oneLineMethod', startLine: 0, endLine: 2 }] }));
   const lagging = fakeEditor(late, behind.commands);
-  new seen.parts[0].ctor(lagging);
+  const waiting = new seen.parts[0].ctor(lagging);
   await settle();
   assert.deepEqual(lagging.restored, []);
+  waiting.dispose();
 });
 
 test('moving the caret into a folded place opens it; passing its line up or down does not', async () => {
@@ -274,13 +281,25 @@ test('commands on the line of a fold take its hidden lines along', async () => {
   for (const command of ['editor.action.clipboardCopyAction', 'editor.action.clipboardCutAction', 'editor.action.duplicateSelection', 'rocketbrain.desktop.copyEditorSelection']) {
     assert.deepEqual(run(command, selection(12, 9), selection(3, 1)), [[12, 1, 15, 1], [3, 1, 6, 1]], command);
   }
-  // A selection of the user, a line without a fold, another command and an editor without the focus stay as they are.
-  assert.deepEqual(run('editor.action.deleteLines', selection(12, 9, 12, 12)), [[12, 9, 12, 12]]);
+  // So do the other commands for whole lines, also with a selection that ends in the line of the fold.
+  for (const command of ['editor.action.commentLine', 'editor.action.moveLinesUpAction', 'editor.action.moveLinesDownAction']) assert.deepEqual(run(command, selection(12, 9)), [[12, 1, 14, 6]], command);
+  for (const command of ['editor.action.commentLine', 'editor.action.deleteLines']) {
+    assert.deepEqual(run(command, selection(10, 5, 12, 12)), [[10, 5, 14, 6]], command);
+    assert.deepEqual(run(command, selection(12, 9, 12, 12)), [[12, 9, 14, 6]], command);
+  }
+  // A selection that leaves the line of the fold out, one that is copied, a line without a fold, another command and an editor without the
+  // focus stay as they are.
+  assert.deepEqual(run('editor.action.commentLine', selection(10, 5, 12, 1)), [[10, 5, 12, 1]]);
+  assert.deepEqual(run('editor.action.clipboardCopyAction', selection(12, 9, 12, 12)), [[12, 9, 12, 12]]);
   assert.deepEqual(run('editor.action.deleteLines', selection(10, 3)), [[10, 3, 10, 3]]);
-  assert.deepEqual(run('editor.action.commentLine', selection(12, 9)), [[12, 9, 12, 9]]);
+  assert.deepEqual(run('editor.action.joinLines', selection(12, 9)), [[12, 9, 12, 9]]);
   editor.focused = false;
   assert.deepEqual(run('editor.action.deleteLines', selection(12, 9)), [[12, 9, 12, 9]]);
   editor.focused = true;
+  // The lines a comparison hides are no fold.
+  editor.inComparison = true;
+  for (const command of ['editor.action.deleteLines', 'editor.action.clipboardCutAction', 'editor.action.commentLine']) assert.deepEqual(run(command, selection(12, 9)), [[12, 9, 12, 9]], command);
+  editor.inComparison = false;
   // The key that opens a fold opens the one inside the line of the caret; Expand All opens all of them.
   run('editor.unfold', selection(10, 1));
   assert.equal(inline.marks().length, 2);
@@ -288,6 +307,74 @@ test('commands on the line of a fold take its hidden lines along', async () => {
   assert.deepEqual(shape(inline.marks()).map(row => row[3]), ['<~>']);
   run('editor.unfoldAll', selection(1, 1));
   assert.deepEqual(inline.marks(), []);
+});
+
+test('behind such a command the caret is where it was, not a selection the next key would replace', async () => {
+  const { editor, host } = await opened(), at = () => editor.selections.map(item => [item.startLineNumber, item.startColumn, item.endLineNumber, item.endColumn]);
+  const will = commandId => host.commands.will.fire({ commandId, args: [] }), did = commandId => host.commands.did.fire({ commandId, args: [] });
+  editor.selections = [selection(12, 9)];
+  // The copy command of the workbench runs the one of the editor inside it: only the outer one gives the caret back.
+  will('rocketbrain.desktop.copyEditorSelection'); will('editor.action.clipboardCopyAction');
+  assert.deepEqual(at(), [[12, 1, 15, 1]]);
+  did('editor.action.clipboardCopyAction');
+  assert.deepEqual(at(), [[12, 1, 15, 1]]);
+  did('rocketbrain.desktop.copyEditorSelection');
+  assert.deepEqual(at(), [[12, 9, 12, 9]]);
+  assert.deepEqual(editor.regions.filter(region => region.isCollapsed).map(region => region.startLineNumber), [3, 12], 'the caret came back without opening the fold');
+  // A command that failed told nobody that it is done; the next one starts anew.
+  will('editor.action.commentLine'); editor.selections = [selection(3, 2)];
+  will('editor.action.commentLine'); assert.deepEqual(at(), [[3, 1, 5, 26]]);
+  did('editor.action.commentLine'); assert.deepEqual(at(), [[3, 2, 3, 2]]);
+});
+
+test('lines that are moved leave a range that begins or ends on the line they pass to the language', async () => {
+  const { editor, host } = await opened(), open = editor.restored.length;
+  const move = (isDown, ...selections) => { editor.selections = selections; host.commands.will.fire({ commandId: isDown ? 'editor.action.moveLinesDownAction' : 'editor.action.moveLinesUpAction', args: [] });
+    return editor.restored.splice(open).map(state => state.collapsedRegions); };
+  const left = [[{ startLineNumber: 12, endLineNumber: 14, isCollapsed: false, source: 0 }]];
+  // The method on lines 12 to 14 itself moves, so does a line that does not reach it.
+  assert.deepEqual([move(true, selection(12, 9)), move(false, selection(12, 9)), move(true, selection(10, 1)), move(false, selection(16, 1))], [[], [], [], []]);
+  assert.deepEqual(move(true, selection(11, 1), selection(12, 9)), [], 'both move');
+  assert.deepEqual(move(true, selection(11, 1)), left);
+  assert.equal(editor.regions.find(region => region.startLineNumber === 12).isCollapsed, false);
+  // Also one the user has opened, from above and from below.
+  Object.assign(editor.regions.find(region => region.startLineNumber === 12), { source: 1 });
+  assert.deepEqual(move(true, selection(9, 3, 12, 1)), left, 'a selection that ends in front of a line leaves it out');
+  Object.assign(editor.regions.find(region => region.startLineNumber === 12), { source: 1, isCollapsed: true });
+  assert.deepEqual(move(false, selection(15, 1)), left);
+  editor.regions.find(region => region.startLineNumber === 12).source = 0;
+  assert.deepEqual(move(true, selection(11, 1)), [], 'an open range of the language is none of ours');
+});
+
+test('hiding the lines of opening moves neither the line of the caret nor, without the caret in view, the first line', async () => {
+  const lines = ['package big;', '', 'class Big {'];
+  for (let at = 0; at < 100; at++) lines.push(`    int value${at}() {`, `        return ${at};`, '    }', '');
+  lines.push('}');
+  // Go to Declaration has put the caret on line 208 into the middle of the window when the folds come.
+  const jump = await opened(lines.join('\n'), editor => { editor.selections = [selection(208, 9)]; editor.visible = [{ startLineNumber: 188, endLineNumber: 228 }]; editor.setScrollTop(1870); });
+  assert.equal(jump.editor.restored[0].collapsedRegions.length, 100);
+  assert.equal(jump.editor.getTopForLineNumber(208) - jump.editor.getScrollTop(), 200);
+  const read = await opened(lines.join('\n'), editor => { editor.visible = [{ startLineNumber: 188, endLineNumber: 228 }]; editor.setScrollTop(1875); });
+  assert.equal(read.editor.getTopForLineNumber(188) - read.editor.getScrollTop(), -5);
+});
+
+test('imports the caret stands in are not left to the import folding of Code OSS', async () => {
+  const inImports = await opened(SAMPLE, editor => { editor.selections = [selection(5, 8)]; });
+  assert.deepEqual(inImports.editor.restored.map(state => [state.collapsedRegions.map(range => range.startLineNumber), state.foldedImports]), [[[12], true]]);
+  // Also when they are the only fold of the file.
+  const alone = await opened('import java.util.List;\nimport java.util.Map;\n\nclass A {\n}', editor => { editor.selections = [selection(2, 8)]; });
+  assert.deepEqual(alone.editor.restored.map(state => [state.collapsedRegions, state.foldedImports]), [[[], true]]);
+});
+
+test('a row of the page changes the look of the folds that are on the screen at once', async () => {
+  const { editor, dresses } = await opened(), looks = () => shape(dresses.marks()).filter(row => row[0] === 12).map(row => row[3]);
+  assert.deepEqual(looks(), [' { ', 'return limit;']);
+  editor.changeSetting(`${FOLD_SETTING}.oneLineMethods`, false); await settle();
+  assert.deepEqual(looks(), ['{...}']);
+  editor.changeSetting(`${FOLD_SETTING}.oneLineMethods`, true); await settle();
+  assert.deepEqual(looks(), [' { ', 'return limit;']);
+  editor.changeSetting('editor.wordWrapColumn', 30); await settle();
+  assert.deepEqual(looks(), ['{...}'], 'the joined line is longer than the new right margin');
 });
 
 test('the folds inside a line travel with the state of a tab and give way to a changed text', async () => {
@@ -312,6 +399,19 @@ test('the folds inside a line travel with the state of a tab and give way to a c
   assert.equal(next.saveViewState(), undefined);
 });
 
+test('a fold inside a line follows a renamed type and is given up when its lines are replaced as one piece', async () => {
+  const { editor, model, inline } = await opened(), boxes = () => shape(inline.marks()).map(row => row[3]), last = inline.marks()[1].range;
+  // Both type arguments get another name; the decoration grows with the text.
+  model.edit(SAMPLE.replaceAll('<String, List<Long>>', '<Integer, List<Long>>')); last.startColumn++; last.endColumn += 2;
+  editor.events.content.fire({ changes: [{ range: selection(9, 20, 9, 26) }] }); await settle(5);
+  assert.deepEqual(boxes(), ['/unchecked, serial/', '<~>']);
+  // The file changes on disk. A mark that is still on its text stays, the other would hide a piece of another line.
+  model.edit(model.text().replace('import java.util.List;', 'import java.util.List;\n').split('\n').map((line, at) => at === 7 ? '@SuppressWarnings({"unchecked", "serial"})' : line).join('\n'));
+  Object.assign(inline.marks()[0].range, { startLineNumber: 8, endLineNumber: 8 });
+  editor.events.content.fire({ changes: [{ range: selection(4, 1, 12, 1) }] }); await settle(5);
+  assert.deepEqual(boxes(), ['/unchecked, serial/']);
+});
+
 test('the dress of a folded line follows its text', async () => {
   const { codeFoldDress } = await load();
   const dress = (lines, last = lines.length, oneLine = true, margin = 120) => codeFoldDress(line => lines[line - 1], 1, last, oneLine, margin, 4);
@@ -326,6 +426,20 @@ test('the dress of a folded line follows its text', async () => {
   assert.deepEqual(dress(['    int half() {', '', '    }']), { line: 1, from: 16, box: '{...}', text: undefined }, 'an empty line is no statement');
   // What stands behind the closing brace stays readable.
   assert.deepEqual(dress(['    run(new Task() {', '        public void go() {', '        }', '    });']), { line: 1, from: 20, box: '{...}', text: { line: 4, from: 5, to: 7 } });
+  // The range of a provider ends one line above its own brace, on that of a block inside: that brace is no end of this fold.
+  assert.equal(dress(['function a() {', '  if (x) {', '    b();', '  }']), undefined);
+  assert.equal(dress(['  "a": {', '    "b": {', '      "c": 1', '    }']), undefined);
+  assert.equal(dress(['    void spin() {', '        while (limit-- > 0) {', '        }']), undefined, 'and a block of two lines is no statement');
+  assert.equal(dress(['\tvoid spin() {', '\t\tgo();', '        }']), undefined, 'eight blanks are deeper than one tab');
+  // The brace of a header of several lines stands less deep than its last line.
+  assert.deepEqual(dress(['            String b) {', '        run(a, b);', '    }']), { line: 1, from: 22, box: ' { ', text: { line: 2, from: 8, to: 18 }, tail: ' }' });
+  // A brace on its own line, with and without its header.
+  assert.deepEqual(dress(['    int half()', '    {', '        return 1;', '    }']), { line: 1, from: 15, box: ' { ', text: { line: 3, from: 8, to: 17 }, tail: ' }' });
+  assert.equal(dress(['    int half()', '    {', '        return 1;', '    }'], 4, true, 28).box, ' { ');
+  assert.equal(dress(['    int half()', '    {', '        return 1;', '    }'], 4, true, 27).box, ' {...}');
+  assert.deepEqual(dress(['    {', '        return 1;', '    }']), { line: 1, from: 5, box: '{ ', text: { line: 2, from: 8, to: 17 }, tail: ' }' }, 'the indentation stays');
+  assert.deepEqual(dress(['    {', '        go();', '        return 1;', '    }']), { line: 1, from: 5, box: '{...}', text: undefined });
+  assert.equal(dress(['    int half()', '    {']), undefined);
   assert.equal(dress(['    /**', '     * Words.', '     */']), undefined, 'a comment keeps the plain look');
   assert.equal(dress(['    int half() {', '        return 1;']), undefined, 'a provider range that leaves the brace on its line');
 });
@@ -338,7 +452,7 @@ test('the boxes are grey unless the theme has colours for folded text', async ()
   assert.match(rules[0], /^\.monaco-editor \.rocketbrain-fold-box, \.monaco-editor \.inline-folded:after \{ background-color: #393b40; color: #868a91; \}$/);
   assert.ok(rules.some(rule => rule.includes('.inline-folded:after { content: "..."')), 'the plain placeholder is three dots in a box too');
   assert.ok(rules.some(rule => rule === '.monaco-editor .rocketbrain-fold-gone { font-size: 0; }'));
-  assert.ok(rules.some(rule => rule.includes(':has(.rocketbrain-fold-box) .inline-folded:after { content: none; }')), 'a dressed line shows no second placeholder');
+  assert.ok(rules.some(rule => rule.includes(':has(.rocketbrain-fold-dress) .inline-folded:after { content: none; }')), 'a dressed line shows no second placeholder, one with a box inside the line does');
   rules.length = 0;
   seen.themes[0](theme('light', { 'editor.foldBackground': 'rgba(1, 2, 3, 0.5)' }), { addRule: rule => rules.push(rule) });
   assert.deepEqual(rules, codeFoldStyles('rgba(1, 2, 3, 0.5)', '#6c707e'));

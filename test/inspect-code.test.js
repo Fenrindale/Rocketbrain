@@ -121,6 +121,13 @@ test('a fix, also one by one, changes the text, and the other places follow', as
   assert.deepEqual(await view.act({ do: 'fix', problems: [first, third] }), { done: [third] }); assert.match(text(), /int\[\] right = left/u); assert.match(view.said.at(-1), /^warning: 1 place changed/u);
 });
 
+test('a text that is typed in is looked up in the results, which are not gone through at each key', async t => {
+  const others = Object.fromEntries(Array.from({ length: 60 }, (_, at) => [`src/shop/More${at}.java`, `package shop;\nclass More${at} { void put(int left[]) { } }\n`])), view = world(t, { 'src/shop/Shelf.java': sample, ...others }, { read: stand }); await view.run('inspect'); const old = view.last(); await view.run('inspect'); const report = view.last(); assert.ok(report.files.length > 60); assert.notEqual(old.id, report.id);
+  const shelf = view.open(view.at('src/shop/Shelf.java')), line = async result => { const number = result.files.find(file => file.name === 'Shelf.java').problems.at(-1).number; return Object.values(await view.act({ id: result.id, do: 'places', problems: [number] }))[0].line; }, top = { line: 0, character: 0 }, before = await line(report);
+  const resolved = t.mock.method(path, 'resolve'); for (let key = 0; key < 10; key++) shelf.apply([{ range: { start: top, end: top }, text: '\n' }]); const calls = resolved.mock.callCount(); resolved.mock.restore(); assert.ok(calls <= 20, `${calls} paths for ten keys`);
+  assert.deepEqual([await line(report), await line(old)], [before + 10, before + 10], 'the places in both results follow');
+});
+
 test('what @SuppressWarnings keeps quiet leaves the results with everything below it', async t => {
   const view = world(t, { 'src/shop/Shelf.java': sample }, { read: stand }); await view.run('inspect'); const own = () => all(view.last()), numbers = own().filter(item => item.id === 'CStyleArrayDeclaration').map(item => item.number), text = () => view.open(view.at('src/shop/Shelf.java')).getText();
   assert.deepEqual((await view.act({ do: 'suppress', problems: [numbers[2]], where: 'member' })).done, numbers.slice(1)); assert.match(text(), /\n    @SuppressWarnings\("CStyleArrayDeclaration"\)\n    void put\(/u);

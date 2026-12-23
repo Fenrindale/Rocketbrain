@@ -45,3 +45,14 @@ test('rejects unsupported types, oversized payloads, lost trust and a thirteenth
   assert.throws(history.list,/trusted workspace/);
   await assert.rejects(history.save('Private',source),/trusted workspace/);
 });
+
+test('a saved result keeps the places of the values that were read in part, and no place it does not have',async()=>{
+  const storage=workspace(),store=createResultSnapshotStore(storage,()=>true),rows=[['1','whole'],['2','part…']];
+  const {id}=await store.save('Part',{columns:['id','body'],rows,cut:[[1,1]]}),key=storage.keys()[0],saved=storage.get(key);
+  assert.deepEqual(store.get(id).result.cut,[[1,1]]);
+  assert.equal('cut' in store.get((await store.save('Whole',{columns:['id','body'],rows})).id).result,false);
+  for(const cut of [[[2,1]],[[0,2]],[[-1,0]],[[0]],[['1',1]],'x',null]){
+    await storage.update(key,{...saved,payload:{...saved.payload,cut}});
+    assert.throws(()=>store.get(id),/unavailable/,JSON.stringify(cut));
+  }
+});

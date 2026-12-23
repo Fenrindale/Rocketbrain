@@ -10,9 +10,13 @@ const command = 'rocketbrain.sql.applyIntention', REFACTOR_ROWS = 'rocketbrain.s
 // Alt+Enter in SQL files and consoles. The catalog of a console is the one of its own session; a SQLite console has the one of the open snapshot.
 function registerSqlIntentions(vscode, { database, consoleCatalog, sqliteCatalog, consoleDialect, readOnly = () => false }) {
   const parsed = new WeakMap(), kind = vscode.CodeActionKind.RefactorRewrite;
+  // The workbench hands out a copy of the whole catalog each time, and this is asked at every caret move: one is kept for each state of the
+  // database, as src/db/sql-editing-vscode.js does. Nothing here changes it.
+  let activeCatalog;
+  const databaseCatalog = () => (database.onDidChangeDatabase ? activeCatalog ??= database.catalogSnapshot?.() : database.catalogSnapshot?.()) ?? undefined;
   function contextOf(document) {
     const live = document.languageId === 'sql' ? consoleDialect?.(document.uri) : undefined, session = document.languageId === 'sql' && (live || database.isProfileSql?.(document));
-    const catalog = document.languageId === 'rocketbrain-sqlite' ? sqliteCatalog?.() ?? undefined : document.languageId !== 'sql' ? undefined : session ? consoleCatalog?.(document) : database.catalogSnapshot?.() ?? undefined;
+    const catalog = document.languageId === 'rocketbrain-sqlite' ? sqliteCatalog?.() ?? undefined : document.languageId !== 'sql' ? undefined : session ? consoleCatalog?.(document) : databaseCatalog();
     const dialect = live ?? catalog?.dialect ?? LANGUAGES[document.languageId], ansiQuotes = (catalog?.sqlMode ?? []).includes?.('ANSI_QUOTES') === true;
     let entry = parsed.get(document); if (entry?.version !== document.version || entry.dialect !== dialect || entry.ansiQuotes !== ansiQuotes) { entry = { version: document.version, dialect, ansiQuotes, value: parseSql(document.getText(), { dialect, ansiQuotes }) }; parsed.set(document, entry); }
     return { dialect, catalog, ansiQuotes, parsed: entry.value, runnable: document.languageId === 'sql' && database.canRunSql?.(document) === true };
@@ -80,7 +84,8 @@ function registerSqlIntentions(vscode, { database, consoleCatalog, sqliteCatalog
     subscriptions.push(vscode.window.onDidChangeTextEditorSelection(showRows), vscode.window.onDidChangeActiveTextEditor(showRows), { dispose: () => clearTimeout(rowsTimer) });
     showRows();
   }
-  return { dispose() { for (const item of subscriptions) item.dispose(); } };
+  if (database.onDidChangeDatabase) subscriptions.push(database.onDidChangeDatabase(() => { activeCatalog = undefined; }));
+  return { dispose() { activeCatalog = undefined; for (const item of subscriptions) item.dispose(); } };
 }
 
 module.exports = { REFACTOR_ROWS, registerSqlIntentions };

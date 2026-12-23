@@ -9,40 +9,43 @@ const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { independentJavaExecutable } = require('./debug-runtime');
 const { packageName,cancelled,inside,buildFingerprint,fail } = require('./workbench-model');
+const { createKeptFiles } = require('./kept-files');
 const helper = require('./mixed-jvm-classfile-source.json');
 
 const run = promisify(execFile);
 const digest = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const MAIN_SOURCES = ['src/main/java','src/main/kotlin'];
+// The names buildFingerprint reads (src/java/workbench-model.js).
+const BUILD_FILES = ['pom.xml','build.gradle','build.gradle.kts','settings.gradle','settings.gradle.kts','gradle.properties'];
 const CLASS_PATHS = {gradle:['build/classes/java/main','build/classes/kotlin/main'],maven:['target/classes']};
 const normalizeMixedText = text => text.replace(/\r\n/g,'\n');
 
-function inspectFiles(project,roots,accept,{count,bytes:budget,cancellation}) {
-  const found = [];
+/**
+ * The accepted files below the roots, each as take() makes it of its bytes. kept: what an earlier inspection has made of them; only the files
+ * that are other ones since then are read again.
+ */
+async function inspectFiles(project,roots,accept,{count,bytes:budget,cancellation},take,kept = createKeptFiles()) {
+  const files = [], found = [];
   let size = 0, entries = 0;
-  function visit(directory,depth) {
+  const unfit = () => fail('Mixed JVM inspection requires bounded physical files in the selected source or class roots.');
+  async function visit(directory,depth) {
     if (depth > 32) throw fail('Mixed JVM files exceed 32 directory levels.');
-    const handle = fs.opendirSync(directory);
-    try {
-      for (let entry; (entry = handle.readSync()) !== null;) {
-        if (++entries > 8000 || cancelled(cancellation)) throw fail('Mixed JVM inspection exceeded its directory limit or was cancelled.');
-        const file = path.join(directory,entry.name);
-        if (entry.isSymbolicLink()) continue;
-        if (entry.isDirectory()) {
-          visit(file,depth+1);
-          continue;
-        }
-        if (!entry.isFile() || !accept(entry.name)) continue;
-        const stat = fs.lstatSync(file);
-        if (found.length >= count || !stat.isFile() || stat.isSymbolicLink() || stat.size > 512*1024 ||
-            (size += stat.size) > budget || path.relative(file,fs.realpathSync(file))) {
-          throw fail('Mixed JVM inspection requires bounded physical files in the selected source or class roots.');
-        }
-        const bytes = fs.readFileSync(file);
-        if (bytes.length !== stat.size) throw fail('A mixed JVM file changed during inspection.');
-        found.push({file,bytes,sha:digest(bytes)});
-      }
-    } finally { handle.closeSync(); }
+    for await (const entry of await fsp.opendir(directory)) {
+      if (++entries > 8000 || cancelled(cancellation)) throw fail('Mixed JVM inspection exceeded its directory limit or was cancelled.');
+      const file = path.join(directory,entry.name);
+      if (entry.isDirectory()) await visit(file,depth+1);
+      else if (entry.isFile() && accept(entry.name) && files.push(file) > count) throw unfit();
+    }
+  }
+  async function inspect(file) {
+    const asked = Date.now(), stat = await fsp.lstat(file);
+    if (!stat.isFile() || stat.size > 512*1024 || (size += stat.size) > budget) throw unfit();
+    const place = kept.at(file,stat,asked);
+    if (place.value) return place.value;
+    if (path.relative(file,fs.realpathSync(file))) throw unfit();
+    const bytes = await fsp.readFile(file);
+    if (bytes.length !== stat.size) throw fail('A mixed JVM file changed during inspection.');
+    return place.keep(take({file,bytes,sha:digest(bytes)}));
   }
   for (const relative of roots) {
     const directory = path.join(project.root,relative);
@@ -51,35 +54,45 @@ function inspectFiles(project,roots,accept,{count,bytes:budget,cancellation}) {
     if (!stat.isDirectory() || stat.isSymbolicLink() || path.relative(directory,real) || !inside(project.root,real)) {
       throw fail('Use physical main source and output directories inside the mixed JVM project.');
     }
-    visit(real,0);
+    await visit(real,0);
+  }
+  for (let at = 0; at < files.length; at += 32) {
+    if (cancelled(cancellation)) throw fail('Mixed JVM inspection was cancelled.');
+    found.push(...await Promise.all(files.slice(at,at+32).map(inspect)));
   }
   return found.sort((a,b) => a.file.localeCompare(b.file));
 }
 
-function mixedSources(project,cancellation) {
-  const files = inspectFiles(project,MAIN_SOURCES,name => /\.(?:kt|java)$/.test(name),{count:240,bytes:8*1024*1024,cancellation});
-  return files.map(({file,bytes,sha}) => {
+function mixedSources(project,cancellation,kept) {
+  return inspectFiles(project,MAIN_SOURCES,name => /\.(?:kt|java)$/.test(name),{count:240,bytes:8*1024*1024,cancellation},({file,bytes,sha}) => {
     const text = normalizeMixedText(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
     const language = file.endsWith('.kt') ? 'kotlin' : 'java';
     const pkg = packageName(text,language);
     return {file,text,sha,language,package:pkg};
-  });
+  },kept);
 }
 
-function compiledClasses(project,cancellation) {
+async function compiledClasses(project,cancellation,take,kept) {
   const roots = CLASS_PATHS[project.tool];
   if (!roots) throw fail('Choose a mixed Gradle or Maven project.');
-  return inspectFiles(project,roots,name => name.endsWith('.class'),{count:500,bytes:24*1024*1024,cancellation});
+  return inspectFiles(project,roots,name => name.endsWith('.class'),{count:500,bytes:24*1024*1024,cancellation},take,kept);
+}
+
+// buildFingerprint, asked for again when one of the files it is made of is another one.
+async function keptBuild(root,kept) {
+  const asked = Date.now(), stats = await Promise.all(BUILD_FILES.map(name => fsp.lstat(path.join(root,name)).catch(() => undefined)));
+  const place = kept.at(root,stats,asked);
+  return place.value || place.keep(buildFingerprint(root));
 }
 
 const fingerprint = files => JSON.stringify(files.map(({file,sha}) => [file,sha]));
 
-function snapshotMixedSources(project,cancellation) {
-  const files = mixedSources(project,cancellation);
+async function snapshotMixedSources(project,cancellation,kept = createKeptFiles()) {
+  const files = await mixedSources(project,cancellation,kept);
   if (!files.some(file => file.language === 'java') || !files.some(file => file.language === 'kotlin')) {
     throw fail('The conventional main roots must contain saved Java and Kotlin sources.');
   }
-  return {files,fingerprint:fingerprint(files),buildFingerprint:buildFingerprint(project.root)};
+  return {files,fingerprint:fingerprint(files),buildFingerprint:await keptBuild(project.root,kept)};
 }
 
 function parseClasses(output,count) {
@@ -141,24 +154,24 @@ async function readMixedClassMetadata(files,javaHome,cancellation) {
 }
 
 async function analyzeMixedClasses({project,sources,javaHome,cancellation}) {
-  const files = compiledClasses(project,cancellation);
+  const files = await compiledClasses(project,cancellation,item => item);
   if (!files.length) throw fail('Build the conventional main output folders before indexing mixed Java/Kotlin classes.');
   const classes = await readMixedClassMetadata(files,javaHome,cancellation);
-  const index = {project,sources,classes,classFingerprint:fingerprint(files)};
-  assertMixedCurrent(index,cancellation);
+  const index = {project,sources,classes,classFingerprint:fingerprint(files),kept:createKeptFiles()};
+  await assertMixedCurrent(index,cancellation);
   return index;
 }
 
 async function readStagedKotlinClasses(directory,javaHome,cancellation) {
-  const files = inspectFiles({root:directory},['.'],name=>name.endsWith('.class'),{count:500,bytes:24*1024*1024,cancellation});
+  const files = await inspectFiles({root:directory},['.'],name=>name.endsWith('.class'),{count:500,bytes:24*1024*1024,cancellation},item => item);
   if (!files.length) throw fail('Kotlin staging did not produce inspectable JVM classes.');
   return readMixedClassMetadata(files,javaHome,cancellation);
 }
 
-function assertMixedCurrent(index,cancellation) {
-  const current = snapshotMixedSources(index.project,cancellation);
-  if (current.fingerprint !== index.sources.fingerprint || current.buildFingerprint !== index.sources.buildFingerprint ||
-      fingerprint(compiledClasses(index.project,cancellation)) !== index.classFingerprint) {
+async function assertMixedCurrent({project,sources,classFingerprint,kept},cancellation) {
+  const current = await snapshotMixedSources(project,cancellation,kept);
+  if (current.fingerprint !== sources.fingerprint || current.buildFingerprint !== sources.buildFingerprint ||
+      fingerprint(await compiledClasses(project,cancellation,({file,sha}) => ({file,sha}),kept)) !== classFingerprint) {
     throw fail('Mixed JVM source, build or output files changed. Build and index the project again.');
   }
 }

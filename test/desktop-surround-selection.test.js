@@ -7,7 +7,9 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { surroundOf } = require('../src/java/command-completion');
 const { JAVA_LABELS, javaForm, javaPlace, javaRows } = require('../src/java/surround-forms');
+const { plainName } = require('../src/db/sql-names');
 const { SQL_LABELS, sqlForm, sqlPlace } = require('../src/db/surround-forms');
+const { registerDesktopEditorShortcuts } = require('../src/desktop-editor-shortcuts');
 const { foldForm, registerDesktopSurround, surroundRows } = require('../src/desktop-surround-selection');
 const { registerLiveTemplates } = require('../src/live-templates');
 const { Position, Range, fakeDocument, fakeVscode } = require('./helpers/fake-document');
@@ -155,6 +157,88 @@ test('code that no statement can go around gets no such rows', () => {
   assert.equal(javaPlace('class {{{ (', 6, 9).kind, 'lines');
 });
 
+/** A method with some code in it, eight blanks deep, and the place in it that is chosen between [[ and ]], or the line with the "|". */
+const METHOD = code => `class Crate {\n    int size;\n\n    void fill(boolean ready, int count, Object item) {\n        ${code.replaceAll('\n', '\n        ')}\n    }\n\n    void send() { }\n    void stop() { }\n}\n`;
+function inMethod(marked) {
+  const source = METHOD(marked), open = source.indexOf('[['), from = open < 0 ? source.indexOf('|') : open, text = open < 0 ? source.replace('|', '') : source.replace('[[', '').replace(']]', '');
+  return { text, place: javaPlace(text, from, open < 0 ? from : source.indexOf(']]') - 2) };
+}
+/** The code of that method after a row. Its first lines have the blanks of the method no more. */
+function around(marked, id, step) { const { text, place } = inMethod(marked), after = written(text, javaForm(text, place, id, { step })); return after.slice(after.indexOf(') {\n        ') + 12, after.indexOf('\n    }\n\n    void send()')).replaceAll('\n        ', '\n'); }
+
+test('an else stays with its own if, and a Runnable gets a block where no variable can be declared', () => {
+  // A new if in front of the else would take it: the branch gets braces.
+  assert.equal(around('if (ready)\n    se|nd();\nelse\n    stop();', 'if'), 'if (ready) {\n    if (|) {\n        send();\n    }\n} else\n    stop();');
+  assert.equal(around('if (ready) [[send();]] else stop();', 'if'), 'if (ready) {\n    if (|) {\n        send();\n    }\n} else stop();');
+  // The else of an if further out is as near to it. It stands where it stood, because it isn't the one of the loop.
+  assert.equal(around('if (ready)\n    while (count > 0)\n        se|nd();\nelse\n    stop();', 'if'), 'if (ready)\n    while (count > 0) {\n        if (|) {\n            send();\n        }\n    }\nelse\n    stop();');
+  for (const loop of ['while (count > 0)', 'for (int turn = 0; turn < 3; turn++)', 'again:']) assert.equal(around(`if (ready) ${loop} [[send();]] else stop();`, 'if'), `if (ready) ${loop} {\n    if (|) {\n        send();\n    }\n} else stop();`);
+  assert.equal(around('if (ready)\n    stop();\nelse if (count > 3)\n    se|nd();\nelse\n    stop();', 'if'), 'if (ready)\n    stop();\nelse if (count > 3) {\n    if (|) {\n        send();\n    }\n} else\n    stop();');
+  // Comments stay where they were, and several lines of a statement keep their distance.
+  assert.equal(around('if (ready) // in time\n    [[send();]] // once\nelse\n    stop();', 'if'), 'if (ready) { // in time\n    if (|) {\n        send();\n    }\n} // once\nelse\n    stop();');
+  assert.equal(around('if (ready) [[size = Math.max(size,\n        count);]]\nelse stop();', 'if'), 'if (ready) {\n    if (|) {\n        size = Math.max(size,\n                count);\n    }\n} else stop();');
+  // Without an else behind it, and around code that has its own, the new statement stands alone as before.
+  assert.equal(around('if (ready)\n    se|nd();', 'if'), 'if (ready)\n    if (|) {\n        send();\n    }');
+  assert.equal(around('if (ready)\n    se|nd();\nelse\n    stop();', 'ifElse'), 'if (ready)\n    if (|) {\n        send();\n    } else {\n    }\nelse\n    stop();');
+  for (const id of ['while', 'doWhile', 'for', 'tryCatch', 'tryFinally', 'tryCatchFinally', 'synchronized', 'braces']) assert.match(around('if (ready)\n    se|nd();\nelse\n    stop();', id), /^if \(ready\)\n {4}[^\n]+\n {8}send\(\);\n[^]*\nelse\n {4}stop\(\);$/u, id);
+  assert.equal(around('if (ready) {\n    se|nd();\n} else {\n    stop();\n}', 'if'), 'if (ready) {\n    if (|) {\n        send();\n    }\n} else {\n    stop();\n}');
+
+  const runnable = (deep, code) => ['Runnable [[runnable]] = new Runnable() {', '    public void run() {', `        ${code}`, '    }', '};'].map(line => deep + line).join('\n');
+  assert.equal(around('while (size > 3)\n    si|ze--;', 'runnable'), `while (size > 3) {\n${runnable('    ', 'size--;')}\n}`);
+  assert.equal(around('if (ready) send();\nelse [[stop();]]', 'runnable'), `if (ready) send();\nelse {\n${runnable('    ', 'stop();')}\n}`);
+  assert.equal(around('if (ready)\n    se|nd();\nelse\n    stop();', 'runnable'), `if (ready) {\n${runnable('    ', 'send();')}\n} else\n    stop();`);
+  assert.equal(around('do\n    si|ze++;\nwhile (size < 9);', 'runnable'), `do {\n${runnable('    ', 'size++;')}\n} while (size < 9);`);
+  assert.equal(around('for (int turn = 0; turn < 3; turn++)\n  se|nd();', 'runnable', '  '), 'for (int turn = 0; turn < 3; turn++) {\n  Runnable [[runnable]] = new Runnable() {\n    public void run() {\n      send();\n    }\n  };\n}');
+  assert.equal(around('again: [[send();]]', 'runnable'), `again: {\n${runnable('    ', 'send();')}\n}`);
+  assert.equal(around('se|nd();', 'runnable'), runnable('', 'send();'), 'in a block it needs none');
+  // The word final in front of the parameters is counted where the name is selected.
+  const { text, place } = inMethod('while (count > size)\n    [[System.out.println(count);]]');
+  assert.match(written(text, javaForm(text, place, 'runnable')), /fill\(boolean ready, final int count, Object item\) \{\n {8}while \(count > size\) \{\n {12}Runnable \[\[runnable\]\] = new Runnable\(\) \{/u);
+});
+
+test('a name that a later group of a switch reads stays in front as well', () => {
+  const choice = 'switch (count) {\n    case 1:\n        [[int left = 1;]]\n        break;\n    case 2:\n        left = 3;\n        size = left;\n}';
+  assert.equal(inMethod(choice).place.split !== undefined, true);
+  assert.equal(around(choice, 'braces'), 'switch (count) {\n    case 1:\n        int left;\n        {\n            left = 1;\n        }|\n        break;\n    case 2:\n        left = 3;\n        size = left;\n}');
+  for (const [id, head] of [['if', 'if (|) {'], ['tryCatch', 'try {'], ['while', 'while ([[true]]) {']]) assert.ok(around(choice, id).includes(`case 1:\n        int left = 0;\n        ${head}\n            left = 1;\n        }`), id);
+  // What can't be split has the comments alone. A name that is known in its own group only stays whole.
+  assert.equal(inMethod(choice.replace('int left', 'final int left').replace('left = 3;', '')).place.kind, 'lines');
+  assert.equal(inMethod('switch (count) {\n    case 1:\n        [[int left = 1;]]\n        break;\n    default:\n        stop();\n}\nint left = 2;\nsize = left;').place.isWhole, true, 'behind the switch it is another one');
+});
+
+test('a class or the variable of a test that is known behind the code leaves only the comments', () => {
+  for (const code of ['[[record Pair(int one, int two) { }]]\nitem = new Pair(1, 2);', '[[class Pair { }]]\nPair pair = null;', '[[final class Pair { }]]\nitem = Pair.class;', '[[enum Pair { ONE, TWO }]]\nitem = Pair.ONE;', '[[interface Pair { }]]\nitem = (Pair) item;', '[[send();\nclass Pair { }]]\nitem = new Pair();']) {
+    const { place } = inMethod(code); assert.equal(place.kind, 'lines', code); assert.deepEqual(javaRows(place), []);
+  }
+  for (const code of ['[[class Pair { }]]\nsend();', '[[class Pair { }\nitem = new Pair();]]\nsend();', '[[class Pair { }]]\nitem = this.Pair;']) assert.equal(inMethod(code).place.kind, 'statements', code);
+
+  // Behind these the test was true, or the code would not go on: its variable is known there.
+  for (const code of ['[[if (!(item instanceof String word)) return;]]', '[[if (!(item instanceof String word)) { stop(); throw new IllegalStateException(); }]]', '[[if (item == null || !(item instanceof String word)) return;]]', '[[if (!(item instanceof String word && word.length() > count)) return;]]',
+    '[[if (!(item instanceof String word)) if (ready) return; else throw new IllegalStateException();]]', '[[while (!(item instanceof String word)) item = "";]]', '[[do item = ""; while (!(item instanceof String word));]]', '[[if (!(item instanceof Pair(int size, String word))) return;]]', '[[if (!(item instanceof java.util.List<?> word)) return;]]', '[[send();\nif (!(item instanceof String word)) return;]]',
+    '[[if (item instanceof String word) stop(); else return;]]', '[[if (ready && item instanceof String word) { stop(); } else { throw new IllegalStateException(); }]]', '[[if (!(item instanceof String word)) return; else stop();]]', '[[if (!(item instanceof String word)) synchronized (this) { return; }]]', '[[if (!(item instanceof String word)) { try { return; } finally { stop(); } }]]', '[[if (!(item instanceof String word)) try { stop(); } finally { return; }]]'])
+    assert.equal(inMethod(`${code}\nsize = word.hashCode();`).place.kind, 'lines', code);
+  // Behind these it is not, so the name below is another one: many tests give their variable the same name.
+  for (const code of ['[[if (item instanceof String word) stop();]]', '[[if (item instanceof String word) return;]]', '[[if (!(item instanceof String word)) stop();]]', '[[if (!(item instanceof String word)) stop(); else return;]]', '[[if (item instanceof String word) return; else stop();]]', '[[if (item instanceof String word || ready) stop(); else return;]]', '[[if (!(item instanceof String word)) try { return; } catch (RuntimeException e) { stop(); }]]', '[[if (ready && !(item instanceof String word)) return;]]', '[[if (!(item instanceof String)) return;]]',
+    '[[while (!(item instanceof String word)) break;]]', '[[while (ready) if (!(item instanceof String word)) return;]]'])
+    assert.equal(inMethod(`${code}\nif (item instanceof String word) size = word.hashCode();`).place.kind, 'statements', code);
+  assert.equal(inMethod('[[if (!(item instanceof String word)) return;]]\nsend();').place.kind, 'statements', 'nobody reads it');
+  // They are known in their own group of a switch, and a later one has others of the same name.
+  for (const [code, again, use] of [['if (!(item instanceof String word)) break;', 'if (item instanceof String word) stop();', 'size = word.length();'], ['class Pair { }', 'class Pair { int size; }', 'item = new Pair();']]) {
+    assert.equal(inMethod(`switch (count) {\n    case 1:\n        [[${code}]]\n        send();\n        break;\n    case 2:\n        ${again}\n}`).place.kind, 'statements', code);
+    assert.equal(inMethod(`switch (count) {\n    case 1:\n        [[${code}]]\n        ${use}\n        break;\n    case 2:\n        ${again}\n}`).place.kind, 'lines', code);
+  }
+});
+
+test('the names of a new clause and of a new object are free ones of their method', () => {
+  // The same row in one method after the other: a name of another method is no reason for a second choice.
+  const text = `class Crate {\n${['one', 'two', 'three'].map(name => `    void ${name}() {\n        send();\n    }\n`).join('')}}\n`;
+  for (const [id, mark] of [['tryCatch', /catch \((\w+ \w+)\)/gu], ['runnable', /Runnable (\w+) =/gu]]) {
+    let now = text; for (const name of ['one', 'two', 'three']) { const at = now.indexOf('send();', now.indexOf(`void ${name}(`)); now = written(now, javaForm(now, javaPlace(now, at, at), id)).replace(/\[\[|\]\]/gu, ''); }
+    assert.deepEqual([...now.matchAll(mark)].map(found => found[1]), Array(3).fill(id === 'runnable' ? 'runnable' : 'Exception e'));
+  }
+  assert.match(around('try {\n    stop();\n} catch (Exception e) {\n    se|nd();\n}', 'tryCatch'), /catch \(Exception ex\) \{\n {8}\[\[throw new RuntimeException\(ex\);/u, 'one that is known at the statement is taken');
+});
+
 test('an expression gets the rows of its type', () => {
   const condition = javaAt(SHELF, 'boxes > 9'), list = javaAt(SHELF, 'names', 2), joined = javaAt(SHELF, 'tag + boxes'), call = javaAt(SHELF, 'tag.isBlank()'), number = javaAt(SHELF, 'boxes % 4');
   const line = (place, id) => java(SHELF, place, id).join('\n').trim();
@@ -247,6 +331,80 @@ test('SQL: every selection gets brackets, a call and quotes, whole statements th
   assert.equal(sqlPlace('select 1 # one\n;', 12, 12, { dialect: 'postgresql' }).end, 16);
 });
 
+/** What a row makes of a SQL text with one | or with [[ ]] in it, and the rows of the place. dialect: as the console of a source gives it. */
+function sqlAt(marked, dialect) {
+  const open = marked.indexOf('[['), text = open < 0 ? marked.replace('|', '') : marked.replace('[[', '').replace(']]', ''), from = open < 0 ? marked.indexOf('|') : open, place = sqlPlace(text, from, open < 0 ? from : marked.indexOf(']]') - 2, { dialect });
+  return { place, rows: place?.rows.join(' '), made: id => written(text, sqlForm(text, place, id)) };
+}
+const PART = 'brackets call quote', WHOLE = `${PART} fold region`;
+
+test('SQL: each dialect has its own comments, quotes and statements', () => {
+  // # begins a comment in MySQL and MariaDB. Elsewhere it is the first sign of a temporary table, or one of an operator.
+  assert.equal(sqlAt('select code| from #crates;\nselect 2;', 'sqlserver').made('brackets'), '(select code from #crates;)|\nselect 2;');
+  assert.equal(sqlAt("select data #|>> '{a}' from crate;", 'postgresql').made('brackets'), "(select data #>> '{a}' from crate;)|");
+  for (const dialect of [undefined, null, 'mysql', 'mariadb', 'MySQL', 'MariaDB']) { assert.equal(sqlAt('select 1 # o|ne;\n;', dialect).place, undefined, String(dialect)); assert.equal(sqlAt("select| 'it\\'s; one';\nselect 2;", dialect).made('call'), "|(select 'it\\'s; one';)\nselect 2;"); }
+  assert.equal(sqlAt("select| 'C:\\' as path;\nselect 2;", 'postgresql').made('brackets'), "(select 'C:\\' as path;)|\nselect 2;", 'a backslash is a letter there');
+  // The names of the dialects of SQL files are those of SQL Dialects.
+  for (const dialect of ['TSQL', 'AZURE', 'sqlserver']) assert.equal(sqlAt('select| [odd;name] from #crates;\nselect 2;', dialect).made('brackets'), '(select [odd;name] from #crates;)|\nselect 2;', dialect);
+  for (const dialect of ['PostgreSQL', 'Redshift', 'Greenplum', 'Cockroach', 'postgresql']) assert.equal(sqlAt("select| E'\\';', 1 /* a /* b */ ; */;\nselect 2;", dialect).made('brackets'), "(select E'\\';', 1 /* a /* b */ ; */;)|\nselect 2;", dialect);
+  for (const dialect of ['Oracle', 'OracleSqlPlus']) assert.equal(sqlAt("select| q'[it's; one]' from dual;\nselect 2 from dual;", dialect).made('brackets'), "(select q'[it's; one]' from dual;)|\nselect 2 from dual;", dialect);
+  for (const dialect of ['Snowflake', 'GenericSQL', 'Vertica']) assert.equal(sqlAt("select| 'C:\\' from crate;\nselect 2;", dialect).made('brackets'), "(select 'C:\\' from crate;)|\nselect 2;", dialect);
+  // The comments that MySQL runs are code.
+  assert.equal(sqlAt("/*!40101 set names| utf8 */;\nselect 2;", 'mysql').made('brackets'), '(/*!40101 set names utf8 */;)|\nselect 2;');
+  assert.equal(sqlAt('/*!40101 set names| utf8 */;\nselect 2;', 'postgresql').place, undefined);
+  assert.equal(sqlAt('select code from box where code in ([[select code from #crates]]);', 'sqlserver').made('query'), 'select code from box where code in (select * from (select code from #crates) cc|);');
+});
+
+test('SQL: a function goes into the new code whole, with the semicolons of its body', () => {
+  const body = 'create function f() returns int as $$\nbegin\n  perform 1; -- one\n  return 2;\nend\n$$ language plpgsql;', behind = '\nselect 2;';
+  for (const at of ['create fun|ction', 'perf|orm', 'retu|rn 2', 'langu|age']) { const marked = body.replace(at.replace('|', ''), at) + behind; assert.equal(sqlAt(marked, 'postgresql').made('brackets'), `(${body})|${behind}`, at); assert.equal(sqlAt(marked, 'postgresql').rows, WHOLE); }
+  const routine = 'create procedure fill()\nbegin\n  insert into crate values (1);\n  update crate set code = 2;\nend';
+  for (const [text, dialect] of [[`${routine};`, 'mysql'], [`${routine};`, 'mariadb'], ['create trigger t after insert on crate begin update crate set code = 2; delete from box; end;', 'sqlite'], ['begin\n  delete from box;\n  delete from crate;\nend;', 'oracle']])
+    assert.equal(sqlAt(`${text.slice(0, 5)}|${text.slice(5)}${behind}`, dialect).made('call'), `|(${text})${behind}`, dialect);
+  // The lines that only a client reads are no part of a statement. A selection of whole statements can have them in it.
+  assert.equal(sqlAt(`delimiter //\n${routine.replace('fill', 'fi|ll')}//\ndelimiter ;${behind}`, 'mysql').made('brackets'), `delimiter //\n(${routine})|//\ndelimiter ;${behind}`);
+  assert.equal(sqlAt('delimi|ter //\nselect 1//', 'mysql').place, undefined);
+  // A name can have a $ in it, but the signs that end a statement are none of its letters.
+  for (const chosen of [routine.replace('fill', 'fi|ll'), `[[${routine}]]`]) { const { made, rows } = sqlAt(`delimiter $$\n${chosen}$$\ndelimiter ;${behind}`, 'mysql'); assert.equal(rows, WHOLE); assert.equal(made('brackets'), `delimiter $$\n(${routine})|$$\ndelimiter ;${behind}`); }
+  assert.equal(sqlAt(`delimiter $$\nselect code from crate$$\nselect a$b| from crate$$\ndelimiter ;`, 'mysql').made('brackets'), 'delimiter $$\nselect code from crate$$\n(select a$b from crate)|$$\ndelimiter ;');
+  assert.equal(sqlAt('select 1\nGO\nsel|ect 2\nGO\n', 'sqlserver').made('brackets'), 'select 1\nGO\n(select 2)|\nGO\n');
+  for (const [marked, dialect] of [[`[[delimiter //\n${routine}//\ndelimiter ;]]${behind}`, 'mysql'], [`delimiter //\n[[${routine}//]]\ndelimiter ;`, 'mysql'], ['[[select 1\nGO\nselect 2\nGO]]\n', 'sqlserver'], [`[[-- why\n${body}]]${behind}`, 'postgresql']]) assert.equal(sqlAt(marked, dialect).rows, WHOLE, marked);
+  // What a selection cuts is no whole statement. One in the body of a function is.
+  for (const marked of [`[[${body.replace('perform 1;', 'perform 1;]]')}`, body.replace('perform 1; -- one\n  return 2;\nend\n$$ language plpgsql;', '[[perform 1; -- one\n  return 2;\nend\n$$ language plpgsql;]]'), body.replace('perform 1', '[[perform 1]]'), body.replace('begin\n  perform 1;', 'begin [[\n  perform]] 1;')]) assert.equal(sqlAt(marked + behind, 'postgresql').rows, PART, marked);
+  for (const [marked, dialect] of [[body.replace('perform 1;', '[[perform 1;]]'), 'postgresql'], [body.replace('perform 1; -- one\n  return 2;', '[[perform 1; -- one\n  return 2;]]'), 'postgresql'], [routine.replace('update crate set code = 2;', '[[update crate set code = 2;]]'), 'mysql']]) assert.equal(sqlAt(`${marked};`, dialect).rows, WHOLE, marked);
+  assert.equal(sqlAt(body.replace('return 2', 'return ([[2 + 1]])'), 'postgresql').made('call'), body.replace('return 2', 'return (|(2 + 1))'), 'the body is code');
+  assert.equal(sqlAt("select $$it's; one|$$;\nselect 2;", 'postgresql').made('brackets'), "(select $$it's; one$$;)|\nselect 2;", 'and what is open in it ends with it');
+  // Behind an open quote every semicolon ends a statement, and before it they are read as ever.
+  const open = `${routine};\nselect 'open; `; assert.equal(sqlAt(open.replace('fill', 'fi|ll'), 'mysql').made('brackets'), `(${routine};)|\nselect 'open; `);
+  assert.equal(sqlAt("select 1;\nsel|ect 'open", 'mysql').made('brackets'), "select 1;\n(select 'open)|");
+});
+
+test('SQL: a comment at the end of the chosen code stays behind the bracket', () => {
+  const where = 'select code from crate\nwhere [[code > 1 -- small\n  and code < 5 -- big]]\n;';
+  assert.equal(sqlAt(where).made('brackets'), 'select code from crate\nwhere (code > 1 -- small\n  and code < 5)| -- big\n;');
+  assert.equal(sqlAt(where).made('call'), 'select code from crate\nwhere |(code > 1 -- small\n  and code < 5) -- big\n;');
+  assert.equal(sqlAt(where).made('quote'), 'select code from crate\nwhere "code > 1 -- small\n  and code < 5 -- big"|\n;', 'quotes hold a comment like any text');
+  assert.equal(sqlAt('select [[1 # one\n/* two */ -- three]]\n;', 'mysql').made('brackets'), 'select (1)| # one\n/* two */ -- three\n;');
+  assert.equal(sqlAt('select 1 from box where code in ([[-- all\nselect code from crate -- of them]]\n);').made('query'), 'select 1 from box where code in (select * from (-- all\nselect code from crate) cc| -- of them\n);');
+  // A whole statement with its comment is one all the same.
+  for (const text of ['select code from crate; -- why', '-- why\nselect code from crate; /* so */ -- there', 'select code from crate -- no semicolon']) assert.equal(sqlAt(`[[${text}]]\n`).rows, WHOLE, text);
+  assert.equal(sqlAt('[[select code from crate; -- why]]').made('brackets'), '(select code from crate;)| -- why');
+  assert.equal(sqlAt('select [[code -- why]]\nfrom crate;').rows, PART);
+  assert.equal(sqlAt('select code [[-- why]]\nfrom crate;').place, undefined, 'comments alone are no code');
+});
+
+test('SQL: the new table never gets a word of SQL for its name', t => {
+  const { DatabaseSync } = require('node:sqlite'), db = new DatabaseSync(':memory:'); t.after(() => db.close());
+  const alias = query => { const { place, made } = sqlAt(`select 1 from box where code in ([[${query}]]);`), text = made('query').replace('|', ''), table = /from\s+(\S+)$/u.exec(query)[1], column = /^select (?:distinct )?(\S+)/u.exec(query)[1];
+    db.exec(`create table if not exists box (code); drop table if exists ${table}; create table ${table} (${column})`); assert.doesNotThrow(() => db.prepare(text), text); return place.alias; };
+  // First table, first column: two letters that make a word give way to the letter of the table alone.
+  assert.deepEqual([['orders', 'name'], ['items', 'name'], ['accounts', 'status'], ['items', 'sku'], ['orders', 'region'], ['bills', 'year'], ['issues', 'flag'], ['orders', 'freight'], ['tags', 'owner'], ['days', 'open'], ['notes', 'owner'], ['archive', 'tag'], ['goods', 'origin']].map(([table, column]) => alias(`select ${column} from ${table}`)),
+    ['o', 'i', 'a', 'i', 'o', 'b', 'i', 'o', 't', 'd', 'n', 'a', 'g']);
+  assert.deepEqual(['select `2020` from `1st`', 'select `2020` from `7`', 'select slot from `1st`', 'select distinct name from orders'].map(alias), ['s', 't', 's', 'o'], 'a name begins with a letter');
+  assert.deepEqual(['select slot from bin', 'select name from boxes'].map(alias), ['bs', 'bn'], 'any other two letters stay');
+  assert.equal(plainName('do'), false, 'PostgreSQL keeps it for itself'); assert.equal(plainName('bs'), true);
+});
+
 test('the rows have numbers and letters, the live templates their abbreviation', () => {
   const templates = [{ key: 'a', abbreviation: 'C', description: 'Into a call' }, { key: 'b', abbreviation: 'RL', description: 'Under a lock' }, { key: 'c', abbreviation: 'rx', description: 'Again' }];
   const shown = rows => rows.map(row => `${row.line ? '--- ' : ''}${row.head ? `<${row.head}> ` : ''}${row.sign ?? ''}${row.sign ? ' ' : ''}${row.label}${row.key ? ` (${row.key})` : ''}`);
@@ -272,7 +430,7 @@ class Selection extends Range {
  * templates: the live templates that go around the code, or what answers for them. answers: what the commands of others give back.
  * meanwhile: what happens in the editor while the popup is open.
  */
-function desk(marked, { languageId = 'java', choose, types = () => [], templates = [], answers = {}, meanwhile = () => {}, options = { tabSize: 4, insertSpaces: true } } = {}) {
+function desk(marked, { languageId = 'java', choose, types = () => [], templates = [], answers = {}, meanwhile = () => {}, options = { tabSize: 4, insertSpaces: true }, dialect = 'mysql' } = {}) {
   const open = marked.indexOf('[['), text = marked.replace('[[', '').replace(']]', '').replace('|', ''), from = open < 0 ? marked.indexOf('|') : open, to = open < 0 ? from : marked.indexOf(']]') - 2;
   const document = fakeDocument(text, { languageId, path: languageId === 'java' ? '/p/Shelf.java' : '/p/console.sql' }), asked = [], ran = [], popups = [], steps = [];
   const editor = { document, options, selection: new Selection(document.positionAt(from), document.positionAt(to)), get selections() { return [this.selection]; }, revealRange() {},
@@ -283,7 +441,7 @@ function desk(marked, { languageId = 'java', choose, types = () => [], templates
     'rocketbrain.desktop.chooseUnwrap': request => { popups.push(request); meanwhile(page); const index = request.choices.findIndex(row => reads(row) === choose); return index < 0 ? undefined : index; } };
   const vscode = { Position, Range, Selection, window: { activeTextEditor: editor }, workspace: { fs: { isWritableFileSystem: () => page.isWritable } },
     commands: { executeCommand: async (id, ...args) => { if (own[id]) return own[id](...args); ran.push([id, ...args, page.marks()]); return answers[id]; } } };
-  const page = { vscode, editor, document, text, asked, ran, popups, steps, isWritable: true, surround: registerDesktopSurround(vscode, () => ({ dialect: 'mysql' })),
+  const page = { vscode, editor, document, text, asked, ran, popups, steps, isWritable: true, surround: registerDesktopSurround(vscode, () => dialect),
     /** The text with the caret or the selection in it. */
     marks() { const now = document.getText(), start = document.offsetAt(editor.selection.start), end = document.offsetAt(editor.selection.end); return start === end ? `${now.slice(0, start)}|${now.slice(start)}` : `${now.slice(0, start)}[[${now.slice(start, end)}]]${now.slice(end)}`; },
     /** The rows of the popup as they read. */
@@ -312,6 +470,13 @@ test('the step of the indentation is the one of the editor', async () => {
   await narrow.surround(); await tabs.surround();
   assert.deepEqual(fresh(SHELF, narrow.marks()), ['        {', '          load++;', '        }|']);
   assert.deepEqual(fresh(SHELF, tabs.marks()), ['        if (|) {', '\t        load++;', '        }']);
+});
+
+test('the Indent of the code style is the step, not the size of a tab', async () => {
+  const page = desk(marked(SHELF, 'load++;'), { choose: '1. if', options: { tabSize: 4, indentSize: 2, insertSpaces: true } }); await page.surround();
+  assert.deepEqual(fresh(SHELF, page.marks()), ['        if (|) {', '          load++;', '        }']);
+  const whole = desk(marked(SHELF, 'load++;'), { choose: 'A. { }', options: { tabSize: 3, indentSize: 'tabSize', insertSpaces: true } }); await whole.surround();
+  assert.deepEqual(fresh(SHELF, whole.marks()), ['        {', '           load++;', '        }|']);
 });
 
 test('the Java engine says which rows an expression gets', async () => {
@@ -410,4 +575,24 @@ test('nothing opens where nothing can be surrounded, and nothing is written into
   assert.equal(await moved.surround(), undefined); assert.deepEqual([moved.popups.length, moved.steps], [1, []]); assert.equal(moved.document.getText(), SHELF);
   const closed = desk(marked(SHELF, 'load++;'));
   assert.equal(await closed.surround(), undefined, 'Escape'); assert.equal(closed.popups.length, 1); assert.equal(closed.document.getText(), SHELF);
+});
+
+test('SQL in the editor is read in the dialect of its console', async () => {
+  const run = async (text, { dialectOf, getSqlOptions = () => null }) => {
+    const page = desk(text, { languageId: 'sql', choose: '1. (expr)' }), commands = new Map(), none = { dispose() {} }, asked = [];
+    // The command of the key, as the desktop registers it.
+    Object.assign(page.vscode, { ThemeColor: class {}, OverviewRulerLane: { Right: 4 }, env: { clipboard: {} } }); page.vscode.commands.registerCommand = (id, run) => { commands.set(id, run); return none; };
+    for (const part of ['window', 'workspace']) page.vscode[part] = new Proxy(page.vscode[part], { get: (target, key) => target[key] ?? (() => none) });
+    registerDesktopEditorShortcuts(page.vscode, { subscriptions: [] }, { getSqlOptions, dialectOf: document => { asked.push(document === page.document); return dialectOf?.(document); } });
+    await commands.get('rocketbrain.editor.surroundSelection')(); assert.deepEqual([...new Set(asked)], [true], 'asked for the document of the editor'); return page.marks();
+  };
+  const temporary = 'select code| from #crates;\nselect 2;';
+  assert.equal(await run(temporary, { dialectOf: () => 'sqlserver' }), '(select code from #crates;)|\nselect 2;');
+  assert.equal(await run("select data #|>> '{a}' from crate;", { dialectOf: () => 'postgresql' }), "(select data #>> '{a}' from crate;)|");
+  // What the workspace says counts only for a text that has no dialect of its own.
+  assert.equal(await run(temporary, { getSqlOptions: () => ({ dialect: 'sqlserver' }) }), '(select code from #crates;)|\nselect 2;');
+  assert.equal(await run(temporary, { dialectOf: () => 'mysql', getSqlOptions: () => ({ dialect: 'sqlserver' }) }), '(select code from #crates;\nselect 2;)|');
+  // The extension hands over the rule of its neighbours, and not a new answer for all: Reindent Lines writes only for MySQL.
+  const extension = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/extension.js'), 'utf8'), wired = /registerDesktopEditorShortcuts\(vscode, context,\s*\{ getSqlOptions: \(\) => sqlAnalysis\?\.snapshot\(\), dialectOf: (document => .*),\n/u.exec(extension)?.[1];
+  assert.ok(wired); assert.equal(extension.split(`dialectOf: ${wired}`).length > 2, true, 'the same as the other SQL features');
 });

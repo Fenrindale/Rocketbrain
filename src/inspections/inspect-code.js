@@ -184,9 +184,11 @@ function registerInspectCode(context, vscode, { java, inspections, output, read 
       try { return await work({ signal: abort.signal, progress: message => progress?.report?.({ message }) }); } catch (error) { if (abort.signal.aborted) return undefined; throw error; } finally { stop?.dispose?.(); }
     });
   }
+  // A text that is typed in is looked up in every report that is open.
+  const list = report => { report.byPath = new Map(); for (const file of report.files) report.byPath.set(key(file.path), [...report.byPath.get(key(file.path)) ?? [], file]); };
   async function run(report) {
     const found = await withProgress('Inspecting code…', how => inspect(report.request, how)); if (!found || disposed) return undefined;
-    Object.assign(report, found, { next: 1 });
+    list(Object.assign(report, found, { next: 1 }));
     if (!report.files.length) {
       const about = report.request.only ? `'${rows.get(report.request.only).name}' found nothing.` : 'No problems found.';
       void vscode.window.showInformationMessage(`${about} ${count(report.inspected, 'file')} inspected in ${inWords(report.request.scope)}.`);
@@ -294,7 +296,7 @@ function registerInspectCode(context, vscode, { java, inspections, output, read 
       file.problems.push({ id: item.id, level: item.level, message: item.message, start, end: Math.min(file.text.length, start + item.length), owner });
     }
     const report = { id: String(++last), title: `Offline Inspections '${path.basename(folder.fsPath)}'`, profile: found.profile || 'Offline', isOffline: true, files: [...files.values()], about: found.inspections, next: 1 };
-    runs.set(report.id, report); await execute(SHOW, picture(report)); return report.id;
+    list(report); runs.set(report.id, report); await execute(SHOW, picture(report)); return report.id;
   }
 
   const problemsOf = (report, numbers) => { const wanted = new Set(numbers); return report.files.flatMap(file => file.problems.filter(item => wanted.has(item.number)).map(problem => ({ file, problem }))); };
@@ -361,8 +363,7 @@ function registerInspectCode(context, vscode, { java, inspections, output, read 
   const changes = vscode.workspace.onDidChangeTextDocument?.(({ document, contentChanges }) => {
     if (document.uri.scheme !== 'file' || !runs.size) return;
     const id = key(document.uri.fsPath);
-    for (const { files } of runs.values()) for (const file of files) {
-      if (key(file.path) !== id) continue;
+    for (const { byPath } of runs.values()) for (const file of byPath.get(id) ?? []) {
       for (const part of contentChanges) file.change(part.rangeOffset, part.rangeOffset + part.rangeLength, part.text);
       file.follow(document.getText());
     }

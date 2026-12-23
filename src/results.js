@@ -5,7 +5,7 @@ const { spreadsheetText } = require('./sql');
 const { words } = require('./db/sql-lexis');
 const { createResultExport } = require('./db/result-export');
 const { createResultExtract, extractors: dataExtractors, resultColumns } = require('./db/result-extract');
-const { readsRows } = require('./db/sql-lexis');
+const { runsAgain } = require('./db/run-again');
 const { quoteName } = require('./db/grid-statements');
 const { documentationSize } = require('./documentation-tabs');
 const { createResultLayouts, resultTableKey } = require('./db/result-layouts');
@@ -18,7 +18,6 @@ const { createDatabaseOutput } = require('./db/database-output');
 const { flameSegments, planDiagramHtml } = require('./db/explain-plan-graphics');
 const { validateQuery } = require('./db/sql-policy');
 const tabActions = new Set(['closeResult', 'renameResult', 'setResultPin']);
-const readsOnly = /^(?:\s|--[^\n]*\n|\/\*[\s\S]*?\*\/|\()*(?:select|values|table|show|desc|describe)\b/iu;
 const tsvField = value => spreadsheetText(value).replace(/[\t\r\n]/gu, ' ');
 function sqlClientId(uri, sessionId) {
   const key = sessionId ? sessionId + '\0' + uri : uri;
@@ -646,7 +645,7 @@ class ResultsView {
       }
       if (msg.type === 'reloadResult') {
         const record = activeRecord();
-        if (ownPage() && liveSurface() && Number.isSafeInteger(msg.id) && record?.id === msg.id && readsOnly.test(record.sql)) await this.reloadResult(record.id);
+        if (ownPage() && liveSurface() && Number.isSafeInteger(msg.id) && record?.id === msg.id && this.pageFetchers.get(record)?.fetch) await this.reloadResult(record.id);
         return;
       }
       if (msg.type === 'copyResultSql' || msg.type === 'rerunResultSql') {
@@ -1293,7 +1292,7 @@ class ResultsView {
   }
   // DataGrip's First, Previous, Next and Last Page run the statement again and read that page from the server,
   // writing it to Output as "500 rows retrieved starting from 501 in 343 ms (execution: 23 ms, fetching: 320 ms)".
-  async fetchResultPage(record, skipRows, maxRows, { again = false } = {}) {
+  async fetchResultPage(record, skipRows, maxRows, { again = false, toEnd = false } = {}) {
     const pager = this.pageFetchers.get(record);
     if (!pager?.fetch || record.closing || record.state !== 'done' || record.paging || !again && (record.editBusy || record.hasDraft || record.review) ||
         !record.result?.columns?.length || !Number.isInteger(maxRows) || maxRows < 1 || maxRows > 5000 ||
@@ -1304,6 +1303,7 @@ class ResultsView {
     if (skipRows < 0 && pager.statement) {
       await this.countResultRows(record);
       skipRows = Math.max(0, record.countedRows - maxRows);
+      toEnd = true;
     }
     const last = skipRows < 0;
     const entryId = `${record.id}:page:${crypto.randomUUID()}`;
@@ -1336,6 +1336,9 @@ class ResultsView {
     }
     this.send();
     if (error) throw error;
+    // Large values ended the reading of a table before its last row: as many rows as fitted are read once more, from its end.
+    const from = record.countedRows - result.rowCount;
+    if (toEnd && result.truncated && from > skipRows && !record.closing && this.history.includes(record)) await this.fetchResultPage(record, from, maxRows, { again, toEnd });
   }
   /** The tab of a table that has a connection of its own (live-table.js). `pager` reads its pages. */
   beginLiveTable({ key, table, schema, kind, sql, source, clientId, dialect, pager }) {
@@ -1554,12 +1557,22 @@ class ResultsView {
     const oneTable = first?.originalTable && fields.length === record.result.columns.length && fields.every(field => field.originalTable === first.originalTable && field.schema === first.schema);
     return { dialect, table: oneTable ? [first.schema, first.originalTable].filter(Boolean).map(name => quoteName(name, dialect)).join('.') : 'MY_TABLE' };
   }
-  /** What the Export Data window has to know of a result. A statement that only reads is run again for all of its rows; the others give those that were read. */
+  /** What the Export Data window has to know of a result. A statement that only reads is run again for all of its rows (see begin); the others give those that were read. */
   exportedGrid(record) {
     if (!this.exportable(record)) throw Error('Select completed result rows and apply or discard drafts before exporting.');
     const { result } = record, target = this.statementTarget(record), table = target.table !== 'MY_TABLE' && [result.fields[0].schema, result.fields[0].originalTable].filter(Boolean), read = this.pageFetchers.get(record)?.read;
     return { name: table ? table.join('_') : 'result', shown: table ? table.join('.') : record.tabName || `Result ${record.id}`, ...target, columns: resultColumns(result), fields: result.fields, rows: result.rows,
-      ...(read && (record.live || readsRows(record.sql, record.dialect ?? 'mysql')) && { read }) };
+      ...(read ? { read } : result.cut && { cut: result.cut }) };
+  }
+  /** What is said where rows are taken of which some values were read only in part, undefined for whole ones. `taken`: 'copied', 'saved'. `inside(row, column)` tells which values were taken. */
+  cutNote(record, taken, inside = () => true) {
+    const count = (record.result.cut ?? []).filter(([row, column]) => inside(row, column)).length;
+    return count ? `Only the beginning of ${count === 1 ? `one of the ${taken} values` : `${count} of the ${taken} values`} was read from the database.${this.pageFetchers.get(record)?.read ? ' Export Data to File writes whole values.' : ''}` : undefined;
+  }
+  /** Says that a copy has only the beginning of some values. */
+  warnOfCut(record, inside) {
+    const note = this.cutNote(record, 'copied', inside);
+    if (note) void this.vscode.window.showWarningMessage(note);
   }
   dataExtractor() {
     const chosen = this.context?.globalState?.get?.('rocketbrain.database.dataExtractor', 'csv');
@@ -1584,10 +1597,12 @@ class ResultsView {
     // Export Table to Clipboard writes the whole captured result with the chosen data extractor.
     if (extractor !== undefined) {
       await this.vscode.env.clipboard.writeText(createResultExtract(record.result, extractor, this.statementTarget(record)));
+      this.warnOfCut(record);
       return { resultId: record.id };
     }
     await this.vscode.env.clipboard.writeText([record.result.columns, ...record.result.rows]
       .map(row => row.map(tsvField).join('\t')).join('\n'));
+    this.warnOfCut(record);
     return { resultId: record.id };
   }
   async copySelection(record, { revision, row, rows, column, columns }) {
@@ -1600,6 +1615,7 @@ class ResultsView {
       if (!chosen(rows, result.rows.length) || !chosen(columns, result.columns.length)) throw Error('Choose rows and columns from the captured result.');
       await this.vscode.env.clipboard.writeText(createResultExtract({ columns: columns.map(index => result.columns[index]), rows: rows.map(index => columns.map(at => result.rows[index][at])),
         fields: result.fields && columns.map(index => result.fields[index]), edit: result.edit }, this.dataExtractor(), this.statementTarget(record)));
+      this.warnOfCut(record, (index, at) => rows.includes(index) && columns.includes(at));
       return;
     }
     // A selected column copies its values one per line, in the order the grid shows them.
@@ -1610,6 +1626,7 @@ class ResultsView {
         throw Error('Choose a column from the captured result.');
       }
       await this.vscode.env.clipboard.writeText(rows.map(index => spreadsheetText(record.result.rows[index][column])).join('\n'));
+      this.warnOfCut(record, (index, at) => at === column && rows.includes(index));
       return;
     }
     if (!Number.isSafeInteger(row) || row < 0 || row >= record.result.rows.length ||
@@ -1618,6 +1635,7 @@ class ResultsView {
     }
     const values = record.result.rows[row];
     await this.vscode.env.clipboard.writeText(column === undefined ? values.map(tsvField).join('\t') : spreadsheetText(values[column]));
+    this.warnOfCut(record, (index, at) => index === row && (column === undefined || at === column));
   }
   captureCellDocumentation(record, { revision, rowNumber, column, modelId, rowId, windowId, view } = {}) {
     const result = record?.result;
@@ -1767,7 +1785,7 @@ class ResultsView {
       return false;
     }
   }
-  begin(sql, source, { readOnly = true, sessionId, tableLayoutConnection, table, tableKey, surface, externalTable, scriptCapture, relatedOrigin, queryEditor, cancelQuery, catalogIdentity, outputSchema, fetchPage, countRows, readRows, editorSql, clientName, followsResult, dialect } = {}) {
+  begin(sql, source, { readOnly = true, sessionId, tableLayoutConnection, table, tableKey, surface, externalTable, scriptCapture, relatedOrigin, queryEditor, cancelQuery, catalogIdentity, outputSchema, fetchPage, countRows, readRows, pageLimit, editorSql, clientName, followsResult, dialect } = {}) {
     const active = this.activeResult();
     const editorResults = this.resultsLocation(queryEditor?.uri) === 'editor';
     const clientKey = table ? `table-result:${this.sequence + 1}` : sessionId || source;
@@ -1809,15 +1827,17 @@ class ResultsView {
     const record = { id: ++this.sequence, sql: sql.slice(0, 4000), sqlTruncated: sql.length > 4000,
       source, state: 'running', readOnly, sessionId,
       clientId, clientLabel, sourceLabel, ...(surface === 'table' && { surface, tableKey, tableName: table,
-        ...(externalTable && { externalTable: true }) }), ...(dialect && dialect !== 'mysql' && { dialect }) };
+        ...(externalTable && { externalTable: true }) }), ...(dialect && dialect !== 'mysql' && { dialect }), ...(pageLimit && { pageLimit }) };
     if (editorSql) this.editorSql.set(record, editorSql);
     if (reusable) this.replacedTabs.set(record, reusable);
     if (scriptCapture) record.scriptCapture = scriptCapture;
     if (relatedOrigin) record.relatedOrigin = relatedOrigin;
     if (queryEditor) this.queryEditors.set(record, queryEditor);
     if (cancelQuery) this.queryCancellations.set(record, cancelQuery);
+    // A page, a count and an export run the statement again, so it may only read. That is asked here once, of the whole statement:
+    // what the record keeps of it is shortened.
     if ((fetchPage || countRows) && surface !== 'table') {
-      this.pageFetchers.set(record, { fetch: fetchPage, count: countRows, read: readRows, outputSchema, clientUri: queryEditor?.uri });
+      this.pageFetchers.set(record, { ...(runsAgain(sql, dialect) && { fetch: fetchPage, count: countRows, read: readRows }), outputSchema, clientUri: queryEditor?.uri });
     }
     if (catalogIdentity) this.objectCatalogs.set(record, catalogIdentity);
     const key = resultTableKey(tableLayoutConnection, table);
@@ -1862,10 +1882,16 @@ class ResultsView {
   /** The grids Compare Data can take: the results, then the tables that are open. */
   comparableGrids() {
     const open = this.history.filter(record => !record.closing && record.state === 'done' && record.result?.columns?.length), table = record => record.surface === 'table';
-    return [...open.filter(record => !table(record)), ...open.filter(table)].map(record => ({
-      id: record.id, name: table(record) ? this.tablePanels.get(record.id)?.panel.title || record.tableName : record.tabName || record.tableLabel || `Result ${record.id}`,
-      read: () => ({ columns: record.result.columns, rows: record.result.rows, numeric: record.chart?.numeric })
-    }));
+    return [...open.filter(record => !table(record)), ...open.filter(table)].map(record => {
+      const name = table(record) ? this.tablePanels.get(record.id)?.panel.title || record.tableName : record.tabName || record.tableLabel || `Result ${record.id}`;
+      let told = false;
+      // Two values that begin alike are shown as equal, so it is said once of each grid that it has only the beginning of some.
+      const tell = count => {
+        if (count && !told) void this.vscode.window.showWarningMessage(`Only the beginning of ${count === 1 ? 'one value' : `${count} values`} of ${name} was read from the database. What follows it is not compared.`);
+        told = true;
+      };
+      return { id: record.id, name, read: () => { tell(record.result.cut?.length); return { columns: record.result.columns, rows: record.result.rows, numeric: record.chart?.numeric }; } };
+    });
   }
   hasResult(id) { return this.history.some(record => record.id === id); }
   findStatement(resultId,index,resultSet) {
@@ -1936,6 +1962,9 @@ class ResultsView {
       throw Error('Choose two current completed results and apply or discard drafts before comparing.');
     }
     const comparison = compareCaptures(target.result, source.result, mapping);
+    // The beginning of a value would pass for the whole one, and be staged as the new value of the other table.
+    const part = mapping.find(pair => target.result.cut?.some(([, column]) => column === pair.target) || source.result.cut?.some(([, column]) => column === pair.source));
+    if (part) throw Error(`Only the beginning of ${target.result.columns[part.target]} was read, so it cannot be compared.`);
     const reviewId = crypto.randomUUID();
     this.comparisons.set(target, { reviewId, comparison, source, sourceResult: source.result, targetResult: target.result });
     return { ...comparison.report, reviewId, sourceId, sourceRevision: source.chart.revision, targetRevision: target.chart.revision };
@@ -2096,10 +2125,10 @@ class ResultsView {
       this.objectCatalogs.has(record) && record.result?.edit?.table);
     const pager = (record.live || record.surface !== 'table') && record.state === 'done' && Boolean(record.result?.columns?.length) &&
       this.vscode.workspace?.isTrusted === true ? this.pageFetchers.get(record) : undefined;
-    const canFetchPages = Boolean(pager?.fetch), canCountRows = Boolean(pager?.count), canReload = canFetchPages && (record.live === true || readsOnly.test(record.sql));
+    const canFetchPages = Boolean(pager?.fetch), canCountRows = Boolean(pager?.count);
     if (spatial || hasQueryEditor || canCancelQuery || canOpenTableDdl || canFetchPages || canCountRows) record = { ...record, ...(spatial && { result }),
       ...(hasQueryEditor && { hasQueryEditor }), ...(canCancelQuery && { canCancelQuery }),
-      ...(canOpenTableDdl && { canOpenTableDdl }), ...(canFetchPages && { canFetchPages }), ...(canReload && { canReload }), ...(canCountRows && { canCountRows }) };
+      ...(canOpenTableDdl && { canOpenTableDdl }), ...(canFetchPages && { canFetchPages, canReload: true }), ...(canCountRows && { canCountRows }) };
     const key = this.layoutKey(record);
     return key ? { ...record, tableLayout: { key, columns: this.layouts.read(key) || [] },
       ...(record.result.browse && { filterPresets: this.filters.list(key, record.result.edit.columns) }),

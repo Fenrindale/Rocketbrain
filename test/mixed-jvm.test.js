@@ -53,10 +53,10 @@ test('mixed JVM snapshots normalize editor EOL while preserving raw file identit
   const lf = normalizeMixedText(await fs.readFile(file,'utf8'));
   const mixed = lf.replace('\n','\r\n');
   await fs.writeFile(file,mixed);
-  const raw = snapshotMixedSources(project);
+  const raw = await snapshotMixedSources(project);
   assert.equal(raw.files.find(item => item.file === file).text,lf);
   await fs.writeFile(file,lf);
-  const rewritten = snapshotMixedSources(project);
+  const rewritten = await snapshotMixedSources(project);
   assert.equal(rewritten.files.find(item => item.file === file).text,lf);
   assert.notEqual(rewritten.fingerprint,raw.fingerprint);
 });
@@ -95,7 +95,7 @@ test('Gradle and Maven compile/test actual Java and Kotlin and resolve compiled 
       const taskList = await tasks.discover(snapshot,{allowProjectExecution:true});
       const testTask = taskList.find(item => [':test','test'].includes(item.name));
       assert.ok(testTask);
-      const saved = snapshotMixedSources(snapshot);
+      const saved = await snapshotMixedSources(snapshot);
       const result = await tasks.run(snapshot,testTask.id,{allowProjectExecution:true});
       assert.equal(result.state,'succeeded');
       const junit = tool === 'gradle' ? 'build/test-results/test' : 'target/surefire-reports';
@@ -122,14 +122,14 @@ test('Gradle and Maven compile/test actual Java and Kotlin and resolve compiled 
       const stale = mixedFile(folder,'KotlinGateway.kt');
       const original = await fs.readFile(stale);
       await fs.appendFile(stale,'// changed after build\n');
-      assert.throws(() => assertMixedCurrent(indexed),/source, build or output files changed/);
+      await assert.rejects(assertMixedCurrent(indexed),/source, build or output files changed/);
       await fs.writeFile(stale,original);
-      assertMixedCurrent(indexed);
+      await assertMixedCurrent(indexed);
       const classRoot = path.join(folder,tool === 'gradle' ? 'build/classes/java/main' : 'target/classes');
       const artifact = path.join(classRoot,'mixed/fixture/JavaHelper.class');
       const originalClass = await fs.readFile(artifact);
       await fs.appendFile(artifact,Buffer.from([0]));
-      assert.throws(() => assertMixedCurrent(indexed),/source, build or output files changed/);
+      await assert.rejects(assertMixedCurrent(indexed),/source, build or output files changed/);
       await fs.writeFile(artifact,originalClass);
       let application = null;
       if (tool === 'gradle') {

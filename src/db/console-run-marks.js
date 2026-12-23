@@ -14,7 +14,14 @@ function duration(ms) {
   return [minutes && `${minutes} m`, (minutes || seconds) && `${seconds} s`, `${rest} ms`].filter(Boolean).join(' ');
 }
 
+// Every drawing hands all marks of a kind to the editor. So a run of thousands of statements gathers them for this long, and longer
+// once a drawing takes its time: REST times as long as the last one took goes by before the next. A run is over when nothing came
+// for half of that rest, or for QUIET_MS.
+const GATHER_MS = 50, REST = 50, QUIET_MS = 250;
+const KINDS = ['running', 'frame', 'done', 'failed', 'time'];
+
 function createConsoleRunMarks(vscode, { showError = () => {} } = {}) {
+  // For each console its marks in their order, the last of them, the kinds that changed since they were drawn, and when that was.
   const consoles = new Map();
   let types;
   const decorations = () => types ??= vscode.window.createTextEditorDecorationType && {
@@ -26,31 +33,62 @@ function createConsoleRunMarks(vscode, { showError = () => {} } = {}) {
   };
   const editorsOf = document => (vscode.window.visibleTextEditors ?? []).filter(editor => editor.document === document && editor.setDecorations);
   const rangeOf = (document, { start, end }) => new vscode.Range(document.positionAt(start), document.positionAt(end));
-  function draw(document) {
-    const editors = editorsOf(document), kinds = editors.length && decorations();
-    if (!kinds) return;
-    const marks = consoles.get(document.uri.toString()) ?? [], last = marks.at(-1);
-    const at = state => marks.filter(item => item.state === state).map(item => rangeOf(document, item));
+  const startOf = (document, mark) => mark.at ??= document.positionAt(mark.start);
+  const LISTS = {
+    running: (document, marks) => marks.filter(item => item.state === 'running').map(item => rangeOf(document, item)),
+    frame: (document, marks, last) => last && last.state !== 'running' ? [rangeOf(document, last)] : [],
     // A refused statement marks its line, even after others of that line ran.
-    const refused = new Set(marks.filter(item => item.state === 'failed').map(item => document.positionAt(item.start).line));
-    const starts = state => marks.filter(item => item.state === state && !item.undone && (state !== 'done' || !refused.has(document.positionAt(item.start).line))).map(item => { const from = document.positionAt(item.start); return new vscode.Range(from, from); });
-    // Two statements of one line share its end; the later one says its time there.
-    const times = new Map(marks.filter(item => item.ms !== undefined && !item.undone).map(item => [document.positionAt(item.end).line, item]));
-    for (const editor of editors) {
-      editor.setDecorations(kinds.running, at('running'));
-      editor.setDecorations(kinds.frame, last && last.state !== 'running' ? [rangeOf(document, last)] : []);
-      editor.setDecorations(kinds.done, starts('done'));
-      editor.setDecorations(kinds.failed, starts('failed'));
-      editor.setDecorations(kinds.time, [...times].map(([line, item]) => {
+    done(document, marks) {
+      const refused = new Set(marks.filter(item => item.state === 'failed').map(item => startOf(document, item).line));
+      return marks.filter(item => item.state === 'done' && !item.undone && !refused.has(startOf(document, item).line)).map(item => new vscode.Range(item.at, item.at));
+    },
+    failed: (document, marks) => marks.filter(item => item.state === 'failed' && !item.undone).map(item => new vscode.Range(startOf(document, item), item.at)),
+    time(document, marks) {
+      // Two statements of one line share its end; the later one says its time there.
+      const times = new Map(marks.filter(item => item.ms !== undefined && !item.undone).map(item => [document.positionAt(item.end).line, item]));
+      return [...times].map(([line, item]) => {
         const end = document.lineAt(line).range.end;
         return { range: new vscode.Range(end, end), renderOptions: { after: { contentText: duration(item.ms) } } };
-      }));
+      });
     }
+  };
+  /** Hands the lists that changed to the editors of a console, or all of them to editors that may have none yet. */
+  function draw(shown, all = false) {
+    clearTimeout(shown.timer); shown.timer = undefined;
+    const { document, last } = shown, from = performance.now(), editors = editorsOf(document), kinds = editors.length && decorations();
+    if (kinds) {
+      const marks = [...shown.marks];
+      for (const kind of all ? KINDS : shown.changed) {
+        const list = LISTS[kind](document, marks, last);
+        for (const editor of editors) editor.setDecorations(kinds[kind], list);
+      }
+    }
+    shown.changed.clear();
+    shown.drawn = performance.now(); shown.rest = Math.max(GATHER_MS, REST * (shown.drawn - from));
   }
+  /** Draws at once for a statement that is alone or comes after a while. The marks of a longer run are gathered. */
+  function follow(shown) {
+    shown.told = performance.now();
+    if (shown.marks.size < 2 || shown.told - shown.drawn >= shown.rest) draw(shown);
+    else shown.timer ??= later(shown);
+  }
+  function later(shown) {
+    const timer = setTimeout(() => {
+      const now = performance.now();
+      // While statements still come a drawing that took long has its rest, also where each of them waits for a distant server.
+      if (now - shown.told < Math.min(shown.rest / 2, QUIET_MS) && now - shown.drawn < shown.rest) shown.timer = later(shown);
+      else draw(shown);
+    }, GATHER_MS);
+    timer.unref?.();
+    return timer;
+  }
+  const change = (shown, ...kinds) => { for (const kind of kinds) shown.changed.add(kind); };
   function clear(document) {
-    const key = document?.uri?.toString();
-    if (!consoles.delete(key)) return;
-    draw(document);
+    const key = document?.uri?.toString(), shown = consoles.get(key);
+    if (!shown) return;
+    consoles.delete(key);
+    Object.assign(shown, { document, marks: new Set(), last: undefined });
+    draw(shown, true);
     void showError({ resource: key });
   }
   return {
@@ -58,28 +96,51 @@ function createConsoleRunMarks(vscode, { showError = () => {} } = {}) {
     /** Marks a statement as running. `range` holds the offsets of its code without the semicolon. */
     begin(document, range) {
       const key = document.uri.toString(), mark = { ...range, state: 'running' };
-      consoles.set(key, [...consoles.get(key) ?? [], mark]);
-      draw(document);
-      const end = (state, ms) => { if (!consoles.get(key)?.includes(mark)) return false; Object.assign(mark, { state, ms }); draw(document); return true; };
+      let shown = consoles.get(key);
+      if (!shown) consoles.set(key, shown = { document, marks: new Set(), last: undefined, changed: new Set(), timer: undefined, told: 0, drawn: 0, rest: 0 });
+      shown.document = document; shown.marks.add(mark); shown.last = mark;
+      change(shown, 'running', 'frame');
+      follow(shown);
+      const end = (state, ms) => {
+        if (consoles.get(key) !== shown || !shown.marks.has(mark)) return false;
+        Object.assign(mark, { state, ms });
+        change(shown, 'running', 'frame', state, 'time');
+        return true;
+      };
       return {
-        done: ms => end('done', ms),
+        done(ms) { if (!end('done', ms)) return false; follow(shown); return true; },
         failed(ms, message) {
           if (!end('failed', ms)) return;
+          change(shown, 'done');
+          draw(shown);
           // DataGrip puts the caret on the statement the server refused.
           const at = document.positionAt(range.start);
           for (const editor of editorsOf(document)) { editor.selection = new vscode.Selection(at, at); editor.revealRange?.(new vscode.Range(at, at)); }
           void showError({ resource: key, message });
         },
-        drop() { consoles.set(key, (consoles.get(key) ?? []).filter(item => item !== mark)); draw(document); }
+        drop() {
+          if (consoles.get(key) !== shown || !shown.marks.delete(mark)) return;
+          if (shown.last === mark) shown.last = [...shown.marks].at(-1);
+          draw(shown, true);
+        }
       };
     },
     /** After a rollback the statements did nothing: their marks go, the frame stays. */
     undone(document) {
-      for (const mark of consoles.get(document?.uri?.toString()) ?? []) mark.undone = true;
-      if (document) draw(document);
+      const shown = consoles.get(document?.uri?.toString());
+      if (!shown) return;
+      shown.document = document;
+      for (const mark of shown.marks) mark.undone = true;
+      change(shown, 'done', 'failed', 'time');
+      draw(shown);
     },
-    redraw() { for (const editor of vscode.window.visibleTextEditors ?? []) if (consoles.has(editor.document.uri.toString())) draw(editor.document); },
-    dispose() { for (const type of Object.values(types ?? {})) type.dispose(); consoles.clear(); }
+    redraw() {
+      for (const [key, document] of new Map((vscode.window.visibleTextEditors ?? []).map(({ document }) => [document.uri.toString(), document]))) {
+        const shown = consoles.get(key);
+        if (shown) { shown.document = document; draw(shown, true); }
+      }
+    },
+    dispose() { for (const { timer } of consoles.values()) clearTimeout(timer); for (const type of Object.values(types ?? {})) type.dispose(); consoles.clear(); }
   };
 }
 

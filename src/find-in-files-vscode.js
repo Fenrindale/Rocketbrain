@@ -5,11 +5,12 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { matchesScope } = require('./db/scopes-model');
+const { hearDisk, isSkipped, keepList } = require('./disk-events');
 const { usageOwners } = require('./java/usage-owners');
 const { contained } = require('./project-files');
 const changelistGit = require('./vcs/changelist-git');
 
-const MODULE_FILES = '**/{pom.xml,build.gradle,build.gradle.kts,*.iml}', OUTSIDE = '**/{.git,.gradle,.idea,node_modules,build,target,out,bin}/**';
+const SKIPPED = ['.git', '.gradle', '.idea', 'node_modules', 'build', 'target', 'out', 'bin'], MODULE_FILES = '**/{pom.xml,build.gradle,build.gradle.kts,*.iml}', OUTSIDE = `**/{${SKIPPED}}/**`;
 const MAX_MODULE_FILES = 500, MAX_CHANGED = 2000, MAX_ASKED = 5000;
 const GENERATED = /[\\/]generated(?:-sources|-test-sources)?[\\/]/iu;
 const localUri = uri => uri?.scheme === 'file' && !uri.authority && path.isAbsolute(uri.fsPath);
@@ -54,7 +55,12 @@ function registerFindInFiles(context, vscode, { project, projectView, fileScopes
   const subscriptions = [], database = () => getMode() === 'database';
   let disposed = false;
   const folders = () => (vscode.workspace.workspaceFolders || []).filter(folder => localUri(folder.uri)).map(folder => ({ name: folder.name, folder: folder.uri.fsPath }));
-  const modules = async () => findModules(folders(), (await vscode.workspace.findFiles(MODULE_FILES, OUTSIDE, MAX_MODULE_FILES)).filter(localUri).map(uri => uri.fsPath));
+  // The build files are looked for once and stay listed until a file or a folder comes or goes where they may stand. What is in them
+  // doesn't matter here. Find in Files asks for the modules at every key, and other features while Java is typed.
+  const disk = hearDisk(vscode, file => { if (buildFiles.isKept && !isSkipped(folders().map(item => item.folder), file, SKIPPED)) forget(); }, { changes: false }); subscriptions.push(disk);
+  const buildFiles = keepList(disk, async () => (await vscode.workspace.findFiles(MODULE_FILES, OUTSIDE, MAX_MODULE_FILES)).filter(localUri).map(uri => uri.fsPath)), { forget } = buildFiles;
+  for (const event of [vscode.workspace.onDidChangeWorkspaceFolders?.(forget), vscode.workspace.onDidChangeConfiguration?.(change => { if (change.affectsConfiguration('files.exclude')) forget(); })]) if (event) subscriptions.push(event);
+  const modules = async () => findModules(folders(), await buildFiles.now());
   const roots = async () => (await project.availableSourceRoots({ includeFallback: false })).map(uri => uri.fsPath);
   const currentFile = () => { const uri = vscode.window.activeTextEditor?.document.uri; return localUri(uri) ? uri.fsPath : undefined; };
   const openFiles = () => (vscode.window.tabGroups?.all || []).flatMap(group => group.tabs || []).map(tab => tab.input?.uri).filter(localUri).map(uri => uri.fsPath);
