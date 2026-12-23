@@ -48,4 +48,16 @@ IntelliJ IDEA 2026.3의 Project 트리에서 줄을 고르고 키를 눌러 봤�
 
 ## 설치본 결과
 
-설치본 확인 전.
+0.491.0 설치본을 받아 설치하고 눌러 봤다(2026-12-23).
+
+- Project 트리에서 클래스 하나가 든 파일은 `Shape`처럼 클래스 이름으로 나왔다.
+- 클래스 줄에서 Alt+F1, Ctrl+Q, Ctrl+Shift+I, Ctrl+Alt+F7, Ctrl+Alt+Shift+F7, Ctrl+Alt+Shift+T, Ctrl+Alt+Enter, Ctrl+Alt+Shift+H, Ctrl+F11을 누르자 각각의 창이 줄 옆에 열렸다. Escape를 누르면 트리로 초점이 돌아왔다.
+- 패키지, `pom.xml`, `notes.txt`, 폴더에서도 줄에 맞는 문서와 Refactor This 목록이 나왔다. 패키지에서 Ctrl+Shift+I는 아무 일도 하지 않았다.
+- Ctrl+H와 Ctrl+Alt+H는 Hierarchy 창을 채웠다. `Cart`에서 Ctrl+Alt+Home을 누르니 `CartShelfTest`가 열렸다.
+- F11과 Ctrl+Shift+4로 북마크를 달고 뗐다. Ctrl+F11의 판에서 7을 고르고 설명을 적으니 Bookmarks 창의 이름 옆에 설명이 나왔다.
+- 편집기의 Alt+F1은 커서 아래에 같은 목록을 열었다. File Structure는 Structure 창으로, Navigation Bar는 탐색 막대로 갔다.
+- 줄이 80개인 목록 창을 열자 스크롤바가 테마의 회색으로 나왔다.
+- 연결하기 전의 MariaDB 콘솔에서도 테이블 줄 오른쪽에 데이터 소스의 이름이 나왔다.
+- 클래스 줄의 Ctrl+F6은 Change Signature 창을 열지 않고 "Put the caret on the name of a method."를 보였다. 원본에는 클래스용 창이 있다. 0.411.0부터 남아 있는 일이다.
+- 탐색 막대로 가면 첫 칸(프로젝트)에 초점이 놓인다. 원본에서 어느 칸인지는 적어 두지 않아서 다시 봐야 한다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 253개(꺼짐 68)다. 두 모드를 합친 켜진 행은 674개로, 원본 메뉴 행 841개의 80.1%다.
