@@ -62,8 +62,8 @@ function registerSqlUsages(vscode, { context, database, live }) {
     if (!table) return undefined;
     const named = column === undefined ? undefined : table.columns.find(name => name.toLowerCase() === column.toLowerCase()); if (column !== undefined && named === undefined) return undefined;
     const target = named === undefined ? { key: `table:${table.schema}\0${table.name}`.toLowerCase(), kind: table.kind, schema: table.schema, name: table.name }
-      : { key: `column:${table.schema}\0${table.name}\0${named}`.toLowerCase(), kind: 'column', schema: table.schema, table: table.name, name: named };
-    return { source: { id: item?.id ?? database.activeConnectionProfile()?.id, name: item?.name ?? database.activeConnectionProfile()?.name ?? '', catalog, dialect: item?.dialect ?? catalog.dialect ?? 'mysql' }, target };
+      : { key: `column:${table.schema}\0${table.name}\0${named}`.toLowerCase(), kind: 'column', schema: table.schema, table: table.name, tableKind: table.kind, name: named };
+    return { source: { id: item?.id ?? database.activeConnectionProfile()?.id, name: item?.name || database.activeConnectionProfile()?.name || '', catalog, dialect: item?.dialect ?? catalog.dialect ?? 'mysql' }, target };
   }
   const optionsOf = source => ({ dialect: source.dialect, ansiQuotes: source.catalog?.sqlMode?.includes?.('ANSI_QUOTES') === true, lookup: source.catalog ? catalogLookup(source.catalog) : undefined });
 

@@ -171,3 +171,16 @@ test('Project Copy Reference uses only the matching editor line, and Copy Path k
   assert.equal(await copyProjectReference(vscode, view)(), 'alternate/Same.java');
   assert.deepEqual(copied, ['alternate/Same.java:6', another.fsPath, 'alternate/Same.java']);
 });
+
+test('The neighbours of a file are the rows beside it, without hidden ones, and those of the project itself are none', async () => {
+  const { tree, vscode } = fixture(), names = rows => rows.map(row => [row.label, row.directory, row.current]);
+  const folders = names(await tree.neighbours(uri(path.dirname(file.fsPath))));
+  assert.deepEqual(folders.map(([label]) => label), (await tree.getChildren((await tree.getChildren())[0])).map(row => row.label), 'the same rows in the same order as in the tree');
+  assert.deepEqual(folders.filter(([, , isCurrent]) => isCurrent), [['source', true, true]]); assert.equal(folders.some(([label]) => label === 'target'), false);
+  assert.deepEqual(names(await tree.neighbours(file)), [['Same.java', false, true]], 'a file outside the source folders keeps its name');
+  assert.deepEqual(await tree.neighbours(root), []);
+  assert.deepEqual(await tree.neighbours({ scheme: 'untitled', fsPath: 'Untitled-1', toString: () => 'untitled:Untitled-1' }), []);
+  // A file outside the project has neighbours only where Scratches and Consoles shows it.
+  vscode.workspace.getWorkspaceFolder = () => undefined; assert.deepEqual(await tree.neighbours(uri(path.resolve('elsewhere', 'note.txt'))), []);
+  tree.dispose(); assert.deepEqual(await tree.neighbours(file), []);
+});

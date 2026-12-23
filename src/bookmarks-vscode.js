@@ -111,7 +111,7 @@ function registerBookmarks(vscode, context) {
     if (!current(capture)) return;
     const { value } = capture;
     const old = marks.find(item => sameMark(item, value));
-    if (old && old.mnemonic === mnemonic && !chosen) {
+    if (old && !chosen && isRemoval(old, mnemonic)) {
       marks.splice(marks.indexOf(old), 1);
       save();
       return;
@@ -131,6 +131,8 @@ function registerBookmarks(vscode, context) {
     marks.push({ ...value, list: old?.list || value.list, ...(mnemonic && { mnemonic }), ...(noteOf(old, chosen) && { description: noteOf(old, chosen) }) });
     save();
   }
+  // F11 names no key and takes any bookmark away; the key of the bookmark does it too, and another one replaces it.
+  const isRemoval = (old, mnemonic) => !mnemonic || old.mnemonic === mnemonic;
   const noteOf = (old, chosen) => chosen && 'note' in chosen ? chosen.note : old?.description;
 
   async function assign() {
@@ -249,7 +251,7 @@ function registerBookmarks(vscode, context) {
     catch { return void vscode.window.showInformationMessage('The selected file or folder is no longer available.'); }
     if (!value) return;
     const old = marks.find(item => sameMark(item, value));
-    if (old && old.mnemonic === mnemonic && !chosen) {
+    if (old && !chosen && isRemoval(old, mnemonic)) {
       marks.splice(marks.indexOf(old), 1);
       save();
       return;

@@ -16,7 +16,7 @@ function harness() {
   const text = { value: '', offset: 0 };
   const editor = { selection, document: { uri, languageId: 'sql', version: 1, getText: () => text.value, offsetAt: () => text.offset },
     async insertSnippet(snippet, at) { calls.push({ snippet: snippet.value, at }); return true; } };
-  let pick = () => undefined, popup = () => undefined;
+  let pick = () => undefined, popup = () => undefined, inStructure = false;
   const vscode = {
     Range: class { constructor(start, end) { Object.assign(this, { start, end }); } },
     SnippetString: class { constructor(value) { this.value = value; } },
@@ -35,10 +35,10 @@ function harness() {
     },
     commands: {
       registerCommand(id, action) { commands.set(id, action); return { dispose: () => commands.delete(id) }; },
-      async executeCommand(...args) { if (args[0] === 'rocketbrain.desktop.refactoring.choose') return popup(args[1]); calls.push(args); }
+      async executeCommand(...args) { if (args[0] === 'rocketbrain.desktop.refactoring.choose') return popup(args[1]); if (args[0] === 'rocketbrain.desktop.structure.hasFocus') return inStructure; calls.push(args); }
     }
   };
-  return { vscode, editor, calls, errors, text, run: (...args) => commands.get(args.shift())(...args), choose(next) { pick = next; }, popup(next) { popup = next; } };
+  return { vscode, editor, calls, errors, text, run: (...args) => commands.get(args.shift())(...args), choose(next) { pick = next; }, popup(next) { popup = next; }, structure(next) { inStructure = next; } };
 }
 
 function startActions(h, custom = {}) {
@@ -85,6 +85,15 @@ test('Select In lists the places of the original at the caret and goes to the ch
   await h.run('rocketbrain.database.selectIn');
   assert.deepEqual(h.calls[1], { object, column: 'id', document: h.editor.document });
   assert.deepEqual(h.errors, []);
+  app.dispose();
+});
+
+test('Select In from Structure is the same list, below its row', async () => {
+  const h = harness(), asked = [], app = startActions(h, { database: { captureSqlConsoleOrigin: () => ({ revealCatalog() {}, assertCurrent() {} }) } });
+  h.popup(request => { asked.push(request); return place('Navigation Bar')(request); });
+  await h.run('rocketbrain.database.selectIn'); h.structure(true); await h.run('rocketbrain.database.selectIn');
+  assert.deepEqual(asked.map(request => request.row), [false, true]); assert.deepEqual(asked[1].rows, asked[0].rows);
+  assert.deepEqual(h.calls, [['rocketbrain.desktop.focusNavigationBar'], ['rocketbrain.desktop.focusNavigationBar']]); assert.deepEqual(h.errors, []);
   app.dispose();
 });
 

@@ -6,7 +6,8 @@ import { Selection } from '../../editor/common/core/selection.js';
 // BEGIN ROCKETBRAIN COMPLETION KEYS
 // The completion popup of IntelliJ IDEA and DataGrip 2026.3 in Java and SQL (docs/desktop-04880-java-completion.md). Asked for with
 // Ctrl+Space, it writes the only item there is at once, and a dot, a comma, a bracket and other signs take the chosen item before they
-// are typed. While it came by itself only Enter and Tab take an item.
+// are typed. While it came by itself only Enter and Tab take an item. The commands in the list (docs/desktop-04930-command-completion.md) run
+// something, so they wait for Enter, Tab or the mouse.
 
 export interface CompletionKeysHost {
 	readonly editors: ICodeEditorService;
@@ -21,9 +22,12 @@ export const completionSettings = 'rocketbrain.editor.completion.';
 /** The kinds of the editor (CompletionItemKind) that matter here. */
 const callKinds = new Set([0, 1, 2]), valueKinds = new Set([3, 4, 9, 13, 14, 16]), snippetKind = 28;
 type CompletionListen<T> = (run: (event: T) => void) => { dispose(): void };
-interface CompletionChosen { readonly item: { readonly completion: { readonly kind: number } } }
+interface CompletionRow { readonly sortText?: string }
+interface CompletionChosen { readonly item: { readonly completion: CompletionRow & { readonly kind: number } } }
+/** The mark of the rows of command completion. */
+const completionCommand = (row: CompletionRow | undefined) => !!row?.sortText?.startsWith('~~command:');
 interface CompletionController {
-	readonly model: { readonly state: number; readonly onDidTrigger: CompletionListen<{ auto: boolean }>; readonly onDidSuggest: CompletionListen<{ completionModel: { items: readonly { readonly textLabel?: string }[] }; isFrozen: boolean }>; readonly onDidCancel: CompletionListen<{ retrigger: boolean }> };
+	readonly model: { readonly state: number; readonly onDidTrigger: CompletionListen<{ auto: boolean }>; readonly onDidSuggest: CompletionListen<{ completionModel: { items: readonly { readonly textLabel?: string; readonly completion?: CompletionRow }[] }; isFrozen: boolean }>; readonly onDidCancel: CompletionListen<{ retrigger: boolean }> };
 	readonly widget: { readonly value: { getFocusedItem(): CompletionChosen | undefined; isFrozen(): boolean } };
 	acceptSelectedSuggestion(keepAlternatives: boolean, alternativeMode: boolean): void;
 	cancelSuggestWidget?(): void;
@@ -57,24 +61,28 @@ export function connectCompletionKeys(host: CompletionKeysHost): void {
 		const controller = editor.getContribution?.('editor.contrib.suggestController') as unknown as CompletionController | null;
 		// An editor that is being made has no contributions yet.
 		if (!controller?.model?.onDidTrigger) { if (!isAgain) setTimeout(() => { if (host.editors.listCodeEditors().includes(editor)) meet(editor, true); }, 0); return; }
-		// isAsked: Ctrl+Space opened the list; isFresh: nothing was shown since then.
-		let isAsked = false, isFresh = false, typed: { sign: string; kind: number } | undefined; const language = () => editor.getModel()?.getLanguageId(), isOurs = () => language() === 'java' || language() === 'sql';
+		// isAsked: Ctrl+Space opened the list; isFresh: nothing was shown since then; hasCommands: it ends with commands.
+		let isAsked = false, isFresh = false, hasCommands = false, typed: { sign: string; kind: number } | undefined; const language = () => editor.getModel()?.getLanguageId(), isOurs = () => language() === 'java' || language() === 'sql';
 		const listeners = [
 			controller.model.onDidTrigger(event => { isAsked = isFresh = !event.auto; }),
 			controller.model.onDidSuggest(({ completionModel, isFrozen }) => {
-				const isFirst = isFresh, [first, ...others] = completionModel.items; isFresh = false;
+				const isFirst = isFresh, [first, ...others] = completionModel.items.filter(item => !completionCommand(item.completion)); isFresh = false; hasCommands = completionModel.items.some(item => completionCommand(item.completion));
 				// Code OSS keeps a list that fits no longer, and Ctrl+Space does nothing until it is closed. The originals close it.
 				if (isFrozen && isOurs()) { setTimeout(() => controller.cancelSuggestWidget?.(), 0); return; }
-				// The same name with other arguments counts as one.
+				// The same name with other arguments counts as one, and the commands behind it count as nothing.
 				if (!isFirst || isFrozen || !first || others.some(item => item.textLabel === undefined || item.textLabel !== first.textLabel) || !isOurs() || host.setting(`${completionSettings}insertSingle`) === false) return;
 				const model = editor.getModel(), version = model?.getVersionId(), caret = editor.getPosition(); if (!model || !caret) return;
+				// Two dots ask for the commands, so what stands before them waits as well.
+				if (hasCommands && /\.\.[^.]*$/u.test(model.getLineContent(caret.lineNumber).slice(0, caret.column - 1))) return;
 				const next = model.getLineContent(caret.lineNumber).slice(caret.column - 1); if (language() === 'java' ? !completionWritesOnly(model.getValueInRange(new Range(Math.max(1, caret.lineNumber - 20), 1, caret.lineNumber, caret.column)), next) : /^[\p{L}\p{N}_$]/u.test(next)) return;
-				setTimeout(() => { if (editor.getModel() === model && model?.getVersionId() === version && controller.model.state !== 0 && controller.widget.value.getFocusedItem()) controller.acceptSelectedSuggestion(true, false); }, 0);
+				setTimeout(() => { if (editor.getModel() === model && model?.getVersionId() === version && controller.model.state !== 0 && controller.widget.value.getFocusedItem() && !completionCommand(controller.widget.value.getFocusedItem()?.item.completion)) controller.acceptSelectedSuggestion(true, false); }, 0);
 			}),
 			controller.model.onDidCancel(event => { if (!event.retrigger) isAsked = isFresh = false; }),
 			editor.onWillType(text => {
 				typed = undefined; if (!isAsked || !isOurs() || controller.model.state === 0 || controller.widget.value.isFrozen()) return;
-				const kind = controller.widget.value.getFocusedItem()?.item.completion.kind; if (kind === undefined || !completionTakes(text, kind)) return;
+				const chosen = controller.widget.value.getFocusedItem()?.item.completion, kind = chosen?.kind; if (kind === undefined || completionCommand(chosen) || !completionTakes(text, kind)) return;
+				// The second of two dots asks for the commands only.
+				if (text === '.' && hasCommands) { const at = editor.getPosition(); if (at && editor.getModel()?.getLineContent(at.lineNumber)[at.column - 2] === '.') return; }
 				isAsked = false; controller.acceptSelectedSuggestion(true, false); typed = { sign: text, kind };
 				const model = editor.getModel(), caret = editor.getPosition(); if (!model || !caret || !callKinds.has(kind)) return;
 				const { from, to, at } = completionBefore(model.getLineContent(caret.lineNumber), caret.column - 1, text), end = new Selection(caret.lineNumber, at + 1, caret.lineNumber, at + 1);
@@ -91,7 +99,8 @@ export function connectCompletionKeys(host: CompletionKeysHost): void {
 	const write = (editor: ICodeEditor, line: number, from: number, to: number, text: string) => { const column = from + text.length; editor.executeEdits('rocketbrain.completion', [{ range: new Range(line, from, line, to), text, forceMoveMarkers: true }], [new Selection(line, column, line, column)]); };
 	// Complete Statement with the list open: the chosen item, and then what the statement still needs.
 	host.on?.('rocketbrain.desktop.completeWithSuggestion', 'Complete Statement', async () => {
-		const editor = host.active?.(), language = editor?.getModel()?.getLanguageId(); if (!editor || language !== 'java' && language !== 'sql') return; editor.trigger('keyboard', 'acceptSelectedSuggestion', {});
+		const editor = host.active?.(), language = editor?.getModel()?.getLanguageId(); if (!editor || language !== 'java' && language !== 'sql') return;
+		const chosen = (editor.getContribution?.('editor.contrib.suggestController') as unknown as Partial<CompletionController> | null)?.widget?.value.getFocusedItem(); editor.trigger('keyboard', 'acceptSelectedSuggestion', {}); if (completionCommand(chosen?.item.completion)) return;
 		await new Promise(resolve => setTimeout(resolve, 60)); await host.run?.(`rocketbrain.${language}.completeStatement`);
 	}, 'editorTextFocus');
 	for (const editor of host.editors.listCodeEditors()) meet(editor); host.keep(host.editors.onCodeEditorAdd(editor => meet(editor)));

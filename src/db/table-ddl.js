@@ -40,6 +40,9 @@ function createIndex(title, table, { kind = '', columns, more = [] }) {
 /** A constraint as a statement of its own. `lines` are those of `constraint` in a table. */
 const addConstraint = (table, lines) => `alter table ${table}\n${lines.map((line, at) => at ? line : line.replace(/^( *)/u, '$1add ')).join('\n')};\n\n`;
 
+/** A column as a statement of its own: its words in the table, without the keys and references below it. The table stands without its schema. */
+const addColumn = (table, row) => `alter table ${table}\n    add ${createTable('', { rows: [{ ...row, below: [] }] }).split('\n').slice(2, -3).join('\n').trim()};\n\n`;
+
 /** Objects by name, but one that refers to others after the last of them. `refs(object)` gives the names it refers to. */
 function inOrder(objects, refs) {
   const key = name => String(name).toLowerCase(), all = new Set(objects.map(object => key(object.name))), done = new Set(), found = [];
@@ -75,4 +78,4 @@ function placeOf(text, kind, label) {
   return found ? found.index + found[0].length : 0;
 }
 
-module.exports = { HEADER, constraint, addConstraint, createTable, createIndex, keyColumns, inOrder, placeOf, brackets };
+module.exports = { HEADER, constraint, addColumn, addConstraint, createTable, createIndex, keyColumns, inOrder, placeOf, brackets };

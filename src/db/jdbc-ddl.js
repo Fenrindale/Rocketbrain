@@ -3,13 +3,15 @@
 // The definition of a table of any other engine, from what its JDBC driver says of it. DataGrip's own text for these engines was not
 // observed; this writes the layout it has for the observed ones, with the parts the driver names. A driver gives no text of a view.
 
-const { HEADER, constraint, addConstraint, createTable, createIndex } = require('./table-ddl');
+const { HEADER, constraint, addColumn, addConstraint, createTable, createIndex } = require('./table-ddl');
 const { quoteName } = require('./grid-statements');
 
 const fold = name => String(name).toLowerCase(), same = (one, other) => one.map(fold).join('\n') === other.map(fold).join('\n');
 
 /** `detail` is what Database Explorer shows of the table, `only` the same as for the other writers. */
 function jdbcTable({ name, detail, dialect, schema, qualified = false, heading = true, only }) {
+  // Without its columns a table was not read at all, and brackets with nothing in them would pass for its definition.
+  if (!detail?.columns) throw Error(`Database Explorer has not read the table ${name}. Refresh Database Explorer.`);
   const label = text => quoteName(text, dialect), prefix = qualified && schema ? `${label(schema)}.` : '', title = prefix + label(name);
   const list = names => `(${names.map(label).join(', ')})`, keys = detail.keys ?? [], links = detail.foreignKeys ?? [], indexes = detail.indexes ?? [], made = new Map();
   const rows = (detail.columns ?? []).map(column => ({ name: column.name, label: label(column.name), type: column.type ?? '', initial: column.defaultValue == null || column.defaultValue === '' || column.autoIncrement ? undefined : String(column.defaultValue).trim(),
@@ -31,6 +33,10 @@ function jdbcTable({ name, detail, dialect, schema, qualified = false, heading =
     const columns = index.columns.map(text => { const [, column, down] = /^(.*?)( desc)?$/isu.exec(text); return { text: label(column), order: down ? 'desc' : '' }; });
     return createIndex(label(index.name), title, { kind: index.unique ? 'unique' : '', columns, more: index.where ? [`where ${index.where}`] : [] });
   };
+  if (only?.kind === 'column') {
+    const row = rows.find(item => item.name === only.name); if (!row) throw Error(`${only.name} is no longer in the table. Refresh Database Explorer.`);
+    return addColumn(label(name), row);
+  }
   if (only) {
     const index = only.kind === 'index' && indexes.find(item => item.name === only.name), lines = made.get(`${only.kind} ${only.name ?? only.number}`);
     if (index) return indexText(index);

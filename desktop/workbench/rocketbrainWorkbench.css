@@ -10700,6 +10700,7 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-rf { max-height: calc(100vh - 24px); }
 .monaco-workbench.rb-workbench .rb-rf-body { gap: 8px; overflow: auto; }
 .monaco-workbench.rb-workbench .rb-rf-label { line-height: 18px; overflow-wrap: anywhere; }
+.monaco-workbench.rb-workbench .rb-rf-label > .rb-rf-mono { line-height: 0; }
 .monaco-workbench.rb-workbench .rb-rf-line { display: flex; align-items: flex-end; gap: 12px; min-width: 0; }
 .monaco-workbench.rb-workbench .rb-rf-line > :is(.rb-rf-label, .rb-rf-across, .rb-dialog-choice) { align-self: center; }
 .monaco-workbench.rb-workbench .rb-rf-line > .rb-rf-radio:not(.rb-rf-across) { align-self: flex-start; }
@@ -10742,6 +10743,22 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-rf-table :is(th, td):first-child { width: 28px; text-align: center; }
 .monaco-workbench.rb-workbench .rb-rf-table tr.rb-selected { background: var(--vscode-list-inactiveSelectionBackground); }
 .monaco-workbench.rb-workbench .rb-rf-table :is(input[type="text"], select).rb-dialog-input { border-color: transparent; background-color: transparent; }
+/* Type parameters of a class: a table with a field in each cell. */
+.monaco-workbench.rb-workbench .rb-rf-generics { display: flex; flex-direction: column; gap: 5px; }
+.monaco-workbench.rb-workbench .rb-rf-generics > .rb-rf-list { flex: none; box-sizing: border-box; }
+.monaco-workbench.rb-workbench .rb-rf-generics .rb-rf-tools { box-sizing: border-box; height: 25px; gap: 0; padding: 0; }
+.monaco-workbench.rb-workbench .rb-rf-generics .rb-rf-tools > .rb-gitw-tool { height: 24px; }
+.monaco-workbench.rb-workbench .rb-rf-grid { flex: 1 1 0; display: flex; flex-direction: column; min-height: 0; overflow: auto; outline: none; }
+.monaco-workbench.rb-workbench .rb-rf-grid > .rb-rf-table { flex: none; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+.monaco-workbench.rb-workbench .rb-rf-grid .rb-rf-table :is(th, td):first-child { width: auto; text-align: left; }
+.monaco-workbench.rb-workbench .rb-rf-grid .rb-rf-table th { position: sticky; top: 0; z-index: 1; box-sizing: border-box; height: 25px; padding-block: 0; background: var(--vscode-editor-background); }
+.monaco-workbench.rb-workbench .rb-rf-grid .rb-rf-table th + th { border-left: 1px solid var(--vscode-panel-border, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-rf-grid .rb-rf-table td { height: 26px; padding: 0; }
+.monaco-workbench.rb-workbench .rb-rf-grid .rb-rf-table .rb-dialog-input { display: block; height: 26px; min-height: 26px; padding: 2px 7px; border-radius: 0; }
+.monaco-workbench.rb-workbench .rb-rf-grid > .rb-rf-nothing { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; padding: 0; }
+.monaco-workbench.rb-workbench .rb-gitd:has(> .rb-rf-body > .rb-rf-generics) { padding: 0 11px 10px; }
+.monaco-workbench.rb-workbench .rb-rf-body:has(> .rb-rf-generics) ~ .rb-dialog-actions { margin-top: 17px; }
+.monaco-workbench.rb-workbench .rb-rf-body:has(> .rb-rf-generics) { gap: 12px; padding-top: 11px; }
 .monaco-workbench.rb-workbench .rb-rf-group { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .monaco-workbench.rb-workbench .rb-rf-line > .rb-rf-group { align-self: flex-start; flex: 1 1 0; }
 .monaco-workbench.rb-workbench .rb-rf-group > .rb-rf-radio, .monaco-workbench.rb-workbench .rb-rf-group > .rb-dialog-choice { margin-left: 24px; }
@@ -11088,6 +11105,27 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .monaco-editor .suggest-widget.with-status-bar .suggest-status-bar { align-items: center; box-sizing: border-box; min-height: 26px; padding: 0 8px; border-top: 1px solid var(--vscode-editorSuggestWidget-border, transparent); color: var(--vscode-descriptionForeground); font-size: 11px; }
 .monaco-workbench.rb-workbench .monaco-editor .suggest-widget.with-status-bar .suggest-status-bar::before { content: 'Press Enter to insert, Tab to replace'; }
 .monaco-workbench.rb-workbench .monaco-editor .suggest-widget.with-status-bar .suggest-status-bar > .monaco-action-bar { display: none; }
+
+/* The commands in the completion popup (docs/desktop-04930-command-completion.md, desktop/command-completion-list.cjs). The head is part of the
+   first command's row and takes neither its color nor its click. */
+.monaco-workbench.rb-workbench .monaco-editor .suggest-widget .monaco-list .monaco-list-row.rocketbrain-first-command { padding: 28px 0 0; background-clip: content-box; }
+.monaco-workbench.rb-workbench .monaco-editor .suggest-widget .monaco-list .monaco-list-row.rocketbrain-first-command.focused { outline: none; }
+.monaco-workbench.rb-workbench .monaco-editor .suggest-widget .monaco-list .monaco-list-row.rocketbrain-first-command.focused > .contents { outline: 1px solid var(--vscode-editorSuggestWidget-focusOutline, transparent); outline-offset: -1px; }
+.monaco-workbench.rb-workbench .monaco-editor .suggest-widget .monaco-list .monaco-list-row.rocketbrain-first-command > .contents { padding-right: 10px; }
+.monaco-workbench.rb-workbench .monaco-editor .suggest-widget .monaco-list .monaco-list-row.rocketbrain-first-command:has(> .rocketbrain-command-head:hover):not(.focused) { background-color: transparent !important; }
+.monaco-workbench.rb-workbench .monaco-editor .suggest-widget .monaco-list .monaco-list-row > .rocketbrain-command-head { position: absolute; top: 0; right: 0; left: 0; box-sizing: border-box; height: 28px; padding: 3px 12px 0; overflow: hidden; color: var(--vscode-descriptionForeground); font-family: var(--vscode-font-family, sans-serif); font-size: 12px; font-weight: 600; line-height: 25px; letter-spacing: normal; text-overflow: ellipsis; cursor: default; }
+.monaco-workbench.rb-workbench .monaco-editor .suggest-widget .monaco-list .monaco-list-row .rocketbrain-command-bulb { color: var(--vscode-editorSuggestWidget-foreground, var(--vscode-foreground)); }
+.monaco-workbench.rb-workbench .monaco-editor .suggest-widget .monaco-list .monaco-list-row .rocketbrain-command-bulb.rocketbrain-command-fix { color: var(--vscode-editorLightBulb-foreground, #f2c55c); }
+.monaco-workbench.rb-workbench .monaco-editor .suggest-widget .monaco-list .monaco-list-row.rocketbrain-command > .contents > .main > .right > .details-label { width: auto !important; color: var(--vscode-descriptionForeground); font-size: 100%; }
+.monaco-workbench.rb-workbench .monaco-editor .suggest-widget .monaco-list .monaco-list-row.rocketbrain-command > .contents > .main > .right > .readMore { display: none; }
+/* The window beside them: the numbers of the lines, and the code a command works on with a grey ground. The code it makes has none. */
+.monaco-workbench.rb-workbench .monaco-editor .suggest-details.rocketbrain-command .codicon-close { display: none; }
+.monaco-workbench.rb-workbench .monaco-editor .suggest-details.rocketbrain-command.no-type > .monaco-scrollable-element > .body > .docs { margin-right: 0; }
+.monaco-workbench.rb-workbench .monaco-editor .suggest-details.rocketbrain-command > .monaco-scrollable-element > .body > .docs .code { width: max-content; background: var(--vscode-editor-inactiveSelectionBackground, rgba(128, 128, 128, .35)); font-family: var(--vscode-editor-font-family, monospace); white-space: pre; }
+.monaco-workbench.rb-workbench .monaco-editor .suggest-details.rocketbrain-command > .monaco-scrollable-element > .body > .docs > div:has(> .rocketbrain-command-code) { padding: 1px 5px; }
+.monaco-workbench.rb-workbench .monaco-editor .suggest-details.rocketbrain-command .rocketbrain-command-code { display: flex; width: max-content; }
+.monaco-workbench.rb-workbench .monaco-editor .suggest-details.rocketbrain-command .rocketbrain-command-lines { flex: none; box-sizing: border-box; min-width: 35px; padding-right: 11px; color: var(--vscode-editorLineNumber-foreground); text-align: right; white-space: pre; user-select: none; }
+.monaco-workbench.rb-workbench .monaco-editor .suggest-details.rocketbrain-command > .monaco-scrollable-element > .body > .docs .rocketbrain-command-made > .code { background: none; }
 
 /* The lists and questions of the extension (docs/desktop-04900-lists-and-questions.md): a title in the middle, rows of 24 pixels. */
 .monaco-workbench.rb-workbench .rb-ask { position: fixed; z-index: 2600; top: 50%; left: 50%; display: flex; flex-direction: column; box-sizing: border-box; min-width: 166px; max-width: min(640px, calc(100vw - 48px)); max-height: min(640px, calc(100vh - 96px)); padding: 0 0 8px; transform: translate(-50%, -50%); border: 1px solid var(--vscode-widget-border, var(--vscode-editorWidget-border, transparent)); border-radius: 8px; background: var(--vscode-menu-background, var(--vscode-editorWidget-background)); color: var(--vscode-menu-foreground, var(--vscode-foreground)); box-shadow: 0 8px 24px var(--vscode-widget-shadow, rgba(0, 0, 0, .36)); font-size: 13px; }

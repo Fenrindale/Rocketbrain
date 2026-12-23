@@ -71,6 +71,8 @@ import type { HomeRecentGroup } from './rocketbrainHomeRecentGroups.js';
 import { homeProjectIconMaxFileBytes, homeProjectIconMaxDataUrlLength, homeProjectIconMaxSaved,
 	homeProjectIconPngPattern, readHomeRecentIcons, checkHomeProjectIconSvg } from './rocketbrainHomeRecentIcons.js';
 import { connectTreeKeys } from './rocketbrainTreeKeys.js';
+import { navigationName, navigationOnlyType, navigationRowCommand, navigationSymbolName, navigationTreeNames, navigationTreePath, showNavigationList } from './rocketbrainNavigationList.js';
+import type { NavigationList, NavigationNeighbour } from './rocketbrainNavigationList.js';
 import { readUsedToolWindows, structureFollowsCursorKey, servicesOptionPrefix, gitCommitOptionPrefix, findTabPrefix, buildTabPrefix, structureSingleClickKey, toolWindowBarStateKeys, placeToolWindowButtons, updateToolWindowBarButtons, usedToolWindowsStorageKey, writeUsedToolWindows,
 	arrangeToolWindowMenu, arrangeToolWindowRows, moveSavedDocumentationRight, showSwitcher, switcherKeys, captureToolWindowLayouts, focusToolWindowMenu, keepMenuInWindow, keepClearOfRightToolWindowBar, setTitleInView, showRecordedMenu, treeRowPlace, statusBarWidgetEntries, statusBarWidgetRows, projectOptionRows, projectToolWindowViewModes, readToolWindowLayouts, toolWindowMenuFor, toolWindowMenuItems, structureViewOptions } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry, StructureSort, SwitcherRow, ToolWindowLayouts, ToolWindowMenuPlace, ToolWindowViewMode } from './rocketbrainToolWindowLayouts.js';
@@ -144,7 +146,7 @@ import { IFileService } from '../../platform/files/common/files.js';
 import { registerWorkbenchContribution2, WorkbenchPhase } from '../common/contributions.js';
 import { EditorsOrder } from '../common/editor.js';
 import { EditorInput } from '../common/editor/editorInput.js';
-import { ITreeView, ITreeViewDescriptor, IViewDescriptorService, IViewsRegistry, ViewContainerLocation } from '../common/views.js';
+import { ITreeItem, ITreeView, ITreeViewDescriptor, IViewDescriptorService, IViewsRegistry, ViewContainerLocation } from '../common/views.js';
 import { IExplorerService } from '../contrib/files/browser/files.js';
 import { IClipboardService } from '../../platform/clipboard/common/clipboardService.js';
 import { IConfigurationService, ConfigurationTarget } from '../../platform/configuration/common/configuration.js';
@@ -203,8 +205,8 @@ type NavigationBarPlacement = 'top' | 'status' | 'hidden';
 interface NavigationBarSymbol {
 	name: string;
 	kind?: number;
-	range: { start: { line: number; character: number }; end: { line: number; character: number } };
-	selectionRange?: { start: { line: number; character: number } };
+	range: { startLineNumber: number; startColumn: number; endLineNumber: number; endColumn: number };
+	selectionRange?: { startLineNumber: number; startColumn: number };
 	children?: NavigationBarSymbol[];
 }
 // VS Code DocumentSymbol kinds: Method, Property, Field, Constructor, Function.
@@ -1607,6 +1609,10 @@ class RocketbrainWorkbench {
 	private navigationBarModelListener: { dispose(): void } | undefined;
 	private navigationBarLabelListener: { dispose(): void } | undefined;
 	private navigationBarUpdateSequence = 0;
+	// The segment of the file, the list open above it, and the row of a tree the bar shows in place of the file while it has the focus.
+	private navigationFile: HTMLElement | undefined;
+	private navigationList: NavigationList | undefined;
+	private navigationRow: { uri?: URI; label?: string; path?: ITreeItem[] } | undefined;
 	private readonly projectGroupTabsContext: IContextKey<boolean>;
 	private readonly panelWebviewFocusContext: IContextKey<boolean>;
 	private projectGroupTabs = true;
@@ -2381,6 +2387,14 @@ class RocketbrainWorkbench {
 		this.navigationBar = this.element('nav', 'rb-navigation-bar');
 		this.navigationBar.setAttribute('aria-label', 'Navigation Bar');
 		this.navigationBar.addEventListener('keydown', event => this.navigationBarKeydown(event));
+		// The place of a row gives way to that of the editor when the focus leaves the bar. A segment drawn again has it back by then.
+		this.navigationBar.addEventListener('focusout', event => {
+			if (!this.navigationRow || this.navigationBar.contains(event.relatedTarget as Node | null)) return;
+			void Promise.resolve().then(() => {
+				if (!this.navigationRow || this.navigationBar.contains(this.root.ownerDocument.activeElement)) return;
+				this.navigationRow = undefined; this.renderNavigationBar();
+			});
+		});
 		this.applyNavigationBarPlacement();
 		this.bindNavigationBarEditor();
 		const navigationBarActiveEditor = this.editors.onDidActiveEditorChange?.(() => this.bindNavigationBarEditor());
@@ -2700,6 +2714,14 @@ class RocketbrainWorkbench {
 			this.toolActions.find(action => action.dragTarget?.id === 'rocketbrain.bookmarks.view')?.open?.()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.focusStructureToolWindow', () =>
 			this.toolActions.find(action => action.dragTarget?.id === 'outline')?.open?.()));
+		// Alt+F1 in Structure asks where to show its file, below the chosen row. DataGrip mode has its places in the editor's list, which
+		// finds out here where the focus is.
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.structure.hasFocus', () => this.views.getFocusedView()?.id === 'outline'));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.structure.selectIn', () => {
+			const resource = this.editors.activeEditor?.resource, list = this.lists.lastFocusedList; if (!resource) return undefined;
+			if (!list?.getFocus().length) (list as { focusFirst?(): void } | undefined)?.focusFirst?.();
+			return this.currentMode() === 'java' ? this.commands.executeCommand('rocketbrain.project.row.selectIn', { resourceUri: resource }) : this.commands.executeCommand('rocketbrain.database.selectIn');
+		}));
 		// IntelliJ IDEA and DataGrip go to a Structure element on a single click (Structure Options > Navigate with Single
 		// Click, on at first). The Code OSS outline takes the workbench's double click setting; its tree, made again for each
 		// editor, is set as the click starts.
@@ -7426,6 +7448,7 @@ class RocketbrainWorkbench {
 		this.navigationBarModelListener?.dispose();
 		this.navigationBarEditorListener = undefined;
 		this.navigationBarModelListener = undefined;
+		this.navigationRow = undefined;
 		// A console that opens with the window gets the name with its data source a little later.
 		this.navigationBarLabelListener?.dispose();
 		this.navigationBarLabelListener = this.editors.activeEditor?.onDidChangeLabel?.(() => this.renderNavigationBar());
@@ -7457,7 +7480,10 @@ class RocketbrainWorkbench {
 	private renderNavigationBar(): void {
 		const sequence = ++this.navigationBarUpdateSequence;
 		const editor = this.editors.activeTextEditorControl as ICodeEditor | undefined;
-		const activeResource = this.editors.activeEditor?.resource ?? editor?.getModel?.()?.uri;
+		const row = this.navigationRow, buttons = () => Array.from(this.navigationBar.children).filter((child): child is HTMLElement => child instanceof HTMLButtonElement);
+		const held = buttons().indexOf(this.root.ownerDocument.activeElement as HTMLElement);
+		this.navigationList?.close();
+		const activeResource = row?.uri ?? this.editors.activeEditor?.resource ?? editor?.getModel?.()?.uri;
 		const resource = activeResource && typeof activeResource.path === 'string' ? activeResource : undefined;
 		const folders = this.workspace.getWorkspace?.()?.folders ?? [];
 		const comparablePath = (uri: URI) => isWindows && uri.scheme === 'file' ? uri.path.toLocaleLowerCase() : uri.path;
@@ -7466,10 +7492,10 @@ class RocketbrainWorkbench {
 			(resourcePath === comparablePath(candidate.uri) ||
 				resourcePath.startsWith(comparablePath(candidate.uri).replace(/\/$/, '') + '/')))
 			.sort((left, right) => right.uri.path.length - left.uri.path.length)[0] : folders[0];
-		const segments: { label: string; kind: string; run: () => void | Promise<void> }[] = [];
-		const database = this.databasePath(resource);
-		if (database) database.forEach((label, index) => segments.push({ label, kind: index === database.length - 1 ? 'file' : 'database', run: async () => {
-			if (index === database.length - 1) this.editors.activeEditorPane?.focus();
+		const segments: { label: string; kind: string; run: () => void | Promise<void>; isFile?: boolean }[] = [];
+		const database = row?.path ? navigationTreeNames(row.path) : row ? undefined : this.databasePath(resource);
+		if (database) database.forEach((label, index) => segments.push({ label, kind: index === database.length - 1 ? 'file' : 'database', isFile: index === database.length - 1, run: async () => {
+			if (index === database.length - 1 && !row) this.editors.activeEditorPane?.focus();
 			else await this.views.openView('rocketbrain.databases', true);
 		} }));
 		else if (folder) segments.push({ label: folder.name, kind: 'project', run: async () => {
@@ -7484,8 +7510,8 @@ class RocketbrainWorkbench {
 				const uri = folder ? URI.joinPath(folder.uri, ...parts.slice(0, index + 1)) :
 					URI.from({ scheme: resource.scheme, authority: resource.authority ?? '',
 						path: '/' + parts.slice(0, index + 1).join('/') });
-				const file = index === parts.length - 1;
-				segments.push({ label: parts[index], kind: file ? 'file' : 'directory', run: file
+				const isLast = index === parts.length - 1, file = isLast && (!row || row.label !== undefined);
+				segments.push({ label: isLast && row?.label || parts[index], kind: file ? 'file' : 'directory', isFile: isLast, run: file
 					? () => this.editors.openEditor({ resource })
 					: async () => {
 						await this.views.openView('rocketbrain.project', true);
@@ -7493,7 +7519,7 @@ class RocketbrainWorkbench {
 					} });
 			}
 		}
-		const appendSegment = (label: string, kind: string, run: () => void | Promise<void>) => {
+		const appendSegment = (label: string, kind: string, run: () => void | Promise<void>, sign?: number | string) => {
 			if (this.navigationBar.children.length) {
 				const separator = this.element('span', 'rb-navigation-separator');
 				separator.textContent = '›'; separator.setAttribute('aria-hidden', 'true');
@@ -7503,61 +7529,124 @@ class RocketbrainWorkbench {
 			button.setAttribute('type', 'button');
 			button.setAttribute('data-kind', kind);
 			button.setAttribute('aria-label', `${kind}: ${label}`);
-			button.textContent = label;
+			navigationName(button, label, sign);
 			button.addEventListener('click', () => { void Promise.resolve(run()).catch(error => this.notifications.error(error)); });
 			this.navigationBar.append(button);
+			return button;
 		};
-		this.navigationBar.replaceChildren();
-		for (const segment of segments) appendSegment(segment.label, segment.kind, segment.run);
+		this.navigationBar.replaceChildren(); this.navigationFile = undefined;
+		const databaseIcon = database && (row?.path ?? navigationTreePath(this.databaseTreeRows(), database.slice(1)))?.at(-1)?.themeIcon?.id;
+		for (const segment of segments) { const button = appendSegment(segment.label, segment.kind, segment.run, segment.isFile ? databaseIcon : undefined); if (segment.isFile) this.navigationFile = button; }
 		this.syncNavigationBarVisibility();
+		// Drawing the segments again leaves the focus where it was in the bar.
+		if (held >= 0) buttons()[Math.min(held, segments.length - 1)]?.focus();
 		const caret = editor?.getPosition?.();
-		if (!resource || database || !caret || this.currentMode() !== 'java') return;
-		void this.commands.executeCommand<NavigationBarSymbol[]>('vscode.executeDocumentSymbolProvider', resource)
+		if (!resource || database || (row ? !/\.java$/iu.test(resource.path) : !caret) || this.currentMode() !== 'java') return;
+		// The command of the same name with "vscode." is there for extensions only.
+		void this.commands.executeCommand<NavigationBarSymbol[]>('_executeDocumentSymbolProvider', resource)
 			.then(symbols => {
 				if (sequence !== this.navigationBarUpdateSequence || !Array.isArray(symbols)) return;
-				const line = caret.lineNumber - 1, column = caret.column - 1;
-				const contains = (symbol: NavigationBarSymbol) =>
-					(line > symbol.range.start.line || line === symbol.range.start.line && column >= symbol.range.start.character) &&
-					(line < symbol.range.end.line || line === symbol.range.end.line && column <= symbol.range.end.character);
+				// A file about one class goes by the name of the class, which has no segment of its own then.
+				const only = navigationOnlyType(resource.path, symbols);
+				if (only && this.navigationFile) { const name = navigationSymbolName(only.name); navigationName(this.navigationFile, name, only.kind); this.navigationFile.setAttribute('aria-label', `file: ${name}`); }
+				if (row || !caret) return;
+				const { lineNumber: line, column } = caret, isJava = /\.java$/iu.test(resource.path);
+				const contains = ({ range }: NavigationBarSymbol) =>
+					(line > range.startLineNumber || line === range.startLineNumber && column >= range.startColumn) &&
+					(line < range.endLineNumber || line === range.endLineNumber && column <= range.endColumn);
 				let candidates = symbols;
 				while (true) {
 					const match = candidates.find(symbol => symbol?.range && contains(symbol));
 					if (!match) break;
 					if (!this.navigationBarShowMembers && navigationBarMemberKinds.has(match.kind ?? -1)) break;
-					const start = match.selectionRange?.start ?? match.range.start;
-					appendSegment(match.name, 'symbol', () => {
+					const start = match.selectionRange ?? match.range;
+					if (match !== only) appendSegment(isJava ? navigationSymbolName(match.name) : match.name, 'symbol', () => {
 						const active = this.editors.activeTextEditorControl as ICodeEditor | undefined;
-						const position = { lineNumber: start.line + 1, column: start.character + 1 };
+						const position = { lineNumber: start.startLineNumber, column: start.startColumn };
 						active?.setPosition(position);
 						active?.revealPositionInCenter(position);
 						active?.focus();
-					});
+					}, match.kind);
 					candidates = match.children ?? [];
 				}
 			}).catch(() => { /* Path navigation remains available without a symbol provider. */ });
 	}
 
 	private navigationBarKeydown(event: KeyboardEvent): void {
+		// The keys end here, or those of the status bar around it would act on them too.
+		if (!event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && this.navigationList?.key(event.key)) { event.preventDefault(); event.stopPropagation(); return; }
 		const buttons = Array.from(this.navigationBar.children).filter((child): child is HTMLButtonElement =>
 			child instanceof HTMLButtonElement);
 		const active = this.navigationBar.ownerDocument.activeElement;
 		const index = buttons.indexOf(active as HTMLButtonElement);
 		if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
-			event.preventDefault();
+			event.preventDefault(); event.stopPropagation();
+			this.navigationList?.close();
 			buttons[Math.max(0, Math.min(buttons.length - 1, index + (event.key === 'ArrowRight' ? 1 : -1)))]?.focus();
 		} else if (event.key === 'Escape') {
-			event.preventDefault();
-			(this.editors.activeTextEditorControl as ICodeEditor | undefined)?.focus();
+			event.preventDefault(); event.stopPropagation();
+			((this.editors.activeTextEditorControl as ICodeEditor | undefined) ?? this.editors.activeEditorPane)?.focus();
 		}
 	}
 
+	/** Alt+Home and Select In | Navigation Bar: the file of the editor, or the row of the Project or Database Explorer tree with the focus,
+	 *  gets the focus in the bar, and its neighbours open above it. Without a file the bar starts at its first segment. */
 	private focusNavigationBar(): boolean {
 		if (this.navigationBarPlacement === 'hidden') return false;
 		if (this.navigationBarPlacement === 'status' && !this.layout.isVisible(Parts.STATUSBAR_PART)) return false;
-		const first = Array.from(this.navigationBar.children).find((child): child is HTMLButtonElement =>
+		const row = this.navigationTreeRow();
+		// The bar is drawn anew, since the class of a file may have become known after the caret came to rest.
+		if (!this.navigationBar.contains(this.root.ownerDocument.activeElement)) { this.navigationRow = row; this.renderNavigationBar(); }
+		const file = this.navigationFile, target = file ?? Array.from(this.navigationBar.children).find((child): child is HTMLButtonElement =>
 			child instanceof HTMLButtonElement);
-		first?.focus();
-		return !!first;
+		target?.focus();
+		if (file) void this.navigationNeighbours().then(rows => {
+			// The focus may have gone on, or the bar was drawn again, while the names were read.
+			if (this.navigationFile !== file || this.root.ownerDocument.activeElement !== file || !rows.length) return;
+			this.navigationList?.close(); this.navigationList = showNavigationList(this.root, file, 'Navigation Bar', rows);
+		}).catch(() => { /* The segment keeps the focus without a list. */ });
+		return !!target;
+	}
+
+	private navigationTreeRow(): typeof this.navigationRow {
+		const active = this.root.ownerDocument.activeElement;
+		const focused = (tree: ITreeView | undefined) => active && (tree?.container as HTMLElement | undefined)?.contains(active) ? tree?.getFocus()[0] : undefined;
+		const own = focused(this.projectTreeView()), kind = /^rocketbrain\.project\.(directory|file|member)\b/u.exec(own?.contextValue ?? '')?.[1];
+		if (own?.resourceUri && kind) {
+			const uri = URI.revive(own.resourceUri), name = uri.path.slice(uri.path.lastIndexOf('/') + 1);
+			return { uri, ...kind === 'directory' ? {} : { label: kind === 'file' && own.label?.label || name } };
+		}
+		const found = focused(this.databaseTreeView()), path = found && navigationTreePath(this.databaseTreeRows(), found.handle);
+		return path && { path };
+	}
+
+	private databaseTreeRows(): readonly ITreeItem[] | undefined {
+		return (this.databaseTreeView() as (ITreeView & { root?: ITreeItem }) | undefined)?.root?.children;
+	}
+
+	/** The rows beside the one the bar is on: those of its folder in the project or of its data source in Files, or those Database Explorer has read. */
+	private async navigationNeighbours(): Promise<NavigationNeighbour[]> {
+		const row = this.navigationRow, resource = row ? row.uri : this.editors.activeEditor?.resource, names = row ? undefined : this.databasePath(resource);
+		const run = (work: () => unknown) => () => void Promise.resolve().then(work).catch(error => this.notifications.error(error));
+		if (row?.path || names && names[0] !== 'Database Consoles') {
+			const path = row?.path ?? navigationTreePath(this.databaseTreeRows(), names!.slice(1)), current = path?.at(-1), isDefinition = resource?.scheme === 'rocketbrain-object-source';
+			const rows: readonly ITreeItem[] = (path && path.length > 1 ? path[path.length - 2].children : current ? this.databaseTreeRows() : undefined) ?? [];
+			return rows.map(item => ({ label: item.label?.label ?? '', icon: item.themeIcon?.id, isCurrent: item === current, run: run(async () => {
+				const command = navigationRowCommand(item, isDefinition), tree = this.databaseTreeView();
+				if (command) return this.commands.executeCommand(command, { $treeViewId: 'rocketbrain.databases', $treeItemHandle: item.handle });
+				await this.views.openView('rocketbrain.databases', true); tree?.setSelection([item]); tree?.setFocus(item); return tree?.reveal(item);
+			}) }));
+		}
+		if (resource?.scheme !== 'file') return [];
+		const rows = await this.commands.executeCommand<{ uri: string; label: string; directory: boolean; current: boolean; profileId?: string }[]>('rocketbrain.project.neighbours', resource.toString());
+		return (Array.isArray(rows) ? rows : []).map(item => {
+			const uri = URI.parse(item.uri);
+			return { label: item.label, isCurrent: item.current, ...item.directory ? { icon: 'folder' } : { dress: (line, label) => this.menuCommands?.dressFile(uri, line, label) }, run: run(async () => {
+				if (item.profileId) return this.commands.executeCommand('rocketbrain.db.files.openConsole', { kind: 'console', resourceUri: uri, profileId: item.profileId });
+				if (!item.directory) return this.editors.openEditor({ resource: uri });
+				await this.views.openView('rocketbrain.project', true); return this.commands.executeCommand('rocketbrain.project.revealUri', uri);
+			}) } satisfies NavigationNeighbour;
+		});
 	}
 
 	private renderToolbar(): void {

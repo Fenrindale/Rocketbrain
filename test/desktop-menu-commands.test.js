@@ -27,7 +27,7 @@ const codeOss = { name: 'code-oss', setup(build) {
   build.onResolve({ filter: /^\.\.\/(?:\.\.|contrib|services|common)\// }, () => ({ path: 'all', namespace: 'code-oss' }));
   build.onLoad({ filter: /.*/, namespace: 'code-oss' }, () => ({ contents, loader: 'js' }));
 } };
-const entry = "export * from './rocketbrainMenuCommands'; export * from './rocketbrainRecentFiles'; export { ProgressService, MenuRegistry } from '../services/progress/browser/progressService.js';";
+const entry = "export * from './rocketbrainMenuCommands'; export * from './rocketbrainRecentFiles'; export { intellijMainMenuSpec, datagripMainMenuSpec } from './rocketbrainTitlebarMenu'; export { ProgressService, MenuRegistry } from '../services/progress/browser/progressService.js';";
 let bundle;
 const build = async more => (await esbuild.build({ stdin: { contents: entry, resolveDir: workbench, loader: 'ts' }, plugins: [codeOss], bundle: true, write: false, logLevel: 'silent', ...more })).outputFiles[0].text;
 
@@ -54,6 +54,27 @@ test('words, folds, marks and directions', async () => {
   assert.deepEqual(hiddenDeclarations([type], 40, 5), [3]);
   assert.deepEqual(['  12 שלום', 'a שלום', '12 ='].map(firstDirection), ['rtl', 'ltr', undefined]);
   assert.deepEqual(recentMatches([{ label: 'Shape.java' }, { label: 'pom.xml' }], 'AP').map(found => [found.row.label, found.at]), [['Shape.java', 2]]);
+});
+
+test('Enable Command Completion of the Code menu switches the setting and shows a mark while it is on', async () => {
+  const module_ = { exports: {} }, own = {}, element = () => ({ append() {}, setAttribute() {}, addEventListener() {}, removeEventListener() {}, remove() {}, style: {}, classList: { add() {}, toggle() {} } });
+  new Function('module', 'exports', 'globalThis', await build({ format: 'cjs', platform: 'node' }))(module_, module_.exports, own);
+  // Services that answer nothing, as only the settings matter here.
+  const nothing = new Proxy(() => {}, { get: (_, name) => name === Symbol.toPrimitive ? () => '' : name === Symbol.iterator ? () => [][Symbol.iterator]() : nothing, apply: () => nothing });
+  const settings = {}, writes = [], services = { IConfigurationService: { getValue: key => settings[key], updateValue(key, value, target) { writes.push([key, value, target]); settings[key] = value; }, onDidChangeConfiguration: () => ({ dispose() {} }) } };
+  const document = { ...element(), createElement: element, documentElement: element(), body: element() }; document.defaultView = { ...element(), setTimeout, clearTimeout, document };
+  const run = async (id, ...args) => own.rbCommands[id]?.({ get: name => services[name] ?? nothing }, ...args);
+  let failure; module_.exports.connectMenuCommands({ root: { ...element(), ownerDocument: document, querySelector: () => null, querySelectorAll: () => [] }, run: (...args) => run(...args).catch(error => { failure = error; }), say() {}, tool: () => undefined, lastTool: () => undefined, sides: () => ({ left: false, right: false }), hideSide() {}, maximize() {}, list() {}, closeFirstNotification() {}, zoomed() {}, read: () => null, write() {} });
+  await new Promise(setImmediate); assert.equal(failure, undefined);
+  const row = module_.exports.MenuRegistry.getCommand('rocketbrain.desktop.commandCompletion');
+  assert.deepEqual([row.title, row.toggled, row.precondition], ['Enable Command Completion', 'config.rocketbrain.java.commandCompletion', undefined]);
+  await run('rocketbrain.desktop.commandCompletion'); await run('rocketbrain.desktop.commandCompletion');
+  assert.deepEqual(writes, [['rocketbrain.java.commandCompletion', false, 2], ['rocketbrain.java.commandCompletion', true, 2]], 'a setting nobody wrote is on');
+  // The row stands at the end of Code | Code Completion of IntelliJ IDEA; DataGrip has none.
+  const { intellijMainMenuSpec, datagripMainMenuSpec } = module_.exports;
+  const rows = (list, name) => list.find(item => item.title === name || item.t === name)?.[list === intellijMainMenuSpec ? 'items' : 's'];
+  assert.deepEqual(rows(rows(intellijMainMenuSpec, 'Code'), 'Code Completion').at(-1), { t: 'Enable Command Completion', c: 'rocketbrain.desktop.commandCompletion' });
+  assert.doesNotMatch(JSON.stringify(datagripMainMenuSpec), /Command Completion/);
 });
 
 test('Recent Files stands as recorded, filters by typed letters and turns to the edited files', options, async t => {

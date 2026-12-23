@@ -4755,11 +4755,23 @@
         },
         "rocketbrain.java.postfixDisabled": {
           "type": "array",
-          "items": { "type": "string", "enum": ["arg", "assert", "cast", "castvar", "else", "for", "fori", "format", "forr", "if", "inst", "instanceof", "iter", "lambda", "nn", "not", "notnull", "null", "opt", "par", "reqnonnull", "return", "serr", "souf", "sout", "soutv", "stream", "switch", "synchronized", "throw", "toList", "toSet", "try", "var", "while"] },
+          "items": { "type": "string", "enum": ["arg", "assert", "cast", "castvar", "else", "field", "for", "fori", "format", "forr", "if", "inst", "instanceof", "iter", "lambda", "nn", "not", "notnull", "null", "opt", "par", "reqnonnull", "return", "serr", "souf", "sout", "soutv", "stream", "switch", "synchronized", "throw", "toList", "toSet", "try", "var", "while"] },
           "uniqueItems": true,
           "default": [],
           "scope": "resource",
           "description": "Editor | General | Postfix Completion: the Java postfix templates that are not offered."
+        },
+        "rocketbrain.java.commandCompletion": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Editor | General | Code Completion: Enable command completion. A dot typed after a Java expression or name also lists the commands that can be run there, and a second dot lists only them."
+        },
+        "rocketbrain.java.postfixAsCommands": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Editor | General | Postfix Completion: Show postfix completions as command completions. The Java postfix templates are also in the list of commands."
         },
         "rocketbrain.java.gradleHome": {
           "type": "string",

@@ -6,6 +6,7 @@
 const { changed, declarationAt, isName } = require('./introduce');
 const { createIntroduce } = require('./introduce-vscode');
 const { javaFile, partsAround } = require('./java-syntax');
+const { createClassSignatureWindow } = require('./class-signature-window');
 const { createClassWindows } = require('./class-windows');
 const { createDelegateWindows } = require('./delegate-windows');
 const { createFunctionalWindows } = require('./functional-windows');
@@ -80,7 +81,8 @@ function registerRefactoringWindows(vscode, { java, request, state, usages }) {
       return pointOf(item, kind(offsetAt(text, item.range.start), what));
     }));
   }
-  const introduce = createIntroduce(tools, shown), signature = createSignatureWindows(tools, shown), classes = createClassWindows(tools, shown), methods = createMethodWindows(tools, shown, classes), moves = createMoveWindows(tools, shown, classes, { usages, withoutParameter: signature.withoutParameter }), makers = createObjectWindows(tools, shown, classes, methods, { classByName: moves.classByName, introduce }), objects = { ...makers, ...createDelegateWindows(tools, shown, classes, methods, makers) }, functions = createFunctionalWindows(tools, classes, methods, introduce), types = createTypeWindows(tools, shown, classes, methods, { usages });
+  const introduce = createIntroduce(tools, shown), signature = createSignatureWindows(tools, shown, (at, found) => classSignature.changeClass(at, found)), classes = createClassWindows(tools, shown), methods = createMethodWindows(tools, shown, classes), moves = createMoveWindows(tools, shown, classes, { usages, withoutParameter: signature.withoutParameter }), makers = createObjectWindows(tools, shown, classes, methods, { classByName: moves.classByName, introduce }), objects = { ...makers, ...createDelegateWindows(tools, shown, classes, methods, makers) }, functions = createFunctionalWindows(tools, classes, methods, introduce), types = createTypeWindows(tools, shown, classes, methods, { usages });
+  const classSignature = createClassSignatureWindow(tools, shown, classes, methods, types);
 
   /**
    * What another name changes. The Java engine also says which file gets another name; it is asked itself, because an edit of the

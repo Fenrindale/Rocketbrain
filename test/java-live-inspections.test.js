@@ -12,7 +12,7 @@ const { fileURLToPath, pathToFileURL } = require('node:url');
 const { readBundledEngine } = require('../src/java/bundled-engine');
 const { problemTable } = require('../src/inspections/checks');
 const { InspectedFile, suppressStatement } = require('../src/inspections/inspection-run');
-const { ACT, TAKE, checksOf, registerLiveInspections } = require('../src/inspections/java-live');
+const { ACT, OFFERS, TAKE, checksOf, registerLiveInspections } = require('../src/inspections/java-live');
 const { Superseded, readInspection } = require('../src/inspections/java-inspector');
 const { PROJECT_DEFAULT, inspections: catalog, newProfile, toolState } = require('../src/inspections/profile');
 
@@ -167,6 +167,23 @@ test('what else can be done at the caret is looked up only when somebody asks', 
   const now = file.getText(); view.state.chosen = 0; view.ran.length = 0; await view.act(modifier.command.arguments[0]); const [[, asked]] = view.ran; assert.deepEqual([asked.now, asked.plain, asked.rows.map(row => row.label)], [1, true, ['public', 'package-private']]); assert.equal(file.getText(), `public ${now}`); const [, again] = await ask(); view.state.chosen = 1; await view.act(again.command.arguments[0]); assert.equal(file.getText(), `public ${now}`, 'what is there already');
   // An answer for an older text is of no use.
   const late = ask(); file.set(`${CODE}\n`); assert.deepEqual(await late, []); view.state.mode = 'database'; assert.deepEqual(await ask(), []);
+});
+
+test('command completion asks for the text without its dots, and takes what it was offered', async t => {
+  // Type.. behind the first field: the problems were found in this text, but their places are asked for without the dots.
+  const typed = CODE.replace('one;', 'one..;'), places = [], list = [{ title: 'Split into declaration and assignment', edits: [[14, 22, 'int one;\n    one = 1;']] }], types = [{ start: 14, end: 21, type: 'void' }, { start: 10, end: 30, type: 'int' }];
+  const found = ['in\t0', 'problem\tFieldMayBeFinal\t18\t21\t\t0\tFirst', "fix\tMake 'one' final", 'edit\t14\t14\tfinal ', 'problem\tunused\t33\t36\t\t0\tSecond', 'fix\tRemove it', 'edit\t29\t37\t'], inspector = standIn([{ part: found }]);
+  const profile = newProfile(PROJECT_DEFAULT); profile.tools.unused = { on: true, level: 'INFORMATION', highlight: '', rest: true, scopes: [], kept: [] };
+  const view = world(t, { 'src/A.java': typed }, { profile, create: value => ({ ...inspector.create(value), offers: async (request, at) => { places.push([request.text, at]); return list; }, types: async (request, at) => { places.push([request.text, at, 'types']); return types; } }) }), file = view.show('src/A.java'); await until(() => view.problems(file));
+  const offers = (more, text = CODE) => view.commands.get(OFFERS)(file.uri, text, { at: 21, from: 14, to: 22, ...more }), first = await offers();
+  assert.deepEqual(first, { isVoid: false, offers: [{ title: "Make 'one' final", isProblem: true, edits: [[14, 14, 'final ']] }, list[0]] }); assert.deepEqual(places.splice(0), [[CODE, 21]]);
+  const second = await offers({ from: 27, to: 35, isCall: true }); assert.deepEqual([second.isVoid, second.offers[0]], [true, { title: 'Remove it', isProblem: false, edits: [[23, 36, '']] }], 'with its line'); assert.deepEqual(places.splice(0), [[CODE, 21], [CODE, 21, 'types']]);
+  assert.deepEqual((await offers({ at: 30, isCall: true })).isVoid, false, 'another expression ends there'); assert.deepEqual(view.problems(file), ['2 FieldMayBeFinal'], 'what was found stays');
+  // The dots are gone when it is taken.
+  file.set(CODE); await view.act({ do: 'take', uri: file.uri.toString(), offer: first.offers[1] }); assert.equal(file.getText(), CODE.replace('int one;', 'int one;\n    one = 1;'));
+  file.set(CODE); await view.act({ do: 'take', uri: file.uri.toString(), offer: { title: 'Copy it', edits: [], copied: 'text' } }); assert.equal(view.state.copied, 'text'); assert.equal(file.getText(), CODE);
+  view.ran.length = 0; await view.act({ do: 'take', uri: file.uri.toString(), offer: { title: "Safe delete 'two'", removed: 31 } }); assert.deepEqual([view.ran.map(([id]) => id), file.offsetAt(view.state.editor.selection.start)], [['rocketbrain.java.safeDelete'], 31]);
+  assert.equal(await view.commands.get(OFFERS)(uri(view.at('src/Other.java')), CODE, { at: 0, from: 0, to: 0 }), undefined); view.vscode.workspace.isTrusted = false; assert.equal(await offers(), undefined);
 });
 
 test('Type Info asks the inspector for the expressions at the caret of the text as it is', async t => {

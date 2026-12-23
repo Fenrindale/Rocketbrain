@@ -70,12 +70,14 @@ jobs:
           }
           Get-PSDrive -PSProvider FileSystem | Select-Object Name, @{Name='FreeGiB';Expression={[math]::Round($_.Free / 1GB, 2)}} | Format-Table
 
-      - name: Verify DDL URI contract against pinned Code OSS source
+      - name: Verify DDL URI contract and completion list against pinned Code OSS source
         shell: pwsh
         run: |
           $env:ROCKETBRAIN_CODEOSS_SOURCE = Join-Path $env:RUNNER_TEMP 'rocketbrain-codeoss/CodeOSS'
           node --test test/db-ddl-tab-label-pinned-uri.test.js
           if ($LASTEXITCODE -ne 0) { throw 'Pinned URI contract test failed.' }
+          node --test test/command-completion-list.test.js
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned completion list test failed.' }
 
       - name: Install Code OSS dependencies and compile Windows app
         shell: pwsh

@@ -7,6 +7,7 @@ const { createTableEditor, sqliteTableModel } = require('./table-editor-vscode')
 const { createDataTransfer } = require('./data-transfer-vscode');
 const { mysqlView, sqliteView } = require('./view-model');
 const { jdbcTable } = require('./jdbc-ddl');
+const { switchOf } = require('./live/jdbc-source');
 const { inOrder, placeOf } = require('./table-ddl');
 const { registerSqlGeneratorWindow } = require('./sql-generator-window-vscode');
 
@@ -53,11 +54,24 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
   }
   function liveSource(item, family) {
     const detailOf = node => [...upwards(node)].find(at => at.details)?.details() ?? {};
+    /**
+     * What Database Explorer read of the table `what` stands for or is a part of, with the schema of that table: { schema, detail }. The row of the
+     * table reads it. Where that row does not stand above, as for a word of a console or a key that is shown below the schema, it is looked for by
+     * its name. `lenient` gives nothing where the data source shows no such table.
+     */
+    const readOf = async (what, lenient) => {
+      const name = what.table ?? what.name, found = [...upwards(what.node)].some(at => at.details) ? what : await tableNamed(item, what, name);
+      if (!found && !lenient) throw Error(`${name} is not among the tables Database Explorer shows of this data source. Refresh Database Explorer.`);
+      return found && { schema: found.schema, detail: await detailOf(found.node) };
+    };
     const script = family === 'sqlite' ? (what, options) => readScript(item.route().file, plain(what), options) : async (what, options) => {
       if (what.kind === 'view') throw Error('The JDBC driver gives no definition of a view.');
-      return jdbcTable({ name: what.table ?? what.name, detail: await detailOf(what.node), dialect: item.dialect, schema: what.schema, qualified: true, heading: false, ...(what.table && { only: what }), ...options });
+      // A part below a row that does not name its table (src/db/jdbc-vscode.js) would be written as a table of the part's name.
+      if (!what.table && what.kind !== 'table') throw Error('The JDBC driver gives no definition of this object.');
+      const { schema, detail } = await readOf(what);
+      return jdbcTable({ name: what.table ?? what.name, detail, dialect: item.dialect, schema, qualified: true, heading: false, ...(what.table && { only: what }), ...options });
     };
-    return { family, id: item.id, name: item.name, item, names: namesOf({ family, dialect: item.dialect, current: item.database }), script, detailOf,
+    return { family, id: item.id, name: item.name, item, names: namesOf({ family, dialect: item.dialect, current: item.database }), script, readOf,
       tableModel: async ({ name }) => sqliteTableModel(await readTable(item.route().file, name)),
       viewModel: async ({ name }) => { const { view } = await readTable(item.route().file, name); if (!view) throw Error(`${name} is no longer a view. Refresh Database Explorer.`); return sqliteView(view); },
       run: (sql, options) => live().run(item, sql, options), lend: (work, options) => live().lend(item, work, options), assertCurrent() { if (live().find(item.id)?.revision !== item.revision) throw Error('The data source changed. Select the object again.'); } };
@@ -129,7 +143,8 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
   async function write(kind, item) {
     const row = selected(item), source = sourceOf(row), target = targetOf(row), object = target?.table ? { ...target, name: target.table } : target;
     if (!object) throw Error('Select a table or view in Database Explorer.');
-    const columns = kind !== 'insertRows' ? [] : row.table?.columns ?? (await source.detailOf?.(row))?.columns ?? [];
+    // The list of an INSERT names the columns of the table, also for a part of it that stands below the schema. Where no row tells them it stays empty.
+    const columns = kind !== 'insertRows' ? [] : row.table?.columns ?? (await source.readOf?.(target, true))?.detail.columns ?? [];
     const text = template(kind, object, source.names, columns.map(column => column.name));
     await execute('rocketbrain.db.files.openDefaultConsole', { profileId: source.id });
     const editor = vscode.window.activeTextEditor;
@@ -138,6 +153,30 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     return editor.insertSnippet(new vscode.SnippetString((last.text.trim() ? '\n' : '') + text), last.range.end);
   }
 
+  /** The rows of the schemas below a data source, which can stand in a folder of their own. */
+  async function schemaRows(from, depth = 0) {
+    const rows = await children(from);
+    return (await Promise.all(rows.map(child => treePlace(child)?.place === 'schema' ? [child] : child.kind === 'source-folder' && depth < 2 && String(child.label?.label ?? child.label) === 'schemas' ? schemaRows(child, depth + 1) : []))).flat();
+  }
+  /** The table a data source shows under a name, as its row stands for it, or nothing. `what` is what asks for it: a part whose row stands below its schema, or a word of a console. */
+  async function tableNamed(item, what, name) {
+    // A data source can stand in folders of data sources; its tables stand below a schema, in their folder or in one of names that begin alike.
+    const sourceRow = async from => { for (const row of await children(from)) { const found = live()?.ofNode(row)?.id === item.id ? row : row.kind === 'source-folder' ? await sourceRow(row) : undefined; if (found) return found; } return undefined; };
+    // The table rows of a driver the user added have no place of their own (src/db/jdbc-vscode.js), but they read their table like the others.
+    const tableOf = row => treePlace(row)?.place === 'table' ? targetOf(row) : row.kind === 'jdbc-object' && !/VIEW/iu.test(row.object?.kind ?? '') ? { node: row, name: row.object.name, schema: row.object.schema || row.object.catalog || undefined } : undefined;
+    const tables = async from => (await Promise.all((await children(from)).map(row => { const table = tableOf(row); return table ? [table] : row.prefixFolder || treePlace(row)?.place === 'tables' ? tables(row) : []; }))).flat();
+    // A word of a console is meant in the schema the console works in, or in its database where the engine changes that instead. A table elsewhere is
+    // another table, also when it is the only one of its name. Where the engine has one place only, or the word or the row names none, the name alone counts.
+    const fold = text => String(text ?? '').toLowerCase(), by = switchOf(item.dialect);
+    const inPlace = ({ node }) => { const { schema, catalog } = node.objectTarget?.object ?? node.object ?? {}, place = by === 'catalog' ? catalog || schema : schema; return !by || !what.schema || !place || fold(place) === fold(what.schema); };
+    // The table of a part that stands below its schema, as a key can, is in that schema.
+    const above = [...upwards(what.node)].find(row => treePlace(row)?.place === 'schema'), top = above ? undefined : await sourceRow();
+    const named = (above ? await tables(above) : top ? (await Promise.all((await schemaRows(top)).map(tables))).flat().filter(inPlace) : []).filter(target => target.name === name);
+    if (named.length > 1) throw Error(`More than one schema of this data source has a table ${name}.`);
+    return named[0];
+  }
+  /** A column of a view has no statement of its own: the view's is shown. */
+  const ofView = target => target.kind === 'column' && target.tableKind === 'view' ? { ...target, kind: 'view', name: target.table, table: undefined } : target;
   /** Statements that make everything a row stands for. `original` keeps the text the server or the file holds. */
   /** A schema or a folder of its objects as the definitions take it. Some folders, such as virtual tables, name what they hold. */
   async function folderOf(row, source) {
@@ -152,12 +191,12 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       return source.script(await folderOf(row, source), options);
     }
     const targets = await targetsOf(row, children), texts = [];
-    for (const target of targets) texts.push(await source.script(target, options));
+    for (const target of targets) texts.push(await source.script(ofView(target), options));
     return texts.join('');
   }
   async function jdbcScript(source, row, qualified) {
     const every = treePlace(row).place === 'schema', tables = await tablesOf(row, children), made = [];
-    for (const target of tables) made.push({ name: target.name, detail: await source.detailOf(target.node), target });
+    for (const target of tables) made.push({ name: target.name, detail: (await source.readOf(target)).detail, target });
     if (!made.length) throw Error('The JDBC driver gives no definition of these objects.');
     return inOrder(made, ({ detail }) => (detail.foreignKeys ?? []).map(link => link.table))
       .map(({ name, detail, target }) => jdbcTable({ name, detail, dialect: source.names.dialect, schema: target.schema, qualified: qualified ?? !every, heading: false })).join('');
@@ -420,7 +459,8 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     if ((place ? tableKind : kind) !== 'table') throw Error('The JDBC driver gives no definition of this object.');
     const own = place ? table : name, { label } = source.names;
     const read = async () => {
-      const text = jdbcTable({ name: own, detail: await source.detailOf(row), dialect: source.names.dialect, schema });
+      // The table of a part is read by the row of the table, which does not stand above a key that is shown below the schema.
+      const { detail } = await source.readOf(target), text = jdbcTable({ name: own, detail, dialect: source.names.dialect, schema });
       return { text, at: place ? place.name == null ? 0 : placeOf(text, kind, label(name)) : placeOf(text, 'table', label(own)), dialect: source.names.dialect };
     };
     return objectSources.openSourceDefinition({ key: `${source.item.engine}:${source.id}`, object: { schema, name: own, kind: 'table' }, source: source.name, read,
@@ -497,10 +537,6 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     if (!row) throw Error('Select a data source in Database Explorer.');
     const source = place ? sourceOf(row) : places.ofId(live()?.ofNode(row)?.id ?? [...upwards(row)].find(node => node.kind === 'profile')?.profileId), { family } = source;
     const known = target => ['table', 'view', 'procedure', 'function'].includes(target.kind);
-    async function schemaRows(from, depth = 0) {
-      const rows = await children(from);
-      return (await Promise.all(rows.map(child => treePlace(child)?.place === 'schema' ? [child] : child.kind === 'source-folder' && depth < 2 && String(child.label?.label ?? child.label) === 'schemas' ? schemaRows(child, depth + 1) : []))).flat();
-    }
     async function inside(schemaRow) {
       const { name: schema } = targetOf(schemaRow);
       if (family === 'mysql') return (await source.objects(schema)).map(object => ({ schema, ...object }));
@@ -508,8 +544,8 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
         .map(object => ({ schema, name: object.name, kind: object.kind === 'view' ? 'view' : 'table' }));
       return (await Promise.all((await children(schemaRow)).map(child => targetsOf(child, children)))).flat().filter(known);
     }
-    // A column, a key and the like stand for their table.
-    const own = target => target.table ? { schema: target.schema, kind: target.tableKind, name: target.table } : target;
+    // A column, a key and the like stand for their table, whose row is above theirs.
+    const own = target => target.table ? { schema: target.schema, kind: target.tableKind, name: target.table, node: target.node } : target;
     const found = !place || place === 'schema' ? (await Promise.all((place ? [row] : await schemaRows(row)).map(inside))).flat() : (await targetsOf(row, children)).map(own).filter(known);
     const objects = family === 'jdbc' ? found.filter(object => object.kind === 'table') : found;
     if (!objects.length) throw Error('There is no table, view or routine to write.');
@@ -529,7 +565,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
   // Not commands: the data sources, for the other windows that work on them, and the Export Data window of a grid.
   return Object.defineProperties(actions, { places: { value: places }, dumpOf: { value: dumpOf }, definitionText: { value: row => ddlOf(row) },
     // The same by name, for a word of a console: { kind, schema, name, table } as Find Usages names it.
-    definitionOf: { value: async (id, target) => places.ofId(id).script(target.kind === 'column' ? { tableKind: 'table', ...target } : target, { original: false }) }, exportGrid: { value: transfer.exportGrid } });
+    definitionOf: { value: async (id, target) => places.ofId(id).script(ofView(target), { original: false }) }, exportGrid: { value: transfer.exportGrid } });
 }
 
 function registerTreeObjects(context, vscode, dependencies) {

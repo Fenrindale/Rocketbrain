@@ -59,6 +59,14 @@ test('a definition for the console names the schema, and a part of a table is a 
   assert.equal(await write({ kind: 'check', name: 'CONSTRAINT_1' }, other), 'alter table rocketbrain_fixture.qd_trig\n    add check (`n` > 0);\n\n');
   assert.equal(await write({ kind: 'index', name: 'PRIMARY' }, other), 'create unique index `PRIMARY`\n    on rocketbrain_fixture.qd_trig (id);\n\n');
   await assert.rejects(write({ kind: 'key', name: 'gone' }), /no longer in the table/u);
+  // A column has its words alone, without its key and without the schema.
+  assert.equal(await renderDefinition(loaded, metadata(), { qualified: true, heading: false, only: { kind: 'column', name: 'id' } }), 'alter table departments\n    add id int not null;\n\n');
+  await assert.rejects(write({ kind: 'column', name: 'gone' }), /gone is no longer in the table/u);
+  // A counter that gets its word after its index, as recorded for this table, has it in the statement of the column.
+  const plain = recorded.objects.find(item => item.name === 'qd_plain'), late = { ...table, object: { ...table.object, name: 'qd_plain' }, source: plain.source };
+  assert.match(plain.text, /\(\n {4}id int,\n[^]+\n {4}modify id int auto_increment;$/u);
+  assert.equal(await write({ kind: 'column', name: 'id' }, late), 'alter table qd_plain\n    add id int auto_increment;\n\n');
+  assert.equal(await write({ kind: 'column', name: 'k' }, late), 'alter table qd_plain\n    add k int null;\n\n');
   const trigger = { object: { schema: 'rocketbrain_fixture', name: 'qd_before', kind: 'trigger' }, dialect: 'mariadb', source: 'CREATE DEFINER=`rb_fixture`@`127.0.0.1` TRIGGER qd_before BEFORE INSERT ON qd_trig FOR EACH ROW SET NEW.n = 1' };
   assert.equal(await write(undefined, trigger), 'create definer = rb_fixture@`127.0.0.1` trigger rocketbrain_fixture.qd_before\n    before insert\n    on rocketbrain_fixture.qd_trig\n    for each row\n    SET NEW.n = 1;\n\n');
 });

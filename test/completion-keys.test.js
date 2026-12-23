@@ -21,11 +21,11 @@ async function open(marked, { items = [], language = 'java', settings = {} } = {
   const model = { getLanguageId: () => language, getVersionId: () => version, getLineContent: () => line, getValueInRange: () => line.slice(0, at) };
   const controller = { model: { get state() { return state; }, onDidTrigger, onDidSuggest, onDidCancel }, widget: { value: { getFocusedItem: () => state ? { item: { completion: rows[0] } } : undefined, isFrozen: () => false } },
     acceptSelectedSuggestion() { const start = /[\w$]*$/u.exec(line.slice(0, at)).index, [before, after = ''] = rows[0].text.split('$'); line = line.slice(0, start) + before + after + line.slice(at); at = start + before.length; version++; state = 0; cancel({ retrigger: false }); } };
-  let closed = 0; controller.cancelSuggestWidget = () => { closed++; state = 0; };
-  const editor = { getContribution: () => controller, getModel: () => model, getPosition: () => ({ lineNumber: 1, column: at + 1 }), setSelection: range => { at = range.positionColumn - 1; }, executeEdits(_, [{ range, text }], [caret]) { line = line.slice(0, range.startColumn - 1) + text + line.slice(range.endColumn - 1); at = caret.positionColumn - 1; }, onWillType, onDidType, onDidDispose: () => ({ dispose() {} }) };
-  connectCompletionKeys({ editors: { listCodeEditors: () => [editor], onCodeEditorAdd: () => ({ dispose() {} }) }, setting: key => settings[key], keep() {} });
+  let closed = 0, command; const ran = []; controller.cancelSuggestWidget = () => { closed++; state = 0; };
+  const editor = { trigger: () => { ran.push('take'); controller.acceptSelectedSuggestion(); }, getContribution: () => controller, getModel: () => model, getPosition: () => ({ lineNumber: 1, column: at + 1 }), setSelection: range => { at = range.positionColumn - 1; }, executeEdits(_, [{ range, text }], [caret]) { line = line.slice(0, range.startColumn - 1) + text + line.slice(range.endColumn - 1); at = caret.positionColumn - 1; }, onWillType, onDidType, onDidDispose: () => ({ dispose() {} }) };
+  connectCompletionKeys({ editors: { listCodeEditors: () => [editor], onCodeEditorAdd: () => ({ dispose() {} }) }, setting: key => settings[key], keep() {}, active: () => editor, on: (id, _, run) => { command = [id, run]; }, run: id => { ran.push(id); } });
   const shown = () => `${line.slice(0, at)}|${line.slice(at)}`, wait = () => new Promise(done => setTimeout(done, 5));
-  return { shown, async freeze() { suggest({ completionModel: { items: rows }, isFrozen: true }); await wait(); return closed; }, async ask(auto = false, found = items) { state = 1; trigger({ auto }); state = 3; rows = found; suggest({ completionModel: { items: found.map(item => ({ textLabel: item.text.replace(/\W.*$/u, '') })) }, isFrozen: false }); await wait(); return shown(); }, async narrow(found) { rows = found; suggest({ completionModel: { items: found }, isFrozen: false }); await wait(); return shown(); },
+  return { shown, async freeze() { suggest({ completionModel: { items: rows }, isFrozen: true }); await wait(); return closed; }, async ask(auto = false, found = items) { state = 1; trigger({ auto }); state = 3; rows = found; suggest({ completionModel: { items: found.map(item => ({ textLabel: item.text.replace(/\W.*$/u, ''), completion: item })) }, isFrozen: false }); await wait(); return shown(); }, async complete() { assert.equal(command[0], 'rocketbrain.desktop.completeWithSuggestion'); await command[1](); return ran; }, async narrow(found) { rows = found; suggest({ completionModel: { items: found }, isFrozen: false }); await wait(); return shown(); },
     type(sign) { willType(sign); const closing = { '(': ')', '[': ']' }[sign]; if (sign === ')' && line[at] === ')') at++; else { line = line.slice(0, at) + sign + (closing && !/\w/u.test(line[at] ?? '') ? closing : '') + line.slice(at); at++; } version++; didType(sign); return shown(); } };
 }
 const of = (kind, text) => ({ kind, text }), two = item => [item, of(METHOD, 'other()')];
@@ -36,6 +36,21 @@ test('Ctrl+Space writes the only item at once', async () => {
   // The only item waits inside a name, at the start of a statement and behind new; overloads are one item.
   const stays = async (marked, found) => (await open(marked, { items: found })).ask(); assert.equal(await stays('name.tr|im()', only), 'name.tr|im()'); assert.equal(await (await open('select la|bel', { items: [of(FIELD, 'label')], language: 'sql' })).ask(), 'select la|bel'); assert.equal(await stays('a(); st|', [of(METHOD, 'stop();')]), 'a(); st|'); assert.equal(await stays('new Spa|', [of(CLASS, 'Spare($)')]), 'new Spa|'); assert.equal(await stays('int a = anew|', [of(FIELD, 'anewer')]), 'int a = anewer|'); assert.equal(await stays('name.subs|', [of(METHOD, 'substring($)'), of(METHOD, 'substring($)')]), 'name.substring(|)');
   const several = await open('name.t|', { items: two(only[0]) }); assert.equal(await several.ask(), 'name.t|'); assert.equal(await several.narrow(only), 'name.t|', 'a list that was narrowed by typing waits too');
+});
+
+test('commands wait for a key of their own', async () => {
+  const rename = { ...of(4, 'Rename'), sortText: '~~command:0001' }, fix = { ...of(4, 'Delete'), sortText: '~~command:0002!' }, trim = of(METHOD, 'trim()'), open2 = async (marked, items) => { const editor = await open(marked, { items }); return [editor, await editor.ask()]; };
+  // The only member is written at once whatever commands stand behind it, and a command never.
+  assert.equal((await open2('name.tr|', [trim, rename, fix]))[1], 'name.trim()|'); assert.equal((await open2('name..ren|', [rename]))[1], 'name..ren|'); assert.equal((await open2('name.t|', [trim, of(METHOD, 'toString()'), rename]))[1], 'name.t|');
+  assert.equal((await open2('void a(String..|)', [of(KEYWORD, '.'), rename]))[1], 'void a(String..|)', 'behind two dots the list stays'); assert.equal((await open2('a(b[1]..ren|)', [of(KEYWORD, 'renew'), rename]))[1], 'a(b[1]..ren|)');
+  // No sign takes a command: a blank and a bracket belong to what is looked for.
+  for (const sign of [' ', '(', '.', ';', ',']) { const [editor] = await open2('a..surround|', [rename, fix]); assert.equal(editor.type(sign), `a..surround${sign}|${sign === '(' ? ')' : ''}`); }
+  // The second of two dots leaves the member alone; behind letters a dot takes it, and without commands it does as before.
+  const [dots] = await open2('name.|', [trim, of(METHOD, 'length()'), rename]); assert.equal(dots.type('.'), 'name..|'); const [letters] = await open2('name.t|', [trim, of(METHOD, 'toString()'), rename]); assert.equal(letters.type('.'), 'name.trim().|'); const [plain] = await open2('name.|', [trim, of(METHOD, 'length()')]); assert.equal(plain.type('.'), 'name.trim().|');
+});
+
+test('Complete Statement runs a chosen command and leaves the statement to it', async () => {
+  const run = async items => { const editor = await open('name.t|', { items }); await editor.ask(); return editor.complete(); }, rename = { ...of(4, 'Rename'), sortText: '~~command:0001' }; assert.deepEqual(await run([rename, of(METHOD, 'trim()')]), ['take']); assert.deepEqual(await run([of(METHOD, 'trim()'), of(METHOD, 'toString()'), rename]), ['take', 'rocketbrain.java.completeStatement']);
 });
 
 test('a list that fits no longer closes', async () => {

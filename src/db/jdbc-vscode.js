@@ -16,7 +16,7 @@ const { createJdbcDriverLogCapture, supportedJdbcLogProvider } = require('./jdbc
 const { createJdbcLogSettingsState } = require('./jdbc-log-settings-state');
 const { safeJdbcError } = require('./jdbc-safe-error');
 const { createTreeRows } = require('./source-tree');
-const { driverDetail, schemasOf } = require('./engine-tree');
+const { driverDetail, schemasOf, unread } = require('./engine-tree');
 const { defaults: viewDefaults } = require('./explorer-view-options');
 
 const language = 'rocketbrain-jdbc';
@@ -283,9 +283,12 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
     const catalog = api.catalog(), connectionId = api.connectionId();
     if (catalogSeen?.connectionId !== connectionId) catalogSeen = { connectionId, at: new Date().toISOString() };
     const plans = api.supportsPostgreSqlPlans();
+    // A row reads its table by its number in the list of this connection. Another connection of the same source numbers its objects anew.
+    const current = () => here() && api.connectionId() === connectionId;
     return treeRows.outlineRows(parent, { loadedAt: catalogSeen.at, schemas: schemasOf(catalog.objects, catalog.connection, (object, index) => {
       const contextValue = !plans ? undefined : ['TABLE', 'BASE TABLE'].includes(object.kind) ? 'rocketbrain.jdbcObjectTable' : ['VIEW', 'MATERIALIZED VIEW'].includes(object.kind) ? 'rocketbrain.jdbcObjectView' : undefined;
-      return { row: { kind: 'jdbc-object', objectIndex: index, object: { ...object }, contextValue }, details: async () => here() ? driverDetail(await api.describe(index)) : { columns: [] } };
+      const details = async () => { const detail = current() && driverDetail(await api.describe(index)); return detail && current() ? detail : unread(); };
+      return { row: { kind: 'jdbc-object', objectIndex: index, object: { ...object }, contextValue }, details };
     }) });
   }
   database?.attachJdbcSource(explorer);

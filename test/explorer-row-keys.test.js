@@ -113,3 +113,29 @@ test('the quick actions of each kind of row', async () => {
   assert.equal(titles(list('object', false))[5], '4 Edit Data (off)'); assert.equal(list('group')[0].rows[0].number, '1'); for (const row of list('object')) if (row.run) row.run();
   assert.deepEqual(run, ['rocketbrain.db.tree.refresh', 'rocketbrain.db.tree.key.jump', 'rocketbrain.db.tree.editData', 'rocketbrain.db.tree.goToDdl']);
 });
+
+// The writers alone. The way of the popup to them, from a row and from a word of a console, is in test/tree-objects-definitions.test.js.
+test('the writer of every engine has a statement for a column', async t => {
+  const { sqliteScript } = require('../src/db/live/sqlite-definition'), { mysqlScript } = require('../src/db/managed-table-definition'), { jdbcTable } = require('../src/db/jdbc-ddl'), { DatabaseSync } = require('node:sqlite');
+  const file = new DatabaseSync(':memory:'); t.after(() => file.close()); file.exec('create table lamp(id integer primary key, room text not null default \'hall\' references room(name)); create table "odd name"("my col" int); create virtual table note using fts5(body, kept unindexed)');
+  const all = (sql, ...values) => file.prepare(sql).all(...values), ask = (name, table = 'lamp') => sqliteScript(all, { kind: 'column', schema: 'main', table, name });
+  assert.equal(ask('id'), 'alter table lamp\n    add id integer;\n\n'); assert.equal(ask('ROOM'), "alter table lamp\n    add room text default 'hall' not null;\n\n"); assert.equal(ask('my col', 'odd name'), 'alter table "odd name"\n    add "my col" int;\n\n');
+  assert.throws(() => ask('gone'), /no column gone/u); assert.throws(() => ask('id', 'gone'), /no table gone/u);
+  // The file's list of objects and a virtual table have rows of columns in the tree too. The words of a virtual table are for its module.
+  assert.equal(ask('sql', 'sqlite_master'), 'alter table sqlite_master\n    add sql TEXT;\n\n'); assert.equal(ask('kept', 'note'), 'alter table note\n    add kept;\n\n');
+  const load = async object => { assert.deepEqual(object, { schema: 'home', name: 'lamp', kind: 'table' }); return { object, dialect: 'mariadb', source: 'CREATE TABLE `lamp` (\n  `id` int(11) NOT NULL AUTO_INCREMENT,\n  `room` varchar(20) DEFAULT NULL,\n  PRIMARY KEY (`id`)\n) ENGINE=InnoDB' }; };
+  const query = async sql => ({ rows: sql.includes('SCHEMATA') ? [['InnoDB', 'utf8mb4_general_ci', '']] : [] });
+  assert.equal(await mysqlScript({ kind: 'column', schema: 'home', table: 'lamp', name: 'id' }, query, load), 'alter table lamp\n    add id int auto_increment;\n\n');
+  assert.equal(await mysqlScript({ kind: 'column', schema: 'home', table: 'lamp', name: 'room' }, query, load), 'alter table lamp\n    add room varchar(20) null;\n\n');
+  // A counter whose key is a plain index gets its word after the table is made. The column has it all the same.
+  const late = async object => ({ object, dialect: 'mariadb', source: 'CREATE TABLE `lamp` (\n  `id` int(11) NOT NULL AUTO_INCREMENT,\n  `room` varchar(20) DEFAULT NULL,\n  KEY `by_id` (`id`)\n) ENGINE=InnoDB' });
+  assert.match(await mysqlScript({ kind: 'table', schema: 'home', name: 'lamp' }, query, late), /\(\n {4}id {3}int,\n[^]+\nalter table home\.lamp\n {4}modify id int auto_increment;\n\n$/u);
+  assert.equal(await mysqlScript({ kind: 'column', schema: 'home', table: 'lamp', name: 'id' }, query, late), 'alter table lamp\n    add id int auto_increment;\n\n');
+  assert.equal(jdbcTable({ name: 'LAMP', schema: 'PUBLIC', qualified: true, heading: false, detail: { columns: [{ name: 'ID', type: 'INTEGER', nullable: false }], keys: [{ primary: true, columns: ['ID'] }] }, only: { kind: 'column', name: 'ID' } }), 'alter table LAMP\n    add ID INTEGER not null;\n\n');
+  assert.throws(() => jdbcTable({ name: 'LAMP', schema: 'PUBLIC', detail: {} }), /has not read the table LAMP/u, 'a table that was not read is not written as an empty one');
+});
+
+test('a console whose data source has no name still opens the popup', async () => {
+  const h = app(), popup = registerDefinitionPopup(h.vscode); await popup.show({ source: '', name: 'lamp', kind: 'table', text: 'create table lamp;' });
+  const [[, [entry]]] = take(h.calls); assert.match(entry.uri, /^rocketbrain-db-definition:\/lamp\.sql\?\d+$/u); popup.dispose(); h.dispose();
+});

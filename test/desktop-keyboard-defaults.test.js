@@ -510,6 +510,15 @@ test('Java Implement and Override use the IntelliJ Windows keys only in a writab
   }
 });
 
+test('Alt+F1 opens Select In from the editor and from Structure, one command for each place', () => {
+  for (const compiled of [false, true]) {
+    const rows = evaluateProfile(compiled).filter(([key, command]) => key === 'alt+f1' && command === 'rocketbrain.desktop.structure.selectIn');
+    assert.equal(rows.length, 1);
+    assert.match(rows[0][2], /listFocus.*!editorTextFocus.*focusedView == outline/); assert.doesNotMatch(rows[0][2], /rocketbrain.workspaceMode/);
+    for (const [, command, when] of evaluateProfile(compiled).filter(([key]) => key === 'alt+f1')) if (command !== 'rocketbrain.desktop.structure.selectIn') assert.match(when, /editorTextFocus && !listFocus|focusedView == rocketbrain\.(?:project|databases)|rocketbrain\.project/, command + ' has another place');
+  }
+});
+
 test('Alt+Home focuses the Navigation Bar of both modes in source and compiled Windows profiles', () => {
   for (const compiled of [false, true]) {
     const rows = evaluateProfile(compiled).filter(([key, command]) =>

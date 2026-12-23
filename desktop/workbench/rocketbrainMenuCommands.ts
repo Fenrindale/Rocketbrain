@@ -404,6 +404,7 @@ export function connectMenuCommands(host: MenuCommandsHost) {
 			if (closed.length) folds.toggleCollapseState(closed.map(at => folds.regions.toRegion(at)));
 		}, 'editorIsOpen');
 		on('rocketbrain.desktop.scrollWhileTyping', 'Scroll to Results During Typing', () => settings.updateValue('editor.find.cursorMoveOnType', settings.getValue('editor.find.cursorMoveOnType') === false, ConfigurationTarget.USER), undefined, 'config.editor.find.cursorMoveOnType');
+		on('rocketbrain.desktop.commandCompletion', 'Enable Command Completion', () => settings.updateValue('rocketbrain.java.commandCompletion', settings.getValue('rocketbrain.java.commandCompletion') === false, ConfigurationTarget.USER), undefined, 'config.rocketbrain.java.commandCompletion');
 
 		// The line of the caret goes to a third of the way down, where the originals put it (docs/desktop-04850-editor-keys.md).
 		on('rocketbrain.desktop.scrollToCenter', 'Scroll to Center', () => {

@@ -4,7 +4,7 @@
 // layout recorded in _local/qa-0313/ddl (DataGrip 2026.3 with MariaDB 11.4). A statement with a part this does not know is an error,
 // so that the caller can show the statement of the server instead.
 
-const { HEADER, constraint, addConstraint, createTable, createIndex, keyColumns } = require('./table-ddl');
+const { HEADER, constraint, addColumn, addConstraint, createTable, createIndex, keyColumns } = require('./table-ddl');
 
 const SHARED = ('ACCESSIBLE ADD ALL ALTER ANALYZE AND AS ASC ASENSITIVE BEFORE BETWEEN BIGINT BINARY BLOB BOTH BY CALL CASCADE CASE CHANGE CHAR CHARACTER CHECK COLLATE COLUMN CONDITION CONSTRAINT CONTINUE ' +
   'CONVERT CREATE CROSS CURRENT_DATE CURRENT_TIME CURRENT_TIMESTAMP CURRENT_USER CURSOR DATABASE DATABASES DAY_HOUR DAY_MICROSECOND DAY_MINUTE DAY_SECOND DEC DECIMAL DECLARE DEFAULT DELAYED DELETE DESC DESCRIBE ' +
@@ -210,7 +210,7 @@ function columnWords(row, label, facts = {}, outer) {
 /**
  * `facts`: { engine, collation, collations, options }: the default engine, the collation of the schema, the default collation of each
  * character set, and the options information_schema names. `prefix` is the schema in front of the names, with its dot.
- * `only`: { kind: 'key' | 'foreignKey' | 'check' | 'index', name } asks for the statement that adds this part, under the name `renamed` if there is one.
+ * `only`: { kind: 'column' | 'key' | 'foreignKey' | 'check' | 'index', name } asks for the statement that adds this part, under the name `renamed` if there is one.
  */
 function tableDdl(sql, options = {}) {
   const label = name => mysqlName(name, options.dialect, options.facts?.mode);
@@ -263,6 +263,11 @@ function tableStatements({ name, rows: read, primary, keys, options: given, comm
   for (const item of keys.checks.filter(unnamed)) add('check', item.name, constraint(undefined, [item.text], 4));
   for (const item of keys.checks.filter(item => !unnamed(item)).sort(order)) add('check', item.name, constraint(label(item.name), [item.text], 4));
   const title = prefix + label(name);
+  if (only?.kind === 'column') {
+    const row = rows.find(item => item.label === label(only.name)); if (!row) throw Error(`${only.name} is no longer in the table. Refresh Database Explorer.`);
+    // A counter that waits for its key belongs to the column all the same.
+    return [addColumn(label(name), late.includes(row) ? { ...row, more: counter(row) } : row)];
+  }
   if (only) {
     const index = only.kind === 'index' && (only.name === 'PRIMARY' ? primary && { name: 'PRIMARY', kind: 'unique', ...primary } : [...keys.unique, ...keys.plain].find(key => key.name === only.name));
     if (index) return [createIndex(index.name === 'PRIMARY' ? '`PRIMARY`' : label(index.name), title, { kind: index.kind, columns: index.columns, more: index.more })];

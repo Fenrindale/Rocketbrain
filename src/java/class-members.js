@@ -19,6 +19,19 @@ const source = text => { const { parts, tokens } = javaFile(text); return { text
 const lineStart = (text, offset) => text.lastIndexOf('\n', offset - 1) + 1;
 const indentAt = (text, offset) => /^[ \t]*/u.exec(text.slice(lineStart(text, offset)))[0];
 
+// The words and signs of a file stand in the order of the text and none reaches into the next one. So a place among them is found by
+// halving, and what is asked about a member walks over its own tokens only: a long class asks for each of thousands of members.
+/** The first index that a test holds for, when it holds for all behind it too; the length when it holds for none. */
+function firstWhere(length, holds) {
+  let low = 0, high = length;
+  while (low < high) { const middle = (low + high) >> 1; if (holds(middle)) high = middle; else low = middle + 1; }
+  return low;
+}
+/** The index of the first token that doesn't begin before a place, and of the first that ends behind one. Without a place nothing is cut off. */
+const tokenFrom = (tokens, offset) => firstWhere(tokens.length, index => !(tokens[index].start < offset)), tokenBehind = (tokens, offset) => firstWhere(tokens.length, index => tokens[index].end > offset);
+/** The tokens that stand between two places, and those that begin between them. */
+const tokensIn = (tokens, from, to) => tokens.slice(tokenFrom(tokens, from), tokenBehind(tokens, to)), startingIn = (tokens, from, to) => tokens.slice(tokenFrom(tokens, from), tokenFrom(tokens, to));
+
 /** Where what belongs to a part begins: the comments right above it. A comment behind the part before it belongs to that one. */
 function commentsBefore(text, from, start) {
   const region = text.slice(from, start), first = /^[^\r\n]*/u.exec(region)[0].length, comments = [...region.matchAll(COMMENT)].filter(match => from === 0 || match.index >= first);
@@ -36,7 +49,7 @@ const withTail = (text, end) => end + (/^[ \t]*(?:\/\/[^\r\n]*|\/\*[^\r\n]*?\*\/
 
 /** The names behind extends and implements, and what stands in <> behind the name of a type. */
 function headOf({ text, tokens }, node) {
-  const list = tokens.filter(token => token.start >= node.name[1] && token.end <= node.body.start), head = { generics: '', extends: undefined, implements: undefined, permits: undefined };
+  const list = tokensIn(tokens, node.name[1], node.body.start), head = { generics: '', extends: undefined, implements: undefined, permits: undefined };
   let depth = 0, round = 0, current;
   for (const [index, { value, start, end }] of list.entries()) {
     const before = depth;
@@ -55,7 +68,7 @@ function headOf({ text, tokens }, node) {
 
 /** The text of the type before a name: "List<String>". Brackets behind the name belong to it. */
 function typeBefore({ text, tokens }, start, name) {
-  const list = tokens.filter(token => token.start >= start && token.end <= name[0]);
+  const list = tokensIn(tokens, start, name[0]);
   let at = 0;
   for (;;) {
     if (list[at]?.value === '@') { at += 2; while (list[at]?.value === '.') at += 2; if (list[at]?.value === '(') { let depth = 0; do { if (list[at].value === '(') depth++; else if (list[at].value === ')') depth--; at++; } while (depth && at < list.length); } }
@@ -69,18 +82,23 @@ function typeBefore({ text, tokens }, start, name) {
 }
 
 /** A type of a file: where it begins with its words and comments, its head and its members in the order of the text. */
-function classOf(file, node) {
+function classOf(file, node, known = new Map()) {
   const { text, parts, tokens } = file, owner = node.parent?.type === 'class-body' ? node.parent : undefined;
+  // known: what all the types of a file ask about a list of parts is worked out once for them.
+  const once = (list, make) => { if (!known.has(list)) known.set(list, make()); return known.get(list); };
   const boundary = (around, start, before) => {
     let end = before ?? (around ? around.start + 1 : 0), depth = 0;
     // The last ; outside of brackets: behind the constants of an enum, or behind an import.
-    for (const { value, start: at, end: to } of tokens) { if (at < end) continue; if (at >= start) break; if ('({['.includes(value)) depth++; else if (')}]'.includes(value)) depth--; else if (value === ';' && !depth) end = to; }
+    for (let index = tokenFrom(tokens, end); index < tokens.length && tokens[index].start < start; index++) { const { value, end: to } = tokens[index]; if ('({['.includes(value)) depth++; else if (')}]'.includes(value)) depth--; else if (value === ';' && !depth) end = to; }
     return end;
   };
-  const fromOf = (list, around, item) => boundary(around, item.start, list.filter(other => other !== item && other.end <= item.start).reduce((end, other) => Math.max(end, other.end), 0) || undefined);
+  // A part begins behind the one of its list that ends last before it. No part is empty, so its own end is never taken for that.
+  const fromOf = (list, around, item) => { const ends = once(list, () => list.map(other => other.end).sort((a, b) => a - b)); return boundary(around, item.start, ends[firstWhere(ends.length, index => ends[index] > item.start) - 1] || undefined); };
+  const tops = () => once(parts, () => parts.filter(part => part.type === 'type' && !part.parent));
   // A class within a method begins behind the statement before it.
-  const tops = parts.filter(part => part.type === 'type' && !part.parent), from = !owner && node.parent ? tokens.findLast(token => token.end <= node.start && ['{', '}', ';'].includes(token.value))?.end ?? node.start : fromOf(owner ? owner.members : tops, owner, node), start = tokens.find(token => token.start >= from)?.start ?? node.start;
-  const words = tokens.filter(token => token.start >= start && token.end <= node.start).map(token => token.value), name = text.slice(...node.name), comments = commentsBefore(text, from, start), isInterface = node.word === 'interface' || node.word === '@interface';
+  const statementBefore = () => { let index = tokenBehind(tokens, node.start) - 1; while (index >= 0 && !['{', '}', ';'].includes(tokens[index].value)) index--; return tokens[index]?.end ?? node.start; };
+  const from = !owner && node.parent ? statementBefore() : fromOf(owner ? owner.members : tops(), owner, node), start = tokens[tokenFrom(tokens, from)]?.start ?? node.start;
+  const words = tokensIn(tokens, start, node.start).map(token => token.value), name = text.slice(...node.name), comments = commentsBefore(text, from, start), isInterface = node.word === 'interface' || node.word === '@interface';
   const own = { file, node, name, kind: node.word, start, end: node.end, at: comments.at, doc: comments.doc, modifiers: words, visibility: visibilityIn(words), isAbstract: isInterface || words.includes('abstract'), isInterface, head: headOf(file, node), indent: indentAt(text, start) };
   const names = []; for (let around = node; around; around = around.parent) if (around.type === 'type') names.unshift(text.slice(...around.name));
   own.path = names.join('.'); own.fullName = [file.package, own.path].filter(Boolean).join('.');
@@ -88,10 +106,11 @@ function classOf(file, node) {
   return own;
 }
 function membersOf(own, node, from) {
-  const { file, isInterface } = own, { text, tokens } = file, start = tokens.find(token => token.start >= from)?.start ?? node.start, { at, doc } = commentsBefore(text, from, start), end = withTail(text, node.end);
-  const words = node.modifiers ?? tokens.filter(token => token.start >= start && token.end <= node.start).map(token => token.value), isNested = node.type === 'type';
+  const { file, isInterface } = own, { text, tokens } = file, start = tokens[tokenFrom(tokens, from)]?.start ?? node.start, { at, doc } = commentsBefore(text, from, start), end = withTail(text, node.end);
+  const words = node.modifiers ?? tokensIn(tokens, start, node.start).map(token => token.value), isNested = node.type === 'type';
   const base = { node, start, end, stop: node.end, at, doc, modifiers: words, visibility: visibilityIn(words) === 'package' && isInterface ? 'public' : visibilityIn(words), isOverriding: words.includes('Override') };
-  if (node.type === 'initializer' || !isNested && !node.name && !node.names) return [{ ...base, kind: 'initializer', name: '', label: '' }];
+  // What has no name is told like a block. That is also a line the reader took for a field while it is being typed: ");" or "= 1;".
+  if (node.type === 'initializer' || !isNested && !node.name && !node.names?.length) return [{ ...base, kind: 'initializer', name: '', label: '' }];
   if (isNested) { const name = text.slice(...node.name); return [{ ...base, kind: node.word === 'interface' ? 'interface' : 'class', name, nameAt: node.name, label: name, isStatic: words.includes('static') || node.word !== 'class' || isInterface }]; }
   if (node.type === 'method') {
     const name = text.slice(...node.name), { text: type, generics, start: typeAt } = typeBefore(file, start, node.name), isStatic = words.includes('static');
@@ -100,28 +119,30 @@ function membersOf(own, node, from) {
   }
   const { text: type, start: typeAt } = typeBefore(file, start, node.names[0]);
   return node.names.map((range, index) => {
-    const name = text.slice(...range), next = node.names[index + 1], until = next ? tokens.findLast(token => token.value === ',' && token.start < next[0] && token.start >= range[1])?.start ?? next[0] : node.end - 1, sign = tokens.find(token => token.start >= range[1] && token.start < until && token.value === '=');
+    const name = text.slice(...range), next = node.names[index + 1], until = next ? startingIn(tokens, range[1], next[0]).findLast(token => token.value === ',')?.start ?? next[0] : node.end - 1, sign = startingIn(tokens, range[1], until).find(token => token.value === '=');
     const brackets = text.slice(range[1], sign?.start ?? until).trim(), value = sign && text.slice(sign.end, until).trim();
     return { ...base, kind: 'field', name, nameAt: range, type: `${type}${brackets}`, typeAt, index, count: node.names.length, value, isStatic: isInterface || words.includes('static'), isFinal: isInterface || words.includes('final'), label: `${name}: ${type}${brackets}` };
   });
 }
 /** A member of a class without a name, as the members of the others are described. */
-const memberOf = (file, node) => membersOf({ file, isInterface: false }, node, file.tokens.findLast(token => token.end <= node.start)?.end ?? 0);
+const memberOf = (file, node) => membersOf({ file, isInterface: false }, node, file.tokens[tokenBehind(file.tokens, node.start) - 1]?.end ?? 0);
+/** Types of a file as classOf tells them, with what they ask in common worked out once. */
+const classesFor = (file, nodes) => { const known = new Map(); return nodes.map(node => classOf(file, node, known)); };
 /** The type around a place, with its words and comments; else the first type of the file. */
 function classAt(text, offset, file = source(text)) {
-  const list = file.parts.filter(node => node.type === 'type' && node.body && ['class', 'interface', 'enum', 'record', '@interface'].includes(node.word)).map(node => classOf(file, node));
+  const list = classesFor(file, file.parts.filter(node => node.type === 'type' && node.body && ['class', 'interface', 'enum', 'record', '@interface'].includes(node.word)));
   return list.filter(item => item.at <= offset && offset <= item.end).sort((a, b) => (a.end - a.at) - (b.end - b.at))[0] ?? list.filter(item => !item.node.parent).sort((a, b) => a.at - b.at)[0];
 }
 const classLists = new WeakMap();
 /** The same for a file that is asked often: its classes are read once. */
 function classesOf(file) {
-  if (!classLists.has(file)) classLists.set(file, file.parts.filter(node => node.type === 'type' && node.body && ['class', 'interface', 'enum', 'record', '@interface'].includes(node.word)).map(node => classOf(file, node)));
+  if (!classLists.has(file)) classLists.set(file, classesFor(file, file.parts.filter(node => node.type === 'type' && node.body && ['class', 'interface', 'enum', 'record', '@interface'].includes(node.word))));
   return classLists.get(file);
 }
 function classIn(file, offset) {
   const list = classesOf(file); return list.filter(item => item.at <= offset && offset <= item.end).sort((a, b) => (a.end - a.at) - (b.end - b.at))[0] ?? list.filter(item => !item.node.parent).sort((a, b) => a.at - b.at)[0];
 }
-const classNamed = (text, path, file = source(text)) => file.parts.filter(node => node.type === 'type' && node.body).map(node => classOf(file, node)).find(item => item.path === path);
+const classNamed = (text, path, file = source(text)) => classesFor(file, file.parts.filter(node => node.type === 'type' && node.body)).find(item => item.path === path);
 
 /** The members in the order of the windows: what the class implements, types, static methods, methods, fields. */
 function shownMembers(own, { isConstant = false } = {}) {
@@ -135,8 +156,9 @@ function shownMembers(own, { isConstant = false } = {}) {
 /** The names in a range that stand for themselves, and those behind "this.". */
 function namesIn({ text, tokens }, from, to) {
   const found = [];
-  for (const [index, { value, start, end }] of tokens.entries()) {
-    if (start < from || end > to || !isName(value)) continue;
+  for (let index = tokenFrom(tokens, from), last = tokenBehind(tokens, to); index < last; index++) {
+    const { value, start, end } = tokens[index];
+    if (!isName(value)) continue;
     const before = tokens[index - 1]?.value, isOwn = before === '.' && ['this', 'super'].includes(tokens[index - 2]?.value) && tokens[index - 3]?.value !== '.';
     if (['.', '::'].includes(before) && !isOwn) continue;
     found.push({ name: value, start, end, isCall: tokens[index + 1]?.value === '(', isOwn, isSuper: isOwn && tokens[index - 2].value === 'super', isAnnotation: before === '@' });
@@ -148,8 +170,9 @@ const localsIn = (file, from, to) => new Set(localPlaces(file, from, to).map(ite
 /** The same with the place of each. */
 function localPlaces({ tokens }, from, to) {
   const found = [];
-  for (const [index, { value, start, end }] of tokens.entries()) {
-    if (start < from || end > to || !isName(value)) continue;
+  for (let index = tokenFrom(tokens, from), last = tokenBehind(tokens, to); index < last; index++) {
+    const { value, start, end } = tokens[index];
+    if (!isName(value)) continue;
     const before = tokens[index - 1], next = tokens[index + 1]?.value;
     const isDeclared = (isWord(before?.value) && !['return', 'throw', 'new', 'else', 'do', 'case', 'assert', 'instanceof', 'extends', 'implements', 'throws', 'package', 'import', 'class', 'interface', 'enum', 'record', 'yield'].includes(before.value) || ['>', ']', '...'].includes(before?.value) && before.end < start) && ['=', ';', ',', ')', ':', '['].includes(next);
     if (isDeclared || next === '->' && ['(', ',', '=', 'return', undefined].includes(before?.value) || ['(', ','].includes(before?.value) && [',', ')'].includes(next) && isLambdaHead(tokens, index)) { found.push({ name: value, start, end }); if (isDeclared) found.push(...othersOf(tokens, index).filter(item => item.end <= to)); }

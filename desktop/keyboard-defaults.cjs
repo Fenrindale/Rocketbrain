@@ -420,6 +420,7 @@ const newBindings = [
   ['ctrl+alt+shift+i', 'rocketbrain.java.runInspection', javaWorkspace + ' && !inQuickInput'],
   ['ctrl+alt+shift+i', 'rocketbrain.sql.runInspectionByName', databaseWorkspace + ' && !inQuickInput && isWorkspaceTrusted'],
   ['alt+f1', 'rocketbrain.editor.selectIn', editor + javaModeFile],
+  ['alt+f1', 'rocketbrain.desktop.structure.selectIn', toolTree + ' && focusedView == outline && isWorkspaceTrusted'],
   ['alt+f1', 'rocketbrain.database.selectIn', editor + ' && ' + databaseMode + ' && isWorkspaceTrusted && (editorLangId == sql || resourceScheme == file)'],
   ['ctrl+alt+o', 'editor.action.organizeImports', editorJava + ' && !editorReadonly && isWorkspaceTrusted && editorHasCodeActionsProvider'],
   ['ctrl+f6', 'rocketbrain.java.changeSignature', editableJava],

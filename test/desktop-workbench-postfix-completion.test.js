@@ -11,7 +11,7 @@ const { EXAMPLES } = require('../src/java/postfix-templates');
 
 const open = async (mode, stored = {}) => {
   const writes = [], values = new Map(Object.entries(stored));
-  const defaults = new Map([['rocketbrain.java.postfixCompletion', true], ['rocketbrain.java.postfixDisabled', []]]);
+  const defaults = new Map([['rocketbrain.java.postfixCompletion', true], ['rocketbrain.java.postfixAsCommands', require('../package.json').contributes.configuration.properties['rocketbrain.java.postfixAsCommands'].default], ['rocketbrain.java.postfixDisabled', []]]);
   const configurationService = {
     keys: () => ({ default: [...defaults.keys()] }),
     inspect: key => ({ defaultValue: defaults.get(key), userValue: values.get(key) }),
@@ -44,7 +44,7 @@ const open = async (mode, stored = {}) => {
 test('Postfix Completion has each original\'s rows, groups and templates, with the toolbar disabled', async () => {
   const java = await open('intellij');
   for (const [label, checked, disabled] of [['Enable postfix completion', true, false],
-    ['Show postfix completions as command completions', true, true]]) {
+    ['Show postfix completions as command completions', true, false]]) {
     assert.deepEqual([java.control(label).checked, java.control(label).disabled], [checked, disabled], label);
   }
   const rows = java.rows();
@@ -96,10 +96,11 @@ test('Selecting a template shows its code, the arrows fold and move, and Space t
   page.key(' ');
   const varRow = page.rows().find(row => row.name === 'var T name = expr');
   varRow.box.checked = false; varRow.box.listeners.get('change')();
+  page.change('Show postfix completions as command completions', false);
   page.change('Enable postfix completion', false);
   assert.deepEqual([page.control('Show postfix completions as command completions').disabled, page.control('Expand templates with').disabled],
     [true, true]);
   assert.equal(page.rows().find(row => row.name === 'nn if (expr != null)').disabled, false, 'the tree stays usable');
   await page.press('Apply');
-  assert.deepEqual(JSON.parse(JSON.stringify(page.writes.sort())), [['rocketbrain.java.postfixCompletion', false, 2], ['rocketbrain.java.postfixDisabled', ['if', 'var'], 2]]);
+  assert.deepEqual(JSON.parse(JSON.stringify(page.writes.sort())), [['rocketbrain.java.postfixAsCommands', false, 2], ['rocketbrain.java.postfixCompletion', false, 2], ['rocketbrain.java.postfixDisabled', ['if', 'var'], 2]]);
 });

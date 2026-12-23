@@ -17,6 +17,12 @@ function driverDetail(detail) {
 }
 
 /**
+ * What a row tells once its data source has another connection than the one the row was read with: nothing. It names no columns, so
+ * that the writer of a definition (src/db/jdbc-ddl.js) does not take it for a table that has none. Database Explorer shows no rows below it either way.
+ */
+const unread = () => ({});
+
+/**
  * The rows of the saved data sources of one engine. Kinds, context values and commands start with `name`.
  *
  * `tooltip` gets the profile. `opened(row)` is the open catalog of a source: { revision, connectionId, connection, objects }, or nothing.
@@ -38,9 +44,9 @@ function createEngineTree(vscode, { name, context = name, adapter, options, tool
       return { row: { kind: `${name}-object`, objectTarget: target, contextValue: `rocketbrain.${context}Object${data ? '' : 'ReadOnly'}`,
           ...(data && { command: { command: `rocketbrain.${context}.openObject`, title: 'Open Data', arguments: [target] } }) },
         details: async () => {
-          if (!current()) return { columns: [] };
+          if (!current()) return unread();
           const [detail, extra] = await Promise.all([describe(target), more?.(target)]);
-          return current() ? { ...driverDetail(detail), ...extra } : { columns: [] };
+          return current() ? { ...driverDetail(detail), ...extra } : unread();
         } };
     });
     return { schemas, loadedAt: now.loadedAt };
@@ -77,4 +83,4 @@ function schemasOf(objects, connection, read) {
   return [...schemas].sort(([one], [other]) => one < other ? -1 : 1).map(([name, found]) => ({ name, objects: found }));
 }
 
-module.exports = { createEngineTree, driverDetail, schemasOf };
+module.exports = { createEngineTree, driverDetail, schemasOf, unread };

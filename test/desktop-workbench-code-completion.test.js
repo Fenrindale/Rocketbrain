@@ -9,7 +9,7 @@ const test = require('node:test');
 const { createWorkbench } = require('./support/desktop-workbench-harness.js');
 
 // The settings of Rocketbrain behind the rows of Java (package.json, docs/desktop-04880-java-completion.md).
-const own = Object.entries(require('../package.json').contributes.configuration.properties).filter(([key]) => key.startsWith('rocketbrain.editor.completion.')).map(([key, item]) => [key, item.default]);
+const own = Object.entries(require('../package.json').contributes.configuration.properties).filter(([key]) => key.startsWith('rocketbrain.editor.completion.') || key === 'rocketbrain.java.commandCompletion').map(([key, item]) => [key, item.default]);
 const defaults = new Map([...own, ['editor.quickSuggestions', { other: 'on', comments: 'off', strings: 'off' }],
   ['editor.acceptSuggestionOnCommitCharacter', true], ['editor.parameterHints.enabled', true],
   ['javascript.suggest.includeAutomaticOptionalChainCompletions', true], ['javascript.suggest.classMemberSnippets.enabled', true]]);
@@ -76,7 +76,9 @@ test('Popup has the rows of each original in their order, with the recorded valu
   // Rows without Rocketbrain behavior keep the recorded value and are disabled.
   assert.deepEqual(['Match case:', 'Basic Completion', 'Sort suggestions alphabetically', 'Show the documentation popup in',
     'Enable command completion', 'Suggest names for class fields'].map(label => [java.control(label).checked, java.control(label).disabled]),
-  [[true, false], [true, false], [false, false], [false, true], [true, true], [false, true]]);
+  [[true, false], [true, false], [false, false], [false, true], [true, false], [false, true]]);
+  assert.deepEqual(['Show command completion as a separate group', 'Enable command completion for read-only files'].map(label => [java.control(label).checked, java.control(label).disabled]),
+    [[true, true], [true, true]]);
   assert.deepEqual([java.control('Insert parentheses automatically when applicable').disabled, java.control('Type-Matching Completion').disabled], [false, true]);
   assert.deepEqual([java.control('Documentation popup delay').value, java.control('Parameter info popup delay').value], ['500', '1000']);
   assert.deepEqual(['Show suggestions as you type', 'Insert selected suggestion by pressing space, dot, or other context-dependent keys',
@@ -120,12 +122,13 @@ test('the Popup rows with Rocketbrain behavior write the editor settings, and ch
   change('Suggest items with optional chaining for nullable types', false);
   change('Expand method bodies in completion for overrides', false);
   change('Match case:', false); change('Basic Completion', false); change('Sort suggestions alphabetically', true);
+  change('Enable command completion', false);
   await press('Apply');
   assert.deepEqual(writes.slice().sort(), [['editor.acceptSuggestionOnCommitCharacter', false, 2],
     ['editor.parameterHints.enabled', false, 2], ['editor.quickSuggestions', false, 2],
     ['javascript.suggest.classMemberSnippets.enabled', false, 2],
     ['javascript.suggest.includeAutomaticOptionalChainCompletions', false, 2],
-    ['rocketbrain.editor.completion.insertSingle', false, 2], ['rocketbrain.editor.completion.matchCase', false, 2], ['rocketbrain.editor.completion.sortAlphabetically', true, 2]]);
+    ['rocketbrain.editor.completion.insertSingle', false, 2], ['rocketbrain.editor.completion.matchCase', false, 2], ['rocketbrain.editor.completion.sortAlphabetically', true, 2], ['rocketbrain.java.commandCompletion', false, 2]]);
   writes.length = 0;
   change('Show suggestions as you type', true);
   await press('OK');

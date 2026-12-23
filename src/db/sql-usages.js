@@ -48,7 +48,7 @@ function sqlReferences(text, options = {}) {
   const tableOf = table => ({ key: `table:${table.schema}\0${table.name}`.toLowerCase(), kind: table.kind, schema: table.schema, name: table.name });
   const columnOf = (table, name) => {
     const own = table.columns.find(column => sameName(column, name)); if (own === undefined) return undefined;
-    return { key: `column:${table.schema}\0${table.name}\0${own}`.toLowerCase(), kind: 'column', schema: table.schema, table: table.name, name: own };
+    return { key: `column:${table.schema}\0${table.name}\0${own}`.toLowerCase(), kind: 'column', schema: table.schema, table: table.name, tableKind: table.kind, name: own };
   };
   const local = (kind, node, token) => ({ key: `${kind}:${idOf(node)}`, kind, name: token.value });
 
@@ -181,7 +181,7 @@ function scanTokens(tokens, { lookup, add, tableOf, columnOf }) {
 }
 
 const touching = (item, caret) => item.start <= caret && caret <= item.end;
-/** What the name at a place stands for, or undefined: { key, kind, name, schema?, table?, start, end }. A name before the caret counts too. */
+/** What the name at a place stands for, or undefined: { key, kind, name, schema?, table?, tableKind?, start, end }. A name before the caret counts too. */
 function usageTarget(text, caret, options = {}) {
   const all = options.references ?? sqlReferences(text, options), own = all.find(item => item.start <= caret && caret < item.end) ?? all.find(item => touching(item, caret));
   if (!own || own.name === undefined || own.means.length > 1 && text[own.start] === '*') return undefined;

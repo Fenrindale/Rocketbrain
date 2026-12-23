@@ -13,7 +13,7 @@ function registerDefinitionPopup(vscode) {
   return {
     /** Below the word at the caret, or below the chosen row of a tree. */
     async show({ source, name, kind, text, open }, isRow = false) {
-      const path = '/' + [source, name].map(part => String(part).replace(/[\\/]/gu, '_')).join('/') + '.sql', key = vscode.Uri.from({ scheme: SCHEME, path, query: String(++count) }).toString();
+      const path = '/' + [source, name].filter(part => part !== undefined && part !== '').map(part => String(part).replace(/[\\/]/gu, '_')).join('/') + '.sql', key = vscode.Uri.from({ scheme: SCHEME, path, query: String(++count) }).toString();
       kept.set(key, { text, open }); while (kept.size > KEPT) kept.delete(kept.keys().next().value);
       await vscode.commands.executeCommand(SHOW, [{ uri: key, line: 1, endLine: text.split('\n').length, at: { line: 1, column: 1 }, name: String(name), kind, icon: ICONS[kind] ?? 'file-code', where: '', opens: OPEN }], isRow);
     },

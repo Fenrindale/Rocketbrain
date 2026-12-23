@@ -34,13 +34,13 @@ async function renderDefinition(loaded, query, { original = false, qualified = f
 const refs = source => [...source.matchAll(/\bREFERENCES `((?:[^`]|``)+)`(?!\.)/gu)].map(([, name]) => name.replaceAll('``', '`'));
 /**
  * Statements that make what a row of Database Explorer stands for. `what`: { kind, schema, name, table, text, names } with the kinds schema, tables, views,
- * routines, table, view, procedure, function, trigger, key, foreignKey, check and index. `load(object)` gives what SHOW CREATE says of an object.
+ * routines, table, view, procedure, function, trigger, column, key, foreignKey, check and index. `load(object)` gives what SHOW CREATE says of an object.
  * Without `qualified` one object is written with its schema and the objects of a schema or folder without it.
  */
 async function mysqlScript(what, query, load, { original = false, qualified, renamed } = {}) {
   const { kind, schema } = what;
   if (!['schema', 'tables', 'views', 'routines'].includes(kind)) {
-    const part = ['key', 'foreignKey', 'check', 'index'].includes(kind);
+    const part = ['column', 'key', 'foreignKey', 'check', 'index'].includes(kind);
     return renderDefinition(await load(part ? { schema, name: what.table, kind: 'table' } : { schema, name: what.name, kind }), query, { original, qualified: qualified ?? true, heading: false, renamed, ...(part && { only: what }) });
   }
   const facts = original ? undefined : await ddlFacts(query, schema), wanted = object => what.names === undefined || what.names.includes(object.name), found = [];

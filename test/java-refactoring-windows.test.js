@@ -46,7 +46,7 @@ function app({ files = { [TILL]: till, [SHOP]: shop }, language = 'java', engine
   const edit = changes => ({ documentChanges: Object.entries(changes).map(([uri, after]) => Array.isArray(after) ? { kind: 'rename', oldUri: uri, newUri: after[0] }
     : { textDocument: { uri }, edits: [{ range: { start: { line: 0, character: 0 }, end: pointAt(texts[uri], texts[uri].length) }, newText: after }] }) });
   const vscode = { Uri, Position, Range, WorkspaceEdit, Selection: Range, languages: { registerCodeActionsProvider: () => ({ dispose() {} }) }, CodeActionKind: {}, window: { activeTextEditor: editor, showErrorMessage: async message => { log.push(message); }, showInformationMessage: async message => { log.push(message); } },
-    workspace: { isTrusted: true, textDocuments: documents, applyEdit: async change => {
+    workspace: { isTrusted: true, textDocuments: documents, getWorkspaceFolder: uri => /^file:/u.test(String(uri)) ? {} : undefined, openTextDocument: async uri => documents.find(item => String(item.uri) === String(uri)), applyEdit: async change => {
       const all = new Map();
       for (const item of change.items) all.set(item.uri, [...all.get(item.uri) ?? [], { start: offsetAt(texts[item.uri], item.range.start), end: offsetAt(texts[item.uri], item.range.end), text: item.text }]);
       for (const [uri, edits] of all) texts[uri] = changed(texts[uri], edits);
@@ -366,4 +366,17 @@ test('a method that overrides another one is changed through the topmost one', a
   const five = app({ files, engine, places: { super: () => [{ uri: 'jdt://contents/rt.jar/java.lang/Comparable.class', range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } } }] } });
   five.caret('total(int', 2); await five.run('signature'); five.select('sum + 7', 6, 1); await five.run('parameter');
   assert.deepEqual(five.seen[HINT].map(item => /one of a library/u.test(item.message)), [true, true]); assert.deepEqual(five.texts, files);
+});
+
+test('Change Signature on the row of a class changes the class, as with the caret on its name', async () => {
+  const references = () => [...uses(TILL, till, 'Till', [0]), ...uses(SHOP, shop, 'Till')], add = pressing('refactor', { parameters: [{ from: -1, name: 'T', bound: 'Shop', value: 'Shop' }] }), engine = { 'workspace/symbol': [{ name: 'Shop', containerName: '', location: { uri: SHOP } }] }, row = app({ engine, places: { references }, answers: { [WINDOW]: add } });
+  // The caret of the editor stands in a method: the row counts.
+  row.caret('total(int', 2); await row.tools.runAt('signature', new Uri(TILL));
+  const [window] = row.seen[WINDOW]; assert.deepEqual([window.title, window.items[0].code, window.items[1].rows], ['Change Class Signature', 'Till', []]);
+  const after = { [TILL]: till.replace('class Till {', 'class Till<T extends Shop> {'), [SHOP]: shop.replace('Till till', 'Till<Shop> till') }; assert.deepEqual(row.texts, after);
+  const caret = app({ engine, places: { references }, answers: { [WINDOW]: add } }); caret.caret('class Till', 8); await caret.run('signature'); assert.deepEqual(caret.texts, after); assert.deepEqual(caret.seen[HINT], []);
+  // A row of a class that can't have type parameters, and one without a class.
+  const COLOR = 'file:///p/Color.java', NOTE = 'file:///p/Note.java', none = app({ files: { [COLOR]: 'enum Color {\n    RED\n}\n', [NOTE]: '// later\n' } }); await none.tools.runAt('signature', new Uri(COLOR)); await none.tools.runAt('signature', new Uri(NOTE));
+  assert.deepEqual(none.seen[WINDOW], []); assert.match(none.seen[HINT][0].message, /enum can't have/u); assert.match(none.seen[HINT][1].message, /no class in this file/u);
+  const library = app({ places: { declaration: () => ({ uri: new Uri('jdt://contents/rt.jar/java.util/List.class'), text: 'package java.util;\npublic interface List<E> {}\n', offset: 37 }) } }); library.caret('Till {', 1); await library.run('signature'); assert.match(library.seen[HINT][0].message, /class belongs to a library/u); assert.deepEqual(library.seen[WINDOW], []);
 });

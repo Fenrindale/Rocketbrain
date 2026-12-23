@@ -200,3 +200,27 @@ test('a row of Database Explorer keeps its names in the list and opens by them',
   await f.invoke('toggleResource', { databaseRow: { ...row, name: '' } }); assert.equal(provider.getChildren(provider.getChildren()[0]).length, 1, 'a row without a name is not kept');
   await f.invoke('setResource', { databaseRow: row }, '4'); assert.deepEqual(provider.getChildren(provider.getChildren()[0]), []);
 });
+
+test('F11 takes a bookmark away whether or not it has a digit, and another digit only changes it', async () => {
+  const f = fixture(), provider = f.views.get('rocketbrain.bookmarks.view');
+  const row = { source: 'lamps', sourceName: 'lamps.sqlite', kind: 'table', schema: 'main', name: 'lamp' };
+  const keys = () => provider.getChildren(provider.getChildren()[0]).map(mark => mark.mnemonic);
+  const places = [
+    [digit => f.invoke('toggle' + digit), () => f.invoke('toggle')],
+    [digit => f.invoke('setResource', f.main.uri, digit), () => f.invoke('toggleResource', f.main.uri)],
+    [digit => f.invoke('setResource', { databaseRow: row }, digit), () => f.invoke('toggleResource', { databaseRow: row })]
+  ];
+  for (const [digit, plain] of places) {
+    await digit('5'); assert.deepEqual(keys(), ['5']);
+    await digit('6'); assert.deepEqual(keys(), ['6'], 'another digit changes it');
+    await plain(); assert.deepEqual(keys(), [], 'F11 removes it');
+    await plain(); assert.deepEqual(keys(), [undefined], 'and adds one without a digit');
+    await digit('5'); assert.deepEqual(keys(), ['5'], 'a digit joins a bookmark without one');
+    await digit('5'); assert.deepEqual(keys(), [], 'its own digit removes it');
+  }
+  assert.deepEqual(f.notices, []);
+  // A letter comes from the list of keys, which keeps the bookmark however often it is chosen.
+  f.window.pick = item => item.label === 'B';
+  await f.invoke('assign'); assert.deepEqual(keys(), ['B']);
+  await f.invoke('toggle'); assert.deepEqual(keys(), []);
+});

@@ -5,9 +5,10 @@
 const ROWS = [['Files View', 'folder', 'files'], ['RFS pane'], ['Agent Sessions', 'comment-discussion'], ['File Structure', 'symbol-structure', 'structure'], ['Coverage', 'shield'], ['Database Explorer', 'database', 'explorer'],
   ['Navigation Bar', undefined, 'navigation'], ['Commit', 'git-commit', 'commit'], ['Web Browser'], ['Show in Explorer', undefined, 'system'], ['Terminal', 'terminal', 'terminal']];
 
-/** Asks for a place, below the chosen row of a tree or at the caret, and goes there. `places` has a function for each place that can be chosen. */
+/** Asks for a place, below the chosen row of a tree (Structure is one) or at the caret, and goes there. `places` has a function for each place that can be chosen. */
 async function selectIn(execute, places, isRow) {
-  const chosen = await execute('rocketbrain.desktop.refactoring.choose', { title: 'Select In', row: isRow, rows: ROWS.map(([label, icon, place], index) => ({ label, icon: icon ?? 'blank', off: !places[place], ...index === 10 && { sign: 'A', mnemonic: 'a' } })) });
+  const row = isRow || await execute('rocketbrain.desktop.structure.hasFocus') === true;
+  const chosen = await execute('rocketbrain.desktop.refactoring.choose', { title: 'Select In', row, rows: ROWS.map(([label, icon, place], index) => ({ label, icon: icon ?? 'blank', off: !places[place], ...index === 10 && { sign: 'A', mnemonic: 'a' } })) });
   const place = ROWS[chosen]?.[2], go = place && places[place];
   return go ? go() : undefined;
 }

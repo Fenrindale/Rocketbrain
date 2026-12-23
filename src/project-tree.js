@@ -33,9 +33,14 @@ const SOURCE_ROOTS = Object.freeze([
 const SELECT_IN = 'rocketbrain.project.selectIn';
 const COPY_REFERENCE = 'rocketbrain.project.copyReference';
 const COPY_PATH = 'rocketbrain.project.copyPath';
+const NEIGHBOURS = 'rocketbrain.project.neighbours';
 const nativeExplorer = 'workbench.files.action.showActiveFileInExplorer';
 const systemExplorer = 'revealFileInOS';
 const samePath = (left, right) => path.relative(left, right) === '';
+const holdsPath = (folder, inner) => {
+  const relative = path.relative(folder, inner);
+  return relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
+};
 const localUri = uri => uri?.scheme === 'file' && !uri.authority && !uri.query && !uri.fragment &&
   typeof uri.fsPath === 'string' && path.isAbsolute(uri.fsPath);
 const abbreviatedPackage = qualified => {
@@ -130,6 +135,8 @@ class ProjectTree {
     });
     this.disposed = false;
     this.classNames = createClassNames(vscode, () => { if (!this.disposed) this.events.fire(); });
+    // The navigation bar asks for the files beside the one it is on.
+    this.neighbourCommand = vscode.commands?.registerCommand?.(NEIGHBOURS, uri => this.neighbours(uri));
   }
 
   // The menus of a row in a source root differ (New lists classes there), so the workbench gets such a row under a kind of its own.
@@ -882,6 +889,39 @@ class ProjectTree {
     }
   }
 
+  // The files and folders beside a file or a folder, named and sorted as in the tree: { uri, label, directory, current }.
+  async neighbours(value) {
+    const { FileType, Uri } = this.vscode, uri = typeof value === 'string' ? Uri.parse(value, true) : value;
+    if (this.disposed || !localUri(uri)) return [];
+    const folder = this.containingFolder(uri);
+    if (!folder) return this.specialNeighbours(uri);
+    if (samePath(folder.uri.fsPath, uri.fsPath)) return [];
+    const directory = Uri.file(path.dirname(uri.fsPath));
+    const isSource = (await this.sourcePaths()).some(root => holdsPath(root, directory.fsPath));
+    return Promise.all((await this.readEntries(directory)).map(async ([name, kind]) => {
+      const own = Uri.joinPath(directory, name), isDirectory = Boolean(kind & FileType.Directory);
+      const className = isSource && !isDirectory && /\.java$/iu.test(name) ? await this.classNames.nameOf(own) : undefined;
+      return { uri: own.toString(), label: className ?? name, directory: isDirectory, current: samePath(own.fsPath, uri.fsPath) };
+    }));
+  }
+  // A query console or a scratch file lies outside the project; its neighbours are the rows beside it under Scratches and Consoles.
+  async specialNeighbours(uri) {
+    const provider = this.specialFilesProvider;
+    const search = async (parent, depth) => {
+      const rows = await provider.getChildren(parent) || [];
+      if (rows.some(row => localUri(row.resourceUri) && samePath(row.resourceUri.fsPath, uri.fsPath))) return rows;
+      for (const row of rows) {
+        if (depth > 32 || row.resourceUri && !(localUri(row.resourceUri) && holdsPath(row.resourceUri.fsPath, uri.fsPath))) continue;
+        const found = await search(row, depth + 1);
+        if (found) return found;
+      }
+      return undefined;
+    };
+    return (provider && await search({ kind: 'special' }, 0) || []).map(row => ({ uri: row.resourceUri.toString(), label: String(row.label?.label ?? row.label),
+      directory: ['directory', 'consoleDirectory'].includes(row.kind), current: samePath(row.resourceUri.fsPath, uri.fsPath),
+      ...row.kind === 'console' && { profileId: row.profileId } }));
+  }
+
   async findPath(uri) {
     const folder = localUri(uri) && this.containingFolder(uri);
     if (!folder || !localUri(folder.uri)) return;
@@ -919,6 +959,7 @@ class ProjectTree {
     this.memberRefreshTimers.clear(); this.memberChanges?.dispose(); this.classNames.dispose();
     this.specialFilesChanges?.dispose();
     this.javaScratchChanges?.dispose();
+    this.neighbourCommand?.dispose();
     this.events.dispose();
   }
 }

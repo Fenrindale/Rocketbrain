@@ -73,6 +73,8 @@ async function useInstead(flow, own, places, parent, { withInstanceof = false, c
   return { items: [...candidates.values()].filter(item => !item.isFixed), kept: [...candidates.values()].filter(item => item.isFixed) };
 }
 
+/** Whether the code of a file says a name by itself: outside of its imports, and not behind a dot, where it is a member of something. */
+function saysName(file, name) { const imports = M.importsOf(file); return file.tokens.some((token, index) => token.value === name && file.tokens[index - 1]?.value !== '.' && !imports.some(item => item.start <= token.start && token.start < item.end)); }
 /** A type as it is written in a file. needed: gets the imports for it. siblings: the types of the file's package. */
 function writtenType(file, type, { offset = 0, siblings = new Set(), needed = new Map() } = {}) {
   const write = one => writtenType(file, one, { offset, siblings, needed }); if (type.kind === 'array') return `${write(type.of)}[]`; if (type.kind === 'wild') return type.extends ? `? extends ${write(type.extends)}` : type.super ? `? super ${write(type.super)}` : '?'; if (type.kind !== 'class') return type.name;
@@ -83,7 +85,9 @@ function writtenType(file, type, { offset = 0, siblings = new Set(), needed = ne
   const ours = new Set(file.parts.filter(node => node.type === 'type').map(node => file.text.slice(...node.name))), direct = imports.find(item => item.simple === head); if (direct) return (direct.name === top ? path : type.name) + args;
   if (inPackage === (file.package ?? '')) return path + args; if (ours.has(head)) return type.name + args; if (inPackage === 'java.lang') return (siblings.has(head) ? type.name : path) + args;
   if (imports.some(item => item.simple === '*' && item.name.slice(0, -2) === inPackage) && !siblings.has(head)) return path + args; const other = [...needed.values()].find(item => item.file === file && item.simple === head);
-  if (other && other.name !== top || siblings.has(head) && file.tokens.some(token => token.value === head)) return type.name + args; needed.set(`${file.uri} ${top}`, { file, name: top, simple: head, isStatic: false }); return path + args;
+  if (other && other.name !== top || siblings.has(head) && file.tokens.some(token => token.value === head)) return type.name + args;
+  // An import would take the name over from wherever the code has it now: a "*", the package in another folder, a class above. The full name does not.
+  if (saysName(file, head)) return type.name + args; needed.set(`${file.uri} ${top}`, { file, name: top, simple: head, isStatic: false }); return path + args;
 }
 
 /** The edits for changed types: [{file, edits, after}]. siblingsOf(file): the types of its package. */

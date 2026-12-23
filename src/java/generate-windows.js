@@ -41,8 +41,8 @@ function createGenerateWindows(tools, classes, methods) {
   /** A window with a tree of members that fills it. */
   const choosing = (title, items, more = {}) => ask({ title, width: WIDTH, height: HEIGHT, ok: 'OK', help: false, focus: items.at(-1).id, items, ...more });
 
-  /** Writes the members into the class and puts the caret there. removed: members that go away first. caretOf: the range to select. */
-  async function finish(session, texts, { imports = [], removed = [], label, caretOf }) {
+  /** Writes the members into the class and puts the caret there. removed: members that go away first. caretOf: the range to select. isBelow: the caret goes to the empty line behind them. */
+  async function finish(session, texts, { imports = [], removed = [], label, caretOf, isBelow = false }) {
     if (!texts.length) return;
     const { at } = session; let { own } = session, { caret } = at, before = at.text;
     if (removed.length) {
@@ -54,6 +54,7 @@ function createGenerateWindows(tools, classes, methods) {
     await write({ files: [{ uri: at.uri, before: at.text, after, edits: smallChange(at.text, after).edits }], resources: [] }, { label });
     const editor = vscode.window.activeTextEditor; if (editor?.document.uri.toString() !== at.uri.toString()) return;
     const behind = text => { const end = text.lastIndexOf('{\n') + 1; return [end, end]; }, [first, last] = (caretOf ?? behind)(texts[0].text), point = offset => { const { line, character } = pointAt(after, placeOf(0, offset)); return new vscode.Position(line, character); };
+    if (isBelow) { const end = placeOf(0, texts[0].text.length), below = pointAt(after, end + (/^[ \t]*\r?\n(?=[ \t]*\r?\n)/u.exec(after.slice(end))?.[0].length ?? 0)), place = new vscode.Position(below.line, below.character); editor.selection = new vscode.Selection(place, place); editor.revealRange?.(new vscode.Range(place, place)); return; }
     editor.selection = new vscode.Selection(point(first), point(last)); editor.revealRange?.(new vscode.Range(point(0), point(last)));
   }
 
@@ -153,6 +154,8 @@ function createGenerateWindows(tools, classes, methods) {
 
   // ----- Constructor
 
+  /** What a constructor that begins with one of those above takes and throws. */
+  const baseOf = made => { const names = G.parameterNames(made.list); return { parameters: made.list.map((part, index) => ({ type: part.type, name: names[index] })), throws: made.throws }; };
   async function constructor() {
     const session = start({ kinds: ['class', 'enum', 'record'], message: 'An interface has no constructor.' }), { own, step } = session;
     if (own.kind === 'record') return recordConstructor(session);
@@ -175,11 +178,23 @@ function createGenerateWindows(tools, classes, methods) {
       fields = offered.filter(item => answer.values.fields.includes(idOf('field', item)));
     }
     const typesOf = list => G.signatureOf({ name: '', parameters: list }), texts = (bases.length ? bases : [undefined]).map(item => {
-      const names = item && G.parameterNames(item.made.list), base = item && { parameters: item.made.list.map((part, index) => ({ type: part.type, name: names[index] })), throws: item.made.throws };
+      const base = item && baseOf(item.made);
       return { types: typesOf([...base?.parameters ?? [], ...fields]), text: `${item?.doc ? `${item.doc}\n` : ''}${G.constructorText(own, fields, { step, base })}` };
     });
     if (texts.some(({ types }) => own.members.some(item => item.kind === 'constructor' && typesOf(item.parameters) === types))) throw new Hint('The class already has a constructor with these parameters.');
     await finish(session, texts, { imports, label: 'Constructor' });
+  }
+  /** The constructor for every field, or the one for none, without a window (Generate 'All-Args Constructor' of command completion). The caret goes to the empty line below. */
+  async function constructorAtOnce(isAll) {
+    const session = start({ kinds: ['class', 'enum'], message: 'Only classes and enums get this constructor.' }), { own, step } = session, fields = isAll ? G.constructorFields(own) : [], typesOf = list => G.signatureOf({ name: '', parameters: list }); let base, imports = [];
+    // A class above that can't be made without values gets those of its shortest constructor.
+    const parents = own.kind === 'class' && own.head.extends ? await superConstructors(session) : [];
+    if (parents.length && parents.every(item => item.parameters.length)) {
+      const shortest = parents.reduce((found, item) => item.parameters.length < found.parameters.length ? item : found), begun = await beginnings(session, [shortest]), [made] = paired([shortest], begun.made);
+      if (made) { ({ imports } = begun); base = baseOf(made); }
+    }
+    if (own.members.some(item => item.kind === 'constructor' && typesOf(item.parameters) === typesOf([...base?.parameters ?? [], ...fields]))) throw new Hint('The class already has a constructor with these parameters.');
+    await finish(session, [{ text: G.constructorText(own, fields, { step, base }) }], { imports, label: 'Constructor', isBelow: true });
   }
   async function recordConstructor(session) {
     const { own, step } = session, parts = G.componentsOf(own), typesOf = list => G.signatureOf({ name: '', parameters: list });
@@ -297,6 +312,10 @@ function createGenerateWindows(tools, classes, methods) {
     const chosen = await execute('rocketbrain.desktop.refactoring.choose', { title: 'Generate', plain: true, rows: rows.map(({ run, ...row }) => row) });
     return rows[chosen]?.run;
   }
+
+  // Command completion starts each of them by its name (command-completion-vscode.js).
+  const named = { all: () => constructorAtOnce(true), none: () => constructorAtOnce(false), constructor, getter: () => accessors('get'), setter: () => accessors('set'), accessors: () => accessors('both'), equals, string };
+  java.generateMember = kind => tools.command('generateMember', async () => named[kind]?.())();
 
   return { choose, constructor, getter: () => accessors('get'), setter: () => accessors('set'), accessors: () => accessors('both'), equals, string, override: () => inherit('override'), implement: () => inherit('implement'), delegate, inherited };
 }

@@ -5462,10 +5462,10 @@ test('IDEA Navigation Bar focuses with Alt+Home command and navigates project, f
   };
   const workbench = createWorkbench('intellij', false, 1, [], {
     workspaceFolders: [folder], activeEditor: { resource }, activeTextEditorControl: editor,
-    externalCommands: { 'vscode.executeDocumentSymbolProvider': () => [{
-      name: 'Hello', range: { start: { line: 0, character: 0 }, end: { line: 20, character: 0 } },
-      children: [{ name: 'run', range: { start: { line: 3, character: 0 }, end: { line: 8, character: 0 } },
-        selectionRange: { start: { line: 3, character: 6 } } }],
+    externalCommands: { '_executeDocumentSymbolProvider': () => [{
+      name: 'Hello', range: { startLineNumber: 1, startColumn: 1, endLineNumber: 21, endColumn: 1 },
+      children: [{ name: 'run', range: { startLineNumber: 4, startColumn: 1, endLineNumber: 9, endColumn: 1 },
+        selectionRange: { startLineNumber: 4, startColumn: 7 } }],
     }] },
   });
   await flush();
@@ -5473,9 +5473,11 @@ test('IDEA Navigation Bar focuses with Alt+Home command and navigates project, f
   const buttons = () => bar.children.filter(child => child.tag === 'button');
   assert.deepEqual(buttons().map(button => button.textContent), ['demo', 'src', 'Hello.java', 'Hello', 'run']);
   assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.focusNavigationBar'), true);
-  assert.equal(workbench.activeElement, buttons()[0]);
-  bar.listeners.get('keydown')({ key: 'ArrowRight', preventDefault() {} });
-  assert.equal(workbench.activeElement, buttons()[1]);
+  assert.equal(workbench.activeElement === buttons()[2], true, 'the segment of the file, not the first one or a member');
+  const stopped = [], press = key => bar.listeners.get('keydown')({ key, preventDefault() {}, stopPropagation() { stopped.push(key); } });
+  press('ArrowRight'); assert.equal(workbench.activeElement === buttons()[3], true);
+  press('ArrowLeft'); press('ArrowLeft'); assert.equal(workbench.activeElement === buttons()[1], true);
+  assert.deepEqual(stopped, ['ArrowRight', 'ArrowLeft', 'ArrowLeft'], 'the status bar has keys of its own for the arrows');
   buttons()[0].click(); await flush();
   assert.ok(workbench.events.some(event => event[0] === 'command' &&
     event[1] === 'rocketbrain.project.revealUri' && event[2].path === '/workspace/demo'));
@@ -5502,35 +5504,35 @@ test('IDEA Navigation Bar Show Members toggles field and method segments and sur
     onDidChangeCursorPosition(fn) { cursorListener = fn; return { dispose() { cursorListener = undefined; } }; },
     onDidChangeModel: () => ({ dispose() {} }), focus() {} };
   const symbols = [{ name: 'Hello', kind: 4,
-    range: { start: { line: 0, character: 0 }, end: { line: 20, character: 0 } },
+    range: { startLineNumber: 1, startColumn: 1, endLineNumber: 21, endColumn: 1 },
     children: [{ name: 'run', kind: 5,
-      range: { start: { line: 3, character: 0 }, end: { line: 8, character: 0 } } },
+      range: { startLineNumber: 4, startColumn: 1, endLineNumber: 9, endColumn: 1 } },
     { name: 'count', kind: 7,
-      range: { start: { line: 10, character: 0 }, end: { line: 10, character: 12 } } }] }];
+      range: { startLineNumber: 11, startColumn: 1, endLineNumber: 11, endColumn: 13 } }] }];
   const settings = { profileStorage, workspaceFolders: [folder], activeEditor: { resource },
     activeTextEditorControl: editor,
-    externalCommands: { 'vscode.executeDocumentSymbolProvider': () => symbols } };
+    externalCommands: { '_executeDocumentSymbolProvider': () => symbols } };
   const workbench = createWorkbench('intellij', false, 1, [], settings);
   const bar = workbench.statusItems.children[0];
   const labels = () => bar.children.filter(child => child.tag === 'button').map(child => child.textContent);
   await flush();
-  assert.deepEqual(labels(), ['demo', 'src', 'Hello.java', 'Hello', 'run']);
+  assert.deepEqual(labels(), ['demo', 'src', 'Hello', 'run'], 'a file about one class goes by its name');
   assert.equal(workbench.contextValue('rocketbrain.navigationBarShowMembers'), true);
   await workbench.commands.executeCommand('rocketbrain.desktop.navigationBar.toggleShowMembers');
   await flush();
-  assert.deepEqual(labels(), ['demo', 'src', 'Hello.java', 'Hello']);
+  assert.deepEqual(labels(), ['demo', 'src', 'Hello']);
   assert.equal(profileStorage.get('rocketbrain.workbench.navigationBarShowMembers.v1'), 'false');
   caret = { lineNumber: 11, column: 3 }; cursorListener(); await flush();
-  assert.deepEqual(labels(), ['demo', 'src', 'Hello.java', 'Hello']);
+  assert.deepEqual(labels(), ['demo', 'src', 'Hello']);
   const reopened = createWorkbench('intellij', false, 1, [], settings);
   await flush();
   const reopenedBar = reopened.statusItems.children[0];
   const reopenedLabels = () => reopenedBar.children.filter(child => child.tag === 'button').map(child => child.textContent);
   assert.equal(reopened.contextValue('rocketbrain.navigationBarShowMembers'), false);
-  assert.deepEqual(reopenedLabels(), ['demo', 'src', 'Hello.java', 'Hello']);
+  assert.deepEqual(reopenedLabels(), ['demo', 'src', 'Hello']);
   await reopened.commands.executeCommand('rocketbrain.desktop.navigationBar.toggleShowMembers');
   await flush();
-  assert.deepEqual(reopenedLabels(), ['demo', 'src', 'Hello.java', 'Hello', 'count']);
+  assert.deepEqual(reopenedLabels(), ['demo', 'src', 'Hello', 'count']);
   assert.equal(profileStorage.get('rocketbrain.workbench.navigationBarShowMembers.v1'), 'true');
 });
 

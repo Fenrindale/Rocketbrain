@@ -40,6 +40,7 @@ const { createProjectAnalysisMonitor } = require('./project-analysis-core');
 const { registerBasicCompletionCycle, registerSecondBasicCompletion } = require('./second-basic-completion');
 const { jdtCommand, markJdtCompletions, resolveJdtCompletion,
   runOriginalCompletionCommand, showParametersLater, bracketsLater } = require('./jdt-completion-acceptance');
+const { asksForCommands } = require('./command-completion-vscode');
 const { bracketsAfter, chosen, completionOptions, shapeCompletions } = require('./completion-list');
 /** What was chosen from the completion list lately stands first in it. */
 const recentCompletionsKey = 'rocketbrain.java.recentCompletions';
@@ -673,6 +674,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
         synchronize: { fileEvents: fileWatcher },
         middleware: {
           async provideCompletionItem(document, position, how, token, provide) {
+            // Two dots ask for what can be done with the code before them (command-completion-vscode.js).
+            if (desktop && asksForCommands(vscode, document, position)) return [];
             const result = await provide(document, position, how, token);
             if (!desktop || token.isCancellationRequested || client !== next || document.isClosed) return result;
             // The engine's own templates go; those of Editor | General | Postfix Completion are Rocketbrain's (postfix-templates.js).

@@ -58,6 +58,22 @@ test('new types are imported, unless their short name already means another clas
   assert.ok(other.lines.some(line => line.startsWith('java.util.Collection<String> all') || line === 'import java.util.Collection;'), other.lines.join());
 });
 
+test('an import takes no name over that the code of a file has from elsewhere', async () => {
+  const wanted = 'java.util.Map<java.util.Set<java.lang.String>, java.util.Optional<java.lang.String>>', parts = { 'parts/Set.java': 'package parts;\n\npublic class Set {\n}\n' }, util = name => `import java.util.${name};`;
+  const till = (lines, imports = '') => ({ 'till/Till.java': `package till;\n\n${imports}class Till {\n${lines}    Object held;\n}\n` }), moved = async (sources, words = 'held', type = wanted) => (await migrated(sources, 'till/Till.java', words, 0, type)).lines;
+  assert.deepEqual(await moved(till('')), [util('Map'), util('Optional'), util('Set'), 'Map<Set<String>, Optional<String>> held;']);
+  // The Set of parts.* stays what the lines around mean by it, whether they make one or only declare it.
+  for (const lines of ['    Set spare = new Set();\n', '    Set spare;\n']) assert.deepEqual(await moved({ ...parts, ...till(lines, 'import parts.*;\n\n') }), [util('Map'), util('Optional'), 'Map<java.util.Set<String>, Optional<String>> held;'], lines);
+  // So does the Optional of the package that lies in another folder of sources, where the files beside this one don't show it.
+  assert.deepEqual(await moved({ 'made/till/Optional.java': 'package till;\n\npublic class Optional {\n}\n', ...till('    Optional seal = new Optional();\n') }), [util('Map'), util('Set'), 'Map<Set<String>, java.util.Optional<String>> held;']);
+  // The same name from java.util.* is the wanted class already, and a name behind a dot is no name of the file.
+  assert.deepEqual(await moved(till('    Set<String> seen;\n', 'import java.util.*;\n\n')), ['Map<Set<String>, Optional<String>> held;']);
+  assert.deepEqual(await moved(till('    java.util.Set<String> seen;\n    int count = this.Optional;\n')), [util('Map'), util('Optional'), util('Set'), 'Map<Set<String>, Optional<String>> held;']);
+  // The type that goes says the name as well: what is written in its place may still mean the other class by it.
+  const both = { ...parts, 'till/Till.java': 'package till;\n\nimport java.util.Map;\nimport parts.*;\n\nclass Till {\n    Map<Set, Set> held;\n}\n' }; assert.deepEqual(await moved(both, 'held', 'java.util.Map<java.util.Set<java.lang.String>, parts.Set>'), ['Map<java.util.Set<String>, Set> held;']);
+  assert.deepEqual(await moved({ ...parts, 'till/Till.java': 'package till;\n\nimport parts.*;\n\nclass Till {\n    Set held;\n}\n' }, 'held', 'java.util.Set<java.lang.String>'), ['java.util.Set<String> held;']);
+});
+
 test('what can\'t be read as a type answers nothing', async () => {
   const { flow, at } = typeWorld(inClass('int count;')), { file, offset } = at('own/Box.java', 'count', 0);
   for (const text of ['', 'Strin', 'List<', 'java.util.List<Strin>', 'int x', '1']) assert.equal(await flow.typeFrom(text, file, offset), undefined, text);

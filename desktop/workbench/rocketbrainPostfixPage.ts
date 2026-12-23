@@ -168,7 +168,7 @@ export const postfixTemplateGroups: Record<'java' | 'database', readonly Postfix
 };
 
 // The Java templates completed after an expression and a dot (src/java/postfix-templates.js).
-export const rocketbrainJavaPostfix: ReadonlySet<string> = new Set(['arg', 'assert', 'cast', 'castvar', 'else', 'for', 'fori', 'format', 'forr', 'if', 'inst', 'instanceof', 'iter', 'lambda', 'nn', 'not', 'notnull', 'null',
+export const rocketbrainJavaPostfix: ReadonlySet<string> = new Set(['arg', 'assert', 'cast', 'castvar', 'else', 'field', 'for', 'fori', 'format', 'forr', 'if', 'inst', 'instanceof', 'iter', 'lambda', 'nn', 'not', 'notnull', 'null',
 	'opt', 'par', 'reqnonnull', 'return', 'serr', 'souf', 'sout', 'soutv', 'stream', 'switch', 'synchronized', 'throw', 'toList', 'toSet', 'try', 'var', 'while']);
 export const postfixDisabledKey = 'rocketbrain.java.postfixDisabled';
 

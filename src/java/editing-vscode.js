@@ -3,6 +3,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
+const { isRocketbrainDesktop } = require('../workspace-mode');
+const { registerJavaCommandCompletion } = require('./command-completion-vscode');
 const { registerJavaPostfixTemplates } = require('./postfix-templates');
 const { analyzeJavaSources } = require('./signature-compiler');
 const { inside, local } = require('./workbench-model');
@@ -35,7 +37,9 @@ function delegateOwner(model, field) {
 
 function registerJavaEditing(context, vscode, { java }) {
   let disposed = false;
-  const templates = registerJavaPostfixTemplates(vscode);
+  // The list of commands needs the suggestion list and the refactoring windows of the desktop build. It belongs to its Java mode.
+  const mode = () => context.workspaceState?.get?.('rocketbrain.workspaceMode') ?? context.globalState?.get?.('rocketbrain.desktop.lastMode');
+  const commands = isRocketbrainDesktop(vscode) ? registerJavaCommandCompletion(vscode, { java, isActive: () => mode() !== 'datagrip' }) : undefined, templates = registerJavaPostfixTemplates(vscode, { commands });
   const storagePath = path.join((context.storageUri || context.globalStorageUri).fsPath, 'java-member-generation');
 
   function trusted(cancellation) {
@@ -272,8 +276,8 @@ function registerJavaEditing(context, vscode, { java }) {
     catch (error) { if (!disposed) await vscode.window.showErrorMessage('Rocketbrain Java: ' + error.message); return null; }
   });
   return {
-    templates, previewGeneration, listDelegates,
-    dispose() { if (!disposed) { disposed = true; command.dispose(); templates.dispose(); } }
+    templates, commands, previewGeneration, listDelegates,
+    dispose() { if (!disposed) { disposed = true; command.dispose(); templates.dispose(); commands?.dispose(); } }
   };
 }
 

@@ -4,7 +4,7 @@
 // and from the text that made it; a view keeps its own text. The layout is the one recorded in _local/qa-0312/observed.md.
 
 const { pieces, parts, closing, plain } = require('./sqlite-outline');
-const { HEADER, constraint, addConstraint, createTable, createIndex, inOrder, placeOf } = require('../table-ddl');
+const { HEADER, constraint, addColumn, addConstraint, createTable, createIndex, inOrder, placeOf } = require('../table-ddl');
 
 // Names SQLite does not take without quotes.
 const RESERVED = new Set(('ADD ALL ALTER AND AS AUTOINCREMENT BETWEEN CASE CHECK COLLATE COMMIT CONSTRAINT CREATE DEFAULT DEFERRABLE DELETE DISTINCT DROP ELSE ESCAPE EXCEPT EXISTS ' +
@@ -279,7 +279,7 @@ function sqliteDefinition(all, name, { schema = 'main', kind, place } = {}) {
 
 /**
  * Statements that make what a row of Database Explorer stands for. `what`: { kind, name, table, columns, primary, text } with the kinds schema,
- * tables, views, table, view, index, trigger, key, foreignKey and check. `original` gives the text the file holds instead, `renamed` the
+ * tables, views, table, view, column, index, trigger, key, foreignKey and check. `original` gives the text the file holds instead, `renamed` the
  * statement that makes a view, index or trigger under another name.
  */
 function sqliteScript(all, what, { schema = 'main', original = false, renamed, bare = false, generator } = {}) {
@@ -295,6 +295,7 @@ function sqliteScript(all, what, { schema = 'main', original = false, renamed, b
     if (original) return [...tables, ...views, ...others].filter(object => object.sql).map(object => own(object.sql)).join('');
     return [...tables.map(object => read.table(object, { prefix })), ...views.map(object => own(object.sql)), ...others.map(object => read.table(object, { prefix }))].join('');
   }
+  if (kind === 'column') return `${sqliteColumn(all, what.table, what.name, { schema }).text}\n\n`;
   // `bare` leaves the schema out of the name, as the Preview of Search Everywhere shows an index.
   const prefix = bare ? '' : `${quoted(schema)}.`, master = what.name === 'sqlite_master' || what.table === 'sqlite_master';
   const found = master ? { type: 'table', name: 'sqlite_master' } : ['key', 'foreignKey', 'check'].includes(kind) ? read.find(what.table, ['table']) : read.find(what.name, [kind]);
@@ -337,16 +338,17 @@ function renamedText(object, name) {
 const sqliteScriptOfKey = (found, what, prefix) => createIndex(prefix + quoted(found.name), prefix + quoted(found.tbl_name), { kind: 'unique', columns: (what.columns ?? []).map(name => ({ text: quoted(name), order: '' })) });
 
 /**
- * The statement that adds one column of a table, for Quick Documentation: the first line the column has in the table's definition, so
- * without the keys and references below it, as DataGrip 2026.3 showed "id integer" for a primary key (docs/desktop-04400-column-documentation.md).
+ * The statement that adds one column of a table, for Quick Documentation and Quick Definition: the first line the column has in the table's definition,
+ * so without the keys and references below it, as DataGrip 2026.3 showed "id integer" for a primary key (docs/desktop-04400-column-documentation.md).
  */
 function sqliteColumn(all, table, column, { schema = 'main' } = {}) {
-  const read = schemaReader(all, schema), found = read.find(table, ['table']);
-  if (!found || virtual(found)) throw Error(`There is no table ${table}.`);
-  const row = read.columns(found).find(item => item.name.toLowerCase() === String(column).toLowerCase());
+  // The file's list of objects does not list itself, but it is a table with columns.
+  const read = schemaReader(all, schema), found = /^sqlite_(?:master|schema)$/iu.test(table) ? { type: 'table', name: 'sqlite_master' } : read.find(table, ['table']);
+  if (!found) throw Error(`There is no table ${table}.`);
+  // The text of a virtual table is read by its module, so only what SQLite says of its columns counts.
+  const row = read.columns(virtual(found) ? { name: found.name } : found).find(item => item.name.toLowerCase() === String(column).toLowerCase());
   if (!row) throw Error(`There is no column ${column} in ${found.name}.`);
-  const line = createTable(quoted(found.name), { rows: [{ ...row, below: [] }] }).split('\n')[2].trim();
-  return { table: found.name, column: row.name, text: `alter table ${quoted(found.name)}\n    add ${line};` };
+  return { table: found.name, column: row.name, text: addColumn(quoted(found.name), row).trimEnd() };
 }
 
 module.exports = { sqliteName: quoted, sqliteColumn, sameNames: same, spaced, tableParts, tableText, sqliteDefinition, sqliteScript, sqliteTable, tableDefinition, indexDefinition, virtualDefinition };

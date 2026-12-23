@@ -1,6 +1,7 @@
 'use strict';
 
-// Change Signature and Inline of the desktop build (docs/desktop-03200-refactoring-windows.md). The engine makes the changes.
+// Change Signature and Inline of the desktop build (docs/desktop-03200-refactoring-windows.md). The engine makes the changes, but for
+// those of a class, which are in class-signature-window.js.
 
 const { changed, declarationAt, isName, methodAround, signatureText, smallChange, together, withoutMember } = require('./introduce');
 const { javaFile, partsAround } = require('./java-syntax');
@@ -85,12 +86,14 @@ function keepMember(plan, uri, member) {
   }).filter(file => file.edits.length) };
 }
 
-function createSignatureWindows(tools, shown) {
+/** changeClass(at, found): what Change Signature does with the name of a class. */
+function createSignatureWindows(tools, shown, changeClass) {
   const { place, symbol, references, planOf, write, ask, preview, choose, settings, keep, request, baseOf, methodLabel } = tools;
 
   async function changeSignature() {
     const at = place(); let found = await symbol(at); const kind = found?.target.kind;
-    if (!['method', 'constructor', 'parameter'].includes(kind)) throw new Hint('Put the caret on the name of a method.');
+    if (['class', 'interface'].includes(kind)) { await changeClass(at, found); return; }
+    if (!['method', 'constructor', 'parameter'].includes(kind)) throw new Hint('Put the caret on the name of a method or a class.');
     if (found.target.isLibrary) throw new Hint('This method belongs to a library and can\'t be changed.');
     let offset = kind === 'parameter' ? found.target.method : found.offset; const base = kind === 'constructor' ? undefined : await baseOf({ ...found, offset });
     if (base) {

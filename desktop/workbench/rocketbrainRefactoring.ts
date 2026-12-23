@@ -237,7 +237,8 @@ export interface RefactorAccessor extends RefactorMember { getter: string; sette
 export interface RefactorTreeMember { id: string; label: string; icon: string; visibility?: string; isStatic?: boolean; isMissing?: boolean; isOld?: boolean }
 export interface RefactorTreeGroup { id: string; label: string; icon: string; rows: RefactorTreeMember[] }
 export type RefactorItem =
-	| { kind: 'label'; text: string; strong?: boolean; width?: number; below?: string }
+	// code: a name in the font of the code behind the text, tail: what follows it.
+	| { kind: 'label'; text: string; strong?: boolean; width?: number; below?: string; code?: string; tail?: string }
 	| { kind: 'field'; id: string; label?: string; value: string; code?: boolean; fixed?: boolean; off?: boolean; names?: string[]; more?: boolean; width?: number; beside?: number }
 	| { kind: 'list'; id: string; label?: string; value: string; options: RefactorOption[]; off?: boolean; more?: boolean | string; width?: number; beside?: number }
 	| { kind: 'check'; id: string; label: string; on?: boolean; off?: boolean; indent?: number; wide?: boolean }
@@ -247,6 +248,7 @@ export type RefactorItem =
 	| { kind: 'row'; items: RefactorItem[]; gap?: number }
 	| { kind: 'tabs'; tabs: { label: string; items: RefactorItem[] }[]; height: number }
 	| { kind: 'parameters'; id: string; rows: RefactorParameter[] }
+	| { kind: 'typeParameters'; id: string; label: string; rows: RefactorTypeParameter[]; height: number }
 	| { kind: 'types'; id: string; label: string; rows: string[] }
 	| { kind: 'slots'; id: string; rows: { from: number; type: string; types?: string[]; name: string; on: boolean; fixed?: boolean }[]; height: number }
 	// sql: the words of SQL in their own color, else those of Java.
@@ -262,6 +264,8 @@ export type RefactorItem =
 	// many: several rows can be chosen. classes: whether their rows can be hidden. missing: whether what has to be written can be hidden. empty: OK without a chosen row.
 	| { kind: 'tree'; id: string; label: string; groups: RefactorTreeGroup[]; chosen: string[]; many?: boolean; classes?: boolean; missing?: boolean; empty?: boolean };
 export interface RefactorParameter { from: number; type: string; name: string; value?: string }
+// from: which of the class's parameters it was, or -1 for a new one. value: what the code that uses the class gets for a new one.
+export interface RefactorTypeParameter { from: number; name: string; bound: string; value?: string }
 export interface RefactorWindowRequest { title: string; width: number; items: RefactorItem[]; ok?: string; preview?: boolean | string; previewOff?: boolean; focus?: string; foot?: { id: string; label: string; on?: boolean }; check?: string; token?: string;
 	// feet: boxes under each other at the left of the buttons. none: a button that takes back the choice and goes on. back: a button for the page before.
 	height?: number; help?: boolean; feet?: { id: string; label: string; on?: boolean; off?: boolean }[]; none?: boolean; back?: boolean }
@@ -344,6 +348,35 @@ export function showRefactorWindow(outer: RefactorWindowHost, request: RefactorW
 				const run = event.ctrlKey || event.shiftKey ? undefined : keys[(event.altKey ? 'alt+' : '') + event.key]; if (!run) return; event.preventDefault(); event.stopPropagation(); run();
 			});
 			box.append(bar, list); show(); read.set(item.id, () => rows.map(row => ({ ...row, type: row.type.trim(), name: row.name.trim() }))); focus.set(item.id, list); return box;
+		};
+		// Type parameters of a class in a table. The column of default values is only there for a new row, as only that one has some.
+		const typeParameters = (item: Extract<RefactorItem, { kind: 'typeParameters' }>) => {
+			type Part = 'name' | 'bound' | 'value';
+			const part = gitPart(document, 'div', 'rb-rf-generics'), box = gitPart(document, 'div', 'rb-rf-list'), view = gitPart(document, 'div', 'rb-rf-grid'), rows = item.rows.map(row => ({ ...row })); let current = rows.length ? 0 : -1, column: Part = 'name';
+			const parts: [Part, string, number, number][] = [['name', 'Name', 159, 70], ['bound', 'Extends', 281, 181], ['value', 'Default Value', 0, 189]];
+			view.setAttribute('role', 'group'); view.setAttribute('aria-label', item.label.replace(/:$/u, '')); box.style.height = `${item.height}px`;
+			const choose = (index: number) => { current = Math.max(-1, Math.min(rows.length - 1, index)); press(); const inputs = [...view.querySelectorAll<HTMLInputElement>('tr.rb-selected input')], input = inputs.find(input => input.dataset.part === column) ?? inputs[0]; if (input) { input.focus(); input.select(); } else view.focus(); };
+			const change = (index: number) => { changed(); show(); choose(index); };
+			const add = () => { rows.push({ from: -1, name: '', bound: '', value: '' }); column = 'name'; change(rows.length - 1); };
+			const remove = () => { if (current < 0) return; rows.splice(current, 1); change(Math.min(current, rows.length - 1)); };
+			const move = (step: number) => { const to = current + step; if (current < 0 || to < 0 || to >= rows.length) return; const [row] = rows.splice(current, 1); rows.splice(to, 0, row); change(to); };
+			const { bar, made } = tools([['add', 'Add', 'Alt+Insert', add], ['remove', 'Remove', 'Alt+Delete', remove], ['arrow-up', 'Up', 'Alt+Up', () => move(-1)], ['arrow-down', 'Down', 'Alt+Down', () => move(1)]]);
+			const press = () => { made[1].disabled = current < 0; made[2].disabled = current <= 0; made[3].disabled = current < 0 || current === rows.length - 1; view.querySelectorAll('tbody > tr').forEach((row, index) => row.classList.toggle('rb-selected', index === current)); };
+			const show = () => {
+				const isFresh = rows.some(row => row.from < 0), shown = parts.filter(([key]) => key !== 'value' || isFresh), table = gitPart(document, 'table', 'rb-rf-table'), columns = gitPart(document, 'colgroup'), head = gitPart(document, 'thead'), inner = gitPart(document, 'tbody'), line = gitPart(document, 'tr');
+				for (const [, label, wide, narrow] of shown) { const col = gitPart(document, 'col'); col.style.width = `${isFresh ? narrow : wide}px`; columns.append(col); const cell = gitPart(document, 'th', '', label); cell.scope = 'col'; line.append(cell); }
+				inner.append(...rows.map((row, index) => {
+					const tr = gitPart(document, 'tr');
+					for (const [key, label] of shown) { const cell = gitPart(document, 'td'); tr.append(cell); if (key === 'value' && row.from >= 0) continue; const input = textOf(row[key] ?? '', label, true); input.dataset.part = key; input.addEventListener('input', () => { row[key] = input.value; }); input.addEventListener('focus', () => { column = key; }); cell.append(input); }
+					tr.addEventListener('focusin', () => { if (current !== index) { current = index; press(); } }); tr.addEventListener('mousedown', () => { current = index; press(); }); return tr;
+				}));
+				head.append(line); table.append(columns, head, inner); view.replaceChildren(table, ...rows.length ? [] : [gitPart(document, 'div', 'rb-rf-nothing', 'Nothing to show')]); view.tabIndex = rows.length ? -1 : 0; press();
+			};
+			box.addEventListener('keydown', event => {
+				const keys: Record<string, () => void> = { 'alt+Insert': add, 'alt+Delete': remove, 'alt+ArrowUp': () => move(-1), 'alt+ArrowDown': () => move(1), ArrowUp: () => choose(Math.max(0, current - 1)), ArrowDown: () => choose(current + 1) };
+				const run = event.ctrlKey || event.shiftKey || event.metaKey ? undefined : keys[(event.altKey ? 'alt+' : '') + event.key]; if (!run) return; event.preventDefault(); event.stopPropagation(); run();
+			});
+			box.append(bar, view); part.append(gitPart(document, 'div', 'rb-rf-caption', item.label), box); show(); read.set(item.id, () => rows.map(row => ({ ...row, name: row.name.trim(), bound: row.bound.trim(), ...row.from < 0 ? { value: (row.value ?? '').trim() } : {} }))); focus.set(item.id, view.querySelector('input') ?? view); return part;
 		};
 		// Parameters of a routine: a box in each row; the chosen row also shows the name, which can be changed, and the type, which can't.
 		// Up and Down move the chosen row. An empty list says so.
@@ -488,7 +521,7 @@ export function showRefactorWindow(outer: RefactorWindowHost, request: RefactorW
 		};
 		const build = (item: RefactorItem): HTMLElement => {
 			switch (item.kind) {
-				case 'label': { const label = gitPart(document, 'div', `rb-rf-label${item.strong ? ' rb-pd-heading' : ''}`, item.text); return width(label, item.width); }
+				case 'label': { const label = gitPart(document, 'div', `rb-rf-label${item.strong ? ' rb-pd-heading' : ''}`, item.text); if (item.code) label.append(gitPart(document, 'span', 'rb-rf-mono', item.code), item.tail ?? ''); return width(label, item.width); }
 				case 'line': return gitPart(document, 'div', 'rb-pd-scope', item.text);
 				case 'field': {
 					const input = textOf(item.value, item.label ?? item.id, item.code); input.readOnly = item.fixed === true; input.disabled = item.off === true; read.set(item.id, () => input.value); write.set(item.id, value => { input.value = value; }); focus.set(item.id, input); if (!item.off) off.set(item.id, value => { input.disabled = value; });
@@ -516,6 +549,7 @@ export function showRefactorWindow(outer: RefactorWindowHost, request: RefactorW
 				case 'tree': return treeOf(item);
 				case 'tabs': return tabs(item);
 				case 'parameters': return parameters(item);
+				case 'typeParameters': return typeParameters(item);
 				case 'types': return typesOf(item);
 				case 'slots': return slots(item);
 				case 'choices': return choices(item);

@@ -5,6 +5,8 @@ const { startJdbcProcess } = require('./jdbc-process');
 
 // How each engine names the place a console works in. These switch the database itself, the others a schema in it.
 const SWITCHES = { sqlserver: 'catalog', clickhouse: 'catalog', mysql: 'catalog', mariadb: 'catalog', firebird: null };
+/** What a console of a dialect changes to work elsewhere: 'catalog', 'schema', or null where there is one place only. */
+const switchOf = dialect => Object.hasOwn(SWITCHES, dialect) ? SWITCHES[dialect] : 'schema';
 const RETRIES = 8, RETRY_MS = 500;
 const DIALECTS = [[/^jdbc:mysql:/iu, 'mysql'], [/^jdbc:mariadb:/iu, 'mariadb'], [/^jdbc:postgresql:/iu, 'postgresql'], [/^jdbc:sqlserver:/iu, 'sqlserver'],
   [/^jdbc:oracle:/iu, 'oracle'], [/^jdbc:h2:/iu, 'h2'], [/^jdbc:hsqldb:/iu, 'hsqldb'], [/^jdbc:derby:/iu, 'derby'], [/^jdbc:firebird(?:sql)?:/iu, 'firebird'],
@@ -64,7 +66,7 @@ function createJdbcSource({ engine, dialect, profile, credential, getJavaHome, g
     } catch (error) { await leave(); throw error; }
   }
   return {
-    engine, dialect: name, database, embedded: embedded(route.url), switches: name in SWITCHES ? SWITCHES[name] : 'schema', connect, running: () => open > 0,
+    engine, dialect: name, database, embedded: embedded(route.url), switches: switchOf(name), connect, running: () => open > 0,
     /** Reads for Database Explorer. */
     async report(options) {
       if (options.operation === 'query') reportQuery(route.url, options.sql);
@@ -105,4 +107,4 @@ function createJdbcSources({ getJavaHome, getMemory, start, wait, read = runJdbc
   };
 }
 
-module.exports = { createJdbcSource, createJdbcSources, consoleUrl, dialectOf };
+module.exports = { createJdbcSource, createJdbcSources, consoleUrl, dialectOf, switchOf };

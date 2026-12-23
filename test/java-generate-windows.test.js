@@ -159,6 +159,31 @@ test('a constructor begins with one of those above', async t => {
   assert.deepEqual(point.seen.windows[0].items[0].options.map(item => [item.label, item.off === true]), [['Compact constructor', false], ['Canonical constructor', false], ['Custom…', true]]); assert.equal(point.seen.windows[0].ok, 'Generate');
 });
 
+test('command completion writes the constructor for all fields or for none at once', async t => {
+  const written = async (kind, { caret = 'private Kind kind;', from = 18, own = files, file = 'shop/Box.java', more = engine } = {}) => {
+    const project = classProject(t, { file, caret, from, own, engine: more, isKept: true }); await project.java.generateMember(kind); const text = (await project.vscode.workspace.openTextDocument(project.editor.document.uri)).getText(), { start, end } = project.editor.selection; assert.deepEqual([start.line, start.character], [end.line, end.character]);
+    return { project, text, caret: [start.character, text.split('\n').slice(start.line - 1, start.line + 2)] };
+  };
+  const all = await written('all'); assert.ok(all.text.includes(`    private Kind kind;
+
+    public Box(String label, int count, List<String> names, Kind kind) {
+        this.label = label;
+        this.count = count;
+        this.names = names;
+        this.kind = kind;
+    }
+
+    public int size() {`), all.text); assert.deepEqual(all.project.seen.windows, [], 'no window is asked');
+  assert.deepEqual(all.caret, [0, ['    }', '', '    public int size() {']], 'the caret goes to the empty line below');
+  const none = await written('none'); assert.ok(none.text.includes('    private Kind kind;\n\n    public Box() {\n    }\n\n    public int size() {'), none.text); assert.deepEqual(none.caret[1], ['    }', '', '    public int size() {']);
+  // A class above without an empty constructor gets its values, and the empty one is not written twice.
+  const begins = await written('none', { more: { ...engine, 'java/checkConstructorsStatus': () => ({ constructors: constructors.slice(0, 1), fields: [] }) } }); assert.ok(begins.text.includes('    public Box(String start, int size) throws IOException {\n        super(start, size);\n    }\n'), begins.text); assert.ok(begins.text.includes('import java.io.IOException;'));
+  const again = await written('none', { own: { ...files, 'shop/Box.java': none.text } }); assert.equal(again.text, none.text); assert.deepEqual(again.project.seen.hints, ['The class already has a constructor with these parameters.']);
+  // At the end of the class there is no empty line: the caret stays behind the brace.
+  const last = await written('none', { file: 'shop/Plain.java', caret: 'Plain {', from: 7 }); assert.ok(last.text.startsWith('package shop;\n\npublic class Plain {\n    public Plain() {\n    }\n}\n'), last.text);
+  const windows = await classProject(t, { file: 'shop/Box.java', caret: 'private Kind kind;', from: 18, own: files, engine }); for (const kind of ['constructor', 'getter', 'setter', 'accessors', 'equals', 'string']) await windows.java.generateMember(kind); assert.deepEqual(windows.seen.windows.map(item => item.title), ['Choose Super Class Constructor', 'Select Fields to Generate Getters', 'Select Fields to Generate Setters', 'Select Fields to Generate Getters and Setters', 'Generate equals() and hashCode()', 'Generate toString()']);
+});
+
 test('equals() and hashCode() are asked for page by page', async t => {
   const box = at(t, 'private Kind kind;', 18), only = (...names) => (values, request) => { const table = request.items.find(item => item.kind === 'members'); return { ...values, [table.id]: { on: table.rows.filter(row => names.some(name => row.label.startsWith(name))).map(row => row.id), second: [] } }; };
   const after = await box.run('generate', 'equals() and hashCode()', values => ({ ...values, template: 'default' }), values => ({ ...values, back: true }), values => ({ ...values, compare: 'instanceof' }), only('label', 'count', 'kind'), only('label', 'count'), only('label')), { windows } = box.seen, text = after['shop/Box.java'];
