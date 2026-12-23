@@ -26,6 +26,7 @@ interface CompletionController {
 	readonly model: { readonly state: number; readonly onDidTrigger: CompletionListen<{ auto: boolean }>; readonly onDidSuggest: CompletionListen<{ completionModel: { items: readonly { readonly textLabel?: string }[] }; isFrozen: boolean }>; readonly onDidCancel: CompletionListen<{ retrigger: boolean }> };
 	readonly widget: { readonly value: { getFocusedItem(): CompletionChosen | undefined; isFrozen(): boolean } };
 	acceptSelectedSuggestion(keepAlternatives: boolean, alternativeMode: boolean): void;
+	cancelSuggestWidget?(): void;
 }
 
 /** Whether a sign takes the chosen item. A bracket only opens a call; a class or a keyword is left as it was typed. */
@@ -62,10 +63,12 @@ export function connectCompletionKeys(host: CompletionKeysHost): void {
 			controller.model.onDidTrigger(event => { isAsked = isFresh = !event.auto; }),
 			controller.model.onDidSuggest(({ completionModel, isFrozen }) => {
 				const isFirst = isFresh, [first, ...others] = completionModel.items; isFresh = false;
+				// Code OSS keeps a list that fits no longer, and Ctrl+Space does nothing until it is closed. The originals close it.
+				if (isFrozen && isOurs()) { setTimeout(() => controller.cancelSuggestWidget?.(), 0); return; }
 				// The same name with other arguments counts as one.
 				if (!isFirst || isFrozen || !first || others.some(item => item.textLabel === undefined || item.textLabel !== first.textLabel) || !isOurs() || host.setting(`${completionSettings}insertSingle`) === false) return;
 				const model = editor.getModel(), version = model?.getVersionId(), caret = editor.getPosition(); if (!model || !caret) return;
-				if (language() === 'java' && !completionWritesOnly(model.getValueInRange(new Range(Math.max(1, caret.lineNumber - 20), 1, caret.lineNumber, caret.column)), model.getLineContent(caret.lineNumber).slice(caret.column - 1))) return;
+				const next = model.getLineContent(caret.lineNumber).slice(caret.column - 1); if (language() === 'java' ? !completionWritesOnly(model.getValueInRange(new Range(Math.max(1, caret.lineNumber - 20), 1, caret.lineNumber, caret.column)), next) : /^[\p{L}\p{N}_$]/u.test(next)) return;
 				setTimeout(() => { if (editor.getModel() === model && model?.getVersionId() === version && controller.model.state !== 0 && controller.widget.value.getFocusedItem()) controller.acceptSelectedSuggestion(true, false); }, 0);
 			}),
 			controller.model.onDidCancel(event => { if (!event.retrigger) isAsked = isFresh = false; }),

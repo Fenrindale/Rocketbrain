@@ -26,6 +26,15 @@ IntelliJ IDEA 2026.3의 Quick Switch Scheme과 그 아래 Keymap 목록, DataGri
 
 - 확장이 목록을 계속 바꾸는 4곳과 Code OSS가 스스로 여는 칸(언어 고르기, 인코딩 고르기 등)은 그대로다.
 
+## 0.489.0 설치본에서 고친 것
+
+- Ctrl+Space로 연 목록에 맞는 것이 없어지면 목록이 닫힌다. Code OSS는 멈춘 목록을 남겨 두어, Escape를 누르기 전에는 Ctrl+Space가 듣지 않았다(desktop/workbench/rocketbrainCompletionKeys.ts).
+- MariaDB와 MySQL 콘솔의 `join` 뒤에서 목록이 비었다. 외래 키를 적는 모양이 달라 오류가 났다. 이제 양쪽 테이블의 외래 키를 모두 읽는다(src/db/sql-suggest.js).
+- SQL에서도 이름 가운데에서는 후보가 하나여도 목록을 보인다.
+- 테이블 줄의 오른쪽에 데이터 소스의 이름만 나온다. 앞서는 스키마도 붙었다.
+- 소문자 `i`를 쳤을 때 라이브 템플릿 `I`가 `if`보다 앞에 나오지 않는다(src/live-templates/index.js).
+- Java 엔진은 자기 버전마다 색인을 새로 만들고 앞의 것을 남겼다. 시험하던 PC에서는 한 프로젝트에 191개, 약 13GB가 쌓였다. 이제 2주 동안 쓰지 않은 색인은 엔진이 켜지고 1분 뒤에 지운다. 2주는 Rocketbrain이 정한 기간이다(src/java/runtime.js).
+
 ## 설치본 결과
 
 설치본 확인 전.

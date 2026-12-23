@@ -35,6 +35,8 @@ test('columns, tables and aliases of the statement', () => {
 
 test('a join brings its condition', () => {
   const joins = marked => at(marked).items.filter(item => item.kind === 'join').map(item => item.label); assert.deepEqual(joins('select * from crate c join |'), ['main.rel_box rb on c.label = rb.label', 'main.part p on c.id = p.crate_id']); assert.equal(taken('select * from crate c join |', 'main.part p on c.id = p.crate_id'), 'select * from crate c join part p on c.id = p.crate_id|'); assert.deepEqual([initials('rel_box'), initials('crate'), initials('orderItem')], ['rb', 'c', 'oi']);
+  assert.deepEqual(joins('select * from part p join |'), ['main.crate c on p.crate_id = c.id'], 'from the other side too'); const people = { database: 'staff', tables: [{ name: 'departments', columns: [column('id', 'int', true)] }, { name: 'people', columns: [column('id', 'int', true), column('department_id', 'int')], foreignKeys: [{ columns: [{ name: 'department_id', referencedColumn: 'id', ordinal: 1 }], referencedTable: 'departments' }] }] };
+  assert.deepEqual(at('select * from departments d join |', { catalog: people, dialect: 'mariadb' }).items.filter(item => item.kind === 'join').map(item => item.insert), ['people p on d.id = p.department_id'], 'as MariaDB tells its keys');
   assert.equal(plain('select * from crate c join crate |')[0], 'c2', 'an alias that is taken gets a number');
 });
 

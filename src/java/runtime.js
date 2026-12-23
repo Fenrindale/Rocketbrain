@@ -52,6 +52,24 @@ function doubtOldIndexes(data) {
   return indexes.length;
 }
 
+/**
+ * Every version of the engine makes an index of its own, about 100 MB for a small project. Those that were not used for two weeks are
+ * taken away once the engine runs; the one in use says so with the date of a file and always stays.
+ */
+async function dropOldIndexes(storagePath, identity, { now = Date.now(), days = 14 } = {}) {
+  const dropped = [], when = async file => { try { return (await fs.promises.stat(file)).mtimeMs; } catch { return 0; } }, workspaces = path.join(storagePath, 'workspaces'), used = name => path.join(workspaces, name, '.rocketbrain-used');
+  await fs.promises.writeFile(used(identity), '1\n').catch(() => {});
+  for (const kind of ['workspaces', 'configuration']) {
+    const folder = path.join(storagePath, kind); let items; try { items = await fs.promises.readdir(folder, { withFileTypes: true }); } catch { continue; }
+    for (const item of items) {
+      if (!item.isDirectory() || item.name === identity || !/^[\da-f]{20}$/u.test(item.name)) continue;
+      const last = Math.max(...await Promise.all([used(item.name), path.join(workspaces, item.name, '.metadata', '.log'), path.join(workspaces, item.name), path.join(folder, item.name)].map(when))); if (now - last < days * 86400000) continue;
+      try { await fs.promises.rm(path.join(folder, item.name), { recursive: true, force: true }); dropped.push(`${kind}/${item.name}`); } catch { /* What is in use is tried again another time. */ }
+    }
+  }
+  return dropped;
+}
+
 function inspectJavaHome(value, platform = process.platform) {
   const javaHome = absoluteDirectory(value, 'Java engine JDK');
   const release = fs.readFileSync(path.join(javaHome, 'release'), 'utf8');
@@ -182,4 +200,4 @@ function serverSettings(projectJdks = [], options = {}) {
   };
 }
 
-module.exports = { JDT_VERSION, doubtOldIndexes, inspectJavaHome, inspectServerPath, resolveLaunch, serverSettings, jdtLaunchArguments };
+module.exports = { JDT_VERSION, doubtOldIndexes, dropOldIndexes, inspectJavaHome, inspectServerPath, resolveLaunch, serverSettings, jdtLaunchArguments };

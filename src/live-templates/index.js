@@ -138,7 +138,8 @@ function registerLiveTemplates(vscode, { isDesktop = false, releaseOf = () => 25
   // ----- Offered while one types
   function provide(document, position) {
     const offset = document.offsetAt(position), text = document.getText(), typed = text.length > MOST || /[\p{L}\p{N}_$]/u.test(text[offset] ?? '') ? '' : typedBefore(text, offset, namesOn()); if (!typed) return undefined;
-    const names = catalog().templates.filter(item => item.isOn && item.abbreviation.toLowerCase().startsWith(typed.toLowerCase()));
+    // The first letter is written as in the name: "i" does not offer the template I, which would stand before the keyword if.
+    const names = catalog().templates.filter(item => item.isOn && item.abbreviation.toLowerCase().startsWith(typed.toLowerCase()) && (!isDesktop || item.abbreviation[0] === typed[0]));
     const place = placeOf(document, offset - typed.length, offset); if (!place) return undefined;
     return names.filter(item => fitsPlace(item, place.contexts)).map(template => ({ template, place, start: offset - typed.length, end: offset }));
   }

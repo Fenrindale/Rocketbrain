@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { resolveMavenImporterRuntime, parseMavenImporterVmOptions } =
   require('../src/java/maven-importer-runtime');
-const { doubtOldIndexes, jdtLaunchArguments, resolveLaunch } = require('../src/java/runtime');
+const { doubtOldIndexes, dropOldIndexes, jdtLaunchArguments, resolveLaunch } = require('../src/java/runtime');
 const { createFixtureSet } = require('../scripts/create-public-import-fixtures');
 
 function fixture(t) {
@@ -105,4 +105,12 @@ test('public Maven reactor JDT launch uses selected importer JVM and options', t
   assert.ok(launch.args.includes('-Dspring.profiles.active=dev'));
   assert.equal(launch.args.includes('-Xmx1G'), false);
   assert.equal(selected.coupledToLanguageServer, true);
+});
+
+test('indexes of engines that were not used for two weeks are deleted, never the one in use', async t => {
+  const storage = fs.mkdtempSync(path.join(os.tmpdir(), 'rocketbrain-indexes-')); t.after(() => fs.rmSync(storage, { recursive: true, force: true })); const id = letter => letter.repeat(20), day = 86400000, now = Date.now(), aged = (file, days) => fs.utimesSync(file, new Date(now - days * day), new Date(now - days * day));
+  for (const letter of 'abcd') for (const kind of ['workspaces', 'configuration']) { const folder = path.join(storage, kind, id(letter)); fs.mkdirSync(path.join(folder, '.metadata'), { recursive: true }); fs.writeFileSync(path.join(folder, '.metadata', '.log'), 'x'); }
+  fs.writeFileSync(path.join(storage, 'workspaces', id('c'), '.rocketbrain-used'), '1'); for (const kind of ['workspaces', 'configuration']) { fs.mkdirSync(path.join(storage, kind, 'mine')); for (const letter of 'abcd') { aged(path.join(storage, kind, id(letter), '.metadata', '.log'), letter === 'd' ? 3 : 40); aged(path.join(storage, kind, id(letter)), 40); } aged(path.join(storage, kind, 'mine'), 90); }
+  assert.deepEqual((await dropOldIndexes(storage, id('a'), { now })).sort(), [`configuration/${id('b')}`, `workspaces/${id('b')}`]); assert.deepEqual(fs.readdirSync(path.join(storage, 'workspaces')).sort(), [id('a'), id('c'), id('d'), 'mine'], 'the one in use, one used lately and what has another name stay'); assert.ok(fs.existsSync(path.join(storage, 'workspaces', id('a'), '.rocketbrain-used')));
+  assert.deepEqual(await dropOldIndexes(path.join(storage, 'none'), id('a')), []);
 });

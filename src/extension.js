@@ -405,7 +405,7 @@ async function activate(context) {
     consoleDialect: uri => dbConnections?.liveConsoles?.ofFile(uri)?.dialect }));
   if (desktop) context.subscriptions.push(require('./db/sql-suggest-vscode').registerSqlSuggestions(vscode, { globalState: context.globalState, folder: vscode.Uri.joinPath(context.globalStorageUri, 'sql-structures'), catalogOf: sqlAnalysis.catalogOf, idOf: document => database.consoleSourceId?.(document),
     dialectOf: document => database.liveConsoleDialect(document) ?? (database.describeEditorFile(document.uri) ? 'mysql' : sqlFileDialect(document.uri)),
-    sourceOf: document => dbConnections?.liveConsoles?.ofFile(document.uri)?.name ?? database.describeEditorFile(document.uri)?.label ?? database.activeConnectionProfile?.()?.name }));
+    sourceOf: document => dbConnections?.liveConsoles?.ofFile(document.uri)?.name ?? database.describeEditorFile(document.uri)?.label?.split(' · ')[0] ?? database.activeConnectionProfile?.()?.name }));
   else context.subscriptions.push(require('./db/live/console-completion').registerLiveCompletion(vscode, { dialectOf: database.liveConsoleDialect, catalogOf: sqlAnalysis.consoleCatalog }));
   if (desktop) context.subscriptions.push(require('./db/notifications-vscode').registerDatabaseNotifications(vscode));
   context.subscriptions.push(require('./live-templates').registerLiveTemplates(vscode, { isDesktop: desktop,

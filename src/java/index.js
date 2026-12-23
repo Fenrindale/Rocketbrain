@@ -3,7 +3,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { resolveJavaStorage } = require('./local-storage');
 const { Worker } = require('node:worker_threads');
-const { resolveLaunch, serverSettings, inspectServerPath } = require('./runtime');
+const { dropOldIndexes, resolveLaunch, serverSettings, inspectServerPath } = require('./runtime');
 const { imlLibraryJars, referencedLibraries } = require('./iml-libraries');
 const { resolveMavenImportSettings } = require('./maven-import-settings');
 const { resolveMavenImporterRuntime } = require('./maven-importer-runtime');
@@ -839,6 +839,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
         (processing.gradle ? 'enabled' : 'disabled')+', Lombok editor agent '+(processing.lombok?.version || 'disabled')+'.');
       update('running', 'Eclipse JDT LS is connected. Java completion, diagnostics, navigation and rename use this engine. Spring endpoints/settings currently use Rocketbrain source analysis, not Spring LS.' +
         (gradleImport.issue ? ` Gradle project import needs attention: ${gradleImport.issue}` : ''));
+      // A minute later the disk is quiet: indexes of engines that are gone make room.
+      if (desktop) setTimeout(() => { void dropOldIndexes(index.storage, launch.identity).then(dropped => { if (dropped.length) output.appendLine(`Unused Java indexes were deleted: ${dropped.length}.`); }).catch(() => {}); }, 60000).unref?.();
       if (readiness.isReady) refreshWithTests(next);
       api.codeHints?.refresh();
     } catch (error) {
