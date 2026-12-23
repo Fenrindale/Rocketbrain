@@ -41,4 +41,15 @@ DataGrip 2026.3의 Database Explorer에서 줄을 고르고 키를 눌러 봤다
 
 ## 설치본 결과
 
-설치본 확인 전.
+0.492.0 설치본을 받아 설치하고 눌러 봤다(2026-12-23).
+
+- second.sqlite와 MariaDB의 데이터 소스, 스키마, 테이블, 컬럼, 폴더 줄에서 단축키를 눌렀다. Ctrl+Alt+Enter 목록은 줄 종류에 맞게 나왔고, 폴더에는 줄 수가 적은 목록이 나왔다.
+- 테이블에서 Ctrl+Shift+I와 Space를 누르면 만드는 문장이 나왔다. 스키마는 "-- No source text available", 데이터 소스는 빈 창, 객체 폴더는 아무 일도 없었다.
+- Ctrl+Alt+Shift+T는 창 가운데에 Rename… 또는 "Nothing here"를 보였다. Alt+F1은 줄 11개를 보였고 폴더에서는 열리지 않았다.
+- 테이블과 컬럼에서 Ctrl+Enter를 누르면 데이터 편집기가 열리고 초점은 트리에 남았다. Shift+Enter는 그 데이터 소스를 고른 Data Sources and Drivers 창, Shift+F4는 새 창, Ctrl+Alt+Shift+F7은 Find Usages 창을 열었다.
+- 테이블, 스키마, 데이터 소스, 컬럼에 북마크를 달고 뗐다. Bookmarks 창에서 컬럼 북마크를 열면 그 컬럼을 고른 데이터 편집기가, 스키마 북마크를 열면 콘솔이 열렸다.
+- SQLite 콘솔의 Ctrl+Shift+I는 테이블의 문장을, 프로젝트 SQL 파일의 별칭에서는 별칭이 나온 자리를 보였다. Alt+F1은 콘솔과 파일에서 같은 목록을 열었다.
+- 컬럼의 정의 창은 열리지 않았다. SQLite에서는 "code is no longer in the file. Refresh Database Explorer."가, MariaDB에서는 "Choose an object type supported by the connected database version."이 나왔다. 테스트가 컬럼의 문장을 대역으로만 만들어서 놓쳤다. 0.493.0에서 고친다.
+- MariaDB 콘솔에서 테이블에 Ctrl+Shift+I를 누르면 URI 오류가 나왔다. 데이터 소스 이름이 비어 있을 때 생긴다. 0.493.0에서 고친다.
+- 연결하지 않은 MariaDB 데이터 소스는 화살표나 두 번 클릭으로 연결되지 않았다. 원본에서 어떤지는 아직 보지 않았다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 253개(꺼짐 68)다. 두 모드를 합친 켜진 행은 674개로, 원본 메뉴 행 841개의 80.1%다.
