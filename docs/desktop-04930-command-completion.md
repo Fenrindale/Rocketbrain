@@ -137,8 +137,8 @@ IntelliJ IDEA 2026.3에서 시험용 파일에 직접 쳐 보고 적었다(2026-
 - Structure 창에서 줄을 고르고 Alt+F1을 누르면 Select In 목록이 열렸고 Escape를 누르면 그 줄로 돌아왔다. Ctrl+Shift+6으로 단 북마크는 Ctrl+Shift+7로 7이 됐고 F11로 지워졌다.
 - second.sqlite와 MariaDB의 컬럼 줄에서 Ctrl+Shift+I와 Space는 `alter table … add …` 문장을 보였고 Ctrl+B는 테이블의 DDL 탭을 그 컬럼의 줄에서 열었다. MariaDB 콘솔에서 테이블 이름은 create table 문장을, 컬럼 이름은 컬럼을 더하는 문장을 오류 없이 보였다.
 - 필터에 빈칸을 치면 목록이 닫혔다. `..surround` 뒤에 빈칸을 치면 닫히고, 이어서 글자를 보통 빠르기로 치면 다시 열리지 않는다(글자 사이를 1초쯤 띄우면 열린다). 그 자리에서 Ctrl+Space를 누르면 걸러진 목록이 나온다. 원본은 `introduce f`처럼 빈칸이 있는 필터를 받는다. 저장소의 테스트는 빈칸을 실제 목록에 쳐 보지 않아서 놓쳤다. 0.494.0에서 고친다.
-- Enable Command Completion을 끄면 int 같은 기본 타입 값 뒤에서 `.fori`, `.field`가 목록에 나오지 않았다. String 값 뒤에서는 나왔고, 켜 두면 둘 다 나온다. 0.493.0에서 생긴 것인지는 확인하지 못했다. 0.494.0에서 고친다.
-- `.var`를 Tab으로 펼치면 옆 창은 `String trim = label.trim();`을 보이는데 실제 이름은 `trim1`이 됐다. 0.494.0에서 본다.
+- Enable Command Completion을 끄면 int 같은 기본 타입 값 뒤에서 `.fori`, `.field`가 목록에 나오지 않았다. String 값 뒤에서는 나왔고, 켜 두면 둘 다 나온다. 0.488.0부터 있던 문제다. 0.494.0에서 고친다.
+- `label.trim()` 뒤에 `.var`를 치고 Escape로 목록을 닫은 다음 Tab으로 틀을 펼치면 이름이 `trim1`이 됐다. 목록에서 골라진 Introduce local variable의 옆 창은 `trim`을 보였다. 틀이 파일 안의 모든 낱말을 이미 쓰인 이름으로 세기 때문이고, 0.488.0부터 그랬다. 0.494.0에서 고친다.
 - 본보기 파일을 디스크에서 지웠다가 다시 만든 뒤에 Java 엔진이 요청에 내부 오류로 답한 적이 한 번 있다. 그동안 `.field`는 "This can't become a field. Choose a whole expression that has a value."라고 답했고, 오른쪽 아래에 엔진의 오류 글이 알림으로 떴다. 앱을 다시 켜니 같은 본보기가 제대로 됐다. 엔진의 오류 글을 그대로 보이지 않게 하는 일은 0.494.0에서 한다.
 - 메뉴는 앞 버전과 같은 상태에서 셌다. 편집과 Find Usages를 한 번씩 한 뒤이고(Last Edit Location, Recent Find Usages가 켜진다), MariaDB를 연결하지 않은 채다(연결하면 Run > Compare Schema Structure가 켜진다). Enable Command Completion 행이 켜져서 Java가 한 줄 늘었다.
 - 주 메뉴의 켜진 행은 Java 426개(꺼짐 101), Database 253개(꺼짐 68)다. 두 모드를 합친 켜진 행은 675개로, 원본 메뉴 행 841개의 80.3%다.
