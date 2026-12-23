@@ -111,4 +111,21 @@ IntelliJ IDEA 2026.3에서 시험용 파일에 직접 쳐 보고 적었다(2026-
 
 ## 설치본 결과
 
-설치본 확인 전.
+0.493.0 설치본을 받아 설치하고 눌러 봤다(2026-12-23).
+
+- Java 파일에 본보기 코드 50여 가지를 넣고 점을 쳤다. `..` 뒤에는 "Commands" 머리글과 그 자리의 명령이 나왔고, `..ren`, `..if`, `..try`, `..runnable`, `..line`, `..all`, `..no-args`, `..getters`, `..constant`, `..split`, `..{`에서 Enter를 누르면 명령이 그 자리에서 실행되고 점과 거른 글자는 지워졌다.
+- 명령을 실행한 뒤 Ctrl+Z를 누르면 점이 없는 코드로, 한 번 더 누르면 점이 있는 글로 돌아갔다. `..'i`처럼 편집기가 따옴표를 닫은 경우도 같았다.
+- 마지막 매개변수의 타입 뒤 `..`에서는 첫 줄이 `.` (varargs)였고 Enter를 누르면 `String...`이 됐다. 수신 매개변수 뒤, 화살표 case의 문장 뒤, 주석이 뒤따르는 줄에서도 목록이 열렸다.
+- Delete element를 고르면 옆 창이 멤버와 그 위의 줄 주석, 블록 주석, 문서 주석을 함께 보였다. 실행하지는 않았다.
+- 대문자로 `.F`, `..T`를 쳐도 `field`와 try 줄이 남았다. `.field`는 목록 없이 Tab으로 펼쳐졌다. 명령 줄에서 빈칸을 쳐도 명령은 실행되지 않았고 Ctrl+Shift+Enter는 실행했다.
+- Code > Code Completion > Enable Command Completion을 끄면 점 두 개 뒤에 멤버만 나왔고 켜면 명령이 돌아왔다. Postfix Completion에서 `field`를 끄면 그 줄이 사라졌다. "Show postfix completions as command completions"를 끄면 `..sout`에는 아무것도 없고 `.sout`에는 나왔다.
+- 클래스 이름에서 Ctrl+F6을 눌러 Change Class Signature 창을 열고 타입 매개변수 K(기본값 Integer)를 더했다. 클래스 머리가 `Spare<T, K>`가 되고 다른 파일의 쓰임 두 곳이 `Spare<String, Integer>`, `Spare<Integer, Integer>`가 됐다. Ctrl+Z 한 번에 두 파일이 모두 돌아왔다. 이름이 빈 줄이 있는 동안은 "A type parameter has no name."이 나오고 Refactor와 Preview가 꺼졌다. Project 뷰의 클래스 줄에서도 Ctrl+F6으로 창이 열렸다.
+- 탐색 막대에 `demo > Calc > twice`처럼 클래스와 멤버 칸이 나왔다. Alt+Home은 Calc 칸으로 가서 그 폴더의 목록을 열었고, Escape 한 번에 목록이 닫히고 두 번째에 초점이 편집기로 돌아갔다.
+- Structure 창에서 줄을 고르고 Alt+F1을 누르면 Select In 목록이 열렸고 Escape를 누르면 그 줄로 돌아왔다. Ctrl+Shift+6으로 단 북마크는 Ctrl+Shift+7로 7이 됐고 F11로 지워졌다.
+- second.sqlite와 MariaDB의 컬럼 줄에서 Ctrl+Shift+I와 Space는 `alter table … add …` 문장을 보였고 Ctrl+B는 테이블의 DDL 탭을 그 컬럼의 줄에서 열었다. MariaDB 콘솔에서 테이블 이름은 create table 문장을, 컬럼 이름은 컬럼을 더하는 문장을 오류 없이 보였다.
+- 필터에 빈칸을 치면 목록이 닫혔다. `..surround` 뒤에 빈칸을 치면 닫히고, 이어서 글자를 보통 빠르기로 치면 다시 열리지 않는다(글자 사이를 1초쯤 띄우면 열린다). 그 자리에서 Ctrl+Space를 누르면 걸러진 목록이 나온다. 원본은 `introduce f`처럼 빈칸이 있는 필터를 받는다. 저장소의 테스트는 빈칸을 실제 목록에 쳐 보지 않아서 놓쳤다. 0.494.0에서 고친다.
+- Enable Command Completion을 끄면 int 같은 기본 타입 값 뒤에서 `.fori`, `.field`가 목록에 나오지 않았다. String 값 뒤에서는 나왔고, 켜 두면 둘 다 나온다. 0.493.0에서 생긴 것인지는 확인하지 못했다. 0.494.0에서 고친다.
+- `.var`를 Tab으로 펼치면 옆 창은 `String trim = label.trim();`을 보이는데 실제 이름은 `trim1`이 됐다. 0.494.0에서 본다.
+- 본보기 파일을 디스크에서 지웠다가 다시 만든 뒤에 Java 엔진이 요청에 내부 오류로 답한 적이 한 번 있다. 그동안 `.field`는 "This can't become a field. Choose a whole expression that has a value."라고 답했고, 오른쪽 아래에 엔진의 오류 글이 알림으로 떴다. 앱을 다시 켜니 같은 본보기가 제대로 됐다. 엔진의 오류 글을 그대로 보이지 않게 하는 일은 0.494.0에서 한다.
+- 메뉴는 앞 버전과 같은 상태에서 셌다. 편집과 Find Usages를 한 번씩 한 뒤이고(Last Edit Location, Recent Find Usages가 켜진다), MariaDB를 연결하지 않은 채다(연결하면 Run > Compare Schema Structure가 켜진다). Enable Command Completion 행이 켜져서 Java가 한 줄 늘었다.
+- 주 메뉴의 켜진 행은 Java 426개(꺼짐 101), Database 253개(꺼짐 68)다. 두 모드를 합친 켜진 행은 675개로, 원본 메뉴 행 841개의 80.3%다.
