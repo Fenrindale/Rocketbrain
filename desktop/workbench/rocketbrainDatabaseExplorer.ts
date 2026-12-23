@@ -16,14 +16,17 @@ export interface ExplorerOptionsHost {
 	failed(error: unknown): void;
 }
 
+/** Filter, then the options by group. `filter` opens the check boxes of the kinds. */
+export function databaseViewOptionRows(options: ExplorerOptions, set: (id: string, value: unknown) => void, filter: () => void): RecordedMenuEntry[] {
+	return [{ title: 'Filter', run: filter }, ...options.groups.flatMap((group): RecordedMenuEntry[] => ['-', { caption: group.title },
+		...group.rows.map((row): RecordedMenuEntry => row ? { title: row.label, checked: row.value, run: row.id ? () => set(row.id!, !row.value) : undefined } : '-')])];
+}
 export async function showDatabaseViewOptions(button: HTMLElement, host: ExplorerOptionsHost): Promise<void> {
 	const options = await host.options();
 	if (!options || button.isConnected === false) return;
 	const { left, bottom } = button.getBoundingClientRect(), point = { x: left, y: bottom };
 	const set = (id: string, value: unknown) => { host.set(id, value).catch(error => host.failed(error)); };
-	const rows: RecordedMenuEntry[] = [{ title: 'Filter', run: () => host.opened(showKindFilter(host.container(), point, options.kinds, hidden => set('hiddenKinds', hidden))) }];
-	for (const group of options.groups) rows.push('-', { caption: group.title },
-		...group.rows.map((row): RecordedMenuEntry => row ? { title: row.label, checked: row.value, run: row.id ? () => set(row.id!, !row.value) : undefined } : '-'));
+	const rows = databaseViewOptionRows(options, set, () => host.opened(showKindFilter(host.container(), point, options.kinds, hidden => set('hiddenKinds', hidden))));
 	host.opened(showRecordedMenu(host.container(), point, 'Database Explorer View Options', rows));
 }
 

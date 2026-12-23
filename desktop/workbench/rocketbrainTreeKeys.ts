@@ -37,6 +37,23 @@ export function projectQuickActions(options: ProjectOptions, views: readonly { i
 	return numberedEntries([{ title: 'Change View', rows: views.map(item => ({ title: item.label, checked: item.id === view, run: () => act.view(item.id) })) }, '-', { title: 'Behavior', rows: rows('behavior') },
 		{ title: 'Appearance', rows: [{ caption: 'Show' }, ...rows('appearance')] }, { title: 'Sort By', rows: rows('sortBy') }, { title: 'Edit Scopes…', run: act.scopes }]);
 }
+export type DatabaseRowKind = 'folder' | 'source' | 'schema' | 'group' | 'object' | 'part';
+/** What the chosen row of Database Explorer is, from the context keys `rocketbrain.databaseTreeRow` and `rocketbrain.databaseTreePlace`. */
+export function databaseRowKind(row: unknown, place: unknown): DatabaseRowKind | undefined {
+	if (row === 'folder' || row === 'source') return row;
+	const name = /^\w+\.(\w+)/u.exec(String(place ?? ''))?.[1]; if (row !== 'other' || !name) return undefined;
+	return name === 'schema' ? 'schema' : /^(?:table|view|routine)$/u.test(name) ? 'object' : /^(?:column|key|foreignKey|index|check|trigger)$/u.test(name) ? 'part' : 'group';
+}
+/** The Quick Actions popup of Database Explorer (Ctrl+Alt+Enter), as DataGrip has it for each kind of row (docs/desktop-04920-explorer-row-keys.md).
+ *  `hasData`: Edit Data works on the row. Rows Rocketbrain has nothing for stay off. */
+export function databaseQuickActions(kind: DatabaseRowKind, creates: RecordedMenuEntry[], options: RecordedMenuEntry[], hasData: boolean, run: (command: string) => void): RecordedMenuEntry[] {
+	const row = (title: string, key?: string, command?: string): RecordedMenuRow => ({ title, ...key ? { key } : {}, ...command ? { run: () => run(command) } : {} }), isThing = kind === 'object' || kind === 'part';
+	const jump = row('Jump to Query Console…', 'Ctrl+Shift+F10', 'rocketbrain.db.tree.key.jump'), ddl = row('Go to DDL', 'Ctrl+B', isThing ? 'rocketbrain.db.tree.goToDdl' : undefined);
+	const compare = row(isThing || kind === 'schema' ? 'Compare Schema Structure With…' : 'Compare Schema Structure', 'Ctrl+D');
+	return numberedEntries([{ title: 'New', rows: creates }, ...kind === 'source' ? [row('Properties', 'Ctrl+Alt+Shift+S', 'rocketbrain.db.tree.key.properties')] : [], '-',
+		...kind === 'folder' ? [] : [row('Refresh', 'Ctrl+F5', 'rocketbrain.db.tree.refresh'), ...kind === 'source' ? [row('Deactivate', 'Ctrl+F2', 'rocketbrain.db.explorer.disconnectSource')] : [], '-' as const, jump],
+		...isThing ? [row('Edit Data', 'F4', hasData ? 'rocketbrain.db.tree.editData' : undefined)] : [], ...isThing || kind === 'schema' ? [ddl] : [], compare, '-', { title: 'View Options', rows: options }, row('Ask AIR')]);
+}
 export interface BookmarkKeysRequest { isRow?: boolean; used?: string[]; current?: string; description?: string }
 export interface BookmarkKeysAnswer { key: string; description: string }
 const bookmarkRows = [['1', '2', '3'], ['4', '5', '6'], ['7', '8', '9'], ['', '0', '']], bookmarkLetters = ['ABCDEFG', 'HIJKLMN', 'OPQRSTU', ' VWXYZ '];

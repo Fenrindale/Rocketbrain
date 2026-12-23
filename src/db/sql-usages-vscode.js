@@ -185,7 +185,7 @@ function registerSqlUsages(vscode, { context, database, live }) {
   command('rocketbrain.sql.findUsages.closed', ({ id } = {}) => kept.delete(id));
   // The lines of the usages that Show Usages lists.
   command('rocketbrain.desktop.usagesPopup.text', async uri => typeof uri === 'string' && vscode.workspace.isTrusted ? await textOf(vscode.Uri.parse(uri)) ?? '' : '');
-  return { dispose() { for (const item of disposables) item.dispose(); kept.clear(); catalogs.clear(); }, find, show, settings, placesOf };
+  return { dispose() { for (const item of disposables) item.dispose(); kept.clear(); catalogs.clear(); }, find, show, settings, placesOf, underCaret };
 }
 
 module.exports = { registerSqlUsages, placeReader };

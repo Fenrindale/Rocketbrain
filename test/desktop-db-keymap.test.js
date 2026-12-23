@@ -69,28 +69,26 @@ function startActions(h, custom = {}) {
   return registerDesktopDbKeymap(vscode, services);
 }
 
-test('Select In opens Files and the selected live database source through separate decisions', async () => {
-  const h = harness();
-  const object = { schema: defaultCatalog.database, name: 'orders', kind: 'table' };
+const place = label => ({ rows }) => { const index = rows.findIndex(row => row.label === label); assert.equal(rows[index].off, false, label); return index; };
+test('Select In lists the places of the original at the caret and goes to the chosen one', async () => {
+  const h = harness(), object = { schema: defaultCatalog.database, name: 'orders', kind: 'table' }, asked = [];
   const app = startActions(h, {
     database: { captureSqlConsoleOrigin: () => ({ revealCatalog() {}, assertCurrent() {} }) },
     sqlAnalysis: { captureExplorerTarget: async () => ({ object, column: 'id', document: h.editor.document, assertCurrent() {} }) }
   });
-  h.choose((items, options) => {
-    assert.equal(options.title, 'Select In');
-    assert.deepEqual(items.map(item => item.label), ['Files View', 'Database Explorer']);
-    return items[0];
-  });
+  h.popup(request => { asked.push(request); return place('Files View')(request); });
   await h.run('rocketbrain.database.selectIn');
-  assert.deepEqual(h.calls[0], ['workbench.files.action.showActiveFileInExplorer']);
-  h.choose(items => items[1]);
+  assert.equal(asked[0].title, 'Select In'); assert.equal(asked[0].row, false);
+  assert.deepEqual(asked[0].rows.filter(row => !row.off).map(row => row.label), ['Files View', 'File Structure', 'Database Explorer', 'Navigation Bar', 'Show in Explorer', 'Terminal']);
+  assert.deepEqual(h.calls[0], ['rocketbrain.db.files.selectOpenedFile']);
+  h.popup(place('Database Explorer'));
   await h.run('rocketbrain.database.selectIn');
   assert.deepEqual(h.calls[1], { object, column: 'id', document: h.editor.document });
   assert.deepEqual(h.errors, []);
   app.dispose();
 });
 
-test('Select In uses retained source identity, attached console identity, and rejects a stale editor', async () => {
+test('Select In uses retained source identity, the data source of a console, and rejects a stale editor', async () => {
   const h = harness();
   const routine = { schema: 'custom', name: 'shared_name', kind: 'procedure' };
   let retained = { object: routine, assertCurrent() {} };
@@ -99,19 +97,25 @@ test('Select In uses retained source identity, attached console identity, and re
     objectSources: { captureNavigationTarget: () => retained }
   });
   h.editor.document.uri.scheme = 'rocketbrain-object-source';
-  h.choose(items => items.find(item => item.label === 'Database Explorer'));
+  h.popup(place('Database Explorer'));
   await h.run('rocketbrain.database.selectIn');
   assert.deepEqual(h.calls[0], { object: routine, column: undefined, document: undefined });
   retained = undefined;
   h.editor.document.uri.scheme = 'rocketbrain-profile-sql';
-  h.choose(items => items.find(item => item.label === 'Query Consoles'));
   await h.run('rocketbrain.database.selectIn');
-  assert.deepEqual(h.calls[1], { profile: profileId, sessionId: 'profile-console-2' });
-  h.choose(items => { h.editor.document.version++; return items[0]; });
+  assert.deepEqual(h.calls[1], { profile: profileId, sessionId: undefined });
+  h.popup(request => { h.editor.document.version++; return place('Database Explorer')(request); });
   await h.run('rocketbrain.database.selectIn');
   assert.equal(h.calls.length, 2);
   assert.match(h.errors[0], /current editor changed/);
   app.dispose();
+});
+
+test('Select In leaves Database Explorer off for a file without a data source', async () => {
+  const h = harness(), app = startActions(h); let rows;
+  h.popup(request => { rows = request.rows; });
+  await h.run('rocketbrain.database.selectIn');
+  assert.equal(rows.find(row => row.label === 'Database Explorer').off, true); assert.deepEqual(h.calls, []); app.dispose();
 });
 
 test('Generate opens a reviewed table designer or a database-specific draft without changing the SQL source', async () => {

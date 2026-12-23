@@ -1326,3 +1326,13 @@ test('Alt+F8 in a query console opens Evaluate, and the debuggers keep it while 
   assert.deepEqual(quick.map(row => row[1]), ['rocketbrain.sql.quickEvaluateExpression', 'rocketbrain.java.quickEvaluateExpression', 'rocketbrain.oracle.quickEvaluateScalar']);
   assert.equal(quick[0][2], rows[0][2]);
 });
+
+// DataGrip 2026.3 (docs/desktop-04920-explorer-row-keys.md).
+test('the keys of a row of Database Explorer work in that tree alone', () => {
+  const rows = evaluateProfile(false).filter(row => row[1].startsWith('rocketbrain.db.tree.key.') || row[1].endsWith('.databaseQuickActions'));
+  const name = row => row[1].replace(/^.*\./u, '');
+  assert.deepEqual(rows.filter(row => !/^ctrl\+shift\+\d$/u.test(row[0])).map(row => [row[0], name(row)]).sort(), [['alt+f1', 'selectIn'], ['ctrl+alt+enter', 'databaseQuickActions'], ['ctrl+alt+shift+f7', 'usageSettings'], ['ctrl+alt+shift+t', 'refactorThis'], ['ctrl+enter', 'showSource'], ['ctrl+f11', 'assignBookmark'],
+    ['ctrl+shift+i', 'definition'], ['f11', 'bookmark'], ['shift+enter', 'properties'], ['shift+f4', 'newWindow'], ['space', 'definition']]);
+  assert.equal(rows.filter(row => name(row) === 'bookmarkWith').length, 10);
+  for (const row of rows) assert.match(row[2], /focusedView == rocketbrain\.databases && rocketbrain\.databaseTreeRow/u, row[0]);
+});

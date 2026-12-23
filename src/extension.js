@@ -401,7 +401,6 @@ async function activate(context) {
       dialectOf: document => database.liveConsoleDialect(document) ?? (database.describeEditorFile(document.uri) ? 'mysql' : sqlFileDialect(document.uri)) }));
   if (desktop) context.subscriptions.push(require('./db/sql-documentation-vscode').registerSqlDocumentation(vscode, sqlAnalysis,
     { database, dbConnections, schemaCatalog, sized: database.sendDocumentationSize }));
-  if (desktop) context.subscriptions.push(require('./db/sql-quick-definition-vscode').registerSqlQuickDefinition(vscode));
   if (desktop) context.subscriptions.push(require('./db/sql-intentions-vscode').registerSqlIntentions(vscode, { database,
     consoleCatalog: sqlAnalysis.consoleCatalog, sqliteCatalog: () => sqlite.intentionCatalog(), readOnly: sqlAnalysis.analysisOnly,
     consoleDialect: uri => dbConnections?.liveConsoles?.ofFile(uri)?.dialect }));
@@ -453,7 +452,11 @@ async function activate(context) {
   if (desktop) context.subscriptions.push(require('./db/sql-evaluate-vscode').registerSqlEvaluate(vscode, { database, sqlAnalysis, ddlTables: async document => dbConnections.ddlSources?.tables(document) ?? [],
     dialectOf: document => database.liveConsoleDialect(document) ?? (database.describeEditorFile(document.uri) ? 'mysql' : sqlFileDialect(document.uri)) }));
   // Find Usages and Show Usages of SQL in the Find window (docs/desktop-04580-sql-find-usages.md).
-  if (desktop) context.subscriptions.push(require('./db/sql-usages-vscode').registerSqlUsages(vscode, { context, database, live: () => dbConnections.liveConsoles }));
+  if (desktop) {
+    const usages = require('./db/sql-usages-vscode').registerSqlUsages(vscode, { context, database, live: () => dbConnections.liveConsoles }), definitions = require('./db/definition-popup-vscode').registerDefinitionPopup(vscode);
+    context.subscriptions.push(usages, definitions, require('./db/sql-quick-definition-vscode').registerSqlQuickDefinition(vscode, { lookUp: usages.underCaret, treeObjects, definitions }),
+      require('./db/tree-keys-vscode').registerTreeKeys(vscode, { database, dbConnections, treeObjects, definitions }));
+  }
   const sqlScripts=require('./db/sql-script-vscode').registerSqlScripts(context,vscode,{database,analysisOnly:sqlAnalysis.analysisOnly});
   activeSqlScripts=sqlScripts;context.subscriptions.push(sqlScripts);
   if (desktop) {

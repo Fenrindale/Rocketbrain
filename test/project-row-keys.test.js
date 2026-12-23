@@ -125,3 +125,10 @@ test('a list below a row has its signs, its numbers and its letter', { skip: run
   await start(); if (process.env.RB_PD_SHOTS) await page.screenshot({ path: path.join(process.env.RB_PD_SHOTS, 'select-in.png') }); assert.equal(await page.locator('.rb-numbered-row').nth(10).textContent(), 'AMaven'); assert.equal(await page.locator('.rb-numbered-icon').count(), 11);
   await page.keyboard.press('2'); assert.equal(await page.evaluate(() => answer), 'waiting', 'a row that is off'); await page.keyboard.press('9'); assert.deepEqual(await page.evaluate(() => [answer, document.activeElement.className]), [8, 'monaco-list']); assert.deepEqual(errors, []);
 });
+
+test('Refactor This of Database Explorer stands in the middle of the frame', { skip: runtime.skip }, async t => {
+  const { page, errors } = await open(t);
+  await page.evaluate(() => { const root = document.querySelector('.monaco-workbench'); void made.chooseNumbered(root, { x: 10, top: 40, y: 62 }, 'Refactor This', [{ label: 'Rename…' }], () => {}, false, { isMiddle: true }); });
+  const box = await page.locator('.rb-numbered').boundingBox(), view = page.viewportSize();
+  assert.ok(Math.abs(box.x + box.width / 2 - view.width / 2) <= 1 && Math.abs(box.y + box.height / 2 - view.height / 2) <= 1, JSON.stringify(box)); assert.deepEqual(errors, []);
+});

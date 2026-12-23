@@ -20,6 +20,8 @@ import type { TargetRequest } from './rocketbrainTargetList.js';
 export interface Definition {
 	uri: string; line: number; endLine: number; at: { line: number; column: number };
 	name: string; kind: string; owner?: string; ownerKind?: string; detail?: string; where: string; isLibrary?: boolean;
+	/** An icon of its own, and the command that opens it by its uri, for an object of a data source. */
+	icon?: string; opens?: string;
 }
 export interface DefinitionCode { show(row: Definition): void; focus(): void; dispose(): void }
 interface DefinitionHost {
@@ -47,10 +49,10 @@ export function showDefinitionPopup(host: DefinitionHost, at: { x: number; y: nu
 
 	// With several, each is named by its class; a single one has its own name.
 	const named = (row: Definition) => {
-		const [look, color] = findOwnerLook(isOne ? row.kind : row.ownerKind ?? row.kind), name = element('rb-qd-name', undefined, 'span'); name.append(icon(look, `var(--vscode-symbolIcon-${color}Foreground)`), element('rb-qd-text', isOne ? row.name : row.owner ?? row.name, 'span'));
+		const [look, color] = row.icon ? [row.icon, 'field'] : findOwnerLook(isOne ? row.kind : row.ownerKind ?? row.kind), name = element('rb-qd-name', undefined, 'span'); name.append(icon(look, `var(--vscode-symbolIcon-${color}Foreground)`), element('rb-qd-text', isOne ? row.name : row.owner ?? row.name, 'span'));
 		if (!isOne && row.detail) name.append(element('rb-qd-detail', row.detail, 'span')); return name;
 	};
-	const from = (row: Definition) => { const place = element('rb-qd-where', undefined, 'span'); place.append(element('rb-qd-text', row.where, 'span'), icon(row.isLibrary ? 'library' : 'folder', 'var(--vscode-icon-foreground)')); return place; };
+	const from = (row: Definition) => { const place = element('rb-qd-where', undefined, 'span'); if (row.where) place.append(element('rb-qd-text', row.where, 'span'), icon(row.isLibrary ? 'library' : 'folder', 'var(--vscode-icon-foreground)')); return place; };
 	const choice = element('rb-qd-choice', undefined, 'button') as HTMLButtonElement, where = element('rb-qd-from'), count = element('rb-qd-count'); choice.type = 'button'; choice.setAttribute('aria-haspopup', 'listbox'); choice.setAttribute('aria-label', 'Definition');
 	const step = (by: number) => choose((chosen + by + rows.length) % rows.length), back = button('arrow-left', 'Previous', () => step(-1)), forward = button('arrow-right', 'Next', () => step(1));
 	const more = button('kebab-vertical', 'Show Options Menu', item => { const { left, bottom } = item.getBoundingClientRect(); host.menu({ x: left, y: bottom }, 'Definition', [{ title: 'Open in Find Tool Window', run: () => { close(false); host.find(rows); } }, { title: 'Edit Source', key: 'F4', run: edit }]); });
@@ -132,7 +134,7 @@ export function connectDefinitions(workbench: DefinitionWorkbench): { dispose():
 			};
 		};
 		const own = open = showDefinitionPopup({ root, menu: workbench.menu, code, size: sizeBefore(), closed: stays => { if (open === own) open = undefined; if (stays && row) row.back(); else if (stays && editor?.getModel()) editor.focus(); },
-			open: row => editors.openEditor({ resource: URI.parse(row.uri), options: { selection: { startLineNumber: row.at.line, startColumn: row.at.column }, pinned: true } }).catch(workbench.say),
+			open: row => row.opens ? workbench.run(row.opens, row.uri).catch(workbench.say) : editors.openEditor({ resource: URI.parse(row.uri), options: { selection: { startLineNumber: row.at.line, startColumn: row.at.column }, pinned: true } }).catch(workbench.say),
 			find: list => workbench.run('rocketbrain.desktop.findUsagesWindow', definitionUsages(list), true).catch(workbench.say) }, anchor, rows);
 		// The corner changes the size of the window; the next one is as large.
 		own.element.addEventListener('pointerup', () => { const { style, offsetWidth: width, offsetHeight: height } = own.element; if (style.width || style.height) workbench.write(definitionSizeKey, JSON.stringify({ width, height })); });

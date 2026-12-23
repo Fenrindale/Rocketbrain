@@ -543,7 +543,7 @@ export function showRefactorWindow(outer: RefactorWindowHost, request: RefactorW
 // icon: a sign before the number. sign: what stands in place of a number, which mnemonic chooses then.
 export interface NumberedRow { label: string; key?: string; off?: boolean; icon?: string; sign?: string; title?: string; line?: boolean; mnemonic?: string; edits?: { range: { startLineNumber: number; startColumn: number; endLineNumber: number; endColumn: number }; text: string }[] }
 /** A popup at the caret whose first ten rows can be chosen with a number, or without numbers when it is plain. Answers the place of the row. */
-export function chooseNumbered(root: HTMLElement, anchor: { x: number; y: number; top: number }, title: string, rows: readonly NumberedRow[], back: () => void, isPlain = false, more: { first?: number; look?(index?: number): void } = {}): { answer: Promise<number | undefined>; close(): void } {
+export function chooseNumbered(root: HTMLElement, anchor: { x: number; y: number; top: number }, title: string, rows: readonly NumberedRow[], back: () => void, isPlain = false, more: { first?: number; look?(index?: number): void; isMiddle?: boolean } = {}): { answer: Promise<number | undefined>; close(): void } {
 	const document = root.ownerDocument, view = document.defaultView!, popup = gitPart(document, 'div', `rb-numbered${isPlain ? ' rb-numbered-plain' : ''}`), list = gitPart(document, 'div', 'rb-numbered-list'), hasIcons = rows.some(row => row.icon);
 	let settle!: (index: number | undefined) => void, done = false, selected = -1;
 	const answer = new Promise<number | undefined>(resolve => { settle = resolve; });
@@ -568,6 +568,7 @@ export function chooseNumbered(root: HTMLElement, anchor: { x: number; y: number
 	});
 	popup.append(gitPart(document, 'div', 'rb-numbered-head', title), list); root.append(popup);
 	const { offsetWidth: width, offsetHeight: height } = popup; popup.style.left = `${Math.max(4, Math.min(anchor.x, view.innerWidth - width - 4))}px`; popup.style.top = `${anchor.y + height <= view.innerHeight - 4 ? anchor.y : Math.max(4, anchor.top - height)}px`;
+	if (more.isMiddle) { popup.style.left = `${Math.max(4, Math.round((view.innerWidth - width) / 2))}px`; popup.style.top = `${Math.max(4, Math.round((view.innerHeight - height) / 2))}px`; }
 	document.addEventListener('pointerdown', outside, true); list.focus(); if (rows.length) move((more.first ?? 0) - 1, 1);
 	return { answer, close: () => finish() };
 }
@@ -590,10 +591,10 @@ export function connectRefactoring(workbench: RefactoringWorkbench) {
 		session?.accept(); const made = session = startInplace(editor, request, workbench.root);
 		try { return await made.answer; } finally { if (session === made) session = undefined; }
 	});
-	on('rocketbrain.desktop.refactoring.choose', (accessor, request?: { title?: string; rows?: NumberedRow[]; plain?: boolean; uri?: string; now?: number; row?: boolean }) => {
+	on('rocketbrain.desktop.refactoring.choose', (accessor, request?: { title?: string; rows?: NumberedRow[]; plain?: boolean; uri?: string; now?: number; row?: boolean; middle?: boolean }) => {
 		// Below the row of a tree (docs/desktop-04910-project-row-keys.md).
 		const row = request?.row === true ? treeRowPlace(workbench.root) : undefined;
-		if (request?.row === true) { numbered?.close(); if (!row || !Array.isArray(request.rows) || !request.rows.length) return undefined; const made = numbered = chooseNumbered(workbench.root, { x: row.left, top: row.top, y: row.bottom + 2 }, request.title ?? 'Refactor This', request.rows, row.back, request.plain === true); return made.answer; }
+		if (request?.row === true) { numbered?.close(); if (!row || !Array.isArray(request.rows) || !request.rows.length) return undefined; const made = numbered = chooseNumbered(workbench.root, { x: row.left, top: row.top, y: row.bottom + 2 }, request.title ?? 'Refactor This', request.rows, row.back, request.plain === true, { isMiddle: request.middle === true }); return made.answer; }
 		const rows = Array.isArray(request?.rows) ? request!.rows.filter(row => typeof row?.label === 'string') : [], service = accessor.get(ICodeEditorService), editor = service.getFocusedCodeEditor() ?? service.getActiveCodeEditor(), node = editor?.getDomNode(), position = editor?.getPosition();
 		numbered?.close(); if (!rows.length || !editor || !node || !position) return undefined;
 		const place = editor.getScrolledVisiblePosition(position), box = node.getBoundingClientRect(), x = box.left + (place?.left ?? 60), top = box.top + (place?.top ?? 40);

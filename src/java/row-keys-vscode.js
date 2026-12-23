@@ -5,6 +5,7 @@
 
 const { pointAt } = require('./usage-target');
 const { subjectOf } = require('./row-subject');
+const { isChangedFile } = require('../vcs/changed-file');
 
 const ROW = 'rocketbrain.project.row.', CHOOSE = 'rocketbrain.desktop.refactoring.choose', PROJECT = 'rocketbrain.project.';
 
@@ -27,10 +28,6 @@ function selectRows({ isDirectory, isChanged }) {
 function registerRowKeys(vscode, { java, usages, hierarchy, refactorings, output }) {
   const execute = (id, ...args) => Promise.resolve(vscode.commands.executeCommand(id, ...args)), point = row => pointAt(row.text, row.offset);
   const inEditor = async uri => vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri), { preview: false });
-  const isChanged = async uri => {
-    const git = vscode.extensions?.getExtension?.('vscode.git'), repository = git?.isActive ? git.exports?.getAPI?.(1)?.getRepository?.(uri) : undefined, state = repository?.state; if (!state) return false;
-    return [state.workingTreeChanges, state.untrackedChanges, state.indexChanges, state.mergeChanges].flat().some(change => change?.uri?.toString() === uri.toString());
-  };
   const places = {
     project: uri => execute('rocketbrain.project.revealUri', uri),
     structure: async uri => { await inEditor(uri); await execute('rocketbrain.desktop.focusStructureToolWindow'); },
@@ -42,7 +39,7 @@ function registerRowKeys(vscode, { java, usages, hierarchy, refactorings, output
   /** Without a row it is the file of the editor, at the caret. */
   async function selectIn(given, isRow = true) {
     const uri = isRow ? (await subjectOf(vscode, java, given))?.uri : vscode.window.activeTextEditor?.document.uri; if (uri?.scheme !== 'file') return;
-    const isDirectory = ((await vscode.workspace.fs.stat(uri)).type & vscode.FileType.Directory) !== 0, rows = selectRows({ isDirectory, isChanged: !isDirectory && await isChanged(uri) });
+    const isDirectory = ((await vscode.workspace.fs.stat(uri)).type & vscode.FileType.Directory) !== 0, rows = selectRows({ isDirectory, isChanged: !isDirectory && isChangedFile(vscode, uri) });
     const chosen = await execute(CHOOSE, { title: 'Select In', row: isRow, rows: rows.map(([label, icon, run], index) => ({ label, icon: icon ?? 'blank', off: !run, ...index === 10 ? { sign: 'A', mnemonic: 'a' } : {} })) });
     const run = rows[chosen]?.[2]; if (run) await places[run](uri, isDirectory);
   }

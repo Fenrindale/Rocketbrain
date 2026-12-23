@@ -109,6 +109,7 @@ const databaseTree = databaseWorkspace + ' && listFocus && !editorTextFocus && '
 // A row below a data source: its keys go by its place, as its context menu does (src/db/tree-place.js).
 const treeRow = places => databaseTree + ` && focusedView == rocketbrain.databases && rocketbrain.databaseTreePlace =~ /^(?:${places})\\b/`;
 const treeParts = 'column|key|foreignKey|index|check|trigger', treeFree = ' && !(rocketbrain.databaseTreePlace =~ /\\.fixed/)';
+const explorerRow = databaseTree + ' && focusedView == rocketbrain.databases && rocketbrain.databaseTreeRow';
 const savedSource = databaseTree +
   ' && (focusedView == rocketbrain.databases || focusedView == rocketbrain.connections) && rocketbrain.connections.sourceSelected';
 const sqlEditor = editor + ' && !codeActionMenuVisible && isWorkspaceTrusted && editorLangId == sql';
@@ -568,6 +569,12 @@ const newBindings = [
   ['ctrl+alt+shift+g', 'rocketbrain.db.tree.copyDdl', treeRow('\\w+\\.(?!columns?)')],
   ['ctrl+alt+shift+b', 'rocketbrain.db.tree.ddlToConsole', treeRow('mysql\\.(?!columns?)|(?:sqlite|jdbc)\\.(?!columns?|triggers?)')],
   ['ctrl+f5', 'rocketbrain.db.tree.refresh', treeRow('\\w+')],
+  // The keys DataGrip answers on a row of Database Explorer (docs/desktop-04920-explorer-row-keys.md). Where a row has nothing for one, the command does nothing.
+  ...[['alt+f1', 'selectIn'], ['ctrl+shift+i', 'definition'], ['space', 'definition'], ['ctrl+alt+shift+f7', 'usageSettings'], ['ctrl+alt+shift+t', 'refactorThis'], ['ctrl+enter', 'showSource'],
+    ['shift+enter', 'properties'], ['shift+f4', 'newWindow'], ['f11', 'bookmark'], ['ctrl+f11', 'assignBookmark']].map(([key, name]) => [key, 'rocketbrain.db.tree.key.' + name, explorerRow]),
+  ...[...'0123456789'].map(digit => ['ctrl+shift+' + digit, 'rocketbrain.db.tree.key.bookmarkWith', explorerRow, digit]),
+  ['ctrl+alt+enter', 'rocketbrain.desktop.tree.databaseQuickActions', explorerRow],
+  ['ctrl+shift+f4', 'rocketbrain.desktop.hideActiveToolWindow', databaseTree + ' && focusedView == rocketbrain.databases'],
   ['alt+f7', 'rocketbrain.db.tree.findUsages', treeRow('\\w+\\.(?:table|view|column)')],
   ['ctrl+alt+f7', 'rocketbrain.db.tree.showUsages', treeRow('\\w+\\.(?:table|view|column)')],
   ['ctrl+alt+g', 'rocketbrain.db.tree.sqlGenerator', treeRow('(?:sqlite|mysql|jdbc)\\.(?:schema|tables|views|table|view)(?!\\.other)')],

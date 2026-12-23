@@ -1,6 +1,7 @@
 'use strict';
 
 const { posix } = require('node:path');
+const { bookmarkIcon, bookmarkPlace, bookmarkUri, validBookmark } = require('./db/row-bookmark');
 
 const key = 'rocketbrain.lineBookmarks';
 const listKey = 'rocketbrain.bookmarkLists.v1';
@@ -42,14 +43,15 @@ function registerBookmarks(vscode, context) {
   const stored = context.workspaceState.get(key, []);
   const marks = [];
   for (const item of (Array.isArray(stored) ? stored : []).slice(0, maxBookmarks)) {
-    const kind = item?.kind === 'resource' ? 'resource' : 'line';
+    const kind = ['resource', 'row'].includes(item?.kind) ? item.kind : 'line';
+    if (kind === 'row' && (!validBookmark(item.row) || item.uri !== bookmarkUri(item.row))) continue;
     if (!item || typeof item.uri !== 'string' || item.uri.length > 8192 ||
         (kind === 'line' && (!Number.isSafeInteger(item.line) || item.line < 0)) ||
         (item.mnemonic !== undefined && !validMnemonic(item.mnemonic))) continue;
     try {
-      if (!workspaceFile(vscode.Uri.parse(item.uri, true)) || marks.some(mark => sameMark(mark, { ...item, kind }) ||
+      if (kind !== 'row' && !workspaceFile(vscode.Uri.parse(item.uri, true)) || marks.some(mark => sameMark(mark, { ...item, kind }) ||
           (item.mnemonic && mark.mnemonic === item.mnemonic))) continue;
-      marks.push({ uri: item.uri, kind, ...(kind === 'line' ? { line: item.line } : { directory: item.directory === true }),
+      marks.push({ uri: item.uri, kind, ...(kind === 'line' ? { line: item.line } : kind === 'row' ? { row: item.row } : { directory: item.directory === true }),
         ...(item.mnemonic && { mnemonic: item.mnemonic }), ...(validNote(item.description) && { description: item.description }), list: lists.includes(item.list) ? item.list : projectList,
         persistent: true });
     } catch { /* Ignore malformed bookmark entries from a previously closed workspace. */ }
@@ -67,8 +69,8 @@ function registerBookmarks(vscode, context) {
   function save() {
     decorate();
     changes.fire();
-    const snapshot = marks.filter(mark => mark.persistent).map(({ uri, kind, line, directory, mnemonic, description, list }) =>
-      ({ uri, kind, ...(kind === 'line' ? { line } : { directory }), ...(mnemonic && { mnemonic }), ...(description && { description }), list }));
+    const snapshot = marks.filter(mark => mark.persistent).map(({ uri, kind, line, directory, row, mnemonic, description, list }) =>
+      ({ uri, kind, ...(kind === 'line' ? { line } : kind === 'row' ? { row } : { directory }), ...(mnemonic && { mnemonic }), ...(description && { description }), list }));
     pending = pending.catch(() => {}).then(async () => {
       await context.workspaceState.update(key, snapshot);
       await context.workspaceState.update(listKey, { lists: [...lists], default: defaultList });
@@ -139,6 +141,7 @@ function registerBookmarks(vscode, context) {
   }
 
   function location(item) {
+    if (item.kind === 'row') return item.row.name;
     const uri = vscode.Uri.parse(item.uri, true);
     const name = uri.scheme === 'file' ? vscode.workspace.asRelativePath(uri, true) : posix.basename(uri.path) || 'SQL Console';
     return item.kind === 'resource' ? name + (item.directory ? '/' : '') : `${name}:${item.line + 1}`;
@@ -146,6 +149,7 @@ function registerBookmarks(vscode, context) {
 
   async function open(item) {
     if (!marks.includes(item)) return;
+    if (item.kind === 'row') { await vscode.commands.executeCommand('rocketbrain.db.tree.key.openBookmark', item.row); return; }
     try {
       let document = vscode.workspace.textDocuments.find(doc => doc.uri.toString() === item.uri && !doc.isClosed);
       const uri = vscode.Uri.parse(item.uri, true);
@@ -172,7 +176,8 @@ function registerBookmarks(vscode, context) {
   }
 
   async function show(mnemonicOnly) {
-    const choices = marks.filter(item => !mnemonicOnly || item.mnemonic).map(item => {
+    // Rows of Database Explorer are not in this list, as in DataGrip.
+    const choices = marks.filter(item => item.kind !== 'row' && (!mnemonicOnly || item.mnemonic)).map(item => {
       const document = vscode.workspace.textDocuments.find(doc => doc.uri.toString() === item.uri && !doc.isClosed);
       const snippet = item.kind === 'line' && document && item.line < document.lineCount
         ? document.lineAt(item.line).text.trim().slice(0, 120) : '';
@@ -229,6 +234,8 @@ function registerBookmarks(vscode, context) {
   }
 
   async function resourceTarget(contextItem) {
+    const row = contextItem?.databaseRow;
+    if (row) return validBookmark(row) ? { uri: bookmarkUri(row), kind: 'row', row, list: defaultList, persistent: true } : undefined;
     const uri = contextItem?.resourceUri ?? contextItem;
     if (!uri || !workspaceFile(uri)) return;
     const status = await vscode.workspace.fs.stat(uri);
@@ -362,8 +369,9 @@ function registerBookmarks(vscode, context) {
       }
       const item = new vscode.TreeItem(mark.mnemonic ? `${mark.mnemonic} · ${location(mark)}` : location(mark));
       item.id = JSON.stringify([mark.uri, mark.kind, mark.line]);
-      if (mark.description) item.description = mark.description;
-      item.iconPath = new vscode.ThemeIcon('bookmark');
+      const about = [mark.description, mark.kind === 'row' && bookmarkPlace(mark.row)].filter(Boolean).join('  ');
+      if (about) item.description = about;
+      item.iconPath = new vscode.ThemeIcon(mark.kind === 'row' ? bookmarkIcon(mark.row.kind) : 'bookmark');
       item.contextValue = 'rocketbrain.bookmark';
       item.command = { command: 'rocketbrain.bookmarks.openFromView', title: 'Go to Bookmark', arguments: [mark] };
       return item;

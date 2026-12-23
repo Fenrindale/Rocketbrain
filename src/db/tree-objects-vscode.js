@@ -527,7 +527,9 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       try { return { text: statements(preview(String(name))) }; } catch (error) { return { error: error.message }; }
     } };
   // Not commands: the data sources, for the other windows that work on them, and the Export Data window of a grid.
-  return Object.defineProperties(actions, { places: { value: places }, dumpOf: { value: dumpOf }, exportGrid: { value: transfer.exportGrid } });
+  return Object.defineProperties(actions, { places: { value: places }, dumpOf: { value: dumpOf }, definitionText: { value: row => ddlOf(row) },
+    // The same by name, for a word of a console: { kind, schema, name, table } as Find Usages names it.
+    definitionOf: { value: async (id, target) => places.ofId(id).script(target.kind === 'column' ? { tableKind: 'table', ...target } : target, { original: false }) }, exportGrid: { value: transfer.exportGrid } });
 }
 
 function registerTreeObjects(context, vscode, dependencies) {

@@ -92,6 +92,17 @@ async function cancelStagedCacheInvalidation(context, id) {
   if (saved?.id === id) await context.workspaceState.update(pendingKey, undefined);
 }
 
+/** Windows can hold a folder for a moment after its files were closed. */
+async function renameHeld(io, from, to) {
+  for (let turn = 0; ; turn++) {
+    try { return io.renameSync(from, to); }
+    catch (error) {
+      if (turn === 5 || !['EPERM', 'EACCES', 'EBUSY'].includes(error.code)) throw error;
+      await new Promise(resolve => setTimeout(resolve, 50 << turn));
+    }
+  }
+}
+
 async function applyPendingCacheInvalidation(context, vscode, io = fs) {
   let request;
   try { request = context.workspaceState?.get?.(pendingKey); }
@@ -118,7 +129,7 @@ async function applyPendingCacheInvalidation(context, vscode, io = fs) {
     if (!inside(base, quarantine) || quarantineExists) {
       throw Error('A Java cache recovery folder already exists. The active cache was retained.');
     }
-    io.renameSync(candidate, quarantine);
+    await renameHeld(io, candidate, quarantine);
     let pointerCleared = true, removed = true;
     try { await context.workspaceState.update(pointerKey, undefined); }
     catch { pointerCleared = false; }

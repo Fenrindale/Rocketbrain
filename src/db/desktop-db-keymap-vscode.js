@@ -1,8 +1,11 @@
 'use strict';
 
+const path = require('node:path');
 const { qualifiedSqlName } = require('./object-reference');
 const { newInDirectory } = require('../desktop-new-resource');
 const { generateRows, canGenerateAt, snippetOf } = require('./sql-generate');
+const { selectIn: chooseIn } = require('./select-in');
+const { isChangedFile } = require('../vcs/changed-file');
 
 const commandIds = {
   selectIn: 'rocketbrain.database.selectIn',
@@ -74,26 +77,18 @@ function registerDesktopDbKeymap(vscode, { database, objectSources, dbConnection
       catch { /* A plain SQL location can still reveal its file and data source. */ }
     }
     frame.assertCurrent();
-    const items = [];
-    if (document.uri.scheme === 'file' && vscode.workspace.getWorkspaceFolder(document.uri)) {
-      items.push(commandChoice('Files View', 'workbench.files.action.showActiveFileInExplorer'));
-    }
-    if (target) items.push({ label: 'Database Explorer', description: target.object.schema + '.' + target.object.name,
-      action: () => database.revealDatabaseObject(target.object, target.column, target.document, () => {
+    const isFile = document.uri.scheme === 'file', execute = (id, ...args) => Promise.resolve(vscode.commands.executeCommand(id, ...args));
+    const explorer = target ? () => database.revealDatabaseObject(target.object, target.column, target.document, () => {
         frame.assertCurrent();
         target.assertCurrent();
-      }) });
-    else if (origin?.profileId && dbConnections.revealSource) {
-      items.push({ label: 'Database Explorer', action: () => dbConnections.revealSource(origin.profileId, undefined, origin.assertCurrent) });
-    } else if (origin?.revealCatalog) items.push({ label: 'Database Explorer', action: origin.revealCatalog });
-    if (origin?.profileId && origin.sessionId && dbConnections.revealSource) {
-      items.push({ label: 'Query Consoles', action: () => dbConnections.revealSource(origin.profileId, origin.sessionId, origin.assertCurrent) });
-    }
-    if (!items.length) return false;
-    const picked = await vscode.window.showQuickPick(items, { title: 'Select In', matchOnDescription: true });
-    if (!picked) return false;
-    frame.assertCurrent();
-    return picked.action ? picked.action() : vscode.commands.executeCommand(picked.command, ...picked.args);
+      })
+      : origin?.profileId && dbConnections.revealSource ? () => dbConnections.revealSource(origin.profileId, undefined, origin.assertCurrent) : origin?.revealCatalog;
+    const current = run => run && (() => { frame.assertCurrent(); return run(); });
+    return chooseIn(execute, {
+      files: isFile ? current(() => execute('rocketbrain.db.files.selectOpenedFile')) : undefined, structure: current(() => execute('rocketbrain.desktop.focusStructureToolWindow')), explorer: current(explorer),
+      navigation: current(() => execute('rocketbrain.desktop.focusNavigationBar')), commit: isFile && isChangedFile(vscode, document.uri) ? current(() => execute('rocketbrain.vcs.commit.show')) : undefined,
+      system: isFile ? current(() => execute('revealFileInOS', document.uri)) : undefined, terminal: isFile ? current(() => execute('workbench.action.terminal.newWithCwd', { cwd: path.dirname(document.uri.fsPath) })) : undefined
+    }, false);
   }
 
   function generationContext(scope) {

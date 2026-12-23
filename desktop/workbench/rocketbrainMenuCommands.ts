@@ -31,6 +31,12 @@ import { connectCompletionKeys } from './rocketbrainCompletionKeys.js';
 import { connectSmartKeys } from './rocketbrainSmartKeys.js';
 import { datagripMainMenuSpec, intellijMainMenuSpec, type MainMenuSpecRow } from './rocketbrainTitlebarMenu.js';
 import { databaseNewList } from './rocketbrainDatabaseTreeMenu.js';
+import type { DatabaseNewRow } from './rocketbrainDatabaseTreeMenu.js';
+import { databaseViewOptionRows, showKindFilter } from './rocketbrainDatabaseExplorer.js';
+import type { ExplorerOptions } from './rocketbrainDatabaseExplorer.js';
+import { showRecordedMenu, treeRowPlace } from './rocketbrainToolWindowLayouts.js';
+import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
+import { databaseQuickActions, databaseRowKind } from './rocketbrainTreeKeys.js';
 
 // BEGIN ROCKETBRAIN MENU COMMANDS
 // The main menu rows of IntelliJ IDEA and DataGrip that Code OSS has no command for: the active tool window, the editor tabs, the
@@ -498,19 +504,32 @@ export function connectMenuCommands(host: MenuCommandsHost) {
 		on('rocketbrain.desktop.processes.autoShow', 'Show Processes Automatically', () => { const value = !context.auto.get(); context.auto.set(value); host.write(autoShowKey, String(value)); }, undefined, 'rocketbrain.processes.autoShow');
 		// ----- New in Database Explorer: Alt+Insert and the toolbar's New (docs/desktop-04730-explorer-new-popup.md)
 		const fileNew = datagripMainMenuSpec.find(menu => menu.title === 'File')?.items.find(row => row !== '-' && row.t === 'New');
+		// The popup of the toolbar and that of Quick Actions do not ask where the focus was last.
+		const newRows = (inTree: boolean, toolbar: boolean) => databaseNewList(fileNew && fileNew !== '-' ? fileNew.s ?? [] : [], text => {
+			const rule = ContextKeyExpr.deserialize(inTree ? text.replace(/rocketbrain\.lastPlace == databases/gu, 'true').replace(/rocketbrain\.lastPlace != databases/gu, 'false') : text);
+			return !rule || contexts.contextMatchesRules(rule);
+		}, toolbar);
 		const newIn = async (toolbar: boolean) => {
-			// The toolbar's popup does not ask where the focus was last.
-			const holds = (text: string) => {
-				const rule = ContextKeyExpr.deserialize(toolbar ? text.replace(/rocketbrain\.lastPlace == databases/gu, 'true').replace(/rocketbrain\.lastPlace != databases/gu, 'false') : text);
-				return !rule || contexts.contextMatchesRules(rule);
-			};
-			const { rows, commands: chosen } = databaseNewList(fileNew && fileNew !== '-' ? fileNew.s ?? [] : [], holds, toolbar);
+			const { rows, commands: chosen } = newRows(toolbar, toolbar);
 			const button = toolbar ? [...host.root.querySelectorAll<HTMLElement>('.pane')].find(pane => pane.querySelector('.pane-header .title')?.textContent === 'Database Explorer')
 				?.querySelector<HTMLElement>('.action-label[aria-label^="New"]') : undefined, box = button?.getBoundingClientRect();
 			const id = rows.length ? await host.run<string>('rocketbrain.desktop.newListPopup', { title: 'New', rows, ...box ? { at: { x: box.left, y: box.bottom } } : {} }) : undefined;
 			const run = id ? chosen.get(id) : undefined;
 			if (run) await host.run(run.c, ...run.a === undefined ? [] : [run.a]);
 		};
+		// ----- Quick Actions on a row of Database Explorer (docs/desktop-04920-explorer-row-keys.md)
+		let closeQuick: (() => void) | undefined;
+		on('rocketbrain.desktop.tree.databaseQuickActions', 'Show Quick Actions Popup', async () => {
+			const row = treeRowPlace(host.root), kind = databaseRowKind(contexts.getContextKeyValue('rocketbrain.databaseTreeRow'), contexts.getContextKeyValue('rocketbrain.databaseTreePlace')), view = 'rocketbrain.schemaCatalog.viewOptions';
+			const options = row && kind && await host.run<ExplorerOptions>(view, { operation: 'snapshot' }); if (!row || !kind || !options) return;
+			const point = { x: row.left, y: row.bottom + 2 }, act = (command: string, ...args: unknown[]) => { row.back(); void host.run(command, ...args); }, set = (id: string, value: unknown) => act(view, { operation: 'set', id, value });
+			const { rows, commands: chosen } = newRows(true, false), entry = (item: DatabaseNewRow): RecordedMenuEntry[] => {
+				const command = chosen.get(item.id);
+				return [...item.separator ? ['-' as const] : [], { title: item.label, ...item.shortcut ? { key: item.shortcut } : {}, ...item.rows ? { rows: item.rows.flatMap(entry) } : command ? { run: () => act(command.c, ...command.a === undefined ? [] : [command.a]) } : {} }];
+			};
+			const filter = () => { closeQuick = showKindFilter(host.root, point, options.kinds, hidden => set('hiddenKinds', hidden)); };
+			closeQuick?.(); closeQuick = showRecordedMenu(host.root, point, 'Quick Actions', databaseQuickActions(kind, rows.flatMap(entry), databaseViewOptionRows(options, set, filter), /\.(?:table|view|column|key|foreignKey|index|check)\b/u.test(String(contexts.getContextKeyValue('rocketbrain.databaseTreePlace'))), act));
+		});
 		on('rocketbrain.desktop.databaseNew', 'New', () => newIn(false));
 		on('rocketbrain.desktop.databaseToolbarNew', 'New', () => newIn(true));
 		on('rocketbrain.desktop.notifications.closeFirst', 'Close First Notification', () => host.closeFirstNotification(), 'notificationToastsVisible');

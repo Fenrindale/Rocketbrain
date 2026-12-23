@@ -187,3 +187,16 @@ test('the Bookmarks header renames the selected list, expands every list and let
   await f.invoke('expandAll');
   assert.deepEqual(tree.revealed.map(([node, how]) => [node.name, how.expand]), [['Project', true], ['Later', true]]);
 });
+
+test('a row of Database Explorer keeps its names in the list and opens by them', async () => {
+  const f = fixture(), provider = f.views.get('rocketbrain.bookmarks.view'), row = { source: 'lamps', sourceName: 'lamps.sqlite', kind: 'column', schema: 'main', table: 'lamp', tableKind: 'table', name: 'watts' };
+  await f.invoke('setResource', { databaseRow: row }, '4');
+  const [mark] = provider.getChildren(provider.getChildren()[0]), item = provider.getTreeItem(mark);
+  assert.equal(item.label, '4 · watts'); assert.equal(item.description, 'main.lamp [lamps.sqlite]');
+  await f.invoke('go4'); assert.deepEqual(f.executed.at(-1), { name: 'rocketbrain.db.tree.key.openBookmark', args: [row] });
+  await f.invoke('show'); assert.deepEqual(f.choices.at(-1).items, [], 'the list of Shift+F11 leaves it out');
+  for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(f.persisted.flat().find(value => value?.kind === 'row'), { uri: mark.uri, kind: 'row', row, mnemonic: '4', list: 'Project' });
+  await f.invoke('toggleResource', { databaseRow: { ...row, name: '' } }); assert.equal(provider.getChildren(provider.getChildren()[0]).length, 1, 'a row without a name is not kept');
+  await f.invoke('setResource', { databaseRow: row }, '4'); assert.deepEqual(provider.getChildren(provider.getChildren()[0]), []);
+});

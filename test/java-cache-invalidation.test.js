@@ -171,3 +171,9 @@ test('Failed restart removes the pending request and keeps the cache; successful
   assert.equal(fs.existsSync(f.cache), true);
   assert.equal(calls.length, 3);
 });
+
+test('a folder that Windows holds for a moment is moved a little later', async t => {
+  const f = fixture(t); await stageCacheInvalidation(f.context, f.vscode); let turns = 0;
+  const result = await applyPendingCacheInvalidation(f.context, f.vscode, { rmSync: fs.rmSync, renameSync(from, to) { if (++turns < 3) throw Object.assign(Error('held'), { code: 'EPERM' }); fs.renameSync(from, to); } });
+  assert.deepEqual(result, { status: 'completed', removed: true }); assert.equal(turns, 3); assert.equal(fs.existsSync(f.cache), false);
+});

@@ -80,3 +80,11 @@ test('the window keeps its size, and goes when something else is clicked', brows
   for (const wrong of [undefined, [], [{}], [{ uri: 'a', line: 3, endLine: 1 }]]) await page.evaluate(rows => show(rows), wrong); assert.equal(await page.locator('.rb-qd').count(), 0);
   await page.evaluate(rows => { show(rows); made.dispose(); }, ROWS); assert.equal(await page.locator('.rb-qd').count(), 0);
 }));
+
+test('an object of a data source has its own icon and command, and no place without one', browser, () => withWindow(async page => {
+  const lamp = { uri: 'file:///Form.java', line: 1, endLine: 4, at: { line: 1, column: 1 }, name: 'lamp', kind: 'table', icon: 'table', opens: 'rocketbrain.db.definition.open', where: '' };
+  await page.evaluate(row => show([row]), lamp); await page.waitForFunction(() => document.querySelector('.rb-qd-code')?.textContent);
+  assert.deepEqual([await text(page, '.rb-qd-from'), await page.locator('.rb-qd-from .codicon-table').count(), await page.locator('.rb-qd-from .codicon-folder').count()], ['lamp', 1, 0]);
+  await page.keyboard.press('F4'); assert.deepEqual(await page.evaluate(() => calls.at(-1)), ['rocketbrain.db.definition.open', 'file:///Form.java']); assert.equal(await page.locator('.rb-qd').count(), 0);
+  await page.evaluate(row => show([{ ...row, where: 'lamps.sqlite' }]), lamp); await page.waitForFunction(() => document.querySelector('.rb-qd-code')?.textContent); assert.equal(await text(page, '.rb-qd-from'), 'lamplamps.sqlite');
+}));
