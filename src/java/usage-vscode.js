@@ -623,11 +623,8 @@ function createUsageSearch(vscode,java,progress,state) {
     const {target} = await describeQuery(own), boxes = chosenBoxes(target,saved().boxes);
     return search({...own,chosen:[...boxes],within:['parameter','local'].includes(target.kind) ? PROJECT : await lastScope()});
   }
-  /**
-   * Find Usages of a Project view row (docs/desktop-03990-find-usages-row.md): IntelliJ IDEA 2026.3 searched the class of a Java file
-   * and the package of a folder. The package is the one the first Java file of the folder names.
-   */
-  async function searchRow(item) {
+  /** The place in a source that stands for a Project view row: the class of a Java file, or the package the first Java file of a folder names. */
+  async function placeOfRow(item) {
     const uri = item?.resourceUri ?? item;
     if (!isDesktop || !resultsView || !uri || uri.scheme !== 'file' || typeof uri.fsPath !== 'string') throw Error('Choose a Java file or a package in the Project view.');
     const directory = ((await vscode.workspace.fs.stat(uri)).type & vscode.FileType.Directory) !== 0;
@@ -635,12 +632,25 @@ function createUsageSearch(vscode,java,progress,state) {
       .map(([name]) => name).sort().slice(0,40).map(name => vscode.Uri.joinPath(uri,name)) : /\.java$/iu.test(uri.fsPath) ? [uri] : [];
     for (const file of files) {
       const text = await textOf(file), offset = rowPlace(text,directory ? undefined : path.basename(file.fsPath).replace(/\.java$/iu,''));
-      if (offset !== undefined) return searchHere({uri:file,position:pointAt(text,offset),scope:'workspace'});
+      if (offset !== undefined) return {uri:file,position:pointAt(text,offset)};
     }
     throw Error(directory ? 'No Java file of this folder names its package.' : 'This file has no class named after it.');
   }
+  /** Find Usages of a row (docs/desktop-03990-find-usages-row.md): IntelliJ IDEA 2026.3 searched the class of a file and the package of a folder. */
+  const searchRow = async item => searchHere({...await placeOfRow(item),scope:'workspace'});
+  /** Show Usages and Find Usages Settings of a row (docs/desktop-04910-project-row-keys.md). */
+  async function showRowPopup({uri,name}) {
+    if (!popup) return;
+    const place = await placeOfRow(uri).catch(() => undefined);
+    if (!place) return vscode.commands.executeCommand('rocketbrain.desktop.findNothing',{heading:`Usages of ${name}`,where:PROJECT.label});
+    return popup.show({...place,position:new vscode.Position(place.position.line,place.position.character),scope:'folder',isRow:true});
+  }
+  async function showRowSettings({uri,name}) {
+    const place = await placeOfRow(uri).catch(() => undefined);
+    return place ? showSettings({...place,scope:'workspace'}) : vscode.commands.executeCommand('rocketbrain.desktop.findNothing',{heading:`Usages of ${name}`,where:PROJECT.label});
+  }
 
-  return {inspect,reveal,choose,searchRow,describe,words,scopes:scopeList,filesOf,showSettings:() => showSettings(),showRecent,showPopup,resultsView,popup,
+  return {inspect,reveal,choose,searchRow,showRowPopup,showRowSettings,describe,words,scopes:scopeList,filesOf,showSettings:() => showSettings(),showRecent,showPopup,resultsView,popup,
     dispose(){disposed=true;popup?.dispose();resultsView?.dispose();}};
 }
 

@@ -541,9 +541,17 @@ export const statusBarWidgetEntries: Record<string, string> = {
 // nothing to run is disabled. Returns the function that closes it.
 // A row that stays turns its mark and leaves the menu open, as the toggles of a list popup in the originals do.
 // A list opens on the row with start, such as the chosen tab.
-export interface RecordedMenuRow { title: string; key?: string; checked?: boolean; run?: () => void; rows?: RecordedMenuEntry[]; stay?: boolean; start?: boolean }
+// number: what stands before the name and chooses the row, as in the Quick Actions popup of IntelliJ IDEA.
+export interface RecordedMenuRow { title: string; key?: string; checked?: boolean; run?: () => void; rows?: RecordedMenuEntry[]; stay?: boolean; start?: boolean; number?: string }
 // A caption names the section of a list popup below it, as Sort, Show and Group in Structure's View Options.
 export type RecordedMenuEntry = '-' | RecordedMenuRow | { caption: string };
+/** Where the focused row of the tree with the focus stands in the window, for a popup that opens below it. back gives the tree the focus. */
+export interface TreeRowPlace { left: number; top: number; bottom: number; back(): void }
+export function treeRowPlace(root: HTMLElement): TreeRowPlace | undefined {
+	const list = root.ownerDocument.activeElement?.closest<HTMLElement>('.monaco-list'), row = list?.querySelector<HTMLElement>('.monaco-list-row.focused'); if (!list || !row) return undefined;
+	const box = row.getBoundingClientRect(), icon = row.querySelector<HTMLElement>('.custom-view-tree-node-item-icon')?.getBoundingClientRect();
+	return { left: icon?.width ? icon.left : box.left, top: box.top, bottom: box.bottom, back: () => list.focus({ preventScroll: true }) };
+}
 export type StructureSort = 'position' | 'name' | 'kind';
 // Structure's View Options in IntelliJ IDEA 2026.3 (a Java file) and DataGrip 2026.3 (an SQL file), with their marks as
 // recorded. A row runs the Code OSS outline option that does the same; the others keep their mark and are disabled. Other
@@ -604,6 +612,7 @@ export function showRecordedMenu(root: HTMLElement, point: { x: number; y: numbe
 		else if (event.key === 'ArrowDown') move(1);
 		else if (event.key === 'ArrowUp') move(-1);
 		else if (event.key === 'ArrowRight' && active.getAttribute('aria-haspopup')) active.click();
+		else if (!event.ctrlKey && !event.altKey && !event.metaKey && items.some(item => item.dataset?.number === event.key)) items.find(item => item.dataset.number === event.key)!.click();
 		else if (event.key === 'ArrowLeft' && container !== menu) {
 			const parent = container.parentElement?.closest<HTMLElement>('[role=menu]');
 			showSubmenu(parent === menu ? undefined : parent ?? undefined); (container.previousElementSibling as HTMLElement | null)?.focus();
@@ -628,6 +637,7 @@ export function showRecordedMenu(root: HTMLElement, point: { x: number; y: numbe
 			item.type = 'button'; item.textContent = entry.title;
 			if (entry.checked !== undefined) item.setAttribute('aria-checked', String(entry.checked));
 			if (entry.key) item.setAttribute('aria-keyshortcuts', entry.key);
+			if (entry.number) { item.dataset.number = entry.number; const number = create('span', 'rb-context-number'); number.textContent = entry.number; item.textContent = ''; item.append(number, entry.title); }
 			if (entry.rows) {
 				const row = create('div', 'rb-tool-window-context-parent');
 				const submenu = create('div', 'rb-tool-window-context-submenu', 'menu');

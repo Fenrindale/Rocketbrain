@@ -5,6 +5,9 @@ const {normalizeHover,normalizeSignatures,informationHtml,informationBody,INFORM
 const {createDocumentationTabs,documentationSize,TAB_STYLE,TAB_SCRIPT,sizeStyle}=require('../documentation-tabs');
 const {pageHtml,PAGE_SCRIPT,PAGE_STYLE}=require('../documentation-html');
 const {createJavaDocumentation}=require('./documentation-lookup-vscode');
+const {noPage}=require('./documentation-page');
+const {placeNames}=require('./quick-definition-vscode');
+const {filePage,languageName}=require('./row-subject');
 
 const COMMANDS={documentation:'rocketbrain.editor.quickDocumentation',signatures:'rocketbrain.editor.callSignatures'};
 const DOCUMENTATION_VIEW='rocketbrain.java.documentation';
@@ -176,6 +179,16 @@ function registerCodeInformation(vscode,{java,readJava,request,desktop}) {
     await vscode.commands.executeCommand(DOCUMENTATION_VIEW+'.focus',{preserveFocus:true});
     return page;
   }
+  /** The popup of a row of the Project view: the page of its class or its package, what is known about another file, or that there is nothing. */
+  async function showRow(row) {
+    let page;
+    if(row.kind==='class'&&hasPages(row.document))page=await lookup.pageAt(row.document,row.document.positionAt(row.offset));
+    else if(row.kind==='package'&&row.packageName&&lookup)page=await lookup.packageThere(row.packageName);
+    else if(['java','file'].includes(row.kind))page=filePage(row,{type:await languageName(vscode,row.uri),where:(await placeNames(vscode,java))(row.uri,row.uri).where});
+    if(!page?.content.length&&!page?.definition.length)page=noPage();
+    const {id}=keepPage(page);
+    await vscode.commands.executeCommand(SHOW_POPUP,{id,page,uri:row.uri.toString(),isRow:true});
+  }
   async function openDocumentationToolWindow() {
     const editor=vscode.window.activeTextEditor||popupAnchor?.editor;
     const position=editor?.selection?.active||popupAnchor?.position;
@@ -277,7 +290,7 @@ function registerCodeInformation(vscode,{java,readJava,request,desktop}) {
     if(event.document===viewedDocument&&event.contentChanges.length)panel?.dispose();
     if(event.document===popupAnchor?.editor?.document&&event.contentChanges.length)popupAnchor=undefined;
   });
-  return {inspect,show,openDocumentationToolWindow,
+  return {inspect,show,showRow,openDocumentationToolWindow,
     getDocumentationState:()=>({hasView:Boolean(documentationView),hasResult:Boolean(tabs.page()),...tabs.snapshot(),followCaret:tabs.follows()}),
     documentationTabs:tabs,
     dispose(){closed=true;clearTimeout(followTimer);following?.cancel();changes.dispose();panel?.dispose();for(const command of [...commands,...subscriptions])command.dispose();}};

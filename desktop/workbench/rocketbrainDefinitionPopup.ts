@@ -8,6 +8,7 @@ import type { ServicesAccessor } from '../../platform/instantiation/common/insta
 import { IEditorService } from '../services/editor/common/editorService.js';
 import { findOwnerLook } from './rocketbrainFindWindow.js';
 import type { FindUsages } from './rocketbrainFindWindow.js';
+import { treeRowPlace } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 import { showTargetList } from './rocketbrainTargetList.js';
 import type { TargetRequest } from './rocketbrainTargetList.js';
@@ -103,11 +104,14 @@ interface DefinitionWorkbench {
 export function connectDefinitions(workbench: DefinitionWorkbench): { dispose(): void } {
 	let open: DefinitionPopup | undefined; const { root } = workbench;
 	const sizeBefore = () => { try { const { width, height } = JSON.parse(workbench.read(definitionSizeKey) ?? ''); return [width, height].every(value => Number.isInteger(value) && value >= 200 && value <= 4000) ? { width, height } : undefined; } catch { return undefined; } };
-	const shown = CommandsRegistry.registerCommand(definitionShow, (accessor: ServicesAccessor, rows: Definition[]) => {
+	const shown = CommandsRegistry.registerCommand(definitionShow, (accessor: ServicesAccessor, rows: Definition[], isRow?: boolean) => {
 		if (!Array.isArray(rows) || !rows.length || rows.some(row => typeof row?.uri !== 'string' || !(row.line >= 1) || !(row.endLine >= row.line))) return;
 		if (open && areSameDefinitions(open.rows, rows)) return; open?.close();
 		const editors = accessor.get(IEditorService), texts = accessor.get(ITextModelService), make = accessor.get(IInstantiationService), codeEditors = accessor.get(ICodeEditorService), editor = codeEditors.getFocusedCodeEditor() ?? codeEditors.getActiveCodeEditor(), position = editor?.getPosition();
-		if (!editor || !position) return; editor.revealPosition(position); const place = editor.getScrolledVisiblePosition(position), box = editor.getDomNode()?.getBoundingClientRect(); if (!place || !box) return;
+		// For a row of the Project view the popup opens below that row, and the tree gets the focus back (docs/desktop-04910-project-row-keys.md).
+		const row = isRow === true ? treeRowPlace(root) : undefined; if (isRow === true ? !row : !editor || !position) return;
+		const caretPlace = () => { editor!.revealPosition(position!); const at = editor!.getScrolledVisiblePosition(position!), box = editor!.getDomNode()?.getBoundingClientRect(); return at && box ? { x: box.left + at.left, y: box.top + at.top, line: at.height } : undefined; };
+		const anchor = row ? { x: row.left, y: row.top, line: row.bottom - row.top } : caretPlace(); if (!anchor) return;
 		const code = (into: HTMLElement): DefinitionCode => {
 			let view: CodeEditorWidget | undefined, held: { uri: string; dispose(): void } | undefined, turn = 0, isGone = false, wantsFocus = false;
 			const lines = ({ line, endLine }: Definition) => {
@@ -127,9 +131,9 @@ export function connectDefinitions(workbench: DefinitionWorkbench): { dispose():
 				dispose: () => { isGone = true; view?.setModel(null); view?.dispose(); held?.dispose(); held = undefined; },
 			};
 		};
-		const own = open = showDefinitionPopup({ root, menu: workbench.menu, code, size: sizeBefore(), closed: stays => { if (open === own) open = undefined; if (stays && editor.getModel()) editor.focus(); },
+		const own = open = showDefinitionPopup({ root, menu: workbench.menu, code, size: sizeBefore(), closed: stays => { if (open === own) open = undefined; if (stays && row) row.back(); else if (stays && editor?.getModel()) editor.focus(); },
 			open: row => editors.openEditor({ resource: URI.parse(row.uri), options: { selection: { startLineNumber: row.at.line, startColumn: row.at.column }, pinned: true } }).catch(workbench.say),
-			find: list => workbench.run('rocketbrain.desktop.findUsagesWindow', definitionUsages(list), true).catch(workbench.say) }, { x: box.left + place.left, y: box.top + place.top, line: place.height }, rows);
+			find: list => workbench.run('rocketbrain.desktop.findUsagesWindow', definitionUsages(list), true).catch(workbench.say) }, anchor, rows);
 		// The corner changes the size of the window; the next one is as large.
 		own.element.addEventListener('pointerup', () => { const { style, offsetWidth: width, offsetHeight: height } = own.element; if (style.width || style.height) workbench.write(definitionSizeKey, JSON.stringify({ width, height })); });
 	});
@@ -144,8 +148,10 @@ export function definitionUsages(rows: readonly Definition[]): FindUsages {
 export function connectTargets(workbench: { readonly root: HTMLElement }): { dispose(): void } {
 	let shown: { close(focus?: boolean): void } | undefined;
 	// At the caret of the editor. Answers what was chosen.
-	const command = CommandsRegistry.registerCommand('rocketbrain.desktop.targets.choose', (accessor: ServicesAccessor, request?: TargetRequest) => {
+	const command = CommandsRegistry.registerCommand('rocketbrain.desktop.targets.choose', (accessor: ServicesAccessor, request?: TargetRequest & { isRow?: boolean }) => {
 		if (!request || typeof request.title !== 'string' || !Array.isArray(request.rows) || !request.rows.length && request.create === undefined) throw new Error('Choose what to list.');
+		// Below the row of a tree (docs/desktop-04910-project-row-keys.md).
+		if (request.isRow) { shown?.close(false); const row = treeRowPlace(workbench.root); if (!row) return undefined; const made = shown = showTargetList(workbench.root, { left: row.left, top: row.top, bottom: row.bottom }, request); return made.answer; }
 		const service = accessor.get(ICodeEditorService), editor = service.getFocusedCodeEditor() ?? service.getActiveCodeEditor(), position = editor?.getPosition(), node = editor?.getDomNode(); shown?.close(false); if (!editor || !position || !node) return undefined;
 		const box = node.getBoundingClientRect(), place = editor.getScrolledVisiblePosition(position), top = box.top + (place?.top ?? 40);
 		const made = shown = showTargetList(workbench.root, { left: box.left + (place?.left ?? 60), top, bottom: top + (place?.height ?? 20) }, request); return made.answer;

@@ -68,6 +68,16 @@ function createTestWindows(tools, { inherited }) {
     const row = answer && rows[answer.row]; if (row) await show(row);
   }
 
+  /** The same on a class of the Project view: also its tests. One opens at once, and without any nothing happens (docs/desktop-04910-project-row-keys.md). */
+  async function relatedToRow({ document, offset }) {
+    const text = document.getText(), file = M.source(text), own = T.subjectAt(file, offset); if (!own) return;
+    const isTest = testsIn(text, file).includes(own), rows = isTest ? await finder.subjectsOf(own.name) : await finder.testsOf(own.name, file.package);
+    if (rows.length < 2) { if (rows.length) await show(rows[0]); return; }
+    const answer = await execute(CHOOSE, { title: 'Choose Target', caption: isTest ? 'Tested classes' : 'Tests', withoutFind: true, isRow: true,
+      rows: rows.map(row => ({ label: row.name, detail: `(${path.basename(row.uri.fsPath)})`, icon: ICONS[row.kind] ?? 'symbol-class', ...isTest ? {} : { isTest: true } })) });
+    const row = answer && rows[answer.row]; if (row) await show(row);
+  }
+
   // ----- Create Test
 
   /** Where the new class goes: {root, isNew}. undefined when the person changed their mind. */
@@ -163,7 +173,7 @@ function createTestWindows(tools, { inherited }) {
       const action = new vscode.CodeAction('Create test', vscode.CodeActionKind.RefactorRewrite); action.command = { title: 'Create test', command: CREATE }; return [action];
     }
   };
-  return { goToTest, relatedSymbol, createTest, actions };
+  return { goToTest, relatedSymbol, relatedToRow, createTest, actions };
 }
 
 module.exports = { CHOOSE, CREATE, createTestWindows };

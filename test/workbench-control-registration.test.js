@@ -63,6 +63,9 @@ test('Workbench Java and Database action targets resolve to a declared or regist
   assert.ok(localHistory.includes('commands.registerCommand(`rocketbrain.localHistory.${id}`, work)'));
   const table = localHistory.slice(localHistory.indexOf('for (const [id, work] of Object.entries({'), localHistory.indexOf('commands.registerCommand(`rocketbrain.localHistory.'));
   for (const [, id] of table.matchAll(/(?:\{|,)\s*(\w+)(?=:|,|\s*\})/gu)) native.add(`rocketbrain.localHistory.${id}`);
+  // The rows below a data source register theirs from the actions of src/db/tree-objects-vscode.js.
+  const nothing = new Proxy(() => {}, { get: (_, name) => name === Symbol.toPrimitive ? () => '' : nothing, apply: () => nothing, construct: () => nothing });
+  for (const name of Object.keys(require('../src/db/tree-objects-vscode').createTreeObjects(nothing, { database: nothing, dbConnections: nothing, objectSources: nothing, renames: nothing, memory: nothing, generator: nothing }))) native.add(`rocketbrain.db.tree.${name}`);
   const commands = [...controlCommands()].filter(id => id.startsWith('rocketbrain.'));
   const unresolved = commands.filter(id => !commandIds.has(id) && !native.has(id) &&
     !(id.startsWith('rocketbrain.desktop.navigationBar.') &&

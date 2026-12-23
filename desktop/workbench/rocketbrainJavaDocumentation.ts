@@ -1,5 +1,5 @@
 import type { ICodeEditor } from '../../editor/browser/editorBrowser.js';
-import { documentationMore, showDocumentationPopup } from './rocketbrainToolWindowLayouts.js';
+import { documentationMore, showDocumentationPopup, treeRowPlace } from './rocketbrainToolWindowLayouts.js';
 import type { DocumentationOptions, RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN JAVA DOCUMENTATION
@@ -80,22 +80,27 @@ export function documentationWord(editor: ICodeEditor, line: number, start: numb
 
 /** Shows the page the extension read for the caret. The popup takes the focus; Ctrl+Q in it opens the tool window with the page on show. */
 export function connectJavaDocumentation(host: JavaDocumentationHost) {
-	let shown: { close(): void } | undefined;
+	let shown: { close(): void } | undefined, ofRow: { address: string; popup: { close(): void; focus(): boolean } } | undefined;
 	// under: the editor and the word under the mouse. The popup leaves the focus where it is then.
 	const show = (value: unknown, under?: { editor: ICodeEditor; word: { left: number; top: number; right: number; bottom: number }; closed(): void }) => {
-		const { id, page, uri, line, character } = (value ?? {}) as Partial<NumberedPage> & { uri?: string; line?: number; character?: number };
-		const control = under?.editor ?? host.editor(), model = control?.getModel?.();
-		shown?.close();
+		const { id, page, uri, line, character, isRow } = (value ?? {}) as Partial<NumberedPage> & { uri?: string; line?: number; character?: number; isRow?: boolean };
+		// Of a row of the Project view the popup leaves the focus there, and the key once more moves it into the popup (docs/desktop-04910-project-row-keys.md).
+		if (isRow && ofRow && ofRow.popup === shown && ofRow.address === uri && ofRow.popup.focus()) return true;
+		const row = isRow ? treeRowPlace(host.root) : undefined, control = under?.editor ?? host.editor(), model = control?.getModel?.();
+		shown?.close(); if (isRow) return !!row && typeof id === 'number' && !!page && present(id, page, row, uri);
 		if (typeof id !== 'number' || !page || !control || !model || model.uri.toString() !== uri || line === undefined || character === undefined) return false;
 		const at = control.getScrolledVisiblePosition({ lineNumber: line + 1, column: character + 1 }), box = control.getDomNode()?.getBoundingClientRect();
 		if (!at || !box) return false;
+		return present(id, page, { left: box.left + at.left, top: box.top + at.top, bottom: box.top + at.top + at.height }, undefined, under);
+	};
+	const present = (id: number, page: JavaDocumentationPage, anchor: { left: number; top: number; bottom: number }, address?: string, under?: { word: { left: number; top: number; right: number; bottom: number }; closed(): void }): boolean => {
 		const pages: NumberedPage[] = [{ id, page }], body = host.root.ownerDocument.createElement('div');
 		let current = 0, asked = 0, unwatch: (() => void) | undefined;
 		body.className = 'rb-source-doc-body';
 		const draw = () => {
 			asked++;
 			body.replaceChildren(...drawJavaDocumentation(body.ownerDocument, pages[current].page, follow, address => void host.run('vscode.open', address).catch(host.say)));
-			body.scrollTop = 0; popup.element.setAttribute('aria-label', `Documentation: ${pages[current].page.label}`); popup.place(); if (!under || pages.length > 1) popup.focus();
+			body.scrollTop = 0; popup.element.setAttribute('aria-label', `Documentation: ${pages[current].page.label}`); popup.place(); if (!under && address === undefined || pages.length > 1) popup.focus();
 		};
 		const go = (by: number) => { if (!pages[current + by]) return false; current += by; draw(); return true; };
 		const follow = (link: number) => {
@@ -106,7 +111,7 @@ export function connectJavaDocumentation(host: JavaDocumentationHost) {
 			}).catch(host.say);
 		};
 		const open = () => { const { id: number } = pages[current]; popup.close(); void host.run('rocketbrain.java.documentationOpenPage', number).catch(host.say); };
-		const popup = showDocumentationPopup(host.root, { left: box.left + at.left, top: box.top + at.top, bottom: box.top + at.top + at.height }, page.label, body, {
+		const popup = showDocumentationPopup(host.root, anchor, page.label, body, {
 			className: 'rb-java-doc', open, closed: () => { unwatch?.(); if (shown === popup) shown = undefined; under?.closed(); },
 			more: point => host.menu(point, 'More', documentationMore(open, host.options(), { back: current > 0 ? () => void go(-1) : undefined, forward: pages[current + 1] ? () => void go(1) : undefined })),
 			key: event => {
@@ -115,7 +120,7 @@ export function connectJavaDocumentation(host: JavaDocumentationHost) {
 				go(by); return true;
 			},
 		});
-		shown = popup; draw();
+		shown = popup; if (address !== undefined) ofRow = { address, popup }; draw();
 		if (under) unwatch = watchDocumentationMouse(host.root, popup, under.word);
 		return true;
 	};

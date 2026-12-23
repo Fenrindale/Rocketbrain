@@ -5,6 +5,7 @@ import { CommandsRegistry } from '../../platform/commands/common/commands.js';
 import type { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
 import { createGitTree, gitButton, gitChoice, gitDialog, gitPart } from './rocketbrainGitDialogs.js';
 import type { GitDialogHost, GitTreeRow } from './rocketbrainGitDialogs.js';
+import { treeRowPlace } from './rocketbrainToolWindowLayouts.js';
 import { showSqlQuickEvaluate } from './rocketbrainDebugDialogs.js';
 import type { SqlQuickAnswer } from './rocketbrainDebugDialogs.js';
 
@@ -539,10 +540,11 @@ export function showRefactorWindow(outer: RefactorWindowHost, request: RefactorW
 
 // title: the name of the group that begins with this row. line: whether a line stands above it.
 // mnemonic: the letter that chooses the row when no other one has it.
-export interface NumberedRow { label: string; key?: string; off?: boolean; title?: string; line?: boolean; mnemonic?: string; edits?: { range: { startLineNumber: number; startColumn: number; endLineNumber: number; endColumn: number }; text: string }[] }
+// icon: a sign before the number. sign: what stands in place of a number, which mnemonic chooses then.
+export interface NumberedRow { label: string; key?: string; off?: boolean; icon?: string; sign?: string; title?: string; line?: boolean; mnemonic?: string; edits?: { range: { startLineNumber: number; startColumn: number; endLineNumber: number; endColumn: number }; text: string }[] }
 /** A popup at the caret whose first ten rows can be chosen with a number, or without numbers when it is plain. Answers the place of the row. */
 export function chooseNumbered(root: HTMLElement, anchor: { x: number; y: number; top: number }, title: string, rows: readonly NumberedRow[], back: () => void, isPlain = false, more: { first?: number; look?(index?: number): void } = {}): { answer: Promise<number | undefined>; close(): void } {
-	const document = root.ownerDocument, view = document.defaultView!, popup = gitPart(document, 'div', `rb-numbered${isPlain ? ' rb-numbered-plain' : ''}`), list = gitPart(document, 'div', 'rb-numbered-list');
+	const document = root.ownerDocument, view = document.defaultView!, popup = gitPart(document, 'div', `rb-numbered${isPlain ? ' rb-numbered-plain' : ''}`), list = gitPart(document, 'div', 'rb-numbered-list'), hasIcons = rows.some(row => row.icon);
 	let settle!: (index: number | undefined) => void, done = false, selected = -1;
 	const answer = new Promise<number | undefined>(resolve => { settle = resolve; });
 	popup.setAttribute('role', 'dialog'); popup.setAttribute('aria-label', title); list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', title); list.tabIndex = 0;
@@ -551,7 +553,7 @@ export function chooseNumbered(root: HTMLElement, anchor: { x: number; y: number
 	const items = rows.map((row, index) => {
 		if (row.line) list.append(gitPart(document, 'div', 'rb-numbered-line')); if (row.title) list.append(gitPart(document, 'div', 'rb-numbered-title', row.title));
 		const item = gitPart(document, 'div', `rb-numbered-row${row.off ? ' rb-numbered-off' : ''}`); item.setAttribute('role', 'option'); item.id = `rb-numbered-${index}`; if (row.off) item.setAttribute('aria-disabled', 'true');
-		item.append(...isPlain ? [] : [gitPart(document, 'span', 'rb-numbered-number', index < 10 ? String((index + 1) % 10) : '')], gitPart(document, 'span', 'rb-numbered-label', row.label), gitPart(document, 'span', 'rb-numbered-key', row.key ?? ''));
+		item.append(...hasIcons ? [gitPart(document, 'span', `rb-numbered-icon${row.icon ? ` codicon codicon-${row.icon}` : ''}`)] : [], ...isPlain ? [] : [gitPart(document, 'span', 'rb-numbered-number', index < 10 ? String((index + 1) % 10) : row.sign ?? '')], gitPart(document, 'span', 'rb-numbered-label', row.label), gitPart(document, 'span', 'rb-numbered-key', row.key ?? ''));
 		item.addEventListener('mousemove', () => { if (!row.off && selected !== index) select(index); }); item.addEventListener('click', () => finish(index)); list.append(item); return item;
 	});
 	const select = (index: number) => { selected = index; items.forEach((item, at) => item.setAttribute('aria-selected', String(at === index))); list.setAttribute('aria-activedescendant', items[index].id); items[index].scrollIntoView?.({ block: 'nearest' }); more.look?.(index); };
@@ -588,7 +590,10 @@ export function connectRefactoring(workbench: RefactoringWorkbench) {
 		session?.accept(); const made = session = startInplace(editor, request, workbench.root);
 		try { return await made.answer; } finally { if (session === made) session = undefined; }
 	});
-	on('rocketbrain.desktop.refactoring.choose', (accessor, request?: { title?: string; rows?: NumberedRow[]; plain?: boolean; uri?: string; now?: number }) => {
+	on('rocketbrain.desktop.refactoring.choose', (accessor, request?: { title?: string; rows?: NumberedRow[]; plain?: boolean; uri?: string; now?: number; row?: boolean }) => {
+		// Below the row of a tree (docs/desktop-04910-project-row-keys.md).
+		const row = request?.row === true ? treeRowPlace(workbench.root) : undefined;
+		if (request?.row === true) { numbered?.close(); if (!row || !Array.isArray(request.rows) || !request.rows.length) return undefined; const made = numbered = chooseNumbered(workbench.root, { x: row.left, top: row.top, y: row.bottom + 2 }, request.title ?? 'Refactor This', request.rows, row.back, request.plain === true); return made.answer; }
 		const rows = Array.isArray(request?.rows) ? request!.rows.filter(row => typeof row?.label === 'string') : [], service = accessor.get(ICodeEditorService), editor = service.getFocusedCodeEditor() ?? service.getActiveCodeEditor(), node = editor?.getDomNode(), position = editor?.getPosition();
 		numbered?.close(); if (!rows.length || !editor || !node || !position) return undefined;
 		const place = editor.getScrolledVisiblePosition(position), box = node.getBoundingClientRect(), x = box.left + (place?.left ?? 60), top = box.top + (place?.top ?? 40);

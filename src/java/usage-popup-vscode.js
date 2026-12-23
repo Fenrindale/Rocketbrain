@@ -254,14 +254,14 @@ function createUsagePopup(vscode, {inspect, reveal, resultsView, describeTarget}
     return popup;
   }
 
-  function choosePicker() {
+  function choosePicker(isRow) {
     const fallback = () => vscode.window?.createQuickPick?.() || null;
     if (desktopInput && vscode.commands?.executeCommand) {
       const id = ++nextDesktopId;
       const pending = {id, cancelled: false};
       pendingDesktop = pending;
       try {
-        return Promise.resolve(vscode.commands.executeCommand(DESKTOP_SHOW_COMMAND, {id}))
+        return Promise.resolve(vscode.commands.executeCommand(DESKTOP_SHOW_COMMAND, {id, ...isRow && {isRow}}))
           .then(shown => {
             if (pending.cancelled || disposed) {
               if (pendingDesktop === pending) pendingDesktop = undefined;
@@ -289,7 +289,7 @@ function createUsagePopup(vscode, {inspect, reveal, resultsView, describeTarget}
       if (active && !active.closed) return search(active, DEFAULT_SCOPE);
     }
     opening = (async () => {
-      const candidate = choosePicker();
+      const candidate = choosePicker(query?.isRow === true);
       const picker = candidate && typeof candidate.then === 'function' ? await candidate : candidate;
       if (picker === CANCELLED_DESKTOP_OPEN) return null;
       if (!picker) throw Error('The usage popup is unavailable in this workbench.');

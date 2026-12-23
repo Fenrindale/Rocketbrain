@@ -9,6 +9,7 @@ const mnemonics = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const sameMark = (left, right) => left.uri === right.uri && left.kind === right.kind &&
   (left.kind !== 'line' || left.line === right.line);
 const validMnemonic = mnemonic => typeof mnemonic === 'string' && /^[0-9A-Z]$/.test(mnemonic);
+const validNote = value => typeof value === 'string' && value.length > 0 && value.length <= 200;
 const validListName = value => typeof value === 'string' && value.trim() === value && value.length > 0 && value.length <= 80;
 
 function moveLineAfterEdit(line, change) {
@@ -49,7 +50,7 @@ function registerBookmarks(vscode, context) {
       if (!workspaceFile(vscode.Uri.parse(item.uri, true)) || marks.some(mark => sameMark(mark, { ...item, kind }) ||
           (item.mnemonic && mark.mnemonic === item.mnemonic))) continue;
       marks.push({ uri: item.uri, kind, ...(kind === 'line' ? { line: item.line } : { directory: item.directory === true }),
-        ...(item.mnemonic && { mnemonic: item.mnemonic }), list: lists.includes(item.list) ? item.list : projectList,
+        ...(item.mnemonic && { mnemonic: item.mnemonic }), ...(validNote(item.description) && { description: item.description }), list: lists.includes(item.list) ? item.list : projectList,
         persistent: true });
     } catch { /* Ignore malformed bookmark entries from a previously closed workspace. */ }
   }
@@ -66,8 +67,8 @@ function registerBookmarks(vscode, context) {
   function save() {
     decorate();
     changes.fire();
-    const snapshot = marks.filter(mark => mark.persistent).map(({ uri, kind, line, directory, mnemonic, list }) =>
-      ({ uri, kind, ...(kind === 'line' ? { line } : { directory }), ...(mnemonic && { mnemonic }), list }));
+    const snapshot = marks.filter(mark => mark.persistent).map(({ uri, kind, line, directory, mnemonic, description, list }) =>
+      ({ uri, kind, ...(kind === 'line' ? { line } : { directory }), ...(mnemonic && { mnemonic }), ...(description && { description }), list }));
     pending = pending.catch(() => {}).then(async () => {
       await context.workspaceState.update(key, snapshot);
       await context.workspaceState.update(listKey, { lists: [...lists], default: defaultList });
@@ -89,16 +90,31 @@ function registerBookmarks(vscode, context) {
       editor.document.version === capture.version && editor.selection.active.line === capture.value.line;
   }
 
-  async function set(capture, mnemonic) {
+  // The key for a mark and what is written about it, from the window of the app. Undefined when nothing was chosen.
+  async function chooseKey(value, isRow, title) {
+    const own = marks.find(item => sameMark(item, value));
+    try {
+      const answer = await vscode.commands.executeCommand('rocketbrain.desktop.bookmarkKeys', { isRow, used: marks.flatMap(item => item.mnemonic ?? []), current: own?.mnemonic, description: own?.description });
+      if (answer) return validMnemonic(answer.key) ? { key: answer.key, note: validNote(answer.description) ? answer.description : undefined } : undefined;
+    } catch { /* Outside the window of the app a list does it. */ }
+    const picked = await vscode.window.showQuickPick([...mnemonics].map(label => {
+      const owner = marks.find(item => item.mnemonic === label);
+      return { label, description: owner && location(owner) };
+    }), { title, placeHolder: 'Type a digit or letter' });
+    return picked && { key: picked.label };
+  }
+
+  // chosen: the answer of the window, which never takes the bookmark away.
+  async function set(capture, mnemonic, chosen) {
     if (!current(capture)) return;
     const { value } = capture;
     const old = marks.find(item => sameMark(item, value));
-    if (old && old.mnemonic === mnemonic) {
+    if (old && old.mnemonic === mnemonic && !chosen) {
       marks.splice(marks.indexOf(old), 1);
       save();
       return;
     }
-    const previous = mnemonic && marks.find(item => item.mnemonic === mnemonic);
+    const previous = mnemonic && marks.find(item => item.mnemonic === mnemonic && item !== old);
     if (previous) {
       const answer = await vscode.window.showWarningMessage(`Move bookmark ${mnemonic} to this line?`, { modal: true }, 'Move Bookmark');
       if (answer !== 'Move Bookmark' || !current(capture) || !marks.includes(previous) ||
@@ -110,19 +126,16 @@ function registerBookmarks(vscode, context) {
       void vscode.window.showWarningMessage('Remove a bookmark before adding another one.');
       return;
     }
-    marks.push({ ...value, list: old?.list || value.list, ...(mnemonic && { mnemonic }) });
+    marks.push({ ...value, list: old?.list || value.list, ...(mnemonic && { mnemonic }), ...(noteOf(old, chosen) && { description: noteOf(old, chosen) }) });
     save();
   }
+  const noteOf = (old, chosen) => chosen && 'note' in chosen ? chosen.note : old?.description;
 
   async function assign() {
     const capture = target();
     if (!capture) return;
-    const items = [...mnemonics].map(label => {
-      const owner = marks.find(item => item.mnemonic === label);
-      return { label, description: owner && location(owner) };
-    });
-    const picked = await vscode.window.showQuickPick(items, { title: 'Assign Bookmark Mnemonic', placeHolder: 'Type a digit or letter' });
-    if (picked) await set(capture, picked.label);
+    const picked = await chooseKey(capture.value, false, 'Assign Bookmark Mnemonic');
+    if (picked) await set(capture, picked.key, 'note' in picked ? picked : undefined);
   }
 
   function location(item) {
@@ -223,18 +236,18 @@ function registerBookmarks(vscode, context) {
       list: defaultList, persistent: true };
   }
 
-  async function setResource(contextItem, mnemonic) {
+  async function setResource(contextItem, mnemonic, chosen) {
     let value;
     try { value = await resourceTarget(contextItem); }
     catch { return void vscode.window.showInformationMessage('The selected file or folder is no longer available.'); }
     if (!value) return;
     const old = marks.find(item => sameMark(item, value));
-    if (old && old.mnemonic === mnemonic) {
+    if (old && old.mnemonic === mnemonic && !chosen) {
       marks.splice(marks.indexOf(old), 1);
       save();
       return;
     }
-    const previous = mnemonic && marks.find(item => item.mnemonic === mnemonic);
+    const previous = mnemonic && marks.find(item => item.mnemonic === mnemonic && item !== old);
     if (previous) {
       const answer = await vscode.window.showWarningMessage(`Move bookmark ${mnemonic} to this item?`,
         { modal: true }, 'Move Bookmark');
@@ -246,7 +259,7 @@ function registerBookmarks(vscode, context) {
       void vscode.window.showWarningMessage('Remove a bookmark before adding another one.');
       return;
     }
-    marks.push({ ...value, list: old?.list || value.list, ...(mnemonic && { mnemonic }) });
+    marks.push({ ...value, list: old?.list || value.list, ...(mnemonic && { mnemonic }), ...(noteOf(old, chosen) && { description: noteOf(old, chosen) }) });
     save();
   }
 
@@ -255,11 +268,8 @@ function registerBookmarks(vscode, context) {
     try { value = await resourceTarget(contextItem); }
     catch { return void vscode.window.showInformationMessage('The selected file or folder is no longer available.'); }
     if (!value) return;
-    const picked = await vscode.window.showQuickPick([...mnemonics].map(label => {
-      const owner = marks.find(item => item.mnemonic === label);
-      return { label, description: owner && location(owner) };
-    }), { title: 'Assign Bookmark Mnemonic', placeHolder: 'Type a digit or letter' });
-    if (picked) await setResource(contextItem, picked.label);
+    const picked = await chooseKey(value, true, 'Assign Bookmark Mnemonic');
+    if (picked) await setResource(contextItem, picked.key, 'note' in picked ? picked : undefined);
   }
 
   async function createList() {
@@ -352,6 +362,7 @@ function registerBookmarks(vscode, context) {
       }
       const item = new vscode.TreeItem(mark.mnemonic ? `${mark.mnemonic} · ${location(mark)}` : location(mark));
       item.id = JSON.stringify([mark.uri, mark.kind, mark.line]);
+      if (mark.description) item.description = mark.description;
       item.iconPath = new vscode.ThemeIcon('bookmark');
       item.contextValue = 'rocketbrain.bookmark';
       item.command = { command: 'rocketbrain.bookmarks.openFromView', title: 'Go to Bookmark', arguments: [mark] };
@@ -381,6 +392,7 @@ function registerBookmarks(vscode, context) {
     register('nextLine', () => step(1)),
     register('toggleResource', contextItem => setResource(contextItem)),
     register('assignResource', assignResource),
+    register('setResource', (contextItem, digit) => mnemonics.includes(digit) ? setResource(contextItem, digit) : undefined),
     register('removeFromView', mark => { if (marks.includes(mark)) prune(item => item === mark); }),
     register('createList', createList),
     register('setDefaultList', chooseDefaultList),

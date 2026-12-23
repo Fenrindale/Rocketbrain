@@ -30,6 +30,21 @@ function registerQuickDefinition(vscode, { java, output } = {}) {
   const execute = (...args) => vscode.commands.executeCommand(...args);
   const open = uri => vscode.workspace.openTextDocument(uri);
 
+  /** A row of the Project view: the class at an offset with what extends it, or a whole file (docs/desktop-04910-project-row-keys.md). */
+  async function showRow(uri, offset) {
+    const own = ++asked, isStale = () => disposed || own !== asked, document = await open(uri), text = document.getText(), names = await placeNames(vscode, java), seen = new Set();
+    const rowAt = async (at, start) => {
+      const file = await open(at), code = file.getText(), found = definitionAt(code, start(code)), key = `${file.uri}#${found?.at}`; if (!found || seen.has(key)) return undefined; seen.add(key); const point = pointAt(code, start(code));
+      return { found, point, row: { uri: file.uri.toString(), line: found.line, endLine: found.endLine, at: { line: point.line + 1, column: point.character + 1 }, name: found.name, kind: found.kind, ...found.owner ? { owner: found.owner, ownerKind: found.ownerKind, detail: found.place } : {}, ...names(file.uri, uri) } };
+    };
+    const first = offset === undefined ? undefined : await rowAt(uri, () => offset), rows = [first?.row ?? { uri: uri.toString(), line: 1, endLine: Math.max(1, document.lineCount), at: { line: 1, column: 1 }, name: path.basename(uri.fsPath), kind: 'file', ...names(uri, uri) }];
+    if (first?.found.canHaveMore) {
+      const params = { textDocument: { uri: uri.toString() }, position: first.point }, answer = await requestLocations(vscode, token => java.navigationLocations('implementation', params, token)).catch(() => undefined);
+      for (const place of [answer ?? []].flat().slice(0, MOST).map(item => destination(vscode, item, true)).filter(Boolean)) { if (isStale()) return; const next = await rowAt(place.uri, code => offsetAt(code, place.range.start)).catch(() => undefined); if (next) rows.push(next.row); }
+    }
+    if (!isStale()) await execute(SHOW, rows, true);
+  }
+
   async function run(kind) {
     const editor = vscode.window.activeTextEditor, document = editor?.document, position = editor?.selection?.active;
     if (disposed || !vscode.workspace.isTrusted || !document || document.isClosed || document.languageId !== 'java' || !position) return { status: 'unavailable' };
@@ -71,7 +86,7 @@ function registerQuickDefinition(vscode, { java, output } = {}) {
     }
   }
   const commands = [[COMMAND, 'definition'], [TYPE, 'type'], [SIBLINGS, 'siblings']].map(([id, kind]) => vscode.commands.registerCommand(id, () => run(kind)));
-  return { dispose() { disposed = true; for (const command of commands) command.dispose(); } };
+  return { showRow, dispose() { disposed = true; for (const command of commands) command.dispose(); } };
 }
 
 module.exports = { COMMAND, SHOW, SIBLINGS, TYPE, placeNames, registerQuickDefinition };

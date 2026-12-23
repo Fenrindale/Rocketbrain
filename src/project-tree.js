@@ -6,6 +6,7 @@ const yauzl = require('yauzl');
 const { normalizeScopes, matchesScope, scopeMayContain } = require('./db/scopes-model');
 const {normalizeFileNesting, groupFileNames} = require('./project-file-nesting');
 const { ignoredPatterns, ignoredNameMatcher } = require('./ignored-files');
+const { createClassNames } = require('./java/class-names');
 const { fileRole, folderRole } = require('./java/folder-roles');
 const { holdsJars, imlLibraryJars, libraryPlace } = require('./java/iml-libraries');
 
@@ -128,6 +129,7 @@ class ProjectTree {
       this.memberRefreshTimers.set(key, timer);
     });
     this.disposed = false;
+    this.classNames = createClassNames(vscode, () => { if (!this.disposed) this.events.fire(); });
   }
 
   // The menus of a row in a source root differ (New lists classes there), so the workbench gets such a row under a kind of its own.
@@ -151,7 +153,9 @@ class ProjectTree {
     const java = item.contextValue === 'rocketbrain.project.file' && kind === 'source' && /\.java$/iu.test(item.resourceUri.fsPath);
     const fileKind = item.contextValue === 'rocketbrain.project.file' ? this.fileRole(item.resourceUri.fsPath) : null;
     const own = `${item.contextValue}${fileKind?.kinds ? `.kinds${fileKind.excluded ? '.excluded' : ''}` : ''}${marked ? `.mark-${marked.role}${marked.marks ? '.marks' : ''}${marked.kinds ? '.kinds' : ''}${marked.content ? '.content' : ''}` : ''}${patch ? '.patch' : ''}${typed ? '.typed' : ''}${library}${java ? '.java' : ''}${kind ? `.${kind}` : ''}`;
-    return own !== item.contextValue || note ? Object.assign(Object.create(Object.getPrototypeOf(item)), item, { contextValue: own, ...note && { description: [item.description, note].filter(value => typeof value === 'string' && value).join('  ') } }) : item;
+    // A Java file that is about one class has the name of the class; the row itself keeps the file name for its place among the others.
+    const className = java ? await this.classNames.nameOf(item.resourceUri) : undefined;
+    return own !== item.contextValue || note || className ? Object.assign(Object.create(Object.getPrototypeOf(item)), item, { contextValue: own, ...className && item.label === path.basename(item.resourceUri.fsPath) && { label: className }, ...note && { description: [item.description, note].filter(value => typeof value === 'string' && value).join('  ') } }) : item;
   }
   // Whether Add as Library… is offered for a row, with the JAR files the libraries of the project already have read once a refresh.
   libraryFlag(item, folder) {
@@ -912,7 +916,7 @@ class ProjectTree {
     this.memberState.clear(); this.memberQueue = [];
     clearTimeout(this.memberReadyTimer); this.memberReadyTimer = undefined;
     for (const timer of this.memberRefreshTimers.values()) clearTimeout(timer);
-    this.memberRefreshTimers.clear(); this.memberChanges?.dispose();
+    this.memberRefreshTimers.clear(); this.memberChanges?.dispose(); this.classNames.dispose();
     this.specialFilesChanges?.dispose();
     this.javaScratchChanges?.dispose();
     this.events.dispose();

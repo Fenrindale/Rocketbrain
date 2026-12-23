@@ -177,16 +177,19 @@ function registerRefactoringWindows(vscode, { java, request, state, usages }) {
   const tests = createTestWindows(tools, generate);
   for (const kind of ['createTest', 'goToTest', 'relatedSymbol']) run[kind] = tools.command(kind, tests[kind]);
   const registrations = [vscode.commands.registerCommand('rocketbrain.java.createTest', () => run.createTest()), vscode.languages.registerCodeActionsProvider({ language: 'java', scheme: 'file' }, tests.actions, { providedCodeActionKinds: [vscode.CodeActionKind.RefactorRewrite] }), vscode.commands.registerCommand(RENAME, () => run.rename()), vscode.commands.registerCommand(SUPERCLASS, () => run.extractSuperclass()), vscode.commands.registerCommand(DELEGATE, () => run.delegate()), ...Object.entries({ ...OF_METHODS, ...OF_OBJECTS, ...OF_FUNCTIONS, ...OF_TYPES }).map(([kind, id]) => vscode.commands.registerCommand(id, () => run[kind]()))];
+  /** A refactoring that begins at the class of a file, without an editor on it. */
+  const atClass = async (uri, begin) => {
+    if (!uri || !isJavaFile(uri)) throw new Hint('Choose a Java class first.');
+    const document = await vscode.workspace.openTextDocument(uri), offset = classOffset(document.getText(), uri.path.split('/').at(-1)); if (offset === undefined) throw new Hint('There is no class in this file.');
+    tools.from(document, offset); return begin();
+  };
+  const atRow = Object.fromEntries(['signature', 'inline'].map(kind => [kind, tools.command(kind, uri => atClass(uri, signature[kind === 'inline' ? 'inline' : 'changeSignature']))]));
   for (const [kind, id] of Object.entries(OF_FILES)) {
-    const start = tools.command(kind, async item => {
-      const uri = item?.resourceUri; if (!uri || !isJavaFile(uri)) throw new Hint('Choose a Java class first.');
-      const document = await vscode.workspace.openTextDocument(uri), offset = classOffset(document.getText(), uri.path.split('/').at(-1)); if (offset === undefined) throw new Hint('There is no class in this file.');
-      tools.from(document, offset); return (classes[kind] ?? objects[kind] ?? types[kind])();
-    });
+    const start = tools.command(kind, item => atClass(item?.resourceUri, classes[kind] ?? objects[kind] ?? types[kind]));
     registrations.push(vscode.commands.registerCommand(id, start));
   }
   registrations.push(createMigrationWindows(tools, shown, classes, { usages }));
-  return { run: kind => run[kind](), dispose() { for (const item of registrations) item.dispose(); tools.dispose(); } };
+  return { run: kind => run[kind](), runAt: (kind, uri) => atRow[kind](uri), related: row => tests.relatedToRow(row), dispose() { for (const item of registrations) item.dispose(); tools.dispose(); } };
 }
 
 module.exports = { OF_FILES, RENAME, isTaken, offsetEdits, placesOf, registerRefactoringWindows, unusual };

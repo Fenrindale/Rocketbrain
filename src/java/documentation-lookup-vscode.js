@@ -110,7 +110,7 @@ function createJavaDocumentation(vscode, { java, readHover, request }) {
     const found = await find('declaration', there, link.at, cancellation).catch(() => undefined); if (found) return pageThere(found.there, found.offset, cancellation);
     const member = placeOf(there.file.text, link); return member === undefined ? noPage() : pageThere(there, member, cancellation);
   }
-  return { pageAt, follow };
+  return { pageAt, follow, packageThere };
 }
 
 module.exports = { createJavaDocumentation };

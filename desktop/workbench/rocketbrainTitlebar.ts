@@ -70,8 +70,9 @@ import { readHomeRecentGroups } from './rocketbrainHomeRecentGroups.js';
 import type { HomeRecentGroup } from './rocketbrainHomeRecentGroups.js';
 import { homeProjectIconMaxFileBytes, homeProjectIconMaxDataUrlLength, homeProjectIconMaxSaved,
 	homeProjectIconPngPattern, readHomeRecentIcons, checkHomeProjectIconSvg } from './rocketbrainHomeRecentIcons.js';
+import { connectTreeKeys } from './rocketbrainTreeKeys.js';
 import { readUsedToolWindows, structureFollowsCursorKey, servicesOptionPrefix, gitCommitOptionPrefix, findTabPrefix, buildTabPrefix, structureSingleClickKey, toolWindowBarStateKeys, placeToolWindowButtons, updateToolWindowBarButtons, usedToolWindowsStorageKey, writeUsedToolWindows,
-	arrangeToolWindowMenu, arrangeToolWindowRows, moveSavedDocumentationRight, showSwitcher, switcherKeys, captureToolWindowLayouts, focusToolWindowMenu, keepMenuInWindow, keepClearOfRightToolWindowBar, setTitleInView, showRecordedMenu, statusBarWidgetEntries, statusBarWidgetRows, projectOptionRows, projectToolWindowViewModes, readToolWindowLayouts, toolWindowMenuFor, toolWindowMenuItems, structureViewOptions } from './rocketbrainToolWindowLayouts.js';
+	arrangeToolWindowMenu, arrangeToolWindowRows, moveSavedDocumentationRight, showSwitcher, switcherKeys, captureToolWindowLayouts, focusToolWindowMenu, keepMenuInWindow, keepClearOfRightToolWindowBar, setTitleInView, showRecordedMenu, treeRowPlace, statusBarWidgetEntries, statusBarWidgetRows, projectOptionRows, projectToolWindowViewModes, readToolWindowLayouts, toolWindowMenuFor, toolWindowMenuItems, structureViewOptions } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry, StructureSort, SwitcherRow, ToolWindowLayouts, ToolWindowMenuPlace, ToolWindowViewMode } from './rocketbrainToolWindowLayouts.js';
 import { openCloneRepositoryDialog } from './rocketbrainCloneRepository.js';
 import { filePathRows, reformatFileCommands, showFilePathPopup, showReformatFileDialog } from './rocketbrainFileActions.js';
@@ -2681,7 +2682,7 @@ class RocketbrainWorkbench {
 		}));
 		this.disposables.add({ dispose: () => this.projectSpacePreview?.close(false) });
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.showJavaUsagesPopup',
-			(_, payload: { id: number }) => this.showJavaUsagesPopup(payload)));
+			(_, payload: { id: number; isRow?: boolean }) => this.showJavaUsagesPopup(payload)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.updateJavaUsagesPopup',
 			(_, payload: JavaUsagesPopupUpdate) => this.javaUsagesPopup?.update(payload) ?? false));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.hideJavaUsagesPopup',
@@ -3065,6 +3066,7 @@ class RocketbrainWorkbench {
 			pane: () => (this.views.getActiveViewPaneContainerWithId?.(findContainer)?.getView?.('rocketbrain.java.findResults') as unknown as { element?: HTMLElement } | undefined)?.element });
 		this.disposables.add(this.finding);
 		this.disposables.add(connectDefinitions(shared)); this.disposables.add(connectTargets(shared)); this.disposables.add(connectUsagesPopup(shared)); this.disposables.add(connectSearchPreview());
+		this.disposables.add(connectTreeKeys({ root: this.root, run: (command, ...args) => this.commands.executeCommand(command, ...args), say: error => this.notifications.error(error as Error), views: () => this.availableProjectViews(), view: () => this.projectViewId, nesting: () => void this.openProjectFileNestingDialog() }));
 		this.building = connectBuild({ ...shared,
 			pane: () => (this.views.getActiveViewPaneContainerWithId?.(buildContainer)?.getView?.(buildView) as unknown as { element?: HTMLElement } | undefined)?.element,
 			used: () => { if (this.usedToolWindows.has('Build')) return; this.usedToolWindows.add('Build'); this.layoutStorage?.setItem(usedToolWindowsStorageKey, writeUsedToolWindows(this.layoutStorage.getItem(usedToolWindowsStorageKey), this.workspace.getWorkspace().id, this.usedToolWindows)); },
@@ -12001,7 +12003,7 @@ class RocketbrainWorkbench {
 		return true;
 	}
 
-	private showJavaUsagesPopup(payload: { id: number }): boolean {
+	private showJavaUsagesPopup(payload: { id: number; isRow?: boolean }): boolean {
 		if (this.currentMode() !== 'java' || !Number.isSafeInteger(payload?.id) || payload.id < 1) return false;
 		const document = this.root.ownerDocument;
 		const viewport = document.defaultView;
@@ -12013,7 +12015,7 @@ class RocketbrainWorkbench {
 			element.className = className;
 			return element;
 		};
-		const popup = make('section', 'rb-java-usages-popup');
+		const popup = make('section', 'rb-java-usages-popup'), row = payload.isRow ? treeRowPlace(this.root) : undefined;
 		popup.setAttribute('role', 'dialog');
 		popup.setAttribute('aria-modal', 'false');
 		popup.setAttribute('aria-label', 'Show Usages');
@@ -12032,8 +12034,8 @@ class RocketbrainWorkbench {
 		const rect = editor.getBoundingClientRect();
 		const width = Math.min(640, Math.max(340, viewport.innerWidth - 24));
 		const height = Math.min(520, Math.max(220, viewport.innerHeight - 56));
-		let left = Math.max(8, Math.min(rect.left + 80, viewport.innerWidth - width - 8));
-		let top = Math.max(8, Math.min(rect.top + 48, viewport.innerHeight - height - 8));
+		let left = row ? row.left : rect.left + 80;
+		let top = row ? row.bottom + 2 : rect.top + 48;
 		const place = () => {
 			left = Math.max(8, Math.min(left, viewport.innerWidth - width - 8));
 			top = Math.max(8, Math.min(top, viewport.innerHeight - height - 8));

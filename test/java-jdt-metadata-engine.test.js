@@ -133,7 +133,7 @@ test('Desktop Java reopens its own JDT-generated Maven metadata but reviews an e
   const generic = new Proxy({}, { get(_target, name) {
     return String(name).startsWith('register') ? () => disposable() : undefined;
   } });
-  vm.runInNewContext('(function(require,module,exports){' + source + '\n})', { process })(
+  vm.runInNewContext('(function(require,module,exports){' + source + '\n})', { process, setTimeout })(
     name => imports.get(name) || generic, loaded, loaded.exports);
   const context = { workspaceState: { get: key => saved.get(key),
     async update(key, value) { saved.set(key, value); } },

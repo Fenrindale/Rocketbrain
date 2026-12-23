@@ -204,6 +204,8 @@ async function activate(context) {
   database?.onFileTypesChange?.(() => dataGripFiles.refresh());
   if (desktop) database.setProjectSpecialFilesProvider(dataGripFiles.projectProvider);
   const dataSourceRows = () => [...(dbConnections?.list() || []), ...(dbConnections?.liveConsoles?.rows() || [])];
+  // A query console knows its data source before it is connected.
+  const sourceNameOf = id => { const own = id && dataSourceRows().find(row => row.id === id); return own ? own.profile?.name ?? own.name : undefined; };
   // Database | Query Files and Consoles: editor tab names of query consoles and query files.
   const editorTabNames = require('./db/editor-tab-names').registerEditorTabNames(vscode, { desktop,
     describe: uri => {
@@ -405,7 +407,7 @@ async function activate(context) {
     consoleDialect: uri => dbConnections?.liveConsoles?.ofFile(uri)?.dialect }));
   if (desktop) context.subscriptions.push(require('./db/sql-suggest-vscode').registerSqlSuggestions(vscode, { globalState: context.globalState, folder: vscode.Uri.joinPath(context.globalStorageUri, 'sql-structures'), catalogOf: sqlAnalysis.catalogOf, idOf: document => database.consoleSourceId?.(document),
     dialectOf: document => database.liveConsoleDialect(document) ?? (database.describeEditorFile(document.uri) ? 'mysql' : sqlFileDialect(document.uri)),
-    sourceOf: document => dbConnections?.liveConsoles?.ofFile(document.uri)?.name ?? database.describeEditorFile(document.uri)?.label?.split(' · ')[0] ?? database.activeConnectionProfile?.()?.name }));
+    sourceOf: document => dbConnections?.liveConsoles?.ofFile(document.uri)?.name ?? sourceNameOf(database.consoleSourceId?.(document)) ?? database.describeEditorFile(document.uri)?.label?.split(' · ')[0] ?? database.activeConnectionProfile?.()?.name }));
   else context.subscriptions.push(require('./db/live/console-completion').registerLiveCompletion(vscode, { dialectOf: database.liveConsoleDialect, catalogOf: sqlAnalysis.consoleCatalog }));
   if (desktop) context.subscriptions.push(require('./db/notifications-vscode').registerDatabaseNotifications(vscode));
   context.subscriptions.push(require('./live-templates').registerLiveTemplates(vscode, { isDesktop: desktop,

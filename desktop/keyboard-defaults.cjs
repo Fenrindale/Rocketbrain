@@ -130,6 +130,8 @@ const toolTree = 'listFocus && !inputFocus && !editorTextFocus && !inQuickInput 
 const javaProjectTree = 'rocketbrain.workspaceMode == intellij && focusedView == rocketbrain.project' +
   ' && listFocus && !editorTextFocus && !inputFocus && !inQuickInput && !inQuickOpen && !terminalFocus';
 
+const projectRow = javaProjectTree + ' && isWorkspaceTrusted && (rocketbrain.project.fileSelected || rocketbrain.project.directorySelected)';
+
 // Use familiar Windows IDE chords only for actions the Desktop build already implements.
 // Product editor overrides need weight above their pinned Code OSS competitors.
 // in their product's editor while preserving native text-field shortcuts elsewhere.
@@ -147,6 +149,16 @@ const newBindings = [
   ['shift+enter', 'rocketbrain.project.openSpecialRight', javaProjectTree + ' && rocketbrain.project.specialFileSelected && isWorkspaceTrusted'],
   ['space', 'rocketbrain.project.previewSpecial', javaProjectTree + ' && rocketbrain.project.specialFileSelected && isWorkspaceTrusted'],
   ['alt+down', 'rocketbrain.desktop.showProjectViewList', javaProjectTree],
+  // The keys IntelliJ IDEA answers on a row of its Project view (docs/desktop-04910-project-row-keys.md). Where a row has nothing for one, the command does nothing.
+  ...[['alt+f1', 'selectIn'], ['ctrl+q', 'documentation'], ['ctrl+shift+i', 'definition'], ['ctrl+alt+f7', 'showUsages'], ['ctrl+alt+shift+f7', 'usageSettings'], ['ctrl+alt+home', 'related'],
+    ['ctrl+h', 'typeHierarchy'], ['ctrl+alt+h', 'callHierarchy'], ['ctrl+f6', 'changeSignature'], ['ctrl+alt+shift+t', 'refactorThis'], ['ctrl+enter', 'showSource'], ['shift+f4', 'newWindow'],
+    ['f11', 'bookmark'], ['ctrl+f11', 'assignBookmark'], ['ctrl+alt+shift+h', 'fileAnalysis']]
+    .map(([key, name]) => [key, 'rocketbrain.project.row.' + name, projectRow]),
+  ...[...'0123456789'].map(digit => ['ctrl+shift+' + digit, 'rocketbrain.project.row.bookmarkWith', projectRow, digit]),
+  ['ctrl+alt+a', 'rocketbrain.project.row.addToGit', projectRow + ' && rocketbrain.project.directorySelected && gitOpenRepositoryCount > 0'],
+  ['ctrl+alt+enter', 'rocketbrain.desktop.tree.quickActions', javaProjectTree],
+  ...['ctrl+numpad_subtract', 'ctrl+-'].map(key => [key, 'list.collapseAll', javaProjectTree]),
+  ['ctrl+shift+f4', 'rocketbrain.desktop.hideActiveToolWindow', javaProjectTree],
   ['alt+insert', 'rocketbrain.project.newSpecial', javaProjectTree + ' && rocketbrain.project.specialFolderSelected && isWorkspaceTrusted'],
   ['alt+insert', 'rocketbrain.project.newItem', databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && isWorkspaceTrusted && !inputFocus'],
   ...['directorySelected', 'fileSelected'].map(selected => ['alt+insert', 'rocketbrain.project.newItem', `${javaProjectTree} && rocketbrain.project.${selected} && isWorkspaceTrusted`]),
@@ -406,7 +418,7 @@ const newBindings = [
     databaseWorkspace + ' && filesExplorerFocus && foldersViewVisible && listFocus && !inputFocus'],
   ['ctrl+alt+shift+i', 'rocketbrain.java.runInspection', javaWorkspace + ' && !inQuickInput'],
   ['ctrl+alt+shift+i', 'rocketbrain.sql.runInspectionByName', databaseWorkspace + ' && !inQuickInput && isWorkspaceTrusted'],
-  ['alt+f1', 'rocketbrain.project.selectIn', editor + javaModeFile],
+  ['alt+f1', 'rocketbrain.editor.selectIn', editor + javaModeFile],
   ['alt+f1', 'rocketbrain.database.selectIn', editor + ' && ' + databaseMode + ' && isWorkspaceTrusted && (editorLangId == sql || resourceScheme == file)'],
   ['ctrl+alt+o', 'editor.action.organizeImports', editorJava + ' && !editorReadonly && isWorkspaceTrusted && editorHasCodeActionsProvider'],
   ['ctrl+f6', 'rocketbrain.java.changeSignature', editableJava],

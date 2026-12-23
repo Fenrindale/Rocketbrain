@@ -1,4 +1,5 @@
 import { StandardKeyboardEvent } from '../../base/browser/keyboardEvent.js';
+import { URI } from '../../base/common/uri.js';
 import type { ICodeEditor, IOverlayWidget } from '../../editor/browser/editorBrowser.js';
 import { Range } from '../../editor/common/core/range.js';
 import { ContentHoverController } from '../../editor/contrib/hover/browser/contentHoverController.js';
@@ -12,6 +13,7 @@ import type { ServicesAccessor } from '../../platform/instantiation/common/insta
 import { IKeybindingService } from '../../platform/keybinding/common/keybinding.js';
 import { IMarkerService } from '../../platform/markers/common/markers.js';
 import { inspectionProblemsOf, type HighlightLevel } from './rocketbrainInspectionProblems.js';
+import { treeRowPlace } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN INSPECTION WIDGET
@@ -78,22 +80,25 @@ export function connectInspectionWidget(host: InspectionWidgetHost) {
 		// ----- The level of a file, which stays until it is changed
 		const stored = (): Record<string, HighlightLevel> => { try { return JSON.parse(host.read(levelsKey) ?? '{}') ?? {}; } catch { return {}; } };
 		for (const [address, level] of Object.entries(stored())) if (level === 'none' || level === 'syntax') inspections.keepLevel(address, level);
-		const setLevel = (editor: ICodeEditor, level: HighlightLevel) => {
-			const model = editor.getModel(); if (!model) return;
-			const own = stored(), address = model.uri.toString(); delete own[address]; if (level !== 'all') own[address] = level;
+		const setLevel = (file: URI, level: HighlightLevel) => {
+			const own = stored(), address = file.toString(); delete own[address]; if (level !== 'all') own[address] = level;
 			host.write(levelsKey, JSON.stringify(Object.fromEntries(Object.entries(own).slice(-200))));
-			inspections.setLevel(model.uri, level); refresh();
+			inspections.setLevel(file, level); refresh();
 		};
-		const levelRows = (editor: ICodeEditor): RecordedMenuEntry[] => {
-			const model = editor.getModel(), now = model ? inspections.level(model.uri) : 'all';
-			return levels.map(([level, title]) => ({ title, checked: level === now, run: () => setLevel(editor, level) }));
+		const levelRows = (file: URI | undefined): RecordedMenuEntry[] => {
+			const now = file ? inspections.level(file) : 'all';
+			return levels.map(([level, title]) => ({ title, checked: level === now, run: () => { if (file) setLevel(file, level); } }));
 		};
 		const configure = { title: 'Configure Inspections…', run: () => void host.run('rocketbrain.desktop.settingsDialog', { page: 'Editor > Inspections' }) };
 		const chooseLevel = (editor: ICodeEditor, point?: { x: number; y: number }) => {
 			const model = editor.getModel(), caret = editor.getPosition(); if (!model) return;
 			const box = editor.getContainerDomNode().getBoundingClientRect(), at = caret && editor.getScrolledVisiblePosition(caret), name = `Highlighting Level for ${model.uri.path.split('/').at(-1)}`;
 			const inside = at && at.top >= 0 && at.top < box.height;
-			host.list(point ?? { x: box.left + (inside ? at.left : box.width / 2 - 90), y: box.top + (inside ? at.top + at.height + 2 : box.height / 2 - 76) }, name, [{ caption: name }, ...levelRows(editor), '-', configure]);
+			host.list(point ?? { x: box.left + (inside ? at.left : box.width / 2 - 90), y: box.top + (inside ? at.top + at.height + 2 : box.height / 2 - 76) }, name, [{ caption: name }, ...levelRows(model.uri), '-', configure]);
+		};
+		// The same list for a file of a tree, below its row (docs/desktop-04910-project-row-keys.md).
+		const chooseRowLevel = (address: string) => {
+			const file = URI.parse(address), row = treeRowPlace(host.root), name = `Highlighting Level for ${file.path.split('/').at(-1)}`; if (row) host.list({ x: row.left, y: row.bottom + 2 }, name, [{ caption: name }, ...levelRows(file), '-', configure]);
 		};
 		const through = (): RecordedMenuEntry => {
 			const all = host.read(goesKey) === 'all', key = keys.lookupKeybinding('rocketbrain.desktop.nextProblem')?.getLabel();
@@ -135,6 +140,7 @@ export function connectInspectionWidget(host: InspectionWidgetHost) {
 		on('rocketbrain.desktop.previousProblem', 'Previous Highlighted Error', () => go(host.active(), true));
 		on('rocketbrain.desktop.applyShownFix', 'Apply the First Fix', () => shownProblemFix.run?.());
 		on('rocketbrain.desktop.fileAnalysis', 'Configure Current File Analysis…', () => { const editor = host.active(); if (editor) chooseLevel(editor); });
+		drops.push(CommandsRegistry.registerCommand('rocketbrain.desktop.tree.fileAnalysis', (_, address?: string) => { if (typeof address === 'string') chooseRowLevel(address); }));
 
 		// ----- The summary under the count
 		let popup: { element: HTMLElement; editor: ICodeEditor; held: boolean } | undefined, timer: ReturnType<typeof setTimeout> | undefined;
@@ -155,7 +161,7 @@ export function connectInspectionWidget(host: InspectionWidgetHost) {
 			const more: HTMLButtonElement = button('rb-inspections-more codicon codicon-kebab-vertical', 'More', () => below(more, [configure, through(), '-', { title: 'Show Auto-Import Tooltip', checked: true }, { title: 'Compact View', checked: false }], 'More'));
 			head.append(create('div', 'rb-inspections-popup-text', power() ? 'Code analysis is disabled in power save mode' : off ? 'No analysis has been performed' : problemSummary(problemsOf(editor))), more);
 			const link: HTMLButtonElement = power() ? button('rb-inspections-link', 'Disable power save mode', () => { hide(); void host.run('rocketbrain.desktop.powerSave'); })
-				: button('rb-inspections-link', `Highlight: ${levels.find(([name]) => name === level)![1]}`, () => below(link, levelRows(editor), 'Highlight'));
+				: button('rb-inspections-link', `Highlight: ${levels.find(([name]) => name === level)![1]}`, () => below(link, levelRows(editor.getModel()?.uri), 'Highlight'));
 			link.append(create('span', '', link.getAttribute('aria-label')!)); if (!power()) link.append(create('span', 'codicon codicon-chevron-down'));
 			foot.append(link); element.append(head); if (off) element.append(create('div', 'rb-inspections-popup-note', 'Highlighting disabled')); element.append(foot);
 			element.addEventListener('mouseenter', () => clearTimeout(timer)); element.addEventListener('mouseleave', leave);

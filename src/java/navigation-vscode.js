@@ -6,6 +6,7 @@ const {createHash}=require('node:crypto');
 const { workspaceDependencyGraph, verifyDependencyLink, localUri, check } = require('./dependency-workspace');
 const { createSymbolNavigation } = require('./navigation-symbols');
 const { registerRefactoringWindows } = require('./refactoring-windows');
+const { registerRowKeys } = require('./row-keys-vscode');
 const { registerRearrange } = require('./rearrange-vscode');
 const { createUsageSearch } = require('./usage-vscode');
 const { createHierarchy } = require('./hierarchy-vscode');
@@ -389,7 +390,8 @@ function registerJavaNavigation(context, vscode, { java, inspectCopyReference, d
     })] : []),
     ...(desktop ? [register(COMMANDS.usageSettings, () => usages.showSettings()), register(COMMANDS.recentUsages, () => usages.showRecent()), ...registerRearrange(vscode)] : []),
     register(COMMANDS.quickUsages, () => usages.showPopup()),
-    register(COMMANDS.reference, createCopyReference(vscode, java, inspectCopyReference), false)
+    register(COMMANDS.reference, createCopyReference(vscode, java, inspectCopyReference), false),
+    ...(hierarchy && refactorings ? [registerRowKeys(vscode, { java, usages, hierarchy, refactorings })] : [])
   ];
   return {
     analyzeDependencies,revealDependency,inspectHierarchy: inspect, openSource, showHierarchyTree,
