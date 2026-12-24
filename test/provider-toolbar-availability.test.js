@@ -140,3 +140,23 @@ test('the console button follows the selected data source', async () => {
     assert.equal(contexts.get('rocketbrain.dedicatedConsoleAvailable'), true);
   } finally { await api.dispose(); }
 });
+
+test('without its last data source the workbench is told that there is none, so that Services says how to add one', async () => {
+  const id = '66666666-6666-4666-8666-666666666666', state = new Map([['rocketbrain.sqlite.profiles.v1', { version: 1, profiles: [{ id,
+    revision: '77777777-7777-4777-8777-777777777777', name: 'Only one', connectionType: 'default', file: path.resolve('test', 'fixtures', 'only.sqlite') }] }]]), told = [];
+  class EventEmitter { listeners = new Set(); event = listener => { this.listeners.add(listener); return { dispose: () => this.listeners.delete(listener) }; }; fire(value) { for (const listener of [...this.listeners]) listener(value); } dispose() { this.listeners.clear(); } }
+  const view = { visible: false, onDidChangeActiveItem: () => disposable, onDidChangeVisibility: () => disposable, dispose() {} };
+  const vscode = { workspace: { isTrusted: true }, ViewColumn: { Active: 1 }, EventEmitter, TreeItemCollapsibleState: { None: 0, Collapsed: 1 },
+    commands: { registerCommand: () => disposable, executeCommand(command, key, value) { if (command === 'setContext' && key === 'rocketbrain.hasDatabaseProfiles') told.push(value); } }, window: { createTreeView: () => view } };
+  const context = { subscriptions: [], workspaceState: { get: (key, fallback) => state.get(key) ?? fallback, async update(key, value) { state.set(key, structuredClone(value)); } }, secrets: { async get() {}, async store() {}, async delete() {} } };
+  const sessions = new EventEmitter(), database = { connectMysql() {}, disconnectMysql() {}, activeConnectionProfile: () => null, onDidChangeDatabase: () => disposable, profileSessionList: () => [], onDidChangeProfileSessions: sessions.event };
+  const api = registerConnectionProfiles(context, vscode, { database, desktop: true, sqlite: { file: () => null } });
+  try {
+    sessions.fire(); sessions.fire(); assert.deepEqual(told, [true]);
+    // As Remove Data Source of Database Explorer does it.
+    await api.liveConsoles.remove(api.liveConsoles.find(id));
+    assert.deepEqual([api.liveConsoles.rows(), told], [[], [true, false]]);
+    const { when } = require('../package.json').contributes.viewsWelcome.find(row => row.view === 'rocketbrain.dbServices');
+    assert.match(when, /!rocketbrain\.hasDatabaseProfiles/u);
+  } finally { await api.dispose(); }
+});

@@ -4,7 +4,13 @@
 // focus only, so Delete or Rename would act on the row that was clicked before. Runs after the other patches of the same file.
 const anchor = '\t\tthis.treeDisposables.add(this.tree.onDidChangeSelection(e => {';
 
+// A row the program selects without taking the keyboard, such as a renamed file, is the one the arrow keys go on from as well.
+const selecting = '\tsetSelection(items: ITreeItem[]): void {\n\t\tthis.tree?.setSelection(items);\n';
+
 function patchTreeKeys(source) {
+  const at = source.indexOf(selecting), end = at + selecting.length;
+  if (at < 0 || source.indexOf(selecting, end) >= 0) throw new Error('The pinned tree selection was not unique.');
+  source = `${source.slice(0, end)}\t\tthis.tree?.setFocus(items);\n${source.slice(end)}`;
   const start = source.indexOf(anchor);
   if (start < 0 || source.indexOf(anchor, start + anchor.length) >= 0) throw new Error('The pinned tree key insertion point was not unique.');
   return source.slice(0, start) + [
@@ -35,4 +41,4 @@ function patchListMarks(source) {
     '}', '', ''].map(line => line && '\t\t' + line).join('\n') + source.slice(start);
 }
 
-module.exports = { anchor, marks, patchListMarks, patchTreeKeys };
+module.exports = { anchor, marks, selecting, patchListMarks, patchTreeKeys };

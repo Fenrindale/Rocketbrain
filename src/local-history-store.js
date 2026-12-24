@@ -4,7 +4,8 @@
 // each change (`log.jsonl`), the contents lie compressed under their hash, and `files.json` says how the files were last seen, so that
 // changes made while the IDE was closed are found as well. What was seen after that list was written stands in `files.jsonl`, one line for
 // a file: a save adds a line and leaves the list of all files alone. A line names the list it follows, so that one left behind says nothing.
-// Two windows can write one history. They share the list: who finds another one than before goes on with that.
+// Two windows can write one history. They share the list: who finds another one than before goes on with that. They share the log as well, and
+// both hear of every change: it is written down once, and the name a window gave to what it did stands before "External change".
 
 const { createHash, randomUUID } = require('node:crypto');
 const fs = require('node:fs');
@@ -15,6 +16,8 @@ const zlib = require('node:zlib');
 const gzip = promisify(zlib.gzip), gunzip = promisify(zlib.gunzip);
 // lines: so many may follow the list of all files before it is written again.
 const LIMITS = { file: 2 * 1024 * 1024, files: 50_000, total: 400 * 1024 * 1024, days: 5, merge: 15_000, entries: 10_000, lines: 1000 };
+/** What a change is called that nothing in the application did. */
+const OUTSIDE = 'External change';
 const SKIPPED = new Set(['.git', '.hg', '.svn', '.gradle', '.vscode', 'node_modules', '.venv', 'venv', '__pycache__', '.next', '.cache', '.settings']);
 // What a build writes, when it stands in the root or beside the file of a module. Elsewhere it may be a package of that name.
 const OUTPUT = new Set(['target', 'build', 'out', 'dist', 'bin', 'obj', 'classes']), MODULES = ['pom.xml', 'build.gradle', 'build.gradle.kts', 'package.json', '.git', '.classpath'];
@@ -54,7 +57,9 @@ async function replace(file, content) {
 // A content is known by its hash. `null` stands for a file that was too large to keep, `undefined` for no file.
 class LocalHistoryStore {
   // #folders: how many of #files lie below each folder. #unsaved: the files that were seen in another way since #save. #list: the id of files.json, and #lines how many lines follow it.
-  #entries = []; #files = new Map(); #folders = new Map(); #unsaved = new Set(); #list; #lines = Infinity; #modules = new Map(); #queue = Promise.resolve(); #ready; #disposed = false;
+  // #said: how the log leaves each file, { entry, change, hash }. #log: which file the log is, and how far it was read. #written: the lines of this window behind that.
+  #entries = []; #byId = new Map(); #said = new Map(); #log = { at: 0 }; #written = new Set();
+  #files = new Map(); #folders = new Map(); #unsaved = new Set(); #list; #lines = Infinity; #modules = new Map(); #queue = Promise.resolve(); #ready; #disposed = false;
   /** `root`: the folder, `directory`: where its history is kept. */
   constructor({ root, directory, now = Date.now, limits = {} }) {
     this.root = path.resolve(root); this.directory = directory; this.now = now; this.limits = { ...LIMITS, ...limits };
@@ -89,21 +94,56 @@ class LocalHistoryStore {
   }
   #run(work) { const run = this.#queue.then(work); this.#queue = run.catch(() => {}); return run; }
   /** Everything that was told so far is in the log. */
-  settled() { return this.#run(async () => { await this.#save(); }); }
+  settled() { return this.#run(async () => { await this.#hear().catch(() => {}); await this.#save(); }); }
 
   async #load() {
     await fs.promises.mkdir(this.directory, { recursive: true });
-    const byId = new Map(), log = await fs.promises.readFile(path.join(this.directory, 'log.jsonl'), 'utf8').catch(error => { if (missing(error)) return ''; throw error; });
-    // A line that was cut off when the IDE ended is left out. A later line of the same id replaces the earlier one.
-    for (const line of log.split('\n')) { if (!line) continue; try { const entry = JSON.parse(line); if (entry?.id && Array.isArray(entry.changes)) byId.set(entry.id, entry); } catch { /* not a whole line */ } }
-    this.#entries = [...byId.values()];
-    const seen = await this.#readList();
+    const lines = await this.#hear(), seen = await this.#readList();
     for (const [key, file] of seen.files) this.#put(key, file);
     this.#unsaved.clear();
     const days = [...new Set(this.#entries.map(entry => new Date(entry.time).toDateString()))], kept = new Set(days.slice(-this.limits.days));
     const stay = this.#entries.filter(entry => kept.has(new Date(entry.time).toDateString())).slice(-this.limits.entries);
-    if (stay.length < byId.size || log.split('\n').length > byId.size + 200) { this.#entries = stay; await this.#rewrite(); await this.#sweep(); }
+    if (stay.length < this.#entries.length || lines > stay.length + 200) { this.#entries = stay; await this.#rewrite(); await this.#sweep(); }
     return { first: !seen.isThere };
+  }
+  /** Takes in the lines that other windows have written into the log since the last look: how many. The first look reads all of it. */
+  async #hear() {
+    const handle = await fs.promises.open(path.join(this.directory, 'log.jsonl')).catch(error => { if (missing(error)) return undefined; throw error; });
+    if (!handle) return 0;
+    let lines;
+    try {
+      const { ino, size } = await handle.stat({ bigint: true });
+      // Another window has written the log anew, without the days that are over.
+      if (ino !== this.#log.ino || size < this.#log.at) { this.#log = { ino, at: 0 }; this.#entries = []; for (const known of [this.#byId, this.#said, this.#written]) known.clear(); }
+      const bytes = Buffer.alloc(Number(size) - this.#log.at), { bytesRead } = bytes.length ? await handle.read(bytes, 0, bytes.length, this.#log.at) : { bytesRead: 0 };
+      // What stands behind the last end of a line is being written, or was cut off when the IDE ended.
+      const end = bytes.subarray(0, bytesRead).lastIndexOf(10) + 1; this.#log.at += end; lines = bytes.toString('utf8', 0, end).split('\n');
+    } finally { await handle.close(); }
+    for (const line of lines) if (line && !this.#written.delete(line)) try { const entry = JSON.parse(line); if (entry?.id && Array.isArray(entry.changes)) this.#take(entry); } catch { /* not a whole line */ }
+    return lines.length;
+  }
+  /** Puts an entry of the log, or one that comes into it, behind the others. A later line of the same id replaces the earlier one. Undefined when the log says all of it already. */
+  #take(line) {
+    const known = this.#byId.get(line.id), changes = this.#newsOf(line);
+    if (line.changes.length && !changes.length) { if (known) this.#leave(known); return undefined; }
+    const entry = Object.assign(known ?? {}, line, { changes });
+    if (!known) { this.#entries.push(entry); this.#byId.set(entry.id, entry); if (this.#entries.length > this.limits.entries) this.#leave(this.#entries[0]); }
+    for (const change of changes) { if (change.from !== undefined) this.#said.set(fold(change.from), { entry, change }); this.#said.set(fold(change.file), { entry, change, hash: change.after }); }
+    return entry;
+  }
+  #leave(entry) { const at = this.#entries.indexOf(entry); if (at >= 0) this.#entries.splice(at, 1); this.#byId.delete(entry.id); }
+  /** The changes that leave a file in another way than the log does. One that stands there as a change from outside only is taken from that entry when `name` says more. */
+  #newsOf({ id, name, time, changes }) {
+    const taken = new Map(), news = changes.filter(({ file, from, after }) => {
+      const places = [[file, after], ...from !== undefined && fold(from) !== fold(file) ? [[from, undefined]] : []];
+      // Nothing is known of a content that was too large but that it is there: only one of the same moment counts as the same.
+      const twins = places.map(([place, hash]) => { const said = this.#said.get(fold(place)); return said && said.entry.id !== id && said.hash === hash && (hash !== null || Math.abs(time - said.entry.time) < this.limits.merge) ? said : undefined; }).filter(Boolean);
+      const outside = name === OUTSIDE ? [] : twins.filter(({ entry }) => entry.name === OUTSIDE);
+      for (const { entry, change } of outside) taken.set(entry, (taken.get(entry) ?? new Set()).add(change));
+      return twins.length < places.length || outside.length > 0;
+    });
+    for (const [entry, gone] of taken) { entry.changes = entry.changes.filter(change => !gone.has(change)); if (!entry.changes.length) this.#leave(entry); }
+    return news;
   }
   /** Which list files.json holds now, without reading all of it. */
   async #listNow() { return /^\{"id":"(\w+)"/u.exec(await partOf(path.join(this.directory, 'files.json'), 40))?.[1]; }
@@ -139,7 +179,10 @@ class LocalHistoryStore {
     return { files, own: [...own] };
   }
   async #rewrite() {
-    await replace(path.join(this.directory, 'log.jsonl'), this.#entries.map(entry => `${JSON.stringify(entry)}\n`).join(''));
+    const file = path.join(this.directory, 'log.jsonl');
+    await replace(file, this.#entries.map(entry => `${JSON.stringify(entry)}\n`).join(''));
+    // The next look reads the new file from its start, together with what another window has added by then.
+    this.#log = { at: 0 };
   }
   async #sweep() {
     const used = new Set([...this.#files.values()].map(({ hash }) => hash));
@@ -200,7 +243,7 @@ class LocalHistoryStore {
     }
   }
   /** Reads the folder. What changed since the folder was last seen becomes one entry. */
-  scan({ name = 'External change', signal } = {}) {
+  scan({ name = OUTSIDE, signal } = {}) {
     return this.#ready ??= this.#run(async () => {
       const { first } = await this.#load(), seen = new Set(), changes = [];
       let total = 0;
@@ -221,21 +264,20 @@ class LocalHistoryStore {
       await this.#save().catch(() => {});
     });
   }
-  async #add({ name, changes, kind, system }) {
-    const last = this.#entries.at(-1), time = this.now(), [only] = changes;
+  async #add({ name, changes: found, kind, system }) {
+    // Another window may have written the same down. When the log cannot be read just now, the next look finds out.
+    await this.#hear().catch(() => {});
+    const time = this.now(), changes = this.#newsOf({ name, time, changes: found }), last = this.#entries.at(-1), [only] = changes;
+    if (found.length && !only) return undefined;
+    const write = async line => { const entry = this.#take(line), text = JSON.stringify(entry); this.#written.add(text); await addLines(path.join(this.directory, 'log.jsonl'), `${text}\n`); return entry; };
     // Saving the same file again and again while one types is one change.
     if (last && changes.length === 1 && only.kind === 'modify' && last.name === name && last.changes.length === 1 && last.changes[0].kind === 'modify' && last.changes[0].file === only.file && last.changes[0].after === only.before && time - last.time < this.limits.merge) {
-      last.changes[0].after = only.after;
-      await addLines(path.join(this.directory, 'log.jsonl'), `${JSON.stringify(last)}\n`);
-      return last;
+      return write({ ...last, changes: [{ ...last.changes[0], after: only.after }] });
     }
-    const entry = { id: randomUUID(), time, name, ...(kind && { kind }), ...(system && { system }), changes };
-    this.#entries.push(entry); if (this.#entries.length > this.limits.entries) this.#entries.shift();
-    await addLines(path.join(this.directory, 'log.jsonl'), `${JSON.stringify(entry)}\n`);
-    return entry;
+    return write({ id: randomUUID(), time, name, ...(kind && { kind }), ...(system && { system }), changes });
   }
   /**
-   * Compares files or folders with how they were last seen and writes the difference down.
+   * Compares files or folders with how they were last seen and writes the difference down, but for what another window has written down already.
    * `name`: what happened, or a function of the changes. `moved`: [[from, to]] for what was renamed.
    */
   async record(paths, name, { kind, moved = [] } = {}) {
@@ -341,4 +383,4 @@ class LocalHistoryStore {
   async dispose() { this.#disposed = true; await this.#run(async () => { if (this.#ready) await this.#save(); }).catch(() => {}); }
 }
 
-module.exports = { LocalHistoryStore };
+module.exports = { LocalHistoryStore, OUTSIDE };

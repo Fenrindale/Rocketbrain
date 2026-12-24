@@ -81,10 +81,8 @@ function typeBefore({ text, tokens }, start, name) {
   return { generics, start: list[at]?.start ?? name[0], text: list[at] ? oneLine(text.slice(list[at].start, list.at(-1).end)) : '' };
 }
 
-/** A type of a file: where it begins with its words and comments, its head and its members in the order of the text. */
-function classOf(file, node, known = new Map()) {
-  const { text, parts, tokens } = file, owner = node.parent?.type === 'class-body' ? node.parent : undefined;
-  // known: what all the types of a file ask about a list of parts is worked out once for them.
+/** Tells where the parts of a file begin with their words. known: what all the types of a file ask about a list of parts is worked out once for them. */
+function beginningsIn({ tokens }, known) {
   const once = (list, make) => { if (!known.has(list)) known.set(list, make()); return known.get(list); };
   const boundary = (around, start, before) => {
     let end = before ?? (around ? around.start + 1 : 0), depth = 0;
@@ -93,7 +91,11 @@ function classOf(file, node, known = new Map()) {
     return end;
   };
   // A part begins behind the one of its list that ends last before it. No part is empty, so its own end is never taken for that.
-  const fromOf = (list, around, item) => { const ends = once(list, () => list.map(other => other.end).sort((a, b) => a - b)); return boundary(around, item.start, ends[firstWhere(ends.length, index => ends[index] > item.start) - 1] || undefined); };
+  return { once, fromOf: (list, around, item) => { const ends = once(list, () => list.map(other => other.end).sort((a, b) => a - b)); return boundary(around, item.start, ends[firstWhere(ends.length, index => ends[index] > item.start) - 1] || undefined); } };
+}
+/** A type of a file: where it begins with its words and comments, its head and its members in the order of the text. */
+function classOf(file, node, known = new Map()) {
+  const { text, parts, tokens } = file, owner = node.parent?.type === 'class-body' ? node.parent : undefined, { once, fromOf } = beginningsIn(file, known);
   const tops = () => once(parts, () => parts.filter(part => part.type === 'type' && !part.parent));
   // A class within a method begins behind the statement before it.
   const statementBefore = () => { let index = tokenBehind(tokens, node.start) - 1; while (index >= 0 && !['{', '}', ';'].includes(tokens[index].value)) index--; return tokens[index]?.end ?? node.start; };
@@ -142,7 +144,24 @@ function classesOf(file) {
 function classIn(file, offset) {
   const list = classesOf(file); return list.filter(item => item.at <= offset && offset <= item.end).sort((a, b) => (a.end - a.at) - (b.end - b.at))[0] ?? list.filter(item => !item.node.parent).sort((a, b) => a.at - b.at)[0];
 }
-const classNamed = (text, path, file = source(text)) => classesFor(file, file.parts.filter(node => node.type === 'type' && node.body)).find(item => item.path === path);
+/** By its path; that of a class without a name is its number (unnamedAt). */
+const classNamed = (text, path, file = source(text)) => typeof path === 'string' && path.startsWith('#') ? unnamedOf(file, bodiesOf(file)[Number(path.slice(1))], path) : classesFor(file, file.parts.filter(node => node.type === 'type' && node.body)).find(item => item.path === path);
+
+/** The braces of the classes without a name, in the order of the text: those behind a `new` and behind a constant of an enum. */
+const bodiesOf = file => file.parts.filter(node => node.type === 'class-body' && ['creation', 'constant'].includes(node.parent?.type)).sort((a, b) => a.start - b.start);
+/** Such a class as classOf tells the others. The name of its node is that of the type that it is made of, or of the constant. */
+function unnamedOf(file, body, path) {
+  if (!body) return undefined; const { text, tokens } = file, { parent } = body, { fromOf } = beginningsIn(file, new Map()), isConstant = parent.type === 'constant';
+  // "java.util.Map<String, Part>" is a Map.
+  let name = parent.name; if (!isConstant) { let depth = 0; for (const token of tokensIn(tokens, ...parent.name)) { if (token.value === '<') depth++; else if (/^>+$/u.test(token.value)) depth -= token.value.length; else if (!depth && isName(token.value)) name = [token.start, token.end]; } }
+  const own = { file, node: { ...parent, name, body }, name: '', kind: 'class', start: parent.start, end: body.end, at: parent.start, doc: undefined, modifiers: [], visibility: 'package', isAbstract: false, isInterface: false, isUnnamed: true, isConstant, head: { generics: '' }, indent: indentAt(text, body.start), path, fullName: '' };
+  own.members = body.members.flatMap(member => membersOf(own, member, fromOf(body.members, body, member))); return own;
+}
+/** The class without a name whose braces are the nearest around a place, before those of any type with one. */
+function unnamedAt(text, offset, file = source(text)) {
+  const list = bodiesOf(file), inmost = file.parts.filter(node => node.type === 'class-body' && node.start < offset && offset < node.end).sort((a, b) => (a.end - a.start) - (b.end - b.start))[0], index = list.indexOf(inmost);
+  return index < 0 ? undefined : unnamedOf(file, inmost, `#${index}`);
+}
 
 /** The members in the order of the windows: what the class implements, types, static methods, methods, fields. */
 function shownMembers(own, { isConstant = false } = {}) {
@@ -376,4 +395,4 @@ function headRemovals(own, word, items) {
   return items.map(item => { const index = part.items.indexOf(item), next = part.items[index + 1]; return next ? { start: item.start, end: next.start, text: '' } : { start: part.items[index - 1].end, end: item.end, text: '' }; });
 }
 
-module.exports = { changed, classAt, classIn, classNamed, classesOf, commentsBefore, eolOf, headEdit, headRemovals, headWords, importEdits, importsFor, importsOf, indented, insertions, localPlaces, localsIn, memberOf, memberText, membersUsed, namesIn, removal, removals, shownMembers, simpleName, source, stepOf, unusedImports, visibilityIn };
+module.exports = { changed, classAt, classIn, classNamed, classesOf, commentsBefore, eolOf, headEdit, headRemovals, headWords, importEdits, importsFor, importsOf, indented, insertions, localPlaces, localsIn, memberOf, memberText, membersUsed, namesIn, removal, removals, shownMembers, simpleName, source, stepOf, unnamedAt, unusedImports, visibilityIn };

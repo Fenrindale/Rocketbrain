@@ -65,6 +65,22 @@ test('a word that is no template there leaves Tab to the editor', options, async
   const other = await open(t, 'xsout|'); assert.equal(await other.key('Tab'), false); assert.equal(await other.key('Tab', { ctrlKey: true }), false); assert.deepEqual(other.ran.filter(([id]) => id.endsWith('.expand')), []);
 });
 
+test('the lists of the editor open by themselves again after a list of values', options, async t => {
+  const raw = editor => editor.page.evaluate(() => { const { quickSuggestions, suggestOnTriggerCharacters, wordBasedSuggestions } = structuredClone(window.editor.getRawOptions()); return { quickSuggestions, suggestOnTriggerCharacters, wordBasedSuggestions }; });
+  const editor = await open(t, 'iter|'), before = await raw(editor); assert.equal(before.quickSuggestions.other, 'on');
+  await editor.key('Tab'); assert.ok((await editor.rows()).length > 0); const quiet = await raw(editor); assert.deepEqual([quiet.quickSuggestions.other, quiet.suggestOnTriggerCharacters], ['off', false]);
+  await editor.key('Escape'); assert.deepEqual(await editor.rows(), []); assert.deepEqual(await raw(editor), before, 'when the list of values goes'); await editor.key('Escape'); assert.deepEqual(await raw(editor), before);
+  // One list after the other, and the end of the template.
+  const next = await open(t, 'iter|'); await next.key('Tab'); await next.key('Tab'); await next.key('Tab'); await next.key('Tab'); assert.deepEqual(await raw(next), before);
+});
+
+test('Undo of a template around code brings back the caret that stood in the code', options, async t => {
+  const editor = await open(t, 'shown = wo|rd;'), from = HEAD.length, { rows } = await editor.made.vscode.commands.executeCommand('rocketbrain.liveTemplates.list', { uri: editor.made.vscode.workspace.textDocuments[0].uri.toString(), offset: from, selection: [from, from + 13], surround: true });
+  await editor.call('expand', { key: rows.find(row => row.abbreviation === 'I').key, selection: [from, from + 13] }); assert.match(await editor.text(), /for \(/u);
+  for (let round = 0; round < 3 && await editor.text() !== `${HEAD}shown = word;${TAIL}`; round++) await editor.undo();
+  assert.equal(await editor.seen(), 'shown = wo|rd;');
+});
+
 test('variables: the list of values, what follows from them, Tab, Shift+Tab, Enter and the end', options, async t => {
   const editor = await open(t, 'iter|'); await editor.key('Tab');
   assert.equal(await editor.seen(), 'for (int size : «sizes») {\n            \n        }'); // No local array here: the parameters come first.

@@ -60,7 +60,7 @@ import { createFileEncodingsPage, type EncodingScope } from './rocketbrainFileEn
 import { createSqlConsoleToolbar } from './rocketbrainSqlConsoleToolbar.js';
 import { createConnectionTestFeedback } from './rocketbrainConnectionTestFeedback.js';
 import { installCompactMainMenu, createMainMenuSpec, mainMenuSpecUnavailablePrefix, desktopCommandAvailable,
-	datagripMainMenuSpec, intellijMainMenuSpec, desktopExcludedSubmenus, mainMenuEditorKeys, arrangeAddBreakpointRows, nameCoverageRows, nameMainMenuRunRows, nameMigrationRows, nameProfilingRow, nameProjectTestRows, nameProjectMainRows, nameSqlDialectRows, nameEditorSqlDialectRow, nameFilesRunRows, nameProjectBuildRows, nameZoomRow, nameColorRows, nameMoveRows } from './rocketbrainTitlebarMenu.js';
+	datagripMainMenuSpec, intellijMainMenuSpec, desktopExcludedSubmenus, mainMenuContext, mainMenuEditorKeys, arrangeAddBreakpointRows, nameCoverageRows, nameMainMenuRunRows, nameMigrationRows, nameProfilingRow, nameProjectTestRows, nameProjectMainRows, nameSqlDialectRows, nameEditorSqlDialectRow, nameFilesRunRows, nameProjectBuildRows, nameZoomRow, nameColorRows, nameMoveRows } from './rocketbrainTitlebarMenu.js';
 import type { MainMenuSpecItem, MainMenuSpecMode } from './rocketbrainTitlebarMenu.js';
 import { createFirstRunFrame, mountFirstRun } from './rocketbrainFirstRunFocus.js';
 import { openDatabaseFiles, openProblemsSpeedSearch, removeFilesHeader, showProblems, updateFilesHeader, updateProblemsHeader, updateTerminalHeader, updateTodoHeader } from './rocketbrainFilesHeader.js';
@@ -75,7 +75,7 @@ import { connectTreeSearch } from './rocketbrainTreeSearch.js';
 import { navigationName, navigationOnlyType, navigationRowCommand, navigationSymbolName, navigationTreeNames, navigationTreePath, showNavigationList } from './rocketbrainNavigationList.js';
 import type { NavigationList, NavigationNeighbour } from './rocketbrainNavigationList.js';
 import { readUsedToolWindows, structureFollowsCursorKey, servicesOptionPrefix, gitCommitOptionPrefix, findTabPrefix, buildTabPrefix, structureSingleClickKey, toolWindowBarStateKeys, placeToolWindowButtons, updateToolWindowBarButtons, usedToolWindowsStorageKey, writeUsedToolWindows,
-	arrangeToolWindowMenu, arrangeToolWindowRows, moveSavedDocumentationRight, showSwitcher, switcherKeys, captureToolWindowLayouts, focusToolWindowMenu, keepMenuInWindow, keepClearOfRightToolWindowBar, setTitleInView, showRecordedMenu, treeRowPlace, statusBarWidgetEntries, statusBarWidgetRows, projectOptionRows, projectToolWindowViewModes, readToolWindowLayouts, toolWindowMenuFor, toolWindowMenuItems, structureViewOptions } from './rocketbrainToolWindowLayouts.js';
+	arrangeToolWindowMenu, arrangeToolWindowRows, moveSavedDocumentationRight, passTreeFocus, showSwitcher, switcherKeys, captureToolWindowLayouts, focusToolWindowMenu, keepMenuInWindow, keepClearOfRightToolWindowBar, setTitleInView, showRecordedMenu, treeRowPlace, statusBarWidgetEntries, statusBarWidgetRows, projectOptionRows, projectToolWindowViewModes, readToolWindowLayouts, toolWindowMenuFor, toolWindowMenuItems, structureViewOptions } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry, StructureSort, SwitcherRow, ToolWindowLayouts, ToolWindowMenuPlace, ToolWindowViewMode } from './rocketbrainToolWindowLayouts.js';
 import { openCloneRepositoryDialog } from './rocketbrainCloneRepository.js';
 import { filePathRows, reformatFileCommands, showFilePathPopup, showReformatFileDialog } from './rocketbrainFileActions.js';
@@ -664,8 +664,8 @@ const editorBannerStateKeys = new Set([modeKey, javaSdkBannerKey, gitConflictFil
 // A rebase stopped on its way does the same with its own two buttons (docs/desktop-03850-git-rebase-state.md).
 const gitMergingKey = 'rocketbrain.git.merging', gitRebasingKey = 'rocketbrain.git.rebasing', gitRebasingBranchKey = 'rocketbrain.git.rebasingBranch', gitCherryPickingKey = 'rocketbrain.git.cherryPicking';
 const gitMergeStateKeys = new Set([gitMergingKey, gitRebasingKey, gitRebasingBranchKey, gitCherryPickingKey]);
-// The TODO tool window's chosen tab, kept by the extension (src/db/todo-vscode.js) for the header's tabs.
-const todoTabKeys = new Set(['rocketbrain.todo.tab']), boldSourceKeys = new Set(['rocketbrain.databaseBoldSources']), powerSaveKeys = new Set(['rocketbrain.powerSave']);
+// What the headers show: the TODO tool window's chosen tab (src/db/todo-vscode.js), and what Files can do with the file in front.
+const headerStateKeys = new Set(['rocketbrain.todo.tab', 'rocketbrain.dbFiles.canSelectOpenedFile', 'isWorkspaceTrusted']), boldSourceKeys = new Set(['rocketbrain.databaseBoldSources']), powerSaveKeys = new Set(['rocketbrain.powerSave']);
 const projectWindowStateKeys = new Set([modeKey, 'workspaceFolderCount']);
 // src/file-colors.js counts this up when the scopes, the source roots or the open files changed.
 const fileColorStateKeys = new Set([modeKey, 'rocketbrain.fileColors.revision']);
@@ -1612,6 +1612,7 @@ class RocketbrainWorkbench {
 	private navigationBarModelListener: { dispose(): void } | undefined;
 	private navigationBarLabelListener: { dispose(): void } | undefined;
 	private navigationBarUpdateSequence = 0;
+	private navigationSymbols: { file: string; symbols: NavigationBarSymbol[] } | undefined;
 	// The segment of the file, the list open above it, and the row of a tree the bar shows in place of the file while it has the focus.
 	private navigationFile: HTMLElement | undefined;
 	private navigationList: NavigationList | undefined;
@@ -3044,6 +3045,8 @@ class RocketbrainWorkbench {
 			this.updateToolButtons();
 			this.updateDatabaseQuickStart();
 			if (event.visible) this.restoreToolTreeVisibility(event.id);
+			// Code OSS hears a blur a moment late, and by then the pane of a view that moved away is gone: the view would go on as the focused one, and its key do nothing.
+			else if (this.context.getContextKeyValue('focusedView') === event.id && !this.root.ownerDocument.activeElement?.closest?.('.pane')) this.context.createKey('focusedView', '');
 		}));
 		this.disposables.add(this.views.onDidChangeViewContainerVisibility(event => {
 			this.updateToolButtons();
@@ -3186,6 +3189,9 @@ class RocketbrainWorkbench {
 			show: async focus => { if (this.layoutPreferences.get(this.currentMode()) !== 'custom') this.dockPanelAtBottom(); await this.views.openView(servicesView, focus); this.updateToolButtons(); },
 			read: () => this.layoutStorage?.getItem(servicesStorageKey) ?? null, write: value => { try { this.layoutStorage?.setItem(servicesStorageKey, value); } catch { /* Keep the current window choice. */ } } });
 		this.disposables.add(this.services);
+		this.disposables.add(passTreeFocus(Registry.as<IViewsRegistry>('workbench.registry.view'), () => this.updateToolWindowHeaders(), {
+			'rocketbrain.java.runTool': () => this.debugging?.focus('run'), 'rocketbrain.java.debugTool': () => this.debugging?.focus('debug'), 'rocketbrain.java.coverTool': () => this.debugging?.focus('cover'),
+			[servicesView]: () => this.services?.focus(), 'rocketbrain.gitLog': () => void this.commands.executeCommand('rocketbrain.desktop.git', 'show') }));
 		this.updateToolWindowHeaders();
 		this.disposables.add(this.context.onDidChangeContext(event => {
 			if (event.affectsSome(modeStateKeys)) { this.codeVision.refresh(); this.requests?.refresh(); }
@@ -3194,7 +3200,7 @@ class RocketbrainWorkbench {
 			if (event.affectsSome(gitMergeStateKeys)) void this.refreshHeaderWidgets();
 			if (event.affectsSome(viewingModeStateKeys)) this.updateViewingModeMenu();
 			if (event.affectsSome(toolWindowBarStateKeys)) { this.closeAbsentBuildToolWindows(); this.updateToolButtons(); }
-			if (event.affectsSome(todoTabKeys)) this.updateToolWindowHeaders();
+			if (event.affectsSome(headerStateKeys)) this.updateToolWindowHeaders();
 			if (event.affectsSome(navigationPathKeys)) this.renderNavigationBar();
 			if (event.affectsSome(powerSaveKeys)) this.statusWidgets?.refresh();
 			if (event.affectsSome(boldSourceKeys)) this.root.classList.toggle('rb-database-bold-sources', this.context.getContextKeyValue('rocketbrain.databaseBoldSources') === true);
@@ -3800,6 +3806,9 @@ class RocketbrainWorkbench {
 		let localError = '', pendingPolicy: string | undefined;
 		let localDbDiscovery: { available: boolean; instances: string[]; reason?: string } | undefined;
 		let pendingPatch: Record<string, unknown> = {}, pendingDriverPatch: Record<string, unknown> = {};
+		// The URL of the page, and what it was last made of.
+		let urlField: HTMLInputElement | HTMLSelectElement | undefined, urlMadeOf = '{}';
+		const urlParts = () => Object.fromEntries(['host', 'port', 'instance', 'database', 'sid', 'service', 'path', 'file'].filter(key => Object.hasOwn(pendingPatch, key)).map(key => [key, pendingPatch[key]]));
 		let driverTestOwner: string | null = null, driverTestUrl = '', driverTestUser = '', driverTestPassword = '';
 		const feedback = createConnectionTestFeedback({
 			window: auxiliary.window, dialog, testAction, status, sidebar, element: this.element.bind(this),
@@ -3858,11 +3867,12 @@ class RocketbrainWorkbench {
 		const command = async (action: string, details: Record<string, unknown> = {}): Promise<boolean> => {
 			if (closed) return false;
 			try {
-				const result = await this.commands.executeCommand<DataSourceDialogState | { closed: boolean; autoConsoleProfileIds?: string[] }>(
+				const result = await this.commands.executeCommand<DataSourceDialogState | { closed: boolean; autoConsoleProfileIds?: string[] } | { failed: string; autoConsoleProfileIds?: string[] }>(
 					'rocketbrain.connections.dialogAction', { sessionId, action, ...details });
 				if (!result) { localError = 'The data source action did not return a result.';
 					status.textContent = localError; status.classList.add('rb-datasources-error'); return false; }
 				for (const profileId of result.autoConsoleProfileIds ?? []) consoleIds.add(profileId);
+				if ('failed' in result) { localError = String(result.failed); status.textContent = localError; status.classList.add('rb-datasources-error'); return false; }
 				if ('closed' in result) { finish(); return true; }
 				const sameSource = result.selectedId === state?.selectedId;
 				const versionEdit = action === 'edit' && details.values && typeof details.values === 'object' &&
@@ -3893,7 +3903,9 @@ class RocketbrainWorkbench {
 				}
 			}
 			if (Object.keys(values).length) {
-				if (!await command('edit', { values })) {
+				// A URL typed after Host, Port and Database says all three.
+				const { host, port, database, ...others } = values;
+				if (!await command('edit', { values: Object.hasOwn(values, 'jdbcUrl') ? others : values })) {
 					restore(values, {}, policy); return false;
 				}
 			}
@@ -4092,8 +4104,17 @@ class RocketbrainWorkbench {
 			button.type = 'button'; button.textContent = label; button.disabled = disabled;
 			button.addEventListener('click', callback); return button;
 		};
+		// The URL says at once what Host, Port and the others make of it, as the extension puts it together for each engine.
+		const followUrl = () => {
+			const values = urlParts(), made = JSON.stringify(values), field = urlField;
+			if (!field || made === urlMadeOf) return;
+			urlMadeOf = made; delete pendingPatch.jdbcUrl;
+			void this.commands.executeCommand<{ jdbcUrl?: string }>('rocketbrain.connections.dialogAction', { sessionId, action: 'calculateUrl', values }).then((answer: { jdbcUrl?: string } | undefined) => {
+				if (field === urlField && made === urlMadeOf && !Object.hasOwn(pendingPatch, 'jdbcUrl') && typeof answer?.jdbcUrl === 'string') field.value = answer.jdbcUrl;
+			}, () => { /* The page keeps what it says. */ });
+		};
 		const markPending = () => {
-			feedback.clear();
+			feedback.clear(); followUrl();
 			const apply = [...actions.children].find(child => child.textContent === 'Apply') as HTMLButtonElement | undefined;
 			if (apply && !state?.restricted && !busy) apply.disabled = false;
 			const close = [...actions.children].find(child => child.textContent === 'Close') as HTMLButtonElement | undefined;
@@ -4116,6 +4137,7 @@ class RocketbrainWorkbench {
 				(input as HTMLInputElement).type = type; input.value = value;
 				input.addEventListener('input', () => { changed(input.value); if (type === 'password') feedback.clear(); else markPending(); });
 			}
+			if (label === 'URL' || label === 'Endpoint') urlField = input;
 			row.append(caption, input); return row;
 		};
 		const openTemplateNameDialog = async (returnFocus: HTMLElement) => {
@@ -4161,6 +4183,7 @@ class RocketbrainWorkbench {
 			}
 			rail.replaceChildren(); sidebar.replaceChildren(); content.replaceChildren(); actions.replaceChildren(); testAction.replaceChildren();
 			if (!preserveDrafts) { pendingPatch = {}; pendingDriverPatch = {}; pendingPolicy = undefined; }
+			urlField = undefined; urlMadeOf = Object.hasOwn(pendingPatch, 'jdbcUrl') ? JSON.stringify(urlParts()) : '{}';
 			for (const section of ['Data Sources', 'Data Source Templates', 'Clouds', 'Drivers', 'DDL Mappings'] as const) {
 				const button = makeButton(section, () => { void (async () => {
 					if (!await flush()) return; showingProviders = false; await command('section', { value: section });
@@ -4882,7 +4905,7 @@ class RocketbrainWorkbench {
 						const saveSelect = save.children[1] as HTMLSelectElement | undefined;
 						if (saveSelect) saveSelect.disabled = true;
 						row(profileField('Password', 'password', 'password'), save);
-						const url = makeField('URL', String(profile.jdbcUrl || ''), value => { pendingPatch.jdbcUrl = value; });
+						const url = profileField('URL', 'jdbcUrl');
 						const urlInput = url.children[1] as HTMLInputElement | undefined;
 						if (urlInput) urlInput.readOnly = connectionType !== 'url-only';
 						row(url);
@@ -4948,11 +4971,7 @@ class RocketbrainWorkbench {
 						const saveSelect = save.children[1] as HTMLSelectElement | undefined;
 						if (saveSelect) saveSelect.disabled = true;
 						row(profileField('Password', 'password', 'password'), save);
-						const displayUrl = derby ? connectionType === 'embedded' ?
-							(profile.path ? 'jdbc:derby:' + String(profile.path).replaceAll('\\', '/') : '') :
-							`jdbc:derby://${profile.host || '127.0.0.1'}:${profile.port || 1527}/${profile.database || ''}` :
-							String(profile.jdbcUrl || '');
-						const url = makeField('URL', displayUrl, () => {});
+						const url = makeField('URL', String(profile.jdbcUrl || ''), () => {});
 						const urlInput = url.children[1] as HTMLInputElement | undefined;
 						if (urlInput) urlInput.readOnly = true;
 						row(url);
@@ -5143,8 +5162,7 @@ class RocketbrainWorkbench {
 							const control = database.children[1] as HTMLInputElement | undefined; if (control) control.disabled = true;
 						}
 						row(database);
-						const preview = `jdbc:postgresql://${String(profile.host || '')}:${String(profile.port || '')}/${String(profile.database || '')}`;
-						const url = makeField('URL', String(profile.jdbcUrl || preview), value => { pendingPatch.jdbcUrl = value; });
+						const url = profileField('URL', 'jdbcUrl');
 						const urlInput = url.children[1] as HTMLInputElement | undefined;
 						if (urlInput) urlInput.readOnly = connectionType !== 'url-only';
 						row(url);
@@ -5223,7 +5241,7 @@ class RocketbrainWorkbench {
 						}
 						if (connectionType !== 'url-only') row(profileField('Database', 'database')).classList.add('rb-datasources-database-row');
 						if (connectionType !== 'unix-socket') {
-							const url = makeField('URL', String(profile.jdbcUrl || ''), value => { pendingPatch.jdbcUrl = value; });
+							const url = profileField('URL', 'jdbcUrl');
 							if (providerId === 'mysql-family') {
 								const control = url.children[1] as HTMLInputElement | undefined; if (control) control.disabled = true;
 							}
@@ -7222,6 +7240,7 @@ class RocketbrainWorkbench {
 		const editor = this.editors.activeTextEditorControl as ICodeEditor | undefined;
 		const model = editor?.getModel?.();
 		if (!editor || !model || editor.getOption(EditorOption.readOnly)) return;
+		if (await this.commands.executeCommand('rocketbrain.desktop.missingFormatter')) return;
 		const selection = editor.getSelection();
 		const mode = this.currentMode();
 		const choice = await showReformatFileDialog(this.fileActionsHost(), { fileName: model.uri.path.split('/').pop() || model.uri.path,
@@ -7466,7 +7485,7 @@ class RocketbrainWorkbench {
 		this.navigationBarLabelListener = this.editors.activeEditor?.onDidChangeLabel?.(() => this.renderNavigationBar());
 		const editor = this.editors.activeTextEditorControl as ICodeEditor | undefined;
 		if (editor && typeof editor.onDidChangeCursorPosition === 'function') {
-			this.navigationBarEditorListener = editor.onDidChangeCursorPosition(() => this.renderNavigationBar());
+			this.navigationBarEditorListener = editor.onDidChangeCursorPosition(() => this.renderNavigationBar(300));
 		}
 		if (editor && typeof editor.onDidChangeModel === 'function') {
 			this.navigationBarModelListener = editor.onDidChangeModel(() => this.renderNavigationBar());
@@ -7489,7 +7508,8 @@ class RocketbrainWorkbench {
 		return ['Database Consoles', ...source ? [source] : [], name];
 	}
 
-	private renderNavigationBar(): void {
+	/** pause: how long the caret has to rest before the symbols are asked for. Each typed key moves it, and some languages start a program for an answer. */
+	private renderNavigationBar(pause = 0): void {
 		const sequence = ++this.navigationBarUpdateSequence;
 		const editor = this.editors.activeTextEditorControl as ICodeEditor | undefined;
 		const row = this.navigationRow, buttons = () => Array.from(this.navigationBar.children).filter((child): child is HTMLElement => child instanceof HTMLButtonElement);
@@ -7554,34 +7574,46 @@ class RocketbrainWorkbench {
 		if (held >= 0) buttons()[Math.min(held, segments.length - 1)]?.focus();
 		const caret = editor?.getPosition?.();
 		if (!resource || database || (row ? !/\.java$/iu.test(resource.path) : !caret) || this.currentMode() !== 'java') return;
-		// The command of the same name with "vscode." is there for extensions only.
-		void this.commands.executeCommand<NavigationBarSymbol[]>('_executeDocumentSymbolProvider', resource)
-			.then(symbols => {
+		const file = resource.toString(), pathLength = this.navigationBar.children.length; let drawn = '';
+		const draw = (symbols: NavigationBarSymbol[]) => {
+			// A file about one class goes by the name of the class, which has no segment of its own then.
+			const only = navigationOnlyType(resource.path, symbols), isJava = /\.java$/iu.test(resource.path), found: { name: string; kind?: number; line: number; column: number }[] = [];
+			const contains = ({ range }: NavigationBarSymbol) => !row && !!caret &&
+				(caret.lineNumber > range.startLineNumber || caret.lineNumber === range.startLineNumber && caret.column >= range.startColumn) &&
+				(caret.lineNumber < range.endLineNumber || caret.lineNumber === range.endLineNumber && caret.column <= range.endColumn);
+			let candidates = symbols;
+			while (true) {
+				const match = candidates.find(symbol => symbol?.range && contains(symbol));
+				if (!match) break;
+				if (!this.navigationBarShowMembers && navigationBarMemberKinds.has(match.kind ?? -1)) break;
+				const start = match.selectionRange ?? match.range;
+				if (match !== only) found.push({ name: isJava ? navigationSymbolName(match.name) : match.name, kind: match.kind, line: start.startLineNumber, column: start.startColumn });
+				candidates = match.children ?? [];
+			}
+			const name = only ? navigationSymbolName(only.name) : segments.at(-1)?.label ?? '', next = JSON.stringify([name, only?.kind, found]);
+			if (next === drawn) return;
+			const focused = buttons().indexOf(this.root.ownerDocument.activeElement as HTMLElement);
+			drawn = next; for (const child of Array.from(this.navigationBar.children).slice(pathLength)) child.remove();
+			if (this.navigationFile) { navigationName(this.navigationFile, name, only?.kind); this.navigationFile.setAttribute('aria-label', `file: ${name}`); }
+			for (const { name, kind, line: lineNumber, column } of found) appendSegment(name, 'symbol', () => {
+				const active = this.editors.activeTextEditorControl as ICodeEditor | undefined;
+				active?.setPosition({ lineNumber, column });
+				active?.revealPositionInCenter({ lineNumber, column });
+				active?.focus();
+			}, kind);
+			if (focused >= segments.length) buttons()[Math.min(focused, segments.length + found.length - 1)]?.focus();
+		};
+		// The last answer stands there until the next one comes.
+		if (this.navigationSymbols && this.navigationSymbols.file === file) draw(this.navigationSymbols.symbols);
+		const ask = () => {
+			if (sequence !== this.navigationBarUpdateSequence) return;
+			// The command of the same name with "vscode." is there for extensions only.
+			void this.commands.executeCommand<NavigationBarSymbol[]>('_executeDocumentSymbolProvider', resource).then(symbols => {
 				if (sequence !== this.navigationBarUpdateSequence || !Array.isArray(symbols)) return;
-				// A file about one class goes by the name of the class, which has no segment of its own then.
-				const only = navigationOnlyType(resource.path, symbols);
-				if (only && this.navigationFile) { const name = navigationSymbolName(only.name); navigationName(this.navigationFile, name, only.kind); this.navigationFile.setAttribute('aria-label', `file: ${name}`); }
-				if (row || !caret) return;
-				const { lineNumber: line, column } = caret, isJava = /\.java$/iu.test(resource.path);
-				const contains = ({ range }: NavigationBarSymbol) =>
-					(line > range.startLineNumber || line === range.startLineNumber && column >= range.startColumn) &&
-					(line < range.endLineNumber || line === range.endLineNumber && column <= range.endColumn);
-				let candidates = symbols;
-				while (true) {
-					const match = candidates.find(symbol => symbol?.range && contains(symbol));
-					if (!match) break;
-					if (!this.navigationBarShowMembers && navigationBarMemberKinds.has(match.kind ?? -1)) break;
-					const start = match.selectionRange ?? match.range;
-					if (match !== only) appendSegment(isJava ? navigationSymbolName(match.name) : match.name, 'symbol', () => {
-						const active = this.editors.activeTextEditorControl as ICodeEditor | undefined;
-						const position = { lineNumber: start.startLineNumber, column: start.startColumn };
-						active?.setPosition(position);
-						active?.revealPositionInCenter(position);
-						active?.focus();
-					}, match.kind);
-					candidates = match.children ?? [];
-				}
+				this.navigationSymbols = { file, symbols }; draw(symbols);
 			}).catch(() => { /* Path navigation remains available without a symbol provider. */ });
+		};
+		if (pause) this.root.ownerDocument.defaultView!.setTimeout(ask, pause); else ask();
 	}
 
 	private navigationBarKeydown(event: KeyboardEvent): void {
@@ -9720,8 +9752,8 @@ class RocketbrainWorkbench {
 		if (mode === 'java') root(buildMenu, 'Build', 5.3);
 		root(toolsMenu, 'Tools', 6.5);
 		if (mode === 'java') {
-			action(codeMenu, '1_format', 0, 'editor.action.formatDocument', 'Reformat Code');
-			action(codeMenu, '1_format', 1, 'editor.action.organizeImports', 'Optimize Imports');
+			action(codeMenu, '1_format', 0, 'rocketbrain.desktop.reformat', 'Reformat Code');
+			action(codeMenu, '1_format', 1, 'rocketbrain.desktop.optimizeImports', 'Optimize Imports');
 			action(codeMenu, '2_generate', 0, 'rocketbrain.java.generateMembers', 'Generate…');
 			action(codeMenu, '2_generate', 1, 'rocketbrain.java.implementMethods', 'Implement Methods…');
 			action(codeMenu, '2_generate', 2, 'rocketbrain.java.overrideMethods', 'Override Methods…');
@@ -10820,6 +10852,8 @@ class RocketbrainWorkbench {
 		this.keepToolLayout();
 	}
 
+	private focusEditorPart(): void { this.layout.focusPart(Parts.EDITOR_PART, this.root.ownerDocument.defaultView!); }
+
 	private keepToolLayout(): void {
 		this.rememberLayout('custom');
 		this.captureModeLayout(this.currentMode());
@@ -10983,7 +11017,7 @@ class RocketbrainWorkbench {
 				this.layout.setPartHidden(true, part);
 			}
 			this.hiddenToolWindows = { parts, maximizedAuxiliaryBar };
-			this.layout.focusPart(Parts.EDITOR_PART, this.root.ownerDocument.defaultView!);
+			this.focusEditorPart();
 		}).catch(error => this.notifications.error(error));
 		return this.pending;
 	}
@@ -11200,10 +11234,10 @@ class RocketbrainWorkbench {
 			}
 		}
 		if (mode === 'java' && snapshot.structureVisible) await this.views.openView('outline');
-		for (const [slot, part] of [
-			['sidebar', Parts.SIDEBAR_PART], ['auxiliary', Parts.AUXILIARYBAR_PART], ['panel', Parts.PANEL_PART]
-		] as const) {
-			if ((snapshot.parts[slot] === false || skipped.has(slot)) && this.layout.isVisible(part)) this.layout.setPartHidden(true, part);
+		const parts = [['sidebar', Parts.SIDEBAR_PART], ['auxiliary', Parts.AUXILIARYBAR_PART], ['panel', Parts.PANEL_PART]] as const;
+		// All hide before one is sized: a side bar as high as the window squeezed a bottom window on its way out, and it came back that low.
+		for (const [slot, part] of parts) if ((snapshot.parts[slot] === false || skipped.has(slot)) && this.layout.isVisible(part)) this.layout.setPartHidden(true, part);
+		for (const [slot, part] of parts) {
 			const size = snapshot.sizes?.[slot];
 			if (this.layout.isVisible(part) && size && Number.isFinite(size.width) && Number.isFinite(size.height) &&
 				size.width >= 100 && size.height >= 100 && size.width <= 10000 && size.height <= 10000) {
@@ -11681,14 +11715,16 @@ class RocketbrainWorkbench {
 			Terminal: 'terminal', Endpoints: 'plug', TODO: 'checklist' };
 		const spec = (mode === 'java' ? intellijMainMenuSpec : datagripMainMenuSpec).find(menu => menu.title === 'View')?.items
 			.find(row => row !== '-' && row.t === 'Tool Windows');
-		return (spec && spec !== '-' ? spec.s ?? [] : []).flatMap(row => row === '-' ||
+		// Spring & JPA Analysis, Java Projects and Kotlin Coroutines: no original has this tool window, so no menu names it.
+		const own = mode === 'java' ? tools.filter(tool => tool.label === 'Java Tools').map(tool => ({ label: tool.label, icon: tool.icon, run: tool.open })) : [];
+		return [...(spec && spec !== '-' ? spec.s ?? [] : []).flatMap(row => row === '-' ||
 			row.t === 'Backup and Sync History' || row.t === 'Big Data Tools' || row.w && !this.usedToolWindows.has(row.t) ? [] : [row]).map(row => {
 			const action = tools.find(tool => tool.label === row.t);
 			const index = mode === 'database' ? this.databaseToolActions.indexOf(action!) : -1;
 			const command = row.c && desktopCommandAvailable(row.c) && CommandsRegistry.getCommand(row.c) ? row.c : undefined;
 			const run = action?.open ? action.open : command ? () => this.commands.executeCommand(command) : undefined;
 			return { label: row.t, shortcut: row.k, icon: action?.icon ?? icons[row.t] ?? 'window', id: pinnable[index], run };
-		});
+		}), ...own];
 	}
 
 	// A row opens its tool window. In the list below DataGrip's header bar a pin keeps the list open.
@@ -12542,9 +12578,8 @@ class RocketbrainWorkbench {
 		return !!container && Object.values(splitViewTops[id] ?? {}).includes(container);
 	}
 
-	// The view joins the tool window above it as a second pane and takes the lower half. With that tool window closed,
-	// Bookmarks opens alone in its own container, as the original fills the side with it; Structure has no container of its
-	// own to open alone in, so it opens together with the tool window above it.
+	// The view joins the tool window above it as a second pane and takes the lower half. With that tool window closed it opens
+	// alone and fills the side, as in the original: Bookmarks in its own container, Structure in one that Code OSS makes for it.
 	private async openLeftBottomView(id: string): Promise<void> {
 		const descriptor = this.descriptors.getViewDescriptorById(id);
 		const current = this.descriptors.getViewContainerByViewId(id)?.id;
@@ -12555,7 +12590,7 @@ class RocketbrainWorkbench {
 		const alone = id === 'outline' && !!current && !!currentContainer && !!homeContainer && current !== home &&
 			current !== this.descriptors.getDefaultContainerById(id)?.id && !Object.values(splitViewTops[id]).includes(current) &&
 			this.descriptors.getViewContainerLocation(currentContainer) === this.descriptors.getViewContainerLocation(homeContainer);
-		const top = this.splitTopContainer(id) ?? (id === 'outline' && !alone ? home : undefined);
+		const top = this.splitTopContainer(id);
 		// One slot holds one tool window: Structure and Bookmarks replace each other below Project.
 		if (top) {
 			for (const other of Object.keys(splitViewTops)) {
@@ -12563,8 +12598,9 @@ class RocketbrainWorkbench {
 			}
 		}
 		const target = top ? this.descriptors.getViewContainerById(top) : alone ? currentContainer : this.descriptors.getDefaultContainerById(id);
-		const moved = !!descriptor && !!target && this.descriptors.getViewContainerByViewId(id)?.id !== target.id;
-		if (moved) this.descriptors.moveViewsToContainer([descriptor!], target!, undefined, 'rocketbrain-left-bottom');
+		const moved = !!descriptor && !!target && this.descriptors.getViewContainerByViewId(id)?.id !== target.id, side = homeContainer && this.descriptors.getViewContainerLocation(homeContainer);
+		if (id === 'outline' && !top && !alone && descriptor && typeof side === 'number') this.descriptors.moveViewToLocation(descriptor, side, 'rocketbrain-left-bottom');
+		else if (moved) this.descriptors.moveViewsToContainer([descriptor!], target!, undefined, 'rocketbrain-left-bottom');
 		// The outline view may not open directly before its contribution is ready; its focus command waits for it.
 		if (id === 'outline') await this.commands.executeCommand('outline.focus');
 		else await this.views.openView(id, true);
@@ -12735,6 +12771,8 @@ class RocketbrainWorkbench {
 				if (view === 'outline') await this.commands.executeCommand('outline.focus');
 				else await this.views.openView(view, true);
 			}
+			// The hidden window gives the focus to the editor, not to the one that stays (orig-dg/pages-0494).
+			this.focusEditorPart();
 			this.rememberLayout('custom');
 			this.captureModeLayout(this.currentMode());
 			this.updateToolButtons();
@@ -12752,6 +12790,8 @@ class RocketbrainWorkbench {
 	// Hiding a split view gives it back to its own container, so Project or Database Explorer fills the left side again.
 	private closeToolView(id: string): void {
 		const split = this.leftBottomSplit(id);
+		// Code OSS folds one of two views and leaves the focus in it, and with the view it would be gone from the page. The editor takes it first.
+		if (split && this.views.getFocusedView()?.id === id) this.focusEditorPart();
 		this.views.closeView(id);
 		if (!split) return;
 		const descriptor = this.descriptors.getViewDescriptorById(id);
@@ -13700,7 +13740,7 @@ class RocketbrainWorkbench {
 				// A command of the extension is in MenuRegistry before the extension starts and runs it.
 				if (!CommandsRegistry.getCommand(row.c) && !MenuRegistry.getCommand(row.c)) return false;
 				const own = MenuRegistry.getCommand(row.c)?.precondition, asked = row.e ? ContextKeyExpr.deserialize(row.e) : undefined;
-				const now = this.context.getContext(null);
+				const now = mainMenuContext(this.context.getContext(null));
 				return (!own || own.evaluate(now)) && (!asked || !!asked.evaluate(now));
 			},
 			pages: () => settingsPages,
@@ -13834,7 +13874,7 @@ class RocketbrainWorkbench {
 			{ label: 'Open Source Control', command: 'workbench.view.scm', enabled: trusted && hasRepository },
 			{ label: 'Open Git Tool Window', command: 'rocketbrain.vcs.log.show', enabled: trusted && hasRepository },
 			...(mode === 'java' ? [
-				{ label: 'Open Commit Tool Window', command: 'rocketbrain.vcs.commit.show', enabled: trusted && hasRepository }
+				{ label: 'Open Commit Tool Window', command: 'rocketbrain.gitCommit.focus', enabled: trusted && hasRepository }
 			] : [])
 		];
 		const actions: VcsAction[] = virtualDefault ? [
@@ -17970,7 +18010,8 @@ class RocketbrainWorkbench {
 				this.currentMode() === 'database' && target?.id === filesContainer && this.views.isViewVisible(databaseFilesView),
 				this.context.getContextKeyValue('isWorkspaceTrusted') === true, this.context.getContextKeyValue('rocketbrain.dbFiles.canSelectOpenedFile') === true,
 				{ tree: () => (this.descriptors.getViewDescriptorById(databaseFilesView) as ITreeViewDescriptor | null)?.treeView,
-					run: id => this.commands.executeCommand(id), error: e => this.notifications.error(e) });
+					// Hide leaves the tool window split below Files.
+					run: async id => id === 'workbench.action.closeAuxiliaryBar' ? this.hideToolWindow(filesContainer, 'container') : this.commands.executeCommand(id), error: e => this.notifications.error(e) });
 			updateTerminalHeader(button, part === Parts.PANEL_PART && target?.label === 'Terminal'
 				? this.views.getActiveViewWithId?.('terminal') as unknown as TerminalViewLike | null ?? undefined : undefined, {
 				run: (id, ...args) => this.commands.executeCommand(id, ...args), error: e => this.notifications.error(e),

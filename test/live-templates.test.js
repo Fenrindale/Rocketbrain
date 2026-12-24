@@ -77,6 +77,16 @@ test('the variables that are seen from a place, the nearest first', () => {
   assert.equal(scope(inMethod('String[] a = |')).wanted, 'String[]'); assert.equal(scope(inMethod('int z; z = |')).wanted, 'int'); assert.equal(scope(inMethod('return |', 'List<String> go()')).wanted, 'List<String>');
 });
 
+test('a long table does not hold up what stands behind it, and code between its rows is code', () => {
+  const table = `class Grid {\n    static final int[][] ROWS = {\n${'        {1, 2, 3},\n'.repeat(10500)}    };\n\n    void work(int more) {\n        String word = "a";\n        |\n    }\n}\n`, start = performance.now(), found = scope(table), took = performance.now() - start;
+  // It takes some hundredths of a second. The words of the table were read again at each of its braces, which took more than ten.
+  assert.ok(took < 3000, `${Math.round(took)} ms`); assert.ok(found.contexts.has('java.statement')); assert.deepEqual(found.variables.map(item => item.name), ['word', 'more', 'ROWS']);
+  // Inside the braces of a table and of a call: a lambda, a class without a name, another table.
+  const seen = code => { const { contexts, variables } = scope(inMethod(code)); return [contexts.has('java.statement') ? 'statement' : contexts.has('java.declaration') ? 'declaration' : contexts.has('java.expression') ? 'expression' : '', variables.map(item => item.name).slice(0, 3).join(' ')]; };
+  assert.deepEqual(seen('Runnable[] all = { () -> { int own = 1; | } };'), ['statement', 'own n all']); assert.deepEqual(seen('run(1, () -> { int own = 1; | });'), ['statement', 'own n all']); assert.deepEqual(seen('int[][] rows = { {1}, {2, |} };'), ['expression', 'n all made']);
+  assert.deepEqual(seen('run(new Object() { int own; | });'), ['declaration', 'n all own']); assert.deepEqual(seen('Object[] rows = { new Object() { void go() { int own = 1; | } } };'), ['statement', 'own n all']);
+});
+
 test('Java templates write what IntelliJ IDEA writes', () => {
   const text = (...args) => written(...args).text;
   assert.equal(text('sout'), 'System.out.println(|);'); assert.equal(text('souf'), 'System.out.printf("|");'); assert.equal(text('thr'), 'throw new |'); assert.equal(text('soutm'), 'System.out.println("Live.work");|');

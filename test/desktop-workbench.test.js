@@ -5147,9 +5147,11 @@ function fileConflictFixture({ dirty: startsDirty = false } = {}) {
   let buffer = 'base';
   let version = 1;
   let dirty = startsDirty;
+  let saving;
   const writes = [];
   const model = {
     resource, isResolved: () => true, isDirty: () => dirty,
+    hasState: state => state === 2 && Boolean(saving), joinState: state => state === 2 && saving ? saving.done : Promise.resolve(),
     textEditorModel: { getValue: () => buffer, getVersionId: () => version },
     createSnapshot() { const value = buffer; return { read() { const chunk = this.done ? null : value; this.done = true; return chunk; } }; },
     async revert() {
@@ -5187,6 +5189,18 @@ function fileConflictFixture({ dirty: startsDirty = false } = {}) {
     renamed() { emit('files', { contains: (target, kind = 1) => target.toString() === resource.toString() && kind === 1 }); },
     external(value) { disk = value; mtime++; emit('files', { contains: target => target.toString() === resource.toString() }); },
     setDisk(value) { disk = value; mtime++; },
+    // Ctrl+S as the editor does it: the text goes to the disk, and the save is done only when `end` runs. What was typed since keeps the file unsaved.
+    save({ isFailing = false } = {}) {
+      const at = version; let finish; const done = new Promise((resolve, reject) => { finish = isFailing ? () => reject(Error('The disk is full')) : resolve; });
+      done.catch(() => {}); saving = { done };
+      if (!isFailing) { disk = buffer; mtime++; }
+      return { heard() { emit('files', { contains: (target, kind) => target.toString() === resource.toString() && kind !== 1 }); },
+        async end() {
+          if (isFailing) emit('save-error', model);
+          else { if (version === at) { dirty = false; emit('dirty', model); } emit('save', { model, stat: { mtime, etag: `etag-${mtime}` } }); }
+          saving = undefined; finish(); await flush();
+        } };
+    },
     removeDisk() { diskExists = false; emit('files', { contains: () => true }); },
     failRead(value) { readFails = value; emit('files', { contains: () => true }); },
     failWrite(value) { writeFails = value; },
@@ -5295,6 +5309,30 @@ test('IDEA File Cache Conflict rechecks on window focus and save error, but igno
   unchanged.edit('memory'); unchanged.external('base'); await flush();
   assert.equal(unchanged.dialog(), undefined);
   assert.equal(unchanged.buffer(), 'memory'); assert.equal(unchanged.dirty(), true);
+});
+
+test('File Cache Conflict stays away when one types on while a save is written', async () => {
+  // The disk tells of the save before it is done, or after it.
+  for (const isLate of [false, true]) {
+    const fixture = fileConflictFixture();
+    fixture.edit('int a;'); const save = fixture.save();
+    fixture.edit('int a; int'); if (!isLate) save.heard(); await flush(); assert.equal(fixture.dialog(), undefined);
+    fixture.edit('int a; int b'); await save.end(); if (isLate) save.heard(); await flush();
+    assert.deepEqual([fixture.dialog(), fixture.dirty(), fixture.disk(), fixture.buffer()], [undefined, true, 'int a;', 'int a; int b']);
+    // The window comes back to the front, and the next save goes the same way.
+    fixture.focus(); await flush(); assert.equal(fixture.dialog(), undefined);
+    const next = fixture.save(); fixture.edit('int a; int b;'); next.heard(); await flush(); await next.end(); assert.equal(fixture.dialog(), undefined);
+    // Somebody else's change is told as before.
+    fixture.external('from outside'); await flush(); assert.equal(fixture.dialog()?.attributes.get('aria-label'), 'File Cache Conflict');
+    fixture.button('Load FS Changes').click(); await flush(); assert.deepEqual([fixture.buffer(), fixture.dirty()], ['from outside', false]);
+  }
+  // Another program writes while the save runs, or before anything has been heard of it.
+  const during = fileConflictFixture(); during.edit('one'); const save = during.save(); during.edit('one two'); await save.end();
+  during.setDisk('from outside'); save.heard(); await flush(); assert.equal(during.dialog()?.attributes.get('aria-label'), 'File Cache Conflict');
+  // A save that fails is looked at when it is over.
+  const failing = fileConflictFixture(); failing.edit('memory'); failing.setDisk('from outside'); const failed = failing.save({ isFailing: true });
+  failed.heard(); await flush(); assert.equal(failing.dialog(), undefined); await failed.end(); await flush();
+  assert.equal(failing.dialog()?.attributes.get('aria-label'), 'File Cache Conflict');
 });
 
 test('IDEA File Cache Conflict rejects a stale editor buffer before either version is written', async () => {
@@ -5579,6 +5617,26 @@ test('IDEA Navigation Bar Show Members toggles field and method segments and sur
   await flush();
   assert.deepEqual(reopenedLabels(), ['demo', 'src', 'Hello', 'count']);
   assert.equal(profileStorage.get('rocketbrain.workbench.navigationBarShowMembers.v1'), 'true');
+});
+
+test('IDEA Navigation Bar follows the caret with the symbols it has and asks for new ones once the caret rests', async () => {
+  const folder = { name: 'demo', uri: { scheme: 'file', authority: '', path: '/workspace/demo' } }, file = path => ({ scheme: 'file', authority: '', path, toString: () => `file://${path}` }), resource = file('/workspace/demo/calc.py'), other = file('/workspace/demo/other.py');
+  const range = (startLineNumber, endLineNumber) => ({ startLineNumber, startColumn: 1, endLineNumber, endColumn: 9 });
+  const listeners = { moved: new Set(), model: new Set() }, hear = name => fn => { listeners[name].add(fn); return { dispose() { listeners[name].delete(fn); } }; }, tell = name => { for (const fn of [...listeners[name]]) fn({}); };
+  let uri = resource, caret = { lineNumber: 2, column: 1 }, asked = 0, symbols = [{ name: 'first', kind: 11, range: range(1, 4) }, { name: 'second', kind: 11, range: range(6, 9) }];
+  const activeEditor = { get resource() { return uri; } }, editor = { getModel: () => ({ uri }), getPosition: () => caret, focus() {},
+    onDidChangeCursorPosition: hear('moved'), onDidChangeModel: hear('model') };
+  const workbench = createWorkbench('intellij', false, 1, [], { workspaceFolders: [folder], activeEditor, activeTextEditorControl: editor,
+    externalCommands: { '_executeDocumentSymbolProvider': () => { asked++; return symbols; } } });
+  await flush(); const labels = () => workbench.statusItems.children[0].children.filter(child => child.tag === 'button').map(child => child.textContent);
+  assert.deepEqual([labels(), asked > 0], [['demo', 'calc.py', 'first'], true]); asked = 0;
+  // Twenty typed keys; the last one stands in another function, and its name is there without a new answer.
+  for (let column = 2; column < 22; column++) { caret = { lineNumber: column === 21 ? 7 : 2, column }; tell('moved'); await flush(); }
+  assert.deepEqual([labels(), asked], [['demo', 'calc.py', 'second'], 0]);
+  symbols = [symbols[0], { ...symbols[1], name: 'renamed' }]; await new Promise(resolve => setTimeout(resolve, 450)); await flush();
+  assert.deepEqual([labels(), asked], [['demo', 'calc.py', 'renamed'], 1]);
+  // Another file gets nothing of this one, and is asked for at once.
+  symbols = []; uri = other; tell('model'); assert.deepEqual(labels(), ['demo', 'other.py']); await flush(); assert.deepEqual([labels(), asked], [['demo', 'other.py'], 2]);
 });
 
 async function completeSyntheticClone(workbench) {
@@ -15798,7 +15856,7 @@ test('the side rail connects each tool button directly to its native view or com
   assert.equal(javaRightTools.hidden, false);
 
   await click('More Tools');
-  assert.deepEqual(moreRows(), ['Commit', 'Debug', 'Bookmarks', 'Coverage', 'Endpoints', 'Hierarchy', 'Learn', 'TODO']);
+  assert.deepEqual(moreRows(), ['Commit', 'Debug', 'Bookmarks', 'Coverage', 'Endpoints', 'Hierarchy', 'Learn', 'TODO', 'Java Tools']);
   await click('Database Mode');
   assert.equal(javaTools.hidden, true);
   assert.equal(javaRightTools.hidden, true);

@@ -9,6 +9,11 @@ function registerDatabaseServices(context, vscode, { database, dbConnections, ge
   let view;
   const { Collapsed, None } = vscode.TreeItemCollapsibleState;
 
+  /** Every data source that has query consoles: those of MySQL and MariaDB, and the ones with a connection for each console. */
+  const sources = () => [...dbConnections.list(), ...(dbConnections.liveConsoles?.rows() ?? []).map(row => ({ id: row.id, revision: row.revision,
+    // A SQLite file has no connection beside those of its consoles.
+    connected: row.engine !== 'sqlite' && row.active(), profile: { id: row.id, name: row.name, database: row.database } }))];
+
   function observe() {
     const trusted = !closed && vscode.workspace.isTrusted === true;
     const activeProfile = trusted ? database.activeConnectionProfile() : null;
@@ -23,7 +28,7 @@ function registerDatabaseServices(context, vscode, { database, dbConnections, ge
           open: openUris.has(document.uri.toString()) }] : [];
       } catch { return []; }
     }) : [];
-    return servicesSnapshot({ profiles: dbConnections.list(), activeProfile,
+    return servicesSnapshot({ profiles: sources(), activeProfile,
       showInternalSessions: vscode.workspace.getConfiguration('rocketbrain.database')
         .get('showInternalSessionsInServices', false) === true,
       activeSessionMode: trusted ? database.activeSessionMode?.() : null,
@@ -229,8 +234,10 @@ function registerDatabaseServices(context, vscode, { database, dbConnections, ge
       if (approved) currentSource(activeNode(node));
       return approved;
     }) : await vscode.commands.executeCommand('rocketbrain.disconnect');
-    if (source.saved && (result?.state === 'disconnected' || result?.state === 'already-disconnected'))
-      await vscode.commands.executeCommand('rocketbrain.connections.expireSessionPassword', source.id);
+    const live = dbConnections.liveConsoles, row = source.saved && live?.find(source.id), isEnded = result?.state === 'disconnected' || result?.state === 'already-disconnected';
+    // As in Database Explorer, the connection it reads the source with ends together with those of the consoles.
+    if (row) { if (isEnded) await live.close(row); }
+    else if (source.saved && isEnded) await vscode.commands.executeCommand('rocketbrain.connections.expireSessionPassword', source.id);
     refresh();
     return result;
   }
@@ -280,7 +287,7 @@ function registerDatabaseServices(context, vscode, { database, dbConnections, ge
   command('rocketbrain.dbServices.openOutput', openOutput);
   view = vscode.window.createTreeView('rocketbrain.dbServices', { treeDataProvider: tree });
   subscriptions.push(view, database.onDidChangeDatabase(refresh), database.onDidChangeProfileSessions(refresh),
-    dbConnections.onDidChange(refresh), vscode.window.onDidChangeActiveTextEditor(refresh),
+    dbConnections.onDidChange(refresh), ...(dbConnections.onDidChangeSources ? [dbConnections.onDidChangeSources(refresh)] : []), vscode.window.onDidChangeActiveTextEditor(refresh),
     vscode.workspace.onDidOpenTextDocument(refresh), vscode.workspace.onDidCloseTextDocument(refresh),
     vscode.workspace.onDidChangeConfiguration(event => {
       if (event.affectsConfiguration('rocketbrain.database.showInternalSessionsInServices')) refresh();

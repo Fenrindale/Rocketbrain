@@ -7,7 +7,8 @@ import type { IHostService } from '../services/host/browser/host.js';
 // BEGIN ROCKETBRAIN FILE CONFLICT
 export class RocketbrainFileConflictController {
 	private readonly subscriptions: { dispose(): void }[] = [];
-	private readonly fileConflictBaselines = new Map<string, string>();
+	// What the disk held when the editor and the file were last the same: the text, or the etag of a save during which typing went on.
+	private readonly fileConflictBaselines = new Map<string, { text?: string; etag?: string }>();
 	private readonly fileConflictChecking = new Set<string>();
 	private readonly fileConflictPending = new Map<string, { model: ITextFileEditorModel; disk?: string;
 		mtime?: number; etag?: string; bufferVersion: number; unavailable?: 'missing' | 'error' }>();
@@ -31,13 +32,18 @@ export class RocketbrainFileConflictController {
 		const files = this.textFiles.files;
 		const remember = (model: ITextFileEditorModel) => {
 			if (model.resource.scheme === 'file' && model.isResolved() && !model.isDirty()) {
-				this.fileConflictBaselines.set(model.resource.toString(), model.textEditorModel.getValue());
+				this.fileConflictBaselines.set(model.resource.toString(), { text: model.textEditorModel.getValue() });
 			}
+		};
+		// Who types on while a save is written has unsaved changes again before it is done. The text of the save is not known then, its etag is.
+		const rememberSave = (model: ITextFileEditorModel, etag: string) => {
+			if (model.resource.scheme === 'file' && model.isDirty()) this.fileConflictBaselines.set(model.resource.toString(), { etag });
+			else remember(model);
 		};
 		for (const model of files.models) remember(model);
 		this.subscriptions.push(files.onDidResolve(({ model }) => remember(model)));
 		this.subscriptions.push(files.onDidChangeDirty(model => remember(model)));
-		this.subscriptions.push(files.onDidSave(({ model }) => remember(model)));
+		this.subscriptions.push(files.onDidSave(({ model, stat }) => rememberSave(model, stat.etag)));
 		this.subscriptions.push(files.onDidRevert(model => remember(model)));
 		this.subscriptions.push(files.onDidRemove(resource => {
 			this.fileConflictBaselines.delete(resource.toString());
@@ -79,7 +85,12 @@ export class RocketbrainFileConflictController {
 		if (!observedChange && !this.fileConflictBaselines.has(key)) return;
 		this.fileConflictChecking.add(key);
 		try {
-			const bufferVersion = model.textEditorModel.getVersionId();
+			// The disk tells of a save before the save itself is done. What it wrote is no change of somebody else.
+			while (model.hasState(2 /* TextFileEditorModelState.PENDING_SAVE */)) {
+				await model.joinState(2 /* TextFileEditorModelState.PENDING_SAVE */).catch(() => { /* It tells of its error itself. */ });
+			}
+			if (this.disposed || !model.isDirty()) return;
+			const bufferVersion = model.textEditorModel.getVersionId(), baseline = this.fileConflictBaselines.get(key);
 			let disk: string | undefined;
 			let mtime: number | undefined;
 			let etag: string | undefined;
@@ -92,8 +103,10 @@ export class RocketbrainFileConflictController {
 					(exists): 'missing' | 'error' => exists ? 'error' : 'missing', (): 'error' => 'error');
 			}
 			if (this.disposed || !model.isDirty() || model.textEditorModel.getVersionId() !== bufferVersion) return;
-			if (isNew && disk !== undefined) { this.fileConflictBaselines.set(key, disk); return; }
-			if (!unavailable && (disk === this.fileConflictBaselines.get(key) || disk === model.textEditorModel.getValue())) return;
+			// Read before or during a save: its own event brings the next look.
+			if (model.hasState(2 /* TextFileEditorModelState.PENDING_SAVE */) || this.fileConflictBaselines.get(key) !== baseline) return;
+			if (disk !== undefined && (isNew || etag && etag === baseline?.etag)) { this.fileConflictBaselines.set(key, { text: disk }); return; }
+			if (!unavailable && (disk === baseline?.text || disk === model.textEditorModel.getValue())) return;
 			if (unavailable === 'error' && !observedChange) return;
 			this.fileConflictPending.set(key, { model, disk, mtime, etag, bufferVersion, unavailable });
 			this.showNextFileCacheConflict();

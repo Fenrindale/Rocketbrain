@@ -2,7 +2,7 @@
 
 const { treePlace, upwards } = require('./tree-place');
 const { targetOf, targetsOf, tablesOf, dependentsFirst, namesOf, dropSql, truncateSql, renamer, template, statements } = require('./tree-objects');
-const { readOutline, readScript, readTable } = require('./sqlite-profile-tree');
+const { readOutline, readScript, readTable, readDefinition } = require('./sqlite-profile-tree');
 const { createTableEditor, sqliteTableModel } = require('./table-editor-vscode');
 const { createDataTransfer } = require('./data-transfer-vscode');
 const { mysqlView, sqliteView } = require('./view-model');
@@ -456,6 +456,11 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       return objectSources.openTableDefinition(object, place, kind === 'trigger' ? { name: table, kind: 'table' } : undefined);
     }
     if (source.family === 'sqlite') return execute('rocketbrain.sqlite.openSavedDefinition', { profileId: source.id, revision: source.item.revision, name: place ? table : name, kind: kind === 'trigger' ? kind : place ? tableKind : kind, table, place });
+    return objectSources.openSourceDefinition(jdbcDefinition(source, target));
+  }
+  /** The definition of a table of a JDBC driver as object-source-vscode.js takes it, with the place of a part of it. */
+  function jdbcDefinition(source, target) {
+    const { kind, schema, name, table, tableKind } = target, place = table && kind !== 'trigger' ? { kind, name } : undefined;
     if ((place ? tableKind : kind) !== 'table') throw Error('The JDBC driver gives no definition of this object.');
     const own = place ? table : name, { label } = source.names;
     const read = async () => {
@@ -463,8 +468,22 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       const { detail } = await source.readOf(target), text = jdbcTable({ name: own, detail, dialect: source.names.dialect, schema });
       return { text, at: place ? place.name == null ? 0 : placeOf(text, kind, label(name)) : placeOf(text, 'table', label(own)), dialect: source.names.dialect };
     };
-    return objectSources.openSourceDefinition({ key: `${source.item.engine}:${source.id}`, object: { schema, name: own, kind: 'table' }, source: source.name, read,
-      alive: () => live().find(source.id)?.revision === source.item.revision, openData: () => live().openTable(source.item, { name: own, schema, kind: 'table' }) });
+    return { key: `${source.item.engine}:${source.id}`, object: { schema, name: own, kind: 'table' }, source: source.name, read,
+      alive: () => live().find(source.id)?.revision === source.item.revision, openData: () => live().openTable(source.item, { name: own, schema, kind: 'table' }) };
+  }
+  /** The same for a SQLite file. Its tab is the one that rocketbrain.sqlite.openSavedDefinition opens. */
+  function sqliteDefinition({ id, name: source, item }, { kind, name, table, tableKind }) {
+    const place = table ? { kind, name } : undefined, own = place ? table : name;
+    return { key: 'sqlite:' + id, object: { schema: 'main', name: own, kind: 'table' }, source, alive: () => live().find(id)?.revision === item.revision,
+      read: async () => ({ ...await readDefinition(item.route().file, own, { ...place && { place } }), dialect: 'sqlite' }),
+      openData: () => live().openTable(item, { name: own, schema: 'main', kind: place ? tableKind : kind }) };
+  }
+  /** Where the definition of a table, view or column stands that a console or a file of a live data source names, as Find Usages names it. Undefined for another file. */
+  async function locateDefinition(file, target) {
+    const item = vscode.workspace.isTrusted ? live()?.ofFile?.(file) : undefined;
+    if (!item) return undefined;
+    const lite = item.engine === 'sqlite', source = liveSource(item, lite ? 'sqlite' : 'jdbc');
+    return objectSources.locateSourceDefinition(lite ? sqliteDefinition(source, target) : jdbcDefinition(source, target));
   }
   function editData(item) {
     // F4 can arrive before the keys know that a data source was selected after an object.
@@ -565,7 +584,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
   // Not commands: the data sources, for the other windows that work on them, and the Export Data window of a grid.
   return Object.defineProperties(actions, { places: { value: places }, dumpOf: { value: dumpOf }, definitionText: { value: row => ddlOf(row) },
     // The same by name, for a word of a console: { kind, schema, name, table } as Find Usages names it.
-    definitionOf: { value: async (id, target) => places.ofId(id).script(ofView(target), { original: false }) }, exportGrid: { value: transfer.exportGrid } });
+    definitionOf: { value: async (id, target) => places.ofId(id).script(ofView(target), { original: false }) }, locateDefinition: { value: locateDefinition }, exportGrid: { value: transfer.exportGrid } });
 }
 
 function registerTreeObjects(context, vscode, dependencies) {

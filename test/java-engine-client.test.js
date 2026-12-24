@@ -41,6 +41,15 @@ test('a request that the engine cannot answer is not shown, and its text goes to
   assert.deepEqual(shown, []);
 });
 
+test('the engine hears of one problem alone when its fixes are asked for', async t => {
+  const asked = [], { editor, settle } = await engineFor(t, { answer: (method, params) => { if (method === 'textDocument/codeAction') asked.push(params.context.diagnostics.map(item => item.message)); return null; } }), { vscode } = editor;
+  const document = editor.open(path.resolve('Spare.java'), 'class Spare {\n    void go() { lamp(; }\n}\n'); await settle();
+  const problem = (message, from, to) => ({ message, range: new vscode.Range(1, from, 1, to) }), call = problem('No such method', 16, 20), bracket = problem('A bracket is missing', 20, 21);
+  const ask = range => editor.providers.registerCodeActionsProvider.at(-1)[1].provideCodeActions(document, range, { diagnostics: [call, bracket], triggerKind: 1 }, TOKEN);
+  for (const range of [call.range, bracket.range, new vscode.Range(1, 20, 1, 20)]) await ask(range);
+  assert.deepEqual(asked, [['No such method'], ['A bracket is missing'], ['No such method', 'A bracket is missing']]);
+});
+
 test('the reason is in the output for the requests that the library does not write down, and a chosen action does not fail in silence', async t => {
   let fails;
   const { editor, settle } = await engineFor(t, { answer: () => { if (fails) throw fails; return null; } }), { vscode, lines, providers } = editor;
@@ -210,4 +219,29 @@ test('what the engine says of its projects by itself is told, but not while it s
 test('the engine is told of a changed .project and .classpath before it has asked for watchers of its own', async t => {
   const { editor } = await engineFor(t), pattern = editor.watchers.map(item => item.pattern).find(item => typeof item === 'string' && item.includes('pom.xml'));
   for (const name of ['.project', '.classpath', '*.java']) assert.ok(pattern.replace(/^.*\{(.*)\}$/u, '$1').split(',').includes(name), name);
+});
+
+test('what was said about one word goes with the next editor, after a while and with the engine', async t => {
+  const items = [], moved = []; let found = [];
+  const run = await engineFor(t, { initialize: () => ({ capabilities: { textDocumentSync: { openClose: true, change: 2 }, definitionProvider: true } }), answer: method => method === 'textDocument/definition' ? found : null,
+    prepare: ({ vscode }) => { vscode.workspace.workspaceFolders = [{ uri: vscode.Uri.file(path.resolve('.')), name: 'shop', index: 0 }]; vscode.window.createStatusBarItem = () => { const item = { show() {}, hide() {}, dispose() {} }; items.push(item); return item; };
+      vscode.window.onDidChangeActiveTextEditor = heard => { moved.push(heard); return { dispose() {} }; }; } });
+  const { editor, engine, java, settle, client } = run, { vscode } = editor, document = editor.open(path.resolve('Spare.java'), 'class Spare {}'), said = () => items.find(item => /Java ·/u.test(item.text)).text.replace(/^\$\([a-z]+\) (?:Rocketbrain )?/u, '');
+  engine.sendNotification('language/status', { type: 'ServiceReady', message: 'OK' }); await settle(); assert.equal(said(), 'Java · Ready');
+  const ask = async () => { for (const [, provider] of editor.providers.registerDefinitionProvider) await provider.provideDefinition(document, new vscode.Position(0, 7), TOKEN); };
+  await ask(); assert.equal(said(), 'Java · No declaration');
+  for (const heard of moved) heard(undefined); assert.equal(said(), 'Java · Ready', 'another editor is in front');
+  await ask(); await new Promise(resolve => setTimeout(resolve, 5300)); assert.equal(said(), 'Java · Ready', 'after a while');
+  found = null; await ask(); await client().handleConnectionClosed(); assert.deepEqual([java.getState().state, said()], ['error', 'Java · Engine error']);
+  await java.stop(); assert.equal(said(), 'Java · Not running');
+});
+
+test('the rest of a row of the list before is asked for in vain, and nobody hears of it', async t => {
+  const row = { label: 'size() : int', data: { pid: '12' } }; let fails;
+  const { client, editor } = await engineFor(t, { answer: method => { if (method === 'completionItem/resolve') throw fails; return null; } }), { lines } = editor;
+  // The words of the engine come as its message or behind it, with a trace.
+  for (fails of [failure(-32603, 'Internal error.', 'java.util.concurrent.CompletionException: java.lang.IllegalStateException: Invalid completion proposal\n\tat engine.Rows.resolve(Rows.java:88)'), failure(-32603, 'Invalid completion proposal')]) {
+    lines.length = 0; assert.deepEqual([await client().sendRequest('completionItem/resolve', row), lines], [row, []]);
+  }
+  fails = failure(-32603, 'Internal error.', STACK); assert.equal((await rejection(client().sendRequest('completionItem/resolve', row))).message, NOT_DONE); assert.match(lines.join('\n'), /Assist\.java:41/u);
 });

@@ -26,6 +26,34 @@ public class Parcel {
 }
 `;
 
+// The braces of values, once with spaces around them and once without.
+const braces = `package demo;
+
+@SuppressWarnings({ "unused", "rawtypes" })
+class Crate {
+    int[] sizes = { 1, 2 };
+    int[][] grid = {{ 1,2 },{ 3 }};
+    int[] none = {};
+
+    int[] make(){
+        return new int[] { 4, 5 };
+    }
+}
+`;
+const laidOut = `package demo;
+
+@SuppressWarnings({"unused", "rawtypes"})
+class Crate {
+    int[] sizes = {1, 2};
+    int[][] grid = {{1, 2}, {3}};
+    int[] none = {};
+
+    int[] make() {
+        return new int[]{4, 5};
+    }
+}
+`;
+
 test('the engine reports what the profile turns on, and looks again after a change of the profile', { skip: !configFile, timeout: 220000 }, async t => {
   const { javaHome, serverPath } = JSON.parse(await fs.readFile(configFile, 'utf8'));
   const owned = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'rb-inspections-')));
@@ -65,5 +93,11 @@ test('the engine reports what the profile turns on, and looks again after a chan
     lsp.notify('workspace/didChangeConfiguration', { settings: settings(url) });
     await until(() => problems()?.length === 1, 60000);
     assert.deepEqual(problems(), ['536870973']);
+
+    // Reformat Code lays the text out as the same file tells.
+    const crate = pathToFileURL(path.join(path.dirname(file), 'Crate.java')).href; lsp.notify('textDocument/didOpen', { textDocument: { uri: crate, languageId: 'java', version: 1, text: braces } });
+    const starts = [0]; for (let at = 0; (at = braces.indexOf('\n', at) + 1);) starts.push(at); const offset = ({ line, character }) => starts[line] + character;
+    const edits = await lsp.request('textDocument/formatting', { textDocument: { uri: crate }, options: { tabSize: 4, insertSpaces: true } }, 60000);
+    assert.equal(edits.sort((a, b) => offset(b.range.start) - offset(a.range.start)).reduce((text, { range, newText }) => text.slice(0, offset(range.start)) + newText + text.slice(offset(range.end)), braces), laidOut);
   } finally { await lsp.close(); }
 });

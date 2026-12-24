@@ -43,7 +43,7 @@ function workspaceOf(files, settings = {}) {
       },
       fs: {
         async stat(target) { const name = key(target); counts.stat.push(name); if (disk.has(name)) return { type: 1, size: Buffer.byteLength(disk.get(name)), mtime: timeOf(name), ctime: 0 }; if (isFolder(name)) return { type: 2, size: 0 }; throw new Error('no such file'); },
-        async readFile(target) { const name = key(target); counts.read.push(name); const text = disk.get(name); if (state.reading) await state.reading; if (text === undefined) throw new Error('no such file'); return Buffer.from(text); }
+        async readFile(target) { const name = key(target); counts.read.push(name); const text = disk.get(name); if (state.reading?.name === name) await state.reading.gone; if (text === undefined) throw new Error('no such file'); return Buffer.from(text); }
       },
       getConfiguration: () => ({ get: (name, fallback) => settingsNow[name] ?? fallback }),
       createFileSystemWatcher: () => ({ onDidCreate: on.appeared.event, onDidChange: on.altered.event, onDidDelete: on.vanished.event, dispose() {} }),
@@ -216,7 +216,7 @@ test('a new file counts from its opening, also when nobody told of it yet', asyn
 
 test('a change during the reading is not lost', async t => {
   const state = workspaceOf(files()), api = registerJPAFeatures({ subscriptions: [] }, state.vscode); t.after(() => api.dispose());
-  let goOn; state.state.reading = new Promise(resolve => { goOn = resolve; });
+  let goOn; state.state.reading = { name: 'src/demo/Person.java', gone: new Promise(resolve => { goOn = resolve; }) };
   while (!state.counts.read.includes('src/demo/Person.java')) await tick();
   state.disk.set('src/demo/Person.java', state.disk.get('src/demo/Person.java').replace('name;', 'label;')); state.on.altered.fire(state.uri('src/demo/Person.java'));
   state.disk.set('src/demo/Order.java', order); state.on.appeared.fire(state.uri('src/demo/Order.java'));
@@ -270,6 +270,13 @@ test('what another file said about a type is gone with that file', async t => {
   go('src/demo/Town.java'); assert.deepEqual(await person(), ['own', 'java.util.Town']);
   come('src/META-INF/orm.xml', '<entity-mappings xmlns="https://jakarta.ee/xml/ns/persistence/orm" version="3.2"><entity class="demo.Person"><attributes><basic name="name"><column name="mapped"/></basic></attributes></entity></entity-mappings>');
   assert.deepEqual(await person(), ['mapped', 'java.util.Town']); go('src/META-INF/orm.xml'); assert.deepEqual(await person(), ['own', 'java.util.Town']);
+});
+
+test('the model stands in the same order whatever order the files are found in', async t => {
+  const given = { ...files(), 'src/demo/Order.java': order, 'src/demo/Coin.java': order.replace('Order', 'Coin') }, first = await (await start(t, given)).same();
+  assert.deepEqual(first.entities.map(entity => entity.name), ['Coin', 'Order', 'Person']);
+  const other = await (await start(t, Object.fromEntries(Object.entries(given).reverse()))).same();
+  assert.deepEqual(said(other), said(first));
 });
 
 test('a changed exclusion and the refresh command search again', async t => {

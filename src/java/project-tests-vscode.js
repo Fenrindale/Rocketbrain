@@ -149,6 +149,8 @@ function registerProjectTests(vscode, { testing, configurations = () => [], proj
   const run = options => async item => {
     if (disposed || !vscode.workspace.isTrusted) return;
     const target = await targetOf(item);
+    // The tests are read from what is saved.
+    await vscode.workspace.saveAll?.(false); if (disposed || !vscode.workspace.isTrusted) return;
     let snapshot = testing.snapshot();
     if (snapshot.state === 'stale') snapshot = await testing.discover();
     const found = rowTests(testClasses(snapshot), target);

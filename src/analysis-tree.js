@@ -1,6 +1,9 @@
 'use strict';
 
 const clean = value => String(value ?? '').replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, 2000);
+const nameOf = item => String(item.name || item.entityName || item.className || '');
+/** The rows of a list that people look a name up in. */
+const byName = items => [...items || []].sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
 const tableName = value => typeof value === 'string' ? value : value?.physicalName || value?.name || value?.value || 'unresolved';
 
 /** A native, read-only view. Expanding a node never connects to an application. */
@@ -52,11 +55,11 @@ function registerAnalysisTree(context, vscode, { spring, jpa }) {
       node('Configuration keys', 'Values are not retained', limited(runtime.configurationProperties, item => node(item.prefix || item.bean, item.bean, limited(item.keys, key => node(key, 'observed key; value omitted')), 'settings-gear')), 'settings-gear'),
       node('HTTP mappings', `${runtime.counts?.mappings || 0} observed mappings`, limited(runtime.mappings, item => node(`${(item.methods || []).join('|') || 'ANY'} ${(item.paths || []).join(', ')}`, [item.handlerType, item.handlerMethod].filter(Boolean).join('.'), [], 'link')), 'link')
     ];
-    const entityNodes = limited(model.entities, entity => {
+    const entityNodes = limited(byName(model.entities), entity => {
       const fields = entity.attributes || entity.fields || [];
       const attributes=limited(fields, field => node(field.name, [field.javaType || field.type?.name || field.type, field.columns?.length ? `columns: ${field.columns.map(tableName).join(', ')}` : field.column ? `column: ${tableName(field.column)}` : '', field.kind || field.relationship || field.association || '',field.status==='unknown'?'mapping unresolved':''].filter(value => typeof value === 'string').join(' · '), [], field.id || field.primaryKey ? 'key' : 'symbol-field', field));
       if(Array.isArray(entity.columnMappings))attributes.push(node('Physical column mappings',`${entity.columnMappings.length} bindings · configured naming assumptions`,limited(entity.columnMappings,binding=>node(binding.property,[tableName(binding.storageTable),binding.column?tableName(binding.column):'column unresolved',binding.status,binding.column?.dbType?.certainty==='known'?(binding.column.dbType.expectedFamilies||[]).join('/'):(binding.column?.dbType?.reason||binding.reason||'')].filter(Boolean).join(' · '),[],'symbol-field',binding)),'table'));
-      return node(entity.name || entity.entityName || entity.className, `table: ${tableName(entity.table)} · ${entity.mappingState||'source mapping'}`, attributes, 'symbol-class', entity);
+      return node(nameOf(entity), `table: ${tableName(entity.table)} · ${entity.mappingState||'source mapping'}`, attributes, 'symbol-class', entity);
     });
     if (jpa.catalogComparison) comparison = jpa.catalogComparison();
     const catalogGroups = comparison ? [
@@ -76,7 +79,7 @@ function registerAnalysisTree(context, vscode, { spring, jpa }) {
         node('Observed query events',`${providerRuntime.events?.length||0} bounded events · bound values omitted`,limited(providerRuntime.events,event=>node([event.origin||'origin unreported',event.kind||event.state||'query event'].join(' · '),event.query||event.reason||'query text capture disabled')),'history')
       ],'pulse'),
       node('Entities', `${model.entities?.length || 0} source entities`, entityNodes, 'symbol-class'),
-      node('Embeddables', `${model.embeddables?.length || 0} source types`, limited(model.embeddables, item => node(item.name || item.className, 'source mapping', [], 'symbol-struct', item)), 'symbol-struct'),
+      node('Embeddables', `${model.embeddables?.length || 0} source types`, limited(byName(model.embeddables), item => node(nameOf(item), 'source mapping', [], 'symbol-struct', item)), 'symbol-struct'),
       node('Queries', `${model.queries?.length || 0} query declarations`, limited(model.queries, query => {
         const types=query.typeAnalysis,details=[];
         if(types){details.push(...limited(types.selectionTypes,(type,index)=>node('Result '+(index+1),type.javaType||type.kind||'unknown',[],'symbol-variable')));details.push(...limited(types.parameters,parameter=>{const symbolic=query.symbolicParameters?.find(item=>item.name===parameter.name);return node(symbolic?'SpEL '+(symbolic.expression||'argument'):'Parameter '+(parameter.name||'?'+parameter.position),[parameter.state,(parameter.expectedTypes||[]).map(t=>typeof t==='string'?t:t.javaType||t.kind||'unknown').join('/')].filter(Boolean).join(' · '),[],'symbol-parameter');}));}

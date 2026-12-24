@@ -1,9 +1,13 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const os = require('node:os');
+const path = require('node:path');
 const { test } = require('node:test');
+const { createLiveConsoles } = require('../src/db/live/live-consoles');
 const { servicesSnapshot } = require('../src/db/services-model');
 const { registerDatabaseServices } = require('../src/db/services-vscode');
+const { sqliteConsole } = require('./helpers/result-console');
 
 const profile = (id, name) => ({ id, name, database: 'app', color: 'none' });
 const state = (id, extras = {}) => ({ id, connected: true, readOnly: true, connectionId: 101,
@@ -290,4 +294,53 @@ test('Services keeps source actions scoped to the selected saved profile and rej
   await h.handlers.get('rocketbrain.dbServices.revealSession')(secondSession);
   assert.match(h.errors.at(-1), /data source changed/);
   await api.dispose();
+});
+
+/** Services beside the real workbench with a real console on a SQLite file. `other` are the saved data sources of the other engines. */
+async function besideConsole(t, other = {}) {
+  const used = await sqliteConsole(t, 'create table crate(id integer); insert into crate values (1)'), { shell, api } = used, { vscode } = shell, about = host(), id = api.profileSessionList()[0].profileId, sourcesChanged = new vscode.EventEmitter(), ran = [];
+  // What the host of the workbench lacks and Services uses comes from the one above.
+  for (const name of ['TreeItem', 'ThemeIcon', 'ThemeColor', 'TreeItemCollapsibleState']) vscode[name] ??= about.vscode[name];
+  Object.assign(vscode.window, { createTreeView: about.vscode.window.createTreeView });
+  for (const name of ['onDidOpenTextDocument', 'onDidChangeConfiguration']) vscode.workspace[name] = about.vscode.workspace[name];
+  const live = createLiveConsoles({ execute: async (...call) => { ran.push(call); }, database: api, sources: {}, sqliteTree: { forget() {} }, isTrusted: () => vscode.workspace.isTrusted,
+    sqliteAdapter: { list: () => [{ id, revision: 1, profile: { name: 'one', file: path.join(os.tmpdir(), 'one.sqlite') } }] }, adapters: other });
+  const services = registerDatabaseServices({ subscriptions: [] }, vscode, { database: api, getMode: () => 'all', dbConnections: { list: () => [], onDidChange: () => ({ dispose() {} }), onDidChangeSources: sourcesChanged.event, liveConsoles: live } });
+  t.after(() => services.dispose());
+  const execute = vscode.commands.executeCommand;
+  vscode.commands.executeCommand = async (...call) => { ran.push(call); return execute.apply(vscode.commands, call); };
+  return { ...used, services, id, ran, sourcesChanged, tree: services.tree, source: () => services.tree.getChildren().find(node => node.sourceId === id) };
+}
+
+test('a console of a SQLite file is in Services with its session and its editor, and its transaction ends from there', async t => {
+  const h = await besideConsole(t), { tree, source, shell, run, ran } = h, session = () => tree.getChildren(source())[0];
+  assert.deepEqual([source().label, source().description, source().contextValue], ['one', '1 connected · main', 'rocketbrain.dbServiceSourceSaved']);
+  assert.deepEqual([session().sessionKind, session().contextValue, tree.getChildren(session()).map(node => node.label)], ['dedicated', 'rocketbrain.dbServiceSessionDedicated', ['console.sql']]);
+  await run('begin'); await run('insert into crate values (2)');
+  assert.equal(session().contextValue, 'rocketbrain.dbServiceSessionDedicatedTx');
+  await shell.run('rocketbrain.dbServices.rollback', session());
+  assert.equal(session().contextValue, 'rocketbrain.dbServiceSessionDedicated');
+  assert.deepEqual((await run('select count(*) from crate')).result.rows, [['1']]);
+  // Without a session the source stays, and a new console opens for it.
+  await shell.run('rocketbrain.dbServices.disconnectSource', source());
+  assert.deepEqual([source().description, tree.getChildren(source())], ['Disconnected · main', []]);
+  await shell.run('rocketbrain.dbServices.openConsole', source());
+  assert.deepEqual(ran.at(-1), ['rocketbrain.db.files.newConsole', { profileId: h.id }]);
+  assert.equal(ran.some(([command]) => command === 'rocketbrain.connections.expireSessionPassword'), false);
+  assert.deepEqual(shell.errors, []);
+  shell.vscode.workspace.isTrusted = false;
+  assert.deepEqual(tree.getChildren(), []);
+});
+
+test('Services lists the sources of every engine, follows their changes and ends the connection of Database Explorer with Disconnect', async t => {
+  let now = { profileId: 'h2-1', revision: 1 }, closed = 0;
+  const h2 = { list: () => [{ id: 'h2-1', revision: 1, profile: { name: 'Local H2', schema: 'PUBLIC' } }], active: () => now, closeSaved() { closed++; now = undefined; } };
+  const { tree, sourcesChanged, shell } = await besideConsole(t, { h2 }), named = () => tree.getChildren().map(node => [node.label, node.description]);
+  assert.deepEqual(named(), [['one', '1 connected · main'], ['Local H2', 'Connected · PUBLIC']]);
+  let told = 0; tree.onDidChangeTreeData(() => { told++; });
+  sourcesChanged.fire();
+  assert.equal(told, 1);
+  await shell.run('rocketbrain.dbServices.disconnectSource', tree.getChildren()[1]);
+  assert.deepEqual([closed, named()], [1, [['one', '1 connected · main'], ['Local H2', 'Disconnected · PUBLIC']]]);
+  assert.deepEqual(shell.errors, []);
 });

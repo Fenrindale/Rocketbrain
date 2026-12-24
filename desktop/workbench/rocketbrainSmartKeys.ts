@@ -92,11 +92,15 @@ export function connectSmartKeys(host: SmartKeysHost): void {
 
 	// ---- the typed signs
 	const typed = (editor: ICodeEditor, sign: string) => {
-		const language = smartLanguageOf(editor.getModel()), isQuote = sign === '"' || sign === '\'' || sign === '`' && language === 'sql'; if (!language || !editor.hasTextFocus()) return; if (['(', '[', '{'].includes(sign)) open(editor); if (language === 'java' && (sign === '}' || sign === ':')) { closing(editor, sign); return; } if (!isQuote && !(language === 'java' && ['{', '<', '>', ';'].includes(sign))) return;
+		const language = smartLanguageOf(editor.getModel()), isQuote = sign === '"' || sign === '\'' || sign === '`' && language === 'sql'; if (!language || !editor.hasTextFocus()) return; if (['(', '[', '{'].includes(sign)) open(editor); if (language === 'java' && (sign === '}' || sign === ':')) { if (sign === ':' || !over(editor)) closing(editor, sign); return; } if (!isQuote && !(language === 'java' && ['{', '<', '>', ';'].includes(sign))) return;
 		if ((isQuote ? host.setting('editor.autoClosingQuotes') : sign === ';' ? undefined : host.setting('editor.autoClosingBrackets')) === 'never') return;
 		const selection = editor.getSelection(), model = editor.getModel()!; if (!selection) return;
 		if (!selection.isEmpty()) { if (sign === '{') block(editor, model, selection); return; }
 		const place = read(editor), edit = place && (language === 'java' ? javaTyped(place.text, place.at, sign, place.unit) : typedQuote(place.text, place.at, sign, text => smartSqlTokens(text, ['mysql', 'mariadb'].includes(String(host.context('rocketbrain.sql.caretDialect') ?? ''))))); if (place && edit) apply(place, edit);
+	};
+	/** A typed } goes over the one that stands there, where the braces around it are whole. It closes no block then, and nothing is laid out. */
+	const over = (editor: ICodeEditor) => {
+		const place = host.setting('editor.autoClosingBrackets') === 'never' ? undefined : read(editor), edit = place && javaTyped(place.text, place.at, '}', place.unit); if (!place || !edit) return false; apply(place, edit); return true;
 	};
 	/**
 	 * A typed } goes under the line that opened its block and the colon of a case label one step into its switch, at every caret and as one

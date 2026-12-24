@@ -54,4 +54,4 @@ function keepGitState({ git, rebaseBranch }) {
   };
 }
 
-module.exports = { keepGitState };
+module.exports = { foldersOf, keepGitState };

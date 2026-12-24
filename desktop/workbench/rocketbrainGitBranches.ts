@@ -191,7 +191,7 @@ export async function showGitFileRevisions(host: GitWindowHost, window: GitWindo
 // the commit.
 export interface GitCommitLimits { on: boolean; body: number; subject: number | null }
 // conflicts: the files a merge left unmerged; merge: the message Git keeps for the merge that runs (docs/desktop-03830-git-merge-state.md).
-interface GitCommitChanges { files: GitFile[]; unversioned: string[]; ignored?: string[]; last: { author: string; message: string } | null; limits?: GitCommitLimits; conflicts?: string[]; merge?: string | null; lists?: GitChangelist[] }
+interface GitCommitChanges { files: GitFile[]; unversioned: string[]; ignored?: string[]; totals?: { unversioned: number; ignored?: number }; last: { author: string; message: string } | null; limits?: GitCommitLimits; conflicts?: string[]; merge?: string | null; lists?: GitChangelist[] }
 // The lines of a message past Settings > Version Control > Commit: Limit body line and Limit subject line. Without a limit of its
 // own the first line follows the body limit.
 export function gitCommitLimits(message: string, limits: GitCommitLimits | undefined): { line: number; over: number; limit: number }[] {
@@ -315,6 +315,8 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 	const messages = (): string[] => { const value = window.option('commitMessages'); return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string' && item.trim() !== '').slice(0, 20) : []; };
 	const lists = (): GitChangelist[] => gitListsOf(changes.lists, changes.files), activeList = () => lists().find(list => list.active) ?? lists()[0];
 	const listOf = (key: string) => lists().find(list => gitListKey(list) === key);
+	// How many files of a group have no row, since there are too many.
+	const left = (key: 'unversioned' | 'ignored') => Math.max(0, (changes.totals?.[key] ?? 0) - (changes[key]?.length ?? 0));
 	const top = (): GitTreeRow[] => {
 		const shape = { directory, module: byModule && host.mode() === 'java' ? window.repo()?.name : undefined, root: window.repo()?.name ?? '' }, ignored = changes.ignored ?? [];
 		// While a merge runs, its unmerged files stand first below the active changelist in a row of their own with Resolve after it.
@@ -328,13 +330,13 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 			return { key, text: item.name, className: `rb-gitc-group${item.active ? ' rb-gitc-active' : ''}`,
 				...total ? { detail: gitCount(total, 'file'), rows: [...item.active ? merged : [], ...gitCommitRows(files, { id: 'file:', group: key === 'changes' ? 'file:' : `${key}:`, ...shape })] } : { check: false } };
 		});
-		if (changes.unversioned.length) list.push({ key: 'unversioned', text: 'Unversioned Files', className: 'rb-gitc-group', detail: gitCount(changes.unversioned.length, 'file'),
+		if (changes.unversioned.length) list.push({ key: 'unversioned', text: 'Unversioned Files', className: 'rb-gitc-group', detail: (left('unversioned') ? `${changes.unversioned.length} of ` : '') + gitCount(changes.unversioned.length + left('unversioned'), 'file'),
 			rows: gitCommitRows(changes.unversioned.map(path => ({ status: '?', path })), { id: 'new:', ...shape, color: 'var(--vscode-gitDecoration-untrackedResourceForeground)' }) });
 		// Ignored Files has no check box and counts its folders apart from its files.
 		if (ignoredShown && ignored.length) {
 			const folders = ignored.filter(path => path.endsWith('/')).length;
 			list.push({ key: 'ignored', text: 'Ignored Files', className: 'rb-gitc-group', check: false,
-				detail: [ignored.length > folders ? gitCount(ignored.length - folders, 'file') : '', folders ? gitCount(folders, 'directory', 'directories') : ''].filter(Boolean).join(', '),
+				detail: [ignored.length > folders ? gitCount(ignored.length - folders, 'file') : '', folders ? gitCount(folders, 'directory', 'directories') : '', left('ignored') ? `${left('ignored')} more` : ''].filter(Boolean).join(', '),
 				rows: gitCommitRows(ignored.map(path => ({ status: '!', path })), { id: 'ignored:', ...shape, color: 'var(--vscode-gitDecoration-ignoredResourceForeground)', check: false }) });
 		}
 		// Folders below Unversioned Files and Ignored Files start closed; the folder without a name stays open.
@@ -385,7 +387,9 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 	const say = (text = '') => { error.replaceChildren(...text ? [gitPart(document, 'span', 'codicon codicon-error'), gitPart(document, 'span', '', text)] : []); error.hidden = !text; };
 	const draw = () => {
 		const files = chosen(), tracked = files.filter(file => file.status !== '?');
-		count.textContent = [gitRollbackCount(tracked), files.length > tracked.length ? `${files.length - tracked.length} unversioned` : ''].filter(Boolean).join(', ');
+		// The group can be ticked, but not what it has no rows for.
+		const added = files.length - tracked.length, others = added === changes.unversioned.length && left('unversioned');
+		count.textContent = [gitRollbackCount(tracked), added ? `${added}${others ? ` of ${added + others}` : ''} unversioned` : ''].filter(Boolean).join(', ');
 		tree.show(top()); press(); ready();
 	};
 	const press = () => {

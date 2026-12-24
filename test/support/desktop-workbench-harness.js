@@ -86,7 +86,6 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     ['workbench.parts.editor', { width: 600, height: 560 }],
   ]);
   let focusedPart;
-  let focusedView;
   const windowListeners = new Map();
   const documentListeners = new Map();
   const moveCalls = [];
@@ -591,7 +590,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       if (key === 'base.contributions.configuration') return { registerDefaultConfigurations: defaults => configurationDefaults.push(...defaults) };
       if (key === 'workbench.registry.view') return { getView: id =>
         id === 'rocketbrain.project' ? { treeView: projectTree } : id === 'rocketbrain.dbFiles' ? { treeView: filesTree } :
-          id === 'rocketbrain.databases' ? { treeView: databaseTree } : null };
+          id === 'rocketbrain.databases' ? { treeView: databaseTree } : settings.toolTrees?.[id] ? { treeView: settings.toolTrees[id] } : null };
       assert.equal(key, 'workbench.contributions.quickaccess'); return quickAccess;
     } },
     lm: { Quickaccess: 'workbench.contributions.quickaccess' }, Ke: commandRegistry,
@@ -753,7 +752,12 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       isAuxiliaryBarMaximized: () => false,
       isMainEditorLayoutCentered: () => centered,
       centerMainEditorLayout(value) { centered = value; events.push(['centered', value]); },
-      focusPart(part) { events.push(['focus-part', part]); },
+      // Code OSS hears the blur of a view a moment later, and not at all when the view has moved to another container by then.
+      focusPart(part) {
+        events.push(['focus-part', part]);
+        const view = contextValues.get('focusedView'), home = viewContainers.get(view);
+        if (view && part === 'workbench.parts.editor') setTimeout(() => { if (contextValues.get('focusedView') === view && viewContainers.get(view) === home) contextValues.set('focusedView', ''); }, 0);
+      },
       hasFocus: part => part === focusedPart,
       getSideBarPosition: () => sidebarPosition,
       resizePart(part, width, height) { events.push(['resize', part, width, height]); },
@@ -876,7 +880,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
           ? 'workbench.view.extension.rocketbrain' : 'workbench.view.explorer') && viewExpanded.get(id)
         : visible.get(kinds.get(id)) === (viewContainers.get(id) ?? id),
       isViewContainerVisible: id => visible.get(kinds.get(id)) === id,
-      getFocusedView: () => focusedView ? { id: focusedView } : null,
+      getFocusedView: () => contextValues.get('focusedView') ? { id: contextValues.get('focusedView') } : null,
       getVisibleViewContainer(location) {
         const id = staleVisibleContainers.get(location) ?? visible.get(location);
         return id ? { id } : null;
@@ -966,7 +970,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     get picker() { return picker; },
     focus(part, view) {
       focusedPart = part;
-      focusedView = view;
+      contextValues.set('focusedView', view ?? '');
       root.listeners.get('focusin')({ target: parts.get(part) });
     } };
 }

@@ -786,11 +786,15 @@ export function showDocumentationPopup(root: HTMLElement, anchor: { left: number
 		event.preventDefault(); event.stopPropagation();
 	};
 	root.append(popup);
-	// Below the row, or above it when there is no room below; a popup that grew is placed again.
+	// Below the row, or above it when there is no room below; a popup that grew is placed again. One too tall for both takes the
+	// room of the larger side and scrolls: over the row it would lie under the mouse and take its wheel.
 	const place = () => {
-		const { width = 0, height = 0 } = popup.getBoundingClientRect?.() ?? {};
+		popup.style.maxHeight = '';
+		const { width = 0, height = 0 } = popup.getBoundingClientRect?.() ?? {}, below = view.innerHeight - 8 - anchor.bottom, above = anchor.top - 8;
+		const isBelow = height <= below || height > above && below >= above, room = Math.max(0, isBelow ? below : above);
+		if (height > room) popup.style.maxHeight = `${room}px`;
 		popup.style.left = `${Math.max(8, Math.min(anchor.left, view.innerWidth - width - 8))}px`;
-		popup.style.top = `${anchor.bottom + height > view.innerHeight - 8 ? Math.max(8, anchor.top - height) : anchor.bottom}px`;
+		popup.style.top = `${isBelow ? anchor.bottom : anchor.top - Math.min(height, room)}px`;
 	};
 	place();
 	document.addEventListener('pointerdown', outside, true);
@@ -1003,5 +1007,45 @@ export function speedSearchRanges(text: string, typed: string): [number, number]
 	const ranges: [number, number][] = [];
 	for (const at of walk(0, -1) ?? []) { const range = ranges.at(-1); if (range?.[1] === at) range[1]++; else ranges.push([at, at + 1]); }
 	return ranges.length ? ranges : undefined;
+}
+// A tool window that is drawn here covers the tree view of its pane, and that tree is hidden. A key, a row of a menu and a button of the
+// bars all end in the focus() of the tree, and a hidden element takes no focus, so the tree hands it to the drawn window.
+const drawnToolViews: readonly string[] = ['rocketbrain.java.findResults', 'rocketbrain.java.runTool', 'rocketbrain.java.debugTool', 'rocketbrain.java.coverTool', 'rocketbrain.java.servicesTool',
+	'rocketbrain.java.buildOutput', 'rocketbrain.java.hierarchy', 'rocketbrain.java.coverage', 'rocketbrain.gitLog', 'rocketbrain.gitCommit', 'rocketbrain.gitChanges', 'rocketbrain.endpoints',
+	'rocketbrain.databaseChanges', 'rocketbrain.messages', 'rocketbrain.jsonPath', 'rocketbrain.dependencies', 'rocketbrain.moduleDependencies'];
+/** Puts the focus into the window drawn in this pane: where the window itself wants it, else into its first list or field, else on the
+ *  window, so that an empty one has the focus too. False when nothing is drawn there. */
+export function focusDrawnWindow(pane: HTMLElement | undefined, own?: () => unknown): boolean {
+	const node = pane?.querySelector<HTMLElement>(':scope > :is(.rb-gitw, .rb-dbg)');
+	if (!node) return false;
+	const inside = () => node.contains(node.ownerDocument.activeElement);
+	if (!inside()) own?.();
+	for (const wanted of [':is([role="tree"], [role="treegrid"], [role="grid"], [role="listbox"], [role="log"])', ':is(input, textarea):not([disabled])']) {
+		if (inside()) return true;
+		Array.from(node.querySelectorAll<HTMLElement>(wanted)).find(item => item.tabIndex >= 0 && item.getClientRects().length > 0)?.focus();
+	}
+	if (!inside()) { node.tabIndex = -1; node.focus(); }
+	return true;
+}
+/** Closing a tab takes the focused element out of the page. The tool window it stood in keeps the focus then, on what it shows now. */
+export function keepToolWindowFocus(tool: HTMLElement): void {
+	const document = tool.ownerDocument, active = document.activeElement;
+	if (active && active !== document.body) return;
+	focusDrawnWindow(Array.from(tool.querySelectorAll<HTMLElement>(':is(.rb-gitw, .rb-dbg)')).find(node => node.getClientRects().length > 0)?.parentElement ?? undefined);
+}
+type PassingTree = { container?: HTMLElement; focus(...args: unknown[]): void };
+/** attach puts the drawn windows into the panes that are open now. own tells the windows that know themselves where their focus belongs. */
+export function passTreeFocus(views: { getView(id: string): unknown; onViewsRegistered?(listener: () => void): { dispose(): void } }, attach: () => void, own: Readonly<Record<string, () => unknown>>): { dispose(): void } {
+	const passing = new Set<PassingTree>();
+	const pass = () => {
+		for (const id of drawnToolViews) {
+			const tree = (views.getView(id) as { treeView?: PassingTree } | null)?.treeView;
+			if (!tree || passing.has(tree)) continue;
+			passing.add(tree); const plain = tree.focus.bind(tree);
+			tree.focus = (...args) => { if (focusDrawnWindow(tree.container, own[id])) return; attach(); if (!focusDrawnWindow(tree.container, own[id])) plain(...args); };
+		}
+	};
+	pass();
+	return views.onViewsRegistered?.(pass) ?? { dispose() { /* Nothing listens. */ } };
 }
 // END ROCKETBRAIN TOOL WINDOW LAYOUTS

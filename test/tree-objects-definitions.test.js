@@ -101,7 +101,7 @@ async function explorer(t, options = () => defaults) {
   const served = driven('served', 'served source', 'sqlserver', { catalog: 'STORE' }, { dbo: { SHELF: { columns: [number] }, STOCK: { columns: [number] }, SOLD: { kind: 'VIEW', columns: [number], indexes: [{ name: 'SOLD_ID', columns: ['ID'] }] } },
     sales: { STOCK: { columns: [number], keys: [{ name: 'STOCK_PK', primary: true, columns: ['ID'] }] } } }), drivers = { hsqldb: driver, sqlserver: served };
   // Go to DDL hands the editor what to show: the statement and the place of the caret in it.
-  let live, tree; const opened = [], objectSources = { openSourceDefinition: async ({ object, read }) => { opened.push({ object, ...await read() }); } };
+  let live, tree; const opened = [], objectSources = { openSourceDefinition: async ({ object, read }) => { opened.push({ object, ...await read() }); }, locateSourceDefinition: async ({ object, read }) => ({ object, ...await read() }) };
   const h = desk(t, vscode => {
     const lite ={ list: () => [{ id: 'lite', revision: 'r1', profile: { id: 'lite', name: 'shelves.sqlite', file } }] }, sqlite = createSqliteProfileTree(vscode, { adapter: lite, options });
     tree = new SchemaTree({ desktop: true, mysql: false, sampleData: false }, vscode, options);
@@ -346,4 +346,16 @@ test('MariaDB: a column of a view shows the view, and a counter that waits for i
   assert.equal(await onRow(rowOf('shelf', 'table', 'id')), counter);
   assert.equal(await onRow(rowOf('titles', 'view', 'title')), view);
   assert.deepEqual(loaded, [['table', 'shelf'], ['view', 'titles']]);
+});
+
+test('the definition behind a name of a console is found without opening it, for a file and for a driver', async t => {
+  const { treeObjects, opened } = await explorer(t), find = async (source, target) => { const { object, text, at } = await treeObjects.locateDefinition({ source }, target); return [object, /^\w+/u.exec(text.slice(at))[0]]; };
+  assert.deepEqual(await find('lite', { kind: 'table', schema: 'main', name: 'shelf' }), [{ schema: 'main', name: 'shelf', kind: 'table' }, 'shelf']);
+  assert.deepEqual(await find('lite', { kind: 'column', schema: 'main', table: 'shelf', tableKind: 'table', name: 'title' }), [{ schema: 'main', name: 'shelf', kind: 'table' }, 'title']);
+  assert.deepEqual(await find('driven', { kind: 'table', schema: 'PUBLIC', name: 'SHELF' }), [{ schema: 'PUBLIC', name: 'SHELF', kind: 'table' }, 'SHELF']);
+  assert.deepEqual(await find('driven', { kind: 'column', schema: 'PUBLIC', table: 'SHELF', tableKind: 'table', name: 'TITLE' }), [{ schema: 'PUBLIC', name: 'SHELF', kind: 'table' }, 'TITLE']);
+  await assert.rejects(find('driven', { kind: 'view', schema: 'PUBLIC', name: 'TITLES' }), /no definition/u);
+  // A file of no data source, and one of MySQL, are not looked up here.
+  assert.equal(await treeObjects.locateDefinition({ source: 'gone' }, { kind: 'table', name: 'shelf' }), undefined);
+  assert.deepEqual(opened, []);
 });

@@ -55,7 +55,7 @@ function registerRowKeys(vscode, { java, usages, hierarchy, refactorings, output
     changeSignature: forClass(row => refactorings.runAt('signature', row.uri)),
     related: forClass(row => refactorings.related(row)),
     typeHierarchy: forClass(row => hierarchy.start('type', row.uri, point(row))), callHierarchy: forClass(row => hierarchy.start('call', row.uri, point(row))),
-    showUsages: row => row.kind === 'file' ? undefined : usages.showRowPopup(row), usageSettings: row => row.kind === 'file' ? undefined : usages.showRowSettings(row),
+    findUsages: forFile(row => usages.findRow(row)), showUsages: row => usages.showRowPopup(row), usageSettings: row => usages.showRowSettings(row),
     definition: forFile(row => java.quickDefinition?.showRow(row.uri, row.kind === 'class' ? row.offset : undefined)),
     documentation: row => java.codeInformation?.showRow(row),
     showSource: forFile(async row => { await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(row.uri), { preview: false, preserveFocus: true }); }),

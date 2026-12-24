@@ -6,7 +6,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { source } = require('../src/java/class-members');
-const { bodyAt, declaredAnew, difference, identities, keyOf, listTitle, marksOf, namedMethod, outline, plan, questions, rowOf, scan, targetAt, targetNamed, tooltip } = require('../src/java/inheritance-marks');
+const { bodyAt, declaredAnew, difference, identities, keyOf, listTitle, marksOf, moveFound, namedMethod, outline, plan, questions, rowOf, scan, targetAt, targetNamed, tooltip } = require('../src/java/inheritance-marks');
 
 const text = `package shop;
 
@@ -287,6 +287,28 @@ test('what is written within a method, comments and blanks leave the outline alo
   // The statement in front of a class without a name cannot be read, but the class is still there.
   const open = outlineOf(text.replace('Object inner = new Object()', 'int half = 1 Object inner = new Object()')); assert.deepEqual([difference(before, open).isAll, difference(before, open).names, open.isWhole], [false, [], false]);
   assert.equal(outlineOf(text.replace('return n == 0', 'run(1; return n == 0')).isWhole, false, 'a bracket is open');
+});
+
+test('what is behind an open bracket is taken over with its place, letter by letter, and what the edit holds is read anew', () => {
+  const place = 'return rate <= 0 ? 0', code = 'if (rate > 3) { run(() -> { all[0] = 1; bend('; assert.equal(text.split(place).length, 2);
+  let before = text, known = found, start; const rest = ({ types, methods, calls }) => [types, methods, calls].map(list => list.length);
+  for (let end = 1; end <= code.length; end++) {
+    const after = text.replace(place, () => `${code.slice(0, end)}\n${place}`), now = moveFound(known, before, source(after), scan(after), outlineOf(after).isWhole);
+    assert.deepEqual(rest(now.found), rest(found), code.slice(0, end));
+    for (const item of [...now.found.types, ...now.found.methods]) {
+      assert.equal(after.slice(item.at, item.at + item.name.length), item.name); const lines = after.slice(0, item.at).split('\n'); assert.deepEqual([item.line, item.character], [lines.length - 1, lines.at(-1).length]);
+      assert.equal(after[item.body], '{'); if (item.ownerAt !== undefined) assert.equal(after.slice(item.ownerAt).startsWith(item.owner), true);
+    }
+    before = after; known = now.found; start = outlineOf(after);
+  }
+  assert.deepEqual([start.isOpen, start.isWhole], [true, false]);
+  // A method that is deleted is gone, one that is written beside the open bracket is there.
+  const less = before.replace(/ *abstract void bend\(\);\n/u, ''), gone = moveFound(known, before, source(less), scan(less)); assert.equal(gone.found.methods.length, known.methods.length - 1);
+  const more = before.replace('abstract void bend();', 'abstract void bend(); abstract void turn();'), come = moveFound(known, before, source(more), scan(more)); assert.equal(come.found.methods.filter(item => item.name === 'turn').length, 1);
+  // In a text that can be read a call is gone when it is commented out or goes to another object, and one that is no longer there is not kept.
+  for (const [from, to, count] of [['flow(rate - 1) +', '// flow(rate - 1) +', 7], ['flow(rate - 1) +', 'backup.flow(rate - 1) +', 7], ['flow(rate - 1) +', '1 +', 7], ['flow(rate - 1) +', 'flow(rate - 2) +', 8], ['return rate <= 0', 'int half return rate <= 0', 8]]) {
+    const after = text.replace(from, () => to); assert.equal(moveFound(found, text, source(after), scan(after), outlineOf(after).isWhole).found.calls.length, count, to);
+  }
 });
 
 test('an edit of a declaration changes the outline for all that rest on it', () => {

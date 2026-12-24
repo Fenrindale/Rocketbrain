@@ -293,11 +293,12 @@ test('the File Structure popup shows the rows as a tree and answers with the cho
   assert.deepEqual([await answer, w.state.editor, popup()], [undefined, 1, null]);
 });
 
+// The row of the tool window puts the focus into the changes and ticks nothing; Commit… is the one that ticks them and goes to the message.
 test('the menu row Commit opens our Commit window in both modes', () => {
   const menus = fs.readFileSync(path.join(__dirname, '..', 'desktop', 'workbench', 'rocketbrainTitlebarMenu.ts'), 'utf8');
   for (const name of ['intellijMainMenuSpec', 'datagripMainMenuSpec']) {
     const spec = menus.split('\n').find(line => line.startsWith(`export const ${name}`));
-    assert.deepEqual(spec.match(/\{"t":"Commit","k":"Alt\+0","c":"[^"]*"\}/gu), ['{"t":"Commit","k":"Alt+0","c":"rocketbrain.vcs.commit.show"}'], name);
+    assert.deepEqual(spec.match(/\{"t":"Commit","k":"Alt\+0","c":"[^"]*"\}/gu), ['{"t":"Commit","k":"Alt+0","c":"rocketbrain.gitCommit.focus"}'], name);
     assert.equal(spec.includes('"c":"workbench.view.scm"'), false, name);
   }
 });

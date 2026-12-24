@@ -50,7 +50,7 @@ test('no process ends while somebody waits for its answer, and what is too much 
 const APP = 'export const one = <Card />;\n', CARD = 'export function Card(props: { name: string, count: number }) {}\n';
 function react(t, settings) {
   const root = folder(t), project = webProject(root, 'react', { 'src/App.tsx': APP, 'src/Card.tsx': CARD }), editor = webEditor(root, { enableProps: true, nodePath: node, ...settings }), subscriptions = [], opened = t.mock.method(files, 'open');
-  registerReactWorkbench({ subscriptions }, editor.vscode); t.after(() => { for (const item of subscriptions) item.dispose(); }); const document = editor.open('src/App.tsx', 'typescriptreact');
+  editor.vscode.extensions ??= { getExtension: () => undefined }; registerReactWorkbench({ subscriptions }, editor.vscode); t.after(() => { for (const item of subscriptions) item.dispose(); }); const document = editor.open('src/App.tsx', 'typescriptreact');
   const props = async (token = cancelSource().token) => (await editor.providers.completion.provideCompletionItems(document, document.getText().indexOf(' />') + 1, token)).map(item => `${item.label} ${item.detail}`).join(', ');
   // What a process says that was started just for this.
   const fresh = async () => { const answer = await inspectReactProps({ workspace: root, file: document.uri.fsPath, source: document.getText(), offset: document.getText().indexOf(' />') + 1, action: 'complete', nodePath: node }); return (answer?.props ?? []).map(prop => `${prop.name} ${answer.component} · ${prop.type}`).join(', '); };
@@ -62,6 +62,11 @@ test('typing in a TSX file loads TypeScript once, lists the project once and rea
   const { document, manifests, project, props } = react(t); assert.equal(await props(), 'name Card · string, count Card · number'); assert.deepEqual(project.log().sort(), ['list', 'load', 'read Card.tsx', 'read tsconfig.json']); assert.equal(manifests(), 2);
   for (let turn = 1; turn <= 10; turn++) { document.type(`${APP}// ${turn}\n`); assert.equal(await props(), 'name Card · string, count Card · number'); } document.type(APP.replace('Card', 'Gone')); assert.equal(await props(), ''); document.type(APP);
   for (let turn = 0; turn < 5; turn++) { const { cancel, token } = cancelSource(), answer = props(token); cancel(); assert.equal(await answer, ''); } assert.equal(await props(), 'name Card · string, count Card · number'); assert.deepEqual(project.log(), []); assert.equal(manifests(), 2);
+});
+
+test('the props are left to the TypeScript extension once it answers', async t => {
+  const { project, props, vscode } = react(t), typescript = { isActive: false }; vscode.extensions = { getExtension: id => id === 'vscode.typescript-language-features' ? typescript : undefined };
+  assert.equal(await props(), 'name Card · string, count Card · number'); project.log(); typescript.isActive = true; assert.equal(await props(), ''); assert.deepEqual(project.log(), []);
 });
 
 test('the props follow every change of another file at once', async t => {

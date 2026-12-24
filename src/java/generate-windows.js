@@ -8,7 +8,7 @@ const G = require('./generate');
 const { languageRelease } = require('./editor-statements-vscode');
 const { changed, smallChange } = require('./introduce');
 const { Hint } = require('./refactoring-flows');
-const { pointAt } = require('./usage-target');
+const { offsetAt, pointAt } = require('./usage-target');
 
 const WIDTH = 750, HEIGHT = 525, OBJECT = 'java.lang.Object', OBJECT_ORDER = ['hashCode', 'equals', 'clone', 'toString', 'finalize'];
 const ACCESSORS = { get: { title: 'Select Fields to Generate Getters', none: 'There is no field without a getter here.' }, set: { title: 'Select Fields to Generate Setters', none: 'There is no field without a setter here.' }, both: { title: 'Select Fields to Generate Getters and Setters', none: 'There is no field without a getter or a setter here.' } };
@@ -29,8 +29,9 @@ const soon = (work, time) => Promise.race([work.catch(() => undefined), new Prom
 function createGenerateWindows(tools, classes, methods) {
   const { vscode, java, place, ask, request, settings, keep, write, execute } = tools;
 
-  function start({ kinds, message } = {}) {
-    const at = place(), file = M.source(at.text), own = M.classAt(at.text, at.caret, file), point = pointAt(at.text, at.caret);
+  /** isInmost: a class without a name counts as well, and not the class around it. */
+  function start({ kinds, message, isInmost = false } = {}) {
+    const at = place(), file = M.source(at.text), own = isInmost && M.unnamedAt(at.text, at.caret, file) || M.classAt(at.text, at.caret, file), point = pointAt(at.text, at.caret);
     if (!own) throw new Hint('There is no class at the caret.');
     if (kinds && !kinds.includes(own.kind)) throw new Hint(message);
     return { at, file, own, step: M.stepOf(own, at.options), release: languageRelease(java, at.uri.fsPath), context: { textDocument: { uri: at.uri.toString() }, range: { start: point, end: point }, context: { diagnostics: [] } } };
@@ -77,7 +78,17 @@ function createGenerateWindows(tools, classes, methods) {
   const superConstructors = async session => (await request('java/checkConstructorsStatus', session.context).catch(() => undefined))?.constructors ?? [];
   const inheritable = async session => (await request('java/listOverridableMethods', session.context))?.methods ?? [];
   const isOwn = (own, made) => own.members.some(item => item.kind === made.kind && G.signatureOf({ ...item, name: '' }) === G.signatureOf({ ...made, name: '' }) && (made.kind === 'constructor' || item.name === made.name));
-  const supersOf = async (session, isDeep) => session.own.head.extends || session.own.head.implements ? classes.related(session, session.own, 'supertypes', isDeep) : [];
+  const supersOf = async (session, isDeep) => session.own.isUnnamed ? supersOfUnnamed(session) : session.own.head.extends || session.own.head.implements ? classes.related(session, session.own, 'supertypes', isDeep) : [];
+  /** What a class without a name is made of comes first: the enum of a constant, or the type behind `new`, for which the engine answers at that name. */
+  async function supersOfUnnamed(session) {
+    const { at, file, own } = session; let above = own.isConstant ? { uri: at.uri, type: M.classAt(at.text, own.start, file) } : undefined;
+    if (!above) {
+      const [item] = await request('textDocument/prepareTypeHierarchy', { textDocument: { uri: at.uri.toString() }, position: pointAt(at.text, own.node.name[0]) }).catch(() => undefined) ?? [], uri = item && vscode.Uri.parse(item.uri); if (uri?.scheme !== 'file' || !vscode.workspace.getWorkspaceFolder(uri)) return [];
+      const text = uri.toString() === at.uri.toString() ? at.text : await Promise.resolve(vscode.workspace.openTextDocument(uri)).then(document => document.getText().replace(/\r\n/gu, '\n')).catch(() => ''), type = text && M.classAt(text, offsetAt(text, item.selectionRange.start)); if (!type) return [];
+      above = { uri, type };
+    }
+    return [above, ...above.type.head.extends || above.type.head.implements ? await classes.related({ ...session, file: above.type.file, at: { ...at, uri: above.uri, text: above.type.file.text } }, above.type, 'supertypes', true) : []];
+  }
   /** The class right above, when it belongs to the project. */
   const above = (supers, own) => { const name = own.kind === 'class' && own.head.extends?.items[0]?.text; return name ? supers.find(({ type }) => !type.isInterface && type.name === M.simpleName(name)) : undefined; };
   function constructorAbove(parent, parameters) {
@@ -105,15 +116,16 @@ function createGenerateWindows(tools, classes, methods) {
   // ----- Override Methods and Implement Methods
 
   async function inherit(kind) {
-    const session = start({ kinds: ['class', 'enum', 'record', 'interface'], message: 'An annotation has no methods to override.' }), { own } = session, isImplement = kind === 'implement';
+    const session = start({ kinds: ['class', 'enum', 'record', 'interface'], message: 'An annotation has no methods to override.', isInmost: true }), { own } = session, isImplement = kind === 'implement', none = isImplement ? 'There is no method to implement here.' : 'There is no method to override here.';
     const list = (await inheritable(session)).filter(item => !isImplement || item.unimplemented || item.declaringClassType === 'interface' || plainName(item.declaringClass) === 'java.lang.Record');
-    const constructors = !isImplement && own.kind === 'class' ? await superConstructors(session) : [];
-    if (!list.length && !constructors.length) throw new Hint(isImplement ? 'There is no method to implement here.' : 'There is no method to override here.');
+    // A class without a name can't have a constructor.
+    const constructors = !isImplement && own.kind === 'class' && !own.isUnnamed ? await superConstructors(session) : [];
+    if (!list.length && !constructors.length) throw new Hint(none);
     const supers = await supersOf(session, true), parent = above(supers, own), parentName = own.head.extends?.items[0]?.text;
     const entries = await entriesOf(session, list, supers);
     const library = parentName ? entries.find(item => !item.isInterface && M.simpleName(item.owner) === M.simpleName(parentName))?.owner ?? M.simpleName(parentName) : OBJECT;
     const starts = paired(constructors, (await beginnings(session, constructors)).made).flatMap((made, index) => made && !isOwn(own, made) ? [{ id: `constructor ${index}`, made, begin: constructors[index], owner: parent?.type.fullName ?? library, from: parent, member: constructorAbove(parent, constructors[index].parameters) }] : []);
-    const all = [...starts, ...entries]; if (!all.length) throw new Hint('There is no method to override here.');
+    const all = [...starts, ...entries]; if (!all.length) throw new Hint(none);
     // Classes of the project first, then those of libraries, java.lang.Object, and the interfaces of libraries.
     const rank = owner => { const index = supers.findIndex(({ type }) => type.fullName === owner), first = all.findIndex(item => item.owner === owner); return index >= 0 ? (supers[index].type.isInterface ? 1000 : 0) + index : (owner === OBJECT ? 4000 : all[first].isInterface ? 5000 : 3000) + first; };
     const orderOf = item => item.begin ? -1 : item.member ? item.member.start : item.owner === OBJECT ? OBJECT_ORDER.indexOf(item.made.name) : all.indexOf(item);
@@ -140,6 +152,8 @@ function createGenerateWindows(tools, classes, methods) {
     for (const item of chosen) if (item.from && item.member?.doc) docs.set(item, G.docOf(item.from.type, item.member));
     if (!outside.length) return docs;
     const [first] = await request('textDocument/prepareTypeHierarchy', { textDocument: { uri: at.uri.toString() }, position: pointAt(at.text, own.node.name[0]) }).catch(() => undefined) ?? [], queue = first ? [first] : [];
+    // For a class without a name that is the type it is made of, and no class of its own.
+    if (first && own.isUnnamed) uris.set(M.simpleName(first.name ?? ''), first.uri);
     while (queue.length && uris.size < 60) {
       const item = queue.shift();
       for (const other of await request('typeHierarchy/supertypes', { item }).catch(() => undefined) ?? []) { const name = M.simpleName(other.name ?? ''); if (!uris.has(name)) { uris.set(name, other.uri); queue.push(other); } }
@@ -295,18 +309,18 @@ function createGenerateWindows(tools, classes, methods) {
 
   /** The rows that fit the place of the caret. Answers what was chosen, to be run when the popup is done. */
   async function choose() {
-    const at = place(), own = M.classAt(at.text, at.caret), isInside = own !== undefined && own.at <= at.caret && at.caret <= own.end, rows = [], add = (label, run, more = {}) => rows.push({ ...more, label, run });
+    const at = place(), own = M.classAt(at.text, at.caret), isUnnamed = M.unnamedAt(at.text, at.caret) !== undefined, isInside = own !== undefined && own.at <= at.caret && at.caret <= own.end, rows = [], add = (label, run, more = {}) => rows.push({ ...more, label, run });
     if (isInside && ['class', 'enum', 'record'].includes(own.kind)) {
-      const canSet = G.accessorFields(own, 'set').length > 0, hasParents = own.kind === 'record' || own.kind === 'class' && (own.head.extends ?? own.head.implements) !== undefined;
+      const canSet = G.accessorFields(own, 'set').length > 0, hasParents = isUnnamed || own.kind === 'record' || own.kind === 'class' && (own.head.extends ?? own.head.implements) !== undefined;
       // The popup doesn't wait long for what there is to implement.
-      const listed = hasParents ? await soon(inheritable(start()), 700) : [];
+      const listed = hasParents ? await soon(inheritable(start({ isInmost: true })), 700) : [];
       add('Constructor', constructor);
       if (G.accessorFields(own, 'get').length) add('Getter', () => accessors('get'));
       if (canSet) { add('Setter', () => accessors('set')); add('Getter and Setter', () => accessors('both')); }
       if (own.kind !== 'enum' && G.instanceFields(own).length) add('equals() and hashCode()', equals);
       add('toString()', string);
       add('Override Methods…', () => inherit('override'), { key: 'Ctrl+O', line: true });
-      if (own.kind === 'record' || !listed || listed.some(item => item.unimplemented || item.declaringClassType === 'interface')) add('Implement Methods…', () => inherit('implement'), { key: 'Ctrl+I' });
+      if (own.kind === 'record' && !isUnnamed || !listed || listed.some(item => item.unimplemented || item.declaringClassType === 'interface')) add('Implement Methods…', () => inherit('implement'), { key: 'Ctrl+I' });
       if (own.members.some(item => item.kind === 'field' && isObject(item.type))) add('Delegate Methods…', delegate);
     }
     if (isInside) add('Test…', () => execute('rocketbrain.java.createTest'));

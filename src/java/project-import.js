@@ -26,8 +26,8 @@ const nestedModelNames = new Set(['pom.xml', 'build.gradle', 'build.gradle.kts']
 const NESTED_BUILD_LIMITS = Object.freeze({ depth: 8, entries: 20000, candidates: 512 });
 const ECLIPSE_WORKSPACE_LIMITS = Object.freeze({ children: 256, projects: 30, entries: 256 });
 
-function eclipseXml(file, expectedRoot) {
-  const contents = fs.readFileSync(file, 'utf8');
+const eclipseXml = (file, expectedRoot) => eclipseTree(fs.readFileSync(file, 'utf8'), expectedRoot);
+function eclipseTree(contents, expectedRoot) {
   if (/<!\s*(?:DOCTYPE|ENTITY)/i.test(contents)) {
     throw fail('Eclipse project declarations with XML entities are outside this import review.');
   }
@@ -56,6 +56,27 @@ function eclipseChild(node, name) {
   const children = node?.children.filter(child => child.name === name) || [];
   if (children.length > 1) throw fail(`Duplicate Eclipse <${name}> metadata.`);
   return children[0];
+}
+
+// The filter that the Java engine writes into the .project of every project that it takes in.
+function isEngineFilter(filter) {
+  if (filter.name !== 'filter' || filter.children.length !== 4) return false;
+  const matcher = eclipseChild(filter, 'matcher'), textOf = (node, name) => eclipseChild(node, name)?.text.trim();
+  return /^\d+$/.test(textOf(filter, 'id') || '') && textOf(filter, 'name') === '' && textOf(filter, 'type') === '30' &&
+    matcher?.children.length === 2 && textOf(matcher, 'id') === 'org.eclipse.core.resources.regexFilterMatcher' &&
+    textOf(matcher, 'arguments') === 'node_modules|\\.git|__CREATED_BY_JAVA_LANGUAGE_SERVER__';
+}
+// The same for two .project files that say the same about the project. To add its filter the engine writes the whole file anew: with its own
+// spaces, with elements that say nothing, and in its own order. That is no change of the reviewed project.
+function descriptionDigest(contents) {
+  const said = node => {
+    const children = node.children.filter(child => !isEngineFilter(child)).map(said).filter(Boolean), text = node.text.trim();
+    return children.length || text || Object.keys(node.attributes).length ? [node.name, node.attributes, text, children] : null;
+  };
+  try {
+    const [, attributes, , children] = said(eclipseTree(contents, 'projectDescription'));
+    return hash([attributes, children.sort((a, b) => a[0].localeCompare(b[0]))]);
+  } catch { return hash(contents); }
 }
 
 function eclipsePath(root, relative, type) {
@@ -125,9 +146,10 @@ function eclipseProject(root, directory) {
       unsupported.push({ kind: kind || '', path: entryPath || '' });
     }
   }
+  const text = fs.readFileSync(file, 'utf8');
   return Object.freeze({ name, root: directory, relative: path.relative(root, directory),
     projectFile: file, classpathFile: classpath,
-    projectDigest: hash(fs.readFileSync(file, 'utf8')),
+    projectDigest: descriptionDigest(text), textDigest: hash(text),
     classpathDigest: hash(fs.readFileSync(classpath, 'utf8')),
     sourceRoots: Object.freeze(sourceRoots), libraries: Object.freeze(libraries),
     projectReferences: Object.freeze(projectReferences), unsupported: Object.freeze(unsupported) });
@@ -192,11 +214,12 @@ function reviewEclipseWorkspace(selection) {
   if (projects.length && modelRoots.size > ECLIPSE_WORKSPACE_LIMITS.projects) {
     throw fail(`The Eclipse workspace declares more than ${ECLIPSE_WORKSPACE_LIMITS.projects} Java project roots across Eclipse, Maven and Gradle. Open a smaller workspace.`);
   }
+  const idBy = digest => hash([root, projects.map(project => [project.relative, project.name,
+    project[digest], project.classpathDigest, project.sourceRoots, project.libraries,
+    project.projectReferences, project.unsupported]), problems, companionModels]);
+  // Up to 0.493 a .project was known by its bytes, and the separate models that were made then still are.
   return Object.freeze({ root, projects: Object.freeze(projects), problems: Object.freeze(problems),
-    observedModelRoots: modelRoots.size,
-    reviewId: hash([root, projects.map(project => [project.relative, project.name,
-      project.projectDigest, project.classpathDigest, project.sourceRoots, project.libraries,
-      project.projectReferences, project.unsupported]), problems, companionModels]) });
+    observedModelRoots: modelRoots.size, reviewId: idBy('projectDigest'), textReviewId: idBy('textDigest') });
 }
 
 function verifyEclipseWorkspaceReview(review) {
@@ -253,7 +276,8 @@ function regularDescriptor(root, name) {
 function rootCandidates(root) {
   return descriptors.flatMap(item => {
     const file = regularDescriptor(root, item.file);
-    return file ? [{ ...item, path: file, digest: hash(fs.readFileSync(file, 'utf8')),
+    return file ? [{ ...item, path: file,
+      digest: (item.model === 'eclipse' ? descriptionDigest : hash)(fs.readFileSync(file, 'utf8')),
       moduleGraph: verifiedModuleGraph(root, item.model, [root]),
       ...(item.model === 'gradle' && { moduleReview: gradleImportReview(root) }) }] : [];
   });
@@ -507,4 +531,4 @@ function reviewExistingSourcesConfiguration(review, input) {
 
 module.exports = { reviewProjectSelection, verifyProjectReview, reviewNestedBuilds,
   reviewExistingSourcesConfiguration, reviewEclipseWorkspace, verifyEclipseWorkspaceReview,
-  reviewEclipseWorkspaceSelection, eclipseXml, eclipseChild };
+  reviewEclipseWorkspaceSelection, eclipseXml, eclipseChild, descriptionDigest };

@@ -98,8 +98,9 @@ class TemplateSession {
 
 	// ----- The values that are offered
 	private openList(rows: readonly TemplateRow[], chosen: number) {
+		// What the options were is copied: the editor writes a new value into the object of the old one.
 		const quiet = { quickSuggestions: false, suggestOnTriggerCharacters: false, wordBasedSuggestions: 'off' } as const, raw = (this.editor.getRawOptions?.() ?? {}) as Record<string, unknown>;
-		this.loud = Object.fromEntries(Object.keys(quiet).map(key => [key, raw[key] ?? (key === 'wordBasedSuggestions' ? 'matchingDocuments' : true)])); this.editor.updateOptions(quiet as Parameters<ICodeEditor['updateOptions']>[0]);
+		this.loud = Object.fromEntries(Object.keys(quiet).map(key => [key, structuredClone(raw[key]) ?? (key === 'wordBasedSuggestions' ? 'matchingDocuments' : true)])); this.editor.updateOptions(quiet as Parameters<ICodeEditor['updateOptions']>[0]);
 		this.list = showTemplateList(this.editor, { label: 'Values', rows: rows.map(row => ({ label: row.text, detail: row.detail })), chosen, at: () => { if (this.active < 0) return null; return this.model.getPositionAt(this.placeOf(this.active).start); }, take: index => void this.take(rows[index].text) });
 	}
 	private closeList() { if (!this.list) return; this.list.dispose(); this.list = undefined; if (this.loud) this.editor.updateOptions(this.loud as Parameters<ICodeEditor['updateOptions']>[0]); this.loud = undefined; }

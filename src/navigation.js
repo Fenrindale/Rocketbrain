@@ -15,7 +15,12 @@ const MAX_RESULTS = 120;
 // The Preview of a row of the current live connection reads its text from here (docs/desktop-04630-search-everywhere-sources.md).
 const LIVE_PREVIEW = 'rocketbrain-search-live';
 const MAX_POPUP_SESSIONS = 4;
-const MAX_TEXT_FILES = 600;
+// The files a text is looked for in. What a build made of them is left out by its kind, and by the folder it stands in.
+const TEXT_FILE = /\.(?:java|kt|kts|sql|xml|json|ya?ml|properties|gradle|md|txt|js|jsx|ts|tsx|html|css|scss|py|sh)$/iu;
+const NO_TEXT = ['class', 'jar', 'war', 'ear', 'zip', 'gz', 'exe', 'dll', 'so', 'png', 'jpg', 'gif', 'ico', 'pdf', 'woff', 'woff2', 'ttf'].map(kind => `**/*.${kind}`);
+const OUTPUT = /\/(?:target|build|out|dist|bin(?=\/(?:main|test|default)\/))(?=\/)/gu, MODULE_FILE = /^(?:pom\.xml|build\.gradle(?:\.kts)?|package\.json|.+\.iml)$/iu;
+// So long All waits for the texts. The next key goes on where this one stopped.
+const ALL_TEXT_TIME = 1000;
 const MAX_TEXT_FILE_BYTES = 256 * 1024;
 const MAX_TEXT_BYTES = 16 * 1024 * 1024;
 // The folders a search for files always skips, then Editor | File Types | Ignored Files and Folders (ignored-files.js).
@@ -37,7 +42,7 @@ function databaseKindCommand(value) {
 const searchHint = 'Search files, symbols, actions, settings and Git · # symbols · > actions · @ settings · % Git · $ database';
 
 function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase = () => false, liveSourceName = () => undefined,
-  getMode = () => undefined, desktop = false, declarationCommandRegistered = false } = {}) {
+  getMode = () => undefined, desktop = false, declarationCommandRegistered = false, allTextTime = ALL_TEXT_TIME } = {}) {
   let disposed = false;
   let recentFiles = readHistory(context.workspaceState.get(HISTORY_KEY, []));
   let historyTask = Promise.resolve();
@@ -93,35 +98,50 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
 
   /** The files of the project for one search window. What its first key found and read counts for the next ones until a file is another one. */
   function projectFiles(token) {
-    const search = { pattern: '**/*', skipped: EXCLUDED, exclude: () => excludeGlob(EXCLUDED_BASE, ignoredPatterns(vscode)), token };
-    const names = keepFiles(vscode, { ...search, most: MAX_FILES, isBrief: true }), texts = keepFiles(vscode, { ...search, most: MAX_TEXT_FILES, make: text => text.includes('\0') ? undefined : text });
-    let listed, items;
-    return { texts: () => texts.now(), dispose() { names.dispose(); texts.dispose(); },
+    const search = { pattern: '**/*', skipped: EXCLUDED, most: MAX_FILES, token }, leave = base => () => excludeGlob(base, ignoredPatterns(vscode));
+    const names = keepFiles(vscode, { ...search, exclude: leave(EXCLUDED_BASE), isBrief: true });
+    const texts = keepFiles(vscode, { ...search, exclude: leave([...EXCLUDED_BASE, ...NO_TEXT]), named: TEXT_FILE, make: text => text.includes('\0') ? undefined : text });
+    let listed, items, found, searched;
+    /** { uris, look, isPartial }: the files with a text, those that are open first, so that no limit leaves them out. */
+    async function textFiles() {
+      const { uris, look } = await texts.now();
+      if (found !== uris) { found = uris; searched = textFilesOf(uris, (vscode.workspace.workspaceFolders ?? []).map(folder => folder.uri.fsPath)); }
+      const isFull = uris.length >= MAX_FILES, open = new Set((vscode.workspace.textDocuments ?? []).map(document => document.uri.toString())), first = searched.filter(uri => open.has(uri.toString()));
+      // The list does not say whether a file it was too short for is one of the build.
+      if (isFull) for (const { uri } of vscode.workspace.textDocuments ?? []) if (isWorkspaceFile(uri) && TEXT_FILE.test(uri.path) && !first.some(other => other.toString() === uri.toString())) first.push(uri);
+      return { uris: [...first, ...searched.filter(uri => !open.has(uri.toString()))], look, isPartial: isFull };
+    }
+    return { texts: textFiles, dispose() { names.dispose(); texts.dispose(); },
       async items() { const { uris } = await names.now(); if (listed !== uris) { listed = uris; items = uris.map(fileItem); } return items; } };
   }
 
-  async function textResults(term, token, options, acceptedFileTypes, files) {
-    if (term.length < 2 || token.isCancellationRequested) return [];
-    if (acceptedFileTypes?.size === 0) return [];
-    const { uris, look } = await files.texts();
-    if (token.isCancellationRequested) return [];
-    const results = [];
-    let next = 0, inspectedBytes = 0;
+  /** Answers { items, isPartial, isLate }: what was found, whether a limit left files out, and whether time ran out before all were read. */
+  async function textResults(term, token, options, acceptedFileTypes, files, time = Infinity) {
+    const none = { items: [] }, end = Date.now() + time;
+    if (term.length < 2 || token.isCancellationRequested) return none;
+    if (acceptedFileTypes?.size === 0) return none;
+    const { uris, look, ...list } = await files.texts();
+    if (token.isCancellationRequested) return none;
+    // The rows of each file: four are read at a time, and the last one may be ready first.
+    const found = [];
+    let next = 0, count = 0, inspectedBytes = 0, { isPartial } = list, isLate = false;
     const matcher = createTextMatcher(term, options, token);
     async function scan() {
-      while (!token.isCancellationRequested && next < uris.length && results.length < MAX_RESULTS && inspectedBytes < MAX_TEXT_BYTES) {
-        const uri = uris[next++];
-        if (!/\.(?:java|kt|kts|sql|xml|json|ya?ml|properties|gradle|md|txt|js|jsx|ts|tsx|html|css|scss|py|sh)$/i.test(uri.path)) continue;
+      while (!token.isCancellationRequested && next < uris.length && count < MAX_RESULTS) {
+        if (Date.now() >= end) { isLate = true; return; }
+        const at = next++, uri = uris[at];
         if (acceptedFileTypes && !acceptedFileTypes.has(fileFamily(uri))) continue;
         let text;
         try {
           const file = await look(uri);
-          if (file.size > MAX_TEXT_FILE_BYTES || file.size < 0 || inspectedBytes + file.size > MAX_TEXT_BYTES) continue;
+          if (file.size > MAX_TEXT_FILE_BYTES || file.size < 0) { isPartial = true; continue; }
+          if (inspectedBytes + file.size > MAX_TEXT_BYTES) { isPartial = true; next = uris.length; return; }
           inspectedBytes += file.size;
           text = await file.value();
         } catch { /* A file may disappear or be unavailable while search is running. */ }
         if (text === undefined || token.isCancellationRequested) continue;
-        for (const { index, length } of await matcher.match(text)) {
+        const matches = await matcher.match(text), results = found[at] = [];
+        for (const { index, length } of matches) {
           if (results.length >= MAX_RESULTS || token.isCancellationRequested) break;
             const lineStart = text.lastIndexOf('\n', index - 1) + 1;
             const lineEnd = text.indexOf('\n', index);
@@ -136,11 +156,12 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
             results.push({ type: 'text', label: relativePath.split(/[\\/]/).pop() || relativePath,
               description: `${relativePath}:${lineNumber + 1}`, preview: line.trim().slice(0, 180), uri, range });
         }
+        count += results.length;
       }
     }
     try {
       await Promise.all(Array.from({ length: 4 }, scan));
-      return token.isCancellationRequested ? [] : results;
+      return token.isCancellationRequested ? none : { items: found.flat().slice(0, MAX_RESULTS), isPartial, isLate };
     } finally { matcher.dispose(); }
   }
 
@@ -239,7 +260,7 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
         }));
       }
 
-      if (mode === 'text') return textResults(term, token, filters.textOptions, filters.fileTypes, files);
+      if (mode === 'text') return (await textResults(term, token, filters.textOptions, filters.fileTypes, files)).items;
 
       // Search Everywhere accepts a typed absolute path even when the file is
       // outside the project. Resolve only that exact path; do not enumerate
@@ -407,7 +428,7 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
     session.results.clear();
     const term = query.trim();
     try {
-      let items;
+      let items, texts;
       // The commands that start with / are listed by the window itself (rocketbrainSearchEverywhere.ts).
       if ((tab === 'all' || tab === 'actions') && term.startsWith('/')) {
         items = [];
@@ -418,15 +439,15 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
       } else {
         let search = session.searches.get(tab);
         if (!search) { search = searchSession(session.files, modes[tab]); session.searches.set(tab, search); }
-        items = tab === 'text' ? await textResults(term, active.token, textOptions, filters.fileTypes, session.files)
-          : await search(term, active.token, filters);
+        if (tab === 'text') ({ items } = texts = await textResults(term, active.token, textOptions, filters.fileTypes, session.files));
+        else items = await search(term, active.token, filters);
       }
       if (active.token.isCancellationRequested || session.revision !== revision || !popupSessions.has(sessionId)) {
         return { revision, stale: true, items: [] };
       }
       if (tab === 'all' && !term.startsWith('/') && term.length >= 2 && term.length <= 128 && items.length < 5) {
-        const text = await textResults(term, active.token, undefined, filters.fileTypes, session.files);
-        items = [...items, ...text].slice(0, MAX_RESULTS);
+        texts = await textResults(term, active.token, undefined, filters.fileTypes, session.files, allTextTime);
+        items = [...items, ...texts.items].slice(0, MAX_RESULTS);
       }
       if (scope !== 'all') items = items.filter(item => item.type !== 'symbol' || !item.external);
       if (filterFiles) items = items.filter(item => !['file', 'text'].includes(item.type) || acceptedFileTypes.has(fileFamily(item.uri)));
@@ -446,10 +467,11 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
         ? liveScope.database : undefined;
       // Classes and symbols come from the Java server: while it is still starting or indexing, the window asks again
       // (docs/desktop-04630-search-everywhere-sources.md).
-      const waiting = ['classes', 'symbols'].includes(tab) && term.length >= 2 && !term.startsWith('/') && !rows.some(row => row.type === 'symbol') &&
+      // An empty list is no answer either as long as texts are still to be read.
+      const waiting = texts?.isLate && !rows.length || ['classes', 'symbols'].includes(tab) && term.length >= 2 && !term.startsWith('/') && !rows.some(row => row.type === 'symbol') &&
         await Promise.resolve().then(() => vscode.commands.executeCommand('rocketbrain.java.status'))
           .then(state => state?.indexingPending === true || state?.state === 'starting', () => false);
-      return { revision, recent: !term && (tab === 'all' || tab === 'files'), items: rows, databaseScope, ...waiting ? { waiting: true } : {},
+      return { revision, recent: !term && (tab === 'all' || tab === 'files'), items: rows, databaseScope, ...waiting ? { waiting: true } : {}, ...texts?.isPartial ? { partial: true } : {},
         ...(tab === 'database' && databaseSchemas && { databaseSchemas }) };
     } finally {
       active.dispose();
@@ -624,6 +646,18 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
     try { return await searchSession(files)(query, token); } finally { files.dispose(); }
   }
   return { search: searchOnce, open: openItem, dispose: () => subscription.dispose() };
+}
+
+/**
+ * The files of a list a text is looked for in. The output of a build stands at the top of the project or beside the file of a module; elsewhere
+ * a folder with such a name may be a package.
+ */
+function textFilesOf(uris, roots) {
+  const place = uri => uri.fsPath.replaceAll('\\', '/'), modules = new Set(roots.map(root => root.replaceAll('\\', '/').replace(/\/$/u, '')));
+  for (const uri of uris) { const file = place(uri), at = file.lastIndexOf('/'); if (MODULE_FILE.test(file.slice(at + 1))) modules.add(file.slice(0, at)); }
+  // The editor answers in another order each time. The rows of a word stand in the same one whenever it is typed.
+  return uris.filter(uri => { const file = place(uri); return TEXT_FILE.test(file) && ![...file.matchAll(OUTPUT)].some(({ index }) => modules.has(file.slice(0, index))); })
+    .sort((one, other) => one.fsPath < other.fsPath ? -1 : one.fsPath > other.fsPath ? 1 : 0);
 }
 
 function readHistory(value) {

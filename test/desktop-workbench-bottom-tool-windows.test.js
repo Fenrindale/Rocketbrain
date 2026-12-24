@@ -161,3 +161,40 @@ test('Maximize Tool Window on a left or right tool window takes the editor\'s wi
   await workbench.commands.executeCommand('rocketbrain.desktop.toggleMaximizedSideBar');
   assert.ok(sizeEvents().slice(start)[0][1] > 600);
 });
+
+// Java mode was left without a bottom window: its side bar is as high as the window. Set while Database Output still stood below it,
+// that height squeezed the output to its smallest, and Code OSS opened it that low the next time (installed 0.494.0).
+test('a layout hides what it does not show before it sizes the rest', async () => {
+  const java = {
+    locations: {}, viewLocations: {}, visible: { sidebar: 'workbench.view.extension.rocketbrain' }, parts: { sidebar: true, auxiliary: false, panel: false },
+    sizes: { sidebar: { width: 300, height: 780 }, panel: { width: 1400, height: 300 } }, structureVisible: false, panelPosition: 2, sideBarPosition: 0,
+  };
+  const workbench = createWorkbench('datagrip', false, 1, [], { profileStorage: new Map([
+    ['rocketbrain.workbench.layout.java', 'custom'], ['rocketbrain.workbench.layoutState.java', JSON.stringify(java)]]) });
+  await flush();
+  await workbench.openView('rocketbrain.results');
+  await flush();
+  const from = workbench.events.length;
+  workbench.button('Java Mode').listeners.get('click')();
+  for (let turn = 0; turn < 5; turn++) await flush();
+  const now = workbench.events.slice(from), hidden = now.findIndex(event => event[0] === 'hidden' && event[1] === true && event[2] === 'workbench.parts.panel');
+  const sized = now.findIndex(event => event[0] === 'size' && event[1] === 'workbench.parts.sidebar' && event[3] === 780);
+  assert.ok(hidden >= 0 && sized >= 0, JSON.stringify(now));
+  assert.ok(hidden < sized, 'Database Output is gone before the side bar grows');
+});
+
+// Select Opened File stood as it was when Files was last drawn, whatever file came to the front.
+test('Select Opened File of Files turns on and off with the file in front', async () => {
+  const workbench = createWorkbench('datagrip');
+  await flush();
+  workbench.viewExpanded.delete('rocketbrain.dbFiles');
+  workbench.viewContainers.set('rocketbrain.dbFiles', 'workbench.view.extension.rocketbrain-database-files');
+  const button = name => workbench.toolHeader('auxiliarybar').children.find(item => item.className === 'rb-files-header-actions')?.children.find(item => item.attributes.get('aria-label') === name);
+  const states = [];
+  for (const [key, value] of [['isWorkspaceTrusted', true], ['rocketbrain.dbFiles.canSelectOpenedFile', true], ['rocketbrain.dbFiles.canSelectOpenedFile', false], ['rocketbrain.dbFiles.canSelectOpenedFile', true]]) {
+    workbench.updateContext(key, value); states.push(button('Select Opened File')?.disabled);
+  }
+  assert.deepEqual(states.slice(1), [false, true, false]);
+  // Trust given or taken while the window stands does the same for Attach Directory to Project.
+  assert.equal(button('Attach Directory to Project').disabled, false); workbench.updateContext('isWorkspaceTrusted', false); assert.equal(button('Attach Directory to Project').disabled, true);
+});

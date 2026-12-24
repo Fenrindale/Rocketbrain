@@ -288,7 +288,9 @@ function registerInspections(context, vscode, { getMode = () => 'intellij', proj
     await ready;
     // With a file of its own the engine no longer asks for the indentation of the editor, which its fixes and generated code need.
     const java = vscode.workspace.getConfiguration?.('editor', { languageId: 'java' }), width = Number(java?.get('tabSize')) || 4, indent = Number(java?.get('indentSize')) || width;
-    const style = { 'tabulation.char': java?.get('insertSpaces') === false ? 'tab' : 'space', 'tabulation.size': java?.get('insertSpaces') === false ? width : indent, 'indentation.size': indent };
+    const style = { 'tabulation.char': java?.get('insertSpaces') === false ? 'tab' : 'space', 'tabulation.size': java?.get('insertSpaces') === false ? width : indent, 'indentation.size': indent,
+      // The values of an array and of an annotation stand without spaces around them, as Editor > Code Style > Java > Spaces has it: new int[]{1, 2}.
+      ...Object.fromEntries(['before_opening', 'after_opening', 'before_closing'].map(place => [`insert_space_${place}_brace_in_array_initializer`, 'do not insert'])) };
     const text = ['eclipse.preferences.version=1', ...Object.entries(engineOptions(active())).map(([name, value]) => `${name}=${value}`), ...Object.entries(style).map(([name, value]) => `org.eclipse.jdt.core.formatter.${name}=${value}`)].join('\n') + '\n';
     const where = join(ideFolder, 'engine'), uri = join(where, `${crypto.createHash('sha256').update(text).digest('hex').slice(0, 20)}.prefs`);
     try { await files.stat(uri); } catch { await files.createDirectory(where); await write(uri, text); }

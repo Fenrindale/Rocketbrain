@@ -128,6 +128,36 @@ function scan(text, file = source(text)) {
   return { types, methods, calls };
 }
 
+/**
+ * What was found in a text, as it stands in the next one (file), in which a bracket is open or a statement cannot be read yet. Such a text
+ * hides declarations or puts them into another class. So what the edit has left alone is taken over, each at its place of now, and only
+ * what stands in the edit itself is taken from the new text (scanned). When all classes can be read (isWhole), only a call may be missing:
+ * the one in the statement behind words that are still being typed. moved: each item that was taken over with the one of now.
+ */
+function moveFound(found, before, file, scanned, isWhole = false) {
+  const { text: after, tokens, parts } = file, most = Math.min(before.length, after.length), starts = lineStarts(after), moved = new Map(), all = {}; let head = 0, tail = 0;
+  while (head < most && before[head] === after[head]) head++;
+  while (tail < most - head && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail++;
+  const now = offset => offset < head ? offset : offset >= before.length - tail ? offset + after.length - before.length : undefined;
+  const place = at => { const line = firstWhere(starts.length, index => starts[index] > at) - 1; return { at, line, character: at - starts[line] }; };
+  const move = item => {
+    const own = { ...item }; for (const key of ['at', 'ownerAt', 'body', 'method']) if (own[key] !== undefined && (own[key] = now(own[key])) === undefined) return undefined;
+    const local = item.local?.map(({ at }) => now(at)); return local?.includes(undefined) ? undefined : { ...own, ...place(own.at), ...local && { local: local.map(place) } };
+  };
+  if (isWhole) {
+    const calls = new Set(parts.filter(part => part.type === 'call' && part.name).map(part => part.name[1])), methods = new Set(scanned.methods.map(item => item.at));
+    const isUnread = at => { const index = firstWhere(tokens.length, other => tokens[other].start >= at), name = tokens[index]; return name?.start === at && tokens[index + 1]?.value === '(' && !calls.has(at + name.value.length); };
+    for (const item of found.calls) { const next = move(item); if (next && methods.has(next.method) && isUnread(next.at)) moved.set(item, next); }
+    return { found: moved.size ? { ...scanned, calls: [...scanned.calls, ...moved.values()].sort((a, b) => a.at - b.at) } : scanned, moved };
+  }
+  for (const list of ['types', 'methods', 'calls']) {
+    const lost = new Set(); for (const item of found[list]) { const next = move(item); if (next) moved.set(item, next); else lost.add(now(item.at)); }
+    const kept = found[list].map(item => moved.get(item)).filter(Boolean), taken = new Set(kept.map(item => item.at));
+    all[list] = [...kept, ...scanned[list].filter(({ at }) => !taken.has(at) && (at >= head && at < after.length - tail || lost.has(at)))].sort((a, b) => a.at - b.at);
+  }
+  return { found: all, moved };
+}
+
 const CLASS_WORDS = new Set(['class', 'interface', 'enum', 'record']), CLOSING = { __proto__: null, '(': ')', '[': ']', '{': '}' };
 const MODULE = /(?:^|[;} ])module [\p{L}_$][\p{L}\p{N}_$]*(?: \. [\p{L}_$][\p{L}\p{N}_$]*)*$/u;
 const HEAD_WORDS = new Set(['public', 'protected', 'private', 'static', 'final', 'abstract', 'sealed', 'non', '-', 'strictfp', '@']);
@@ -136,7 +166,7 @@ const HEAD_WORDS = new Set(['public', 'protected', 'private', 'static', 'final',
  * the classes, of those within a method too, and all that stands outside of them; names: the methods, fields and constants, by name.
  * What a method does is not in it: an edit there can only change the answer about a call behind it (basis). classes: the number of each
  * class, by the place of its body. isWhole: false while a bracket is open or a statement around a class cannot be read, when the engine
- * may take the text for something else.
+ * may take the text for something else. isOpen: the former alone. An open brace takes what is declared behind it into the body around it.
  * It is read from the words and signs alone, so that a statement that is still being typed hides no class that stands behind it.
  */
 function outline({ tokens, parts }) {
@@ -207,9 +237,10 @@ function outline({ tokens, parts }) {
     } else if (value === ';' && around.sign !== '(') { if (around.index !== undefined) { member(around, around.from, at, false); around.isConstants = false; } if (around !== root) around.from = at + 1; around.word = undefined; }
     else if (CLASS_WORDS.has(value) && values[at - 1] !== '.' && isWord(values[at + 1]) && (value !== 'record' || ['(', '<'].includes(values[at + 2]))) around.word = at;
   }
+  const isOpen = !isWhole || open.length > 1;
   isWhole &&= open.length === 1 && parts.filter(part => part.type === 'class-body').length === classes.size; while (open.length > 1) close(tokens.length);
   frame.push(words(root.from, tokens.length));
-  return { frame: frame.join('\n'), names, classes, isWhole };
+  return { frame: frame.join('\n'), names, classes, isWhole, isOpen };
 }
 /** What an edit has changed of an outline: all may be new (isAll), or only what has one of some names. */
 function difference(before, after) {
@@ -276,7 +307,6 @@ function marksOf(found, answer) {
   for (const call of found.calls) if (call.isSure || answer('declaration', call) === true) put(down, call, 'recursive', 'call');
   return [...up.values(), ...down.values()].sort((a, b) => a.line - b.line || (a.kind === 'implementing' || a.kind === 'overriding' ? -1 : 1));
 }
-
 const namesIn = path => { const names = [...path].reverse(); return { segments: names.flatMap((name, index) => index ? [IN, chip(name)] : [chip(name)]), label: names.join(' in ') }; };
 /** The name of a class in the words of the tooltip and of the list: "Inner in Outer", "Anonymous in backup in Tap". */
 function nameOf(file, item) {
@@ -383,4 +413,4 @@ const listTitle = (own, count) => `Choose Implementation of ${targetName(own)} (
 /** A row of that list. */
 const rowOf = target => ({ label: target.label, detail: target.package ? `(${target.package})` : '', icon: target.icon });
 
-module.exports = { KEYS, MOST_LISTED, bodiesOf, bodyAt, byName, declaredAnew, difference, identities, keyOf, listTitle, marksOf, methodAt, namedMethod, outline, plan, questions, rowOf, scan, targetAt, targetName, targetNamed, tooltip };
+module.exports = { KEYS, MOST_LISTED, bodiesOf, bodyAt, byName, declaredAnew, difference, identities, keyOf, listTitle, marksOf, methodAt, moveFound, namedMethod, outline, plan, questions, rowOf, scan, targetAt, targetName, targetNamed, tooltip };

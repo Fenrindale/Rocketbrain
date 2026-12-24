@@ -16,7 +16,7 @@ const KEY = 'rocketbrain.editor.disabledIntentions';
 // The services of Code OSS are not here; the page and the filter are used without them.
 const services = { name: 'code-oss', setup(build) {
   build.onResolve({ filter: /^\.\.\/\.\.\// }, ({ path: name }) => ({ path: name, namespace: 'code-oss' }));
-  build.onLoad({ filter: /.*/, namespace: 'code-oss' }, () => ({ contents: 'export const CommandsRegistry = { registerCommand(id, run) { (globalThis.rbCommands ??= new Map()).set(id, run); } }; export const IConfigurationService = "configuration"; export const ILanguageFeaturesService = "features";' }));
+  build.onLoad({ filter: /.*/, namespace: 'code-oss' }, () => ({ contents: 'export const CommandsRegistry = { registerCommand(id, run) { (globalThis.rbCommands ??= new Map()).set(id, run); } }; export const IConfigurationService = "configuration"; export const ILanguageFeaturesService = "features"; export const ILanguageService = "languages"; export const tokenizeToString = async () => ""; export const LightBulbWidget = globalThis.rbBulb ?? class { update() {} };' }));
 } };
 const bundle = async options => (await build({ bundle: true, write: false, plugins: [services], ...options })).outputFiles[0].text;
 async function load() {
@@ -82,6 +82,25 @@ test('an intention that is off takes its action away in its languages, whoever o
   assert.equal(await empty.provideCodeActions(model), undefined);
   assert.deepEqual(registry.all(undefined), []);
   undo.dispose(); assert.equal(registry.all(model)[0], provider);
+});
+
+test('the bulb goes out where the list of Alt+Enter would open nothing', async () => {
+  // The three members of the bulb of Code OSS that count here.
+  const bulb = class { calls = []; constructor(editor) { this._editor = editor; } update(actions, trigger, at) { this.calls.push(['show', actions.validActions.length, trigger, at]); } hide() { this.calls.push('hide'); } gutterHide() { this.calls.push('gutter'); } };
+  globalThis.rbBulb = bulb; const own = bulb.prototype.update; try { await load(); } finally { delete globalThis.rbBulb; }
+  globalThis.rbCommands.get('rocketbrain.desktop.intentions.start')({ get: () => ({ getValue: () => undefined, onDidChangeConfiguration() {}, codeActionProvider: { all: () => [] } }) }); delete globalThis.rbCommands; assert.notEqual(bulb.prototype.update, own);
+  const text = 'class A {\n    private int size;\n    Object b = new Object() { int c; };\n}\n', getOffsetAt = ({ lineNumber, column }) => text.split('\n').slice(0, lineNumber - 1).reduce((sum, line) => sum + line.length + 1, 0) + column - 1;
+  /** What the bulb does with these actions, with the caret at a place or a word selected. */
+  const shown = (actions, { language = 'java', at = { lineNumber: 2, column: 22 }, isSelected = false, model = { getLanguageId: () => language, getValue: () => text, getOffsetAt } } = {}) => { const widget = new bulb({ getModel: () => model, getSelection: () => ({ isEmpty: () => !isSelected, getPosition: () => at }) }); widget.update({ validActions: actions.map(action => ({ action: typeof action === 'string' ? { title: action } : action })) }, 'auto', at); return widget.calls; };
+  const field = ['Add Javadoc comment', "Generate Getter and Setter for 'size'", "Generate Getter for 'size'", "Change modifier for 'size'", "Add final modifier for 'size'"], fix = { title: "Remove field 'size'", kind: 'quickfix', diagnostics: [{ severity: 4, startLineNumber: 2, startColumn: 17, endLineNumber: 2, endColumn: 21 }] }, dark = ['gutter', 'hide'];
+  assert.deepEqual(shown(field), dark, 'behind the semicolon of a private field'); assert.deepEqual(shown([...field, 'Add access modifier']), [['show', 6, 'auto', { lineNumber: 2, column: 22 }]], 'the whole set, as a press on the bulb shows it');
+  // The fix of an unused field counts at its name alone, and an error everywhere on the line.
+  assert.deepEqual(shown([...field, fix]), dark); assert.equal(shown([...field, fix], { at: { lineNumber: 2, column: 18 } })[0][0], 'show'); assert.equal(shown([{ ...fix, diagnostics: [{ ...fix.diagnostics[0], severity: 8 }] }])[0][0], 'show');
+  // Two of the engine's have a place in the list by what is selected and where the caret is.
+  assert.deepEqual(shown(['Extract to local variable']), dark); assert.equal(shown(['Extract to local variable'], { isSelected: true })[0][0], 'show');
+  assert.deepEqual(['new Object', 'int c'].map(word => { const before = text.slice(0, text.indexOf(word) + 1).split('\n'); return shown(['Convert anonymous to nested class'], { at: { lineNumber: before.length, column: before.at(-1).length } })[0] === 'gutter'; }), [false, true], 'before the body and in it');
+  // The names of the Java engine say nothing about other languages, and without a text Code OSS decides.
+  assert.equal(shown(field, { language: 'sql' })[0][0], 'show'); assert.deepEqual(shown([]), dark); assert.equal(shown(field, { model: null })[0][0], 'show');
 });
 
 test('the filter follows the setting and starts once', async () => {

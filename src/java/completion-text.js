@@ -4,7 +4,7 @@
 // of a while, the block of a try, a blank behind a keyword, the semicolon of a statement that is there already. A `$0` is the caret.
 
 const { lexJava } = require('../spring/java');
-const { anonymousHead, anonymousProposal, behindName } = require('./anonymous-class');
+const { behindName } = require('./anonymous-class');
 
 const HEADS = new Set(['if', 'while', 'for', 'switch', 'synchronized', 'catch']);
 const BLOCKS = new Set(['do', 'try', 'finally']);
@@ -71,22 +71,25 @@ function creationText(text, rest) {
 
 /**
  * What is written instead of the text of the engine: { text, swallow }, or nothing where the engine is right. `rest` is what stands
- * behind the name that is completed, `isWanted` whether the type is the one that is expected, `declared` the type of the variable that
- * a `new` gives its value to. `isMember` says that a whole method is written, which has an empty line below it; `isAnonymous` that the
- * braces of an anonymous class are, which get their methods behind the completion (anonymous-class.js).
+ * behind the name that is completed, `isWanted` whether the type is the one that is expected, `anonymous` what the engine proposes for an
+ * anonymous class behind a `new` (anonymousClasses). `isMember` says that a whole method is written, which has an empty line below it;
+ * `isAnonymous` that the braces of an anonymous class are, which get their methods behind the completion (anonymous-class.js).
  */
-function completedText({ name, kind, text, place, facts, rest, isWanted = false, declared }) {
+function completedText({ name, kind, text, place, facts, rest, isWanted = false, anonymous }) {
   if (place.kind === 'import') { const plain = kind === 'Keyword' ? `${name} ` : text.replace(/\$\{0:\*\}/u, '').replace(/;$/u, ''); return plain === text ? undefined : { text: plain, swallow: 0 }; }
   if (kind === 'Keyword') return keywordText(name, { facts, rest });
   if (kind === 'Method' || kind === 'Constructor' || kind === 'Class' || kind === 'Interface') {
     // A getter, a setter and an overriding method: what is in their braces is selected.
     const body = /^((?:@Override\s+)?(?:public|protected)[^{]*\{\r?\n\s*)([^$\s][^\r\n]*)(\r?\n\s*\})$/u.exec(text); if (body) return { text: `${body[1]}\${0:${body[2].replace(/[\\$}]/gu, sign => `\\${sign}`)}}${body[3]}`, swallow: 0, isMember: true };
     if (facts.isMember && /^(?:@Override\s|public\s|protected\s)[\s\S]*\}$/u.test(text)) return { text, swallow: 0, isMember: true };
-    // The type that is expected: types and empty brackets that are there go, and the original writes no semicolon in basic completion.
-    const anonymous = place.kind === 'new' ? anonymousProposal(text) : undefined, head = anonymous && anonymousHead(anonymous, declared).replace(/[\\$}]/gu, sign => `\\${sign}`), { all, hasBody } = anonymous ? behindName(rest) : {}; if (anonymous && isWanted && !hasBody) return { text: `${head}() {\n\t$0\n}`, swallow: all, isAnonymous: true };
+    if (anonymous) {
+      // The type that is expected: types and empty brackets that are there go, and the original writes no semicolon in basic completion.
+      const head = anonymous.head.replace(/[\\$}]/gu, sign => `\\${sign}`), { types, all, hasBody } = behindName(rest); if (anonymous.isWanted && !hasBody) return { text: `${head}() {\n\t$0\n}`, swallow: all, isAnonymous: true };
+      // Of another type only the name comes, with the caret behind its brackets. A class that has its braces already gets another name too.
+      return types || /^\s*\(/u.test(rest) ? creationText(`${head}()`, rest) : { text: anonymous.hasArguments ? `${head}($0)` : `${head}()`, swallow: 0 };
+    }
     if (/;(?:\$\{0\}|\$0)?$/u.test(text) && rest[0] === ';') return { text, swallow: 1 };
-    // A class that has its braces already only gets another name.
-    const created = place.kind !== 'new' ? '' : hasBody ? `${head}()` : isWanted ? text : text.replace(BRACES, ''); if (created.endsWith('()')) return creationText(created, rest);
+    const created = place.kind !== 'new' ? '' : isWanted ? text : text.replace(BRACES, ''); if (created.endsWith('()')) return creationText(created, rest);
   }
   if (place.kind === 'annotation' && !text.includes('(')) return { text: VALUED.has(name) && rest[0] !== '(' ? `${text.trimEnd()}($0)` : text.trimEnd(), swallow: 0 };
   return undefined;

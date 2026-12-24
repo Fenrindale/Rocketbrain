@@ -69,6 +69,52 @@ test('Shift+Escape in Project leaves Structure alone on the left until Structure
   assert.equal(pressed(workbench, 'Project'), 'false');
 });
 
+// Code OSS only folds one of two views that share a side: the focus stayed in the folded one, and its key did nothing afterwards.
+test('a window that hides from a shared side gives the focus to the editor before it goes', async () => {
+  for (const [name, view, command] of [['Structure', 'outline', 'focusStructureToolWindow'], ['Bookmarks', bookmarks, 'focusBookmarksToolWindow']]) {
+    const workbench = await java();
+    await workbench.commands.executeCommand('rocketbrain.desktop.' + command);
+    await settle();
+    workbench.focus('workbench.parts.sidebar', view);
+    const before = workbench.events.length;
+    await workbench.commands.executeCommand('rocketbrain.desktop.hideActiveToolWindow');
+    await settle();
+    const done = workbench.events.slice(before), focus = done.findIndex(([kind, part]) => kind === 'focus-part' && part === 'workbench.parts.editor'), close = done.findIndex(([kind, id]) => kind === 'close-view' && id === view);
+    assert.ok(focus >= 0 && close > focus, name + ': ' + JSON.stringify(done));
+    assert.ok(!done.some(([kind, value]) => kind === 'hidden' && value === true || kind === 'close-container'), name + ' leaves Project');
+    // The key of the window asks for this: with the hidden view as the focused one it would neither show nor hide it.
+    await new Promise(resolve => setTimeout(resolve, 5));
+    assert.equal(workbench.contextValue('focusedView'), '', name);
+  }
+});
+
+test('hiding Structure without the focus in it leaves the focus where it is', async () => {
+  const workbench = await java();
+  await workbench.commands.executeCommand('rocketbrain.desktop.focusStructureToolWindow');
+  await settle();
+  workbench.focus('workbench.parts.sidebar', 'rocketbrain.project');
+  const before = workbench.events.length;
+  workbench.button('Structure').listeners.get('click')();
+  await settle();
+  const done = workbench.events.slice(before);
+  assert.ok(done.some(([kind, id]) => kind === 'close-view' && id === 'outline'));
+  assert.ok(!done.some(([kind]) => kind === 'focus-part'));
+});
+
+test('hiding the upper window gives the focus to the editor, not to the one that stays', async () => {
+  const workbench = createWorkbench('datagrip', false, 1, [], { auxiliaryPaneTitles: ['Files', 'Structure'] });
+  await settle();
+  await workbench.commands.executeCommand('rocketbrain.desktop.focusStructureToolWindow');
+  await settle();
+  workbench.focus('workbench.parts.auxiliarybar', 'rocketbrain.dbFiles');
+  const before = workbench.events.length;
+  await workbench.commands.executeCommand('rocketbrain.desktop.hideActiveToolWindow');
+  await settle();
+  const done = workbench.events.slice(before), shown = done.findLastIndex(([kind, id]) => kind === 'command' && id === 'outline.focus');
+  assert.ok(shown >= 0 && done.findLastIndex(([kind, part]) => kind === 'focus-part' && part === 'workbench.parts.editor') > shown, JSON.stringify(done));
+  assert.equal(workbench.visible.get(2), 'outline');
+});
+
 test('Structure replaces Bookmarks below Project, as both are Left Bottom tool windows', async () => {
   const workbench = await java();
   await workbench.commands.executeCommand('rocketbrain.desktop.focusBookmarksToolWindow');

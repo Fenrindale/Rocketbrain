@@ -68,7 +68,7 @@ function fakeModel(uri, text, languageId = 'java') {
   return model;
 }
 function fakeEditor(model, commands, settings = {}) {
-  const events = { model: emitter(), hidden: emitter(), content: emitter(), tokens: emitter(), scroll: emitter(), caret: emitter(), mouse: emitter() };
+  const events = { decorations: emitter(), model: emitter(), hidden: emitter(), content: emitter(), tokens: emitter(), scroll: emitter(), caret: emitter(), mouse: emitter() };
   const regions = [], restored = [], changed = emitter();
   // A line is 10 high. Hiding lines leaves the scroll position where it is; the lines after them come up.
   let scrollTop = 0;
@@ -77,9 +77,11 @@ function fakeEditor(model, commands, settings = {}) {
     getModel: () => editor.model, getSelections: () => editor.selections, getVisibleRanges: () => editor.visible, hasTextFocus: () => editor.focused,
     setSelections: next => { editor.selections = next.map(item => item.startLineNumber ? item : selection(item.selectionStartLineNumber, item.selectionStartColumn, item.positionLineNumber, item.positionColumn)); },
     createDecorationsCollection() { let marks = []; const own = { sets: 0, set: next => { marks = [...next]; own.sets++; }, clear: () => { marks = []; }, getRanges: () => marks.map(mark => mark.range), marks: () => marks }; return own; },
+    // What others have put on the text: { line, options }.
+    others: [], getDecorationsInRange: ({ startLineNumber, endLineNumber }) => editor.others.filter(({ line }) => line >= startLineNumber && line <= endLineNumber).map(({ line, options }) => ({ range: { startLineNumber: line, startColumn: 1, endLineNumber: line, endColumn: 9 }, options })),
     _getViewModel: () => ({ getHiddenAreas: () => regions.filter(region => region.isCollapsed && !regions.some(outer => outer.isCollapsed && outer.startLineNumber < region.startLineNumber && outer.endLineNumber >= region.endLineNumber))
       .map(region => ({ startLineNumber: region.startLineNumber + 1, startColumn: 1, endLineNumber: region.endLineNumber, endColumn: 1 })) }),
-    onDidChangeModel: events.model.on, onDidChangeHiddenAreas: events.hidden.on, onDidChangeModelContent: events.content.on, onDidChangeModelTokens: events.tokens.on,
+    onDidChangeModel: events.model.on, onDidChangeHiddenAreas: events.hidden.on, onDidChangeModelContent: events.content.on, onDidChangeModelTokens: events.tokens.on, onDidChangeModelDecorations: events.decorations.on,
     onDidScrollChange: events.scroll.on, onDidChangeCursorPosition: events.caret.on, onMouseDown: events.mouse.on,
     invokeWithinContext: run => run({ get: id => id === 'commands' ? commands : { getValue: key => settings[key], onDidChangeConfiguration: changed.on } }),
     changeSetting(key, value) { settings[key] = value; changed.fire({ affectsConfiguration: asked => asked === key }); },
@@ -270,6 +272,75 @@ test('a click on a grey box opens its fold', async () => {
   assert.deepEqual(shape(inline.marks()).map(row => row[3]), ['/unchecked, serial/']);
   await press(annotation, 'before', 1);
   assert.deepEqual(inline.marks(), []);
+});
+
+// A tab with a method of one line, folded on opening: line 12 shows what stands on line 13.
+const change = { linesDecorationsClassName: 'dirty-diff-glyph dirty-diff-modified primary', description: 'dirty-diff-decoration' }, stop = { glyphMarginClassName: 'codicon-debug-breakpoint', glyphMargin: { position: 3 }, glyphMarginHoverMessage: { value: 'Breakpoint' }, zIndex: 9999, description: 'breakpoint-decoration' };
+const beside = dresses => dresses.marks().filter(({ options }) => options.linesDecorationsClassName || options.glyphMarginClassName).map(({ range, options }) => [range.startLineNumber, options.linesDecorationsClassName ?? options.glyphMarginClassName, ...options.glyphMargin ? [options.glyphMargin.position] : []]);
+
+test('what the gutter says of a statement stands beside the line that shows it', async () => {
+  const { editor, dresses, part } = await opened(SAMPLE, page => { page.others.push({ line: 13, options: change }, { line: 13, options: stop }); }), look = async () => { editor.events.decorations.fire(); await settle(); return beside(dresses); };
+  const both = [[12, 'dirty-diff-glyph dirty-diff-modified primary rocketbrain-fold-carried'], [12, 'codicon-debug-breakpoint rocketbrain-fold-carried', 3]];
+  assert.deepEqual(beside(dresses).sort((a, b) => a.length - b.length), both);
+  const [point] = dresses.marks().filter(({ options }) => options.glyphMarginClassName); assert.deepEqual([point.options.glyphMarginHoverMessage, point.options.zIndex], [{ value: 'Breakpoint' }, 9999]);
+  // They come and go with those of the line, and no look draws twice what is there.
+  const drawn = dresses.sets; await look(); assert.equal(dresses.sets, drawn);
+  editor.others.length = 0; assert.deepEqual(await look(), []);
+  editor.others.push({ line: 14, options: change }, { line: 13, options: { ...change, linesDecorationsClassName: 'dirty-diff-glyph dirty-diff-added primary' } }); assert.deepEqual(await look(), [[12, 'dirty-diff-glyph dirty-diff-added primary rocketbrain-fold-carried']], 'one change is enough');
+  // The line has marks of its own: a change, or something in the same lane. The marks beside the text and those of the folding are no concern of this one.
+  editor.others.push({ line: 12, options: { ...change, linesDecorationsClassName: 'dirty-diff-glyph dirty-diff-deleted primary' } }, { line: 13, options: stop }, { line: 13, options: { glyphMarginClassName: 'ced-bookmark' } }, { line: 13, options: { glyphMarginClassName: 'codicon-rocketbrain-mark-recursive', glyphMargin: { position: 3 }, description: 'Rocketbrain gutter mark' } });
+  assert.deepEqual(await look(), [[12, 'codicon-debug-breakpoint rocketbrain-fold-carried', 3], [12, 'ced-bookmark rocketbrain-fold-carried', 2]]);
+  editor.others.push({ line: 12, options: stop }); assert.deepEqual(await look(), [[12, 'ced-bookmark rocketbrain-fold-carried', 2]]);
+  // What Code OSS offers under the pointer stands in the lane of the breakpoints, and is none.
+  editor.others.splice(0, 9, { line: 13, options: stop }, { line: 12, options: { glyphMarginClassName: 'codicon codicon-debug-hint', glyphMargin: { position: 3 }, description: 'breakpoint-helper-decoration' } }); assert.deepEqual(await look(), [[12, 'codicon-debug-breakpoint rocketbrain-fold-carried', 3]]);
+  // Beside "{...}" nothing is told of what cannot be read, and an open method has its marks where they are.
+  editor.others.splice(0, 9, { line: 13, options: change }); editor.changeSetting('rocketbrain.editor.folding.oneLineMethods', false); await settle(); assert.deepEqual([beside(dresses), shape(dresses.marks()).find(([line]) => line === 12)[3]], [[], '{...}']);
+  editor.changeSetting('rocketbrain.editor.folding.oneLineMethods', true); await settle(); assert.equal(beside(dresses).length, 1);
+  await part.folds.open(12); await settle(); assert.deepEqual(beside(dresses), []);
+});
+
+test('a click on such a mark opens the method', async () => {
+  const className = 'cldr dirty-diff-glyph dirty-diff-modified primary rocketbrain-fold-carried', { editor } = await opened(SAMPLE, page => { page.others.push({ line: 13, options: change }); }), method = editor.regions.find(region => region.startLineNumber === 12);
+  const press = async (target, leftButton = true) => { method.isCollapsed = true; editor.events.mouse.fire({ event: { leftButton }, target: { position: { lineNumber: 12, column: 1 }, ...target } }); await settle(); return !method.isCollapsed; };
+  assert.equal(await press({ type: 4, element: { className, offsetLeft: 60 }, detail: { offsetX: 61 } }), true);
+  assert.equal(await press({ type: 2, element: { className: 'cgmr codicon codicon-debug-breakpoint rocketbrain-fold-carried' }, detail: {} }), true);
+  // Behind its edge the place belongs to the arrow of the fold, which Code OSS turns itself: twice would be not at all.
+  assert.equal(await press({ type: 4, element: { className, offsetLeft: 60 }, detail: { offsetX: 64 } }), false);
+  assert.equal(await press({ type: 2, element: { className: 'cgmr codicon codicon-debug-breakpoint' }, detail: {} }), false);
+  assert.equal(await press({ type: 2, element: { className: 'cgmr rocketbrain-fold-carried' }, detail: {} }, false), false, 'the right button');
+});
+
+test('a statement with an error or a warning is not hidden, unless the user has folded it', async () => {
+  const wave = (line, className = 'squiggly-error') => ({ line, options: { className, description: 'marker-decoration' } }), look = async editor => { editor.events.decorations.fire(); await settle(); };
+  const hidden = editor => editor._getViewModel().getHiddenAreas().map(area => area.startLineNumber);
+  // The problem is known when the folds of opening come, or it comes later.
+  const known = await opened(SAMPLE, page => { page.others.push(wave(13)); }); assert.deepEqual([hidden(known.editor), known.editor.restored[0].collapsedRegions.length], [[4], 1]);
+  for (const className of ['squiggly-error', 'squiggly-warning']) {
+    const { editor } = await opened(); assert.deepEqual(hidden(editor), [4, 13]); editor.others.push(wave(12, className), wave(13, 'squiggly-hint'), wave(13, 'squiggly-info')); await look(editor); assert.deepEqual(hidden(editor), [4, 13], 'on the head it can be seen');
+    editor.setScrollTop(150); const above = editor.getTopForLineNumber(20) - editor.getScrollTop(); editor.selections = [selection(20, 1)]; editor.others.push(wave(13, className)); await look(editor); assert.deepEqual(hidden(editor), [4], className);
+    assert.equal(editor.getTopForLineNumber(20) - editor.getScrollTop(), above, 'the line of the caret stays where it is');
+  }
+  // What the user folds stays folded, also when the engine tells its problems anew, and after another tab.
+  const { editor, part, model } = await opened(), fold = async () => { const regions = await editor.folding.getFoldingModel(); regions.toggleCollapseState([editor.regions.find(region => region.startLineNumber === 12)]); await settle(); };
+  editor.others.push(wave(13)); await look(editor); assert.deepEqual(hidden(editor), [4]);
+  await fold(); await look(editor); assert.deepEqual(hidden(editor), [4, 13]);
+  editor.others.splice(0, 1, wave(13)); await look(editor); assert.deepEqual(hidden(editor), [4, 13]);
+  const state = JSON.parse(JSON.stringify(part.saveViewState())); assert.deepEqual(state.closed, [12]);
+  editor.model = fakeModel('file:///depot/Other.txt', 'a\nb', 'plaintext'); editor.regions.length = 0; editor.events.model.fire(); await settle();
+  editor.model = model; editor.events.model.fire(); editor.folding.restoreViewState({ collapsedRegions: [{ startLineNumber: 12, endLineNumber: 14, isCollapsed: true, source: 1 }] }); part.restoreViewState(state); await settle(); assert.deepEqual(hidden(editor), [13]);
+  // One of opening is opened in a tab that is shown again, when the problem has come meanwhile.
+  editor.model = fakeModel('file:///depot/Other.txt', 'a\nb', 'plaintext'); editor.regions.length = 0; editor.events.model.fire(); await settle();
+  editor.model = model; editor.events.model.fire(); editor.folding.restoreViewState({ collapsedRegions: [{ startLineNumber: 12, endLineNumber: 14, isCollapsed: true, source: 1 }] }); part.restoreViewState(undefined); await settle(); assert.deepEqual(hidden(editor), []);
+});
+
+test('others are told on which line a statement can be read', async () => {
+  const { codeFoldLineOf, onCodeFoldLines } = await load(), all = [], listener = onCodeFoldLines(other => { all.push(other); }), { editor, part } = await opened();
+  // The editors of the tests before may still tell something of their own.
+  const told = () => all.filter(other => other === editor).length;
+  assert.deepEqual([12, 13, 14, 4, 17].map(line => codeFoldLineOf(editor, line)), [12, 12, 14, 4, 17]); assert.ok(told() > 0);
+  const count = told(); editor.events.scroll.fire(); await settle(); assert.equal(told(), count, 'nothing has changed');
+  await part.folds.open(12); await settle(); assert.deepEqual([codeFoldLineOf(editor, 13), told()], [13, count + 1]); assert.equal(codeFoldLineOf({}, 13), 13);
+  listener.dispose(); part.dispose(); assert.equal(told(), count + 1);
 });
 
 test('commands on the line of a fold take its hidden lines along', async () => {

@@ -47,6 +47,7 @@ test('Find in Files shows the matching lines, the file of the chosen one and ope
   await page.keyboard.press('Enter'); await page.waitForTimeout(30);
   assert.equal(await dialog.count(), 0);
   assert.deepEqual(view.calls.at(-1), ['open', at('test/demo/CalcTest.java'), 4, 24, false, null]);
+  assert.deepEqual(await page.evaluate(() => editors), { made: 1, held: 0 }, 'one preview for all files, and nothing of it is left');
 });
 
 test('The icons keep their font and a folder opened with a capital drive letter gives short paths', options, async t => {
@@ -267,6 +268,19 @@ test('a pinned tab is left alone, the tab menu is about the tab under the mouse,
   await row.click(); await page.waitForTimeout(30); assert.deepEqual(opened(), []); await run('singleClick'); await row.click(); await page.waitForTimeout(30);
   assert.deepEqual(opened(), [['open', at('test/demo/CalcTest.java'), 4, 24, true, null]]);
   await run('closeAll'); assert.deepEqual([await tabs(), await option('any')], [[], false]);
+});
+
+// Ctrl+F4 in Find of the installed 0.494.0 left the focus on the page itself, and the next key went nowhere.
+test('a closed tab hands the focus to the tab shown in its place', options, async t => {
+  const view = await open(t), { page } = view, uri = 'file://' + at('test/demo/CalcTest.java');
+  await view.run('findTab.usagesInNewTab');
+  for (const name of ['one', 'two', 'three']) { await view.run('findUsagesWindow', { id: name, title: name, caption: 'Class', name, where: 'Project Files', places: [{ uri, line: 4, column: 24, endLine: 4, endColumn: 28, type: 'Java reference' }] }); await page.waitForTimeout(40); }
+  const focused = () => page.evaluate(() => { const active = document.activeElement; return [active.getAttribute('role'), !!active.closest('.rb-fw'), document.querySelector('.rb-terminal-tab[aria-selected=true]')?.textContent]; });
+  assert.deepEqual(await focused(), ['tree', true, 'three']);
+  await view.run('findTab.close'); assert.deepEqual(await focused(), ['tree', true, 'two']); await page.keyboard.press('Home');
+  // The focus of another place stays there.
+  await page.evaluate(() => { const field = document.body.appendChild(document.createElement('input')); field.id = 'other'; field.focus(); });
+  await view.run('findTab.close'); assert.equal(await page.evaluate(() => document.activeElement.id), 'other');
 });
 
 test('Sort Members Alphabetically puts the methods of a class in order, and lines and classes stay', async () => {

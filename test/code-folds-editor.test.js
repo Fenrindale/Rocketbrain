@@ -252,6 +252,68 @@ test('imports with the caret in them stay open, whoever names the ranges', real,
   above.close();
 });
 
+test('a folded statement has its change and its breakpoint beside it, and a click on them opens it', real, async () => {
+  const page = await open(SHELF), mark = (line, options) => page.model.deltaDecorations([], [{ range: new page.code.Range(line, 1, line, 1), options: { description: 'other', ...options } }], 0);
+  const beside = line => (page.model.getLineDecorations(line, 1) ?? []).flatMap(({ options }) => [options.linesDecorationsClassName, options.glyphMarginClassName].filter(Boolean));
+  const changes = mark(7, { isWholeLine: true, linesDecorationsClassName: 'dirty-diff-glyph dirty-diff-modified primary' }); mark(11, { glyphMarginClassName: 'codicon-debug-breakpoint', glyphMargin: { position: 3 }, zIndex: 9999 }); await page.settle();
+  assert.deepEqual([beside(6), beside(10), page.screen()], [['dirty-diff-glyph dirty-diff-modified primary rocketbrain-fold-carried'], ['codicon-debug-breakpoint rocketbrain-fold-carried'], OPENED]);
+  // They move with their method, and go when the change is taken back.
+  page.editor.executeEdits('edit', [{ range: new page.code.Range(2, 1, 2, 1), text: '\n' }]); await page.settle(); assert.deepEqual([beside(6), beside(7).length, beside(11).length], [[], 1, 1]);
+  page.model.deltaDecorations(changes, [], 0); await page.settle(); assert.deepEqual([beside(7), beside(11).length], [[], 1]);
+  // Left of the arrow it is the mark that opens the fold, further to the right the arrow: each opens it once.
+  for (const offset of [2, 7]) { await page.pressBeside(11, 'dirty-diff-glyph rocketbrain-fold-carried', offset); assert.equal(page.view.getHiddenAreas().length, 1, `${offset} pixels`); assert.deepEqual(beside(11), []); await page.toggle(11); assert.equal(page.view.getHiddenAreas().length, 2); }
+  page.close();
+});
+
+test('an error in a folded statement opens it, and it stays folded when the user wants it so', real, async () => {
+  const page = await open(SHELF, { caret: [13, 1] }), error = line => page.model.deltaDecorations([], [{ range: new page.code.Range(line, 16, line, 20), options: { description: 'marker-decoration', className: 'squiggly-error', stickiness: 1, showIfCollapsed: true } }], 0);
+  assert.deepEqual(page.screen(), OPENED); let marks = error(11); const row = page.row(13); await page.settle();
+  assert.deepEqual(page.screen(9), ['9 ', '10     int half() {', '11         return rows / 2;', '12     }', '13 }']); assert.deepEqual([page.row(13), page.carets()], [Math.max(row, page.row(13)), '13:1:13:1']);
+  await page.toggle(10); assert.deepEqual(page.screen(), OPENED);
+  // The engine tells it anew with each edit, and lines above move the method.
+  page.editor.executeEdits('edit', [{ range: new page.code.Range(2, 1, 2, 1), text: '\n' }]); page.model.deltaDecorations(marks, [], 0); marks = error(12); await page.settle();
+  assert.equal(page.screen(11, 11)[0], `11 ${HALF}`);
+  // Opened and with the error gone it is a method as any other.
+  await page.toggle(11); page.model.deltaDecorations(marks, [], 0); await page.toggle(11); assert.equal(page.screen(11, 11)[0], `11 ${HALF}`);
+  page.close();
+});
+
+test('a class that was closed and opened again shows an error in a folded statement, and what the user has folded in it stays', real, async () => {
+  const page = await open(SHELF, { caret: [1, 1], providers: [java] }); await page.toggle(10); await page.toggle(10); await page.toggle(3); assert.equal(page.screen().length, 3);
+  // Lines above move the closed class.
+  page.editor.executeEdits('edit', [{ range: new page.code.Range(2, 1, 2, 1), text: '\n' }]); await page.settle(300);
+  for (const line of [8, 12]) page.model.deltaDecorations([], [{ range: new page.code.Range(line, 16, line, 20), options: { description: 'marker-decoration', className: 'squiggly-error', stickiness: 1, showIfCollapsed: true } }], 0);
+  await page.settle(); assert.equal(page.screen().length, 4);
+  await page.toggle(4); assert.deepEqual(page.screen(7, 13), ['7     int rows() {', '8         return rows;', '9     }', '10 ', `11 ${HALF}`]);
+  page.close();
+});
+
+test('an import that comes in front of the folded ones is folded with them, also by Undo and Redo', real, async () => {
+  const names = ['List', 'Map', 'Set'].map(name => `import java.util.${name};`), text = ['package depot;', '', ...names, '', 'class Shelf {', '    int rows;', '}'].join('\n');
+  for (const language of ['java', 'kotlin']) {
+    // As completion does it: the caret is in the class, the import comes above the others.
+    const page = await open(text, { caret: [8, 5], providers: [java], language }), add = async (line, code) => { page.editor.executeEdits('add', [{ range: new page.code.Range(line, 1, line, 1), text: code }]); await page.settle(300); };
+    assert.deepEqual(page.screen(3, 7), ['3 import [...]', '6 ', '7 class Shelf {'], language);
+    await add(3, 'import java.util.ArrayList;\n'); assert.deepEqual(page.screen(3, 8), ['3 import [...]', '7 ', '8 class Shelf {'], 'above the first one');
+    assert.match(await page.regions(), /^\+3-6\b(?! \+4)/u);
+    // Two at once, and one in the middle and one at the end, which was right before.
+    await add(3, 'import java.io.File;\nimport java.io.Reader;\n'); assert.deepEqual(page.screen(3, 10), ['3 import [...]', '9 ', '10 class Shelf {']);
+    await add(5, 'import java.net.URL;\n'); assert.deepEqual(page.screen(3, 11), ['3 import [...]', '10 ', '11 class Shelf {']);
+    // An import is taken away, as Optimize Imports does, and Undo brings it back in front of the others.
+    page.model.pushStackElement(); page.editor.executeEdits('optimize', [{ range: new page.code.Range(3, 1, 4, 1), text: '' }]); page.model.pushStackElement(); await page.settle(300);
+    for (const [step, last] of [['undo', 10], ['redo', 9], ['undo', 10]]) { await page.run(step); await page.settle(300); assert.deepEqual(page.screen(3, last), ['3 import [...]', `${last} `], `${language}: ${step}`); }
+    page.close();
+  }
+  // An import that is written by hand in front of them opens them: the caret would be among the hidden lines.
+  const typed = await open(text, { caret: [2, 1], providers: [java] }); assert.deepEqual(typed.screen(3, 6), ['3 import [...]', '6 ']);
+  await typed.select([typed.place(3, 1)]); await typed.type('import java.io.File;\n'); await typed.settle(300);
+  assert.deepEqual([typed.screen(3, 7), typed.carets()], [['3 import java.io.File;', ...names.map((name, at) => `${at + 4} ${name}`), '7 '], '4:1:4:1']);
+  typed.close();
+  // Imports that are open stay open.
+  const open3 = await open(text, { caret: [4, 1], providers: [java] }); open3.editor.executeEdits('add', [{ range: new open3.code.Range(3, 1, 3, 1), text: 'import java.io.File;\n' }]); await open3.settle(300);
+  assert.equal(open3.screen(3, 7).length, 5); open3.close();
+});
+
 test('a fold shows the brace it hides, a brace on its own line, and no brace of a block inside', real, async () => {
   const text = ['class Shelf {', '    int rows()', '    {', '        return rows;', '    }', '', '    void go(String a,', '            String b) {', '        run(a, b);', '    }', '', '    void spin() {', '        while (rows-- > 0) {', '        }', '    }', '}'].join('\n');
   const page = await open(text);

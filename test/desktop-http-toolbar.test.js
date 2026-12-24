@@ -90,6 +90,18 @@ test('the bar stands over files of requests in Java mode, and the arrows beside 
   await page.evaluate(() => made.dispose()); assert.deepEqual([await bar(), await page.evaluate(() => Object.keys(commands))], [[], []]);
 }));
 
+test('the text keeps the focus while the bar is used, so that what is typed next goes into it', browser, () => withEditors(async ({ page, start, settle, pick, take }) => {
+  await start(state()); await settle(); await settle(); await page.evaluate(() => { const text = document.createElement('textarea'); text.id = 'text'; first.getDomNode().append(text); }); await page.locator('#text').focus(); take();
+  await page.locator('.rb-http-combo').click(); await pick('dev'); await page.keyboard.type('# a line'); await settle();
+  assert.deepEqual([await page.locator('#text').inputValue(), take()], ['# a line', [['rocketbrain.http.chooseEnvironment', { uri: 'file:///d%3A/p/a.http', name: 'dev' }]]]);
+  for (const [name, command] of [['Run All Requests in File', 'rocketbrain.http.runAll'], ['Show HTTP Requests History', 'rocketbrain.http.history'], ['Convert to cURL and Copy', 'rocketbrain.http.copyCurl'], ["What's New", 'rocketbrain.http.examples']]) {
+    await page.getByRole('button', { name }).click(); await page.keyboard.type(' x'); await settle(); assert.deepEqual(take().map(([command]) => command), [command], name);
+  }
+  await page.locator('.rb-http-combo').click(); await page.keyboard.press('Escape'); await page.keyboard.type(' y'); await settle(); assert.deepEqual([await page.locator('#text').inputValue(), take()], ['# a line x x x x y', []]);
+  // The keys still reach the buttons.
+  await page.locator('.rb-http-combo').focus(); await page.keyboard.press('Enter'); await pick('prod'); await settle(); assert.deepEqual(take().map(([, choice]) => choice.name), ['prod']);
+}));
+
 test('cURL commands and Postman collections are brought in by a window that stays while something is wrong', browser, () => withEditors(async ({ page, start, settle, menu, pick, shot, take }) => {
   await start(state()); await settle(); await page.getByRole('button', { name: 'Import HTTP Request' }).click(); assert.deepEqual(await menu(), ['Convert cURL to HTTP Request', 'Postman Collection']); await pick('Convert cURL'); await settle();
   const ok = page.locator('.rb-gitd .rb-dialog-primary'), error = () => page.$eval('.rb-gitd-error', node => node.hidden ? '' : node.textContent); assert.equal(await ok.isDisabled(), true); take();

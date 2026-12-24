@@ -29,6 +29,6 @@ Windows 설치본 0.421.0(커밋 b8af97b5)을 프로필 s160으로 띄워 Intell
 
 - IntelliJ IDEA 모드(qa-0404/ps): Project 창에서 src ▸ demo ▸ Calc.java 줄에 포커스를 두고 Alt+F7을 누르자 Find 창에 "demo.Calc in Project Files" 탭이 열리고 CalcTest의 addsTwoNumbers() 안 `Calc.add(2, 3)` 등 쓰임이 나왔다. 줄 메뉴의 Find Usages와 같은 결과다.
 - 같은 창에서 소스 폴더 안의 demo 폴더 줄에 포커스를 두고 Alt+F7을 누르자 "demo in Project Files" 탭에 각 파일의 `package demo;`가 나왔다.
-- Java가 아닌 notes.txt 줄에서 Alt+F7을 누르자 아무 일도 없었고, Find 창은 앞 결과를 그대로 보였다.
+- Java가 아닌 notes.txt 줄에서 Alt+F7을 누르자 아무 일도 없었고, Find 창은 앞 결과를 그대로 보였다. 0.494.0부터는 찾은 것이 없다는 알림이 뜬다.
 - 주 메뉴 세기는 IntelliJ IDEA 423/103, DataGrip 256/63이다(합계 675). 원본에서 켜져 있고 우리 것이 꺼진 줄은 IntelliJ IDEA 37개, DataGrip 26개로 그대로다.
 - 주 메뉴의 켜진 행은 Java 423개(꺼짐 103), Database 256개(꺼짐 63)다. 두 모드를 합친 켜진 행은 675개로, 원본 메뉴 행 841개의 80.3%다.

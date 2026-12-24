@@ -86,6 +86,21 @@ test('a text that is being written keeps Enter, Backspace and the signs from fai
   for (const text of texts) for (let at = 0; at <= text.length; at++) { for (const dialect of ['sqlite', 'mysql', 'postgresql']) sqlEnter(text, at, { unit: 4, dialect }); javaEnter(text, at, { unit: 4 }); javaBackspace(text, at, 4); for (const sign of ['{', '<', '>', ';', '"']) javaTyped(text, at, sign); for (const sign of ['}', ':']) javaClosing(text, [at], sign, 4); docTags(text.slice(at)); }
 });
 
+test('a typed } goes over the one that is there, but for one that is missing', async () => {
+  const { javaTyped } = await java, method = code => `class Shelf {\n    int[] marks;\n\n    void fill(int more) {\n        ${code}\n    }\n}\n`;
+  /** The code after a } was typed: over the one behind the caret, or as one more. */
+  const typed = marked => { const [text, at] = split(marked), now = `${text.slice(0, at)}}${text.slice(at)}`, edit = javaTyped(now, at + 1, '}', 4); return edit ? joined(...applied(now, at + 1, edit)) : joined(now, at + 1); };
+  const over = ['int[] all = {|};', 'int[] all = {1, 2|};', 'int[] all = new int[]{1|};', 'int[][] all = {{1|}, {2}};', 'int[][] all = {{1}|};', 'Runnable run = () -> {|};', 'later(() -> {|});', 'later(() -> { more(); |}, 2);', 'if (more > 1) {\n            more();\n        |}', 'if (more > 1) { |}', 'later(new Runnable() { public void run() {|} });', 'String text = "{"; if (more > 1) {|}', '// {\n        if (more > 1) {|}'];
+  for (const code of over) assert.equal(typed(method(code)), method(code.replace('|}', '}|')), code);
+  // One brace is missing, so the typed one is new: around it, or in the call that it stands in.
+  for (const code of ['int[][] all = {{1|};', 'if (more > 1) { while (more > 2) {|}', 'later(() -> { if (more > 1) {|});', 'Runnable run = () -> { if (more > 1) {|};', 'later(() -> { if (more > 1) {\n            more();\n        |}\n        );']) assert.equal(typed(method(code)), method(code.replace('|', '}|')), code);
+  for (const code of ['// {|}', '/* {|} */', 'String text = "{|}";', "char sign = '|}';", 'more();|']) assert.equal(typed(method(code)), method(code.replace('|', '}|')), code);
+  assert.equal(typed('class Shelf {|}'), 'class Shelf {}|'); assert.equal(typed('class Shelf { void fill() {|}'), 'class Shelf { void fill() {}|}');
+  // What { brings goes together with the keys that follow, as they are typed in one go.
+  const keys = marked => { let [text, at] = split(marked); return { press(...signs) { for (const sign of signs) { text = text.slice(0, at) + sign + text.slice(at); at++; const edit = javaTyped(text, at, sign, 4); if (edit) [text, at] = applied(text, at, edit); } return joined(text, at); } }; };
+  assert.equal(keys(method('int[] all = |')).press('{', '1', '}', ';'), method('int[] all = {1};|')); assert.equal(keys(method('Runnable run = () -> |')).press('{', '}', ';'), method('Runnable run = () -> {};|')); assert.equal(keys(method('int[][] all = |')).press('{', '{', '1', '}', '}'), method('int[][] all = {{1}}|'));
+});
+
 test('the signs that bring the closing one', () => {
   const pairs = typedPairs(), signs = list => list.map(pair => pair.open).join('');
   assert.equal(signs(pairs.java), '(["\''); assert.equal(signs(pairs.sql), '([{"\'`'); for (const pair of [...pairs.java, ...pairs.sql]) assert.deepEqual(pair.notIn, [2, 1], 'alone in a string and in a comment');

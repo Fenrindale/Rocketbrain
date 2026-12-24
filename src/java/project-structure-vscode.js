@@ -125,6 +125,9 @@ function publicLibraries(project, testClasspath = []) {
       .map(file => entry({ path: file, kind: 'classpath' }, 'Test'))];
 }
 
+/** Whether a language level was chosen for this module in Project Structure, its own or the one of the project. */
+const isLevelChosen = (state, uri) => { const saved = state?.get?.(LEVELS); return validLevel(saved?.modules?.[uri]) || validLevel(saved?.project); };
+
 function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots, java, output, mainClasses, state }) {
   const levels = () => {
     const saved = state?.get?.(LEVELS);
@@ -430,4 +433,4 @@ function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots
   return { dispose() { for (const item of subscriptions) item.dispose(); } };
 }
 
-module.exports = { registerProjectStructure, publicProject, revision, libraryLabel };
+module.exports = { registerProjectStructure, isLevelChosen, publicProject, revision, libraryLabel };

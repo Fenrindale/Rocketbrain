@@ -7,6 +7,7 @@ const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {test}=require('node:test');
 const {javaInlayHints,hintedMethod,kotlinInlayHints,semanticTokenAt}=require('../src/java/code-hints');
+const {registerCodeHints}=require('../src/java/code-hints-vscode');
 const {JAVA_EXCLUDED,hintOptions,exclusion}=require('../src/inlay-hint-settings');
 const {resolveLaunch,serverSettings}=require('../src/java/runtime');
 const {kotlinEditorLaunch,kotlinProtocolUri}=require('../src/java/kotlin-editor-runtime');
@@ -49,6 +50,47 @@ test('parameter names stand before literals and expressions with an operator, an
   assert.deepEqual(calls.found,calls.expected);
   // "println" says enough with one argument, so nobody is asked about it.
   assert.equal((await shown('class A { void a() { System.out.println("x"); } }')).asked.length,0);
+});
+
+/** The parameter names of the editor over an engine that answers a hover when the test says so. */
+function editorHints(text) {
+  const none=()=>({dispose(){}}),sent=[];let provider;
+  const document={languageId:'java',version:1,isClosed:false,getText:()=>text,uri:{scheme:'file',authority:'',query:'',fragment:'',toString:()=>'file:///Spare.java'}};
+  const vscode={EventEmitter:class{event=none;fire(){}dispose(){}},Position:class{constructor(line,character){Object.assign(this,{line,character});}},InlayHintKind:{Type:1,Parameter:2},
+    InlayHint:class{constructor(position,label){Object.assign(this,{position,label});}},commands:{registerCommand:none},
+    languages:{registerInlayHintsProvider:(_,value)=>{provider=value;return none();}},
+    workspace:{isTrusted:true,textDocuments:[document],getWorkspaceFolder:()=>({}),onDidChangeConfiguration:none,getConfiguration:()=>({get:()=>undefined})}};
+  const hints=registerCodeHints(vscode,{output:{appendLine:line=>assert.fail(line)},readJava:async()=>[],readKotlin:async()=>[],
+    readHover:(_,position,token)=>new Promise((resolve,reject)=>{sent.push({position,token,resolve:()=>resolve({contents:{value:hovers.one}}),reject});})});
+  const later=()=>new Promise(resolve=>{setImmediate(resolve);});
+  return {document,sent,hints,later,ask:(token={isCancellationRequested:false})=>({token,labels:provider.provideInlayHints(document,whole(text),token).then(list=>list.map(item=>item.label))}),
+    /** Answers what is sent, in turn, until nothing more comes; how many were under way at once. */
+    async answer(from=0){let most=0;for(let at=from;at<sent.length;){most=Math.max(most,sent.length-at);sent[at++].resolve();await later();}return most;}};
+}
+const calls=count=>`class Spare {\n    void go() {\n${'        one(5);\n'.repeat(count)}    }\n}\n`;
+
+test('the engine gets a few hovers at a time, and none that nobody waits for',async()=>{
+  const all=editorHints(calls(95)),first=all.ask();await all.later();assert.equal(all.sent.length,4);
+  assert.equal(await all.answer(),4);assert.equal(all.sent.length,95);assert.deepEqual(await first.labels,Array(95).fill('width:'));
+  assert.deepEqual(await all.ask().labels,Array(95).fill('width:'));assert.equal(all.sent.length,95,'what was read is kept for this text');
+  // The text changes while the first four are under way: these go on in the engine, and the others are never sent.
+  const text=editorHints(calls(40)),before=text.ask();await text.later();before.token.isCancellationRequested=true;text.document.version++;
+  const after=text.ask();await text.later();assert.equal(text.sent.length,4,'the four of the old text are still under way');
+  assert.equal(await text.answer(),4);assert.equal(text.sent.length,44);assert.ok(text.sent.slice(4).every(item=>item.token===after.token));
+  assert.deepEqual([await before.labels,await after.labels],[[],Array(40).fill('width:')]);
+});
+
+test('a hover of a request that was given up is asked for again, and one that fails holds nobody up',async()=>{
+  // The view moves on in the same text: the names of the first request count for nobody, those that were read stay.
+  const view=editorHints(calls(9)),first=view.ask();await view.later();view.sent[0].resolve();await view.later();assert.equal(view.sent.length,5);
+  first.token.isCancellationRequested=true;const next=view.ask();await view.answer(1);
+  assert.deepEqual([await first.labels,await next.labels],[[],Array(9).fill('width:')]);assert.equal(view.sent.length,13,'one was read, four were under way, eight are asked for again');
+  // Two editors show the file. The one that asked first goes away before the turn of its hovers, and the other one has all names.
+  const both=editorHints(calls(9)),left=both.ask();await both.later();const right=both.ask();await both.later();left.token.isCancellationRequested=true;assert.equal(both.sent.length,4);
+  both.sent[0].reject(Error('cancelled'));await both.later();await both.answer(1);assert.deepEqual([await left.labels,await right.labels],[[],Array(9).fill('width:')]);assert.equal(both.sent.length,10,'three came though nobody waited, the one that failed and the five not sent are asked for again');
+  const failed=editorHints(calls(9)),labels=failed.ask().labels;await failed.later();for(const item of failed.sent.slice())item.reject(Error('closed'));await failed.later();await failed.answer(4);assert.equal((await labels).length,5);
+  // Nothing more is sent when the hints are gone.
+  const gone=editorHints(calls(9)),last=gone.ask().labels;await gone.later();gone.hints.dispose();await gone.answer();assert.equal(gone.sent.length,4);assert.deepEqual(await last,[]);
 });
 
 test('the options of the Java page turn the kinds of calls on and off',async()=>{

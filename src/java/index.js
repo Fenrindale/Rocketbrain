@@ -29,9 +29,9 @@ const { registerJavaAutostart, shouldRestartJavaAfterSettings,
 const { resolveGradleImportJdk, inspectJdk } = require('./gradle-runtime-compat');
 const { compactJavaDefinitionHover } = require('./definition-hover');
 const { answerConfiguration, askedContext, offeredActions } = require('./engine-actions');
-const { NOT_DONE, NOT_STARTED, plainAnswers, quietClient, reopenWhenBack } = require('./engine-client');
+const { NOT_DONE, NOT_STARTED, addressesFor, createBuildStart, openedLinks, plainAnswers, quietClient, reopenWhenBack } = require('./engine-client');
 const { inspectLocalDefinition, registerLocalDefinitionHover } = require('./local-definition');
-const { definitionFeedback, clearsDefinitionFeedback } = require('./definition-feedback');
+const { afterAWhile, definitionFeedback, clearsDefinitionFeedback } = require('./definition-feedback');
 const { definitionPoint } = require('./navigation-symbols');
 const { innerUsages, isForgotten, readAgain } = require('./forgotten-usages');
 const { pointAt } = require('./usage-target');
@@ -42,7 +42,7 @@ const { registerBasicCompletionCycle, registerSecondBasicCompletion } = require(
 const { jdtCommand, markJdtCompletions, resolveJdtCompletion,
   runOriginalCompletionCommand, showParametersLater, bracketsLater } = require('./jdt-completion-acceptance');
 const { asksForCommands } = require('./command-completion-vscode');
-const { bracketsAfter, chosen, completionOptions, shapeCompletions } = require('./completion-list');
+const { bracketsAfter, chosen, completionOptions, opensNoList, shapeCompletions } = require('./completion-list');
 /** What was chosen from the completion list lately stands first in it. */
 const recentCompletionsKey = 'rocketbrain.java.recentCompletions';
 const { reviewGradleSourceFallback, createGradleSourceShadow, validGradleSourceShadow,
@@ -60,6 +60,9 @@ const samePath = (left, right) => process.platform === 'win32'
   ? path.normalize(left).toLowerCase() === path.normalize(right).toLowerCase()
   : path.normalize(left) === path.normalize(right);
 const ENGINE_EXITED = 'Java server exited. Check Rocketbrain Java output, then restart.';
+/** The states of the engine as the status bar names them. */
+const STATE_WORDS = { 'eclipse-isolated': 'Ready', starting: 'Starting', 'configuration-required': 'Setup', stopped: 'Not running', disabled: 'Disabled', restricted: 'Project trust', container: 'Container',
+  error: 'Engine error', 'eclipse-review-required': 'Project import', 'eclipse-scan-incomplete': 'Import paused' };
 
 function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, buildStarted } = {}) {
   const output = vscode.window.createOutputChannel('Rocketbrain Java', { log: true });
@@ -113,7 +116,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     const settings = config();
     return { javaHome: settings.get('javaHome'), serverPath: settings.get('serverPath'), debugBundlePath: settings.get('debugBundlePath') };
   };
-  let client, lastSettings, fileWatcher, debuggerController, disposing, containerOwner, definitionReadiness, epoch = 0;
+  let client, lastSettings, fileWatcher, buildStart, debuggerController, disposing, containerOwner, definitionReadiness, epoch = 0;
   let mavenLaunchActive = false;
   let sourceFallbackClient, sourceFallbackStarting, sourceFallbackError;
   let eclipseClient, eclipseStarting;
@@ -167,7 +170,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     }, error => output.appendLine('JDT metadata provenance could not be saved: ' + error.message));
     return true;
   };
-  let workspaceMode, sdkBanner, autostart, workspaceResetting = false;
+  let workspaceMode, sdkBanner, autostart, inheritanceMarks, workspaceResetting = false;
   let definitionRetryAt = 0;
   const projectAnalysis = createProjectAnalysisMonitor(() => showStatus());
   const projectListeners = new Set();
@@ -182,7 +185,11 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
   let disposed = false, configuring = false, installing = false, pending = Promise.resolve();
   let state = { state: 'stopped', message: 'Java server is stopped.' };
   const definitionPhaseCounts = new Map();
-  let navigationFeedback;
+  let navigationFeedback, endFeedback;
+  function setFeedback(next) {
+    endFeedback?.(); endFeedback = undefined; navigationFeedback = next;
+    if (next?.isPassing) endFeedback = afterAWhile(() => { setFeedback(); if (!disposed) showStatus(); });
+  }
   function reportDefinitionPhase(phase, reason) {
     if (disposed) return;
     const knownReasons = new Set(['disposed', 'container-owned', 'java-mode-inactive', 'workspace-untrusted',
@@ -197,8 +204,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     }
     const next = definitionFeedback(phase, safeReason, state.state);
     if (clearsDefinitionFeedback(phase)) {
-      if (navigationFeedback) { navigationFeedback = undefined; showStatus(); }
-    } else if (next) { navigationFeedback = next; showStatus(); }
+      if (navigationFeedback) { setFeedback(); showStatus(); }
+    } else if (next) { setFeedback(next); showStatus(); }
   }
   sourceFallbackStatus.text = '$(link) Java source index';
   sourceFallbackStatus.command = 'rocketbrain.java.stopSourceFallback';
@@ -206,7 +213,11 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
   if (desktop) {
     const metadataWatcher = vscode.workspace.createFileSystemWatcher?.('**/{.project,.classpath,.settings,.settings/**}');
     if (metadataWatcher) {
-      const changed = () => notifyGeneratedMetadata();
+      let eclipseTimer; subscriptions.push({ dispose() { if (eclipseTimer) clearTimeout(eclipseTimer); } });
+      const changed = () => {
+        notifyGeneratedMetadata(); if (!eclipseClient) return;
+        clearTimeout(eclipseTimer); eclipseTimer = setTimeout(() => void serial(stopOldEclipseModel).catch(error => output.appendLine(error.message)), 500);
+      };
       for (const event of ['onDidChange', 'onDidCreate', 'onDidDelete']) {
         const subscription = metadataWatcher[event]?.(changed);
         if (subscription) subscriptions.push(subscription);
@@ -275,12 +286,14 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     try { return await sourceFallbackStarting; }
     finally { sourceFallbackStarting = undefined; }
   }
-  const spring = registerSpringFeatures(vscode, context, output, { verifiedLocalPid: session => debuggerController?.verifiedLocalPid(session) });
+  const spring = registerSpringFeatures(vscode, context, output, { verifiedLocalPid: session => debuggerController?.verifiedLocalPid(session),
+    micronautNames: document => api.micronaut?.settingNames(document) });
   subscriptions.push(spring);
   function update(next, message) {
     if (next === 'error') projectAnalysis.fail();
     else if (!['starting', 'running'].includes(next)) projectAnalysis.stop();
-    if (next === 'starting' || next === 'stopped' || next === 'container') navigationFeedback = undefined;
+    // An older word about navigation must not hide what became of the engine.
+    if (next !== 'running') setFeedback();
     state = { ...state, state: next, message };
     showStatus();
     output.appendLine(`${next}: ${message}`);
@@ -308,8 +321,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     analysisStatus.hide();
     const indexing = (next === 'starting' || next === 'running') && definitionReadiness && !definitionReadiness.isReady;
     const label = indexing ? next === 'starting' ? 'Importing' : 'Indexing' :
-      next === 'eclipse-isolated' ? 'Ready' : next === 'running' ? state.gradleImportIssue ? 'Gradle JVM needed' : 'Ready' : next === 'starting' ? 'Starting' :
-      next === 'configuration-required' ? 'Setup' : next;
+      next === 'running' ? state.gradleImportIssue ? 'Gradle JVM needed' : 'Ready' : STATE_WORDS[next] ?? next;
     status.text = navigationFeedback ? `$(warning) Java · ${navigationFeedback.label}` : `$(coffee) ${desktop ? 'Java' : 'Rocketbrain Java'} · ${label}`;
     status.tooltip = navigationFeedback?.message || (indexing ?
       'Java project import is in progress. Definition links become available when indexing finishes; requests wait up to three minutes.' : state.message);
@@ -332,7 +344,9 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
   // The engine finds src/main/java by itself; the tests beside it are added once, before the first model is read.
   const refreshWithTests = async target => {
     if (vscode.workspace.isTrusted && !sourceFallbackRecord) {
-      await addTestFolders(workspacePaths(), context.workspaceState, (command, args) => target.sendRequest('workspace/executeCommand', { command, arguments: args }))
+      // The engine has the real paths of a project that was opened through a link.
+      const links = openedLinks(vscode.workspace), folders = workspacePaths().map(folder => links.find(([opened]) => opened === folder)?.[1] ?? folder);
+      await addTestFolders(folders, context.workspaceState, (command, args) => target.sendRequest('workspace/executeCommand', { command, arguments: args }))
         .catch(error => output.appendLine('Test sources: ' + error.message));
     }
     if (client === target) refreshProjectModel(target);
@@ -396,6 +410,15 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
   }
   // Until the engine has ended the state is still 'running'.
   let isStopping = false;
+  // The separate Java model of an Eclipse project is made once, from the files that were reviewed. When these say something else, it is no longer
+  // the model of this project: the engine stops, as it would refuse to start with it the next time.
+  async function stopOldEclipseModel() {
+    const root = workspacePaths()[0], record = root && context.globalState?.get?.(eclipseKey(root));
+    if (disposed || !eclipseClient || record?.mode !== 'isolated') return;
+    try { refreshEclipseIsolatedModelDigests(record, eclipseStorage, workspacePaths()); return; } catch { /* It was made from other files. */ }
+    await stopNow();
+    if (!disposed) update('eclipse-review-required', 'The Eclipse project files changed. Import the project again in Project from Existing Sources.');
+  }
   async function stopNow(strict = false) {
     isStopping = true;
     try { await stopEngine(strict); } finally { isStopping = false; }
@@ -532,8 +555,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     if (eclipseInspection.incomplete) output.appendLine('Eclipse metadata scan incomplete: ' +
       eclipseInspection.reason + '. JDT-generated metadata provenance will not be inferred from this workspace.');
     if (eclipseInspection.unsafe) {
-      update('eclipse-scan-incomplete', 'Java project import is paused because the workspace metadata scan could not finish. ' +
-        'Reduce nested project size or fix unreadable directories, then restart Java support.');
+      update('eclipse-scan-incomplete', 'Java project import is paused because the project folder could not be looked through for Eclipse files. ' +
+        eclipseInspection.reason + '.');
       return { ...state };
     }
     const eclipsePresent = eclipseInspection.present && !generatedVerified;
@@ -678,24 +701,30 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
         if (created) subscriptions.push(created);
         subscriptions.push(fileWatcher);
       }
-      const readiness = createDefinitionReadiness(), startFiles = await triggerFiles(vscode);
+      if (!buildStart) subscriptions.push(buildStart = createBuildStart(vscode, () => api.workbench?.getSnapshot?.().projects ?? []));
+      const addresses = addressesFor(vscode), addressOf = addresses?.converters.code2Protocol ?? (uri => uri.toString()), asked = plainAnswers(output);
+      const readiness = createDefinitionReadiness(), startFiles = (await triggerFiles(vscode)).map(file => addresses ? addressOf(vscode.Uri.parse(file)) : file);
+      const told = reopenWhenBack(vscode, javaDocumentSelector, async document => {
+        if (client === next) await next.sendNotification('textDocument/didOpen', next.code2ProtocolConverter.asOpenTextDocumentParams(document));
+      }, document => addressOf(document.uri));
       const next = new (quietClient(LanguageClient))('rocketbrain-java', 'Rocketbrain Java', { command: launch.command, args: launch.args, options: launch.options }, {
         documentSelector: javaDocumentSelector,
+        ...(addresses && { uriConverters: addresses.converters }),
         outputChannel: output,
         ...(definitionTrace ? { traceOutputChannel: definitionTrace.traceOutputChannel } : {}),
-        initializationOptions: { bundles: launch.bundles, workspaceFolders: (vscode.workspace.workspaceFolders || []).map(folder => folder.uri.toString()), ...(startFiles.length && { triggerFiles: startFiles }), settings, extendedClientCapabilities: { progressReportProvider: true, classFileContentsSupport: true, overrideMethodsPromptSupport: false, hashCodeEqualsPromptSupport: false, advancedOrganizeImportsSupport: false,advancedExtractRefactoringSupport:false } },
+        initializationOptions: { bundles: launch.bundles, workspaceFolders: (vscode.workspace.workspaceFolders || []).map(folder => addressOf(folder.uri)), ...(startFiles.length && { triggerFiles: startFiles }), settings, extendedClientCapabilities: { progressReportProvider: true, classFileContentsSupport: true, overrideMethodsPromptSupport: false, hashCodeEqualsPromptSupport: false, advancedOrganizeImportsSupport: false,advancedExtractRefactoringSupport:false } },
         synchronize: { fileEvents: fileWatcher },
         // What went wrong stands in the output and the log, never in a notification with the engine's own words.
         revealOutputChannelOn: RevealOutputChannelOn.Never,
         initializationFailedHandler: () => false,
         middleware: {
-          sendRequest: plainAnswers(output),
-          sendNotification: reopenWhenBack(vscode, javaDocumentSelector, async document => {
-            if (client === next) await next.sendNotification('textDocument/didOpen', next.code2ProtocolConverter.asOpenTextDocumentParams(document));
-          }),
+          sendRequest: addresses?.asked(asked) ?? asked,
+          sendNotification: addresses?.told(told) ?? told,
           async provideCompletionItem(document, position, how, token, provide) {
             // Two dots ask for what can be done with the code before them (command-completion-vscode.js).
             if (desktop && asksForCommands(vscode, document, position)) return [];
+            // The engine wants to be asked at a blank and in comments as well: a list there would take the next Enter.
+            if (desktop && opensNoList(document.getText(), document.offsetAt(position), how?.triggerCharacter)) return [];
             const result = await provide(document, position, how, token);
             if (!desktop || token.isCancellationRequested || client !== next || document.isClosed) return result;
             // The engine's own templates go; those of Editor | General | Postfix Completion are Rocketbrain's (postfix-templates.js).
@@ -774,7 +803,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
           },
           async provideCodeActions(document,range,context,token,provide) {
             const version = document.version;
-            const actions = await provide(document,range,askedContext(inspections,document,context),token);
+            const actions = await provide(document,range,askedContext(inspections,document,context,range),token);
             if (document.isClosed || document.version !== version || token.isCancellationRequested) return [];
             return offeredActions(document,range,actions)?.map(action => {
               const named = namedAction(action.kind?.value,action.title);
@@ -888,7 +917,14 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     }
     return { ...state };
   }
+  // Every build goes this way first. Answers the projects whose compiled classes are gone, which only a build of everything writes again.
+  async function readyToBuild(cancellation, uris) {
+    await buildStart?.filesAreKnown(cancellation);
+    return buildStart?.uncompiled(uris) ?? [];
+  }
   const api = {
+    /** The log of the Java part, for what counts and asks from outside of it. */
+    output,
     /**
      * The engine has changed what it knows of the projects by itself: 'changed' for a classpath, 'done' when it is through with an import or a
      * reload. The command that asked for it was answered long before.
@@ -1098,6 +1134,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     },
     setWorkspaceMode(mode) {
       workspaceMode = mode;
+      inheritanceMarks?.refresh();
       if (desktop) {
         showStatus();
         autostart?.check();
@@ -1135,9 +1172,12 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
       springMode: 'local-semantic-index', springLimit: 'Local source/configuration model; runtime and custom Conditions remain unknown. This is not the full Spring Language Server.' }),
     executeWorkspaceCommand: async (command, ...args) => {
       await api.start();
-      if (!client || state.state !== 'running') throw new Error(state.message);
-      if (command === 'vscode.java.buildWorkspace') buildStarted?.();
-      return client.sendRequest('workspace/executeCommand', { command, arguments: args });
+      const isBuild = command === 'vscode.java.buildWorkspace', uncompiled = isBuild ? await readyToBuild() : [], server = client;
+      if (!server || state.state !== 'running') throw new Error(state.message);
+      if (isBuild) buildStarted?.();
+      // The command of the debugger compiles only what has changed.
+      if (uncompiled.length) buildStart?.built(await server.sendRequest('java/buildWorkspace', true));
+      return server.sendRequest('workspace/executeCommand', { command, arguments: args });
     },
     requestWorkspaceCommand: async(command,args,cancellation)=>{await api.start();if(!client||state.state!=='running')throw new Error(state.message);return client.sendRequest('workspace/executeCommand',{command,arguments:args},...(cancellation?[cancellation]:[]));},
     requestOverrideMethods: async (method, params, cancellation) => {
@@ -1148,7 +1188,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
       if (!client || state.state !== 'running') throw new Error(state.message);
       return client.sendRequest(method, params, ...(cancellation ? [cancellation] : []));
     },
-    buildWorkspace: async (cancellation,{refreshTestSources=false,full=refreshTestSources}={}) => {
+    // onUncompiled: told when the classes of a project are gone and everything is compiled again for that reason.
+    buildWorkspace: async (cancellation,{refreshTestSources=false,full=refreshTestSources,onUncompiled}={}) => {
       await api.start();if(!client||state.state!=='running')throw new Error(state.message);
       if(refreshTestSources){
         // Reopen saved test units through the public document lifecycle so files added while
@@ -1158,15 +1199,23 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
         for(const uri of sources){if(cancellation?.isCancellationRequested)throw new Error('Java test preparation cancelled.');if(!vscode.workspace.isTrusted)throw new Error('Trust the workspace before loading test sources.');await vscode.workspace.openTextDocument(uri);}
       }
       if(!vscode.workspace.isTrusted)throw new Error('Trust the workspace before building Java tests.');
+      const uncompiled=await readyToBuild(cancellation);if(!client||state.state!=='running')throw new Error(state.message);
+      if(uncompiled.length&&!full){full=true;onUncompiled?.();}
       buildStarted?.();
-      return client.sendRequest('java/buildWorkspace',full,...(cancellation?[cancellation]:[]));
+      const answer=await client.sendRequest('java/buildWorkspace',full,...(cancellation?[cancellation]:[]));
+      if(full)buildStart?.built(answer);
+      return answer;
     },
     // Builds the modules that hold these folders or files, and what they need.
-    buildProjects: async (uris, { full = false, cancellation } = {}) => {
+    buildProjects: async (uris, { full = false, cancellation, onUncompiled } = {}) => {
       await api.start(); if (!client || state.state !== 'running') throw new Error(state.message);
       if (!vscode.workspace.isTrusted) throw new Error('Trust the workspace before building Java modules.');
+      const uncompiled = await readyToBuild(cancellation, uris); if (!client || state.state !== 'running') throw new Error(state.message);
+      if (uncompiled.length && !full) { full = true; uris = [...new Set([...uris, ...uncompiled.map(project => project.uri)])]; onUncompiled?.(); }
       buildStarted?.();
-      return client.sendRequest('java/buildProjects', { identifiers: uris.map(uri => ({ uri })), isFullBuild: full }, ...(cancellation ? [cancellation] : []));
+      const answer = await client.sendRequest('java/buildProjects', { identifiers: uris.map(uri => ({ uri })), isFullBuild: full }, ...(cancellation ? [cancellation] : []));
+      if (full) buildStart?.built(answer, uris);
+      return answer;
     },
     spring,
     dispose() {
@@ -1522,7 +1571,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     output.appendLine(`Go to Implementation command unavailable: ${error.message}`);
   }
   // The marks beside the text for inheritance and for a method that calls itself; the workbench draws them.
-  try { subscriptions.push(require('./inheritance-marks-vscode').registerInheritanceMarks(vscode,{java:api,output,mode:()=>workspaceMode==='datagrip'?'datagrip':'intellij'})); } catch (error) { output.appendLine(`Inheritance marks unavailable: ${error.message}`); }
+  try { subscriptions.push(inheritanceMarks=require('./inheritance-marks-vscode').registerInheritanceMarks(vscode,{java:api,output,mode:()=>workspaceMode==='datagrip'?'datagrip':'intellij'})); } catch (error) { output.appendLine(`Inheritance marks unavailable: ${error.message}`); }
   api.codeHints=require('./code-hints-vscode').registerCodeHints(vscode,{
     output,
     readJava:async (document,range,token)=>{
@@ -1638,6 +1687,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
       });
     },
     current: () => chosenProjectJdk()?.path ?? (openedProjectSdk() === '' ? '' : projectJdks().find(item => item?.default)?.path || ''),
+    /** The version of the JDK that was chosen for this project, undefined as long as nobody chose one. */
+    chosenVersion: () => chosenProjectJdk()?.major,
     inspect: home => publicSdk(projectJdk(home)),
     update: sdkTable.update,
     choose: saveProjectSdk,
@@ -1848,6 +1899,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
   subscriptions.push(autostart);
   if (vscode.window.onDidChangeActiveTextEditor) {
     subscriptions.push(vscode.window.onDidChangeActiveTextEditor(() => {
+      if (navigationFeedback?.isPassing) setFeedback();
       showStatus();
       showSourceFallback();
     }));

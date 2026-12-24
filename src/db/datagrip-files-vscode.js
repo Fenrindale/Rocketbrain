@@ -11,6 +11,7 @@ const { moveEarlierConsoles } = require('./earlier-console-files');
 const { followDisk } = require('../follow-disk');
 const { hearDisk } = require('../disk-events');
 const { contained } = require('../project-files');
+const { tellCreated } = require('../made-files');
 
 async function relativeToTreeRoot(rootPath, targetPath) {
   const rootReal = await fs.realpath(rootPath);
@@ -515,7 +516,7 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
         continue;
       }
       const copiedUri = vscode.Uri.file(copied);
-      refresh();
+      refresh(); tellCreated(vscode, [copiedUri]);
       try {
         if (response.values?.openInEditor === true && item.kind === 'file') {
           const document = await vscode.workspace.openTextDocument(copiedUri);

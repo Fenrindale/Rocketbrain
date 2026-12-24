@@ -286,3 +286,31 @@ test('cancelled or failed Eclipse folder opening restores the prior model choice
     }
   }
 });
+
+test('a project is imported with separate files although the storage of Rocketbrain lies beside it', async t => {
+  const f = fixture(t), storage = path.join(f.workspace, 'app-data'), opened = [], records = [], warnings = [];
+  const vscode = {
+    Uri: { file: fsPath => ({ scheme: 'file', fsPath }) }, workspace: { isTrusted: true, getConfiguration: () => ({ get: (_key, fallback) => fallback }) },
+    window: { showQuickPick: async items => items.find(item => item.kind === 'isolated'), showWarningMessage: async message => { warnings.push(message); }, showErrorMessage: async message => { warnings.push(message); } },
+    commands: { registerCommand: () => ({ dispose() {} }),
+      async executeCommand(name, value) {
+        if (name === EXISTING_SOURCES_CHOICE_COMMAND) return { branch: 'external', file: '.project', model: 'eclipse' };
+        if (name === 'rocketbrain.desktop.projectTrustDialog') return { status: 'trusted', path: f.project };
+        if (name === 'vscode.openFolder') { opened.push(value.fsPath); return true; }
+        throw Error('Unexpected command: ' + name);
+      } }
+  };
+  const importer = registerProjectImport(vscode, { java: { async prepareEclipseIsolatedModel(plan, root) {
+    const record = { ...createEclipseIsolatedModel(plan, storage), root, mode: 'isolated' }; records.push(record);
+    return { sourceRoots: record.sourceRoots.length, libraries: record.libraryPaths.length };
+  } }, workspaceRoots: () => [], configuredJdks: () => [], autoResume: false });
+  t.after(() => importer.dispose());
+  const result = await importer.projectFromExistingSources({ uri: vscode.Uri.file(f.project) });
+  assert.deepEqual([result.status, opened, warnings, records.length], ['opened', [f.project], [], 1]);
+  // It stays valid whatever happens in the folders beside the project.
+  fs.mkdirSync(path.join(f.workspace, 'other')); fs.copyFileSync(f.projectFile, path.join(f.workspace, 'other', '.project')); fs.copyFileSync(f.classpathFile, path.join(f.workspace, 'other', '.classpath'));
+  assert.equal(validEclipseIsolatedModel(records[0], storage, [f.project]), true);
+  // The project itself is no place for it.
+  const plan = reviewEclipseIsolatedModel(reviewEclipseWorkspace(f.project), '');
+  assert.throws(() => createEclipseIsolatedModel(plan, path.join(f.project, 'cache')), /outside the original workspace/u);
+});

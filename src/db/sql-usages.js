@@ -14,22 +14,24 @@ const BEFORE_TABLE = words('FROM JOIN INTO UPDATE TABLE VIEW REFERENCES ON ONLY 
 const AFTER_TABLES = words('WHERE SET GROUP ORDER HAVING LIMIT UNION INTERSECT EXCEPT VALUES SELECT RETURNING WINDOW');
 const NO_ALIAS = words('WHERE SET GROUP ORDER HAVING LIMIT UNION INTERSECT EXCEPT VALUES SELECT RETURNING WINDOW ON USING JOIN INNER LEFT RIGHT FULL CROSS NATURAL OUTER STRAIGHT_JOIN AS ADD DROP ALTER RENAME MODIFY CHANGE IF FOR BEGIN AFTER BEFORE INSTEAD CASCADE RESTRICT DEFAULT USE FORCE IGNORE FROM WHEN');
 
-/** The tables and views of a data source by the way a statement names them: `name` or `schema.name`. */
+/** The tables and views of a data source by the way a statement names them: `name` or `schema.name`. `has` tells whether any schema has the name. */
 function catalogLookup(catalog) {
   const all = [...(catalog?.tables ?? []).map(table => ({ table, kind: table.kind === 'view' ? 'view' : 'table' })), ...(catalog?.views ?? []).map(table => ({ table, kind: 'view' }))];
+  const named = Map.groupBy(all, ({ table }) => String(table.name).toLowerCase());
   const schemaOf = table => table.schema || catalog.database || (catalog.dialect === 'sqlite' ? 'main' : ''), made = new Map();
   const answer = ({ table, kind }) => {
     if (!made.has(table)) made.set(table, { kind, schema: schemaOf(table), name: table.name, columns: (table.columns ?? []).map(column => typeof column === 'string' ? column : column.name) });
     return made.get(table);
   };
-  return parts => {
+  const lookup = parts => {
     const name = lastOf(parts)?.value, schema = parts.length > 1 ? parts[parts.length - 2].value : undefined;
     if (name === undefined) return undefined;
-    const found = all.filter(({ table }) => sameName(table.name, name) && (schema === undefined || sameName(schemaOf(table), schema)));
+    const found = (named.get(String(name).toLowerCase()) ?? []).filter(({ table }) => schema === undefined || sameName(schemaOf(table), schema));
     // Without a schema the one the source has open counts first.
     const own = found.length > 1 && schema === undefined ? found.filter(({ table }) => sameName(schemaOf(table), catalog.database ?? '')) : found;
     return own.length === 1 ? answer(own[0]) : found.length === 1 ? answer(found[0]) : undefined;
   };
+  return Object.assign(lookup, { has: name => named.has(name.toLowerCase()) });
 }
 
 /** What a statement is called in the results: the object it makes, or its text. */
@@ -198,4 +200,12 @@ function usagesIn(text, target, options = {}) {
 }
 const isLocal = target => !['table', 'view', 'column'].includes(target.kind);
 
-module.exports = { catalogLookup, sqlReferences, usageTarget, usagesIn, statementTitle, isLocal, childrenOf };
+/** Where the name at a place is declared: { start, end } in this text, { object } for a table, view or column of the data source, or undefined. */
+function declarationAt(text, caret, options = {}) {
+  const references = options.references ?? sqlReferences(text, options), target = usageTarget(text, caret, { references });
+  if (!target || text[target.start] === '*') return undefined;
+  const own = references.find(item => item.declares && item.means.includes(target.key));
+  return own ? { start: own.start, end: own.end } : isLocal(target) ? undefined : { object: target };
+}
+
+module.exports = { catalogLookup, sqlReferences, usageTarget, usagesIn, declarationAt, statementTitle, isLocal, childrenOf };

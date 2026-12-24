@@ -192,7 +192,7 @@ function inspectEclipseMetadata(workspaceRoots) {
   if (!Array.isArray(workspaceRoots) || !workspaceRoots.length) return { present: false, incomplete: false };
   const roots = canonicalJdtRoots(workspaceRoots);
   if (!roots) return { present: false, incomplete: true, unsafe: true,
-    reason: 'Workspace roots could not be inspected physically' };
+    reason: 'The folder is not there or cannot be read' };
   let reason, unsafe = false, present = false, mavenProject = false, metadataFiles = 0,
     projectFiles = 0, projectDescriptors = 0;
   for (const root of roots) {
@@ -238,13 +238,12 @@ function withoutLinkedComponents(location) {
   }
 }
 
+// The folder that is meant, whatever path leads to it: one that was opened through a link has the metadata of its target.
 function canonicalJdtRoots(roots) {
   if (!Array.isArray(roots) || !roots.length || roots.length > 16) return null;
   try {
     return roots.map(input => {
-      if (typeof input !== 'string' || !path.isAbsolute(input) || !withoutLinkedComponents(input)) {
-        throw Error('JDT provenance requires physical workspace roots.');
-      }
+      if (typeof input !== 'string' || !path.isAbsolute(input)) throw Error('JDT provenance requires absolute workspace roots.');
       const pathName = fs.realpathSync.native(path.resolve(input));
       const stat = fs.lstatSync(pathName);
       if (!stat.isDirectory() || stat.isSymbolicLink()) throw Error('JDT workspace root is not a directory.');
@@ -663,10 +662,10 @@ function inspectEclipseIsolatedModel(record, storageRoot, workspaceRoots, checkD
     const review = reviewEclipseWorkspace(original);
     const relative = path.relative(original, project);
     const plan = reviewEclipseIsolatedModel(review, relative);
-    if (review.reviewId !== record.reviewId ||
+    if (![review.reviewId, review.textReviewId].includes(record.reviewId) ||
         !same(plan.project.root, project) ||
         record.projectName !== 'rb-eclipse-' + crypto.createHash('sha256')
-          .update(project + '\0' + review.reviewId).digest('hex').slice(0, 16)) return null;
+          .update(project + '\0' + record.reviewId).digest('hex').slice(0, 16)) return null;
     const sourceRoots = plan.project.sourceRoots.map(item => path.join(project, ...item.relative.split('/')));
     const libraries = plan.project.libraries.map(item => path.join(project, ...item.relative.split('/')));
     if (sourceRoots.length !== record.sourceRoots.length || libraries.length !== record.libraryPaths.length ||

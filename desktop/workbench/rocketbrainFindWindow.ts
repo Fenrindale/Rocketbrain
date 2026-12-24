@@ -518,7 +518,8 @@ export function createFindWindow(host: FindHost, view: FindView, popup: (start: 
 	};
 
 	const select = (tab: FindTab | undefined) => { active = tab; node.replaceChildren(tab ? tab.node : blank); if (tab) tab.show(); drawTabs(); };
-	const close = (tab: FindTab) => { const index = tabs.indexOf(tab); if (index < 0) return; tabs.splice(index, 1); tab.dispose(); const own = usageTabs.get(tab); if (own && !own.actions) host.usagesClosed?.(own.id, own); if (active === tab) select(tabs[Math.min(index, tabs.length - 1)]); else drawTabs(); if (!tabs.length) host.hideWindow?.(); };
+	// The focus was in the closed tab: it goes on to the one shown in its place.
+	const close = (tab: FindTab) => { const index = tabs.indexOf(tab), held = tab.node.contains(document.activeElement); if (index < 0) return; tabs.splice(index, 1); tab.dispose(); const own = usageTabs.get(tab); if (own && !own.actions) host.usagesClosed?.(own.id, own); if (active === tab) select(tabs[Math.min(index, tabs.length - 1)]); else drawTabs(); if (held) active?.focus(); if (!tabs.length) host.hideWindow?.(); };
 	const drawTabs = () => {
 		if (!strip) return; const element = (className: string, label: string) => { const button = gitPart(document, 'button', className); button.type = 'button'; button.title = label; button.setAttribute('aria-label', label); return button; };
 		strip.replaceChildren(...tabs.map(tab => {

@@ -7,6 +7,7 @@ const path = require('node:path');
 const M = require('./class-members');
 const R = require('./class-refactorings');
 const { idOf } = require('./class-windows');
+const { deletionOf, placeAt } = require('./command-completion');
 const { javaPackageName, javaPackages, javaSourceRoot } = require('./copy-class');
 const { changed, declarationAt } = require('./introduce');
 const { partsAround } = require('./java-syntax');
@@ -166,6 +167,12 @@ function createMoveWindows(tools, shown, classes, { usages, withoutParameter }) 
     }
     const member = own?.members.find(item => item.nameAt?.[0] === offset);
     if (member) return { ...found, kind: member.kind, name: member.kind === 'method' || member.kind === 'constructor' ? `${member.name}(${member.parameters.map(item => item.type).join(', ')})` : member.name, range: [member.start, member.stop], edits: M.removals(own, [member]), member };
+    // A constant of an enum is no member with an end of its own: it goes with its comma, as with Delete element.
+    const constant = file.parts.find(node => node.type === 'constant' && node.name[0] === offset);
+    if (constant) {
+      const there = placeAt(text, constant.name[1]); if (!there) throw new Hint('This constant can\'t be deleted.');
+      const [start, end, comma] = deletionOf(text, there); return { ...found, kind: 'enum constant', name: target.name, range: [constant.start, constant.end], edits: [...comma ? [{ start: comma[0], end: comma[1], text: '' }] : [], { start, end, text: '' }], member: { kind: 'field', isStatic: true, visibility: 'public' } };
+    }
     if (target.kind === 'parameter') {
       const method = file.parts.find(node => node.type === 'method' && node.name?.[0] === target.method); if (!method) throw new Hint('This parameter can\'t be deleted.');
       const declaration = declarationAt(text, offset);

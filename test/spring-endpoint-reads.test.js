@@ -5,8 +5,10 @@
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const path = require('node:path');
 const test = require('node:test');
 const { registerSpringFeatures } = require('../src/java/spring');
+const { registerMicronautWorkbench } = require('../src/java/micronaut-vscode');
 const { registerAnalysisTree } = require('../src/analysis-tree');
 const { countedEditor, NEVER } = require('./helpers/counted-editor');
 
@@ -87,6 +89,21 @@ test('Navigate to Spring Endpoint and the programs beside the editor also find w
   fs.rmSync(editor.at(JAVA + 'Cart.java')); assert.equal((await editor.spring.endpoints()).length, 3); assert.equal((await editor.list()).length, 3);
 });
 
+test('the button of the analysis view lists the endpoints whatever row is in focus, and always in the same order', async t => {
+  const editor = await started(t), pick = async (...args) => { editor.picks = undefined; await editor.vscode.commands.executeCommand('rocketbrain.spring.endpoints', ...args); return editor.picks?.map(item => item.label); };
+  const wanted = ['GET /desk', 'GET /till']; assert.deepEqual(await pick(), wanted);
+  const jpa = { snapshot: async () => ({ entities: [{ name: 'Coin', uri: 'file:///Coin.java', attributes: [] }] }) };
+  const tree = registerAnalysisTree({ subscriptions: [] }, { ...editor.vscode, TreeItemCollapsibleState: { None: 0, Collapsed: 1 } }, { spring: editor.spring, jpa }); t.after(() => tree.dispose());
+  const rows = []; const walk = items => { for (const item of items ?? []) { rows.push(item); walk(item.children); } }; walk(await editor.providers.tree.getChildren());
+  assert.ok(rows.length > 5); for (const row of rows) assert.deepEqual(await pick(row, [row]), wanted, String(row.label));
+  const { findFiles } = editor.vscode.workspace; editor.vscode.workspace.findFiles = async (...args) => (await findFiles(...args)).reverse();
+  fs.writeFileSync(editor.at(JAVA + 'Cart.java'), controller('Cart', 'cart')); assert.deepEqual(await pick(), ['GET /cart', ...wanted]);
+  // So does the list that Search Everywhere shows a part of.
+  assert.deepEqual((await editor.vscode.commands.executeCommand('rocketbrain.spring.endpointList')).map(item => item.name), ['GET /cart', ...wanted]);
+  // An endpoint of another tool window is opened at once.
+  const [till] = (await editor.spring.endpoints()).filter(item => item.path === '/till'); assert.equal(await pick(till), undefined); assert.equal(editor.shown.name, JAVA + 'Till.java');
+});
+
 const META = 'target/classes/META-INF/spring-configuration-metadata.json', MANUAL = 'src/main/resources/META-INF/additional-spring-configuration-metadata.json', SETTINGS = 'src/main/resources/application.properties';
 const metadata = (...names) => JSON.stringify({ properties: names.map(name => ({ name, type: 'java.lang.String', sourceType: 'shop.Limits' })) });
 const LIMITS = 'package shop;\n@ConfigurationProperties("shop")\nclass Limits {\n  String most;\n}\n';
@@ -105,6 +122,24 @@ test('completing the keys of an application file searches for the metadata once'
   editor.disk.remove('target'); assert.deepEqual(await own(), []);
   fs.mkdirSync(editor.at('target/classes/META-INF'), { recursive: true }); fs.writeFileSync(editor.at(META), metadata('shop.new')); editor.fire('disk new', editor.uri(editor.at('target'))); assert.deepEqual(await own(), ['shop.new']);
   editor.disk.write(META, '{'); assert.deepEqual(await own(), []); assert.deepEqual(editor.lines, ['Spring metadata file was unavailable or malformed.']); await own(); assert.equal(editor.lines.length, 1, 'told once for each text');
+});
+
+test('a setting that the Micronaut support lists is not listed once more out of what its build wrote', async t => {
+  const pom = '<project><modelVersion>4.0.0</modelVersion><parent><groupId>io.micronaut.platform</groupId><artifactId>micronaut-parent</artifactId><version>5.0.1</version></parent><groupId>shop</groupId><artifactId>till</artifactId><version>1.0</version></project>';
+  const till = 'package shop;\nimport io.micronaut.context.annotation.Property;\nclass Till {\n  @Property(name = "shop.most") String most;\n}\n', yaml = 'src/main/resources/application-dev.yml';
+  const editor = countedEditor(t, { 'pom.xml': pom, [JAVA + 'Till.java']: till, [JAVA + 'Limits.java']: LIMITS, [SETTINGS]: 'shop.', [yaml]: 'shop:\n  \n', [META]: metadata('shop.most', 'shop.built') }), sources = [];
+  const vscode = { ...editor.vscode, window: { ...editor.vscode.window, createOutputChannel: () => ({ append() {}, appendLine() {}, dispose() {} }) } }, take = () => sources.push({ ...editor.providers });
+  let micronaut; const spring = registerSpringFeatures(vscode, { subscriptions: [] }, { appendLine() {} }, { micronautNames: document => micronaut?.settingNames(document) }); take();
+  t.after(async () => { spring.dispose(); await micronaut.dispose(); });
+  const listed = async (name, position) => { const document = editor.open(name), found = []; for (const { completion } of sources) found.push(...await completion.provideCompletionItems(document, position ?? { line: 0, character: 5 }, NEVER) ?? []); return found.map(item => item.label).filter(label => /^(?:shop\.)?(?:most|built)$/u.test(label)); };
+  const named = editor.open(SETTINGS); named.edit('shop.most=1'); const goesTo = async () => { const found = []; for (const { definition } of sources) found.push(...[await definition.provideDefinition(named, { line: 0, character: 7 }, NEVER) ?? []].flat()); return found.map(item => path.basename(item.uri.fsPath)); };
+  assert.deepEqual(await goesTo(), ['Limits.java']); named.close();
+  assert.deepEqual(await listed(SETTINGS), ['shop.most', 'shop.built'], 'as long as only Spring answers');
+  const project = { name: 'till', root: editor.root, uri: editor.uri(editor.root).toString(), tool: 'maven', sourceRoots: [] };
+  micronaut = registerMicronautWorkbench(vscode, { workbench: { getSnapshot: () => ({ projects: [project] }), onDidChange: () => ({ dispose() {} }) }, getState: () => ({ state: 'running', ready: true }), debug: { processes: {} } }); take();
+  assert.deepEqual((await listed(SETTINGS)).sort(), ['shop.built', 'shop.most']); assert.deepEqual(await goesTo(), ['Till.java']);
+  assert.deepEqual(await sources[1].completion.provideCompletionItems(editor.open(yaml), { line: 1, character: 2 }, NEVER), undefined);
+  assert.deepEqual((await sources[0].completion.provideCompletionItems(editor.open(yaml), { line: 1, character: 2 }, NEVER)).map(item => item.label), ['most', 'built'], 'in YAML only Spring lists them');
 });
 
 test('a metadata file written by hand counts as it is typed, and as it was saved while it is no JSON', async t => {

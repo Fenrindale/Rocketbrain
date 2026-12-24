@@ -191,7 +191,7 @@ function createUsageSearch(vscode,java,progress,state) {
     const own = declared && await textOf(declared.uri).catch(() => undefined);
     const target = own && declaredAt(own,offsetAt(own,declared.range.start));
     if (target) return {target:{...target,isLibrary:!declared.local},uri:declared.uri,text:own,point:declared.range.start,from};
-    return {target:here.kind === 'local' ? unknownTarget(here.name) : here,uri:document.uri,text,point,from};
+    return {target:here.kind === 'local' ? unknownTarget(here.name) : here,uri:document.uri,text,point,from,isUnresolved:here.kind === 'local' && !found?.length};
   }
 
   async function placeOf(document,point,expected,cancellation) {
@@ -208,7 +208,7 @@ function createUsageSearch(vscode,java,progress,state) {
   }
 
   /** Everything the boxes of the window ask for, except the words in other files. */
-  async function collectChosen({target,uri,text,point,from},chosen,collection,cancellation) {
+  async function collectChosen({target,uri,text,point,from,isUnresolved},chosen,collection,cancellation) {
     const ask = async (kind,source,position) => {
       const found = await requestLocations(vscode,token => java.navigationLocations(kind,
         {...parameters(source,position),...(kind === 'references' && {context:{includeDeclaration:false}})},token),cancellation);
@@ -220,6 +220,8 @@ function createUsageSearch(vscode,java,progress,state) {
         const at = destination(vscode,item,false), own = at && /\.java$/iu.test(at.uri.path) && await textOf(at.uri);
         if (!own) { named.push(item); continue; }
         const [start,end] = nameIn(own,offsetAt(own,at.range.start),offsetAt(own,at.range.end));
+        // For a name that it cannot resolve the engine answers with the usages of the method or the field around it.
+        if (isUnresolved && own.slice(start,end) !== target.name) continue;
         named.push({uri:at.uri.toString(),range:{start:pointAt(own,start),end:pointAt(own,end)}});
       }
       return named;
@@ -638,19 +640,25 @@ function createUsageSearch(vscode,java,progress,state) {
   }
   /** Find Usages of a row (docs/desktop-03990-find-usages-row.md): IntelliJ IDEA 2026.3 searched the class of a file and the package of a folder. */
   const searchRow = async item => searchHere({...await placeOfRow(item),scope:'workspace'});
+  const nothingOf = name => vscode.commands.executeCommand('rocketbrain.desktop.findNothing',{heading:`Usages of ${name}`,where:PROJECT.label});
+  /** Alt+F7 on a file that no menu row searches for, such as a text file: the hint of the original, or what its class is used for. */
+  async function findRow({uri,name}) {
+    const place = await placeOfRow(uri).catch(() => undefined);
+    return place ? searchHere({...place,scope:'workspace'}) : nothingOf(name);
+  }
   /** Show Usages and Find Usages Settings of a row (docs/desktop-04910-project-row-keys.md). */
   async function showRowPopup({uri,name}) {
     if (!popup) return;
     const place = await placeOfRow(uri).catch(() => undefined);
-    if (!place) return vscode.commands.executeCommand('rocketbrain.desktop.findNothing',{heading:`Usages of ${name}`,where:PROJECT.label});
+    if (!place) return nothingOf(name);
     return popup.show({...place,position:new vscode.Position(place.position.line,place.position.character),scope:'folder',isRow:true});
   }
   async function showRowSettings({uri,name}) {
     const place = await placeOfRow(uri).catch(() => undefined);
-    return place ? showSettings({...place,scope:'workspace'}) : vscode.commands.executeCommand('rocketbrain.desktop.findNothing',{heading:`Usages of ${name}`,where:PROJECT.label});
+    return place ? showSettings({...place,scope:'workspace'}) : nothingOf(name);
   }
 
-  return {inspect,reveal,choose,searchRow,showRowPopup,showRowSettings,describe,words,scopes:scopeList,filesOf,showSettings:() => showSettings(),showRecent,showPopup,resultsView,popup,
+  return {inspect,reveal,choose,searchRow,findRow,showRowPopup,showRowSettings,describe,words,scopes:scopeList,filesOf,showSettings:() => showSettings(),showRecent,showPopup,resultsView,popup,
     dispose(){disposed=true;popup?.dispose();resultsView?.dispose();}};
 }
 

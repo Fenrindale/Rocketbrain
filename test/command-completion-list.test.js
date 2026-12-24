@@ -330,6 +330,26 @@ test('a filter with blanks keeps the list open at any speed, and Enter runs what
   }, code, options);
 });
 
+test('the second dot begins a list of its own, also where a row of the first one has dots in it', real, async () => {
+  const members = ['formatted(Object... args)', 'length()', 'trim()'], offers = [{ title: 'Split into declaration and assignment', edits: [[0, 0, '']] }];
+  for (const [code, signs, row] of [['name.trim();|', "..surround with 'wh", "Surround with 'while'"], ['int size = name.length();|', '..surround with', "Surround with 'do / while' Tag: 'surround with'"], ['return;|', '..del', 'Delete element'], ['int half = name|;', '..ren', 'Rename']]) for (const late of [0, 40, 200]) for (const gap of [30, 140, 600]) await typing(async page => {
+    const about = `${code} ${signs} at ${gap} ms, answers ${late} ms late`; await page.keys(signs, gap); await page.watch(1500); assert.equal(page.rows()[0], row, about);
+    // Behind the two dots it opens once and stays, and nothing of the first dot is ever in it.
+    const behind = page.states.filter(state => state.includes('..')).map(state => state.split(' ').at(-1)); assert.deepEqual(behind.slice(behind.indexOf('open')).filter(state => state !== 'open'), [], about);
+  }, code, { late, members, offers });
+  // Enter before the commands are there is a key of the editor, and takes no member.
+  for (const wait of [0, 5, 30, 90]) for (const more of ['', 'r', 're']) await typing(async page => { await page.keys('.'); await page.watch(800); assert.equal(page.state(), 'open'); page.type(`.${more}`); await page.pass(wait); assert.equal(page.state(), 'hidden'); page.accept(); assert.equal(page.line().trim(), `int half = name..${more}|;`); }, 'int half = name|;', { late: 200, members });
+});
+
+test('a dot or a blank behind a word leaves no row of the word that fits them by chance', real, async () => {
+  const members = before => before.endsWith('.') || before.endsWith('int') ? [] : ['com.sun.tools.attach', 'count', 'formatted(Object... args)', 'print(int value)', 'interval'];
+  for (const late of [0, 60]) for (const [signs, first] of [['count.', 'count'], ['f.', 'formatted(Object... args)'], ['in ', 'interval']]) await typing(async page => {
+    await page.keys(signs.slice(0, -1)); await page.watch(800); assert.deepEqual([page.state(), page.rows()[0]], ['open', first]); page.type(signs.at(-1)); assert.equal(page.state(), 'hidden', signs); page.accept(); assert.equal(page.line().trim(), `${signs}|`);
+  }, '|', { late, members });
+  // The name of a package has the dot itself, and its list goes on without a gap.
+  for (const late of [0, 200]) await typing(async page => { await page.keys('jav'); await page.watch(800); await page.keys('a.ut'); await page.watch(800); assert.deepEqual(page.states.slice(page.states.findIndex(state => state.endsWith('open'))).filter(state => !state.endsWith('open')), []); assert.deepEqual(page.rows(), ['java.util']); }, '|', { late, members: () => ['java.io', 'java.util'] });
+});
+
 test('behind a blank the rows go with the letters while the answer is out, and Enter runs what the filter names', real, async () => {
   for (const [code, signs, name, row] of [['name.trim();|', "..surround with 'f", "Surround with 'for'", 'surround:for'], ['int half = name|;', '..go to m', 'Go to members', 'members']]) for (const late of [0, 200, 1000]) for (const wait of [1, 140]) await typing(async page => {
     const about = `${signs}, Enter after ${wait} ms, answers ${late} ms late`; await page.keys(signs.slice(0, -1)); await page.watch(2200); page.type(signs.at(-1)); await page.pass(wait); assert.deepEqual([page.state(), page.rows()], ['open', [name]], about);
@@ -352,6 +372,12 @@ test('Backspace goes back through a filter with blanks', real, async () => {
     await page.keys("..surround with 'wh"); await page.watch(2000); assert.deepEqual(page.rows(), ["Surround with 'while'"]); await page.keys('<<<'); await page.watch(1000); assert.deepEqual([page.line().trim(), page.rows()], ['name.trim();..surround with |', SURROUND]); await page.keys('<<<<<', 60); await page.watch(1000); assert.deepEqual([page.line().trim(), page.rows()], ['name.trim();..surround |', SURROUND]); await page.keys('d with', 60); await page.watch(1000);
     assert.deepEqual([page.line().trim(), page.state()], ['name.trim();..surround d with|', 'hidden'], 'words that no command has'); await page.keys('<<<<<<', 60); await page.keys('with'); await page.watch(1000); assert.deepEqual([page.line().trim(), page.rows()[0]], ['name.trim();..surround with|', "Surround with 'do / while' Tag: 'surround with'"]);
   }, 'name.trim();|', { late });
+});
+
+test('Backspace through the blanks of a filter never closes the list, also with rows that are not asked for again', real, async () => {
+  for (const snippets of [[], ['#region', '#endregion', 'with']]) for (const late of [0, 40]) for (const gap of [140, 500]) await typing(async page => {
+    await page.keys("..surround with 'f"); await page.watch(800); assert.equal(page.rows()[0], "Surround with 'for'"); page.states.length = 0; await page.keys('<<<<<<<<', gap); assert.equal(page.line().trim(), 'name.trim();..surround|'); assert.deepEqual(page.states.filter(state => !state.endsWith(' open')), [], `${snippets} ${late} ${gap}`);
+  }, 'name.trim();|', { late, snippets, members: ['formatted(Object... args)'] });
 });
 
 test('a list that was closed comes back at the letters behind a blank, however late the engine answers', real, async () => {
@@ -449,6 +475,32 @@ test('the caret back among the letters closes the list at once, and behind them 
   }, 'int half = name|;', { late });
   // The members behind one dot are listed there as well, and go with the letters before the caret.
   for (const late of [0, 100, 400]) await typing(async page => { await page.keys('.tr'); await page.watch(1500); assert.equal(page.rows()[0], 'trim'); page.left(); await page.pass(1); assert.deepEqual([page.state(), page.rows().slice(0, 2)], ['open', ['toString', 'trim']], String(late)); }, 'int half = name|;', { members: ['toString', 'trim', 'length'], late });
+});
+
+test('nothing of the Java engine takes the place of the commands with the caret back among the letters', real, async () => {
+  for (const late of [0, 100]) for (const count of [1, 2]) await typing(async page => {
+    await page.keys('..ren'); await page.watch(1000); assert.deepEqual(page.rows(), ['Rename']); page.left(count); await page.watch(1000); assert.equal(page.state(), 'hidden'); page.left(-count); await page.watch(1000); assert.equal(page.state(), 'hidden'); page.accept(); assert.equal(page.line().trim(), 'int half = name..ren|;');
+    // The next letter asks again, and Backspace over it finds the row as before.
+    await page.keys('a'); await page.watch(1000); assert.equal(page.state(), 'open'); await page.keys('<'); await page.watch(1000); assert.deepEqual([page.state(), page.rows()], ['open', ['Rename']]);
+  }, 'int half = name|;', { late, members: ['return', 'replaceAll(String one, String other)', 'reverseOrder(Comparator one)'] });
+});
+
+test('without suggestions as you type no letter and no dot opens the list, and Ctrl+Space does', real, async () => {
+  for (const [isOn, options] of [[true, {}], [false, { settings: { 'editor.quickSuggestions': false }, editorOptions: { quickSuggestions: false } }]]) for (const keys of ['.tr', '..re', 'x']) await typing(async page => {
+    await page.keys(keys); await page.watch(1000); assert.deepEqual([...new Set(page.states.map(state => state.split(' ').at(-1)))], isOn ? ['hidden', 'open'] : ['hidden'], keys); page.escape(); page.ask(); await page.watch(1000); assert.equal(page.state(), 'open', keys);
+  }, 'int half = name|;', { members: ['trim', 'return', 'namex'], ...options });
+});
+
+test('without suggestions as you type the list of Ctrl+Space does not stay over a dot or a blank', real, async () => {
+  // Both signs fit what stands in brackets behind the names, and Enter wrote such a name over what had been typed.
+  const members = before => before.endsWith('.') ? ['format(Object... args)', 'trim'] : ['formatted(Object... args)', 'print(int value)', 'com.depot'], off = { members, settings: { 'editor.quickSuggestions': false }, editorOptions: { quickSuggestions: false } };
+  for (const late of [0, 60]) for (const [code, word, sign] of [['|', 'f', '.'], ['|', 'p', ' '], ['int half = name|;', '.', '.']]) for (const wait of [1000, 20]) await typing(async page => {
+    const about = JSON.stringify([code, word, sign, late, wait]); await page.keys(word); page.ask(); await page.watch(wait); page.type(sign); await page.pass(1); assert.equal(page.state(), 'hidden', about);
+    await page.watch(1000); page.accept(); await page.pass(20); assert.deepEqual([page.state(), page.line().trim(), page.ran.length], ['hidden', code.replace('|', `${word}${sign}|`).trim(), 0], about);
+  }, code, { ...off, late });
+  // What has the dot in its own name stays, and so do the commands at a blank.
+  await typing(async page => { await page.keys('com'); page.ask(); await page.watch(1000); page.type('.'); await page.watch(1000); assert.deepEqual([page.state(), page.rows()], ['open', ['com.depot']]); }, '|', off);
+  await typing(async page => { await page.keys('..surround'); page.ask(); await page.watch(1000); page.type(' '); await page.watch(1000); assert.equal(page.state(), 'open'); assert.ok(page.rows().length && page.rows().every(row => row.startsWith('Surround with '))); }, 'name.trim();|', off);
 });
 
 test('the row that was chosen stays chosen when the answer comes', real, async () => {

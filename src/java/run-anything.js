@@ -7,7 +7,7 @@ const { PHASES } = require('./workbench-tasks');
 const visibleContext = 'rocketbrain.java.runAnythingVisible';
 
 function createRunAnything(vscode, { configurations, projects, listTasks, discoverTasks, runTask, start, configure }) {
-  let active, desktopSession, catalogGeneration = 0, disposed = false;
+  let active, desktopSession, catalogAsked, catalogGeneration = 0, disposed = false;
 
   function directories() {
     const result = [], seen = new Set();
@@ -99,9 +99,17 @@ function createRunAnything(vscode, { configurations, projects, listTasks, discov
     }));
   }
 
-  async function catalog() {
+  // Search Everywhere asks again at each letter until the first answer is there. What is asked meanwhile shares that answer: one that
+  // overtook the other left it with an error, and the error came up as a notice.
+  function catalog() {
+    if (catalogAsked?.generation === catalogGeneration) return catalogAsked.answer;
+    const own = catalogAsked = { generation: ++catalogGeneration };
+    own.answer = readCatalog(own.generation).finally(() => { if (catalogAsked === own) catalogAsked = undefined; });
+    return own.answer;
+  }
+
+  async function readCatalog(generation) {
     if (disposed) throw Error('Run Anything is unavailable.');
-    const generation = ++catalogGeneration;
     const selected = [...items().filter(item => !item.kind), ...await namedRequests()].slice(0, 1000);
     if (disposed || generation !== catalogGeneration) throw Error('Run Anything changed. Open it again.');
     const sessionId = randomUUID(), rows = new Map();

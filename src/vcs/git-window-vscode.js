@@ -9,7 +9,7 @@ const { issueRules: rulesOf, issueSegments } = require('./issue-links');
 const data = require('./git-log-data');
 const model = require('./git-tool-window-model');
 const { createActions } = require('./git-log-actions');
-const { keepGitState } = require('./git-kept-state');
+const { foldersOf, keepGitState } = require('./git-kept-state');
 const selection = require('./git-selection-history');
 const shelf = require('./git-shelf');
 const patches = require('./git-patch');
@@ -219,7 +219,7 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
       const [files, unversioned, last, listed, merge] = await Promise.all([
         head ? data.git(repo.root, ['diff', '--name-status', '-z', '--find-renames', '--no-ext-diff', head, '--']).then(text => data.parseFiles(text))
           : data.git(repo.root, ['ls-files', '-z', '--cached']).then(text => text.split('\0').filter(Boolean).map(file => ({ status: 'A', path: file }))),
-        data.git(repo.root, ['ls-files', '-z', '--others', '--exclude-standard']).then(text => text.split('\0').filter(Boolean).slice(0, UNVERSIONED_LIMIT)),
+        data.git(repo.root, ['ls-files', '-z', '--others', '--exclude-standard']).then(text => text.split('\0').filter(Boolean)),
         head ? actions.git(repo.root, ['show', '-s', '--format=%an%x00%B', head], { quiet: true }).then(answer => answer.out.split('\0')) : null,
         // Git names a folder whose files are all ignored and, when no pattern names the folder itself, those files too: the folder stands for them.
         ignored === true ? data.git(repo.root, ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory']).then(text => text.split('\0').filter(Boolean)) : undefined,
@@ -227,9 +227,11 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
       // Settings > Version Control > Commit: Limit body line (git.inputValidation, git.inputValidationLength) and Limit subject line.
       const settings = vscode.workspace.getConfiguration?.('git'), whole = value => Number.isInteger(value) && value > 0 ? value : null;
       const limits = { on: settings?.get('inputValidation') === true, body: whole(settings?.get('inputValidationLength')) ?? 72, subject: whole(settings?.get('inputValidationSubjectLength')) };
-      const skipped = listed?.filter(path => !listed.some(folder => folder.endsWith('/') && path !== folder && path.startsWith(folder))).slice(0, UNVERSIONED_LIMIT);
+      const skipped = listed?.filter(path => !listed.some(folder => folder.endsWith('/') && path !== folder && path.startsWith(folder)));
+      // The window draws so many of a group and says how many there are.
+      const shown = list => list.slice(0, UNVERSIONED_LIMIT), totals = { unversioned: unversioned.length, ...skipped ? { ignored: skipped.length } : {} };
       const lists = await changelists.read(runner(repo.root), repo.root, files, at);
-      return { files, lists, unversioned, ...skipped ? { ignored: skipped } : {}, last: last ? { author: last[0], message: last.slice(1).join('\0').replace(/\s+$/, '') } : null, limits, conflicts: merge.conflicts, merge: merge.message };
+      return { files, lists, unversioned: shown(unversioned), ...skipped ? { ignored: shown(skipped) } : {}, totals, last: last ? { author: last[0], message: last.slice(1).join('\0').replace(/\s+$/, '') } : null, limits, conflicts: merge.conflicts, merge: merge.message };
     },
     // The changelists of the Commit tool window (docs/desktop-04570-commit-changelists.md). Files Git does not know are added before they go to
     // a list. A comment kept while the message is typed asks for no new reading of the changes.
@@ -423,7 +425,7 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
   void (async () => {
     const git = await api().catch(() => null);
     if (!git || disposed) return;
-    const seen = new WeakSet(), states = new WeakMap(), changes = new WeakMap(), stateOf = keepGitState(actions);
+    const seen = new WeakSet(), states = new WeakMap(), changes = new WeakMap(), stashes = new Map(), stateOf = keepGitState(actions);
     // Unstash Changes… and the Stash tab of the Commit tool window are there while a repository has stashes. Abort Merge and
     // Resolve Conflicts… of the Git menu are there while a merge runs or files are left unmerged (docs/desktop-03820-git-conflicts.md).
     // The Rebase submenu and the Rebasing branch widget are there while a rebase runs (docs/desktop-03850-git-rebase-state.md).
@@ -453,8 +455,23 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
         if (JSON.stringify(files) !== conflictFiles && !disposed) { conflictFiles = JSON.stringify(files); await vscode.commands.executeCommand('setContext', 'rocketbrain.git.conflictFiles', files); }
       } finally { checking = false; if (again && !disposed) { again = false; void stashCheck(); } }
     };
+    // The Git extension does not look into the folders of the references, and a stash that is dropped elsewhere changes nothing but them.
+    const watchStashes = async repo => {
+      const root = repo.rootUri?.fsPath; if (!root || !vscode.workspace.createFileSystemWatcher) return;
+      const kept = { listeners: [] }, forget = () => { clearTimeout(kept.timer); for (const one of kept.listeners) one.dispose(); }; stashes.get(root)?.(); stashes.set(root, forget);
+      const folders = await foldersOf(root).catch(() => undefined); if (!folders || disposed || stashes.get(root) !== forget) return;
+      const changed = () => { clearTimeout(kept.timer); kept.timer = setTimeout(async () => {
+        const before = during.get(root)?.stash; await stashCheck().catch(() => {});
+        // The newest one tells of itself. Another one is missing from the list of the Stash tab only.
+        if (during.get(root)?.stash === before) notify('changes');
+      }, 200); };
+      for (const place of ['refs', 'logs/refs']) {
+        const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(path.join(folders.shared, place)), 'stash'));
+        kept.listeners.push(watcher, watcher.onDidCreate(changed), watcher.onDidChange(changed), watcher.onDidDelete(changed));
+      }
+    };
     const watch = repo => {
-      if (seen.has(repo)) return; seen.add(repo); void stashCheck();
+      if (seen.has(repo)) return; seen.add(repo); void stashCheck(); void watchStashes(repo);
       const key = () => JSON.stringify([repo.state.HEAD?.name, repo.state.HEAD?.commit, repo.state.HEAD?.ahead, repo.state.HEAD?.behind, repo.state.remotes?.length]);
       // Edits of the working tree reach the Commit tool window only.
       const files = () => CHANGES.map(name => (repo.state[name] ?? []).map(({ uri, status }) => ({ uri, status })));
@@ -466,7 +483,8 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
       }));
     };
     for (const repo of git.repositories) watch(repo);
-    listeners.push(git.onDidOpenRepository(repo => { watch(repo); notify('repository'); }), git.onDidCloseRepository(() => notify('repository')));
+    listeners.push(git.onDidOpenRepository(repo => { watch(repo); notify('repository'); }), git.onDidCloseRepository(repo => { const root = repo?.rootUri?.fsPath; stashes.get(root)?.(); stashes.delete(root); notify('repository'); }),
+      { dispose: () => { for (const forget of stashes.values()) forget(); stashes.clear(); } });
   })();
   if (vscode.workspace.onDidChangeWorkspaceFolders) listeners.push(vscode.workspace.onDidChangeWorkspaceFolders(() => { repositories = []; notify('repository'); }));
   // A Git tool window shown before these commands were registered read an error in place of the repository; it reads again now.

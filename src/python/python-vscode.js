@@ -41,7 +41,7 @@ function registerPython(vscode) {
   const selector = { scheme: 'file', language: 'python' };
   const subscriptions = [diagnostics];
   const running = new Set();
-  const inspections = new WeakMap();
+  const inspections = new WeakMap(), waiting = new Set();
   let disposed = false;
   const config = uri => vscode.workspace.getConfiguration('rocketbrain.python', uri);
   const types = registerPythonTypes(vscode, () => {
@@ -146,6 +146,12 @@ function registerPython(vscode) {
   }));
   subscriptions.push(vscode.workspace.onDidOpenTextDocument(document => void lint(document)));
   subscriptions.push(vscode.workspace.onDidSaveTextDocument(document => void lint(document)));
+  // A text that changes without an edit to save comes from the disk: another program wrote the file, or the edits were taken back. The first typed
+  // key is told of before the file counts as changed, so a moment passes until that is known.
+  subscriptions.push(vscode.workspace.onDidChangeTextDocument(({ document }) => {
+    if (document.isDirty || document.languageId !== 'python') return;
+    const wait = setTimeout(() => { waiting.delete(wait); if (!document.isDirty) void lint(document); }, 100); waiting.add(wait);
+  }), { dispose() { for (const wait of waiting) clearTimeout(wait); } });
   subscriptions.push(vscode.workspace.onDidCloseTextDocument(document => diagnostics.delete(document.uri)));
   subscriptions.push(vscode.workspace.onDidChangeConfiguration(event => {
     if (!event.affectsConfiguration('rocketbrain.python.path')) return;

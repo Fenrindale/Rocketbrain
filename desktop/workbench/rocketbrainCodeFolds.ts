@@ -38,7 +38,13 @@ interface CodeFoldMarks { set(marks: readonly { range: CodeFoldSpan; options: ob
 interface CodeFoldCaret { position: { lineNumber: number; column: number }; source?: string }
 interface CodeFoldPress {
 	event: { leftButton: boolean };
-	target: { type: number; position?: { lineNumber: number; column: number } | null; detail?: unknown };
+	target: { type: number; position?: { lineNumber: number; column: number } | null; detail?: unknown; element?: { className?: string; offsetLeft?: number } | null };
+}
+/** A decoration of the text, whoever made it. */
+interface CodeFoldSeen {
+	range: CodeFoldSpan;
+	options: { description?: string; className?: string | null; zIndex?: number; glyphMarginClassName?: string | null; glyphMargin?: { position: number } | null; glyphMarginHoverMessage?: unknown;
+		linesDecorationsClassName?: string | null; linesDecorationsTooltip?: string | null };
 }
 export interface CodeFoldEditor {
 	getModel(): CodeFoldText | null;
@@ -51,11 +57,13 @@ export interface CodeFoldEditor {
 	getTopForLineNumber(line: number): number;
 	hasTextFocus(): boolean;
 	createDecorationsCollection(): CodeFoldMarks;
+	getDecorationsInRange(range: CodeFoldSpan): readonly CodeFoldSeen[] | null;
 	_getViewModel(): { getHiddenAreas(): CodeFoldSpan[] } | null;
 	onDidChangeModel(listener: () => void): CodeFoldDrop;
 	onDidChangeHiddenAreas(listener: () => void): CodeFoldDrop;
 	onDidChangeModelContent(listener: (event: { changes: readonly { range: CodeFoldSpan }[] }) => void): CodeFoldDrop;
 	onDidChangeModelTokens(listener: () => void): CodeFoldDrop;
+	onDidChangeModelDecorations(listener: () => void): CodeFoldDrop;
 	onDidScrollChange(listener: () => void): CodeFoldDrop;
 	onDidChangeCursorPosition(listener: (event: CodeFoldCaret) => void): CodeFoldDrop;
 	onMouseDown(listener: (event: CodeFoldPress) => void): CodeFoldDrop;
@@ -90,6 +98,8 @@ export const codeFoldBoxClass = 'rocketbrain-fold-box';
 export const codeFoldGoneClass = 'rocketbrain-fold-gone';
 /** A box that stands for hidden lines; one inside a line does not take the place of the "..." of its line. */
 export const codeFoldDressClass = 'rocketbrain-fold-dress';
+/** A mark of a hidden line that stands beside the line which shows its statement. desktop/java-gutter-breakpoints.cjs knows it: a click sets no breakpoint. */
+export const codeFoldCarriedClass = 'rocketbrain-fold-carried';
 export const codeFoldOneLineKey = 'rocketbrain.editor.folding.oneLineMethods';
 export const codeFoldCommand = 'rocketbrain.java.defaultFolds';
 // The files that got their folds in this window: a tab that is shown again keeps what the user made of them.
@@ -109,8 +119,12 @@ const codeFoldOpenCommands: ReadonlySet<string> = new Set(['editor.unfold', 'edi
 const codeFoldMark = 'rocketbrain.fold';
 // InjectedTextCursorStops.None: the caret skips the text.
 const codeFoldNoStop = 3;
-// MouseTargetType.CONTENT_TEXT.
-const codeFoldTextTarget = 6;
+// MouseTargetType.CONTENT_TEXT, GUTTER_GLYPH_MARGIN and GUTTER_LINE_DECORATIONS. In the last, all but its left edge belongs to the arrow.
+const codeFoldTextTarget = 6, codeFoldGlyphTarget = 2, codeFoldEdgeTarget = 4, codeFoldEdge = 4;
+// The marks beside the text that are drawn for the line of the statement by themselves (rocketbrainGutterMarks.ts), those of the folding, and
+// the offer of a breakpoint under the pointer, which takes no place.
+const codeFoldOtherMarks = /^(?:Rocketbrain gutter mark|folding-.*|rocketbrain-fold-.*|breakpoint-helper-decoration)$/;
+const codeFoldChange = /\bdirty-diff-glyph\b/, codeFoldProblem = /\bsquiggly-(?:error|warning)\b/;
 // Only folds near the visible lines are dressed, so a long file costs no more than a short one.
 const codeFoldReach = 100;
 
@@ -163,6 +177,13 @@ export function codeFoldStyles(box: string, ink: string): string[] {
 	];
 }
 
+// A body of one line that is folded: the line of its statement -> the line that shows it, for each editor.
+const codeFoldStatements = new WeakMap<object, ReadonlyMap<number, number>>(), codeFoldStatementListeners = new Set<(editor: object) => void>();
+/** The line on which the editor shows a line of its text: the first one of a folded body of one line for the statement in it, else its own. */
+export const codeFoldLineOf = (editor: object, line: number): number => codeFoldStatements.get(editor)?.get(line) ?? line;
+/** Tells an editor in which other statements are shown so, or no longer. */
+export function onCodeFoldLines(listener: (editor: object) => void): CodeFoldDrop { codeFoldStatementListeners.add(listener); return { dispose: () => { codeFoldStatementListeners.delete(listener); } }; }
+
 export class CodeFolds {
 	private readonly drops: CodeFoldDrop[] = [];
 	private readonly dresses: CodeFoldMarks;
@@ -180,6 +201,12 @@ export class CodeFolds {
 	private timer: ReturnType<typeof setTimeout> | undefined;
 	/** The places of the user's selections while a command works on the lines folded into them. */
 	private readonly places: CodeFoldMarks;
+	/** The first lines of all folds at the last look, and which of the folds the user has closed. What a problem opens is only what this module closed. */
+	private readonly known: CodeFoldMarks;
+	private isUsers: boolean[] = [];
+	/** The folds that are new at the next look are those of opening or of the state of the tab. */
+	private isOurs = true;
+	private statements = '';
 	private taken: { command: string; version: number; wide: string; own: { isWide: boolean; isUpwards: boolean; at: object }[] } | undefined;
 	/** State of the text -> the selections a command was given or left there, and those of the user, for Undo and Redo. */
 	private readonly given = new Map<number, { wide: string; own: object[] }>();
@@ -190,9 +217,10 @@ export class CodeFolds {
 		this.dresses = editor.createDecorationsCollection();
 		this.inline = editor.createDecorationsCollection();
 		this.places = editor.createDecorationsCollection();
+		this.known = editor.createDecorationsCollection();
 		const soon = () => this.soon();
 		this.drops.push(editor.onDidChangeModel(() => this.shown()), editor.onDidChangeHiddenAreas(soon), editor.onDidChangeModelContent(event => this.edited(event.changes)), editor.onDidScrollChange(soon),
-			editor.onDidChangeModelTokens(() => { this.stale = true; this.soon(); }), editor.onDidChangeCursorPosition(event => this.caret(event)),
+			editor.onDidChangeModelTokens(() => { this.stale = true; this.soon(); }), editor.onDidChangeModelDecorations(() => { if (this.dressed.size) this.soon(); }), editor.onDidChangeCursorPosition(event => this.caret(event)),
 			editor.onMouseDown(event => this.pressed(event)), host.beforeCommand(command => this.before(command)), host.afterCommand(command => this.after(command)), host.onSettings(soon));
 		this.shown();
 	}
@@ -200,20 +228,23 @@ export class CodeFolds {
 	dispose(): void {
 		clearTimeout(this.timer); this.turn++;
 		for (const drop of this.drops.splice(0)) drop.dispose();
-		this.dresses.clear(); this.inline.clear(); this.places.clear();
+		this.dresses.clear(); this.inline.clear(); this.places.clear(); this.known.clear();
+		codeFoldStatements.delete(this.editor);
 	}
 
-	/** The folds inside a line travel with the state of the tab; those of whole lines are kept by Code OSS. */
-	saveViewState(): { inline: [number, number, number, string, string][] } | undefined {
-		const model = this.editor.getModel(), ranges = this.inline.getRanges();
-		if (!model || !ranges.length) return undefined;
-		return { inline: ranges.map((range, at) => [range.startLineNumber, range.startColumn, range.endColumn,
+	/** The folds inside a line travel with the state of the tab, and which of the others the user closed; those are kept by Code OSS. */
+	saveViewState(): { inline: [number, number, number, string, string][]; closed?: number[] } | undefined {
+		const model = this.editor.getModel(), ranges = this.inline.getRanges(), closed = this.known.getRanges().filter((_, at) => this.isUsers[at]).map(range => range.startLineNumber);
+		if (!model || !ranges.length && !closed.length) return undefined;
+		return { ...closed.length && { closed }, inline: ranges.map((range, at) => [range.startLineNumber, range.startColumn, range.endColumn,
 			model.getLineContent(range.startLineNumber).slice(range.startColumn - 1, range.endColumn - 1), this.placeholders[at]]) };
 	}
 
 	restoreViewState(state: unknown): void {
-		const model = this.editor.getModel(), saved = (state as { inline?: unknown } | undefined)?.inline;
-		if (!model || !Array.isArray(saved) || !this.host.main()) return;
+		const model = this.editor.getModel(), { inline: saved, closed } = (state ?? {}) as { inline?: unknown; closed?: unknown };
+		if (!model || !this.host.main()) return;
+		if (Array.isArray(closed)) this.learn(closed.filter(line => Number.isInteger(line) && line >= 1 && line <= model.getLineCount()).map(line => ({ line, isUsers: true })));
+		if (!Array.isArray(saved)) return;
 		const marks: { span: CodeFoldSpan; placeholder: string }[] = [];
 		for (const row of saved) {
 			if (!Array.isArray(row)) continue;
@@ -230,14 +261,21 @@ export class CodeFolds {
 	refresh(): void {
 		clearTimeout(this.timer); this.timer = undefined;
 		const model = this.editor.getModel(), view = this.editor._getViewModel();
-		const marks: { range: CodeFoldSpan; options: object }[] = [], dressed = new Map<number, number>();
+		const marks: { range: CodeFoldSpan; options: object }[] = [], dressed = new Map<number, number>(), statements = new Map<number, number>(), troubled: number[] = [];
 		let sign = '';
 		if (model && view && this.host.main()) {
 			const visible = this.editor.getVisibleRanges(), top = (visible[0]?.startLineNumber ?? 1) - codeFoldReach, bottom = (visible.at(-1)?.endLineNumber ?? 0) + codeFoldReach;
 			const oneLine = this.host.setting(codeFoldOneLineKey) !== false, margin = Number(this.host.setting('editor.wordWrapColumn')) || 120, tabSize = model.getOptions().tabSize;
 			const piece = (content: string, boxed: boolean, colours?: unknown) => ({ content, cursorStops: codeFoldNoStop, attachedData: codeFoldMark,
 				...(boxed ? { inlineClassName: `${codeFoldBoxClass} ${codeFoldDressClass}`, inlineClassNameAffectsLetterSpacing: true } : { tokens: colours }) });
-			for (const area of view.getHiddenAreas()) {
+			// A fold that was not there at the last look, and that this module has not made, is one the user has closed.
+			const areas = view.getHiddenAreas(), before = new Map(this.known.getRanges().map((range, at) => [range.startLineNumber, this.isUsers[at]]));
+			const folds = areas.filter(area => area.startLineNumber > 1).map(({ startLineNumber }) => ({ line: startLineNumber - 1, isUsers: before.get(startLineNumber - 1) ?? !this.isOurs }));
+			// Those under a larger fold, as in a class that was closed, are the same ones when it is opened again.
+			for (const [line, isUsers] of before) if (areas.some(area => line >= area.startLineNumber && line <= area.endLineNumber)) folds.push({ line, isUsers });
+			if (folds.length !== before.size || folds.some(fold => before.get(fold.line) !== fold.isUsers)) this.learn(folds);
+			this.isOurs = false; const closed = new Set(folds.filter(fold => fold.isUsers).map(fold => fold.line));
+			for (const area of areas) {
 				const line = area.startLineNumber - 1;
 				if (line < 1 || line < top || line > bottom || area.endLineNumber > model.getLineCount()) continue;
 				const dress = codeFoldDress(at => model.getLineContent(at), line, area.endLineNumber, oneLine, margin, tabSize);
@@ -252,14 +290,62 @@ export class CodeFolds {
 				}
 				dressed.set(line, dress.from);
 				sign += `${line}:${dress.from}:${end}:${dress.box}:${text}:${dress.tail ?? ''}\n`;
+				if (!dress.tail) continue;
+				// A statement that can be read is read as it is: what is wrong with it is shown at its own place, and what the gutter says of it here.
+				statements.set(dress.text!.line, line);
+				const seen = this.seen(line + 1, area.endLineNumber);
+				if (!closed.has(line) && this.hasProblem(seen, line)) { troubled.push(line); continue; }
+				for (const options of this.carried(line, seen)) {
+					marks.push({ range: { startLineNumber: line, startColumn: 1, endLineNumber: line, endColumn: 1 }, options });
+					sign += `${options.glyphMarginClassName ?? ''}@${options.glyphMargin?.position ?? ''}:${options.linesDecorationsClassName ?? ''}\n`;
+				}
 			}
 		}
 		this.dressed = dressed;
 		if (sign !== this.drawn || this.stale && marks.length) { this.drawn = sign; this.dresses.set(marks); }
 		this.stale = false;
+		const shown = [...statements].join(' ');
+		if (shown !== this.statements) { this.statements = shown; codeFoldStatements.set(this.editor, statements); for (const listener of [...codeFoldStatementListeners]) listener(this.editor); }
+		if (troubled.length) void this.openAll(troubled);
 		// A fold inside a line that an edit emptied or spread over lines is gone.
 		const ranges = this.inline.getRanges();
 		if (ranges.some(range => range.startLineNumber !== range.endLineNumber || range.endColumn <= range.startColumn)) this.dropInline(range => range.startLineNumber !== range.endLineNumber || range.endColumn <= range.startColumn);
+	}
+
+	/** The decorations that a run of lines has. */
+	private seen(from: number, to: number): readonly CodeFoldSeen[] {
+		return this.editor.getDecorationsInRange({ startLineNumber: from, startColumn: 1, endLineNumber: to, endColumn: this.editor.getModel()?.getLineMaxColumn(to) ?? 1 }) ?? [];
+	}
+
+	/** Whether an error or a warning begins behind the first line of a fold: neither its wave nor its text could be seen. */
+	private hasProblem(seen: readonly CodeFoldSeen[], line: number): boolean {
+		return seen.some(({ range, options }) => range.startLineNumber > line && codeFoldProblem.test(options.className ?? ''));
+	}
+
+	/** What the gutter shows beside the hidden lines, for the line that shows their statement: a change, a breakpoint, a bookmark. */
+	private carried(line: number, seen: readonly CodeFoldSeen[]): CodeFoldSeen['options'][] {
+		const others = seen.filter(({ options }) => (options.linesDecorationsClassName || options.glyphMarginClassName) && !codeFoldOtherMarks.test(options.description ?? '')); if (!others.length) return [];
+		const lane = (options: CodeFoldSeen['options']) => options.glyphMargin?.position ?? 2 /* the middle */, edges = new Set<string>(), lanes = new Set<number>();
+		// One change is as good as another, and a lane shows one mark.
+		const edge = (name: string) => codeFoldChange.test(name) ? 'change' : name;
+		for (const { options } of this.seen(line, line)) {
+			if (codeFoldOtherMarks.test(options.description ?? '')) continue;
+			if (options.linesDecorationsClassName) edges.add(edge(options.linesDecorationsClassName)); if (options.glyphMarginClassName) lanes.add(lane(options));
+		}
+		const marks: CodeFoldSeen['options'][] = [], description = 'rocketbrain-fold-carried';
+		for (const { options } of [...others].sort((a, b) => (b.options.zIndex ?? 0) - (a.options.zIndex ?? 0) || a.range.startLineNumber - b.range.startLineNumber)) {
+			const { linesDecorationsClassName: side, glyphMarginClassName: glyph } = options;
+			if (side && !edges.has(edge(side))) { edges.add(edge(side)); marks.push({ description, linesDecorationsClassName: `${side} ${codeFoldCarriedClass}`, linesDecorationsTooltip: options.linesDecorationsTooltip }); }
+			if (glyph && !lanes.has(lane(options))) { lanes.add(lane(options)); marks.push({ description, glyphMarginClassName: `${glyph} ${codeFoldCarriedClass}`, glyphMargin: { position: lane(options) }, glyphMarginHoverMessage: options.glyphMarginHoverMessage, zIndex: options.zIndex }); }
+		}
+		return marks;
+	}
+
+	/** Remembers the folds of this look; their marks move with the text until the next one. */
+	private learn(folds: readonly { line: number; isUsers: boolean }[]): void {
+		const model = this.editor.getModel(); if (!model) return;
+		this.isUsers = folds.map(fold => fold.isUsers);
+		this.known.set(folds.map(({ line }) => ({ range: { startLineNumber: line, startColumn: 1, endLineNumber: line, endColumn: model.getLineMaxColumn(line) }, options: { description: 'rocketbrain-fold-known', stickiness: 1 } })));
 	}
 
 	private edited(changes: readonly { range: CodeFoldSpan }[]): void {
@@ -281,7 +367,7 @@ export class CodeFolds {
 	private shown(): void {
 		const model = this.editor.getModel(), turn = ++this.turn;
 		this.setInline([]); this.dresses.clear(); this.dressed.clear(); this.drawn = '';
-		this.places.clear(); this.taken = undefined; this.given.clear();
+		this.places.clear(); this.taken = undefined; this.given.clear(); this.known.clear(); this.isUsers = []; this.isOurs = true;
 		this.caretLine = this.editor.getSelections()?.[0]?.positionLineNumber ?? 0;
 		if (!model || !this.host.main()) return;
 		this.soon();
@@ -315,6 +401,7 @@ export class CodeFolds {
 			if (last > line) {
 				imports ||= fold.kind === 'imports';
 				if (selections.some(selection => selection.endLineNumber > line && selection.startLineNumber <= last)) continue;
+				if (fold.kind === 'oneLineMethod' && this.hasProblem(this.seen(line + 1, last), line)) continue;
 				regions.push({ startLineNumber: line, endLineNumber: last, isCollapsed: true, source: codeFoldOwnRanges.has(fold.kind) ? 1 : 0 });
 			} else if (fold.placeholder && fold.startCharacter !== undefined && fold.endCharacter !== undefined && fold.endCharacter > fold.startCharacter) {
 				const span = { startLineNumber: line, startColumn: fold.startCharacter + 1, endLineNumber: line, endColumn: fold.endCharacter + 1 };
@@ -328,6 +415,7 @@ export class CodeFolds {
 			// The state Code OSS restores for a tab takes ranges on top of the present ones. What becomes of the imports is decided here, so it
 			// does not fold them again: not those that are folded now, and not those the caret stands in.
 			const state = folding.saveViewState();
+			this.isOurs = true;
 			this.keepPlace(() => folding.restoreViewState({ collapsedRegions: regions, lineCount: lines, provider: state?.provider, foldedImports: imports || !!state?.foldedImports }));
 		}
 		const kept = this.inline.getRanges().map((span, at) => ({ span, placeholder: this.placeholders[at] }));
@@ -369,6 +457,13 @@ export class CodeFolds {
 		if (regions && region && region.isCollapsed && region.startLineNumber === line) regions.toggleCollapseState([region]);
 	}
 
+	/** Opens folds the user has not asked for, without moving what is looked at. */
+	private async openAll(lines: readonly number[]): Promise<void> {
+		const turn = this.turn, regions = await this.host.folding()?.getFoldingModel(); if (!regions || turn !== this.turn) return;
+		const closed = lines.map(line => regions.getRegionAtLine(line)).filter((region, at): region is CodeFoldRegion => !!region?.isCollapsed && region.startLineNumber === lines[at]);
+		if (closed.length) this.keepPlace(() => regions.toggleCollapseState(closed));
+	}
+
 	/** A caret that is moved into a folded place opens it; one that only passes the line on its way up or down does not. */
 	private caret(event: CodeFoldCaret): void {
 		const { lineNumber, column } = event.position, passing = this.caretLine !== lineNumber && (event.source ?? 'keyboard') === 'keyboard';
@@ -381,8 +476,13 @@ export class CodeFolds {
 		if (from !== undefined && column > from && !passing) void this.open(lineNumber);
 	}
 
-	/** A click on a grey box opens its fold; Code OSS itself only knows the end of the line. */
+	/** A click on a grey box, or on a mark of a hidden line, opens its fold; Code OSS itself only knows the arrow and the end of the line. */
 	private pressed(event: CodeFoldPress): void {
+		if (event.event.leftButton && event.target.position && event.target.element?.className?.includes?.(codeFoldCarriedClass)) {
+			const { type, element, detail } = event.target, offset = ((detail as { offsetX?: number } | undefined)?.offsetX ?? 0) - (element.offsetLeft ?? 0);
+			if (type === codeFoldGlyphTarget || type === codeFoldEdgeTarget && offset < codeFoldEdge) void this.open(event.target.position.lineNumber);
+			return;
+		}
 		const target = event.target, inserted = (target.detail as { injectedText?: { options?: { attachedData?: unknown } } | null } | undefined)?.injectedText;
 		if (!event.event.leftButton || target.type !== codeFoldTextTarget || !target.position || inserted?.options?.attachedData !== codeFoldMark) return;
 		const { lineNumber, column } = target.position, from = this.dressed.get(lineNumber);

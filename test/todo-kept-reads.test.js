@@ -11,19 +11,23 @@ const { countedDisk } = require('./helpers/counted-disk');
 const { registerDataGripTodo } = require('../src/db/todo-vscode');
 
 const none = () => ({ dispose() {} }), same = (found, wanted) => assert.deepEqual([...found].sort(), [...wanted].sort());
-async function setting(t, files, { attached } = {}) {
+async function setting(t, files, { attached, isWatchedBeside = false } = {}) {
   const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'rb-todo-reads-'))), project = path.join(root, 'project');
   fs.mkdirSync(project); t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const view = countedDisk(project), commands = new Map(), reads = [], messages = [], values = {}, uri = file => view.uri(file); let provider, receive, seen;
   for (const [name, text] of Object.entries(files)) { fs.mkdirSync(path.dirname(view.at(name)), { recursive: true }); fs.writeFileSync(view.at(name), text); }
   const about = (what, { fsPath }) => reads.push(`${what} ${path.relative(project, fsPath).replaceAll('\\', '/') || '.'}`);
-  Object.assign(view.workspace, { textDocuments: [], onDidSaveTextDocument: view.on('saved'), getConfiguration: () => ({ get: (key, other) => values[key] ?? other }), fs: {
+  Object.assign(view.workspace, { textDocuments: [], onDidSaveTextDocument: view.on('saved'), onDidChangeTextDocument: view.on('text'), getConfiguration: () => ({ get: (key, other) => values[key] ?? other }), fs: {
     async readDirectory(folder) { about('list', folder); return fs.readdirSync(folder.fsPath, { withFileTypes: true }).map(item => [item.name, item.isDirectory() ? 2 : 1]); },
     async stat(file) { const { size, mtimeMs, ctimeMs } = fs.statSync(file.fsPath); return { size, mtime: mtimeMs, ctime: ctimeMs }; },
     async readFile(file) { about('read', file); return fs.readFileSync(file.fsPath); } } });
   const editors = view.on('editor'), window = { activeTextEditor: undefined, registerWebviewViewProvider(id, value) { provider = value; return none(); }, onDidChangeActiveTextEditor: editors };
   const vscode = { Uri: { file: uri, joinPath: (folder, name) => uri(path.join(folder.fsPath, name)) }, FileType: { File: 1, Directory: 2, SymbolicLink: 64 }, workspace: view.workspace, window,
     commands: { registerCommand(id, run) { commands.set(id, run); return none(); }, executeCommand: async () => undefined } };
+  // The editor tells of a folder outside of the project only to a watcher of its own.
+  const beside = new Set(), ofProject = view.workspace.createFileSystemWatcher; if (isWatchedBeside) { vscode.RelativePattern = class { constructor(base, pattern) { Object.assign(this, { base, pattern }); } };
+    view.workspace.createFileSystemWatcher = (pattern, ...rest) => { if (!pattern.base) return ofProject(pattern, ...rest); const own = { folder: pattern.base.fsPath, runs: {}, dispose: () => beside.delete(own) }; for (const [event, what] of [['onDidCreate', 'new'], ['onDidChange', 'changed'], ['onDidDelete', 'gone']]) own[event] = run => { own.runs[what] = run; }; beside.add(own); return own; }; }
+  const tellBeside = (what, name) => { const file = path.join(root, ...name.split('/')); for (const { folder, runs } of beside) if (!path.relative(folder, file).startsWith('..')) runs[what](uri(file)); };
   const todo = registerDataGripTodo({ subscriptions: [] }, vscode, { getMode: () => 'datagrip', defaultProject: attached && { read: async () => ({ attachedDirectories: [path.join(root, attached)] }) } }); t.after(() => todo.dispose());
   const shown = { visible: true, show() {}, onDidDispose: none, onDidChangeVisibility(run) { seen = run; return none(); },
     webview: { cspSource: 'x', options: {}, html: '', onDidReceiveMessage(run) { receive = run; return none(); }, async postMessage(message) { messages.push(message); return true; } } };
@@ -38,8 +42,15 @@ async function setting(t, files, { attached } = {}) {
     }
     throw Error('The TODO window did not finish.');
   };
+  const names = rows => rows.filter(row => row.kind === 'item').map(row => row.label.slice(row.start, row.start + row.length)), shownNow = () => messages.filter(message => message.type === 'results').at(-1);
+  /** Waits until the window shows these items by itself. Answers what it was told until then. */
+  const followed = async wanted => {
+    const list = [...wanted].sort().join();
+    for (let turn = 0; turn < 600 && names(shownNow()?.rows ?? []).sort().join() !== list; turn++) await new Promise(resolve => setTimeout(resolve, 5));
+    same(names(shownNow()?.rows ?? []), wanted); await new Promise(resolve => setTimeout(resolve, 20)); return messages.splice(0);
+  };
   const saved = name => view.fire('saved', { uri: uri(view.at(name)) });
-  return { root, view, vscode, values, window, messages, commands, items, saved, ready: () => receive({ type: 'ready' }), refresh: () => commands.get('rocketbrain.todo.refresh')(),
+  return { root, view, vscode, values, window, messages, commands, items, saved, followed, tellBeside, beside, send: message => receive(message), quiet: () => new Promise(resolve => setTimeout(resolve, 420)), ready: () => receive({ type: 'ready' }), refresh: () => commands.get('rocketbrain.todo.refresh')(),
     visible(value) { shown.visible = value; seen(); }, told: () => reads.splice(0).sort() };
 }
 const FILES = { 'a.sql': '-- TODO a\n', 'in/b.sql': '-- TODO b\nSELECT 1;\n', 'in/c.sql': 'SELECT 2;\n', 'in/deep/d.sql': '-- FIXME d\n', 'note.bin': 'TODO', 'node_modules/e.sql': '-- TODO e' };
@@ -110,4 +121,85 @@ test('an attached directory is not watched: its folders are listed at each look,
   await items(ready); assert.deepEqual(told(), ['list ../beside']);
   fs.writeFileSync(path.join(root, 'beside', 'c.sql'), '-- TODO c\n'); fs.writeFileSync(path.join(root, 'beside', 'new.sql'), '-- TODO new\n');
   assert.equal((await items(ready)).length, 4); assert.deepEqual(told(), ['list ../beside', 'read ../beside/c.sql', 'read ../beside/new.sql']);
+});
+
+const isLooking = message => message.rows?.some(row => /^Looking/u.test(row.label));
+
+test('the window follows files and folders that come, go or change, whoever did it, without saying that it looks', async t => {
+  const { view, items, ready, told, followed, messages } = await setting(t, FILES); await items(ready); told(); messages.length = 0;
+  for (const by of [view.disk, view.app]) {
+    const steps = [[() => by.write('in/new.sql', '-- TODO new\n'), ['TODO a', 'TODO b', 'FIXME d', 'TODO new']], [() => by.remove('in/new.sql'), ['TODO a', 'TODO b', 'FIXME d']],
+      // A folder is told without the files in it.
+      [() => by.move('in', '../away'), ['TODO a']], [() => by.move('../away', 'sub'), ['TODO a', 'TODO b', 'FIXME d']], [() => by.move('sub/deep', '../deep'), ['TODO a', 'TODO b']],
+      [() => by.move('../deep', 'sub/deep'), ['TODO a', 'TODO b', 'FIXME d']], [() => by.move('sub', 'in'), ['TODO a', 'TODO b', 'FIXME d']]];
+    for (const [step, wanted] of steps) { step(); assert.equal((await followed(wanted)).some(isLooking), false); }
+  }
+  view.disk.write('a.sql', '-- TODO by Git\n'); await followed(['TODO by Git', 'TODO b', 'FIXME d']); told();
+});
+
+test('what has no items tells the window nothing: a build, files of other kinds, and a file whose items are the same', async t => {
+  const { view, items, ready, told, messages, quiet } = await setting(t, FILES); await items(ready); told(); messages.length = 0;
+  for (let number = 0; number < 30; number++) { view.disk.write(`build/classes/p${number}/A.java`, '// TODO made'); view.disk.write(`node_modules/x${number}.js`, '// TODO x'); view.disk.write(`in/${number}.bin`, 'x'); }
+  await quiet(); assert.deepEqual([messages, told()], [[], []]);
+  // The files that may hold an item are looked at again, but the rows are not drawn anew for the same items.
+  view.disk.write('in/c.sql', 'SELECT 3;\n'); view.disk.write('out/B.java', 'class B {}\n'); await quiet();
+  assert.deepEqual([messages, told()], [[], ['list .', 'list in', 'list out', 'read in/c.sql', 'read out/B.java']]);
+});
+
+test('a build that goes on writing does not hold the window back', async t => {
+  const { view, items, ready, followed, messages } = await setting(t, FILES); await items(ready); messages.length = 0;
+  let number = 0, isOn = true; t.after(() => { isOn = false; }); const writing = (async () => { while (isOn) { view.disk.write('in/c.sql', `SELECT ${number++};\n`); await new Promise(resolve => setTimeout(resolve, 60)); } })();
+  view.disk.write('in/new.sql', '-- TODO new\n'); await followed(['TODO a', 'TODO b', 'FIXME d', 'TODO new']); isOn = false; await writing; assert.ok(number > 5);
+});
+
+test('the chosen item stays the chosen one while rows come and go before it', async t => {
+  const { view, items, ready, send, followed, messages } = await setting(t, { 'a.sql': '-- TODO a\n', 'm.sql': 'SELECT 1;\n-- TODO m\n-- TODO n\n' }); await items(ready);
+  const rows = () => messages.filter(message => message.type === 'results').at(-1), chosen = shown => shown.rows.find(row => row.id === shown.selected), last = told => told.filter(message => message.type === 'results').at(-1);
+  send({ type: 'select', value: rows().rows.find(row => row.label === '-- TODO n').id }); assert.equal(chosen(rows()).line, 3); messages.length = 0;
+  view.disk.write('b.sql', '-- TODO b\n'); assert.equal(chosen(last(await followed(['TODO a', 'TODO b', 'TODO m', 'TODO n']))).label, '-- TODO n');
+  view.disk.write('m.sql', '-- TODO m\n-- TODO first\n-- TODO n\n'); assert.equal(chosen(last(await followed(['TODO a', 'TODO b', 'TODO m', 'TODO first', 'TODO n']))).label, '-- TODO n');
+  // Written in another way it is the item of the same line; gone, its file is chosen; without the file the first row.
+  view.disk.write('m.sql', '-- TODO m\n\n-- TODO other\n'); assert.equal(chosen(last(await followed(['TODO a', 'TODO b', 'TODO m', 'TODO other']))).label, '-- TODO other');
+  view.disk.write('m.sql', '-- TODO m\n'); assert.equal(chosen(last(await followed(['TODO a', 'TODO b', 'TODO m']))).label, 'm.sql');
+  send({ type: 'select', value: rows()?.rows.find(row => row.label === '-- TODO m').id ?? 'item:2' }); messages.length = 0;
+  view.disk.remove('m.sql'); assert.equal(last(await followed(['TODO a', 'TODO b'])).selected, 'summary');
+});
+
+test('a row whose file is gone or another one, without a word of the editor, is looked at again when it is opened', async t => {
+  const { view, items, ready, send, followed, window, vscode, messages, told } = await setting(t, FILES), warnings = [];
+  Object.assign(window, { showWarningMessage: async text => { warnings.push(text); }, showTextDocument: async () => ({}) }); view.workspace.openTextDocument = async uri => { const text = fs.readFileSync(uri.fsPath, 'utf8'); return { uri, getText: () => text }; };
+  Object.assign(vscode, { Position: class {}, Range: class {}, Selection: class {}, TextEditorRevealType: {} });
+  await items(ready); told(); const idOf = label => messages.filter(message => message.type === 'results').at(-1).rows.find(row => row.label === label).id, open = label => send({ type: 'navigate', value: { id: idOf(label) } });
+  fs.rmSync(view.at('in/deep'), { recursive: true }); open('-- FIXME d'); await followed(['TODO a', 'TODO b']); assert.deepEqual(told(), ['list .', 'list in']); assert.deepEqual(warnings.splice(0), ['This TODO file could not be opened.']);
+  await items(ready); fs.writeFileSync(view.at('a.sql'), '\n-- TODO a now\n'); open('-- TODO a'); await followed(['TODO a now', 'TODO b']); assert.deepEqual(warnings.splice(0), ['This TODO changed. The list has been updated.']); told();
+  await items(ready); fs.rmSync(view.at('in/b.sql')); open('b.sql'); await followed(['TODO a now']); assert.deepEqual(told(), ['list .', 'list in']); assert.deepEqual(warnings, ['This TODO file could not be opened.']);
+});
+
+test('an open file that another program wrote counts as soon as its editor has the text', async t => {
+  const { view, items, ready, followed, messages, quiet } = await setting(t, FILES); let text = '-- TODO b\nSELECT 1;\n';
+  const document = { uri: view.uri(view.at('in/b.sql')), version: 1, isClosed: false, isDirty: false, getText: () => text }; view.workspace.textDocuments = [document]; await items(ready);
+  view.disk.write('in/b.sql', '-- TODO of the branch\n'); await quiet(); messages.length = 0;
+  text = '-- TODO of the branch\n'; document.version++; view.fire('text', { document, contentChanges: [{}] }); await followed(['TODO a', 'TODO of the branch', 'FIXME d']);
+  // Typing does not look for items.
+  text += '-- TODO typed\n'; document.version++; document.isDirty = true; view.fire('text', { document, contentChanges: [{}] }); await quiet(); assert.deepEqual(messages, []);
+});
+
+test('a hidden window reads nothing, and Next TODO finds what came in the meantime', async t => {
+  const { view, items, ready, visible, told, messages, quiet, commands, vscode, window } = await setting(t, FILES), opened = [];
+  Object.assign(vscode, { Position: class {}, Range: class {}, Selection: class {}, TextEditorRevealType: {} }); view.workspace.openTextDocument = async uri => ({ uri, getText: () => fs.readFileSync(uri.fsPath, 'utf8') });
+  window.showTextDocument = async document => { opened.push(path.basename(document.uri.fsPath)); return {}; };
+  await items(ready); told(); visible(false); messages.length = 0; view.disk.write('0.sql', '-- TODO zero\n'); view.disk.remove('a.sql'); await quiet(); assert.deepEqual([messages, told()], [[], []]);
+  for (let turn = 0; turn < 4; turn++) await commands.get('rocketbrain.todo.next')();
+  assert.deepEqual(opened, ['d.sql', 'b.sql', '0.sql']);
+});
+
+test('an attached directory and its folders are followed as long as the window looks through them', async t => {
+  const { root, items, ready, told, followed, tellBeside, beside, send, messages, quiet } = await setting(t, { 'a.sql': '-- TODO a\n', '../beside/b.sql': '-- TODO b\n', '../beside/deep/c.sql': '-- TODO c\n' }, { attached: 'beside', isWatchedBeside: true });
+  const at = name => path.join(root, ...name.split('/')); await items(ready); told(); messages.length = 0; assert.deepEqual([...beside].map(({ folder }) => path.relative(root, folder)), ['beside']);
+  fs.writeFileSync(at('beside/new.sql'), '-- TODO new\n'); tellBeside('new', 'beside/new.sql'); await followed(['TODO a', 'TODO b', 'TODO c', 'TODO new']);
+  fs.writeFileSync(at('beside/b.sql'), '-- TODO bb\n'); tellBeside('changed', 'beside/b.sql'); await followed(['TODO a', 'TODO bb', 'TODO c', 'TODO new']);
+  fs.rmSync(at('beside/deep'), { recursive: true }); tellBeside('gone', 'beside/deep'); await followed(['TODO a', 'TODO bb', 'TODO new']);
+  tellBeside('new', 'beside/.git/index.sql'); tellBeside('changed', 'beside/note.bin'); await quiet(); assert.deepEqual(messages, []);
+  // The module of the project alone needs no watcher beside it.
+  send({ type: 'tab', value: 'scope' }); send({ type: 'scope', value: 'scratches' }); await quiet(); assert.equal(beside.size, 0);
 });

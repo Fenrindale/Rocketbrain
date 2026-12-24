@@ -37,6 +37,7 @@ const firebirdEditable=new Set(['name','host','port','database','user','jar','co
 const clickhouseEditable=new Set(['name','host','port','database','user','authMode','jar','connectionType']);
 const dynamoDbLocalEditable=new Set(['name','host','port','region','connectionType','authMode']);
 const customJdbcEditable=new Set(['name','driverId','jdbcUrl','user']);
+const urlParts=['host','port','instance','database','sid','service','path','file'];
 const passwordPolicies=new Set(['never','forSession','untilRestart','forever']);
 const clone=value=>structuredClone(value);
 const dialogFail=message=>Object.assign(new Error(message),{code:'ROCKETBRAIN_DIALOG'});
@@ -328,6 +329,12 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    return profile;
   }
   if(row.engine==='sqlite'||row.engine==='duckdb'||row.engine==='custom-jdbc')return profile;
+  if(row.engine==='derby'){
+   // The page shows the URL before the driver is chosen, which the route itself asks for.
+   profile.jdbcUrl=profile.connectionType==='embedded'?(profile.path?'jdbc:derby:'+profile.path.replaceAll('\\','/'):''):
+    `jdbc:derby://${profile.host||'127.0.0.1'}:${profile.port||1527}/${profile.database||''}`;
+   return profile;
+  }
   if(row.engine==='sqlserver'){
    try{profile.jdbcUrl=sqlServerJdbcUrl(profile);}catch{profile.jdbcUrl='';}
    return profile;
@@ -376,6 +383,14 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    }
   }
   return profile;
+ }
+ // What the fields of the page make of the URL while they are typed. The draft stays as it is; fields that make no URL give none.
+ function calculatedUrl(values){
+  const row=current(),profile={...row?.profile};
+  for(const key of urlParts)if(['string','number'].includes(typeof values?.[key])&&String(values[key]).length<=4096)profile[key]=values[key];
+  // Of a SQLite file the page itself makes the URL.
+  if(row?.engine==='sqlite')return 'jdbc:sqlite:'+(profile.file||'');
+  return row?displayProfile({engine:row.engine,profile}).jdbcUrl||'':'';
  }
  function snapshot(){
   assertOpen();
@@ -458,6 +473,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   if(!request||typeof request!=='object'||Array.isArray(request))throw Error('Choose a dialog action.');
   const {action}=request;
   if(action==='snapshot')return snapshot();
+  if(action==='calculateUrl')return {jdbcUrl:calculatedUrl(request.values)};
   if(action==='cancel'){
    if(busy)throw Error('Wait for the current data source operation.');
    drafts.clear();removed.clear();engineLabels.clear();driverDrafts.clear();driverRemovals.clear();

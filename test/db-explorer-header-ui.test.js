@@ -50,6 +50,30 @@ test('DataGrip Explorer shows one title and keeps its view toolbar available',
       getComputedStyle(title).display), 'block', 'the collapsed view retains its restore label');
   });
 
+// With Bookmarks in the same side bar the row lost its look: the shortcut stood in the DDL button and made it three lines high.
+test('the toolbar of Database Explorer looks the same with another view below it',
+  { skip: runtime.skip }, async t => {
+    const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    const item = (label, text = '') => `<li class="action-item"><a class="action-label" aria-label="${label}">${text}</a><span class="keybinding">Ctrl+B</span></li>`;
+    const pane = (name, more = '') => `<div class="pane"><div class="pane-header expanded ${more}"><h3 class="title">${name}</h3>
+      <div class="actions"><div class="monaco-toolbar"><div class="monaco-action-bar"><ul class="actions-container" style="display:flex;width:240px">${item('Data Sources…')}${item('DDL (Ctrl+B)', 'DDL')}</ul></div></div></div></div></div>`;
+    const read = async below => {
+      await page.setContent(`<main class="monaco-workbench rb-workbench"><aside class="part sidebar pane-composite-part${below ? '' : ' rb-database-explorer-row'}">
+        <div class="monaco-pane-view">${pane('Database Explorer', 'rb-database-explorer-header')}${below ? pane('Bookmarks') : ''}</div></aside></main>`);
+      await page.addStyleTag({ content: fs.readFileSync(path.join(__dirname, '../desktop/workbench/rocketbrainWorkbench.css'), 'utf8') });
+      return page.locator('.rb-database-explorer-header').evaluate(header => {
+        const ddl = header.querySelector('.action-label[aria-label^="DDL"]'), look = getComputedStyle(ddl), first = header.querySelector('.action-item');
+        return { keys: getComputedStyle(ddl.nextElementSibling).display, font: look.fontSize, line: look.lineHeight, padding: look.padding, separator: getComputedStyle(first, '::after').width, height: ddl.parentElement.offsetHeight };
+      });
+    };
+    const alone = await read(false);
+    assert.deepEqual([alone.keys, alone.font, alone.line, alone.separator], ['none', '12px', '22px', '1px']);
+    assert.deepEqual(await read(true), alone);
+    assert.notEqual(await page.locator('.pane-header:not(.rb-database-explorer-header) .keybinding').first().evaluate(keys => getComputedStyle(keys).display), 'none', 'the header of the other view is left alone');
+  });
+
 test('empty DataGrip Explorer quick actions occupy wide rows below the native toolbar',
   { skip: runtime.skip }, async t => {
     const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });

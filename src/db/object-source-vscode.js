@@ -129,6 +129,12 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     changed.fire(previous.uri);
   }
 
+  /** The oldest definition that no tab shows: those that were only looked up, as under a pointer that moves over names, go first. */
+  function leastNeeded() {
+    const shown = new Set((vscode.window.tabGroups?.all ?? []).flatMap(group => group.tabs).map(tab => tab.input?.uri?.toString()));
+    return [...documents.keys()].find(key => !shown.has(key)) ?? documents.keys().next().value;
+  }
+
   async function retainDocument(value, epoch, frame, exact, assertActive = () => {}, presentation = 'source', sqlMode, sourceAlive, sourceLabel, singleSourceTitle = false, managedOrigin) {
     check(frame);
     assertActive();
@@ -149,7 +155,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     const key = uri.toString();
     let retained = existing;
     if (!retained) {
-      while (documents.size >= maxDocuments) forget(documents.keys().next().value);
+      while (documents.size >= maxDocuments) forget(leastNeeded());
       retained = { object: { ...value.object }, identity, uri, epoch, presentation, sourceLabel, singleSourceTitle,
         source: value.source, rawSource: value.rawSource, dialect: value.dialect, settings: value.settings, sqlMode, sourceAlive, managedOrigin };
       documents.set(key, retained);
@@ -370,7 +376,17 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
    * `read` gives its { text, at, dialect }, `openData` opens its rows, and `alive` says whether the saved source is still the same.
    * `shown` says whether Database Explorer shows the source, so that the object can be selected there.
    */
-  async function openSourceDefinition({ key, object, source, read, openData, alive, shown }) {
+  async function openSourceDefinition(given) {
+    const { document, place } = await keepSourceDefinition(given);
+    await vscode.window.showTextDocument(document, { preview: false, selection: new vscode.Range(place, place) });
+    return { documentUri: document.uri.toString() };
+  }
+  /** Where such a definition stands, for a name of an editor. Nothing is opened. */
+  async function locateSourceDefinition(given) {
+    const { document, place } = await keepSourceDefinition(given);
+    return new vscode.Location(document.uri, new vscode.Range(place, place));
+  }
+  async function keepSourceDefinition({ key, object, source, read, openData, alive, shown }) {
     const { text, raw = text, at = 0, kind = object.kind, name = object.name, dialect, settings = {} } = await read();
     let single = false;
     try { single = savedSourceCount?.() === 1; } catch { /* Keep the name of the source in the title. */ }
@@ -378,9 +394,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     const document = await retainDocument(value, 'external:' + key, generation, false, undefined, 'source', undefined, alive, source, single);
     const retained = documents.get(document.uri.toString());
     if (retained) retained.external = { read, openData, shown };
-    const place = document.positionAt(at);
-    await vscode.window.showTextDocument(document, { preview: false, selection: new vscode.Range(place, place) });
-    return { documentUri: document.uri.toString() };
+    return { document, place: document.positionAt(at) };
   }
 
   /**
@@ -616,7 +630,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
       return value;
     },
     open,
-    openSourceDefinition,
+    openSourceDefinition, locateSourceDefinition,
     captureNavigationTarget,
     captureDeclarationReference,
     confirmObjectReference,

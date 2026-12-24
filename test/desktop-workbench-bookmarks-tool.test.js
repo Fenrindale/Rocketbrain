@@ -128,15 +128,18 @@ test('DataGrip Structure opens below Files on the right with its own header', as
   assert.ok(!workbench.events.some(([kind, id]) => kind === 'close-container' && id === files));
 });
 
-test('IntelliJ IDEA Structure opens below Project even with the left side closed', async () => {
-  const workbench = createWorkbench('intellij', false, 1, [], { sidebarPaneTitles: ['Project', 'Structure'] });
-  await flush();
-  workbench.hidePart('workbench.parts.sidebar');
-  workbench.button('Structure').listeners.get('click')();
-  await flush(); await flush();
-  assert.deepEqual(workbench.moveCalls.filter(call => call[1] === 'outline').at(-1),
-    ['view-container', 'outline', tops.intellij[1], 'rocketbrain-left-bottom']);
-  assert.equal(workbench.visible.get(0), tops.intellij[1]);
+test('with its side closed, Structure opens alone there and leaves Project or Files hidden', async () => {
+  for (const [mode, side, part] of [['intellij', 0, 'workbench.parts.sidebar'], ['datagrip', 2, 'workbench.parts.auxiliarybar']]) {
+    const workbench = createWorkbench(mode, false, 1, [], { sidebarPaneTitles: ['Project', 'Structure'], auxiliaryPaneTitles: ['Files', 'Structure'] });
+    await flush();
+    workbench.hidePart(part);
+    await workbench.commands.executeCommand('rocketbrain.desktop.focusStructureToolWindow');
+    await flush(); await flush();
+    // Code OSS makes a container for the view on that side.
+    assert.deepEqual(workbench.moveCalls.filter(call => call[1] === 'outline').at(-1), ['view', 'outline', side], mode);
+    assert.equal(workbench.visible.get(side), 'outline', mode);
+    assert.equal(workbench.button('Structure').attributes.get('aria-pressed'), 'true', mode);
+  }
 });
 
 test('Alt+7 opens Structure below Project, as the tool window button does', async () => {

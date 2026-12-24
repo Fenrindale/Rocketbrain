@@ -20,6 +20,9 @@ function sourceLine(source,offset) {
   return low+1;
 }
 const simple = name => name.slice(name.lastIndexOf('/')+1);
+// The name a class has in its source: a nested one is a$b for the JVM.
+const declaredName = name => simple(name).slice(simple(name).lastIndexOf('$')+1);
+const TYPE_WORDS = ['class','interface','record','enum','object'];
 const packageOf = name => name.includes('/') ? name.slice(0,name.lastIndexOf('/')).replaceAll('/','.') : '';
 const beforeOrAt = (token,offset) => token.start <= offset && offset < token.end;
 
@@ -84,8 +87,51 @@ function methodAnchor(source,method) {
 function typeAnchor(source,name) {
   const tokens = validTokens(source);
   const declarations = tokens.filter((token,index) => token.text === name &&
-    ['class','interface','record','enum'].includes(tokens[index-1]?.text));
+    TYPE_WORDS.includes(tokens[index-1]?.text));
   return declarations.length === 1 ? declarations[0] : undefined;
+}
+
+// The dotted name that starts at a token, and the place after it.
+function dottedName(tokens,start) {
+  const parts = [tokens[start]?.text];
+  let next = start+1;
+  while (tokens[next]?.text === '.' && (tokens[next+1]?.kind === 'id' || tokens[next+1]?.text === '*')) { parts.push(tokens[next+1].text); next += 2; }
+  return {parts,next};
+}
+
+function importedNames(source,tokens) {
+  const names = [];
+  for (const [index,token] of tokens.entries()) {
+    if (token.text !== 'import' || tokens[index+1]?.kind !== 'id' || tokens[index+1].text === 'static') continue;
+    const {parts,next} = dottedName(tokens,index+1), renamed = source.language === 'kotlin' && tokens[next]?.text === 'as';
+    names.push({parts,name:renamed ? tokens[next+1]?.text : parts.at(-1)});
+  }
+  return names;
+}
+
+// The class a written-out name stands for: any part of it may be the last one of the package.
+const classOf = (classes,parts) => parts.map((_,index) =>
+  classes.get([...parts.slice(0,index),parts.slice(index).join('$')].join('/'))).find(Boolean);
+
+/** The class that the name at a token stands for where it is no call and no member: as the type of a variable, in an import or after an @. */
+function namedType(classes,source,tokens,selectedAt) {
+  let start = selectedAt;
+  while (tokens[start-1]?.text === '.' && tokens[start-2]?.kind === 'id') start -= 2;
+  if (tokens[start-1]?.text === '.') return undefined;
+  const [first,...rest] = tokens.slice(start,selectedAt+1).filter(token => token.text !== '.').map(token => token.text);
+  if (rest.length) {
+    const written = classOf(classes,[first,...rest]);
+    if (written) return written;
+  }
+  // The nearest declaration of a name counts: in this file, by an import of its own, in the package, by an import of a whole package.
+  if (tokens.some((token,index) => token.text === first && TYPE_WORDS.includes(tokens[index-1]?.text))) return undefined;
+  const imports = importedNames(source,tokens), single = imports.find(item => item.name === first);
+  if (single) return classOf(classes,[...single.parts,...rest]);
+  const inPackage = parts => classes.get([...parts,[first,...rest].join('$')].join('/'));
+  const own = inPackage(source.package ? source.package.split('.') : []);
+  if (own) return own;
+  const found = new Set(imports.filter(item => item.name === '*').map(item => inPackage(item.parts.slice(0,-1))).filter(Boolean));
+  return found.size === 1 ? [...found][0] : undefined;
 }
 
 function targetMethod(classes,call) {
@@ -129,7 +175,12 @@ function definitionForCompiledReference(index,{file,offset}) {
     return materialize(owner,target && typeAnchor(target,simple(parent)),'supertype');
   }
 
-  const call = tokens[selectedAt+1]?.text === '(';
+  const call = tokens[selectedAt+1]?.text === '(' && tokens[selectedAt-1]?.text !== '@';
+  const type = !call && namedType(classes,source,tokens,selectedAt);
+  if (type) {
+    const target = sourceFor(index,type);
+    return materialize(type,target && typeAnchor(target,declaredName(type.name)),'type');
+  }
   const kotlinProperty = !call && source.language === 'kotlin' && tokens[selectedAt-1]?.text === '.';
   if (!call && !kotlinProperty) return undefined;
   if (tokens.filter((item,at) => item.text === name && sourceLine(source,item.start) === line &&

@@ -25,10 +25,16 @@ async function answerConfiguration(vscode, params, token, next) {
   });
 }
 
-/** The problems the engine should find fixes for: what the live inspections found has its fixes there (src/inspections/java-live.js). */
-function askedContext(inspections, document, context) {
-  if (!inspections?.stands || !context.diagnostics.some(item => inspections.stands(document, item))) return context;
-  return { diagnostics: context.diagnostics.filter(item => !inspections.stands(document, item)), only: context.only, triggerKind: context.triggerKind };
+const isSame = (a, b) => ['start', 'end'].every(side => a[side].line === b[side].line && a[side].character === b[side].character);
+
+/**
+ * The problems the engine should find fixes for. What the live inspections found has its fixes there (src/inspections/java-live.js).
+ * The first fix of a problem is asked for with exactly its range. The editor then names every problem that touches the range, and the engine
+ * writes all of them on each of its fixes, so that nobody can tell any more which one a fix is for. It hears only of the problem itself.
+ */
+function askedContext(inspections, document, context, range) {
+  const { diagnostics } = context, own = range ? diagnostics.filter(item => item.range && isSame(item.range, range)) : [], asked = (own.length ? own : diagnostics).filter(item => !inspections?.stands?.(document, item));
+  return asked.length === diagnostics.length ? context : { diagnostics: asked, only: context.only, triggerKind: context.triggerKind };
 }
 
 /** Rocketbrain offers a Javadoc comment itself where a type or a method is declared (javadoc-vscode.js); the engine offers one everywhere below it as well. Fields have only the engine's. */

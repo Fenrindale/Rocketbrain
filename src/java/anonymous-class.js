@@ -10,7 +10,9 @@ const M = require('./class-members');
 const { changedPiece, codeOf, partners } = require('./closing-keys');
 const { positions } = require('./format-edits');
 
-const FILL = 'rocketbrain.java.implementAnonymousClass', LONGEST = 1024 * 1024;
+const FILL = 'rocketbrain.java.implementAnonymousClass', LONGEST = 1024 * 1024, OBJECT = 'java.lang.Object';
+/** How long the import of a completed type may take, how often the engine is asked in that time, and how long after a change it may not have read the text yet. */
+const PATIENCE = 5000, PAUSE = 100, SETTLING = 1000;
 const MODIFIERS = new Set(['public', 'protected', 'private', 'abstract', 'static', 'final', 'synchronized', 'native', 'strictfp', 'default']);
 const isWord = char => char !== undefined && /[\p{L}\p{N}_$]/u.test(char), blanksOf = line => /^[ \t]*/u.exec(line)[0];
 /** The parts of a list between angle brackets: "<String, List<Part>>" has two. */
@@ -22,28 +24,32 @@ const declaredNames = generics => listed(generics || '<>').map(part => /^(?:@[\p
 
 /**
  * What the engine proposes for an anonymous class: a name, perhaps with types, brackets and empty braces. isOpen: its types are only
- * the names of the type's own parameters, or left to the compiler.
+ * the names of the type's own parameters, or left to the compiler. isStray: whether a name means nothing in the file (strayNames).
  */
-function anonymousProposal(text) {
+function anonymousProposal(text, isStray = () => false) {
   const found = /^((?:[\p{L}_$][\p{L}\p{N}_$]*\.)*[\p{L}_$][\p{L}\p{N}_$]*)\s*(<[\s\S]*>)?\s*\([\s\S]*\)\s*\{\s*\$\{?0\}?\s*\};?$/u.exec(text); if (!found) return undefined;
   const given = found[2] ?? '', generics = given.replace(/\$\{\d+:([^}]*)\}/gu, '$1').replace(/\$\d+/gu, '');
-  return { name: found[1], generics, isOpen: generics !== given || /^<\s*>$/u.test(generics) };
+  return { name: found[1], generics, isOpen: generics !== given || /^<\s*>$/u.test(generics) || codeOf(generics).some((token, index, code) => token.kind === 'word' && code[index - 1]?.value !== '.' && isStray(token.value)) };
 }
 
 /** The type of the variable that a `new` before a place gives its value to, as it is written: "List<String> all = new " has List and <String>. */
-function declaredBefore(text, at) {
+function variableBefore(text, at) {
   let from = at; for (let lines = 0; from > 0 && lines < 6; lines++) from = text.lastIndexOf('\n', from - 2) + 1;
   const piece = text.slice(from, at), code = codeOf(piece), last = code.length - 1; let open = last - 3;
-  if (code[last]?.value !== 'new' || code[last - 1]?.value !== '=' || code[last - 2]?.kind !== 'word' || code[open]?.value !== '>') return undefined;
+  if (code[last]?.value !== 'new' || code[last - 1]?.value !== '=' || code[last - 2]?.kind !== 'word') return undefined; if (code[open]?.kind === 'word') return { name: code[open].value, generics: '' }; if (code[open]?.value !== '>') return undefined;
   for (let depth = 0; open >= 0; open--) { if (code[open].value === '>') depth++; else if (code[open].value === '<' && !--depth) break; }
   return open > 0 && code[open - 1].kind === 'word' ? { name: code[open - 1].value, generics: piece.slice(code[open].start, code[last - 3].end) } : undefined;
 }
 
-/** The name of a proposed anonymous class with its types: those of the variable when the engine left them open and they fit. */
-function anonymousHead(proposal, declared) {
-  if (!proposal.isOpen) return proposal.name + withoutWildcards(proposal.generics);
-  const count = listed(proposal.generics).length, isSame = declared && (declared.name === proposal.name.split('.').at(-1) || count && count === listed(declared.generics).length);
-  return `${proposal.name}${isSame ? withoutWildcards(declared.generics) : '<>'}`;
+/**
+ * The name of a proposed anonymous class with its types: those of the variable when the engine left them open and they fit. Where types
+ * stand behind the name already the engine names none; then they stay, unless the variable has its own.
+ */
+function anonymousHead(proposal, declared, behind = '') {
+  const { name, generics, isOpen } = proposal, isSame = declared?.name === simpleOf(name);
+  if (!generics) return name + withoutWildcards(isSame && declared.generics || behind);
+  if (!isOpen) return name + withoutWildcards(generics.replace(/\s*,\s*/gu, ', '));
+  const count = listed(generics).length; return name + (isSame || declared && count && count === listed(declared.generics).length ? withoutWildcards(declared.generics) : behind || '<>');
 }
 
 /**
@@ -69,6 +75,13 @@ function anonymousAt(text, offset, code = codeOf(text), pairs = partners(code)) 
   for (let depth = 0; at >= 0; at--) { const { kind, value } = code[at]; if (value === '>') depth++; else if (value === '<') depth--; else if (depth) continue; else if (kind === 'word' && value === 'new') break; else if (kind !== 'word' && value !== '.') return undefined; }
   if (at < 0 || at === call - 1) return undefined;
   return { index: brace, start: code[at].start, type: text.slice(code[at + 1].start, code[call - 1].end).replace(/\s+/gu, ''), open: code[brace].start, close: code[close].end, isEmpty: !text.slice(code[brace].end, code[close].start).trim(), before: code[at - 1]?.value };
+}
+
+/** Whether an anonymous class is the end of a statement or of a field that has no semicolon yet. */
+function isUnended(text, own, code, pairs) {
+  const next = code[pairs.get(own.index) + 1]; if (['{', ','].includes(own.before) || next && next.value !== '}' && !(text.slice(own.close, next.start).includes('\n') && (next.kind === 'word' || '@{'.includes(next.value)))) return false;
+  let at = code.findIndex(token => token.start === own.start) - 1; for (; at >= 0; at--) { const from = pairs.get(at); if (from < at) at = from; else if (code[at].kind === 'sign' && '([{'.includes(code[at].value)) break; }
+  return code[at]?.value === '{';
 }
 
 /** The methods between the braces of a class, as the engine wrote them: what the head of each says. */
@@ -101,20 +114,25 @@ function methodsIn(text, code, pairs, brace) {
   return found;
 }
 
-/** The names of the type parameters that the classes and methods around a place declare. */
-function typeNamesAround(text, place, code, pairs) {
-  const found = new Set(), isDeclared = (at, from) => {
-    if (at === from || code[at - 1].kind === 'word' && MODIFIERS.has(code[at - 1].value) || ['class', 'interface', 'record'].includes(code[at - 2]?.value)) return true;
-    let name = code[at - 1].value === ')' ? (pairs.get(at - 1) ?? 0) - 1 : at - 1; while (code[name - 1]?.value === '.') name -= 2; return code[name - 1]?.value === '@';
+/** The names of the type parameters that the classes and methods between two places of the code declare. */
+function typeNamesIn(text, code, pairs, from, to) {
+  const found = [], isDeclared = at => {
+    const before = code[at - 1]; if (!before || before.kind === 'sign' && ';{}'.includes(before.value) || before.kind === 'word' && MODIFIERS.has(before.value) || ['class', 'interface', 'record'].includes(code[at - 2]?.value)) return true;
+    let name = before.value === ')' ? (pairs.get(at - 1) ?? 0) - 1 : at - 1; while (code[name - 1]?.value === '.') name -= 2; return code[name - 1]?.value === '@';
   };
+  for (let at = from; at < to; at++) {
+    if (code[at].value !== '<' || !isDeclared(at)) continue;
+    let end = at; for (let depth = 0; end < to; end++) if (code[end].value === '<') depth++; else if (code[end].value === '>' && !--depth) break;
+    if (end < to) { found.push(...declaredNames(text.slice(code[at].start, code[end].end))); at = end; }
+  }
+  return found;
+}
+/** Those that the classes and methods around a place declare. */
+function typeNamesAround(text, place, code, pairs) {
+  const found = new Set();
   code.forEach((token, brace) => {
     const close = pairs.get(brace); if (token.kind !== 'sign' || token.value !== '{' || token.start >= place || close !== undefined && code[close].start < place) return;
-    let from = brace; while (from && !(code[from - 1].kind === 'sign' && ';{}'.includes(code[from - 1].value))) from--;
-    for (let at = from; at < brace; at++) {
-      if (code[at].value !== '<' || !isDeclared(at, from)) continue;
-      let end = at; for (let depth = 0; end < brace; end++) if (code[end].value === '<') depth++; else if (code[end].value === '>' && !--depth) break;
-      for (const name of end < brace ? declaredNames(text.slice(code[at].start, code[end].end)) : []) found.add(name); at = end;
-    }
+    let from = brace; while (from && !(code[from - 1].kind === 'sign' && ';{}'.includes(code[from - 1].value))) from--; for (const name of typeNamesIn(text, code, pairs, from, brace)) found.add(name);
   });
   return found;
 }
@@ -122,6 +140,21 @@ function typeNamesAround(text, place, code, pairs) {
 const simpleOf = name => name.slice(name.lastIndexOf('.') + 1), NOTHING = { text: 'null', imports: [] };
 /** Whether a type is written in a file. */
 const isWrittenIn = (code, simple) => code.some((token, index) => token.kind === 'word' && ['class', 'interface', 'enum', 'record'].includes(token.value) && code[index + 1]?.value === simple);
+/**
+ * Tells of a short name in capitals, such as T or K2, whether it means nothing at a place of a file. Where the engine doesn't know the
+ * types that are wanted it writes the names that the proposed type gave its own parameters, and those are unknown here. A class with such
+ * a name is written, imported or used somewhere in the file.
+ */
+function strayNames(text, place) {
+  const code = codeOf(text), pairs = partners(code), around = typeNamesAround(text, place, code, pairs), declared = new Set(typeNamesIn(text, code, pairs, 0, code.length)), imported = new Set(M.importsOf(M.source(text)).filter(item => !item.isStatic).map(item => item.simple));
+  const isUsed = name => code.some((token, index) => { const before = code[index - 1]?.value, next = code[index + 1]; return token.value === name && (next?.kind === 'word' || '<,'.includes(before) && next?.value === '>' || before === '<' && next?.value === ','); });
+  return name => /^\p{Lu}{1,2}\p{N}?$/u.test(name) && !around.has(name) && !imported.has(name) && !isWrittenIn(code, name) && (declared.has(name) || !isUsed(name));
+}
+/** Takes its class from a type parameter: the engine writes the T of a class as Kettle.T, which is no type. */
+function plainParameters(text, place, generics) {
+  if (!generics.includes('.')) return generics; const code = codeOf(text), around = typeNamesAround(text, place, code, partners(code));
+  return generics.replace(/(?:([\p{L}_$][\p{L}\p{N}_$]*)\.)+([\p{L}_$][\p{L}\p{N}_$]*)/gu, (whole, owner, name) => around.has(name) && isWrittenIn(code, owner) && !isWrittenIn(code, name) ? name : whole);
+}
 /** Tells by the full name of a type whether a file means another one by its simple name: one that it imports, or one of its own. */
 function takenIn(text) {
   const code = codeOf(text), there = M.importsOf(M.source(text)).filter(item => !item.isStatic);
@@ -189,14 +222,15 @@ const arranged = (list, placeOf) => { const places = list.map(placeOf); return p
 
 /**
  * The methods to implement in the order of the original: those of one type as they stand in its text. The engine names them by the
- * alphabet. texts: ways to the text of a type by its full name; a type that none of them reads keeps the order of the engine.
+ * alphabet. texts: ways to the text of a type by its full name; a type that none of them reads keeps the order of the engine. In a folder
+ * without a build the engine may take that of a package for the root of the sources, and names its types without the package then.
  */
 async function inDeclaredOrder(methods, texts) {
   const groups = new Map(), sorted = []; for (const method of methods) { const owner = String(method.declaringClass ?? '').replace(/<[\s\S]*$/u, ''); groups.set(owner, [...groups.get(owner) ?? [], method]); }
   for (const [owner, list] of groups) {
     let declared;
     for (const textOf of list.length > 1 && owner ? texts : []) {
-      const text = await Promise.resolve(textOf(owner)).catch(() => undefined), own = typeof text === 'string' && text.length <= LONGEST ? M.classesOf(M.source(text)).find(item => item.fullName === owner) : undefined;
+      const text = await Promise.resolve(textOf(owner)).catch(() => undefined), own = typeof text === 'string' && text.length <= LONGEST ? M.classesOf(M.source(text)).find(item => item.fullName === owner || item.path === owner) : undefined;
       if (own) { declared = own.members.filter(item => item.kind === 'method').map(item => ({ name: item.name, types: item.parameters.map(parameter => parameter.type) })); break; }
     }
     sorted.push(...declared ? arranged(list, method => placeAmong(declared, method.name, method.parameters ?? [])) : list);
@@ -211,50 +245,85 @@ function changesOf(answer, text, isSame) {
   return (own.length || lists.length !== 1 ? own : lists).flatMap(([, edits]) => edits).map(edit => ({ start: offsetOf(edit.range.start), end: offsetOf(edit.range.end), text: String(edit.newText ?? '') }));
 }
 
+/** Whether the semicolon behind an anonymous class is the one that was put there for the engine. With the caret behind it, it was typed in the meantime. */
+const isEndedAt = (text, own, caret) => text[own.close] === ';' && caret !== own.close + 1;
 const stepOf = editor => { const size = [editor.options.indentSize, editor.options.tabSize].find(value => typeof value === 'number') ?? 4; return editor.options.insertSpaces === false ? '\t' : ' '.repeat(size); };
 /** The level of Java that the file is written in, as far as the projects tell it. */
 const releaseOf = (java, document) => { try { return require('./editor-statements-vscode').languageRelease(java, document.uri.fsPath); } catch { return 25; } };
 
-/** Fills the braces of the anonymous class around a place of a text, while the document still has this text. */
-async function fillAt(vscode, java, editor, { text, version, place, steps }) {
-  const { document } = editor; if (text.length > LONGEST) return false; const words = codeOf(text), pairs = partners(words), own = anonymousAt(text, place, words, pairs); if (!own?.isEmpty) return false;
+/**
+ * Fills the braces of the anonymous class around a place of a text, while the document still has this text. Answers nothing where the
+ * engine doesn't know the type of the class yet. isLate: this was waited for, and the caret may be somewhere else by now. about.isHidden
+ * tells that the engine doesn't see the class, about.isEnded that a semicolon was put behind it for the engine, which goes here.
+ */
+async function fillAt(vscode, java, editor, { text, version, place, steps, isLate, about }) {
+  const { document } = editor; if (text.length > LONGEST) return false; const words = codeOf(text), pairs = partners(words), own = anonymousAt(text, place, words, pairs); if (!own?.isEmpty || own.type !== (about.type ??= own.type)) return false;
   const request = (method, params) => java.projectFiles.request(method, params), uri = document.uri.toString(), { line, character } = document.positionAt(place);
   const context = { textDocument: { uri }, range: { start: { line, character }, end: { line, character } }, context: { diagnostics: [] } };
-  const missing = ((await request('java/listOverridableMethods', context))?.methods ?? []).filter(method => method?.unimplemented && typeof method.name === 'string'); if (!missing.length) return false;
+  const listing = await request('java/listOverridableMethods', context), answered = listing?.methods ?? [];
+  // A class without a name is called Kettle$1, and has the methods of Object at least. Where the semicolon of a statement is missing the
+  // engine may read over it: it names no methods, or answers for the class around, whose methods don't belong here.
+  about.isHidden = !answered.length || Boolean(listing.type) && !/\$\d+$/u.test(listing.type); if (about.isHidden) return undefined;
+  // A class whose type the engine doesn't know has only those of Object.
+  const missing = answered.filter(method => method?.unimplemented && typeof method.name === 'string'); if (!missing.length) return simpleOf(own.type) === 'Object' || answered.some(method => method?.declaringClass !== OBJECT) ? false : undefined;
   const sourceOf = async name => {
     const dot = name.lastIndexOf('.'), found = (await request('workspace/symbol', { query: name }) ?? []).find(item => item.name === name.slice(dot + 1) && (item.containerName ?? '') === name.slice(0, Math.max(0, dot)) && item.location?.uri); if (!found) return undefined;
     return /^file:/iu.test(found.location.uri) ? (await vscode.workspace.openTextDocument(vscode.Uri.parse(found.location.uri))).getText() : request('java/classFileContents', { uri: found.location.uri });
   };
   const wanted = await inDeclaredOrder(missing, [() => text, sourceOf]), answer = await request('java/addOverridableMethods', { context, overridableMethods: wanted }); if (document.version !== version) return false;
-  const eol = document.eol === vscode.EndOfLine?.CRLF ? '\r\n' : '\n', changes = changesOf(answer, text, other => String(vscode.Uri.parse(String(other))) === String(document.uri)), inner = changes.filter(change => change.start > own.open && change.end < own.close), outer = changes.filter(change => !inner.includes(change)); if (!inner.length) return false;
-  const range = (start, end) => new vscode.Range(document.positionAt(start), document.positionAt(end)), write = list => editor.edit(builder => { for (const change of list) builder.replace(range(change.start, change.end), change.text); }, steps);
-  // The methods as the engine wrote them, read again from the text they would make.
-  const made = M.changed(text, inner), code = codeOf(made), found = methodsIn(made, code, partners(code), code.findIndex(token => token.start === own.open));
+  const eol = document.eol === vscode.EndOfLine?.CRLF ? '\r\n' : '\n', changes = changesOf(answer, text, other => String(vscode.Uri.parse(String(other))) === String(document.uri)).map(change => ({ ...change, text: change.text.replace(/\r?\n/gu, eol) })); if (!changes.length) return false;
+  const range = (start, end) => new vscode.Range(document.positionAt(start), document.positionAt(end)), caret = document.offsetAt(editor.selection.active), ended = about.isEnded && isEndedAt(text, own, caret) ? [{ start: own.close, end: own.close + 1, text: '' }] : [];
+  const write = async (list, isOwn) => { const isWritten = await editor.edit(builder => { for (const change of [...list, ...ended]) builder.replace(range(change.start, change.end), change.text); }, isOwn ? { undoStopBefore: true, undoStopAfter: true } : steps); if (isWritten) about.isEnded = false; return isWritten; };
+  // The engine answers with one change from the top of the file, or from its first import, to behind the brace: imports, the code between
+  // them as it was, and the methods. So what it wrote is read from the text that this makes. The end of the file stays, and tells which
+  // braces are those of the class there.
+  const made = M.changed(text, changes), code = codeOf(made), sides = partners(code), end = made.length - (text.length - own.close), brace = made.endsWith(text.slice(own.close - 1)) ? sides.get(code.findIndex(token => token.end === end)) : undefined, found = brace === undefined ? [] : methodsIn(made, code, sides, brace);
   // What can't be read as the methods that were asked for stays as the engine wrote it.
-  if (found.length !== wanted.length || outer.some(change => change.end > own.open)) return write(changes);
+  if (found.length !== wanted.length) return write(changes.map(change => { const piece = changedPiece(text.slice(change.start, change.end), change.text); return { ...piece, start: change.start + piece.start, end: change.start + piece.end }; }));
   const asked = wanted.map(item => ({ name: item.name, types: item.parameters ?? [] })), methods = arranged(found, method => placeAmong(asked, method.name, method.parameters.map(item => item.type)));
   // What the engine brings in stands above the class: imports. Ours are put among them, and both come as one change.
-  const known = M.changed(text, outer.map(change => ({ ...change, text: change.text.replace(/\r?\n/gu, eol) }))), body = classBody(methods, { indent: blanksOf(text.slice(text.lastIndexOf('\n', own.open - 1) + 1)), step: stepOf(editor), eol, types: listed(/<[\s\S]*>/u.exec(own.type)?.[0] ?? '<>'), release: releaseOf(java, document), variables: typeNamesAround(text, own.start, words, pairs), isTaken: takenIn(known) });
+  const known = made.slice(0, code[brace].start) + text.slice(own.open), body = classBody(methods, { indent: blanksOf(text.slice(text.lastIndexOf('\n', own.open - 1) + 1)), step: stepOf(editor), eol, types: listed(/<[\s\S]*>/u.exec(own.type)?.[0] ?? '<>'), release: releaseOf(java, document), variables: typeNamesAround(text, own.start, words, pairs), isTaken: takenIn(known) });
   const whole = M.changed(known, importsFor(known, body.imports)), above = changedPiece(text.slice(0, own.open), whole.slice(0, whole.length - (text.length - own.open)));
-  if (!await write([...above.text || above.end > above.start ? [above] : [], { start: own.open, end: own.close, text: body.text }])) return false;
+  const isAway = isLate && (caret <= own.open || caret >= own.close);
+  if (!await write([...above.text || above.end > above.start ? [above] : [], { start: own.open, end: own.close, text: body.text }], isAway)) return false; if (isAway) return true;
   const start = own.open + above.text.length - (above.end - above.start); editor.selection = new vscode.Selection(document.positionAt(start + body.select[0]), document.positionAt(start + body.select[1])); return true;
 }
 
 /**
  * Fills the empty braces of the anonymous class around the caret with the methods it has to implement. The engine lists them and
  * writes them in its own way; from that come the types, the names and the imports. Nothing happens where nothing is missing or the
- * engine doesn't answer. steps: how the change stands in the history of undo; tries: how often the engine is asked.
+ * engine doesn't answer. steps: how the change stands in the history of undo; tries: how often the engine is asked about a text that
+ * changed in the meantime; patience: how long the import of the type is waited for.
+ *
+ * A statement that ends with the class and has no semicolon can hide it from the engine. Then it gets one while the engine is asked, and
+ * loses it with the change that writes the methods: the original writes none there.
  */
-async function fillAnonymous(vscode, java, editor, { steps = { undoStopBefore: false, undoStopAfter: true }, tries = 3 } = {}) {
+async function fillAnonymous(vscode, java, editor, { steps = { undoStopBefore: false, undoStopAfter: true }, tries = 3, patience = PATIENCE } = {}) {
   const document = editor?.document; if (document?.languageId !== 'java' || editor.selections.length !== 1 || !editor.selection.isEmpty) return false;
-  const caret = () => document.offsetAt(editor.selection.active);
-  for (let place = caret(), left = tries; ;) {
-    const text = document.getText(), { version } = document; let failure;
-    if (await fillAt(vscode, java, editor, { text, version, place, steps }).catch(error => { failure = error; return false; })) return true;
-    if (document.version === version || !--left) { if (failure) throw failure; return false; }
-    // The import of the completed name may come in while the engine answers. Its answer is for the text before, so it is asked again
-    // where the braces are now; braces that something was typed into are left alone.
-    const piece = changedPiece(text, document.getText()); place = piece.end <= place ? place + piece.text.length - (piece.end - piece.start) : piece.start >= place ? place : caret();
+  const caret = () => document.offsetAt(editor.selection.active), about = {}, begun = Date.now(), isOver = () => Date.now() - begun >= patience; let place = caret(), text = document.getText();
+  // The import of the completed name may come in while the engine answers. Its answer is for the text before, so it is asked again
+  // where the braces are now; braces that something was typed into are left alone.
+  const follow = () => { const now = document.getText(); if (now === text) return; const piece = changedPiece(text, now); place = piece.end <= place ? place + piece.text.length - (piece.end - piece.start) : piece.start >= place ? place : caret(); text = now; };
+  const put = (start, end, next, how) => editor.edit(builder => builder.replace(new vscode.Range(document.positionAt(start), document.positionAt(end)), next), how);
+  try {
+    for (let left = tries, changedAt = begun, isLate = false; ;) {
+      follow(); const { version } = document; let failure;
+      const isDone = await fillAt(vscode, java, editor, { text, version, place, steps, isLate, about }).catch(error => { failure = error; return false; }); if (isDone) return true;
+      if (document.version === version) {
+        if (failure) throw failure; if (isDone === false || isOver()) return false;
+        // The class was completed just now: the engine reads the new text, or the import of its type is still to come. Of a text that rests
+        // the engine says nothing new, so only a change has it asked again then.
+        // The semicolon that isn't the user's stands there for a moment only.
+        isLate = true; if (about.isEnded && Date.now() - changedAt >= 2 * SETTLING) return false;
+        if (about.isHidden && !about.isEnded) { const code = codeOf(text), pairs = partners(code), own = anonymousAt(text, place, code, pairs); if (own && isUnended(text, own, code, pairs) && await put(own.close, own.close, ';', { undoStopBefore: steps.undoStopBefore, undoStopAfter: false })) { about.isEnded = true; changedAt = Date.now(); continue; } }
+        do await new Promise(resolve => { setTimeout(resolve, PAUSE); }); while (document.version === version && !about.isEnded && Date.now() - changedAt >= SETTLING && !isOver());
+        if (document.version === version) continue;
+      } else if (!--left) { if (failure) throw failure; return false; }
+      changedAt = Date.now();
+    }
+  } finally {
+    // Where nothing was written the semicolon goes by itself.
+    for (let left = tries; about.isEnded && left--;) { follow(); const own = anonymousAt(text, place); if (!own || !isEndedAt(text, own, caret()) || await put(own.close, own.close + 1, '', steps).then(isDone => isDone, () => true)) about.isEnded = false; }
   }
 }
 
@@ -265,6 +334,32 @@ function qualifiedOf(detail, simple) {
 }
 
 /**
+ * The class around a class, with its dot, where the file knows only the outer one: the engine names an Entry without the Map before it, and
+ * brings no import. A name that stands alone somewhere else in the file is known there, as that of an inherited class is.
+ */
+function ownerBefore(text, start, full, simple) {
+  const owner = full?.slice(0, -simple.length - 1) ?? ''; if (!/^\p{Lu}/u.test(simpleOf(owner)) || !importsFor(text, [full]).length) return '';
+  const isAlone = codeOf(text).some((token, index, code) => token.value === simple && token.start !== start && code[index - 1]?.value !== '.'); return isAlone || importsFor(text, [owner]).length || takenIn(text)(owner) ? '' : `${simpleOf(owner)}.`;
+}
+
+/**
+ * Reads what the engine proposes behind the `new` before a place: of an anonymous class its name with the types it gets there, whether
+ * it is the one that is wanted and whether its constructor takes something; nothing of anything else. rest: what stands behind the name
+ * in its line. head: what is written; shown: the same without the class around the type.
+ */
+function anonymousClasses(text, start, rest) {
+  const variable = variableBefore(text, start), behind = rest.slice(0, behindName(rest).types).trim(); let stray;
+  return (written, { detail, sortText } = {}) => {
+    const proposal = anonymousProposal(written, name => (stray ??= strayNames(text, start))(name)); if (!proposal) return undefined; proposal.generics = plainParameters(text, start, proposal.generics);
+    const simple = simpleOf(proposal.name), full = qualifiedOf(detail, simple), shown = anonymousHead(proposal, variable, behind), owner = proposal.name === simple ? ownerBefore(text, start, full, simple) : '';
+    // The engine counts a proposal that fits the expected type among the first: its number begins lower. It doesn't know what is expected
+    // where the type of the variable has no import yet, or lacks its types; there the name of the variable's type tells.
+    const isWanted = /^\d{5}8/u.test(sortText ?? '') || variable?.name === proposal.name && (proposal.isOpen || full !== undefined && importsFor(text, [full]).length > 0);
+    return { name: owner + proposal.name, simple, full, isWanted, hasArguments: !/\(\s*\)\s*\{/u.test(written), shown, head: owner + shown };
+  };
+}
+
+/**
  * The anonymous classes that the engine proposes behind a `new` for the type that is expected there, the best first: smart completion
  * lists them before the constructors. Nothing where no `new` stands before the caret.
  */
@@ -272,13 +367,13 @@ async function anonymousChoices(java, editor, cancellation) {
   const document = editor?.document; if (document?.languageId !== 'java' || editor.selections.length !== 1 || !editor.selection.isEmpty || typeof java?.completionProposals !== 'function') return [];
   const text = document.getText(), caret = document.offsetAt(editor.selection.active); let start = caret; while (isWord(text[start - 1])) start--;
   if (text.length > LONGEST || codeOf(text.slice(text.lastIndexOf('\n', start - 1) + 1, start)).at(-1)?.value !== 'new') return [];
+  let end = caret; while (isWord(text[end])) end++; const below = text.indexOf('\n', end), read = anonymousClasses(text, start, text.slice(end, below < 0 ? text.length : below));
   const { line, character } = editor.selection.active, answer = await java.completionProposals({ textDocument: { uri: document.uri.toString() }, position: { line, character } }, cancellation);
-  const declared = declaredBefore(text, start), prefix = text.slice(start, caret).toLowerCase(), found = new Map();
+  const prefix = text.slice(start, caret).toLowerCase(), found = new Map();
   for (const item of Array.isArray(answer) ? answer : answer?.items ?? []) {
-    // The engine counts a proposal that fits the expected type among the first: its number begins lower.
-    const written = item?.textEdit?.newText ?? item?.textEditText ?? item?.insertText, proposal = typeof written === 'string' && /^\d{5}8/u.test(item.sortText ?? '') ? anonymousProposal(written) : undefined; if (!proposal) continue;
-    const simple = proposal.name.split('.').at(-1), head = anonymousHead(proposal, declared), full = qualifiedOf(item.detail, simple); if (!simple.toLowerCase().startsWith(prefix) || found.has(head)) continue;
-    found.set(head, { id: `anonymous:${head}`, head, label: `${head}{...}`, description: full ? full.slice(0, full.lastIndexOf('.')) : '', full: proposal.name.includes('.') ? undefined : full, order: String(item.sortText) });
+    const written = item?.textEdit?.newText ?? item?.textEditText ?? item?.insertText, proposal = typeof written === 'string' ? read(written, item) : undefined; if (!proposal?.isWanted) continue;
+    const { name, simple, head, shown, full } = proposal; if (!simple.toLowerCase().startsWith(prefix) || found.has(head)) continue;
+    found.set(head, { id: `anonymous:${head}`, head, label: `${shown}{...}`, description: full ? full.slice(0, full.lastIndexOf('.')) : '', full: name.includes('.') ? undefined : full, order: String(item.sortText) });
   }
   return [...found.values()].sort((a, b) => a.order < b.order ? -1 : a.order > b.order ? 1 : 0);
 }
@@ -308,4 +403,4 @@ function registerAnonymousClass(vscode, { java }) {
   });
 }
 
-module.exports = { FILL, anonymousAt, anonymousChoices, anonymousHead, anonymousProposal, behindName, classBody, declaredBefore, fillAnonymous, importsFor, inDeclaredOrder, methodsIn, registerAnonymousClass, writeAnonymous };
+module.exports = { FILL, anonymousAt, anonymousChoices, anonymousClasses, anonymousHead, anonymousProposal, behindName, classBody, fillAnonymous, importsFor, inDeclaredOrder, methodsIn, registerAnonymousClass, variableBefore, writeAnonymous };

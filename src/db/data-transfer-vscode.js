@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { kindOf, literal, quoteName } = require('./grid-statements');
-const { createExtractor, extractors, fieldKind, resultColumns } = require('./result-extract');
+const { createExtractor, extractors, fieldKind, isNumber, resultColumns } = require('./result-extract');
 const { workbookWriter } = require('./result-xlsx');
 const { FORMATS, createStatement, delimitedReader, detectFormat, familyOf, fileColumns, newType, transferRows } = require('./data-transfer');
 
@@ -21,6 +21,16 @@ const CHARSETS = ['UTF-8', 'UTF-16LE', 'UTF-16BE', 'EUC-KR', 'Shift_JIS', 'EUC-J
 const HIDDEN = new Set(['information_schema', 'performance_schema', 'mysql', 'sys']);
 const fold = name => String(name).toLowerCase(), count = number => number.toLocaleString('en-US'), rowsWere = number => `${count(number)} ${number === 1 ? 'row was' : 'rows were'}`;
 const shown = value => value == null ? null : typeof value.hex === 'string' ? '0x' + value.hex : typeof value === 'object' ? JSON.stringify(value) : String(value);
+/** A value as a cell of a worksheet: numbers and booleans are written as such. Excel keeps 15 digits of a number, so one with more of them, one that it has no room for and '007' stay texts. */
+function sheetValue(value, { kind }) {
+  if (value == null || typeof value === 'boolean') return value ?? null;
+  const text = shown(value);
+  if (kind === 'boolean' && /^(?:true|false)$/iu.test(text)) return text.toLowerCase() === 'true';
+  // SQLite writes a boolean as 0 or 1.
+  if (!isNumber(typeof value === 'number' ? value : text, { kind: kind === 'boolean' ? 'integer' : kind })) return text;
+  const digits = text.replace(/^-|e.*$|\./giu, '').replace(/^0+|0+$/gu, ''), number = Number(text);
+  return digits.length > 15 || (digits ? Math.abs(number) > 9.99999999999999e307 || Math.abs(number) < 2.2251e-308 : text.startsWith('-')) ? text : number;
+}
 const stemOf = file => path.basename(file).replace(/\.[^.]+$/u, '') || 'data';
 
 /** Work with a session of its own on a service a data source lends. `run(sql, rows)` gives the result of one statement. */
@@ -56,6 +66,9 @@ function whole({ fields, rows }) {
   const bytes = (fields ?? []).map((field, at) => typeof field?.type === 'number' && fieldKind(field) === 'binary' ? at : -1).filter(at => at >= 0);
   return !bytes.length ? rows : rows.map(row => row.map((value, at) => bytes.includes(at) && typeof value === 'string' && value.startsWith('0x') ? { hex: value.slice(2) } : value));
 }
+
+/** The columns of a table with what its first rows tell of the ones without a type, such as those of SQLite's `create table … as`. */
+const toldOf = (columns, { fields }) => columns.map((column, at) => column.type || !fields?.[at]?.numeric ? column : { ...column, kind: fieldKind(fields[at]) });
 
 /** Reads a text file in parts of rows, each as wide as its columns. */
 async function readFileRows(file, { charset, format, trim, header, rowHeader, width }, each, signal) {
@@ -106,10 +119,10 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
   function tableItem(source, target) {
     const { names } = source, { schema, name } = target;
     return { name, shown: [schema, name].filter(Boolean).join('.'), dialect: names.dialect, table: names.label(schema ?? '') && schema ? `${names.label(schema)}.${names.label(name)}` : names.label(name), ddl: () => source.script(target),
-      first: () => source.lend(service => inSession(service, { readOnly: true }, async ({ run }) => { const columns = await columnsOf(source, run, target); return { columns, rows: whole(await run(selectOf(source, target, columns), PREVIEW)) }; })),
+      first: () => source.lend(service => inSession(service, { readOnly: true }, async ({ run }) => { const columns = await columnsOf(source, run, target), read = await run(selectOf(source, target, columns), PREVIEW); return { columns: toldOf(columns, read), rows: whole(read) }; })),
       rows: (service, kept, signal, each) => inSession(service, { readOnly: true }, async ({ id, run }) => {
         const columns = kept(await columnsOf(source, run, target));
-        await service.readRows(selectOf(source, target, columns), { sessionId: id, signal }, read => each({ columns, rows: whole(read) }));
+        await service.readRows(selectOf(source, target, columns), { sessionId: id, signal }, read => each({ columns: toldOf(columns, read), rows: whole(read) }));
       }) };
   }
   /** A result grid, or without `rows` a statement. `read(signal, each)` runs the statement; without it the rows that were read are all there is, and of the values in `cut` only the beginning. */
@@ -152,7 +165,7 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
     let done = 0, writer;
     try {
       await item.rows(service, keptOf(extractor, options), signal, async ({ columns, rows }) => {
-        if (book) await book.push(columns.map(({ name }) => name), rows.map(row => row.map(shown)));
+        if (book) await book.push(columns.map(({ name }) => name), rows.map(row => row.map((value, at) => sheetValue(value, columns[at] ?? {}))));
         else { writer ??= await writerOf(item, columns, extractor, options); await handle.writeFile(writer.push(rows)); }
         done += rows.length; progress?.(done);
       });

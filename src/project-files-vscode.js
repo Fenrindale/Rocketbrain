@@ -7,6 +7,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { javaPackageName, javaPackages } = require('./java/copy-class');
 const { copyProjectFile } = require('./db/project-file-copy');
+const { tellCreated } = require('./made-files');
 const { conflictRow, contained, copyForm, deleteForm, describeTarget, engineEdits, moveForm, moveQuestion, nameProblem, packageEdit, packageQuestion, pathRows, renameFileForm, renameForm, safeDeleteForm, same, shownPath, topMost } = require('./project-files');
 
 const DIALOG = 'rocketbrain.desktop.projectItemDialog', REFUSE = 'rocketbrain.desktop.refusalDialog', CLIPBOARD = 'rocketbrain.desktop.fileClipboard';
@@ -24,6 +25,24 @@ function createMoveGuard() {
       const keys = moves.map(([from, to]) => key(from, to));
       keys.forEach(item => moving.add(item));
       try { return await work(); } finally { keys.forEach(item => moving.delete(item)); }
+    }
+  };
+}
+
+/** Rows of the Project view that are dragged onto a folder, or onto a file in it, ask for their new place in the Move window, as with F6. */
+function createProjectDrag(vscode) {
+  // The type the editor gives to what is dragged out of this view.
+  const DRAGGED = 'application/vnd.code.tree.rocketbrain.project', isFile = row => [FILE, DIRECTORY].includes(row?.contextValue) && localUri(row.resourceUri);
+  return {
+    dragMimeTypes: [], dropMimeTypes: [DRAGGED],
+    // The editor makes a text of what is dragged, which the rows of the tree with their parents and children are not made for.
+    handleDrag(rows, data) { const files = rows.filter(isFile).map(({ resourceUri, contextValue }) => ({ resourceUri, contextValue })); if (files.length) data.set(DRAGGED, new vscode.DataTransferItem(files)); },
+    async handleDrop(target, data) {
+      const dragged = data.get(DRAGGED)?.value; if (!isFile(target) || !Array.isArray(dragged)) return;
+      const to = target.contextValue === DIRECTORY ? target.resourceUri.fsPath : path.dirname(target.resourceUri.fsPath);
+      // Nothing is asked for a row that is let go where it is, or in itself.
+      const rows = dragged.filter(row => !same(path.dirname(row.resourceUri.fsPath), to) && !contained(row.resourceUri.fsPath, to));
+      if (rows.length) await vscode.commands.executeCommand('rocketbrain.project.moveSelected', rows[0], rows, to);
     }
   };
 }
@@ -93,7 +112,7 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
     for (const document of vscode.workspace.textDocuments) if (document.isDirty && localUri(document.uri)) await document.save();
     project.refresh();
   }
-  const reveal = async file => { await Promise.resolve(execute('rocketbrain.project.revealUri', vscode.Uri.file(file))).catch(() => {}); };
+  const reveal = async file => { await Promise.resolve(execute('rocketbrain.project.revealUri', vscode.Uri.file(file), { focus: false })).catch(() => {}); };
   async function open(files) { for (const file of files) await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.file(file)), { preview: false }); }
 
   /** The edits the engine gives for files and directories with another place, with the package lines it leaves out. */
@@ -245,8 +264,10 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
 
   // ---- Move ----
   async function move(item, items, to) {
-    const { targets, roots, project: folder } = await chosen('Move', item, items) ?? {};
+    let { targets, roots, project: folder } = await chosen('Move', item, items) ?? {};
     if (!targets) return;
+    // Outside of the source roots there is no package to choose: a class goes there as a file.
+    if (to && !rootOf(to, roots)) targets = targets.map(target => target.kind === 'type' ? { ...target, kind: 'file', word: 'file', name: path.basename(target.file) } : target);
     const [first] = targets, types = targets.every(target => target.kind === 'type');
     if (!to && targets.length === 1 && first.kind === 'package') {
       const answer = await ask(moveQuestion(first, folder));
@@ -320,6 +341,7 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
         for (const [index, target] of targets.entries()) made.push(await copyProjectFile({ source: target.file, directory, name: names[index], roots: (vscode.workspace.workspaceFolders || []).map(folder => folder.uri.fsPath) }));
         await packagesOfCopies(made, roots);
         project.refresh();
+        tellCreated(vscode, made.map(file => vscode.Uri.file(file)));
         await reveal(made[0]);
         if (answer.open) await open(made.filter((_file, index) => !targets[index].directory));
         return { copied: made.length };
@@ -405,7 +427,7 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
   command('rocketbrain.project.delete', remove);
   command('rocketbrain.project.safeDelete', goOn);
   command('rocketbrain.project.safeDeleteSelected', removeSafely);
-  command('rocketbrain.project.moveSelected', (item, items) => move(item, items));
+  command('rocketbrain.project.moveSelected', (item, items, to) => move(item, items, typeof to === 'string' ? to : undefined));
   command('rocketbrain.project.copySelected', (item, items) => copy(item, items));
   command('rocketbrain.project.cutFiles', take(true));
   command('rocketbrain.project.copyFiles', take(false));
@@ -423,4 +445,4 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
   return disposable;
 }
 
-module.exports = { createMoveGuard, registerProjectFiles };
+module.exports = { createMoveGuard, createProjectDrag, registerProjectFiles };

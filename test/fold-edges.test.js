@@ -10,7 +10,7 @@ const esbuild = require('esbuild');
 const test = require('node:test');
 const { files, patchText, patchSource } = require('../desktop/fold-edges.cjs');
 
-const [decorations, lines, view, folding] = files;
+const [decorations, lines, view, folding, model] = files;
 const names = ['COLLAPSED', 'COLLAPSED_HIGHLIGHTED', 'MANUALLY_COLLAPSED', 'MANUALLY_COLLAPSED_HIGHLIGHTED', 'MANUALLY_EXPANDED', 'MANUALLY_EXPANDED_AUTO_HIDE'].map(name => [`${name}_VISUAL_DECORATION`, `folding-${name.toLowerCase().replaceAll('_', '-')}-visual-decoration`])
   .concat(['NO_CONTROLS_COLLAPSED', 'NO_CONTROLS_COLLAPSED_HIGHLIGHTED', 'NO_CONTROLS_EXPANDED'].map(name => [`${name}_RANGE_DECORATION`, 'folding-no-controls-range-decoration']));
 const register = ([name, description], stickiness) => `\tprivate static readonly ${name} = ModelDecorationOptions.register({\n\t\tdescription: '${description}',\n\t\tstickiness: TrackedRangeStickiness.${stickiness},\n\t\tisWholeLine: true,\n\t});\n`;
@@ -45,6 +45,23 @@ test('imports with a caret in them are not folded with the others', () => {
   const run = caret => { seen.length = 0; new Function('hasChanges', 'foldingRanges', 'FoldingRangeKind', 'toSelectedLines', 'StableEditorScrollState', 'scrollState', `${patched}}`)
     .call({ editor: { getSelections: () => caret } }, true, foldingRanges, { Imports: { value: 'imports' } }, line => ({ startsInside: (from, to) => line >= from && line <= to }), { capture: () => ({}) }); return [...seen]; };
   assert.deepEqual([run(5), run(3), run(9), run(20)], [[[0, false]], [], [[1, false]], []]);
+});
+
+test('the fold of the imports begins where the language says when an import has come in front of them', () => {
+  assert.equal(model.sourcePath, 'src/vs/editor/contrib/folding/browser/foldingModel.ts');
+  const source = model.edits.map(([before]) => before).join(''), patched = patchText(model, source);
+  assert.match(patched, /_currentFoldedOrManualRanges\(selection\);\n\t\tthis\.moveImportsToFirstLine\(newRegions, foldedOrManualRanges, selection\);\n/u, 'before the two are put together');
+  const method = patched.slice(patched.indexOf('\tprivate moveImportsToFirstLine('), patched.indexOf('\tpublic updatePost(')), { code } = esbuild.transformSync(`class Model {\n${method}}`, { loader: 'ts', target: 'es2022' });
+  const { Model } = new Function('FoldingRangeKind', 'FoldSource', `${code}\nreturn { Model };`)({ Imports: { value: 'imports' } }, { provider: 0, userDefined: 1, recovered: 2 });
+  // What the language names now: the imports from line 3 to 6 and a comment.
+  const now = [['imports', 3, 6], ['comment', 9, 12]], regions = { findRange: line => now.findIndex(([, from, to]) => from <= line && line <= to), getType: at => now[at][0], getStartLineNumber: at => now[at][1] };
+  const move = (ranges, caret) => { new Model().moveImportsToFirstLine(regions, ranges, caret && { startsInside: (from, to) => from <= caret && caret <= to }); return ranges.map(range => `${range.isCollapsed ? '+' : '-'}${range.startLineNumber}-${range.endLineNumber}`).join(' '); };
+  const range = (startLineNumber, endLineNumber, { type = 'imports', source = 0, isCollapsed = true } = {}) => ({ startLineNumber, endLineNumber, type, source, isCollapsed });
+  assert.deepEqual([move([range(4, 6)]), move([range(4, 6, { source: 2 })]), move([range(3, 6)]), move([range(4, 6, { isCollapsed: false, source: 2 })])], ['+3-6', '+3-6', '+3-6', '-3-6']);
+  assert.deepEqual([move([range(4, 6)], 4), move([range(4, 6)], 3), move([range(4, 6)], 9)], ['-3-6', '+3-6', '+3-6'], 'a caret in the lines that would be hidden');
+  // A fold somebody made, one of another kind, and one that is no longer among the imports keep their lines; the ranges stay in their order.
+  assert.deepEqual([move([range(4, 6, { source: 1 })]), move([range(4, 5, { type: 'comment' })]), move([range(10, 12)])], ['+4-6', '+4-5', '+10-12']);
+  assert.equal(move([range(4, 5, { source: 1, type: undefined }), range(5, 6)]), '+3-6 +4-5');
 });
 
 test('a fold that began or ended among replaced lines is given up', () => {

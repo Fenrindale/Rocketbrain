@@ -26,7 +26,7 @@ async function setting(t, sources) {
   await createDdlStore(state).save(sources(at));
   const made = registerDdlSources(vscode, { state, refresh: () => { refreshed++; } }); t.after(() => made.dispose()); made.onDidChange(() => { told++; });
   const names = async () => { const found = []; for (const source of made.store.list()) found.push((await made.tree.outline(source)).schemas.flatMap(schema => schema.objects.map(object => object.name)).sort().join(' ')); return found; };
-  return { at, write, tell, made, names, settle: async () => { await later(380); return names(); }, reads: () => reads.splice(0).sort(), counts: () => [refreshed, told] };
+  return { at, write, tell, made, names, settle: async () => { await later(380); await made.looked(); return names(); }, reads: () => reads.splice(0).sort(), counts: () => [refreshed, told] };
 }
 const two = at => [{ id: 'one', name: 'shop', files: [at('shop')], dialect: 'SQLite', autoSync: true }, { id: 'two', name: 'store', files: [at('store')], dialect: 'SQLite', autoSync: true }];
 const ALL = ['list shop', 'list shop/in', 'list shop/in/deep', 'list store', 'read shop/a.sql', 'read shop/in/b.sql', 'read shop/in/deep/c.ddl', 'read store/d.sql'], SHOP = ALL.slice(0, 3);
@@ -68,4 +68,31 @@ test('saved settings list the files again, and read those that differ or are new
   const list = made.store.list(); assert.equal(made.store.list(), list, 'the list is worked out once for each saved value');
   await made.store.save([{ ...list[0], files: [...list[0].files, path.join(path.dirname(list[0].files[0]), 'other')] }, list[1]]); assert.notEqual(made.store.list(), list); assert.equal(made.store.list()[0].files.length, 2);
   assert.deepEqual(await names(), ['box extra item labels', 'shelf']); assert.deepEqual(reads(), ['list other', ...SHOP, 'read other/e.sql', 'read shop/a.sql']);
+});
+
+test('a build below a directory of a data source draws nothing anew, and what was read stays while the files are looked at', async t => {
+  const { at, write, tell, made, names, settle, reads, counts } = await setting(t, two); await names(); reads();
+  const [shop] = made.store.list(), before = made.tree.read(shop), looks = []; t.mock.method(disk, 'stat', (own => (file, ...rest) => { looks.push(path.relative(path.dirname(at('shop')), String(file)).replaceAll('\\', '/')); return own.call(disk, file, ...rest); })(disk.stat));
+  for (let turn = 0; turn < 3; turn++) {
+    write(`shop/build/classes/p${turn}/A.class`, 'x'); for (const name of ['shop/build', 'shop/build/classes', `shop/build/classes/p${turn}`, `shop/build/classes/p${turn}/A.class`]) tell('new', name);
+    // Whoever asks while the files are looked at gets what was read before, at once.
+    const wait = settle(); await later(310); assert.equal(made.tree.read(shop), before); assert.deepEqual(await wait, ['crate item labels', 'shelf']);
+  }
+  assert.ok(reads().includes('list shop/build/classes'), 'a new folder may hold SQL files'); assert.deepEqual(counts(), [0, 0]); assert.equal(made.tree.read(shop), before);
+  assert.equal(looks.some(name => name.endsWith('.class')), false, 'a file that is not SQL is not looked at');
+  // A file that was written again with its text, and a folder that is gone without having had one.
+  write('shop/a.sql', 'create table crate (id int);'); tell('changed', 'shop/a.sql'); fs.rmSync(at('shop/build'), { recursive: true }); tell('gone', 'shop/build'); await settle(); assert.deepEqual(counts(), [0, 0]);
+  // What makes a difference is shown once: SQL files in such a folder, one that is gone, and one that cannot be read.
+  write('shop/build/generated/schema.sql', 'create table made (id int);'); for (const name of ['shop/build', 'shop/build/generated']) tell('new', name);
+  assert.deepEqual(await settle(), ['crate item labels made', 'shelf']); assert.deepEqual(counts(), [1, 1]);
+  fs.rmSync(at('shop/build'), { recursive: true }); tell('gone', 'shop/build'); assert.deepEqual(await settle(), ['crate item labels', 'shelf']); assert.deepEqual(counts(), [2, 2]);
+  // A file without a table adds none, but it is one of the files.
+  write('shop/empty.sql', '-- nothing yet'); tell('new', 'shop/empty.sql'); await settle(); assert.deepEqual(counts(), [3, 3]);
+});
+
+test('a data source that nobody asked for is not read when its files change', async t => {
+  const { write, tell, names, settle, reads, counts, made } = await setting(t, two);
+  write('shop/a.sql', 'create table box (id int);'); tell('changed', 'shop/a.sql'); await later(380); assert.deepEqual([reads(), counts()], [[], [0, 0]]);
+  assert.deepEqual(await names(), ['box item labels', 'shelf']); reads();
+  write('shop/a.sql', 'create table crate (id int);'); tell('changed', 'shop/a.sql'); made.dispose(); await settle(); assert.deepEqual(counts(), [0, 0]);
 });

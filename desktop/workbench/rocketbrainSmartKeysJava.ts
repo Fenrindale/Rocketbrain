@@ -79,6 +79,13 @@ class JavaPlaces {
 		}
 		return -1;
 	}
+	/** Whether the braces around a place all have their partners, as far out as a call or the file goes: then a typed } is the one that is there. */
+	isWhole(at: number): boolean {
+		let open = this.around(this.before(at)), up = open; if (!this.is(open, '{')) return false;
+		while (this.is(up = this.around(open - 1), '{')) open = up;
+		// In a call the brace that is missing took the partner of one outside. The bracket of the call stands before that, and has none.
+		const end = this.partner.get(open); return end !== undefined && (up < 0 || !this.code.slice(open, end).some((token, index) => token.kind === 'sign' && ')]'.includes(token.value) && !this.partner.has(open + index)));
+	}
 	/** Whether a brace holds the values of an array. */
 	isArray(brace: number): boolean {
 		if (!this.is(brace, '{')) return false;
@@ -327,7 +334,7 @@ export function typedQuote(text: string, at: number, sign: string, tokensOf: (te
 
 /** What a typed sign brings with it, seen from right behind it: the sign that closes it, a semicolon behind the call, a generic type. */
 export function javaTyped(text: string, at: number, sign: string, unit = 4): SmartEdit | undefined {
-	if (sign === '\'' || sign === '"' && text[at - 2] !== '"') return typedQuote(text, at, sign);
+	if (sign === '\'' || sign === '"' && text[at - 2] !== '"') return typedQuote(text, at, sign); if (sign === '}' && text[at] !== '}') return undefined;
 	if (sign === '"') {
 		if (text.slice(at - 3, at) !== '"""' || text[at - 4] === '"' || text[at - 4] === '\\') return undefined;
 		const tokens = javaTokens(text), own = tokens.find(token => token.kind === 'text' && token.start === at - 3); if (!own || !own.open && text.slice(at, own.end).includes('\n')) return undefined;
@@ -336,6 +343,8 @@ export function javaTyped(text: string, at: number, sign: string, unit = 4): Sma
 	const tokens = javaTokens(text), own = tokens.findIndex(token => token.start < at && at <= token.end); if (own < 0 || tokens[own].kind !== 'sign') return undefined;
 	const code = tokens.filter(token => !['line', 'block', 'doc'].includes(token.kind)), index = code.indexOf(tokens[own]), before = code[index - 1], line = text.indexOf('\n', at), rest = text.slice(at, line < 0 ? text.length : line);
 	if (sign === '{' && (before?.value === '=' || before?.value === ']' || before?.value === '->') && !isJavaWord(rest.trimStart()[0]) && !/^[-+*\/%"']/u.test(rest)) return { start: at, end: at, text: '}', caret: at };
+	// A closing brace goes over the one that is there, whether it came with its partner, with Enter or was typed.
+	if (sign === '}') { const was = text.slice(0, at - 1) + text.slice(at); return new JavaPlaces(was, javaTokens(was), unit).isWhole(at - 1) ? { start: at, end: at + 1, text: '', caret: at } : undefined; }
 	if (sign === '<' && before?.kind === 'word' && /^\p{Lu}/u.test(before.value) && before.end === at - 1 && !isJavaWord(rest[0])) return { start: at, end: at, text: '>', caret: at };
 	if (sign === '>' && rest[0] === '>') { let depth = 0; for (const token of code) { if (token.start >= at + 1 || token.start < text.lastIndexOf('\n', at - 1)) continue; if (token.value === '<') depth++; else if (token.value === '>') depth--; } return depth < 0 ? { start: at, end: at + 1, text: '', caret: at } : undefined; }
 	// A semicolon in the head of a for stays there; another one is not doubled, and that of a call goes behind it.

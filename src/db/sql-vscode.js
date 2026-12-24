@@ -13,7 +13,7 @@ const NOTES=new Set(['sql.script.sessionMode','sql.script.incomplete','sql.scrip
 const analyses=new WeakMap();
 
 function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChangeDatabase,output,joinCatalog,joinLogicalRelationships,objectDefinition,managedObjectDefinition,objectColumnOrigin,liveCatalogIdentity,completeRelations,confirmObjectReference,routineArgumentTypes,captureProfileSqlTypeCatalog,captureManagedSqlResolveCatalog,isManagedSql=()=>false,managedResolveMode=()=>undefined,desktop=false,
-  openTableData,revealDatabaseObject,isProfileConsole=isVirtualProfileConsole,onDidChangeSqlFileProfile,profileCatalog,liveDialect,onDidChangeProfileSessions,
+  openTableData,revealDatabaseObject,isProfileConsole=isVirtualProfileConsole,sourceDefinition,onDidChangeSqlFileProfile,profileCatalog,liveDialect,onDidChangeProfileSessions,
   isProjectExcluded=()=>false,onProjectExclusionsChanged,knownTable=()=>false,onKnownTablesChanged,inspectionOn=()=>false,onInspectionsChanged}={}) {
   const collection=vscode.languages.createDiagnosticCollection('rocketbrain-sql');
   const events=new vscode.EventEmitter(),subscriptions=[collection,events];
@@ -59,20 +59,10 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     item.code = 'sql.dml.noWhere';
     return item;
   }
-  // The consoles of the other engines: an UPDATE or DELETE without WHERE, by the rules of their own dialect.
-  function unfilteredChanges(document,text,dialect){
-    const {unfilteredChange}=require('./sql-lexis');
-    let parts;
-    // A text with an open quote or comment is being written: nothing is said about it yet.
-    try{parts=require('./query-execution-settings').splitVisibleStatements(text,{dialect});}catch{return [];}
-    return parts.flatMap(part=>{
-      const scope=unfilteredChange(text.slice(part.start,part.end),dialect);
-      return scope&&!scope.hasWhere?[noWhere(document,part.start,scope)]:[];
-    });
-  }
   // A text of more than a hundred statements, or longer than the analysis reads at once, is checked statement by statement
   // (sql-long-checks.js): once the typing pauses, and in pieces that leave the editor its time. Nothing tells that it is long.
   const LONG_TEXT=128*1024,LONG_STATEMENTS=100,longChecks=require('./sql-long-checks').createLongChecks(),longTimers=new Map();
+  const dialectChecks=require('./sql-dialect-checks').createDialectChecks();
   const isLongText=text=>text.length>LONG_TEXT||Buffer.byteLength(text)>LONG_TEXT;
   function forgetLong(key){clearTimeout(longTimers.get(key));longTimers.delete(key);longChecks.forget(key);}
   function checkLong(document,live,base,delay=250){
@@ -81,26 +71,75 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     const timer=setTimeout(()=>{
       longTimers.delete(key);
       if(disposed||document.isClosed)return;
-      const text=document.getText(),opts=catalogOptions(base),known=!live&&base&&['mysql','mariadb'].includes(base.dialect);
-      const {unfilteredChange}=require('./sql-lexis'),dialect=live??(['mysql','mariadb'].includes(opts.dialect)?opts.dialect:'mysql');
+      if(live){checkLive(document,live,base);return;}
+      const text=document.getText(),opts=catalogOptions(base),known=base&&['mysql','mariadb'].includes(base.dialect);
+      const dialect=['mysql','mariadb'].includes(opts.dialect)?opts.dialect:'mysql';
       const read=(source,changed)=>{
-        if(live){const scope=unfilteredChange(source,live);return {report:scope&&!scope.hasWhere?{scope}:undefined,changes:false};}
         let scope;
         try{scope=inspectDmlScope(source,opts.sqlMode);}catch{/* A statement that cannot be read yet has nothing to warn about. */}
-        const unfiltered=scope&&!scope.hasWhere?scope:undefined;
-        if(!known)return {report:unfiltered&&{scope:unfiltered},changes:false};
+        const unfiltered=scope&&!scope.hasWhere?scope:undefined,wrong=known||isProfileConsole(document)?grammarOf(source,opts):[];
+        if(!known)return {report:unfiltered||wrong.length?{scope:unfiltered,diagnostics:wrong}:undefined,changes:false};
         const model=engine().analyzeSql(source,changed?{tables:[],views:[],complete:false}:base,changed?{...opts,catalogComplete:false,sqlMode:undefined}:opts);
         const head=source.replace(/^(?:\s+|--[^\r\n]*(?:\r?\n|$)|#[^\r\n]*(?:\r?\n|$)|\/\*[\s\S]*?\*\/)+/g,'');
-        const diagnostics=model.diagnostics?.length?model.diagnostics:undefined,inspections=model.inspections?.length?model.inspections:undefined;
+        const diagnostics=model.diagnostics?.length||wrong.length?[...model.diagnostics??[],...wrong]:undefined,inspections=model.inspections?.length?model.inspections:undefined;
         return {report:diagnostics||inspections||unfiltered?{scope:unfiltered,diagnostics,inspections}:undefined,
           changes:/^(?:CREATE|ALTER|DROP|RENAME|TRUNCATE|USE|SET)\b/i.test(head)||/\/\*!/.test(source)};
       };
-      const {reports,pending}=longChecks.pass(key,text,{dialect,noBackslashEscapes:Boolean(opts.sqlMode?.includes('NO_BACKSLASH_ESCAPES'))},base??live??'',read);
-      collection.set(document.uri,reports.flatMap(({start,end,report})=>[...(report.scope?[noWhere(document,start,report.scope)]:[]),
-        ...statementIssues(document,[{start,end,model:{diagnostics:report.diagnostics,inspections:report.inspections}}],{text})]).slice(0,500));
+      const {reports,pending}=longChecks.pass(key,text,{dialect,noBackslashEscapes:Boolean(opts.sqlMode?.includes('NO_BACKSLASH_ESCAPES'))},base??'',read);
+      const found=reports.flatMap(({start,end,report})=>[...(report.scope?[noWhere(document,start,report.scope)]:[]),
+        ...statementIssues(document,[{start,end,model:{diagnostics:report.diagnostics,inspections:report.inspections}}],{text})]);
+      if(!pending&&(known||isProfileConsole(document))&&!opts.sqlMode?.includes('NO_BACKSLASH_ESCAPES'))found.push(...openEnd(document,text,{dialect,noBackslashEscapes:false}));
+      collection.set(document.uri,found.slice(0,500));
       if(pending)checkLong(document,live,base,20);
     },delay);
     timer.unref?.();longTimers.set(key,timer);
+  }
+  /** The quoted text or comment that is still open where the text ends. The statement it stands in has no end, so no pass reads it. */
+  function openEnd(document,text,options){
+    const {ends,failure}=require('./query-execution-settings').statementBounds(text,options),open=failure&&dialectChecks.openText(text,ends.at(-1)??0,options.dialect);
+    return open?statementIssues(document,[{start:0,end:text.length,model:{diagnostics:[open]}}],{text}):[];
+  }
+  // The consoles of the other engines, by the rules of their own dialect (sql-dialect-checks.js): each statement as those of a long text are.
+  function checkLive(document,live,base){
+    const {unfilteredChange}=require('./sql-lexis'),key=document.uri.toString(),text=document.getText(),options={dialect:live};
+    const {reports,pending,changers}=longChecks.pass(key,text,options,base??live,source=>{
+      const scope=unfilteredChange(source,live),unfiltered=scope&&!scope.hasWhere?scope:undefined,{diagnostics,changes}=dialectChecks.read(source,live,base);
+      return {report:unfiltered||diagnostics.length?{scope:unfiltered,diagnostics}:undefined,names:changes};
+    });
+    // A name that the script itself gives or takes away is not judged by the catalog, wherever in the text it does so: it may have run already.
+    let written;
+    const names=()=>written??=new Set(changers.flatMap(({start,end})=>text.slice(start,end).toLowerCase().match(/[\p{L}_][\p{L}\p{N}_$]*/gu)??[]));
+    const own=(at,{name})=>name!==undefined&&changers.length>0&&(changers.some(item=>item.names==='all'&&item.start<at)||(name.match(/[\p{L}_][\p{L}\p{N}_$]*/gu)??[]).some(word=>names().has(word.toLowerCase())));
+    const found=reports.flatMap(({start,end,report})=>[...(report.scope?[noWhere(document,start,report.scope)]:[]),
+      ...statementIssues(document,[{start,end,model:{diagnostics:report.diagnostics.filter(issue=>!own(start,issue))}}],{text})]);
+    if(!pending)found.push(...openEnd(document,text,options));
+    collection.set(document.uri,found.slice(0,500));
+    if(pending)checkLong(document,live,base,20);
+  }
+  // MySQL and MariaDB: what no engine takes. A statement that is being typed is not finished, so what is wrong with it is told once the
+  // typing pauses; the marks of the other statements stay meanwhile. At a key only the statement that changed is read again.
+  const grammars=new Map();
+  function forgetGrammar(key){clearTimeout(grammars.get(key)?.timer);grammars.delete(key);}
+  const grammarOf=(source,opts)=>!['mysql','mariadb'].includes(opts.dialect)||opts.sqlMode?.includes('NO_BACKSLASH_ESCAPES')?[]:dialectChecks.grammar(source,opts.dialect);
+  function grammarDiagnostics(document,text,parts,opts){
+    const key=document.uri.toString(),before=grammars.get(key),rules=opts.dialect+' '+(opts.sqlMode??[]),kept=before?.rules===rules?before.read:new Map(),read=new Map();
+    clearTimeout(before?.timer);
+    const wrong=parts.slice(0,LONG_STATEMENTS).map(({start,end})=>{
+      const source=text.slice(start,end);
+      if(!read.has(source))read.set(source,kept.get(source)??grammarOf(source,opts));
+      return {start,end,source,model:{diagnostics:read.get(source)}};
+    }).filter(part=>part.model.diagnostics.length);
+    const known=wrong.filter(part=>before?.told.has(part.source)),state={rules,read,told:new Set(known.map(part=>part.source))};
+    grammars.set(key,state);
+    if(known.length<wrong.length){
+      state.timer=setTimeout(()=>{
+        if(disposed||document.isClosed)return;
+        for(const part of wrong)state.told.add(part.source);
+        cache.delete(key);consoleReports.delete(key);analyzeDocument(document);
+      },250);
+      state.timer.unref?.();
+    }
+    return statementIssues(document,known,{text});
   }
   // What the analysis says of a statement is kept by the text of the statement while the catalog is the same one: at a key only the
   // statement that changed is read again. Those behind a statement that may change the catalog are read without it and kept apart.
@@ -150,7 +189,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     if(id===undefined||[...consoles.values()].some(item=>item.id===id))return;
     clearTimeout(consoleCatalogs.get(id)?.timer);consoleCatalogs.delete(id);
   }
-  function forgetConsole(key){forgetLong(key);keptModels.delete(key);consoleReports.delete(key);leaveConsole(key);}
+  function forgetConsole(key){forgetLong(key);forgetGrammar(key);keptModels.delete(key);consoleReports.delete(key);leaveConsole(key);}
   function consoleCatalog(document){
     const key=document.uri.toString(),id=profileCatalog?.key(document);
     if(!id)return undefined;
@@ -190,15 +229,16 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     if(seen?.version===document.version&&seen.base===base)return;
     consoleReports.set(key,{version:document.version,base});
     const live=liveDialect?.(document);
-    if(isLongText(text)){checkLong(document,live,base);return;}
-    if(live){forgetLong(key);collection.set(document.uri,unfilteredChanges(document,text,live));return;}
+    // While somebody types, a statement is not finished: what is wrong with it is told once the typing pauses.
+    if(isLongText(text)||live&&seen&&seen.version!==document.version){checkLong(document,live,base);return;}
+    if(live){clearTimeout(longTimers.get(key));longTimers.delete(key);checkLive(document,live,base);return;}
     const opts=catalogOptions(base),known=base&&['mysql','mariadb'].includes(base.dialect),ddlModel=require('./ddl-model');
     const split=engine().statementRanges(text,{...opts,documentSqlModes:Boolean(known)&&ddlModel.scriptCatalogSupported(base)});
     if(split.statements.length>LONG_STATEMENTS||split.unknown.some(issue=>issue.reason==='SQL token limit reached.')){checkLong(document,live,base);return;}
     forgetLong(key);
-    if(!known){collection.set(document.uri,dmlDiagnostics(document,text,split.statements,undefined));return;}
+    if(!known){collection.set(document.uri,[...dmlDiagnostics(document,text,split.statements,undefined),...grammarDiagnostics(document,text,split.statements,opts)]);return;}
     const statements=ddlModel.analyzeLiveDdlScript(text,base,split)?.statements??statementModels(document,text,base,opts,split.statements).statements;
-    collection.set(document.uri,[...dmlDiagnostics(document,text,statements.filter(statement=>!statement.contextUncertain),opts.sqlMode),...statementIssues(document,statements)].slice(0,500));
+    collection.set(document.uri,[...dmlDiagnostics(document,text,statements.filter(statement=>!statement.contextUncertain),opts.sqlMode),...statementIssues(document,statements),...grammarDiagnostics(document,text,split.statements,opts)].slice(0,500));
   }
   function analyzeDocument(document){
     if(disposed||!config().get('enabled',true)||document.languageId!=='sql')return {state:'disabled',statements:[]};
@@ -278,6 +318,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
       diagnostics.push(diagnostic);
     }
     diagnostics.push(...statementIssues(document,statements,{cached,virtual}));
+    if(split&&!cached)diagnostics.push(...grammarDiagnostics(document,text,parts,opts));
     for(const issue of virtual?.unknown||[]){
       const at=document.positionAt(issue.start||0);
       const item=new vscode.Diagnostic(new vscode.Range(at,at),issue.reason,vscode.DiagnosticSeverity.Information);
@@ -573,6 +614,43 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     const catalog=document.languageId!=='sql'?undefined:isProfileConsole(document)?consoleCatalog(document):metadata;
     return {dialect:(document.languageId==='sql'?liveDialect?.(document):undefined)??catalog?.dialect??{'rocketbrain-sqlite':'sqlite','duckdb-sql':'duckdb','rocketbrain-jdbc':'generic'}[document.languageId]??'mysql',ansiQuotes:(catalog?.sqlMode??[]).includes?.('ANSI_QUOTES')===true};
   }
+  /** The names of the statement at a place, or of the whole text, as Find Usages reads them: { start, end, references } of the text from start to end. */
+  function namesAt(document,position,token,whole=false){
+    const {catalogLookup,sqlReferences}=require('./sql-usages'),options=statementNames(document,token),text=document.getText(),offset=document.offsetAt(position);
+    const catalog=isProfileConsole(document)?consoleCatalog(document):undefined,lookup=catalog&&catalogLookup(catalog);
+    if(whole)return {start:0,end:text.length,references:sqlReferences(text,{...options,lookup})};
+    const {starts,ends}=require('./query-execution-settings').statementBounds(text,{dialect:options.dialect,noBackslashEscapes:Boolean(catalog?.sqlMode?.includes?.('NO_BACKSLASH_ESCAPES'))});
+    const at=ends.findIndex(end=>offset<=end),start=starts[at],end=ends[at];
+    return at<0||offset<start?undefined:{start,end,references:sqlReferences(text.slice(start,end),{...options,lookup})};
+  }
+  // The analysis of MySQL reads neither the consoles of the other engines nor a file without a connection. What their names stand for is read
+  // in the statement alone and in the catalog of the console.
+  const followsNames=document=>!disposed&&document.languageId==='sql'&&renamedInStatement(document)&&config().get('enabled',true)&&vscode.workspace.isTrusted&&!virtualActive(document)&&!require('./federated-select').isFederatedDocument(document);
+  const placeIn=(document,{start,end},from=0)=>new vscode.Location(document.uri,new vscode.Range(document.positionAt(from+start),document.positionAt(from+end)));
+  async function provideNamedDefinition(document,position,token){
+    if(!followsNames(document))return [];
+    try{
+      const {version}=document,names=namesAt(document,position,token);
+      if(!names)return [];
+      const found=require('./sql-usages').declarationAt(document.getText().slice(names.start,names.end),document.offsetAt(position)-names.start,names);
+      if(!found?.object)return found?[placeIn(document,found,names.start)]:[];
+      const place=await sourceDefinition?.(document,found.object);
+      return place&&!token?.isCancellationRequested&&!document.isClosed&&document.version===version?[place]:[];
+    }catch(error){
+      if(!token?.isCancellationRequested)output?.appendLine?.('SQL definition unavailable: '+error.message);
+      return [];
+    }
+  }
+  function provideNamedReferences(document,position,context,token){
+    try{
+      const {isLocal,usageTarget}=require('./sql-usages'),offset=document.offsetAt(position);
+      const read=whole=>{const names=namesAt(document,position,token,whole);return names&&{...names,target:usageTarget(document.getText().slice(names.start,names.end),offset-names.start,names)};};
+      let names=read(false);
+      if(names?.target&&!isLocal(names.target))names=read(true);
+      const {target}=names??{};
+      return target?names.references.filter(item=>item.means.includes(target.key)&&(context.includeDeclaration||!item.declares)).map(item=>placeIn(document,item,names.start)):[];
+    }catch{return [];}
+  }
   const projectEngine=()=>require('./sql-project');
   const textHash=text=>require('node:crypto').createHash('sha256').update(text).digest('hex');
   function renameSnapshot(document,position,token){
@@ -829,6 +907,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
   }
   async function catalogRenameEdit(id,token,validationOptions={}){await validateCatalogRename(id,token,validationOptions);return buildCatalogEdit(projectPlans.get(typeof id==='string'?id:id?.id),validationOptions);}
   async function provideReferences(document,position,context={},token){
+    if(followsNames(document))return provideNamedReferences(document,position,context,token);
     if(!config().get('enabled',true)||isProfileConsole(document)||virtualActive(document)||!metadata||metadata.cachedMetadata||!vscode.workspace.isTrusted||
         scriptContextAt(document,document.offsetAt(position)))return [];
     projectTrusted(token);
@@ -1174,8 +1253,11 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     }
   },' ','.'));
   subscriptions.push(vscode.languages.registerDefinitionProvider({language:'sql'}, {
-    provideDefinition: (document, position, token) => isManagedSql(document)
-      ? provideManagedDefinition(document, position, token) : provideDefinition(document, position, token)
+    provideDefinition(document, position, token) {
+      const found = isManagedSql(document) ? provideManagedDefinition(document, position, token) : provideDefinition(document, position, token);
+      const orNamed = places => places?.length || token?.isCancellationRequested ? places : provideNamedDefinition(document, position, token);
+      return !followsNames(document) ? found : found?.then ? found.then(orNamed) : orNamed(found);
+    }
   }));
   subscriptions.push(vscode.languages.registerHoverProvider({language:'sql'}, {
     provideHover: (document, position) => isManagedSql(document)

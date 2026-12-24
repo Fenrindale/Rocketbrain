@@ -511,6 +511,52 @@ test('opens an Eclipse workspace, resumes selected project imports and confirms 
   assert.deepEqual(['alpha', 'beta'].map(name => fs.readFileSync(path.join(root, name, '.classpath'))), before);
 });
 
+// The engine takes a project in and writes its .project anew, with a filter of its own.
+function takeIn(directory, { nature = 'org.eclipse.jdt.core.javanature' } = {}) {
+  const file = path.join(directory, '.project'), name = /<name>([^<]*)</.exec(fs.readFileSync(file, 'utf8'))[1];
+  fs.writeFileSync(file, ['<?xml version="1.0" encoding="UTF-8"?>', '<projectDescription>', `\t<name>${name}</name>`, '\t<comment></comment>',
+    '\t<projects>', '\t</projects>', '\t<buildSpec>', '\t</buildSpec>', '\t<natures>', `\t\t<nature>${nature}</nature>`, '\t</natures>',
+    '\t<filteredResources>', '\t\t<filter>', '\t\t\t<id>1798081200000</id>', '\t\t\t<name></name>', '\t\t\t<type>30</type>', '\t\t\t<matcher>',
+    '\t\t\t\t<id>org.eclipse.core.resources.regexFilterMatcher</id>',
+    '\t\t\t\t<arguments>node_modules|\\.git|__CREATED_BY_JAVA_LANGUAGE_SERVER__</arguments>',
+    '\t\t\t</matcher>', '\t\t</filter>', '\t</filteredResources>', '</projectDescription>', ''].join('\n'));
+}
+
+test('the filter that the engine writes into a .project is no change of the reviewed project, anything else is', t => {
+  const root = eclipseWorkspaceFixture(t), alpha = path.join(root, 'alpha'), file = path.join(alpha, '.project');
+  const workspace = reviewEclipseWorkspace(root), single = reviewProjectSelection(file);
+  takeIn(alpha);
+  assert.equal(verifyEclipseWorkspaceReview(workspace).reviewId, workspace.reviewId);
+  assert.equal(verifyProjectReview(single).reviewId, single.reviewId);
+  const written = fs.readFileSync(file, 'utf8');
+  for (const other of [written.replace('node_modules|', 'src|'), written.replace('<type>30', '<type>6'),
+    written.replace('<name>alpha<', '<name>gamma<'), written.replace('</natures>', '<nature>org.example.other</nature></natures>')]) {
+    assert.notEqual(other, written);
+    fs.writeFileSync(file, other);
+    assert.throws(() => verifyEclipseWorkspaceReview(workspace), /changed/);
+    assert.throws(() => verifyProjectReview(single), /changed/);
+  }
+});
+
+test('an Eclipse workspace is imported although the engine writes into each .project that it takes in', async t => {
+  const root = eclipseWorkspaceFixture(t), state = pendingState(), taken = [];
+  const { vscode } = fakeVscode(root, { quickPick: (items, config) => config?.canPickMany ? items : items[0] });
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'running' }) }, workspaceRoots: () => [root],
+    configuredJdks: () => [], pendingState: state, autoResume: false, output: { appendLine() {} },
+    resyncProject: async options => {
+      const projectRoot = fileURLToPath(options.projectUri);
+      takeIn(projectRoot); taken.push(path.basename(projectRoot));
+      return { projects: [{ root: projectRoot, uri: options.projectUri, sourceRoots: ['src', 'test'].map(relative => ({
+        path: path.join(projectRoot, relative), scope: relative === 'test' ? 'test' : 'main' })) }] };
+    }
+  });
+  t.after(() => controller.dispose());
+  const result = await controller.openProject({ uri: root });
+  assert.equal(result.status, 'imported', result.message);
+  assert.deepEqual(taken, ['alpha', 'beta']);
+});
+
 test('stale Eclipse workspace review stops before Java configuration', async t => {
   const root = eclipseWorkspaceFixture(t);
   const state = pendingState();
@@ -2813,6 +2859,30 @@ test('JDT confirms a selected Eclipse project when Maven metadata also exists', 
   assert.deepEqual(mutation.args,
     [[pathToFileURL(fs.realpathSync.native(eclipseFile)).href], [], [f.uri]]);
   assert.equal(result.projects.find(item => item.root === f.root).tool, 'eclipse');
+});
+
+test('the first import of an Eclipse project stands the filter that the engine writes, and no other change', async t => {
+  const f = workbenchFixture.fixture(t), s = workbenchFixture.fakeVscode(f), file = path.join(f.root, '.project');
+  fs.rmSync(path.join(f.root, 'pom.xml'), { force: true });
+  fs.writeFileSync(file, '<projectDescription><name>sample</name><natures><nature>org.eclipse.jdt.core.javanature</nature></natures></projectDescription>');
+  const original = s.java.requestWorkspaceCommand;
+  let write = () => takeIn(f.root);
+  s.java.requestWorkspaceCommand = async (name, args, token) => {
+    if (name === 'java.project.getSettings') return { ...await original(name, args, token), 'org.eclipse.jdt.ls.core.natureIds': ['org.eclipse.jdt.core.javanature'] };
+    if (name === 'java.project.changeImportedProjects') write();
+    return original(name, args, token);
+  };
+  const api = registerJavaWorkbench(s.context, s.vscode, s.java, s.output, { runner: s.runner });
+  t.after(() => api.dispose());
+  const importOnce = () => {
+    const [descriptor] = reviewProjectSelection(file).available;
+    return api.resyncProject({ projectUri: f.uri, configurationFile: file, expectedDescriptorDigest: descriptor.digest,
+      expectedFingerprint: buildFingerprint(f.root), expectedModel: 'eclipse', allowProjectExecution: true });
+  };
+  assert.equal((await importOnce()).projects.find(item => item.root === f.root).tool, 'eclipse');
+  assert.match(fs.readFileSync(file, 'utf8'), /regexFilterMatcher/);
+  write = () => takeIn(f.root, { nature: 'org.example.other' });
+  await assert.rejects(importOnce(), /descriptor changed during import/);
 });
 
 test('matching Maven model updates in place and rejects an unreviewed mismatched descriptor', async t => {

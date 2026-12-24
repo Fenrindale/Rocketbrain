@@ -47,6 +47,11 @@ test('typing, completing and looking at a request file search the folder once an
   await settle(400); assert.ok(providers.problems.some(text => text.includes('port'))); assert.ok(!providers.problems.some(text => text.includes('host'))); assert.equal(searches.length, 1);
 });
 
+test('the marks under names without a value follow an environment file that another program writes', async t => {
+  const { disk, document, providers } = setup(t), until = async (...names) => { const marked = () => ['host', 'port'].filter(name => providers.problems?.some(text => text.includes(name))); for (let turn = 0; turn < 80 && (!providers.problems || marked().join() !== names.join()); turn++) await settle(25); assert.deepEqual(marked(), names); };
+  document.type(TEXT); await until('port'); disk.write('http-client.env.json', '{"dev":{"host":"near","port":"far:80"}}'); await until(); disk.write('http-client.env.json', '{"dev":{}}'); await until('host', 'port');
+});
+
 test('an environment file that comes, goes or moves counts at the next request, whoever did it', async t => {
   const { app, both, disk, searches, told } = setup(t); await both('dev');
   for (const by of [app, disk]) {

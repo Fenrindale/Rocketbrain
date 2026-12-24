@@ -1456,7 +1456,7 @@ async function run(db) {
       else if (expectedNestedKeys && !databaseOnly) await expectedNestedKeys.exerciseExpectedNested(page, step);
       else if (variableInlineKeys && !databaseOnly) await variableInlineKeys.exerciseVariableInline(page, step, project);
       else if (moveKeys013 && databaseOnly) await moveKeys013.exerciseSqlFileMove(page, step, project);
-      else if (symbolKeys013 && databaseOnly) await symbolKeys013.exerciseSqlSymbol(page, step, db.config.database);
+      else if (symbolKeys013 && databaseOnly) await symbolKeys013.exerciseSqlSymbol(page, step);
       else throw Error('Choose a supported 0.13 keymap verification scope.');
     } else if (keyScope012) {
       const mode = databaseOnly ? 'Database' : 'Java';

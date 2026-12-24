@@ -14,7 +14,7 @@ test('the desktop status bar shows Java only while something is wrong or going o
   const disposable = () => ({ dispose() {}, refresh() {}, async stop() {},
     async stopSessions() {}, hasActiveSessions: () => false, hasActiveRunsOrTasks: () => false });
   const on = key => callback => { callbacks[key].push(callback); return disposable(); };
-  let logs = 0, report, autostart, published = 0;
+  let logs = 0, report, autostart, published = 0; const read = [];
   const output = { appendLine() {}, show() { logs++; }, dispose() {} };
   const vscode = {
     StatusBarAlignment: { Left: 1, Right: 2 }, env: {},
@@ -70,7 +70,8 @@ test('the desktop status bar shows Java only while something is wrong or going o
     ['./bundled-engine', { bundledEngine: () => undefined }],
     ['./project-analysis-core', projectAnalysis],
     ['./definition-feedback', require('../src/java/definition-feedback')],
-    ['./local-definition', { registerLocalDefinitionHover: disposable }]
+    ['./local-definition', { registerLocalDefinitionHover: disposable }],
+    ['./inheritance-marks-vscode', { registerInheritanceMarks: (_vscode, { mode }) => ({ refresh() { read.push(mode()); }, dispose() {} }) }]
   ]);
   const source = fs.readFileSync(path.join(__dirname, '../src/java/index.js'), 'utf8');
   const loaded = { exports: {} };
@@ -85,7 +86,8 @@ test('the desktop status bar shows Java only while something is wrong or going o
   const analysisStatus = bars[1];
   try {
     assert.deepEqual([await autostart(), published], [false, 1], 'each automatic start ends with the Project JDK banner of that moment');
-    java.setWorkspaceMode('intellij');
+    java.setWorkspaceMode('datagrip'); java.setWorkspaceMode('intellij');
+    assert.deepEqual(read, ['datagrip', 'intellij'], 'the marks beside the text are read again once the new mode counts here');
     assert.equal(engineStatus.visible, false, 'empty Home has no Java engine status');
     assert.equal(analysisStatus.visible, false);
     assert.equal(commands.has('rocketbrain.java.setup'), false, 'the engine is inside the app: there is no setup');

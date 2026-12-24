@@ -150,13 +150,50 @@ test('two windows with the same history lose nothing of each other, whoever writ
     const one = open({ lines }), other = open({ lines }); t.after(() => { one.dispose(); other.dispose(); }); await one.scan(); await other.scan();
     // Both hear of a change of the same file. Then only one of them is left for a while.
     later(); await put('a.txt', '1'); await one.record([at('a.txt')], 'Modify a.txt'); await other.record([at('a.txt')], 'Modify a.txt'); await change(one, 'b.txt', '1'); await change(one, 'c.txt', '1');
-    let next = open({ lines }); assert.deepEqual(await names(next, ''), ['Modify c.txt', 'Modify b.txt', 'Modify a.txt', 'Modify a.txt']);
+    let next = open({ lines }); assert.deepEqual(await names(next, ''), ['Modify c.txt', 'Modify b.txt', 'Modify a.txt'], 'one change is one entry');
     // A file that comes and goes is told to both, and the first one that looks writes it down.
     for (let turn = 0; turn < 4; turn++) { await change(one, 'b.txt', `one ${turn}`); await change(other, 'd.txt', `other ${turn}`); later(); if (turn % 2) fs.rmSync(at('new.txt')); else await put('new.txt', `${turn}`); for (const store of turn < 2 ? [one, other] : [other, one]) await store.record([at('new.txt')], 'Say so'); }
-    next = open({ lines }); const found = await names(next, ''); assert.equal(found.includes('External change'), false); assert.deepEqual([found.length, next.has('new.txt')], [20, false]);
+    next = open({ lines }); const found = await names(next, ''); assert.equal(found.includes('External change'), false); assert.deepEqual([found.length, next.has('new.txt')], [15, false]);
     // A list that is written by turns costs one writing for each limit, not one for each save.
     if (isOld) { const written = t.mock.method(fs.promises, 'writeFile'); for (let turn = 0; turn < 5; turn++) { await change(one, 'b.txt', `b ${turn}`); await change(other, 'd.txt', `d ${turn}`); } assert.equal(written.mock.calls.filter(({ arguments: [name] }) => path.basename(name).startsWith('files.json')).length, 0); written.mock.restore(); }
   }
+});
+
+test('a change that two windows hear of is one entry, with the name of the window that made it', async t => {
+  const { directory, put, at, open, text, names, later } = await project(t, { 'a.txt': '0', 'b.txt': '0', 'src/c.txt': 'c', 'src/d.txt': 'd', 'big.bin': 'x'.repeat(50) }); await open().scan();
+  const one = open({ file: 40 }), other = open({ file: 40 }), outside = (store, ...files) => store.record(files.map(at), 'External change'), log = path.join(directory, 'log.jsonl'); t.after(() => { one.dispose(); other.dispose(); }); await one.scan(); await other.scan();
+  const say = async (...wanted) => { for (const store of [one, other, open({ file: 40 })]) assert.deepEqual(await names(store, ''), wanted); };
+  // The window that did not save is told by the disk, before the other one writes its save down or behind it.
+  await put('a.txt', '1'); await outside(other, 'a.txt'); await one.record([at('a.txt')], 'Modify a.txt'); await say('Modify a.txt');
+  later(); await put('b.txt', '1'); await other.record([at('b.txt')], 'Modify b.txt'); assert.equal(await outside(one, 'b.txt'), undefined); await say('Modify b.txt', 'Modify a.txt');
+  // Saved again and again it stays one entry, whichever window hears of it first.
+  await put('b.txt', '2'); await outside(one, 'b.txt'); await other.record([at('b.txt')], 'Modify b.txt'); await put('b.txt', '3'); await other.record([at('b.txt')], 'Modify b.txt'); await outside(one, 'b.txt'); await say('Modify b.txt', 'Modify a.txt');
+  assert.equal(await text(one, (await one.before('b.txt', (await one.rows('b.txt'))[0].id)).hash), '0');
+  // Only the part of a change from outside that the other window did gets its name.
+  later(); await put('a.txt', '2'); await fs.promises.rm(at('b.txt')); await outside(one, 'a.txt', 'b.txt'); await other.record([at('b.txt')], 'Delete b.txt'); await say('Delete b.txt', 'External change', 'Modify b.txt', 'Modify a.txt');
+  const [gone, rest] = await one.rows(''); assert.deepEqual((await one.changes('', [gone.id], { next: true })).map(({ kind, file }) => [kind, file]), [['delete', 'b.txt']]); assert.deepEqual((await one.changes('', [rest.id], { next: true })).map(({ file }) => file), ['a.txt']);
+  // A folder that is renamed goes and comes for the disk.
+  later(); await fs.promises.rename(at('src'), at('text')); await outside(other, 'src', 'text'); await one.record([], 'Rename src to text', { moved: [[at('src'), at('text')]] }); await say('Rename src to text', 'Delete b.txt', 'External change', 'Modify b.txt', 'Modify a.txt');
+  later(); await fs.promises.rename(at('text'), at('src')); await one.record([], 'Rename text to src', { moved: [[at('text'), at('src')]] }); await outside(other, 'src', 'text'); assert.equal((await names(other, '')).length, 6);
+  // The same text again is another change, also when it comes from outside, and so is another content that is too large to be kept.
+  later(); await put('a.txt', '1'); await outside(one, 'a.txt'); await outside(other, 'a.txt'); later(); await put('a.txt', '2'); await outside(other, 'a.txt'); await outside(one, 'a.txt'); later(); await put('big.bin', 'y'.repeat(60)); await outside(one, 'big.bin'); await outside(other, 'big.bin'); later(); await put('big.bin', 'z'.repeat(70)); await outside(one, 'big.bin'); await outside(other, 'big.bin');
+  await say('External change', 'External change', 'External change', 'External change', 'Rename text to src', 'Rename src to text', 'Delete b.txt', 'External change', 'Modify b.txt', 'Modify a.txt');
+  assert.ok(fs.readFileSync(log, 'utf8').split('\n').length < 25);
+});
+
+test('two windows that write at the same moment, or while the days that are over go, have one entry as well', async t => {
+  const { directory, put, at, open, names, later } = await project(t, { 'a.txt': '0', 'b.txt': '0' }), log = path.join(directory, 'log.jsonl'), { appendFile } = fs.promises; await open().scan(); const one = open(), other = open(); t.after(() => { one.dispose(); other.dispose(); }); await one.scan(); await other.scan();
+  for (const [first, second] of [[one, other], [other, one]]) {
+    // The second one has looked into the log, and the first one writes before it does.
+    later(); await put('a.txt', first === one ? '1' : '2'); let inBetween = () => first.record([at('a.txt')], first === one ? 'Modify a.txt' : 'External change');
+    const held = t.mock.method(fs.promises, 'appendFile', async (file, ...rest) => { if (file === log) { const run = inBetween; inBetween = undefined; await run?.(); } return appendFile(file, ...rest); });
+    await second.record([at('a.txt')], second === one ? 'Modify a.txt' : 'External change'); held.mock.restore();
+  }
+  for (const store of [one, other, open()]) assert.deepEqual(await names(store, ''), ['Modify a.txt', 'Modify a.txt']); assert.equal(fs.readFileSync(log, 'utf8').split('\n').length, 5);
+  // A third window starts days later and writes the log anew.
+  for (let day = 0; day < 6; day++) { later(24 * 60); await put('b.txt', `${day}`); await one.record([at('b.txt')], 'Modify b.txt'); }
+  const third = open(); t.after(() => third.dispose()); await third.scan(); later(); await put('a.txt', '3'); await third.record([at('a.txt')], 'Modify a.txt'); await other.record([at('a.txt'), at('b.txt')], 'External change');
+  for (const store of [one, other, third, open()]) assert.deepEqual(await names(store, ''), ['Modify a.txt', ...Array(5).fill('Modify b.txt')]);
 });
 
 test('a window goes on with the list that another one has written meanwhile', async t => {

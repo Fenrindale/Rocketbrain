@@ -40,6 +40,47 @@ test('a command of Git is known when its files are heard of late, and only once'
   await rig.call('showProject'); assert.deepEqual(names(rows).filter(name => name.startsWith('Git')), ['Git checkout']); assert.equal(names(rows)[0], 'External change');
 });
 
+test('a save has its own name also when the disk tells of it first, and never when it failed long ago', async t => {
+  const rig = await setting(t, { 'a.txt': 'one\n', 'b.txt': 'b\n' }, { save: 300 }), { history, outside, put } = rig, doc = rig.document('a.txt'), wait = time => new Promise(done => setTimeout(done, time));
+  let rows; rig.answer(async ({ id }) => { rows = await rig.call('ask', { id, action: 'rows' }); });
+  // The PC is busy: the editor reports the save long after the disk did. Another file changes meanwhile.
+  doc.text = 'two\n'; doc.reported = async () => { outside('change', 'a.txt'); put('b.txt', 'bb\n'); outside('change', 'b.txt'); await wait(80); await rig.call('showProject'); assert.deepEqual(names(rows), ['External change', 'Modify a.txt']); };
+  await doc.save(); await history.flush(); await rig.call('showProject'); assert.deepEqual(names(rows), ['External change', 'Modify a.txt']);
+  doc.reported = async () => { throw Error('The disk is full.'); }; doc.text = 'two\nthree\n'; await assert.rejects(doc.save()); put('a.txt', 'two\n'); await wait(320);
+  put('a.txt', 'by another program\n'); outside('change', 'a.txt'); await history.flush(); await rig.call('showProject'); assert.deepEqual(names(rows), ['External change', 'External change', 'Modify a.txt']); assert.deepEqual(rig.errors, []);
+});
+
+test('a stash has its own name, also in a worktree, and a reset to HEAD stays one', async t => {
+  const rig = await setting(t, { 'a.txt': 'one\n' }), git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=Solo', '-c', 'user.email=solo@example.invalid', '-c', 'core.autocrlf=false', ...args], { cwd, encoding: 'utf8' });
+  let rows; rig.answer(async ({ id }) => { rows = await rig.call('ask', { id, action: 'rows' }); }); const put = async text => { rig.put('a.txt', text); rig.outside('change', 'a.txt'); await rig.history.flush(); };
+  git(rig.root, 'init', '-q'); git(rig.root, 'add', '.'); git(rig.root, 'commit', '-qm', 'all');
+  await put('two\n'); git(rig.root, 'stash', 'push', '-q'); rig.outside('change', 'a.txt'); await rig.history.flush(); await rig.call('showProject'); assert.deepEqual(names(rows).slice(0, 2), ['Git stash', 'External change']);
+  // The log counts whole seconds.
+  const second = () => new Promise(done => setTimeout(done, 1100)); await second(); await put('three\n'); git(rig.root, 'reset', '-q', '--hard', 'HEAD'); rig.outside('change', 'a.txt'); await rig.history.flush(); await rig.call('showProject'); assert.equal(names(rows)[0], 'Git reset');
+  // On a busy PC the reset of a stash comes some seconds behind it. A reset minutes after a stash of single files, which needs none, is no stash.
+  for (const [from, late, name] of [[100, 4, 'Git stash'], [300, 60, 'Git reset']]) {
+    const log = rig.at('.git/logs/HEAD'), stashes = rig.at('.git/logs/refs/stash'), now = Math.floor(Date.now() / 1000) + from, [head] = fs.readFileSync(log, 'utf8').split('\n');
+    fs.appendFileSync(stashes, `${head.replace(/> .*$/u, `> ${now - late} +0000\tOn main: some`)}\n`); fs.appendFileSync(log, `${head.replace(/> .*$/u, `> ${now} +0000\treset: moving to HEAD`)}\n`);
+    await put(`late ${late}\n`); await rig.call('showProject'); assert.equal(names(rows)[0], name);
+  }
+  // A worktree has a log of its own and the stashes of the repository.
+  const beside = path.join(rig.root, '..', 'beside'); git(rig.root, 'worktree', 'add', '-q', beside); rig.vscode.workspace.workspaceFolders.push({ name: 'beside', uri: rig.vscode.Uri.file(beside) }); rig.history.folders(); const file = path.join(beside, 'a.txt'), store = rig.history.storeOf(file); await store.scan();
+  await second(); const hear = async () => { rig.watchers.at(-1).kinds.change.fire(rig.vscode.Uri.file(file)); await rig.history.flush(); }; fs.writeFileSync(file, 'four four\n'); await hear(); git(beside, 'stash', 'push', '-q'); await hear(); assert.equal((await store.rows(''))[0].name, 'Git stash');
+});
+
+test('files that New and Paste make are told of by name', async t => {
+  const rig = await setting(t, { 'a.txt': 'one\n' }); let rows; rig.answer(async ({ id }) => { rows = await rig.call('ask', { id, action: 'rows' }); });
+  rig.put('only.txt', ''); rig.outside('create', 'only.txt'); await rig.call('created', [rig.uri('only.txt')]); rig.put('b/one.txt', '1'); rig.put('b/two.txt', '2'); await rig.call('created', [rig.uri('b/one.txt'), rig.uri('b/two.txt')]); await rig.call('created', []);
+  await rig.call('showProject'); assert.deepEqual(names(rows), ['Create one.txt and 1 more', 'Create only.txt']);
+});
+
+test('two windows with one folder have one history', async t => {
+  const rig = await setting(t, { 'a.txt': 'one\n', 'only.txt': '' }), other = await setting(t, {}, { share: rig }), both = async kind => { rig.outside(...kind); other.outside(...kind); }, doc = rig.document('a.txt'); let rows;
+  for (const one of [rig, other]) one.answer(async ({ id }) => { rows = await one.call('ask', { id, action: 'rows' }); });
+  doc.text = 'two\n'; doc.reported = async () => { await both(['change', 'a.txt']); await other.history.flush(); }; await doc.save(); await rig.history.flush(); fs.rmSync(rig.at('only.txt')); await both(['remove', 'only.txt']); other.events.onDidDeleteFiles.fire({ files: [other.uri('only.txt')] }); await rig.history.flush(); await other.history.flush();
+  for (const one of [rig, other]) { await one.call('showProject'); assert.deepEqual(names(rows), ['Delete only.txt', 'Modify a.txt']); }
+});
+
 test('a deleted file is gone even while its document is still open', async t => {
   const rig = await setting(t, { 'a.txt': 'one\n' }), doc = rig.document('a.txt'); let rows, sides;
   require('node:fs').rmSync(rig.at('a.txt')); rig.outside('remove', 'a.txt'); await rig.history.flush();

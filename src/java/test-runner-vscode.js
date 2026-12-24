@@ -197,7 +197,7 @@ function registerTestRunner(vscode, { testing, processes, folder: kept, report }
     if (action === 'export') return exporting(id);
     if (action === 'jump') return jump(id, nodeId, settings.sourceAtException !== false);
     if (action === 'difference') return difference(id, nodeId);
-    const { restored, projects } = ended(id); await fresh(restored);
+    const { restored, projects } = ended(id); await vscode.workspace.saveAll?.(false); await fresh(restored);
     const run = found(ended(id)), project = projects.length === 1 ? projects[0].label : undefined;
     if (action === 'rerun') return testing.run({ includeIds: targetsOf(run, undefined, 'all'), build: false, name: run.title, ...(run.coverage && { coverage: true, measures: run.measures }) });
     if (action === 'rerunFailed') return testing.run({ includeIds: targetsOf(run, undefined, 'failed', settings.nonStarted !== false), build: false, name: run.title, ...(run.coverage && { coverage: true, measures: run.measures }) });

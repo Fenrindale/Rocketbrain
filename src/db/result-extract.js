@@ -151,4 +151,4 @@ function createResultExtract(result, extractor, { exact = false, table, dialect 
   return exact ? text : text.replace(/\n$/u, '');
 }
 
-module.exports = { createExtractor, createResultExtract, extractors, fieldKind, resultColumns };
+module.exports = { createExtractor, createResultExtract, extractors, fieldKind, isNumber, resultColumns };

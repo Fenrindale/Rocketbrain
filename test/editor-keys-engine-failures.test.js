@@ -25,6 +25,7 @@ async function opened(t) {
     initialize: () => ({ capabilities: { textDocumentSync: { openClose: true, change: 2 }, documentFormattingProvider: true, referencesProvider: true, documentHighlightProvider: true, workspaceSymbolProvider: true } }),
     answer(method) { if (state.fails.includes(method)) throw failure(-32603, 'Internal error.', 'java.lang.NullPointerException\n\tat engine.Look.run(Look.java:7)'); return state.found[method] ?? null; } });
   t.after(() => run.stop()); const { editor } = run, { vscode, providers } = editor;
+  vscode.Position.prototype.compareTo ??= function (other) { return this.line - other.line || this.character - other.character; }; vscode.Range.prototype.contains ??= function (at) { return this.start.compareTo(at) <= 0 && this.end.compareTo(at) >= 0; };
   const ask = async (kind, call) => { for (const [, provider] of (providers[kind] ?? []).map(item => item.length > 1 ? item : [undefined, ...item])) { const found = await Promise.resolve().then(() => call(provider)).catch(() => undefined); if (found?.length) return found; } return []; };
   const commands = askingCommands(editor, { run: {
     'rocketbrain.java.status': () => state.status ?? run.java.getState(), 'rocketbrain.desktop.refactoring.hint': ({ message }) => { hints.push(message); },
@@ -38,7 +39,7 @@ async function opened(t) {
   const press = async id => { for (const list of [hints, edits, marks]) list.length = 0; await editor.commands[id](); return { hints: [...hints], edits: [...edits], marks: marks.length }; };
   return { ...run, state, vscode, document, root, press };
 }
-const SILENT = { hints: [], edits: [], marks: 0 };
+const SILENT = { hints: [], edits: [], marks: 0 }, OFF = 'The Java engine is switched off.', NO_KOTLIN = 'No Kotlin engine is running for this project.';
 
 test('Highlight Usages in File says at the caret that the engine failed, and stays silent where there is nothing', async t => {
   const page = await opened(t), { state } = page, press = () => page.press('rocketbrain.editor.highlightUsages');
@@ -52,12 +53,45 @@ test('Highlight Usages in File says at the caret that the engine failed, and sta
   state.status = undefined; state.fails = [REFERENCES]; const pressed = press(); page.document.version++; assert.deepEqual(await pressed, SILENT); assert.deepEqual(page.editor.shown, []);
 });
 
+test('Highlight Usages in File marks no usages of the code around a name that the engine cannot resolve', async t => {
+  const page = await opened(t), { state, vscode, document } = page, uri = String(document.uri), press = async (...ranges) => { state.found[REFERENCES] = ranges.map(range => ({ uri, range })); const { hints, marks } = await page.press('rocketbrain.editor.highlightUsages'); return [marks, ...hints]; };
+  const { getText } = document, words = [[1, 5, 9]]; document.getText = range => range ? getText.call(document).slice(document.offsetAt(range.start), document.offsetAt(range.end)) : getText.call(document);
+  document.getWordRangeAtPosition = at => words.filter(([line, from, to]) => line === at.line && from <= at.character && at.character <= to).map(([line, from, to]) => new vscode.Range(line, from, line, to))[0];
+  assert.deepEqual(await press(lsp(1, 5, 9)), [1], 'the name itself'); assert.deepEqual(await press(lsp(0, 6, 11)), [0], 'the class is called Spare, the word at the caret size'); assert.deepEqual(await press(lsp(0, 6, 11), lsp(1, 5, 9)), [2], 'the caret is at one of them');
+  words.length = 0; assert.deepEqual(await press(lsp(0, 6, 11)), [0], 'there is no name at the caret');
+});
+
 test('Reindent Lines says at the caret that the engine gave no layout, and stays silent where the lines are right', async t => {
   const page = await opened(t), { state } = page, press = () => page.press('rocketbrain.editor.reindentLines');
   assert.deepEqual(await press(), SILENT, 'the engine has nothing to change');
   state.fails = [FORMAT]; assert.deepEqual(await press(), { ...SILENT, hints: [NOT_DONE] });
   state.fails = []; state.found[FORMAT] = [{ range: lsp(1, 0, 1), newText: '    ' }]; assert.deepEqual(await press(), { ...SILENT, edits: ['    '] });
   state.found = {}; state.status = { state: 'error', message: 'Java server exited.' }; assert.deepEqual(await press(), { ...SILENT, hints: ['Java server exited.'] });
+});
+
+test('Reformat Code and Optimize Imports say at the caret why nobody can do it', async t => {
+  const page = await opened(t), { state, vscode, root } = page, editor = vscode.window.activeTextEditor, ask = async what => { let answer; page.editor.commands.asked = async () => { answer = await page.editor.commands['rocketbrain.editor.missingEngine'](what); }; const { hints } = await page.press('asked'); return [answer, ...hints]; };
+  for (const what of [undefined, 'imports']) {
+    for (const [status, reason] of [[{ state: 'disabled' }, OFF], [{ state: 'starting' }, STARTING], [{ state: 'running', indexingPending: true }, STARTING], [{ state: 'error', message: 'Java server exited.' }, 'Java server exited.']]) { state.status = status; assert.deepEqual(await ask(what), [true, reason], `${what} ${status.state}`); }
+    state.status = { state: 'running' }; assert.deepEqual(await ask(what), [false], 'the engine is there and has nothing to do');
+  }
+  // A Kotlin file is laid out by its own engine, and nobody orders its imports. Text belongs to no engine.
+  const file = (name, languageId, text) => { vscode.window.activeTextEditor = { ...editor, document: { languageId, uri: vscode.Uri.file(path.join(root, name)), getText: () => text } }; };
+  file('Sum.kt', 'kotlin', 'import a.b\nfun sum() = 1\n'); assert.deepEqual(await ask(), [true, NO_KOTLIN]); assert.deepEqual(await ask('imports'), [true, 'Imports are optimized in Java files only.']);
+  file('Sum.kt', 'kotlin', 'fun sum() = 1\n'); assert.deepEqual(await ask('imports'), [false]); file('notes.txt', 'plaintext', 'import me\n'); assert.deepEqual([await ask(), await ask('imports')], [[false], [false]]);
+  vscode.window.activeTextEditor = undefined; assert.deepEqual(await ask(), [false]);
+});
+
+test('no key of these is silent in a Java file while the engine is off or still starting', () => {
+  const { newBindings } = require('../desktop/keyboard-defaults.cjs'), holds = (when, state) => new Function('state', 'return ' + when.replace(/[A-Za-z][\w.]*/gu, word => `state[${JSON.stringify(word)}]`).replace(/([!=])= state\[("[^"]+")\]/gu, '$1== $2'))(state);
+  const runs = (key, more) => newBindings.filter(([name, , when]) => name === key && holds(when, { editorTextFocus: true, inputFocus: true, editorFocus: true, textInputFocus: true, resourceScheme: 'file', isWorkspaceTrusted: true, workspaceFolderCount: 1, 'rocketbrain.workspaceMode': 'intellij', ...more })).map(([, command]) => command);
+  const java = { editorLangId: 'java', editorHasCodeActionsProvider: true }, ready = { ...java, editorHasDocumentFormattingProvider: true, editorHasDocumentSelectionFormattingProvider: true, editorHasReferenceProvider: true }, FILE = 'rocketbrain.desktop.reformatFileDialog', USAGES = 'rocketbrain.editor.highlightUsages', IMPORTS = 'rocketbrain.desktop.optimizeImports', LAYOUT = 'rocketbrain.desktop.reformat';
+  for (const [state, ...expected] of [[ready, 'editor.action.formatDocument', FILE, IMPORTS, USAGES, USAGES], [{ ...ready, editorHasSelection: true }, 'editor.action.formatSelection', FILE, IMPORTS, USAGES, USAGES], [java, LAYOUT, FILE, IMPORTS, USAGES, USAGES], [{ ...java, editorHasSelection: true }, LAYOUT, FILE, IMPORTS, USAGES, USAGES]])
+    assert.deepEqual(['ctrl+alt+l', 'ctrl+alt+shift+l', 'ctrl+alt+o', 'ctrl+shift+f7', 'ctrl+f7'].flatMap(key => runs(key, state)), expected, JSON.stringify(state));
+  for (const editorLangId of ['kotlin', 'scala']) assert.deepEqual(runs('ctrl+alt+l', { editorLangId }), [LAYOUT]); assert.deepEqual(runs('ctrl+alt+o', { editorLangId: 'kotlin' }), [IMPORTS]);
+  // Text has nobody for its layout and never will, and a file that is only read stays as it is. The Database mode has no Java engine.
+  for (const more of [{ editorLangId: 'plaintext' }, { ...java, editorReadonly: true }, { ...java, 'rocketbrain.workspaceMode': 'datagrip' }]) assert.deepEqual(['ctrl+alt+l', 'ctrl+alt+shift+l', 'ctrl+alt+o'].flatMap(key => runs(key, more)), [], JSON.stringify(more));
+  for (const more of [{ editorLangId: 'plaintext' }, { ...java, 'rocketbrain.workspaceMode': 'datagrip' }]) assert.deepEqual(runs('ctrl+shift+f7', more), []);
 });
 
 test('the sources of a library class say why the class was not found', async t => {

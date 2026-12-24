@@ -13,6 +13,7 @@ const { transformSync } = require('esbuild');
 const { helpers } = require('../desktop/command-completion-list.cjs');
 const { readBundledEngine } = require('../src/java/bundled-engine');
 const { COMMAND, asksForCommands } = require('../src/java/command-completion-vscode');
+const { opensNoList } = require('../src/java/completion-list');
 const { NOT_DONE, plainAnswers } = require('../src/java/engine-client');
 const { registerJavaEditing } = require('../src/java/editing-vscode');
 const { LiveInspector } = require('../src/inspections/java-inspector');
@@ -205,7 +206,7 @@ test('a command begins on the code before the dots', async () => {
   const head = async (from, to, label) => { const page = commandEditor(wrapped('weight++;').replace(from, to)); return [await page.take(label), ids(page)]; };
   for (const [label, id] of [['Quick documentation', 'editor.quickDocumentation'], ['Show usages', 'java.showUsagesPopup'], ['Type hierarchy', 'java.typeHierarchy'], ['Copy reference', 'java.copyReference'], ['Copy', 'java.copy'], ['Move', 'java.moveSelected']]) assert.deepEqual(await head('class Crate', 'class Crate..|', label), [wrapped('weight++;').replace('class Crate', 'class Crate|'), [id]], label);
   assert.deepEqual(await head('int more', 'int more..|', 'Change signature'), [wrapped('weight++;').replace('int more', 'int more|'), ['java.changeSignature']], 'with this parameter'); assert.deepEqual(await head('String label', 'String..| label', 'Change signature'), [wrapped('weight++;').replace('int fill', 'int fill|'), ['java.changeSignature']]); assert.deepEqual(await head('int more', 'int more..|', 'Move'), [wrapped('weight++;').replace('int fill', 'int fill|'), ['java.moveSelected']]);
-  assert.deepEqual(await chosen('weight++;\n        ..|\n        weight++;', 'Show live templates'), [['liveTemplates.insert'], wrapped('weight++;\n        |\n        weight++;')]); assert.deepEqual((await chosen('weight++;\n        ..|\n        weight++;', 'Optimize imports'))[0], ['editor.action.organizeImports']); assert.deepEqual((await chosen('weight++;', 'Generate \'Getters\'', '    ..|\n')), [[ 'generateMember' ], wrapped('weight++;', '    |\n')]);
+  assert.deepEqual(await chosen('weight++;\n        ..|\n        weight++;', 'Show live templates'), [['liveTemplates.insert'], wrapped('weight++;\n        |\n        weight++;')]); assert.deepEqual((await chosen('weight++;\n        ..|\n        weight++;', 'Optimize imports'))[0], ['desktop.optimizeImports']); assert.deepEqual((await chosen('weight++;', 'Generate \'Getters\'', '    ..|\n')), [[ 'generateMember' ], wrapped('weight++;', '    |\n')]);
 });
 
 test('the last thing between commas is deleted without the comment of the one before', async () => {
@@ -450,9 +451,9 @@ test('only the desktop app in its Java mode has the commands', async () => {
 
 test('the Java engine is not asked behind two dots', async () => {
   const [body] = /async provideCompletionItem\([\s\S]*?\n {10}\}/u.exec(fs.readFileSync(path.join(__dirname, '../src/java/index.js'), 'utf8')), at = (marked, settings = {}, desktop = true) => {
-    const page = commandEditor(marked, { settings }), asked = [], scope = { desktop, vscode: page.vscode, asksForCommands, client: 1, next: 1, markJdtCompletions: (host, document, position, list) => list, shapeCompletions: (host, document, position, list) => [...list, 'shaped'], completionOptions: () => ({}), recentCompletionsKey: '', context: { globalState: { get: () => [] } } };
+    const page = commandEditor(marked, { settings }), asked = [], scope = { desktop, vscode: page.vscode, asksForCommands, client: 1, next: 1, markJdtCompletions: (host, document, position, list) => list, opensNoList, shapeCompletions: (host, document, position, list) => [...list, 'shaped'], completionOptions: () => ({}), recentCompletionsKey: '', context: { globalState: { get: () => [] } } };
     return vm.runInNewContext(`({ ${body} })`, scope).provideCompletionItem(page.document, page.editor.selection.active, {}, { isCancellationRequested: false }, async () => { asked.push(1); return ['length()']; }).then(list => [[...list], asked.length]);
   };
-  assert.deepEqual(await at(wrapped('int half = label..|')), [[], 0]); assert.deepEqual(await at(wrapped('int half = label..re|')), [[], 0]); for (const [marked, ...more] of [[wrapped('int half = label.|')], [wrapped('int half = label.re|')], [wrapped('int half = label..|'), { 'rocketbrain.java.commandCompletion': false }], [wrapped('// label..|')]]) assert.deepEqual(await at(marked, ...more), [['length()', 'shaped'], 1], marked);
+  assert.deepEqual(await at(wrapped('int half = label..|')), [[], 0]); assert.deepEqual(await at(wrapped('int half = label..re|')), [[], 0]); for (const inside of ['int half = label..re|n;', 'int half = label..|ren;', 'label.trim();..surr|ound with', 'label.trim();..surround w|ith']) assert.deepEqual(await at(wrapped(inside)), [[], 0], inside); for (const [marked, ...more] of [[wrapped('int half = label.|')], [wrapped('int half = label.re|')], [wrapped('int half = label.re|n;')], [wrapped('int half = label..|'), { 'rocketbrain.java.commandCompletion': false }], [wrapped('// label..|')]]) assert.deepEqual(await at(marked, ...more), [['length()', 'shaped'], 1], marked);
   assert.deepEqual(await at(wrapped('int half = label..|'), {}, false), [['length()'], 1], 'outside of the desktop app'); const { document, vscode } = commandEditor('a..|'); assert.equal(asksForCommands(vscode, document, new Position(0, 3)), true); assert.equal(asksForCommands(vscode, document, new Position(0, 2)), false);
 });

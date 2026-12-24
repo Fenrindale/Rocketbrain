@@ -18,7 +18,7 @@ const COMMAND = 'rocketbrain.java.completionCommand', OFFERS = 'rocketbrain.java
 const WITH_MEMBERS = 100, ALONE = 600, AFTER_TYPES = 20;
 /** The places that are remembered while something is typed, how long one is fresh when the dots are typed again, and how long a chosen command waits for the editor to take the dots away. */
 const KEPT = 8, FRESH = 3000, PATIENCE = 2000;
-const KEYS = { rename: 'rocketbrain.refactoring.rename', signature: 'rocketbrain.java.changeSignature', declaration: 'rocketbrain.goToDeclarationOrUsages', copy: 'rocketbrain.java.copy', move: 'rocketbrain.java.moveSelected', imports: 'editor.action.organizeImports', documentation: 'rocketbrain.editor.quickDocumentation',
+const KEYS = { rename: 'rocketbrain.refactoring.rename', signature: 'rocketbrain.java.changeSignature', declaration: 'rocketbrain.goToDeclarationOrUsages', copy: 'rocketbrain.java.copy', move: 'rocketbrain.java.moveSelected', imports: 'rocketbrain.desktop.optimizeImports', documentation: 'rocketbrain.editor.quickDocumentation',
   safeDelete: 'rocketbrain.java.safeDelete', usages: 'rocketbrain.java.showUsagesPopup', hierarchy: 'rocketbrain.java.typeHierarchy', typeInfo: 'rocketbrain.java.typeInfo', reference: 'rocketbrain.java.copyReference', extract: 'rocketbrain.java.extractMethod', members: 'rocketbrain.java.fileStructure', inline: 'rocketbrain.java.inlineMethod',
   constant: 'rocketbrain.java.extractConstant', field: 'rocketbrain.java.extractField', parameter: 'rocketbrain.java.introduceParameter', variable: 'rocketbrain.java.extractVariable', templates: 'rocketbrain.liveTemplates.insert', logpoint: 'editor.debug.action.addLogPoint' };
 /** These work on the code that is selected, the others on the name at the caret. */
@@ -57,9 +57,12 @@ function stepAt(text, start, { tabSize, insertSpaces }) {
   }
   return insertSpaces ? ' '.repeat(tabSize) : '\t';
 }
-/** Whether a completion is asked for behind two dots, where only commands are offered: the Java engine has nothing to say there. */
+/**
+ * Whether a completion is asked for behind two dots, where only commands are offered: the Java engine has nothing to say there. It has not
+ * with the caret back among the letters either, where no commands are: its rows took the place of the list, and stayed.
+ */
 function asksForCommands(vscode, document, position) {
-  if (!isOn(vscode)) return false; const text = document.getText(), offset = document.offsetAt(position); return /\.\.[^.\r\n]*$/u.test(text.slice(Math.max(0, offset - 120), offset)) && dotsIn(vscode, document, text, offset)?.dots === 2;
+  if (!isOn(vscode)) return false; const text = document.getText(), caret = document.offsetAt(position), offset = caret + /^[\p{L}\p{N}_]*/u.exec(text.slice(caret, caret + 120))[0].length; return /\.\.[^.\r\n]*$/u.test(text.slice(Math.max(0, offset - 120), offset)) && dotsIn(vscode, document, text, offset)?.dots === 2;
 }
 
 /** isActive: whether the window shows its Java mode. */

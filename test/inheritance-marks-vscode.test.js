@@ -10,7 +10,7 @@ const path = require('node:path');
 const test = require('node:test');
 const { setTimeout: sleep } = require('node:timers/promises');
 const { Position, Range, fakeDocument } = require('./helpers/fake-document');
-const { DESCRIBE, NAVIGATE, REFRESH, SET, START, registerInheritanceMarks } = require('../src/java/inheritance-marks-vscode');
+const { DESCRIBE, NAVIGATE, SET, START, registerInheritanceMarks } = require('../src/java/inheritance-marks-vscode');
 
 const valveText = `package shop;
 
@@ -78,9 +78,9 @@ const REST = 80;
 const placeIn = (text, words, add = 0, length = 1) => { const at = text.indexOf(words); assert.ok(at >= 0, words); const before = text.slice(0, at + add).split('\n'), start = { line: before.length - 1, character: before.at(-1).length }; return { start, end: { line: start.line, character: start.character + length } }; };
 
 /** A window with Valve.java and Tap.java open, and an engine that knows how the classes of both belong together. */
-function world({ visible = 'tap', settings = {}, mode = 'intellij', ready = true, draws = true, options = {} } = {}) {
+function world({ visible = 'tap', settings = {}, mode = 'intellij', ready = true, draws = true, options = {}, libraryText = comparatorText } = {}) {
   const valve = fakeDocument(valveText, { path: '/p/src/shop/Valve.java' }), tap = fakeDocument(tapText, { path: '/p/src/shop/Tap.java' }), documents = { valve, tap };
-  const library = { uri: { scheme: 'jdt', authority: 'contents', path: '/java.base/java.util/Comparator.class', fsPath: '/java.base/java.util/Comparator.class', toString: () => COMPARATOR }, languageId: 'java', isClosed: false, version: 1, getText: () => comparatorText };
+  const library = { uri: { scheme: 'jdt', authority: 'contents', path: '/java.base/java.util/Comparator.class', fsPath: '/java.base/java.util/Comparator.class', toString: () => COMPARATOR }, languageId: 'java', isClosed: false, version: 1, getText: () => libraryText };
   const listeners = {}, event = name => run => { (listeners[name] ??= []).push(run); return { dispose() { listeners[name] = listeners[name].filter(other => other !== run); } }; };
   const fire = (name, value) => { for (const run of listeners[name] ?? []) run(value); };
   const commands = new Map(), sent = [], shown = [], found = [], asked = [], cancelled = [], watched = [];
@@ -188,6 +188,20 @@ test('the tooltips of the marks that point up, and of a call', async () => {
   marks.dispose();
 });
 
+test('a method of a library without sources: the engine names its whole declaration, and the name in it tells what it is', async () => {
+  const whole = 'package java.util;\n\npublic interface Comparator<T> {\n   int compare(T arg0, T arg1) throws RuntimeException;\n\n   default Comparator<T> compared() {\n      return null;\n   }\n}\n';
+  // Its place as the engine tells it: the declaration, or nothing but the file.
+  for (const range of [placeIn(whole, 'int compare(', 0, 'int compare(T arg0, T arg1) throws RuntimeException;'.length), { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } }]) {
+    const { java, marks, commands, lines, tap, mark, shown, settle } = world({ libraryText: whole }), answer = java.navigationLocations;
+    java.navigationLocations = async (...question) => (await answer(...question)).map(place => place.uri === COMPARATOR ? { ...place, range } : place);
+    await settle(); assert.equal(lines(tap).includes('implementing: public int compare(String first, String second) {'), true, 'the method above has no body');
+    const request = mark(tap, 'public int compare', 'implementing'); assert.deepEqual(plain(await commands.get(DESCRIBE)(request)), ['Implements method compare in Comparator (java.util)']);
+    // The click leads to the name.
+    assert.deepEqual(await commands.get(NAVIGATE)(request), { status: 'opened' }); assert.deepEqual(shown.pop(), [COMPARATOR, 3, 7]);
+    marks.dispose();
+  }
+});
+
 test('a click opens the only target, or answers the list of several and opens the row that is chosen', async () => {
   const { marks, commands, shown, found, valve, tap, mark, settle } = world({ visible: 'valve' }); await settle();
   const navigate = commands.get(NAVIGATE), place = (document, words) => { const { start } = placeIn(document.getText(), words); return [document.uri.toString(), start.line, start.character]; };
@@ -268,12 +282,15 @@ test('the settings of the gutter icons, the mode of the window and trust decide 
   // A window that is not Rocketbrain's own has nothing that draws the marks: the engine is left alone.
   const outside = world({ draws: false }); await outside.settle(); outside.fire('lines', { textEditor: outside.editor }); await outside.settle();
   assert.deepEqual([outside.asked, outside.sent], [[], []]); outside.marks.dispose();
-  // The window of the database becomes that of Java, as the workbench tells it, and goes back.
+  // The window of the database becomes that of Java and goes back. The workbench is there sooner than this side: a text that is read in
+  // between is read for the old mode, and the marks come as soon as the new one counts here, without another tab or a scroll.
   const window = world({ mode: 'datagrip' }); await window.settle();
-  window.state.mode = 'intellij'; window.commands.get(REFRESH)(); await window.settle();
+  window.fire('lines', { textEditor: window.editor }); await window.settle(); assert.deepEqual([window.asked, window.last()], [[], undefined]);
+  window.state.mode = 'intellij'; window.marks.refresh(); await window.settle();
   assert.equal(window.lines(window.tap).length, 8); assert.equal(window.asked.length > 0, true);
-  const questions = window.asked.length; window.state.mode = 'datagrip'; window.commands.get(REFRESH)(); await window.settle();
+  const questions = window.asked.length; window.state.mode = 'datagrip'; window.marks.refresh(); await window.settle();
   assert.deepEqual([window.last().marks, window.asked.length], [[], questions]);
+  for (let turn = 0; turn < 3; turn++) { window.state.mode = 'intellij'; window.marks.refresh(); await window.settle(); assert.equal(window.lines(window.tap).length, 8, `switch ${turn}`); window.state.mode = 'datagrip'; window.marks.refresh(); await window.settle(); assert.deepEqual(window.last().marks, []); }
   window.marks.dispose();
 });
 
@@ -343,9 +360,35 @@ class Tap extends Pipe {
   await type(tap, text.replace('void open() {\n', 'void open() {\n        int a = 1\n'));
   assert.deepEqual(lines(tap), before, 'the mark stays with its own class');
   await type(tap, text.replace('void open() {\n', 'void open() {\n        int a = 1;\n')); assert.deepEqual(lines(tap), before);
-  await type(tap, text.replace('rate; } });\n', 'rate; } });\n        int b = 1\n')); assert.deepEqual(lines(tap), []);
+  await type(tap, text.replace('rate; } });\n', 'rate; } });\n        int b = 1\n')); assert.deepEqual(lines(tap), before, 'its mark stays on its line although nothing can be read there');
   await type(tap, text.replace('rate; } });\n', 'rate; } });\n        int b = 1;\n')); assert.deepEqual(lines(tap), before, 'what was known of it is still true');
   assert.equal(asked.length, count);
+  marks.dispose();
+});
+
+test('an open brace or bracket takes no mark away and is no reason to ask, before it is closed nor after', async () => {
+  const { java, marks, commands, asked, last, lines, tap, type, mark } = world(); await sleep(REST);
+  const before = lines(tap), first = 'return rate + 1;'; let count = asked.length; assert.equal(before.length, 8);
+  // The editor closes a brace only with Enter: until then all methods and classes behind it are read as part of the body around it.
+  for (const piece of ['if (rate > 3) {', 'while (rate > 3) {', 'if (rate > 3) {\n                rate--;', 'run(() -> {', 'run(rate', 'int[] all = {1,']) for (const place of [first, 'return first.compareTo(second);']) {
+    const text = tapText.replace(place, () => `${piece}\n            ${place}`); await type(tap, text);
+    assert.deepEqual([last().version, lines(tap)], [tap.version, before], `${piece} before ${place}`); assert.equal(asked.length, count, piece);
+    await type(tap, tapText); assert.deepEqual([lines(tap), asked.length], [before, count], `${piece} is closed again`);
+  }
+  // The statement behind words without a semicolon cannot be read: the round arrow of its call stays.
+  const call = 'return rate <= 0 ? 0'; for (const piece of ['i', 'int', 'int a', 'int a = 1', 'backup.label()']) { await type(tap, tapText.replace(call, () => `${piece}\n        ${call}`)); assert.deepEqual([lines(tap), asked.length], [before, count], piece); }
+  await type(tap, tapText.replace(call, () => `// ${call}`)); assert.equal(lines(tap).some(line => line.startsWith('recursive')), false, 'a comment'); await type(tap, tapText); assert.deepEqual(lines(tap), before); count = asked.length;
+  // The marks answer as always. An engine that finds nothing in such a text says nothing against them.
+  await type(tap, tapText.replace(first, () => `if (rate > 3) {\n            ${first}`)); const bend = mark(tap, 'void bend() {', 'implementing'), answer = java.navigationLocations;
+  assert.deepEqual(plain(await commands.get(DESCRIBE)(bend)), ['Implements method in Pipe (shop)']);
+  await type(tap, tap.getText().replace('rate > 3', 'rate > 4')); java.navigationLocations = async () => null; bend.version = tap.version;
+  assert.deepEqual(plain(await commands.get(DESCRIBE)(bend)), ['Implements method']); assert.deepEqual(lines(tap), before); java.navigationLocations = answer;
+  // What is changed while the brace is open counts once it is closed: only that is asked. The mark of a method that is deleted goes with it.
+  const open = asked.length; let text = tap.getText().replace('compare(String first', 'compared(String first'); await type(tap, text); assert.equal(asked.length, open);
+  text = text.replace('    @Override\n    void bend() {\n    }\n\n', ''); await type(tap, text); assert.equal(lines(tap).filter(line => line.includes('bend')).length, 1);
+  assert.ok(text.includes('if (rate > 4) {')); text = text.replace('if (rate > 4) {', 'if (rate > 4) { }'); await type(tap, text);
+  assert.deepEqual([...new Set(since(asked, open).map(item => Number(item.split(' ')[1])))].sort((a, b) => a - b), [lineOf(text, 'compared(String'), lineOf(text, 'bend() {')]);
+  text = text.replace('if (rate > 4) { }\n            ', ''); await type(tap, text); const fresh = world(); fresh.tap.set(text); await sleep(REST); assert.deepEqual(lines(tap), fresh.lines(fresh.tap)); fresh.marks.dispose();
   marks.dispose();
 });
 

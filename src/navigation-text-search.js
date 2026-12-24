@@ -62,7 +62,7 @@ function createTextMatcher(term, rawOptions, token, timeoutMs = SEARCH_TIMEOUT_M
   const worker = new Worker(WORKER_SOURCE, { eval: true,
     workerData: { pattern, flags, wholeWords: options.wholeWords } });
   const pending = new Map();
-  let sequence = 0, closed = false, timer, cancellation;
+  let sequence = 0, closed = false, timer, cancellation, started, spent = 0;
   function close(error) {
     if (closed) return;
     closed = true;
@@ -72,12 +72,17 @@ function createTextMatcher(term, rawOptions, token, timeoutMs = SEARCH_TIMEOUT_M
     pending.clear();
     void worker.terminate();
   }
-  timer = setTimeout(() => close(Error('Text search took too long. Use Find in Files for this pattern.')), timeoutMs);
+  // Only the time the pattern itself takes counts: reading a large project for the first time may take longer, and that is no fault of the pattern.
+  const start = () => {
+    started = Date.now();
+    timer = setTimeout(() => close(Error('Text search took too long. Use Find in Files for this pattern.')), Math.max(0, timeoutMs - spent));
+  };
   cancellation = token?.onCancellationRequested?.(() => close(Error('Text search cancelled.')));
   worker.on('message', message => {
     const item = pending.get(message?.id);
     if (!item) return;
     pending.delete(message.id);
+    if (!pending.size) { clearTimeout(timer); spent += Date.now() - started; }
     item.resolve(message.matches);
   });
   worker.on('error', error => close(error));
@@ -90,6 +95,7 @@ function createTextMatcher(term, rawOptions, token, timeoutMs = SEARCH_TIMEOUT_M
       if (closed) return Promise.reject(Error('Text search is no longer active.'));
       const id = ++sequence;
       return new Promise((resolve, reject) => {
+        if (!pending.size) start();
         pending.set(id, { resolve, reject });
         worker.postMessage({ id, text, limit });
       });

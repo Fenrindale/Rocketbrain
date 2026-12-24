@@ -229,6 +229,20 @@ interface IntentionHost {
 	isOpen(): boolean;
 	value(key: string): unknown; update(key: string, value: unknown): unknown;
 }
+/** What is known about another part of the line counts only when it is an error. */
+const isAwayFromCaret = ({ action }: IntentionItem, caret: { lineNumber: number; column: number } | undefined): boolean => {
+	const all = /^quickfix\b/u.test(action.kind ?? '') ? action.diagnostics ?? [] : []; return caret !== undefined && all.length > 0 && all.every(({ severity, startLineNumber, startColumn, endLineNumber, endColumn }) => severity !== 8 && (caret.lineNumber < startLineNumber || caret.lineNumber > endLineNumber || caret.lineNumber === startLineNumber && caret.column < startColumn || caret.lineNumber === endLineNumber && caret.column > endColumn));
+};
+type IntentionText = Pick<IntentionModel, 'getLanguageId' | 'getValue' | 'getOffsetAt'>;
+/** Whether the list has a place for an action. isUnused: whether the fix of a field that nobody uses stands beside its accessors. */
+const isListedIntention = (item: IntentionItem, model: IntentionText, caret: { lineNumber: number; column: number } | undefined, isUnused: (field: string) => boolean): boolean => {
+	if (isAwayFromCaret(item, caret)) return false; if (model.getLanguageId() !== 'java') return true;
+	const { title } = item.action, accessor = accessorWords.exec(title);
+	return accessor ? isUnused(accessor[2]) : !notIntentions.test(title) && (title !== 'Extract to local variable' || !caret) && !(caret && title === 'Convert anonymous to nested class' && inAnonymousBody(model.getValue(), model.getOffsetAt(caret)));
+};
+/** Whether the list would show anything of these. The accessors of a field need its fix, which counts for itself. */
+export const listsIntentions = (items: readonly IntentionItem[], model: IntentionText, caret?: { lineNumber: number; column: number }): boolean => items.some(item => isListedIntention(item, model, caret, () => false));
+
 export function connectIntentions(host: IntentionHost) {
 	const { root, widgets, run } = host, show = widgets.show; let open: IntentionPopup | undefined, request = 0;
 	// A command with arguments stays with the extension: here it has a number, and its name in $ident.
@@ -263,14 +277,10 @@ export function connectIntentions(host: IntentionHost) {
 			{ title: `Disable '${name}'`, run: () => { const before = host.value(disabledIntentionsKey); return host.update(disabledIntentionsKey, [...new Set([...Array.isArray(before) ? before : [], id])].sort()); } }, { title: 'Assign shortcut…' }] };
 	}
 
-	/** What is known about another part of the line counts only when it is an error. */
-	const isAway = ({ action }: IntentionItem, caret: { lineNumber: number; column: number } | undefined): boolean => {
-		const all = /^quickfix\b/u.test(action.kind ?? '') ? action.diagnostics ?? [] : []; return caret !== undefined && all.length > 0 && all.every(({ severity, startLineNumber, startColumn, endLineNumber, endColumn }) => severity !== 8 && (caret.lineNumber < startLineNumber || caret.lineNumber > endLineNumber || caret.lineNumber === startLineNumber && caret.column < startColumn || caret.lineNumber === endLineNumber && caret.column > endColumn));
-	};
 	async function showRows(items: readonly IntentionItem[], delegate: IntentionDelegate, anchor: { x: number; y: number; height?: number }, model: IntentionModel): Promise<void> {
 		const own = ++request, problems = await run<(IntentionInspection | undefined)[]>('rocketbrain.desktop.inspections.of', model.uri.toString(), items.map(item => item.action.diagnostics?.[0])).catch(() => undefined) ?? [];
-		if (own !== request) return; const order = { error: 0, fix: 1, options: 2, intention: 3 }, isJava = model.getLanguageId() === 'java', caret = host.caret?.(), isUnused = (name: string) => items.findIndex((item, index) => item.action.title === `Remove field '${name}'` && problems[index] && !isAway(item, caret)),
-			wanted = items.filter(item => { if (isAway(item, caret)) return false; if (!isJava) return true; const { title } = item.action, accessor = accessorWords.exec(title); return accessor ? isUnused(accessor[2]) >= 0 : !notIntentions.test(title) && (title !== 'Extract to local variable' || !caret) && !(caret && title === 'Convert anonymous to nested class' && inAnonymousBody(model.getValue(), model.getOffsetAt(caret))); }), ours = new Set<IntentionRow>();
+		if (own !== request) return; const order = { error: 0, fix: 1, options: 2, intention: 3 }, isJava = model.getLanguageId() === 'java', caret = host.caret?.(), isUnused = (name: string) => items.findIndex((item, index) => item.action.title === `Remove field '${name}'` && problems[index] && !isAwayFromCaret(item, caret)),
+			wanted = items.filter(item => isListedIntention(item, model, caret, name => isUnused(name) >= 0)), ours = new Set<IntentionRow>();
 		// The original shows nothing at all where it has nothing to offer.
 		open?.close(); if (!wanted.length) { delegate.onHide(true); return; }
 		const rows = wanted.map((item): IntentionRow => {

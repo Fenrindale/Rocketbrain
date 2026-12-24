@@ -184,6 +184,7 @@ test('DataGrip Copy dialog copies a named file to a chosen directory and opens i
     assert.equal(path.basename(second.fsPath), 'visible.sql');
     assert.equal(ui.calls.shown.at(-1), second.toString());
     assert.equal(await fs.readFile(path.join(ui.project, 'source.sql'), 'utf8'), 'SELECT 42;\n');
+    assert.deepEqual(ui.calls.executed.filter(({ id }) => id === 'rocketbrain.localHistory.created').map(({ argument }) => argument.map(({ fsPath }) => path.basename(fsPath))), [['analysis.sql'], ['visible.sql']]);
   } finally { await ui.dispose(); }
 });
 

@@ -182,6 +182,16 @@ test('Navigation Bar target reveals the actual Project tree and restores Project
   assert.equal(await h.commands.get(COMMANDS.revealUri)(uri(path.dirname(h.root))), null);
 });
 
+test('a row shown after a change leaves the keyboard where it is, and is looked for again when the tree was read meanwhile', async t => {
+  const h = await host(t), reveal = h.commands.get(COMMANDS.revealUri), options = () => h.projectView.reveals.at(-1).options;
+  await reveal(uri(h.file)); assert.equal(options().focus, true); await reveal(uri(h.file), { focus: false }); assert.deepEqual(options(), { select: true, focus: false, expand: true });
+  // The editor knows only the rows of the last reading.
+  const { reveal: show } = h.projectView, asked = []; let isLate = true;
+  h.projectView.reveal = async function (item, given) { asked.push(item); if (isLate) { isLate = false; h.project.refresh(); throw Error('Cannot resolve tree item'); } return show.call(this, item, given); };
+  assert.equal(await reveal(uri(h.file), { focus: false }), true); assert.deepEqual([asked.length, asked[0] !== asked[1], options().focus, h.projectView.reveals.at(-1).item.resourceUri.fsPath], [2, true, false, h.file]); assert.deepEqual(h.errors, []);
+  h.projectView.reveal = async () => { throw Error('Cannot resolve tree item'); }; assert.equal(await reveal(uri(h.file)), null, 'and not for ever'); assert.deepEqual(h.errors.length, 1);
+});
+
 test('Settings Scopes become Project views that filter the tree, restore after restart, and fall back when removed', async t => {
   const h = await host(t, {}, { fileScopes: true });
   await fs.writeFile(path.join(h.root, 'README.md'), 'Project notes');
@@ -1233,7 +1243,7 @@ test('Compare entries are placed in Project and editor contexts with Project-onl
   assert.match(defaults, /'ctrl\+d', 'rocketbrain\.project\.compareSelected'.*focusedView == rocketbrain\.project/);
   const workbench = require('node:fs').readFileSync(require('node:path').join(__dirname,
     '..', 'src', 'database-workbench.js'), 'utf8');
-  assert.match(workbench, /createTreeView\('rocketbrain\.project', \{ treeDataProvider: project, canSelectMany: true,\s+showCollapseAll: true \}\)/);
+  assert.match(workbench, /createTreeView\('rocketbrain\.project', \{ treeDataProvider: project, canSelectMany: true,\s+showCollapseAll: true, \.\.\.desktop && \{ dragAndDropController: require\('\.\/project-files-vscode'\)\.createProjectDrag\(vscode\) \} \}\)/);
 });
 
 test('editor Compare with Clipboard and Open Blank Diff preserve empty-clipboard outcome', async t => {

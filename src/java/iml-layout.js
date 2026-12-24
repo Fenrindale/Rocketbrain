@@ -182,4 +182,4 @@ function write(file, original, text) {
 // Sources Root (add) and Unmark as Sources Root, as 0.391.0 wrote them.
 const markInModuleFile = (file, directory, add, workspaceRoots = []) => setFolderInModuleFile(file, directory, add ? 'source' : null, workspaceRoots);
 
-module.exports = { imlLayout, applyImlLayout, markInModuleFile, setFolderInModuleFile, elements };
+module.exports = { imlLayout, applyImlLayout, markInModuleFile, setFolderInModuleFile, elements, projectDirOf };

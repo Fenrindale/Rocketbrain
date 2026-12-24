@@ -629,6 +629,45 @@ test('the Commit tool window commits the checked files, says what is missing, an
   assert.deepEqual([item.git('log', '-1', '--format=%s'), item.git('rev-parse', 'HEAD~1')], ['Take the old page away', parent]);
 });
 
+// Alt+0 and View > Tool Windows > Commit end in the focus() of the hidden tree view of the pane (_local/qa-0165-claude/orig-dg/pages-0494).
+test('Alt+0 opens the Commit tool window with the focus in the changes and ticks nothing; Commit… goes to the message', { skip: runtime.skip, timeout: 180000 }, async t => {
+  const item = await project(t); fs.writeFileSync(path.join(item.root, 'src', 'App.java'), 'class App { int changed; }\n'); fs.writeFileSync(path.join(item.root, 'web', 'index.html'), '<p>changed\n');
+  const { page } = await open(t, item);
+  await page.evaluate(() => {
+    const body = document.querySelector('.pane-body'), title = document.querySelector('.rb-tool-header-options'), editor = document.body.appendChild(document.createElement('textarea'));
+    window.shown.header(title, false); for (const child of [...body.children]) child.remove();
+    window.committing = gitw.createGitCommitWindow(window.host, window.shown);
+    const node = body.appendChild(document.createElement('div')); node.className = 'tree-explorer-viewlet-tree-view'; node.tabIndex = 0;
+    const treeView = { container: body, focus() { node.focus(); } }; gitw.passTreeFocus({ getView: id => id === 'rocketbrain.gitCommit' ? { treeView } : null }, () => { window.committing.header(title, true); window.committing.attach(body); }, {});
+    window.press = () => { editor.focus(); treeView.focus(); };
+  });
+  const focused = () => page.evaluate(() => { const active = document.activeElement; return [active.getAttribute('role') ?? active.tagName, active.getAttribute('aria-label')]; });
+  const checked = () => page.$$eval('.rb-gitc-page .rb-gitw-row', list => list.filter(row => row.querySelector('.rb-gitw-check')?.checked).map(row => row.dataset.key));
+  await page.evaluate(() => press()); await page.waitForFunction(() => document.querySelectorAll('.rb-gitc-page .rb-gitw-row').length === 3);
+  assert.deepEqual([await focused(), await checked()], [['tree', 'Changes'], []]);
+  // What was ticked by hand stays as it is.
+  await page.click('.rb-gitc-page .rb-gitw-row[data-key="file:src/App.java"] .rb-gitw-check'); await page.evaluate(() => press());
+  assert.deepEqual([await focused(), await checked()], [['tree', 'Changes'], ['file:src/App.java']]);
+  await page.evaluate(async () => { press(); await committing.open({ all: true }); });
+  assert.deepEqual([await focused(), await checked()], [['TEXTAREA', 'Commit Message'], ['changes', 'file:src/App.java', 'file:web/index.html']]);
+});
+
+test('the Commit tool window says how many files there are when it has not a row for each', { skip: runtime.skip, timeout: 180000 }, async t => {
+  const item = await project(t); fs.writeFileSync(path.join(item.root, '.git', 'info', 'exclude'), '*.log\n');
+  fs.mkdirSync(path.join(item.root, 'many')); for (let count = 0; count < 5003; count++) { fs.writeFileSync(path.join(item.root, 'many', `${count}.txt`), ''); if (count < 5001) fs.writeFileSync(path.join(item.root, `${count}.log`), ''); }
+  const { page } = await open(t, item, { state: JSON.stringify({ commitIgnored: true }) });
+  await page.evaluate(() => {
+    const body = document.querySelector('.pane-body'), title = document.querySelector('.rb-tool-header-options');
+    window.shown.header(title, false); for (const child of [...body.children]) child.remove();
+    window.committing = gitw.createGitCommitWindow(window.host, window.shown); window.committing.header(title, true); window.committing.attach(body);
+  });
+  const group = (key, part) => `.rb-gitc-page .rb-gitw-row[data-key="${key}"] .rb-gitw-${part}`, count = () => page.$eval('.rb-gitc-count', node => node.textContent); await page.waitForSelector(group('unversioned', 'detail'));
+  assert.deepEqual([await page.$eval(group('unversioned', 'detail'), node => node.textContent), await page.$eval(group('ignored', 'detail'), node => node.textContent)], ['5000 of 5003 files', '5000 files, 1 more']);
+  await page.click(group('unversioned', 'check')); assert.equal(await count(), '5000 of 5003 unversioned');
+  await page.click(group('unversioned', 'check')); assert.equal(await count(), '');
+  await page.click(group('unversioned', 'twisty')); await page.waitForSelector(group('new:many/0.txt', 'check')); await page.click(group('new:many/0.txt', 'check')); assert.equal(await count(), '1 unversioned');
+});
+
 test('the Commit tool window groups its rows, shows ignored files, and keeps its messages and options', { skip: runtime.skip, timeout: 180000 }, async t => {
   const item = await project(t);
   fs.writeFileSync(path.join(item.root, 'src', 'App.java'), 'class App { int grouped; }\n'); fs.writeFileSync(path.join(item.root, 'Root.txt'), 'root\n');

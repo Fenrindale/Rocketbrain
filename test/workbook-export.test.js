@@ -6,6 +6,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const zlib = require('node:zlib');
 const { scanSource } = require('../src/db/import-stream-source');
 const { inspectXlsx, sheetToImport } = require('../src/db/grid-xlsx');
 const { workbook, workbookWriter } = require('../src/db/result-xlsx');
@@ -19,6 +20,12 @@ async function excel(t, options = {}) {
   });
   const file = path.join(found.folder, 'sheet.xlsx');
   return { ...found, file, left: () => fs.readdirSync(found.folder).filter(name => /\.(?:part|xlsx)$/u.test(name)), async run(open) { found.told.length = 0; await open(found.transfer); return found.told.at(-1); } };
+}
+/** The rows of a file as Excel takes them: numbers and booleans as they are, a text as ['text', …], null where there is no cell. */
+function written(file) {
+  const bytes = fs.readFileSync(file), name = 'xl/worksheets/sheet1.xml', at = bytes.indexOf(name), xml = zlib.inflateRawSync(bytes.subarray(at + name.length + bytes.readUInt16LE(at - 2))).toString('utf8');
+  const width = [...xml.match(/<row [^>]*>(.*?)<\/row>/su)[1].matchAll(/<c /gu)].length;
+  return [...xml.matchAll(/<row [^>]*>(.*?)<\/row>/gsu)].map(([, row]) => { const found = Array(width).fill(null); for (const [, letter, kind, value, text] of row.matchAll(/<c r="([A-Z])\d+"(?: t="(\w+)")?>(?:<v>(.*?)<\/v>|<is><t[^>]*>(.*?)<\/t><\/is>)<\/c>/gsu)) found[letter.charCodeAt(0) - 65] = kind === 'inlineStr' ? ['text', text] : kind === 'b' ? value === '1' : Number(value); return found; });
 }
 const cells = async parts => { const book = await inspectXlsx(Buffer.concat(parts)); return sheetToImport(book, { sheetId: book.sheets[0].id, blankPolicy: 'null' }); };
 
@@ -69,6 +76,38 @@ test('transposed rows are columns: as many as a worksheet has', async t => {
   const { headers, rows } = await cells([fs.readFileSync(file)]);
   assert.deepEqual([headers, rows], [['Column', 'Value (1)', 'Value (2)', 'Value (3)'], [['id', '1', '2', '3'], ['name', 'n1', 'n2', 'n3']]]);
   assert.equal((await run(transfer => transfer.exportGrid(grid(16383))))[0], 'info');
+});
+
+test('numbers and booleans are written as such, and what a number of Excel would change stays a text', async t => {
+  const { run, sql, source, file } = await excel(t), sheet = () => written(file);
+  sql('shop', `create table sale(id integer primary key, price decimal(10,2), part real, big bigint, code varchar(8), paid boolean, data blob);
+    insert into sale values (1, 5.5, 0.1, 123456789012345, '007', 1, x'0a'), (2, -12.75, 1e20, 1234567890123456, '42', 0, null), (3, null, 1e-5, 900000000000000000, null, null, x'31');
+    create table made as select 1 + 0 as n, 'a' as word, 2.5 * 1 as half; insert into made values (2, '7', '007')`);
+  assert.deepEqual(await run(transfer => transfer.exportData(source('shop'), [{ schema: 'main', name: 'sale' }])), ['info', '3 rows were exported to sheet.xlsx.']);
+  const text = value => ['text', value], none = null;
+  assert.deepEqual(sheet(), [['id', 'price', 'part', 'big', 'code', 'paid', 'data'].map(text),
+    [1, 5.5, 0.1, 123456789012345, text('007'), 1, text('0x0a')],
+    [2, -12.75, 100000000000000000000, text('1234567890123456'), text('42'), 0, none],
+    [3, none, 0.00001, 900000000000000000, none, none, text('0x31')]]);
+  // The columns of `create table … as` have no type. Their first rows tell it, and what is no number among them stays as it is.
+  await run(transfer => transfer.exportData(source('shop'), [{ schema: 'main', name: 'made' }]));
+  assert.deepEqual(sheet(), [['n', 'word', 'half'].map(text), [1, text('a'), 2.5], [2, text('7'), text('007')]]);
+  // The rows of a grid, those of a statement that is run again, and transposed ones.
+  const columns = [['n', 'integer'], ['ok', 'boolean'], ['name', 'text'], ['far', 'float']].map(([name, kind]) => ({ name, kind, type: kind })), rows = [['1', 'true', '1', '1e400'], ['-0', 'FALSE', 'true', '1e-400'], [3, true, null, '-2.50E+3']];
+  const cellsOf = [[1, true, text('1'), text('1e400')], [text('-0'), false, text('true'), text('1e-400')], [3, true, none, -2500]];
+  for (const grid of [{ columns, rows }, { columns, read: async (_signal, each) => { for (const row of rows) await each({ columns: columns.map(({ name }) => name), rows: [row] }); } }]) {
+    await run(transfer => transfer.exportGrid({ name: 'rows', dialect: 'postgresql', table: 'rows', ...grid }));
+    assert.deepEqual(sheet(), [columns.map(({ name }) => text(name)), ...cellsOf]);
+  }
+});
+
+test('a column without a type gives numbers to JSON too', async t => {
+  const extractor = 'json', texts = [], { sql, source, transfer, told } = await setting(t, async (_command, _request, ask) => { texts.push((await ask('exportPreview', { extractor, options: {} })).text); await ask('exportText', { extractor, options: {} }); });
+  sql('shop', "create table made as select 1 + 0 as n; insert into made values ('007')");
+  await transfer.exportData(source('shop'), [{ schema: 'main', name: 'made' }]);
+  assert.equal(texts[0], '[\n  {\n    "n": 1\n  },\n  {\n    "n": "007"\n  }\n]');
+  // The rows that are copied or written are those of the preview.
+  assert.deepEqual(told.filter(([kind]) => kind === 'clipboard').map(([, text]) => text), texts.map(text => text.replace(/\n$/u, '')));
 });
 
 test('an Excel export that breaks off leaves the earlier file as it was', async t => {

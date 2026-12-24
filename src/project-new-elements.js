@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { contained, physicalDirectory, validIdentifier } = require('./java/file-templates');
 const { validResourceName } = require('./desktop-new-resource');
+const { tellCreated } = require('./made-files');
 const { BUILTIN, listTemplates, predefinedVariables, renderTemplate, unknownVariables } = require('./file-code-templates');
 
 const COMMANDS = Object.freeze({
@@ -190,6 +191,7 @@ function registerNewElements(context, vscode, { project, projectView, getMode, f
     }
     refresh();
     const uri = vscode.Uri.file(file);
+    tellCreated(vscode, [uri]);
     if (!open && !reformat) return uri;
     const document = await vscode.workspace.openTextDocument(uri);
     if (!open) { await formatted(document); return uri; }
@@ -260,7 +262,7 @@ function registerNewElements(context, vscode, { project, projectView, getMode, f
   }
   async function reveal(state, directory) {
     refresh();
-    if (state.place.fromTree && !database()) await Promise.resolve(execute('rocketbrain.project.revealUri', vscode.Uri.file(directory))).catch(() => {});
+    if (state.place.fromTree && !database()) await Promise.resolve(execute('rocketbrain.project.revealUri', vscode.Uri.file(directory), { focus: false })).catch(() => {});
   }
   async function answerTyped(state, wanted, typed) {
     const { item, place } = state, ending = wanted.json ? 'json' : wanted.extension;

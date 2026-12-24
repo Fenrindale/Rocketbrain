@@ -887,7 +887,7 @@
         "icon": "$(search)"
       },
       { "command": "rocketbrain.findAction", "title": "Find Action", "category": "Navigate" },
-      { "command": "rocketbrain.goToDeclarationOrUsages", "title": "Go to Declaration or Usages", "category": "Navigate" },
+      { "command": "rocketbrain.goToDeclarationOrUsages", "title": "Go to Declaration or Usages", "category": "Navigate", "enablement": "isWorkspaceTrusted && editorLangId =~ /^(java|sql)$/" },
       { "command": "rocketbrain.contextActions", "title": "Context Actions", "category": "Rocketbrain" },
       { "command": "rocketbrain.contextActions.results", "title": "Query Result Actions", "category": "Rocketbrain" },
       { "command": "rocketbrain.keyboardProfile", "title": "Keyboard Profile", "category": "Rocketbrain" },
@@ -2414,6 +2414,11 @@
         "view": "rocketbrain.javaProjects",
         "contents": "The Java engine could not start.\n[Show Java Log](command:rocketbrain.java.engineProblem)",
         "when": "rocketbrain.javaEngineState == error"
+      },
+      {
+        "view": "rocketbrain.javaProjects",
+        "contents": "This Eclipse project has its Java model in a separate directory, which gives Go to Definition only. To list its modules here, import it again and choose Create module files near .classpath files.\n[Project from Existing Sources…](command:rocketbrain.java.projectFromExistingSources)",
+        "when": "rocketbrain.javaEngineState == eclipse-isolated"
       },
       {
         "view": "rocketbrain.javaProjects",

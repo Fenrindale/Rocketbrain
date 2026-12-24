@@ -28,10 +28,15 @@ function definitionFeedback(phase, reason, engineState) {
     entry = ['Still importing', 'Java project indexing has not finished. Review project analysis before retrying navigation.', 'rocketbrain.desktop.projectAnalysisDialog'];
   else if (phase === 'jdt-empty')
     entry = ['No declaration', 'No declaration was found for this symbol. Check the imported source roots in Java Projects.', 'rocketbrain.javaProjects.focus'];
-  return entry ? { label: entry[0], message: entry[1], command: entry[2] } : null;
+  return entry ? { label: entry[0], message: entry[1], command: entry[2], isPassing: phase === 'jdt-empty' } : null;
 }
+
+// What was said about one word of the code goes after so long, in ms. What keeps navigation from working stays until that is another way.
+const PASSING = 5000;
+/** Answers what calls it off. */
+function afterAWhile(run) { const timer = setTimeout(run, PASSING); timer.unref?.(); return () => clearTimeout(timer); }
 
 const clearsDefinitionFeedback = phase => ['request', 'jdt-result', 'source-index-result',
   'local-source-result'].includes(phase);
 
-module.exports = { definitionFeedback, clearsDefinitionFeedback };
+module.exports = { afterAWhile, definitionFeedback, clearsDefinitionFeedback };

@@ -108,7 +108,8 @@
   })();
   // END table query field
   // The bar is built while this file is read, before the lines below it: what its fields need stands here.
-  const fieldColours = { keyword: 'var(--vscode-symbolIcon-keywordForeground, #cf8e6d)', string: 'var(--vscode-debugTokenExpression-string, #6aab73)', number: 'var(--vscode-debugTokenExpression-number, #2aacb8)',
+  // The icon colour of a keyword is that of plain text in the standard themes; this is the one the SQL Generator writes keywords in.
+  const fieldColours = { keyword: 'var(--vscode-debugTokenExpression-name, #cf8e6d)', string: 'var(--vscode-debugTokenExpression-string, #6aab73)', number: 'var(--vscode-debugTokenExpression-number, #2aacb8)',
     comment: 'var(--vscode-descriptionForeground)', column: 'var(--vscode-symbolIcon-fieldForeground, #c77dbb)' };
   const tableFields = {};
   // DataGrip's extractors in the order of its Export Data window, each with the extension of its file and its choices (db/result-extract.js).
@@ -2492,10 +2493,12 @@
     render(); focusCellEditor(typed === undefined);
   }
   // A key that goes on to the main window may begin a shortcut of two strokes, such as Ctrl+Alt+X, F; Code OSS waits 5 seconds for the
-  // second. The letter behind it goes there too, and is written into the cell only when the focus is still on it a moment later.
+  // second. The letter behind it goes there too, and is written into the cell only when the focus is still on it a moment later. Every key
+  // that comes as far as the window goes on, also one that the frame of Code OSS has prevented by then: Ctrl with C, V, X, Z, Y, P, F or S,
+  // and the same with Alt.
   let strokeAt = -Infinity, heldLetter;
   window.addEventListener('keydown', event => {
-    if (!['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) strokeAt = (event.ctrlKey || event.altKey || event.metaKey) && !event.defaultPrevented ? event.timeStamp : -Infinity;
+    if (!['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) strokeAt = event.ctrlKey || event.altKey || event.metaKey ? event.timeStamp : -Infinity;
   });
   function holdLetter(event, cell, write) {
     if (!(event.timeStamp - strokeAt < 5000)) return false;

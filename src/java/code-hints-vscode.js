@@ -5,6 +5,9 @@ const {SETTING,readHintOptions,exclusion}=require('../inlay-hint-settings');
 const {protocolRange}=require('./format-edits');
 
 const COMMANDS={inspect:'rocketbrain.editor.inspectSemanticToken',method:'rocketbrain.java.hintedMethod'};
+// For each hover the engine reads the whole method around the call, and one it has begun goes on after the text was changed. A long method
+// asked about all at once took every processor for many seconds.
+const HOVERS=4;
 const hoverText=hover=>[hover?.contents??[]].flat().map(item=>typeof item==='string'?item:item?.value??'').join('\n');
 
 // readHover(document,position,token): the hover of the Java language server, which names the parameters of library methods.
@@ -14,19 +17,39 @@ function registerCodeHints(vscode,{readJava,readHover,readKotlin,output}) {
   const available=document=>!disposed&&vscode.workspace.isTrusted&&document&&!document.isClosed&&
     ['java','kotlin'].includes(document.languageId)&&document.uri?.scheme==='file'&&
     !document.uri.authority&&!document.uri.query&&!document.uri.fragment&&vscode.workspace.getWorkspaceFolder(document.uri);
+  // A few hovers at a time, the others in their order. One that nobody waits for any more by its turn is not sent.
+  const waiting=[];
+  let under=0;
+  function sendHovers() {
+    while(under<HOVERS&&waiting.length) {
+      const {ask,token,resolve,reject}=waiting.shift();
+      if(disposed||token.isCancellationRequested){resolve(undefined);continue;}
+      under++;
+      Promise.resolve().then(ask).then(resolve,reject).finally(()=>{under--;sendHovers();});
+    }
+  }
+  const hoverInTurn=(document,position,token)=>new Promise((resolve,reject)=>{
+    waiting.push({ask:()=>readHover(document,position,token),token,resolve,reject});sendHovers();
+  });
   // The hovers already read, for the text they were read from.
   const signatures=new WeakMap();
   function signaturesOf(document,text,token) {
     let own=signatures.get(document);
     if(own?.version!==document.version)signatures.set(document,own={version:document.version,starts:lineStarts(text),read:new Map()});
-    return offset=>{
-      if(!own.read.has(offset)) {
-        const reading=Promise.resolve(readHover(document,positionAt(own.starts,offset),token)).then(hoverText);
-        own.read.set(offset,reading);
-        reading.then(value=>{if(!value)own.read.delete(offset);},()=>own.read.delete(offset));
+    const read=offset=>{
+      const kept=own.read.get(offset);
+      // One that is still under way for a reader who went away brings nothing.
+      if(kept&&(kept.isRead||!kept.token.isCancellationRequested)) {
+        // Of two editors with one file the other one may have asked, and can go away before its turn.
+        const again=()=>!token.isCancellationRequested&&!kept.isRead&&kept.token.isCancellationRequested?read(offset):undefined;
+        return kept.reading.then(value=>value||again()||'',error=>{const next=again();if(next)return next;throw error;});
       }
-      return own.read.get(offset);
+      const item={token,reading:hoverInTurn(document,positionAt(own.starts,offset),token).then(hoverText)},drop=()=>{if(own.read.get(offset)===item)own.read.delete(offset);};
+      own.read.set(offset,item);
+      item.reading.then(value=>{if(value)item.isRead=true;else drop();},drop);
+      return item.reading;
     };
+    return read;
   }
 
   async function provide(document,range,token) {

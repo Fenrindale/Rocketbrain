@@ -165,6 +165,18 @@ test('before a letter the list stays closed behind a primitive value, and nobody
   const page = open('more|', { settings: OFF, wait: { types: 20 } }); page.type('.'); await page.pass(100); page.erase(); await page.pass(100); page.type('.'); await page.pass(100); assert.equal(page.listed(), undefined); page.type('f'); await page.pass(100); assert.deepEqual(page.listed(), ['field', 'fori', 'forr']);
 });
 
+test('a dot behind a word ends the list of that word, though a package fits the word with the dot', real, async t => {
+  // The letters of "more." stand in that order in moon.rise.over: the list of the word stayed open with it, and Enter wrote it over the variable.
+  const open = await opened(t), more = { isQuick: true, words: word => word ? ['moon.rise.over', 'more'] : [], members: () => [], wait: { types: 20, members: 20 } };
+  for (const settings of [OFF, { ...OFF, ...APART }]) for (const gap of [60, 140, 300]) {
+    const page = open('int half = |', { ...more, settings }), name = `${gap} ${JSON.stringify(settings)}`; await page.keys('more', gap); await page.pass(300); assert.ok(page.listed().includes('moon.rise.over'), name);
+    page.type('.'); for (let time = 0; time < 600; time += 20) { assert.equal(page.state(), 'hidden', `${name} after ${time}`); await page.pass(20); }
+    const before = page.text(); page.accept(); assert.equal(page.text(), before, 'no row is chosen that Enter could write');
+    await page.keys('fie', gap); await page.pass(300); assert.deepEqual(page.listed(), ['field'], name);
+  }
+  const page = open('more|', { ...more, settings: OFF }); page.controller.triggerSuggest(); await page.pass(100); assert.ok(page.listed().includes('more')); page.type('.'); await page.pass(100); assert.equal(page.state(), 'hidden', 'and one that Ctrl+Space opened');
+});
+
 test('Enter writes the template that was typed behind a primitive value', real, async t => {
   const open = await opened(t);
   for (const [code, signs, wanted] of [['more|', '.fori', 'for (int [i] = 0; i < more; i++) {\n            \n        }'], ['more|;', '.var', 'int [more1] = more;'], ['label.trim()|', '.var', 'String [trim] = label.trim();'], ['int a = more| / 2;', '.par', 'int a = (more)| / 2;'], ['int a = more|;', '.arg', 'int a = |(more);']]) for (const settings of [OFF, APART, ...signs === '.var' ? [] : [{}]]) {

@@ -288,12 +288,12 @@ class LiveConsoleService {
     this._open();
     const connection = await this._reader(), name = database ?? this._name(connection.state());
     const where = this._source.switches === 'catalog' ? { catalog: name } : { catalog: connection.state().catalog ?? '', schema: name };
-    const [{ tables, truncated }, { columns }] = [await connection.tables({ ...where, limit: 5000 }), await connection.columns({ ...where, limit: 50000 })];
-    const objects = new Map(tables.map(item => [item.name, { name: item.name, kind: /VIEW/u.test(item.kind ?? '') ? 'view' : 'table', comment: item.comment, columns: [], indexes: [], foreignKeys: [], checks: [] }]));
+    const [{ tables, truncated }, { columns, truncated: isCut }] = [await connection.tables({ ...where, limit: 5000 }), await connection.columns({ ...where, limit: 50000 })];
+    const objects = new Map(tables.map(item => [item.name, { name: item.name, kind: /VIEW/u.test(item.kind ?? '') ? 'view' : 'table', comment: item.comment, columns: [], indexes: [], foreignKeys: [], checks: [], ...(item.virtual && { virtual: true }) }]));
     for (const column of columns) objects.get(column.table)?.columns.push({ name: column.name, type: typeText(column), primaryKey: column.primaryKey === true, nullable: column.nullable !== false, defaultValue: column.defaultValue, extra: '', comment: '', ordinal: objects.get(column.table).columns.length + 1 });
     const all = [...objects.values()];
     return { database: name, dialect: this.dialect, serverVersion: connection.server.version, revision: this._revision, loadedAt: new Date().toISOString(), scope: 'database', visibility: 'current-account',
-      tables: all.filter(item => item.kind !== 'view'), views: all.filter(item => item.kind === 'view'), routines: [], triggers: [], coverage: { tables: 'loaded', columns: 'loaded' }, warnings: [], complete: !truncated, limitations: [] };
+      tables: all.filter(item => item.kind !== 'view'), views: all.filter(item => item.kind === 'view'), routines: [], triggers: [], coverage: { tables: 'loaded', columns: 'loaded' }, warnings: [], complete: !truncated && !isCut, limitations: [] };
   }
   /** The foreign keys of tables of the database that metadata read, one table after the other: { table: [link] }. */
   async foreignKeys(names, database) {

@@ -656,6 +656,25 @@ test('File Types places its tabs, the file types, both pattern lists, the button
   });
 });
 
+test('the line an ignored name is written on has the colours of a field of the theme', { skip: runtime.skip }, async t => {
+  // Without them the installed 0.494.0 wrote the light text of the dark theme on the white of the browser.
+  const settings = await render('intellij', 'file-types', root => {
+    const all = element => element.children.flatMap(child => [child, ...all(child)]), find = test => all(root).find(test);
+    find(element => element.attributes.get('role') === 'tab' && element.textContent === 'Ignored Files and Folders').listeners.get('click')();
+    find(element => element.className === 'rb-file-types-list' && element.attributes.get('aria-label') === 'Ignored files and folders').parentElement.children
+      .find(item => item.attributes.get('role') === 'toolbar').children.find(button => button.attributes.get('aria-label') === 'Add').click();
+  });
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+  await page.setContent(`<div class="monaco-workbench rb-workbench" style="--vscode-input-background:#191a1b;--vscode-input-foreground:#bfbfbf;--vscode-focusBorder:#3574f0;color:#ddd;height:860px">
+    <div class="rb-settings-backdrop">${settings}</div></div>`);
+  await page.addStyleTag({ content: css });
+  const line = page.locator('.rb-file-types-line-editor'); assert.equal(await line.count(), 1);
+  assert.deepEqual(await line.evaluate(input => { const look = getComputedStyle(input); return [look.color, look.backgroundColor, look.border, input.offsetHeight]; }),
+    ['rgb(191, 191, 191)', 'rgb(25, 26, 27)', '1px solid rgb(53, 116, 240)', 30]);
+});
+
 test('Add Wildcard is as small as the original dialog, with its field and its buttons on one line each', { skip: runtime.skip }, async t => {
   // orig-idea/file-types-add-wildcard-0262.json: 397 x 132 inside the window's shadow, the title band 40 px, the 34 px field from 48
   // and the buttons from 90. The first installed 0.262.0 drew it 650 px high, the size of the larger dialogs.

@@ -16,6 +16,13 @@ const SKIPPED = new Set(['.git', '.idea', '.vscode', '.gradle', 'node_modules', 
 // The languages with an engine, and the files it is asked about. The editor formats the others by itself, or nobody does.
 const ENGINES = [['Java', 'java', /$/u], ['Kotlin', 'kotlin', /\.kt$/iu], ['Scala', 'scala', /\.scala$/iu]];
 const engineOf = ({ languageId, uri }) => ENGINES.find(([, language, files]) => language === languageId && files.test(uri.fsPath))?.[0];
+/** Why nobody lays out a document or puts its imports in order: its language has an engine for that, and there is none to ask. The editor asks too (desktop-editor-shortcuts.js). */
+async function missingFormatter(vscode, document) {
+  const engine = engineOf(document); if (!engine) return undefined;
+  return engine === 'Java' ? missingEngine(vscode, true, true) : `No ${engine} engine is running for this project.`;
+}
+/** Java is the language with imports in Rocketbrain. The other two have some as well, and nobody puts those in order. */
+const missingImports = document => document.languageId !== 'java' && engineOf(document) && /^\s*import\s/mu.test(document.getText()) ? 'Imports are optimized in Java files only.' : undefined;
 /** Files that hold code whatever their size; other large ones are pictures, archives and the like. */
 const CODE = /\.(?:java|kt|scala|sql)$/iu;
 const ROWS = new Set(['rocketbrain.project.file', 'rocketbrain.project.directory']);
@@ -95,7 +102,7 @@ function createReformat(vscode, { rows, isDisposed, mask: defaultMask, width }) 
   // language could not do it, or there was none to ask.
   async function answered(document, answer, { failure, isAsked }) {
     if (answer) return answer;
-    const engine = engineOf(document), reason = failure ?? (isAsked || !engine ? undefined : engine === 'Java' ? await missingEngine(vscode, true, true) : `No ${engine} engine is running for this project.`);
+    const reason = failure ?? (isAsked ? undefined : await missingFormatter(vscode, document));
     if (reason) throw Error(reason);
     return undefined;
   }
@@ -103,9 +110,8 @@ function createReformat(vscode, { rows, isDisposed, mask: defaultMask, width }) 
     if (!await vscode.workspace.applyEdit(edit)) throw Error('The code could not be changed.');
     return true;
   }
-  // Java is the language with imports in Rocketbrain. The other two have some as well, and nobody puts those in order.
   async function organize(document) {
-    if (document.languageId !== 'java') { if (engineOf(document) && /^\s*import\s/mu.test(document.getText())) throw Error('Imports are optimized in Java files only.'); return false; }
+    if (document.languageId !== 'java') { const reason = missingImports(document); if (reason) throw Error(reason); return false; }
     const kind = vscode.CodeActionKind?.SourceOrganizeImports?.value ?? 'source.organizeImports';
     // The Java support gives the edit of "Organize imports" only when the action is resolved (installed 0.355.0).
     const heard = await hearEngines(document.uri, ['textDocument/codeAction', 'codeAction/resolve'], () => vscode.commands.executeCommand('vscode.executeCodeActionProvider', document.uri,
@@ -194,4 +200,4 @@ function createReformat(vscode, { rows, isDisposed, mask: defaultMask, width }) 
   return { reformatCode, optimizeImports, filesOf, rows };
 }
 
-module.exports = { MAX_FILES, maskPattern, shownPath, createProjectReformat, createFilesReformat };
+module.exports = { MAX_FILES, maskPattern, missingFormatter, missingImports, shownPath, createProjectReformat, createFilesReformat };

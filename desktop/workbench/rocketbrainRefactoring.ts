@@ -84,9 +84,9 @@ export function startInplace(editor: ICodeEditor, request: InplaceRequest, root:
 	const answer = new Promise<InplaceAnswer>(resolve => { settle = resolve; });
 	const write = (edits: { range: ReturnType<typeof range>; text: string }[]) => { if (!edits.length) return; own++; try { editor.executeEdits('rocketbrain.inplace', edits.map(edit => ({ ...edit, forceMoveMarkers: false }))); } finally { own--; } };
 
-	// Completion and the marks of the editor would stand in the way of the name.
+	// Completion and the marks of the editor would stand in the way of the name. What they were is copied: the editor writes a new value into the object of the old one.
 	const raw = editor.getRawOptions?.() ?? {}, quiet = { quickSuggestions: false, suggestOnTriggerCharacters: false, wordBasedSuggestions: 'off', occurrencesHighlight: 'off', selectionHighlight: false, parameterHints: { enabled: false } } as const;
-	const loud = Object.fromEntries(Object.keys(quiet).map(key => [key, (raw as Record<string, unknown>)[key] ?? (key === 'parameterHints' ? { enabled: true } : key === 'occurrencesHighlight' ? 'singleFile' : key === 'wordBasedSuggestions' ? 'matchingDocuments' : true)]));
+	const loud = Object.fromEntries(Object.keys(quiet).map(key => [key, structuredClone((raw as Record<string, unknown>)[key]) ?? (key === 'parameterHints' ? { enabled: true } : key === 'occurrencesHighlight' ? 'singleFile' : key === 'wordBasedSuggestions' ? 'matchingDocuments' : true)]));
 	editor.updateOptions(quiet as Parameters<ICodeEditor['updateOptions']>[0]); drops.push({ dispose: () => editor.updateOptions(loud as Parameters<ICodeEditor['updateOptions']>[0]) });
 
 	editor.pushUndoStop(); write(request.edits.map(edit => ({ range: range(edit.start, edit.end), text: edit.text })));

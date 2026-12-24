@@ -35,7 +35,7 @@ import { databaseNewList } from './rocketbrainDatabaseTreeMenu.js';
 import type { DatabaseNewRow } from './rocketbrainDatabaseTreeMenu.js';
 import { databaseViewOptionRows, showKindFilter } from './rocketbrainDatabaseExplorer.js';
 import type { ExplorerOptions } from './rocketbrainDatabaseExplorer.js';
-import { showRecordedMenu, treeRowPlace } from './rocketbrainToolWindowLayouts.js';
+import { keepToolWindowFocus, showRecordedMenu, treeRowPlace } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 import { databaseQuickActions, databaseRowKind } from './rocketbrainTreeKeys.js';
 
@@ -180,11 +180,12 @@ export function connectMenuCommands(host: MenuCommandsHost) {
 	};
 	const closeTabs = async (which: 'active' | 'others' | 'all') => {
 		const page = pageTabs(); if (page) return void host.run(page + { active: 'CloseTab', others: 'CloseOthers', all: 'CloseAll' }[which]);
+		const tool = host.tool();
 		// A closed tab draws the strip again, so the next one is looked up each time.
 		for (let turns = 0; turns < 60; turns++) {
 			const next = tabs().find(tab => cross(tab) && (which === 'all' || chosen(tab) === (which === 'active')));
 			if (!next) return;
-			shutTab(next);
+			shutTab(next); if (tool) keepToolWindowFocus(tool.element);
 			if (which === 'active') return;
 			await new Promise(done => setTimeout(done, 20));
 		}
@@ -225,6 +226,8 @@ export function connectMenuCommands(host: MenuCommandsHost) {
 		listen(view, 'pointerdown', () => changed?.()); listen(view, 'keydown', event => { if (event.key === 'Alt' || event.key === 'F10') changed?.(); });
 		// A click on the editor is judged while the focus is still in the tool window; the keys of the editor are judged once it has the focus.
 		listen(view, 'focusin', () => changed?.());
+		// The cross of a tab and the middle button take the tab away, and the focus with it.
+		for (const type of ['click', 'mousedown']) listen(view, type, event => { const tool = (event.target as HTMLElement | null)?.closest?.('.rb-terminal-tab') && host.tool(); if (tool) setTimeout(() => keepToolWindowFocus(tool.element)); });
 		on('rocketbrain.desktop.tool.hideSide', 'Hide Side Tool Windows', () => { const sides = host.sides(), side = sides[lastSide] ? lastSide : sides.left ? 'left' : 'right'; if (sides[side]) host.hideSide(side); }, 'rocketbrain.tool.side');
 		on('rocketbrain.desktop.tool.maximize', 'Maximize Tool Window', () => { const tool = host.tool(); if (tool) host.maximize(tool.side); }, 'rocketbrain.tool.active');
 		on('rocketbrain.desktop.tool.nextTab', 'Select Next Tool Window Tab', () => step(1), 'rocketbrain.tool.active');
@@ -346,8 +349,16 @@ export function connectMenuCommands(host: MenuCommandsHost) {
 				folds?.toggleCollapseState(folds.getRegionsInside(null, (region, depth) => region.isCollapsed !== depth > level));
 			}, 'editorIsOpen');
 		}
+		// The commands of Code OSS for the layout and the imports do nothing at all in an editor that knows nobody for them, as while the Java
+		// engine is off or still starting. The extension says why, and answers whether it did.
+		const known = (key: string): unknown => active()?.invokeWithinContext((accessor: ServicesAccessor) => accessor.get(IContextKeyService).getContextKeyValue(key));
+		const isMissing = async (isThere: boolean, what?: string) => !isThere && await host.run('rocketbrain.editor.missingEngine', what).catch(() => false) === true;
+		const isFormatted = () => known('editorHasDocumentFormattingProvider') === true, isOrganized = () => /(?:^|\s)source\.organizeImports\b/.test(String(known('supportedCodeAction') ?? ''));
 		// The menu row works on the whole file when nothing is selected, as the key does.
-		on('rocketbrain.desktop.reformat', 'Reformat Code', () => host.run(active()?.getSelection()?.isEmpty() === false ? 'editor.action.formatSelection' : 'editor.action.formatDocument'), 'editorIsOpen && !activeEditorIsReadonly');
+		on('rocketbrain.desktop.reformat', 'Reformat Code', async () => { if (!await isMissing(isFormatted())) await host.run(active()?.getSelection()?.isEmpty() === false ? 'editor.action.formatSelection' : 'editor.action.formatDocument'); }, 'editorIsOpen && !activeEditorIsReadonly');
+		on('rocketbrain.desktop.optimizeImports', 'Optimize Imports', async () => { if (!await isMissing(isOrganized(), 'imports')) await host.run('editor.action.organizeImports'); }, 'editorIsOpen && !activeEditorIsReadonly');
+		// Reformat File… asks before its window opens.
+		drops.push(CommandsRegistry.registerCommand('rocketbrain.desktop.missingFormatter', () => isMissing(isFormatted())));
 
 		// ----- The file of the editor
 		on('rocketbrain.desktop.saveAll', 'Save All', () => host.run('workbench.action.files.saveFiles'));

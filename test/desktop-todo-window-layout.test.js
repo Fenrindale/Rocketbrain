@@ -116,6 +116,22 @@ test('Speed Search in the TODO tree goes from match to match, and Group By has i
   assert.deepEqual(await page.evaluate(() => window.sent.filter(message => message.type === 'group').map(message => message.value)), [{ packages: false }, { modules: true }]); assert.deepEqual(errors, []);
 });
 
+test('rows that come again leave the TODO list where it is, and another choice is brought into view', { skip: runtime.skip }, async t => {
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true }); t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 900, height: 277 } });
+  const html = webviewHtml({ cspSource: "'self'" }), nonce = html.match(/'nonce-([^']+)'/)[1], open = `<script nonce="${nonce}">`;
+  await page.setContent(html.replace(open, `${open}window.acquireVsCodeApi=()=>({postMessage(){}});</script>${open}`));
+  const rows = count => todoTreeRows([{ id: 'a', name: 'Lamp.java', root: { id: 'r', label: 'work' }, folders: [], items: Array.from({ length: count }, (_, index) => ({ index, line: index + 1, source: 'TODO row ' + index, column: 0, length: 4 })) }], { tab: 'project' }).map(({ shown, ...row }) => row);
+  const show = (count, selected, tab = 'project') => page.evaluate(message => new Promise(done => { addEventListener('message', () => setTimeout(() => done(document.getElementById('tree').scrollTop)), { once: true }); postMessage(message, '*'); }),
+    { type: 'results', tab, selected, rows: rows(count), canPrevious: false, canNext: false, scopes: [], scopeId: 'all', filters: [], filter: '', singleClick: false, preview: false, modules: false, packages: true, flatten: false });
+  assert.equal(await show(200, 'item:0'), 0);
+  await page.evaluate(() => { document.getElementById('tree').scrollTop = 2000; });
+  assert.equal(await show(201, 'item:0'), 2000, 'a new item in some file does not take the reader away');
+  assert.ok(await show(201, 'item:1') < 200, 'the row that Next TODO chose is brought into view');
+  await page.evaluate(() => { document.getElementById('tree').scrollTop = 2000; });
+  assert.ok(await show(201, 'item:1', 'current') < 200, 'another tab begins at its choice');
+});
+
 test('the letter that ends a shortcut of two strokes is not looked for in the TODO tree', { skip: runtime.skip }, async t => {
   const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true }); t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 900, height: 320 } }), errors = []; page.on('pageerror', error => errors.push(String(error)));

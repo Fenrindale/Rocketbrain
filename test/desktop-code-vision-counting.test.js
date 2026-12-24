@@ -106,6 +106,15 @@ test('the lines above the declarations are there before their numbers, and the t
   assert.deepEqual([view.above().m18, view.above().m30, view.above().m20], [undefined, undefined, '3 usages'], 'no empty line for one that had nothing to say'); view.place.wait = undefined; answer(); await view.rest(0); assert.equal(view.screenTop(103), top); view.show('Other.java', textOf(3)); assert.equal(view.zones.size, 0); await view.rest(200); assert.deepEqual(Object.values(view.above()), ['5 usages', '2 usages', '2 usages', '2 usages']);
 });
 
+test('the next file has its lines with its declarations, before anything of it is counted', async t => {
+  const view = await open(t, { options: { 'vision.position': 'top' } }).start(); let answer; view.place.wait = new Promise(resolve => { answer = resolve; });
+  view.show('Other.java', textOf(3)); assert.equal(view.zones.size, 0); await view.rest(50); assert.deepEqual(view.above(), { Shelf: '', m0: '', m1: '', m2: '' }); const at = view.screenTop(13);
+  view.place.wait = undefined; answer(); await view.rest(); assert.deepEqual(Object.values(view.above()), ['5 usages', '2 usages', '2 usages', '2 usages']); assert.equal(view.screenTop(13), at, 'the numbers move nothing');
+  // An engine that has gone keeps no empty lines, neither here nor in the file after it.
+  view.place.answer = () => null; view.show('Third.java', textOf(3)); await view.rest(50); await view.rest(); assert.equal(view.zones.size, 0);
+  view.show('Fourth.java', textOf(3)); view.place.wait = new Promise(() => { }); await view.rest(50); assert.equal(view.zones.size, 0);
+});
+
 test('without the numbers of usages nothing is reserved, and a closed editor asks nothing more', async t => {
   const view = await open(t, { options: { 'vision.position': 'top', 'vision.usages': false } }).start(); assert.deepEqual(view.taken(), ['Shelf']); assert.equal(view.zones.size, 0); view.showLine(103); assert.deepEqual(await view.rest(), []);
   view.values['vision.usages'] = true; view.vision.refresh(); await view.rest(); view.showLine(3); view.vision.dispose(); assert.deepEqual(await view.rest(5000), []); view.fire('scroll'); assert.deepEqual(await view.rest(5000), []);

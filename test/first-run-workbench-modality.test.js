@@ -57,6 +57,32 @@ test('native modal mouse and keyboard input remain available across first-run im
   assert.equal(await page.locator('#old').evaluate(el => el.inert), true);
 });
 
+test('a click beside the page of the import keeps the keys away from the editor behind it', { skip: runtime.skip }, async t => {
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.setContent('<main class="monaco-workbench rb-workbench"><textarea id="editor">int limit = 4;</textarea></main>');
+  await page.addStyleTag({ content: fs.readFileSync(path.resolve(__dirname, '../desktop/workbench/rocketbrainWorkbench.css'), 'utf8') });
+  await page.addScriptTag({ content: esbuild.buildSync({ entryPoints: [path.resolve(__dirname, '../desktop/workbench/rocketbrainFirstRunFocus.ts')],
+    bundle: true, format: 'iife', globalName: 'rb', write: false }).outputFiles[0].text });
+  await page.evaluate(() => {
+    const root = document.querySelector('main'), next = document.createElement('button');
+    next.textContent = 'Skip Import'; window.reached = [];
+    // The keys of the workbench are read on the window; Undo and Select All act on the active editor without the focus.
+    window.addEventListener('keydown', event => reached.push(event.key));
+    const guard = window.rb.mountFirstRun(root, (tag, classes) => Object.assign(document.createElement(tag), { className: classes }), () => [next], () => {});
+    guard.panel.append(next); next.focus();
+  });
+  await page.mouse.click(20, 20);
+  const overlay = page.getByRole('dialog', { name: 'Import Settings' });
+  assert.equal(await overlay.evaluate(node => node === document.activeElement), true);
+  assert.equal(await overlay.evaluate(node => getComputedStyle(node).outlineStyle), 'none');
+  for (const key of ['a', 'z', 'y']) await page.keyboard.press('Control+' + key);
+  assert.deepEqual(await page.evaluate(() => reached.filter(key => key !== 'Control')), []);
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Skip Import');
+});
+
 test('project trust opened over first-run import takes pointer and keyboard input', { skip: runtime.skip }, async t => {
   const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
   t.after(() => browser.close());

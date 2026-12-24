@@ -89,6 +89,25 @@ test('naming aliases and eligibility are rechecked before any insertion',()=>{
   assert.notEqual(snapshotFingerprint(scoped.input),snapshotFingerprint(alternate));
 });
 
+test('what is unsure elsewhere in the project refuses nothing, what is unsure about a Bean of this injection does',()=>{
+  const {input,injection}=modelFixture(), elsewhere=text=>{
+    const java=[...input.java,{uri:'file:///demo/Elsewhere.java',text}], next={...input,java}, model=analyzeSpring(java,input.properties,input.options);
+    return {next,model,injection:model.injections.find(item=>item.id===injection.id)};
+  };
+  for(const text of [
+    `package demo; ${IMPORTS}\n@Component class Outer { @Component static class Inner {} }`,
+    `package demo; ${IMPORTS}\nimport com.example.audit.Audited;\n@Component class Ledger { @Audited void book(){} }`,
+    'package demo;\nimport jakarta.persistence.*;\n@Entity class Coin { @Id long id; }'
+  ]){
+    const {next,model,injection:same}=elsewhere(text), choices=candidateChoices(model,same);
+    assert.deepEqual(choices.map(choice=>choice.qualifier),['fast-read','directMode'],text);
+    for(const choice of choices)assert.match(prepareQualifier(model,next,{uri:URI,injectionId:same.id,...choice}).after,new RegExp('Qualifier\\("'+choice.qualifier+'"\\) Mode mode'));
+  }
+  assert.ok(elsewhere(`package demo; ${IMPORTS}\n@Component class Outer { @Component static class Inner {} }`).model.incomplete,'the model as a whole says that it is not complete');
+  const third=elsewhere(`package demo; ${IMPORTS}\n@Configuration class More { @Bean @Conditional(Switch.class) Mode third(){return null;} }`);
+  assert.deepEqual(candidateChoices(third.model,third.injection),[]);
+});
+
 test('the Quick Fix opens a read-only diff and applies only after explicit review',async()=>{
   const {input,model,injection}=modelFixture();
   const registrations=new Map(),diffs=[];

@@ -88,8 +88,18 @@ test('Enter and a click open a neighbour, a folder shows in Project, and the lis
   await bar.go(); bar.press('Home'); bar.press('Enter'); await settle(); assert.equal(bar.ran('rocketbrain.project.revealUri').at(-1)[0].toString(), app.uri('src/light/shade').toString()); assert.equal(bar.opened().length, 2);
   await bar.go(); bar.press('ArrowLeft'); assert.equal(bar.list(), undefined); assert.equal(bar.focused(), 'light');
   await bar.go(); bar.workbench.activeElement.listeners.get('blur')(); assert.equal(bar.list(), undefined);
-  // Another draw of the bar, as after a move of the caret, leaves the focus on the same segment.
-  bar.workbench.updateContext('rocketbrain.navigationPath', 'x'); assert.equal(bar.focused(), 'Lamp.java');
+  // Another draw of the bar, as after a move of the caret, leaves the focus on the same segment, which keeps the name of its class meanwhile.
+  bar.workbench.updateContext('rocketbrain.navigationPath', 'x'); assert.equal(bar.focused(), 'Lamp'); await settle(); assert.equal(bar.focused(), 'Lamp');
+});
+
+test('an answer that comes while a member has the focus in the bar leaves the focus there', async t => {
+  let members = ['glow(int)'], wait = 0; const symbols = range => new Promise(resolve => setTimeout(resolve, wait)).then(() => [{ name: 'Lamp', kind: 4, range: range(3, 8), children: members.map(name => ({ name, kind: 5, range: range(5, 7) })) }]);
+  const app = await project(t, lamp, { sources: ['src'] }), bar = open('intellij', app, app.uri('src/light/Lamp.java'), { symbols }); await settle();
+  // The name of the method was changed a moment ago, and the language takes its time.
+  members = ['shine(int)']; wait = 150; await bar.go(); bar.press('ArrowRight'); assert.equal(bar.focused(), 'glow');
+  await until(() => bar.labels().at(-1) === 'shine'); assert.equal(bar.focused(), 'shine');
+  members = []; await bar.go(); bar.press('ArrowRight'); bar.workbench.updateContext('rocketbrain.navigationPath', 'x'); bar.press('ArrowRight'); assert.equal(bar.focused(), 'shine');
+  await until(() => bar.labels().at(-1) === 'Lamp'); assert.equal(bar.focused(), 'Lamp', 'the last one there is');
 });
 
 test('A file with several classes keeps its name in front of the class, and other files have theirs', async t => {

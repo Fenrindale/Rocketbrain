@@ -16,6 +16,8 @@ const CHANGED = 'rocketbrain.desktop.codeVisionChanged';
 const MAX_BYTES = 2 * 1024 * 1024, MAX_FAMILY = 40, MAX_FILES = 200, MAX_BLAMES = 20, MAX_MESSAGES = 5000;
 // So long the authors beside the declarations do without a Git that has failed, in ms.
 const AGAIN = 30_000;
+// How often a number that the engine did not give is asked for again, as long as the text stays what it is.
+const MOST_TRIES = 4;
 const TYPES = [KIND.class, KIND.enum, KIND.interface];
 // The status of a file that was added with --intent-to-add (Status in the interface of the Git extension).
 const INTENT_TO_ADD = 9;
@@ -25,11 +27,14 @@ const place = ({ uri, range }) => `${uri}#${range.start.line}:${range.start.char
 
 /**
  * quiet: the time the Java engine gets to hear of a file that came, went or changed. longest: how long the numbers on the screen may be old
- * while files go on changing. runGit: a test looks at what Git is asked.
+ * while files go on changing. patience: how long one number is waited for. pause: how long the engine is left alone after it gave none, twice
+ * as long with each time in a row. runGit: a test looks at what Git is asked.
  */
-function registerCodeVision(vscode, { java, output, runGit = invokeGit, quiet = 5000, longest } = {}) {
+function registerCodeVision(vscode, { java, output, runGit = invokeGit, quiet = 5000, longest, patience = 15000, pause = 5000 } = {}) {
   const subscriptions = [], read = new Map(), counts = keepCounts(vscode, quiet, { tell: () => tell(), longest });
-  let disposed = false, timer;
+  // missed: the declarations without an answer, and how often in a row.
+  const missed = new Map();
+  let disposed = false, timer, again, counting = 0;
 
   const source = uri => {
     const target = vscode.Uri.parse(String(uri), true);
@@ -241,7 +246,8 @@ function registerCodeVision(vscode, { java, output, runGit = invokeGit, quiet = 
       if (!usable(document) || !declaration) return null;
       const own = document.uri.toString(), script = entry.language !== 'java';
       if (!script && !javaReady()) return null;
-      const cancellation = new vscode.CancellationTokenSource(), limit = setTimeout(() => cancellation.cancel(), 15000);
+      const cancellation = new vscode.CancellationTokenSource(); let isLate = false, isAnswered = false; counting++;
+      const limit = setTimeout(() => { isLate = true; cancellation.cancel(); }, patience);
       const stop = vscode.workspace.onDidChangeTextDocument(event => { if (event.document === document && event.contentChanges.length) cancellation.cancel(); });
       // The engine is asked again only for what may be another number by now.
       const counted = async (what, words, find) => {
@@ -259,11 +265,18 @@ function registerCodeVision(vscode, { java, output, runGit = invokeGit, quiet = 
         }
         // No name in a method body gives or takes an inheritor.
         if (inheritors && inherits(declaration, entry.language)) result.inheritors = inheritorsText(await counted('inheritors', [], async () => (await inheritorsOf(own, declaration.position, cancellation.token)).length), declaration);
-        return cancellation.token.isCancellationRequested || document.version !== version ? null : result;
+        // A script service cannot be stopped: what it tells late is right all the same.
+        isAnswered = (script || !cancellation.token.isCancellationRequested) && document.version === version;
+        return isAnswered ? result : null;
       } catch (error) {
         if (!disposed && !cancellation.token.isCancellationRequested) output?.appendLine(`Code vision: ${error.message}`);
         return null;
-      } finally { clearTimeout(limit); stop.dispose(); cancellation.dispose(); }
+      } finally {
+        clearTimeout(limit); stop.dispose(); cancellation.dispose(); counting--;
+        if (isLate && !isAnswered && !disposed) output?.appendLine(`Code vision: no number for ${declaration.name} within ${patience / 1000} s.`);
+        // A text that has changed is read again anyway.
+        if (isAnswered) missed.delete(declaration.id); else if (usable(document) && document.version === version) askLater(declaration.id);
+      }
     },
     // The classes behind "3 inheritors": the name, the package and where they stand.
     async [COMMANDS.inheritors]({ uri, version, line } = {}) {
@@ -349,8 +362,15 @@ function registerCodeVision(vscode, { java, output, runGit = invokeGit, quiet = 
     clearTimeout(timer);
     timer = setTimeout(() => { if (!disposed) Promise.resolve(vscode.commands.executeCommand(CHANGED)).catch(() => {}); }, 400);
   };
+  // The workbench keeps the number it has when there is no new one, and does not ask again by itself: it is told to, when the engine has had
+  // its pause and no other number is being counted.
+  const askLater = id => {
+    const tries = (missed.get(id) ?? 0) + 1; missed.delete(id); missed.set(id, tries); if (missed.size > MAX_FILES) missed.delete(missed.keys().next().value);
+    if (tries <= MOST_TRIES) wake(pause * 2 ** (tries - 1));
+  };
+  const wake = time => { clearTimeout(again); again = setTimeout(() => { if (counting) wake(time); else if (!disposed) tell(); }, time); };
   // Other projects or another engine can give each name another meaning. Who wrote a line stays the same.
-  const changed = () => { counts.forget(true); read.clear(); dropUnsure(); tell(); };
+  const changed = () => { counts.forget(true); missed.clear(); read.clear(); dropUnsure(); tell(); };
   // Answers of repositories whose commits are not heard of, and of files whose text could not be compared. They hold until something happens.
   const dropUnsure = uri => { blames.splice(0, blames.length, ...blames.filter(item => item.isLasting || uri !== undefined && item.uri !== uri)); };
   const forgetGit = () => { blames.length = 0; roots.clear(); unknown.clear(); committed.clear(); };
@@ -393,7 +413,7 @@ function registerCodeVision(vscode, { java, output, runGit = invokeGit, quiet = 
   // The editors that are open already ask once the answers are there.
   tell();
 
-  return { COMMANDS, changed, dispose() { disposed = true; clearTimeout(timer); for (const item of subscriptions) item?.dispose?.(); counts.dispose(); read.clear(); files.clear(); messages.clear(); forgetGit(); } };
+  return { COMMANDS, changed, dispose() { disposed = true; clearTimeout(timer); clearTimeout(again); for (const item of subscriptions) item?.dispose?.(); counts.dispose(); read.clear(); files.clear(); messages.clear(); forgetGit(); } };
 }
 
 module.exports = { COMMANDS, registerCodeVision };

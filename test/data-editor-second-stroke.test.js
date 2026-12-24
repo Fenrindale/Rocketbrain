@@ -31,16 +31,20 @@ test('the letter that ends a shortcut of two strokes is not written into the cel
     edit: { direct: true, table: 'items', modelId: 'm', rowIds: ['one'], canEdit: true, columns: [{ name: 'id', kind: 'integer', type: 'int', primaryKey: true }, { name: 'label', kind: 'text', type: 'varchar(40)', editable: true, nullable: true }], query } }, undefined, { connected: true, autocommit: false, readOnly: false });
   host.openTablePanel(id);
   // The page stands in a frame, which hands every key that reaches its window on to the main window, as that of Code OSS does. The main
-  // window waits for the second stroke of a shortcut, and the command of this one puts the focus into a dialog.
+  // window waits for the second stroke of a shortcut, and the command of this one puts the focus into a dialog. The listener of the frame is
+  // the first one: with Ctrl it prevents C, V, X, Z, Y, P, F and S, so that the browser does nothing with them, and hands them on all the same.
   await page.exposeFunction('toHost', message => panel.receive(message));
   await page.addInitScript(() => {
     if (window === parent) return; window.acquireVsCodeApi = () => ({ postMessage: message => window.toHost(message), getState: () => undefined, setState() {} });
-    window.addEventListener('keydown', event => parent.postMessage({ code: event.code, both: event.ctrlKey && event.altKey }, '*'));
+    window.addEventListener('keydown', event => {
+      if ((event.ctrlKey || event.metaKey) && [67, 86, 88, 90, 89, 80, 70, 83].includes(event.keyCode)) event.preventDefault();
+      parent.postMessage({ code: event.code, both: event.ctrlKey && event.altKey }, '*');
+    });
   });
   await page.setContent('<input id="dialog"><iframe style="border:0;width:980px;height:640px"></iframe>');
   await page.evaluate(html => {
     Object.assign(window, { heard: [], ran: 0, shortcut: true, first: false });
-    addEventListener('message', ({ data }) => { heard.push(data.code); if (/^(?:Control|Alt)/u.test(data.code)) return; if (window.first && data.code === 'KeyF') { ran++; document.getElementById('dialog').focus(); } window.first = window.shortcut && data.both && data.code === 'KeyX'; });
+    addEventListener('message', ({ data }) => { heard.push(data.code); if (/^(?:Control|Alt)/u.test(data.code)) return; if (window.first && data.code === 'KeyF') { ran++; document.getElementById('dialog').focus(); } window.first = window.shortcut && data.both && ['KeyX', 'KeyG'].includes(data.code); });
     document.querySelector('iframe').srcdoc = html;
   }, panel.webview.html);
   await page.waitForFunction(() => document.querySelector('iframe').contentDocument?.getElementById('grid')); frame = page.frames()[1]; await frame.waitForLoadState('load'); host.send();
@@ -49,6 +53,9 @@ test('the letter that ends a shortcut of two strokes is not written into the cel
 
   await start(true); await page.keyboard.press('Control+Alt+x'); await page.keyboard.press('f'); await page.waitForFunction(() => window.ran === 1);
   await page.waitForTimeout(400); assert.equal(await open(), undefined, 'the shortcut runs, and the cell stays closed'); assert.equal(await text(), 'one'); assert.equal(await page.evaluate(() => document.activeElement.id), 'dialog');
+  // The same with a first stroke that the frame leaves alone.
+  await start(true); await page.keyboard.press('Control+Alt+g'); await page.keyboard.press('f'); await page.waitForFunction(() => window.ran === 1);
+  await page.waitForTimeout(400); assert.equal(await open(), undefined); assert.equal(await text(), 'one');
   // Where the first stroke begins no shortcut the letter opens the cell a moment later, or with the next key, which goes to its editor.
   await start(false); await page.keyboard.press('Control+Alt+x'); await page.keyboard.press('f'); await frame.waitForSelector('.inline-cell-input'); assert.deepEqual([await open(), await page.evaluate(() => ran)], ['f', 0]);
   await start(false); await page.keyboard.press('Control+Alt+x'); await page.keyboard.type('fig'); assert.equal(await open(), 'fig');

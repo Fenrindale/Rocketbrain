@@ -300,7 +300,7 @@ async function activate(context) {
     context.subscriptions.push(gitWindow, gitToolWindows);
   }
   if (desktop) {
-    const codeVision = require('./code-vision-vscode').registerCodeVision(vscode, { java }), { engineOf, onDidChangeModel } = require('./project-model-changes');
+    const codeVision = require('./code-vision-vscode').registerCodeVision(vscode, { java, output: java.output }), { engineOf, onDidChangeModel } = require('./project-model-changes');
     // The project model is read again when the Java engine has finished indexing: from then on it counts, and so does another engine.
     context.subscriptions.push(codeVision, onDidChangeModel(java.workbench, projects => [engineOf(java), projects], codeVision.changed));
   }
@@ -392,7 +392,7 @@ async function activate(context) {
     captureManagedSqlResolveCatalog:database.captureManagedSqlResolveCatalog,
     isManagedSql:database.isManagedSql,managedResolveMode:database.managedResolveMode,
     openTableData:database.openTableData,revealDatabaseObject:database.revealDatabaseObject,
-    isProfileConsole:database.isProfileSql,onDidChangeSqlFileProfile:database.onDidChangeSqlFileProfile,
+    isProfileConsole:database.isProfileSql,sourceDefinition:(document,target)=>treeObjects?treeObjects.locateDefinition(document.uri,target):undefined,onDidChangeSqlFileProfile:database.onDidChangeSqlFileProfile,
     profileCatalog:database.profileCatalog,liveDialect:database.liveConsoleDialect,onDidChangeProfileSessions:database.onDidChangeProfileSessions,
     isProjectExcluded: uri => dataGripProjectAnalysis?.isExcluded(uri?.fsPath) === true,
     knownTable: (document, name) => dbConnections.ddlSources?.knows(document, name) === true, onKnownTablesChanged: dbConnections.ddlSources?.onDidChange,

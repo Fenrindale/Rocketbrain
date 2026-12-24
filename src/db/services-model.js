@@ -29,7 +29,7 @@ function servicesSnapshot({ profiles = [], activeProfile, activeLabel, activeCat
       id: profile.id, name: profile.name, schema: profile.database, color: profile.color,
       revision: row.revision, activeCatalog: activeProfile?.id === profile.id && Boolean(activeCatalog),
       ...(activeProfile?.id === profile.id && activeCatalog && { catalogToken: activeCatalog }),
-      saved: true, sessionControl: profile.sessionControl || 'legacy', sessions: []
+      saved: true, connected: row.connected === true, sessionControl: profile.sessionControl || 'legacy', sessions: []
     });
   }
   let activeId = activeProfile?.id;
@@ -127,7 +127,7 @@ function servicesSnapshot({ profiles = [], activeProfile, activeLabel, activeCat
     source.sessions.sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
     source.connectedSessions = source.sessions.filter(session => session.connected && !session.needsReconnect).length;
     source.status = !trusted ? 'Trust required' : source.connectedSessions ? `${source.connectedSessions} connected` :
-      source.activeCatalog ? 'Active catalog' : 'Disconnected';
+      source.activeCatalog ? 'Active catalog' : source.connected ? 'Connected' : 'Disconnected';
   }
   return { trusted: trusted === true, sources: [...sourceById.values()] };
 }

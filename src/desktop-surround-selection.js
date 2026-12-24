@@ -68,12 +68,12 @@ function registerDesktopSurround(vscode, dialectOf = () => undefined) {
     if (row.isSettings) return execute('rocketbrain.desktop.settingsDialog', { page: 'editor-live-templates' });
     const point = offset => document.positionAt(offset), select = (from, to = from) => { editor.selection = new vscode.Selection(point(from), point(to)); editor.revealRange?.(new vscode.Range(point(from), point(to))); };
     if (row.template) {
-      // The workbench writes the template around the code and leads through its variables. Where it starts nothing, the template is
-      // written as the editor writes a snippet. The caret waits in front of the code, and the workbench is not asked where the text
-      // in front of it could be taken for the abbreviation that was typed.
-      select(end, start);
-      if (!text.slice(0, start).endsWith(row.abbreviation) && await execute('rocketbrain.desktop.liveTemplates.expand', { key: row.template, selection: [start, end] }).catch(() => false)) return true;
-      return execute('rocketbrain.liveTemplates.insert', { prefix: row.abbreviation });
+      // The workbench writes the template around the code and leads through its variables. It is told which code that is, so the caret stays
+      // where Undo is to bring it back. Where the workbench starts nothing, the template is written as the editor writes a snippet, around
+      // what is selected.
+      if (await execute('rocketbrain.desktop.liveTemplates.expand', { key: row.template, selection: [start, end] }).catch(() => false)) return true;
+      if (!isSame()) return undefined;
+      select(end, start); return execute('rocketbrain.liveTemplates.insert', { prefix: row.abbreviation });
     }
     const size = Number(editor.options.indentSize) || Number(editor.options.tabSize) || 4, step = editor.options.insertSpaces === false ? '\t' : ' '.repeat(Math.max(1, Math.min(8, size)));
     const made = row.id === 'fold' || row.id === 'region' ? foldForm(text, place, row.id, COMMENT[family]) : family === 'java' ? javaForm(text, place, row.id, { step }) : sqlForm(text, place, row.id);

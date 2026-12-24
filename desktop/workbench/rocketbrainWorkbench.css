@@ -18,6 +18,7 @@
 	align-items: center;
 	justify-content: center;
 	background: var(--vscode-editor-background);
+	outline: none;
 }
 
 .monaco-workbench.rb-workbench .rb-first-run-backdrop[hidden] {
@@ -5099,6 +5100,8 @@
 	display: grid; flex: 1; place-items: center;
 	color: var(--vscode-descriptionForeground); text-align: center;
 }
+/* A row of the Project view that is dragged over the editor opens there when it is let go, and nothing is written about it. */
+.monaco-workbench.rb-workbench .editor-group-overlay-drop-into-prompt { display: none !important; }
 .monaco-workbench.rb-workbench .editor-group-container.tabs-bottom > .title.title-border-bottom::after {
 	top: 0;
 	bottom: auto;
@@ -5757,12 +5760,12 @@
 }
 
 /* Database Explorer's toolbar groups, as in DataGrip: New, Data Sources… | Refresh, Deactivate | Jump to Query Console…, Edit Data,
-   DDL, Compare Schema Structure | View Options. DDL is a text button. */
-.monaco-workbench.rb-workbench .pane-composite-part.rb-database-explorer-row .pane-header .actions .action-item:has(> .action-label:is([aria-label^="Data Sources"], [aria-label^="Deactivate"], [aria-label^="Compare Schema Structure"])) {
+   DDL, Compare Schema Structure | View Options. DDL is a text button. The header has the class with Bookmarks below it as well. */
+.monaco-workbench.rb-workbench .pane-composite-part .pane-header.rb-database-explorer-header .actions .action-item:has(> .action-label:is([aria-label^="Data Sources"], [aria-label^="Deactivate"], [aria-label^="Compare Schema Structure"])) {
 	display: flex;
 	align-items: center;
 }
-.monaco-workbench.rb-workbench .pane-composite-part.rb-database-explorer-row .pane-header .actions .action-item:has(> .action-label:is([aria-label^="Data Sources"], [aria-label^="Deactivate"], [aria-label^="Compare Schema Structure"]))::after {
+.monaco-workbench.rb-workbench .pane-composite-part .pane-header.rb-database-explorer-header .actions .action-item:has(> .action-label:is([aria-label^="Data Sources"], [aria-label^="Deactivate"], [aria-label^="Compare Schema Structure"]))::after {
 	content: '';
 	width: 1px;
 	height: 16px;
@@ -5770,10 +5773,10 @@
 	background: var(--vscode-menu-separatorBackground, rgba(128, 128, 128, 0.35));
 }
 /* The shortcut stands in the tooltip. */
-.monaco-workbench.rb-workbench .pane-composite-part.rb-database-explorer-row .pane-header .actions .action-item > .keybinding {
+.monaco-workbench.rb-workbench .pane-composite-part .pane-header.rb-database-explorer-header .actions .action-item > .keybinding {
 	display: none;
 }
-.monaco-workbench.rb-workbench .pane-composite-part.rb-database-explorer-row .pane-header .actions .action-label[aria-label^="DDL"] {
+.monaco-workbench.rb-workbench .pane-composite-part .pane-header.rb-database-explorer-header .actions .action-label[aria-label^="DDL"] {
 	width: auto;
 	padding: 0 6px;
 	font-size: 12px;
@@ -6725,6 +6728,9 @@
 	box-sizing: border-box;
 	width: 100%;
 	height: 30px;
+	border: 1px solid var(--vscode-focusBorder);
+	color: var(--vscode-input-foreground);
+	background: var(--vscode-input-background);
 }
 .monaco-workbench.rb-workbench .rb-file-types-comment {
 	flex: none;
@@ -8936,6 +8942,8 @@
 .monaco-workbench.rb-workbench .rb-gitw-body { position: relative; }
 .monaco-workbench.rb-workbench .rb-gitw-body > :not(.rb-gitw) { display: none !important; }
 .monaco-workbench.rb-workbench .rb-gitw { position: absolute; inset: 0; display: flex; overflow: hidden; background: var(--vscode-editor-background); color: var(--vscode-foreground); font-size: 13px; }
+/* An empty window has the focus itself (focusDrawnWindow). */
+.monaco-workbench.rb-workbench :is(.rb-gitw, .rb-dbg):focus { outline: none; }
 .monaco-workbench.rb-workbench .rb-gitw > div { flex: 1 1 0; min-width: 0; min-height: 0; }
 .monaco-workbench.rb-workbench .rb-gitw-log { display: flex; }
 .monaco-workbench.rb-workbench :is(.rb-gitw, .rb-gitd, .rb-gitb, .rb-lh, .rb-gsh, .rb-gitm) button { font: inherit; color: inherit; }
@@ -10474,7 +10482,7 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-recent-files .rb-switcher-row[data-rb-file-color]:not(.rb-selected) { background: var(--rb-file-color); }
 .monaco-workbench.rb-workbench .rb-recent-files .rb-switcher-row.rb-selected > .rb-switcher-label { color: inherit !important; }
 .monaco-workbench.rb-workbench .rb-recent-files > .rb-switcher-footer { flex: none; direction: rtl; text-align: left; border-top: 0; }
-.monaco-workbench.rb-workbench .rb-recent-files mark { color: var(--vscode-editor-background); background: var(--vscode-editor-findMatchBackground, #b98b3f); border-radius: 2px; }
+.monaco-workbench.rb-workbench .rb-recent-files mark { color: inherit; background: var(--vscode-editor-findMatchBackground, #b98b3f); border-radius: 2px; }
 .monaco-workbench.rb-workbench .rb-recent-files-search { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-width: 88px; height: 30px; padding: 0 12px 0 8px; border: 1px solid var(--vscode-widget-border, var(--rb-border)); background: var(--vscode-input-background, var(--vscode-menu-background)); color: var(--vscode-input-foreground, inherit); }
 .monaco-workbench.rb-workbench .rb-recent-files-search[hidden] { display: none; }
 .monaco-workbench.rb-workbench .rb-recent-files-empty { padding: 120px 16px 0; text-align: center; color: var(--vscode-descriptionForeground); }
@@ -10951,7 +10959,7 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-fts-preview { flex: 1 1 auto; min-height: 0; margin: 0; padding: 6px 8px; overflow: auto; border: 1px solid var(--vscode-panel-border, var(--vscode-widget-border)); color: var(--vscode-editor-foreground);
 	background: var(--vscode-editor-background); font-family: var(--monaco-monospace-font, monospace); font-size: 12px; line-height: 17px; white-space: pre; }
 .monaco-workbench.rb-workbench .rb-fts-preview[hidden] { display: none; }
-.monaco-workbench.rb-workbench .rb-fts-keyword { color: var(--vscode-symbolIcon-keywordForeground, #cf8e6d); }
+.monaco-workbench.rb-workbench .rb-fts-keyword { color: var(--rb-code-word); }
 .monaco-workbench.rb-workbench .rb-fts-string { color: var(--vscode-debugTokenExpression-string, #6aab73); }
 .monaco-workbench.rb-workbench .rb-fts-number { color: var(--vscode-debugTokenExpression-number, #2aacb8); }
 /* The Endpoints tool window (rocketbrainEndpointsWindow.ts): filters, search, the empty list and the HTTP Client part below. */

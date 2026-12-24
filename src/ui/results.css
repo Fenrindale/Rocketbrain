@@ -898,7 +898,7 @@ body[data-result-surface="output"] #result-row-navigation { padding: 4px 8px; }
 #table-query-bar { display: flex; flex: 0 0 30px; border-bottom: 1px solid var(--vscode-panel-border); font: 12px var(--vscode-editor-font-family, monospace); }
 .table-query-half { display: flex; flex: 1 1 50%; align-items: center; min-width: 0; padding: 0 4px; box-sizing: border-box; }
 .table-query-half + .table-query-half { border-left: 1px solid var(--vscode-panel-border); }
-.table-query-half label { flex: none; padding: 0 6px 0 2px; color: var(--vscode-symbolIcon-keywordForeground, #cf8e6d); }
+.table-query-half label { flex: none; padding: 0 6px 0 2px; color: var(--vscode-debugTokenExpression-name, #cf8e6d); }
 .table-query-half input { flex: 1 1 auto; min-width: 0; height: 24px; padding: 0; color: var(--vscode-editor-foreground); background: transparent; border: 0; outline: 0; font: inherit; }
 body[data-result-surface="output"] :is(#result-local-filter-status, #status[data-finished="true"]) { display: none; }
 body[data-result-pane="output"] #output-toolbar, body[data-result-pane="plan"] #output-toolbar { display: none; }
@@ -913,9 +913,9 @@ body[data-result-pane="output"] #output-toolbar, body[data-result-pane="plan"] #
 #output-toolbar .output-overflowed { display: none !important; }
 body[data-result-surface="output"] .output-tool { flex: 0 0 26px; width: 26px; height: 24px; margin: 0; padding: 0; border: 1px solid transparent; border-radius: 3px;
   background: transparent; color: var(--vscode-foreground); font-size: 0; line-height: 22px; text-align: center; white-space: nowrap; }
-body[data-result-surface="output"] .output-tool::before { content: attr(data-icon); font-size: 14px; }
+/* Only a button without a drawing shows its sign: an empty one beside a drawing would push that out of the middle. */
+body[data-result-surface="output"] .output-tool[data-icon]:not(.output-word-tool)::before { content: attr(data-icon); font-size: 14px; }
 body[data-result-surface="output"] .output-word-tool { flex: 0 0 auto; width: auto; min-width: 26px; padding: 0 5px; font-size: 11px; }
-body[data-result-surface="output"] .output-word-tool::before { content: none; }
 body[data-result-surface="output"] .output-tool:hover:not(:disabled) { background: var(--vscode-toolbar-hoverBackground); }
 body[data-result-surface="output"] .output-tool[aria-pressed="true"],
 body[data-result-surface="output"] .output-tool[aria-expanded="true"] { background: var(--vscode-toolbar-activeBackground, var(--vscode-toolbar-hoverBackground));
@@ -1021,8 +1021,8 @@ body[data-grid-alternate-rows="true"] #grid tbody tr.result-row-alternate:not(:h
 @container (max-width: 330px) { #side-panel-head [role="tab"] { padding: 3px 5px; } #side-panel-head .side-panel-tool { flex-basis: 23px; } #side-panel-head .side-panel-line { margin: 0 2px; } }
 #side-panel-head [role="tab"][aria-selected="true"] { background: var(--vscode-toolbar-activeBackground, var(--vscode-toolbar-hoverBackground)); border-color: var(--vscode-panel-border); }
 #side-panel-head:focus-within [role="tab"][aria-selected="true"] { border-color: var(--vscode-focusBorder); }
-#side-panel-head .side-panel-tool { flex: 0 0 26px; height: 24px; padding: 0; line-height: 22px; text-align: center; }
-.side-panel-tool::before { content: attr(data-icon); font-size: 14px; }
+#side-panel-head .side-panel-tool { flex: 0 0 26px; height: 24px; padding: 0; font-size: 0; line-height: 22px; text-align: center; }
+.side-panel-tool[data-icon]::before { content: attr(data-icon); font-size: 14px; }
 #side-panel-head .side-panel-tool:hover:not(:disabled), #side-panel-head .side-panel-tool:is([aria-pressed="true"], [aria-expanded="true"]) { background: var(--vscode-toolbar-hoverBackground); }
 #side-panel-head .side-panel-tool:disabled { opacity: .4; }
 .side-panel-line { flex: 0 0 1px; height: 16px; margin: 0 4px; background: var(--vscode-panel-border); }

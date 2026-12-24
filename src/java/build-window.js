@@ -78,15 +78,15 @@ function registerBuilds(vscode, { output, backgroundTasks, quiet = 250, longest 
     return found;
   }
 
-  // work gets { token, line(text, bold), write(text) } and answers with 'succeeded', 'errors', 'failed' or 'cancelled'.
+  // work gets { token, line(text, bold), write(text), isAnew() } and answers with 'succeeded', 'errors', 'failed' or 'cancelled'.
   // engine: the problems are those of the Java engine, for the files that inside takes; console: they stand in what the build writes.
-  // whole: the project is built, not a part of it.
+  // whole: the project is built, not a part of it. isAnew says that everything is compiled although nothing has changed.
   async function run({ kind = 'build', work, inside, engine = true, console: written = false, whole = false, again = true }) {
     if (disposed) throw Error('The project is closing.');
     if (current) throw Error('A build is already running.');
     const source = new vscode.CancellationTokenSource(), build = current = { id: ++number, source }; build.done = new Promise(resolve => { build.end = resolve; });
     if (again) last = { kind, work, inside, engine, console: written, whole };
-    const started = Date.now(), still = whole && kind === 'build' && !written && !changed;
+    const started = Date.now(); let still = whole && kind === 'build' && !written && !changed;
     if (whole) changed = false;
     let text = '', state = 'failed', problems = [], failure;
     void send({ type: 'start', id: build.id, title: title(), kind, started });
@@ -100,7 +100,7 @@ function registerBuilds(vscode, { output, backgroundTasks, quiet = 250, longest 
     };
     try {
       await vscode.workspace.saveAll?.(false);
-      state = await work({ token: source.token, line, write });
+      state = await work({ token: source.token, line, write, isAnew() { still = false; } });
       if (rest) write('\n');
       if (state !== 'cancelled' && engine) { await settled(); problems = compilerProblems(inside); }
       if (written) for (const { path: file, ...problem } of consoleProblems(text)) {

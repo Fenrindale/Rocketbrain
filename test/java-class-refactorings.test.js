@@ -175,6 +175,16 @@ test('Safe Delete removes what is unused and shows what is in the way', async t 
   const type = classProject(t, { file: 'shop/Tools.java', caret: 'class Tools', from: 7 }); assert.ok(!('shop/Tools.java' in await type.run('safeDelete', yes)));
 });
 
+test('Safe Delete takes a constant of an enum with its comma', async t => {
+  const yes = values => values, file = 'shop/Grade.java', head = 'package shop;\n\npublic enum Grade {\n', without = async (text, caret, ...answers) => { const now = classProject(t, { file, caret, from: 1, own: { [file]: text, 'shop/Use.java': 'package shop;\n\nclass Use {\n    Grade best = Grade.GOLD;\n}\n' } }), after = await now.run('safeDelete', ...answers); return { ...now, text: after?.[file] }; };
+  const three = `${head}    /** The first. */\n    TIN,\n    IRON, // heavy\n    LEAD\n}\n`, tin = await without(three, 'TIN', yes);
+  assert.equal(tin.seen.windows[0].items[0].text, 'Search for usages and delete enum constant "TIN"?'); assert.deepEqual(tin.seen.hints, []); assert.equal(tin.text, `${head}    IRON, // heavy\n    LEAD\n}\n`, 'the first one, with its comment');
+  assert.match((await without(three, 'LEAD', yes)).text, /\n {4}IRON,? \/\/ heavy\n\}\n$/u, 'the last one'); assert.equal((await without(`${head}    TIN\n}\n`, 'TIN', yes)).text, `${head}}\n`, 'the only one');
+  const rich = `${head}    TIN(1, "t"),\n    IRON(2, "i") {\n        int size() {\n            return 3;\n        }\n    },\n    LEAD(4, "l");\n\n    Grade(int number, String mark) {\n    }\n\n    int size() {\n        return 0;\n    }\n}\n`;
+  assert.equal((await without(rich, 'IRON', yes)).text, rich.replace(/ {4}IRON[\s\S]*? {4}\},\n/u, ''), 'one with arguments and a body'); assert.equal((await without(rich, 'LEAD', yes)).text, rich.replace('    },\n    LEAD(4, "l");', '    };'), 'the semicolon stays');
+  const used = await without(`${head}    GOLD, TIN\n}\n`, 'GOLD', yes, values => ({ ...values, preview: true })); assert.deepEqual([used.seen.windows[1].title, used.seen.windows[1].items[0].text], ['Usages Detected', 'Enum constant "GOLD" has 1 usage that is not safe to delete.']); assert.equal(used.text, `${head}    TIN\n}\n`);
+});
+
 test('members beside each other leave no empty lines behind', () => {
   const text = 'class Row {\n    int one;\n\n    void two() {\n    }\n\n    void three() {\n    }\n\n    int four;\n}\n', own = M.classNamed(text, 'Row'), without = names => M.changed(text, M.removals(own, own.members.filter(item => names.includes(item.name))));
   assert.equal(without(['one', 'two', 'three', 'four']), 'class Row {\n}\n');

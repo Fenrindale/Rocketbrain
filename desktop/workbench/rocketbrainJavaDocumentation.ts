@@ -65,8 +65,8 @@ export interface DocumentationProblems { messages: string[]; menu(point: { x: nu
 export interface DocumentationFixes { fix: { title: string; key?: string; run(): void }; more: { key?: string; run(): void } }
 /** The head of the popup under the mouse over a problem, as IntelliJ IDEA 2026.3 draws it: the messages with More at the right, and below
  *  them the first fix and "More actions…", each with its key. A press on them leaves the focus in the editor. The fixes are looked up while
- *  the messages are on show: links puts their row there. */
-export function drawDocumentationProblems(document: Document, { messages, menu }: DocumentationProblems): { element: HTMLElement; links(fixes: DocumentationFixes): void } {
+ *  the messages are on show: links puts their row there. Both can change while the popup is open. */
+export function drawDocumentationProblems(document: Document, { messages, menu }: DocumentationProblems): { element: HTMLElement; say(messages: readonly string[]): void; links(fixes: DocumentationFixes | undefined): void } {
 	const part = (tag: string, className: string, text?: string) => { const element = document.createElement(tag); element.className = className; if (text !== undefined) element.textContent = text; return element; };
 	const button = (className: string, text: string | undefined, run: (item: HTMLElement) => void) => {
 		const item = part('button', className, text) as HTMLButtonElement; item.type = 'button'; item.tabIndex = -1;
@@ -75,10 +75,12 @@ export function drawDocumentationProblems(document: Document, { messages, menu }
 	const head = part('div', 'rb-doc-problems'), dots = button('rb-doc-problem-more codicon codicon-kebab-vertical', undefined, item => { const box = item.getBoundingClientRect(); menu({ x: box.left, y: box.bottom }); });
 	dots.title = 'More'; dots.setAttribute('aria-label', 'More');
 	head.setAttribute('role', 'group'); head.setAttribute('aria-label', 'Problems');
-	head.append(...messages.map(message => part('div', 'rb-doc-problem', message)), dots);
-	return { element: head, links: ({ fix, more }) => {
-		const row = part('div', 'rb-doc-problem-fixes'), link = (title: string, key: string | undefined, run: () => void) => [button('rb-doc-problem-link', title, run), ...key ? [part('span', 'rb-doc-problem-key', key)] : []];
-		row.append(...link(fix.title, fix.key, fix.run), ...link('More actions…', more.key, more.run)); head.append(row);
+	const say = (list: readonly string[]) => { for (const line of head.querySelectorAll('.rb-doc-problem')) line.remove(); head.prepend(...list.map(message => part('div', 'rb-doc-problem', message))); };
+	head.append(dots); say(messages); let row: HTMLElement | undefined;
+	return { element: head, say, links: fixes => {
+		row?.remove(); row = undefined; if (!fixes) return;
+		const { fix, more } = fixes, link = (title: string, key: string | undefined, run: () => void) => [button('rb-doc-problem-link', title, run), ...key ? [part('span', 'rb-doc-problem-key', key)] : []];
+		row = part('div', 'rb-doc-problem-fixes'); row.append(...link(fix.title, fix.key, fix.run), ...link('More actions…', more.key, more.run)); head.append(row);
 	} };
 }
 /** Puts the head above the text of a popup, which then stands at its place anew. */

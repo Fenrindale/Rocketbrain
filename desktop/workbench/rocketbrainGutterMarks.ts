@@ -7,6 +7,7 @@ import type { ServicesAccessor } from '../../platform/instantiation/common/insta
 import { IKeybindingService } from '../../platform/keybinding/common/keybinding.js';
 import { Registry } from '../../platform/registry/common/platform.js';
 import { IEditorService } from '../services/editor/common/editorService.js';
+import { codeFoldLineOf, onCodeFoldLines } from './rocketbrainCodeFolds.js';
 import { showTargetList } from './rocketbrainTargetList.js';
 import type { TargetRow } from './rocketbrainTargetList.js';
 
@@ -30,6 +31,9 @@ export interface GutterMarkHost {
 	shown(): boolean;
 	describe(request: GutterMarkRequest): Promise<GutterMarkTip | undefined>;
 	navigate(request: GutterMarkRequest): Promise<GutterMarkAnswer | undefined>;
+	/** The line that shows a line of the text: another one while a method of one line is folded. onLines tells when that has changed. */
+	lineOf?(editor: ICodeEditor, line: number): number;
+	onLines?(listener: (editor: object) => void): { dispose(): void };
 	/** The key of a command as the keymap shows it. */
 	key(command: string): string | undefined;
 	/** How long the pointer rests on a mark before its tooltip comes. */
@@ -54,7 +58,7 @@ const gutterMarkPointsUp = (kind: GutterMarkKind): boolean => kind === 'implemen
  */
 export function gutterMarkCells(up: GutterMarkKind | undefined, down: GutterMarkKind | undefined, taken: { readonly left: boolean; readonly right: boolean }): { lane: number; kind: GutterMarkKind | 'blank' }[] {
 	if (!taken.left && !taken.right) return [{ lane: gutterMarkLeft, kind: up ?? 'blank' }, { lane: gutterMarkRight, kind: down ?? 'blank' }];
-	if (!taken.left) return [{ lane: gutterMarkLeft, kind: up ?? 'blank' }, ...down ? [{ lane: gutterMarkCenter, kind: down }] : []];
+	if (!taken.left) return up && down ? [{ lane: gutterMarkLeft, kind: up }, { lane: gutterMarkCenter, kind: down }] : [{ lane: gutterMarkLeft, kind: (up ?? down)! }];
 	if (!taken.right) return up && down ? [{ lane: gutterMarkCenter, kind: up }, { lane: gutterMarkRight, kind: down }] : [{ lane: gutterMarkRight, kind: (up ?? down)! }];
 	return [{ lane: gutterMarkCenter, kind: (up ?? down)! }];
 }
@@ -79,7 +83,8 @@ function gutterMarkStyle(): string {
 		`${tip}-place, ${tip}-foot { color: var(--vscode-descriptionForeground); }`, `${tip}-foot { margin-top: 14px; }`].join('\n');
 }
 
-interface GutterMarkBound { readonly collection: IEditorDecorationsCollection; shape: string; timer?: ReturnType<typeof setTimeout>; readonly drops: { dispose(): void }[] }
+/** from: the lines of the text whose marks stand on another line, by "line kind" of where they stand. */
+interface GutterMarkBound { readonly collection: IEditorDecorationsCollection; shape: string; from: ReadonlyMap<string, number>; timer?: ReturnType<typeof setTimeout>; readonly drops: { dispose(): void }[] }
 
 /** Draws the marks in the editors on screen and answers the pointer. set() takes the marks of a text as its version has them. */
 export function createGutterMarks(host: GutterMarkHost): { set(uri: string, version: number, marks: readonly GutterMark[]): void; sync(): void; dispose(): void } {
@@ -105,8 +110,14 @@ export function createGutterMarks(host: GutterMarkHost): { set(uri: string, vers
 		if (!model || !found) { if (own.shape) { own.shape = ''; own.collection.clear(); } return; }
 		// Marks of an earlier text stay where the editor has moved them until those of this text arrive.
 		if (found.version !== model.getVersionId()) return;
-		const lines = new Map<number, { up?: GutterMarkKind; down?: GutterMarkKind }>();
-		for (const { line, kind } of found.marks) { if (line >= model.getLineCount()) continue; const at = lines.get(line + 1) ?? {}; if (gutterMarkPointsUp(kind)) at.up ??= kind; else at.down ??= kind; lines.set(line + 1, at); }
+		const lines = new Map<number, { up?: GutterMarkKind; down?: GutterMarkKind }>(), from = new Map<string, number>();
+		for (const { line, kind } of found.marks) {
+			if (line >= model.getLineCount()) continue;
+			// The statement of a folded method stands behind its head, and so do its marks. Those of the head itself, which come first, keep their place.
+			const own = line + 1, place = host.lineOf?.(editor, own) ?? own, at = lines.get(place) ?? {}, side = gutterMarkPointsUp(kind) ? 'up' : 'down'; if (at[side]) continue;
+			at[side] = kind; lines.set(place, at); if (place !== own) from.set(`${place} ${kind}`, own);
+		}
+		own.from = from;
 		const decorations: IModelDeltaDecoration[] = [...lines].flatMap(([line, { up, down }]) => gutterMarkCells(up, down, takenAt(editor, line)).map(({ lane, kind }) => ({ range: { startLineNumber: line, startColumn: 1, endLineNumber: line, endColumn: 1 },
 			options: { description: gutterMarkDescription, glyphMarginClassName: gutterMarkClass + kind, glyphMargin: { position: lane }, zIndex: gutterMarkDepth, stickiness: 1 /* moves with its line, never grows */ } })));
 		const shape = `${model.uri} ${found.version} ${decorations.map(item => `${item.range.startLineNumber}:${item.options.glyphMargin!.position}:${item.options.glyphMarginClassName}`).join(' ')}`;
@@ -117,7 +128,7 @@ export function createGutterMarks(host: GutterMarkHost): { set(uri: string, vers
 	// ---- The pointer --------------------------------------------------------------------------------------------------------
 	const requestAt = (editor: ICodeEditor, line: number, kind: GutterMarkKind): GutterMarkRequest | undefined => {
 		const model = editor.getModel(), found = model && sets.get(model.uri.toString());
-		return model && found && found.version === model.getVersionId() ? { uri: model.uri.toString(), version: found.version, line: line - 1, kind } : undefined;
+		return model && found && found.version === model.getVersionId() ? { uri: model.uri.toString(), version: found.version, line: (bound.get(editor)?.from.get(`${line} ${kind}`) ?? line) - 1, kind } : undefined;
 	};
 	const showTip = (editor: ICodeEditor, glyph: HTMLElement, model: GutterMarkTip) => {
 		const document = glyph.ownerDocument, view = document.defaultView!, root = rootOf(glyph), place = glyph.getBoundingClientRect(), box = document.createElement('div');
@@ -164,7 +175,7 @@ export function createGutterMarks(host: GutterMarkHost): { set(uri: string, vers
 		// Before the editor hears of a click.
 		node.addEventListener('mousedown', press, true); node.addEventListener('mousemove', move); node.addEventListener('mouseleave', hideTip);
 		// The editor takes the marks off a text that leaves it. A breakpoint or an arrow of Run that comes or goes changes the lanes.
-		const collection = editor.createDecorationsCollection(), own: GutterMarkBound = { collection, shape: '', drops: [editor.onDidChangeModel(() => { hideTip(); own.shape = ''; apply(editor); }), editor.onDidScrollChange(hideTip),
+		const collection = editor.createDecorationsCollection(), own: GutterMarkBound = { collection, shape: '', from: new Map(), drops: [editor.onDidChangeModel(() => { hideTip(); own.shape = ''; apply(editor); }), editor.onDidScrollChange(hideTip),
 			collection.onDidChange(event => { if (event.affectsGlyphMargin) applySoon(editor); }),
 			{ dispose: () => { node.removeEventListener('mousedown', press, true); node.removeEventListener('mousemove', move); node.removeEventListener('mouseleave', hideTip); } }] };
 		bound.set(editor, own); apply(editor);
@@ -173,12 +184,13 @@ export function createGutterMarks(host: GutterMarkHost): { set(uri: string, vers
 		const own = bound.get(editor); if (!own) return; bound.delete(editor); if (tip?.editor === editor || hovered?.editor === editor) hideTip();
 		if (own.timer !== undefined) clearTimeout(own.timer); for (const drop of own.drops) drop.dispose(); own.collection.clear();
 	};
+	const lines = host.onLines?.(changed => { for (const editor of bound.keys()) if (editor === changed) { hideTip(); apply(editor); } });
 	/** Takes the editors that are on screen now, and draws anew: the window may have become that of the database or of Java. */
 	const sync = () => { const now = new Set(host.editors()); for (const editor of [...bound.keys()]) if (!now.has(editor)) part(editor); for (const editor of now) if (bound.has(editor)) apply(editor); else meet(editor); };
 	return {
 		set(uri, version, marks) { if (marks.length) sets.set(uri, { version, marks }); else sets.delete(uri); for (const editor of bound.keys()) if (editor.getModel()?.uri.toString() === uri) apply(editor); },
 		sync,
-		dispose() { presses++; hideTip(); list?.close(false); for (const editor of [...bound.keys()]) part(editor); sets.clear(); },
+		dispose() { presses++; lines?.dispose(); hideTip(); list?.close(false); for (const editor of [...bound.keys()]) part(editor); sets.clear(); },
 	};
 }
 
@@ -196,10 +208,11 @@ function gutterMarksOf(accessor: ServicesAccessor): ReturnType<typeof createGutt
 		describe: request => commands.executeCommand<GutterMarkTip>('rocketbrain.java.inheritanceMarks.describe', request),
 		navigate: request => commands.executeCommand<GutterMarkAnswer>('rocketbrain.java.inheritanceMarks.navigate', request),
 		key: command => keys.lookupKeybinding(command)?.getLabel() ?? undefined,
+		lineOf: codeFoldLineOf, onLines: onCodeFoldLines,
 	});
 	editors.onDidVisibleEditorsChange(() => made.sync());
-	// The window has changed between Java and the database: the marks go or come back, and the extension reads the texts on screen for it.
-	context.onDidChangeContext(event => { if (event.affectsSome(mode)) { made.sync(); void commands.executeCommand('rocketbrain.java.inheritanceMarks.refresh').then(undefined, () => undefined); } });
+	// The window has changed between Java and the database: the marks go, or those that are known come back. The extension hears of it a moment later and reads the texts then.
+	context.onDidChangeContext(event => { if (event.affectsSome(mode)) made.sync(); });
 	made.sync();
 	return made;
 }

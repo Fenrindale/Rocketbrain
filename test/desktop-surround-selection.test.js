@@ -517,19 +517,23 @@ test('a live template goes around the chosen code, and the last row opens the se
   const page = desk(marked(SHELF, 'tag.strip();'), { choose: 'RL. Under a lock', templates: TEMPLATES, answers: { 'rocketbrain.desktop.liveTemplates.expand': true } });
   assert.equal(await page.surround(), true);
   assert.deepEqual(page.ran.map(([id, request]) => [id, request]), [['rocketbrain.desktop.liveTemplates.expand', { key: 'own:RL', selection: [start, end] }]]);
-  assert.equal(page.ran[0][2], marked(SHELF, 'tag.strip();'), 'the code is selected for it');
-  assert.equal(page.editor.selection.active.isEqual(page.document.positionAt(start)), true, 'with the caret in front');
+  assert.equal(page.ran[0][2], marked(SHELF, 'tag.strip();'), 'what was selected stays so, and Undo brings it back');
+  assert.equal(page.editor.selection.active.isEqual(page.document.positionAt(end)), true, 'with the caret at the same end');
   assert.deepEqual(page.steps, []);
+  // The workbench is told the code. The caret stays where it is, for Undo brings back what was there when the template was written.
+  const inside = `${SHELF.slice(0, start + 5)}|${SHELF.slice(start + 5)}`, still = desk(inside, { choose: 'RL. Under a lock', templates: TEMPLATES, answers: { 'rocketbrain.desktop.liveTemplates.expand': true } });
+  assert.equal(await still.surround(), true);
+  assert.deepEqual(still.ran, [['rocketbrain.desktop.liveTemplates.expand', { key: 'own:RL', selection: [start, end] }, inside]]);
 
   // Where the workbench starts nothing, the template is written by its abbreviation.
   const plain = desk(`${SHELF.slice(0, start + 3)}|${SHELF.slice(start + 3)}`, { choose: 'C . Into a call', templates: TEMPLATES });
   await plain.surround();
   assert.deepEqual(plain.ran.map(([id, request]) => [id, request]), [['rocketbrain.desktop.liveTemplates.expand', { key: 'own:C', selection: [start, end] }], ['rocketbrain.liveTemplates.insert', { prefix: 'C' }]]);
-  assert.equal(plain.ran[1][2], marked(SHELF, 'tag.strip();'));
-  // Where the text in front of the code reads like the abbreviation, the workbench could take it for typed: it is not asked.
+  assert.equal(plain.ran[1][2], marked(SHELF, 'tag.strip();'), 'the snippet goes around what is selected');
+  // The workbench is named the template, so nothing in front of the code is taken for an abbreviation that was typed.
   const near = SHELF.replace('load++;', 'load = RL-boxes;'), close = desk(marked(near, '-boxes'), { choose: 'RL. Under a lock', templates: TEMPLATES, answers: { 'rocketbrain.desktop.liveTemplates.expand': true } });
   await close.surround();
-  assert.deepEqual(close.ran.map(([id, request]) => [id, request]), [['rocketbrain.liveTemplates.insert', { prefix: 'RL' }]]);
+  assert.deepEqual(close.ran.map(([id, request]) => [id, request]), [['rocketbrain.desktop.liveTemplates.expand', { key: 'own:RL', selection: span(near, '-boxes') }]]);
 
   const settings = desk(marked(SHELF, 'tag.strip();'), { choose: 'Configure Live Templates…', templates: TEMPLATES });
   await settings.surround();

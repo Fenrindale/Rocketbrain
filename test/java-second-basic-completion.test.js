@@ -204,6 +204,13 @@ test('repeat Ctrl+Space expands only a previous explicit completion at the same 
   registered.dispose();
 });
 
+const checkout=process.env.ROCKETBRAIN_CODEOSS_SOURCE;
+test('Code OSS opens no list while one is open, and hides one that is', {skip:!checkout && 'no checkout in ROCKETBRAIN_CODEOSS_SOURCE'}, async () => {
+  const text=await fs.readFile(path.join(checkout,'src/vs/editor/contrib/suggest/browser/suggestController.ts'),'utf8');
+  assert.match(text,/id = 'editor\.action\.triggerSuggest'[\s\S]{0,600}?precondition: [^\n]*SuggestContext\.Visible\.toNegated\(\)/u);
+  assert.match(text,/id: 'hideSuggestWidget',\s*precondition: SuggestContext\.Visible,\s*handler: x => x\.cancelSuggestWidget\(\)/u);
+});
+
 test('repeated Java completion adds reviewed candidates to the editor suggestion list without a Quick Pick', async () => {
   const root=path.resolve('inline-completion-project');
   const uri=file=>({scheme:'file',fsPath:file,path:pathToFileURL(file).pathname,toString:()=>pathToFileURL(file).href});
@@ -229,6 +236,10 @@ test('repeated Java completion adds reviewed candidates to the editor suggestion
   const handlers=new Map(), commands=[], state={state:'running',runtimeIdentity:'inline-fixture',indexGeneration:1};
   let provider,quickPickCount=0;
   const disposable=()=>({dispose(){}});
+  // The list of the editor: it is not opened while one is open, with rows or with the words that there are none, and only an open one is hidden.
+  const list={isOpen:false,opened:0};
+  handlers.set('editor.action.triggerSuggest',()=>{if(!list.isOpen){list.isOpen=true;list.opened++;}});
+  handlers.set('hideSuggestWidget',()=>{list.isOpen=false;});
   const vscode={
     CompletionItem:class {constructor(label,kind){this.label=label;this.kind=kind;}},
     CompletionItemKind:{Class:6,Method:1,Field:4},
@@ -257,7 +268,8 @@ test('repeated Java completion adds reviewed candidates to the editor suggestion
   try {
     await press();
     await press({suggestionsVisible:true});
-    assert.deepEqual(commands.splice(0),['editor.action.triggerSuggest',COMMAND,'editor.action.triggerSuggest']);
+    assert.deepEqual(commands.splice(0),['editor.action.triggerSuggest',COMMAND,'hideSuggestWidget','editor.action.triggerSuggest']);
+    assert.deepEqual(list,{isOpen:true,opened:2},'the second list opens over the first one');
     const second=await provider.provideCompletionItems(document,editor.selection.active,cancellation);
     assert.deepEqual(second.map(item=>item.label),['LayerSecondHidden']);
     assert.equal(second[0].insertText,'');
@@ -266,7 +278,8 @@ test('repeated Java completion adds reviewed candidates to the editor suggestion
     assert.equal(buffer,source,'candidates must not edit the document before acceptance');
 
     await press({suggestionsVisible:true});
-    assert.deepEqual(commands.splice(0),[THIRD_COMMAND,'editor.action.triggerSuggest']);
+    assert.deepEqual(commands.splice(0),[THIRD_COMMAND,'hideSuggestWidget','editor.action.triggerSuggest']);
+    assert.deepEqual(list,{isOpen:true,opened:3});
     const third=await provider.provideCompletionItems(document,editor.selection.active,cancellation);
     assert.deepEqual(third.map(item=>item.label),['LayerSecondHidden','LayerSecondVisible']);
     const chosen=third.find(item=>item.label==='LayerSecondVisible');

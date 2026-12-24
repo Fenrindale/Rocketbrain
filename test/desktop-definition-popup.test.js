@@ -13,7 +13,8 @@ const runtime = browserRuntime(), browser = { skip: runtime.skip, timeout: 120_0
 const services = { name: 'code-oss', setup(made) {
   made.onResolve({ filter: /^\.\.\/(?:\.\.|contrib|services)\// }, () => ({ path: 'all', namespace: 'code-oss' }));
   // The code stands in a plain element that keeps what it was asked for.
-  made.onLoad({ filter: /.*/, namespace: 'code-oss' }, () => ({ contents: `export const IEditorService = 'editors', ITextModelService = 'texts', IInstantiationService = 'make', ICodeEditorService = 'codeEditors', CodeEditorWidget = 'widget';
+  made.onLoad({ filter: /.*/, namespace: 'code-oss' }, () => ({ contents: `export const IEditorService = 'editors', ITextModelService = 'texts', IInstantiationService = 'make', ICodeEditorService = 'codeEditors', CodeEditorWidget = 'widget', IEditorProgressService = 'progress', emptyProgressRunner = {};
+export class ServiceCollection { constructor(...entries) { this.own = new Map(entries); } }
 export const URI = { parse: value => ({ toString: () => value }) };
 export const CommandsRegistry = { registerCommand(id, run) { (globalThis.rbCommands ??= {})[id] = run; return { dispose() { delete globalThis.rbCommands[id]; } }; } };`, loader: 'js' }));
 } };
@@ -31,7 +32,7 @@ async function withWindow(work) {
       const editor = { getPosition: () => ({ lineNumber: 3, column: 4 }), revealPosition() {}, getScrolledVisiblePosition: () => window.caret, getDomNode: () => ({ getBoundingClientRect: () => ({ left: 0, top: 0 }) }), getModel: () => ({}), focus: () => field.focus() }; field.focus();
       class Widget { constructor(box, options) { this.box = document.createElement('div'); this.box.tabIndex = 0; box.append(this.box); calls.push(['made', options.readOnly, options.lineNumbers]); } getModel() { return this.model; } setModel(model) { this.model = model; } setHiddenAreas(areas) { const hidden = new Set(areas.flatMap(area => Array.from({ length: area.endLineNumber - area.startLineNumber + 1 }, (_, i) => area.startLineNumber + i))); this.box.textContent = this.model.lines.filter((_, index) => !hidden.has(index + 1)).join('\n'); } setPosition() {} setScrollPosition() {} focus() { this.box.focus(); } dispose() { calls.push(['gone']); } }
       window.files = { 'file:///Form.java': ['package shop;', 'interface Form {', '    double area();', '}', 'class Box implements Form {', '    public double area() {', '        return 1;', '    }', '}'] };
-      const services = { editors: { openEditor: async input => { calls.push(['open', String(input.resource), input.options.selection]); } }, codeEditors: { getFocusedCodeEditor: () => editor }, make: { createInstance: (_, box, options) => new Widget(box, options) },
+      const services = { editors: { openEditor: async input => { calls.push(['open', String(input.resource), input.options.selection]); } }, codeEditors: { getFocusedCodeEditor: () => editor }, make: { createChild: ({ own }) => ({ createInstance: (_, box, options) => { if (!own.has('progress')) throw Error('an editor cannot work with these services'); return new Widget(box, options); }, dispose() { calls.push(['services gone']); } }) },
         texts: { createModelReference: async uri => { const lines = files[String(uri)]; if (!lines) throw Error('no such file'); return { object: { textEditorModel: { lines, getLineCount: () => lines.length } }, dispose: () => calls.push(['let go', String(uri)]) }; } } };
       window.made = popup.connectDefinitions({ root, menu: (point, label, entries) => { window.entries = entries; calls.push(['menu', label, entries.map(entry => [entry.title, entry.key ?? ''])]); }, run: async (...args) => { calls.push(args); }, say: error => calls.push(['error', String(error)]), read: key => kept[key], write: (key, value) => { kept[key] = value; } });
       window.show = rows => rbCommands['rocketbrain.desktop.definitions.show']({ get: id => services[id] }, rows);
@@ -58,7 +59,7 @@ test('several definitions are gone through in a ring', browser, () => withWindow
   await picture(page, 'list'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); assert.equal(await text(page, '.rb-qd-count'), '1/2'); assert.equal(await page.locator('.rb-qd-list').count(), 0);
   await page.locator('.rb-qd-choice').click(); await page.keyboard.press('Escape'); assert.deepEqual([await page.locator('.rb-qd-list').count(), await page.locator('.rb-qd').count()], [0, 1], 'Escape closes the list first');
   await page.keyboard.press('Escape'); assert.equal(await page.locator('.rb-qd').count(), 0); assert.equal(await page.evaluate(() => document.activeElement.id), 'editor');
-  assert.deepEqual(await page.evaluate(() => calls), [['made', true, 'off'], ['gone'], ['let go', 'file:///Form.java']]);
+  assert.deepEqual(await page.evaluate(() => calls), [['made', true, 'off'], ['gone'], ['services gone'], ['let go', 'file:///Form.java']]);
 }));
 
 test('a single definition has its own name, and can be opened', browser, () => withWindow(async page => {

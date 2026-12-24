@@ -2,9 +2,12 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { hearDisk, isWithin: isInFolder } = require('../disk-events');
+const { contained } = require('../project-files');
 
 // What the clients of the language engines do beside handing messages on: a request that the engine cannot answer ends in a plain sentence,
 // a command that asked through the editor can hear of it, and a document whose file went away and came back is opened for the Java engine again.
+// A build waits until the engine has heard of the last files, and a project that was opened through a link has its real paths there.
 
 /** What people read where an engine failed. Its own words and the stack are for its output, whose name stands there as well. */
 const failureTexts = (engine, output) => ({
@@ -63,6 +66,8 @@ async function missingEngine(vscode, isChange = false, isUnasked = false) {
   if (FINDERS.has(engine.state)) return isChange ? 'The Java engine cannot change the code of this project.' : undefined;
   return NOT_THERE[engine.state] ?? engine.message;
 }
+/** The engine knows the rows of its last completion list only. The editor may still ask for the rest of one of the list before. */
+const isOldRow = (method, error) => method === 'completionItem/resolve' && [error?.message, error?.data].some(text => typeof text === 'string' && /\bInvalid completion proposal\b/u.test(text));
 /** Those who listen for a request. One that names no document, as the one for the edit of a code action, is meant for all of them. */
 const hearing = (method, uri) => [...listeners].filter(own => own.methods.includes(method) && (uri === undefined || addressOf(uri) === own.address));
 function noteFailure(method, uri, text) { for (const own of hearing(method, uri)) own.failure ??= text; }
@@ -78,6 +83,7 @@ function plainAnswers(output, texts = JAVA) {
     const method = type.method ?? type; for (const own of hearing(method, param?.textDocument?.uri)) own.isAsked = true;
     try { return await next(type, param, token); }
     catch (error) {
+      if (isOldRow(method, error)) return param;
       const note = text => { if (!GIVEN_UP.has(error?.code)) noteFailure(method, param?.textDocument?.uri, text); };
       if (error?.code === LOST_CONNECTION) error.message = texts.ended;
       if (!isFault(error)) { note(error?.code === LOST_CONNECTION || FAULT_CODES.has(error?.code) ? error.message : texts.notDone); throw error; }
@@ -111,8 +117,9 @@ const isWithin = (place, folder) => place === folder || place.startsWith(folder 
  * This is the hook that every notification to the engine passes. So it sees the file changes as they are sent, those of the watchers and
  * those that Rocketbrain reports itself. The changes of one message count together: the engine handles one that is listed twice only once,
  * so a file that went and came back twice in the meantime gets one opening. A second would leave a copy behind when the tab is closed.
+ * addressFor: the address that the engine has for a document.
  */
-function reopenWhenBack(vscode, selector, open) {
+function reopenWhenBack(vscode, selector, open, addressFor = document => document.uri.toString()) {
   // Documents of which the engine no longer has a copy, by their address.
   const lost = new Map();
   const isGiven = document => !document.isClosed && document.uri.scheme === 'file' && vscode.languages.match(selector, document) > 0;
@@ -122,7 +129,7 @@ function reopenWhenBack(vscode, selector, open) {
     if (/^textDocument\/did(?:Open|Close)$/u.test(method)) lost.delete(params.textDocument.uri);
     if (method !== FILES) return send(type, params);
     const gone = params.changes.filter(item => item.type === DELETED).map(item => placeOf(vscode.Uri.parse(item.uri)));
-    if (gone.length) for (const document of vscode.workspace.textDocuments) if (isGiven(document) && gone.some(place => isWithin(placeOf(document.uri), place))) lost.set(document.uri.toString(), document);
+    if (gone.length) for (const document of vscode.workspace.textDocuments) if (isGiven(document)) { const address = addressFor(document), own = placeOf(vscode.Uri.parse(address)); if (gone.some(place => isWithin(own, place))) lost.set(address, document); }
     await send(type, params);
     for (const [address, document] of lost) {
       if (isGiven(document) && !fs.existsSync(document.uri.fsPath)) continue;
@@ -132,4 +139,102 @@ function reopenWhenBack(vscode, selector, open) {
   };
 }
 
-module.exports = { NOT_DONE, NOT_STARTED, askEditor, failureTexts, hearEngines, missingEngine, noteFailure, plainAnswers, quietClient, reopenWhenBack };
+/** The folders of the project that were opened through a link, a junction of Windows too: [the path that was opened, the real one]. */
+const openedLinks = workspace => (workspace.workspaceFolders ?? []).filter(folder => folder.uri?.scheme === 'file').flatMap(({ uri: { fsPath } }) => {
+  try { const real = fs.realpathSync(fsPath); return path.relative(real, fsPath) ? [[fsPath, real]] : []; } catch { return []; }
+});
+/** The same file below another folder, or undefined when it doesn't stand below this one. */
+function placeBelow(file, from, to) {
+  const below = path.relative(from, file);
+  return below === '..' || below.startsWith('..' + path.sep) || path.isAbsolute(below) ? undefined : path.join(to, below);
+}
+/** The same value with every text in it passed through `turn`, the names of fields too: an edit has the addresses of its files there. */
+const withTexts = (value, turn) => typeof value === 'string' ? turn(value) : Array.isArray(value) ? value.map(item => withTexts(item, turn)) :
+  value && typeof value === 'object' && [Object.prototype, null].includes(Object.getPrototypeOf(value)) ? Object.fromEntries(Object.entries(value).map(([name, item]) => [turn(name), withTexts(item, turn)])) : value;
+/**
+ * The engine names the files of a project by their real paths, whatever path it was given. Then what it says of a file would not reach the
+ * document of the editor, which has the path that was opened. So a project behind a link has its real addresses in the engine and in the
+ * project model, and everyone else gets the editor's own. `toEngine` and `toEditor` turn all paths and addresses in a value; `converters` is
+ * for what the library sends, `asked` and `told` go around the hooks for what Rocketbrain sends itself. Undefined without such a project.
+ */
+function addressesFor(vscode) {
+  const links = openedLinks(vscode.workspace); if (!links.length) return undefined;
+  const place = (file, from, to) => { for (const link of links) { const found = placeBelow(file, link[from], link[to]); if (found) return found; } return undefined; };
+  const turn = (uri, from, to) => { const found = uri.scheme === 'file' && place(uri.fsPath, from, to); return found ? vscode.Uri.file(found) : uri; };
+  const text = (value, from, to) => {
+    if (/^file:\/\//iu.test(value)) { try { const uri = vscode.Uri.parse(value), found = turn(uri, from, to); return found === uri ? value : found.toString(); } catch { return value; } }
+    return path.isAbsolute(value) && !value.includes('\n') && place(value, from, to) || value;
+  };
+  const toEngine = value => withTexts(value, item => text(item, 0, 1)), toEditor = value => withTexts(value, item => text(item, 1, 0));
+  return {
+    toEngine, toEditor, converters: { code2Protocol: uri => turn(uri, 0, 1).toString(), protocol2Code: value => turn(vscode.Uri.parse(value), 1, 0) },
+    // What a command answers stays as it is: most of them are about the project model.
+    asked: hook => async (type, param, token, next) => {
+      const answer = await hook(type, toEditor(param), token, (own, value, sign) => next(own, toEngine(value), sign));
+      return (type.method ?? type) === 'workspace/executeCommand' ? answer : toEditor(answer);
+    },
+    told: hook => (type, send, params) => hook(type, send, toEngine(params))
+  };
+}
+
+const JAVA_FILE = /\.(?:java|kts?|groovy|gradle|jar)$|[\\/](?:pom\.xml|gradle\.properties|\.project|\.classpath|[^\\/.]+)$/iu;
+// The folders that a build or a tool fills. Below src a package may have such a name.
+const WRITTEN = ['target', 'build', 'out', 'bin', '.git', '.gradle', '.idea', 'node_modules'];
+/**
+ * What a build has to look at before the engine gets it. The library holds the news of the disk back until a quarter of a second went by
+ * without more, and the engine does not build again for a file that it hears of just after a build. And the engine compares sources only:
+ * where the compiled classes were deleted it finds nothing to do and writes none, or only those of a file that was saved since then.
+ * projects: the projects as they were read last. `passedOn`: when the engine has heard of the last file; `longest`: files that keep coming
+ * hold no build up for longer.
+ */
+function createBuildStart(vscode, projects, { passedOn = 350, longest = 3000 } = {}) {
+  // The folders that were deleted, and the projects that were compiled as a whole since then. For the others the classes below such a folder
+  // are looked at one by one. Not each time: a file that never becomes a class of its name would always ask for a build of everything, and so
+  // would a project that the engine cannot compile. `absent`: the output folders that such a build did not bring.
+  const gone = new Map(), absent = new Set(); let heard = 0;
+  const disk = hearDisk(vscode, (file, what) => {
+    if (JAVA_FILE.test(file) && (!isInFolder(vscode.workspace, file, WRITTEN) || isInFolder(vscode.workspace, file, ['src']))) heard = Date.now();
+    if (what === 'gone' && !path.extname(file) && !isInFolder(vscode.workspace, file, ['.git', 'node_modules'])) gone.set(file, new Set());
+  });
+  const namesIn = folder => { try { return fs.readdirSync(folder); } catch { return []; } };
+  const lacksClasses = (folder, packages) => packages.some(({ name, unresolved, files }) => {
+    if (unresolved) return false;
+    const names = new Set(namesIn(path.join(folder, ...name.startsWith('(') ? [] : name.split('.'))));
+    return files.some(file => file.language === 'java' && !/^(?:package|module)-info\.java$/u.test(file.name) && !names.has(file.name.replace(/\.java$/iu, '.class')));
+  });
+  /** The folders with Java files of a project as [where their classes go, the packages]. */
+  const compiledRoots = ({ sourceRoots = [], outputRoots = [] }) => sourceRoots.filter(root => !root.unavailable && root.packages.some(item => item.files.some(file => file.language === 'java')))
+    .map(root => [root.outputPath ?? outputRoots.find(item => item.default)?.path, root.packages]).filter(([folder]) => folder);
+  const isUncompiled = project => compiledRoots(project).some(([folder, packages]) => {
+    if (!fs.existsSync(folder)) return !absent.has(folder);
+    absent.delete(folder); return [...gone].some(([place, compiled]) => !compiled.has(project.id) && contained(place, folder)) && lacksClasses(folder, packages);
+  });
+  const wantedOf = uris => {
+    const all = projects(), keyOf = uri => { try { return fs.realpathSync(vscode.Uri.parse(uri).fsPath).toLowerCase(); } catch { return uri; } }, asked = uris && new Map(uris.map(uri => [keyOf(uri), uri]));
+    // With the address that was asked for, as one that is written otherwise would name a second project.
+    const wanted = asked ? all.flatMap(item => { const uri = asked.get(keyOf(item.uri)); return uri ? [{ ...item, uri }] : []; }) : [...all];
+    for (const { libraries = [] } of wanted) for (const { projectDependency } of libraries) { const needed = projectDependency && all.find(item => item.id === projectDependency.id); if (needed && !wanted.some(item => item.id === needed.id)) wanted.push(needed); }
+    return wanted;
+  };
+  return {
+    async filesAreKnown(cancellation) {
+      for (const end = Date.now() + longest; !cancellation?.isCancellationRequested;) {
+        const rest = Math.min(heard + passedOn, end) - Date.now(); if (rest <= 0) return;
+        await new Promise(resolve => setTimeout(resolve, rest));
+      }
+    },
+    /** The projects whose classes are gone. With `uris` only these and those that they need. */
+    uncompiled: uris => wantedOf(uris).filter(isUncompiled),
+    /** Told after a build of everything, of the whole project or of these: 1 and 2 are the engine's answers for one that went through. */
+    built(result, uris) {
+      if ([1, 2, 'SUCCEED', 'WITH_ERROR'].includes(result)) for (const project of wantedOf(uris)) {
+        for (const compiled of gone.values()) compiled.add(project.id);
+        for (const [folder] of compiledRoots(project)) if (!fs.existsSync(folder)) absent.add(folder);
+      }
+      return result;
+    },
+    dispose() { disk.dispose(); }
+  };
+}
+
+module.exports = { NOT_DONE, NOT_STARTED, addressesFor, askEditor, createBuildStart, failureTexts, hearEngines, missingEngine, noteFailure, openedLinks, plainAnswers, quietClient, reopenWhenBack };

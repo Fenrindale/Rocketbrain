@@ -297,7 +297,7 @@ export function connectServices(workbench: ServicesWorkbench) {
 			const { configurations } = workbench.state(), type = program.type ?? (configurations.find(item => item.id === program.id) ?? configurations.find(item => item.name === program.name))?.type; return !!type && window.has(type);
 		},
 		picked(run: DebugRun) { if (run.kind !== 'services' && run.kind !== 'servicesDebug') return; if (run.started) window.reveal(idOf(run), run.order); else window.started(idOf(run), run.order); },
-		option: window.option, show: (focus: boolean) => workbench.show(focus).then(() => { if (focus) window.focus(); }),
+		option: window.option, focus: () => window.focus(), show: (focus: boolean) => workbench.show(focus).then(() => { if (focus) window.focus(); }),
 		refresh() { if (shows) window.refresh(); },
 		// Runs whenever the tool window headers are drawn.
 		update(button: HTMLButtonElement, shown: boolean) { window.header(button, shown); if (!shown) { if (window.node.isConnected === false) shows = false; return; } shows = true; window.attach(workbench.pane()?.querySelector<HTMLElement>(':scope > .pane-body') ?? undefined); window.refresh(); },

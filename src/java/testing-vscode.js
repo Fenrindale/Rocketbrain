@@ -163,6 +163,8 @@ function registerJavaTesting(context,vscode,{java,backend,backgroundTasks}={}) {
   async function execute(request={},token,options={}){
     trusted();
     if(options.debug&&(options.coverage||options.perTestCoverage))throw new Error('Use separate test debugging and coverage profiles.');
+    // A start saves what was typed, as the arrow in the editor and the run of a program do.
+    if(vscode.workspace.textDocuments.some(d=>d.isDirty)){await vscode.workspace.saveAll?.(false);trusted();}
     // A refresh can pair old compiled classes with newly saved sources. Run an
     // existing named selection against its previous discovery instead.
     const old=isOld(),reviewedModule=old&&[...selectedProjects(request).keys()].some(project=>project.testModule);

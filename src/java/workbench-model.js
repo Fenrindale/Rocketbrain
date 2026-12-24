@@ -8,7 +8,9 @@ const LIMITS=Object.freeze({projects:64,sourceRoots:100,files:8192,entries:20000
 const fail=message=>Object.assign(new Error(message),{code:'ROCKETBRAIN_JAVA_WORKBENCH'}),hash=value=>crypto.createHash('sha256').update(typeof value==='string'?value:JSON.stringify(value)).digest('hex'),inside=(root,file)=>{const rel=path.relative(root,file);return rel===''||rel!=='..'&&!rel.startsWith('..'+path.sep)&&!path.isAbsolute(rel);};
 const id=(kind,value)=>kind+':'+hash(value).slice(0,24),cancelled=c=>c?.isCancellationRequested||c?.aborted;
 function local(value){if(typeof value!=='string'||!value||value.length>4096||value.includes('\0'))throw fail('Use a bounded local Java project path.');if(value.startsWith('file:')){const u=new URL(value);if(u.hostname&&u.hostname!=='localhost')throw fail('Network file hosts are unsupported.');return fileURLToPath(u);}if(!path.isAbsolute(value)||/^[a-z]+:/i.test(value)&&!(/^[A-Za-z]:[\\/]/.test(value)))throw fail('Use an absolute local file path or file URI.');return value;}
-function workspacePath(value,roots,{directory=true}={}){const candidate=local(value),stat=fs.lstatSync(candidate);if(stat.isSymbolicLink())throw fail('Project paths must not be symbolic links.');const real=fs.realpathSync(candidate);if(!roots.some(root=>inside(root,real))||directory&&!stat.isDirectory()||!directory&&!stat.isFile())throw fail('Java project/source paths must remain inside an open local workspace.');return real;}
+// A path is no link, but the folder that was opened may be one, a junction for example.
+const isOpened=(real,roots)=>roots.some(root=>path.relative(root,real)==='');
+function workspacePath(value,roots,{directory=true}={}){const candidate=local(value);let stat=fs.lstatSync(candidate);const real=fs.realpathSync(candidate);if(stat.isSymbolicLink()){if(!isOpened(real,roots))throw fail('Project paths must not be symbolic links.');stat=fs.statSync(real);}if(!roots.some(root=>inside(root,real))||directory&&!stat.isDirectory()||!directory&&!stat.isFile())throw fail('Java project/source paths must remain inside an open local workspace.');return real;}
 const localFolders=folders=>folders.filter(f=>f?.uri?.scheme==='file'||typeof f==='string').map(f=>local(typeof f==='string'?f:f.uri.toString()));
 function workspaceRoots(folders){return localFolders(folders).map(folder=>fs.realpathSync(folder));}
 const BUILD_FILES=Object.freeze(['pom.xml','build.gradle','build.gradle.kts','settings.gradle','settings.gradle.kts','gradle.properties']);
@@ -18,9 +20,12 @@ function projectToolFromNatures(natures){if(!Array.isArray(natures))return null;
 function projectToolFromDescriptor(natures,root){const nature=projectToolFromNatures(natures);if(nature)return nature;if(Array.isArray(natures)&&natures.includes('org.eclipse.jdt.core.javanature')&&!natures.includes('org.eclipse.m2e.core.maven2Nature')&&!natures.includes('org.eclipse.buildship.core.gradleprojectnature')&&fs.existsSync(path.join(root,'.project')))return 'eclipse';return fs.existsSync(path.join(root,'pom.xml'))?'maven':fs.existsSync(path.join(root,'build.gradle'))||fs.existsSync(path.join(root,'build.gradle.kts'))?'gradle':'java';}
 
 function physicalWorkspacePath(value,roots,{directory=true}={}) {
- const candidate=local(value),stat=fs.lstatSync(candidate);
- if(stat.isSymbolicLink())throw fail('Project paths must not be symbolic links.');
+ const candidate=local(value);let stat=fs.lstatSync(candidate);
  const physical=fs.realpathSync.native(candidate);
+ if(stat.isSymbolicLink()){
+  if(!isOpened(physical,roots.map(root=>fs.realpathSync.native(root))))throw fail('Project paths must not be symbolic links.');
+  stat=fs.statSync(physical);
+ }
  if(!roots.some(root=>{
   const parent=fs.realpathSync.native(root);
   return physical===parent||physical.startsWith(parent.endsWith(path.sep)?parent:parent+path.sep);
@@ -407,7 +412,7 @@ async function collectProjects({request,folders,cancellation,openText,onRead}={}
  // workspacePath without holding the thread.
  const folderAt=async value=>{
   const folder=local(value),stat=await fs.promises.lstat(folder),real=await realPath(folder);
-  if(stat.isSymbolicLink()||!stat.isDirectory()||!roots.some(root=>inside(root,real)))throw fail('Java project/source paths must remain inside an open local workspace.');
+  if(!(stat.isSymbolicLink()?isOpened(real,roots):stat.isDirectory())||!roots.some(root=>inside(root,real)))throw fail('Java project/source paths must remain inside an open local workspace.');
   return real;
  };
  const isFolder=folder=>fs.promises.lstat(folder).then(stat=>stat.isDirectory(),()=>false);
@@ -434,7 +439,7 @@ async function collectProjects({request,folders,cancellation,openText,onRead}={}
    await pause();
    let sourceRoot;
    try{sourceRoot=await folderAt(source);}
-   catch{project.sourceRoots.push({id:id('source-unavailable',String(source)),path:String(source),unavailable:true,packages:[]});continue;}
+   catch{const file=String(source);project.sourceRoots.push({id:id('source-unavailable',file),path:file,...path.isAbsolute(file)&&inside(root,file)&&{name:path.relative(root,file)||'.'},unavailable:true,packages:[]});continue;}
    if(seenRoots.has(sourceRoot))continue;
    seenRoots.add(sourceRoot);
    const listed=await listSources(sourceRoot,count,check);

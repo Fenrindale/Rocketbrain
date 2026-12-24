@@ -23,9 +23,11 @@ const touches = (root, file) => contained(root, file) || contained(file, root);
  * of a source file with this text; packageMoved: whether a saved source file stands in another package than before, or was never read;
  * fileKey: one name for every way to write a path; placeOf: the file as the model names it; isBusy: whether a reading failed only because the
  * engine did not answer in time. The engine takes in a changed module file, or the first file of a folder without projects, only a while
- * later. It says so then (engineSays); if it doesn't, the projects are read once more after `later` ms.
+ * later. It says so then (engineSays); if it doesn't, the projects are read once more after `later` ms. A project whose folder went and came
+ * back is not looked for again by every import: bringBack(roots) is asked with the ones that are still missing after a reading, and answers
+ * with those that the engine now takes in, or with nothing when it can't be asked at the moment.
  */
-function createModelRenewal(vscode, { projects, canRead, read, packageIn, packageMoved, fileKey, placeOf = file => file, isBusy = () => false, note = () => {}, quiet = 1000, longest = 5000, later = 5000, retries = [10000, 20000, 40000] }) {
+function createModelRenewal(vscode, { projects, canRead, read, packageIn, packageMoved, fileKey, placeOf = file => file, isBusy = () => false, bringBack = async () => [], note = () => {}, quiet = 1000, longest = 5000, later = 5000, retries = [10000, 20000, 40000] }) {
   const used = new Map();
   let timer, afterwards, since = 0, isOwed = false, checks = Promise.resolve(), disposed = false;
   // Whether an import is under way, whether the engine's word leads to the next reading, how many of those in a row showed nothing new and
@@ -45,7 +47,7 @@ function createModelRenewal(vscode, { projects, canRead, read, packageIn, packag
     // An engine that is starting has its projects read when it is ready.
     if (disposed || !canRead()) return;
     const before = projects(), wasByEngine = isByEngine; isByEngine = false;
-    try { await read(); isOwed = false; failed = 0; vain = wasByEngine && projects() === before ? vain + 1 : 0; vainAt = Date.now(); }
+    try { await read(); isOwed = false; failed = 0; vain = wasByEngine && projects() === before ? vain + 1 : 0; vainAt = Date.now(); await askForReturned(); }
     catch (error) {
       note(error);
       // After an import the engine builds the projects, and answers only when it is through.
@@ -60,16 +62,28 @@ function createModelRenewal(vscode, { projects, canRead, read, packageIn, packag
   }
   // The roots of all projects so far, and those that left the model. When the folder of one of these comes back, only the folder is told, or
   // one around it, and no project that is left has to do with it.
-  const roots = new Map(); let last, away = [];
+  // The folders of projects that came, also of those that the model still has: the engine may let go of them only now.
+  const roots = new Map(), returned = new Map(); let last, away = [];
   function remember() {
     const now = projects(); if (now === last) return;
     const here = new Set(now.map(({ root }) => { const key = fileKey(root); roots.set(key, root); return key; }));
     last = now; away = [...roots].filter(([key]) => !here.has(key));
   }
   function isBack(file) {
+    for (const [key, root] of roots) if (contained(file, root)) returned.set(key, { root, until: Date.now() + longest + later });
     const back = away.filter(([, root]) => touches(root, file)); if (!back.length) return false;
     for (const [key] of back) roots.delete(key);
     away = away.filter(item => !back.includes(item)); return true;
+  }
+  async function askForReturned() {
+    // The end of an import leads to the next reading.
+    if (!returned.size || isImporting) return;
+    const here = new Set(projects().map(({ root }) => fileKey(root))), missing = [];
+    for (const [key, { root, until }] of returned) if (!here.has(key)) missing.push(root); else if (Date.now() > until) returned.delete(key);
+    if (!missing.length) return;
+    // Once for each return: a project that its build no longer names stays away.
+    const asked = await bringBack(missing); for (const root of asked ?? []) returned.delete(fileKey(root));
+    if (!asked || asked.length) after(later);
   }
   const disk = hearDisk(vscode, (seen, what) => {
     if (CLASS.test(seen)) return;

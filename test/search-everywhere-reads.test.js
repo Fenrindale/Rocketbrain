@@ -12,9 +12,9 @@ const { countedEditor } = require('./helpers/counted-editor');
 const NOTHING = { searches: [], stats: [], reads: [] };
 const project = () => ({ 'src/Red.java': 'class Red { /* paint */ }\n', 'src/Blue.java': 'class Blue {\n  // paint\n}\n', 'doc/colours.md': 'no words\n', 'lib/picture.txt': 'pa\0int', 'node_modules/a/paint.js': 'paint', 'old/Grey.java': '// paint' });
 
-function started(t, files = project(), options) {
+function started(t, files = project(), { navigation: settings, ...options } = {}) {
   const editor = countedEditor(t, files, options), state = new Map(), context = { workspaceState: { get: (key, fallback) => state.get(key) ?? fallback, async update(key, value) { state.set(key, value); } } };
-  const navigation = registerNavigation(editor.vscode, context, { desktop: true }); t.after(() => navigation.dispose()); editor.asked();
+  const navigation = registerNavigation(editor.vscode, context, { desktop: true, ...settings }); t.after(() => navigation.dispose()); editor.asked();
   let revision = 0; const run = (id, ...args) => editor.vscode.commands.executeCommand(id, ...args);
   const collect = (tab, query, sessionId = 'window:1') => run('rocketbrain.searchEverywhere.collect', { sessionId, revision: revision++, query, tab, scope: 'project' });
   const rows = async (...asks) => (await collect(...asks)).items.filter(item => ['file', 'text'].includes(item.type)).map(item => item.description).sort();
@@ -77,6 +77,39 @@ test('where nobody tells of changes the names stay for the window and a text is 
   assert.equal((await editor.rows('files', 'java')).length, 3); assert.deepEqual(editor.asked(), NOTHING);
   fs.writeFileSync(editor.at('src/Green.java'), '// paint'); fs.writeFileSync(editor.at('src/Red.java'), '// another word'); assert.deepEqual(await editor.rows('text', 'paint'), ['old/Grey.java:1', 'src/Blue.java:2', 'src/Green.java:1']);
   assert.deepEqual(editor.asked().reads, ['src/Green.java', 'src/Red.java']);
+});
+
+// Six hundred files were read, whichever the editor named first, and compiled ones took most of the places.
+test('a word is found in a project with very many files, saved or not, and not in the output of a build', async t => {
+  const copies = Object.fromEntries(Array.from({ length: 650 }, (_, i) => [`app/target/classes/text${i}.properties`, 'wheel=1']));
+  const editor = started(t, { ...copies, 'app/pom.xml': '<project/>', 'app/target/classes/Bill.class': 'wheel', 'app/src/main/java/shop/build/Bill.java': 'package shop.build;\nclass Bill {\n  int wheel;\n}\n', 'app/src/main/resources/some.yml': 'someKey: 1\n', 'build/report.html': 'wheel', 'bin/start.sh': 'wheel\n', 'lib/bin/main/copy.xml': '<wheel/>', 'zoo/out/Out.java': '// wheel\n' });
+  const bill = editor.open('app/src/main/java/shop/build/Bill.java'); bill.edit('package shop.build;\nclass Bill {\n  int wheel;\n  private String quokkafish;\n}\n');
+  assert.deepEqual(await editor.rows('text', 'quokka'), ['app/src/main/java/shop/build/Bill.java:4']); assert.deepEqual(await editor.rows('text', 'someKey'), ['app/src/main/resources/some.yml:1']);
+  // A folder is the output of a build at the top of the project or beside the file of a module; elsewhere it is a package or a folder of the user.
+  assert.deepEqual(await editor.rows('text', 'wheel'), ['app/src/main/java/shop/build/Bill.java:3', 'bin/start.sh:1', 'lib/bin/main/copy.xml:1', 'zoo/out/Out.java:1']);
+  const { reads } = editor.asked(); assert.equal(reads.filter(name => /target|\.class$/u.test(name)).length, 0);
+  editor.disk.write('lib/build.gradle', '// made just now\n'); assert.deepEqual((await editor.rows('text', '<wheel')), [], 'the folder has become a module');
+});
+
+test('the rows of a word stand in the same order whatever order the editor names the files in, the open ones first', async t => {
+  const editor = started(t), { workspace } = editor.vscode, { findFiles } = workspace; let isTurned = false; workspace.findFiles = async (...args) => { const found = await findFiles(...args); return isTurned ? found.reverse() : found; };
+  const places = async window => (await editor.collect('text', 'paint', window)).items.map(item => item.description);
+  assert.deepEqual(await places('window:1'), ['old/Grey.java:1', 'src/Blue.java:2', 'src/Red.java:1']); isTurned = true; assert.deepEqual(await places('window:2'), ['old/Grey.java:1', 'src/Blue.java:2', 'src/Red.java:1']);
+  editor.open('src/Red.java'); assert.deepEqual(await places('window:2'), ['src/Red.java:1', 'old/Grey.java:1', 'src/Blue.java:2']);
+  // A large file is ready last and keeps its place, and more rows than the list takes are those of the first files.
+  editor.disk.write('a/Many.txt', `${'x'.repeat(200_000)}\n${'paint\n'.repeat(3)}`); for (let count = 0; count < 60; count++) editor.disk.write(`n/${String(count).padStart(2, '0')}.txt`, 'paint\n'.repeat(3));
+  const many = await places('window:3'); assert.deepEqual([many.length, ...many.slice(0, 5), many.at(-1)], [120, 'src/Red.java:1', 'a/Many.txt:2', 'a/Many.txt:3', 'a/Many.txt:4', 'n/00.txt:1', 'n/38.txt:2']);
+});
+
+test('a search that a limit cut short says so, one that saw every file does not', async t => {
+  const editor = started(t); assert.equal((await editor.collect('text', 'paint')).partial, undefined);
+  editor.disk.write('src/Large.sql', '-- '.padEnd(300_000, 'x')); assert.deepEqual([(await editor.collect('text', 'nowhere')).partial, (await editor.collect('files', 'Red')).partial], [true, undefined]);
+});
+
+test('All does not wait for all the texts: with nothing to show it asks to be asked again', async t => {
+  const editor = started(t, project(), { navigation: { allTextTime: 0 } });
+  assert.deepEqual([(await editor.collect('all', 'paint')).items, (await editor.collect('all', 'paint')).waiting], [[], true]); const named = await editor.collect('all', 'Red.java'); assert.deepEqual([named.items[0].label, named.waiting], ['Red.java', undefined]);
+  assert.equal((await editor.rows('text', 'paint')).length, 3, 'the Text tab reads them all'); const whole = started(t); assert.equal((await whole.collect('all', 'paint')).waiting, undefined);
 });
 
 test('the endpoints of a word typed after /url are searched for once', async t => {

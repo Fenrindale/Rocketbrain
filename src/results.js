@@ -1170,7 +1170,8 @@ class ResultsView {
       const opened = await this.openResultsWindow({ focus: !automatic || this.moveFocusToWindowAfterQuery() });
       if (opened) return;
     }
-    await this.vscode.commands.executeCommand('rocketbrain.results.focus');
+    // What a query opens by itself leaves the focus where it is.
+    await this.vscode.commands.executeCommand('rocketbrain.results.focus', ...(automatic ? [{ preserveFocus: true }] : []));
     this.panelView?.show(true);
   }
   async postFocus() {

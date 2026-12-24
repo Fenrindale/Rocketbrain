@@ -22,6 +22,7 @@ import { createFindWindow, findDirectoryProblem, findWindowLimit, findWindowStor
 import { isTypeMigration } from './rocketbrainTypeMigration.js';
 import type { FindAnswer, FindEdit, FindFilter, FindGroup, FindHost, FindNothing, FindOwner, FindPlace, FindPreviewPlace, FindQuery, FindRange, FindScope, FindStart, FindUsages } from './rocketbrainFindWindow.js';
 import { showGitConfirm } from './rocketbrainGitDialogs.js';
+import { previewServices } from './rocketbrainPreviewServices.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN FIND CONNECT
@@ -191,7 +192,7 @@ export function connectFind(workbench: FindWorkbench) {
 				return { name, path: own.fsPath, folder: !folder && own.scheme === 'file' ? own.fsPath.slice(0, own.fsPath.length - name.length - 1) : parts.slice(0, -1).join('/').slice(folder ? folder.uri.path.replace(/\/$/u, '').length + 1 : 0) }; },
 			search: async (query, limit, stop) => { const answer = await search(query, limit, stop); return answer; }, fill, replace,
 			preview: box => {
-				let editor: CodeEditorWidget | undefined, held: { uri: string; dispose(): void } | undefined, turn = 0, gone = false;
+				let services: IInstantiationService | undefined, editor: CodeEditorWidget | undefined, held: { uri: string; dispose(): void } | undefined, turn = 0, gone = false;
 				const marks = (place: FindPreviewPlace, all: readonly FindPreviewPlace[], around?: number) => { const range = (item: FindPreviewPlace) => ({ startLineNumber: item.line, startColumn: item.column, endLineNumber: item.endLine, endColumn: item.endColumn }); decorations?.clear(); decorations = editor!.createDecorationsCollection(all.map(item => ({ range: range(item), options: { description: 'rocketbrain-find', className: item === place || item.line === place.line && item.column === place.column ? 'rb-fd-here' : 'rb-fd-there' } }))); editor!.setPosition({ lineNumber: place.line, column: place.column }); apart(all, around); editor!.revealRangeInCenter(range(place)); tell(place); };
 				// The lines between the places are left out, with a wave where they were.
 				let waves: string[] = []; const apart = (all: readonly FindPreviewPlace[], around?: number) => {
@@ -209,11 +210,11 @@ export function connectFind(workbench: FindWorkbench) {
 						if (held?.uri === place.uri) { marks(place, all, around); return; }
 						void texts.createModelReference(URI.parse(place.uri)).then(found => {
 							if (gone || own !== turn) { found.dispose(); return; }
-							editor ??= make.createInstance(CodeEditorWidget, box, { minimap: { enabled: false }, scrollBeyondLastLine: false, automaticLayout: true, lineNumbersMinChars: 4, folding: false, codeLens: false, inlayHints: { enabled: 'off' }, overviewRulerLanes: 0, stickyScroll: { enabled: false }, fixedOverflowWidgets: true }, {});
+							editor ??= (services ??= previewServices(make)).createInstance(CodeEditorWidget, box, { minimap: { enabled: false }, scrollBeyondLastLine: false, automaticLayout: true, lineNumbersMinChars: 4, folding: false, codeLens: false, inlayHints: { enabled: 'off' }, overviewRulerLanes: 0, stickyScroll: { enabled: false }, fixedOverflowWidgets: true }, {});
 							quiet(); decorations?.clear(); editor.setModel(found.object.textEditorModel); held?.dispose(); held = { uri: place.uri, dispose: () => found.dispose() }; waves = []; marks(place, all, around);
 						}).catch(() => { if (!gone && own === turn) { editor?.setModel(null); held?.dispose(); held = undefined; } });
 					},
-					dispose: () => { gone = true; quiet(); decorations?.clear(); editor?.setModel(null); editor?.dispose(); held?.dispose(); held = undefined; },
+					dispose: () => { gone = true; quiet(); decorations?.clear(); editor?.setModel(null); editor?.dispose(); services?.dispose(); held?.dispose(); held = undefined; },
 				};
 			},
 			// A table of Full-text Search opens its rows, the others their file.

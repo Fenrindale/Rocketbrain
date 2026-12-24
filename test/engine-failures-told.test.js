@@ -128,6 +128,19 @@ test('Ctrl+B and F4 say that the engine failed, and not that a name has no decla
   assert.deepEqual(await press(createJumpToSource), [NOT_DONE]); state.fails = () => false; assert.deepEqual(await press(createJumpToSource), [], 'at the declaration itself nothing happens'); assert.ok(defined >= 4); assert.deepEqual(page.editor.shown, []);
 });
 
+test('Ctrl+B at a name that the engine cannot resolve does not show the usages of the code around it', async t => {
+  const page = await project(t, { files: ['Spare.java', 'Other.java'] }), { vscode, said, state } = page, [document, other] = page.documents, place = (from, to) => ({ start: { line: 0, character: from }, end: { line: 0, character: to } }), at = new vscode.Position(0, 8);
+  page.editor.providers.registerDefinitionProvider = [['java', { provideDefinition: async () => [] }]]; vscode.window.activeTextEditor = { document, selection: { active: at } };
+  vscode.Range.prototype.contains = function ({ line, character }) { return line === this.start.line && this.start.character <= character && character <= this.end.character; };
+  for (const item of page.documents) { const { getText } = item; item.getText = range => range ? getText.call(item).slice(range.start.character, range.end.character) : getText.call(item); item.getWordRangeAtPosition = ({ character }) => { const word = [...TEXT.matchAll(/\w+/gu)].find(({ index, 0: text }) => index <= character && character <= index + text.length); return word && new vscode.Range(0, word.index, 0, word.index + word[0].length); }; }
+  const press = async (...found) => { state.found['textDocument/references'] = found.map(([{ uri }, from, to]) => ({ uri: String(uri), range: place(from, to) })); said.length = 0; await createDeclarationOrUsages(vscode)(); return said.map(item => Array.isArray(item) ? item.map(({ uri, range }) => `${path.basename(uri.fsPath)} ${range.start.character}`) : item); };
+  // The engine looks for the field or the method around the caret then. The word at the caret is Spare, and what it finds is called size.
+  assert.deepEqual(await press([document, 17, 21], [other, 17, 21]), ['No declarations or usages found.']);
+  // A package has no declaration either, and its usages are its own.
+  assert.deepEqual(await press([other, 6, 11]), [['Other.java 6']]); assert.deepEqual(await press([document, 6, 11], [other, 6, 11]), [['Other.java 6']], 'the place of the caret says that the name is known');
+  vscode.window.activeTextEditor.selection.active = new vscode.Position(0, 12); assert.deepEqual(await press([other, 17, 21]), ['No declarations or usages found.'], 'there is no name at the caret');
+});
+
 test('Ctrl+B and F4 say that the Java engine is not there, as nothing was searched then', async t => {
   // Here the definitions come from the provider of index.js: it starts an engine that has ended, and swallows it when that fails.
   const page = await project(t), { vscode, said, state, client, java } = page, [document] = page.documents; assert.equal(page.editor.providers.registerDefinitionProvider.length, 1); state.starts = false; await client().handleConnectionClosed();

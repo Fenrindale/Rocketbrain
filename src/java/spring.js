@@ -127,7 +127,8 @@ function endpointDescription(item) {
 }
 
 function yamlPrefix(text,line){return yamlCompletionContext(text,line)?.prefix||'';}
-function registerSpringFeatures(vscode, context, output, { verifiedLocalPid } = {}) {
+/** micronautNames: the names of the settings that the Micronaut support knows of a document, if it belongs to such an application. */
+function registerSpringFeatures(vscode, context, output, { verifiedLocalPid, micronautNames } = {}) {
   const subscriptions = [];
   const semantic = registerSemanticSpring(vscode, context, output);
   const runtime = registerRuntimeSpring(vscode, context, output, { analyze: semantic.analyze, verifiedLocalPid });
@@ -174,7 +175,7 @@ function registerSpringFeatures(vscode, context, output, { verifiedLocalPid } = 
   async function propertyDefinition(document,position,token){
     if(!enabled()||document.getText().length>1024*1024)return [];
     const version=document.version, target=declarationAt({uri:document.uri.toString(),text:document.getText()},position);
-    if(!target)return [];
+    if(!target||micronautNames?.(document)?.has(target.key))return [];
     const entries=await properties(document.uri,token);
     const entry=entries.find(item=>item.name===target.key);
     if(!entry?.sourceType||entry.sourceType.includes('$')||token.isCancellationRequested||document.version!==version)return [];
@@ -219,8 +220,10 @@ function registerSpringFeatures(vscode, context, output, { verifiedLocalPid } = 
       for(const key of group.replacements)resolved.add(key);
       inherited.push(...group.inherited);
     }
-    return [...result.filter(item=>!(item.kind==='feign'&&item.reason==='Inherited Feign contracts require cross-file resolution.'&&
+    const all=[...result.filter(item=>!(item.kind==='feign'&&item.reason==='Inherited Feign contracts require cross-file resolution.'&&
       resolved.has(item.uri+'\0'+item.containerName))),...inherited];
+    // A search finds the files in any order, and the lists stand still.
+    return all.sort((a,b)=>a.uri<b.uri?-1:a.uri>b.uri?1:0);
   }
   /** Asked for by the user or by a program that has just written the files: whatever nobody told of is found as well. */
   const endpointsAnew = token => { javaFiles.checkAll(); return endpoints(token); };
@@ -240,7 +243,8 @@ function registerSpringFeatures(vscode, context, output, { verifiedLocalPid } = 
       const prefixWithDot = prefix ? prefix + '.' : '';
       const entries = await properties(document.uri,token);
       if (token.isCancellationRequested||document.version!==version) return [];
-      const seen = new Set();
+      // Micronaut lists its names in .properties files itself. In YAML nobody else does.
+      const seen = new Set(yaml ? [] : micronautNames?.(document));
       return entries.filter(entry => !prefix || entry.name.startsWith(prefixWithDot)).flatMap(entry => {
         const label = entry.name.slice(prefixWithDot.length);
         if (seen.has(label)) return []; seen.add(label);
@@ -266,10 +270,11 @@ function registerSpringFeatures(vscode, context, output, { verifiedLocalPid } = 
   }));
   subscriptions.push(vscode.commands.registerCommand('rocketbrain.spring.endpointList', async () =>
     (await endpoints()).map(({ name, containerName, method, uri, range }) => ({ name, container: [containerName, method].filter(Boolean).join('.'), uri, range }))));
+  // The button in the title of the analysis view hands over the row in focus, which is no endpoint.
   subscriptions.push(vscode.commands.registerCommand('rocketbrain.spring.endpoints', async (endpoint) => {
     const items = await endpointsAnew();
     let item;
-    if (endpoint) {
+    if (endpoint?.uri && endpoint.range) {
       item = items.find(candidate => candidate.uri === endpoint.uri && candidate.kind === endpoint.kind &&
         candidate.path === endpoint.path && candidate.method === endpoint.method && candidate.clientType === endpoint.clientType &&
         candidate.range.start.line === endpoint.range?.start?.line && candidate.range.start.character === endpoint.range?.start?.character);

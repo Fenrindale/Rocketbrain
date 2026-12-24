@@ -24,11 +24,12 @@ function withEvents(java) {
 
 /**
  * list, frame, tick: as openEditor takes them. marked: the text with a "|" at the caret. settings: of the extension, by their whole names.
- * types(before, at): the expressions that end at a place; members(before): the rows of the engine behind a dot. wait: how long the
+ * types(before, at): the expressions that end at a place; members(before): the rows of the engine behind a dot; words(word): those at a
+ * word, where the engine names packages as well. wait: how long the
  * compiler, the engine and Alt+Enter take, in milliseconds of the clock of the test. isQuick: whether the editor asks by itself at a
  * letter; the app holds that back, so nothing may rely on it.
  */
-function openJava(list, frame, marked, tick, { settings = {}, types = () => [], members = () => [], offers = [], wait = {}, lag = 0, isQuick = false } = {}) {
+function openJava(list, frame, marked, tick, { settings = {}, types = () => [], members = () => [], words = () => [], offers = [], wait = {}, lag = 0, isQuick = false } = {}) {
   const pause = time => time ? new Promise(done => { setTimeout(done, time); }) : undefined, asked = [];
   const java = commandEditor(marked, { settings, types: async (...call) => { await pause(wait.types); return types(...call); }, offers: async () => { await pause(wait.offers); return offers; },
     // As in Code OSS, only a list that is open is hidden, and none is asked for while one is.
@@ -42,7 +43,7 @@ function openJava(list, frame, marked, tick, { settings = {}, types = () => [], 
       additionalTextEdits: item.additionalTextEdits?.map(edit => ({ range: range(edit.range), text: edit.newText })), command: item.command && { id: item.command.command, title: item.command.title, arguments: item.command.arguments } })) };
   } });
   const engine = { _debugDisplayName: 'engine', triggerCharacters: ['.'], async provideCompletionItems(model, { lineNumber, column }, context) {
-    const before = model.getLineContent(lineNumber).slice(0, column - 1), word = /[\p{L}\p{N}_$]*$/u.exec(before)[0], names = before.endsWith(`.${word}`) ? members(before.slice(0, before.length - word.length - 1)) : [], one = { who: 'engine', how: HOW[context.triggerKind], at: before.trim() }; asked.push(one); await pause(wait.members); one.isDone = true;
+    const before = model.getLineContent(lineNumber).slice(0, column - 1), word = /[\p{L}\p{N}_$]*$/u.exec(before)[0], names = before.endsWith(`.${word}`) ? members(before.slice(0, before.length - word.length - 1)) : words(word), one = { who: 'engine', how: HOW[context.triggerKind], at: before.trim() }; asked.push(one); await pause(wait.members); one.isDone = true;
     return { suggestions: names.map(label => ({ label, kind: METHOD, insertText: label, range: { startLineNumber: lineNumber, endLineNumber: lineNumber, startColumn: column - word.length, endColumn: column } })) };
   } };
   const [commands, templates] = java.providers, page = openEditor(list, frame, marked, [engine, ours(commands, 'commands'), ours(templates, 'templates')], tick), { model, controller } = page, { editor } = controller;

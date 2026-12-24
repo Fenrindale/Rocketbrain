@@ -8,6 +8,7 @@ import type { ServicesAccessor } from '../../platform/instantiation/common/insta
 import { IEditorService } from '../services/editor/common/editorService.js';
 import { findOwnerLook } from './rocketbrainFindWindow.js';
 import type { FindUsages } from './rocketbrainFindWindow.js';
+import { previewServices } from './rocketbrainPreviewServices.js';
 import { treeRowPlace } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 import { showTargetList } from './rocketbrainTargetList.js';
@@ -115,7 +116,7 @@ export function connectDefinitions(workbench: DefinitionWorkbench): { dispose():
 		const caretPlace = () => { editor!.revealPosition(position!); const at = editor!.getScrolledVisiblePosition(position!), box = editor!.getDomNode()?.getBoundingClientRect(); return at && box ? { x: box.left + at.left, y: box.top + at.top, line: at.height } : undefined; };
 		const anchor = row ? { x: row.left, y: row.top, line: row.bottom - row.top } : caretPlace(); if (!anchor) return;
 		const code = (into: HTMLElement): DefinitionCode => {
-			let view: CodeEditorWidget | undefined, held: { uri: string; dispose(): void } | undefined, turn = 0, isGone = false, wantsFocus = false;
+			let services: IInstantiationService | undefined, view: CodeEditorWidget | undefined, held: { uri: string; dispose(): void } | undefined, turn = 0, isGone = false, wantsFocus = false;
 			const lines = ({ line, endLine }: Definition) => {
 				const last = view!.getModel()?.getLineCount() ?? 1, end = Math.min(endLine, last), hidden = [...line > 1 ? [{ startLineNumber: 1, startColumn: 1, endLineNumber: line - 1, endColumn: 1 }] : [], ...end < last ? [{ startLineNumber: end + 1, startColumn: 1, endLineNumber: last, endColumn: 1 }] : []];
 				view!.setHiddenAreas(hidden); view!.setPosition({ lineNumber: Math.min(line, last), column: 1 }); view!.setScrollPosition({ scrollTop: 0, scrollLeft: 0 }); if (wantsFocus) view!.focus();
@@ -125,12 +126,12 @@ export function connectDefinitions(workbench: DefinitionWorkbench): { dispose():
 					const own = ++turn; if (held?.uri === row.uri) { lines(row); return; }
 					void texts.createModelReference(URI.parse(row.uri)).then(found => {
 						if (isGone || own !== turn) { found.dispose(); return; }
-						view ??= make.createInstance(CodeEditorWidget, into, { readOnly: true, domReadOnly: true, lineNumbers: 'off', glyphMargin: false, lineDecorationsWidth: 8, folding: false, minimap: { enabled: false }, scrollBeyondLastLine: false, automaticLayout: true, codeLens: false, inlayHints: { enabled: 'off' }, overviewRulerLanes: 0, stickyScroll: { enabled: false }, renderLineHighlight: 'line', fixedOverflowWidgets: true, contextmenu: false }, { isSimpleWidget: true });
+						view ??= (services ??= previewServices(make)).createInstance(CodeEditorWidget, into, { readOnly: true, domReadOnly: true, lineNumbers: 'off', glyphMargin: false, lineDecorationsWidth: 8, folding: false, minimap: { enabled: false }, scrollBeyondLastLine: false, automaticLayout: true, codeLens: false, inlayHints: { enabled: 'off' }, overviewRulerLanes: 0, stickyScroll: { enabled: false }, renderLineHighlight: 'line', fixedOverflowWidgets: true, contextmenu: false }, { isSimpleWidget: true });
 						view.setModel(found.object.textEditorModel); held?.dispose(); held = { uri: row.uri, dispose: () => found.dispose() }; lines(row);
 					}).catch(error => { if (!isGone && own === turn) { open?.close(); workbench.say(error); } });
 				},
 				focus: () => { wantsFocus = true; if (view) view.focus(); else into.parentElement?.focus({ preventScroll: true }); },
-				dispose: () => { isGone = true; view?.setModel(null); view?.dispose(); held?.dispose(); held = undefined; },
+				dispose: () => { isGone = true; view?.setModel(null); view?.dispose(); services?.dispose(); held?.dispose(); held = undefined; },
 			};
 		};
 		const own = open = showDefinitionPopup({ root, menu: workbench.menu, code, size: sizeBefore(), closed: stays => { if (open === own) open = undefined; if (stays && row) row.back(); else if (stays && editor?.getModel()) editor.focus(); },

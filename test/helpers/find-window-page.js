@@ -28,7 +28,9 @@ export class ReplacePattern {
   constructor(replace, info) { this.replace = replace; this.regex = globalThis.rbRegex(info, ''); this.regular = info.isRegExp; }
   getReplaceString(text) { const found = this.regex.exec(text); return !found || found[0].length !== text.length ? null : this.regular ? text.replace(this.regex, this.replace) : this.replace; }
 }
-export class CodeEditorWidget {}`;
+export class CodeEditorWidget {}
+export const IEditorProgressService = 'IEditorProgressService', emptyProgressRunner = { total() {}, worked() {}, done() {} };
+export class ServiceCollection { constructor(...entries) { this.own = new Map(entries); } }`;
 const services = { name: 'code-oss', setup(build) {
   build.onResolve({ filter: /^\.\.\/(?:\.\.|contrib|services)\// }, () => ({ path: 'all', namespace: 'code-oss' }));
   build.onLoad({ filter: /.*/, namespace: 'code-oss' }, () => ({ contents, loader: 'js' }));
@@ -100,9 +102,12 @@ function setUp({ files, mode, state, answers, project, folder }) {
       changeViewZones(run) { run({ addZone(zone) { const id = String(zones.size); zones.set(id, zone); zone.domNode.style.height = `${zone.heightInPx}px`; node.children[zone.afterLineNumber - 1].append(zone.domNode); return id; }, removeZone(id) { zones.get(id)?.domNode.remove(); } }); } };
     return { ...areas, setModel(next) { shown = next; draw([]); }, createDecorationsCollection(list) { draw(list); return { clear() { draw([]); } }; }, setPosition() {}, revealRangeInCenter() {}, addContentWidget(widget) { const { position } = widget.getPosition(), line = node.children[position.lineNumber - 1], at = line.getBoundingClientRect(), box_ = node.getBoundingClientRect(), one = widget.getDomNode(); Object.assign(one.style, { position: 'absolute', top: `${at.bottom - box_.top + node.scrollTop}px`, left: `${50 + 7 * position.column}px` }); node.append(one); }, removeContentWidget(widget) { widget.getDomNode().remove(); }, dispose() { node.remove(); } };
   };
+  // As in Code OSS, the services of the window lack one that an editor needs for its intentions; `editors` counts the previews and what is left of them.
+  window.editors = { made: 0, held: 0 }; const makes = { createInstance() { throw Error('[createInstance] CodeActionController depends on UNKNOWN service editorProgressService.'); },
+    createChild: ({ own }) => { window.editors.held++; return { createInstance: (...args) => { if (typeof own.get('IEditorProgressService')?.showWhile !== 'function') makes.createInstance(); window.editors.made++; return createInstance(...args); }, dispose() { window.editors.held--; } }; } };
   const missing = () => { throw Error('No such file'); };
   const services = {
-    ISearchService: { textSearch: search }, IBulkEditService: { apply }, IInstantiationService: { createInstance }, IModelService: { getModel: model },
+    ISearchService: { textSearch: search }, IBulkEditService: { apply }, IInstantiationService: makes, IModelService: { getModel: model },
     IConfigurationService: { getValue: key => typeof key === 'string' ? settings[key] : { files: { exclude: { '**/.git': true } }, search: { exclude: {}, useIgnoreFiles: true } } },
     IWorkspaceContextService: { getWorkspace: () => ({ folders: project ? [{ uri: new URI(folder ?? project), name: project.split('/').at(-1) }] : [] }) },
     ITextModelService: { createModelReference: async uri => ({ object: { textEditorModel: model(uri) ?? missing() }, dispose() {} }) },

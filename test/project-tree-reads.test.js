@@ -22,6 +22,12 @@ const wait = time => new Promise(resolve => setTimeout(resolve, time));
 const QUIET = 700;
 const events = () => { const heard = new Set(); return { on: run => { heard.add(run); return { dispose: () => heard.delete(run) }; }, fire: value => { for (const run of [...heard]) run(value); }, heard }; };
 
+/** A symbol as the editor hands it out: made a text, it tells neither its place nor its detail nor its children. */
+class EditorSymbol {
+  constructor({ children = [], ...own }) { Object.assign(this, own, { children: children.map(child => new EditorSymbol(child)) }); }
+  toJSON() { return { name: this.name, kind: String(this.kind), location: {}, containerName: '' }; }
+}
+
 class View {
   constructor(tree, open) { Object.assign(this, { tree, open, told: [], lost: 0, asked: 0, done: Promise.resolve() });
     tree.onDidChangeTreeData(rows => { this.told.push(rows); this.done = this.done.then(() => this.draw(rows)); }); }
@@ -60,7 +66,7 @@ async function host(t, { given = PROJECT, open = ['src', 'main', 'java', 'demo',
     TreeItem: class { constructor(label, collapsibleState) { Object.assign(this, { label, collapsibleState }); } }, TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 },
     FileType: { File: 1, Directory: 2, SymbolicLink: 64 }, SymbolKind: { Class: 4, Interface: 10, Enum: 9, Struct: 22 },
     Uri: { file: uriOf, joinPath: (owner, ...parts) => uriOf(path.join(owner.fsPath, ...parts)) }, window: { tabGroups: { all: [] } },
-    commands: { executeCommand: async (id, ...args) => { if (id !== 'vscode.executeDocumentSymbolProvider') return undefined; counts.symbols++; return symbols?.(args[0]); } },
+    commands: { executeCommand: async (id, ...args) => { if (id !== 'vscode.executeDocumentSymbolProvider') return undefined; counts.symbols++; return (await symbols?.(args[0]))?.map(symbol => new EditorSymbol(symbol)); } },
     workspace: { workspaceFolders: [{ uri: uriOf(root), name: 'shop' }], textDocuments: [],
       getConfiguration: (section, resource) => ({ get: key => { asked.push([section, key, resource]); return exclude; } }),
       onDidChangeTextDocument: typed.on, onDidSaveTextDocument: saved.on, onDidCloseTextDocument: closed.on, onDidChangeConfiguration: settings.on,
@@ -207,6 +213,14 @@ test('the members of the file that is written are renewed, not the tree', async 
   names = ['level', 'shade']; assert.deepEqual(await type(), [[], 1, [h.at(name)]]); assert.match(h.view.text().join('\n'), /^ +shade \|/mu); assert.equal(h.view.lost, 0);
   // Written by another program while no editor has it.
   h.vscode.workspace.textDocuments.length = 0; names = ['glow']; h.hear('change', name); await h.view.quiet(); assert.match(h.view.text().join('\n'), /^ +glow \|/mu); assert.doesNotMatch(h.view.text().join('\n'), /^ +level \|/mu);
+});
+
+test('a member with another detail, another place or members of its own is drawn anew', async t => {
+  let inner = { name: 'level', kind: 8, detail: 'int', selectionRange: at(3) }; const symbols = uri => [{ name: path.basename(uri.fsPath, '.java'), kind: 4, selectionRange: at(2), children: [inner] }];
+  const h = await host(t, { given: { 'src/main/java/demo/Lamp.java': LAMP }, options: { members: true }, open: ['src', 'main', 'java', 'demo', 'Lamp', 'level'], symbols }), name = 'src/main/java/demo/Lamp.java', document = h.document(name, LAMP); h.vscode.workspace.textDocuments.push(document);
+  await h.view.quiet(); const type = async next => { inner = next; h.view.told.length = 0; h.typed.fire({ document, contentChanges: [{}] }); await h.view.quiet(); return [h.view.told.length, h.view.text().filter(row => /project\.member/u.test(row)).slice(1).map(row => row.split(' | ').filter((_, index) => index !== 1).join('|').trim())]; };
+  assert.deepEqual(await type({ ...inner }), [0, ['level|int|0']]); assert.deepEqual(await type({ ...inner, detail: 'long' }), [1, ['level|long|0']]);
+  assert.equal((await type({ ...inner, selectionRange: at(5) }))[0], 1); assert.deepEqual(await type({ ...inner, children: [{ name: 'deep', kind: 8, selectionRange: at(6) }] }), [1, ['level|long|1', 'deep||0']]);
 });
 
 test('a row that changes while the rows of its folder are drawn is told of when the editor has them all', async t => {

@@ -23,6 +23,8 @@ export function mountFirstRun(root: HTMLElement, element: FirstRunElement,
 	overlay.setAttribute('role', 'dialog');
 	overlay.setAttribute('aria-modal', 'true');
 	overlay.setAttribute('aria-label', 'Import Settings');
+	// A click beside the page gives the focus to the overlay. On the body the keys would pass it by and reach the hidden editor.
+	overlay.tabIndex = -1;
 	const panel = element('div', 'rb-first-run-panel');
 	overlay.append(panel);
 	root.append(overlay);

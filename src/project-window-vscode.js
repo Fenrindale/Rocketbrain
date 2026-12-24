@@ -464,7 +464,8 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
     if (!opensNow(uri.toString())) return;
     return open(item);
   }
-  async function revealUri(uri) {
+  /** Selects the row of a path. What shows it only after a change says `{ focus: false }`: the user may be typing elsewhere by then. */
+  async function revealUri(uri, options) {
     if (!localUri(uri) || !project.containingFolder(uri)) throw Error('Select a local Project path.');
     let item = await project.findPath(uri);
     if (!item && project.viewMode !== 'project') {
@@ -474,7 +475,14 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
       item = await project.findPath(uri);
     }
     if (!item) throw Error('The Project path is unavailable in this view.');
-    await projectView.reveal(item, { select: true, focus: true, expand: true });
+    const show = row => projectView.reveal(row, { select: true, focus: options?.focus !== false, expand: true });
+    try { await show(item); }
+    catch (error) {
+      // The rows were read again just then, and the one found before is no longer in the view.
+      const again = await project.findPath(uri);
+      if (!again) throw error;
+      await show(again);
+    }
     return true;
   }
   async function preview(item) {

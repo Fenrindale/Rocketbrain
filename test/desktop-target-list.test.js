@@ -10,7 +10,7 @@ const esbuild = require('esbuild');
 const { browserRuntime } = require('./helpers/browser-runtime');
 
 const workbench = path.join(__dirname, '..', 'desktop', 'workbench'), runtime = browserRuntime(), browser = { skip: runtime.skip, timeout: 120_000 };
-const contents = `export const ICodeEditorService = 'ICodeEditorService', IEditorService = '', ITextModelService = '', IInstantiationService = '', CodeEditorWidget = class {}, URI = {};
+const contents = `export const ICodeEditorService = 'ICodeEditorService', IEditorService = '', ITextModelService = '', IInstantiationService = '', CodeEditorWidget = class {}, ServiceCollection = class {}, IEditorProgressService = '', emptyProgressRunner = {}, URI = {};
 export const CommandsRegistry = { registerCommand(id, run) { (globalThis.rbCommands ??= {})[id] = run; return { dispose() { delete globalThis.rbCommands[id]; } }; } };`;
 const codeOss = { name: 'code-oss', setup(build) { build.onResolve({ filter: /^\.\.\/(?:\.\.|contrib|services)\// }, () => ({ path: 'all', namespace: 'code-oss' })); build.onLoad({ filter: /.*/, namespace: 'code-oss' }, () => ({ contents, loader: 'js' })); } };
 const colors = { foreground: '#dfe1e5', 'menu-background': '#2b2d30', 'list-activeSelectionBackground': '#2e436e', 'list-activeSelectionForeground': '#fff', 'editor-background': '#191a1c', descriptionForeground: '#868a91', disabledForeground: '#6f737a', 'testing-iconPassed': '#5fad65' };

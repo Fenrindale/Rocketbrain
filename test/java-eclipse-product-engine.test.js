@@ -13,7 +13,8 @@ const definitionFeedback = require('../src/java/definition-feedback');
 const eclipseModel = require('../src/java/eclipse-isolated-model');
 const { reviewEclipseWorkspace } = require('../src/java/project-import');
 
-test('an open Eclipse project never reaches the main JDT before review; the shadow restores Ctrl+click', async t => {
+/** An opened Eclipse project with the real Java feature and stand-ins for both engines. watched: what the file watchers were told to call. */
+function eclipseWindow(t, { isDesktop = false } = {}) {
   const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'rb-eclipse-engine-')));
   t.after(() => {
     assert.equal(path.dirname(base), fs.realpathSync.native(os.tmpdir()));
@@ -35,16 +36,17 @@ test('an open Eclipse project never reaches the main JDT before review; the shad
     '<classpathentry kind="output" path="bin"/></classpath>');
   const original = [projectFile, classpathFile].map(file => fs.readFileSync(file));
   const saved = new Map();
-  const disposable = () => ({ dispose() {}, refresh() {}, async stop() {},
+  const disposable = () => ({ dispose() {}, refresh() {}, check() {}, async stop() {},
     async stopSessions() {}, hasActiveSessions: () => false, hasActiveRunsOrTasks: () => false });
   const uri = fsPath => ({ scheme: 'file', fsPath, toString: () => pathToFileURL(fsPath).href });
-  let definition, librarySourceRead, mainStarts = 0, shadows = 0, stops = 0, requests = 0;
+  let definition, librarySourceRead;
+  const seen = { mainStarts: 0, shadows: 0, stops: 0, requests: 0, watched: [], items: [] };
   const target = [{ uri: uri(path.join(javaRoot, 'Helper.java')) }];
   const vscode = {
     Uri: { file: uri }, StatusBarAlignment: { Left: 1, Right: 2 }, env: {},
     debug: { activeDebugSession: undefined },
     window: { createOutputChannel: () => ({ appendLine() {}, dispose() {} }),
-      createStatusBarItem: () => ({ show() {}, hide() {}, dispose() {} }) },
+      createStatusBarItem: () => { const item = { show() {}, hide() {}, dispose() {} }; seen.items.push(item); return item; } },
     workspace: { isTrusted: true, workspaceFolders: [{ uri: uri(root), name: 'app', index: 0 }],
       textDocuments: [], getConfiguration: () => ({ get(key, fallback) {
         if (key === 'enabled') return true;
@@ -52,7 +54,8 @@ test('an open Eclipse project never reaches the main JDT before review; the shad
         if (key === 'serverPath') return 'C:\\fixture-jdt';
         return fallback;
       } }),
-      createFileSystemWatcher: disposable, onDidChangeWorkspaceFolders: disposable,
+      createFileSystemWatcher: pattern => ({ ...disposable(), ...Object.fromEntries(['onDidChange', 'onDidCreate', 'onDidDelete'].map(event =>
+        [event, call => { seen.watched.push({ pattern, event, call }); return disposable(); }])) }), onDidChangeWorkspaceFolders: disposable,
       onDidOpenTextDocument: disposable, onDidGrantWorkspaceTrust: disposable,
       onDidChangeConfiguration: disposable, onDidCloseTextDocument: disposable },
     commands: { executeCommand: async () => {}, registerCommand: disposable },
@@ -65,11 +68,13 @@ test('an open Eclipse project never reaches the main JDT before review; the shad
     ['node:path', path], ['node:crypto', require('node:crypto')],
     ['node:worker_threads', { Worker: class {} }],
     ['../project-files-vscode', require('../src/project-files-vscode')],
+    ['./bundled-engine', { bundledEngine: () => undefined, useBundledEngine() {}, setProjectSdk() {} }],
+    ['./desktop-runtime', { discoverDesktopJdk() {}, updateManagedDebugger() {}, inspectDesktopRuntime: () => ({ jdk: { path: 'C:\\fixture-jdk' }, serverPath: 'C:\\fixture-jdt', problems: [] }) }],
     ['./project-sdks', { createSdkTable: () => ({ list: () => [], update() {} }) }],
     ['./source-root-start', { triggerFiles: async () => [], addTestFolders: async () => {} }],
     ['./local-storage', { resolveJavaStorage: () => ({ globalPath: path.join(base, 'global'),
       workspacePath: path.join(base, 'cache'), hasWorkspaceStorage: false }) }],
-    ['../workspace-mode', { isRocketbrainDesktop: () => false }],
+    ['../workspace-mode', { isRocketbrainDesktop: () => isDesktop }],
     ['./startup', { ...startup, registerJavaAutostart: () => disposable() }],
     ['./project-analysis-core', projectAnalysis],
     ['./definition-feedback', definitionFeedback],
@@ -85,14 +90,14 @@ test('an open Eclipse project never reaches the main JDT before review; the shad
       assert.equal(options.allowLibraryDefinitions, true);
       assert.equal(eclipseModel.validEclipseIsolatedModel(options.record,
         path.join(base, 'global', 'eclipse-isolated'), [root]), true);
-      shadows++;
+      seen.shadows++;
       return { async start() { return { status: 'ready' }; },
-        async definition() { requests++; return target; },
+        async definition() { seen.requests++; return target; },
         async classFileContents(uri) { return `isolated:${uri.toString()}`; },
-        async stop() { stops++; } };
+        async stop() { seen.stops++; } };
     } }],
     ['vscode-languageclient/node', { LanguageClient: class {
-      constructor() { mainStarts++; throw Error('Original Eclipse metadata reached main JDT.'); }
+      constructor() { seen.mainStarts++; throw Error('Original Eclipse metadata reached main JDT.'); }
     } }]
   ]);
   const source = fs.readFileSync(path.join(__dirname, '../src/java/index.js'), 'utf8');
@@ -100,22 +105,28 @@ test('an open Eclipse project never reaches the main JDT before review; the shad
   const generic = new Proxy({}, { get(_target, name) {
     return String(name).startsWith('register') ? () => disposable() : undefined;
   } });
-  vm.runInNewContext('(function(require,module,exports){' + source + '\n})', { process })(
+  vm.runInNewContext('(function(require,module,exports){' + source + '\n})', { process, setTimeout, clearTimeout })(
     name => imports.get(name) || generic, loaded, loaded.exports);
   const context = { workspaceState: { get: key => saved.get(key),
     async update(key, value) { if (value === undefined) saved.delete(key); else saved.set(key, value); } },
     globalState: { get: key => saved.get(key),
       async update(key, value) { if (value === undefined) saved.delete(key); else saved.set(key, value); } } };
-  const java = loaded.exports.registerJavaFeatures(context, vscode);
+  return { base, workspace, root, javaRoot, projectFile, classpathFile, original, saved, uri, target, vscode, context, seen,
+    register: () => loaded.exports.registerJavaFeatures(context, vscode), definition: (...args) => definition(...args), librarySourceRead: (...args) => librarySourceRead(...args) };
+}
+
+test('an open Eclipse project never reaches the main JDT before review; the shadow restores Ctrl+click', async t => {
+  const { base, workspace, root, javaRoot, projectFile, classpathFile, original, saved, uri, target, vscode, seen, register, definition, librarySourceRead } = eclipseWindow(t);
+  const java = register();
   try {
     assert.equal((await java.start()).state, 'eclipse-review-required');
-    assert.equal(mainStarts, 0);
-    assert.equal(shadows, 0);
+    assert.equal(seen.mainStarts, 0);
+    assert.equal(seen.shadows, 0);
     const plain = path.join(base, 'plain');
     fs.mkdirSync(plain);
     vscode.workspace.workspaceFolders.push({ uri: uri(plain), name: 'plain', index: 1 });
     assert.equal((await java.start()).state, 'eclipse-review-required');
-    assert.equal(mainStarts, 0, 'a second workspace root cannot bypass Eclipse metadata review');
+    assert.equal(seen.mainStarts, 0, 'a second workspace root cannot bypass Eclipse metadata review');
     vscode.workspace.workspaceFolders.pop();
     const plan = eclipseModel.reviewEclipseIsolatedModel(reviewEclipseWorkspace(workspace), 'app');
     assert.equal((await java.prepareEclipseIsolatedModel(plan, root)).status, 'prepared');
@@ -125,7 +136,7 @@ test('an open Eclipse project never reaches the main JDT before review; the shad
       version: 1, isClosed: false };
     assert.equal(await definition(document, { line: 0, character: 0 },
       { isCancellationRequested: false }), target);
-    assert.equal(requests, 1);
+    assert.equal(seen.requests, 1);
     const virtualClass = { toString: () => 'jdt://contents/java.base/java.lang/String.java?=Eclipse' };
     assert.equal(await librarySourceRead(virtualClass), `isolated:${virtualClass}`);
     const isolatedChoice = await java.prepareEclipseIsolatedModel(plan, root);
@@ -137,20 +148,20 @@ test('an open Eclipse project never reaches the main JDT before review; the shad
     assert.equal(java.getState().state, 'stopped');
     await java.restoreEclipseModel(root, originalChoice.previous);
     assert.equal(java.getState().state, 'eclipse-isolated');
-    assert.equal(mainStarts, 0);
+    assert.equal(seen.mainStarts, 0);
     assert.equal((await java.restart()).state, 'eclipse-isolated');
-    assert.equal(shadows, 5);
-    assert.equal(stops, 4);
-    assert.equal(mainStarts, 0);
+    assert.equal(seen.shadows, 5);
+    assert.equal(seen.stops, 4);
+    assert.equal(seen.mainStarts, 0);
     for (const [index, file] of [projectFile, classpathFile].entries()) {
       assert.deepEqual(fs.readFileSync(file), original[index]);
     }
   } finally { await java.dispose(); }
-  const reopened = loaded.exports.registerJavaFeatures(context, vscode);
+  const reopened = register();
   try {
     assert.equal((await reopened.start()).state, 'eclipse-isolated');
-    assert.equal(shadows, 6);
-    assert.equal(mainStarts, 0);
+    assert.equal(seen.shadows, 6);
+    assert.equal(seen.mainStarts, 0);
     const document = { languageId: 'java', uri: uri(path.join(javaRoot, 'Usage.java')),
       version: 1, isClosed: false };
     assert.equal(await definition(document, { line: 0, character: 0 },
@@ -164,10 +175,31 @@ test('an open Eclipse project never reaches the main JDT before review; the shad
     assert.ok(shadowText.includes(declared));
     fs.writeFileSync(shadowProject, shadowText.replace(declared, outside));
     assert.equal((await reopened.restart()).state, 'eclipse-review-required');
-    assert.equal(shadows, 6, 'changed linked resources must stop before another JDT launch');
-    assert.equal(mainStarts, 0);
+    assert.equal(seen.shadows, 6, 'changed linked resources must stop before another JDT launch');
+    assert.equal(seen.mainStarts, 0);
     for (const [index, file] of [projectFile, classpathFile].entries()) {
       assert.deepEqual(fs.readFileSync(file), original[index]);
     }
   } finally { await reopened.dispose(); }
+});
+
+test('the separate Java model is left when the Eclipse files say something else, and only then', async t => {
+  const { workspace, root, projectFile, classpathFile, seen, register } = eclipseWindow(t, { isDesktop: true });
+  const java = register(), plan = eclipseModel.reviewEclipseIsolatedModel(reviewEclipseWorkspace(workspace), 'app');
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const tell = async () => { const told = seen.watched.filter(({ pattern, event }) => String(pattern).includes('.classpath') && event === 'onDidChange'); assert.ok(told.length); for (const { call } of told) call({ fsPath: classpathFile }); await wait(900); };
+  try {
+    java.setWorkspaceMode('intellij'); await java.prepareEclipseIsolatedModel(plan, root);
+    assert.equal(java.getState().state, 'eclipse-isolated', java.getState().message);
+    fs.writeFileSync(projectFile, fs.readFileSync(projectFile)); await tell();
+    assert.deepEqual([java.getState().state, seen.stops], ['eclipse-isolated', 0], 'the same text saved again changes nothing');
+    fs.mkdirSync(path.join(root, 'more')); fs.writeFileSync(classpathFile, fs.readFileSync(classpathFile, 'utf8').replace('<classpathentry kind="con"', '<classpathentry kind="src" path="more"/>$&'));
+    await tell();
+    assert.deepEqual([java.getState().state, java.getState().ready, seen.stops], ['eclipse-review-required', false, 1]);
+    assert.match(java.getState().message, /files changed/u);
+    assert.ok(seen.items.some(item => item.text === '$(coffee) Java · Project import'), seen.items.map(item => item.text).join());
+    // Importing it again brings it back.
+    await java.prepareEclipseIsolatedModel(eclipseModel.reviewEclipseIsolatedModel(reviewEclipseWorkspace(workspace), 'app'), root);
+    assert.deepEqual([java.getState().state, seen.shadows, seen.mainStarts], ['eclipse-isolated', 2, 0]);
+  } finally { await java.dispose(); }
 });

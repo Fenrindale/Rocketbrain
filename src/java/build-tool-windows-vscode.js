@@ -3,7 +3,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const M = require('./workbench-model');
-const {TOOLS, descriptor, buildWindowModel} = require('./build-tool-window-model');
+const {TOOLS, GONE, descriptor, existingTasks, buildWindowModel} = require('./build-tool-window-model');
+const {onDidChangeModel} = require('../project-model-changes');
 const {reviewBuildImportSettings} = require('./build-import-settings');
 const {reviewGradleLink, verifyGradleLink} = require('./gradle-link');
 
@@ -60,12 +61,17 @@ function registerBuildToolWindows(vscode, workbench, output, context) {
       changes[tool]?.fire(undefined);
     }
   }
+  // The node as the tree has it now. Each reading of the projects makes new ones, also while a question is open or a build runs.
+  const nodeNow = (tool,node) => {
+    const now = node && models[tool].nodes.get(node.id);
+    return now && now.projectUri === node.projectUri && now.root === node.root ? now : undefined;
+  };
   function selectedNode(tool,arg) {
     const model = models[tool], value = arg || views[tool].selection?.[0];
     if (!value) return null;
     if (value.projectUri && !value.id) return null;
-    const node = model.nodes.get(typeof value === 'string' ? value : value.id);
-    if (!node || typeof value === 'object' && node !== value) throw M.fail('The build tool selection changed. Refresh the view.');
+    const node = typeof value === 'string' ? model.nodes.get(value) : nodeNow(tool,value);
+    if (!node) throw M.fail('The build tool selection changed. Refresh the view.');
     return node;
   }
   async function chooseProject(tool,arg) {
@@ -84,17 +90,20 @@ function registerBuildToolWindows(vscode, workbench, output, context) {
   }
   function currentProject(tool,node,{allowChangedBuildFiles=false}={}) {
     check();
-    if (!node || node.tool !== tool || models[tool].nodes.get(node.id) !== node || node.kind !== 'project' ||
-        node.children.some(child => child.kind === 'stale' &&
-          (!allowChangedBuildFiles || child.detail !== 'Build files changed after Java project observation.'))) {
-      throw M.fail('Refresh the observed build project before using this action.');
-    }
-    const project = snapshot().projects.find(item => item.id === node.projectId && item.tool === tool &&
-      item.uri === node.projectUri && item.root === node.root && item.buildFingerprint === node.fingerprint);
+    const now = nodeNow(tool,node);
+    const problem = now?.children.find(child => child.kind === 'stale' &&
+      (!allowChangedBuildFiles || child.detail !== 'Build files changed after Java project observation.'));
+    if (problem) throw M.fail(`${now.label}: ${problem.detail}`);
+    // A reload takes the build files as they are now: that the projects were read again since the click changes nothing about it.
+    const project = now?.kind === 'project' && now.tool === tool && snapshot().projects.find(item => item.id === node.projectId &&
+      item.tool === tool && item.uri === node.projectUri && item.root === node.root &&
+      (allowChangedBuildFiles || item.buildFingerprint === node.fingerprint));
     if (!project) throw M.fail('The imported build project changed. Refresh the tool window.');
+    // Moved away a moment ago: the projects are about to be read again.
+    if (!fs.existsSync(project.root)) throw M.fail(`${project.name}: ${GONE}`);
     M.workspacePath(project.root,roots());
     if (!allowChangedBuildFiles &&
-        (M.buildFingerprint(project.root) !== project.buildFingerprint || descriptor(project,roots()) !== node.descriptor)) {
+        (M.buildFingerprint(project.root) !== project.buildFingerprint || descriptor(project,roots()) !== now.descriptor)) {
       throw M.fail('Build files changed after observation. Refresh the Java project and review this action again.');
     }
     return project;
@@ -175,7 +184,8 @@ function registerBuildToolWindows(vscode, workbench, output, context) {
         moduleFingerprint:M.verifiedModuleGraph(project.root,tool,roots())?.fingerprint};
     });
     const choice = await vscode.window.showWarningMessage(
-      `Reload all ${nodes.length} observed ${WINDOWS[tool].title} projects? Build configuration may run during import.`,
+      (nodes.length === 1 ? `Reload the ${WINDOWS[tool].title} project ${nodes[0].label}? ` :
+        `Reload all ${nodes.length} ${WINDOWS[tool].title} projects? `) + 'Build configuration may run during import.',
       {modal:true},'Reload All');
     if (choice !== 'Reload All') return null;
     for (const item of reviewed) {
@@ -189,11 +199,9 @@ function registerBuildToolWindows(vscode, workbench, output, context) {
     }
     const results = [];
     for (const item of reviewed) {
-      const current = models[tool].nodes.get(item.node.id);
-      if (!current || current.fingerprint !== item.node.fingerprint ||
-          current.projectUri !== item.node.projectUri) {
-        throw M.fail('The project list changed during reload. Review the remaining projects.');
-      }
+      const current = nodeNow(tool,item.node);
+      // A module that the reloaded build no longer names has left the list.
+      if (!current && !snapshot().projects.some(project => project.uri === item.project.uri)) continue;
       results.push(await reloadOne(tool,current,true,item));
     }
     return results;
@@ -231,9 +239,9 @@ function registerBuildToolWindows(vscode, workbench, output, context) {
   async function runTask(tool,arg) {
     const selected = await chooseTask(tool,arg);
     if (!selected) return null;
-    const {node} = selected, projectNode = models[tool].nodes.get(tool+':'+node.projectId);
+    const {node} = selected, projectNode = models[tool].nodes.get(tool+':'+selected.project.id);
     const project = currentProject(tool,projectNode);
-    if (models[tool].nodes.get(node.id) !== node || !['task','recent'].includes(node.kind)) {
+    if (!nodeNow(tool,node) || !['task','recent'].includes(node.kind)) {
       throw M.fail('The selected task changed. Review the build tool tree again.');
     }
     let taskId = node.taskId;
@@ -383,7 +391,7 @@ function registerBuildToolWindows(vscode, workbench, output, context) {
     } catch (problem) {
       refreshView();
       if (!folderAdded) throw problem;
-      await vscode.window.showWarningMessage('The Gradle folder was added, but its Java model is unconfirmed. ' +
+      void vscode.window.showWarningMessage('The Gradle folder was added, but its Java model is unconfirmed. ' +
         `${problem.message} The folder remains open so you can inspect Java output before retrying.`);
       return {status:'attached-unconfirmed',root:link.review.root,error:problem.message};
     }
@@ -394,7 +402,7 @@ function registerBuildToolWindows(vscode, workbench, output, context) {
     if (!node) return null;
     const original = snapshot().projects.find(item => item.id === node.projectId && item.tool === 'gradle' &&
       item.uri === node.projectUri && item.root === node.root);
-    if (!original || models.gradle.nodes.get(node.id) !== node) {
+    if (!original || !nodeNow('gradle',node)) {
       throw M.fail('The selected Gradle project changed. Refresh the tool window.');
     }
     const before = roots(), index = before.findIndex(root => samePhysical(root,original.root));
@@ -414,7 +422,7 @@ function registerBuildToolWindows(vscode, workbench, output, context) {
     const choice = await vscode.window.showWarningMessage('Unlink Gradle Project',
       {modal:true,detail},'Unlink Project');
     if (choice !== 'Unlink Project') return null;
-    if (models.gradle.nodes.get(node.id) !== node ||
+    if (!nodeNow('gradle',node) ||
         !snapshot().projects.some(item => item.id === original.id && item.uri === original.uri &&
           item.root === original.root && item.tool === 'gradle') ||
         JSON.stringify(roots()) !== JSON.stringify(before) ||
@@ -450,7 +458,7 @@ function registerBuildToolWindows(vscode, workbench, output, context) {
       return {status:'unlinked',root:original.root,affectedProjects:affected.length};
     } catch (problem) {
       refreshView();
-      await vscode.window.showWarningMessage('The Gradle folder was removed, but its Java model is unconfirmed. ' +
+      void vscode.window.showWarningMessage('The Gradle folder was removed, but its Java model is unconfirmed. ' +
         `${problem.message} Review the workspace and Java output before relinking.`);
       return {status:'detached-unconfirmed',root:original.root,error:problem.message};
     }
@@ -503,9 +511,10 @@ function registerBuildToolWindows(vscode, workbench, output, context) {
     for (const name of tool === 'gradle' ? [...ACTIONS,...GRADLE_ACTIONS] : ACTIONS) subscriptions.push(vscode.commands.registerCommand(command(tool,name),arg => {
       if (busy.has(tool)) return Promise.resolve(null);
       busy.add(tool);
-      return Promise.resolve().then(() => action[name](tool,arg)).catch(async problem => {
+      return Promise.resolve().then(() => action[name](tool,arg)).catch(problem => {
         output?.appendLine?.(`${WINDOWS[tool].title} tool window: ${problem.message}`);
-        await vscode.window.showErrorMessage(`${WINDOWS[tool].title}: ${problem.message}`);
+        // Not waited for: the buttons work again while the message stands there.
+        void vscode.window.showErrorMessage(`${WINDOWS[tool].title}: ${problem.message}`);
         return null;
       }).finally(() => busy.delete(tool));
     }));
@@ -514,6 +523,9 @@ function registerBuildToolWindows(vscode, workbench, output, context) {
   if (vscode.workspace.onDidSaveTextDocument) subscriptions.push(vscode.workspace.onDidSaveTextDocument(document => {
     if (/^(?:pom\.xml|(?:build|settings)\.gradle(?:\.kts)?)$/.test(path.basename(document.uri.fsPath || ''))) refreshView();
   }));
+  // The projects are read when the engine is ready and again after a change on the disk, and tasks are also loaded elsewhere.
+  if (workbench.onDidChange) subscriptions.push(onDidChangeModel(workbench,projects => projects.filter(project => TOOLS.includes(project.tool))
+    .map(({sourceRoots,...project}) => [project,existingTasks(workbench,project).map(task => task.name)]),refreshView));
   refreshView();
   return {WINDOWS,command,refreshView,refreshProjects,reloadOne,reloadAll,discover,runTask,dependencies,openBuildFile,
     linkProject,unlinkProject,relinkProject,

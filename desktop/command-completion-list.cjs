@@ -133,6 +133,15 @@ export function rocketbrainGoesOn(rows: { readonly isAskedAgain: boolean; readon
 	return !!rows && (rows.isAskedAgain || (language === 'java' || language === 'sql') && rows.isIncomplete);
 }
 
+/**
+ * Rocketbrain: whether a sign that was typed in Java begins another list. Code OSS goes on with the rows that fit the word with the sign, and
+ * those are wrong ones: a dot fits what stands in the brackets of format(Object... args), a blank what stands in those of print(int value).
+ * Rows go on whose own name has the dot, as that of a package, and the commands, whose names have blanks.
+ */
+export function rocketbrainBeginsAnew(rows: readonly (IRocketbrainRow & { readonly textLabel: string })[], sign: string, language: string | undefined): boolean {
+	return language === 'java' && (sign === '.' ? !rows.some(({ word, textLabel }) => !!word && word.length > 1 && textLabel.startsWith(word)) : sign === ' ' && !rows.some(rocketbrainCommand));
+}
+
 /** Rocketbrain: whether a name has the typed letters as they were typed, its first letter or all of them. fitsCase in src/java/completion-list.js answers the same. */
 export function rocketbrainFitsCase(name: string, typed: string, letters: 'first' | 'all'): boolean {
 	if (!typed || letters === 'first') { return !typed || name[0] === typed[0] || name[0]?.toLowerCase() !== typed[0].toLowerCase(); }
@@ -152,7 +161,7 @@ const files = [
       ['\tgetItemsByProvider(): ReadonlyMap<', '\t/** Rocketbrain: the first command of the list. */\n\tget firstCommand(): CompletionItem | undefined {\n\t\tthis._ensureCachedState();\n\t\treturn this._firstCommand;\n\t}\n\n\t/** Rocketbrain: the row that has the head of the commands above it. */\n\tget commandHead(): CompletionItem | undefined {\n\t\tthis._ensureCachedState();\n\t\treturn this._commandHead;\n\t}\n\n' +
         '\t/** Rocketbrain: whether the next letter asks for the commands of the list again. */\n\tget isAskedAgain(): boolean {\n\t\treturn this._items.some(item => !!item.container.incomplete && !!rocketbrainCommand(item));\n\t}\n\n' +
         '\t/** Rocketbrain: whether the next letter asks for some of the rows again. */\n\tget isIncomplete(): boolean {\n\t\treturn this._items.some(item => !!item.container.incomplete);\n\t}\n\n' +
-        '\t/** Rocketbrain: whether every row of another list is one of this list, whichever of them the letters leave. */\n\tcovers(other: CompletionModel): boolean {\n\t\tconst known = new Set(this._items.map(item => item.textLabel));\n\t\treturn other._items.every(item => known.has(item.textLabel));\n\t}\n\n\tgetItemsByProvider(): ReadonlyMap<'],
+        '\t/** Rocketbrain: whether every row of another list is one of this list, whichever of them the letters leave. Rows that nobody asks for again, as the snippets, can come at a word of a filter and say nothing. */\n\tcovers(other: CompletionModel): boolean {\n\t\tconst known = new Set(this._items.map(item => item.textLabel)), asked = other._items.filter(item => item.container.incomplete);\n\t\treturn (asked.length ? asked : other._items).every(item => known.has(item.textLabel));\n\t}\n\n\tgetItemsByProvider(): ReadonlyMap<'],
       // Exchanged letters find a command that the first of them did not find.
       ['this._lineContext.characterCountDelta < value.characterCountDelta && this._filteredItems ? Refilter.Incr', 'this._lineContext.characterCountDelta < value.characterCountDelta && this._filteredItems && !this.isAskedAgain ? Refilter.Incr'],
       ['\t\tconst target: StrictCompletionItem[] = [];\n', '\t\tconst target: StrictCompletionItem[] = [];\n\t\tconst isAsked = this.isAskedAgain && rocketbrainAsks(leadingLineContent);\n'],
@@ -170,15 +179,24 @@ const files = [
     // A list that stays open must not stay as it was either: the commands are asked for again at every letter, and with the rows of fewer
     // letters still in it Enter ran the first of them. The rows go with the letters at once, and the answer finds the same ones.
     // The lists of Java and SQL that are asked for again at the first letter had the same fault: Enter wrote a name without that letter.
+    // A second dot begins a list of its own. The rows of the first one were kept over it where one had dots in it: Enter wrote that one before the
+    // commands were there, and every letter closed the list, because none of those rows fits a word with a dot in front.
     sourcePath: `${folder}suggestModel.ts`,
     sourceSha256: '3459e180357186800a4b1b45c12bb95238e71ff298e6fc362069db190f2873fc',
     edits: [
-      ["import { CompletionModel } from './completionModel.js';\n", "import { CompletionModel, rocketbrainAsks, rocketbrainFilter, rocketbrainGoesOn, rocketbrainIsInside } from './completionModel.js';\n"],
+      ["import { CompletionModel } from './completionModel.js';\n", "import { CompletionModel, rocketbrainAsks, rocketbrainBeginsAnew, rocketbrainFilter, rocketbrainGoesOn, rocketbrainIsInside } from './completionModel.js';\n"],
+      // Settings | Editor | General | Code Completion | Popup: without "Show suggestions as you type" no sign opens the list, a dot as little as a letter.
+      // The list that Ctrl+Space opened for the word before the sign has no rows for what follows it, and nobody asks for others: it closes.
       ['\t\t\tconst supports = supportsByTriggerCharacter.get(lastChar);\n\t\t\tif (supports) {\n',
         '\t\t\tconst supports = supportsByTriggerCharacter.get(lastChar);\n' +
         "\t\t\tif (supports && lastChar === ' ' && this._commandFilter() !== undefined) {\n" +
         '\t\t\t\t// Rocketbrain: the names of the commands have blanks. The list goes on as it does at a letter.\n\t\t\t\treturn;\n\t\t\t}\n' +
+        "\t\t\tif (supports && this._configurationService.getValue('editor.quickSuggestions') === false) {\n" +
+        '\t\t\t\tif (this._triggerState && rocketbrainBeginsAnew(this._completionModel?.items ?? [], lastChar, this._editor.getModel()?.getLanguageId())) {\n\t\t\t\t\tthis.cancel();\n\t\t\t\t}\n' +
+        '\t\t\t\treturn;\n\t\t\t}\n' +
         '\t\t\tif (supports) {\n'],
+      ['\t\t\t\t\tretrigger: Boolean(this._completionModel),\n',
+        '\t\t\t\t\tretrigger: !!this._completionModel && !rocketbrainBeginsAnew(this._completionModel.items, lastChar, this._editor.getModel()?.getLanguageId()),\n'],
       ['\tprivate _completionModel: CompletionModel | undefined;\n',
         '\tprivate _completionModel: CompletionModel | undefined;\n\t/** Rocketbrain: the rows the list shows while they are asked for again, the column of the question they came with, and the first column where they are all there is. */\n\tprivate _listed: { readonly rows: CompletionModel; readonly column: number; readonly from: number } | undefined;\n'],
       ['\t\t\tthis._completionModel = undefined;\n\t\t\tthis._context = undefined;\n',

@@ -132,6 +132,17 @@ test('in the editor the brace moves with the key, and the engine is asked to lay
   assert.equal(several.type('}'), 'class Kettle {\n    void boil() {\n        pour();\n    }|\n    void cool() {\n        stop();\n    }|\n'); assert.deepEqual(several.asked, [COMMAND], 'once for all carets');
 });
 
+test('in the editor a typed } goes over the one that is there, and no block is laid out', async () => {
+  const row = await open('class Kettle {\n    int[] marks = {5, 6|};\n}\n'); assert.equal(row.type('}'), 'class Kettle {\n    int[] marks = {5, 6}|;\n}\n'); assert.deepEqual(row.asked, []); assert.deepEqual(row.steps, ['type', 'change'], 'in the step of the key');
+  const block = 'class Kettle {\n    void boil() {\n        while (hot) {\n            pour();\n        |}\n    }\n}\n', set = await open(block); assert.equal(set.type('}'), block.replace('|}', '}|'), 'the brace that Enter set'); assert.deepEqual(set.asked, []);
+  assert.equal((await open(block.replaceAll('    ', '\t'), { tabs: true, eol: '\r\n' })).type('}'), block.replaceAll('    ', '\t').replace('|}', '}|'));
+  // One is missing: it is written, and closes its block.
+  const missing = 'class Kettle {\n    void boil() {\n        while (hot) {\n            pour();\n        |}\n}\n', added = await open(missing); assert.equal(added.type('}'), missing.replace('|', '}|')); assert.deepEqual(added.asked, [COMMAND]);
+  // Without the pairs of the editor nothing brings a brace, so none is taken for the typed one.
+  const alone = await open('class Kettle {\n    int[] marks = {5, 6|};\n}\n', { settings: { 'editor.autoClosingBrackets': 'never' } }); assert.equal(alone.type('}'), 'class Kettle {\n    int[] marks = {5, 6}|};\n}\n');
+  const other = await open('begin {|} end', { language: 'sql' }); assert.equal(other.type('}'), 'begin {}|} end');
+});
+
 test('tabs, the line ends of Windows and a failing engine', async () => {
   assert.equal((await open('class Kettle {\n\tvoid boil() {\n\t\twhile (hot) {\n\t\t\tpour();\n|', { tabs: true })).type('}'), 'class Kettle {\n\tvoid boil() {\n\t\twhile (hot) {\n\t\t\tpour();\n\t\t}|');
   assert.equal((await open('class Kettle {\n    void boil() {\n        pour();\n            |\n}\n', { eol: '\r\n' })).type('}'), 'class Kettle {\n    void boil() {\n        pour();\n    }|\n}\n');

@@ -5,8 +5,10 @@ const path = require('node:path');
 const M = require('./workbench-model');
 const {mavenTasks} = require('./workbench-tasks');
 const {pomTree} = require('./dependency-builds');
+const {librariesOf} = require('./workbench-source-layout');
 
 const TOOLS = Object.freeze(['maven', 'gradle']);
+const GONE = 'The folder of the project is gone.';
 
 function descriptor(project, roots) {
   const names = project.tool === 'maven' ? ['pom.xml'] : ['build.gradle.kts', 'build.gradle'];
@@ -49,6 +51,7 @@ function buildWindowModel(tool, snapshot, workbench, roots, recent = []) {
     const root = add('project',tool+':'+project.id,project.name,project,null,{root:project.root});
     let file;
     try {
+      if (!fs.existsSync(project.root)) throw M.fail(GONE);
       M.workspacePath(project.root,roots);
       if (M.buildFingerprint(project.root) !== project.buildFingerprint) throw M.fail('Build files changed after Java project observation.');
       file = descriptor(project,roots);
@@ -107,7 +110,7 @@ function buildWindowModel(tool, snapshot, workbench, roots, recent = []) {
       }
     }
     const dependencies = add('group',root.id+':dependencies','Dependencies',project,root);
-    for (const library of project.libraries || []) {
+    for (const library of librariesOf(project)) {
       add('library',dependencies.id+':'+library.id,library.name,project,dependencies,
         {detail:library.unavailable ? 'Unavailable classpath metadata' : library.kind,libraryPath:library.path});
     }
@@ -116,4 +119,4 @@ function buildWindowModel(tool, snapshot, workbench, roots, recent = []) {
   return {tool,roots:rootsOut,nodes};
 }
 
-module.exports = {TOOLS, descriptor, profiles, existingTasks, buildWindowModel};
+module.exports = {TOOLS, GONE, descriptor, profiles, existingTasks, buildWindowModel};

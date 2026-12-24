@@ -85,7 +85,8 @@ function createExpectedCompletion(vscode,{
     const proposal=typeof java.completionProposals==='function'?proposalHole(text,cursor):undefined;
     const ordinary=proposal?undefined:completionHole(text,cursor);
     const state=await projects(cancellation),project=findProject(state.projects,uri);
-    const sources=await classSources(project,cancellation,uri);
+    // The other files are read as their editors have them, and none of them stops the completion.
+    const sources=await classSources(project,cancellation,uri,{unsaved:true});
     const anchor=sources.find(file=>!path.relative(vscode.Uri.parse(file.uri).fsPath,uri.fsPath));
     if (!anchor) throw Error('Choose a Java file in an imported production source root.');
     const originals=new Map(sources.map(file=>[file.uri,file.sha]));
@@ -100,14 +101,14 @@ function createExpectedCompletion(vscode,{
     let site;
     if (proposal) {
       const parsed=await compile(state,project,sources.map(file=>file===anchor?{...file,text:proposal.normalized}:file),
-        {kind:'expectedSite',uri:anchor.uri,start:proposal.start,end:proposal.markerEnd},cancellation,{draftUri:uri});
+        {kind:'expectedSite',uri:anchor.uri,start:proposal.start,end:proposal.markerEnd},cancellation,{draftUri:uri,unsaved:true});
       site=readProposalSite(proposal,parsed.expectedSite);
       checkAnchor(cancellation);
     }
     const hole=site?{...site,prefix:''}:ordinary;
     const analyze=(name,stage,token)=>compile(state,project,sources.map(file=>file===anchor?{...file,text:substitute(text,hole,name)}:file),
       {kind:'expectedCompletion',uri:anchor.uri,start:hole.start,end:hole.start+name.length,stage},token,
-      {draftUri:uri,errorTitle:stage==='plan'?'Complete the surrounding Java syntax first. Javac: ':'The selected Java completion does not compile: '});
+      {draftUri:uri,unsaved:true,errorTitle:stage==='plan'?'Complete the surrounding Java syntax first. Javac: ':'The selected Java completion does not compile: '});
     let probe;
     const analyzed=await probeExpectedType(async (value,stage,token)=>{
       const result=await analyze(value,stage,token);
@@ -174,7 +175,7 @@ function createExpectedCompletion(vscode,{
       }
     } else verifyCompletion(report,choice,proposed.expectedCompletion);
     const editor=await vscode.window.showTextDocument(document,{preview:false});
-    const live=await classSources(project,cancellation,uri),entries=await classpaths(project,cancellation);
+    const live=await classSources(project,cancellation,uri,{unsaved:true}),entries=await classpaths(project,cancellation);
     if (live.length!==originals.size||live.some(item=>item.sha!==originals.get(item.uri))||
         entries.length!==proposed.classpathEntries.length||entries.some((item,index)=>item!==proposed.classpathEntries[index])) {
       throw Error('The Java project changed during completion. Request it again.');

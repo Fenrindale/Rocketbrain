@@ -57,7 +57,7 @@ async function filesOf(source) {
     try { about = await fs.stat(place); } catch { if (top) missing.push(place); return; }
     if (about.isFile()) { if (top || SQL_FILE.test(place)) found.push({ file: place, size: about.size, sign: [about.size, about.mtimeMs, about.ctimeMs, about.ino].join() }); return; }
     if (!about.isDirectory()) return;
-    const inside = (await fs.readdir(place, { withFileTypes: true })).filter(entry => !entry.isSymbolicLink() && !LEFT_OUT.test(entry.name));
+    const inside = (await fs.readdir(place, { withFileTypes: true })).filter(entry => !entry.isSymbolicLink() && !LEFT_OUT.test(entry.name) && !(entry.isFile() && !SQL_FILE.test(entry.name)));
     for (const entry of inside.sort((one, other) => one.name < other.name ? -1 : 1)) await visit(path.join(place, entry.name), false);
   }
   for (const file of source.files) await visit(file, true);
@@ -90,13 +90,29 @@ function createDdlTree(vscode, { store, options, read = readSource }) {
     for (const file of found.files) for (let at = path.dirname(plain(file)); !folders.has(at); at = path.dirname(at)) folders.add(at);
     return folders;
   });
-  function outline(source) {
-    const key = keyOf(source), before = kept.get(source.id);
-    if (before?.key === key) return before.outline;
+  function start(source) {
     if (!texts.has(source.id)) texts.set(source.id, {});
-    const reading = { key, outline: read(source, texts.get(source.id)).then(found => reading.found = { ...found, loadedAt: new Date().toISOString() }) };
+    const reading = { key: keyOf(source), outline: read(source, texts.get(source.id)).then(found => reading.found = { ...found, loadedAt: new Date().toISOString() }) };
+    return reading;
+  }
+  function outline(source) {
+    const before = kept.get(source.id);
+    if (before?.key === keyOf(source)) return before.outline;
+    const reading = start(source);
     kept.set(source.id, reading);
     return reading.outline;
+  }
+  /** Reads a source anew that somebody has asked for, and tells whether it is another one now. Until that is known, and when it is not, it stays the one that was read before. */
+  async function again(source) {
+    const before = kept.get(source.id);
+    if (!before) return false;
+    const reading = start(source), [was, is] = await Promise.all([before, reading].map(({ outline }) => outline.catch(error => ({ error: error.message }))));
+    // Somebody else has read it anew in the meantime.
+    if (kept.get(source.id) !== before) return false;
+    // Files with the same texts give the same schemas (readSource).
+    if (before.key === reading.key && was.schemas === is.schemas && JSON.stringify([was.error, was.files, was.problems]) === JSON.stringify([is.error, is.files, is.problems])) return false;
+    kept.set(source.id, reading);
+    return true;
   }
   const open = at => at && { ddlAt: at, command: { command: 'rocketbrain.db.ddl.open', title: 'Go to DDL', arguments: [at] } };
   async function children(node) {
@@ -112,14 +128,13 @@ function createDdlTree(vscode, { store, options, read = readSource }) {
     } catch (error) { return [rows.row(node, error.message, { id: 'problem', kind: 'source-problem', icon: 'error' })]; }
   }
   return {
-    outline,
+    outline, again,
     /** What was read of a source, or nothing while it has not been. */
     read: source => kept.get(source.id)?.found,
     /** Whether files of a source are in a folder. One that is being read just now may have some. */
     holds(id, folder) { const reading = kept.get(id); return Boolean(reading) && (!reading.found || foldersOf(reading.found).has(plain(folder))); },
-    /** Looks at the files again when a source, or any of them, is asked for the next time, and reads those that are not as they were. */
-    renew(id) {
-      if (id !== undefined) { kept.delete(id); return; }
+    /** Looks at the files again when a source is asked for the next time, and reads those that are not as they were. */
+    renew() {
       kept.clear();
       for (const own of texts.keys()) if (!store.find(own)) texts.delete(own);
     },
@@ -264,11 +279,19 @@ function registerDdlSources(vscode, { state, options, refresh, ownSource = () =>
   const listeners = new Set(), tell = () => { for (const listener of listeners) listener(); }, requests = new Map(), waited = new WeakSet();
   let objectsOf;
   const store = createDdlStore(state), tree = createDdlTree(vscode, { store, options }), names = createDdlNames({ store, tree, fileDialect });
-  let watchers = [], timer;
+  let watchers = [], timer, looking = Promise.resolve(), isClosed = false;
   const findFolder = folderLook(), due = new Set(), namesOf = onceFor(found => new Set(found.schemas.flatMap(schema => schema.objects.map(object => object.name.toLowerCase()))));
   function again(id) {
     due.add(id); clearTimeout(timer);
-    timer = setTimeout(() => { for (const one of due) tree.renew(one); due.clear(); refresh(); tell(); }, 300); timer.unref?.();
+    timer = setTimeout(() => {
+      const ids = [...due]; due.clear();
+      looking = looking.catch(() => {}).then(async () => {
+        let isOther = false;
+        for (const one of ids) { const source = store.find(one); if (source && !isClosed && await tree.again(source)) isOther = true; }
+        // A build below a directory of a source makes folders all the time: nothing is drawn anew for those without SQL files.
+        if (isOther && !isClosed) { refresh(); tell(); }
+      });
+    }, 300); timer.unref?.();
   }
   /** Something happened below a directory of a source. A folder that comes or goes with its files is told without them. */
   function hear(id, directory, what, file) {
@@ -402,7 +425,9 @@ function registerDdlSources(vscode, { state, options, refresh, ownSource = () =>
     placeOf: node => !tree.of(node) ? '' : node.kind === 'ddl-source' ? 'source' : node.ddlAt ? 'object' : 'other',
     wrap: session => withDdlSources(session, { store, pick, isTrusted: () => vscode.workspace.isTrusted, changed,
       requested: id => requests.get(id), dump: (source, made) => { requests.clear(); void dumpInto(source, made).catch(failed); } }),
-    dispose() { clearTimeout(timer); for (const subscription of subscriptions) subscription.dispose(); for (const watcher of watchers.splice(0)) watcher.dispose(); } };
+    /** Resolves when the files of the changes heard so far have been looked at. */
+    looked: () => looking,
+    dispose() { isClosed = true; clearTimeout(timer); for (const subscription of subscriptions) subscription.dispose(); for (const watcher of watchers.splice(0)) watcher.dispose(); } };
 }
 
 module.exports = { createDdlNames, createDdlStore, createDdlTree, readSource, registerDdlSources, withDdlSources };

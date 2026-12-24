@@ -51,6 +51,8 @@ test('Workbench Java and Database action targets resolve to a declared or regist
   // Find in Files registers its commands from a table (rocketbrainFindConnect.ts).
   assert.ok(modules.includes('CommandsRegistry.registerCommand(`rocketbrain.desktop.${name}`, action'));
   for (const [, name] of modules.matchAll(/(\w+Dialog): asked\(/gu)) native.add(`rocketbrain.desktop.${name}`);
+  // Code OSS registers "<view>.focus" for every view itself (registerFocusViewAction in viewsService.ts).
+  for (const id of viewIds) native.add(`${id}.focus`);
   // The rows of the main menu register theirs with a helper (rocketbrainMenuCommands.ts).
   for (const [, id] of modules.matchAll(/\bon\('(rocketbrain\.[^']+)', '/gu)) native.add(id);
   // The keys and clicks of an editor register theirs with a helper of the same name (rocketbrainEditKeys.ts).

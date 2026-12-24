@@ -46,6 +46,22 @@ const dropReplacedRanges = `
 		}
 	}
 `;
+const moveImportsToFirstLine = `	private moveImportsToFirstLine(newRegions: FoldingRegions, ranges: FoldRange[], selection?: SelectedLines): void {
+		let isMoved = false;
+		for (const range of ranges) {
+			const index = range.type === FoldingRangeKind.Imports.value && range.source !== FoldSource.userDefined ? newRegions.findRange(range.startLineNumber) : -1;
+			const start = index >= 0 && newRegions.getType(index) === range.type ? newRegions.getStartLineNumber(index) : range.startLineNumber;
+			if (start < range.startLineNumber) {
+				range.isCollapsed = range.isCollapsed && !selection?.startsInside(start + 1, range.startLineNumber);
+				range.startLineNumber = start;
+				isMoved = true;
+			}
+		}
+		if (isMoved) {
+			ranges.sort((a, b) => a.startLineNumber - b.startLineNumber);
+		}
+	}
+`;
 const files = [
   {
     // A range the folding keeps itself is a decoration, which grew over whatever was typed at its end. It now ends where it ended; an
@@ -115,6 +131,19 @@ const files = [
         '\t\t\t\tthis.foldingModel.applyMemento(state.collapsedRegions);\n'],
       ['\t\tthis.hiddenRangeModel?.notifyChangeModelContent(e);\n\t\tthis.triggerFoldingModelChanged();\n\t}\n',
         '\t\tthis.hiddenRangeModel?.notifyChangeModelContent(e);\n\t\tthis._hasOldLines = true;\n\t\tthis.dropReplacedRanges(e);\n\t\tthis.triggerFoldingModelChanged();\n\t}\n' + dropReplacedRanges],
+    ],
+  },
+  {
+    // An import that comes in front of the folded ones, by completion or by Undo, moves their fold down with its first line. The language
+    // names the range with the new line, and since the two began on different lines, the old one stayed folded inside the new one, which was
+    // open: "import ..." stood below an import. The fold now begins where the language says, unless the caret is in what that would hide.
+    sourcePath: 'src/vs/editor/contrib/folding/browser/foldingModel.ts',
+    sourceSha256: '30759ad0a8bd0153be03e5ccdb79649505be46e7588b3925468c10b53c0dd064',
+    edits: [
+      ["import { IModelDecorationOptions, IModelDecorationsChangeAccessor, ", "import { FoldingRangeKind } from '../../../common/languages.js';\nimport { IModelDecorationOptions, IModelDecorationsChangeAccessor, "],
+      ['\t\tconst foldedOrManualRanges = this._currentFoldedOrManualRanges(selection);\n',
+        '\t\tconst foldedOrManualRanges = this._currentFoldedOrManualRanges(selection);\n\t\tthis.moveImportsToFirstLine(newRegions, foldedOrManualRanges, selection);\n'],
+      ['\tpublic updatePost(newRegions: FoldingRegions) {\n', moveImportsToFirstLine + '\n\tpublic updatePost(newRegions: FoldingRegions) {\n'],
     ],
   },
 ];

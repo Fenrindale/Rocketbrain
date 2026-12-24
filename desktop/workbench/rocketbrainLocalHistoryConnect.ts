@@ -13,8 +13,6 @@ import { ITextModelService } from '../../editor/common/services/resolverService.
 import { CommandsRegistry } from '../../platform/commands/common/commands.js';
 import { IInstantiationService } from '../../platform/instantiation/common/instantiation.js';
 import type { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
-import { ServiceCollection } from '../../platform/instantiation/common/serviceCollection.js';
-import { IEditorProgressService, emptyProgressRunner } from '../../platform/progress/common/progress.js';
 import type { IAuxiliaryWindow, IAuxiliaryWindowService } from '../services/auxiliaryWindow/browser/auxiliaryWindowService.js';
 import { IEditorService } from '../services/editor/common/editorService.js';
 import { connectLocalHistory } from './rocketbrainLocalHistory.js';
@@ -24,6 +22,7 @@ import { showGitMerge } from './rocketbrainGitMerge.js';
 import type { GitMergeLines, GitMergeRequest, GitMergeSide, GitMergeView } from './rocketbrainGitMerge.js';
 import type { HistoryDiff, HistorySide, HistoryWindow, LocalHistoryHost } from './rocketbrainLocalHistory.js';
 import type { GitDialogHost } from './rocketbrainGitDialogs.js';
+import { previewServices } from './rocketbrainPreviewServices.js';
 import { showRecordedMenu } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN LOCAL HISTORY CONNECT
@@ -36,15 +35,13 @@ export interface LocalHistoryWorkbench {
 	window(options: Parameters<IAuxiliaryWindowService['open']>[0]): Promise<IAuxiliaryWindow>;
 }
 
-// Code OSS gives this service to the editors in its editor area only, and a diff editor cannot be made without it.
-const quietProgress = { _serviceBrand: undefined, show: () => emptyProgressRunner, showWhile: async (work: Promise<unknown>) => { await work; } };
 const historyScheme = 'rocketbrain-local-history';
 let modelCount = 0;
 
 // The diff editor with the two contents. The right side is the document itself when it is the file as it is now.
 function createHistoryDiff(accessor: ServicesAccessor, container: HTMLElement, changed: () => void): HistoryDiff {
 	const instantiation = accessor.get(IInstantiationService), models = accessor.get(IModelService), languages = accessor.get(ILanguageService), texts = accessor.get(ITextModelService);
-	const services = instantiation.createChild(new ServiceCollection([IEditorProgressService, quietProgress])), editor = services.createInstance(DiffEditorWidget, container, { automaticLayout: true, originalEditable: false, readOnly: true, minimap: { enabled: false }, scrollBeyondLastLine: false, useInlineViewWhenSpaceIsLimited: false, renderMarginRevertIcon: false, renderGutterMenu: false, renderOverviewRuler: false, fixedOverflowWidgets: true, enableSplitViewResizing: true }, {});
+	const services = previewServices(instantiation), editor = services.createInstance(DiffEditorWidget, container, { automaticLayout: true, originalEditable: false, readOnly: true, minimap: { enabled: false }, scrollBeyondLastLine: false, useInlineViewWhenSpaceIsLimited: false, renderMarginRevertIcon: false, renderGutterMenu: false, renderOverviewRuler: false, fixedOverflowWidgets: true, enableSplitViewResizing: true }, {});
 	const lifetime = new DisposableStore(); let shown = new DisposableStore(), turn = 0, numbers = true, lone = false, starts: [number, number] = [0, 0];
 	lifetime.add(editor.onDidUpdateDiff(changed));
 	const text = (side: HistorySide, store: DisposableStore): ITextModel => {
@@ -96,7 +93,7 @@ function createHistoryDiff(accessor: ServicesAccessor, container: HTMLElement, c
 const mergeScheme = 'rocketbrain-git-merge';
 function createGitMergeView(accessor: ServicesAccessor, containers: Record<GitMergeSide, HTMLElement>): GitMergeView {
 	const instantiation = accessor.get(IInstantiationService), models = accessor.get(IModelService), languages = accessor.get(ILanguageService);
-	const services = instantiation.createChild(new ServiceCollection([IEditorProgressService, quietProgress])), lifetime = new DisposableStore(), sides = ['ours', 'result', 'theirs'] as const;
+	const services = previewServices(instantiation), lifetime = new DisposableStore(), sides = ['ours', 'result', 'theirs'] as const;
 	const make = (side: GitMergeSide) => services.createInstance(CodeEditorWidget, containers[side], { automaticLayout: true, readOnly: side !== 'result', minimap: { enabled: false }, scrollBeyondLastLine: false,
 		contextmenu: false, fixedOverflowWidgets: true, glyphMargin: false, folding: false, lineDecorationsWidth: 6, lineNumbersMinChars: 3, overviewRulerLanes: 0, stickyScroll: { enabled: false },
 		renderLineHighlight: side === 'result' ? 'line' : 'none', occurrencesHighlight: 'off', selectionHighlight: false }, { contributions: EditorExtensionsRegistry.getSomeEditorContributions(['editor.contrib.findController']) });

@@ -351,40 +351,11 @@ function registerUnifiedSearch(context, vscode, { database, objectSources, schem
     } finally { searching = false; }
   }
 
-  async function goToSqlSymbol() {
-    guard();
-    const live = database.liveCatalogSnapshot();
-    // Without a connected source there is nothing of a database to look through: Search Everywhere opens on its tab, as outside a SQL editor.
-    if (!live) return vscode.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog', { tab: 'symbols' });
-    const frame = generation;
-    const term = await vscode.window.showInputBox({ title: 'Go to SQL Symbol',
-      placeHolder: 'Table, column, routine, or other database symbol',
-      validateInput(value) { try { normalizeTerm(value); } catch (error) { return error.message; } }
-    });
-    if (term === undefined) return;
-    guard(undefined, frame);
-    const schemas = [...new Set([live.database, ...(schemaCatalog?.selection()?.schemas ?? [])])].slice(0, limits.schemas);
-    const result = await vscode.window.withProgress({
-      title: 'Find SQL Symbols', location: vscode.ProgressLocation.Notification, cancellable: true
-    }, (_, token) => objectSources.search({ term, schemas, includeDdl: false }, () => guard(token, frame)));
-    guard(undefined, frame);
-    if (!result.names.length) return vscode.window.showInformationMessage('No matching SQL symbol in the selected schemas.');
-    const choices = result.names.map(item => ({ label: item.label, description: item.object.kind, item }));
-    const picked = await vscode.window.showQuickPick(choices, { title: 'SQL Symbols', matchOnDescription: true });
-    if (!choices.includes(picked)) return;
-    guard(undefined, frame);
-    return objectSources.openSearchResult(picked.item);
-  }
-
   context.subscriptions.push(database.onDidChangeDatabase(() => { generation++; }),
     vscode.commands.registerCommand('rocketbrain.db.searchSources', async () => {
       try { return await interactive(); }
       catch (error) { if (!disposed && !/was cancelled\./.test(error.message)) void vscode.window.showErrorMessage('Rocketbrain Search: ' + error.message); }
     }), { dispose() { disposed = true; reports.clear(); } });
-  if (desktop) context.subscriptions.push(vscode.commands.registerCommand('rocketbrain.sql.goToSymbol', async () => {
-    try { return await goToSqlSymbol(); }
-    catch (error) { if (!disposed && !/was cancelled\./.test(error.message)) void vscode.window.showErrorMessage('Rocketbrain Search: ' + error.message); }
-  }));
   // The Preview of a row of a current search: the text of its object, or of the table a column or an index belongs to.
   async function previewText(id, index) {
     const observed = reports.get(id);

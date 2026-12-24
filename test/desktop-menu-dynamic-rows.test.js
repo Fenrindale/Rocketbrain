@@ -52,3 +52,11 @@ test('a row of the main menu asks for the editor in front, not for the keys of t
   // The menu of the editor has the keys of its editor.
   assert.match(made.items('editorContext', 'database').find(item => item.command?.title === 'Execute to File').when.serialize(), /statementAtCaret/u);
 });
+
+test('the Emmet rows that stand in Navigate without an editor are off there', async () => {
+  const { createMainMenuSpec } = await load(), key = name => ({ ...condition(context => !!context.getValue(name)), serialize: () => name }), made = createMainMenuSpec({ ...host, expr: { ...host.expr, deserialize: key } });
+  for (const title of ['Next Emmet Edit Point', 'Previous Emmet Edit Point']) {
+    const row = made.items('navigate', 'java').find(item => item.command?.title === title), none = { getValue: () => undefined };
+    assert.deepEqual([row.when.evaluate(none), row.command.precondition?.evaluate(none)], [true, false], title);
+  }
+});

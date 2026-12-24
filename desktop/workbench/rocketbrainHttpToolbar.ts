@@ -34,6 +34,8 @@ export function httpEnvironmentRows(run: HttpRun, uri: string, state: HttpBarSta
 
 export function createHttpBar(host: HttpBarHost, uri: () => string) {
 	const document = host.root.ownerDocument, node = gitPart(document, 'div', 'rb-http-bar'); node.setAttribute('role', 'toolbar'); node.setAttribute('aria-label', 'HTTP Request');
+	// The text keeps the focus at a click, and gets it back from the menus: a button that had it would be pressed by the next blank that is typed.
+	node.addEventListener('mousedown', event => event.preventDefault());
 	let state: HttpBarState | undefined; const run: HttpRun = (command, ...args) => () => void host.run(command, ...args).catch(host.say);
 	const below = (button: HTMLElement, label: string, rows: RecordedMenuEntry[], right = 0) => { const at = button.getBoundingClientRect(); host.menu({ x: right ? at.right - right : at.left, y: at.bottom + 2 }, label, rows); };
 	const button = (icon: string, title: string, act: (button: HTMLButtonElement) => void) => { const item = gitButton(document, icon, title, act, 'rb-dbg-button'); node.append(item); return item; }, line = () => node.append(gitPart(document, 'span', 'rb-dbg-line-between'));

@@ -21,8 +21,10 @@ function matchesQualifier(bean,value) {
     bean.aliases.includes(value) || bean.qualifiers.includes(value);
 }
 
+// One nested class or one annotation of another library anywhere in the project makes the model as a whole incomplete, so that alone refuses nothing.
+// What is unsure about the Beans of this injection stands in their own state and in the resolution.
 function candidateChoices(model,injection) {
-  if (!model || model.truncated || model.incomplete || !injection || injection.resolution?.state!=='ambiguous' ||
+  if (!model || model.truncated || !injection || injection.resolution?.state!=='ambiguous' ||
       !ORIGINS.has(injection.origin) || !injection.required || injection.qualifierPresent || injection.contextUnresolved ||
       !Number.isInteger(injection.declarationStart) || injection.declarationStart>=injection.nameStart ||
       !/^[\w.$]+$/u.test(injection.type.raw) || injection.type.array || injection.type.arguments.length ||
@@ -71,7 +73,7 @@ function prepareQualifier(model,inputs,request) {
   const verified=analyzeSpring(replacement,inputs.properties,inputs.options);
   const updated=verified.injections.find(item=>item.id===unchangedId(injection.id,file.uri,offset,text.length));
   const expected=unchangedId(candidate.beanId,file.uri,offset,text.length);
-  if (verified.incomplete || updated?.name!==injection.name || updated?.qualifier!==candidate.qualifier ||
+  if (updated?.name!==injection.name || updated?.qualifier!==candidate.qualifier ||
       updated?.resolution.state!=='resolved' || updated.resolution.selected.length!==1 || updated.resolution.selected[0]!==expected ||
       updated.resolution.candidates.length!==1)
     throw new Error('The proposed qualifier did not resolve exactly one local Bean in the edited source.');

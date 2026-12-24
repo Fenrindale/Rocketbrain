@@ -67,6 +67,24 @@ function fixture() {
   return { primary, consoleEditor, main, sql, window, opened, notices, choices, persisted, events, invoke, at, views, executed, uri, trees };
 }
 
+test('the menu of the gutter marks the line it was opened on, wherever the caret stands', async () => {
+  const f = fixture(), lines = editor => editor.decorations.map(item => item.range.start.line);
+  const at = (document, lineNumber) => ({ lineNumber, uri: f.uri(document.uri.toString()) });
+  // The caret stays on the first line: it gets no bookmark, and the one it has is not taken away.
+  await f.invoke('toggle', at(f.main, 3)); assert.deepEqual(lines(f.primary), [2]);
+  await f.invoke('toggle'); assert.deepEqual(lines(f.primary), [2, 0]);
+  await f.invoke('toggle', at(f.main, 3)); assert.deepEqual(lines(f.primary), [0]);
+  f.window.pick = item => item.label === 'B'; await f.invoke('assign', at(f.main, 2));
+  assert.deepEqual(f.primary.decorations.map(item => [item.range.start.line, item.hoverMessage]), [[0, 'Bookmark'], [1, 'Bookmark B']]);
+  // The other editor beside the active one, and a line or a text that is not on screen.
+  await f.invoke('toggle', at(f.sql, 2)); assert.deepEqual([lines(f.consoleEditor), lines(f.primary)], [[1], [0, 1]]);
+  for (const other of [at(f.main, 9), at(f.main, 0), { lineNumber: 1, uri: f.uri('file:///workspace/Other.java') }]) await f.invoke('toggle', other);
+  assert.deepEqual([lines(f.consoleEditor), lines(f.primary)], [[1], [0, 1]]);
+  // The menu of the text tells its file alone, and F11 nothing: then it is the line of the caret.
+  f.at(f.primary, 2); await f.invoke('toggle', f.main.uri); assert.deepEqual(lines(f.primary), [0, 1, 2]);
+  await f.invoke('toggle'); assert.deepEqual(lines(f.primary), [0, 1]);
+});
+
 test('line bookmarks support anonymous, digit and letter navigation while console marks stay local to the open editor', async () => {
   const f = fixture();
   await f.invoke('toggle');

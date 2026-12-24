@@ -110,8 +110,9 @@ test('two changes after each other become one that names the first text', async 
 
 test('the name is written in the editor: all places follow, Enter keeps it as one step', options, async t => {
   const r = await open(t, text), { page, see } = r;
+  const before = await see(() => structuredClone(editor.getRawOptions())); assert.equal(before.quickSuggestions.other, 'on');
   await r.begin(variable);
-  assert.equal(await see(() => editor.text()), body('i')); assert.equal(await see(() => editor.chosen()), 'i'); assert.equal(await see(() => editor.options.quickSuggestions), false);
+  assert.equal(await see(() => editor.text()), body('i')); assert.equal(await see(() => editor.chosen()), 'i'); const quiet = await see(() => structuredClone(editor.getRawOptions())); assert.deepEqual([quiet.quickSuggestions.other, quiet.suggestOnTriggerCharacters, quiet.parameterHints.enabled, quiet.occurrencesHighlight], ['off', false, false, 'off']);
   assert.deepEqual(await page.locator('.rb-inplace-row').allTextContents(), ['i', 'number', 'next']); assert.equal(await page.locator('.rb-inplace-hint').textContent(), 'Alt+Shift+O opens the options');
   await r.shot('inplace');
   await r.type('su');
@@ -119,7 +120,8 @@ test('the name is written in the editor: all places follow, Enter keeps it as on
   assert.equal(await r.key('Enter'), true);
   assert.deepEqual(await r.done(), { action: 'done', name: 'su', options: [] });
   assert.equal(await see(() => editor.text()), body('su')); assert.ok((await see(() => editor.caret())).includes('return |su + su'));
-  assert.equal(await page.locator('.rb-inplace-list').count(), 0); assert.deepEqual(await see(() => editor.marks('rb-inplace-name')), []); assert.notEqual(await see(() => editor.options.quickSuggestions), false);
+  assert.equal(await page.locator('.rb-inplace-list').count(), 0); assert.deepEqual(await see(() => editor.marks('rb-inplace-name')), []);
+  assert.deepEqual(await see(() => structuredClone(editor.getRawOptions())), before, 'lists and hints open by themselves again');
   await see(() => editor.model.undo()); assert.equal(await see(() => editor.text()), text, 'one step back');
 });
 

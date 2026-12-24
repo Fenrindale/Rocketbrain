@@ -1,7 +1,7 @@
 'use strict';
 
 const path = require('node:path');
-const { analyzeMixedClasses,assertMixedCurrent,normalizeMixedText,snapshotMixedSources } = require('./mixed-jvm-index');
+const { analyzeMixedClasses,assertMixedCurrent,normalizeMixedText,removeUncompiledClasses,snapshotMixedSources } = require('./mixed-jvm-index');
 const { definitionForCompiledReference } = require('./mixed-jvm-symbols');
 const { cancelled,fail,inside } = require('./workbench-model');
 const { rangeAt } = require('../spring/java');
@@ -42,6 +42,9 @@ function registerMixedJvmWorkbench(vscode,{trusted,java,ensureProject,getProject
       const task = tasks.find(item => names.includes(item.name));
       if (!task) throw fail('The project has no observed '+(action === 'run' ? 'Gradle application run' : 'main compilation')+' task.');
       assertSaved(project);
+      // A class that cannot be looked at or removed now is no reason not to build. The index looks at all of them after the build.
+      if (sources && project.tool === 'maven') await removeUncompiledClasses(project,sources,cancellation).catch(() => {});
+      if (cancelled(cancellation)) throw fail('The mixed JVM workflow was cancelled.');
       const result = await runTask({...options,taskId:task.id});
       if (result.state !== 'succeeded') throw fail('The mixed JVM task did not finish successfully. Check its dedicated task terminal.');
       trusted();

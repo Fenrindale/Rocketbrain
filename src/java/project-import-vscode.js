@@ -1711,12 +1711,19 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
   }
 
   async function importIsolatedEclipse(review, relative, openRoot, argument) {
-    if (pendingState?.get(eclipsePendingKey(review.root)) ||
+    if ([review.root, path.dirname(openRoot)].some(root => pendingState?.get(eclipsePendingKey(root))) ||
         pendingState?.get(pendingKey(openRoot))) {
       throw Error('Finish or cancel the pending Eclipse import before choosing separate project files.');
     }
     let plan;
-    try { plan = reviewEclipseIsolatedModel(review, relative); }
+    try {
+      plan = reviewEclipseIsolatedModel(review, relative);
+      // A project that is opened alone is reviewed alone: what lies beside it, such as the storage of Rocketbrain itself, says nothing about it.
+      if (same(openRoot, plan.project.root) && !same(openRoot, review.root)) {
+        review = reviewEclipseWorkspace(openRoot); relative = '';
+        plan = reviewEclipseIsolatedModel(review, relative);
+      }
+    }
     catch (error) {
       await window.showWarningMessage('This Eclipse project needs a separate import review: ' + error.message);
       return { status: 'unsupported', step: 'eclipse-isolated-model', root: openRoot,
@@ -2066,9 +2073,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
           ], { title: 'Eclipse Project Files', placeHolder: 'Choose where the Java model is stored' });
           if (!location) return { status: 'cancelled', step: 'eclipse-location', root: verified.root };
           if (location.kind === 'isolated') {
-            const eclipseReview = reviewEclipseWorkspace(path.dirname(verified.root));
-            return importIsolatedEclipse(eclipseReview, path.basename(verified.root),
-              verified.root, argument);
+            return importIsolatedEclipse(reviewEclipseWorkspace(verified.root), '', verified.root, argument);
           }
           if (location.kind !== 'original') throw Error('Choose an Eclipse project file location again.');
           if (typeof java.prepareOriginalEclipseModel !== 'function') {

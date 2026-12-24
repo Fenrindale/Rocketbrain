@@ -52,8 +52,10 @@ const DIRECTORY = 'rocketbrain.project.directory';
 const MODULE_FILE = /(?:^|\/)(?:[^/]+\.iml|\.idea\/(?:modules\.xml|libraries\/[^/]+\.xml))$/iu;
 const saysMore = (relative, isNews) => MODULE_FILE.test(relative) || isNews && (/(?:^|\/)\.idea(?:\/libraries)?$/iu.test(relative) ||
   BUILD_FILES.includes(path.posix.basename(relative)) || SOURCE_ROOTS.some(root => root === relative || root.startsWith(`${relative}/`)));
-// The part of the symbols the rows of Show Members are made of, to see whether they differ.
-const membersText = symbols => { try { return JSON.stringify(symbols ?? [], ['name', 'detail', 'selectionRange', 'start', 'end', 'line', 'character', 'children']); } catch { return undefined; } };
+// The part of the symbols the rows of Show Members are made of, to see whether they differ. The symbols themselves say nothing of their places
+// and their children when they are made a text.
+const membersPart = symbols => (symbols ?? []).map(({ name, detail, selectionRange: at, children }) => [name, detail, at?.start?.line, at?.start?.character, at?.end?.line, at?.end?.character, membersPart(children)]);
+const membersText = symbols => { try { return JSON.stringify(membersPart(symbols)); } catch { return undefined; } };
 // What was read for the rows since the last refresh: the rows under each folder, the row of each place, the folders that were read, those
 // that are links and the files that were looked for and that the view leaves out.
 const nothingKept = () => ({ rows: new Map(), own: new WeakSet(), places: new Map(), read: new Set(), linked: new Set(), leftOut: new Set(), special: undefined });

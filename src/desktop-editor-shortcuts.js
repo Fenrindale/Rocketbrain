@@ -7,6 +7,7 @@ const { registerDesktopSurround } = require('./desktop-surround-selection');
 const { reindentEditorLines } = require('./desktop-reindent-lines');
 const { unwrapChoices } = require('./java/unwrap');
 const { askEditor, missingEngine } = require('./java/engine-client');
+const { missingFormatter, missingImports } = require('./project-reformat-vscode');
 
 function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () => undefined, dialectOf = () => undefined,
   onScratchCreated = () => {}, getMode = () => 'java' } = {}) {
@@ -162,7 +163,10 @@ function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () =>
     if (!usages.length) {
       const { answer: references, failure: unread } = await askEditor(uri, ['textDocument/references'], () => execute('vscode.executeReferenceProvider', uri, position));
       if (isStale()) return;
-      usages = (references || []).filter(location => location.uri.toString() === uri.toString()).map(({ range }) => ({ range, isWrite: false }));
+      const here = (references || []).filter(location => location.uri.toString() === uri.toString()), word = () => document.getText(document.getWordRangeAtPosition(position) ?? new vscode.Range(position, position));
+      // For a name that it cannot resolve the Java engine answers with the usages of the method or the field around it, and the caret is at none of them.
+      const isOther = document.languageId === 'java' && here.length && !here.some(({ range }) => range.contains(position)) && document.getText(here[0].range).split('.').at(-1).trim() !== word();
+      usages = isOther ? [] : here.map(({ range }) => ({ range, isWrite: false }));
       // Nothing is marked where there is nothing. That the engine could not look, or is not there, is said at the caret.
       const reason = references?.length ? undefined : failure ?? unread ?? (document.languageId === 'java' ? await missingEngine(vscode) : undefined);
       if (isStale()) return;
@@ -174,6 +178,17 @@ function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () =>
     highlightedEditor = editor;
     highlightedRanges = usages.map(usage => usage.range).sort((a, b) => a.start.compareTo(b.start));
     await execute('setContext', 'rocketbrain.usagesHighlighted', true);
+  }
+
+  /**
+   * Reformat Code or Optimize Imports (what: 'imports') in an editor that knows nobody for it, as while the engine of its language is off or
+   * still starting. The commands of Code OSS do nothing then (rocketbrainMenuCommands.ts). Whether there was a reason, which is said at the caret.
+   */
+  async function sayMissingEngine(what) {
+    const editor = vscode.window.activeTextEditor; if (!editor || getMode() !== 'java') return false;
+    const reason = what !== 'imports' || editor.document.languageId === 'java' ? await missingFormatter(vscode, editor.document) : missingImports(editor.document);
+    if (!reason || vscode.window.activeTextEditor !== editor) return false;
+    await execute('rocketbrain.desktop.refactoring.hint', { message: reason }); return true;
   }
 
   /** The next marked usage from the caret on, and from the end of the file the first one again. */
@@ -225,6 +240,7 @@ function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () =>
     command('surroundSelection', surroundSelection),
     command('unwrap', unwrap),
     command('highlightUsages', highlightUsages),
+    command('missingEngine', sayMissingEngine),
     command('nextUsage', () => goToUsage(1)),
     command('previousUsage', () => goToUsage(-1)),
     command('clearUsages', clearUsages),

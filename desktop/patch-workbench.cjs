@@ -12,7 +12,7 @@ const { patchCaretKeys, patchMouseController, patchMouseHandler, viewControllerP
   mouseHandlerPath, mouseHandlerSha256 } = require('./editor-input.cjs');
 const { debugEditorActionsPath, debugEditorActionsSha256, patchDebugEditorActions } = require('./java-debug-shortcuts.cjs');
 const { sourcePath: breakpointGutterPath, sourceSha256: breakpointGutterSha256,
-  patchBreakpointGutter } = require('./java-gutter-breakpoints.cjs');
+  patchBreakpointGutter, patchBreakpointHint } = require('./java-gutter-breakpoints.cjs');
 const { sourcePath: editorTabClosePath, patchSource: patchEditorTabCloseSource,
   patchCompiled: patchEditorTabCloseCompiled } = require('./editor-tab-close-selection.cjs');
 const { sourcePath: editorTabPlacementPath, patchSource: patchEditorTabPlacementSource,
@@ -43,6 +43,7 @@ const { sourcePath: aiFeaturesPath, sourceSha256: aiFeaturesSha256, patchSource:
 const { files: foldEdgeFiles, patchSource: patchFoldEdgeSource } = require('./fold-edges.cjs');
 const { files: detectedIndentFiles, patchSource: patchDetectedIndentSource } = require('./detected-indent.cjs');
 const { files: commandListFiles, patchSource: patchCommandListSource } = require('./command-completion-list.cjs');
+const { files: diskNewsFiles, patchSource: patchDiskNewsSource } = require('./disk-news.cjs');
 const { menubarPath: nativeMenubarPath, menuPath: nativeMenuPath, actionsPath: nativeMenuActionsPath,
   sourceSha256: nativeToggleSourceSha256, patchNativeToggleSources, patchNativeToggleCompiled } = require('./native-toggle-menus.cjs');
 const { patchClickGestureSource, patchClickRoutesSource } = require('./editor-clicks.cjs');
@@ -102,7 +103,7 @@ const gitWindowSource = path.join(__dirname, 'workbench', 'rocketbrainGitWindow.
 const gitBranchesModule = 'browser/rocketbrainGitBranches.ts';
 const gitBranchesSource = path.join(__dirname, 'workbench', 'rocketbrainGitBranches.ts');
 // The Run and Debug tool windows, in the order their parts need each other, and the inspections.
-const debugModules = ['DebugText', 'DebugConsole', 'DebugTree', 'TestRunner', 'DebugWindow', 'DebugDialogs', 'DebugConnect', 'InspectionProblems', 'InspectionsPage', 'IntentionsPage', 'IntentionFilter', 'IntentionPopup', 'RunWidget', 'ProjectDialogs', 'DatabaseDialogs', 'TableEditor', 'DataTransfer', 'LocalHistory', 'LocalHistoryConnect', 'GitSelectionHistory', 'GitChanges', 'GitChangelists', 'GitShelf', 'GitConflicts', 'GitMerge', 'IdeWindows', 'PrintWindow', 'MigrationMaps', 'EmptyEditor', 'TypeMigration', 'FindWindow', 'FindConnect', 'DefinitionPopup', 'TargetList', 'BuildWindow', 'HierarchyWindow', 'CoverageWindow', 'CoverageConnect', 'EndpointsWindow', 'DatabaseChangesWindow', 'ServicesWindow', 'HttpResponses', 'HttpViewer', 'HttpToolbar', 'HttpConnect', 'MessagesWindow', 'MarkupWindows', 'MarkupConnect', 'DependencyWindow', 'DependencyConnect', 'InspectionRuns', 'InspectionResults', 'InspectionConnect', 'CodeTools', 'ProjectWizard', 'FullTextSearch', 'Refactoring', 'LiveTemplates', 'Macros', 'StatusWidgets', 'RecentFiles', 'MenuCommands', 'JavaDocumentation', 'Documentation', 'DatabaseExplorer', 'DatabaseTreeMenu', 'InspectionWidget', 'ImportHint', 'UsagesPopup', 'SearchEverywhere', 'SmartKeysJava', 'SmartKeysSql', 'SmartKeys', 'CompletionKeys', 'AskWindows', 'TreeKeys', 'TreeSearch', 'NavigationList', 'CodeFolds', 'EditKeys', 'GutterMarks'].map(name => ({ tag: name.replace(/(?!^)[A-Z]/g, ' $&').toUpperCase(),
+const debugModules = ['DebugText', 'DebugConsole', 'DebugTree', 'TestRunner', 'DebugWindow', 'DebugDialogs', 'DebugConnect', 'InspectionProblems', 'InspectionsPage', 'IntentionsPage', 'IntentionFilter', 'IntentionPopup', 'RunWidget', 'ProjectDialogs', 'DatabaseDialogs', 'TableEditor', 'DataTransfer', 'LocalHistory', 'PreviewServices', 'LocalHistoryConnect', 'GitSelectionHistory', 'GitChanges', 'GitChangelists', 'GitShelf', 'GitConflicts', 'GitMerge', 'IdeWindows', 'PrintWindow', 'MigrationMaps', 'EmptyEditor', 'TypeMigration', 'FindWindow', 'FindConnect', 'DefinitionPopup', 'TargetList', 'BuildWindow', 'HierarchyWindow', 'CoverageWindow', 'CoverageConnect', 'EndpointsWindow', 'DatabaseChangesWindow', 'ServicesWindow', 'HttpResponses', 'HttpViewer', 'HttpToolbar', 'HttpConnect', 'MessagesWindow', 'MarkupWindows', 'MarkupConnect', 'DependencyWindow', 'DependencyConnect', 'InspectionRuns', 'InspectionResults', 'InspectionConnect', 'CodeTools', 'ProjectWizard', 'FullTextSearch', 'Refactoring', 'LiveTemplates', 'Macros', 'StatusWidgets', 'RecentFiles', 'MenuCommands', 'JavaDocumentation', 'Documentation', 'DatabaseExplorer', 'DatabaseTreeMenu', 'InspectionWidget', 'ImportHint', 'UsagesPopup', 'SearchEverywhere', 'SmartKeysJava', 'SmartKeysSql', 'SmartKeys', 'CompletionKeys', 'AskWindows', 'TreeKeys', 'TreeSearch', 'NavigationList', 'CodeFolds', 'EditKeys', 'GutterMarks'].map(name => ({ tag: name.replace(/(?!^)[A-Z]/g, ' $&').toUpperCase(),
   module: `browser/rocketbrain${name}.ts`, source: path.join(__dirname, 'workbench', `rocketbrain${name}.ts`) }));
 const menusToolbarsModule = 'browser/rocketbrainMenusToolbars.ts';
 const menusToolbarsSource = path.join(__dirname, 'workbench', 'rocketbrainMenusToolbars.ts');
@@ -438,6 +439,8 @@ function installSourcePatch(checkout) {
     text: patchDetectedIndentSource(file, fs.readFileSync(path.join(checkout, file.sourcePath), 'utf8')) }));
   const commandLists = commandListFiles.map(file => ({ name: path.join(checkout, file.sourcePath),
     text: patchCommandListSource(file, fs.readFileSync(path.join(checkout, file.sourcePath), 'utf8')) }));
+  const diskNews = diskNewsFiles.map(file => ({ name: path.join(checkout, file.sourcePath),
+    text: patchDiskNewsSource(file, fs.readFileSync(path.join(checkout, file.sourcePath), 'utf8')) }));
   const javaDefinition = fs.readFileSync(javaDefinitionFile, 'utf8').replaceAll('\r\n', '\n');
   const javaLinkGesture = fs.readFileSync(javaLinkGestureFile, 'utf8').replaceAll('\r\n', '\n');
   const javaNavigationAction = fs.readFileSync(javaNavigationActionFile, 'utf8').replaceAll('\r\n', '\n');
@@ -481,7 +484,7 @@ function installSourcePatch(checkout) {
   const viewControllerPatched = patchMouseController(viewController);
   const mouseHandlerPatched = patchMouseHandler(mouseHandler);
   const debugEditorPatched = patchDebugEditorActions(debugEditor);
-  const breakpointGutterPatched = patchBreakpointGutter(breakpointGutter);
+  const breakpointGutterPatched = patchBreakpointHint(patchBreakpointGutter(breakpointGutter));
   const editorTabClosePatched = patchEditorTabCloseSource(editorTabClose);
   const editorTabPlacementPatched = patchEditorSideGroupSource(patchEditorTabPlacementSource(editorTabPlacement));
   const sideTabsPatched = patchEditorTabs(patchEditorSideTabsSource(sideTabs));
@@ -568,6 +571,7 @@ function installSourcePatch(checkout) {
   for (const { name, text } of detectedIndents) fs.writeFileSync(name, text);
   for (const { name, text } of foldEdges) fs.writeFileSync(name, text);
   for (const { name, text } of commandLists) fs.writeFileSync(name, text);
+  for (const { name, text } of diskNews) fs.writeFileSync(name, text);
   // The clicks of the keymaps (editor-clicks.cjs) go in first, on the pinned text; the Java patches keep their own anchors.
   fs.writeFileSync(javaDefinitionFile, patchJavaNavigationActionTrace(
     patchJavaDefinitionFailureMessage(patchJavaDefinitionPreview(patchClickRoutesSource(javaDefinition)))));

@@ -156,7 +156,8 @@ class Walk {
     top.lambda = made; top.extra = [...top.extra ?? [], ...made]; top.part = at + 1;
   }
   open(at) {
-    const { top } = this, before = this.value(at - 1), head = top.head ?? at, words = this.tokens.slice(head, at).map(token => token.value), frame = { vars: [], open: at };
+    // The words of the statement before the brace. Between the rows of a table and between brackets nobody reads them, and a long table is one statement.
+    const { top } = this, before = this.value(at - 1), head = top.head ?? at, words = ['array', 'paren', 'bracket'].includes(top.kind) ? [] : this.tokens.slice(head, at).map(token => token.value), frame = { vars: [], open: at };
     const typeAt = words.findIndex((word, index) => TYPE_WORDS.has(word) && words[index - 1] !== '.' && isName(this.tokens[head + index + 1])), isNew = before === ')' && top.last && this.isNew(top.last.open);
     if (['file', 'class'].includes(top.kind) || CODE.has(top.kind)) {
       if (typeAt >= 0 && !isNew && (typeAt === 0 || words.slice(0, typeAt).every((word, index) => MODIFIERS.has(word) || word === '@' || words.slice(0, typeAt).includes('@') || ['non', '-'].includes(word) || index < 0))) Object.assign(frame, { kind: 'class', name: words[typeAt + 1], word: words[typeAt] });

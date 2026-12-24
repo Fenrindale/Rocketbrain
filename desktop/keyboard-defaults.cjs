@@ -98,6 +98,8 @@ const javaContextLaunch = javaWorkspace + ' && ' + javaContextInput.replace('edi
 const javaLaunch = javaWorkspace + ' && !renameInputVisible && !inQuickInput';
 const javaModeFile = ' && rocketbrain.workspaceMode == intellij && resourceScheme == file';
 const editorJava = editor + javaModeFile + ' && (editorLangId == java || editorLangId == kotlin)';
+/** A file whose layout comes from an engine of its language, which may be off or still starting. */
+const engineLanguage = javaModeFile + ' && (editorLangId == java || editorLangId == kotlin || editorLangId == scala)';
 const editableJava = editorJava + ' && editorLangId == java && !editorReadonly && isWorkspaceTrusted';
 const javaRefactoring = editableJava + ' && !editorHasMultipleSelections && workspaceFolderCount > 0';
 const javaHierarchy = editor + ' && rocketbrain.workspaceMode == intellij && editorLangId == java && resourceScheme == file && isWorkspaceTrusted && workspaceFolderCount > 0';
@@ -270,10 +272,8 @@ const newBindings = [
   ['f12', 'rocketbrain.desktop.focusLastTool', workspace + ' && !inQuickInput'],
   ['ctrl+n', 'rocketbrain.goToClass', javaWorkspace],
   ['ctrl+alt+shift+n', 'rocketbrain.desktop.searchEverywhereDialog', javaWorkspace, { tab: 'symbols' }],
-  // Outside a SQL editor Go to Symbol of the Database mode opens Search Everywhere on its tab, as in the Java mode. Only the
-  // place counts: a list that is open in the SQL editor changes nothing, as with Ctrl+N and Ctrl+Shift+N.
-  ['ctrl+alt+shift+n', 'rocketbrain.desktop.searchEverywhereDialog', databaseWorkspace + ' && !(editorTextFocus && editorLangId == sql)', { tab: 'symbols' }],
-  ['ctrl+alt+shift+n', 'rocketbrain.sql.goToSymbol', 'editorTextFocus && editorLangId == sql && ' + databaseWorkspace],
+  // DataGrip opens Search Everywhere on its Code tab from everywhere, also with the caret in a SQL file (orig-dg/pages-0497).
+  ['ctrl+alt+shift+n', 'rocketbrain.desktop.searchEverywhereDialog', databaseWorkspace, { tab: 'symbols' }],
   ['ctrl+f', 'actions.find', editor],
   ['ctrl+r', 'editor.action.startFindReplaceAction', editable],
   // Search History of both keymaps: the earlier searches of the find bar, in a list below its field.
@@ -375,7 +375,10 @@ const newBindings = [
   ['ctrl+shift+/', 'editor.action.blockComment', editable],
   ['ctrl+alt+l', 'editor.action.formatDocument', editable + ' && !editorHasSelection && editorHasDocumentFormattingProvider'],
   ['ctrl+alt+l', 'editor.action.formatSelection', editable + ' && editorHasSelection && editorHasDocumentSelectionFormattingProvider'],
+  // Without the engine of the language nobody can lay out the file, and the two commands say so.
+  ['ctrl+alt+l', 'rocketbrain.desktop.reformat', editable + ' && !editorHasDocumentFormattingProvider' + engineLanguage],
   ['ctrl+alt+shift+l', 'rocketbrain.desktop.reformatFileDialog', editable + ' && editorHasDocumentFormattingProvider'],
+  ['ctrl+alt+shift+l', 'rocketbrain.desktop.reformatFileDialog', editable + ' && !editorHasDocumentFormattingProvider' + engineLanguage],
   ['ctrl+alt+f12', 'rocketbrain.desktop.showFilePath', editor + ' && resourceScheme == file'],
   // DataGrip's Copy… (F5) and Save As… (Ctrl+Shift+S) open the Copy dialog for the file in the editor or the Files item.
   ['f5', 'rocketbrain.db.files.copyItem', editor + ' && resourceScheme == file && rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted && !rocketbrain.dbFiles.managedConsoleActive'],
@@ -464,7 +467,8 @@ const newBindings = [
   // F4 on a problem goes to its place in the editor, as Enter does.
   ['f4', 'list.select', toolTree + ' && focusedView == workbench.panel.markers.view'],
   ['alt+f1', 'rocketbrain.database.selectIn', editor + ' && ' + databaseMode + ' && isWorkspaceTrusted && (editorLangId == sql || resourceScheme == file)'],
-  ['ctrl+alt+o', 'editor.action.organizeImports', editorJava + ' && !editorReadonly && isWorkspaceTrusted && editorHasCodeActionsProvider'],
+  // In a Kotlin file it says that nobody orders its imports.
+  ['ctrl+alt+o', 'rocketbrain.desktop.optimizeImports', editorJava + ' && !editorReadonly && isWorkspaceTrusted && (editorHasCodeActionsProvider || editorLangId == kotlin)'],
   ['ctrl+f6', 'rocketbrain.java.changeSignature', editableJava],
   ['ctrl+f6', 'rocketbrain.sql.changeRoutineSignature', sqlStatement],
   // The same key once more, while the name is written, opens the window.
@@ -526,8 +530,8 @@ const newBindings = [
   ['ctrl+alt+shift+f7', 'rocketbrain.sql.findUsages.settings', sqlEditor],
   ['ctrl+alt+f7', 'editor.action.referenceSearch.trigger', editor + ' && editorHasReferenceProvider && !(rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && workspaceFolderCount > 0 && resourceScheme == file && (editorLangId == java || editorLangId == kotlin))'],
   ['ctrl+alt+f7', 'rocketbrain.sql.showUsages', sqlEditor],
-  ['ctrl+shift+f7', 'rocketbrain.editor.highlightUsages', editor + ' && editorHasReferenceProvider'],
-  ['ctrl+f7', 'rocketbrain.editor.highlightUsages', editor + ' && editorHasReferenceProvider'],
+  // The Java engine names itself to the editor only when it has read the projects. Until then the command says that it is still starting.
+  ...['ctrl+shift+f7', 'ctrl+f7'].map(key => [key, 'rocketbrain.editor.highlightUsages', editor + ' && (editorHasReferenceProvider || editorLangId == java' + javaModeFile + ' && isWorkspaceTrusted)']),
   ['f3', 'rocketbrain.editor.nextUsage', editor + ' && rocketbrain.usagesHighlighted && !findWidgetVisible'],
   ['shift+f3', 'rocketbrain.editor.previousUsage', editor + ' && rocketbrain.usagesHighlighted && !findWidgetVisible'],
   // Escape in a tree of a tool window goes to the editor (both originals); the search box of the tree takes the key first.
@@ -579,9 +583,9 @@ const newBindings = [
     '!inQuickOpen && !inQuickInput && (!inputFocus || editorTextFocus || terminalFocus) && !isAuxiliaryWindowFocused'],
   ['ctrl+shift+f12', 'rocketbrain.desktop.toggleToolWindows', '!inQuickOpen'],
   ['shift+f12', 'rocketbrain.desktop.resetToolWindowLayout', '!inQuickOpen'],
-  ['shift+escape', 'workbench.action.closeSidebar', '!inQuickOpen && sideBarFocus'],
+  // On the left and the right two tool windows may share the side: only the one with the focus hides.
+  ['shift+escape', 'rocketbrain.desktop.hideActiveToolWindow', '!inQuickOpen && (sideBarFocus || auxiliaryBarFocus)'],
   ['shift+escape', 'workbench.action.closePanel', '!inQuickOpen && ' + bottomToolFocus],
-  ['shift+escape', 'workbench.action.closeAuxiliaryBar', '!inQuickOpen && auxiliaryBarFocus'],
   ...['left', 'right', 'up', 'down'].map(direction =>
     ['ctrl+alt+shift+' + direction, 'rocketbrain.desktop.stretchTool', workbenchTool, direction]),
   ['ctrl+enter', 'rocketbrain.runQuery', sqlEditor + ' && rocketbrain.sqlToolbarRunnable && !rocketbrain.db.sqlFileToolbarActive'],
@@ -654,6 +658,8 @@ const newBindings = [
   ['ctrl+shift+f10', 'rocketbrain.java.runRowMain', javaWorkspace + ' && focusedView == rocketbrain.project && rocketbrain.project.main && !rocketbrain.project.tests'],
   // Find Usages of the focused Project view row, as its menu row does (docs/desktop-04210-project-alt-f7.md).
   ['alt+f7', 'rocketbrain.java.findRowUsages', javaWorkspace + ' && focusedView == rocketbrain.project && rocketbrain.project.usages'],
+  // On any other file it says that there are none (docs/desktop-03990-find-usages-row.md).
+  ['alt+f7', 'rocketbrain.project.row.findUsages', projectRow + ' && rocketbrain.project.fileSelected && !rocketbrain.project.usages'],
   ['shift+f10', 'rocketbrain.desktop.runSelected', javaLaunch],
   ['shift+f10', 'rocketbrain.sql.runContextConfiguration', databaseWorkspace + ' && !inDebugMode && !rocketbrain.profileConsole && editorLangId == sql && ' + editorInput],
   // Run Current File of a SQL file, from its editor or its Files row, as the menus of DataGrip 2026.3 show the key.
@@ -719,7 +725,8 @@ const newBindings = [
   // of the caret or the selection: changed ones go back, and on any other line it opens Rollback… as the row above does.
   ['ctrl+alt+z', 'rocketbrain.desktop.rollbackLines', editor + ' && !isInDiffEditor && isWorkspaceTrusted && gitOpenRepositoryCount > 0 && quickDiffDecorationCount > 0'],
   ['ctrl+alt+z', 'rocketbrain.desktop.git', versionControl + ' && sideBarFocus && !inputFocus && rocketbrain.git.hasChanges', 'rollback'],
-  ['alt+0', 'rocketbrain.vcs.commit.show', versionControl],
+  // The key of the tool window puts the focus into the tree of changes and ticks nothing (orig-dg/pages-0494); Ctrl+K is Commit….
+  ['alt+0', 'rocketbrain.gitCommit.focus', versionControl],
   ['ctrl+d', 'rocketbrain.desktop.showSelectedChange', versionControl + ' && focusedView == workbench.scm && listFocus && !inputFocus'],
   ['ctrl+d', 'compareSelected', workspace + ' && explorerViewletFocus && listFocus && listMultiSelection && !inputFocus'],
   ['ctrl+d', 'rocketbrain.project.compareSelected', javaWorkspace + ' && focusedView == rocketbrain.project && listFocus && listMultiSelection && !inputFocus'],
@@ -825,12 +832,15 @@ const toolWindowViews = {
   'alt+4': { intellij: 'rocketbrain.java.runTool', datagrip: 'rocketbrain.dbFiles' }, 'alt+5': 'rocketbrain.java.debugTool', 'alt+6': 'workbench.panel.markers.view', 'alt+7': 'outline',
   'alt+8': { intellij: 'rocketbrain.java.servicesTool', datagrip: 'rocketbrain.results' }, 'alt+9': 'rocketbrain.gitLog'
 };
+// The page of Database Output is a webview laid over the bottom part. With the focus in it no view of Code OSS has the focus.
+const toolWindowFocus = view => view !== 'rocketbrain.results' ? `focusedView == ${view}` : '(focusedView == rocketbrain.results || ' +
+  'rocketbrain.panelWebviewFocus && (activePanel == workbench.view.extension.rocketbrain-query-panel || activePanel == workbench.view.extension.rocketbrain-db-services-panel))';
 for (const binding of [...newBindings]) {
   const [key, , when] = binding, views = toolWindowViews[key];
   if (!views || !when.startsWith(workspace)) continue;
   const view = typeof views === 'string' ? views : views[when.includes(databaseMode) ? 'datagrip' : 'intellij'];
-  binding[2] = when.replace(workspace, workspace + ` && focusedView != ${view}`);
-  newBindings.push([key, 'rocketbrain.desktop.hideActiveToolWindow', when.replace(workspace, `!inQuickOpen && !terminalFocus && !editorTextFocus && focusedView == ${view}`)]);
+  binding[2] = when.replace(workspace, workspace + (view === 'rocketbrain.results' ? ` && !${toolWindowFocus(view)}` : ` && focusedView != ${view}`));
+  newBindings.push([key, 'rocketbrain.desktop.hideActiveToolWindow', when.replace(workspace, `!inQuickOpen && !terminalFocus && !editorTextFocus && ${toolWindowFocus(view)}`)]);
 }
 // The terminal hands a key to the workbench only when its command is listed in terminal.integrated.commandsToSkipShell.
 const terminalIdeCommands = [...new Set(terminalIdeBindings.map(([, command]) => command))];

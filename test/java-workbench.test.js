@@ -506,6 +506,48 @@ test('desktop Run Anything catalog dispatches exact rows, validates directories,
  assert.ok(saved.id);
 });
 
+test('a run configuration of a project that is opened through a link names the project as the editor does',async t=>{
+ const f=F.fixture(t),s=F.fakeVscode(f),link=path.join(f.parent,'link');
+ fs.symlinkSync(f.root,link,process.platform==='win32'?'junction':'dir');
+ s.vscode.workspace.workspaceFolders=[{uri:s.vscode.Uri.file(link),name:'link',index:0}];
+ const workbench=registerJavaWorkbench(s.context,s.vscode,s.java,s.output,{runner:s.runner,desktopRunTools:true});
+ t.after(()=>workbench.dispose());
+ const [project]=(await workbench.refresh()).projects,groups=()=>workbench.getTreeChildren(project.id).map(item=>item.name);
+ assert.equal(project.root,link);
+ // Java Projects saves one, and so does the window Run/Debug Configurations.
+ await workbench.saveRunConfiguration({projectUri:project.uri,name:'Main app',mainClass:'demo.Main'});
+ await workbench.storeRunConfiguration({name:'Other app',projectUri:project.uri,mainClass:'demo.Main',javaHome:f.javaHome});
+ assert.deepEqual(workbench.listRunConfigurations().map(item=>item.projectUri),[project.uri,project.uri]);
+ assert.ok(groups().includes('Run configurations · 2'),groups().join());
+});
+
+test('letters typed in Search Everywhere before the first answer share one Run Anything catalog',async t=>{
+ const f=F.fixture(t),s=F.fakeVscode(f),said=[];runAnythingPicker(s.vscode);
+ s.vscode.window.showErrorMessage=async message=>{said.push(message);};
+ const workbench=registerJavaWorkbench(s.context,s.vscode,s.java,s.output,{runner:s.runner,desktopRunTools:true});
+ t.after(()=>workbench.dispose());
+ await workbench.refresh();
+ let answer,asked=0;
+ const originalExecute=s.vscode.commands.executeCommand;
+ s.vscode.commands.executeCommand=async(command,...args)=>command==='rocketbrain.http.listNamedRequests'
+  ?(asked++,new Promise(done=>{answer=()=>done([]);})):originalExecute(command,...args);
+ const catalog=s.commands.get('rocketbrain.java.workbench.runAnythingCatalog');
+ const all=[catalog(),catalog(),catalog()];
+ await new Promise(setImmediate);
+ assert.equal(asked,1);
+ answer();
+ const sessions=(await Promise.all(all)).map(found=>found?.sessionId);
+ assert.ok(sessions[0]);
+ assert.deepEqual(sessions,[sessions[0],sessions[0],sessions[0]]);
+ assert.deepEqual(said,[],'no notice comes up for a question another one overtook');
+ // The next question is answered anew.
+ const later=catalog();
+ await new Promise(setImmediate);
+ answer();
+ assert.notEqual((await later).sessionId,sessions[0]);
+ assert.equal(asked,2);
+});
+
 test('a canonical late-build descriptor remains inside an aliased workspace root',t=>{
  const f=F.fixture(t),file=path.join(f.root,'pom.xml'),alias=path.join(f.parent,'WORKSP~1');
  const native=fs.realpathSync.native;

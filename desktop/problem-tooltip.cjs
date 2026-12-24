@@ -14,7 +14,9 @@ export function problemFix(actions: CodeActionSet['validActions'], marker: IMark
 	// A problem that takes a whole line begins at the first word there (markerDecorationsService.ts), its fix still names the line.
 	const isIt = (item: IMarkerData) => item.message === marker.message && item.startLineNumber === marker.startLineNumber && item.endLineNumber === marker.endLineNumber && item.endColumn === marker.endColumn
 		&& (item.startColumn === marker.startColumn || item.endColumn === Number.MAX_VALUE);
-	const alone = actions.filter(({ action }) => action.diagnostics?.length && action.diagnostics.every(isIt)), own = alone.length ? alone : actions.filter(({ action }) => !action.diagnostics?.length || action.diagnostics.some(isIt));
+	// The two imports of Rocketbrain ask for more before they do anything, and the list of Alt+Enter leaves them out (rocketbrainIntentionPopup.ts).
+	const listed = actions.filter(({ action }) => !/^Add Java (?:Type|Static Member) Import…$/u.test(action.title));
+	const alone = listed.filter(({ action }) => action.diagnostics?.length && action.diagnostics.every(isIt)), own = alone.length ? alone : listed.filter(({ action }) => !action.diagnostics?.length || action.diagnostics.some(isIt));
 	// A command with arguments stays with the extension: here it has a number, and its name in $ident.
 	const isOptions = ({ action: { title, command } }: CodeActionSet['validActions'][number]) => /^Inspection '.*' options$/u.test(title) && ((command as { $ident?: string } | undefined)?.$ident ?? command?.id ?? '').split(' ')[0] === 'rocketbrain.java.inspections.live';
 	const fixes = own.filter(item => !isOptions(item));

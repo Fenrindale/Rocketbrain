@@ -31,7 +31,7 @@ const NEVER = { isCancellationRequested: false };
 /** The model of the files as they are now, made anew from nothing kept. */
 function anew(project, options = {}) {
   const open = new Map(project.vscode.workspace.textDocuments.map(document => [document.uri.toString(), document.getText()]));
-  const files = pattern => [...project.disk].filter(([name]) => pattern.test(name) && !/(?:^|\/)(?:target|build)\//.test(name) && !name.split('/').some(part => project.hiddenFolders.has(part)))
+  const files = pattern => [...project.disk].sort(([a], [b]) => a < b ? -1 : 1).filter(([name]) => pattern.test(name) && !/(?:^|\/)(?:target|build)\//.test(name) && !name.split('/').some(part => project.hiddenFolders.has(part)))
     .map(([name, text]) => { const uri = project.at(name).toString(); return { uri, text: open.get(uri) ?? text }; });
   return analyzeSpring(files(/\.java$/), files(/(?:^|\/)application[^/]*\.(?:properties|yml|yaml)$/), { activeProfiles: [], properties: {}, basePackages: [], closedWorld: false, parameterNames: false, ...options });
 }
@@ -87,7 +87,7 @@ test('a place without an injection is answered while the project is still search
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(answered, false, 'an injection needs the other files');
   release();
-  assert.deepEqual((await fix).map(action => action.title), ['Qualify port with red', 'Qualify port with blue']);
+  assert.deepEqual((await fix).map(action => action.title), ['Qualify port with blue', 'Qualify port with red']);
 });
 
 test('a document that is too large for the model is not parsed for its places', async t => {
@@ -197,7 +197,7 @@ test('an open document counts as it is, and gives its place back to the file whe
   const names = async () => (await project.spring.analyze()).beans.map(bean => bean.name).sort();
   assert.deepEqual(project.asked(), { searches: 0, reads: [] });
   red.edit(red.getText().replace('@Component', '@Component("crimson")'));
-  assert.deepEqual((await actionsAt(project, till, till.positionOf('port;'))).map(action => action.title), ['Qualify port with crimson', 'Qualify port with blue'], 'an edit in another file that is not saved');
+  assert.deepEqual((await actionsAt(project, till, till.positionOf('port;'))).map(action => action.title), ['Qualify port with blue', 'Qualify port with crimson'], 'an edit in another file that is not saved');
   red.close();
   assert.deepEqual(await names(), ['blue', 'limits', 'red', 'till'], 'closed without saving');
   assert.deepEqual(project.asked(), { searches: 0, reads: [] });
@@ -361,7 +361,23 @@ test('a search that failed is tried again and Refresh reads every file', async t
   project.disk.set(MAIN + 'Green.java', unit('Lime')); // A change that no event tells of.
   await project.commands.get('rocketbrain.spring.refresh')();
   await isUpToDate(project);
-  assert.deepEqual([project.asked().searches, project.spring.snapshot().beans.at(-1).name], [2, 'lime']);
+  assert.deepEqual([project.asked().searches, project.spring.snapshot().beans.find(bean => bean.uri.endsWith('/Green.java')).name], [2, 'lime']);
+});
+
+test('the model stands in the same order whatever order the files are found in', async t => {
+  const first = (await (await started(t)).spring.analyze()), other = await (await started(t, Object.fromEntries(Object.entries(shop()).reverse()))).spring.analyze();
+  assert.deepEqual(first.beans.map(bean => bean.name), ['blue', 'limits', 'red', 'till']);
+  for (const kind of ['beans', 'injections', 'diagnostics']) assert.deepEqual(other[kind], first[kind], kind);
+});
+
+test('the analysis tree lists the entities and the embeddables by their names', async t => {
+  const project = await started(t), type = name => ({ name, uri: 'file:///work/shop/' + name + '.java', range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } }, attributes: [] });
+  const model = { entities: ['Person', 'customer', 'Address'].map(type), embeddables: ['Price', 'Colour'].map(type) };
+  const tree = registerAnalysisTree({}, project.vscode, { spring: project.spring, jpa: { snapshot: async () => model } }); t.after(() => tree.dispose());
+  const rows = (await project.providers.tree.getChildren()).flatMap(root => root.children), below = label => rows.find(item => item.label === label).children.map(item => item.label);
+  assert.deepEqual(below('Entities'), ['Address', 'customer', 'Person']);
+  assert.deepEqual(below('Embeddables'), ['Colour', 'Price']);
+  assert.deepEqual(model.entities.map(entity => entity.name), ['Person', 'customer', 'Address'], 'the model itself stays as it is');
 });
 
 test('the bean graph knows its sources by their text', async t => {

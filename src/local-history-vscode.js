@@ -6,36 +6,50 @@
 const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const { LocalHistoryStore } = require('./local-history-store');
+const { LocalHistoryStore, OUTSIDE } = require('./local-history-store');
 const { linesBefore, split, unifiedPatch } = require('./line-diff');
 
-const SETTLE = 400, START = 4000;
+// SAVE: a save is reported some seconds behind the disk when the PC is busy; one that never is failed.
+const SETTLE = 400, START = 4000, SAVE = 10_000;
 // What Git wrote into its own log says which of its commands changed the files.
 const GIT = [[/^checkout\b/u, 'Git checkout'], [/^merge\b/u, 'Git merge'], [/^cherry-pick\b/u, 'Git cherry-pick'], [/^revert\b/u, 'Git revert'], [/^pull\b/u, 'Git pull'], [/^rebase\b/u, 'Git rebase'], [/^reset\b/u, 'Git reset']];
 const kindOfGit = name => ({ 'Git merge': 'merge', 'Git cherry-pick': 'cherry-pick', 'Git revert': 'revert' })[name];
 const fold = file => process.platform === 'win32' ? path.resolve(file).toLowerCase() : path.resolve(file);
 
+const LINE = /> (\d+) [+-]\d{4}\t(.*)$/u, RESET = 'reset: moving to HEAD';
+/** The last line of a log of Git and the one before: { line, time in seconds, text }. */
+async function lastOf(file) {
+  const log = await fs.promises.open(file).catch(() => undefined);
+  if (!log) return [];
+  try {
+    const { size } = await log.stat(), part = Buffer.alloc(Math.min(size, 4096));
+    await log.read(part, 0, part.length, size - part.length);
+    return part.toString('utf8').trimEnd().split('\n').slice(-2).reverse().map(line => { const found = LINE.exec(line); return { line, time: Number(found?.[1]), text: found?.[2] ?? '' }; });
+  } finally { await log.close(); }
+}
 /** The command of Git behind changes heard since a time. Its log counts whole seconds and a busy PC tells of files late, so a line not seen before may be some seconds old. */
 async function gitAction(root, since, seen = {}) {
   for (let folder = root, last; folder !== last; last = folder, folder = path.dirname(folder)) {
     const stat = await fs.promises.stat(path.join(folder, '.git')).catch(() => undefined);
     if (!stat) continue;
     const place = stat.isDirectory() ? path.join(folder, '.git') : path.resolve(folder, /^gitdir: (.+)$/mu.exec(await fs.promises.readFile(path.join(folder, '.git'), 'utf8').catch(() => ''))?.[1].trim() ?? '.git');
-    const file = path.join(place, 'logs', 'HEAD'), log = await fs.promises.open(file).catch(() => undefined);
-    if (!log) return undefined;
-    try {
-      const { size } = await log.stat(), part = Buffer.alloc(Math.min(size, 4096));
-      await log.read(part, 0, part.length, size - part.length);
-      const line = part.toString('utf8').trimEnd().split('\n').at(-1), found = /> (\d+) [+-]\d{4}\t(.*)$/u.exec(line);
-      const late = line === seen.line ? 1000 : 10000; seen.line = line;
-      return found && Number(found[1]) * 1000 >= since - late ? GIT.find(([verb]) => verb.test(found[2]))?.[1] : undefined;
-    } finally { await log.close(); }
+    const [last, before] = await lastOf(path.join(place, 'logs', 'HEAD'));
+    if (!last) return undefined;
+    const late = last.line === seen.line ? 1000 : 10000; seen.line = last.line;
+    if (!(last.time * 1000 >= since - late)) return undefined;
+    // A stash writes the changes down and takes them away with a reset, which a busy PC starts some seconds later. A reset behind that one is of
+    // its own. All worktrees have the same stashes.
+    if (last.text === RESET) {
+      const all = path.resolve(place, (await fs.promises.readFile(path.join(place, 'commondir'), 'utf8').catch(() => '.')).trim()), [stash] = await lastOf(path.join(all, 'logs', 'refs', 'stash'));
+      if (stash && last.time >= stash.time && last.time - stash.time <= 10 && !(before?.text === RESET && before.time >= stash.time && last.time > before.time)) return 'Git stash';
+    }
+    return GIT.find(([verb]) => verb.test(last.text))?.[1];
   }
   return undefined;
 }
 
-function registerLocalHistory(vscode, { context, limits, settle = SETTLE, start = START, storage = context.globalStorageUri?.fsPath } = {}) {
-  const { workspace, window, commands, Uri } = vscode, stores = new Map(), disposables = [], open = new Map();
+function registerLocalHistory(vscode, { context, limits, settle = SETTLE, start = START, save = SAVE, storage = context.globalStorageUri?.fsPath } = {}) {
+  const { workspace, window, commands, Uri } = vscode, stores = new Map(), disposables = [], open = new Map(), saving = new Map();
   const base = uri => path.basename(uri.fsPath);
   // ---- The folders that have a history ----
   const consoles = storage ? ['query-consoles', 'profile-sql-consoles', 'scratches'].map(name => path.join(storage, name)) : [];
@@ -72,11 +86,13 @@ function registerLocalHistory(vscode, { context, limits, settle = SETTLE, start 
   }
   async function flush(found) {
     clearTimeout(found.timer);
-    const files = [...found.heard.values()], { since } = found;
+    // What a save of this window is writing is its own change, although the editor has not reported the save yet.
+    const isSaved = ([key]) => !found.doing && Date.now() - (saving.get(key) ?? -Infinity) < save, heard = [...found.heard], saved = heard.filter(isSaved), files = heard.filter(one => !isSaved(one)).map(([, file]) => file), { since } = found;
     found.heard.clear();
+    for (const [, file] of saved) await found.history.record([file], `Modify ${path.basename(file)}`);
     if (!files.length) return;
     const name = found.doing ?? await gitAction(found.root, since, found.git).catch(() => undefined);
-    await found.history.record(files, name ?? 'External change', { kind: kindOfGit(name) });
+    await found.history.record(files, name ?? OUTSIDE, { kind: kindOfGit(name) });
   }
   // One entry for what one command did to the files of a folder.
   function together(uris, name, moved) {
@@ -203,9 +219,12 @@ function registerLocalHistory(vscode, { context, limits, settle = SETTLE, start 
   })) disposables.push(commands.registerCommand(`rocketbrain.localHistory.${id}`, work));
 
   const saves = new Set();
-  disposables.push(
-    workspace.onDidSaveTextDocument(({ uri }) => { if ([...stores.values()].some(({ doing }) => doing)) return; const work = together([uri], `Modify ${base(uri)}`); saves.add(work); void work.finally(() => saves.delete(work)); }),
-    workspace.onDidCreateFiles(({ files }) => { void together(files, several(files, 'Create')); }), workspace.onDidDeleteFiles(({ files }) => { void together(files, several(files, 'Delete')); }),
+  const created = files => together(files, several(files, 'Create'));
+  // New makes its files without the editor, which tells of its own ones only.
+  disposables.push(commands.registerCommand('rocketbrain.localHistory.created', async files => { if (files?.length) await created(files); }),
+    workspace.onWillSaveTextDocument(({ document: { uri } }) => { if (uri.scheme === 'file') saving.set(fold(uri.fsPath), Date.now()); }),
+    workspace.onDidSaveTextDocument(({ uri }) => { saving.delete(fold(uri.fsPath)); if ([...stores.values()].some(({ doing }) => doing)) return; const work = together([uri], `Modify ${base(uri)}`); saves.add(work); void work.finally(() => saves.delete(work)); }),
+    workspace.onDidCreateFiles(({ files }) => { void created(files); }), workspace.onDidDeleteFiles(({ files }) => { void together(files, several(files, 'Delete')); }),
     workspace.onDidRenameFiles(({ files }) => { void together(files.map(({ newUri }) => newUri), renamed(files), files.map(({ oldUri, newUri }) => [oldUri.fsPath, newUri.fsPath])); }),
     workspace.onDidChangeWorkspaceFolders(folders), ...(workspace.onDidGrantWorkspaceTrust ? [workspace.onDidGrantWorkspaceTrust(folders)] : []));
   folders();

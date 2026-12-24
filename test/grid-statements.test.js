@@ -61,6 +61,8 @@ test('values are written as their column and engine read them', () => {
   assert.equal(of('boolean', 'sqlserver', 'true'), '1');
   assert.equal(of('datetime', 'oracle', '2026-12-16 08:00:00'), "TIMESTAMP '2026-12-16 08:00:00'");
   assert.equal(literal('5', { name: 'x', kind: 'text', type: '' }, 'sqlite'), '5');
+  for (const number of ['0', '-12', '0.5', '1e+300', '2.5e-07']) assert.equal(literal(number, { name: 'x', kind: 'text', type: '' }, 'sqlite'), number);
+  for (const text of ['007', '+5', '1.', '.5', '-', '1e5']) assert.equal(literal(text, { name: 'x', kind: 'text', type: '' }, 'sqlite'), `'${text}'`, 'no number of SQLite looks like this');
   assert.equal(literal('0x0a', { name: 'x', kind: 'text', type: 'TEXT' }, 'sqlite'), "'0x0a'");
 });
 

@@ -57,6 +57,7 @@ test('the profile of the project is used, and a change of its file is noticed', 
 test('the preferences file tells the engine the indentation of Java as well', async t => {
   const { at, engine } = await setup(t), style = async () => { const all = await engine(); return ['tabulation.char', 'tabulation.size', 'indentation.size'].map(name => all[`org.eclipse.jdt.core.formatter.${name}`]); };
   assert.deepEqual(await style(), ['space', '4', '4']); at.editor = { insertSpaces: true, tabSize: 8, indentSize: 2 }; assert.deepEqual(await style(), ['space', '2', '2']);
+  const all = await engine(); assert.deepEqual(['before_opening', 'after_opening', 'before_closing'].map(place => all[`org.eclipse.jdt.core.formatter.insert_space_${place}_brace_in_array_initializer`]), Array(3).fill('do not insert'));
   at.editor = { insertSpaces: true, tabSize: 3, indentSize: 'tabSize' }; assert.deepEqual(await style(), ['space', '3', '3']); at.editor = { insertSpaces: false, tabSize: 8, indentSize: 'tabSize' }; assert.deepEqual(await style(), ['tab', '8', '8']);
 });
 

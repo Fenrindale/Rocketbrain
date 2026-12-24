@@ -5,6 +5,7 @@
 
 const assert = require('node:assert/strict');
 const childProcess = require('node:child_process');
+const { watch: watchFolder } = require('node:fs');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
@@ -33,14 +34,16 @@ async function repository(t, how = []) {
 }
 
 /** The Git window over repositories the Git extension has open. `saved()`: what the extension does after a file was saved or Git did something. */
-async function opened(t, ...roots) {
-  const calls = [], listeners = [], vscode = fakeVscode(roots[0], calls);
+async function opened(t, ...roots) { return over(t, roots); }
+/** `change(vscode)`: what the editor has besides. */
+async function over(t, roots, change = () => {}) {
+  const calls = [], listeners = [], closed = [], vscode = fakeVscode(roots[0], calls); change(vscode);
   const repositories = roots.map(root => ({ rootUri: { scheme: 'file', fsPath: root }, state: { HEAD: { name: 'main' }, remotes: [], onDidChange: listener => { listeners.push(listener); return { dispose() {} }; } } }));
-  const window = registerGitWindow({}, vscode, { gitApi: async () => ({ repositories, onDidOpenRepository: () => ({ dispose() {} }), onDidCloseRepository: () => ({ dispose() {} }) }) });
+  const window = registerGitWindow({}, vscode, { gitApi: async () => ({ repositories, onDidOpenRepository: () => ({ dispose() {} }), onDidCloseRepository: run => { closed.push(run); return { dispose() {} }; } }) });
   t.after(() => window.dispose());
   const shown = () => Object.fromEntries(calls.filter(([id]) => id === 'setContext').map(([, key, value]) => [key.replace('rocketbrain.git.', ''), value]));
   const until = async done => { for (let tries = 0; tries < 1200 && !done(); tries++) await new Promise(resolve => setTimeout(resolve, 25)); };
-  return { repositories, told: what => calls.filter(([id, event]) => id === CHANGED && event.what === what).length, saved: () => { for (const listener of listeners) listener(); },
+  return { until, window, close: repo => { for (const run of closed) run(repo); }, repositories, told: what => calls.filter(([id, event]) => id === CHANGED && event.what === what).length, saved: () => { for (const listener of listeners) listener(); },
     async shows(state) { await until(() => JSON.stringify(Object.entries(shown()).sort()) === JSON.stringify(Object.entries(state).sort())); assert.deepEqual(shown(), state); } };
 }
 
@@ -96,6 +99,24 @@ test('an answer that Git did not give is asked for again, and so is everything w
 
   await git('clone', '-q', '--bare', root, bare); const other = await opened(t, bare); await other.shows(NOTHING);
   await gitIn(bare)('update-ref', 'refs/stash', 'HEAD'); other.saved(); await other.shows({ ...NOTHING, hasStashes: true });
+});
+
+// The Git extension watches the first level of .git only. The folders of the references are watched for real here, as the editor does it.
+const watching = open => vscode => {
+  vscode.RelativePattern = class { constructor(base, pattern) { Object.assign(this, { base: base.fsPath, pattern }); } };
+  vscode.workspace.createFileSystemWatcher = ({ base, pattern }) => {
+    const heard = new Set(), on = run => { heard.add(run); return { dispose: () => heard.delete(run) }; }, watcher = watchFolder(base, (_, name) => { if (name === pattern) for (const run of [...heard]) run(); }); open.add(watcher);
+    return { onDidCreate: on, onDidChange: on, onDidDelete: () => ({ dispose() {} }), dispose() { open.delete(watcher); watcher.close(); } };
+  };
+};
+for (const name of ['a folder .git', 'a linked worktree']) test(`a stash that another program drops goes from the menu and the Stash tab at once: ${name}`, async t => {
+  const { root, git } = await places[name](t), file = path.join(root, 'First.java'), stash = async text => { await fs.writeFile(file, `class First { int ${text}; }\n`); await git('stash', 'push', '-m', text); };
+  await stash('first'); const open = new Set(), window = await over(t, [root], watching(open)), stashed = { ...NOTHING, hasStashes: true }; await window.shows(stashed); await window.until(() => open.size === 2);
+  // Nobody tells of a saved file here.
+  await stash('second'); await window.until(() => window.told('changes') > 0); assert.ok(window.told('changes') > 0); await new Promise(resolve => setTimeout(resolve, 600));
+  let told = window.told('changes'); await git('stash', 'drop', 'stash@{1}'); await window.until(() => window.told('changes') > told); assert.ok(window.told('changes') > told, 'the list has one less, and the newest is the same');
+  await new Promise(resolve => setTimeout(resolve, 600)); told = window.told('changes'); await git('stash', 'drop'); await window.shows(NOTHING); assert.ok(window.told('changes') > told);
+  window.close({ rootUri: { fsPath: root } }); assert.equal(open.size, 0);
 });
 
 test('the Commit window hears of every changed file and of a file that is only in conflict, and of nothing when the lists are the same', async t => {

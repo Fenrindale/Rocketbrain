@@ -10,6 +10,8 @@ const path = require('node:path');
 const test = require('node:test');
 const { countedDisk } = require('./helpers/counted-disk');
 const { registerJavaTesting } = require('../src/java/testing-vscode');
+const { registerProjectTests } = require('../src/java/project-tests-vscode');
+const { registerTestRunner } = require('../src/java/test-runner-vscode');
 const { describeSourceLayout } = require('../src/java/workbench-source-layout');
 
 const TESTS = 'app/src/test/java/shop/PriceTest.java', MAIN = 'app/src/main/java/shop/Price.java', LIBRARY = 'library/src/main/java/shop/Tax.java';
@@ -23,21 +25,21 @@ class Items extends Map { add(item) { this.set(item.id, item); } replace(items) 
 
 function open(t) {
   const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'rb-test-list-'))); t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const view = countedDisk(root), count = { builds: 0, lists: 0, runs: 0 }, during = {}, documents = [], problems = [];
+  const view = countedDisk(root), count = { builds: 0, lists: 0, runs: 0 }, during = {}, documents = [], problems = [], commands = new Map();
   for (const [name, text] of Object.entries({ [TESTS]: 'package shop;\nclass PriceTest {}\n', [MAIN]: 'package shop;\nclass Price {}\n', [LIBRARY]: 'package shop;\nclass Tax {}\n', 'app/pom.xml': '<project/>', 'app/target/classes/shop/Price.class': '' })) { fs.mkdirSync(path.dirname(view.at(name)), { recursive: true }); fs.writeFileSync(view.at(name), text); }
   const roots = ['app/src/main/java', 'app/src/test/java'].map(view.at);
   let projects = [{ root: view.at('app'), jdk: 'one', sourceRoots: roots.map((folder, at) => ({ path: folder, scope: at ? 'test' : 'main', packages: [] })) }];
   const java = { async buildWorkspace() { count.builds++; during.build?.(); }, workbench: { getSnapshot: () => ({ projects }), onDidChange: view.on('model') },
     requestWorkspaceCommand: async command => command === 'java.project.getClasspaths' ? { projectRoot: view.at('app'), classpaths: [view.at('app/target/classes')] } : { 'org.eclipse.jdt.ls.core.sourcePaths': projects[0].sourceRoots.map(root => root.path), 'org.eclipse.jdt.ls.core.vm.location': root } };
-  const backend = { async discoverTests() { count.lists++; await during.list?.(); return { state: 'completed', tests: [{ id: 'price', label: 'price()', kind: 'test', className: 'shop.PriceTest', methodName: 'price' }] }; }, async runTests() { count.runs++; await during.run?.(); return { state: 'completed', summary: {} }; } };
+  const backend = { async discoverTests() { count.lists++; await during.list?.(); return { state: 'completed', tests: [{ id: 'class', label: 'PriceTest', kind: 'container', className: 'shop.PriceTest', uri: view.uri(view.at(TESTS)).toString() }, { id: 'price', label: 'price()', kind: 'test', className: 'shop.PriceTest', methodName: 'price' }] }; }, async runTests() { count.runs++; await during.run?.(); return { state: 'completed', summary: {} }; } };
   const run = { enqueued() {}, started() {}, passed() {}, failed() {}, errored() {}, skipped() {}, appendOutput() {}, addCoverage() {}, end() {} }, nothing = () => ({ dispose() {} });
   const vscode = { Uri: { file: view.uri, parse: view.uri }, TestRunProfileKind: {}, TestRunRequest: class { constructor(include) { this.include = include; } }, TestMessage: class {}, CancellationTokenSource: class { token = { isCancellationRequested: false, onCancellationRequested: nothing }; cancel() {} dispose() {} },
     tests: { createTestController: () => ({ items: new Items(), createTestItem: (id, label, uri) => ({ id, label, uri, children: new Items() }), createRunProfile: () => ({ dispose() {} }), createTestRun: () => run, dispose() {} }) },
-    commands: { registerCommand: nothing }, window: { createOutputChannel: () => ({ appendLine: text => problems.push(text), dispose() {} }), showErrorMessage() {} },
-    workspace: { ...view.workspace, isTrusted: true, textDocuments: documents, onDidChangeTextDocument: view.on('text'), onDidSaveTextDocument: view.on('saved'), getConfiguration: () => ({ get: (_key, fallback) => fallback }), getWorkspaceFolder: uri => path.relative(root, uri.fsPath).startsWith('..') ? undefined : view.workspace.workspaceFolders[0] } };
+    commands: { registerCommand: (id, work) => { commands.set(id, work); return nothing(); }, executeCommand: async () => undefined }, window: { createOutputChannel: () => ({ appendLine: text => problems.push(text), dispose() {} }), showErrorMessage() {} },
+    workspace: { ...view.workspace, isTrusted: true, textDocuments: documents, onDidChangeTextDocument: view.on('text'), onDidSaveTextDocument: view.on('saved'), getConfiguration: () => ({ get: (_key, fallback) => fallback }), saveAll: async () => { during.save?.(); }, getWorkspaceFolder: uri => path.relative(root, uri.fsPath).startsWith('..') ? undefined : view.workspace.workspaceFolders[0] } };
   const testing = registerJavaTesting({ globalStorageUri: view.uri(path.join(root, '..', 'storage')) }, vscode, { java, backend }); t.after(() => testing.dispose());
   const totals = () => ({ ...count, searches: view.searches.length });
-  return { ...view, testing, count, during, totals, state: () => testing.snapshot().state, run: () => testing.run({ includeIds: testing.snapshot().tests.map(item => item.nativeId) }),
+  return { ...view, vscode, commands, problems, testing, count, during, totals, state: () => testing.snapshot().state, run: () => testing.run({ includeIds: testing.snapshot().tests.map(item => item.nativeId) }),
     model(next) { projects = next(projects); view.fire('model'); },
     /** An open Java file: type() as a key does, undo() back to the saved text, save() as the editor writes it; the disk tells of it later. */
     edit(name) {
@@ -47,11 +49,21 @@ function open(t) {
     } };
 }
 
+test('a start saves what was typed: from the list of tests, the Run window and a row of the Project view', async t => {
+  const project = open(t), { commands, during, testing, vscode } = project; await testing.discover(); let last;
+  const runner = registerTestRunner(vscode, { testing, processes: { run: async ({ window }) => { last = window.testRun; return 0; } } }), rows = registerProjectTests(vscode, { testing }); t.after(() => { runner.dispose(); rows.dispose(); }); await rows.ready;
+  const file = project.edit(MAIN); during.save = () => { if (file.document.isDirty) file.save(); };
+  const starts = async (name, work) => { file.type(' '); const before = project.totals(); assert.equal(project.state(), 'stale'); await work(); const now = project.totals(); assert.equal(file.document.isDirty, false, name); assert.deepEqual(['builds', 'lists', 'runs'].map(key => now[key] - before[key]), [1, 1, 1], name); };
+  await starts('the list', project.run); const act = commands.get('rocketbrain.java.testRunner.act'); assert.ok(last);
+  await starts('Rerun', () => act({ id: last, action: 'rerun' })); await starts('coverage of a row', async () => { const { run: { nodes } } = commands.get('rocketbrain.java.testRunner.state')(last); await act({ id: last, action: 'coverage', nodeId: nodes.find(node => node.kind === 'test').id }); });
+  await starts('Run of a Project row', () => commands.get('rocketbrain.java.runProjectTests')(project.uri(project.at(TESTS)))); assert.deepEqual(project.problems, []);
+});
+
 test('typing makes no list old: taken back, the tests run without a search, a build or a new list', async t => {
   const project = open(t); await project.testing.discover(); assert.equal(project.state(), 'ready'); await project.run(); const before = project.totals();
   for (const name of [TESTS, MAIN, LIBRARY]) {
     const file = project.edit(name); for (const key of '..surround with') file.type(key);
-    // The lines of the list are of the saved text, and a test runs on that.
+    // The lines of the list are of the saved text, and a test runs on that. Here nothing can be saved.
     assert.equal(project.state(), 'stale'); await assert.rejects(project.run(), /^Error: Save Java sources before discovering compiled tests: /, name); assert.deepEqual(project.totals(), before);
     file.undo(); assert.equal(project.state(), 'ready', name);
   }

@@ -423,14 +423,20 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    live.ofNode(focused)||focused?.kind==='dynamodb-local-profile'&&dynamoDbLocalAdapter.session()?.profileId===focused.profileId||
    manager.list().length>0&&!otherSourceOf(focused))));
  }
- function publishProfiles() {
-  void vscode.commands.executeCommand?.('setContext', 'rocketbrain.hasDatabaseProfiles',
-   manager.list().length > 0 || Boolean(sqliteAdapter?.list().length) || Boolean(duckDbAdapter?.list().length) ||
+ let hasSources;
+ function publishSources() {
+  const has = manager.list().length > 0 || Boolean(sqliteAdapter?.list().length) || Boolean(duckDbAdapter?.list().length) ||
    sqlServerAdapter.list().length > 0 || oracleAdapter.list().length > 0 || h2Adapter.list().length > 0 ||
-    hsqldbAdapter.list().length > 0 || derbyAdapter.list().length > 0 || cockroachAdapter.list().length > 0 || firebirdAdapter.list().length > 0 || clickhouseAdapter.list().length > 0 || dynamoDbLocalAdapter.list().length > 0);
+    hsqldbAdapter.list().length > 0 || derbyAdapter.list().length > 0 || cockroachAdapter.list().length > 0 || firebirdAdapter.list().length > 0 || clickhouseAdapter.list().length > 0 || dynamoDbLocalAdapter.list().length > 0;
+  if(has!==hasSources)void vscode.commands.executeCommand?.('setContext','rocketbrain.hasDatabaseProfiles',hasSources=has);
+ }
+ function publishProfiles() {
+  publishSources();
   publishConsoleAvailability();
   events.fire();
  }
+ // A source of the other engines that is removed in Database Explorer is told by the events alone.
+ subscriptions.push(events.event(publishSources));
  database.setDatasetProfileSource?.(manager.datasetProfileSource);
  const listSessions = database.profileSessionList || (() => []);
  const mysqlTree = createProfileTree(vscode, { changes: events.event, listProfiles: manager.list,
@@ -762,7 +768,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   const session=dialogSessions.get(request?.sessionId);
   if(!session)throw Error('Reopen Data Sources and Drivers.');
   const {sessionId,...action}=request;
-  const result=await session.dispatch(action);
+  // What is wrong with an edit is said in the window itself: a notice would stand in the main window behind it.
+  const result=await session.dispatch(action).catch(error=>({failed:/^ROCKETBRAIN_JDBC(?:_|$)/u.test(error?.code||'')?safeJdbcError(error):error.message}));
   const autoConsoleProfileIds=[...(dialogAutoConsoles.get(sessionId)||[])];
   if(result?.closed){dialogSessions.delete(sessionId);dialogAutoConsoles.delete(sessionId);session.dispose();}
   if(action.action==='apply'||action.action==='ok')publishProfiles();
@@ -1335,7 +1342,11 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    const id = focused && !focused.parent?.profileId && /^(?:[a-z]+-)*profile$/u.test(focused.kind ?? '') ? selectedDialogSource(focused) : undefined;
    if (!id) throw Error('Choose a data source to rename.');
    const opened = await vscode.commands.executeCommand('rocketbrain.connections.dialogOpen', { selectedId: id });
-   const act = request => vscode.commands.executeCommand('rocketbrain.connections.dialogAction', { sessionId: opened.sessionId, ...request });
+   const act = async request => {
+    const answer = await vscode.commands.executeCommand('rocketbrain.connections.dialogAction', { sessionId: opened.sessionId, ...request });
+    if (answer?.failed) throw Error(answer.failed);
+    return answer;
+   };
    let closed = false;
    try {
     const name = opened.selectedId === id ? opened.dataSources.find(row => row.id === id)?.name : undefined;
@@ -1349,7 +1360,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
     closed = true;
     database.refreshDatabaseExplorer?.();
    } finally {
-    if (!closed) await Promise.resolve(act({ action: 'cancel' })).catch(() => undefined);
+    if (!closed) await act({ action: 'cancel' }).catch(() => undefined);
    }
   });
   // Set Color of a data source row: the colour of the data source, its rows below it, its consoles' tabs and their toolbar (DataGrip

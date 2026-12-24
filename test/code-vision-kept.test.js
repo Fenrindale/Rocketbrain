@@ -40,8 +40,8 @@ function classesIn(text) {
   });
 }
 
-/** below: the folders around the project. exclude: files.watcherExclude. broken: the error of Git for these arguments, if there is one. */
-async function setup(t, { java: more = {}, watched = true, quiet = 0, longest, files = {}, below = '', folder, exclude, broken = () => undefined } = {}) {
+/** counting: more for the service: patience, pause, output. below: the folders around the project. exclude: files.watcherExclude. broken: the error of Git for these arguments, if there is one. */
+async function setup(t, { java: more = {}, watched = true, quiet = 0, longest, counting, files = {}, below = '', folder, exclude, broken = () => undefined } = {}) {
   const parent = await fs.realpath(os.tmpdir()), made = await fs.mkdtemp(path.join(parent, 'rb-kept-')), root = path.join(made, below);
   t.after(async () => { const own = await fs.realpath(made); assert.equal(path.dirname(own), parent); assert.match(path.basename(own), /^rb-kept-/); await fs.rm(own, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 }); });
   await fs.mkdir(root, { recursive: true });
@@ -92,11 +92,13 @@ async function setup(t, { java: more = {}, watched = true, quiet = 0, longest, f
     extensions: { getExtension: () => ({ isActive: true, exports: { getAPI: () => ({ repositories: [another(repository)], onDidOpenRepository: on('opened'), onDidCloseRepository: on('left') }) } }) },
     commands: { registerCommand: (id, run) => { commands.set(id, run); return { dispose: () => commands.delete(id) }; },
       executeCommand: async (id, ...args) => { executed.push(id); return id === 'vscode.executeDocumentSymbolProvider' ? outline(documents.find(item => item.uri.toString() === args[0].toString()).text) : undefined; } } };
-  const java = { getState: () => ({ ready: true }), navigationLocations: async (kind, params) => { asked.push([kind, params]); const answer = await navigate(kind, params); if (kind === 'references') { const action = meanwhile; meanwhile = undefined; await action?.(); } return answer; }, ...more };
-  let meanwhile;
+  const java = { getState: () => ({ ready: true }), navigationLocations: async (kind, params, token) => { asked.push([kind, params]); while (isHeld) { if (token.isCancellationRequested && isHeld !== 'deaf') return []; await sleep(5); } const answer = await navigate(kind, params); if (kind === 'references') { const action = meanwhile; meanwhile = undefined; await action?.(); } return answer; }, ...more };
+  // The engine is busy with something else: a question it is asked meanwhile ends with nothing when it is called off,
+  // or, when it does not even hear that, after all.
+  let meanwhile, isHeld = false;
   const runGit = async (cwd, args, ...rest) => { ran.push(args[0]); const error = broken(args); if (error) throw error; return invokeGit(cwd, args, ...rest); };
-  const service = registerCodeVision(vscode, { java, runGit, quiet, longest });
-  t.after(() => service.dispose());
+  const service = registerCodeVision(vscode, { java, runGit, quiet, longest, ...counting });
+  t.after(() => { isHeld = false; service.dispose(); });
   // The Git extension answers in a later turn.
   await sleep(0);
 
@@ -131,7 +133,7 @@ async function setup(t, { java: more = {}, watched = true, quiet = 0, longest, f
   };
   /** The names the engine was asked about since the last call. */
   const askedNames = () => [...new Set(asked.splice(0).map(([, { textDocument, position }]) => { const text = documents.find(item => item.uri.toString() === textDocument.uri)?.text; return text ? /^\w+/.exec(text.split('\n')[position.line].slice(position.character))[0] : path.basename(textDocument.uri); }))].sort();
-  return { root, vscode, service, repository, documents, executed, asked, all, ran, fire, open, type, save, git, run, pause, fresh, askedNames, meet: action => { meanwhile = action; }, holdEngine: async time => { behind = { texts: await project(), until: Date.now() + time }; }, file: name => path.join(root, name) };
+  return { root, vscode, service, repository, documents, executed, asked, all, ran, fire, open, type, save, git, run, pause, fresh, askedNames, meet: action => { meanwhile = action; }, busy: value => { isHeld = value; }, holdEngine: async time => { behind = { texts: await project(), until: Date.now() + time }; }, file: name => path.join(root, name) };
 }
 
 const SHAPE = `package demo;
@@ -436,6 +438,26 @@ test('the screen follows what happens to another file, once the engine knows of 
   assert.equal(await area(quiet + 100), '6 usages, 1 implementation'); assert.equal(await area(), '8 usages, 1 implementation'); await nothing('no more');
   // Nobody may tell of the files: the editor drops what is too much for it.
   repository.state.HEAD = { commit: 'third' }; fire('state'); assert.ok(await area(quiet + 100)); assert.ok(await area(), 'and once more'); await nothing('no more');
+});
+
+test('a number that the engine did not give in time is asked for again, and not for ever', async t => {
+  const logged = [], h = await setup(t, { files: FILES, counting: { patience: 1200, pause: 200, output: { appendLine: line => logged.push(line) } } }), { open, file, fire, executed, run, type, busy, asked, service } = h, shape = await open('Shape.java');
+  const told = async time => { for (const end = Date.now() + time; Date.now() < end; await sleep(10)) if (executed.includes(CHANGED)) { executed.length = 0; return true; } return false; };
+  const count = async (line = 3) => { const found = await run(COMMANDS.count, shape, { line }); return found && [found.usages, found.inheritors].join(', '); };
+  assert.equal(await told(1000), true, 'the first word'); await run(COMMANDS.declarations, shape, { author: false }); assert.equal(await count(), '1 usage, 1 implementation');
+  // The text is replaced in a file behind this one while the engine has much to do: the old number would stay on the screen.
+  await fs.writeFile(file('User.java'), USER.replace('shape.area()', 'shape.area() + shape.area()')); fire('written', fileUri(file('User.java'))); assert.equal(await told(1500), true);
+  busy(true); assert.equal(await count(), null); assert.deepEqual(logged, ['Code vision: no number for area within 1.2 s.']); busy(false); assert.equal(await told(2000), true, 'the view asks once more');
+  assert.equal(await count(), '2 usages, 1 implementation'); assert.equal(await told(900), false, 'it has its number');
+  // The pause grows, and there is an end to it.
+  busy(true); await service.changed(); assert.equal(await told(1500), true); const waits = [];
+  for (;;) { assert.equal(await count(), null); const since = Date.now(); if (!await told(3500)) break; waits.push(Date.now() - since); }
+  assert.equal(waits.length, 4); assert.ok(waits[3] > waits[0] + 800, waits.join(' '));
+  busy(false); assert.equal(await count(), '2 usages, 1 implementation'); assert.equal(await told(600), false);
+  // No word comes while another number is still being counted.
+  busy(true); await service.changed(); assert.equal(await told(1500), true); assert.equal(await count(), null); busy('deaf'); const other = count(4); assert.equal(await told(900), false); busy(false); await other; assert.equal(await told(1500), true);
+  // A text that changes is read again without one.
+  assert.equal(await count(), '2 usages, 1 implementation'); busy(true); await service.changed(); assert.equal(await told(1500), true); asked.length = 0; const waiting = count(4); while (!asked.length) await sleep(5); type(shape, SHAPE + '\n'); assert.equal(await waiting, null); busy(false); assert.equal(await told(900), false);
 });
 
 test('a program that never stops to write does not keep the old numbers on the screen', async t => {

@@ -2,6 +2,7 @@
 
 // New Scratch File: the languages IntelliJ IDEA and DataGrip 2026.3 list (orig-idea and orig-dg/new-0292) and the names scratch.txt,
 // scratch_1.txt, … A language without an extension here has no file type in Rocketbrain, so its row is disabled.
+const { tellCreated } = require('./made-files');
 const row = (label, extension, icon = 'file') => ({ label, extension, icon });
 const ignored = (name, language) => row(`${name} (${language})`, undefined, 'circle-slash');
 const database = (label, extension = 'sql') => row(label, extension, 'database/blue');
@@ -48,6 +49,7 @@ async function makeScratch(vscode, directory, extension) {
   for (let index = 1; taken.has(name.toLowerCase()); index++) name = `scratch_${index}.${extension}`;
   const uri = vscode.Uri.joinPath(directory, name);
   await vscode.workspace.fs.writeFile(uri, new Uint8Array());
+  tellCreated(vscode, [uri]);
   return uri;
 }
 

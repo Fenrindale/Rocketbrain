@@ -121,6 +121,14 @@ test('New Java Class makes the class in its package with the caret before the br
   assert.deepEqual(h.errors, []);
 });
 
+test('Local History is told what New has made, and the row of a new directory leaves the keyboard alone', async t => {
+  const h = await host(t), told = [], shown = [];
+  h.commands.set('rocketbrain.localHistory.created', files => { told.push(files.map(({ fsPath }) => path.relative(h.root, fsPath).replaceAll('\\', '/'))); throw Error('There is no history.'); });
+  h.commands.set('rocketbrain.project.revealUri', (file, options) => { shown.push([path.basename(file.fsPath), options?.focus]); });
+  h.steps.push('File', ['only.txt'], 'Package', ['demo.deep']); await h.list(h.row(h.demo)); await h.list(h.row(h.demo));
+  assert.deepEqual([told, shown, h.errors], [[['src/main/java/demo/only.txt']], [['deep', false]], []]);
+});
+
 test('a class that is there closes the popup with Cannot Create Class; a name Java cannot use keeps it open', async t => {
   const h = await host(t);
   h.steps.push([['class'], ['1x'], ['App']]);

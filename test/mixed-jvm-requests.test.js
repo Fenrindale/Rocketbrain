@@ -19,6 +19,7 @@ childProcess.execFile = Object.assign(() => assert.fail('the JDK is asked for a 
   return { stdout: copies.flatMap((copy, at) => fs.readFileSync(copy, 'utf8').split('\n').map(row => row.replace('\t', `\t${at}\t`))).join('\n') + '\n' };
 } });
 const { registerMixedJvmWorkbench } = require('../src/java/mixed-jvm-vscode');
+const { definitionForCompiledReference } = require('../src/java/mixed-jvm-symbols');
 const { buildFingerprint } = require('../src/java/workbench-model');
 
 const FILES = {
@@ -31,15 +32,16 @@ const FILES = {
 };
 const uriOf = file => ({ scheme: 'file', authority: '', query: '', fragment: '', fsPath: file, toString: () => pathToFileURL(file).href });
 
-// A project that was built and indexed, and what the editor does with it.
-async function built(t) {
+// A project that was built and indexed, and what the editor does with it. files: more of them, or others; build: what a build does with the project.
+async function built(t, { tool = 'gradle', files = {}, build = () => {} } = {}) {
   const area = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rb-mixed-asked-'))), root = path.join(area, 'shop'), jdk = path.join(area, 'jdk');
   t.after(() => fs.rmSync(area, { recursive: true, force: true }));
   const at = name => path.join(root, ...name.split('/')), put = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
-  for (const [name, text] of Object.entries(FILES)) put(at(name), text);
+  const all = { ...FILES, ...files }, classes = Object.keys(all).filter(name => name.endsWith('.class')).length;
+  for (const [name, text] of Object.entries(all)) put(at(name), text);
   put(path.join(jdk, 'bin', process.platform === 'win32' ? 'java.exe' : 'java'), ''); put(path.join(jdk, 'release'), 'JAVA_VERSION="25"\n');
   await delay(60);
-  const project = { root, uri: pathToFileURL(root).href, tool: 'gradle', languages: ['java', 'kotlin'] }, documents = new Map(), providers = [], readText = fs.readFileSync;
+  const project = { root, uri: pathToFileURL(root).href, tool, languages: ['java', 'kotlin'] }, documents = new Map(), providers = [], readText = fs.readFileSync;
   const open = name => {
     const file = at(name); let text = readText(file, 'utf8');
     const document = { uri: uriOf(file), version: 1, isDirty: false, isClosed: false, getText: () => text, offsetAt: ({ line, character }) => text.split('\n').slice(0, line).join('\n').length + (line ? 1 : 0) + character,
@@ -51,11 +53,12 @@ async function built(t) {
     workspace: { get textDocuments() { return [...documents.values()]; }, getWorkspaceFolder: uri => path.relative(root, uri.fsPath).startsWith('..') ? undefined : { uri: uriOf(root) },
       openTextDocument: async uri => { if (!documents.has(uri.fsPath)) open(path.relative(root, uri.fsPath).replaceAll('\\', '/')); return documents.get(uri.fsPath); } } };
   const mixed = registerMixedJvmWorkbench(vscode, { trusted() {}, java: { getState: () => ({ state: 'running', javaHome: jdk, runtimeIdentity: 'first' }) }, ensureProject: async () => project, getProjects: () => [project], refreshProjects() {},
-    discoverTasks: async () => [{ id: 'classes', name: ':classes' }], runTask: async () => ({ state: 'succeeded', task: ':classes' }), track: run => run() });
+    discoverTasks: async () => [{ id: 'classes', name: tool === 'maven' ? 'compile' : ':classes' }], runTask: async () => { build({ at, put }); return { state: 'succeeded', task: ':classes' }; }, track: run => run() });
   t.after(() => mixed.dispose());
-  assert.equal((await mixed.buildAndIndex({ projectUri: project.uri, allowProjectExecution: true })).classes, 2);
+  const again = () => mixed.buildAndIndex({ projectUri: project.uri, allowProjectExecution: true });
+  if (tool === 'gradle') assert.equal((await again()).classes, classes); else await again();
   const till = open('src/main/java/shop/Till.java'), on = word => { const lines = till.getText().split('\n'), line = lines.findIndex(text => text.includes(word)); return { line, character: lines[line].indexOf(word) + 1 }; };
-  return { root, at, put, mixed, open, till, on, /** Ctrl+hover and Ctrl+B. */ ask: (word = 'total') => providers[0].provideDefinition(till, on(word)), /** The command, which says why it cannot go there. */ go: (word = 'total') => mixed.definition({ document: till, position: on(word) }) };
+  return { root, at, put, mixed, again, open, till, on, /** Ctrl+hover and Ctrl+B. */ ask: (word = 'total') => providers[0].provideDefinition(till, on(word)), askIn: (document, position) => providers[0].provideDefinition(document, position), /** The command, which says why it cannot go there. */ go: (word = 'total') => mixed.definition({ document: till, position: on(word) }) };
 }
 const isPrice = (found, project) => { assert.equal(found?.uri.fsPath, project.at('src/main/kotlin/shop/Price.kt')); assert.deepEqual((found.selection ?? found.range).at, [2, 6, 2, 11]); };
 
@@ -65,6 +68,58 @@ test('a declaration of the other language is found again and again without readi
   isPrice(await project.go(), project);
   assert.deepEqual(reads.files(), []);
   reads.folders(); assert.equal(await project.ask('sum'), undefined); assert.deepEqual([reads.files(), reads.folders()], [[], []], 'the pointer on a word that leads nowhere asks nothing of the disk');
+});
+
+test('the name of a type of the other language leads to it, not only a call', async t => {
+  const project = await built(t), found = await project.ask('Price');
+  assert.equal(found?.uri.fsPath, project.at('src/main/kotlin/shop/Price.kt')); assert.deepEqual(found.range.at, [1, 6, 1, 11]);
+  assert.equal(await project.ask('int'), undefined); assert.equal(await project.ask('Till'), undefined);
+});
+
+test('which type a name means is said by the file, its imports and its package', () => {
+  const source = (name, text) => ({ file: path.resolve('src', name), text, language: name.endsWith('.kt') ? 'kotlin' : 'java', package: /package ([\w.]+)/u.exec(text)[1] });
+  const type = (name, file) => ({ name, source: file, superName: 'java/lang/Object', methods: [], calls: [] });
+  const others = [source('shop/Price.kt', 'package shop\nclass Price {\n  enum class Kind { NET }\n}\nannotation class Dear\nobject Rates\n'), source('bank/Price.kt', 'package bank\nclass Price\nclass Loan\n'), source('post/Loan.kt', 'package post\nclass Loan\n'), source('shop/Slip.java', 'package shop;\npublic class Slip {}\n')];
+  const classes = [type('shop/Price', 'Price.kt'), type('shop/Price$Kind', 'Price.kt'), type('shop/Dear', 'Price.kt'), type('shop/Rates', 'Price.kt'), type('bank/Price', 'Price.kt'), type('bank/Loan', 'Price.kt'), type('post/Loan', 'Loan.kt'), type('shop/Slip', 'Slip.java')];
+  /** Where the name before the mark | goes to. */
+  const goes = (name, marked) => {
+    const text = marked.replace('|', ''), use = source(name, text), found = definitionForCompiledReference({ sources: { files: [use, ...others] }, classes }, { file: use.file, offset: marked.indexOf('|') - 1 });
+    if (found) { const target = others.find(item => item.file === found.file); assert.equal(target.text.slice(found.range.start, found.range.end), found.owner.split(/[/$]/u).at(-1)); }
+    return found?.owner;
+  };
+  const java = (body, imports = '') => goes('shop/Use.java', `package shop;\n${imports}\nclass Use {\n  ${body}\n}\n`), kotlin = (body, imports = '') => goes('shop/Use.kt', `package shop\n${imports}\nclass Use {\n  ${body}\n}\n`);
+  for (const [body, imports, wanted] of [
+    ['Price| price;', '', 'shop/Price'], ['java.util.List<Price|> all;', '', 'shop/Price'], ['Object of(Object any) { return (Price|) any; }', '', 'shop/Price'], ['@Dear| int sum;', '', 'shop/Dear'], ['@Dear|() int sum;', '', 'shop/Dear'],
+    ['Object all = Rates|.INSTANCE;', '', 'shop/Rates'], ['Price.Kind| kind;', '', 'shop/Price$Kind'], ['Price|.Kind kind;', '', 'shop/Price'],
+    ['Price| price;', 'import bank.Price;', 'bank/Price'], ['Price| price;', 'import bank.*;', 'shop/Price'], ['Loan| loan;', 'import bank.*;', 'bank/Loan'], ['bank.Price| price;', '', 'bank/Price'], ['', 'import bank.Loan|;', 'bank/Loan'],
+    ['Loan| loan;', '', undefined], ['Loan| loan;', 'import bank.*;\nimport post.*;', undefined], ['Price| price;', 'import other.Price;', undefined], ['Price| price; static class Price {}', '', undefined], ['Slip| slip;', '', undefined],
+    ['int price|;', '', undefined], ['Object of() { return this.Price|; }', '', undefined], ['Object of() { return of().Price|; }', '', undefined], ['String text = "Price|";', '', undefined]
+  ]) assert.equal(java(body, imports), wanted, `${imports} ${body}`);
+  for (const [body, imports, wanted] of [
+    ['val slip: Slip|? = null', '', 'shop/Slip'], ['val slip: Paper|? = null', 'import shop.Slip as Paper', 'shop/Slip'], ['', 'import shop.Slip|', 'shop/Slip'], ['val slip: shop.Slip|? = null', '', 'shop/Slip'], ['val price: Price|? = null', '', undefined]
+  ]) assert.equal(kotlin(body, imports), wanted, `${imports} ${body}`);
+});
+
+test('after a change from outside a Maven build compiles again what the Java engine could not, and the names lead somewhere again', async t => {
+  const till = 'target/classes/shop/Till.class', price = 'target/classes/shop/Price.class', drawer = 'target/classes/shop/Drawer.class', note = 'target/classes/shop/Note.class', other = 'target/classes/shop/Paper.class';
+  const sound = { [till]: FILES['build/classes/java/main/shop/Till.class'], [drawer]: 'class\tshop/Drawer\tDrawer.java\tjava/lang/Object', [note]: 'class\tshop/Note\tDrawer.java\tjava/lang/Object\nmethod\tput\t(Lshop/Price;)I\t3\ncall\t3\tshop/Price\ttotal\t()I', [other]: 'class\tshop/Paper\tPaper.java\tjava/lang/Object' };
+  const madeFrom = { [till]: 'Till', [drawer]: 'Drawer', [other]: 'Paper' }, made = [];
+  // Maven compiles a source again where its class is missing or older, and Kotlin at every build.
+  const build = ({ at, put }) => {
+    put(at(price), FILES['build/classes/kotlin/main/shop/Price.class']);
+    const isOld = Object.entries(madeFrom).filter(([name, from]) => !fs.existsSync(at(name)) || fs.statSync(at(name)).mtimeMs < fs.statSync(at(`src/main/java/shop/${from}.java`)).mtimeMs).map(([, from]) => from); made.push(isOld);
+    for (const [name, text] of Object.entries(sound)) if (isOld.includes(madeFrom[name] ?? 'Drawer')) put(at(name), text);
+  };
+  const files = { 'pom.xml': '<project/>', 'src/main/java/shop/Drawer.java': 'package shop;\nclass Drawer {}\nclass Note { int put(Price price) { return price.total(); } }\n', 'src/main/java/shop/Paper.java': 'package shop;\nclass Paper {}\n' };
+  const project = await built(t, { tool: 'maven', files, build }), drawn = project.open('src/main/java/shop/Drawer.java');
+  isPrice(await project.ask(), project); assert.deepEqual(made.splice(0), [['Till', 'Drawer', 'Paper']]);
+  await project.again(); assert.deepEqual(made.splice(0), [[]], 'where all is sound a build has nothing to do');
+  const broken = (name, source, line) => { fs.appendFileSync(project.at(`src/main/java/shop/${source}.java`), '\n'); project.put(project.at(name), `class\tshop/${path.basename(name, '.class')}\t${source}.java\tjava/lang/Object\nmethod\tUnresolved compilation problem: \t()V\t${line}`); };
+  broken(till, 'Till', 4); project.till.type(project.till.getText() + '\n'); project.till.isDirty = false;
+  await project.again(); isPrice(await project.ask(), project); assert.equal(made.splice(0)[0].includes('Till'), true);
+  // The class of Drawer.java that could not be compiled is not the one Maven looks at.
+  broken(note, 'Drawer', 3); drawn.type(drawn.getText() + '\n'); drawn.isDirty = false;
+  await project.again(); isPrice(await project.askIn(drawn, { line: 2, character: 'class Note { int put(Price price) { return price.t'.length }), project);
 });
 
 test('a source, a class or a build file that changed on the disk is seen at the next request, and is the only one that is read', async t => {

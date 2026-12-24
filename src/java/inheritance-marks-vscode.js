@@ -15,7 +15,7 @@ const { isFunctionAt } = require('../code-vision');
 const { onDidChangeModel } = require('../project-model-changes');
 const { source } = require('./class-members');
 const { localUri } = require('./dependency-workspace');
-const { MOST_LISTED, bodiesOf, bodyAt, byName, difference, identities, keyOf, listTitle, marksOf, methodAt, namedMethod, outline, plan, questions, rowOf, scan, targetAt, targetName, targetNamed, tooltip } = require('./inheritance-marks');
+const { MOST_LISTED, bodiesOf, bodyAt, byName, difference, identities, keyOf, listTitle, marksOf, methodAt, moveFound, namedMethod, outline, plan, questions, rowOf, scan, targetAt, targetName, targetNamed, tooltip } = require('./inheritance-marks');
 const { superOfInterface } = require('./interface-supers');
 const { destination, requestLocations } = require('./navigation-symbols');
 const { placeNames } = require('./quick-definition-vscode');
@@ -23,7 +23,7 @@ const { countedPlaces, declaredAgain, fileKey, standsIn } = require('./real-impl
 const { offsetAt, pointAt } = require('./usage-target');
 
 const START = 'rocketbrain.desktop.gutterMarks.start', SET = 'rocketbrain.desktop.gutterMarks.set', FIND = 'rocketbrain.desktop.findUsagesWindow';
-const DESCRIBE = 'rocketbrain.java.inheritanceMarks.describe', NAVIGATE = 'rocketbrain.java.inheritanceMarks.navigate', REFRESH = 'rocketbrain.java.inheritanceMarks.refresh';
+const DESCRIBE = 'rocketbrain.java.inheritanceMarks.describe', NAVIGATE = 'rocketbrain.java.inheritanceMarks.navigate';
 // Settings > Editor > General > Gutter Icons: the row that shows each kind of mark. A class is shown with the methods of its kind.
 const SETTINGS = { implemented: 'gutterImplementedMethod', implementing: 'gutterImplementingMethod', overridden: 'gutterOverriddenMethod', overriding: 'gutterOverridingMethod', recursive: 'gutterRecursiveCall' };
 const QUESTION = { implementing: 'super', overriding: 'super', implemented: 'implementation', overridden: 'implementation' };
@@ -81,6 +81,8 @@ function registerInheritanceMarks(vscode, { java, output, mode = () => 'intellij
     try {
       // Nothing is known of a text behind the others that was edited before it was ever read, as by a refactoring.
       if (before || editorsOf(document).length) { const text = document.getText(); if (text.length <= MAX_TEXT) { file = source(text); after = outline(file); } }
+      // What an open bracket hides is neither gone nor changed: until it is closed the declarations count as they were before.
+      if (before && after?.isOpen) after = { ...after, frame: before.frame, names: before.names };
     } finally {
       clock++; outlines.set(key, after); unread.delete(key); const isUnsaved = isNew && document.isDirty === true; if (isUnsaved) unsaved.add(key);
       const { isAll, names } = before && after ? difference(before, after) : { isAll: isEdited || isUnsaved, names: [] };
@@ -169,15 +171,16 @@ function registerInheritanceMarks(vscode, { java, output, mode = () => 'intellij
     const isKnown = ({ key, item }) => [state.values.get(key), state.failed.get(key)].some(value => value && !isOld(item, value));
     return plan(state.found, { visible: linesOf(state.document), asked: new Set(questions(state.found).filter(isKnown).map(item => item.key)), count: key => countOf(state, key), reach, most: count });
   };
-  /** Hands what is known of a text to its next version. */
-  function carry(before, after) {
-    const isSame = before.outline.frame === after.outline.frame, idsOf = ({ found, outline: { classes } }) => identities(found, isSame ? classes : undefined), kept = new Map(isSame ? before.kept : []);
-    for (const [item, id] of idsOf(before)) {
+  /** Hands what is known of a text to its next version. moved: the declarations and calls that were taken over from it (moveFound). */
+  function carry(before, after, moved = new Map()) {
+    const isSame = before.outline.frame === after.outline.frame && before.outline.classes.size === after.outline.classes.size, idsOf = ({ found, outline: { classes } }) => identities(found, isSame ? classes : undefined), kept = new Map(isSame ? before.kept : []);
+    const ids = idsOf(before), taken = new Map([...moved].map(([item, now]) => [now, ids.get(item)]));
+    for (const [item, id] of ids) {
       const own = {}; for (const kind of KINDS) for (const list of ['values', 'failed']) { const value = before[list].get(keyOf(kind, item)); if (value) own[`${list} ${kind}`] = [list, kind, value]; }
       kept.set(id, { item, own: Object.values(own), supers: before.supers.get(item.at) });
     }
     const asked = new Set(questions(after.found).map(item => item.key));
-    for (const [item, id] of idsOf(after)) { const supers = kept.get(id)?.supers; if (supers) after.supers.set(item.at, supers); for (const [list, kind, value] of kept.get(id)?.own ?? []) if (asked.has(keyOf(kind, item))) after[list].set(keyOf(kind, item), value); kept.delete(id); }
+    for (const [item, id] of [...taken, ...[...idsOf(after)].filter(([item]) => !taken.has(item))]) { const supers = kept.get(id)?.supers; if (supers) after.supers.set(item.at, supers); for (const [list, kind, value] of kept.get(id)?.own ?? []) if (asked.has(keyOf(kind, item))) after[list].set(keyOf(kind, item), value); kept.delete(id); }
     if (isSame) for (const [id, { item, own }] of kept) if (own.some(([, , value]) => !isOld(item, value))) after.kept.set(id, { item, own });
   }
   function publish(state) {
@@ -199,7 +202,12 @@ function registerInheritanceMarks(vscode, { java, output, mode = () => 'intellij
   const locations = (...question) => (java.engineLocations ?? java.navigationLocations)(...question);
   /** One question may need several requests, and the engine may end between two of them. */
   const request = async (send, { mayStart }, token) => { if (!mayStart && !isUp()) throw Error('the engine has ended'); return requestLocations(vscode, send, token, TIMEOUT); };
-  const isStart = ({ start, end }) => !start.line && !start.character && !end.line && !end.character;
+  /** Where the name of a method of a library stands, when the place the engine told is not that of a name. */
+  const nameAt = ({ text, file }, { range, label }, item) => {
+    const [from, to] = [range.start, range.end].map(point => offsetAt(text, point)); if (methodAt(file, from)) return undefined;
+    const inside = file.parts.filter(({ type, name }) => type === 'method' && name && from <= name[0] && name[1] <= to && text.slice(...name) === item.name);
+    return inside.length === 1 ? inside[0].name : namedMethod(file, label, item);
+  };
   /**
    * The method above one: { place, isAbstract }, or null. isUnread: its text could not be read.
    * The engine is asked once for the types above an interface, for all its methods and for as long as no head of a class changes.
@@ -216,9 +224,9 @@ function registerInheritanceMarks(vscode, { java, output, mode = () => 'intellij
       place = destination(vscode, found, true); return { answer: place ? { place, isAbstract: found.isAbstract } : null };
     }
     place = placesIn(await request(inner => locations(kind, { textDocument: { uri: own.uri }, position: own.position }, inner), seen, token))[0]; if (!place) return { answer: null };
-    // Of some methods of libraries the engine tells only the file: the name is looked for in its text.
-    if (!place.local && isStart(place.range)) {
-      const read = await textAt(place.uri, seen), name = read && namedMethod(read.file, place.label, item); if (name) place.range = { start: pointAt(read.text, name[0]), end: pointAt(read.text, name[1]) };
+    // Of a library without its sources the engine tells the whole declaration, or only the file: the name is looked for in the text.
+    if (!place.local) {
+      const read = await textAt(place.uri, seen), name = read && nameAt(read, place, item); if (name) place.range = { start: pointAt(read.text, name[0]), end: pointAt(read.text, name[1]) };
     }
     const target = await targetOf(place, seen); return { answer: { place, isAbstract: target.method?.isAbstract === true }, isUnread: target.isUnread };
   }
@@ -307,10 +315,12 @@ function registerInheritanceMarks(vscode, { java, output, mode = () => 'intellij
     if (isNew) {
       if (!file) { drop(key); return; }
       state?.cancel?.cancel();
-      const before = state, found = scan(file.text, file);
-      states.delete(key); states.set(key, state = { key, document, version: document.version, found, outline: outlines.get(key), values: new Map(), failed: new Map(), kept: new Map(), supers: new Map(), lists: new Map(), marks: [], sent: before?.sent, cancel: undefined, back: undefined });
+      const before = state, now = outlines.get(key), scanned = scan(file.text, file);
+      // While a statement is being typed, what stands behind it may not be readable: it keeps its marks, and nothing is asked for it.
+      const { found, moved } = before?.outline.frame === now.frame ? moveFound(before.found, before.text, file, scanned, now.isWhole) : { found: scanned };
+      states.delete(key); states.set(key, state = { key, document, version: document.version, text: file.text, found, outline: now, values: new Map(), failed: new Map(), kept: new Map(), supers: new Map(), lists: new Map(), marks: [], sent: before?.sent, cancel: undefined, back: undefined });
       clearTimeout(before?.back);
-      if (before) carry(before, state);
+      if (before) carry(before, state, moved);
       // The classes an enum has below it are the constants with a body, which the text shows.
       for (const item of [...found.types, ...found.methods]) if (item.local?.length && (item.isLocal ?? true)) state.values.set(keyOf('implementation', item), { at: Infinity, rests: [], answer: { places: item.local.map(point => ({ uri: document.uri, range: { start: point, end: point }, label: '' })), isChecked: true } });
       for (const old of states.keys()) { if (states.size <= MOST_TEXTS) break; if (old !== key) drop(old); }
@@ -341,7 +351,9 @@ function registerInheritanceMarks(vscode, { java, output, mode = () => 'intellij
       if (!value || value.at < moved || isOld(mark.item, value)) {
         if (!seen.mayStart && !isUp()) return undefined;
         const item = questions(state.found).find(other => other.key === key); if (item) await ask(state, item, cancellation.token, seen);
-        const old = value; value = state.values.get(key); if (value === old) return undefined;
+        const old = value, isNone = ({ answer }) => !(answer?.places ? answer.places.length : answer); value = state.values.get(key); if (value === old) return undefined;
+        // The engine may miss in a text with an open bracket what it knew before: then the old answer stays until it is closed.
+        if (state.outline.isOpen && old && !isNone(old) && isNone(value) && !isOld(mark.item, old)) { state.values.set(key, old); return undefined; }
         if (states.get(state.key) === state && state.document.version === state.version) publish(state);
       }
       if (kind !== 'implementation' || value.answer.isChecked) return value.answer;
@@ -402,8 +414,6 @@ function registerInheritanceMarks(vscode, { java, output, mode = () => 'intellij
   // ---- Start ----------------------------------------------------------------------------------------------------------------
   const on = (event, run) => { const listener = event?.(run); if (listener) listeners.push(listener); };
   listeners.push(vscode.commands.registerCommand(DESCRIBE, describe), vscode.commands.registerCommand(NAVIGATE, navigate));
-  // The workbench has seen the window change between Java and the database; this side hears of the new mode a moment later.
-  listeners.push(vscode.commands.registerCommand(REFRESH, () => { for (const document of shown()) schedule(document, soon); }));
   on(vscode.window.onDidChangeVisibleTextEditors, () => { const now = shown(); for (const state of states.values()) if (!now.includes(state.document)) state.cancel?.cancel(); for (const document of now) schedule(document, 0); });
   on(vscode.window.onDidChangeTextEditorVisibleRanges, event => { if (event.textEditor?.document?.languageId === 'java') schedule(event.textEditor.document, soon); });
   on(vscode.workspace.onDidChangeTextDocument, event => {
@@ -433,7 +443,11 @@ function registerInheritanceMarks(vscode, { java, output, mode = () => 'intellij
   // The workbench keeps the settings of the marks. Outside Rocketbrain's own window nothing draws them, and then nothing is asked for them.
   void execute(START).then(() => { if (disposed) return; isDrawn = true; for (const document of shown()) schedule(document, 0); }, () => undefined);
 
-  return { dispose() { disposed = true; clearTimeout(passing); for (const timer of timers.values()) clearTimeout(timer); timers.clear(); due.clear(); for (const state of states.values()) { state.cancel?.cancel(); clearTimeout(state.back); } states.clear(); for (const listener of listeners.splice(0)) listener.dispose(); } };
+  return {
+    /** Reads the texts on screen again when the window has changed between Java and the database. */
+    refresh() { for (const document of shown()) schedule(document, 0); },
+    dispose() { disposed = true; clearTimeout(passing); for (const timer of timers.values()) clearTimeout(timer); timers.clear(); due.clear(); for (const state of states.values()) { state.cancel?.cancel(); clearTimeout(state.back); } states.clear(); for (const listener of listeners.splice(0)) listener.dispose(); },
+  };
 }
 
-module.exports = { DESCRIBE, NAVIGATE, REFRESH, SET, SETTINGS, START, registerInheritanceMarks };
+module.exports = { DESCRIBE, NAVIGATE, SET, SETTINGS, START, registerInheritanceMarks };

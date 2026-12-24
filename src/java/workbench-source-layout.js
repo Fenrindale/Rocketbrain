@@ -190,4 +190,10 @@ function bindProjectOutputs(projects) {
   }
 }
 
-module.exports = { describeSourceLayout, bindProjectOutputs, observedOutput };
+/** The class path without the folders that the project itself is compiled into: the engine names those as well. */
+function librariesOf({ outputRoots = [], libraries = [] }) {
+  const own = new Set(outputRoots.map(output => pathKey(output.path)));
+  return libraries.filter(library => !library.path || !own.has(pathKey(library.path)));
+}
+
+module.exports = { describeSourceLayout, bindProjectOutputs, librariesOf, observedOutput };

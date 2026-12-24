@@ -97,6 +97,8 @@ test('Recent Files stands as recorded, filters by typed letters and turns to the
   assert.equal(await popup.evaluate(element => element.scrollWidth <= element.clientWidth), true);
   assert.equal(await chosen(), 'Report.java', 'the file before the active one is chosen');
   await page.keyboard.type('sh'); assert.deepEqual(await names(), ['Shape.java']); assert.equal(await popup.locator('mark').first().textContent(), 'Sh'); await shot('recent-files-typed');
+  // The ground of a found letter is half-transparent in the dark theme, so the letter keeps the colour of its name.
+  assert.ok(await popup.locator('mark').evaluateAll(list => list.every(mark => getComputedStyle(mark).color === getComputedStyle(mark.parentElement).color)));
   assert.deepEqual(await popup.boundingBox(), box, 'the popup keeps its size');
   await page.keyboard.press('Escape'); assert.equal((await names()).length, 3);
   await page.keyboard.press('Control+e'); assert.deepEqual(await names(), ['pom.xml']); assert.equal(await popup.getByRole('checkbox').isChecked(), true);
@@ -112,11 +114,11 @@ const tabs = names => `<div class="tool"><div role="tablist">${names.map((name, 
 async function connect(page, kind = 'run') {
   await page.evaluate(kind => {
     const root = document.querySelector('.monaco-workbench'), tool = document.querySelector('.tool'), store = new Map(), none = { dispose() {} }, event = () => none;
-    Object.assign(window, { calls: [], keys: {}, store, settings: {}, text: 'shape Sharp sha', version: 1 });
+    Object.assign(window, { calls: [], keys: { editorHasDocumentFormattingProvider: true, supportedCodeAction: 'quickfix source.organizeImports' }, store, settings: {}, text: 'shape Sharp sha', version: 1 });
     tool?.addEventListener('click', event => { const tab = event.target.closest('[role=tab]'); if (event.target.matches('.codicon-close')) tab.remove(); else for (const other of tool.querySelectorAll('[role=tab]')) other.setAttribute('aria-selected', String(other === tab)); });
     const position = { lineNumber: 1, column: 16 }, uri = { toString: () => 'file:///a.txt' };
     const model = { uri, getLanguageId: () => 'java', getVersionId: () => version, getValue: () => text, getLineContent: () => text, getValueLength: () => text.length, mightContainRTL: () => false, pushStackElement() {}, pushEOL: kind => calls.push(`eol ${kind}`) };
-    const editor = { getModel: () => model, getPosition: () => position, setPosition: at => Object.assign(position, at), getSelection: () => ({ isEmpty: () => true }), pushUndoStop() {}, updateOptions: look => { window.look = look; }, onDidChangeModel: event, onDidChangeModelContent: event, onDidDispose: event, onDidType: event,
+    const editor = { getModel: () => model, getPosition: () => position, setPosition: at => Object.assign(position, at), getSelection: () => ({ isEmpty: () => true }), pushUndoStop() {}, updateOptions: look => { window.look = look; }, invokeWithinContext: run => run({ get: name => services[name] }), onDidChangeModel: event, onDidChangeModelContent: event, onDidDispose: event, onDidType: event,
       executeEdits(_, [{ range, text: next }]) { text = text.slice(0, range.startColumn - 1) + next + text.slice(range.endColumn - 1); version++; } };
     window.editor = editor;
     const services = { IContextKeyService: { createKey(name, value) { keys[name] = value; return { get: () => keys[name], set(next) { keys[name] = next; } }; },
@@ -223,6 +225,24 @@ test('from the editor, Close Active Tab closes the chosen tab of the tool window
   await close(); assert.deepEqual(await page.evaluate(() => calls), ['hide tool']); assert.deepEqual(errors, []);
 });
 
+test('a tab closed by a key, a menu row or the mouse leaves the focus in its tool window', options, async t => {
+  const { page, errors } = await open(t, `${tabs(['App', 'Tests', 'More', 'Maven']).replace(/role="tab" /gu, 'role="tab" class="rb-terminal-tab" ').replace(/<\/div>$/u, '')}<div class="pane-body" style="position:absolute;top:200px;width:400px;height:100px"><div class="rb-gitw"></div></div></div><input id="field">`);
+  await connect(page);
+  // Each window shows the tree of the chosen tab, and the focus stands in it.
+  await page.evaluate(() => {
+    const tool = document.querySelector('.tool'), node = tool.querySelector('.rb-gitw');
+    window.draw = () => { const first = tool.querySelector('[role=tab]'); first?.setAttribute('aria-selected', 'true'); const tree = document.createElement('div'); tree.setAttribute('role', 'tree'); tree.tabIndex = 0; tree.id = first?.textContent ?? ''; tree.textContent = 'rows'; node.replaceChildren(tree); return tree; };
+    draw().focus(); tool.addEventListener('click', () => draw()); window.focused = () => document.activeElement.id || document.activeElement.tagName;
+  });
+  assert.equal(await page.evaluate(() => focused()), 'App');
+  await page.evaluate(() => window.run('rocketbrain.desktop.tool.closeTab')); assert.equal(await page.evaluate(() => focused()), 'Tests');
+  await page.locator('.tool [role=tab] button').first().click(); await page.waitForFunction(() => focused() === 'More', undefined, { timeout: 2000 });
+  await page.evaluate(() => window.run('rocketbrain.desktop.tool.closeOtherTabs')); assert.equal(await page.evaluate(() => focused()), 'More');
+  // A field that has the focus elsewhere keeps it.
+  await page.evaluate(() => document.querySelector('#field').focus()); await page.evaluate(() => window.run('rocketbrain.desktop.tool.closeTab')); assert.equal(await page.evaluate(() => focused()), 'field');
+  assert.deepEqual(errors, []);
+});
+
 test('closing takes a pinned tab too, though its button takes the pin off', options, async t => {
   const { page, errors } = await open(t, tabs(['App', 'Tests', 'More'])); await connect(page);
   await page.evaluate(() => { window.shut = []; for (const [at, tab] of [...document.querySelectorAll('.tool [role=tab]')].entries()) {
@@ -265,6 +285,16 @@ test('Scroll to Center, Split Line and the keyboard in the main toolbar and the 
     await run('rocketbrain.desktop.splitLine'); return { typed, carets, lines };
   }); assert.deepEqual(split.typed, [['keyboard', 'type', { text: '\n' }]]); assert.deepEqual(split.carets.map(item => [item.positionLineNumber, item.positionColumn]), [[1, 2], [4, 4]]);
   await page.evaluate(() => made.dispose()); assert.deepEqual(errors, []);
+});
+
+test('Reformat Code, Reformat File and Optimize Imports ask why nobody can do it before a command that would do nothing', options, async t => {
+  const { page, errors } = await open(t); await connect(page);
+  /** What runs in an editor with these context keys, where the extension has a reason or none. */
+  const run = (id, own, reason) => page.evaluate(async ([id, own, reason]) => { Object.assign(keys, own); calls.length = 0; rbCommands['rocketbrain.editor.missingEngine'] = async (_, what) => { calls.push(`why ${what ?? 'layout'}`); return reason; }; const answer = await window.run(`rocketbrain.desktop.${id}`); delete rbCommands['rocketbrain.editor.missingEngine']; return [...calls, ...answer === undefined ? [] : [answer]]; }, [id, own, reason]);
+  const known = { editorHasDocumentFormattingProvider: true, supportedCodeAction: 'quickfix source.organizeImports' }, unknown = { editorHasDocumentFormattingProvider: false, supportedCodeAction: 'quickfix refactor source' };
+  assert.deepEqual(await run('reformat', known, true), ['editor.action.formatDocument']); assert.deepEqual(await run('optimizeImports', known, true), ['editor.action.organizeImports']); assert.deepEqual(await run('missingFormatter', known, true), [false]);
+  assert.deepEqual(await run('reformat', unknown, true), ['why layout']); assert.deepEqual(await run('optimizeImports', unknown, true), ['why imports']); assert.deepEqual(await run('missingFormatter', unknown, true), ['why layout', true]);
+  assert.deepEqual(await run('reformat', unknown, false), ['why layout', 'editor.action.formatDocument']); assert.deepEqual(await run('optimizeImports', unknown, false), ['why imports', 'editor.action.organizeImports']); assert.deepEqual(errors, []);
 });
 
 test('the editor rows, words, Power Save Mode and the two windows of the Window and View menus', options, async t => {

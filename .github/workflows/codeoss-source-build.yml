@@ -76,7 +76,7 @@ jobs:
           $env:ROCKETBRAIN_CODEOSS_SOURCE = Join-Path $env:RUNNER_TEMP 'rocketbrain-codeoss/CodeOSS'
           node --test test/db-ddl-tab-label-pinned-uri.test.js
           if ($LASTEXITCODE -ne 0) { throw 'Pinned URI contract test failed.' }
-          node --test test/command-completion-list.test.js test/java-postfix-typing.test.js test/code-folds-editor.test.js test/edit-keys.test.js
+          node --test test/command-completion-list.test.js test/java-postfix-typing.test.js test/code-folds-editor.test.js test/edit-keys.test.js test/disk-news.test.js test/java-gutter-breakpoints.test.js
           if ($LASTEXITCODE -ne 0) { throw 'Pinned completion list, fold or edit key test failed.' }
 
       - name: Install Code OSS dependencies and compile Windows app

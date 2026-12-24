@@ -110,9 +110,8 @@ function keepSources(vscode, heard) {
   async function find(kind) {
     const list = lists.get(kind), { pattern, maximum } = KINDS[kind], known = list.uris, now = look;
     if (known && (list.look === now || !mayMiss())) return known;
-    const { turn } = list, found = await workspace.findFiles(pattern, `**/{${OUTSIDE}}/**`, maximum + 1), keys = new Set(found.map(fold));
-    // A search answers in any order. The same files keep theirs, so that they make the same model.
-    const uris = known && found.length === known.length && known.every(uri => keys.has(fold(uri))) ? known : found;
+    // A search answers in any order, and every time in another one. The model follows the files, so they stand by their address.
+    const { turn } = list, uris = [...await workspace.findFiles(pattern, `**/{${OUTSIDE}}/**`, maximum + 1)].sort((a, b) => a.toString() < b.toString() ? -1 : 1), keys = new Set(uris.map(fold));
     for (const key of keys) {
       let folder = key.slice(0, key.lastIndexOf('/'));
       while (folder && !folders.has(folder)) { folders.add(folder); folder = folder.slice(0, Math.max(0, folder.lastIndexOf('/'))); }

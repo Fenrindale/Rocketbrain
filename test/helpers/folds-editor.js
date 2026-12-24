@@ -25,7 +25,7 @@ async function loadFolds(checkout, isPatched = true) {
     build.onResolve({ filter: /\.css$/ }, args => ({ path: args.path, namespace: 'empty' }));
     build.onResolve({ filter: /^\.\/codeEditorContributions\.js$/ }, args => ({ path: args.path, namespace: 'empty' }));
     build.onLoad({ filter: /.*/, namespace: 'empty' }, () => ({ contents: '', loader: 'js' }));
-    build.onLoad({ filter: /(?:folding|foldingDecorations|viewModelLines|viewModelImpl)\.ts$/ }, args => { const file = isPatched && patched.get(path.normalize(args.path)), text = fs.readFileSync(args.path, 'utf8'); return { contents: file ? foldEdges.patchSource(file, text) : text, loader: 'ts' }; });
+    build.onLoad({ filter: /(?:folding|foldingDecorations|foldingModel|viewModelLines|viewModelImpl)\.ts$/ }, args => { const file = isPatched && patched.get(path.normalize(args.path)), text = fs.readFileSync(args.path, 'utf8'); return { contents: file ? foldEdges.patchSource(file, text) : text, loader: 'ts' }; });
   } };
   const own = path.join(workbench, 'rocketbrainCodeFolds.ts').replaceAll('\\', '/');
   const contents = `export { FoldingController } from './editor/contrib/folding/browser/folding.js'; export * as folds from '${own}'; export { TextModel } from './editor/common/model/textModel.js'; export { ViewModel } from './editor/common/viewModel/viewModelImpl.js';
@@ -90,7 +90,7 @@ async function openFolds(code, text, { caret = [1, 1], rows = 40, settings = {},
     setScrollTop(top, how = code.ScrollType.Immediate) { layout.setScrollPosition({ scrollTop: top }, how); }, getTopForLineNumber: line => layout.getVerticalOffsetForLineNumber(viewLine(line)), getTopForPosition: line => layout.getVerticalOffsetForLineNumber(viewLine(line)),
     pushUndoStop() { model.pushStackElement(); return true; }, executeCommand(source, command) { view.executeCommand(command, source); }, executeCommands(source, list) { view.executeCommands(list, source); }, executeEdits(source, edits, end) { view.executeEdits(source, edits, Array.isArray(end) ? () => end : end ?? (() => null), code.EditSources.unknown({ name: source })); return true; },
     revealPositionInCenterIfOutsideViewport() {}, revealAllCursors() {}, revealRange() {}, getContainerDomNode: () => ({ closest: wanted => wanted === '.editor-group-container' || !isMain && wanted.includes('.monaco-diff-editor') ? {} : null }), invokeWithinContext: run => run(accessor),
-    onDidChangeModel: never, onDidChangeConfiguration: never, onDidChangeModelTokens: never, onDidChangeModelLanguageConfiguration: never, onDidChangeCursorPosition, onDidChangeModelContent, onDidChangeHiddenAreas, onDidScrollChange, onMouseDown, onMouseUp };
+    onDidChangeModel: never, onDidChangeConfiguration: never, onDidChangeModelTokens: never, onDidChangeModelDecorations: run => model.onDidChangeDecorations(run), onDidChangeModelLanguageConfiguration: never, onDidChangeCursorPosition, onDidChangeModelContent, onDidChangeHiddenAreas, onDidScrollChange, onMouseDown, onMouseUp };
   // With the focus Undo puts the selection back that a command was given.
   view.setHasFocus(true);
   const place = (line, column, toLine = line, toColumn = column) => new code.Selection(line, column, toLine, toColumn);
@@ -124,6 +124,8 @@ async function openFolds(code, text, { caret = [1, 1], rows = 40, settings = {},
     async toggle(line) { const regions = await folding.getFoldingModel(); regions.toggleCollapseState([regions.getRegionAtLine(line)]); await settle(); },
     async set(key, value) { settings[key] = value; changedSettings({ change: { keys: [key], overrides: [] }, affectsConfiguration: asked => asked === key || key.startsWith(`${asked}.`) }); await settle(); },
     press(line, column, button) { pressed({ event: { leftButton: true, middleButton: false }, target: { type: 6, position: { lineNumber: line, column }, range: new code.Range(line, column, line, column), detail: { mightBeForeignElement: false, injectedText: button } } }); released({}); },
+    /** A click beside the text, on a mark of a line: offset is how far behind the left edge of the mark. */
+    async pressBeside(line, className, offset) { const event = { event: { leftButton: true, middleButton: false }, target: { type: 4, position: { lineNumber: line, column: 1 }, range: new code.Range(line, 1, line, 1), element: { className: `cldr ${className}`, offsetLeft: 40 }, detail: { offsetX: 40 + offset } } }; pressed(event); await settle(); released(event); await settle(); },
     regions: async () => { const { regions } = await folding.getFoldingModel(); return Array.from({ length: regions.length }, (_, at) => `${regions.isCollapsed(at) ? '+' : '-'}${regions.getStartLineNumber(at)}-${regions.getEndLineNumber(at)}`).join(' '); },
     /** What the window draws: the lines it shows with their numbers; the hidden text left out, the boxes in brackets, "..." where the plain placeholder stands. */
     screen(from = 1, to = model.getLineCount()) {

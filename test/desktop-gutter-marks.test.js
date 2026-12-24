@@ -71,9 +71,9 @@ function editorOf(view, uri, version = 3, lineCount = 40) {
     setModel(next) { model = next && { uri: { toString: () => next.uri }, version: next.version, getVersionId() { return this.version; }, getLineCount: () => lineCount }; own = []; for (const run of listeners.model) run(); },
     scroll() { for (const run of listeners.scroll) run(); } };
 }
-function setup({ rest = 0 } = {}) {
+function setup({ rest = 0, ...more } = {}) {
   const view = page(), first = editorOf(view, 'file:///p/Tap.java'), state = { editors: [first.editor], shown: true, described: [], navigated: [], answer: undefined, tip: undefined, key: undefined };
-  const marks = createGutterMarks({ editors: () => state.editors, shown: () => state.shown, key: command => state.key?.[command], rest,
+  const marks = createGutterMarks({ editors: () => state.editors, shown: () => state.shown, key: command => state.key?.[command], rest, ...more,
     describe: async request => { state.described.push(request); await state.wait; return state.tip; }, navigate: async request => { state.navigated.push(request); return typeof state.answer === 'function' ? state.answer(request) : state.answer; } });
   marks.sync();
   return { view, first, state, marks, tips: () => view.workbench.children.filter(node => node.classList.contains('rb-gutter-tip')), lists: () => view.workbench.children.filter(node => node.classList.contains('rb-vision-choose')) };
@@ -86,9 +86,11 @@ test('a line with marks fills two columns; an arrow of Run and a breakpoint keep
   assert.deepEqual(cells('overriding', 'overridden', false, false), ['1:overriding', '3:overridden']);
   assert.deepEqual(cells('implementing', undefined, false, false), ['1:implementing', '3:blank']);
   assert.deepEqual(cells(undefined, 'recursive', false, false), ['1:blank', '3:recursive']);
-  // A breakpoint has the right lane: the mark that points down moves beside it.
+  // A breakpoint has the right lane: the mark that points down moves beside it, into the empty place when it is alone. A third lane would
+  // move the whole text to the right.
   assert.deepEqual(cells('overriding', 'overridden', false, true), ['1:overriding', '2:overridden']);
-  assert.deepEqual(cells(undefined, 'implemented', false, true), ['1:blank', '2:implemented']);
+  assert.deepEqual(cells(undefined, 'implemented', false, true), ['1:implemented']);
+  assert.deepEqual(cells(undefined, 'recursive', false, true), ['1:recursive']);
   assert.deepEqual(cells('overriding', undefined, false, true), ['1:overriding']);
   // An arrow of Run has the left lane.
   assert.deepEqual(cells('overriding', 'overridden', true, false), ['2:overriding', '3:overridden']);
@@ -135,12 +137,29 @@ test('a breakpoint or an arrow of Run that comes to a line moves the marks besid
   // The dot that offers a breakpoint is below the marks: nothing moves, so the text does not jump under the pointer.
   const drawn = first.sets, hint = first.add(5, 3, 'codicon-debug-hint', 0); await turn(); assert.equal(first.sets, drawn); hint();
   const point = first.add(5, 3, 'codicon-debug-breakpoint', 9999); await turn();
-  assert.deepEqual(first.glyphs(), ['5:1:blank', '5:2:overridden', '10:1:implementing', '10:3:overridden']);
+  assert.deepEqual(first.glyphs(), ['5:1:overridden', '10:1:implementing', '10:3:overridden']);
   const run = first.add(10, 1, 'codicon-rocketbrain-java-main', 1); await turn();
-  assert.deepEqual(first.glyphs(), ['5:1:blank', '5:2:overridden', '10:2:implementing', '10:3:overridden']);
+  assert.deepEqual(first.glyphs(), ['5:1:overridden', '10:2:implementing', '10:3:overridden']);
   point(); run(); await turn();
   assert.deepEqual(first.glyphs(), ['5:1:blank', '5:3:overridden', '10:1:implementing', '10:3:overridden']);
   marks.dispose();
+});
+
+test('the mark of a statement in a folded method stands beside its first line, and a tooltip and a click ask for its own line', async () => {
+  const folded = new Map([[12, 11], [16, 15], [20, 19]]); let tell, isHeard = true;
+  const { first, state, marks } = setup({ lineOf: (_, line) => folded.get(line) ?? line, onLines: run => { tell = run; return { dispose() { isHeard = false; } }; } }), uri = 'file:///p/Tap.java';
+  // The heads: one without a mark, one with a mark at the left, and one whose own mark has the place at the right.
+  marks.set(uri, 3, [{ line: 11, kind: 'recursive' }, { line: 14, kind: 'overriding' }, { line: 15, kind: 'recursive' }, { line: 18, kind: 'overridden' }, { line: 19, kind: 'recursive' }]);
+  assert.deepEqual(first.glyphs(), ['11:1:blank', '11:3:recursive', '15:1:overriding', '15:3:recursive', '19:1:blank', '19:3:overridden']);
+  state.answer = { status: 'opened' }; state.tip = { lines: [[{ text: 'Recursive call' }]] };
+  for (const [line, kind, own] of [[11, 'recursive', 11], [15, 'recursive', 15], [15, 'overriding', 14], [19, 'overridden', 18]]) {
+    const glyph = first.glyph(line, kind), at = { clientY: (line - 1) * LINE + 3 }; send(glyph, 'mousemove', at); await turn(); send(glyph, 'mousedown', at); await turn();
+    assert.deepEqual([state.described.at(-1), state.navigated.at(-1)], Array(2).fill({ uri, version: 3, line: own, kind }), `${kind} beside line ${line}`);
+  }
+  // The method is opened: only the editor that is named draws its marks anew.
+  const drawn = first.sets; folded.delete(12); tell({}); assert.equal(first.sets, drawn); tell(first.editor); assert.deepEqual(first.glyphs().slice(0, 2), ['12:1:blank', '12:3:recursive']);
+  send(first.glyph(12, 'recursive'), 'mousedown', { clientY: 11 * LINE + 3 }); await turn(); assert.equal(state.navigated.at(-1).line, 11);
+  marks.dispose(); assert.equal(isHeard, false);
 });
 
 test('a click on a mark belongs to the mark; a click beside it is left to the editor and its breakpoints', async () => {
@@ -260,9 +279,10 @@ test('the commands of the extension start the marks with their settings and hand
   assert.deepEqual(editor.glyphs(), ['3:1:blank', '3:3:overridden'], 'only what is a mark; the comparison of two texts beside it has none');
   for (const bad of [undefined, {}, { uri: 'file:///p/Tap.java', version: '3', marks: [] }, { uri: 1, version: 3, marks: [] }, { uri: 'file:///p/Tap.java', version: 3 }]) assert.equal(set(accessor, bad), false);
   commands.get('rocketbrain.desktop.gutterMarks.start')(accessor); assert.equal(registered.length, 1, 'once for a window');
-  // The window becomes that of the database: the marks go and the extension is told; another key of the window means nothing.
-  for (const run of changes) run({ affectsSome: keys => keys.has('editorFocus') }); assert.deepEqual([editor.glyphs().length, executed], [2, []]);
-  mode = 'datagrip'; for (const run of changes) run({ affectsSome: keys => keys.has('rocketbrain.workspaceMode') });
-  assert.deepEqual([editor.glyphs(), executed], [[], ['rocketbrain.java.inheritanceMarks.refresh']]);
+  // The window becomes that of the database: the marks go; another key of the window means nothing. The extension is asked for nothing: it
+  // hears of the mode later, and what it reads before that would be read for the old one.
+  for (const run of changes) run({ affectsSome: keys => keys.has('editorFocus') }); assert.equal(editor.glyphs().length, 2);
+  mode = 'datagrip'; for (const run of changes) run({ affectsSome: keys => keys.has('rocketbrain.workspaceMode') }); assert.deepEqual(editor.glyphs(), []);
   mode = 'intellij'; for (const run of changes) run({ affectsSome: keys => keys.has('rocketbrain.workspaceMode') }); assert.equal(editor.glyphs().length, 2);
+  assert.deepEqual(executed, []);
 });

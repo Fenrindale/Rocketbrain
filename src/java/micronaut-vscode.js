@@ -282,7 +282,8 @@ function registerMicronautWorkbench(vscode,java) {
     return new vscode.Location(uri,nativeRange(source.range));
   }
 
-  function matchDocument(document,position,completion,cancellation) {
+  /** The application that a settings file belongs to. */
+  function applicationOf(document,cancellation) {
     trusted(cancellation);
     if (document.uri.scheme!=='file' || document.uri.authority || !CONFIG_FILE.test(path.basename(document.uri.fsPath))) return undefined;
     const project=java.workbench.getSnapshot().projects.find(item => !path.relative(path.join(item.root,'src/main/resources'),path.dirname(document.uri.fsPath)));
@@ -290,6 +291,12 @@ function registerMicronautWorkbench(vscode,java) {
     const workspace=roots();
     workspacePath(project.root,workspace);
     workspacePath(document.uri.fsPath,workspace,{directory:false});
+    return project;
+  }
+
+  function matchDocument(document,position,completion,cancellation) {
+    const project=applicationOf(document,cancellation);
+    if (!project) return undefined;
     let key, range;
     if (document.uri.fsPath.endsWith('.properties')) {
       const line=document.lineAt(position.line).text;
@@ -305,6 +312,14 @@ function registerMicronautWorkbench(vscode,java) {
       key=found.key;
     } else return undefined;
     return {key,range,report:inspectMicronautProject(project,cancellation,kept.now(project.root))};
+  }
+
+  /** What the settings of this file can be named, for the Spring support: a build of Micronaut writes the same names into metadata of the Spring kind. */
+  function settingNames(document) {
+    try {
+      const project=applicationOf(document);
+      return project && new Set(inspectMicronautProject(project,undefined,kept.now(project.root)).settings.map(setting => setting.key));
+    } catch {return undefined;}
   }
 
   const properties={scheme:'file',pattern:'**/src/main/resources/application*.properties'};
@@ -459,7 +474,7 @@ function registerMicronautWorkbench(vscode,java) {
     test:options => track(() => test(options)),build:options => track(() => build(options)),
     buildNative:options=>track(()=>nativeOperation('build',options)),runNative:options=>track(()=>nativeOperation('run',options)),
     prepareRestart:options => track(() => prepareRestart(options)),restart:options => track(() => applyRestart(options)),
-    getState,stop,dispose() {
+    getState,settingNames,stop,dispose() {
       if (closing) return closing;
       disposed=true;
       closing=(async () => {

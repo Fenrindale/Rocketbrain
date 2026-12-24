@@ -115,7 +115,8 @@ function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className
 function svg(name){const s=el('span');s.innerHTML=ICONS[name];return s.firstChild;}
 function row(id){return state.rows.find(r=>r.id===id);}
 function select(id){if(!id||id===state.selected)return;state.selected=id;renderRows();send('select',id);}
-function renderRows(){
+// Rows that come again with the same choice leave the list where it was scrolled to.
+function renderRows(at){
   tree.replaceChildren();
   for(const r of state.rows){
     const line=el('div','row '+r.kind);line.setAttribute('role','treeitem');line.dataset.id=r.id;line.setAttribute('aria-level',String(r.depth));
@@ -137,7 +138,7 @@ function renderRows(){
     line.addEventListener('contextmenu',e=>{e.preventDefault();select(r.id);rowMenu({left:e.clientX,bottom:e.clientY,top:e.clientY});});
     tree.append(line);
   }
-  tree.querySelector('[aria-selected="true"]')?.scrollIntoView({block:'nearest'});markSearch();
+  if(at===undefined)tree.querySelector('[aria-selected="true"]')?.scrollIntoView({block:'nearest'});else tree.scrollTop=at;markSearch();
 }
 // Speed Search looks at the rows on show, from the selected one on.
 let searching='';
@@ -183,6 +184,7 @@ function searchKey(e){
 }
 tree.addEventListener('blur',()=>{dropHeld();if(!$('search').hidden)closeSearch();});
 function render(message){
+  const at=message.tab===state.tab&&message.selected===state.selected?tree.scrollTop:undefined;
   Object.assign(state,message);
   for(const button of document.querySelectorAll('.tool'))button.disabled=false;
   $('previous').disabled=!message.canPrevious;$('next').disabled=!message.canNext;
@@ -193,7 +195,7 @@ function render(message){
   for(const s of message.scopes||[]){const o=el('option','',s.label);o.value=s.id;o.disabled=Boolean(s.disabled);scope.append(o);}
   scope.value=message.scopeId||'';
   $('main').classList.toggle('no-preview',!state.preview);$('preview').hidden=!state.preview;
-  renderRows();
+  renderRows(at);
 }
 function showPreview(message){
   const code=$('code'),empty=$('empty');code.replaceChildren();

@@ -129,7 +129,7 @@ function database() {
     table: ({ name, options }) => ({ table: sqliteTable(all, name ?? undefined, options) }),
     tables: ({ schema, limit }) => {
       const found = all('PRAGMA table_list').filter(item => (!schema || item.schema === schema) && !SYSTEM.test(item.name)).sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
-      return { tables: found.slice(0, limit).map(item => ({ catalog: null, schema: item.schema, name: item.name, kind: item.type === 'view' ? 'VIEW' : 'TABLE', comment: '' })), truncated: found.length > limit };
+      return { tables: found.slice(0, limit).map(item => ({ catalog: null, schema: item.schema, name: item.name, kind: item.type === 'view' ? 'VIEW' : 'TABLE', comment: '', ...(item.type === 'virtual' && { virtual: true }) })), truncated: found.length > limit };
     },
     // The foreign keys of a table, and with `incoming` those of other tables that point at it.
     links: ({ schema, table, incoming }) => {
@@ -156,7 +156,10 @@ function database() {
       for (const item of all('PRAGMA table_list')) {
         if (schema && item.schema !== schema || table && item.name !== table || SYSTEM.test(item.name)) continue;
         const numbered = table && counted(item);
-        for (const column of all(`PRAGMA ${quote(item.schema)}.table_xinfo(${quote(item.name)})`)) {
+        let own;
+        // A view whose table is gone cannot be read; the others can.
+        try { own = all(`PRAGMA ${quote(item.schema)}.table_xinfo(${quote(item.name)})`); } catch (error) { if (table) throw error; continue; }
+        for (const column of own) {
           if (columns.length >= limit) return { columns, truncated: true };
           if (column.hidden !== 1) columns.push({ catalog: null, schema: item.schema, table: item.name, name: column.name, jdbcType: null, typeName: column.type, precision: null, scale: null,
             nullable: !column.notnull, defaultValue: column.dflt_value, primaryKey: column.pk > 0, autoIncrement: Boolean(numbered && column.pk), generated: column.hidden > 1 });

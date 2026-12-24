@@ -5,6 +5,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { copyProjectFile, validateCopyName } = require('../db/project-file-copy');
+const { tellCreated } = require('../made-files');
 
 const KEYWORDS = new Set(('abstract assert boolean break byte case catch char class const continue default do double else ' +
   'enum extends final finally float for goto if implements import instanceof int interface long native new package ' +
@@ -181,6 +182,7 @@ function registerJavaCopy(vscode, { mode, roots = () => (vscode.workspace.worksp
         if (retry !== 'Reopen Copy Class') return;
         continue;
       }
+      tellCreated(vscode, [vscode.Uri.file(target)]);
       if (response.open === true) await openCopy(target);
       return vscode.Uri.file(target);
     }
@@ -223,6 +225,7 @@ function registerJavaCopy(vscode, { mode, roots = () => (vscode.workspace.worksp
         if (typeof directory === 'string' && !destinations.some(choice => choice.path === directory)) destinations.unshift({ label: directory, path: directory });
         continue;
       }
+      tellCreated(vscode, [vscode.Uri.file(copied)]);
       if (response.values?.openInEditor === true) await openCopy(copied);
       return vscode.Uri.file(copied);
     }

@@ -4,6 +4,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs'), { join } = require('node:path');
 const { registerUnifiedSearch } = require('../src/db/unified-search-vscode');
 
 function searchOf({ desktop = true, withData = true, connected = true } = {}) {
@@ -53,9 +54,9 @@ test('outside the desktop app the definition opens as before', async () => {
   }
 });
 
-test('Go to Symbol in a SQL editor without a connected source opens Search Everywhere on its tab', async () => {
-  const { registered, ran } = searchOf({ connected: false });
-  await registered.get('rocketbrain.sql.goToSymbol')();
-  // No list of Code OSS: the same window the key opens outside a SQL editor.
-  assert.deepEqual(ran, [['rocketbrain.desktop.searchEverywhereDialog', { tab: 'symbols' }]]);
+// DataGrip opens Search Everywhere on its Code tab from a SQL editor too, connected or not (orig-dg/pages-0497).
+test('Go to Symbol has no input box and no list of its own, and the menu row Code opens Search Everywhere on its tab', () => {
+  for (const connected of [true, false]) assert.deepEqual([...searchOf({ connected }).registered.keys()], ['rocketbrain.db.searchSources']);
+  const menus = readFileSync(join(__dirname, '..', 'desktop', 'workbench', 'rocketbrainTitlebarMenu.ts'), 'utf8');
+  assert.deepEqual(menus.match(/\{"t":"Code…","k":"Ctrl\+Alt\+Shift\+N"[^}]*\}\}/gu), ['{"t":"Code…","k":"Ctrl+Alt+Shift+N","c":"rocketbrain.desktop.searchEverywhereDialog","a":{"tab":"symbols"}}']);
 });

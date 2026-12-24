@@ -5,12 +5,17 @@
 // IntelliJ IDEA 2026.3: [text with the caret at |, text afterwards, an import that came with it].
 
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const test = require('node:test');
-const { bracketsAfter, chosen, completionOptions, keyOf, shapeCompletions } = require('../src/java/completion-list');
+const vm = require('node:vm');
+const { bracketsAfter, chosen, completionOptions, keyOf, opensNoList, shapeCompletions } = require('../src/java/completion-list');
 const { codeBefore } = require('../src/java/completion-text');
 const { completionPlace } = require('../src/java/completion-order');
+const { textAround } = require('../src/java/closing-keys');
 const { EXAMPLES, opposite, postfixTemplates, receiverAt, registerJavaPostfixTemplates, typedSource } = require('../src/java/postfix-templates');
 const seen = require('./fixtures/java-postfix.json');
+const { loadList, openEditor, smallPage } = require('./helpers/suggest-list-page');
 
 // ----- A small stand-in for the editor
 class Position { constructor(line, character) { this.line = line; this.character = character; } }
@@ -29,6 +34,8 @@ function proposal([name, kind, number, owner = '', text], { start, position, end
   const [, word, more = '', result = ''] = /^([^(:]+?)(\(.*\))?(?: : (.*))?$/u.exec(name), item = new CompletionItem({ label: word, ...more ? { detail: more } : {}, description: result }, CompletionItemKind[kind]);
   return Object.assign(item, { sortText: number ? `99999${number}` : undefined, detail: owner && (kind === 'Method' || kind === 'Field' ? `${owner}.${word}${more} : ${result}` : `${owner}.${word}`), insertText: new SnippetString(text ?? word + (more ? more === '()' ? '()' : '(${0})' : '')), range: { inserting: new Range(start, position), replacing: new Range(start, end) }, command: { command: 'after', arguments: [null] } });
 }
+/** Where the word at the caret begins and ends. */
+const shapedAt = marked => { const at = marked.indexOf('|'), document = documentOf(marked.replace('|', '')); return { start: document.positionAt(completionPlace(document.getText(), at).start), position: document.positionAt(at), end: document.positionAt(at) }; };
 function shaped(marked, proposals, options = {}) {
   const at = marked.indexOf('|'), text = marked.replace('|', ''), document = documentOf(text), place = completionPlace(text, at); let end = at; while (/[\p{L}\p{N}_$]/u.test(text[end] ?? '')) end++;
   const where = { start: document.positionAt(place.start), position: document.positionAt(at), end: document.positionAt(end) }, result = shapeCompletions(vscode, document, where.position, { isIncomplete: false, items: proposals.map(row => proposal(row, where)) }, options), items = [...result.items].sort((a, b) => a.sortText < b.sortText ? -1 : 1);
@@ -87,6 +94,67 @@ test('a completed class keeps the types and the brackets that its name has alrea
 
 test('a call in front of brackets or letters gets its own, or uses them', () => {
   assert.deepEqual(bracketsAfter('name.substring(1);', 14, true), { move: 1 }); assert.deepEqual(bracketsAfter('name.length();', 11, false), { move: 2 }); assert.deepEqual(bracketsAfter('name.substringabc();', 14, true), { insert: '()', move: 1 }); assert.deepEqual(bracketsAfter('name.lengthabc();', 11, false), { insert: '()', move: 2 }); assert.equal(bracketsAfter('name.length;', 11, false), undefined);
+});
+
+/** Places where no code is written: the text, and what stands around the caret there. */
+const WITHIN = [[inMethod('// one two |'), 'comment'], [inMethod('/* one | */ size++;'), 'comment'], [inMethod('/* one\n * two |\n */'), 'comment'], [inMethod('String text = "|";'), 'string'], [inMethod('String text = "a ne|";'), 'string'], [inMethod('char sign = \'|\';'), 'string'], [inMethod('String text = """\n    a |\n    """;'), 'text'],
+  ['interface Store {\n    @Query("select |")\n    int all();\n}\n', 'string'], ['class Lamp {\n    @Qualifier("|") Lamp next;\n}\n', 'string'], ['class Lamp {\n    /**|\n    int size(int at /* where */) { return at; }\n}\n', 'doc'], ['class Lamp {\n    /**\n     * Says |\n     */\n    int size;\n}\n', 'doc'], ['class Lamp {\n    int size; // {@code |\n}\n', 'comment']];
+
+test('no keyword of Java is listed in a string or a comment', () => {
+  for (const [marked, within] of WITHIN) {
+    const at = marked.indexOf('|'), text = marked.replace('|', ''); assert.equal(textAround(text, at), within, marked); assert.equal(completionPlace(text, at).within, within, marked);
+    const { names, isIncomplete } = shaped(marked, []); assert.deepEqual(names, [], marked); assert.equal(isIncomplete, false, 'and the next letter asks nobody again');
+  }
+  // Behind them and in front of them is code.
+  for (const code of ['String text = "a"; |', "char sign = '\"'; |", '/* one */ |', '// one\n|', '|// one', 'String text = """\n    a "b"\n    """; |', 'int half = size / 2; |']) { const marked = inMethod(code), at = marked.indexOf('|'); assert.equal(textAround(marked.replace('|', ''), at), undefined, code); assert.ok(shaped(marked, []).names.includes('while'), code); }
+  assert.deepEqual(shaped(inMethod('String a = "x|'), []).names, [], 'a string that is not closed goes to the end of its line'); assert.equal(textAround('String a = "x\n', 14), undefined);
+  // What the engine names there is written as it is named, and a tag of a documentation comment keeps its blank.
+  const doc = 'class Lamp {\n    /**\n     * |\n     */\n    int size(int depth) { return depth; }\n}\n', line = (marked, row) => shaped(marked, [row]).items.map(item => item.insertText.value)[0];
+  assert.equal(line(doc.replace('|', '@para|'), ['@param', 'Keyword', undefined, '', '@param ']), '@param '); assert.equal(line(doc.replace('|', '{@link Lam|'), ['Lamp', 'Class', 9164, 'demo', 'Lamp']), 'Lamp'); assert.equal(line(doc.replace('|', '{@link #siz|'), ['size(int depth) : int', 'Method', 9163, 'Lamp', 'size(int)']), 'size(int)');
+});
+
+test('a blank and the star open no list, and in a string or a comment no sign does', async () => {
+  const asks = (marked, sign) => !opensNoList(marked.replace('|', ''), marked.indexOf('|'), sign);
+  for (const code of ['size = Math.max(size, |', 'size = size + |', 'return |', 'if (size > 0 && |', 'int half = size |', 'name.trim |', 'if (size > 0) {} else |', '|', 'String text = |']) assert.equal(asks(inMethod(code), ' '), false, code);
+  assert.equal(asks(inMethod('Object made = new |'), ' '), true, 'the engine names classes behind new'); assert.equal(asks(inMethod('Object made = renew |'), ' '), false);
+  for (const sign of ['.', '@', '#']) assert.equal(asks(inMethod(`name${sign}|`), sign), true, sign); assert.equal(asks('import java.util.*|\n', '*'), false); assert.equal(asks(inMethod('size = size *|'), '*'), false);
+  for (const [marked, within] of WITHIN) for (const sign of ['.', '@', '#', '*', ' ']) assert.equal(asks(marked.replace('|', `${sign}|`), sign), within === 'doc' && sign === '@', `${marked} ${sign}`);
+  // In a documentation comment a name stands behind a tag. The dot that ends a sentence, or a # in it, brings no list: Enter goes on in the next line.
+  const doc = line => `class Lamp {\n    /**\n     * ${line}\n     */\n    int size;\n}\n`;
+  for (const line of ['{@link Map.|}', 'Like {@link Map.|', '{@linkplain java.util.|', '{@link #|}', '@see Map#|', '@see java.util.|', '@throws java.io.|', '@exception java.|', '{@value Lamp#|}', '{@link Map#of(java.lang.|)}', '{@link Map#of(int, java.|']) { const at = line.indexOf('|'); assert.equal(asks(doc(line), line[at - 1]), true, line); }
+  for (const line of ['Says what is in the Map.|', 'A list of java.|', 'Number #|', '@param size how many of the java.|', '@see Map for the rest.|', '@throws java.io.IOException if it breaks.|', '{@code java.|', '{@link Map} of names.|', '{@link Map#of(int)} makes one.|']) { const at = line.indexOf('|'); assert.equal(asks(doc(line), line[at - 1]), false, line); }
+  for (const [marked] of WITHIN) assert.equal(asks(marked, undefined), true, 'who asks by hand gets an answer');
+
+  // The part of the extension that stands between the editor and the engine: the engine is not asked, or its answer goes on.
+  const [body] = /async provideCompletionItem\([\s\S]*?\n {10}\}/u.exec(fs.readFileSync(path.join(__dirname, '../src/java/index.js'), 'utf8')), ask = async (marked, how, desktop = true) => {
+    const document = documentOf(marked.replace('|', '')), hows = [], scope = { desktop, vscode, asksForCommands: () => false, client: 1, next: 1, markJdtCompletions: (host, own, position, list) => list, opensNoList, shapeCompletions, completionOptions: () => ({}), recentCompletionsKey: '', context: { globalState: { get: () => [] } } };
+    const found = await vm.runInNewContext(`({ ${body} })`, scope).provideCompletionItem(document, document.positionAt(marked.indexOf('|')), how, { isCancellationRequested: false }, async (_document, _position, own) => { hows.push(own); return []; }); return [hows.length, (found.items ?? found).length > 0];
+  };
+  const blank = { triggerKind: 1, triggerCharacter: ' ' }, dot = { triggerKind: 1, triggerCharacter: '.' }, hand = { triggerKind: 0 };
+  assert.deepEqual(await ask(inMethod('size = Math.max(size, |'), blank), [0, false]); assert.deepEqual(await ask(inMethod('// one two |'), blank), [0, false]); assert.deepEqual(await ask(inMethod('String text = "a |'), blank), [0, false]); assert.deepEqual(await ask(inMethod('// demo.|'), dot), [0, false]);
+  assert.deepEqual(await ask(inMethod('size = Math.max(size, |'), hand), [1, true], 'Ctrl+Space lists the keywords'); assert.deepEqual(await ask(inMethod('String text = "a |"'), hand), [1, false]); assert.deepEqual(await ask(inMethod('Object made = new |'), blank), [1, false]); assert.deepEqual(await ask(inMethod('name.|'), dot), [1, false]);
+  assert.equal((await ask(inMethod('// one two |'), blank, false))[0], 1, 'outside of the desktop app the engine answers for itself');
+});
+
+test('the semicolon that ends an import closes the list', () => {
+  const rows = [Object.assign(proposal(['Map', 'Interface', 9164, 'java.util', 'Map;'], shapedAt('import java.util.Map|\n')), { filterText: 'Map;' }), Object.assign(proposal(['java.util.function', 'Module', 9164, '', 'java.util.function.${0:*};'], shapedAt('import java.util.Map|\n')), { filterText: 'java.util.function.*;' }), Object.assign(proposal(['Mapper', 'Class', 9164, 'java.util', 'Mapper'], shapedAt('import java.util.Map|\n')), { filterText: 'Mapper' })];
+  const text = 'import java.util.Map\n', { items } = shapeCompletions(vscode, documentOf(text), new Position(0, 20), { isIncomplete: true, items: rows });
+  assert.deepEqual(items.map(item => item.filterText).sort(), ['Map', 'Mapper', 'java.util.function.']);
+});
+
+const checkout = process.env.ROCKETBRAIN_CODEOSS_SOURCE;
+test('typed into the list of Code OSS the semicolon of an import closes it, and Enter leaves the line', { skip: checkout ? false : 'set ROCKETBRAIN_CODEOSS_SOURCE to a checkout of the pinned Code OSS' }, async t => {
+  const frame = smallPage(), list = await loadList(checkout, true); t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const place = ({ start, end }) => ({ startLineNumber: start.line + 1, startColumn: start.character + 1, endLineNumber: end.line + 1, endColumn: end.character + 1 });
+  // The engine finds its classes by the name with the semicolon behind it.
+  const engine = { _debugDisplayName: 'engine', triggerCharacters: ['.'], async provideCompletionItems(model, { lineNumber, column }) {
+    const text = model.getValue(), document = documentOf(text), position = new Position(lineNumber - 1, column - 1), at = document.offsetAt(position), where = shapedAt(`${text.slice(0, at)}|${text.slice(at)}`);
+    const rows = ['Map', 'Mapping'].map(name => Object.assign(proposal([name, 'Class', 9164, 'java.util', `${name};`], where), { filterText: `${name};` })), found = shapeCompletions(vscode, document, position, { isIncomplete: true, items: rows });
+    return { incomplete: true, suggestions: found.items.map(({ label, sortText, filterText, insertText, range }) => ({ label, kind: 5, sortText, filterText, insertText: insertText.value, insertTextRules: 4, range: { insert: place(range.inserting), replace: place(range.replacing) } })) };
+  } };
+  const page = openEditor(list, frame, 'import java.util.|\n\nclass Lamp { }\n', [engine], time => t.mock.timers.tick(time));
+  for (const sign of 'Map') { page.type(sign); await page.pass(100); } page.ask(); await page.pass(100); assert.deepEqual([page.state(), page.rows()], ['open', ['Map', 'Mapping']]);
+  page.type(';'); await page.pass(100); assert.equal(page.state(), 'hidden'); page.accept(); assert.equal(page.line(), 'import java.util.Map;|');
 });
 
 test('what the code before a place says of it', () => {

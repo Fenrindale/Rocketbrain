@@ -41,4 +41,4 @@ function describeProjectFolder(root) {
   return sources.length && sources.every(item => item.path) && !module.libraries.length && !module.dependencies.length && module.sdk === 'inherited' ? write(root, engineTexts({ name: module.name, sources })) : false;
 }
 
-module.exports = { describeNewModule, describeProjectFolder, engineTexts };
+module.exports = { OUTPUT, describeNewModule, describeProjectFolder, engineTexts };

@@ -268,6 +268,70 @@ test('calls are passed on to a field', async t => {
   assert.ok(text.includes('    public boolean add(String s) {\n        return names.add(s);\n    }\n'), text); assert.ok(text.includes('    public Stream<String> find(String names) {\n        return this.names.find(names);\n    }\n'), text); assert.ok(text.includes('import java.util.stream.Stream;'));
 });
 
+test('in a class without a name the methods are those of what it is made of', async t => {
+  const file = 'shop/Use.java', text = `package shop;
+
+interface Task extends Step {
+    /** Starts it. */
+    List<String> start(int count);
+
+    default void rest() {
+    }
+}
+
+public class Use {
+    private final Task task = new Task() {
+        int done;
+
+    };
+
+    void again() {
+        sort(new Comparator<String>() {
+        });
+    }
+
+    enum Size {
+        SMALL {
+        },
+        LARGE;
+
+        int width() {
+            return 1;
+        }
+    }
+}
+`, { kept, compareTo, ...rest } = stubs, own = { ...rest, start: ['@Override\npublic List<String> start(int count) {\n\t// TODO Auto-generated method stub\n\treturn null;\n}', 'java.util.List'], rest: ['@Override\npublic void rest() {\n\tTask.super.rest();\n}'], name: ['@Override\npublic String name() {\n\t// TODO Auto-generated method stub\n\treturn null;\n}'], compare: ['@Override\npublic int compare(String o1, String o2) {\n\t// TODO Auto-generated method stub\n\treturn 0;\n}'], width: ['@Override\nint width() {\n\treturn super.width();\n}'] };
+  const ofInterface = (name, parameters, declaringClass, unimplemented) => method(name, parameters, declaringClass, { declaringClassType: 'interface', unimplemented }), offsetOf = (text, point) => text.split('\n').slice(0, point.line).reduce((sum, line) => sum + line.length + 1, point.character);
+  const ofTask = [method('equals', ['Object'], 'java.lang.Object'), ofInterface('name', [], 'shop.Step', true), ofInterface('rest', [], 'shop.Task', false), ofInterface('start', ['int'], 'shop.Task', true)];
+  // The engine writes them behind the brace of the class around the caret, in one change from the top of the file. It can't begin a constructor there.
+  const engineOf = (methods, isImplementing = true) => ({ 'java/listOverridableMethods': () => ({ type: 'Use$1', methods: isImplementing ? methods : [] }), 'java/checkConstructorsStatus': () => ({ constructors: [{ bindingKey: 'a', name: '', parameters: [] }], fields: [] }), 'java/generateConstructors': () => { throw Error('Invalid identifier : ><'); },
+    'java/addOverridableMethods': ({ context, overridableMethods }, { uri, text }) => { const brace = text.lastIndexOf('{\n', offsetOf(text, context.range.start)) + 1, list = overridableMethods.map(item => own[item.name]), imports = [...new Set(list.flatMap(([, ...names]) => names))].map(name => `import ${name};\n\n`).join(''), head = text.indexOf('interface Task'); return { changes: { [uri]: [{ range: { start: { line: 0, character: 0 }, end: { line: text.slice(0, brace).split('\n').length - 1, character: brace - text.lastIndexOf('\n', brace - 1) - 1 } }, newText: text.slice(0, head) + imports + text.slice(head, brace) + list.map(([code]) => `\n\t${code.replaceAll('\n', '\n\t')}\n`).join('') }] } }; } });
+  const open = (caret, from, methods, isImplementing) => classProject(t, { file, caret, from, own: { ...files, [file]: text, 'shop/Step.java': 'package shop;\n\ninterface Step {\n    /** What it is called. */\n    String name();\n}\n' }, engine: engineOf(methods, isImplementing) });
+  const task = open('int done;', 9, ofTask), after = (await task.run('implement', keep))[file], [request] = task.seen.windows; assert.deepEqual(task.seen.hints, []);
+  assert.deepEqual([request.title, rows(request)], ['Select Methods to Implement', ['shop.Task', '* start(count: int): List<String>', 'rest(): void', 'shop.Step', '* name(): String']], 'the type behind new comes before those above it');
+  assert.equal(after, text.replace('interface Task', 'import java.util.List;\n\ninterface Task').replace('        int done;\n\n    };', `        int done;
+
+        @Override
+        public List<String> start(int count) {
+            return List.of();
+        }
+
+        @Override
+        public String name() {
+            return "";
+        }
+    };`)); assert.deepEqual(caretOf(task, after), ['            ', 'return List.of();']);
+  // Ctrl+O in it doesn't ask for constructors, and a comment comes along from the type that the class is made of.
+  const over = open('int done;', 9, ofTask), changed = (await over.run('override', take(['start'], { copyDoc: true })))[file]; assert.deepEqual([over.seen.hints, over.seen.said, rows(over.seen.windows[0])], [[], [], ['shop.Task', '* start(count: int): List<String>', 'rest(): void', 'shop.Step', 'name(): String', 'java.lang.Object', 'equals(obj: Object): boolean']]); assert.ok(over.seen.requests.every(name => !/constructor/iu.test(typeof name === 'string' ? name : name.method ?? '')));
+  assert.ok(changed.includes('        int done;\n\n        /**\n         * Starts it.\n         */\n        @Override\n') || changed.includes('        int done;\n\n        /** Starts it. */\n        @Override\n'), changed);
+  // An argument of a call, the class of a constant, and a type of a library.
+  const sort = open('Comparator<String>() {', 22, [ofInterface('compare', ['T', 'T'], 'java.util.Comparator<java.lang.String>', true)]), sorted = (await sort.run('implement', keep))[file]; assert.ok(sorted.includes('        sort(new Comparator<String>() {\n            @Override\n            public int compare(String o1, String o2) {\n                return 0;\n            }\n        });\n'), sorted);
+  const small = open('SMALL {', 7, [method('width', [], 'shop.Use.Size')]), wide = (await small.run('override', keep))[file]; assert.deepEqual(rows(small.seen.windows[0]), ['shop.Use.Size', '* width(): int']); assert.ok(wide.includes('        SMALL {\n            @Override\n            int width() {\n                return super.width();\n            }\n        },\n'), wide);
+  // The popup asks for the same class, though the one around it has nothing above it.
+  const popup = open('int done;', 9, ofTask); await popup.run('generate'); assert.ok(labels(popup.seen.menus[0]).includes('Implement Methods…')); const chosen = (await popup.run('generate', 'Implement Methods…', keep))[file]; assert.equal(chosen, after);
+  const none = open('int done;', 9, ofTask, false); await none.run('implement'); await none.run('override'); assert.deepEqual(none.seen.hints, ['There is no method to implement here.', 'There is no method to override here.']);
+});
+
 test('what can\'t be done is said at the caret', async t => {
   const only = at(t, 'Only {', 3, 'shop/Plain.java'); await only.run('delegate'); assert.deepEqual(only.seen.hints, ['An interface can\'t pass calls on.']);
   const empty = classProject(t, { file: 'shop/Plain.java', caret: 'Plain {', from: 7, own: files, engine: { ...engine, 'java/listOverridableMethods': () => ({ methods: [] }), 'java/checkDelegateMethodsStatus': () => ({ delegateFields: [] }) } });

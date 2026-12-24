@@ -68,6 +68,20 @@ test('a long page scrolls with a thin bar that ends above the More button', opti
   if (process.env.RB_PD_SHOTS) await popup.screenshot({ path: path.join(process.env.RB_PD_SHOTS, 'java-documentation-long.png') }); assert.deepEqual(errors, []);
 });
 
+// The popup of a long page lay over the name it belonged to, and the wheel over the name scrolled the page (installed 0.494.0).
+test('a page with too little room below and above takes the larger side, scrolls there and leaves the name free', options, async t => {
+  const { page, errors, popup } = await open(t);
+  await page.evaluate(() => { pages[4] = { ...pages[2], content: Array.from({ length: 40 }, (_, at) => ({ t: 'p', c: ['line ' + at] })) }; });
+  // The window is 800 pixels high and a line 20: the name stands at 380 to 400, then at 420 to 440, and at 640 to 660.
+  for (const [line, top, bottom] of [[13, 400, 792], [15, 8, 420], [26, 140, 640]]) {
+    await page.evaluate(line => show(4, { line }), line); const box = await popup.boundingBox(); assert.deepEqual([box.y, box.y + box.height], [top, bottom], String(line));
+    assert.equal(await popup.locator('.rb-source-doc-body').evaluate(body => { body.scrollTop = 1e6; return body.scrollTop > 0 && body.getBoundingClientRect().bottom <= document.querySelector('.rb-java-doc').getBoundingClientRect().bottom; }), true, 'the end of the page can be reached');
+    await page.keyboard.press('Escape');
+  }
+  // A short page keeps its own height, also after a tall one.
+  await page.evaluate(() => show(2, { line: 13 })); const short = await popup.boundingBox(); assert.equal(short.y, 400); assert.ok(short.height < 200, String(short.height)); assert.deepEqual(errors, []);
+});
+
 test('a link shows its page in the same popup, Left and Right go back and forward, and Ctrl+Q opens the tool window', options, async t => {
   const { page, errors, popup, taken, focus } = await open(t), title = () => popup.getAttribute('aria-label');
   await page.evaluate(() => show(1));

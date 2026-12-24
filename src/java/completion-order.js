@@ -5,6 +5,7 @@
 // type, variables, members of the class, keywords, what every object has, primitive types, classes, and at the end what is deprecated.
 
 const { lexJava } = require('../spring/java');
+const { textAround } = require('./closing-keys');
 
 /** What every object has and what is seldom meant. */
 const COMMON = new Set(['getClass', 'notify', 'notifyAll', 'wait', 'finalize']);
@@ -14,14 +15,17 @@ const PRIMITIVES = new Set(['boolean', 'byte', 'char', 'double', 'float', 'int',
 const EXPECTED = 300, USUAL = { Variable: 9161, Field: 9162, Constant: 9162, EnumMember: 9162, Method: 9163, Constructor: 9163, Class: 9164, Interface: 9164, Enum: 9164, Struct: 9164 };
 const TYPES = new Set(['Class', 'Interface', 'Enum', 'Struct']), VALUES = new Set(['Field', 'Constant', 'EnumMember', 'Property']);
 
-/** Where the caret stands: behind a dot, in an import or a package, at an annotation, behind new, or anywhere else. */
+/**
+ * Where the caret stands: behind a dot, in an import or a package, at an annotation, behind new, or anywhere else. within: the string or
+ * the comment around it, as textAround names it, where no code is written.
+ */
 function completionPlace(text, offset) {
   let start = offset; while (start > 0 && /[\p{L}\p{N}_$]/u.test(text[start - 1])) start--;
   const prefix = text.slice(start, offset); let before = start; while (before > 0 && /\s/u.test(text[before - 1])) before--;
   const line = text.slice(text.lastIndexOf('\n', start - 1) + 1, start), sign = text[before - 1];
   const kind = /^\s*(?:import|package)\b/u.test(line) ? 'import' : sign === '.' || text.slice(before - 2, before) === '::' ? 'member' : sign === '@' ? 'annotation' : /(?:^|[^\p{L}\p{N}_$])new$/u.test(text.slice(Math.max(0, before - 4), before)) ? 'new' : 'code';
   const receiver = kind === 'member' && sign === '.' ? /([\p{L}_$][\p{L}\p{N}_$]*)\s*$/u.exec(text.slice(Math.max(0, before - 200), before - 1))?.[1] : undefined;
-  return { start, prefix, kind, ...receiver ? { receiver } : {} };
+  const within = textAround(text, offset); return { start, prefix, kind, ...receiver ? { receiver } : {}, ...within ? { within } : {} };
 }
 
 /** The package and the imports of a source, which tell the classes that are near. */
@@ -84,8 +88,8 @@ function completionRank(item, { place, near, kindOf, recent = () => undefined })
 const compared = (a, b) => { for (let at = 0; at < a.length; at++) if (a[at] !== b[at]) return a[at] < b[at] ? -1 : 1; return 0; };
 
 /** Puts the proposals in order: their sortText says it, because the editor sorts by it where the typed letters fit equally well. */
-function arrangeCompletions(items, { text, offset, kindOf, recent, isAlphabetical = false }) {
-  const place = completionPlace(text, offset), near = nearTypes(text), rows = items.map((item, index) => ({ item, index, rank: isAlphabetical ? [nameOf(item).toLowerCase()] : completionRank(item, { place, near, kindOf, recent }) }));
+function arrangeCompletions(items, { text, offset, place = completionPlace(text, offset), kindOf, recent, isAlphabetical = false }) {
+  const near = nearTypes(text), rows = items.map((item, index) => ({ item, index, rank: isAlphabetical ? [nameOf(item).toLowerCase()] : completionRank(item, { place, near, kindOf, recent }) }));
   // Overloads keep the order of the engine: the shorter ones come first.
   rows.sort((a, b) => compared(a.rank, b.rank) || a.index - b.index);
   rows.forEach(({ item }, index) => { item.sortText = String(index).padStart(6, '0'); });

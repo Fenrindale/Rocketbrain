@@ -109,7 +109,7 @@ test('IntelliJ IDEA\'s More button lists the tool windows that are not on a bar 
   const menu = workbench.root.children.find(child => child.className.includes('rb-more-tool-windows-beside'));
   assert.ok(menu);
   assert.deepEqual(menu.children.map(item => item.attributes.get('aria-label')), ['Commit', 'Find', 'Run', 'Debug',
-    'Bookmarks', 'Coverage', 'Endpoints', 'Hierarchy', 'Learn', 'TODO']);
+    'Bookmarks', 'Coverage', 'Endpoints', 'Hierarchy', 'Learn', 'TODO', 'Java Tools']);
   assert.deepEqual(text(row(menu, 'Run')).slice(1), ['Run', 'Alt+4']);
   // The list opens to the right of the button, level with its top.
   assert.equal(menu.style.left, '43px');
@@ -122,4 +122,12 @@ test('IntelliJ IDEA\'s More button lists the tool windows that are not on a bar 
   await flush();
   assert.equal(workbench.root.children.includes(menu), false);
   assert.ok(workbench.events.some(event => event[0] === 'open-view' && event[1] === 'rocketbrain.bookmarks.view'));
+  // Java Tools (Spring & JPA Analysis, Java Projects, Kotlin Coroutines) is ours: no bar and no menu of the original names it.
+  workbench.button('More Tools').listeners.get('click')();
+  await flush();
+  const again = workbench.root.children.findLast(child => child.className.includes('rb-more-tool-windows-beside'));
+  assert.equal(row(again, 'Java Tools').disabled, false);
+  row(again, 'Java Tools').listeners.get('click')();
+  await flush();
+  assert.ok(workbench.events.some(event => event[0] === 'open-container' && event[1] === 'workbench.view.extension.rocketbrain-java-tools'));
 });

@@ -30,9 +30,8 @@ function createSourceIndex(vscode, { mappingFiles, changed }) {
     if (last && (last.look === look || !mayMiss())) return last.uris;
     const at = clock, now = look; searching++;
     try {
-      const found = await workspace.findFiles(pattern, EXCLUDE, most), keys = new Set(found.map(fold));
-      // A search answers in any order. The same files keep theirs, so that they make the same model.
-      const uris = last?.uris.length === found.length && last.uris.every(uri => keys.has(fold(uri))) ? last.uris : found;
+      // A search answers in any order, and every time in another one. The model follows the files, so they stand by their address.
+      const uris = [...await workspace.findFiles(pattern, EXCLUDE, most)].sort((a, b) => idOf(a) < idOf(b) ? -1 : 1), keys = new Set(uris.map(fold));
       lists[name] = { at, look: now, uris, keys, full: uris.length >= most };
       return uris;
     } finally { searching--; }

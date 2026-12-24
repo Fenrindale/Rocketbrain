@@ -5,6 +5,7 @@ import { CommandsRegistry } from '../../platform/commands/common/commands.js';
 import { IInstantiationService } from '../../platform/instantiation/common/instantiation.js';
 import type { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
 import { datagripMainMenuSpec, intellijMainMenuSpec, type MainMenuSpecRow } from './rocketbrainTitlebarMenu.js';
+import { previewServices } from './rocketbrainPreviewServices.js';
 import type { SettingField, SettingsPage } from './rocketbrainSettingsCatalog.js';
 
 // BEGIN ROCKETBRAIN SEARCH EVERYWHERE
@@ -31,7 +32,7 @@ const searchPreviewKey = 'rocketbrain.workbench.searchEverywhere.preview';
 // The ticked rows of the Filter of the Database tab: DataGrip 2026.3 kept them when its window closed and opened again (2026-12-22).
 const searchObjectKindsKey = 'rocketbrain.workbench.searchEverywhere.objectKinds';
 // waiting: the Java server is still starting or indexing, and classes and symbols may come later.
-interface SeAnswer { revision: number; stale?: boolean; recent?: boolean; waiting?: boolean; items: SeFound[] }
+interface SeAnswer { revision: number; stale?: boolean; recent?: boolean; waiting?: boolean; partial?: boolean; items: SeFound[] }
 interface SeConfigurations { sessionId: string; rows: { id: string; label: string; kind: string }[] }
 export interface SeHost {
 	root: HTMLElement;
@@ -119,6 +120,12 @@ export function searchMatches<T>(items: readonly T[], query: string, label: (ite
 	return found.map((item, index) => ({ item, index, rank: rank(item) })).sort((a, b) => a.rank - b.rank || a.index - b.index).map(entry => entry.item);
 }
 
+// What the originals do not have, so that no menu of theirs has a row for it, and nothing else in the window runs it.
+const searchOwnRows: Record<'java' | 'database', [MainMenuSpecRow, string[]][]> = { database: [], java: [
+	[{ t: 'Java Tools', c: 'workbench.view.extension.rocketbrain-java-tools' }, ['View', 'Tool Windows']],
+	[{ t: 'Check React Props', c: 'rocketbrain.react.checkProps' }, ['Code']],
+	[{ t: 'Build and Index Mixed JVM Sources', c: 'rocketbrain.java.mixed.build' }, ['Build']],
+] };
 /** The rows of the main menu of a mode that run something, with their keys and the menus they are in. */
 export function searchActions(mode: 'java' | 'database', enabled: (row: { c: string; e?: string }) => boolean): Extract<SeRow, { kind: 'action' }>[] {
 	const found = new Map<string, Extract<SeRow, { kind: 'action' }>>();
@@ -132,6 +139,7 @@ export function searchActions(mode: 'java' | 'database', enabled: (row: { c: str
 		}
 	};
 	for (const menu of mode === 'java' ? intellijMainMenuSpec : datagripMainMenuSpec) walk(menu.items, [menu.title]);
+	for (const [row, path] of searchOwnRows[mode]) walk([row], path);
 	return [...found.values()];
 }
 
@@ -229,7 +237,7 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab; query
 	place();
 
 	let tab: SeTab = tabs.some(([id]) => id === options.tab) ? options.tab! : options.tab === 'symbols' ? 'symbols' : 'all';
-	let rows: SeRow[] = [], chosen = 0, revision = 0, timer: number | undefined, closed = false, opening = false, lastShift = 0, message = '';
+	let rows: SeRow[] = [], chosen = 0, revision = 0, timer: number | undefined, closed = false, opening = false, lastShift = 0, message = '', isPartial = false;
 	let everywhere = false, disabledActions = false, mask = '', popup: HTMLElement | undefined, searched = false;
 	// Preview stays as it was left, in every tab that has it.
 	let previewOn = host.storage?.getItem(searchPreviewKey) === 'true', preview: SePreview | undefined, previewAsked = false;
@@ -379,7 +387,7 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab; query
 		const row = rows[chosen], empty = !field.value.trim() && tab !== 'all', lost = !empty && searched && !rows.length && !!field.value.trim() && !message;
 		// "Nothing found." takes the place of the list and of the preview.
 		box.classList.toggle('rb-se-short', empty); list.hidden = empty || lost; nothing.hidden = !lost; foot.hidden = empty;
-		path.textContent = message || (row?.kind === 'found' ? row.item.type === 'text' ? row.item.description.replace(/:\d+$/u, '') : row.item.type === 'database' ? [row.item.container, row.item.label].filter(Boolean).join('.') : row.item.description : '');
+		path.textContent = message || (lost && isPartial ? 'Some files are too large, or too many, to be searched here. Find in Files searches all of them.' : row?.kind === 'found' ? row.item.type === 'text' ? row.item.description.replace(/:\d+$/u, '') : row.item.type === 'database' ? [row.item.container, row.item.label].filter(Boolean).join('.') : row.item.description : '');
 		link.hidden = false;
 		// An action row has Assign Shortcut in every tab, as in the originals.
 		if (row?.kind === 'action' || tab === 'actions' && !row) { link.textContent = 'Assign Shortcut Alt+Enter'; link.disabled = true; }
@@ -419,6 +427,7 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab; query
 		const answer = await host.run<SeAnswer>('rocketbrain.searchEverywhere.collect', { sessionId, revision: now, query, tab: as, scope: everywhere ? 'all' : 'project',
 			fileTypes: tab === 'text' && mask ? [mask] : [...fileTypes], symbolKinds: [...symbolKinds], textOptions: { ...textOptions }, ...as === 'database' ? { databaseKinds: searchKindsOf(objectKinds) } : {}, ...more });
 		if (answer?.waiting === true && now === revision) waiting = now;
+		if (now === revision) isPartial = answer?.partial === true;
 		return closed || now !== revision || answer?.stale || !Array.isArray(answer?.items) ? [] : answer.items;
 	};
 	const slashRows = async (query: string, now: number): Promise<SeRow[]> => {
@@ -442,7 +451,7 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab; query
 	let waiting = -1;
 	const run = async (now: number) => {
 		const query = field.value, term = query.trim();
-		let found: SeRow[] = [];
+		let found: SeRow[] = []; isPartial = false;
 		try {
 			if (term.startsWith('/') && (tab === 'all' || tab === 'database' || tab === 'actions')) found = await slashRows(query.trimStart(), now);
 			else if (tab === 'actions') found = term ? localRows(term) : [];
@@ -515,7 +524,7 @@ export function connectSearchPreview(): { dispose(): void } {
 	return CommandsRegistry.registerCommand(searchPreviewCommand, (accessor: ServicesAccessor, into: HTMLElement): SePreview | undefined => {
 		const texts = accessor.get(ITextModelService), make = accessor.get(IInstantiationService);
 		if (!into?.ownerDocument || !texts || !make) return undefined;
-		let editor: CodeEditorWidget | undefined, held: { uri: string; dispose(): void } | undefined, turn = 0, gone = false, shown = '';
+		let services: IInstantiationService | undefined, editor: CodeEditorWidget | undefined, held: { uri: string; dispose(): void } | undefined, turn = 0, gone = false, shown = '';
 		let marks: ReturnType<CodeEditorWidget['createDecorationsCollection']> | undefined;
 		const put = (place: SePlace) => {
 			const model = editor?.getModel(); if (!editor || !model) return;
@@ -537,12 +546,12 @@ export function connectSearchPreview(): { dispose(): void } {
 				if (held?.uri === place.uri) { put(place); return; }
 				void texts.createModelReference(URI.parse(place.uri)).then((found: { object: { textEditorModel: Parameters<CodeEditorWidget['setModel']>[0] }; dispose(): void }) => {
 					if (gone || own !== turn) { found.dispose(); return; }
-					editor ??= make.createInstance(CodeEditorWidget, into, { minimap: { enabled: false }, scrollBeyondLastLine: false, automaticLayout: true, lineNumbersMinChars: 3, folding: false, glyphMargin: false,
+					editor ??= (services ??= previewServices(make)).createInstance(CodeEditorWidget, into, { minimap: { enabled: false }, scrollBeyondLastLine: false, automaticLayout: true, lineNumbersMinChars: 3, folding: false, glyphMargin: false,
 						codeLens: false, inlayHints: { enabled: 'off' }, overviewRulerLanes: 0, stickyScroll: { enabled: false }, fixedOverflowWidgets: true, renderLineHighlight: 'gutter' }, {});
 					marks?.clear(); editor.setModel(found.object.textEditorModel); held?.dispose(); held = { uri: place.uri, dispose: () => found.dispose() }; put(place);
 				}).catch(() => { if (!gone && own === turn) { shown = ''; editor?.setModel(null); held?.dispose(); held = undefined; } });
 			},
-			dispose: () => { gone = true; marks?.clear(); editor?.setModel(null); editor?.dispose(); held?.dispose(); held = undefined; },
+			dispose: () => { gone = true; marks?.clear(); editor?.setModel(null); editor?.dispose(); services?.dispose(); held?.dispose(); held = undefined; },
 		};
 	});
 }

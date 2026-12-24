@@ -103,8 +103,8 @@ export function showDocumentationSize(root: HTMLElement, point: { x: number; y: 
 	return close;
 }
 
-/** What is wrong at a place of an editor, for the head of the popup under the mouse: key tells one set of problems from another, span is
- *  what they take of the line, and head draws them. close and place: those of the popup the head stands in; it grows when its fixes are found. */
+/** What is wrong at a place of an editor, for the head of the popup under the mouse: key tells one set of problems from another and changes
+ *  with them, span is what they take of the line, and head draws them. close and place: those of the popup the head stands in; it grows when its fixes are found. */
 interface ProblemsUnderMouse {
 	key: string; span: { startColumn: number; endColumn: number };
 	head(close: () => void, place: () => void): { element: HTMLElement; key(event: KeyboardEvent): boolean; dispose(): void };
@@ -205,7 +205,7 @@ export function connectDocumentation(host: DocumentationHost) {
 	// page of a Java name or of a table or a column named in SQL. It stays while the mouse is on the name. wait ends when the mouse has
 	// rested long enough; documented is false where the page goes elsewhere. true when the popup is on show; other names keep the hover
 	// of Code OSS.
-	let under: { place: string; close(): void } | undefined;
+	let under: { place(): string; close(): void } | undefined;
 	// An editor of another window, or of one that stands above the popup, such as the preview of Find in Files, keeps the hover of Code OSS.
 	const isElsewhere = (editor: ICodeEditor) => { const node = editor.getDomNode(); return node?.ownerDocument !== document || !!node.closest(windowsAboveDocumentation); };
 	// A popup that has the focus, or a menu of its own, stays as it is.
@@ -213,8 +213,8 @@ export function connectDocumentation(host: DocumentationHost) {
 	const showUnderMouse = async (editor: ICodeEditor, range: IRange, token: CancellationToken, wait: Promise<unknown>, wrong?: ProblemsUnderMouse, documented = true): Promise<boolean> => {
 		const model = editor.getModel(), mode = host.mode(), line = range.startLineNumber, at = { lineNumber: line, column: range.startColumn }, word = model?.getWordAtPosition(at) ?? undefined, span = word ?? wrong?.span;
 		if (!model || !span || isElsewhere(editor) || model.getLanguageId() !== (mode === 'java' ? 'java' : 'sql')) return false;
-		const uri = model.uri.toString(), place = `${uri}#${model.getVersionId()}:${line}:${span.startColumn}:${documented}:${wrong?.key ?? ''}`;
-		if (under?.place === place) return true;
+		const uri = model.uri.toString(), spot = `${uri}#${model.getVersionId()}:${line}:${span.startColumn}:${documented}`, place = () => `${spot}:${wrong?.key ?? ''}`;
+		if (under?.place() === place()) return true;
 		let page: unknown, popup: DocumentationPopup | undefined, unwatch: (() => void) | undefined;
 		const asking = (!word || !documented ? Promise.resolve(undefined) : mode === 'java' ? host.run<unknown>('rocketbrain.java.documentationUnderMouse', uri, line - 1, at.column - 1) : host.run<unknown>('rocketbrain.sql.nameDocumentation', uri, model.getOffsetAt(at))).then(value => { page = value; }, () => undefined);
 		// What is wrong does not wait for the page, which may take long while the engine is busy; a name with nothing wrong has only the page.
@@ -293,21 +293,32 @@ export function connectDocumentation(host: DocumentationHost) {
 			}
 			return undefined;
 		};
-		// The problems under the mouse in a file of the mode: one of each message, the worst first. The links are those of the first that has a fix.
-		const problemsOf = (editor: ICodeEditor, line: number, decorations: IModelDecoration[]): ProblemsUnderMouse | undefined => {
-			const model = editor.getModel(), found: { marker: IMarker; range: IRange }[] = [];
-			if (!owns(model) || isElsewhere(editor)) return undefined;
+		// One of each message, the worst first.
+		const wrongOf = (model: ITextModel, decorations: readonly IModelDecoration[]) => {
+			const found: { marker: IMarker; range: IRange }[] = [];
 			for (const item of decorations) {
 				const marker = item.options.description === 'marker-decoration' ? markers.getMarker(model.uri, item) : null;
 				if (marker && !found.some(other => other.marker.message === marker.message)) found.push({ marker, range: item.range });
 			}
+			return found.sort((a, b) => b.marker.severity - a.marker.severity);
+		};
+		// The decorations that Code OSS gives its hover for a place of the text.
+		const decorationsAt = (editor: ICodeEditor, { startLineNumber: line, startColumn, endColumn }: IRange) => (editor.getLineDecorations(line) ?? []).filter(({ range, options }: IModelDecoration) => {
+			const near = options.showIfCollapsed ? 1 : 0;
+			return options.isWholeLine || (range.startLineNumber < line || range.startColumn <= startColumn + near) && (range.endLineNumber > line || range.endColumn >= endColumn - near);
+		});
+		const messagesOf = (found: { marker: IMarker }[]) => found.map(item => item.marker.message), signOf = (found: { marker: IMarker }[]) => JSON.stringify(found.map(({ marker }) => [marker.message, marker.severity, marker.owner, marker.code, marker.startLineNumber, marker.startColumn, marker.endLineNumber, marker.endColumn]));
+		// The problems under the mouse in a file of the mode. The links are those of the first that has a fix.
+		const problemsOf = (editor: ICodeEditor, at: IRange, decorations: IModelDecoration[]): ProblemsUnderMouse | undefined => {
+			const model = editor.getModel(), line = at.startLineNumber;
+			if (!owns(model) || isElsewhere(editor)) return undefined;
+			const found = wrongOf(model, decorations);
 			if (!found.length) return undefined;
-			found.sort((a, b) => b.marker.severity - a.marker.severity);
-			const [{ range }] = found, messages = found.map(item => item.marker.message);
-			return { key: messages.join('\n'), span: { startColumn: range.startLineNumber === line ? range.startColumn : 1, endColumn: range.endLineNumber === line ? range.endColumn : model.getLineMaxColumn(line) }, head: (close, place) => {
+			const [{ range }] = found, messages = messagesOf(found);
+			const problems: ProblemsUnderMouse = { key: messages.join('\n'), span: { startColumn: range.startLineNumber === line ? range.startColumn : 1, endColumn: range.endLineNumber === line ? range.endColumn : model.getLineMaxColumn(line) }, head: (close, place) => {
 				// The fixes are looked up as long as the popup is there: the mouse may go on to the next character of the name.
-				const asking = new CancellationTokenSource();
-				let fixes: ProblemFixes | undefined, used = false, gone = false;
+				const version = model.getVersionId();
+				let asking = new CancellationTokenSource(), sign = signOf(found), fixes: ProblemFixes | undefined, used = false, gone = false;
 				// A fix and the list of all actions work where the problem is, as after F2.
 				const there = ({ marker }: ProblemFixes) => { close(); editor.setPosition({ lineNumber: marker.startLineNumber, column: marker.startColumn }); editor.focus(); };
 				const fix = () => {
@@ -317,19 +328,32 @@ export function connectDocumentation(host: DocumentationHost) {
 				};
 				const more = () => { if (!fixes) return; there(fixes); void host.run(allFixes).catch(host.say); };
 				const mark = () => element.classList.toggle('rb-doc-problems-plain', !showsFixes());
-				const { element, links } = drawDocumentationProblems(document, { messages,
+				const { element, say, links } = drawDocumentationProblems(document, { messages,
 					menu: point => host.menu(point, 'More', [{ title: 'Show Quick Fixes', checked: showsFixes(), run: () => { fixesHidden = showsFixes(); host.write?.(documentationFixesKey, fixesHidden ? 'off' : 'on'); mark(); place(); } }]) });
 				mark();
-				void fixesOf(editor, model, found.map(item => item.marker), asking.token).then(found => {
-					if (!found || gone) return found?.set.dispose();
-					fixes = found; links({ fix: { title: intentionTitle(model.getLanguageId(), found.first.action.title), key: keyOf(applyFix)?.label, run: fix }, more: { key: keyOf(allFixes)?.label, run: more } }); place();
+				const ask = (wrong: { marker: IMarker }[]) => {
+					asking.dispose(true); const own = asking = new CancellationTokenSource();
+					void fixesOf(editor, model, wrong.map(item => item.marker), own.token).then(next => {
+						if (gone || own !== asking) return next?.set.dispose();
+						const before = fixes; before?.set.dispose(); fixes = next; if (!next && !before) return;
+						links(next && { fix: { title: intentionTitle(model.getLanguageId(), next.first.action.title), key: keyOf(applyFix)?.label, run: fix }, more: { key: keyOf(allFixes)?.label, run: more } }); place();
+					});
+				};
+				ask(found);
+				// After a start the engine's own problem is there before the inspection that takes its place, and each has fixes of its own.
+				const heard = markers.onDidChangeMarker((changed: ITextModel) => {
+					if (changed !== model || editor.getModel() !== model || model.getVersionId() !== version || used) return;
+					// Between the two there may be none for a moment.
+					const now = wrongOf(model, decorationsAt(editor, at)), next = signOf(now); if (!now.length || next === sign) return;
+					sign = next; const messages = messagesOf(now); problems.key = messages.join('\n'); say(messages); element.closest('.rb-doc-problem-only')?.setAttribute('aria-label', problems.key); place(); ask(now);
 				});
-				return { element, dispose: () => { gone = true; asking.dispose(true); if (!used) fixes?.set.dispose(); }, key: event => {
+				return { element, dispose: () => { gone = true; heard.dispose(); asking.dispose(true); if (!used) fixes?.set.dispose(); }, key: event => {
 					if (!fixes || !showsFixes()) return false;
 					if (isKeyOf(event, applyFix)) fix(); else if (isKeyOf(event, allFixes)) more(); else return false;
 					return true;
 				} };
 			} };
+			return problems;
 		};
 		// Show on Mouse Move. The documentation of a name under the mouse goes to the tool window while a tab there follows the source, and
 		// shows in the popup otherwise. A problem under the mouse always shows, alone where the documentation does not come with it.
@@ -345,7 +369,7 @@ export function connectDocumentation(host: DocumentationHost) {
 			// 0 is the mouse; Ctrl+Q and Type Info ask for themselves. 1 is a place of the text; a hint between its words has a hover of its own.
 			const editor = (this as unknown as { _editor: ICodeEditor })._editor, usual = () => compute.call(this, anchor, decorations, source, token);
 			if (Number(source) !== 0 || Number(anchor.type) !== 1) return usual();
-			const wrong = problemsOf(editor, anchor.range.startLineNumber, decorations);
+			const wrong = problemsOf(editor, anchor.range, decorations);
 			// Code OSS asks when half of the time the mouse has to rest is over: the popup waits for the other half.
 			const wait = new Promise<void>(resolve => setTimeout(resolve, editor.getOption(EditorOption.hover).delay / 2));
 			const alone = takesHover(editor, anchor.range, !!wrong || decorations.some((item: IModelDecoration) => item.options.description === 'marker-decoration'));

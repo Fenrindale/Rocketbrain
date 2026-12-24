@@ -12,21 +12,18 @@ function seedSqlSymbol(project) {
   fs.writeFileSync(path.join(project, name), source + '\n', { flag: 'wx' });
 }
 
-async function exerciseSqlSymbol(page, step, schema) {
+async function exerciseSqlSymbol(page, step) {
   await openSqlFixture(page, name);
   await placeCursor(page, source, 0);
-  const picker = page.locator('.quick-input-widget:visible').first();
+  const window = page.getByRole('dialog', { name: 'Search Everywhere' });
   await page.keyboard.press('Control+Alt+Shift+n');
-  await picker.locator('.quick-input-title').getByText('Go to SQL Symbol', { exact: true }).waitFor({ timeout: 12000 });
-  await picker.locator('input').first().fill('transaction_probe');
-  await page.keyboard.press('Enter');
-  await picker.locator('.quick-input-title').getByText('SQL Symbols', { exact: true }).waitFor({ timeout: 18000 });
-  await picker.getByText(schema + '.transaction_probe', { exact: true }).first().click({ timeout: 12000 });
-  const editor = page.locator('[id="workbench.parts.editor"]');
-  await editor.getByRole('tab', { name: /transaction_probe\.table\.sql/, selected: true }).first().waitFor({ timeout: 18000 });
-  await editor.locator('.monaco-editor .view-line:visible').filter({ hasText: /CREATE\s+TABLE.*transaction_probe/ })
-    .first().waitFor({ timeout: 10000 });
-  step(label, 'Found the actual catalog table by name and opened its live CREATE TABLE definition.');
+  await window.getByRole('tab', { name: 'Code', exact: true, selected: true }).waitFor({ timeout: 12000 });
+  const typed = await window.getByRole('textbox', { name: 'Search Everywhere query' }).inputValue();
+  if (typed !== '') throw Error('The field of Search Everywhere is not empty: ' + typed);
+  if (await page.locator('.quick-input-widget:visible').count()) throw Error('An input of its own opened beside Search Everywhere.');
+  await page.keyboard.press('Escape');
+  await window.waitFor({ state: 'detached', timeout: 5000 });
+  step(label, 'Search Everywhere opened on its Code tab with an empty field.');
 }
 
 module.exports = { label, seedSqlSymbol, exerciseSqlSymbol };

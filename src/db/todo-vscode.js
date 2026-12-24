@@ -5,7 +5,9 @@ const { DEFAULT_PATTERNS, languageForFile, normalizePatterns, normalizeFilters, 
 const { matchesScope } = require('./scopes-model');
 const { todoTreeRows } = require('./todo-tree');
 const { webviewHtml } = require('./todo-webview');
-const { fold, keepReads, takingTurns } = require('./kept-reads');
+const { fold, folderLook, keepReads, takingTurns } = require('./kept-reads');
+const { isSkipped } = require('../disk-events');
+const { contained } = require('../project-files');
 
 const VIEW_ID = 'rocketbrain.todo.view';
 const CONTAINER_ID = 'rocketbrain-db-todo';
@@ -17,6 +19,8 @@ const MAX_RESULTS = 2000;
 const MAX_DEPTH = 14;
 const OMIT_DIRECTORIES = new Set(['.git', '.gradle', '.idea', 'node_modules', 'target', 'build', 'dist', '.next']);
 const TABS = new Set(['project', 'current', 'scope']);
+// The window follows the disk once it is quiet for so long, and every so often while a build goes on writing, in ms.
+const QUIET = 300, LONGEST = 2000;
 
 function normalizedSettings(vscode) {
   const settings = vscode.workspace.getConfiguration('rocketbrain.database');
@@ -135,10 +139,38 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
   const state = { tab: 'project', scopeId: typeof savedScopeId === 'string' ? savedScopeId : 'all', filter: '', selected: '',
     singleClick: flag('singleClick', false), preview: flag('preview', true), collapsed: new Set(), summary: undefined, problem: '' };
   // The folders and what was found in each file, for the patterns and the filter of `rule`. An open document counts as it is now.
-  const disk = keepReads(vscode, undefined, [...OMIT_DIRECTORIES]), drafts = new WeakMap(), turn = takingTurns();
+  const disk = keepReads(vscode, hear, [...OMIT_DIRECTORIES]), drafts = new WeakMap(), turn = takingTurns();
   // isBehind: something the rows follow was another one while the window was hidden.
-  let rule = '', isBehind = false;
+  let rule = '', isBehind = false, running, timer, since = 0;
+  // listed: the folders that were looked through; besides: the watchers of those outside of the project; posted: what the window was told last.
+  const listed = new Set(), besides = new Map(), posted = new Map(), findFolder = folderLook();
   const subscriptions = [disk];
+  /** Something came, went or was written: by the app, Git, a build or another program. Only what can hold an item makes the window look again. */
+  function hear(file, what, isFolder = false) {
+    if (disposed || !view || isSkipped([...roots, ...specials].map(({ uri }) => uri.fsPath), file, [...OMIT_DIRECTORIES])) return;
+    if (isFolder || listed.has(fold(file)) || languageForFile(file)) followLater();
+    // A folder that comes with its files is told without them.
+    else if (what === 'new') findFolder(file, () => !disposed && !timer, followLater);
+  }
+  function followLater() {
+    if (disposed) return;
+    since ||= Date.now(); clearTimeout(timer);
+    // A look that has begun is not broken off for each file of a build, but the next one follows it.
+    timer = setTimeout(() => { timer = undefined; since = 0; if (running) void running.then(followLater, followLater); else follow(true); }, Math.max(0, Math.min(QUIET, since + LONGEST - Date.now())));
+    timer.unref?.();
+  }
+  /** Attached directories, scratches and consoles stand outside of the project, where its watcher tells of nothing. */
+  function watchBeside(chosen) {
+    const projects = (vscode.workspace.workspaceFolders || []).map(({ uri }) => uri.fsPath);
+    const wanted = new Map(chosen.filter(({ uri }) => !projects.some(folder => contained(folder, uri.fsPath))).map(({ uri }) => [fold(uri.fsPath), uri]));
+    for (const [key, watcher] of besides) if (!wanted.has(key)) { besides.delete(key); watcher.dispose(); }
+    for (const [key, uri] of wanted) {
+      const watcher = !disposed && !besides.has(key) && vscode.RelativePattern && vscode.workspace.createFileSystemWatcher?.(new vscode.RelativePattern(uri, '**/*'));
+      if (!watcher) continue;
+      watcher.onDidCreate(({ fsPath }) => hear(fsPath, 'new')); watcher.onDidDelete(({ fsPath }) => hear(fsPath, 'gone')); watcher.onDidChange(({ fsPath }) => hear(fsPath, 'changed'));
+      besides.set(key, watcher);
+    }
+  }
   // The open file as the originals name it: "…" and its path in the project (orig-idea/todo-scope-combo-0283.json), or its full path.
   const openFile = () => {
     const uri = vscode.window.activeTextEditor?.document?.uri;
@@ -173,7 +205,14 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
   };
   const singleClick = value => { state.singleClick = value; saveView(); tellMenus(); send(); };
   const tell = text => void Promise.resolve(vscode.window.showWarningMessage?.(text)).then(undefined, () => {});
-  const post = message => { if (view && !disposed) void view.webview.postMessage(message).then(undefined, () => {}); };
+  // isQuiet: nobody asked for it, so the same as before is not told again. The rows would be drawn anew, and an open menu would close.
+  const post = (message, isQuiet = false) => {
+    if (!view || disposed) return;
+    const text = JSON.stringify(message);
+    if (isQuiet && posted.get(message.type) === text) return;
+    posted.set(message.type, text);
+    void view.webview.postMessage(message).then(undefined, () => {});
+  };
   // The tree's first row is selected at first on Project and Scope Based; Current File starts with nothing selected.
   const defaultSelection = () => state.tab === 'current' ? '' : 'summary';
   const itemRows = () => tree.filter(row => row.kind === 'item');
@@ -183,7 +222,7 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
     const after = tree.slice(at + 1).filter(row => row.kind === 'item');
     return { previous: at < 0 ? undefined : before.at(-1), next: at < 0 ? itemRows()[0] : after[0] };
   };
-  const send = () => {
+  const send = (isQuiet = false) => {
     if (!view || disposed) return;
     tree = todoTreeRows(files, { tab: state.tab, ...grouping[state.tab],
       collapsed: state.collapsed, summary: state.summary });
@@ -195,14 +234,20 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
       selected: state.selected, canPrevious: Boolean(previous), canNext: Boolean(next),
       scopes: choices(),
       scopeId: state.scopeId, filter: state.filter, filters: normalizedSettings(vscode).filters.map(row => row.name),
-      singleClick: state.singleClick, preview: state.preview, ...grouping[state.tab] });
-    void sendPreview();
+      singleClick: state.singleClick, preview: state.preview, ...grouping[state.tab] }, isQuiet);
+    void sendPreview(isQuiet);
+  };
+  /** The row of an item after the files were read again: the rows have other numbers then. An item that is gone leaves its file. */
+  const rowOf = item => {
+    const file = item.uri.toString(), found = rows.flatMap((row, index) => row.uri.toString() !== file ? [] : [{ index, isSame: row.patternId === item.patternId && row.text === item.text, far: Math.abs(row.line - item.line) }])
+      .filter(({ isSame, far }) => isSame || !far).sort((one, other) => other.isSame - one.isSame || one.far - other.far);
+    return found.length ? `item:${found[0].index}` : `file:${file}`;
   };
   // The preview shows the selected item's file around its line with the item marked, read again from the open document or disk.
-  const sendPreview = async () => {
+  const sendPreview = async (isQuiet = false) => {
     const id = state.selected, selected = tree.find(row => row.id === id);
     const row = selected?.kind === 'item' ? rows[selected.item] : undefined;
-    if (!state.preview || !row) { post({ type: 'preview', id }); return; }
+    if (!state.preview || !row) { post({ type: 'preview', id }, isQuiet); return; }
     let text;
     try {
       const open = (vscode.workspace.textDocuments || []).find(document => document.uri.toString() === row.uri.toString()) ||
@@ -214,10 +259,10 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
       }
     } catch { text = undefined; }
     if (id !== state.selected || disposed) return;
-    if (text === undefined) { post({ type: 'preview', id }); return; }
+    if (text === undefined) { post({ type: 'preview', id }, isQuiet); return; }
     const lines = text.split(/\r?\n/), first = Math.max(1, row.line - 200), last = Math.min(lines.length, row.line + 200);
     post({ type: 'preview', id, first, lines: lines.slice(first - 1, last).map(line => line.slice(0, 500)),
-      line: row.line, column: row.column, length: row.text.length });
+      line: row.line, column: row.column, length: row.text.length }, isQuiet);
   };
   const setTab = tab => {
     state.tab = tab; state.selected = ''; state.collapsed = new Set(); tellMenus();
@@ -241,11 +286,11 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
     drafts.set(document, { rule, version: document.version, items });
     return items;
   };
-  const load = async () => {
+  const look = async isQuiet => {
     const revision = ++generation;
     isBehind = false;
     if (!active()) { rows = []; files = []; state.summary = undefined; send(); return; }
-    state.summary = 'Looking for TODO items…'; state.problem = ''; send();
+    if (!isQuiet) { state.summary = 'Looking for TODO items…'; state.problem = ''; send(); }
     try {
       const settings = normalizedSettings(vscode);
       // DataGrip's attached directories belong to its default project; IntelliJ IDEA scans the open project only.
@@ -273,7 +318,8 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
           : scope === 'attached' ? roots.filter(root => root.attached)
             : scope.startsWith('module:') ? roots.filter(root => `module:${root.id}` === scope) : roots;
         const rootById = new Map([...roots, ...specials].map(root => [root.id, root]));
-        const result = await collectFiles(vscode, chosenRoots, { list: async uri => { await turn(); return disk.folder(uri.fsPath, () => entriesOf(vscode, uri)); },
+        watchBeside(chosenRoots); listed.clear();
+        const result = await collectFiles(vscode, chosenRoots, { list: async uri => { await turn(); listed.add(fold(uri.fsPath)); return disk.folder(uri.fsPath, () => entriesOf(vscode, uri)); },
           includeFile: selectedFileScope ? (uri, rootId) => {
             const root = rootById.get(rootId);
             return Boolean(root && matchesScope(selectedFileScope, path.relative(root.uri.fsPath, uri.fsPath)));
@@ -306,8 +352,10 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
         if (next.length >= MAX_RESULTS) break;
       }
       if (revision !== generation || disposed) return;
+      const chosen = rows[tree.find(row => row.id === state.selected)?.item];
       rows = next.sort((a, b) => a.uri.toString().localeCompare(b.uri.toString()) ||
         a.line - b.line || a.column - b.column);
+      if (chosen) state.selected = rowOf(chosen);
       // Project and Scope Based list the files with items; Current File lists the open file even without any (todo-toolwindow-0281).
       const byFile = new Map();
       const rootById = new Map([...roots, ...specials].map(root => [root.id, root]));
@@ -328,21 +376,27 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
       files = [...byFile.values()];
       state.summary = undefined;
       state.problem = [truncated ? 'Scanning stopped at the file, folder or result limit.' : '', settings.problem].filter(Boolean).join(' ');
-      send();
+      send(isQuiet);
     } catch {
       if (revision !== generation || disposed) return;
-      rows = []; files = []; state.summary = 'TODO scan could not read project files.'; send();
+      rows = []; files = []; state.summary = 'TODO scan could not read project files.'; send(isQuiet);
     }
   };
+  /** Looks for the items. isQuiet: nobody asked for it, so the rows stay until there are others. */
+  const load = (isQuiet = false) => {
+    const own = running = look(isQuiet).finally(() => { if (running === own) running = undefined; });
+    return own;
+  };
+  /** A row is not what it says, and nobody told: its file is looked at again. */
+  const lookAgain = uri => { disk.forgetFile(uri.fsPath); follow(true); };
   const navigate = async (id, focus = true) => {
     const target = tree.find(row => row.id === id);
     if (!active() || !target || (target.kind !== 'item' && target.kind !== 'file')) return;
     if (target.kind === 'file') {
-      try {
-        const uri = rows.find(row => row.uri.toString() === target.file)?.uri ?? vscode.Uri.parse?.(target.file);
-        if (!uri) return;
-        await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri), { preview: false, preserveFocus: !focus });
-      } catch { tell('This TODO file could not be opened.'); }
+      const uri = rows.find(row => row.uri.toString() === target.file)?.uri ?? vscode.Uri.parse?.(target.file);
+      if (!uri) return;
+      try { await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri), { preview: false, preserveFocus: !focus }); }
+      catch { tell('This TODO file could not be opened.'); lookAgain(uri); }
       return;
     }
     const row = rows[target.item];
@@ -355,13 +409,13 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
       const found = scanTodoText(document.getText(), row.uri.fsPath, settings.patterns,
         { multiline: settings.multiline }).some(item => item.line === row.line &&
           item.column === row.column && item.patternId === row.patternId && item.text === row.text);
-      if (!found) { tell('This TODO changed. Refresh to locate it again.'); return; }
+      if (!found) { tell('This TODO changed. The list has been updated.'); lookAgain(row.uri); return; }
       const editor = await vscode.window.showTextDocument(document, { preview: false, preserveFocus: !focus });
       const position = new vscode.Position(row.line - 1, row.column - 1);
       editor.selection = new vscode.Selection(position, position);
       editor.revealRange?.(new vscode.Range(position, position), vscode.TextEditorRevealType.InCenterIfOutsideViewport);
       state.selected = id; send();
-    } catch { tell('This TODO file could not be opened.'); }
+    } catch { tell('This TODO file could not be opened.'); lookAgain(row.uri); }
   };
   // Previous TODO and Next TODO select the item before or after the selected row, unfolding its rows, and show it in the editor.
   const step = async offset => {
@@ -412,7 +466,7 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
   };
   subscriptions.push(vscode.window.registerWebviewViewProvider(VIEW_ID, {
     resolveWebviewView(resolved) {
-      view = resolved;
+      view = resolved; posted.clear();
       resolved.webview.options = { enableScripts: true };
       resolved.webview.html = webviewHtml(resolved.webview);
       subscriptions.push(resolved.webview.onDidReceiveMessage(message => { void handleMessage(message); }));
@@ -441,7 +495,7 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
   register('speedSearch', () => { if (!active() || !view) return; view.show?.(false); post({ type: 'speedSearch' }); });
   tellMenus();
   // A hidden window reads when it is shown, or when Next TODO and Previous TODO go through its rows.
-  const follow = () => { if (view?.visible) void load(); else if (view) isBehind = true; };
+  const follow = (isQuiet = false) => { if (view?.visible) void load(isQuiet); else if (view) isBehind = true; };
   subscriptions.push(vscode.workspace.onDidChangeConfiguration(event => {
     if (['todoPatterns', 'todoFilters', 'todoMultiline'].some(name => event.affectsConfiguration('rocketbrain.database.' + name))) follow();
   }));
@@ -450,20 +504,16 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
     if (state.tab === 'current' || (state.tab === 'scope' && state.scopeId === 'current')) follow();
     else if (state.tab === 'scope' && view?.visible) send();
   }) || { dispose() {} });
-  if (defaultProject?.onDidChange) subscriptions.push(defaultProject.onDidChange(() => {
-    if (view?.visible) void load();
-  }));
-  if (fileScopes?.onDidChange) subscriptions.push(fileScopes.onDidChange(() => {
-    if (view?.visible) void load();
-  }));
-  subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders?.(() => {
-    if (view?.visible) void load();
-  }) || { dispose() {} });
-  subscriptions.push(vscode.workspace.onDidSaveTextDocument?.(() => { if (view?.visible) void load(); }) || { dispose() {} });
+  if (defaultProject?.onDidChange) subscriptions.push(defaultProject.onDidChange(() => follow()));
+  if (fileScopes?.onDidChange) subscriptions.push(fileScopes.onDidChange(() => follow()));
+  subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders?.(() => follow()) || { dispose() {} });
+  subscriptions.push(vscode.workspace.onDidSaveTextDocument?.(() => follow()) || { dispose() {} });
+  // An open file that Git or another program wrote comes into its editor a moment after the disk has told of it.
+  subscriptions.push(vscode.workspace.onDidChangeTextDocument?.(({ document }) => { if (document.isDirty === false && document.uri.scheme === 'file') hear(document.uri.fsPath, 'changed'); }) || { dispose() {} });
   // A mode switch changes the scope list and what is scanned (the installed 0.284.0 kept the other mode's list until a tab changed).
-  const refreshMode = () => { if (view?.visible) void load(); };
-  const result = { refresh: load, refreshMode,
-    dispose() { disposed = true; generation++; for (const item of subscriptions) item?.dispose?.(); } };
+  const refreshMode = () => follow();
+  const result = { refresh: () => load(), refreshMode,
+    dispose() { disposed = true; generation++; clearTimeout(timer); watchBeside([]); for (const item of subscriptions) item?.dispose?.(); } };
   context.subscriptions.push(result);
   return result;
 }

@@ -1,6 +1,9 @@
 import { CommandsRegistry } from '../../platform/commands/common/commands.js';
 import { IConfigurationService } from '../../platform/configuration/common/configuration.js';
 import { ILanguageFeaturesService } from '../../editor/common/services/languageFeatures.js';
+import { LightBulbWidget } from '../../editor/contrib/codeAction/browser/lightBulbWidget.js';
+import { listsIntentions } from './rocketbrainIntentionPopup.js';
+import type { IntentionItem } from './rocketbrainIntentionPopup.js';
 import { disabledIntentionsKey, intentionFilter } from './rocketbrainIntentionsPage.js';
 
 // BEGIN ROCKETBRAIN INTENTION FILTER
@@ -26,6 +29,18 @@ export function filterIntentions(registry: { all(model: never): ActionProvider[]
 	registry.all = function (model) { return all.call(registry, model).map(wrap); };
 	return { dispose: () => { registry.all = all; } };
 }
+interface BulbWidget { _editor: { getModel(): Parameters<typeof listsIntentions>[1] | null; getSelection(): { isEmpty(): boolean; getPosition(): { lineNumber: number; column: number } } | null }; hide(): void; gutterHide(): void; update(actions: { validActions: readonly IntentionItem[] }, ...rest: unknown[]): void }
+// The list of Alt+Enter leaves out what the original does not offer, and opens nothing where that is all. Code OSS lights its bulb for these
+// actions too: it goes out there, as nothing would open behind it.
+export function dimIntentionBulb(widget: { prototype: BulbWidget }): { dispose(): void } {
+	const own = widget.prototype, update = own.update;
+	own.update = function (actions, ...rest) {
+		const model = this._editor.getModel(), selection = this._editor.getSelection();
+		if (!model || listsIntentions(actions.validActions, model, selection?.isEmpty() ? selection.getPosition() : undefined)) return update.call(this, actions, ...rest);
+		this.gutterHide(); this.hide();
+	};
+	return { dispose: () => { own.update = update; } };
+}
 let intentionsFiltered = false;
 CommandsRegistry.registerCommand('rocketbrain.desktop.intentions.start', accessor => {
 	if (intentionsFiltered) return;
@@ -34,5 +49,6 @@ CommandsRegistry.registerCommand('rocketbrain.desktop.intentions.start', accesso
 	let allow = intentionFilter(configuration.getValue(disabledIntentionsKey));
 	configuration.onDidChangeConfiguration(event => { if (event.affectsConfiguration(disabledIntentionsKey)) allow = intentionFilter(configuration.getValue(disabledIntentionsKey)); });
 	filterIntentions(registry as unknown as Parameters<typeof filterIntentions>[0], () => allow);
+	dimIntentionBulb(LightBulbWidget as unknown as Parameters<typeof dimIntentionBulb>[0]);
 });
 // END ROCKETBRAIN INTENTION FILTER

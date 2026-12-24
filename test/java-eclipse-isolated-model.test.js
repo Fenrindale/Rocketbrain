@@ -6,7 +6,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { reviewEclipseWorkspace } = require('../src/java/project-import');
-const { reviewEclipseIsolatedModel, createEclipseIsolatedModel } = require('../src/java/eclipse-isolated-model');
+const { createHash } = require('node:crypto');
+const { reviewEclipseIsolatedModel, createEclipseIsolatedModel, validEclipseIsolatedModel } = require('../src/java/eclipse-isolated-model');
 
 function fixture(t, { sourceEntry = '<classpathentry kind="src" path="src"/>',
   builder = 'org.eclipse.jdt.core.javabuilder' } = {}) {
@@ -50,6 +51,22 @@ test('isolation rejects stale review and storage inside the source workspace bef
   assert.throws(() => createEclipseIsolatedModel(plan, path.join(f.scratch, 'storage')),
     /changed.*Review/i);
   assert.equal(fs.existsSync(path.join(f.scratch, 'storage')), false);
+});
+
+test('a separate model that 0.493 made stays the model of its project after the update', t => {
+  const f = fixture(t), storage = path.join(f.scratch, 'storage'), review = reviewEclipseWorkspace(f.workspace);
+  const made = createEclipseIsolatedModel(reviewEclipseIsolatedModel(review, 'app'), storage);
+  const sha = value => createHash('sha256').update(typeof value === 'string' ? value : JSON.stringify(value)).digest('hex'), bytes = file => sha(fs.readFileSync(file, 'utf8'));
+  // The .project was known by its bytes then, and the model has a name that comes of it.
+  const [{ sourceRoots, libraries, projectReferences, unsupported }] = review.projects;
+  const reviewId = sha([review.root, [['app', 'app', bytes(f.projectFile), bytes(f.classpathFile), sourceRoots, libraries, projectReferences, unsupported]], [], []]);
+  const projectName = 'rb-eclipse-' + sha(`${f.project}\0${reviewId}`).slice(0, 16), shadow = path.join(made.projectRoot, '.project'), text = fs.readFileSync(shadow, 'utf8').replace(made.projectName, projectName);
+  fs.writeFileSync(shadow, text);
+  const record = { ...made, root: f.project, mode: 'isolated', reviewId, projectName, shadowProjectSha256: sha(text) }, isValid = () => validEclipseIsolatedModel(record, storage, [f.project]);
+  assert.notEqual(reviewId, made.reviewId); assert.equal(isValid(), true);
+  fs.mkdirSync(path.join(f.project, 'more'));
+  fs.writeFileSync(f.classpathFile, fs.readFileSync(f.classpathFile, 'utf8').replace('<classpathentry kind="con"', '<classpathentry kind="src" path="more"/>$&'));
+  assert.equal(isValid(), false);
 });
 
 test('isolation rejects custom Eclipse builders instead of discarding them', t => {

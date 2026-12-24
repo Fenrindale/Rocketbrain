@@ -78,18 +78,22 @@ function registerBookmarks(vscode, context) {
     void pending.catch(() => {});
   }
 
-  function target() {
-    const editor = vscode.window.activeTextEditor;
+  // The line of the caret, or the one whose gutter was clicked: its menu tells { lineNumber, uri }, and the caret may stand elsewhere, even
+  // in another editor.
+  function target(at) {
+    const isNamed = Number.isInteger(at?.lineNumber) && Boolean(at.uri), { activeTextEditor: active, visibleTextEditors: shown } = vscode.window;
+    const editor = isNamed ? [active, ...shown].find(item => item?.document.uri.toString() === at.uri.toString()) : active;
     if (!editor || editor.document.isClosed) return;
-    const { uri, version } = editor.document;
-    return { editor, version, value: { uri: uri.toString(), kind: 'line', line: editor.selection.active.line,
+    const { uri, version, lineCount } = editor.document, caret = editor.selection.active.line, line = isNamed ? at.lineNumber - 1 : caret;
+    if (isNamed && (line < 0 || line >= lineCount)) return;
+    return { editor, version, caret: isNamed ? undefined : caret, value: { uri: uri.toString(), kind: 'line', line,
       list: defaultList, persistent: workspaceFile(uri) } };
   }
 
   function current(capture) {
     const editor = capture?.editor;
-    return editor && editor === vscode.window.activeTextEditor && !editor.document.isClosed &&
-      editor.document.version === capture.version && editor.selection.active.line === capture.value.line;
+    return editor && !editor.document.isClosed && editor.document.version === capture.version &&
+      (capture.caret === undefined ? vscode.window.visibleTextEditors.includes(editor) : editor === vscode.window.activeTextEditor && editor.selection.active.line === capture.caret);
   }
 
   // The key for a mark and what is written about it, from the window of the app. Undefined when nothing was chosen.
@@ -135,8 +139,8 @@ function registerBookmarks(vscode, context) {
   const isRemoval = (old, mnemonic) => !mnemonic || old.mnemonic === mnemonic;
   const noteOf = (old, chosen) => chosen && 'note' in chosen ? chosen.note : old?.description;
 
-  async function assign() {
-    const capture = target();
+  async function assign(at) {
+    const capture = target(at);
     if (!capture) return;
     const picked = await chooseKey(capture.value, false, 'Assign Bookmark Mnemonic');
     if (picked) await set(capture, picked.key, 'note' in picked ? picked : undefined);
@@ -410,7 +414,7 @@ function registerBookmarks(vscode, context) {
       return files.some(file => file.scheme === uri.scheme && file.authority === uri.authority &&
         (file.path === uri.path || uri.path.startsWith(file.path + '/')));
     })),
-    register('toggle', () => set(target())),
+    register('toggle', at => set(target(at))),
     register('assign', assign),
     register('show', () => show(false)),
     register('showMnemonics', () => show(true)),

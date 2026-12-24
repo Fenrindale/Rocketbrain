@@ -566,7 +566,7 @@ function registerSecondBasicCompletion(vscode, { java, searchSymbols, requestHie
     request.editor.selections.length === 1 && request.editor.selection.isEmpty &&
     samePoint(request.position, request.editor.selection.active);
 
-  function beginInline(stage) {
+  async function beginInline(stage) {
     const editor = vscode.window.activeTextEditor;
     const document = editor?.document;
     clearInline();
@@ -579,8 +579,9 @@ function registerSecondBasicCompletion(vscode, { java, searchSymbols, requestHie
     const type = typeCompletionContext(text,offset);
     const context = type || memberCompletionContext(text,offset) || staticMethodContext(text,offset);
     inlineRequest = { editor, document, position, version:document.version, text, context, stage };
-    // Retriggering the editor's own list keeps the caret, selection and documentation
-    // controls in the same widget while the additional candidates are calculated.
+    // The additional candidates come in the editor's own list. It opens only where none is open, and the one of the press before
+    // is, or it says that there is nothing.
+    await vscode.commands.executeCommand('hideSuggestWidget');
     return vscode.commands.executeCommand('editor.action.triggerSuggest');
   }
 

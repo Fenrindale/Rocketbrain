@@ -87,7 +87,8 @@ function registerReactWorkbench(context,vscode) {
     vscode.workspace.onDidChangeConfiguration(event=>{if (event.affectsConfiguration(namespace)) workers.stop();}),
     vscode.languages.registerCompletionItemProvider(selector,{
       async provideCompletionItems(document,position,token) {
-        if (!automatic(document)) return [];
+        // The TypeScript extension of the editor lists the props itself, and each would stand there twice.
+        if (!automatic(document) || vscode.extensions?.getExtension?.('vscode.typescript-language-features')?.isActive) return [];
         const result=await inspect({document,position,action:'complete'},token).catch(()=>undefined);
         return (result?.props||[]).map(prop=>{
           const item=new vscode.CompletionItem(prop.name,vscode.CompletionItemKind.Property);

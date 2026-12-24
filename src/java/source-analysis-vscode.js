@@ -79,8 +79,13 @@ function registerJavaSourceAnalysis(context,vscode,{java}) {
     const open = vscode.workspace.textDocuments.filter(document => !document.isClosed && localFile(document.uri));
     const normalize = text => text.replace(/\r\n/g,'\n');
     for (const source of sources) {
-      const uri = vscode.Uri.parse(source.uri), file = uri.fsPath, stat = lstatSync(file);
+      const uri = vscode.Uri.parse(source.uri), file = uri.fsPath;
       const document = open.find(candidate => !path.relative(candidate.uri.fsPath,file));
+      if (source.isUnsaved) {
+        if (document?.getText() !== source.text) throw Error('A Java dependency source changed after review.');
+        continue;
+      }
+      const stat = lstatSync(file);
       if (!stat.isFile() || stat.isSymbolicLink() || stat.size !== source.bytes || path.relative(file,realpathSync(file)) ||
           signatures(readFileSync(file)) !== source.sha ||
           document && !matchesDraft(uri,draftUri) && (document.isDirty || normalize(document.getText()) !== normalize(source.text))) {
@@ -127,16 +132,23 @@ function registerJavaSourceAnalysis(context,vscode,{java}) {
     return entries;
   }
 
-  async function snapshot(uri,cancellation,draftUri) {
+  /** unsaved: the text of a file that isn't saved is that of its editor. What only reads the code takes it so; a change needs saved files. */
+  async function snapshot(uri,cancellation,draftUri,unsaved=false) {
     assertReady(cancellation);
     if (!localFile(uri) || !vscode.workspace.getWorkspaceFolder(uri) || !uri.fsPath.toLowerCase().endsWith('.java') ||
-        !matchesDraft(uri,draftUri)&&dirty(uri)) {
+        !unsaved&&!matchesDraft(uri,draftUri)&&dirty(uri)) {
       throw Error('Save each Java source before compiler analysis.');
     }
-    return fileContent(uri);
+    const document = unsaved&&!matchesDraft(uri,draftUri)&&vscode.workspace.textDocuments.find(item => item.isDirty &&
+      !item.isClosed && localFile(item.uri) && !path.relative(item.uri.fsPath,uri.fsPath));
+    if (!document) return fileContent(uri);
+    const text = document.getText(), bytes = Buffer.from(text);
+    if (bytes.length > 512 * 1024) throw Error('A Java source exceeds 512 KiB.');
+    return { uri:uri.toString(),text,sha:signatures(bytes),bytes:bytes.length,isUnsaved:true };
   }
 
-  async function classSources(project,cancellation,draftUri) {
+  /** unsaved: as snapshot takes it, and a file other than that of the draft that can't be read, or is too long, is left out. */
+  async function classSources(project,cancellation,draftUri,{unsaved=false} = {}) {
     const production = project.sourceRoots.filter(root => !root.unavailable &&
       !/(?:^|[\\/])src[\\/](?:test|testFixtures|integrationTest)[\\/]/i.test(root.path));
     if (!production.length) throw Error('Import a production Java source root for analysis.');
@@ -153,14 +165,18 @@ function registerJavaSourceAnalysis(context,vscode,{java}) {
     for (const uri of candidates) {
       if (!localFile(uri) || !production.some(root => inside(root.path,uri.fsPath))) continue;
       if (path.basename(uri.fsPath) === 'module-info.java') throw Error('This analysis currently supports Java classpath projects.');
-      const file = await snapshot(uri,cancellation,draftUri);
+      const file = await snapshot(uri,cancellation,draftUri,unsaved).catch(error => {
+        assertReady(cancellation);
+        if (!unsaved || matchesDraft(uri,draftUri)) throw error;
+      });
+      if (!file) continue;
       if ((total += file.bytes) > 8 * 1024 * 1024) throw Error('Java analysis source inputs exceed 8 MiB.');
       sources.push(file);
     }
     return sources;
   }
 
-  async function compile(state,project,sources,inspection,cancellation,{newSources = [],errorTitle,allowTypeImportErrors=false,draftUri} = {}) {
+  async function compile(state,project,sources,inspection,cancellation,{newSources = [],errorTitle,allowTypeImportErrors=false,draftUri,unsaved=false} = {}) {
     if (!sources.length) throw Error('No saved Java source was found in this scope.');
     if (draftUri && !['expectedCompletion','expectedSite','springQualifier','copyReference','javaSurround'].includes(inspection.kind)) {
       throw Error('This Java analysis requires saved sources.');
@@ -179,7 +195,7 @@ function registerJavaSourceAnalysis(context,vscode,{java}) {
       throw error;
     }
     for (const source of sources) {
-      const saved = await snapshot(vscode.Uri.parse(source.uri),cancellation,draftUri);
+      const saved = await snapshot(vscode.Uri.parse(source.uri),cancellation,draftUri,unsaved);
       if (saved.sha !== source.sha) throw Error('Java source changed during analysis. Run it again.');
     }
     assertReady(cancellation);

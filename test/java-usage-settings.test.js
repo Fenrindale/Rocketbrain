@@ -7,6 +7,7 @@ const path = require('node:path');
 const { pathToFileURL, fileURLToPath } = require('node:url');
 const { test } = require('node:test');
 const { createUsageSearch } = require('../src/java/usage-vscode');
+const { ROW, registerRowKeys } = require('../src/java/row-keys-vscode');
 
 const files = {
   'src/demo/Shape.java': 'package demo;\n\ninterface Shape {\n  double area(int scale);\n}\nclass Circle implements Shape {\n  double radius;\n  Circle(double radius) { this.radius = radius; }\n  public double area(int scale) { return scale * radius; }\n  double getRadius() { return radius; }\n}\n',
@@ -14,7 +15,7 @@ const files = {
   'notes.txt': 'demo.Circle is round.\nIts radius and its area, demo.Circle again; not aDemo.Circle.\n',
 };
 /** A Java engine that knows every name of the files above by its declaration. */
-async function project(t, { saved, answer, scopes } = {}) {
+async function project(t, { saved, answer, scopes, around = [] } = {}) {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'rb-usage-settings-')));
   t.after(() => fs.rm(root, { recursive: true, force: true, maxRetries: 8, retryDelay: 150 }));
   const parse = value => ({ scheme: 'file', authority: '', query: '', fragment: '', path: new URL(value).pathname, fsPath: fileURLToPath(value), toString: () => value });
@@ -41,6 +42,8 @@ async function project(t, { saved, answer, scopes } = {}) {
       if (kind === 'super') return isOverride ? [place(...declarations.area, 4)] : [];
       if (kind === 'implementation') return word === 'area' ? [place('src/demo/Shape.java', 'area(int scale) {', 4)] : word === 'Shape' ? [place('src/demo/Shape.java', 'Circle implements', 6)] : [];
       if (isConstructor) return [place('src/demo/Plan.java', 'new Circle(3)', 13)];
+      // For a name that it does not know the engine takes the method or the field around it.
+      if (!own) return around.map(at => place(...at));
       const found = [];
       for (const [uri, document] of documents) if (document.languageId === 'java') for (const match of document.text.matchAll(new RegExp('\\b' + word + '\\b', 'g'))) {
         const rest = document.text.slice(match.index);
@@ -116,6 +119,21 @@ test('Nothing found is said beside the tool window, and one usage can be opened 
   assert.deepEqual(p.taken('desktop.findNothing'), [[{ heading: 'Usages or usages of base method of sum(Shape, Circle)', where: 'Project Files', notes: [] }]]); assert.deepEqual(p.taken('desktop.findUsagesWindow'), []);
   p.at('src/demo/Shape.java', 'getRadius'); await p.service.choose();
   assert.deepEqual([p.taken('show'), p.taken('desktop.findUsagesWindow')], [[['Plan.java', 4]], []]);
+});
+
+test('A name that the engine cannot resolve does not get the usages of the method around it', async t => {
+  const p = await project(t, { around: [['src/demo/Shape.java', 'area(int scale) {', 4], ['src/demo/Plan.java', 'area(1)', 4]] }), plan = p.documents.get(p.uriOf('src/demo/Plan.java').toString());
+  plan.text = plan.text.replace('Circle circle', 'Elsewhere circle'); p.at('src/demo/Plan.java', 'Elsewhere'); await p.service.choose();
+  assert.deepEqual(p.taken('desktop.findUsagesWindow'), []); assert.deepEqual(p.taken('desktop.findNothing').map(([{ heading }]) => heading), ['Usages of Elsewhere']);
+});
+
+test('Each usage key on a text file of the Project view says that nothing was found', async t => {
+  const { vscode, service, registered, taken, uriOf } = await project(t); vscode.FileType = { File: 1, Directory: 2 }; vscode.workspace.fs = { stat: async uri => ({ type: (await fs.stat(uri.fsPath)).isDirectory() ? 2 : 1 }), readDirectory: async () => [] };
+  registerRowKeys(vscode, { java: { workbench: { getSnapshot: () => ({ projects: [] }) } }, usages: service }); const said = () => taken('desktop.findNothing').splice(0).map(([{ heading }]) => heading);
+  for (const name of ['findUsages', 'showUsages', 'usageSettings']) await registered.get(ROW + name)(uriOf('notes.txt')); assert.deepEqual(said(), Array(3).fill('Usages of notes.txt'));
+  assert.equal(taken('desktop.findUsagesWindow').length, 0); await registered.get(ROW + 'findUsages')(uriOf('src')); assert.equal(said().length, 3, 'a folder has its own row in the menu');
+  // A class outside of the source folders is searched for as in its editor.
+  await registered.get(ROW + 'findUsages')(uriOf('src/demo/Shape.java')); assert.equal(taken('desktop.findUsagesWindow').length, 1);
 });
 
 test('A recent search runs again where the name is now', async t => {

@@ -30,6 +30,14 @@ test('a pathological regular expression is stopped outside the extension host', 
   finally { matcher.dispose(); }
 });
 
+test('the time a project takes to be read is no fault of the pattern', async () => {
+  const matcher = createTextMatcher('a+', { regex: true }, undefined, 1500), wait = time => new Promise(resolve => setTimeout(resolve, time));
+  try {
+    assert.equal((await matcher.match('aa')).length, 1);
+    await wait(1700); assert.equal((await matcher.match('aa')).length, 1);
+  } finally { matcher.dispose(); }
+});
+
 test('search cancellation terminates a pending regex request', async () => {
   let cancel;
   const token = { isCancellationRequested: false,

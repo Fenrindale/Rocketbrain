@@ -17,6 +17,17 @@ test('the engine learns the indentation of the file, so that its code has no tab
   assert.deepEqual(await ask('file:///d:/A.java', [false, 7, 1, 1]), [false, 7, 1, 1], 'a setting of the user stays'); assert.equal(await ask('x', undefined) === undefined, false); const failed = Error('no'); assert.equal(await answerConfiguration(vscode, { items: [] }, 'token', async () => failed), failed);
 });
 
+test('the engine is asked for the fixes of one problem without its neighbours', () => {
+  const at = (from, to, code) => ({ code, range: { start: { line: 4, character: from }, end: { line: 4, character: to } } }), call = at(8, 12, 'call'), bracket = at(12, 13, 'bracket'), quiet = at(12, 13, 'quiet'), context = { diagnostics: [call, bracket], only: 'quickfix', triggerKind: 1 };
+  const asked = (range, inspections, given = context) => askedContext(inspections, {}, given, range).diagnostics.map(item => item.code), { range } = bracket;
+  assert.deepEqual([asked(call.range), asked(range)], [['call'], ['bracket']]); assert.deepEqual(askedContext(undefined, {}, context, range), { diagnostics: [bracket], only: 'quickfix', triggerKind: 1 });
+  // The caret, a selection and another line are the range of none of them: everything at the place counts, as for Alt+Enter.
+  for (const other of [at(12, 12), at(8, 13), at(9, 12), { range: { start: { line: 3, character: 12 }, end: { line: 3, character: 13 } } }]) assert.equal(askedContext(undefined, {}, context, other.range), context);
+  // Two problems with one range go together, and one of the live inspections leaves nothing to ask for, not the fixes of its neighbour.
+  const three = { ...context, diagnostics: [call, bracket, quiet] }, inspections = { stands: (_document, item) => item.code === 'quiet' };
+  assert.deepEqual([asked(range, undefined, three), asked(range, inspections, three), asked(range, inspections, { ...context, diagnostics: [call, quiet] }), asked(at(12, 12).range, inspections, three)], [['bracket', 'quiet'], ['bracket'], [], ['call', 'bracket']]);
+});
+
 test('problems that the live inspections found are not asked twice, and Javadoc comes from the engine only for a field', () => {
   const inspections = { stands: (_document, item) => item.code === '1' }, context = { diagnostics: [{ code: '1' }, { code: '2' }], only: 'only', triggerKind: 1 };
   assert.deepEqual(askedContext(inspections, {}, context), { diagnostics: [{ code: '2' }], only: 'only', triggerKind: 1 }); assert.equal(askedContext(undefined, {}, context), context); const other = { diagnostics: [{ code: '2' }] }; assert.equal(askedContext(inspections, {}, other), other);

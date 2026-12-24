@@ -63,9 +63,9 @@ test('a refresh that finds nothing new reads no file and tells nothing', async t
 });
 
 test('who refreshes at every change that is told comes to rest', async t => {
-  const { api, asked } = opened(t); let refreshes = 0;
-  api.onDidChange(() => { if (refreshes++ < 50) void api.refresh(); });
-  await api.refresh(); await wait(400);
+  const { api, asked } = opened(t), answers = []; let refreshes = 0;
+  api.onDidChange(() => { if (refreshes++ < 50) answers.push(api.refresh()); });
+  await api.refresh(); await wait(400); await Promise.all(answers);
   assert.equal(refreshes, 1); assert.equal(asked('java.project.getSettings'), 2);
 });
 
@@ -308,6 +308,45 @@ test('a project that comes back while the projects are about to be read is waite
   fire('gone', path.join(root, 'backup')); fire('new', core.root); await wait(150); isThere = true; assert.equal(known.length, 1); await until(() => known.length === 2);
   // What a build writes is no news, and there is much of it.
   await wait(50); asked = 0; for (const what of ['new', 'gone', 'changed']) for (let n = 0; n < 50; n++) fire(what, path.join(core.root, 'target', 'classes', `Part${n}.class`)); assert.equal(asked, 0);
+});
+
+// The engine drops a Maven module with its folder. An import passes over a pom.xml that stands in a project which it has, so it finds the
+// module only when it has let go of all projects around it.
+test('a Maven module whose folder went is imported again when the folder comes back', async t => {
+  const f = opened(t), { api, s, root, parent, fire } = f, group = path.join(root, 'group'), module = path.join(group, 'core'), all = [root, group, module], answer = s.java.requestWorkspaceCommand, away = path.join(parent, 'away');
+  for (const folder of [group, module]) { fs.mkdirSync(path.join(folder, 'src', 'main', 'java', 'part'), { recursive: true }); fs.writeFileSync(path.join(folder, 'src', 'main', 'java', 'part', 'Part.java'), 'package part; class Part {}'); fs.writeFileSync(path.join(folder, 'pom.xml'), '<project><modelVersion>4.0.0</modelVersion></project>'); }
+  let known = [...all]; const file = value => require('node:url').fileURLToPath(value), imports = () => s.requests.filter(item => item.name === 'java.project.changeImportedProjects').map(item => item.args.map(list => list.map(value => path.relative(root, file(value)).replaceAll('\\', '/'))));
+  s.java.requestWorkspaceCommand = async (command, args) => {
+    const given = await answer(command, args); known = known.filter(folder => fs.existsSync(folder));
+    if (command === 'java.project.getAll') return known.map(folder => pathToFileURL(folder).href);
+    if (command === 'java.project.changeImportedProjects') {
+      const [taken, , dropped] = args.map(list => list.map(file)); known = known.filter(folder => !dropped.includes(folder));
+      for (const pom of taken) if (!known.some(folder => M.inside(folder, pom))) known.push(...all.filter(folder => M.inside(path.dirname(pom), folder) && fs.existsSync(folder) && !known.includes(folder)));
+      setTimeout(() => f.say('done'), 50); return null;
+    }
+    const own = all.find(folder => pathToFileURL(folder).href === args[0]) ?? root;
+    return command === 'java.project.getSettings' ? { ...given, 'org.eclipse.jdt.ls.core.sourcePaths': [path.join(own, 'src', 'main', 'java')], 'org.eclipse.jdt.ls.core.outputPath': path.join(own, 'target', 'classes'), 'org.eclipse.jdt.ls.core.natureIds': ['org.eclipse.jdt.core.javanature', 'org.eclipse.m2e.core.maven2Nature'] } : given;
+  };
+  const shown = () => api.getSnapshot().projects.map(project => path.basename(project.root)).sort().join(); await api.refresh(); assert.equal(shown(), 'core,group,workspace');
+  rename(module, away); fire('gone', module); await until(() => shown() === 'group,workspace');
+  rename(away, module); fire('new', module); await until(() => shown() === 'core,group,workspace'); assert.deepEqual(imports(), [[['pom.xml'], [], ['', 'group']]]);
+  // There and back before the projects were read once: only then the engine lets go of it.
+  fire('gone', module); fire('new', module); known = [root, group]; await until(() => imports().length === 2); await until(() => shown() === 'core,group,workspace');
+  // Once for each return, and not for a project that was never away.
+  fire('new', path.join(root, 'src', 'main', 'java', 'more')); await wait(1300); assert.equal(imports().length, 2);
+  // A project of its own, with nothing around it, comes by its own pom.xml.
+  known = [module]; f.say('changed'); await until(() => shown() === 'core'); rename(module, away); fire('gone', module); await until(() => shown() === '');
+  rename(away, module); fire('new', module); await until(() => shown() === 'core'); assert.deepEqual(imports().at(-1), [['group/core/pom.xml'], [], []]); api.dispose();
+});
+
+test('a returned project is asked for later when the engine cannot be asked now, and once', async t => {
+  const { s, root, fire } = opened(t), core = path.join(root, 'core'), one = folder => ({ root: folder, sourceRoots: [] }), asks = []; let known = [one(root), one(core)], isFree = false;
+  const renewal = createModelRenewal(s.vscode, { projects: () => known, canRead: () => true, read: async () => {}, bringBack: async roots => { asks.push(roots); return isFree ? roots : undefined; }, packageIn: M.packageIn, packageMoved: M.packageMoved, fileKey: M.fileKey, quiet: 20, longest: 100, later: 100 }); t.after(() => renewal.dispose());
+  known = [one(root)]; fire('gone', core); fire('new', core); await wait(300); assert.deepEqual(asks, [], 'nothing had been read with it yet');
+  known = [one(root), one(core)]; fire('gone', core); await wait(60); known = [one(root)]; fire('new', core); await until(() => asks.length > 1); assert.deepEqual(asks[0], [core]);
+  isFree = true; const before = asks.length; await until(() => asks.length > before); await wait(400); assert.equal(asks.length, before + 1);
+  // While an import runs its end is waited for.
+  known = [one(root), one(core)]; fire('gone', core); await wait(60); known = [one(root)]; renewal.importStarts(); fire('new', core); await wait(300); assert.equal(asks.length, before + 1); renewal.engineSays('done'); await until(() => asks.length === before + 2);
 });
 
 /** A renewal with short times whose engine answers as a test says. */

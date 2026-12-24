@@ -42,6 +42,8 @@ function kindOf(type, jdbcType) {
 }
 
 const NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/u;
+// A number as SQLite writes it. '007' or '1.' in a column without a type can only be a text.
+const SQLITE_NUMBER = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:e[+-]\d+)?$/u;
 function quoteText(text, dialect) {
   const escaped = text.replaceAll("'", "''");
   if (dialect === 'mysql' || dialect === 'mariadb') return "'" + escaped.replaceAll('\\', '\\\\') + "'";
@@ -66,7 +68,7 @@ function literal(value, column, dialect) {
   if (kind === 'binary' && /^0x(?:[0-9a-f]{2})*$/iu.test(text)) return quoteBytes(text.slice(2), dialect);
   if (['integer', 'decimal', 'float'].includes(kind) && NUMBER.test(text)) return text;
   // SQLite keeps what it is given in a column without a type.
-  if (dialect === 'sqlite' && !column.type && NUMBER.test(text)) return text;
+  if (dialect === 'sqlite' && !column.type && SQLITE_NUMBER.test(text)) return text;
   if (kind === 'boolean') {
     if (/^(?:true|false)$/iu.test(text) && !['mysql', 'mariadb', 'sqlserver', 'oracle'].includes(dialect)) return text.toLowerCase();
     if (/^(?:true|false)$/iu.test(text)) return /^t/iu.test(text) ? '1' : '0';

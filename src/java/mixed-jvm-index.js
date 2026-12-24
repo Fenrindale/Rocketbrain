@@ -18,6 +18,8 @@ const MAIN_SOURCES = ['src/main/java','src/main/kotlin'];
 // The names buildFingerprint reads (src/java/workbench-model.js).
 const BUILD_FILES = ['pom.xml','build.gradle','build.gradle.kts','settings.gradle','settings.gradle.kts','gradle.properties'];
 const CLASS_PATHS = {gradle:['build/classes/java/main','build/classes/kotlin/main'],maven:['target/classes']};
+// What the Java engine writes into a class whose source it could not compile, as one that uses a Kotlin class it does not know.
+const UNCOMPILED = 'Unresolved compilation problem';
 const normalizeMixedText = text => text.replace(/\r\n/g,'\n');
 
 /**
@@ -76,6 +78,18 @@ async function compiledClasses(project,cancellation,take,kept) {
   const roots = CLASS_PATHS[project.tool];
   if (!roots) throw fail('Choose a mixed Gradle or Maven project.');
   return inspectFiles(project,roots,name => name.endsWith('.class'),{count:500,bytes:24*1024*1024,cancellation},take,kept);
+}
+
+/**
+ * The Java engine compiles into the same folder as Maven, also what it cannot compile. For Maven such a class is newer than its source, so that it
+ * stays as it is and the calls in it are never found. Where there is one, the class of every Java source goes, and Maven compiles them all.
+ */
+async function removeUncompiledClasses(project,sources,cancellation) {
+  const out = path.join(project.root,CLASS_PATHS.maven[0]), files = await compiledClasses(project,cancellation,({file,bytes}) => ({file,uncompiled:bytes.includes(UNCOMPILED)}));
+  if (!files.some(item => item.uncompiled)) return;
+  const main = new Set(sources.files.filter(source => source.language === 'java' && source.package !== null).map(source =>
+    path.join(...source.package.split('.'),path.basename(source.file,'.java')+'.class')));
+  for (const {file,uncompiled} of files) if (uncompiled || main.has(path.relative(out,file))) await fsp.rm(file,{force:true});
 }
 
 // buildFingerprint, asked for again when one of the files it is made of is another one.
@@ -176,4 +190,4 @@ async function assertMixedCurrent({project,sources,classFingerprint,kept},cancel
   }
 }
 
-module.exports = { normalizeMixedText,snapshotMixedSources,analyzeMixedClasses,assertMixedCurrent,readStagedKotlinClasses };
+module.exports = { normalizeMixedText,removeUncompiledClasses,snapshotMixedSources,analyzeMixedClasses,assertMixedCurrent,readStagedKotlinClasses };

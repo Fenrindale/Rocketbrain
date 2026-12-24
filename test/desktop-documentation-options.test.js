@@ -51,7 +51,7 @@ async function open(t, { mode = 'java', settings = {} } = {}) {
   await page.addScriptTag({ content: bundle });
   await page.evaluate(({ mode, settings }) => {
     const root = document.querySelector('.monaco-workbench'), none = { dispose() {} };
-    Object.assign(window, { calls: [], keys: {}, settings, mode, visible: true, answers: {}, kept: {}, delay: 0, readOnly: false, fixes: () => [], dropped: 0 });
+    Object.assign(window, { calls: [], keys: {}, settings, mode, visible: true, answers: {}, kept: {}, delay: 0, readOnly: false, fixes: () => [], dropped: 0, heard: new Set(), marks: [] });
     // The keys as the profile of Rocketbrain binds them; a pressed key is told by its modifiers and its name.
     const bound = window.bound = { 'rocketbrain.desktop.applyShownFix': ['Alt+Shift+Enter', 'alt+shift+Enter'], 'editor.action.quickFix': ['Alt+Enter', 'alt+Enter'] };
     const chord = event => [event.ctrlKey && 'ctrl', event.altKey && 'alt', event.shiftKey && 'shift', event.key].filter(Boolean).join('+');
@@ -63,7 +63,7 @@ async function open(t, { mode = 'java', settings = {} } = {}) {
       contexts: { createKey: (name, value) => { keys[name] = value; return { set(next) { keys[name] = next; } }; }, getContextKeyValue: name => keys[name], onDidChangeContext(run) { window.told = names => run({ affectsSome: set => names.some(name => set.has(name)) }); return none; } },
       views: { isViewVisible: () => window.visible },
       keybindings: { lookupKeybinding: command => bound[command] && { getLabel: () => bound[command][0], getDispatchChords: () => bound[command].slice(1) }, resolveKeyboardEvent: event => ({ getDispatchChords: () => [chord(event.browserEvent)] }) },
-      markers: { getMarker: (uri, decoration) => decoration.marker ?? null }, features: { codeActionProvider: 'actions' },
+      markers: { getMarker: (uri, decoration) => decoration.marker ?? null, onDidChangeMarker(run) { heard.add(run); return { dispose: () => heard.delete(run) }; } }, features: { codeActionProvider: 'actions' },
     };
     window.run = async (id, ...args) => { if (window.rbCommands?.[id]) return window.rbCommands[id]({ get: name => services[name] }, ...args); calls.push([id, ...args]); return window.answers[id]?.(...args); };
     window.host = doc.connectDocumentation({ root, mode: () => window.mode, run, say: error => calls.push(['say', String(error)]), command: (id, run) => { (window.rbCommands ??= {})[id] = (_, ...args) => run(...args); return none; },
@@ -71,7 +71,7 @@ async function open(t, { mode = 'java', settings = {} } = {}) {
       read: key => kept[key] ?? null, write: (key, value) => { kept[key] = value; } });
     // An editor at 400, 100 with columns of 8 and lines of 20 pixels: the words of a line are the columns 5 to 10 and 13 to 18.
     const box = document.querySelector('#code'), editorOf = language => ({ getDomNode: () => box, getScrolledVisiblePosition: ({ lineNumber, column }) => column > window.wrapAt ? { left: (column - window.wrapAt) * 8, top: lineNumber * 20 + 20, height: 20 } : { left: column * 8, top: lineNumber * 20, height: 20 }, getPosition: () => null, getModel: () => models[language],
-      getOption: name => name === 'hover' ? { delay: window.delay } : name === 'fontInfo' ? { typicalHalfwidthCharacterWidth: 8 } : window.readOnly, setPosition: ({ lineNumber, column }) => calls.push(['caret', lineNumber, column]), focus: () => { calls.push(['focus']); box.focus(); } });
+      getOption: name => name === 'hover' ? { delay: window.delay } : name === 'fontInfo' ? { typicalHalfwidthCharacterWidth: 8 } : window.readOnly, getLineDecorations: line => marks.filter(({ range }) => range.startLineNumber <= line && line <= range.endLineNumber), setPosition: ({ lineNumber, column }) => calls.push(['caret', lineNumber, column]), focus: () => { calls.push(['focus']); box.focus(); } });
     const models = Object.fromEntries(['java', 'sql', 'json'].map(language => [language, { getLanguageId: () => language, getVersionId: () => 1, uri: { toString: () => 'file:///a' }, getOffsetAt: ({ lineNumber, column }) => lineNumber * 100 + column, getLineMaxColumn: () => 40,
       getWordAtPosition: ({ column }) => column >= 5 && column <= 11 ? { startColumn: 5, endColumn: 11 } : column >= 13 && column <= 19 ? { startColumn: 13, endColumn: 19 } : null }]));
     window.token = { isCancellationRequested: false };
@@ -80,9 +80,12 @@ async function open(t, { mode = 'java', settings = {} } = {}) {
     // What the hover of Code OSS shows, as it asks its parts: the problems at once, the rest as it comes. Empty when it shows nothing.
     // problem: the messages at the place, each with its severity (8 an error, 4 a warning, 1 a hint) and the columns it takes. kind: 1 for
     // a place of the text, 2 for a hint that stands between its words. end: the column behind the character, the same one behind a line.
+    const marked = problem => (problem === true ? [['unused']] : problem || []).map(([message, severity = 4, startColumn = 5, endColumn = 11]) => ({ options: { description: 'marker-decoration' }, range: { startLineNumber: 4, startColumn, endLineNumber: 4, endColumn },
+      marker: { message, severity, startLineNumber: 4, startColumn, endLineNumber: 4, endColumn } }));
+    // The problems of a file change while its popup is open.
+    window.change = (problem, language = 'java') => { window.marks = marked(problem); for (const run of [...heard]) run(models[language]); };
     window.hover = async (source, { language = 'java', problem = false, column = 7, end = column + 1, kind = 1 } = {}) => {
-      const marks = (problem === true ? [['unused']] : problem || []).map(([message, severity = 4, startColumn = 5, endColumn = 11]) => ({ options: { description: 'marker-decoration' }, range: { startLineNumber: 4, startColumn, endLineNumber: 4, endColumn },
-        marker: { message, severity, startLineNumber: 4, startColumn, endLineNumber: 4, endColumn } }));
+      const marks = window.marks = marked(problem);
       const editor = editorOf(language), anchor = { type: kind, range: { startLineNumber: 4, startColumn: column, endLineNumber: 4, endColumn: end } }, parts = [];
       for await (const part of new doc.MarkdownHoverParticipant(editor).computeAsync(anchor, marks, source, token)) parts.push(part);
       parts.unshift(...new doc.MarkerHoverParticipant(editor).computeSync(anchor, marks, source)); if (parts.length) tooltip.isHoverVisible = true;
@@ -456,6 +459,30 @@ test('the options of an inspection are no fix, and of two problems on show the f
   await over(page, { x: 590, column: 23, problem }); await links.first().waitFor(); await taken(); await page.keyboard.press('Alt+Enter'); assert.deepEqual(await taken(), [['caret', 4, 22], ['focus'], ['editor.action.quickFix']]);
   // Each set that gave nothing is let go at once, the others with their popup.
   await page.waitForFunction(() => dropped === 5); assert.deepEqual(errors, []);
+});
+
+// After a start the engine's own problem is there for some seconds before the inspection of Rocketbrain takes its place.
+test('an open popup follows the problems at its place, with their messages and their first fix', options, async t => {
+  const { page, errors, taken } = await open(t), links = page.locator('.rb-doc-problem-link'), messages = page.locator('.rb-doc-problem'), change = (...args) => page.evaluate(args => window.change(...args), args), asked = async () => (await taken()).filter(call => call[0] === 'fixes').length;
+  // Each set is given when the test says so.
+  await page.evaluate(() => { window.sets = []; window.codeActions = (registry, model, range, trigger, progress, own) => new Promise(done => { calls.push(['fixes']); sets.push({ own, give: (...titles) => done({ validActions: titles.map(title => ({ action: { title } })), dispose() { dropped++; } }) }); }); });
+  const give = (at, ...titles) => page.evaluate(([at, titles]) => { sets[at].give(...titles); return new Promise(done => setTimeout(done)); }, [at, titles]), shown = async () => [await messages.allInnerTexts(), await links.allInnerTexts()];
+  await page.locator('#code').focus(); await taken(); await over(page, { problem: [['The method is never used locally', 4]] }); await headOf(page).waitFor(); assert.equal(await asked(), 1);
+  // Nothing fixes the first one. Then there is another: its message and its fix stand in the popup that is open.
+  await give(0); assert.deepEqual(await shown(), [['The method is never used locally'], []]);
+  await change([['The method is never used locally', 4], ['Something behind it', 4, 30, 34]]); assert.equal(await asked(), 0, 'what is wrong elsewhere on the line is no news here');
+  await change([]); assert.deepEqual([await popupOf(page).count(), await asked()], [1, 0], 'between the two there is none');
+  await change([['Nobody uses the method', 4]]); assert.deepEqual([await shown(), await asked()], [[['Nobody uses the method'], []], 1]); assert.equal(await popupOf(page).getAttribute('aria-label'), 'Nobody uses the method');
+  await give(1, 'Remove the method'); assert.deepEqual(await shown(), [['Nobody uses the method'], ['Remove the method', 'More actions…']]); assert.deepEqual(await headOf(page).evaluate(element => [...element.children].map(child => child.className.split(' ')[0])), ['rb-doc-problem', 'rb-doc-problem-more', 'rb-doc-problem-fixes']);
+  // The mouse goes on to the next character: it is the same popup, for the problem it has now.
+  assert.equal(await page.evaluate(() => window.hover(0, { problem: [['Nobody uses the method', 4]], column: 8 })), 'empty'); assert.equal(await asked(), 0);
+  // The fix on show works until the next ones are there. An answer to the problem of before comes too late, and the set that is not used any more is let go.
+  await change([['Nobody uses the method', 4], ['And it has an error', 8]]); await change([['It has an error', 8]]); assert.deepEqual([await shown(), await asked()], [[['It has an error'], ['Remove the method', 'More actions…']], 2]); assert.equal(await page.evaluate(() => sets[2].own.isCancellationRequested), true);
+  await give(2, 'Too late'); assert.deepEqual((await shown())[1], ['Remove the method', 'More actions…']); await give(3, 'Correct the error'); assert.deepEqual((await shown())[1], ['Correct the error', 'More actions…']); const { dropped } = await page.evaluate(() => ({ dropped })); assert.equal(dropped, 3, 'the empty one, the late one and the one of before');
+  // Without a fix the links go. The key of the fix is the editor's then.
+  await change([['It is as it is', 4]]); await give(4); assert.deepEqual(await shown(), [['It is as it is'], []]); await page.keyboard.press('Alt+Shift+Enter'); assert.equal(await popupOf(page).count(), 0); assert.ok(!(await taken()).some(call => call[0] === 'apply'));
+  // With its popup the watch ends.
+  assert.equal(await page.evaluate(() => heard.size), 0); await change([['Once more', 4]]); assert.equal(await popupOf(page).count(), 0); assert.deepEqual(errors, []);
 });
 
 test('the popup stays while the mouse is on the character behind the name, on the whole problem or behind the end of the line', options, async t => {

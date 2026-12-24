@@ -95,15 +95,15 @@ test('the terminal copies a selection with Ctrl+C and Ctrl+Insert and leaves Ctr
   assert.equal(pressed('ctrl+insert', inJava), 'editor.action.clipboardCopyAction'); assert.equal(pressed('ctrl+c', inJava), 'rocketbrain.editor.copyWithHistory');
 });
 
-test('Go to Symbol outside a SQL editor opens Search Everywhere on Symbols', () => {
+test('Go to Symbol opens Search Everywhere on Symbols, also in a SQL editor', () => {
   const symbols = ['rocketbrain.desktop.searchEverywhereDialog', { tab: 'symbols' }];
-  for (const state of [{ ...database, ...tree, focusedView: 'rocketbrain.databases' }, database, { ...database, ...typing, editorLangId: 'json' }, { ...database, ...typing, editorLangId: 'java' }, inJava, { ...java, ...tree }]) {
+  for (const state of [{ ...database, ...tree, focusedView: 'rocketbrain.databases' }, database, { ...database, ...typing, editorLangId: 'json' }, { ...database, ...typing, editorLangId: 'java' }, inSql, inJava, { ...java, ...tree }]) {
     assert.deepEqual(pressed('ctrl+alt+shift+n', state), symbols, JSON.stringify(state));
   }
-  assert.equal(pressed('ctrl+alt+shift+n', inSql), 'rocketbrain.sql.goToSymbol');
+  assert.equal(table.some(row => row.command === 'rocketbrain.sql.goToSymbol'), false, 'no input of its own in a SQL editor');
   // What is open in the SQL editor does not make another place of it, as with Ctrl+N and Ctrl+Shift+N.
   for (const open of ['suggestWidgetVisible', 'codeActionMenuVisible', 'parameterHintsVisible', 'editorHasSelection']) {
-    assert.equal(pressed('ctrl+alt+shift+n', { ...inSql, [open]: true }), 'rocketbrain.sql.goToSymbol', open);
+    assert.deepEqual(pressed('ctrl+alt+shift+n', { ...inSql, [open]: true }), symbols, open);
     assert.deepEqual([pressed('ctrl+n', { ...inSql, [open]: true }), pressed('ctrl+shift+n', { ...inSql, [open]: true })], [pressed('ctrl+n', inSql), pressed('ctrl+shift+n', inSql)], open);
   }
   // The field of Rename and the lists of the workbench are no such place.

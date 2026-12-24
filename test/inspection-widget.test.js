@@ -204,6 +204,8 @@ test('the first fix of a problem is not one of another problem at its place', ()
   // The engine names every problem of the place in each action, and the fixes of SQL name none.
   assert.equal(chosen(loop, action('For both', [call, loop]), action('Use a builder', [loop])), 'Use a builder'); assert.equal(chosen(loop, action('First', [call, loop]), action('Second', [call, loop], { isPreferred: true })), 'Second');
   assert.equal(chosen(loop, action('First'), action('Second', undefined, { isPreferred: true })), 'Second'); assert.equal(chosen(loop, action('First', [])), 'First'); assert.equal(chosen(loop), undefined);
+  // The imports of Rocketbrain are no first fix, wherever they stand: Alt+Enter does not list them either.
+  for (const title of ['Add Java Static Member Import…', 'Add Java Type Import…']) { assert.equal(chosen(loop, action(title, [loop]), action("Create method 'lamp()'", [loop])), "Create method 'lamp()'"); assert.equal(chosen(loop, action(title, [loop]), action("Create method 'lamp()'", [call, loop])), "Create method 'lamp()'", 'two problems of the engine with one range'); assert.equal(chosen(loop, action(title, [loop])), undefined); }
   // The marker of a whole line begins at its first word by the time the tooltip asks.
   assert.equal(chosen(at('a line', 5, Number.MAX_VALUE), action('Remove line', [at('a line', 1, Number.MAX_VALUE)])), 'Remove line');
 });

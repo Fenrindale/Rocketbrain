@@ -68,6 +68,11 @@ function keepReads(vscode, heard = () => {}, leftOut = []) {
     forget,
     /** Reads the files anew, but not the folders. */
     forgetFiles,
+    /** Reads one file and the folders it stands in anew, for somebody who saw that it is not as it was read. */
+    forgetFile(place) {
+      const key = fold(place); files.delete(key); signed.delete(key);
+      for (let at = key, above; (above = path.dirname(at)) !== at; at = above) forgetEntries(above);
+    },
     dispose() { for (const item of subscriptions) item?.dispose?.(); }
   };
 }

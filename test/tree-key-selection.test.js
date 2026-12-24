@@ -4,11 +4,11 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
-const { anchor, marks, patchListMarks, patchTreeKeys } = require('../desktop/tree-key-selection.cjs');
+const { anchor, marks, patchListMarks, patchTreeKeys, selecting } = require('../desktop/tree-key-selection.cjs');
 
 // Runs the added lines with a tree and a container that stand in for the ones of Code OSS.
 function made() {
-  const code = patchTreeKeys(`BEFORE\n${anchor}`).split('\n').slice(1, -1).join('\n').replace(': KeyboardEvent | undefined', '').replaceAll('treeContainer!', 'treeContainer');
+  const code = patchTreeKeys(`${selecting}\t}\nBEFORE\n${anchor}`).split('BEFORE\n')[1].split('\n').slice(0, -1).join('\n').replace(': KeyboardEvent | undefined', '').replaceAll('treeContainer!', 'treeContainer');
   const listeners = {}, selections = []; let focus;
   const view = { treeContainer: {}, treeDisposables: { add() {} }, tree: { onDidChangeFocus(run) { focus = run; }, setSelection(rows) { selections.push(rows); } } };
   new Function('DOM', code).call(view, { addDisposableListener(_node, name, run, capture) { assert.equal(capture, true); listeners[name] = run; } });
@@ -29,6 +29,13 @@ test('Shift and Ctrl with an arrow key and the mouse keep their own selection', 
   assert.deepEqual(tree.selections, []);
 });
 
+test('the arrow keys go on from a row the program selected', () => {
+  const calls = [], tree = { setSelection: rows => calls.push(['selection', rows]), setFocus: rows => calls.push(['focus', rows]) };
+  const body = patchTreeKeys(`${selecting}\t}\n${anchor}`).split('\n').slice(1, 3).join('\n');
+  new Function('items', body).call({ tree }, ['renamed']); assert.deepEqual(calls, [['selection', ['renamed']], ['focus', ['renamed']]]);
+  new Function('items', body).call({}, ['renamed']);
+});
+
 test('a selected row that is drawn again leaves the rows below it selected', () => {
   // The pinned copying of the marks, with the types taken out.
   const body = ['const diff = elements.length - deleteCount, end = start + deleteCount, sortedIndexes = []; let i = 0;',
@@ -44,7 +51,7 @@ test('a selected row that is drawn again leaves the rows below it selected', () 
 });
 
 test('the source build applies the patch last, and refuses another source', () => {
-  assert.throws(() => patchTreeKeys('x'), /not unique/u); assert.throws(() => patchTreeKeys(anchor + anchor), /not unique/u);
+  assert.throws(() => patchTreeKeys(anchor), /not unique/u); assert.throws(() => patchTreeKeys(selecting), /not unique/u); assert.throws(() => patchTreeKeys(selecting + anchor + anchor), /not unique/u); assert.throws(() => patchTreeKeys(selecting + selecting + anchor), /not unique/u);
   const patcher = fs.readFileSync(path.join(__dirname, '..', 'desktop', 'patch-workbench.cjs'), 'utf8');
   assert.match(patcher, /writeFileSync\(listFile, patchListMarks\(listPatched\)\)/u);
   assert.match(patcher, /patchTreeKeys\(patchTreeRows\(patchSchemaCountAction\(schemaCountAction\)\)\)/u);

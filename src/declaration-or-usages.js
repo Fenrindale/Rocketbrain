@@ -1,11 +1,18 @@
 'use strict';
 
-const { askEditor, missingEngine } = require('./java/engine-client');
+const { askEditor, hearEngines, missingEngine } = require('./java/engine-client');
 
 const editorLanguages = new Set(['java', 'sql']);
 const databaseDdlScheme = 'rocketbrain-object-source';
 const samePoint = (a, b) => a.line === b.line && a.character === b.character;
 const sameDocument = (a, b) => a.toString() === b.toString();
+
+/** Whether a usage has the name at the caret. That of a package can stand there with the packages above it. */
+async function isOfName(vscode, document, position, { uri, range }) {
+  const place = document.getWordRangeAtPosition(position); if (!place) return false;
+  const text = await vscode.workspace.openTextDocument(uri).then(used => used.getText(range), () => '');
+  return text.split('.').at(-1).trim() === document.getText(place);
+}
 
 function createDeclarationOrUsages(vscode, isAvailable = () => true) {
   let request = 0;
@@ -48,11 +55,18 @@ function createDeclarationOrUsages(vscode, isAvailable = () => true) {
       return;
     }
 
-    const { answer: providedReferences, failure: unread } = await askEditor(uri, ['textDocument/references'], () => run('vscode.executeReferenceProvider'));
+    const { answer: providedReferences, failure: unread, isAsked } = await hearEngines(uri, ['textDocument/references'], () => run('vscode.executeReferenceProvider'));
     if (!isCurrent()) return;
 
     // The API command includes declarations. Suppress the current occurrence so the peek lists usable destinations.
-    const usages = (providedReferences || []).filter(location => !atOrigin(location));
+    const found = providedReferences || [];
+    let usages = found.filter(location => !atOrigin(location));
+    // For a name that it cannot resolve the Java engine answers with the usages of the method or the field around it. All of them have the
+    // same name, so one of them tells. Where the name is resolved, its own place is among them.
+    if (usages.length && !definitions.length && isAsked && document.languageId === 'java' && !found.some(atOrigin)) {
+      if (!await isOfName(vscode, document, position, usages[0])) usages = [];
+      if (!isCurrent()) return;
+    }
     if (usages.length) {
       await run('editor.action.peekLocations', usages, 'peek');
       return;

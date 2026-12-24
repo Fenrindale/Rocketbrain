@@ -78,7 +78,7 @@ test('F5 opens Copy Class for a class and writes the renamed copy to the chosen 
   fs.writeFileSync(file, source);
   fs.writeFileSync(path.join(root, 'pom.xml'), '<project/>');
   const uri = fsPath => ({ scheme: 'file', fsPath, toString: () => 'file:///' + fsPath.replace(/\\/g, '/') });
-  const requests = [], opened = [], errors = [];
+  const requests = [], opened = [], errors = [], told = [];
   let respond, command;
   const vscode = {
     workspace: { isTrusted: true, workspaceFolders: [{ uri: uri(root) }], textDocuments: [],
@@ -87,7 +87,7 @@ test('F5 opens Copy Class for a class and writes the renamed copy to the chosen 
       showErrorMessage: async (message, ...actions) => { errors.push(message); return actions.includes('Reopen Copy Class') && errors.length === 1 ? 'Reopen Copy Class' : undefined; } },
     commands: {
       registerCommand(id, handler) { assert.equal(id, 'rocketbrain.java.copy'); command = handler; return { dispose() {} }; },
-      async executeCommand(id, request) { if (id === 'rocketbrain.project.sourceRoots') return [java, path.join(root, 'src', 'test', 'java')]; requests.push([id, request]); return respond(request); }
+      async executeCommand(id, request) { if (id === 'rocketbrain.project.sourceRoots') return [java, path.join(root, 'src', 'test', 'java')]; if (id === 'rocketbrain.localHistory.created') { told.push(...request.map(({ fsPath }) => path.basename(fsPath))); return undefined; } requests.push([id, request]); return respond(request); }
     },
     Uri: { file: uri }
   };
@@ -127,6 +127,8 @@ test('F5 opens Copy Class for a class and writes the renamed copy to the chosen 
   assert.equal(requests[0][1].destinations[0].path, root);
   assert.equal(fs.readFileSync(path.join(root, 'pom-copy.xml'), 'utf8'), '<project/>');
   assert.deepEqual(opened, []);
+
+  assert.deepEqual(told, ['Copy.java', 'AppTest.java', 'pom-copy.xml'], 'Local History names the copies');
 
   // Cancel writes nothing, and DataGrip mode refuses.
   respond = () => undefined;

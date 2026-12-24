@@ -10,7 +10,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { fileURLToPath, pathToFileURL } = require('node:url');
 const { conflictRow, deleteForm, describeTarget, engineEdits, moveForm, nameProblem, packageEdit, pathRows, renameForm, topMost } = require('../src/project-files');
-const { createMoveGuard, registerProjectFiles } = require('../src/project-files-vscode');
+const { createMoveGuard, createProjectDrag, registerProjectFiles } = require('../src/project-files-vscode');
 
 const uri = fsPath => ({ scheme: 'file', authority: '', query: '', fragment: '', fsPath, path: fsPath.replaceAll('\\', '/'), toString: () => pathToFileURL(fsPath).href });
 const exists = file => fs.stat(file).then(() => true, () => false);
@@ -31,7 +31,7 @@ async function host(t, { mode = 'java', trusted = true } = {}) {
   for (const [file, text] of [['src/demo/Calc.java', CALC], ['src/demo/notes.txt', 'notes\n'], ['src/app/Main.java', MAIN], ['test/demo/CalcTest.java', TEST], ['docs/readme.md', '# Read\n']]) {
     await fs.mkdir(path.dirname(at(file)), { recursive: true }); await fs.writeFile(at(file), text);
   }
-  const steps = [], asked = [], refusals = [], requests = [], commands = new Map(), opened = [], revealed = [], closed = [], answers = new Map(), ran = [], copied = [], guard = createMoveGuard();
+  let isKeyboardTaken = false; const made = [], steps = [], asked = [], refusals = [], requests = [], commands = new Map(), opened = [], revealed = [], closed = [], answers = new Map(), ran = [], copied = [], guard = createMoveGuard();
   let clipboard = { files: [], cut: false }, refreshed = 0, covered, filesRefreshed = 0;
   const files = { selected: undefined };
   class Range { constructor(a, b, c, d) { this.start = { line: a, character: b }; this.end = { line: c, character: d }; } }
@@ -72,7 +72,8 @@ async function host(t, { mode = 'java', trusted = true } = {}) {
         if (id === 'rocketbrain.desktop.projectItemDialog') { asked.push(args[0]); const step = steps.shift(); return typeof step === 'function' ? step(args[0]) : step; }
         if (id === 'rocketbrain.desktop.refusalDialog') { refusals.push(args); return undefined; }
         if (id === 'rocketbrain.desktop.fileClipboard') { const [request] = args; if (request.action === 'read') return clipboard; clipboard = { files: request.files ?? [], cut: request.cut === true }; return undefined; }
-        if (id === 'rocketbrain.project.revealUri') { revealed.push(path.relative(root, args[0].fsPath).split(path.sep).join('/')); return true; }
+        if (id === 'rocketbrain.project.revealUri') { revealed.push(path.relative(root, args[0].fsPath).split(path.sep).join('/')); isKeyboardTaken ||= args[1]?.focus !== false; return true; }
+        if (id === 'rocketbrain.localHistory.created') { made.push(args[0].map(({ fsPath }) => path.relative(root, fsPath).split(path.sep).join('/'))); return undefined; }
         ran.push([id, ...args.map(item => item?.fsPath ? path.relative(root, item.fsPath) : item?.cwd ? path.relative(root, item.cwd) : item)]);
         return undefined;
       }
@@ -82,8 +83,8 @@ async function host(t, { mode = 'java', trusted = true } = {}) {
   const api = registerProjectFiles({ subscriptions: [] }, vscode, { projectView, getMode: () => mode, filesSelection: () => files.selected, refreshFiles() { filesRefreshed++; }, project: { availableSourceRoots: async () => [uri(at('src')), uri(at('test'))], refresh() { refreshed++; } },
     java: { projectFiles: { guard, async request(method, params) { requests.push([method, params]); return answers.get(method)?.(params); } } } });
   t.after(() => api.dispose());
-  return { files, filesRefreshed: () => filesRefreshed, vscode, root, at, row, steps, asked, refusals, requests, answers, opened, revealed, closed, ran, copied, projectView, refreshed: () => refreshed, covered: () => covered, clipboard: () => clipboard,
-    run: (name, item, items) => commands.get('rocketbrain.project.' + name)(item, items), read: file => fs.readFile(at(file), 'utf8'), link: file => pathToFileURL(at(file)).href };
+  return { made, files, filesRefreshed: () => filesRefreshed, vscode, root, at, row, steps, asked, refusals, requests, answers, opened, revealed, closed, ran, copied, projectView, refreshed: () => refreshed, isKeyboardTaken: () => isKeyboardTaken, covered: () => covered, clipboard: () => clipboard,
+    run: (name, ...args) => commands.get('rocketbrain.project.' + name)(...args), read: file => fs.readFile(at(file), 'utf8'), link: file => pathToFileURL(at(file)).href };
 }
 const ok = (more = {}) => request => ({ action: 'ok', checks: [], ...request.folder && { folder: request.folder.value }, ...request.package && { package: request.package.value }, ...request.name && { name: request.name.value }, ...more });
 
@@ -101,7 +102,7 @@ test('Rename of a class changes its file and every usage the engine names', asyn
   assert.match(await view.read('test/demo/CalcTest.java'), /class CalcTest[\s\S]*Sums\.add/u);
   assert.equal(await exists(view.at('src/demo/Calc.java')), false);
   assert.equal(view.covered(), true, 'the editor does not ask the engine a second time');
-  assert.deepEqual([view.revealed, view.refreshed()], [['src/demo/Sums.java'], 1]);
+  assert.deepEqual([view.revealed, view.refreshed()], [['src/demo/Sums.java'], 1]); assert.equal(view.isKeyboardTaken(), false, 'the user may be typing in another window by then');
 });
 
 test('Rename refuses a name Java cannot use or a file that is there, and asks again with it', async t => {
@@ -240,9 +241,29 @@ test('Copy of files keeps their names, and one Java class has its own dialog', a
   view.steps.push(ok({ folder: view.at('docs') }));
   assert.deepEqual(await view.run('copySelected', view.row('src/demo/notes.txt'), [view.row('src/demo/notes.txt'), view.row('src/app/Main.java')]), { copied: 2 });
   assert.equal(view.asked[0].heading, 'Copy specified files');
-  assert.deepEqual([await view.read('docs/notes.txt'), await exists(view.at('docs/Main.java'))], ['notes\n', true]);
+  assert.deepEqual([await view.read('docs/notes.txt'), await exists(view.at('docs/Main.java'))], ['notes\n', true]); assert.deepEqual(view.made, [['docs/notes.txt', 'docs/Main.java']], 'Local History has them by name');
   await view.run('copySelected', view.row('src/demo/Calc.java'));
   assert.deepEqual(view.ran, [['rocketbrain.java.copy', path.join('src', 'demo', 'Calc.java')]]);
+});
+
+test('rows that are dragged onto a folder open the Move window for it', async t => {
+  const view = await host(t); view.vscode.DataTransferItem = class { constructor(value) { this.value = value; } }; view.vscode.commands.executeCommand = (run => (id, ...args) => id === 'rocketbrain.project.moveSelected' ? view.run('moveSelected', ...args) : run(id, ...args))(view.vscode.commands.executeCommand);
+  const drag = createProjectDrag(view.vscode), drop = async (rows, target) => {
+    const data = new Map(), folder = { children: rows }; drag.handleDrag(rows.map(row => Object.assign(row, { parent: folder })), data);
+    for (const { value } of data.values()) JSON.stringify(value); // as the editor does
+    await drag.handleDrop(target, data);
+  };
+  assert.deepEqual(drag.dropMimeTypes, ['application/vnd.code.tree.rocketbrain.project']);
+  await fs.mkdir(view.at('tool'), { recursive: true }); await fs.writeFile(view.at('tool/pom.xml'), '<project/>\n');
+  view.steps.push(ok()); await drop([view.row('tool')], view.row('docs')); assert.deepEqual([view.asked[0].title, view.asked[0].heading, view.asked[0].folder.value], ['Move', `Move directory ${view.at('tool')}`, view.at('docs')]);
+  assert.deepEqual([await exists(view.at('tool')), await view.read('docs/tool/pom.xml')], [false, '<project/>\n']);
+  // Onto a file it is the folder of the file. A class gets the package there, and outside of the sources it is a file like any other.
+  view.steps.push(ok()); await drop([view.row('src/demo/Calc.java')], view.row('src/app/Main.java')); assert.equal(view.asked[1].package.value, 'app'); assert.equal(await exists(view.at('src/app/Calc.java')), true);
+  view.steps.push(ok()); await drop([view.row('src/app/Calc.java')], view.row('docs')); assert.deepEqual([view.asked[2].package, view.asked[2].folder.value], [undefined, view.at('docs')]); assert.equal(await exists(view.at('docs/Calc.java')), true);
+  // Escape in the window leaves everything as it is. Nothing is asked where nothing would move, and for rows that are no files.
+  view.steps.push(undefined); await drop([view.row('docs/readme.md'), view.row('docs/Calc.java')], view.row('src/demo')); assert.equal(await exists(view.at('docs/readme.md')), true); assert.equal(view.asked.length, 4);
+  await drop([view.row('docs/readme.md')], view.row('docs')); await drop([view.row('docs')], view.row('docs')); await drop([view.row('docs')], view.row('docs/tool')); await drop([{ contextValue: 'rocketbrain.project.libraries' }], view.row('docs')); await drop([view.row('docs')], { contextValue: 'rocketbrain.project.libraries' }); await drop([view.row('docs')], undefined);
+  assert.deepEqual([view.asked.length, view.refusals], [4, []]);
 });
 
 test('Paste copies what was copied and moves what was cut', async t => {

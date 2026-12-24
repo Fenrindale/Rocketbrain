@@ -18,18 +18,38 @@ const isEscaped = (text, at) => { let from = at; while (text[from - 1] === '\\')
  */
 const runsOn = comment => (/(?<![\p{L}\p{N}*/.])\/\*/u.test(comment.slice(2)) || /^\/\*+[^\S\n]*\n[\s\S]*\/\*[^\n]*$/u.test(comment)) && !/^[^\n]*(?:\n[^\S\n]*\*[^\n]*)+$/u.test(comment);
 
-/** The words, signs and comments of a text. A string ends with its line at the latest, so that half-typed code stays readable. */
+/**
+ * The comment, string or text block that begins at a place: its kind, where it ends, and whether a caret at that end still stands in it, as
+ * behind a line comment and behind what was never closed. A comment that was never closed ends with its line, and so does a string, so that
+ * half-typed code stays readable. Nothing when something else begins there.
+ */
+function textFrom(text, at) {
+  const lineEnd = () => { const end = text.indexOf('\n', at); return end < 0 ? text.length : end; }, char = text[at];
+  if (text.startsWith('//', at)) return { kind: 'comment', end: lineEnd(), isOpen: true };
+  if (text.startsWith('/*', at)) { const end = text.indexOf('*/', at + 2), isOpen = end < 0 || runsOn(text.slice(at, end + 2)); return { kind: 'comment', end: isOpen ? lineEnd() : end + 2, isOpen }; }
+  if (text.startsWith('"""', at)) { let end = text.indexOf('"""', at + 3); while (end > 0 && isEscaped(text, end)) end = text.indexOf('"""', end + 1); return { kind: 'text', end: end < 0 ? text.length : end + 3, isOpen: end < 0 }; }
+  if (char !== '"' && char !== '\'') return undefined;
+  let end = at + 1; while (end < text.length && text[end] !== char && text[end] !== '\n') end += text[end] === '\\' ? 2 : 1;
+  const isOpen = text[end] !== char; return { kind: 'string', end: Math.min(text.length, isOpen ? end : end + 1), isOpen };
+}
+const BEGINS = /\/[/*]|["']/gu;
+/** What a place stands in: 'doc' for a documentation comment, 'comment', 'string', 'text' for a text block, or nothing in code. */
+function textAround(text, offset) {
+  BEGINS.lastIndex = 0;
+  for (let found; (found = BEGINS.exec(text)) && found.index < offset;) {
+    const { kind, end, isOpen } = textFrom(text, found.index); if (offset < end || isOpen && offset === end) return /^\/\*\*(?!\/)/u.test(text.slice(found.index, found.index + 4)) ? 'doc' : kind;
+    BEGINS.lastIndex = end;
+  }
+  return undefined;
+}
+
+/** The words, signs and comments of a text. */
 function partsOf(text) {
   const found = [];
   for (let at = 0; at < text.length;) {
-    const start = at, char = text[at]; let kind = 'sign';
+    const start = at, char = text[at], own = '/"\''.includes(char) ? textFrom(text, at) : undefined; let kind = own?.kind ?? 'sign';
     if (/\s/u.test(char)) { at++; continue; }
-    if (text.startsWith('//', at)) { kind = 'comment'; const end = text.indexOf('\n', at); at = end < 0 ? text.length : end; }
-    else if (text.startsWith('/*', at)) {
-      // One that was never closed ends with its line.
-      kind = 'comment'; const end = text.indexOf('*/', at + 2), line = text.indexOf('\n', at); at = end < 0 || runsOn(text.slice(at, end + 2)) ? line < 0 ? text.length : line : end + 2;
-    } else if (text.startsWith('"""', at)) { kind = 'text'; let end = text.indexOf('"""', at + 3); while (end > 0 && isEscaped(text, end)) end = text.indexOf('"""', end + 1); at = end < 0 ? text.length : end + 3; }
-    else if (char === '"' || char === '\'') { kind = 'string'; at++; while (at < text.length && text[at] !== char && text[at] !== '\n') at += text[at] === '\\' ? 2 : 1; at = Math.min(text.length, text[at] === char ? at + 1 : at); }
+    if (own) at = own.end;
     else if (/[\p{L}\p{N}_$]/u.test(char)) { kind = 'word'; while (/[\p{L}\p{N}_$]/u.test(text[at] ?? '')) at++; }
     else at++;
     // The blanks at the end of its line are no part of a comment.
@@ -178,4 +198,4 @@ function registerClosingKeys(vscode, { format, patience = PATIENCE } = {}) {
   return vscode.commands.registerCommand(COMMAND, () => layOut().catch(() => false));
 }
 
-module.exports = { COMMAND, changedPiece, closedBlocks, codeOf, laidOut, partners, registerClosingKeys };
+module.exports = { COMMAND, changedPiece, closedBlocks, codeOf, laidOut, partners, registerClosingKeys, textAround };

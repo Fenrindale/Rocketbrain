@@ -103,12 +103,13 @@ export function visionMovedLine(line: number, changes: readonly VisionChange[]):
 	return line;
 }
 
-function createVisionView(host: CodeVisionHost, editor: VisionEditor, act: (editor: VisionEditor, item: VisionItem, kind: VisionKind, anchor: HTMLElement) => void) {
+/** answered: the languages whose engine has counted something in this window, so that the rows of the next file are there with its declarations. */
+function createVisionView(host: CodeVisionHost, editor: VisionEditor, answered: Set<string>, act: (editor: VisionEditor, item: VisionItem, kind: VisionKind, anchor: HTMLElement) => void) {
 	const document = host.root.ownerDocument, view = document.defaultView!, container = editor.getContainerDomNode();
 	const decorations = editor.createDecorationsCollection();
 	let items: VisionItem[] = [], zones: string[] = [], drawnAbove = '', token = 0, tries = 0, gone = false, stale = false, failed = 0;
-	// What the items were read from, the token of the count that runs, and whether the engine has counted anything in this file.
-	let source: { model: VisionModel; version: number; own: number } | undefined, counting = 0, answers = false, restTimer: number | undefined;
+	// What the items were read from, and the token of the count that runs.
+	let source: { model: VisionModel; version: number; own: number } | undefined, counting = 0, restTimer: number | undefined;
 	let readTimer: number | undefined, drawTimer: number | undefined, tip: HTMLElement | undefined, tipTimer: number | undefined, hovered: HTMLElement | undefined;
 
 	const applies = () => {
@@ -138,7 +139,7 @@ function createVisionView(host: CodeVisionHost, editor: VisionEditor, act: (edit
 		const model = applies(), options = host.options(), beside: unknown[] = [], above: { line: number; index: number; parts: { kind: VisionKind; text: string }[] }[] = [];
 		if (model) {
 			// The line above a declaration is there before its numbers are, so that the text does not move when they come.
-			const isDrawable = drawable(model), hasLine = answers && visionParts({ author: '', text: { usages: ' ', inheritors: '' } }, options).above.length > 0;
+			const isDrawable = drawable(model), hasLine = answered.has(model.getLanguageId()) && visionParts({ author: '', text: { usages: ' ', inheritors: '' } }, options).above.length > 0;
 			for (const [index, item] of items.entries()) {
 				if (!isDrawable(item)) continue;
 				const parts = visionParts(item, options), end = model.getLineMaxColumn(item.at), start = Math.max(1, model.getLineFirstNonWhitespaceColumn(item.at));
@@ -211,9 +212,9 @@ function createVisionView(host: CodeVisionHost, editor: VisionEditor, act: (edit
 				const answer = await host.run<{ usages: string; inheritors: string }>('rocketbrain.codeVision.count', { uri, version, line: item.line, ...wanted(item) });
 				if (own !== token || gone) return;
 				item.counted = item.known = true;
-				if (answer) { failed = 0; answers = true; item.text = { usages: answer.usages, inheritors: answer.inheritors }; drawSoon(); }
+				if (answer) { failed = 0; answered.add(model.getLanguageId()); item.text = { usages: answer.usages, inheritors: answer.inheritors }; drawSoon(); }
 				// The engine is not there yet; it tells when it is.
-				else if (++failed >= 3) { answers = false; drawSoon(); return; }
+				else if (++failed >= 3) { answered.delete(model.getLanguageId()); drawSoon(); return; }
 			}
 		} finally { if (counting === own) counting = 0; }
 	}
@@ -325,7 +326,7 @@ function createVisionView(host: CodeVisionHost, editor: VisionEditor, act: (edit
 	const pointer: [string, (event: MouseEvent) => void][] = [['mousemove', move], ['mouseleave', leave], ['mousedown', down], ['mouseup', down], ['click', click], ['contextmenu', context]];
 	for (const [type, listener] of pointer) container.addEventListener(type, listener as EventListener, true);
 	const listeners = [
-		editor.onDidChangeModel(() => { items = []; source = undefined; tries = 0; answers = false; draw(); refresh(50); }),
+		editor.onDidChangeModel(() => { items = []; source = undefined; tries = 0; draw(); refresh(50); }),
 		editor.onDidChangeModelContent(event => {
 			++token; tries = 0;
 			items = items.flatMap(item => { const at = visionMovedLine(item.at, event.changes); return at ? [{ ...item, at }] : []; });
@@ -572,7 +573,7 @@ function createAnnotations(host: CodeVisionHost, editor: VisionEditor, state: ()
 }
 
 export function createCodeVision(host: CodeVisionHost) {
-	const visions = new Map<VisionEditor, ReturnType<typeof createVisionView>>(), columns = new Map<VisionEditor, { uri: string; view: ReturnType<typeof createAnnotations> }>();
+	const answered = new Set<string>(), visions = new Map<VisionEditor, ReturnType<typeof createVisionView>>(), columns = new Map<VisionEditor, { uri: string; view: ReturnType<typeof createAnnotations> }>();
 	const watched = new Map<VisionEditor, VisionDisposable[]>(), view = host.root.ownerDocument.defaultView!;
 	let state = readAnnotateState(host.readState()), gone = false, closeChooser: ((focus?: boolean) => void) | undefined, idle: number | undefined;
 
@@ -664,7 +665,7 @@ export function createCodeVision(host: CodeVisionHost) {
 				// The column belongs to the file, not to the editor that another file opens in.
 				editor.onDidChangeModel(() => restoreColumn(editor)),
 			]);
-			const vision = createVisionView(host, editor, act);
+			const vision = createVisionView(host, editor, answered, act);
 			visions.set(editor, vision); vision.refresh();
 			restoreColumn(editor);
 		}

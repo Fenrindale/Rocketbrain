@@ -283,6 +283,34 @@ test('Search Everywhere Actions tab lists the main menu rows with their keys and
   assert.ok(row, 'Edit | Find Usages | Find Usages');
   assert.match(w.text(row), /Alt\+F7/);
   assert.match(w.text(row), /Edit \| Find Usages/);
+  // Java Tools is a tool window of ours that no menu of the original names.
+  workbench.commandRegistry.registerCommand('workbench.view.extension.rocketbrain-java-tools', () => workbench.events.push(['java tools']));
+  await workbench.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog', { tab: 'actions' }); await w.wait();
+  w.type('java tools'); await w.wait();
+  assert.match(w.rowTexts()[0], /^Java Tools.*View \| Tool Windows/u);
+  w.key('Enter'); await w.wait();
+  assert.ok(workbench.events.some(event => event[0] === 'java tools'));
+});
+
+test('Find Action asks for the editor in front, and finds the commands that no menu has', async () => {
+  const listeners = [], settings = { onDidActiveEditorChange: listener => { listeners.push(listener); return { dispose() {} }; },
+    activeTextEditorLanguageId: 'typescriptreact', activeEditor: { resource: { scheme: 'file', path: '/C:/Shop/src/App.tsx' } }, externalCommands: {
+    'rocketbrain.searchEverywhere.collect': request => ({ revision: request.revision, items: [] }), 'rocketbrain.searchEverywhere.closeSession': () => {} } };
+  const workbench = createWorkbench('intellij', false, 1, [], settings), w = searchWindowParts(workbench), D = workbench.contextKeyExpr;
+  for (const [id, when] of [['rocketbrain.react.checkProps', 'editorLangId == typescriptreact'], ['rocketbrain.goToDeclarationOrUsages', 'editorLangId =~ /^(java|sql)$/'], ['rocketbrain.java.mixed.build', 'rocketbrain.workspaceMode == intellij']]) {
+    workbench.menuRegistry.addCommand({ id, title: id, precondition: D.deserialize(when) });
+    workbench.commandRegistry.registerCommand(id, () => workbench.events.push([id]));
+  }
+  assert.equal(workbench.contextValue('editorLangId'), undefined, 'the window has no key of the editor');
+  const found = async query => {
+    await workbench.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog', { tab: 'actions' }); await w.wait();
+    w.type(query); await w.wait(); const texts = w.rowTexts(); w.key('Escape'); await w.wait(); return texts;
+  };
+  assert.match((await found('react props'))[0], /^Check React Props/u); assert.match((await found('mixed jvm'))[0], /^Build and Index Mixed JVM Sources/u);
+  assert.ok(!(await found('declaration or usages')).some(text => /^Declaration or Usages/u.test(text)));
+  settings.activeTextEditorLanguageId = 'java'; settings.activeEditor = { resource: { scheme: 'file', path: '/C:/Shop/src/App.java' } };
+  for (const listener of listeners) listener();
+  assert.match((await found('declaration or usages'))[0], /^Declaration or Usages/u); assert.deepEqual((await found('react props')).filter(text => /^Check React/u.test(text)), []);
 });
 
 test('Search Everywhere discards late results and Escape or a click outside closes it', async () => {
@@ -313,6 +341,19 @@ test('Search Everywhere discards late results and Escape or a click outside clos
   workbench.documentListeners.get('pointerdown')({ target: workbench.root });
   assert.equal(w.box(), undefined);
   assert.equal(closed.length, 2);
+});
+
+test('Search Everywhere says that files were left out when it found nothing', async () => {
+  let answer = { items: [], partial: true };
+  const externalCommands = { 'rocketbrain.searchEverywhere.collect': request => ({ revision: request.revision, ...answer }), 'rocketbrain.searchEverywhere.closeSession': () => {} };
+  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands }), w = searchWindowParts(workbench);
+  await workbench.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog', { tab: 'text' });
+  const foot = () => w.find(element => element.className === 'rb-se-path').textContent, isNothing = () => !w.find(element => element.className === 'rb-se-nothing').hidden;
+  w.type('wheel'); await w.wait(); await w.wait();
+  assert.deepEqual([isNothing(), /Find in Files searches all/u.test(foot())], [true, true]);
+  answer = { items: [] }; w.type('wheels'); await w.wait(); await w.wait();
+  assert.deepEqual([isNothing(), foot()], [true, '']);
+  w.key('Escape');
 });
 
 test('Search Everywhere asks again while the Java server is not ready', async () => {

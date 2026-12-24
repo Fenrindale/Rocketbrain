@@ -5,6 +5,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
+import java.util.function.Predicate;
 import javax.lang.model.element.*;
 import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
@@ -86,9 +87,36 @@ public final class SignatureInspector {
         return false;
     }
     static List<Map<String,Object>> errors(DiagnosticCollector<JavaFileObject> diagnostics) {
-        return diagnostics.getDiagnostics().stream().filter(d -> d.getKind() == Diagnostic.Kind.ERROR).limit(30)
+        return errors(diagnostics, ignored -> true);
+    }
+
+    static List<Map<String,Object>> errors(DiagnosticCollector<JavaFileObject> diagnostics, Predicate<Diagnostic<?>> counts) {
+        return diagnostics.getDiagnostics().stream().filter(d -> d.getKind() == Diagnostic.Kind.ERROR).filter(counts).limit(30)
             .map(d -> object("uri",d.getSource() == null ? null : d.getSource().toUri().toString(),
                 "start",d.getStartPosition(),"end",d.getEndPosition(),"code",d.getCode(),"message",d.getMessage(Locale.ROOT))).toList();
+    }
+
+    /**
+     * The errors that a completion has to know: those of the field, the method or the initializer it stands in. The type that is expected
+     * there is known in spite of an error in another file or in another member, as long as the code is being written.
+     */
+    static List<Map<String,Object>> errorsAround(DiagnosticCollector<JavaFileObject> diagnostics, CompilationUnitTree unit,
+            SourcePositions positions, int start, int end) {
+        String uri = unit.getSourceFile().toUri().toString();
+        long[] range = {0, Long.MAX_VALUE};
+        List<? extends Tree> members = unit.getTypeDecls();
+        for (boolean found = true; found;) {
+            found = false;
+            for (Tree member : members) {
+                long from = positions.getStartPosition(unit,member), to = positions.getEndPosition(unit,member);
+                if (from < 0 || from > start || to < end) continue;
+                if (member instanceof ClassTree type) { members = type.getMembers(); found = true; }
+                else { range[0] = from; range[1] = to; }
+                break;
+            }
+        }
+        return errors(diagnostics, d -> d.getSource() == null || uri.equals(((JavaFileObject) d.getSource()).toUri().toString()) &&
+            (d.getPosition() < 0 || range[0] <= d.getPosition() && d.getPosition() <= range[1]));
     }
 
     static Map<String,Object> location(CompilationUnitTree unit, Tree node, SourcePositions positions) {
@@ -536,6 +564,9 @@ public final class SignatureInspector {
             var options = new ArrayList<>(List.of("-proc:none", "-implicit:none", lint, "-encoding", "UTF-8",
                 "-sourcepath", args[2], "-processorpath", args[2], "-classpath", classpath, "--release", args[3]));
             if (namedLint) options.addAll(List.of("-Xmaxwarns","501"));
+            boolean completion = args.length > 7 && Set.of("expectedSite","expectedCompletion").contains(args[4]);
+            // An error somewhere else must not end the analysis before it has followed the variables of the completed member.
+            if (completion) options.addAll(List.of("-Xmaxerrs","100000","--should-stop=ifError=FLOW"));
             if (args.length == 10 && args[4].equals("editorStatements")) {
                 var source = byUri.get(args[5]);
                 if (sources.size() != 1 || source == null || !Set.of("complete","up","down","left","right").contains(args[6])) {
@@ -552,11 +583,11 @@ public final class SignatureInspector {
             JavacTask task = (JavacTask) compiler.getTask(compilerOutput, files, diagnostics, options, null, sources);
             List<CompilationUnitTree> units = new ArrayList<>(); task.parse().forEach(units::add);
             if (args.length==8 && args[4].equals("expectedSite")) {
-                var problems=errors(diagnostics);
+                var target=units.stream().filter(item->item.getSourceFile().toUri().toString().equals(args[5])).findFirst().orElseThrow();
+                var problems=errorsAround(diagnostics,target,Trees.instance(task).getSourcePositions(),Integer.parseInt(args[6]),Integer.parseInt(args[7]));
                 var report=object("format","RocketbrainSignatureCompiler-v20","processorsEnabled",false,
                     "classGenerationEnabled",false,"errors",problems);
                 if (problems.isEmpty()) {
-                    var target=units.stream().filter(item->item.getSourceFile().toUri().toString().equals(args[5])).findFirst().orElseThrow();
                     report.put("expectedSite",ExpectedCompletionSite.inspect(target,Trees.instance(task).getSourcePositions(),
                         Integer.parseInt(args[6]),Integer.parseInt(args[7])));
                 }
@@ -568,7 +599,9 @@ public final class SignatureInspector {
             Trees trees = Trees.instance(task); Elements elements = task.getElements(); Types types=task.getTypes(); SourcePositions positions = trees.getSourcePositions();
             if (args.length > 4 && !packageServiceBindings && !constructorParameter && !introducedParameter) {
                 System.setOut(new PrintStream(System.out,false,StandardCharsets.UTF_8));
-                var problems = errors(diagnostics);
+                var problems = completion ? errorsAround(diagnostics,
+                    units.stream().filter(item -> item.getSourceFile().toUri().toString().equals(args[5])).findFirst().orElseThrow(),
+                    positions,Integer.parseInt(args[6]),Integer.parseInt(args[7])) : errors(diagnostics);
                 Map<String,Object> report = object("format","RocketbrainSignatureCompiler-v20","processorsEnabled",false,
                     "classGenerationEnabled",false,"errors",problems);
                 if (namedLint) {

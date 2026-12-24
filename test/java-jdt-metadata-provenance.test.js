@@ -257,7 +257,7 @@ test('a simulated Windows 8.3 alias canonicalizes the provenance key and snapsho
   }
 });
 
-test('a linked workspace-root component cannot acquire JDT provenance', t => {
+test('a project that is opened through a link has the metadata of the folder that it leads to', t => {
   const { base, root } = fixture(t);
   const link = path.join(base, 'linked-root');
   try { fs.symlinkSync(root, link, process.platform === 'win32' ? 'junction' : 'dir'); }
@@ -265,8 +265,19 @@ test('a linked workspace-root component cannot acquire JDT provenance', t => {
     if (['EPERM', 'EACCES', 'ENOTSUP'].includes(error.code)) { t.skip('Symlink creation is unavailable.'); return; }
     throw error;
   }
-  assert.equal(jdtMetadataKey([link]), null);
-  assert.equal(beginJdtGeneratedMetadata([link]), null);
-  assert.equal(inspectEclipseMetadata([link]).unsafe, true,
-    'a linked workspace root cannot silently enter the JDT import path');
+  assert.equal(jdtMetadataKey([link]), jdtMetadataKey([root]));
+  assert.deepEqual(inspectEclipseMetadata([link]), inspectEclipseMetadata([root]));
+  assert.equal(inspectEclipseMetadata([link]).unsafe, false);
+  const pending = beginJdtGeneratedMetadata([link]);
+  writeJdtMetadata(root);
+  const verified = completeJdtGeneratedMetadata(pending, [link]);
+  assert.equal(validJdtGeneratedMetadata(verified, [root], true), true);
+  assert.equal(validJdtGeneratedMetadata(verified, [link], true), true);
+  assert.equal(inspectEclipseMetadata([link]).present, true, 'the metadata behind the link is seen');
+  // The same link to another folder is another project.
+  const other = path.join(base, 'other');
+  fs.mkdirSync(other); fs.rmSync(link, { recursive: true }); fs.symlinkSync(other, link, process.platform === 'win32' ? 'junction' : 'dir');
+  assert.equal(fs.existsSync(path.join(root, '.project')), true);
+  assert.notEqual(jdtMetadataKey([link]), jdtMetadataKey([root]));
+  assert.equal(validJdtGeneratedMetadata(verified, [link], true), false);
 });
