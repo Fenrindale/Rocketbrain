@@ -1177,10 +1177,12 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       if (selectedModel.model !== 'maven' && selectedModel.model !== 'gradle') return true;
       return projectToolFromNatures(project.natures) === selectedModel.model;
     };
+    // A Maven root that only holds modules is listed without natures. When its modules are not proven, the engine says which they are.
     const imported = result.projects.find(item => same(item.root, review.root) &&
-      matchesSelectedModel(item));
+      (matchesSelectedModel(item) || item.buildOnly && item.tool === selectedModel.model));
     const components = result.projects.filter(item => same(item.root, review.root) ||
-      modules.some(member => same(member, item.root)))
+      modules.some(member => same(member, item.root)) ||
+      !modules.length && imported?.buildOnly && inside(review.root, item.root))
       .filter(matchesSelectedModel);
     if (!imported && !components.length) {
       throw Error('The Java engine did not report the reviewed project or its modules after import. Check Java output.');

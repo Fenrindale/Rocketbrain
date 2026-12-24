@@ -313,6 +313,23 @@ test('Find Action asks for the editor in front, and finds the commands that no m
   assert.match((await found('declaration or usages'))[0], /^Declaration or Usages/u); assert.deepEqual((await found('react props')).filter(text => /^Check React/u.test(text)), []);
 });
 
+test('a chosen row of Search Everywhere leaves the focus where it was, unless what it runs takes it', async () => {
+  let runs = () => {};
+  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
+    'rocketbrain.searchEverywhere.collect': request => ({ revision: request.revision, items: request.query === 'main' ? [{ id: `${request.revision}:0`, type: 'file', label: 'Main.java', description: 'src/Main.java', preview: '', external: false, folder: 'src', module: 'shop' }] : [] }),
+    'rocketbrain.searchEverywhere.closeSession': () => {}, 'rocketbrain.searchEverywhere.openResult': () => runs() } });
+  const w = searchWindowParts(workbench), document = workbench.root.ownerDocument, editor = document.createElement('textarea'), other = document.createElement('input'); workbench.root.append(editor, other);
+  let seen; workbench.commandRegistry.registerCommand('workbench.view.extension.rocketbrain-java-tools', () => { seen = document.activeElement; runs(); });
+  const choose = async (tab, query) => { editor.focus(); await workbench.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog', { tab }); await w.wait(); w.type(query); await w.wait(); w.key('Enter'); await w.wait(); assert.equal(w.box(), undefined); };
+  await choose('actions', 'java tools');
+  assert.equal(seen, editor, 'the action finds the focus where it was'); assert.equal(document.activeElement, editor);
+  runs = () => other.focus();
+  await choose('actions', 'java tools'); assert.equal(document.activeElement, other);
+  await choose('files', 'main'); assert.equal(document.activeElement, other, 'the editor that opens has the focus');
+  runs = () => { throw new Error('The file is gone.'); };
+  await choose('files', 'main'); assert.equal(document.activeElement, editor, 'nothing opened');
+});
+
 test('Search Everywhere discards late results and Escape or a click outside closes it', async () => {
   let workbench, releaseOld;
   const closed = [];

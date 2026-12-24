@@ -141,6 +141,18 @@ test('Ctrl+B at a name that the engine cannot resolve does not show the usages o
   vscode.window.activeTextEditor.selection.active = new vscode.Position(0, 12); assert.deepEqual(await press([other, 17, 21]), ['No declarations or usages found.'], 'there is no name at the caret');
 });
 
+test('Ctrl+B at a package of a library, where the engine fails each time, says that there is nothing', async t => {
+  const page = await project(t), { vscode, said, state } = page, [document] = page.documents; page.editor.providers.registerDefinitionProvider = [['java', { provideDefinition: async () => [] }]];
+  const press = async (text, word, line = 0) => { document.text = text; vscode.window.activeTextEditor = { document, selection: { active: new vscode.Position(line, text.split('\n')[line].indexOf(word) + 1) } }; said.length = 0; await createDeclarationOrUsages(vscode)(); return said.at(-1); };
+  state.fails = method => method === 'textDocument/references'; const none = 'No declarations or usages found.', code = 'import java.util.function.Supplier;\nimport static java.lang.Math.*;\nclass Spare {int size;}\n';
+  for (const word of ['java', 'util', 'function']) assert.equal(await press(code, word), none, word); assert.equal(await press(code, 'lang', 1), none); assert.equal(await press('package shop.names;\n', 'names'), none); assert.equal(await press('  package e;\n', 'e;'), none);
+  // The name of a type or of a field has usages, and that the engine could not look is said.
+  assert.equal(await press(code, 'Supplier'), NOT_DONE); assert.equal(await press(code, 'size', 2), NOT_DONE); assert.equal(await press(code, 'Math', 1), NOT_DONE);
+  assert.equal(await press('import static shop.Lamps.dim;\n', 'Lamps'), NOT_DONE); assert.equal(await press('import static shop.Lamps.dim;\n', 'shop'), none); assert.equal(await press('import Lamps;\n', 'Lamps'), NOT_DONE);
+  // So it is said at a package as well when there is no engine.
+  state.fails = () => { throw failure(-32097, 'Pending response rejected'); }; assert.equal(await press(code, 'util'), 'The Java engine ended before it answered.');
+});
+
 test('Ctrl+B and F4 say that the Java engine is not there, as nothing was searched then', async t => {
   // Here the definitions come from the provider of index.js: it starts an engine that has ended, and swallows it when that fails.
   const page = await project(t), { vscode, said, state, client, java } = page, [document] = page.documents; assert.equal(page.editor.providers.registerDefinitionProvider.length, 1); state.starts = false; await client().handleConnectionClosed();

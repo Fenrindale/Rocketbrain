@@ -2,6 +2,7 @@ import type { ICodeEditor } from '../../editor/browser/editorBrowser.js';
 import type { ICodeEditorService } from '../../editor/browser/services/codeEditorService.js';
 import { Range } from '../../editor/common/core/range.js';
 import { Selection } from '../../editor/common/core/selection.js';
+import { showAskList, type AskListRequest, type AskRow } from './rocketbrainAskWindows.js';
 
 // BEGIN ROCKETBRAIN COMPLETION KEYS
 // The completion popup of IntelliJ IDEA and DataGrip 2026.3 in Java and SQL (docs/desktop-04880-java-completion.md). Asked for with
@@ -15,12 +16,12 @@ export interface CompletionKeysHost {
 	keep(item: { dispose(): void }): void;
 	active?(): ICodeEditor | undefined;
 	run?(command: string): Promise<unknown>;
-	on?(id: string, title: string, run: () => unknown, precondition?: string): void;
+	on?(id: string, title: string, run: (...args: any[]) => unknown, precondition?: string): void;
 }
 export const completionSettings = 'rocketbrain.editor.completion.';
 
 /** The kinds of the editor (CompletionItemKind) that matter here. */
-const callKinds = new Set([0, 1, 2]), valueKinds = new Set([3, 4, 9, 13, 14, 16]), snippetKind = 28;
+const callKinds = new Set([0, 1, 2]), valueKinds = new Set([3, 4, 9, 13, 14, 16]), packageKind = 8, snippetKind = 28;
 type CompletionListen<T> = (run: (event: T) => void) => { dispose(): void };
 interface CompletionRow { readonly sortText?: string }
 interface CompletionChosen { readonly item: { readonly completion: CompletionRow & { readonly kind: number } } }
@@ -56,6 +57,16 @@ export function completionBefore(line: string, at: number, sign: string): { from
 	return /\(\);$/u.test(line.slice(0, past)) ? { from: past - 1, to: past, at: past - 1 } : { at: past };
 }
 
+/** A list of the extension that stands while more is searched. */
+interface GrowingList { readonly id: string; readonly rows: AskRow[]; readonly popup: HTMLElement; close(): void }
+/** Puts more rows below those of an open list. What is chosen and typed stays, and so does the place of the list: a row is not to go away under the mouse. */
+function growList({ rows, popup }: GrowingList, more: readonly AskRow[]): void {
+	const list = popup.querySelector<HTMLElement>('.rb-ask-list')!, chosen = popup.querySelector('.rb-ask-current')?.id, from = list.scrollTop, { top } = popup.getBoundingClientRect(), room = popup.ownerDocument.defaultView!.innerHeight - top - 24;
+	Object.assign(popup.style, { top: `${top}px`, transform: 'translate(-50%, 0)', maxHeight: `${room}px` }); rows.push(...more);
+	// The list reads its rows whenever the typed letters change, so a letter comes and goes.
+	for (const key of ['x', 'Backspace']) popup.dispatchEvent(new KeyboardEvent('keydown', { key })); list.scrollTop = from; if (chosen) popup.querySelector(`#${chosen}`)?.dispatchEvent(new MouseEvent('mousemove'));
+}
+
 export function connectCompletionKeys(host: CompletionKeysHost): void {
 	const meet = (editor: ICodeEditor, isAgain = false) => {
 		const controller = editor.getContribution?.('editor.contrib.suggestController') as unknown as CompletionController | null;
@@ -86,7 +97,10 @@ export function connectCompletionKeys(host: CompletionKeysHost): void {
 				// The second of two dots asks for the commands only.
 				if (text === '.' && hasCommands) { const at = editor.getPosition(); if (at && editor.getModel()?.getLineContent(at.lineNumber)[at.column - 2] === '.') return; }
 				isAsked = false; controller.acceptSelectedSuggestion(true, false); typed = { sign: text, kind };
-				const model = editor.getModel(), caret = editor.getPosition(); if (!model || !caret || !callKinds.has(kind)) return;
+				const model = editor.getModel(), caret = editor.getPosition(); if (!model || !caret) return;
+				// A package of an import brings its dot with it, and the typed one takes the place of that.
+				if (text === '.' && kind === packageKind && model.getLineContent(caret.lineNumber)[caret.column - 2] === '.') { const at = caret.column - 1; editor.executeEdits('rocketbrain.completion', [{ range: new Range(caret.lineNumber, at, caret.lineNumber, at + 1), text: '' }], [new Selection(caret.lineNumber, at, caret.lineNumber, at)]); }
+				if (!callKinds.has(kind)) return;
 				const { from, to, at } = completionBefore(model.getLineContent(caret.lineNumber), caret.column - 1, text), end = new Selection(caret.lineNumber, at + 1, caret.lineNumber, at + 1);
 				if (from !== undefined && to !== undefined) editor.executeEdits('rocketbrain.completion', [{ range: new Range(caret.lineNumber, from + 1, caret.lineNumber, to + 1), text: '' }], [end]); else if (at !== caret.column - 1) editor.setSelection(end);
 			}),
@@ -99,6 +113,18 @@ export function connectCompletionKeys(host: CompletionKeysHost): void {
 		const gone = editor.onDidDispose(() => { for (const item of [...listeners, gone]) item.dispose(); }); for (const item of listeners) host.keep(item);
 	};
 	const write = (editor: ICodeEditor, line: number, from: number, to: number, text: string) => { const column = from + text.length; editor.executeEdits('rocketbrain.completion', [{ range: new Range(line, from, line, to), text, forceMoveMarkers: true }], [new Selection(line, column, line, column)]); };
+	// Closes the list for a completion of ours, also one that was asked for and is not there yet: the command of Code OSS leaves that alone, and
+	// it would open over what comes then.
+	host.on?.('rocketbrain.desktop.closeSuggestions', 'Close Suggestions', () => { (host.active?.()?.getContribution?.('editor.contrib.suggestController') as unknown as Partial<CompletionController> | null | undefined)?.cancelSuggestWidget?.(); });
+	// The window of completion by type (src/java/expected-completion-vscode.js): the classes that the engine names open it at once, and what
+	// javac finds later comes in below them.
+	let growing: GrowingList | undefined;
+	host.on?.('rocketbrain.desktop.growingList', 'Choose', async (request?: AskListRequest) => {
+		const ours = '.monaco-workbench.rb-workbench', root = host.active?.()?.getDomNode()?.closest<HTMLElement>(ours) ?? document.querySelector<HTMLElement>(ours); if (!root || !request) return undefined;
+		const rows = [...request.rows], { answer, close } = showAskList(root, { ...request, rows }), own = growing = { id: request.id, rows, popup: root.lastElementChild as HTMLElement, close }; try { return await answer; } finally { if (growing === own) growing = undefined; }
+	});
+	host.on?.('rocketbrain.desktop.growingList.add', 'Choose', (id: string, more: readonly AskRow[]) => { if (growing?.id === id && more.length) growList(growing, more); });
+	host.on?.('rocketbrain.desktop.growingList.close', 'Close', (id: string) => { if (growing?.id === id) growing.close(); });
 	// Complete Statement with the list open: the chosen item, and then what the statement still needs.
 	host.on?.('rocketbrain.desktop.completeWithSuggestion', 'Complete Statement', async () => {
 		const editor = host.active?.(), language = editor?.getModel()?.getLanguageId(); if (!editor || language !== 'java' && language !== 'sql') return;

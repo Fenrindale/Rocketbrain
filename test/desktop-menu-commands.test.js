@@ -118,7 +118,7 @@ async function connect(page, kind = 'run') {
     tool?.addEventListener('click', event => { const tab = event.target.closest('[role=tab]'); if (event.target.matches('.codicon-close')) tab.remove(); else for (const other of tool.querySelectorAll('[role=tab]')) other.setAttribute('aria-selected', String(other === tab)); });
     const position = { lineNumber: 1, column: 16 }, uri = { toString: () => 'file:///a.txt' };
     const model = { uri, getLanguageId: () => 'java', getVersionId: () => version, getValue: () => text, getLineContent: () => text, getValueLength: () => text.length, mightContainRTL: () => false, pushStackElement() {}, pushEOL: kind => calls.push(`eol ${kind}`) };
-    const editor = { getModel: () => model, getPosition: () => position, setPosition: at => Object.assign(position, at), getSelection: () => ({ isEmpty: () => true }), pushUndoStop() {}, updateOptions: look => { window.look = look; }, invokeWithinContext: run => run({ get: name => services[name] }), onDidChangeModel: event, onDidChangeModelContent: event, onDidDispose: event, onDidType: event,
+    const editor = { getModel: () => model, getPosition: () => position, setPosition: at => Object.assign(position, at), getSelection: () => ({ isEmpty: () => true }), pushUndoStop() {}, updateOptions: look => { window.look = look; }, invokeWithinContext: run => run({ get: name => services[name] }), onDidChangeModel: event, onDidChangeModelContent: event, onDidDispose: event, onWillType: event, onDidType: event,
       executeEdits(_, [{ range, text: next }]) { text = text.slice(0, range.startColumn - 1) + next + text.slice(range.endColumn - 1); version++; } };
     window.editor = editor;
     const services = { IContextKeyService: { createKey(name, value) { keys[name] = value; return { get: () => keys[name], set(next) { keys[name] = next; } }; },
@@ -319,4 +319,32 @@ test('the editor rows, words, Power Save Mode and the two windows of the Window 
   // Keys show the name of their main menu row, or the one Code OSS gives.
   for (const [key, shown] of [['d', 'Duplicate Linevia Ctrl+D'], ['e', 'Recent Filesvia Ctrl+E'], ['s', 'Some Editvia Ctrl+S'], ['ArrowLeft', 'Some Editvia Ctrl+S']]) { await page.keyboard.press(key); assert.equal(await page.locator('.rb-presentation-assistant').textContent(), shown); }
   await page.evaluate(() => made.dispose()); assert.equal(await page.locator('.rb-processes, .rb-presentation-assistant').count(), 0); assert.deepEqual(errors, []);
+});
+
+test('the Processes window lists what the extension runs without a progress, such as the query of a console, and cancels it', options, async t => {
+  const { registerDesktopBackgroundTasks, withBackgroundProgress } = require('../src/desktop-background-tasks');
+  const { page, errors } = await open(t); await connect(page);
+  // The extension and the window talk through commands of both sides.
+  const own = new Map(), none = { dispose() {} }; await page.exposeFunction('ask', (id, ...args) => own.get(id)(...args));
+  class Emitter { listeners = new Set(); event = run => { this.listeners.add(run); return { dispose: () => this.listeners.delete(run) }; }; fire(value) { for (const run of [...this.listeners]) run(value); } dispose() { this.listeners.clear(); } }
+  const vscode = { EventEmitter: Emitter, ProgressLocation: { Notification: 15 }, CancellationTokenSource: class { events = new Emitter(); token = { isCancellationRequested: false, onCancellationRequested: this.events.event }; cancel() { this.token.isCancellationRequested = true; this.events.fire(); } dispose() {} },
+    workspace: { isTrusted: true, workspaceFolders: [], onDidChangeWorkspaceFolders: () => none }, window: { withProgress: (_options, task) => task({ report() {} }, new vscode.CancellationTokenSource().token) },
+    commands: { registerCommand: (id, run) => { own.set(id, run); return none; }, executeCommand: (id, ...args) => page.evaluate(([id, args]) => window.run(id, ...args), [id, args]) } };
+  const tasks = registerDesktopBackgroundTasks(vscode, { getMode: () => 'datagrip' }); t.after(() => tasks.dispose());
+  await page.evaluate(() => { rbCommands['rocketbrain.desktop.backgroundProcesses'] = (_, ...args) => ask('rocketbrain.desktop.backgroundProcesses', ...args); });
+  const show = () => page.evaluate(() => window.run('rocketbrain.desktop.processes.show')), rows = () => page.locator('.rb-processes-row').evaluateAll(list => list.map(row => [row.querySelector('.rb-processes-name').textContent, row.querySelector('.rb-processes-message').textContent]));
+  const until = async wanted => { for (let tries = 0; tries < 100 && JSON.stringify(await rows()) !== JSON.stringify(wanted); tries++) await page.waitForTimeout(20); assert.deepEqual(await rows(), wanted); };
+  let lease; const stopped = [], query = name => tasks.track('database', { label: 'Running SQL query', description: name, isCurrent: () => true, cancel: () => { stopped.push(name); } });
+  await show(); lease = query('second.sqlite'); await until([['Running SQL query', 'second.sqlite']]);
+  // One of Java is not of this mode, and what has a progress has its row from there.
+  tasks.track('java', { label: 'Build', isCurrent: () => true, cancel() {} }); let end; const copy = withBackgroundProgress(vscode, tasks, 'database', { label: 'Copy Table' }, () => new Promise(done => { end = done; })), other = query('one.sqlite');
+  await until([['Running SQL query', 'second.sqlite'], ['Running SQL query', 'one.sqlite']]); assert.equal(tasks.listActive('database').length, 3);
+  lease.dispose(); await until([['Running SQL query', 'one.sqlite']]); end(); await copy;
+  // A window that is opened while something runs asks for it, also where it never heard of it.
+  await show(); assert.equal(await page.locator('.rb-processes').count(), 0); await page.evaluate(() => window.run('rocketbrain.desktop.processes.tracked', [])); await show(); await until([['Running SQL query', 'one.sqlite']]);
+  await page.getByRole('button', { name: 'Cancel Running SQL query' }).click(); await until([]); assert.deepEqual(stopped, ['one.sqlite']);
+  assert.match(await page.locator('.rb-processes').textContent(), /Nothing is running/); other.dispose();
+  // Show Processes Automatically holds for it as well.
+  await show(); await page.evaluate(() => window.run('rocketbrain.desktop.processes.autoShow')); lease = query('late.sqlite'); await until([['Running SQL query', 'late.sqlite']]); lease.dispose(); await until([]);
+  assert.deepEqual(errors, []);
 });

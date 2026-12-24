@@ -83,13 +83,15 @@ async function compiledClasses(project,cancellation,take,kept) {
 /**
  * The Java engine compiles into the same folder as Maven, also what it cannot compile. For Maven such a class is newer than its source, so that it
  * stays as it is and the calls in it are never found. Where there is one, the class of every Java source goes, and Maven compiles them all.
+ * Whether there was one. A class that cannot be removed now stays: Maven brings the others back.
  */
 async function removeUncompiledClasses(project,sources,cancellation) {
   const out = path.join(project.root,CLASS_PATHS.maven[0]), files = await compiledClasses(project,cancellation,({file,bytes}) => ({file,uncompiled:bytes.includes(UNCOMPILED)}));
-  if (!files.some(item => item.uncompiled)) return;
+  if (!files.some(item => item.uncompiled)) return false;
   const main = new Set(sources.files.filter(source => source.language === 'java' && source.package !== null).map(source =>
     path.join(...source.package.split('.'),path.basename(source.file,'.java')+'.class')));
-  for (const {file,uncompiled} of files) if (uncompiled || main.has(path.relative(out,file))) await fsp.rm(file,{force:true});
+  for (const {file,uncompiled} of files) if (uncompiled || main.has(path.relative(out,file))) await fsp.rm(file,{force:true}).catch(() => {});
+  return true;
 }
 
 // buildFingerprint, asked for again when one of the files it is made of is another one.

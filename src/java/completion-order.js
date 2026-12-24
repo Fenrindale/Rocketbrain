@@ -13,7 +13,8 @@ const OBJECT = new Set(['clone', 'equals', 'hashCode', 'toString']);
 const PRIMITIVES = new Set(['boolean', 'byte', 'char', 'double', 'float', 'int', 'long', 'short', 'void']);
 /** The number the engine gives a proposal of each kind that fits nothing in particular; a smaller one fits better. */
 const EXPECTED = 300, USUAL = { Variable: 9161, Field: 9162, Constant: 9162, EnumMember: 9162, Method: 9163, Constructor: 9163, Class: 9164, Interface: 9164, Enum: 9164, Struct: 9164 };
-const TYPES = new Set(['Class', 'Interface', 'Enum', 'Struct']), VALUES = new Set(['Field', 'Constant', 'EnumMember', 'Property']);
+/** Behind new the engine calls every class a constructor. */
+const TYPES = new Set(['Class', 'Interface', 'Enum', 'Struct', 'Constructor']), VALUES = new Set(['Field', 'Constant', 'EnumMember', 'Property']);
 
 /**
  * Where the caret stands: behind a dot, in an import or a package, at an annotation, behind new, or anywhere else. within: the string or
@@ -71,7 +72,10 @@ function completionRank(item, { place, near, kindOf, recent = () => undefined })
   }
   if (isType) {
     const holder = kind === 'Constructor' ? detail : detail || (typeof item.label === 'object' ? item.label.description : ''), pack = holder.includes('.') ? holder.slice(0, holder.lastIndexOf('.')) : typeof item.label === 'object' && item.label.description || '';
-    return [late ? 2 : fits && place.kind === 'new' ? 1 : isOld ? 12 : 11, late || packageRank(pack, near), text];
+    // Behind new those that fit the expected type stand first, and among them what was chosen lately. A class is old there when its
+    // constructors are, as those of Integer: it comes behind the others that fit, and before what does not fit at all.
+    if (fits && place.kind === 'new') return [1, late ? late - 1000 : packageRank(pack, near) + (isOld ? 100 : 0), text];
+    return [late ? 2 : isOld ? 12 : 11, late || packageRank(pack, near), text];
   }
   if (place.kind === 'annotation') return [11, 5, text];
   if (kind === 'Module') return [13, 0, text];

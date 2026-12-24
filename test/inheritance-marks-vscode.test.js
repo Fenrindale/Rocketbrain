@@ -556,6 +556,21 @@ test('a method of an enum whose constants override it no longer has no mark', as
   marks.dispose();
 });
 
+test('a class that was an enum has none of the marks its constants gave it', async () => {
+  const body = ' Grade {\n    FINE {\n        String label() { return "fine"; }\n    };\n\n    String label() { return "grade"; }\n}\n', plainClass = 'class Grade {\n    String label() { return "grade"; }\n}\n', text = `enum${body}`;
+  // The word is typed first and the constant deleted behind it, or the whole text is put in another one's place.
+  for (const steps of [[`class${body}`, plainClass], [plainClass]]) {
+    const { marks, tap, lines, type, fire } = world(); tap.set(text); await sleep(REST);
+    assert.deepEqual(lines(tap), ['overridden: enum Grade {', 'overridden: String label() { return "grade"; }']);
+    for (const step of steps) await type(tap, step);
+    assert.deepEqual(lines(tap), []);
+    fire('save', tap); await sleep(REST); assert.deepEqual(lines(tap), []);
+    // As an enum again it has them again.
+    await type(tap, text); assert.equal(lines(tap).length, 2);
+    marks.dispose();
+  }
+});
+
 test('the files the engine names are read once, and again only when they have changed', async t => {
   const folder = await files.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-marks-')); t.after(() => files.rm(folder, { recursive: true, force: true }));
   // A class and a lambda below the interface in files that are not open.

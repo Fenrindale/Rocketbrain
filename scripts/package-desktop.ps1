@@ -146,6 +146,8 @@ if ($extensionAuthoring.Parent.FullName -ne $bundledExtensions -or
     throw 'The bundled extension authoring path did not match the isolated staging folder.'
 }
 Move-Item -LiteralPath $extensionAuthoring.FullName -Destination $deferredAuthoring
+& node (Join-Path $desktop 'region-snippets.cjs') $bundledExtensions
+if ($LASTEXITCODE -ne 0) { throw 'The region templates of the bundled languages could not be taken out.' }
 
 if (!$sourceBuild) {
     & node (Join-Path $desktop 'patch-workbench.cjs') $app

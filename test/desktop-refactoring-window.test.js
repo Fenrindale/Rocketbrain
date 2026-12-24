@@ -172,6 +172,45 @@ test('Rename and parameters leave the text to the extension; typing elsewhere en
   assert.equal(await page.evaluate(() => call('hint', { message: 'Not here.' })), true); assert.equal((await see(() => editor.told))[0], 'Not here.');
 });
 
+/** Rename of the x of the second line of `text`: the parameter and its two uses. */
+const renamed = { uri: 'file:///p/A.java', kind: 'rename', window: true, edits: [], names: [...text.matchAll(/\bx\b/gu)].map(({ index }) => [index, index + 1]), primary: 1, sign: 'rename', back: true };
+
+test('Ctrl+A chooses the name and not the whole text', { ...options, timeout: 60000 }, async t => {
+  const r = await open(t, text), { see } = r, all = () => r.key('a', { ctrlKey: true, code: 'KeyA' });
+  await r.begin(renamed); assert.equal(await all(), true, 'the editor does not get the key'); assert.equal(await see(() => editor.chosen()), 'x');
+  await r.type('va'); assert.equal(await all(), true); assert.equal(await see(() => editor.chosen()), 'va'); await r.type('load'); assert.equal(await see(() => editor.text()), text.replace(/\bx\b/gu, 'load'));
+  await r.key('Enter'); assert.deepEqual(await r.done(), { action: 'done', name: 'load', options: [] }); assert.equal(await see(() => editor.text()), text);
+  // Other keys and a caret that is somewhere else are for the editor. A key that writes no Latin letter is told by its place.
+  await r.begin(renamed); assert.equal(await r.key('q', { ctrlKey: true, code: 'KeyA' }), false); assert.equal(await r.key('A', { ctrlKey: true, shiftKey: true, code: 'KeyA' }), false); assert.equal(await r.key('\u0444', { ctrlKey: true, code: 'KeyA' }), true);
+  await see(() => editor.setPosition({ lineNumber: 1, column: 3 })); assert.equal(await all(), false); await r.key('Escape'); await r.done();
+});
+
+test('what is typed over more than the name ends it without a wrong name', { ...options, timeout: 60000 }, async t => {
+  const r = await open(t, text), { see } = r, over = (from, to) => r.page.evaluate(([start, end]) => { const { model } = editor, a = model.getPositionAt(start), b = model.getPositionAt(end); editor.setSelection({ startLineNumber: a.lineNumber, startColumn: a.column, endLineNumber: b.lineNumber, endColumn: b.column }); }, [from, to]);
+  const at = renamed.names[1][0], line = text.lastIndexOf('\n', at) + 1;
+  // Shift+Home and a letter: no name is left, and the other places have the old one again.
+  await r.begin(renamed); await r.type('va'); const now = await see(() => editor.text()), start = now.lastIndexOf('\n', now.indexOf('return')) + 1, end = now.indexOf('va', start) + 2; await over(start, end); await r.type('q');
+  assert.deepEqual(await r.done(), { action: 'cancel', name: '', options: [] }); assert.equal(await see(() => editor.text()), `${text.slice(0, line)}q${text.slice(at + 1)}`);
+  // The whole text.
+  const whole = await open(t, text); await whole.begin(renamed); await whole.page.evaluate(() => editor.setSelection(editor.model.getFullModelRange())); await whole.type('load'); assert.equal((await whole.done()).action, 'cancel'); assert.equal(await whole.see(() => editor.text()), 'load');
+});
+
+test('a sign too many that is taken away goes on with the name, and what is typed behind it stays', { ...options, timeout: 60000 }, async t => {
+  const r = await open(t, text), { see } = r, back = () => see(() => editor.trigger('keyboard', 'deleteLeft', {}));
+  await r.begin(renamed); await back(); await back(); await back(); await r.type('sum'); await r.key('Enter');
+  assert.deepEqual(await r.done(), { action: 'done', name: 'sum', options: [] }); assert.equal(await see(() => editor.text()), text);
+  // Behind the name in its own line: the new letter stays. Rename looks for the old name in the text, so the places have it again.
+  await r.begin(renamed); await r.type('sum'); await see(() => { const place = editor.model.getValue().indexOf(' * 2;'); editor.type('9', { start: place + 4, end: place + 4 }); });
+  assert.deepEqual(await r.done(), { action: 'done', name: 'sum', options: [] }); assert.equal(await see(() => editor.text()), text.replace(' * 2;', ' * 29;'));
+});
+
+test('no empty box stands below a name without proposals', options, async t => {
+  // The editor writes how a widget is shown on the element itself.
+  const r = await open(t, text), list = r.page.locator('.rb-inplace-list'), show = () => r.page.evaluate(() => { document.querySelector('.rb-inplace-list').style.display = 'block'; });
+  await r.begin(renamed); await list.waitFor({ state: 'attached' }); await show(); assert.equal(await list.isVisible(), false); await r.key('Escape'); await r.done();
+  await r.begin(variable); await show(); assert.equal(await list.isVisible(), true); await r.key('Escape'); await r.done();
+});
+
 test('Table alias: the comment sign stands after the name, and Escape keeps the name as it is', options, async t => {
   const r = await open(t, text), { page, see } = r, alias = { ...variable, kind: 'alias', choices: undefined, hint: undefined, sign: 'comments', keep: true };
   await r.begin(alias); assert.equal(await see(() => editor.text()), body('i')); assert.deepEqual(await see(() => editor.signs()), [['rb-inplace-sign rb-inplace-comments', '\u2009\u2009//\u2009']]);

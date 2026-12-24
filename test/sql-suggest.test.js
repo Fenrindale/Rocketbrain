@@ -40,6 +40,13 @@ test('a join brings its condition', () => {
   assert.equal(plain('select * from crate c join crate |')[0], 'c2', 'an alias that is taken gets a number');
 });
 
+test('the tables of a large schema are not searched again for every column or table', () => {
+  let reads = 0; const count = 600, tables = Array.from({ length: count }, (_, at) => ({ get name() { reads++; return `bin_${at}`; }, columns: ['id', 'label', 'bin_id'].map(name => column(`${name}`, 'integer', name === 'id')), ...at % 2 ? { foreignKeys: [{ columns: ['bin_id'], referencedTable: 'BIN_4', referencedColumns: ['id'] }] } : {} }));
+  for (const [marked, first, more] of [['select id|', 'id (main.bin_0)', count * 3], ['select * from bin_4 b join |', 'bin_0 (main)', count], ['select | from bin_4, bin_5', 'id (main.bin_4)', 6], ['select * from |', 'bin_0 (main)', count]]) {
+    reads = 0; const found = labels(marked, { catalog: { database: 'main', tables, views: [] } }); assert.equal(found[0], first); assert.ok(found.length > more, marked); assert.ok(reads < count * 20, `${marked}: ${reads} looks at ${count} names`);
+  }
+});
+
 test('what a suggestion writes', () => {
   assert.equal(taken('select * fro| crate', 'from'), 'select * from |crate', 'the blank that is there is used'); assert.equal(taken('select * from crate wh|', 'where'), 'select * from crate where |'); assert.equal(taken('SELECT * FRO|', 'FROM'), 'SELECT * FROM |'); assert.equal(taken('select * from crate where id is nu|', 'null'), 'select * from crate where id is null|');
   assert.equal(taken('select up| from crate', 'upper'), 'select upper(|) from crate'); assert.equal(taken('select uppe|(label) from crate', 'upper'), 'select upper|(label) from crate'); assert.equal(taken('select change| from crate', 'changes'), 'select changes()| from crate'); assert.equal(taken('select * from crate where exis|', 'exists'), 'select * from crate where exists(|)');

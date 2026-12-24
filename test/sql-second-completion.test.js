@@ -64,9 +64,10 @@ test('expands into cross-schema qualified insertions and rejects stale editor or
   } };
   let source = 'SELECT * FROM au|x a;', command, change, reads = 0, pickers = 0;
   let current = true, staleOnRead = false, staleOnPick = false;
+  let closing = 'hideSuggestWidget';
   const vscode = { Range: class { constructor(start, end) { Object.assign(this, { start, end }); } },
     commands: { registerCommand(id, run) { assert.equal(id, 'rocketbrain.sql.secondBasicCompletion'); command = run; },
-      async executeCommand(id) { assert.equal(id, 'hideSuggestWidget'); } },
+      async executeCommand(id) { assert.equal(id, closing); } },
     window: { activeTextEditor: editor, async showQuickPick(items, options) {
       pickers++;
       assert.equal(options.title, 'SQL Second Basic Completion');
@@ -85,6 +86,9 @@ test('expands into cross-schema qualified insertions and rejects stale editor or
   assert.equal(await command(), true);
   assert.deepEqual({ ...change[0] }, { start: 44, end: 47 });
   assert.equal(change[1], '`cross``schema`.`audit``events`');
+  // The desktop app takes back a list as well that was asked for and is not there yet.
+  vscode.env = { appName: 'Rocketbrain' };
+  closing = 'rocketbrain.desktop.closeSuggestions';
   source = 'SELECT * FROM `cross``schema`.au|x a;';
   assert.equal(await command(), true);
   assert.equal(change[1], '`audit``events`');

@@ -7,7 +7,7 @@ import type { ServicesAccessor } from '../../platform/instantiation/common/insta
 import { IKeybindingService } from '../../platform/keybinding/common/keybinding.js';
 import { Registry } from '../../platform/registry/common/platform.js';
 import { IEditorService } from '../services/editor/common/editorService.js';
-import { codeFoldLineOf, onCodeFoldLines } from './rocketbrainCodeFolds.js';
+import { codeFoldCarriedClass, codeFoldLineOf, onCodeFoldLines } from './rocketbrainCodeFolds.js';
 import { showTargetList } from './rocketbrainTargetList.js';
 import type { TargetRow } from './rocketbrainTargetList.js';
 
@@ -45,6 +45,9 @@ export const gutterMarkKinds: readonly GutterMarkKind[] = ['implementing', 'over
 export const gutterMarkSettings: readonly (readonly [string, string])[] = [['Implemented method', 'rocketbrain.editor.gutterImplementedMethod'], ['Implementing method', 'rocketbrain.editor.gutterImplementingMethod'],
 	['Overridden method', 'rocketbrain.editor.gutterOverriddenMethod'], ['Overriding method', 'rocketbrain.editor.gutterOverridingMethod'], ['Recursive call', 'rocketbrain.editor.gutterRecursiveCall']];
 const gutterMarkClass = 'codicon-rocketbrain-mark-', gutterMarkDescription = 'Rocketbrain gutter mark';
+// An empty place beside a mark covers what the debugger offers there, or has another lane than its offer: so it offers the breakpoint itself,
+// with the glyph of Code OSS (breakpointEditorContribution.ts), while the pointer is on it. The text comes with that offer in the right lane.
+const gutterMarkBlank = `${gutterMarkClass}blank codicon-debug-hint`, gutterMarkOffer = { value: 'Click to add a breakpoint' };
 // The lanes of the glyph margin as Code OSS numbers them. A line shows only the lanes it uses, from the left.
 const gutterMarkLeft = 1, gutterMarkCenter = 2, gutterMarkRight = 3;
 // Above the faint dot that offers a breakpoint (0), below a breakpoint itself (9999); the arrow of Run has the same.
@@ -73,7 +76,7 @@ function gutterMarkPicture(kind: GutterMarkKind, isDark: boolean): string {
 }
 function gutterMarkStyle(): string {
 	const glyph = (kind: string) => `.glyph-margin-widgets .cgmr.${gutterMarkClass}${kind}`, tip = '.rb-gutter-tip';
-	return [`.monaco-editor ${glyph('blank')}::before, ${gutterMarkKinds.map(kind => `.monaco-editor ${glyph(kind)}::before`).join(', ')} { content: ''; }`,
+	return [`.monaco-editor ${glyph('blank')}:not(:hover)::before, ${gutterMarkKinds.map(kind => `.monaco-editor ${glyph(kind)}::before`).join(', ')} { content: ''; }`,
 		`${gutterMarkKinds.map(kind => `.monaco-editor ${glyph(kind)}`).join(', ')} { background-position: center; background-size: 16px 16px; background-repeat: no-repeat; cursor: pointer; }`,
 		...gutterMarkKinds.flatMap(kind => [`.monaco-editor ${glyph(kind)} { background-image: ${gutterMarkPicture(kind, false)}; }`, `.vs-dark ${glyph(kind)}, .hc-black ${glyph(kind)} { background-image: ${gutterMarkPicture(kind, true)}; }`]),
 		`${tip} { position: fixed; z-index: 10000; box-sizing: border-box; max-width: 760px; padding: 12px 20px 14px; border: 1px solid var(--vscode-editorHoverWidget-border, transparent); border-radius: 8px; background: var(--vscode-editorHoverWidget-background); color: var(--vscode-editorHoverWidget-foreground); box-shadow: 0 4px 14px rgba(0, 0, 0, .3); font-size: 13px; line-height: 20px; pointer-events: none; }`,
@@ -119,16 +122,19 @@ export function createGutterMarks(host: GutterMarkHost): { set(uri: string, vers
 		}
 		own.from = from;
 		const decorations: IModelDeltaDecoration[] = [...lines].flatMap(([line, { up, down }]) => gutterMarkCells(up, down, takenAt(editor, line)).map(({ lane, kind }) => ({ range: { startLineNumber: line, startColumn: 1, endLineNumber: line, endColumn: 1 },
-			options: { description: gutterMarkDescription, glyphMarginClassName: gutterMarkClass + kind, glyphMargin: { position: lane }, zIndex: gutterMarkDepth, stickiness: 1 /* moves with its line, never grows */ } })));
+			options: { description: gutterMarkDescription, glyphMarginClassName: kind === 'blank' ? gutterMarkBlank : gutterMarkClass + kind + (kind === 'recursive' && from.has(`${line} ${kind}`) ? ` ${codeFoldCarriedClass}` : ''),
+				glyphMarginHoverMessage: kind === 'blank' && lane === gutterMarkLeft ? gutterMarkOffer : undefined, glyphMargin: { position: lane }, zIndex: gutterMarkDepth, stickiness: 1 /* moves with its line, never grows */ } })));
 		const shape = `${model.uri} ${found.version} ${decorations.map(item => `${item.range.startLineNumber}:${item.options.glyphMargin!.position}:${item.options.glyphMarginClassName}`).join(' ')}`;
 		if (shape !== own.shape) { own.shape = shape; own.collection.set(decorations); }
 	};
 	const applySoon = (editor: ICodeEditor) => { const own = bound.get(editor); if (!own || own.timer !== undefined) return; own.timer = setTimeout(() => { own.timer = undefined; apply(editor); }, 0); };
 
 	// ---- The pointer --------------------------------------------------------------------------------------------------------
+	/** The line of the text a mark stands for, when that is another one than the line it is beside. */
+	const hiddenLine = (editor: ICodeEditor, line: number, kind: GutterMarkKind) => bound.get(editor)?.from.get(`${line} ${kind}`);
 	const requestAt = (editor: ICodeEditor, line: number, kind: GutterMarkKind): GutterMarkRequest | undefined => {
 		const model = editor.getModel(), found = model && sets.get(model.uri.toString());
-		return model && found && found.version === model.getVersionId() ? { uri: model.uri.toString(), version: found.version, line: (bound.get(editor)?.from.get(`${line} ${kind}`) ?? line) - 1, kind } : undefined;
+		return model && found && found.version === model.getVersionId() ? { uri: model.uri.toString(), version: found.version, line: (hiddenLine(editor, line, kind) ?? line) - 1, kind } : undefined;
 	};
 	const showTip = (editor: ICodeEditor, glyph: HTMLElement, model: GutterMarkTip) => {
 		const document = glyph.ownerDocument, view = document.defaultView!, root = rootOf(glyph), place = glyph.getBoundingClientRect(), box = document.createElement('div');
@@ -155,6 +161,8 @@ export function createGutterMarks(host: GutterMarkHost): { set(uri: string, vers
 	};
 	const pressed = (editor: ICodeEditor, event: MouseEvent) => {
 		hideTip(); const press = ++presses, kind = kindOf(event.target), line = kind && event.button === 0 ? editor.getTargetAtClientPoint(event.clientX, event.clientY)?.position?.lineNumber : undefined; if (!kind || !line) return;
+		// A round arrow leads nowhere. One of a hidden statement is left to the folds, which open the method, as for the other marks beside it.
+		if (kind === 'recursive' && hiddenLine(editor, line, kind) !== undefined) return;
 		// The click belongs to the mark: the editor neither moves its caret nor sets a breakpoint for it.
 		event.preventDefault(); event.stopPropagation();
 		const glyph = event.target as HTMLElement, root = rootOf(glyph), place = glyph.getBoundingClientRect(), request = requestAt(editor, line, kind); if (!request) return;

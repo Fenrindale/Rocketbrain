@@ -95,11 +95,13 @@ test('every caret has its own line', async () => {
 /** An editor whose text holds the carets at | ; run tells which commands of the extensions the keys asked for. */
 async function open(marked, { language = 'java', settings = {}, eol = '\n', tabs = false, run } = {}) {
   const { connectSmartKeys, Selection } = await workbench, asked = [], steps = [];
-  let { text, carets } = split(marked), typed;
+  let { text, carets } = split(marked), typed, willType;
   const placeOf = at => { const before = text.slice(0, at); return { lineNumber: before.split('\n').length, column: at - before.lastIndexOf('\n') }; }, offsetOf = (lineNumber, column) => text.split('\n').slice(0, lineNumber - 1).reduce((sum, line) => sum + line.length + 1, 0) + column - 1;
   const caretAt = at => { const { lineNumber, column } = placeOf(at); return new Selection(lineNumber, column, lineNumber, column); }, written = (value, preference) => preference === 1 ? value : value.replaceAll('\n', eol);
   const from = range => offsetOf(range.startLineNumber, range.startColumn), to = range => offsetOf(range.endLineNumber, range.endColumn);
-  const model = { getLanguageId: () => language, getValueLength: () => text.length, getValue: preference => written(text, preference), getValueInRange: (range, preference) => written(text.slice(from(range), to(range)), preference), getOptions: () => ({ indentSize: 4, tabSize: 4, insertSpaces: !tabs }), getLineContent: line => text.split('\n')[line - 1] };
+  const model = { getLanguageId: () => language, getValueLength: () => text.length, getValue: preference => written(text, preference), getValueInRange: (range, preference) => written(text.slice(from(range), to(range)), preference), getOptions: () => ({ indentSize: 4, tabSize: 4, insertSpaces: !tabs }), getLineContent: line => text.split('\n')[line - 1],
+    // Opens the last step again, so what follows belongs to it (test/smart-keys-editor.test.js undoes it in the editor itself).
+    popStackElement() {} };
   const editor = { getModel: () => model, getSelections: () => carets.map(at => caretAt(at)), getSelection: () => caretAt(carets[0]), getPosition: () => placeOf(carets[0]), hasTextFocus: () => true, pushUndoStop: () => steps.push('stop'), revealPosition() {},
     // As the editor does it: every caret has a command or none, the changes are made together, and a caret that was kept moves with them.
     executeCommands(_, commands) {
@@ -110,11 +112,11 @@ async function open(marked, { language = 'java', settings = {}, eol = '\n', tabs
       carets = next; steps.push('change'); commands.forEach((command, index) => { if (!command) return; const found = command.computeCursorState(model, { getTrackedSelection: id => caretAt(after.get(id)) }); carets[index] = offsetOf(found.positionLineNumber, found.positionColumn); });
     },
     executeCommand(source, command) { this.executeCommands(source, [command]); }, executeEdits() { throw Error('The closing keys change the text through commands.'); },
-    _getViewModel: () => ({ getCursorAutoClosedCharacters: () => [] }), onDidType: listener => { typed = listener; return { dispose() {} }; }, onDidDispose: () => ({ dispose() {} }) };
+    _getViewModel: () => ({ getCursorAutoClosedCharacters: () => [] }), onWillType: listener => { willType = listener; return { dispose() {} }; }, onDidType: listener => { typed = listener; return { dispose() {} }; }, onDidDispose: () => ({ dispose() {} }) };
   connectSmartKeys({ editors: { listCodeEditors: () => [editor], onCodeEditorAdd: () => ({ dispose() {} }) }, active: () => editor, setting: key => settings[key], context: () => '', on() {}, keep() {},
     ...run === null ? {} : { run: command => { asked.push(command); return (run ?? (async () => true))(command); } } });
   return { asked, steps, shown: () => joined(text, carets),
-    type(sign) { carets = carets.map((at, index) => { text = text.slice(0, at + index) + sign + text.slice(at + index); return at + index + 1; }); steps.push('type'); typed(sign); return joined(text, carets); } };
+    type(sign) { willType(sign); carets = carets.map((at, index) => { text = text.slice(0, at + index) + sign + text.slice(at + index); return at + index + 1; }); steps.push('type'); typed(sign); return joined(text, carets); } };
 }
 
 test('the braces of the rows of test/fixtures/smart-keys.json stand where IntelliJ IDEA put them', async () => {

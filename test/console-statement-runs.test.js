@@ -17,7 +17,7 @@ const { workstation } = require('./sql-file-profiles-host');
 
 class Tree {
   setScopes() {}
-  constructor() { this.onDidChangeTreeData = () => ({ dispose() {} }); this.options = {}; this.viewMode = 'project'; }
+  constructor() { this.onDidChangeTreeData = this.onDidDraw = () => ({ dispose() {} }); this.options = {}; this.viewMode = 'project'; }
   refresh() {} dispose() {} restoreState() {} setActivateCommand() {}
   getState() { return { scopes: [], fileNesting: {} }; }
   views() { return [{ id: 'project', label: 'Project' }]; }

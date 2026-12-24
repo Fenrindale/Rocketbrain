@@ -90,6 +90,11 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const documentListeners = new Map();
   const moveCalls = [];
   const events = [];
+  const shutdownListeners = new Set();
+  // Who asked for the focus, in the order it arrives: a view, or a part. The outline of Code OSS waits for a promise of its own first,
+  // so it comes after whatever is asked meanwhile. A container hands it to the view of it that had it last.
+  const focusTaken = [], lastFocusedIn = new Map();
+  const takeFocus = (id, container) => { const arrive = () => { focusTaken.push(id); if (container) lastFocusedIn.set(container, id); }; if (id === 'outline') setTimeout(arrive, 2); else arrive(); };
   const menus = [];
   const menuListeners = new Set();
   const notifyMenu = id => { for (const listener of menuListeners) listener({ has: menu => menu === id }); };
@@ -265,6 +270,8 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
         click() { this.listeners.get('click')?.(); },
         remove() {
           if (!this.parentElement) return;
+          // What leaves the page takes the focus with it.
+          if (document.activeElement && this.contains(document.activeElement)) document.activeElement = null;
           const index = this.parentElement.children.indexOf(this);
           if (index >= 0) this.parentElement.children.splice(index, 1);
           this.parentElement = undefined;
@@ -617,6 +624,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       if (serviceId === 'customEditorLabelService') return customEditorLabelIdentifier;
       if (serviceId === 'accessibilitySignalService') return accessibilitySignalIdentifier;
       if (serviceId === 'themeService') return themeIdentifier;
+      if (serviceId === 'lifecycleService') return decorate;
       if (['debugService', 'modelService', 'textModelService', 'openerService', 'instantiationService', 'markerService', 'ILanguageFeaturesService', 'languageService'].includes(serviceId)) return decorate;
       assert.equal(serviceId, 'nativeHostService');
       return nativeHostIdentifier;
@@ -646,7 +654,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     events.push(['command', id, ...args]);
     if (id === 'outline.focus') {
       openingOutlineViaFocus = true;
-      try { return await instance.views.openView('outline'); }
+      try { return await instance.views.openView('outline', !args[0]?.preserveFocus); }
       finally { openingOutlineViaFocus = false; }
     }
     if (id === 'workbench.action.moveSideBarLeft') sidebarPosition = 0;
@@ -754,7 +762,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       centerMainEditorLayout(value) { centered = value; events.push(['centered', value]); },
       // Code OSS hears the blur of a view a moment later, and not at all when the view has moved to another container by then.
       focusPart(part) {
-        events.push(['focus-part', part]);
+        events.push(['focus-part', part]); takeFocus(part);
         const view = contextValues.get('focusedView'), home = viewContainers.get(view);
         if (view && part === 'workbench.parts.editor') setTimeout(() => { if (contextValues.get('focusedView') === view && viewContainers.get(view) === home) contextValues.set('focusedView', ''); }, 0);
       },
@@ -832,17 +840,17 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       async openViewContainer(id, focus) {
         events.push(['open-container', id]);
         await settings.beforeOpenViewContainer?.(id, focus);
-        showTool(id);
+        showTool(id); if (focus) takeFocus(lastFocusedIn.get(id) ?? id, id);
         containerListener({ id, visible: true });
       },
-      async openView(id) {
+      async openView(id, focus) {
         events.push(['open-view', id]);
         if (id === 'workbench.view.search' && settings.searchView) return settings.searchView;
         if (id === 'outline' && settings.outlineDirectOpenFails && !openingOutlineViaFocus) return undefined;
         if (viewExpanded.has(id)) viewExpanded.set(id, true);
         if (id === 'rocketbrain.project') projectTree.container = nativeProjectTreeContainer;
         if (id === 'rocketbrain.databases') databaseTree.container = nativeDatabaseTreeContainer;
-        showTool(id);
+        showTool(id); if (focus) takeFocus(id, viewContainers.get(id) ?? id);
         viewListener({ id, visible: true });
         return viewExpanded.has(id) ? {
           id, isBodyVisible: () => viewExpanded.get(id),
@@ -927,6 +935,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       async focusWindow(options) { events.push(['focus-window', options.targetWindowId]); } },
     settings.accessibilitySignalService ?? { async playSound(sound, many) { events.push(['play-sound', sound.fileName, many]); } },
     { getColorTheme: () => settings.colorTheme ?? { settingsId: 'Rocketbrain Dark', themeTokenColors: [], colorMap: {}, getDefault: () => undefined } },
+    { onWillShutdown(fn) { shutdownListeners.add(fn); return { dispose() { shutdownListeners.delete(fn); } }; } },
   );
 
   const header = title.querySelector('.rb-workbench-header');
@@ -943,7 +952,9 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     customEditorLabels, openMenu: id => menuRegistry.getMenuItems({ id }), menuKeys: () => registrationGlobal.rocketbrainMenuKeys,
     // What the patched tree and tab renderers call with each row and tab they draw.
     drawn: element => registrationGlobal.rocketbrainFileColors?.(element), gutterActions,
-    dispose: () => instance.dispose(), instance,
+    dispose: () => instance.dispose(), instance, focusTaken,
+    // The end of the window as Code OSS has it: it is announced, the contributions are taken down, and only then does the page hear of it.
+    endWindow() { for (const listener of [...shutdownListeners]) listener({ reason: 2 }); instance.dispose(); windowListeners.get('beforeunload')?.(); },
     openView: id => instance.views.openView(id),
     contextValue: key => contextValues.get(key), rail, header, viewExpanded,
     projectTree, filesTree, nativeProjectTreeContainer, databaseTree, nativeDatabaseTreeContainer, auxiliaryWindows,

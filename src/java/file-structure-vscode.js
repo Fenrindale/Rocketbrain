@@ -84,12 +84,18 @@ function registerFileStructure(vscode,{java,readJava,output,retries=RETRIES}) {
 
   async function outline(document,token,next) {
     if (!available(document)) return next(document,token);
-    try {return (await read(document,token)).symbols.roots.map(toOutline);}
-    catch (error) {
+    try {
+      const found=await read(document,token);
+      if (isUnknown(found)&&!token?.isCancellationRequested) readAgain(document);
+      return found.symbols.roots.map(toOutline);
+    } catch (error) {
       if (!token?.isCancellationRequested && !disposed) {output.appendLine('File structure: '+error.message);readAgain(document);}
       return [];
     }
   }
+
+  // A text with a body and not one declaration: the engine has answered, but does not know the file yet.
+  const isUnknown=({text,symbols})=>!symbols.roots.length&&text.includes('{');
 
   // Code OSS keeps the outline of a text until the text changes, an empty one as well, so a file that was opened while
   // the engine was busy would stay without structure and code vision. Read it again later and let go of what was kept.
@@ -102,7 +108,7 @@ function registerFileStructure(vscode,{java,readJava,output,retries=RETRIES}) {
     const timer=setTimeout(async ()=>{
       const current=()=>!disposed&&!document.isClosed&&document.version===version&&waiting.get(key)?.timer===timer;
       try {
-        if (current()) await read(document);
+        if (current()&&isUnknown(await read(document))) throw Error('The file is not known yet.');
         if (!current()) return;
         waiting.delete(key);
         // Providers that change drop the outlines that were kept. This one has no symbols of its own.

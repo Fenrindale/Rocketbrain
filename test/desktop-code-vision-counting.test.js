@@ -24,11 +24,11 @@ function open(t, { lines = textOf(40), language = 'java', options = {}, height =
   const element = () => ({ className: '', style: {}, children: [], append(...nodes) { this.children.push(...nodes); }, addEventListener() { }, removeEventListener() { }, classList: { add() { }, remove() { }, toggle() { }, contains: () => false }, get text() { return this.children.map(child => child.text ?? '').join('') || (this.textContent ?? ''); } });
   const document = { defaultView: { setTimeout: (run, ms) => setTimeout(run, ms), clearTimeout: id => clearTimeout(id) }, createElement: element }, zones = new Map(), hidden = []; let decorated = [], top = scrollTop, tall = height, next = 0;
   const modelOf = (name, own) => ({ lines: own, version: 1, uri: { scheme: 'file', toString: () => `file:///p/${name}` }, getVersionId() { return this.version; }, getLanguageId: () => language, getLineCount() { return this.lines.length; },
-    getLineMaxColumn(line) { return this.lines[line - 1].length + 1; }, getLineFirstNonWhitespaceColumn(line) { return this.lines[line - 1].search(/\S|$/u) + 1; } }); let model = modelOf('Shelf.java', lines);
+    getLineContent(line) { return this.lines[line - 1]; }, getLineMaxColumn(line) { return this.lines[line - 1].length + 1; }, getLineFirstNonWhitespaceColumn(line) { return this.lines[line - 1].search(/\S|$/u) + 1; } }); let model = modelOf('Shelf.java', lines);
   const isHidden = line => hidden.some(area => line >= area.startLineNumber && line <= area.endLineNumber);
   const topOf = line => { let rows = 0; for (let index = 1; index < line; index++) if (!isHidden(index)) rows++; return (rows + [...zones.values()].filter(zone => zone.afterLineNumber < line).length) * ROW; };
   const onScreen = () => model.lines.map((_, index) => index + 1).filter(line => !isHidden(line) && topOf(line) + ROW > top && topOf(line) < top + tall);
-  const editor = { getModel: () => model, getContainerDomNode: element, _getViewModel: () => ({ getHiddenAreas: () => hidden }), getTopForLineNumber: topOf, getScrollTop: () => top, setScrollTop(value) { if (value === top) return; top = value; fire('scroll'); }, getOffsetForColumn: (_line, column) => (column - 1) * 8, getLayoutInfo: () => ({ width: 700, height: tall }),
+  const editor = { getModel: () => model, getContainerDomNode: element, _getViewModel: () => ({ getHiddenAreas: () => hidden }), getTopForLineNumber: topOf, getScrollTop: () => top, setScrollTop(value) { if (value === top) return; top = value; fire('scroll'); }, /* like the editor: a line that is not drawn has none */ getOffsetForColumn: (line, column) => onScreen().includes(line) ? (column - 1) * 8 : -1, getLayoutInfo: () => ({ width: 700, height: tall }),
     getVisibleRanges() { const ranges = []; for (const line of onScreen()) if (ranges.at(-1)?.endLineNumber === line - 1) ranges.at(-1).endLineNumber = line; else ranges.push({ startLineNumber: line, startColumn: 1, endLineNumber: line, endColumn: 1 }); return ranges; },
     createDecorationsCollection: () => ({ set(list) { decorated = list; }, clear() { decorated = []; } }), changeViewZones: change => change({ addZone(zone) { zones.set(`z${++next}`, zone); return `z${next}`; }, removeZone: id => zones.delete(id) }),
     onDidChangeModel: on('model'), onDidChangeModelContent: on('content'), onDidChangeHiddenAreas: on('hidden'), onDidScrollChange: on('scroll'), onDidLayoutChange: on('layout'), onDidFocusEditorText: on('focus'), onDidDispose: on('dispose') };
@@ -48,6 +48,8 @@ function open(t, { lines = textOf(40), language = 'java', options = {}, height =
     async rest(ms = 150) { await settle(ms); await settle(20); return view.taken(); },
     beside: () => Object.fromEntries(decorated.filter(one => /rb-vision-usages/u.test(one.options.after.inlineClassName)).map(one => [nameAt(one.range.startLineNumber), one.options.after.content.replace(/\u00a0/gu, ' ')])),
     above: () => Object.fromEntries([...zones.values()].map(zone => [nameAt(zone.afterLineNumber + 1), zone.domNode.children[0].text])),
+    /** How far in each row begins, in px. */
+    indents: () => Object.fromEntries([...zones.values()].map(zone => [nameAt(zone.afterLineNumber + 1), zone.domNode.children[0].style.paddingLeft])),
     showLine(line) { editor.setScrollTop(topOf(line)); }, screenTop: line => topOf(line) - top,
     fold(startLineNumber, endLineNumber) { hidden.push({ startLineNumber, endLineNumber }); fire('hidden'); }, unfold() { hidden.length = 0; fire('hidden'); }, resize(value) { tall = value; fire('layout'); },
     type(line, text) { const before = model.lines[line - 1]; model.lines[line - 1] = before + text; model.version++; fire('content', { changes: [{ range: { startLineNumber: line, startColumn: before.length + 1, endLineNumber: line, endColumn: before.length + 1 }, text }] }); },
@@ -113,6 +115,49 @@ test('the next file has its lines with its declarations, before anything of it i
   // An engine that has gone keeps no empty lines, neither here nor in the file after it.
   view.place.answer = () => null; view.show('Third.java', textOf(3)); await view.rest(50); await view.rest(); assert.equal(view.zones.size, 0);
   view.show('Fourth.java', textOf(3)); view.place.wait = new Promise(() => { }); await view.rest(50); assert.equal(view.zones.size, 0);
+});
+
+test('a file that is shown again has its rows and its last numbers at once, and its text does not move', async t => {
+  const view = await open(t, { options: { 'vision.position': 'top' } }).start(), numbers = view.above(), text = [3, 8].map(line => [line, view.screenTop(line)]); assert.equal(numbers.m0, '2 usages'); view.taken();
+  view.show('Other.java', textOf(3)); await view.rest(200); view.taken(); view.reads.length = 0;
+  // Nothing has been read or counted yet when the file comes back.
+  view.show('Shelf.java', textOf(40)); assert.deepEqual(view.reads, []); assert.deepEqual(view.above(), numbers); assert.deepEqual(text.map(([line]) => [line, view.screenTop(line)]), text);
+  // The old numbers stay until the engine has said the new ones, also while it says nothing.
+  let answer; view.place.wait = new Promise(resolve => { answer = resolve; }); view.place.answer = value => ({ ...value, usages: 'new' }); await view.rest(0); assert.equal(view.reads.length, 1, 'it is read at once'); assert.deepEqual(view.above(), numbers);
+  view.place.wait = undefined; answer(); assert.deepEqual((await view.rest()).slice(0, 2), ['m0', 'm1']); assert.equal(view.above().m0, 'new'); assert.deepEqual(text.map(([line]) => [line, view.screenTop(line)]), text);
+});
+
+test('a count that answers just after another file came up is not about the rows of that file', async t => {
+  const view = await open(t).start(); view.show('Other.java', textOf(3)); await view.rest(200); const shown = view.beside(); assert.equal(shown.m0, '2 usages');
+  let answer; view.place.wait = new Promise(resolve => { answer = resolve; }); view.show('Shelf.java', textOf(40)); await view.settle(); await view.settle(); view.taken();
+  view.place.answer = value => ({ ...value, usages: 'of Shelf' }); view.show('Other.java', textOf(3)); view.place.wait = undefined; answer(); for (let step = 0; step < 80; step++) await turn();
+  assert.deepEqual([view.taken(), view.beside()], [[], shown]);
+});
+
+test('of a file that has changed meanwhile only the lines that are the same show what they had', async t => {
+  const view = await open(t, { options: { 'vision.position': 'top' } }).start(); view.show('Other.java', textOf(3)); await view.rest(200);
+  const own = textOf(40); own[2] = '    int moved() {'; view.show('Shelf.java', own); assert.deepEqual([view.above().Shelf, view.above().m0, view.above().m1], ['5 usages', undefined, '2 usages']);
+  await view.rest(); assert.equal(view.above().m0, '5 usages', 'the number of the method that is there now');
+  // It is shorter by now: nothing stands behind its end, and a closed editor hands on what it showed as well.
+  view.show('Other.java', textOf(3)); await view.rest(200); view.show('Shelf.java', textOf(1)); assert.deepEqual(Object.keys(view.above()), ['Shelf']);
+});
+
+test('a folded method that comes back gets no row before its fold is there again', async t => {
+  const view = open(t, { options: { 'vision.position': 'top' } }); view.fold(4, 6); await view.start(); assert.equal(view.above().m0, undefined); const rows = Object.keys(view.above());
+  view.unfold(); view.fold(4, 6); await view.rest(); view.show('Other.java', textOf(3)); view.hidden.length = 0; await view.rest(200);
+  // The folds of a tab come a moment behind its text.
+  view.show('Shelf.java', textOf(40)); assert.deepEqual(Object.keys(view.above()), rows); view.fold(4, 6); await view.rest(); assert.equal(view.above().m0, undefined);
+  view.unfold(); await view.rest(); assert.equal(view.above().m0, '2 usages');
+});
+
+test('the row of a line that is not on the screen begins where its text does', async t => {
+  const view = await open(t, { options: { 'vision.position': 'top' } }).start(), { indents } = view; assert.ok(!view.onScreen().includes(103));
+  assert.deepEqual([indents().Shelf, indents().m0, indents().m20], ['0px', '32px', '32px']);
+});
+
+test('the row of a line that is alone with its blanks gets its place when it is seen', async t => {
+  const lines = textOf(40); lines[2] = `    ${lines[2]}`; const view = await open(t, { lines, scrollTop: 102 * ROW, options: { 'vision.position': 'top' } }).start(), { indents } = view; assert.deepEqual([indents().m20, indents().m39], ['32px', '32px']);
+  view.editor.setScrollTop(0); await view.settle(20); assert.deepEqual([indents().Shelf, indents().m0, indents().m1], ['0px', '64px', '32px']);
 });
 
 test('without the numbers of usages nothing is reserved, and a closed editor asks nothing more', async t => {

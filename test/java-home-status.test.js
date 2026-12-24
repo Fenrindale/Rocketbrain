@@ -6,18 +6,19 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 const projectAnalysis = require('../src/java/project-analysis-core');
+const { applyDesktopExtensionProfile } = require('../desktop/extension-profile.cjs');
 
 test('the desktop status bar shows Java only while something is wrong or going on', async () => {
   const callbacks = { folders: [], opened: [], closed: [], active: [] };
   const commands = new Map();
-  const bars = [];
+  const bars = [], engineStates = [], enabled = [true];
   const disposable = () => ({ dispose() {}, refresh() {}, async stop() {},
     async stopSessions() {}, hasActiveSessions: () => false, hasActiveRunsOrTasks: () => false });
   const on = key => callback => { callbacks[key].push(callback); return disposable(); };
-  let logs = 0, report, autostart, published = 0; const read = [];
+  let logs = 0, report, autostart, published = 0, eclipse = {}, bundled; const read = [];
   const output = { appendLine() {}, show() { logs++; }, dispose() {} };
   const vscode = {
-    StatusBarAlignment: { Left: 1, Right: 2 }, env: {},
+    StatusBarAlignment: { Left: 1, Right: 2 }, env: {}, Uri: { file: fsPath => ({ fsPath }) },
     window: {
       activeTextEditor: undefined,
       createOutputChannel: () => output,
@@ -31,7 +32,7 @@ test('the desktop status bar shows Java only while something is wrong or going o
     },
     workspace: {
       isTrusted: true, workspaceFolders: [], textDocuments: [],
-      getConfiguration: () => ({ get(_key, fallback) { return fallback; } }),
+      getConfiguration: () => ({ get(key, fallback) { return key === 'enabled' ? enabled[0] : fallback; } }),
       createFileSystemWatcher: disposable,
       onDidChangeWorkspaceFolders: on('folders'),
       onDidOpenTextDocument: on('opened'),
@@ -40,7 +41,7 @@ test('the desktop status bar shows Java only while something is wrong or going o
       onDidChangeConfiguration: disposable
     },
     commands: {
-      executeCommand: async () => {},
+      executeCommand: async (id, key, value) => { if (id === 'setContext' && key === 'rocketbrain.javaEngineState') engineStates.push(value); },
       registerCommand(id, handler) { commands.set(id, handler); return disposable(); }
     }
   };
@@ -53,7 +54,7 @@ test('the desktop status bar shows Java only while something is wrong or going o
       workspacePath: 'C:\\fixture-workspace' }) }],
     ['../workspace-mode', { isRocketbrainDesktop: () => true }],
     ['./desktop-runtime', { desktopJavaHome: () => undefined,
-      discoverDesktopJdk: () => undefined, inspectDesktopRuntime: () => ({}) }],
+      discoverDesktopJdk: () => undefined, inspectDesktopRuntime: () => ({ problems: [] }) }],
     ['./project-sdks', { createSdkTable: () => ({ list: () => [], update() {} }) }],
     ['./source-root-start', { triggerFiles: async () => [], addTestFolders: async () => {} }],
     ['./project-sdk-banner', { registerProjectSdkBanner: () => banner }],
@@ -67,7 +68,8 @@ test('the desktop status bar shows Java only while something is wrong or going o
       definitionUnavailableReason: () => undefined,
       javaDocumentSelector: []
     }],
-    ['./bundled-engine', { bundledEngine: () => undefined }],
+    ['./bundled-engine', { bundledEngine: () => bundled }],
+    ['./eclipse-isolated-model', { inspectEclipseMetadata: () => eclipse, jdtMetadataKey: () => undefined, validJdtGeneratedMetadata: () => false }],
     ['./project-analysis-core', projectAnalysis],
     ['./definition-feedback', require('../src/java/definition-feedback')],
     ['./local-definition', { registerLocalDefinitionHover: disposable }],
@@ -122,5 +124,21 @@ test('the desktop status bar shows Java only while something is wrong or going o
     vscode.window.activeTextEditor = javaEditor;
     emit('active');
     assert.equal(engineStatus.visible, false, 'a new attempt clears the failure');
+
+    // Java Projects is empty in all of these states, and says why with what the desktop app has left of its texts.
+    const stateOf = async change => { change(); await java.start(); return engineStates.at(-1); };
+    vscode.workspace.workspaceFolders.push({ uri: { fsPath: 'C:\\fixture-project' } });
+    assert.deepEqual([await stateOf(() => { eclipse = { present: true }; }), await stateOf(() => { eclipse = { unsafe: true }; }), await stateOf(() => { eclipse = {}; }), await stateOf(() => { enabled[0] = false; }), await stateOf(() => { vscode.workspace.isTrusted = false; enabled[0] = true; })],
+      ['eclipse-review-required', 'eclipse-scan-incomplete', 'setup-required', 'disabled', 'restricted']);
+    // Show Java Log of the folder that could not be looked through opens the log, also of a project without an SDK.
+    vscode.workspace.isTrusted = true; eclipse = { unsafe: true }; await java.start(); logs = 0; bundled = {}; await commands.get('rocketbrain.java.engineProblem')(); bundled = undefined;
+    assert.deepEqual([engineStates.at(-1), logs], ['eclipse-scan-incomplete', 1]);
+    const texts = applyDesktopExtensionProfile(require('../package.json')).contributes.viewsWelcome.filter(entry => entry.view === 'rocketbrain.javaProjects');
+    const holds = (when, state) => new Function('state', 'return ' + when.replace(/[A-Za-z][\w.-]*/gu, word => `state[${JSON.stringify(word)}]`).replace(/([!=])= state\[("[^"]+")\]/gu, '$1== $2'))(state);
+    for (const name of new Set([...engineStates, ...[...source.matchAll(/\bupdate\('([\w-]+)'/gu)].map(([, name]) => name).filter(name => !['running', 'configuration-required'].includes(name))])) {
+      const said = texts.filter(({ when }) => holds(when, { 'rocketbrain.javaEngineState': name, isWorkspaceTrusted: name !== 'restricted', workspaceFolderCount: 1 }));
+      assert.equal(said.length, 1, `${name}: ${said.map(entry => entry.contents).join(' | ')}`);
+      for (const [, id] of said[0].contents.matchAll(/\(command:([^?)]+)/gu)) assert.ok(id.startsWith('workbench.') || id.startsWith('rocketbrain.java.project') || commands.has(id), id);
+    }
   } finally { await java.dispose(); }
 });

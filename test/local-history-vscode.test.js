@@ -5,6 +5,7 @@ const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
+const { registerDesktopEditorShortcuts } = require('../src/desktop-editor-shortcuts');
 const { setting } = require('./helpers/history-setting');
 
 const names = ({ rows }) => rows.map(({ name }) => name);
@@ -129,4 +130,32 @@ test('the history of chosen lines shows only these lines', async t => {
   assert.deepEqual([side.left.text, side.left.from, side.right.text, side.right.from], ['one\ntwo', 1, 'one\nTWO', 2]);
   // Consoles have a history of their own.
   const file = path.join(rig.storage, 'query-consoles', 'console.sql'); fs.writeFileSync(file, 'select 1'); assert.ok(rig.history.storeOf(file)); assert.notEqual(rig.history.storeOf(file), rig.history.storeOf(rig.at('a.txt')));
+});
+
+test('a scratch file made with the keys has a history from its first moment, in a new profile too', async t => {
+  const rig = await setting(t), { vscode } = rig, { Uri } = vscode, folder = path.join(rig.storage, 'scratches'), opened = [];
+  // The storage of the application has an address of its own kind.
+  const storage = Object.assign(Uri.file(rig.storage), { scheme: 'vscode-userdata' }), nothing = () => ({ dispose() {} });
+  Uri.joinPath = (base, ...names) => Object.assign(Uri.file(path.join(base.fsPath, ...names)), { scheme: base.scheme });
+  Object.assign(vscode, { ThemeColor: class {}, CodeActionKind: { RefactorRewrite: {} }, languages: { registerCodeActionsProvider: nothing } });
+  Object.assign(vscode.window, { createTextEditorDecorationType: nothing, onDidChangeActiveTextEditor: nothing, showTextDocument: async document => { opened.push(document); vscode.window.activeTextEditor = { document }; } });
+  Object.assign(vscode.workspace, { onDidChangeTextDocument: nothing, openTextDocument: async uri => { const document = { uri, isDirty: false, getText: () => fs.readFileSync(uri.fsPath, 'utf8') }; vscode.workspace.textDocuments.push(document); return document; },
+    fs: { createDirectory: async uri => { fs.mkdirSync(uri.fsPath, { recursive: true }); }, readDirectory: async uri => fs.readdirSync(uri.fsPath).map(name => [name, 1]), writeFile: async (uri, bytes) => { fs.writeFileSync(uri.fsPath, bytes); } } });
+  registerDesktopEditorShortcuts(vscode, { subscriptions: [], globalStorageUri: storage, globalStoragePath: rig.storage });
+  rig.answer((request, id) => id === 'rocketbrain.desktop.newListPopup' ? request.rows.find(({ label }) => label === 'Plain text').id : undefined);
+  const make = text => vscode.commands.executeCommand('rocketbrain.editor.scratchFile', text), heard = name => rig.watchers.find(({ base }) => base === folder).kinds.create.fire(Uri.file(path.join(folder, name)));
+  // The first look, which the start of the application takes, is over.
+  await rig.history.storeOf(path.join(folder, 'x'))?.scan();
+  await make(); heard('scratch.txt'); await make('one\n'); heard('scratch_1.txt'); await rig.history.flush();
+  assert.deepEqual(opened.map(({ uri }) => [uri.scheme, path.relative(folder, uri.fsPath)]), [['file', 'scratch.txt'], ['file', 'scratch_1.txt']]);
+  const found = rig.history.storeOf(path.join(folder, 'x')), rows = async name => (await found.rows(name)).map(row => row.name);
+  assert.deepEqual([await rows('scratch.txt'), await rows('scratch_1.txt')], [['Create scratch.txt'], ['Create scratch_1.txt']]);
+  assert.equal(String(await found.content((await found.changes('scratch_1.txt', [(await found.rows('scratch_1.txt'))[0].id]))[0].after)), 'one\n');
+  await rig.call('show'); assert.deepEqual([rig.errors, rig.shown.at(-1).title], [[], 'Local History: scratch_1.txt']);
+  // A tab that an earlier version left with the address of the storage.
+  const old = { uri: Uri.joinPath(storage, 'scratches', 'scratch.txt'), text: 'typed\n', isDirty: true, getText: () => old.text }; vscode.workspace.textDocuments.splice(0, 9, old); vscode.window.activeTextEditor = { document: old };
+  let side; rig.answer(async ({ id }) => { const { rows: [last] } = await rig.call('ask', { id, action: 'rows' }); side = await rig.call('ask', { id, action: 'sides', ids: [last.id] }); });
+  await rig.call('show'); assert.deepEqual([rig.errors, side.right.text], [[], 'typed\n']);
+  fs.writeFileSync(old.uri.fsPath, old.text); rig.events.onDidSaveTextDocument.fire(old); await rig.history.flush();
+  assert.deepEqual(await rows('scratch.txt'), ['Modify scratch.txt', 'Create scratch.txt']);
 });

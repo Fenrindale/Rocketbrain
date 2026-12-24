@@ -32,35 +32,39 @@ function reportPhase(report) {
 }
 
 function createProjectAnalysisMonitor(onChange = () => {}) {
-  let phase = 'idle', percent = null, generation = 0;
+  // job: the one that is shown, once the engine was ready. At the start more work follows each job, and ready() ends all of it.
+  let phase = 'idle', percent = null, generation = 0, wasReady = false, job;
   function snapshot() {
     const active = ['starting', 'scanning', 'analyzing'].includes(phase);
     return { phase, label: phases[phase], active, percent,
       canPause: false, canCancel: false, generation };
   }
   const changed = () => { onChange(snapshot()); };
+  const rest = (next, isReady) => { job = undefined; wasReady = isReady; if (phase !== next) { phase = next; percent = null; changed(); } };
   return {
     snapshot,
     begin() {
       generation++;
-      phase = 'starting'; percent = null;
+      phase = 'starting'; percent = null; wasReady = false; job = undefined;
       changed();
     },
     progress(report) {
-      const next = reportPhase(report);
+      // A job of the engine goes on under other names, and its end comes under the last of them.
+      const isSameJob = job !== undefined && report?.id === job, next = reportPhase(report) ?? (isSameJob ? phase : null);
       if (!next) return;
       if (phase === 'idle' || phase === 'error' || phase === 'ready') generation++;
       phase = next;
-      percent = percentage(report);
+      percent = percentage(report) ?? (isSameJob ? percent : null);
+      job = wasReady ? report.id : undefined;
       if (report?.complete === true) {
-        phase = next === 'scanning' ? 'analyzing' : 'ready';
-        percent = null;
+        phase = next === 'scanning' && !wasReady ? 'analyzing' : 'ready';
+        percent = null; job = undefined;
       }
       changed();
     },
-    ready() { if (phase !== 'ready') { phase = 'ready'; percent = null; changed(); } },
-    fail() { if (phase !== 'error') { phase = 'error'; percent = null; changed(); } },
-    stop() { if (phase !== 'idle') { phase = 'idle'; percent = null; changed(); } }
+    ready() { rest('ready', true); },
+    fail() { rest('error', false); },
+    stop() { rest('idle', false); }
   };
 }
 

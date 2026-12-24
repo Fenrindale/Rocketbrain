@@ -10673,7 +10673,7 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-editor .rb-inplace-delegate { margin-left: 6px; border: 1px solid var(--vscode-widget-border, var(--rb-border)); border-radius: 4px; background: var(--vscode-editorWidget-background); }
 :is(.rb-inplace-list, .rb-inplace-balloon, .rb-inplace-options, .rb-template-list) { box-sizing: border-box; border: 1px solid var(--vscode-widget-border, var(--rb-border)); border-radius: 4px; background: var(--vscode-editorWidget-background); color: var(--vscode-editorWidget-foreground, var(--vscode-foreground)); font: 13px/20px var(--vscode-font-family, sans-serif); box-shadow: 0 2px 8px var(--vscode-widget-shadow, rgba(0, 0, 0, .3)); z-index: 50; }
 .rb-inplace-list { min-width: 160px; max-width: 480px; }
-.rb-inplace-list[hidden] { display: none; }
+.rb-inplace-list[hidden] { display: none !important; }
 .rb-inplace-rows { max-height: 220px; overflow-y: auto; padding: 2px 0; }
 .rb-inplace-rows:empty { display: none; }
 .rb-inplace-row { padding: 1px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default; font-family: var(--vscode-editor-font-family, Consolas, monospace); }

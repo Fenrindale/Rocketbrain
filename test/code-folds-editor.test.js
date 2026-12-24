@@ -6,6 +6,7 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
+const { bookmarkBar } = require('./helpers/bookmark-bar.js');
 
 const checkout = process.env.ROCKETBRAIN_CODEOSS_SOURCE, real = { skip: checkout ? false : 'set ROCKETBRAIN_CODEOSS_SOURCE to a checkout of the pinned Code OSS' };
 let loaded;
@@ -262,6 +263,17 @@ test('a folded statement has its change and its breakpoint beside it, and a clic
   page.model.deltaDecorations(changes, [], 0); await page.settle(); assert.deepEqual([beside(7), beside(11).length], [[], 1]);
   // Left of the arrow it is the mark that opens the fold, further to the right the arrow: each opens it once.
   for (const offset of [2, 7]) { await page.pressBeside(11, 'dirty-diff-glyph rocketbrain-fold-carried', offset); assert.equal(page.view.getHiddenAreas().length, 1, `${offset} pixels`); assert.deepEqual(beside(11), []); await page.toggle(11); assert.equal(page.view.getHiddenAreas().length, 2); }
+  page.close();
+});
+
+test('a bookmark in a folded statement is seen at its line', real, async () => {
+  const bar = bookmarkBar(), page = await open(SHELF), [mark] = page.model.deltaDecorations([], [{ range: new page.code.Range(7, 1, 7, 1), options: bar }], 0); await page.settle();
+  const beside = line => (page.model.getLineDecorations(line, 1) ?? []).filter(({ options }) => options.className === bar.className).length, drawn = () => page.view.getDecorationsInViewport(new page.code.Range(1, 1, page.view.getLineCount(), 1)).filter(({ options }) => options.className === bar.className).length;
+  assert.deepEqual([beside(6), beside(10), drawn(), page.screen()], [1, 0, 1, OPENED]);
+  // It moves with its method, stands at its own line alone when the method is open, and comes back with the fold.
+  page.editor.executeEdits('edit', [{ range: new page.code.Range(2, 1, 2, 1), text: '\n' }]); await page.settle(); assert.deepEqual([beside(6), beside(7), drawn()], [0, 1, 1]);
+  await page.toggle(7); assert.deepEqual([beside(7), beside(8), drawn()], [0, 1, 1]); await page.toggle(7); assert.deepEqual([beside(7), drawn()], [1, 1]);
+  page.model.deltaDecorations([mark], [], 0); await page.settle(); assert.deepEqual([beside(7), drawn()], [0, 0]);
   page.close();
 });
 

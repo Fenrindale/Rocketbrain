@@ -99,6 +99,8 @@ const SORT_CHOICES = Object.freeze([
 ]);
 const PREVIEW_MAX_BYTES = 256 * 1024;
 const PREVIEW_MAX_LINES = 5000;
+// How long a selection that is gone may still come back with the rows of a refresh.
+const GONE_AFTER = 500;
 const localUri = uri => uri?.scheme === 'file' && !uri.authority && !uri.query && !uri.fragment &&
   typeof uri.fsPath === 'string' && path.isAbsolute(uri.fsPath);
 const inside = (root, file) => {
@@ -174,7 +176,11 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
     published.set(key, value);
     void vscode.commands.executeCommand('setContext', key, value);
   };
+  const publishClick = () => publishContext('rocketbrain.project.openSingleClick',
+    Boolean(projectView.visible && project.options.openSingleClick));
+  let goneTimer;
   const publishSelection = () => {
+    clearTimeout(goneTimer);
     const item = selectedItem();
     const current = projectView.visible && item?.viewMode === project.viewMode;
     const special = current && project.specialFilesShown() && item?.nodeKind === 'specialFiles';
@@ -194,8 +200,15 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
       Boolean(specialFile && item.kind === 'console'));
     publishContext('rocketbrain.project.specialFolderSelected', Boolean(specialFolder));
     publishContext('rocketbrain.project.comparableSelection', Boolean(comparable));
-    publishContext('rocketbrain.project.openSingleClick',
-      Boolean(projectView.visible && project.options.openSingleClick));
+    publishClick();
+  };
+  // Between a refresh and the rows drawn after it the editor knows no row, so nothing seems to be selected, and it does not tell when the
+  // selection is back. What is not there then counts as gone only when no rows brought it back.
+  const publishRows = () => {
+    if (selectedItem() || !projectView.visible) { publishSelection(); return; }
+    publishClick();
+    clearTimeout(goneTimer);
+    goneTimer = setTimeout(publishSelection, GONE_AFTER);
   };
 
   async function chooseView() {
@@ -684,7 +697,7 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
   if (projectView.onDidChangeActiveItem) subscriptions.push(projectView.onDidChangeActiveItem(publishSelection));
   if (projectView.onDidChangeSelection) subscriptions.push(projectView.onDidChangeSelection(publishSelection));
   if (projectView.onDidChangeVisibility) subscriptions.push(projectView.onDidChangeVisibility(publishSelection));
-  subscriptions.push(project.onDidChangeTreeData(publishSelection));
+  subscriptions.push(project.onDidChangeTreeData(publishRows), project.onDidDraw(publishRows), { dispose: () => clearTimeout(goneTimer) });
   publishSelection();
   void publishScopes();
   void publishView();

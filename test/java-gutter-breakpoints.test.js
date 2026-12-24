@@ -46,11 +46,11 @@ async function open(glyphs) {
 }
 
 test('a breakpoint is offered only where a click sets one', real, async () => {
-  const page = await open(['codicon-rocketbrain-mark-blank', 'codicon-rocketbrain-mark-recursive', glyphClass, `codicon codicon-debug-breakpoint ${carriedClass}`]), offered = line => [[line, 'Click to add a breakpoint']];
+  const blank = 'codicon-rocketbrain-mark-blank codicon-debug-hint', page = await open([blank, 'codicon-rocketbrain-mark-recursive', glyphClass, `codicon codicon-debug-breakpoint ${carriedClass}`]), offered = line => [[line, 'Click to add a breakpoint']];
   // From the line above onto the mark: the offer goes and does not stay behind on the other line.
   assert.deepEqual(page.rest('glyph-margin', { line: 4 }), offered(4));
-  for (const kind of ['recursive', 'implemented', 'overridden', 'implementing', 'overriding']) { assert.deepEqual(page.rest(`cgmr codicon-rocketbrain-mark-${kind}`), [], kind); assert.deepEqual(page.rest('cgmr codicon-rocketbrain-mark-blank'), offered(5), 'the empty cell beside it'); }
+  for (const kind of ['recursive', 'implemented', 'overridden', 'implementing', 'overriding']) { assert.deepEqual(page.rest(`cgmr codicon-rocketbrain-mark-${kind}`), [], kind); assert.deepEqual(page.rest(`cgmr ${blank}`), offered(5), 'the empty cell beside it'); }
   assert.deepEqual([page.rest('line-numbers', { type: 3 }), page.rest('cgmr')], [offered(5), offered(5)]);
   for (const className of [`cgmr ${glyphClass}`, `cgmr ${glyphClass} rb-java-suite rb-java-failed`, `cgmr codicon codicon-debug-breakpoint ${carriedClass}`]) assert.deepEqual([page.rest(className), await page.press(className)], [[], []], className);
-  assert.deepEqual([page.rest('cgmr codicon codicon-debug-hint'), await page.press('cgmr codicon codicon-debug-hint'), await page.press('cgmr codicon-rocketbrain-mark-blank')], [offered(5), [5], [5]]);
+  assert.deepEqual([page.rest('cgmr codicon codicon-debug-hint'), await page.press('cgmr codicon codicon-debug-hint'), await page.press(`cgmr ${blank}`)], [offered(5), [5], [5]]);
 });

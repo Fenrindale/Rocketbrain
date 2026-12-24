@@ -236,6 +236,33 @@ test('what was said about one word goes with the next editor, after a while and 
   await java.stop(); assert.equal(said(), 'Java · Not running');
 });
 
+test('a question about a word that the editor called off says nothing of the engine or of the word', async t => {
+  const items = []; let answers;
+  const { editor, engine, settle } = await engineFor(t, { initialize: () => ({ capabilities: { textDocumentSync: { openClose: true, change: 2 }, definitionProvider: true } }), answer: method => method === 'textDocument/definition' ? new Promise(resolve => { answers = resolve; }) : null,
+    prepare: ({ vscode }) => { vscode.workspace.workspaceFolders = [{ uri: vscode.Uri.file(path.resolve('.')), name: 'shop', index: 0 }]; vscode.window.createStatusBarItem = () => { const item = { show() {}, hide() {}, dispose() {} }; items.push(item); return item; }; } });
+  const { vscode, lines, providers } = editor, document = editor.open(path.resolve('Spare.java'), 'class Spare {}'), said = () => items.find(item => /Java ·/u.test(item.text)).text.replace(/^\$\([a-z]+\) (?:Rocketbrain )?/u, '');
+  // Ctrl goes down with the mouse on a name, and up again before there is an answer.
+  const ask = async during => { const source = new vscode.CancellationTokenSource(), asked = providers.registerDefinitionProvider.map(([, provider]) => provider.provideDefinition(document, new vscode.Position(0, 7), source.token)); await during(); source.cancel(); answers?.(null); await Promise.all(asked); };
+  const before = said(); await ask(settle); assert.equal(said(), before, 'the engine is still starting'); assert.ok(lines.some(line => line.startsWith('definition cancelled;'))); assert.ok(!lines.some(line => /startup-incomplete/u.test(line)));
+  engine.sendNotification('language/status', { type: 'ServiceReady', message: 'OK' }); await settle(); assert.equal(said(), 'Java · Ready');
+  await ask(async () => { for (const end = Date.now() + 5000; !answers && Date.now() < end;) await settle(); assert.ok(answers); }); assert.equal(said(), 'Java · Ready', 'the engine was asked');
+});
+
+test('what is said of an import is over with it, whatever name the last of its work has', async t => {
+  const { java, engine, settle } = await engineFor(t, { prepare: ({ vscode }) => { vscode.workspace.workspaceFolders = [{ uri: vscode.Uri.file(path.resolve('.')), name: 'shop', index: 0 }]; } });
+  const status = type => engine.sendNotification('language/status', { type, message: 'OK' }), report = (id, task, workDone, complete = false) => engine.sendNotification('language/progressReport', { id, task, totalWork: 1000, workDone, complete });
+  const now = async () => { await settle(); const { phase, percent } = java.getState().projectAnalysis; return [phase, percent]; };
+  // At the start one job follows the other, until the engine is ready.
+  await report('a', 'Importing Maven project(s)', 250); await report('a', 'Resolve plugin dependency', 1000, true); assert.deepEqual(await now(), ['analyzing', 25]);
+  await status('ProjectStatus'); assert.deepEqual(await now(), ['analyzing', 25]); await status('ServiceReady'); assert.deepEqual(await now(), ['ready', null]);
+  // A module came back: its import goes on under other names, and ends under one of them.
+  await report('b', 'Importing Maven project(s)', 82); assert.deepEqual(await now(), ['analyzing', 8]); await report('c', 'Build', 1000, true); assert.deepEqual(await now(), ['analyzing', 8], 'another job');
+  await report('b', 'Resolve plugin dependency', 400); assert.deepEqual(await now(), ['analyzing', 40]); await report('b', 'Resolve plugin dependency', 1000, true); assert.deepEqual(await now(), ['ready', null]);
+  // The end of a job may be missing. What the engine says at the end of every import is enough.
+  await report('d', 'Importing Maven project(s)', 250); await status('ProjectStatus'); assert.deepEqual(await now(), ['ready', null]); await report('d', 'Resolve plugin dependency', 1000, true); assert.deepEqual(await now(), ['ready', null]);
+  await report('e', 'Scanning files', 1000, true); assert.deepEqual(await now(), ['ready', null], 'nothing follows it now');
+});
+
 test('the rest of a row of the list before is asked for in vain, and nobody hears of it', async t => {
   const row = { label: 'size() : int', data: { pid: '12' } }; let fails;
   const { client, editor } = await engineFor(t, { answer: method => { if (method === 'completionItem/resolve') throw fails; return null; } }), { lines } = editor;

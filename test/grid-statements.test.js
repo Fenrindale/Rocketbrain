@@ -37,6 +37,17 @@ test('a new row leaves generated and default columns to the server', () => {
   assert.equal(gridStatements({ ...target, dialect: 'postgresql', columns: columns.slice(0, 2) }, { inserts: [{}] })[0].line, 'INSERT INTO defs DEFAULT VALUES');
 });
 
+test('a number typed into a SQLite column without a type is a number, and a copied text stays the text it is', () => {
+  const target = { dialect: 'sqlite', name: 'loose', keySize: 1, rowIds: ['a', 'b'], rows: [['1', '7'], ['2', '1.10']], columns: [{ name: 'id', type: 'INTEGER', kind: 'integer', primaryKey: true }, { name: 'free', type: '', kind: 'decimal' }] };
+  const set = text => /free = (.*) WHERE/u.exec(gridStatements(target, { updates: [{ rowId: 'a', values: { free: { kind: 'value', text } } }] })[0].line)[1];
+  assert.deepEqual(['2.50', '3.00', '0.0', '-0.50', '12', '7'].map(set), ['2.50', '3.00', '0.0', '-0.50', '12', '7']);
+  assert.deepEqual(['007', '+5', '1.', '-0', '12345678901234567890', '0.12345678901234567', 'v2.50'].map(set), ["'007'", "'+5'", "'1.'", "'-0'", "'12345678901234567890'", "'0.12345678901234567'", "'v2.50'"]);
+  const long = `0.${'0'.repeat(200000)}x`; assert.equal(set(long), `'${long}'`);
+  // Clone Row writes the text of the other row.
+  assert.equal(set('1.10'), "'1.10'");
+  assert.equal(gridStatements(target, { inserts: [{ values: { id: { kind: 'default' }, free: { kind: 'value', text: '1.10' } } }] })[0].line, "INSERT INTO loose (free) VALUES ('1.10')");
+});
+
 test('names are quoted only where the engine needs it', () => {
   assert.equal(quoteName('crate', 'sqlite'), 'crate');
   assert.equal(quoteName('order', 'mysql'), '`order`');
@@ -61,8 +72,12 @@ test('values are written as their column and engine read them', () => {
   assert.equal(of('boolean', 'sqlserver', 'true'), '1');
   assert.equal(of('datetime', 'oracle', '2026-12-16 08:00:00'), "TIMESTAMP '2026-12-16 08:00:00'");
   assert.equal(literal('5', { name: 'x', kind: 'text', type: '' }, 'sqlite'), '5');
-  for (const number of ['0', '-12', '0.5', '1e+300', '2.5e-07']) assert.equal(literal(number, { name: 'x', kind: 'text', type: '' }, 'sqlite'), number);
-  for (const text of ['007', '+5', '1.', '.5', '-', '1e5']) assert.equal(literal(text, { name: 'x', kind: 'text', type: '' }, 'sqlite'), `'${text}'`, 'no number of SQLite looks like this');
+  // The kind of a column without a type is only what its first value tells.
+  for (const kind of ['text', 'decimal', 'integer', 'float']) {
+    for (const number of ['0', '-12', '0.5', '5.0', '1e+300', '1e+21', '2.5e-07', '5e-324', '9223372036854775807', '-9223372036854775808']) assert.equal(literal(number, { name: 'x', kind, type: '' }, 'sqlite'), number);
+    for (const text of ['007', '+5', '1.', '.5', '-', '1e5', '1.10', '2.500', '-0', '9223372036854775808', '12345678901234567890', '0.12345678901234567', '1e+400']) assert.equal(literal(text, { name: 'x', kind, type: '' }, 'sqlite'), `'${text}'`, `no number of SQLite looks like this: ${text} (${kind})`);
+  }
+  assert.equal(literal('1.10', { name: 'x', kind: 'decimal', type: 'NUMERIC' }, 'sqlite'), '1.10');
   assert.equal(literal('0x0a', { name: 'x', kind: 'text', type: 'TEXT' }, 'sqlite'), "'0x0a'");
 });
 

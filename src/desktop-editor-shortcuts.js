@@ -1,12 +1,13 @@
 'use strict';
 
 const { clipboardHistory } = require('./desktop-clipboard-history');
+const { localGlobalStorageUri } = require('./db/local-storage-uri');
 const { makeScratch, pickScratchLanguage } = require('./scratch-files');
 const { sqlBlockDestination } = require('./db/sql-format-script');
 const { registerDesktopSurround } = require('./desktop-surround-selection');
 const { reindentEditorLines } = require('./desktop-reindent-lines');
 const { unwrapChoices } = require('./java/unwrap');
-const { askEditor, missingEngine } = require('./java/engine-client');
+const { askEditor, hearEngines, missingEngine } = require('./java/engine-client');
 const { missingFormatter, missingImports } = require('./project-reformat-vscode');
 
 function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () => undefined, dialectOf = () => undefined,
@@ -128,8 +129,9 @@ function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () =>
   async function scratchFile(text) {
     const language = await pickScratchLanguage(vscode, getMode());
     if (!language) return;
-    const filename = await makeScratch(vscode, vscode.Uri.joinPath(context.globalStorageUri, 'scratches'), language.extension);
-    if (typeof text === 'string' && text) await vscode.workspace.fs.writeFile(filename, Buffer.from(text));
+    // The address the rows of the tree have. The storage has one of its own as well, and by that the same file would be another document.
+    const directory = vscode.Uri.joinPath(localGlobalStorageUri(context, vscode), 'scratches');
+    const filename = await makeScratch(vscode, directory, language.extension, typeof text === 'string' ? text : '');
     onScratchCreated();
     await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(filename), { preview: false });
   }
@@ -156,10 +158,13 @@ function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () =>
     const position = editor.selection.active;
     const isStale = () => ticket !== highlightRequest || vscode.window.activeTextEditor !== editor || document.version !== version ||
       !editor.selection.active.isEqual(position);
-    const { answer: marks, failure } = await askEditor(uri, ['textDocument/documentHighlight'], () => execute('vscode.executeDocumentHighlights', uri, position));
-    let usages = (marks || [])
-      .map(({ range, kind }) => ({ range, isWrite: kind === (vscode.DocumentHighlightKind?.Write ?? 2) }));
+    const { answer: marks, failure, isAsked } = await hearEngines(uri, ['textDocument/documentHighlight'], () => execute('vscode.executeDocumentHighlights', uri, position));
+    // Where no engine answers, the editor marks every equal word of the file, those in comments and texts too. These are no usages.
+    const absent = !failure && !isAsked && document.languageId === 'java' ? await missingEngine(vscode, false, true) : undefined;
     if (isStale()) return;
+    if (absent) return execute('rocketbrain.desktop.refactoring.hint', { message: absent });
+    let usages = (!failure && marks || [])
+      .map(({ range, kind }) => ({ range, isWrite: kind === (vscode.DocumentHighlightKind?.Write ?? 2) }));
     if (!usages.length) {
       const { answer: references, failure: unread } = await askEditor(uri, ['textDocument/references'], () => execute('vscode.executeReferenceProvider', uri, position));
       if (isStale()) return;

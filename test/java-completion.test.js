@@ -11,6 +11,7 @@ const test = require('node:test');
 const vm = require('node:vm');
 const { bracketsAfter, chosen, completionOptions, keyOf, opensNoList, shapeCompletions } = require('../src/java/completion-list');
 const { codeBefore } = require('../src/java/completion-text');
+const { markJdtCompletions, resolveJdtCompletion } = require('../src/java/jdt-completion-acceptance');
 const { completionPlace } = require('../src/java/completion-order');
 const { textAround } = require('../src/java/closing-keys');
 const { EXAMPLES, opposite, postfixTemplates, receiverAt, registerJavaPostfixTemplates, typedSource } = require('../src/java/postfix-templates');
@@ -30,9 +31,9 @@ const documentOf = text => ({ version: 1, languageId: 'java', isClosed: false, u
 
 const inMethod = (code, type = 'void') => `package demo;\n\nimport java.util.*;\n\nclass Spare {\n    int size;\n    static int COUNT;\n    ${type} go(String name) {\n        ${code}\n    }\n}\n`;
 /** A proposal as the engine gives it: name(arguments) : result, its kind, the last four digits of its number, the class it belongs to. */
-function proposal([name, kind, number, owner = '', text], { start, position, end }) {
+function proposal([name, kind, number, owner = '', text, tags], { start, position, end }) {
   const [, word, more = '', result = ''] = /^([^(:]+?)(\(.*\))?(?: : (.*))?$/u.exec(name), item = new CompletionItem({ label: word, ...more ? { detail: more } : {}, description: result }, CompletionItemKind[kind]);
-  return Object.assign(item, { sortText: number ? `99999${number}` : undefined, detail: owner && (kind === 'Method' || kind === 'Field' ? `${owner}.${word}${more} : ${result}` : `${owner}.${word}`), insertText: new SnippetString(text ?? word + (more ? more === '()' ? '()' : '(${0})' : '')), range: { inserting: new Range(start, position), replacing: new Range(start, end) }, command: { command: 'after', arguments: [null] } });
+  return Object.assign(item, { tags, sortText: number ? `99999${number}` : undefined, detail: owner && (kind === 'Method' || kind === 'Field' ? `${owner}.${word}${more} : ${result}` : `${owner}.${word}`), insertText: new SnippetString(text ?? word + (more ? more === '()' ? '()' : '(${0})' : '')), range: { inserting: new Range(start, position), replacing: new Range(start, end) }, command: { command: 'after', arguments: [null] } });
 }
 /** Where the word at the caret begins and ends. */
 const shapedAt = marked => { const at = marked.indexOf('|'), document = documentOf(marked.replace('|', '')); return { start: document.positionAt(completionPlace(document.getText(), at).start), position: document.positionAt(at), end: document.positionAt(at) }; };
@@ -142,6 +143,48 @@ test('the semicolon that ends an import closes the list', () => {
   assert.deepEqual(items.map(item => item.filterText).sort(), ['Map', 'Mapper', 'java.util.function.']);
 });
 
+/** A package as the engine names it: by its whole name, which it writes again from the first of the names on. isImport: in an import the end of the line comes with it. */
+function packageRow(name, document, position, isImport = true) {
+  const text = document.getText(), at = document.offsetAt(position), start = document.positionAt(at - /[\p{L}\p{N}_$.]*$/u.exec(text.slice(0, at))[0].length); let end = at; while (/[\p{L}\p{N}_$]/u.test(text[end] ?? '')) end++;
+  return Object.assign(new CompletionItem(name, CompletionItemKind.Module), { sortText: '999999164', filterText: isImport ? `${name}.*;` : name, insertText: new SnippetString(isImport ? `${name}.\${0:*};` : name), range: { inserting: new Range(start, position), replacing: new Range(start, document.positionAt(end)) } });
+}
+
+test('behind a dot a package is known by the rest of its name', () => {
+  const at = (marked, names, options = {}) => {
+    const document = documentOf(marked.replace('|', '')), offset = marked.indexOf('|'), position = document.positionAt(offset), { items } = shapeCompletions(vscode, document, position, { isIncomplete: false, items: names.map(name => packageRow(name, document, position, options.isImport)) }, options);
+    const written = item => ['inserting', 'replacing'].map(mode => `${document.getText().slice(0, document.offsetAt(item.range[mode].start))}${item.insertText.value}${document.getText().slice(document.offsetAt(item.range[mode].end))}`.split('\n')[position.line].trim()); return items.sort((a, b) => a.sortText < b.sortText ? -1 : 1).map(item => [item.label, item.filterText, ...written(item)]);
+  };
+  const names = ['java.util.logging', 'java.util.concurrent.locks'];
+  assert.deepEqual(at('import java.util.|\n', names), [['java.util.concurrent.locks', 'concurrent.locks.', 'import java.util.concurrent.locks.', 'import java.util.concurrent.locks.'], ['java.util.logging', 'logging.', 'import java.util.logging.', 'import java.util.logging.']]);
+  assert.deepEqual(at('import java.util.lo|cks\n', names).map(row => row.slice(2)), [['import java.util.concurrent.locks.cks', 'import java.util.concurrent.locks.'], ['import java.util.logging.cks', 'import java.util.logging.']]); assert.deepEqual(at('import java.util.Li|\n', names).map(([name]) => name), ['java.util.concurrent.locks'], 'the l of logging is a small one');
+  assert.deepEqual(at('import java.util.Li|\n', names, { letters: 'none' }).length, 2);
+  // In front of the first dot the whole name is typed, and what another package begins with is no part of it.
+  assert.deepEqual(at('import jav|\n', ['java.util']), [['java.util', 'java.util.', 'import java.util.', 'import java.util.']]); assert.deepEqual(at('import java.uti|\n', ['java.util', 'javax.util']).map(row => row.slice(0, 3)), [['java.util', 'util.', 'import java.util.'], ['javax.util', 'javax.util.', 'import javax.util.']]);
+  assert.deepEqual(at(inMethod('java.util.|'), names, { isImport: false }).map(row => row.slice(1, 3)), [['concurrent.locks', 'java.util.concurrent.locks'], ['logging', 'java.util.logging']], 'in code as well');
+});
+
+test('the engine tells more of a package, and only the rest of its name is still written', async () => {
+  const document = documentOf('import java.util.lo\n'), position = new Position(0, 19), result = markJdtCompletions(vscode, document, position, { isIncomplete: false, items: [packageRow('java.util.logging', document, position)] }), [item] = shapeCompletions(vscode, document, position, result).items;
+  // The answer of the engine is an item of its own, with the whole name and the range in front of all of it.
+  const resolved = await resolveJdtCompletion(vscode, item, {}, async () => Object.assign(packageRow('java.util.logging', document, position), { documentation: 'told' }));
+  assert.deepEqual([resolved.documentation, resolved.insertText.value, resolved.filterText, resolved.sortText], ['told', 'logging.', 'logging.', item.sortText]); assert.deepEqual([item.range.inserting.start.character, item.range.replacing.start.character], [17, 17]);
+});
+
+test('behind new the classes stand as near as they are, and those that fit the expected type first', () => {
+  const row = (name, number, pack) => [name, 'Constructor', number, pack, `${name}()`];
+  const objects = [row('ObjDoubleConsumer', 8843, 'java.util.function'), row('ObjID', 8843, 'java.rmi.server'), row('Object', 8603, 'java.lang'), row('Objects', 8843, 'java.util')];
+  assert.deepEqual(shaped(inMethod('Object o = new Obj|;'), objects).names, ['Object', 'Objects', 'ObjDoubleConsumer', 'ObjID']); assert.deepEqual(shaped(inMethod('new Obj|'), objects.map(([name, kind, , ...rest]) => [name, kind, 9164, ...rest])).names, ['Object', 'Objects', 'ObjDoubleConsumer', 'ObjID']);
+  assert.deepEqual(shaped(inMethod('throw new Runt|;'), [row('RuntimeErrorException', 8684, 'javax.management'), row('RuntimeException', 8684, 'java.lang'), row('RuntimeMXBean', 9164, 'java.lang.management')]).names, ['RuntimeException', 'RuntimeErrorException', 'RuntimeMXBean']);
+  assert.deepEqual(shaped(inMethod('var d = new Dat|;'), [row('Data', 9164, 'javax.xml.crypto'), row('DataFlavor', 9164, 'java.awt.datatransfer'), row('Date', 9164, 'java.util')]).names, ['Date', 'DataFlavor', 'Data']);
+  // The list that was recorded for a List<String>, without the two rows of the original's own making.
+  const lists = [row('Spare', 9164, 'demo'), row('Vector', 8684, 'java.util'), row('CopyOnWriteArrayList', 8684, 'java.util.concurrent'), row('LinkedList', 8684, 'java.util'), row('ArrayList', 8684, 'java.util'), row('Stack', 8684, 'java.util')], of = options => shaped(inMethod('List<String> l = new |;'), lists, options).names;
+  assert.deepEqual(of(), ['ArrayList', 'LinkedList', 'Stack', 'Vector', 'CopyOnWriteArrayList', 'Spare']);
+  const recent = ['demo.Spare', 'java.util.Stack']; assert.deepEqual(of({ recent }), ['Stack', 'ArrayList', 'LinkedList', 'Vector', 'CopyOnWriteArrayList', 'Spare'], 'what was chosen lately goes first among those that fit');
+  // The engine marks Integer as old, because its constructors are. It is still the only one that is a Number.
+  const numbers = of => [['InternalError', 'java.lang', of], ['Integer', 'java.lang', 8763, [1]], ['IntSummaryStatistics', 'java.util', of]].map(([name, pack, number, tags]) => [...row(name, number, pack), tags]);
+  assert.deepEqual(shaped(inMethod('Number n = new Int|;'), numbers(9163)).names, ['Integer', 'InternalError', 'IntSummaryStatistics']); assert.deepEqual(shaped(inMethod('Object o = new Int|;'), numbers(8763)).names, ['InternalError', 'IntSummaryStatistics', 'Integer']);
+});
+
 const checkout = process.env.ROCKETBRAIN_CODEOSS_SOURCE;
 test('typed into the list of Code OSS the semicolon of an import closes it, and Enter leaves the line', { skip: checkout ? false : 'set ROCKETBRAIN_CODEOSS_SOURCE to a checkout of the pinned Code OSS' }, async t => {
   const frame = smallPage(), list = await loadList(checkout, true); t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
@@ -155,6 +198,26 @@ test('typed into the list of Code OSS the semicolon of an import closes it, and 
   const page = openEditor(list, frame, 'import java.util.|\n\nclass Lamp { }\n', [engine], time => t.mock.timers.tick(time));
   for (const sign of 'Map') { page.type(sign); await page.pass(100); } page.ask(); await page.pass(100); assert.deepEqual([page.state(), page.rows()], ['open', ['Map', 'Mapping']]);
   page.type(';'); await page.pass(100); assert.equal(page.state(), 'hidden'); page.accept(); assert.equal(page.line(), 'import java.util.Map;|');
+});
+
+test('typed into the list of Code OSS an import takes the class and not a package of its letters', { skip: checkout ? false : 'set ROCKETBRAIN_CODEOSS_SOURCE to a checkout of the pinned Code OSS' }, async t => {
+  const frame = smallPage(), list = await loadList(checkout, true); t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const place = ({ start, end }) => ({ startLineNumber: start.line + 1, startColumn: start.character + 1, endLineNumber: end.line + 1, endColumn: end.character + 1 }), asked = [];
+  const classes = { 'java.util.': ['Formatter', 'LinkedList', 'List', 'ListIterator', 'Locale', 'ResourceBundle', 'ServiceLoader', 'Set'], 'java.util.regex.': ['Matcher', 'Pattern'] }, packages = ['java.util', 'java.util.concurrent', 'java.util.concurrent.atomic', 'java.util.function', 'java.util.logging', 'java.util.regex', 'java.util.stream'];
+  // The list is whole, so nobody is asked at the letters behind the dot.
+  const engine = { _debugDisplayName: 'engine', triggerCharacters: ['.'], async provideCompletionItems(model, { lineNumber, column }) {
+    const text = model.getValue(), document = documentOf(text), position = new Position(lineNumber - 1, column - 1), at = document.offsetAt(position), where = shapedAt(`${text.slice(0, at)}|${text.slice(at)}`), written = /[\w.]*$/u.exec(text.slice(0, at))[0], outer = written.replace(/\w*$/u, ''), typed = written.slice(outer.length); asked.push(written);
+    const items = [...packages.filter(name => name.startsWith(written)).map(name => packageRow(name, document, position)), ...(classes[outer] ?? []).filter(name => name.startsWith(typed)).map(name => Object.assign(proposal([name, 'Class', 9164, outer.slice(0, -1), `${name};`], where), { filterText: `${name};` }))];
+    return { incomplete: false, suggestions: shapeCompletions(vscode, document, position, { isIncomplete: false, items }).items.map(({ label, kind, sortText, filterText, insertText, range }) => ({ label, kind: kind === CompletionItemKind.Module ? 8 : 5, sortText, filterText, insertText: insertText.value, insertTextRules: 4, range: { insert: place(range.inserting), replace: place(range.replacing) } })) };
+  } };
+  const typed = async (code, gap) => { const page = openEditor(list, frame, 'import |\n\nclass Lamp { }\n', [engine], time => t.mock.timers.tick(time)); for (const sign of code) { page.type(sign); await page.pass(gap); } return page; };
+  for (const gap of [140, 300]) for (const [code, first] of [['java.util.Li', 'LinkedList'], ['java.util.Lis', 'List'], ['java.util.Se', 'ServiceLoader'], ['java.util.Re', 'ResourceBundle'], ['java.util.str', 'java.util.stream'], ['java.util.ato', 'java.util.concurrent.atomic'], ['java.ut', 'java.util'], ['java.util.regex.Pa', 'Pattern']]) {
+    const page = await typed(code, gap); assert.equal(page.state(), 'open', code); const rows = page.rows(); assert.equal(rows[0], first, `${code} at ${gap} ms`); if (/\.[A-Z]\w*$/u.test(code)) assert.deepEqual(rows.filter(name => name.includes('.')), [], 'no package begins with a capital letter');
+    page.accept(); assert.equal(page.line(), `import ${first.includes('.') ? `${first}.` : code.replace(/\w+$/u, first)}|`);
+  }
+  // Nothing fits any more: the list goes, and Enter is a new line. Another dot asks the engine again.
+  assert.equal((await typed('java.util.Fu', 140)).state(), 'hidden'); assert.equal((await typed('java.util.Fu', 300)).state(), 'hidden');
+  asked.length = 0; const next = await typed('java.util.regex.', 140); assert.equal(asked.at(-1), 'java.util.regex.'); assert.deepEqual(next.rows(), ['Matcher', 'Pattern']);
 });
 
 test('what the code before a place says of it', () => {

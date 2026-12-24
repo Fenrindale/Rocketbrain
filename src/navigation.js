@@ -101,18 +101,19 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
     const search = { pattern: '**/*', skipped: EXCLUDED, most: MAX_FILES, token }, leave = base => () => excludeGlob(base, ignoredPatterns(vscode));
     const names = keepFiles(vscode, { ...search, exclude: leave(EXCLUDED_BASE), isBrief: true });
     const texts = keepFiles(vscode, { ...search, exclude: leave([...EXCLUDED_BASE, ...NO_TEXT]), named: TEXT_FILE, make: text => text.includes('\0') ? undefined : text });
+    const rootsNow = () => (vscode.workspace.workspaceFolders ?? []).map(folder => folder.uri.fsPath);
     let listed, items, found, searched;
     /** { uris, look, isPartial }: the files with a text, those that are open first, so that no limit leaves them out. */
     async function textFiles() {
       const { uris, look } = await texts.now();
-      if (found !== uris) { found = uris; searched = textFilesOf(uris, (vscode.workspace.workspaceFolders ?? []).map(folder => folder.uri.fsPath)); }
+      if (found !== uris) { found = uris; searched = textFilesOf(uris, rootsNow()); }
       const isFull = uris.length >= MAX_FILES, open = new Set((vscode.workspace.textDocuments ?? []).map(document => document.uri.toString())), first = searched.filter(uri => open.has(uri.toString()));
       // The list does not say whether a file it was too short for is one of the build.
       if (isFull) for (const { uri } of vscode.workspace.textDocuments ?? []) if (isWorkspaceFile(uri) && TEXT_FILE.test(uri.path) && !first.some(other => other.toString() === uri.toString())) first.push(uri);
       return { uris: [...first, ...searched.filter(uri => !open.has(uri.toString()))], look, isPartial: isFull };
     }
     return { texts: textFiles, dispose() { names.dispose(); texts.dispose(); },
-      async items() { const { uris } = await names.now(); if (listed !== uris) { listed = uris; items = uris.map(fileItem); } return items; } };
+      async items() { const { uris } = await names.now(); if (listed !== uris) { listed = uris; const isBuilt = builtFiles(uris, rootsNow()); items = uris.map(uri => isBuilt(uri) ? { ...fileItem(uri), isBuilt: true } : fileItem(uri)); } return items; } };
   }
 
   /** Answers { items, isPartial, isLate }: what was found, whether a limit left files out, and whether time ran out before all were read. */
@@ -326,7 +327,8 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
       if (mode === '$') return databaseItems();
 
       const sources = [];
-      if (!mode || mode === 'files') sources.push(files.items());
+      // What a build made is no file of the project. The Database mode builds nothing: there a folder with such a name is one of the user.
+      if (!mode || mode === 'files') sources.push(filters.scope === 'project' && getMode() !== 'datagrip' ? files.items().then(items => items.filter(item => !item.isBuilt)) : files.items());
       if (mode === '>' || !mode && term.length >= 2) sources.push(actions ??= vscode.commands.getCommands(true)
         .then(commands => actionsIndex(vscode.extensions.all, commands).filter(item => item.command !== 'rocketbrain.searchEverywhere')));
       if (mode === '@' || !mode && term.length >= 2) sources.push(settings ??= settingsIndex(vscode.extensions.all));
@@ -649,14 +651,20 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
 }
 
 /**
- * The files of a list a text is looked for in. The output of a build stands at the top of the project or beside the file of a module; elsewhere
- * a folder with such a name may be a package.
+ * Tells whether a build made a file of this list. The output of a build stands at the top of the project or beside the file of a module;
+ * elsewhere a folder with such a name may be a package.
  */
-function textFilesOf(uris, roots) {
+function builtFiles(uris, roots) {
   const place = uri => uri.fsPath.replaceAll('\\', '/'), modules = new Set(roots.map(root => root.replaceAll('\\', '/').replace(/\/$/u, '')));
   for (const uri of uris) { const file = place(uri), at = file.lastIndexOf('/'); if (MODULE_FILE.test(file.slice(at + 1))) modules.add(file.slice(0, at)); }
+  return uri => { const file = place(uri); return [...file.matchAll(OUTPUT)].some(({ index }) => modules.has(file.slice(0, index))); };
+}
+
+/** The files of a list a text is looked for in. */
+function textFilesOf(uris, roots) {
+  const isBuilt = builtFiles(uris, roots);
   // The editor answers in another order each time. The rows of a word stand in the same one whenever it is typed.
-  return uris.filter(uri => { const file = place(uri); return TEXT_FILE.test(file) && ![...file.matchAll(OUTPUT)].some(({ index }) => modules.has(file.slice(0, index))); })
+  return uris.filter(uri => TEXT_FILE.test(uri.fsPath) && !isBuilt(uri))
     .sort((one, other) => one.fsPath < other.fsPath ? -1 : one.fsPath > other.fsPath ? 1 : 0);
 }
 

@@ -50,6 +50,22 @@ test('a question is checked while it is written', options, async t => {
   await ask.page.locator('.rb-ask-field').fill('odd'); await ask.page.waitForTimeout(220); assert.equal(await ask.page.getByRole('button', { name: 'OK' }).isDisabled(), false, 'a warning lets it pass'); await ask.keys('Enter'); assert.equal(await ask.answer(), 'odd'); await ask.start('askText', { id: 'b', prompt: 'Password', isSecret: true }); assert.equal(await ask.page.locator('.rb-ask-field').getAttribute('type'), 'password'); await ask.page.getByRole('button', { name: 'Cancel' }).click(); assert.equal(await ask.answer(), 'nothing');
 });
 
+test('Enter right after the last letter answers once the check of that text has answered', options, async t => {
+  const ask = await open(t), text = value => ask.start('askText', { id: 'a', title: 'New File', prompt: 'Name:', value, isChecked: true }), checks = () => ask.page.evaluate(() => asked.filter(row => row[0].endsWith('askText.check')).map(row => row[2]));
+  await text(''); await ask.page.waitForTimeout(60);
+  // Typed faster than the pause before the check.
+  await ask.page.evaluate(() => { asked.length = 0; }); await ask.page.keyboard.type('notes.txt'); await ask.keys('Enter'); await ask.page.waitForFunction(() => answer !== 'waiting'); assert.equal(await ask.answer(), 'notes.txt'); assert.deepEqual(await checks(), ['notes.txt'], 'asked once, for the whole text');
+  // A text that is wrong stays, and OK is not pressed when it is put right.
+  await text(''); await ask.page.waitForTimeout(60); await ask.page.keyboard.type('taken'); await ask.keys('Enter'); await ask.page.waitForTimeout(60); assert.equal(await ask.answer(), 'waiting'); assert.equal(await ask.page.locator('.rb-gitd-error').textContent(), 'taken is used already');
+  await ask.page.keyboard.type('2'); await ask.page.waitForTimeout(220); assert.equal(await ask.answer(), 'waiting'); await ask.keys('Enter'); assert.equal(await ask.answer(), 'taken2');
+  // Further typing takes the Enter back.
+  await text(''); await ask.page.waitForTimeout(60); await ask.page.evaluate(() => { const field = document.querySelector('.rb-ask-field'), enter = () => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })), type = value => { field.value = value; field.dispatchEvent(new Event('input')); }; type('a'); enter(); type('ab'); }); await ask.page.waitForTimeout(220); assert.equal(await ask.answer(), 'waiting');
+  await ask.keys('Enter'); assert.equal(await ask.answer(), 'ab');
+  // At once after the question opened, with the text it came with.
+  await ask.page.evaluate(() => { window.answer = 'waiting'; void commands.askText({ id: 'b', title: 'New File', value: 'given.txt', isChecked: true }).then(value => { window.answer = value; }); document.querySelector('.rb-ask-field').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); });
+  await ask.page.waitForFunction(() => answer !== 'waiting'); assert.equal(await ask.answer(), 'given.txt');
+});
+
 test('the calls of the extension keep their meaning', async () => {
   const commands = new Map(), sent = [], given = []; let reply; const vscode = { QuickPickItemKind: { Separator: -1 }, InputBoxValidationSeverity: { Info: 1, Warning: 2, Error: 3 }, commands: { registerCommand: (id, run) => { commands.set(id, run); return { dispose() {} }; }, executeCommand: async (id, request) => { sent.push([id, request]); if (reply instanceof Error) throw reply; return typeof reply === 'function' ? reply(request) : reply; } } };
   const own = createAskWindows(vscode, { showQuickPick: async items => { given.push(items); return items[0]; }, showInputBox: async () => 'by the editor' }), items = [{ label: '$(database) crate', description: 'main', value: 1 }, { label: 'old', kind: -1 }, { label: 'shelf', detail: '3 rows', picked: true, value: 2 }];

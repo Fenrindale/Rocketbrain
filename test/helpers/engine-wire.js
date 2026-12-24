@@ -84,6 +84,8 @@ function createEditor() {
       document.text = document.text.slice(0, start) + text + document.text.slice(start + old.length); document.version++;
       event('onDidChangeTextDocument').fire({ document, contentChanges: [{ range: new Range(from, to), rangeOffset: start, rangeLength: old.length, text }] });
     },
+    /** The editor has written the document to the disk itself. */
+    save(document) { event('onDidSaveTextDocument').fire(document); },
     /** Every watcher hears of a file. */
     seen(kind, file) { for (const watcher of watchers) watcher[kind].fire(Uri.file(file)); },
     offsetAt, watchers
@@ -138,7 +140,7 @@ async function startEngine({ start = true, parts = [], prepare, context = { work
   const editor = createEditor(); prepare?.(editor);
   const { library, engine, wire, settle, client, end } = connectEngine(editor.vscode, options), given = {};
   const disposable = () => ({ dispose() {}, refresh() {}, async stop() {}, async stopSessions() {}, hasActiveSessions: () => false, hasActiveRunsOrTasks: () => false });
-  const own = file => require(`../../src/java/${file}`), real = ['engine-client', 'engine-actions', 'startup', 'project-analysis-core', 'definition-feedback', 'navigation-symbols', 'forgotten-usages', 'usage-target', 'extraction-actions'];
+  const own = file => require(`../../src/java/${file}`), real = ['engine-client', 'engine-actions', 'startup', 'project-analysis-core', 'definition-feedback', 'navigation-symbols', 'static-import-members', 'forgotten-usages', 'usage-target', 'extraction-actions'];
   const imports = new Map([['node:path', path], ['node:fs', fs], ['node:crypto', require('node:crypto')], ['node:worker_threads', {}], ...real.map(name => [`./${name}`, own(name)]),
     ['../project-files-vscode', require('../../src/project-files-vscode')], ['../workspace-mode', { isRocketbrainDesktop: () => false }],
     ['./project-sdks', { createSdkTable: () => ({ list: () => [], update() {} }) }], ['./source-root-start', { triggerFiles: async () => [], addTestFolders: async () => {} }],

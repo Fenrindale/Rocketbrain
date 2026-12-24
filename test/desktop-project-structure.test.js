@@ -133,6 +133,20 @@ test('Project: the SDK and the language level are staged, and a plain module tha
   assert.equal(await page.getByLabel('JDK home path', { exact: true }).inputValue(), jdk);
 });
 
+test('Project: another level reaches a module that has the one of .idea/misc.xml', { skip }, async t => {
+  // The window beside the module that it changes: what the page sends goes to the real commands behind it.
+  const fixture = require('./java-workbench-fixture'), { registerJavaWorkbench } = require('../src/java/workbench'), COMPLIANCE = 'org.eclipse.jdt.core.compiler.compliance';
+  const f = fixture.fixture(t), s = fixture.fakeVscode(f), engine = s.java.requestWorkspaceCommand; let level = '25';
+  fs.rmSync(path.join(f.root, 'pom.xml')); fs.mkdirSync(path.join(f.root, '.idea')); fs.writeFileSync(path.join(f.root, '.idea', 'misc.xml'), '<project version="4">\n  <component name="ProjectRootManager" version="2" languageLevel="JDK_17" />\n</project>\n');
+  s.java.projectSdks = { list: () => [{ name: '20', detail: 'OpenJDK 20', path: 'C:\\jdks\\jdk-20', major: 20 }], current: () => 'C:\\jdks\\jdk-20', chosenVersion: () => undefined };
+  s.java.requestWorkspaceCommand = async (name, args, token) => { if (name === 'java.project.updateSettings') { level = args[1][COMPLIANCE]; return null; } const answer = await engine(name, args, token); return name === 'java.project.getSettings' ? { ...answer, [COMPLIANCE]: level } : answer; };
+  const api = registerJavaWorkbench(s.context, s.vscode, s.java, s.output, { runner: s.runner }); t.after(() => api.dispose());
+  const run = (name, value) => s.commands.get('rocketbrain.java.projectStructure.' + name)(value), given = await run('open'), view = await open(t, { change: () => given }), shown = () => view.combo('Language level').innerText();
+  assert.match(await shown(), /^17 - /); await view.category('Modules'); assert.equal(await shown(), 'Project default');
+  await view.category('Project'); await view.combo('Language level').click(); await view.choose('21 - '); await view.button('Apply').click();
+  const [[, wanted]] = await view.calls('save'); assert.equal((await run('save', wanted)).status, 'applied'); assert.equal(level, '21'); assert.equal((await run('open')).languageLevel, '21');
+});
+
 test('a JDK from disk or a download joins the list and is used at once; nothing is kept before Apply', { skip }, async t => {
   const view = await open(t), { page } = view;
   await page.evaluate(() => { answer.pickSdk = { name: '25', detail: 'Temurin 25', path: 'C:\\jdks\\jdk-25', major: 25 }; answer.downloadSdk = { name: '24', detail: 'Temurin 24', path: 'C:\\jdks\\jdk-24', major: 24 }; });

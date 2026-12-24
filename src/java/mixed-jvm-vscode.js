@@ -42,13 +42,21 @@ function registerMixedJvmWorkbench(vscode,{trusted,java,ensureProject,getProject
       const task = tasks.find(item => names.includes(item.name));
       if (!task) throw fail('The project has no observed '+(action === 'run' ? 'Gradle application run' : 'main compilation')+' task.');
       assertSaved(project);
-      // A class that cannot be looked at or removed now is no reason not to build. The index looks at all of them after the build.
-      if (sources && project.tool === 'maven') await removeUncompiledClasses(project,sources,cancellation).catch(() => {});
-      if (cancelled(cancellation)) throw fail('The mixed JVM workflow was cancelled.');
-      const result = await runTask({...options,taskId:task.id});
-      if (result.state !== 'succeeded') throw fail('The mixed JVM task did not finish successfully. Check its dedicated task terminal.');
-      trusted();
-      if (cancelled(cancellation)) throw fail('The mixed JVM workflow was cancelled.');
+      // Classes that cannot be looked at now are no reason not to build. The index looks at all of them after the build.
+      const removeUncompiled = async () => Boolean(sources) && project.tool === 'maven' && removeUncompiledClasses(project,sources,cancellation).catch(() => false);
+      const run = async () => {
+        if (cancelled(cancellation)) throw fail('The mixed JVM workflow was cancelled.');
+        const done = await runTask({...options,taskId:task.id});
+        if (done.state !== 'succeeded') throw fail('The mixed JVM task did not finish successfully. Check its task terminal.');
+        trusted();
+        if (cancelled(cancellation)) throw fail('The mixed JVM workflow was cancelled.');
+        return done;
+      };
+      await removeUncompiled();
+      let result = await run();
+      // Once after each start the Java engine sees that Maven has replaced its classes, and compiles all of them again, also while Maven is at
+      // work. What it could not compile is there after the build then, and one more build is enough.
+      if (await removeUncompiled()) result = await run();
       if (!sources) return result;
       assertSaved(project);
       const state = java.getState();

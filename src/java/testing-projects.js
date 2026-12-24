@@ -84,9 +84,7 @@ async function resolveTestingProjects(context,vscode,java,supplied,cancellation)
   if(!uris.length)return [];
   const command=(name,...args)=>java.requestWorkspaceCommand?java.requestWorkspaceCommand(name,args,cancellation):java.executeWorkspaceCommand(name,...args);
   const seen=new Set(),projects=[];
-  for(const uri of uris){
-    const owner=testRoots.filter(item=>inside(item.root,uri.fsPath)).sort((a,b)=>b.root.length-a.root.length)[0];
-    const guessed=owner?owner.project:uri.fsPath.split(path.sep+'src'+path.sep+'test'+path.sep)[0];if(seen.has(guessed))continue;seen.add(guessed);
+  const read=async(uri,guessed)=>{
     const cp=await command('java.project.getClasspaths',uri.toString(),{scope:'test'});
     const settings=await command('java.project.getSettings',uri.toString(),['org.eclipse.jdt.ls.core.sourcePaths','org.eclipse.jdt.ls.core.vm.location']);
     // The Java engine keeps a folder with no build file, and a module of a module file, as a project of its own in this window's
@@ -111,12 +109,22 @@ async function resolveTestingProjects(context,vscode,java,supplied,cancellation)
       const classDirectories=modulePath.filter(file=>inside(workspace,file)&&isNamedOutput(file)&&
         !testClassPaths.some(output=>path.relative(output,file)===''));
       projects.push(normalize({...base,framework,classPath:[],modulePath,testModule,testClassPaths,classDirectories},workspace));
-      continue;
+      return;
     }
     const hasTestNG=classPath.some(file=>/^testng-\d[^\\/]*\.jar$/i.test(path.basename(file))),hasJUnit=classPath.some(file=>/^(?:junit(?:-jupiter|-vintage|-platform)?[^\\/]*|junit)\d*[-.][^\\/]*\.jar$/i.test(path.basename(file)));
     if(!hasTestNG||hasJUnit)projects.push(normalize({...base,framework:'junit'},workspace));
     if(hasTestNG)projects.push(normalize({...base,id:workspace+'::testng',label:path.basename(workspace)+' · TestNG',framework:'testng'},workspace));
+  };
+  const files=uris.map(uri=>({uri,owner:testRoots.filter(item=>inside(item.root,uri.fsPath)).sort((a,b)=>b.root.length-a.root.length)[0]}));
+  // A file below no test root of an imported project comes last, as one of a root pom.xml that only holds modules. The engine compiles it nowhere
+  // and says so with an error, which is no reason to leave out the tests of the projects that it has.
+  let stray;
+  for(const {uri,owner} of [...files.filter(item=>item.owner),...files.filter(item=>!item.owner)]){
+    const guessed=owner?owner.project:uri.fsPath.split(path.sep+'src'+path.sep+'test'+path.sep)[0];if(seen.has(guessed))continue;seen.add(guessed);
+    try{await read(uri,guessed);}
+    catch(error){if(owner||cancellation?.isCancellationRequested)throw error;stray??=error;}
   }
+  if(!projects.length&&stray)throw stray;
   return projects;
 }
 module.exports={resolveTestingProjects,inside,testRootFiles,projectTestRoots};

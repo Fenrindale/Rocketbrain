@@ -103,6 +103,13 @@ test('an open file is inspected as it is typed, with what other files use', with
   await wait(5200); desk.save(); await until(async () => { if (!view.problems(shop).includes('20 unused')) return true; await wait(1500); desk.save(); return false; }, 60_000);
 });
 
+test('the bulb hears of what Alt+Enter lists beside the rows of the engine', withEngine, async t => {
+  const view = world(t, { 'src/Sum.java': 'public class Sum {\n    int two(int a, int b) {\n        int c = a + b;\n        return 1;\n    }\n}\n' }), file = view.show('src/Sum.java');
+  const titles = async (text, by, triggerKind) => { const point = view.place(file, text, by); return (await view.part.intentions.provideCodeActions(file, new Range(point, point), { triggerKind })).map(item => item.title); };
+  for (const [text, by, title] of [['a + b', 2, "Flip '+'"], ['return 1', 7, 'Introduce local variable'], ['public', 2, "Make 'Sum' package-private"]]) { const own = await titles(text, by, 2); assert.ok(own.includes(title), `${text}: ${own}`); assert.deepEqual(own, await titles(text, by, 1)); }
+  assert.deepEqual(await titles('}\n}', 1, 2), [], 'nothing can be done behind the method');
+});
+
 test('a problem is kept quiet where the submenu says, and all problems of an inspection are fixed', withEngine, async t => {
   const view = world(t, { 'src/shop/Shop.java': SHOP }), shop = view.show('src/shop/Shop.java'), address = shop.uri.toString(); await until(() => view.problems(shop)?.includes('20 unused'));
   const about = async (id, text, by) => { const { line, character: column } = view.place(shop, text, by); return view.act({ do: 'about', uri: address, id, line, column }); }, rows = value => value.places.map(([where]) => where);
@@ -156,11 +163,13 @@ test('the warnings of the engine come back when the inspector fails or Database 
   assert.equal(await view.act({ do: 'disable', id: 'unused' }), undefined); await view.act({ do: 'quiet', id: 'unused' }); assert.deepEqual(view.changed, [['unused', 'off'], ['unused', 'INFORMATION']]);
 });
 
-test('what else can be done at the caret is looked up only when somebody asks', async t => {
+test('what else can be done at the caret is told to the bulb as well as to Alt+Enter', async t => {
   const places = [], list = [{ title: "Split into declaration and assignment", edits: [[14, 21, 'int one, more']] }, { title: 'Copy string literal text to the clipboard', edits: [], copied: 'a\tb' }], inspector = standIn([{ part: first }]);
   const view = world(t, { 'src/A.java': CODE }, { create: value => ({ ...inspector.create(value), offers: async (request, at) => { places.push([path.basename(request.path), request.text, at, request.modules[0].sources.length]); return list; } }) }), file = view.show('src/A.java'), range = new Range(new Position(1, 8), new Position(1, 8)), ask = more => view.part.intentions.provideCodeActions(file, range, { triggerKind: 1, ...more });
-  range.contains = () => true; assert.deepEqual(await ask({ triggerKind: 2 }), []); assert.deepEqual(await ask({ only: new Kind('source') }), []); assert.deepEqual(places, []);
-  const [split, copy] = await ask(); assert.deepEqual(places, [['A.java', CODE, 18, 1]]); assert.equal(split.kind.value, 'refactor.rewrite'); assert.equal(await applied(view, file, split), CODE.replace('int one', 'int one, more')); assert.equal(copy.edit, undefined); await view.act(copy.command.arguments[0]); assert.equal(view.state.copied, 'a\tb');
+  range.contains = () => true; assert.deepEqual(await ask({ only: new Kind('source') }), []); assert.deepEqual(places, []);
+  // The bulb asks by itself when the caret rests. Without these rows it would be dark where Alt+Enter has some.
+  const seen = actions => actions.map(({ title, kind, edit, command }) => ({ title, kind: kind.value, edit: edit?.parts, command })), byItself = await ask({ triggerKind: 2 }); assert.deepEqual(byItself.map(action => action.title), list.map(offer => offer.title)); assert.deepEqual(places.splice(0), [['A.java', CODE, 18, 1]]);
+  const [split, copy] = await ask(); assert.deepEqual(seen([split, copy]), seen(byItself)); assert.deepEqual(places, [['A.java', CODE, 18, 1]]); assert.equal(split.kind.value, 'refactor.rewrite'); assert.equal(await applied(view, file, split), CODE.replace('int one', 'int one, more')); assert.equal(copy.edit, undefined); await view.act(copy.command.arguments[0]); assert.equal(view.state.copied, 'a\tb');
   // A value is taken out by the refactoring, and the ways to write something stand in a list that shows them in the text.
   list.splice(0, 2, { title: 'Introduce local variable', edits: [[4, 4, 'int b = ']], value: [4, 6] }, { title: 'Change access modifier', edits: [], ways: [{ name: 'public', isNow: false, edits: [[0, 0, 'public ']] }, { name: 'package-private', isNow: true, edits: [] }] });
   // The editor does not get the arguments of a command, so the lines it will change are asked for by the title.
@@ -169,6 +178,15 @@ test('what else can be done at the caret is looked up only when somebody asks', 
   const now = file.getText(); view.state.chosen = 0; view.ran.length = 0; await view.act(modifier.command.arguments[0]); const [[, asked]] = view.ran; assert.deepEqual([asked.now, asked.plain, asked.rows.map(row => row.label)], [1, true, ['public', 'package-private']]); assert.equal(file.getText(), `public ${now}`); assert.equal(await preview('Introduce local variable'), undefined, 'the lines of another text'); const [, again] = await ask(); view.state.chosen = 1; await view.act(again.command.arguments[0]); assert.equal(file.getText(), `public ${now}`, 'what is there already');
   // An answer for an older text is of no use.
   const late = ask(); file.set(`${CODE}\n`); assert.deepEqual(await late, []); view.state.mode = 'database'; assert.deepEqual(await ask(), []);
+});
+
+test('the lines an offer will change stay known while the bulb asks about another file', async t => {
+  const offers = { 'A.java': [4, 4, 'int a = '], 'B.java': [8, 8, 'int b = '] }, inspector = standIn([{ part: first }, { part: first }]);
+  const view = world(t, { 'src/A.java': CODE, 'src/B.java': CODE }, { create: value => ({ ...inspector.create(value), offers: async request => [{ title: 'Introduce local variable', edits: [offers[path.basename(request.path)]], value: [4, 6] }] }) });
+  const one = view.show('src/A.java'), other = view.open(view.at('src/B.java')), point = new Position(1, 8), ask = (file, triggerKind) => view.part.intentions.provideCodeActions(file, Object.assign(new Range(point, point), { contains: () => true }), { triggerKind });
+  const preview = async file => (await view.act({ do: 'preview', uri: file.uri.toString(), title: 'Introduce local variable' }))?.[0].text;
+  await ask(one, 1); await ask(other, 2); assert.deepEqual([await preview(one), await preview(other)], ['int a = ', 'int b = ']);
+  view.fire('close', other); assert.deepEqual([await preview(one), await preview(other)], ['int a = ', undefined], 'nothing of a closed file is kept');
 });
 
 test('command completion asks for the text without its dots, and takes what it was offered', async t => {

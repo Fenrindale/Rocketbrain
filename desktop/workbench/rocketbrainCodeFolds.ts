@@ -43,7 +43,7 @@ interface CodeFoldPress {
 /** A decoration of the text, whoever made it. */
 interface CodeFoldSeen {
 	range: CodeFoldSpan;
-	options: { description?: string; className?: string | null; zIndex?: number; glyphMarginClassName?: string | null; glyphMargin?: { position: number } | null; glyphMarginHoverMessage?: unknown;
+	options: { description?: string; isWholeLine?: boolean; className?: string | null; zIndex?: number; glyphMarginClassName?: string | null; glyphMargin?: { position: number } | null; glyphMarginHoverMessage?: unknown;
 		linesDecorationsClassName?: string | null; linesDecorationsTooltip?: string | null };
 }
 export interface CodeFoldEditor {
@@ -125,6 +125,8 @@ const codeFoldTextTarget = 6, codeFoldGlyphTarget = 2, codeFoldEdgeTarget = 4, c
 // the offer of a breakpoint under the pointer, which takes no place.
 const codeFoldOtherMarks = /^(?:Rocketbrain gutter mark|folding-.*|rocketbrain-fold-.*|breakpoint-helper-decoration)$/;
 const codeFoldChange = /\bdirty-diff-glyph\b/, codeFoldProblem = /\bsquiggly-(?:error|warning)\b/;
+/** The bar of a bookmark: src/bookmarks-vscode.js draws it on the whole line, not in the gutter, and nothing else of the extension on a line of Java looks so. */
+const codeFoldBar = ({ description, isWholeLine, className }: CodeFoldSeen['options']): string | undefined => isWholeLine && className && /^exthost-api-rocketbrain/.test(description ?? '') ? className : undefined;
 // Only folds near the visible lines are dressed, so a long file costs no more than a short one.
 const codeFoldReach = 100;
 
@@ -297,7 +299,7 @@ export class CodeFolds {
 				if (!closed.has(line) && this.hasProblem(seen, line)) { troubled.push(line); continue; }
 				for (const options of this.carried(line, seen)) {
 					marks.push({ range: { startLineNumber: line, startColumn: 1, endLineNumber: line, endColumn: 1 }, options });
-					sign += `${options.glyphMarginClassName ?? ''}@${options.glyphMargin?.position ?? ''}:${options.linesDecorationsClassName ?? ''}\n`;
+					sign += `${options.glyphMarginClassName ?? ''}@${options.glyphMargin?.position ?? ''}:${options.linesDecorationsClassName ?? ''}:${options.className ?? ''}\n`;
 				}
 			}
 		}
@@ -322,21 +324,22 @@ export class CodeFolds {
 		return seen.some(({ range, options }) => range.startLineNumber > line && codeFoldProblem.test(options.className ?? ''));
 	}
 
-	/** What the gutter shows beside the hidden lines, for the line that shows their statement: a change, a breakpoint, a bookmark. */
+	/** What stands beside the hidden lines, for the line that shows their statement: a change, a breakpoint and what else is in the gutter, and the bar of a bookmark. */
 	private carried(line: number, seen: readonly CodeFoldSeen[]): CodeFoldSeen['options'][] {
-		const others = seen.filter(({ options }) => (options.linesDecorationsClassName || options.glyphMarginClassName) && !codeFoldOtherMarks.test(options.description ?? '')); if (!others.length) return [];
-		const lane = (options: CodeFoldSeen['options']) => options.glyphMargin?.position ?? 2 /* the middle */, edges = new Set<string>(), lanes = new Set<number>();
+		const others = seen.filter(({ options }) => (options.linesDecorationsClassName || options.glyphMarginClassName || codeFoldBar(options)) && !codeFoldOtherMarks.test(options.description ?? '')); if (!others.length) return [];
+		const lane = (options: CodeFoldSeen['options']) => options.glyphMargin?.position ?? 2 /* the middle */, edges = new Set<string>(), lanes = new Set<number>(), bars = new Set<string | undefined>([undefined]);
 		// One change is as good as another, and a lane shows one mark.
 		const edge = (name: string) => codeFoldChange.test(name) ? 'change' : name;
 		for (const { options } of this.seen(line, line)) {
 			if (codeFoldOtherMarks.test(options.description ?? '')) continue;
-			if (options.linesDecorationsClassName) edges.add(edge(options.linesDecorationsClassName)); if (options.glyphMarginClassName) lanes.add(lane(options));
+			if (options.linesDecorationsClassName) edges.add(edge(options.linesDecorationsClassName)); if (options.glyphMarginClassName) lanes.add(lane(options)); bars.add(codeFoldBar(options));
 		}
 		const marks: CodeFoldSeen['options'][] = [], description = 'rocketbrain-fold-carried';
 		for (const { options } of [...others].sort((a, b) => (b.options.zIndex ?? 0) - (a.options.zIndex ?? 0) || a.range.startLineNumber - b.range.startLineNumber)) {
-			const { linesDecorationsClassName: side, glyphMarginClassName: glyph } = options;
+			const { linesDecorationsClassName: side, glyphMarginClassName: glyph } = options, bar = codeFoldBar(options);
 			if (side && !edges.has(edge(side))) { edges.add(edge(side)); marks.push({ description, linesDecorationsClassName: `${side} ${codeFoldCarriedClass}`, linesDecorationsTooltip: options.linesDecorationsTooltip }); }
 			if (glyph && !lanes.has(lane(options))) { lanes.add(lane(options)); marks.push({ description, glyphMarginClassName: `${glyph} ${codeFoldCarriedClass}`, glyphMargin: { position: lane(options) }, glyphMarginHoverMessage: options.glyphMarginHoverMessage, zIndex: options.zIndex }); }
+			if (!bars.has(bar)) { bars.add(bar); marks.push({ description, isWholeLine: true, className: bar }); }
 		}
 		return marks;
 	}

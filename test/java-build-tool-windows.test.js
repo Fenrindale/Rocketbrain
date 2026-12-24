@@ -56,7 +56,7 @@ function fixture(t) {
   class EventEmitter {listeners=[];event=fn=>{this.listeners.push(fn);return {dispose(){}};};
     fire(value){for(const listener of this.listeners)listener(value);}dispose(){this.listeners=[];}}
   const vscode = {EventEmitter,TreeItem:class {constructor(label,state){this.label=label;this.collapsibleState=state;}},
-    TreeItemCollapsibleState:{None:0,Collapsed:1},Uri:{file(file){return {scheme:'file',fsPath:file,
+    TreeItemCollapsibleState:{None:0,Collapsed:1,Expanded:2},Uri:{file(file){return {scheme:'file',fsPath:file,
       toString(){return pathToFileURL(file).href;}};}},
     ProgressLocation:{Notification:15},
     workspace:{isTrusted:true,workspaceFolders:[{uri:{scheme:'file',fsPath:workspace,
@@ -64,7 +64,8 @@ function fixture(t) {
       updateWorkspaceFolders(index,count,...folders){calls.folderUpdates.push({index,count,folders});
         this.workspaceFolders.splice(index,count,...folders);return true;},
       async openTextDocument(uri){calls.open.push(uri);return {uri};}},
-    window:{createTreeView(id,{treeDataProvider}){const view={selection:[],provider:treeDataProvider,
+    window:{createTreeView(id,{treeDataProvider}){const expanded=new EventEmitter(),collapsed=new EventEmitter(),view={selection:[],provider:treeDataProvider,
+      onDidExpandElement:expanded.event,onDidCollapseElement:collapsed.event,open(element){expanded.fire({element});},shut(element){collapsed.fire({element});},
       async reveal(node){this.revealed=node;},dispose(){}};views.set(id,view);return view;},
       async showQuickPick(items){return items[0];},
       async showOpenDialog(){return selectedFiles.length ? selectedFiles.shift() : undefined;},
@@ -103,6 +104,23 @@ test('Maven and Gradle have separate project trees with observed lifecycle, prof
   assert.equal(gradle.roots[0].children.find(item=>item.label==='Tasks').children[0].kind,'loadTasks');
   assert.ok(f.handlers.has(command('maven','reloadAll')));
   assert.ok(f.handlers.has(command('gradle','runTask')));
+  f.service.dispose();
+});
+
+test('the rows that were opened are open again after a build file was saved',t => {
+  const f=fixture(t), {provider,open,shut}=f.views.get('rocketbrain.mavenProjects'), save=text => fs.writeFileSync(path.join(f.maven,'pom.xml'),text);
+  const rows=()=>{const [root]=provider.getChildren();return [root,...provider.getChildren(root)];}, row=label=>rows().find(item=>item.label===label);
+  const states=()=>rows().map(item=>[item.label,provider.getTreeItem(item).collapsibleState]);
+  assert.deepEqual(states(),[['service',1],['Lifecycle',1],['Plugins',1],['Profiles',1],['Dependencies',1]]);
+  for (const label of ['service','Lifecycle','Profiles','Dependencies']) open(row(label));
+  // Saved, and a moment later the projects are read again: until then nothing is known of the build.
+  const read=()=>{f.projects[0].buildFingerprint=M.buildFingerprint(f.maven);f.service.refreshView();};
+  save(fs.readFileSync(path.join(f.maven,'pom.xml'),'utf8')+'\n'); f.service.refreshView();
+  assert.deepEqual(states(),[['service',2],['Refresh the Java project model',0]]); read();
+  assert.deepEqual(states(),[['service',2],['Lifecycle',2],['Plugins',1],['Profiles',2],['Dependencies',2]]);
+  // One that was closed stays so, and one that has nothing left to show has no arrow.
+  shut(row('Lifecycle')); save('<project><modelVersion>4.0.0</modelVersion></project>'); f.service.refreshView(); read();
+  assert.deepEqual(states(),[['service',2],['Lifecycle',1],['Plugins',0],['Dependencies',2]]);
   f.service.dispose();
 });
 

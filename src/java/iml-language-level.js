@@ -24,21 +24,33 @@ const levelSettings = compliance => ({ [COMPLIANCE]: compliance, 'org.eclipse.jd
 /** Whether the .classpath of a folder is one that Rocketbrain wrote beside a module file. An Eclipse project has settings of its own. */
 const isOurs = root => { try { return fs.readFileSync(path.join(root, '.classpath'), 'utf8').includes(`"${OUTPUT}"`); } catch { return false; } };
 
+/** What the module file of a project of the engine says, or undefined when the project has its level from elsewhere: a build, or an Eclipse project's own settings. */
+function moduleElements({ root, tool, buildOnly }) {
+  if (buildOnly || !['java', 'eclipse'].includes(tool) || BUILD_FILES.some(name => fs.existsSync(path.join(root, name))) || tool === 'eclipse' && !isOurs(root)) return undefined;
+  let names; try { names = fs.readdirSync(root).filter(name => /\.iml$/iu.test(name)); } catch { return undefined; }
+  return names.length === 1 ? elements(path.join(root, names[0]))?.filter(item => item.component === 'NewModuleRootManager') ?? [] : [];
+}
+/** The version that a module has for itself in its .iml file, or undefined. */
+const ownFileLevel = (project, module = moduleElements(project)) => versionOf(module?.find(item => item.depth === 1)?.attributes.LANGUAGE_LEVEL);
+/** The version that .idea/misc.xml gives the modules around this one. isDefault: it is only the one of its JDK. */
+function projectFileLevel(project, workspaceRoots = [], module = moduleElements(project)) {
+  const folder = module && projectDirOf(project.root, workspaceRoots), manager = folder && elements(path.join(folder, '.idea', 'misc.xml'))?.find(item => item.component === 'ProjectRootManager' && item.depth === 1);
+  const level = versionOf(manager?.attributes.languageLevel);
+  return level && { level, isDefault: manager.attributes.default === 'true' };
+}
+
 /**
  * The level for a project of the engine as its compliance, or undefined when the files of IntelliJ IDEA say nothing about it.
  * sdkVersion: the version of the JDK that was chosen in Rocketbrain for this project. A level that is only the default of its JDK follows it.
+ * chosen: what counts more than the files because it was chosen in Project Structure (chosenLevels in project-structure-vscode.js).
  */
-function moduleFileLevel(project, workspaceRoots = [], sdkVersion) {
-  const { root, tool } = project;
-  if (project.buildOnly || !['java', 'eclipse'].includes(tool) || BUILD_FILES.some(name => fs.existsSync(path.join(root, name))) || tool === 'eclipse' && !isOurs(root)) return undefined;
-  let names; try { names = fs.readdirSync(root).filter(name => /\.iml$/iu.test(name)); } catch { return undefined; }
-  const module = names.length === 1 ? elements(path.join(root, names[0]))?.filter(item => item.component === 'NewModuleRootManager') ?? [] : [];
-  const own = versionOf(module.find(item => item.depth === 1)?.attributes.LANGUAGE_LEVEL); if (own) return complianceOf(own);
+function moduleFileLevel(project, workspaceRoots = [], sdkVersion, chosen = {}) {
+  const module = moduleElements(project); if (!module || chosen.isOwn) return undefined;
+  const own = chosen.isProjectDefault ? undefined : ownFileLevel(project, module); if (own) return complianceOf(own);
   // A module with a JDK of its own has its name in .classpath already.
-  if (module.some(item => item.name === 'orderEntry' && item.attributes.type === 'jdk')) return undefined;
-  const folder = projectDirOf(root, workspaceRoots), manager = folder && elements(path.join(folder, '.idea', 'misc.xml'))?.find(item => item.component === 'ProjectRootManager' && item.depth === 1);
-  const level = versionOf(manager?.attributes.languageLevel); if (!level) return undefined;
-  return complianceOf(manager.attributes.default === 'true' && versionOf(String(sdkVersion)) || level);
+  if (chosen.isProject || module.some(item => item.name === 'orderEntry' && item.attributes.type === 'jdk')) return undefined;
+  const found = projectFileLevel(project, workspaceRoots, module);
+  return found && complianceOf(found.isDefault && versionOf(String(sdkVersion)) || found.level);
 }
 
-module.exports = { levelSettings, moduleFileLevel };
+module.exports = { levelSettings, moduleFileLevel, ownFileLevel, projectFileLevel };

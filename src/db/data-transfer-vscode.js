@@ -22,12 +22,12 @@ const HIDDEN = new Set(['information_schema', 'performance_schema', 'mysql', 'sy
 const fold = name => String(name).toLowerCase(), count = number => number.toLocaleString('en-US'), rowsWere = number => `${count(number)} ${number === 1 ? 'row was' : 'rows were'}`;
 const shown = value => value == null ? null : typeof value.hex === 'string' ? '0x' + value.hex : typeof value === 'object' ? JSON.stringify(value) : String(value);
 /** A value as a cell of a worksheet: numbers and booleans are written as such. Excel keeps 15 digits of a number, so one with more of them, one that it has no room for and '007' stay texts. */
-function sheetValue(value, { kind }) {
+function sheetValue(value, { kind, type, jdbcType }) {
   if (value == null || typeof value === 'boolean') return value ?? null;
   const text = shown(value);
   if (kind === 'boolean' && /^(?:true|false)$/iu.test(text)) return text.toLowerCase() === 'true';
   // SQLite writes a boolean as 0 or 1.
-  if (!isNumber(typeof value === 'number' ? value : text, { kind: kind === 'boolean' ? 'integer' : kind })) return text;
+  if (!isNumber(typeof value === 'number' ? value : text, { type, jdbcType, kind: kind === 'boolean' ? 'integer' : kind })) return text;
   const digits = text.replace(/^-|e.*$|\./giu, '').replace(/^0+|0+$/gu, ''), number = Number(text);
   return digits.length > 15 || (digits ? Math.abs(number) > 9.99999999999999e307 || Math.abs(number) < 2.2251e-308 : text.startsWith('-')) ? text : number;
 }
@@ -68,7 +68,7 @@ function whole({ fields, rows }) {
 }
 
 /** The columns of a table with what its first rows tell of the ones without a type, such as those of SQLite's `create table … as`. */
-const toldOf = (columns, { fields }) => columns.map((column, at) => column.type || !fields?.[at]?.numeric ? column : { ...column, kind: fieldKind(fields[at]) });
+const toldOf = (columns, { fields }) => columns.map((column, at) => column.type || !fields?.[at]?.numeric ? column : { ...column, kind: fieldKind(fields[at]), ...(fields[at].jdbcType !== undefined && { jdbcType: fields[at].jdbcType }) });
 
 /** Reads a text file in parts of rows, each as wide as its columns. */
 async function readFileRows(file, { charset, format, trim, header, rowHeader, width }, each, signal) {

@@ -122,3 +122,28 @@ test('a copy that fails takes its rows and its new table back', async t => {
   assert.deepEqual(found.sql('other', "select name from sqlite_master where name = 'broken'"), []);
   assert.deepEqual(await found.transfer.importData({ from: [from] }), { state: 'cancelled' });
 });
+
+test('what a SQLite column without a type holds comes back from every kind of SQL as it was, also when its first value is a number', async t => {
+  const told = {}, values = ["7", "'007'", "'1.'", '2.5', "'+5'", 'null', "'1.10'", "'-0'", '-9223372036854775808', '1e21', '3.0', "'12345678901234567890'", "'a''b'", "x'00ff'"], extractors = ['insert', 'sql-insert-multirow', 'sql-insert-statements', 'sql-updates'];
+  const found = await setting(t, async (_command, _request, ask) => {
+    for (const extractor of extractors) { await ask('exportText', { extractor }); told[extractor] = found.told.pop()[1]; }
+    await ask('exportText', { extractor: 'json' }); told.json = found.told.pop()[1];
+    return ask('exportText', { extractor: 'where-clause' });
+  });
+  found.sql('shop', `create table loose (id integer primary key, free); insert into loose (free) values ${values.map(value => `(${value})`).join(', ')}`);
+  const read = file => found.sql(file, 'select id, typeof(free), quote(free) from loose order by id'), kept = read('shop');
+  assert.deepEqual(kept.slice(0, 4), [[1, 'integer', '7'], [2, 'text', "'007'"], [3, 'text', "'1.'"], [4, 'real', '2.5']]);
+  await found.transfer.exportData(found.source('shop'), [{ schema: 'main', name: 'loose', kind: 'table' }]);
+  for (const extractor of extractors) {
+    found.sql('other', 'drop table if exists loose; create table loose (id integer primary key, free)');
+    if (extractor === 'sql-updates') found.sql('other', `insert into loose select value, 'before' from json_each('[${kept.map(([id]) => id)}]')`);
+    found.sql('other', told[extractor]);
+    assert.deepEqual(read('other'), kept, told[extractor]);
+  }
+  // JSON keeps the texts as texts, too.
+  const json = JSON.parse(told.json).map(({ free }) => free);
+  assert.deepEqual([json.slice(0, 8), json[10], json[11]], [[7, '007', '1.', 2.5, '+5', null, '1.10', '-0'], 3, '12345678901234567890']);
+  const where = found.told.pop()[1];
+  assert.deepEqual(found.sql('shop', `select count(*) from loose where ${where}`), [[kept.length]], where);
+  assert.equal(where.includes("free = '007'"), true, where);
+});

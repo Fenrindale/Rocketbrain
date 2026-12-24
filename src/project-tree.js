@@ -113,6 +113,9 @@ class ProjectTree {
     this.vscode = vscode;
     this.events = new vscode.EventEmitter();
     this.onDidChangeTreeData = this.events.event;
+    // Rows were drawn, and the editor knows them now. A refresh makes it forget all of them until then.
+    this.drawn = new vscode.EventEmitter();
+    this.onDidDraw = this.drawn.event;
     this.viewMode = 'project';
     this.scopes = [];
     this.options = { ...DEFAULT_OPTIONS };
@@ -170,7 +173,7 @@ class ProjectTree {
   async getTreeItem(item) {
     this.drawing++;
     try { return await this.drawnItem(item); }
-    finally { if (!--this.drawing && this.tellLater.size) setImmediate(() => this.tellRows([])); }
+    finally { if (!--this.drawing) setImmediate(() => { this.tellRows([]); if (!this.disposed) this.drawn.fire(); }); }
   }
   tellRows(rows) {
     for (const row of rows) this.tellLater.add(row);
@@ -1166,7 +1169,7 @@ class ProjectTree {
     this.specialFilesChanges?.dispose();
     this.javaScratchChanges?.dispose();
     this.neighbourCommand?.dispose();
-    this.events.dispose();
+    this.events.dispose(); this.drawn.dispose();
   }
 }
 

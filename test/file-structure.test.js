@@ -136,6 +136,34 @@ test('a file that was read while the engine was busy gets its structure later wi
   } finally {service.dispose();}
 });
 
+test('a file that the engine does not know yet gets its structure later without an edit',async()=>{
+  const uri={scheme:'file',fsPath:path.resolve('Fresh.java'),toString:()=>pathToFileURL(path.resolve('Fresh.java')).href};
+  let text='class Fresh {\n}\n',answers=0,ready=3;
+  const document={uri,languageId:'java',version:1,isClosed:false,getText:()=>text},providers=[],ran=[],lines=[];
+  const vscode={Range:class {constructor(a,b,c,d){this.start={line:a,character:b};this.end={line:c,character:d};}},
+    DocumentSymbol:class {constructor(name){this.name=name;}},CancellationTokenSource:class {token={isCancellationRequested:false};cancel(){} dispose(){}},
+    workspace:{isTrusted:true,getWorkspaceFolder:()=>({})},
+    languages:{registerDocumentSymbolProvider(_selector,provider){providers.push(provider);return {dispose(){}};}},
+    commands:{registerCommand:()=>({dispose(){}}),async executeCommand(id){ran.push(id);}}};
+  // It answers without an error, but with nothing, until it has seen the file.
+  const service=registerFileStructure(vscode,{java:{},retries:[5,5,5,5],output:{appendLine:line=>lines.push(line)},
+    readJava:async()=>++answers<ready?[]:[{name:'Fresh',kind:5,range:span(text,text),selectionRange:span(text,'Fresh')}]});
+  const settled=async()=>{for(let last=-1;last!==answers;){last=answers;await new Promise(resolve=>setTimeout(resolve,60));}};
+  try {
+    assert.deepEqual(await service.outline(document),[]);
+    await settled();
+    assert.deepEqual([answers,providers.length,ran,lines],[3,1,['rocketbrain.desktop.codeVisionChanged'],[]]);
+    assert.deepEqual((await service.outline(document)).map(node=>node.name),['Fresh']);
+    // An engine that never comes to know it is not asked forever, and nothing is let go for it.
+    ready=Infinity;answers=0;await service.outline(document);await settled();
+    assert.deepEqual([answers,providers.length],[5,1]);
+    // A text that has nothing to show is answered.
+    text='// Nothing here yet.\n';document.version++;answers=0;
+    assert.deepEqual(await service.outline(document),[]);await settled();
+    assert.equal(answers,1);
+  } finally {service.dispose();}
+});
+
 test('Java method navigation jumps in source order and ignores replies after the caret, document, or editor changes', async () => {
   const text = [
     'class Example {',

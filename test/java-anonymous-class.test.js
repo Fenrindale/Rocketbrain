@@ -301,6 +301,22 @@ test('a class that the engine reads over for a missing semicolon gets one while 
   for (const code of ['use(new Runnable() {\n            |\n        }', 'job = full ? new Runnable() {\n            |\n        }\n            : null;', 'use(1, new Runnable() {\n            |\n        }\n        );', 'Runnable[] jobs = { new Runnable() {\n            |\n        } };']) { const made = desk(inKettle(code)); assert.equal(await fillAnonymous(made.vscode, engineOf(made, { sees: () => false }), made.editor, { patience: 200 }), false); assert.deepEqual(made.written, [], code); assert.equal(made.show(), inKettle(code)); }
 });
 
+test('an engine that is busy when the import comes, and an import that comes late, still give the methods', async () => {
+  const open = 'if (full) {\n            Comparator<String> order = new Comparator<String>() {\n                |\n            }\n        }', plain = code => inKettle(code).replace('import java.util.*;\n\n', ''), IMPORT = 'import java.util.Comparator;\n\n', isEnded = (text, at) => /^\s*\};/u.test(text.slice(at)), ends = made => { assert.match(made.text(), /public int compare\(String o1, String o2\)/u); assert.match(made.text(), /\n {16}\}\n {12}\}\n {8}\}\n {4}\}\n\}\n$/u, 'the semicolon is gone'); };
+  /** The engine reads the import this long after it came. */
+  const slow = async (code, comes, reads, sees = () => true) => { const made = desk(plain(code)); let at = Infinity; setTimeout(() => { made.arrive(IMPORT); at = Date.now() + reads; }, comes); const java = engineOf(made, { knows: () => Date.now() >= at, sees }); assert.equal(await fillAnonymous(made.vscode, java, made.editor), true, `${comes} ${reads}`); return { made, java }; };
+  const [busy, late, ended] = await Promise.all([slow(open, 100, 2500, isEnded), slow(open, 2500, 0, isEnded), slow('Comparator<String> order = new Comparator<String>() {\n            |\n        };', 100, 2500)]);
+  ends(busy.made); ends(late.made); assert.match(ended.made.text(), /public int compare\(String o1, String o2\)/u);
+  for (const { java } of [busy, late, ended]) { const asked = java.asked.filter(name => name === 'java/listOverridableMethods').length; assert.ok(asked < 30, `not again and again: ${asked}`); }
+});
+
+test('the semicolon for the engine and the methods are one step of undo, also when the caret went away', async () => {
+  // The caret leaves before the semicolon is put: the arrow key ended the step of the completion.
+  const isEnded = (text, at) => /^\s*\};/u.test(text.slice(at)), code = inKettle('if (full) {\n            Runnable job = new Runnable() {\n                |\n            }\n        }'), made = desk(code), away = new Selection(new Position(0, 3), new Position(0, 3));
+  const java = engineOf(made, { sees: isEnded, listing: () => { made.editor.selection = away; } }); assert.equal(await fillAnonymous(made.vscode, java, made.editor), true); assert.match(made.show(), /^pac\|kage/u); assert.match(made.text(), /public void run\(\) \{\n[\s\S]*\n {12}\}\n {8}\}/u);
+  assert.deepEqual(made.written.map(item => [item.undoStopBefore, item.undoStopAfter]), [[false, false], [false, true]], 'no stop between the two');
+});
+
 test('nothing is written where nothing is missing, the engine is silent or the text went on', async () => {
   const untouched = async (marked, options, change) => { const made = desk(marked), before = made.text(); change?.(made); assert.equal(await fillAnonymous(made.vscode, engineOf(made, options), made.editor, { patience: 0 }).catch(() => false), false, marked); assert.equal(made.text(), change ? made.text() : before); assert.deepEqual(made.written, []); return made; };
   await untouched(inKettle('Thread worker = new Thread() {\n            |\n        };')); await untouched(inKettle('Object other = new Other() {\n            |\n        };')); await untouched(inKettle('Runnable job = () -> {\n            |\n        };'));
@@ -452,4 +468,39 @@ test('a type that the file does not know yet is imported, and a comparison gets 
 test('where no anonymous class fits, smart completion is as it was', async () => {
   await assert.rejects(smart(inKettle('Runnable job = new |'), [raw('Thread', 8690, 'Thread()', 'java.lang.Thread'), raw('Runnable', 9164, 'Runnable() {\n\t${0}\n}', 'java.lang.Runnable')]), /Complete the surrounding Java syntax first/u);
   let asked = 0; await assert.rejects(smart(inKettle('Runnable job = bo|'), [], { engine: {}, compile: async () => { throw Error('Complete the surrounding Java syntax first.'); } }).finally(() => asked++), /surrounding Java syntax/u); assert.equal(asked, 1);
+});
+
+/** The same key in the desktop app: the window stays open until take(row) or its close, and javac finds the constructors after `slow` ms. */
+function waiting(marked, { slow = 60, fails = false, names = ['java.lang.Thread'], engine = {} } = {}) {
+  const made = desk(marked), { document, vscode } = made, text = made.text(), sent = [], tokens = [], titles = []; let settle, isOver = false, runs = 0;
+  const from = text.indexOf('new ') + 4, end = from + /^\w*/u.exec(text.slice(from))[0].length, range = { start: document.positionAt(from), end: document.positionAt(end) }, items = names.map(full => { const name = full.split('.').at(-1); return { label: `${name}()`, insertText: name, kind: 4, detail: full, textEdit: { range, newText: name } }; });
+  class CancellationTokenSource { constructor() { const listeners = []; this.token = { isCancellationRequested: false, onCancellationRequested: run => { listeners.push(run); return { dispose() {} }; } }; this.cancel = () => { if (this.token.isCancellationRequested) return; this.token.isCancellationRequested = true; for (const run of listeners) run(); }; tokens.push(this); } dispose() {} }
+  Object.assign(document, { validatePosition: position => position }); Object.assign(vscode, { env: { appName: 'Rocketbrain' }, CancellationTokenSource }); vscode.window.showQuickPick = () => { throw Error('The window is asked for its rows once only.'); }; vscode.window.showTextDocument = async () => made.editor;
+  const answer = new Promise(resolve => { settle = value => { isOver = true; resolve(value); }; }), java = Object.assign(engineOf(made, engine), { getState: () => ({ state: 'running' }), completionProposals: async () => ({ items: [raw('Runnable', 8684, 'Runnable() {\n\t${0}\n}', 'java.lang.Runnable'), ...items] }) });
+  vscode.commands.registerCommand('rocketbrain.desktop.closeSuggestions', () => { sent.push(['closeSuggestions']); }); vscode.commands.registerCommand('rocketbrain.desktop.growingList', request => { sent.push(['open', request]); return answer; }); vscode.commands.registerCommand('rocketbrain.desktop.growingList.add', (id, rows) => { assert.equal(isOver, false); sent.push(['add', id, rows]); }); vscode.commands.registerCommand('rocketbrain.desktop.growingList.close', id => { sent.push(['close', id]); settle(undefined); });
+  /** javac: it knows the place, the expected type, and which constructor stands there. */
+  const compile = async (_state, _project, files, proof, token) => {
+    runs++; await new Promise(done => { setTimeout(done, slow); }); if (token?.isCancellationRequested) throw Error('Canceled'); if (fails) throw Error('Complete the surrounding Java syntax first.');
+    if (proof.kind === 'expectedSite') return { expectedSite: { kind: 'new', start: from - 4, end: files[0].text.indexOf(')', proof.end) + 1, argumentCount: 0 } }; const name = /\bnew (?:[\w.]+\.)?(\w+)/u.exec(files[0].text.slice(from - 4))?.[1];
+    return { classpathFingerprint: 'f', classpathEntries: [], validateClasspath() {}, expectedCompletion: { expectedType: 'java.lang.Runnable', context: 'assignment', call: '', candidates: [], instanceCandidates: [], ...proof.stage === 'plan' ? {} : { selected: { kind: 'constructor', name, owner: `java.lang.${name}`, type: `java.lang.${name}`, binding: `java.lang.${name}#${name}()` } } } };
+  };
+  const service = createExpectedCompletion(vscode, { java, repeatPicker: true, assertReady() {}, projects: async () => ({ projects: [{}] }), findProject: () => ({}), classSources: async () => [{ uri: 'file:///c:/work/demo/Kettle.java', text: made.text(), sha: 'a' }], classpaths: async () => [], compile, assertUnchangedSourceSnapshots() {}, operation: async (title, work) => { titles.push(title); return work(new CancellationTokenSource().token); } });
+  const until = async isThere => { for (let left = 200; !isThere() && left--;) await new Promise(done => { setTimeout(done, 5); }); assert.ok(isThere()); }; return { ...made, java, service, sent, tokens, titles, take: at => settle([at]), until, ran: () => runs, names: () => sent.map(([name]) => name) };
+}
+
+test('the classes are there at once, and the constructors come in below them', async () => {
+  // Enter on the class does not wait for javac, whose search ends then.
+  const early = waiting(inKettle('Runnable job = new |Runnable();')), done = early.service.run(); await early.until(() => early.names().includes('open')); assert.equal(early.names()[0], 'closeSuggestions'); assert.ok(early.ran() <= 1, 'javac has not answered once');
+  assert.deepEqual(early.sent[1][1], { id: 'expected1', title: 'Complete Runnable', hint: 'Choose a type-compatible Java value', rows: [{ label: 'Runnable{...}', description: 'java.lang' }] }); early.take(0); await done; assert.match(body(early.show()), /^ {8}Runnable job = new Runnable\(\) \{\n {12}@Override\n {12}public void run\(\) \{\n {16}\|\n {12}\}\n {8}\};$/u);
+  const ran = early.ran(); await new Promise(resolve => { setTimeout(resolve, 200); }); assert.equal(early.ran(), ran, 'nothing more is compiled'); assert.deepEqual(early.names(), ['closeSuggestions', 'open']); assert.equal(early.tokens[0].token.isCancellationRequested, true);
+  // Whoever waits gets the constructors, without those of closed packages, and javac checks the chosen one again.
+  const late = waiting(inKettle('Runnable job = new |Runnable();'), { slow: 5, names: ['sun.misc.Cleaner', 'java.lang.Thread'] }), ended = late.service.run(); await late.until(() => late.names().includes('add')); assert.deepEqual(late.sent.at(-1), ['add', 'expected1', [{ label: 'Thread', description: 'java.lang.Thread' }]]); late.take(1);
+  assert.equal((await ended).state, 'applied'); assert.equal(body(late.show()), '        Runnable job = new Thread|();'); assert.equal(late.titles.at(-1), 'Verify Java Value Completion');
+});
+
+test('a search that finds nothing leaves the classes, and closing the list ends it', async () => {
+  const failing = waiting(inKettle('Runnable job = new |'), { slow: 1, fails: true }), done = failing.service.run(); await failing.until(() => failing.ran() > 0); await new Promise(resolve => { setTimeout(resolve, 60); }); assert.deepEqual(failing.names(), ['closeSuggestions', 'open']); failing.take(0); await done; assert.match(failing.text(), /new Runnable\(\) \{\n {12}@Override/u);
+  const code = inKettle('Runnable job = new |Runnable();'), closed = waiting(code, { slow: 20 }), left = closed.service.run(); await closed.until(() => closed.names().includes('open')); closed.service.dispose(); assert.ok(!await left); assert.deepEqual(closed.sent.at(-1), ['close', 'expected1']); assert.equal(closed.show(), code); assert.deepEqual(closed.written, []); assert.equal(closed.tokens[0].token.isCancellationRequested, true);
+  // The caret that is somewhere else by then writes nothing.
+  const moved = waiting(code), gone = moved.service.run(); await moved.until(() => moved.names().includes('open')); moved.editor.selection = new Selection(new Position(0, 0), new Position(0, 0)); moved.take(0); assert.ok(!await gone); assert.deepEqual(moved.written, []);
 });

@@ -33,6 +33,7 @@ const { NOT_DONE, NOT_STARTED, addressesFor, createBuildStart, openedLinks, plai
 const { inspectLocalDefinition, registerLocalDefinitionHover } = require('./local-definition');
 const { afterAWhile, definitionFeedback, clearsDefinitionFeedback } = require('./definition-feedback');
 const { definitionPoint } = require('./navigation-symbols');
+const { importedMembers } = require('./static-import-members');
 const { innerUsages, isForgotten, readAgain } = require('./forgotten-usages');
 const { pointAt } = require('./usage-target');
 const { createDefinitionTransportTrace } = require('./definition-transport-trace');
@@ -337,7 +338,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     if (visibleInContext && (navigationFeedback || javaModeActive() && !(desktop && (['configuration-required', 'stopped', 'disabled', 'restricted'].includes(next) ||
         next === 'running' && analysis.phase === 'ready' && !state.gradleImportIssue)))) status.show();
     else status.hide();
-    void vscode.commands.executeCommand('setContext', 'rocketbrain.javaEngineState', indexing ? 'indexing' : next);
+    // The desktop app has another text for an engine that lacks something: there is nothing to install (package.json, viewsWelcome).
+    void vscode.commands.executeCommand('setContext', 'rocketbrain.javaEngineState', indexing ? 'indexing' : desktop && next === 'configuration-required' ? 'setup-required' : next);
     sdkBanner?.refresh();
   }
   const serial = action => { const run = pending.then(() => action(), () => action()); pending = run.catch(() => {}); return run; };
@@ -772,14 +774,17 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
               }
               try {
                 trace?.mark('provider-await');
-                const point = definitionPoint(document.lineAt?.(position.line)?.text ?? '', position);
-                const result = await provide(document, point === position ? position : new vscode.Position(point.line, point.character), token);
+                const point = definitionPoint(document.lineAt?.(position.line)?.text ?? '', position), ask = at => provide(document, at === position ? position : new vscode.Position(at.line, at.character), token), isNothing = answer => !answer || Array.isArray(answer) && !answer.length;
+                let result = await ask(point);
+                // The name in a static import that means several members has no declaration for the engine.
+                if (isNothing(result) && !token.isCancellationRequested) result = await importedMembers(vscode, document, position, { definition: ask, request: (method, params) => next.sendRequest(method, params, token), addressOf, uriOf: text => next.protocol2CodeConverter.asUri(text), token }).catch(() => undefined) ?? result;
                 trace?.mark('provider-returned');
-                reportDefinitionPhase(result && (!Array.isArray(result) || result.length) ? 'jdt-result' : 'jdt-empty');
+                // The library answers nothing for a question that was called off, as when Ctrl is let go. That says nothing about the name.
+                reportDefinitionPhase(token.isCancellationRequested ? 'jdt-request-abandoned' : result && (!Array.isArray(result) || result.length) ? 'jdt-result' : 'jdt-empty');
                 return result;
               } catch (error) {
                 trace?.mark('provider-error');
-                reportDefinitionPhase('jdt-error');
+                reportDefinitionPhase(token.isCancellationRequested ? 'jdt-request-abandoned' : 'jdt-error');
                 throw error;
               }
             } finally { trace?.finish(); }
@@ -837,8 +842,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
       // Before the engine is ready it tells the same of the projects that it finds; they are read when it is.
       const tellProjects = what => { if (client === next && readiness.isReady && state.state === 'running') for (const listener of [...projectListeners]) listener(what); };
       next.onNotification('language/status', event => {
-        // Sent at the end of an import and of every reload of a build.
-        if (event.type === 'ProjectStatus') tellProjects('done');
+        // Sent at the end of an import and of every reload of a build. What these showed of their progress is over then.
+        if (event.type === 'ProjectStatus') { if (client === next && readiness.isReady) projectAnalysis.ready(); tellProjects('done'); }
         if (event.type === 'ServiceReady') {
           readiness.complete();
           if (client === next && generatedBefore && JSON.stringify(workspacePaths()) === JSON.stringify(roots) &&
@@ -1720,7 +1725,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
   const openEngineProblem = () => {
     if (!desktop) return vscode.commands.executeCommand('rocketbrain.javaSupport');
     if (!config().get('enabled', true)) return saveSetup('enabled', true).catch(reportSetupError);
-    return state.state === 'error' || !bundledEngine() || openedProjectSdk() !== '' && projectJdks().length ? output.show() : vscode.commands.executeCommand('rocketbrain.desktop.projectStructureDialog');
+    return ['error', 'eclipse-scan-incomplete'].includes(state.state) || !bundledEngine() || openedProjectSdk() !== '' && projectJdks().length ? output.show() : vscode.commands.executeCommand('rocketbrain.desktop.projectStructureDialog');
   };
   if (desktop) subscriptions.push(require('./closing-keys').registerClosingKeys(vscode), require('./anonymous-class').registerAnonymousClass(vscode, { java: api }));
   // F5: Copy Class for a Java class, Copy for any other file, as IntelliJ IDEA does.

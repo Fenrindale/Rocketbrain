@@ -17,9 +17,11 @@ function formatTabName(template, values) {
 function tabName(file, template, queryFiles) {
   if (!file || file.kind === 'query' && !queryFiles) return undefined;
   const name = file.kind === 'console' ? file.fileName.replace(/\.sql$/i, '') : file.fileName;
+  // A console stays open when its data source is removed. The template has nothing left to say then.
+  if (!file.dataSource) return name;
   const database = file.database || '';
   const text = formatTabName(typeof template === 'string' ? template : defaultTemplate,
-    { NAME: name, DATASOURCE: file.dataSource || '', SEARCH_PATH: database, DATABASE: database, SCHEMA: database }).trim();
+    { NAME: name, DATASOURCE: file.dataSource, SEARCH_PATH: database, DATABASE: database, SCHEMA: database }).trim();
   return text && !/[\r\n]/.test(text) ? text.slice(0, 512) : undefined;
 }
 

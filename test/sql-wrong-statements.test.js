@@ -120,6 +120,35 @@ test('nothing is said of a statement while it is typed, and the marks of the oth
   assert.deepEqual(await host.check('sxelect 1;\nselect (id) from peo'), ['sql.syntax: sxelect', 'sql.name.table: peo']);
 });
 
+test('a host that stands still while somebody types takes the keys that waited before it checks', async t => {
+  const { MessageChannel } = require('node:worker_threads'), hold = time => { const end = Date.now() + time; while (Date.now() < end); };
+  for (const [dialect, host] of [['sqlite', await sqliteConsole(t)], ['postgresql', await otherConsole(t, 'postgresql')], ['mariadb', await otherConsole(t, 'mariadb')]]) {
+    const { port1, port2 } = new MessageChannel(), told = [], done = 'select id, name from people where id = 1;'; t.after(() => port1.close());
+    // MySQL and MariaDB tell the names that are not there at each key; what no engine takes waits for the pause there too.
+    const look = () => told.push(...host.marks().filter(mark => dialect !== 'mariadb' || mark.startsWith('sql.syntax')));
+    port2.on('message', text => { host.type(text); look(); });
+    host.type('select ('); look();
+    // The keys come by a message each, as from the window. Each time the host is held for longer than the pause that ends the typing, and
+    // its timers are looked at before its messages.
+    const turn = () => new Promise(resolve => setImmediate(resolve)); await turn();
+    for (const text of ['select (i', 'select (id), na', 'select id, name fr', done]) { port1.postMessage(text); hold(320); await turn(); look(); await turn(); }
+    assert.equal(host.document.text, done);
+    await host.pause(400);
+    assert.deepEqual([told, host.marks()], [[], []], dialect);
+    assert.deepEqual(await host.check('select nope from people;'), ['sql.name.column: nope'], 'the pause is still found');
+  }
+});
+
+test('a catalog that comes while somebody types waits for the pause as well', async t => {
+  let give; const catalog = catalogOf('postgresql', 'people id name'), host = editor(t, { live: 'postgresql', profileCatalog: { key: () => 'session', read: () => new Promise(resolve => { give = () => resolve(catalog); }) } });
+  host.analysis.analyzeDocument(host.document);
+  for (let turn = 0; turn < 60 && !give; turn++) await host.pause(50);
+  host.type('select nam from people'); give(); await host.pause(100);
+  assert.equal(host.analysis.consoleCatalog(host.document), catalog);
+  assert.deepEqual(host.marks(), [], 'the word is not finished');
+  assert.deepEqual(await host.check('select name, na from people;'), ['sql.name.column: na']);
+});
+
 test('a long SQLite console is checked to its end, also for names', async t => {
   const { check, marks, pause } = await sqliteConsole(t), lines = Array.from({ length: 3000 }, (_, at) => `select id, name, "birth day" from people where id = ${at};`);
   await check(lines.with(2900, 'select lable from crate;').with(2950, 'sxelect 1;').join('\n'));

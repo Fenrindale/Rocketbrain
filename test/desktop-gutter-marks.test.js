@@ -15,7 +15,7 @@ const code = buildSync({ entryPoints: [path.join(__dirname, '../desktop/workbenc
 new Function('module', 'exports', 'require', code)(module_, module_.exports, name => /commands\.js$/.test(name) ? { CommandsRegistry: { registerCommand: (id, run) => commands.set(id, run) }, ICommandService: 'commands' }
   : /contextkey\.js$/.test(name) ? { IContextKeyService: 'context' } : /keybinding\.js$/.test(name) ? { IKeybindingService: 'keys' } : /editorService\.js$/.test(name) ? { IEditorService: 'editors' }
     : { Registry: { as: id => ({ registerConfiguration: node => registered.push([id, node]) }) } });
-const { createGutterMarks, gutterMarkCells, gutterMarkSettings } = module_.exports;
+const { createGutterMarks, gutterMarkCells, gutterMarkSettings } = module_.exports, codeFoldCarriedClass = 'rocketbrain-fold-carried';
 
 // ---- A page and an editor as far as the marks touch them -------------------------------------------------------------------
 class Node_ {
@@ -63,8 +63,10 @@ function editorOf(view, uri, version = 3, lineCount = 40) {
     getTargetAtClientPoint: (_x, y) => ({ position: { lineNumber: Math.floor(y / LINE) + 1 } }),
     createDecorationsCollection: () => ({ get length() { return own.length; }, set(list) { own = list.map(item => ({ ...item })); sets++; }, clear() { if (own.length) { own = []; sets++; } }, onDidChange: on('decorations') }) };
   return { editor, container, model: () => model, get sets() { return sets; },
-    glyphs: () => own.map(item => `${item.range.startLineNumber}:${item.options.glyphMargin.position}:${item.options.glyphMarginClassName.replace('codicon-rocketbrain-mark-', '')}`).sort((a, b) => parseInt(a, 10) - parseInt(b, 10) || a.localeCompare(b)),
+    glyphs: () => own.map(item => `${item.range.startLineNumber}:${item.options.glyphMargin.position}:${/codicon-rocketbrain-mark-(\w+)/u.exec(item.options.glyphMarginClassName)[1]}`).sort((a, b) => parseInt(a, 10) - parseInt(b, 10) || a.localeCompare(b)),
     options: () => own.map(item => item.options),
+    /** What is drawn in one cell. */
+    cell: (line, lane) => own.find(item => item.range.startLineNumber === line && item.options.glyphMargin.position === lane)?.options,
     /** The node the editor draws for a mark of a line. */
     glyph(line, kind, left = 4) { const node = view.document.createElement('div'); node.className = `cgmr codicon codicon-rocketbrain-mark-${kind}`; node.box = { left, top: (line - 1) * LINE, right: left + LINE, bottom: line * LINE, width: LINE, height: LINE }; margin.append(node); return node; },
     add(line, lane, className, zIndex) { const item = { range: { startLineNumber: line }, options: { description: 'other', glyphMarginClassName: className, glyphMargin: { position: lane }, zIndex } }; others.push(item); for (const run of listeners.decorations) run({ affectsGlyphMargin: true }); return () => { others.splice(others.indexOf(item), 1); for (const run of listeners.decorations) run({ affectsGlyphMargin: true }); }; },
@@ -145,6 +147,18 @@ test('a breakpoint or an arrow of Run that comes to a line moves the marks besid
   marks.dispose();
 });
 
+test('the empty place beside a mark offers the breakpoint, and a mark does not', async () => {
+  const { view, first, marks } = setup(), uri = 'file:///p/Tap.java', offer = { value: 'Click to add a breakpoint' };
+  // Line 5 has its mark at the right, line 8 at the left; the text for the right lane comes from Code OSS (java-gutter-breakpoints.test.js).
+  marks.set(uri, 3, [{ line: 4, kind: 'overridden' }, { line: 7, kind: 'implementing' }]);
+  const said = (line, lane) => { const { glyphMarginClassName, glyphMarginHoverMessage } = first.cell(line, lane); return [glyphMarginClassName.split(' ').includes('codicon-debug-hint'), glyphMarginHoverMessage]; };
+  assert.deepEqual([said(5, 1), said(5, 3)], [[true, offer], [false, undefined]]); assert.deepEqual([said(8, 1), said(8, 3)], [[false, undefined], [true, undefined]]);
+  // The dot of Code OSS is what the class brings along. Nothing of ours covers it while the pointer is there, and only then it is seen.
+  const [rule] = view.document.head.children.flatMap(node => node.textContent.split('\n')).filter(text => text.includes("content: ''")), blank = rule.split(',').map(selector => selector.trim()).filter(selector => selector.includes('mark-blank'));
+  assert.deepEqual(blank, ['.monaco-editor .glyph-margin-widgets .cgmr.codicon-rocketbrain-mark-blank:not(:hover)::before']);
+  marks.dispose();
+});
+
 test('the mark of a statement in a folded method stands beside its first line, and a tooltip and a click ask for its own line', async () => {
   const folded = new Map([[12, 11], [16, 15], [20, 19]]); let tell, isHeard = true;
   const { first, state, marks } = setup({ lineOf: (_, line) => folded.get(line) ?? line, onLines: run => { tell = run; return { dispose() { isHeard = false; } }; } }), uri = 'file:///p/Tap.java';
@@ -152,13 +166,21 @@ test('the mark of a statement in a folded method stands beside its first line, a
   marks.set(uri, 3, [{ line: 11, kind: 'recursive' }, { line: 14, kind: 'overriding' }, { line: 15, kind: 'recursive' }, { line: 18, kind: 'overridden' }, { line: 19, kind: 'recursive' }]);
   assert.deepEqual(first.glyphs(), ['11:1:blank', '11:3:recursive', '15:1:overriding', '15:3:recursive', '19:1:blank', '19:3:overridden']);
   state.answer = { status: 'opened' }; state.tip = { lines: [[{ text: 'Recursive call' }]] };
-  for (const [line, kind, own] of [[11, 'recursive', 11], [15, 'recursive', 15], [15, 'overriding', 14], [19, 'overridden', 18]]) {
+  for (const [line, kind, own] of [[15, 'overriding', 14], [19, 'overridden', 18]]) {
     const glyph = first.glyph(line, kind), at = { clientY: (line - 1) * LINE + 3 }; send(glyph, 'mousemove', at); await turn(); send(glyph, 'mousedown', at); await turn();
     assert.deepEqual([state.described.at(-1), state.navigated.at(-1)], Array(2).fill({ uri, version: 3, line: own, kind }), `${kind} beside line ${line}`);
   }
+  // A round arrow leads nowhere: one of a hidden statement has the class by which the folds know a mark to open (code-folds.test.js), and the editor gets the click.
+  const asked = state.navigated.length;
+  for (const line of [11, 15]) {
+    const glyph = first.glyph(line, 'recursive'), at = { clientY: (line - 1) * LINE + 3 }; send(glyph, 'mousemove', at); await turn(); assert.deepEqual(state.described.at(-1), { uri, version: 3, line, kind: 'recursive' });
+    const click = send(glyph, 'mousedown', at); await turn(); assert.deepEqual([click.isPrevented, click.isStopped, state.navigated.length], [false, false, asked]);
+    assert.equal(first.cell(line, 3).glyphMarginClassName, `codicon-rocketbrain-mark-recursive ${codeFoldCarriedClass}`);
+  }
+  assert.ok(![[11, 1], [15, 1], [19, 1], [19, 3]].some(([line, lane]) => first.cell(line, lane).glyphMarginClassName.includes(codeFoldCarriedClass)), 'the others keep their click');
   // The method is opened: only the editor that is named draws its marks anew.
   const drawn = first.sets; folded.delete(12); tell({}); assert.equal(first.sets, drawn); tell(first.editor); assert.deepEqual(first.glyphs().slice(0, 2), ['12:1:blank', '12:3:recursive']);
-  send(first.glyph(12, 'recursive'), 'mousedown', { clientY: 11 * LINE + 3 }); await turn(); assert.equal(state.navigated.at(-1).line, 11);
+  send(first.glyph(12, 'recursive'), 'mousedown', { clientY: 11 * LINE + 3 }); await turn(); assert.equal(state.navigated.at(-1).line, 11); assert.equal(first.cell(12, 3).glyphMarginClassName, 'codicon-rocketbrain-mark-recursive');
   marks.dispose(); assert.equal(isHeard, false);
 });
 

@@ -2422,6 +2422,36 @@
       },
       {
         "view": "rocketbrain.javaProjects",
+        "contents": "This Eclipse project has to be imported before its modules are listed here.\n[Project from Existing Sources…](command:rocketbrain.java.projectFromExistingSources)",
+        "when": "rocketbrain.javaEngineState == eclipse-review-required"
+      },
+      {
+        "view": "rocketbrain.javaProjects",
+        "contents": "The project folder could not be looked through for Eclipse files, and the Java import waits for that.\n[Show Java Log](command:rocketbrain.java.engineProblem)",
+        "when": "rocketbrain.javaEngineState == eclipse-scan-incomplete"
+      },
+      {
+        "view": "rocketbrain.javaProjects",
+        "contents": "Java navigation needs a project JDK and the Java engine.\n[Show What Is Missing](command:rocketbrain.java.engineProblem)",
+        "when": "rocketbrain.javaEngineState == setup-required"
+      },
+      {
+        "view": "rocketbrain.javaProjects",
+        "contents": "The Java engine is not running.\n[Start Java Engine](command:rocketbrain.java.start)",
+        "when": "workspaceFolderCount > 0 && isWorkspaceTrusted && rocketbrain.javaEngineState == stopped"
+      },
+      {
+        "view": "rocketbrain.javaProjects",
+        "contents": "Java support is turned off.\n[Turn On Java Support](command:rocketbrain.java.engineProblem)",
+        "when": "rocketbrain.javaEngineState == disabled"
+      },
+      {
+        "view": "rocketbrain.javaProjects",
+        "contents": "The Java session of a container gives navigation and problems only. The modules are not listed here.",
+        "when": "rocketbrain.javaEngineState == container"
+      },
+      {
+        "view": "rocketbrain.javaProjects",
         "contents": "Java navigation requires a trusted project.\n[Manage Workspace Trust](command:workbench.trust.manage)",
         "when": "workspaceFolderCount > 0 && !isWorkspaceTrusted"
       },
@@ -4332,7 +4362,7 @@
         },
         "rocketbrain.react.enableProps": {
           "type": "boolean", "default": false, "scope": "resource",
-          "description": "Use project-local TypeScript for React prop completion and navigation in trusted TSX projects."
+          "description": "Use project-local TypeScript for the usages of React props in trusted TSX projects, and for their completion and declarations while the TypeScript support of the editor is not running."
         },
         "rocketbrain.sql.analysis.resolutionScopes": {
           "type": "array",

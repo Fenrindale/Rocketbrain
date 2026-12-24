@@ -1241,6 +1241,24 @@ test('Open Project routes a selected Maven descriptor through the reviewed Java 
   assert.equal(calls.some(call => call[0] === 'vscode.openFolder'), false);
 });
 
+test('a Maven root whose modules are not proven is imported with the projects that the engine made of it', async t => {
+  const root = fixture(t, ['pom.xml']), core = path.join(root, 'core'), own = '<groupId>demo</groupId><artifactId>all</artifactId><version>1</version>';
+  fs.mkdirSync(path.join(core, 'src', 'main', 'java'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'pom.xml'), `<project>${own}<packaging>pom</packaging><modules><module>core</module><module>away</module></modules></project>`);
+  fs.writeFileSync(path.join(core, 'pom.xml'), `<project><parent>${own}</parent><artifactId>core</artifactId></project>`);
+  const { vscode, calls, project } = fakeVscode(root), uriOf = folder => pathToFileURL(folder).href;
+  // As the list of projects has them: the root is there without natures (workbench-model.js), the module as a project of Java.
+  const projects = [{ ...project, id: 'root', uri: uriOf(root), root, natures: [], tool: 'maven', buildOnly: true, packaging: 'pom', sourceRoots: [], libraries: [] },
+    { ...project, id: 'core', uri: uriOf(core), root: core, name: 'core', sourceRoots: [{ path: path.join(core, 'src', 'main', 'java'), packages: [] }] }];
+  const answer = found => registerProjectImport(vscode, { java: { getState: () => ({ state: 'running', javaHome: 'test JDK' }) }, workspaceRoots: () => [root], configuredJdks: () => [],
+    resyncProject: async () => ({ projects: found }), chooseProject: async () => project, getSnapshot: () => ({ projects: found }), refresh: async () => ({ projects: found }), output: { appendLine() {} }, autoResume: false });
+  const service = answer(projects); t.after(() => service.dispose());
+  assert.equal((await service.importProject({ uri: root })).status, 'imported');
+  assert.ok(calls.some(call => call[0] === 'information' && / imported\. 1 project components and 1 source roots /u.test(call[1])), JSON.stringify(calls));
+  service.dispose(); const empty = answer([]); t.after(() => empty.dispose());
+  assert.match((await empty.importProject({ uri: root }).catch(error => error)).message, /did not report the reviewed project/u);
+});
+
 test('Open Project can open only pom.xml without importing the Maven project', async t => {
   const root = fixture(t, ['pom.xml']), pom = path.join(root, 'pom.xml');
   const { vscode, calls } = fakeVscode(root, {

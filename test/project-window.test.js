@@ -599,6 +599,60 @@ test('Project Enter opens the selected file through the stable TreeView selectio
   assert.equal(h.contextKeys.get('rocketbrain.project.fileSelected'), false);
 });
 
+// The tree as the editor keeps it: a refresh makes it forget every row, a row counts again when all rows of its folder were drawn, and it
+// tells of a selection only when other rows are selected than before.
+function editorRows(h) {
+  const known = new Map();
+  let selected = [];
+  h.project.onDidChangeTreeData(row => { if (!row) void Promise.resolve().then(() => known.clear()); });
+  const rowsOf = () => selected.map(id => known.get(id)).filter(Boolean);
+  Object.defineProperty(h.projectView, 'selection', { get: rowsOf });
+  Object.defineProperty(h.projectView, 'activeItem', { get: () => rowsOf()[0] });
+  const draw = async (to, parent) => {
+    const rows = await h.project.getChildren(parent);
+    await Promise.all(rows.map(row => h.project.getTreeItem(row)));
+    for (const row of rows) known.set(row.id, row);
+    const next = rows.find(row => row.contextValue === 'rocketbrain.project.directory' && row.resourceUri.fsPath !== to && to.startsWith(row.resourceUri.fsPath + path.sep));
+    if (next) await draw(to, next);
+  };
+  return { draw, select(...ids) { selected = ids; h.treeSelection.fire({ selection: rowsOf() }); } };
+}
+
+test('the keys of a selected row stay when the tree is refreshed twice before its rows are drawn again', async t => {
+  const h = await host(t), editor = editorRows(h), key = 'rocketbrain.project.directorySelected', told = [];
+  const execute = h.vscode.commands.executeCommand;
+  h.vscode.commands.executeCommand = async (id, ...args) => { if (id === 'setContext' && args[0] === key) told.push(args[1]); return execute(id, ...args); };
+  await editor.draw(h.packagePath);
+  editor.select(uri(h.packagePath).toString());
+  assert.deepEqual(told, [true]);
+  // The second refresh finds no row. The rows are back a little later, and the editor says nothing of it.
+  h.project.refresh(); await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(h.projectView.selection.length, 0);
+  h.project.refresh(); await new Promise(resolve => setTimeout(resolve, 20));
+  await editor.draw(h.packagePath);
+  assert.equal(h.projectView.selection.length, 1);
+  await new Promise(resolve => setTimeout(resolve, 700));
+  assert.deepEqual(told, [true]);
+  // A slow disk: the rows come after the selection was given up.
+  h.project.refresh(); await Promise.resolve(); h.project.refresh();
+  await new Promise(resolve => setTimeout(resolve, 700));
+  assert.deepEqual(told, [true, false]);
+  await editor.draw(h.packagePath); await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(told, [true, false, true]);
+  // The folder is gone, and its row does not come back.
+  await fs.rm(h.packagePath, { recursive: true });
+  h.project.refresh(); await Promise.resolve(); h.project.refresh();
+  await editor.draw(h.packagePath); await new Promise(resolve => setTimeout(resolve, 700));
+  assert.deepEqual(told, [true, false, true, false]);
+  // A selection that is told before its row is drawn counts from the moment the row is there.
+  h.project.refresh(); await Promise.resolve();
+  editor.select(uri(h.source).toString());
+  assert.equal(h.contextKeys.get(key), false);
+  await editor.draw(h.source); await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.contextKeys.get(key), true);
+  assert.deepEqual(h.errors, []);
+});
+
 test('a double-click opens a Project file, and a click alone only when the user asks for it', async t => {
   const h = await host(t);
   const file = await h.project.findFile(uri(h.file));

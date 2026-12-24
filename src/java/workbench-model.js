@@ -134,6 +134,11 @@ const buildOnlyPackaging=pom=>pom?.gav.artifact&&['pom','ear'].includes(pom.pack
 function mavenBuildOnlyPackaging(root) {
  return buildOnlyPackaging(localMavenFacts(root));
 }
+// The modules that a pom.xml names although they have none. A module is a folder or a file, and one with a property in its name is not known here.
+function missingMavenModules(root) {
+ return (localMavenFacts(root)?.modules||[]).filter(name=>name&&!name.includes('${')&&
+  ![path.join(root,name,'pom.xml'),path.join(root,name)].some(file=>fs.statSync(file,{throwIfNoEntry:false})?.isFile()));
+}
 
 function observedProjectRoots(values,roots) {
  const physical=new Set();
@@ -479,4 +484,4 @@ async function collectProjects({request,folders,cancellation,openText,onRead}={}
 function argumentsList(value=[]){if(!Array.isArray(value)||value.length>LIMITS.arguments||value.some(v=>typeof v!=='string'||v.includes('\0'))||Buffer.byteLength(JSON.stringify(value))>LIMITS.argumentBytes)throw fail('Use at most 64 arguments totaling 8 KiB.');return [...value];}
 function environment(value={}){if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length>LIMITS.environment||Buffer.byteLength(JSON.stringify(value))>LIMITS.environmentBytes)throw fail('Use at most 64 environment variables totaling 64 KiB.');for(const [k,v]of Object.entries(value))if(!/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)||typeof v!=='string'||v.includes('\0'))throw fail('Invalid environment variable.');return{...value};}
 function splitArguments(text){const result=[];let value='',quote=null,active=false;for(let i=0;i<text.length;i++){const c=text[i];if(c==='\\'&&['"',"'",'\\'].includes(text[i+1])){value+=text[++i];active=true;}else if(quote){if(c===quote)quote=null;else value+=c;}else if(c==='"'||c==="'"){quote=c;active=true;}else if(/\s/.test(c)){if(active){result.push(value);value='';active=false;}}else{value+=c;active=true;}}if(quote)throw fail('Close the quoted argument.');if(active)result.push(value);return argumentsList(result);}
-module.exports={LIMITS,fail,hash,id,inside,local,workspacePath,workspaceRoots,buildFingerprint,projectToolFromNatures,packageName,packageIn,packageMoved,fileKey,nextTurn,collectProjects,argumentsList,environment,splitArguments,cancelled,physicalWorkspacePath,mavenBuildOnlyPackaging,mavenReactorMembers,gradleStaticReview,gradleStaticMembers,verifiedModuleGraph,observedProjectRoots,includeNonJavaProjects};
+module.exports={LIMITS,fail,hash,id,inside,local,workspacePath,workspaceRoots,buildFingerprint,projectToolFromNatures,packageName,packageIn,packageMoved,fileKey,nextTurn,collectProjects,argumentsList,environment,splitArguments,cancelled,physicalWorkspacePath,mavenBuildOnlyPackaging,missingMavenModules,mavenReactorMembers,gradleStaticReview,gradleStaticMembers,verifiedModuleGraph,observedProjectRoots,includeNonJavaProjects};

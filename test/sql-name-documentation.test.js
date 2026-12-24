@@ -155,3 +155,52 @@ test('a server that fails or is slow leaves the window without the statement, an
   h.state.catalog = catalog(); h.mysql.query = async (...args) => { h.document.version = 2; return usual(...args); }; assert.equal(await h.ask('lamp l'), undefined);
   h.state.catalog = catalog(); h.mysql.query = usual; h.controller.dispose(); assert.equal(await h.ask('lamp l'), undefined);
 });
+
+/** The tool window beside the editor of the text above, with the real analysis. `file`: the editor is a SQL file over the connection of Database Explorer, and no console of a data source. */
+async function beside(t, { file = false } = {}) {
+  const { registerSQLAnalysis } = require('../src/db/sql-vscode'), { FOLLOW_DELAY, VIEW_ID } = require('../src/db/sql-documentation-vscode');
+  class Emitter { listeners = new Set(); event = run => { this.listeners.add(run); return { dispose: () => this.listeners.delete(run) }; }; fire(value) { for (const run of [...this.listeners]) run(value); } dispose() {} }
+  class Position { constructor(line, character) { Object.assign(this, { line, character }); } }
+  const positionAt = offset => { const before = text.slice(0, offset); return new Position(before.split('\n').length - 1, offset - before.lastIndexOf('\n') - 1); }, offsetAt = ({ line, character }) => (line ? text.indexOf('\n') + 1 : 0) + character;
+  const uri = { scheme: 'file', path: '/project/lamps.sql', toString: () => 'file:///project/lamps.sql' }, document = { uri, languageId: 'sql', version: 1, isClosed: false, getText: () => text, positionAt, offsetAt }, editor = { document, selection: { active: positionAt(0) } };
+  const none = () => ({ dispose() {} }), commands = new Map(), mysql = server(), select = new Emitter(), settings = {}, shown = [];
+  const names = { ...catalog(), visibility: 'current-account', loadedAt: 'observed', coverage: { tables: 'loaded', columns: 'loaded' }, semanticContextObserved: true, tableNameCaseSensitive: false, serverVersion: '11.4.2-MariaDB' };
+  let provider; const view = { webview: { html: '', onDidReceiveMessage: none }, onDidDispose: none };
+  const vscode = { EventEmitter: Emitter, Position, Range: class { constructor(start, end) { Object.assign(this, { start, end }); } }, Location: class {}, Hover: class { constructor(value) { this.contents = [value]; } }, MarkdownString: class { value = ''; appendText(more) { this.value += more; } }, Diagnostic: class {}, DiagnosticSeverity: {}, ConfigurationTarget: { Global: 1 },
+    languages: new Proxy({ createDiagnosticCollection: () => ({ clear() {}, set() {}, delete() {}, dispose() {} }) }, { get: (own, name) => own[name] ?? none }),
+    window: { activeTextEditor: editor, visibleTextEditors: [editor], showErrorMessage: async message => { throw Error(message); }, onDidChangeTextEditorSelection: select.event, registerWebviewViewProvider(id, value) { assert.equal(id, VIEW_ID); provider = value; return none(); } },
+    workspace: { isTrusted: true, textDocuments: [document], getConfiguration: () => ({ get: (key, usual) => settings[key] ?? usual }), onDidChangeTextDocument: none, onDidCloseTextDocument: none, onDidChangeConfiguration: none,
+      openTextDocument: async () => document },
+    commands: { registerCommand(id, run) { commands.set(id, run); return none(); }, async executeCommand(id) { if (id === VIEW_ID + '.focus') provider.resolveWebviewView(view); } } };
+  vscode.window.showTextDocument = async (_document, { selection }) => { shown.push(offsetAt(selection.start)); };
+  const analysis = registerSQLAnalysis({}, vscode, { desktop: true, catalog: async () => names, catalogSnapshot: () => file ? names : undefined, onDidChangeDatabase: none, isProfileConsole: () => !file, profileCatalog: { key: () => 'session', read: async () => names } });
+  const controller = registerSqlDocumentation(vscode, analysis, { dbConnections: { list: () => [{ id: 'cellar', profile: { name: 'Cellar' } }] }, database: { liveConsoleDialect: () => undefined, consoleSourceId: () => file ? undefined : 'cellar', editorSource: () => file ? undefined : { profileId: 'cellar', database: 'home' },
+    consoleObjects: async () => ({ read: action => action(mysql.query) }), activeConnectionProfile: () => ({ id: 'cellar', name: 'Cellar' }), liveCatalogIdentity: () => ({ connection: 1, epoch: 1, database: 'home' }), lendCatalogService: work => work({ _metadataQuery: mysql.query }) } });
+  t.after(() => { controller.dispose(); analysis.dispose(); });
+  // They are read once nobody asked for 350 ms.
+  if (!file) for (let turn = 0; turn < 20 && !analysis.catalogOf(document); turn++) await new Promise(resolve => setTimeout(resolve, 450));
+  assert.ok(analysis.catalogOf(document), 'the names are there');
+  const move = offset => { editor.selection = { active: positionAt(offset) }; select.fire({ textEditor: editor }); }, html = () => /<main[\s\S]*<\/main>|<body[\s\S]*/u.exec(view.webview.html)[0];
+  return { controller, document, move, shown, html, places: offset => positionAt(offset), run: (name, ...args) => commands.get(COMMANDS[name])(...args), rest: () => new Promise(resolve => setTimeout(resolve, FOLLOW_DELAY + 150)) };
+}
+
+for (const file of [false, true]) test(`the tool window follows the caret and the mouse in a ${file ? 'SQL file over Database Explorer' : 'MariaDB console'} with the pages of the popup`, async t => {
+  const h = await beside(t, { file }), row = (name, value) => `<b>${name}</b>: ${value}<`;
+  const popup = await h.run('name', 'file:///project/lamps.sql', at('lamp l'));
+  // Ctrl+Q twice opens the window with the page of the popup.
+  await h.run('page', { key: popup.title, label: popup.title, text: require('../src/db/sql-documentation-vscode').sourceDocumentationText(popup), found: popup });
+  assert.ok(h.html().includes(row('Table', 'lamp')) && !h.html().includes('<b>Column</b>'), h.html());
+  h.move(at('lamp l')); await h.rest(); assert.equal(h.controller.snapshot().history, 1, 'the same page as the popup has');
+  h.move(at('room')); await h.rest();
+  assert.ok(h.html().includes(row('Column', 'room')) && h.html().includes('add room varchar(20) null'), h.html());
+  // The mouse rests on another name.
+  const over = async offset => { const { line, character } = h.places(offset); assert.equal(await h.run('hover', 'file:///project/lamps.sql', line, character), true); };
+  await over(at('lamp_rooms')); assert.ok(h.html().includes(row('View', 'lamp_rooms')), h.html());
+  await over(at('lamps')); assert.ok(h.html().includes(row('Column', 'lamps')), h.html());
+  // A word without a page leaves the window as it is.
+  await over(at('select')); h.move(at('select')); await h.rest(); assert.ok(h.html().includes(row('Column', 'lamps')), h.html());
+  assert.equal(h.controller.snapshot().history, 4);
+  // The place a page came from is found again, and Ctrl+Q without its popup opens the same page.
+  h.move(at('room')); await h.rest(); assert.equal(await h.run('source'), true); assert.deepEqual(h.shown, [at('room')]);
+  h.move(at('lamp l')); assert.equal(await h.run('open'), true); assert.ok(h.html().includes('create table lamp'), h.html());
+});

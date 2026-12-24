@@ -174,9 +174,10 @@ function registerInheritanceMarks(vscode, { java, output, mode = () => 'intellij
   /** Hands what is known of a text to its next version. moved: the declarations and calls that were taken over from it (moveFound). */
   function carry(before, after, moved = new Map()) {
     const isSame = before.outline.frame === after.outline.frame && before.outline.classes.size === after.outline.classes.size, idsOf = ({ found, outline: { classes } }) => identities(found, isSame ? classes : undefined), kept = new Map(isSame ? before.kept : []);
+    // The constants with a body, which never get old (at: Infinity), are read from the text itself each time: a class that was an enum has none.
     const ids = idsOf(before), taken = new Map([...moved].map(([item, now]) => [now, ids.get(item)]));
     for (const [item, id] of ids) {
-      const own = {}; for (const kind of KINDS) for (const list of ['values', 'failed']) { const value = before[list].get(keyOf(kind, item)); if (value) own[`${list} ${kind}`] = [list, kind, value]; }
+      const own = {}; for (const kind of KINDS) for (const list of ['values', 'failed']) { const value = before[list].get(keyOf(kind, item)); if (value && value.at !== Infinity) own[`${list} ${kind}`] = [list, kind, value]; }
       kept.set(id, { item, own: Object.values(own), supers: before.supers.get(item.at) });
     }
     const asked = new Set(questions(after.found).map(item => item.key));

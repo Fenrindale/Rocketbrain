@@ -92,6 +92,8 @@ function registerJavaDefinitionStartup(vscode, { start, provider, isAvailable, u
       }
     } catch { /* An uncertain local source never replaces the Java engine. */ }
   }
+  // The editor calls a question off when Ctrl is let go. Then nothing is known of the engine that it waited for.
+  const ended = (token, phase) => onAttempt(token.isCancellationRequested ? 'cancelled' : phase);
   function recoveredProvider(document, position, token, version, registeredAtRequest) {
     if (!isAvailable() || token.isCancellationRequested || document.isClosed ||
         document.version !== version) return { available: false };
@@ -130,7 +132,7 @@ function registerJavaDefinitionStartup(vscode, { start, provider, isAvailable, u
           const recovered = recoveredProvider(document, position, token, version,
             registeredAtRequest);
           if (recovered.available) return recovered.result;
-          onAttempt('startup-incomplete');
+          ended(token, 'startup-incomplete');
           return;
         }
       } catch {
@@ -140,7 +142,7 @@ function registerJavaDefinitionStartup(vscode, { start, provider, isAvailable, u
           registeredAtRequest);
         if (recovered.available) return recovered.result;
         // Java startup already publishes the failure and recovery action in its status item.
-        onAttempt('startup-error');
+        ended(token, 'startup-error');
         return;
       }
       if (token.isCancellationRequested || document.isClosed || document.version !== version || !isAvailable()) {
@@ -154,7 +156,7 @@ function registerJavaDefinitionStartup(vscode, { start, provider, isAvailable, u
         const recovered = recoveredProvider(document, position, token, version,
           registeredAtRequest);
         if (recovered.available) return recovered.result;
-        onAttempt('provider-missing');
+        ended(token, 'provider-missing');
         return;
       }
       if (registeredAtRequest === ready && ready.direct !== true) {

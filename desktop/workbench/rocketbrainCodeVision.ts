@@ -13,7 +13,8 @@ type VisionChange = { readonly range: VisionRange; readonly text: string };
 interface VisionModel {
 	readonly uri: { readonly scheme: string; toString(): string };
 	getVersionId(): number; getLanguageId(): string; getLineCount(): number;
-	getLineMaxColumn(line: number): number; getLineFirstNonWhitespaceColumn(line: number): number;
+	getLineContent(line: number): string; getLineMaxColumn(line: number): number; getLineFirstNonWhitespaceColumn(line: number): number;
+	isDisposed?(): boolean;
 }
 // The part of ICodeEditor that is used here.
 export interface VisionEditor {
@@ -65,7 +66,10 @@ type VisionPlace = { readonly line: number; readonly character: number };
 type VisionKind = 'usages' | 'inheritors' | 'author';
 interface VisionDeclaration { line: number; name: string; kind: number; position: VisionPlace; usages: boolean; inheritors: boolean; author: string }
 // counted: for the text of now. known: at some time, so that the text is one or there is none to come.
-interface VisionItem extends VisionDeclaration { at: number; text: { usages: string; inheritors: string }; counted: boolean; known: boolean }
+// at: its line in the text of now, 0 when that is not known. isFolded: nothing stood there when it was drawn last.
+interface VisionItem extends VisionDeclaration { at: number; text: { usages: string; inheritors: string }; counted: boolean; known: boolean; isFolded?: boolean }
+// What a file showed when it was left: each declaration with the text of its line.
+type VisionKept = Map<string, readonly { readonly item: VisionItem; readonly text: string }[]>;
 interface VisionInheritor { name: string; package: string; anonymous: boolean; module: string; kind: number; uri: string; range: { start: VisionPlace; end: VisionPlace } }
 
 export const annotatedKey = 'rocketbrain.annotated';
@@ -79,6 +83,8 @@ const visionNoCursorStop = 3;
 const visionParameterHint = 2;
 // How many lines above and below the ones on screen are counted with them, and how long the view rests before that, in ms.
 const visionLinesAround = 20, visionRest = 150;
+// Of so many files that were left it is known what they showed.
+const visionFilesKept = 50;
 
 // What stands beside a declaration and what in a line above it, each in the order of the original and no more than the page allows.
 export function visionParts(item: { author: string; text: { usages: string; inheritors: string } }, options: Readonly<Record<string, unknown>>) {
@@ -103,8 +109,11 @@ export function visionMovedLine(line: number, changes: readonly VisionChange[]):
 	return line;
 }
 
-/** answered: the languages whose engine has counted something in this window, so that the rows of the next file are there with its declarations. */
-function createVisionView(host: CodeVisionHost, editor: VisionEditor, answered: Set<string>, act: (editor: VisionEditor, item: VisionItem, kind: VisionKind, anchor: HTMLElement) => void) {
+/**
+ * answered: the languages whose engine has counted something in this window, so that the rows of the next file are there with its declarations.
+ * kept: what the files showed that were left. A file that comes back has it at once, so its text does not move when it has been read again.
+ */
+function createVisionView(host: CodeVisionHost, editor: VisionEditor, { answered, kept }: { answered: Set<string>; kept: VisionKept }, act: (editor: VisionEditor, item: VisionItem, kind: VisionKind, anchor: HTMLElement) => void) {
 	const document = host.root.ownerDocument, view = document.defaultView!, container = editor.getContainerDomNode();
 	const decorations = editor.createDecorationsCollection();
 	let items: VisionItem[] = [], zones: string[] = [], drawnAbove = '', token = 0, tries = 0, gone = false, stale = false, failed = 0;
@@ -132,6 +141,16 @@ function createVisionView(host: CodeVisionHost, editor: VisionEditor, answered: 
 		const moved = editor.getTopForLineNumber(line) - top;
 		if (moved) editor.setScrollTop(scrolled + moved);
 	};
+	// Where the code of a line begins, by the blanks before it. A line that is not on the screen has no place: its row stands where those of
+	// the other lines with the same blanks do. isPlaced: that was known for every row.
+	const places = new Map<string, number>(); let isPlaced = true;
+	const offsetsOf = (model: VisionModel, lines: readonly number[]) => {
+		const measured = lines.map(line => {
+			const column = Math.max(1, model.getLineFirstNonWhitespaceColumn(line)), blanks = model.getLineContent(line).slice(0, column - 1), offset = editor.getOffsetForColumn?.(line, column) ?? 0;
+			if (offset >= 0) places.set(blanks, offset); return blanks;
+		});
+		isPlaced = measured.every(blanks => places.has(blanks)); return measured.map(blanks => places.get(blanks) ?? 0);
+	};
 	const partClass = (index: number, kind: VisionKind) => `rb-vision rb-vision-${kind} rb-vision-at-${index}`;
 	const draw = () => {
 		view.clearTimeout(drawTimer); drawTimer = undefined;
@@ -141,7 +160,7 @@ function createVisionView(host: CodeVisionHost, editor: VisionEditor, answered: 
 			// The line above a declaration is there before its numbers are, so that the text does not move when they come.
 			const isDrawable = drawable(model), hasLine = answered.has(model.getLanguageId()) && visionParts({ author: '', text: { usages: ' ', inheritors: '' } }, options).above.length > 0;
 			for (const [index, item] of items.entries()) {
-				if (!isDrawable(item)) continue;
+				item.isFolded = !isDrawable(item); if (item.isFolded) continue;
 				const parts = visionParts(item, options), end = model.getLineMaxColumn(item.at), start = Math.max(1, model.getLineFirstNonWhitespaceColumn(item.at));
 				const range = { startLineNumber: item.at, startColumn: Math.min(start, end), endLineNumber: item.at, endColumn: end };
 				const add = (content: string, inlineClassName: string) => beside.push({ range, options: { description: 'Rocketbrain code vision', showIfCollapsed: true,
@@ -156,7 +175,7 @@ function createVisionView(host: CodeVisionHost, editor: VisionEditor, answered: 
 			}
 		}
 		decorations.set(beside);
-		const offsets = above.map(row => editor.getOffsetForColumn?.(row.line, Math.max(1, model!.getLineFirstNonWhitespaceColumn(row.line))) ?? 0);
+		const offsets = model ? offsetsOf(model, above.map(row => row.line)) : [];
 		const state = JSON.stringify([above, offsets]);
 		if (state === drawnAbove) return;
 		drawnAbove = state;
@@ -166,7 +185,7 @@ function createVisionView(host: CodeVisionHost, editor: VisionEditor, answered: 
 				// The editor sets the display of the zone itself, so the row is an element of its own.
 				const domNode = document.createElement('div'), rowNode = document.createElement('div');
 				rowNode.className = 'rb-vision-above'; domNode.append(rowNode);
-				rowNode.style.paddingLeft = `${Math.max(0, offsets[place])}px`;
+				rowNode.style.paddingLeft = `${offsets[place]}px`;
 				for (const part of row.parts) {
 					const text = document.createElement('span');
 					text.className = partClass(row.index, part.kind);
@@ -248,6 +267,18 @@ function createVisionView(host: CodeVisionHost, editor: VisionEditor, answered: 
 		draw();
 		await count(source);
 	}
+	const keep = () => {
+		const model = source?.model; if (!model || !items.length || model.isDisposed?.()) return;
+		const uri = model.uri.toString(); kept.delete(uri);
+		kept.set(uri, items.filter(item => item.at >= 1 && item.at <= model.getLineCount()).map(item => ({ text: model.getLineContent(item.at), item: { ...item, line: item.at - 1, position: { ...item.position, line: item.position.line + item.at - 1 - item.line } } })));
+		if (kept.size > visionFilesKept) kept.delete(kept.keys().next().value!);
+	};
+	/** The file on the screen as it was left, with the folds that it gets back in a moment. A line that is another one by now shows nothing until the file has been read. */
+	const bring = () => {
+		const model = applies(); if (!model) return;
+		items = (kept.get(model.uri.toString()) ?? []).map(({ item, text }) => ({ ...item, counted: false, at: !item.isFolded && item.at <= model.getLineCount() && model.getLineContent(item.at) === text ? item.at : 0 }));
+		if (items.length) draw();
+	};
 	function refresh(delay = 150) {
 		view.clearTimeout(readTimer);
 		readTimer = view.setTimeout(() => { readTimer = undefined; void read(); }, delay);
@@ -326,7 +357,8 @@ function createVisionView(host: CodeVisionHost, editor: VisionEditor, answered: 
 	const pointer: [string, (event: MouseEvent) => void][] = [['mousemove', move], ['mouseleave', leave], ['mousedown', down], ['mouseup', down], ['click', click], ['contextmenu', context]];
 	for (const [type, listener] of pointer) container.addEventListener(type, listener as EventListener, true);
 	const listeners = [
-		editor.onDidChangeModel(() => { items = []; source = undefined; tries = 0; draw(); refresh(50); }),
+		// The rows of the file before go with its text, those of this one come before it is painted. A count that still runs ends: it is about the file before.
+		editor.onDidChangeModel(() => { keep(); ++token; items = []; source = undefined; tries = 0; draw(); bring(); refresh(0); }),
 		editor.onDidChangeModelContent(event => {
 			++token; tries = 0;
 			items = items.flatMap(item => { const at = visionMovedLine(item.at, event.changes); return at ? [{ ...item, at }] : []; });
@@ -334,17 +366,18 @@ function createVisionView(host: CodeVisionHost, editor: VisionEditor, answered: 
 			draw(); refresh(500);
 		}),
 		editor.onDidChangeHiddenAreas(() => { drawSoon(); goOn(); }),
-		editor.onDidScrollChange(() => { leave(); goOn(); }),
+		editor.onDidScrollChange(() => { leave(); goOn(); if (!isPlaced) drawSoon(); }),
 		editor.onDidLayoutChange(goOn),
 		editor.onDidFocusEditorText(() => { if (stale) refresh(50); }),
 	];
+	bring();
 	return {
 		refresh, draw,
 		// Another file has changed, and with it perhaps the counts here.
 		setStale() { stale = true; },
 		dispose(alive = true) {
 			if (gone) return;
-			gone = true; ++token;
+			keep(); gone = true; ++token;
 			view.clearTimeout(readTimer); view.clearTimeout(drawTimer); view.clearTimeout(restTimer); leave();
 			for (const [type, listener] of pointer) container.removeEventListener(type, listener as EventListener, true);
 			for (const listener of listeners) listener.dispose();
@@ -573,7 +606,7 @@ function createAnnotations(host: CodeVisionHost, editor: VisionEditor, state: ()
 }
 
 export function createCodeVision(host: CodeVisionHost) {
-	const answered = new Set<string>(), visions = new Map<VisionEditor, ReturnType<typeof createVisionView>>(), columns = new Map<VisionEditor, { uri: string; view: ReturnType<typeof createAnnotations> }>();
+	const known = { answered: new Set<string>(), kept: new Map() as VisionKept }, visions = new Map<VisionEditor, ReturnType<typeof createVisionView>>(), columns = new Map<VisionEditor, { uri: string; view: ReturnType<typeof createAnnotations> }>();
 	const watched = new Map<VisionEditor, VisionDisposable[]>(), view = host.root.ownerDocument.defaultView!;
 	let state = readAnnotateState(host.readState()), gone = false, closeChooser: ((focus?: boolean) => void) | undefined, idle: number | undefined;
 
@@ -665,8 +698,8 @@ export function createCodeVision(host: CodeVisionHost) {
 				// The column belongs to the file, not to the editor that another file opens in.
 				editor.onDidChangeModel(() => restoreColumn(editor)),
 			]);
-			const vision = createVisionView(host, editor, answered, act);
-			visions.set(editor, vision); vision.refresh();
+			const vision = createVisionView(host, editor, known, act);
+			visions.set(editor, vision); vision.refresh(0);
 			restoreColumn(editor);
 		}
 		tell();

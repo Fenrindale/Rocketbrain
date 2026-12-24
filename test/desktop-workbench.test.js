@@ -8384,7 +8384,8 @@ test('Project Remove from Sidebar closes the tool without moving its peers', asy
   const menu = root.children.find(child => child.className === 'rb-tool-window-context-menu');
   menu.children.find(child => child.children[0]?.textContent === 'Remove from Sidebar').children[0].listeners.get('click')();
   await flush();
-  assert.deepEqual(events.at(-1), ['close-container', 'workbench.view.extension.rocketbrain']);
+  // The menu had the focus; with its window gone the editor has it.
+  assert.deepEqual(events.slice(-2), [['close-container', 'workbench.view.extension.rocketbrain'], ['focus-part', 'workbench.parts.editor']]);
   assert.equal(visible.has(0), false);
   assert.equal(button('Project').hidden, true);
   assert.equal(kinds.get('rocketbrain.bookmarks.view'), 0);
@@ -15434,7 +15435,7 @@ test('an unnamed View side bar move survives mode switches, restart, and Default
 
 test('an unnamed side bar resize persists before close and restores per mode', async () => {
   const workbench = createWorkbench('intellij');
-  const { button, partSizes, profileStorage, windowListeners } = workbench;
+  const { button, partSizes, profileStorage } = workbench;
   await flush();
   partSizes.set('workbench.parts.sidebar', { width: 415, height: 800 });
   button('Database Mode').listeners.get('click')();
@@ -15444,7 +15445,7 @@ test('an unnamed side bar resize persists before close and restores per mode', a
   await flush();
   assert.equal(partSizes.get('workbench.parts.sidebar').width, 415);
   partSizes.set('workbench.parts.sidebar', { width: 430, height: 800 });
-  windowListeners.get('beforeunload')();
+  workbench.endWindow();
   assert.equal(JSON.parse(profileStorage.get('rocketbrain.workbench.layoutState.java')).sizes.sidebar.width, 430);
   const restored = createWorkbench('intellij', false, 1,
     [[0, 'workbench.view.extension.rocketbrain']], { profileStorage });
@@ -15457,7 +15458,7 @@ test('an unnamed side bar resize persists before close and restores per mode', a
 test('an unnamed Database side bar resize survives Java and restores after restart', async () => {
   const profileStorage = new Map();
   const workbench = createWorkbench('datagrip', false, 1, [], { profileStorage });
-  const { button, partSizes, windowListeners } = workbench;
+  const { button, partSizes } = workbench;
   await flush();
   assert.equal(partSizes.get('workbench.parts.sidebar').width, 480);
   partSizes.set('workbench.parts.sidebar', { width: 525, height: 800 });
@@ -15468,7 +15469,7 @@ test('an unnamed Database side bar resize survives Java and restores after resta
   await flush();
   assert.equal(partSizes.get('workbench.parts.sidebar').width, 525);
   partSizes.set('workbench.parts.sidebar', { width: 540, height: 800 });
-  windowListeners.get('beforeunload')();
+  workbench.endWindow();
   assert.equal(JSON.parse(profileStorage.get('rocketbrain.workbench.layoutState.database')).sizes.sidebar.width, 540);
 
   const restored = createWorkbench('datagrip', false, 1,

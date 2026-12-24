@@ -49,6 +49,45 @@ test('the engine is told the level of IntelliJ IDEA once, and what Project Struc
   await s.context.workspaceState.update('rocketbrain.java.languageLevels.v1', undefined); refuses = true; assert.deepEqual([await level(), await level(), asked().length], ['21', '21', 1]); assert.match(lines.at(-1), /language level 11 .*: no$/u);
 });
 
+/** A module of an IntelliJ IDEA project in the real workbench, with an engine that keeps its level: 25 until somebody says another one. */
+function opened(t, files, { sdks = [20, 21], current = 20, chosen } = {}) {
+  const f = F.fixture(t), s = F.fakeVscode(f), base = s.java.requestWorkspaceCommand, engine = { level: '25', pid: 1 }, homes = sdks.map(major => ({ path: path.join(f.parent, 'jdk-' + major), major, name: String(major), detail: '' })), home = major => homes.find(item => item.major === major)?.path ?? '';
+  fs.rmSync(path.join(f.root, 'pom.xml')); put(f.root, files); s.java.engineProcess = () => ({ pid: engine.pid });
+  s.java.projectSdks = { list: () => homes, current: () => home(chosen ?? current), chosenVersion: () => chosen, choose: async value => { chosen = homes.find(item => item.path === value)?.major; engine.pid++; } };
+  s.java.requestWorkspaceCommand = async (name, args, token) => {
+    if (name === 'java.project.updateSettings') { engine.level = args[1][COMPLIANCE]; return null; }
+    const answer = await base(name, args, token); return name === 'java.project.getSettings' ? { ...answer, [COMPLIANCE]: engine.level } : answer;
+  };
+  const api = registerJavaWorkbench(s.context, s.vscode, s.java, s.output, { runner: s.runner }); t.after(() => api.dispose());
+  const run = (name, value) => s.commands.get('rocketbrain.java.projectStructure.' + name)(value);
+  return { f, engine, home, run, async shown() { const { languageLevel, projects: [{ languageLevel: own, ownLevel, uri, revision }] } = await run('open'); return { project: languageLevel, module: own, ownLevel, uri, revision }; },
+    /** What the module has after another start of the engine, which keeps the level or has lost it. */
+    async restarted({ isLost = false } = {}) { engine.pid++; if (isLost) engine.level = '25'; return (await api.refresh()).projects[0].compliance; } };
+}
+const brief = ({ project, module, ownLevel }) => [project, module, ownLevel];
+
+test('Project Structure knows the level of misc.xml as the one of the project, and a level in a module file as the one of the module', async t => {
+  for (const [files, options, expected] of [
+    [{ 'shop.iml': iml(''), '.idea/misc.xml': misc('JDK_17') }, {}, ['17', '17', false]], [{ 'shop.iml': iml(''), '.idea/misc.xml': misc('JDK_1_8') }, {}, ['8', '8', false]],
+    [{ 'shop.iml': iml('JDK_17'), '.idea/misc.xml': misc('JDK_21') }, {}, ['21', '17', true]], [{ 'shop.iml': iml('JDK_17'), '.idea/misc.xml': misc('JDK_17') }, {}, ['17', '17', true]],
+    // SDK default is what it says as long as it is the version of the SDK that the window shows.
+    [{ 'shop.iml': iml(''), '.idea/misc.xml': misc('JDK_20', true) }, {}, ['', '20', false]], [{ 'shop.iml': iml(''), '.idea/misc.xml': misc('JDK_17', true) }, {}, ['17', '17', false]], [{ 'shop.iml': iml(''), '.idea/misc.xml': misc('JDK_17', true) }, { chosen: 21 }, ['', '21', false]],
+    [{}, {}, ['', '25', false]]]) assert.deepEqual(brief(await opened(t, files, options).shown()), expected, JSON.stringify([files, options]));
+});
+
+test('what is chosen in Project Structure counts more than the files of IntelliJ IDEA, also after the engine started again', async t => {
+  const files = { 'shop.iml': iml(''), '.idea/misc.xml': misc('JDK_17') }, change = ({ uri, revision }, level) => ({ modules: [{ uri, revision, level }] });
+  // SDK default for the project: the level of misc.xml does not come back, and the page says so.
+  const plain = opened(t, files); assert.equal((await plain.run('save', { ...change(await plain.shown(), '20'), languageLevel: '' })).status, 'applied'); assert.deepEqual([brief(await plain.shown()), await plain.restarted()], [['', '20', false], '20']);
+  await plain.run('save', { languageLevel: '21' }); assert.equal((await plain.shown()).project, '21');
+  // Another SDK: a default of misc.xml follows it.
+  const follows = opened(t, { ...files, '.idea/misc.xml': misc('JDK_17', true) }); await follows.run('save', { sdk: follows.home(21) }); assert.deepEqual(brief(await follows.shown()), ['', '21', false]);
+  // A module with a level in its file keeps that when the project gets another one, until the module is given the project's.
+  const own = opened(t, { 'shop.iml': iml('JDK_19'), '.idea/misc.xml': misc('JDK_17') }); await own.run('save', { languageLevel: '21' }); assert.deepEqual([brief(await own.shown()), await own.restarted({ isLost: true })], [['21', '19', true], '19']);
+  const before = await own.shown(); await own.run('save', { ...change(before, '21'), ownLevels: { [before.uri]: null } }); assert.deepEqual([brief(await own.shown()), await own.restarted()], [['21', '21', false], '21']);
+  const both = opened(t, { 'shop.iml': iml('JDK_19'), '.idea/misc.xml': misc('JDK_17') }), first = await both.shown(); await both.run('save', { ...change(first, '17'), ownLevels: { [first.uri]: null } }); assert.deepEqual([brief(await both.shown()), await both.restarted({ isLost: true })], [['17', '17', false], '17']);
+});
+
 test('a project that is opened through a link has its level as well, and keeps one that was chosen', async t => {
   const f = F.fixture(t), s = F.fakeVscode(f), given = [], base = s.java.requestWorkspaceCommand, link = path.join(f.parent, 'link'), opened = s.vscode.Uri.file(link); let now = '25', pid = 1;
   fs.symlinkSync(f.root, link, process.platform === 'win32' ? 'junction' : 'dir'); s.vscode.workspace.workspaceFolders = [{ uri: opened, name: 'link', index: 0 }];

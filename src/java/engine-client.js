@@ -184,16 +184,19 @@ const WRITTEN = ['target', 'build', 'out', 'bin', '.git', '.gradle', '.idea', 'n
  * What a build has to look at before the engine gets it. The library holds the news of the disk back until a quarter of a second went by
  * without more, and the engine does not build again for a file that it hears of just after a build. And the engine compares sources only:
  * where the compiled classes were deleted it finds nothing to do and writes none, or only those of a file that was saved since then.
- * projects: the projects as they were read last. `passedOn`: when the engine has heard of the last file; `longest`: files that keep coming
- * hold no build up for longer.
+ * projects: the projects as they were read last. `noticed`: when the editor has seen what was written just before the build was asked for;
+ * `passedOn`: when the engine has heard of the last file; `longest`: files that keep coming hold no build up for longer.
  */
-function createBuildStart(vscode, projects, { passedOn = 350, longest = 3000 } = {}) {
+function createBuildStart(vscode, projects, { noticed = 150, passedOn = 350, longest = 3000 } = {}) {
   // The folders that were deleted, and the projects that were compiled as a whole since then. For the others the classes below such a folder
   // are looked at one by one. Not each time: a file that never becomes a class of its name would always ask for a build of everything, and so
   // would a project that the engine cannot compile. `absent`: the output folders that such a build did not bring.
-  const gone = new Map(), absent = new Set(); let heard = 0;
+  const gone = new Map(), absent = new Set(), saved = new Map(); let heard = 0;
+  // The engine is told at once of a Java file that the editor saves. That the disk has it too a moment later is nothing to wait for.
+  const saves = vscode.workspace.onDidSaveTextDocument?.(({ uri }) => { if (/\.java$/iu.test(uri.fsPath)) saved.set(uri.fsPath, Date.now()); });
+  const isOwn = (file, what) => what === 'changed' && Date.now() - (saved.get(file) ?? 0) < 1000;
   const disk = hearDisk(vscode, (file, what) => {
-    if (JAVA_FILE.test(file) && (!isInFolder(vscode.workspace, file, WRITTEN) || isInFolder(vscode.workspace, file, ['src']))) heard = Date.now();
+    if (JAVA_FILE.test(file) && !isOwn(file, what) && (!isInFolder(vscode.workspace, file, WRITTEN) || isInFolder(vscode.workspace, file, ['src']))) heard = Date.now();
     if (what === 'gone' && !path.extname(file) && !isInFolder(vscode.workspace, file, ['.git', 'node_modules'])) gone.set(file, new Set());
   });
   const namesIn = folder => { try { return fs.readdirSync(folder); } catch { return []; } };
@@ -218,8 +221,8 @@ function createBuildStart(vscode, projects, { passedOn = 350, longest = 3000 } =
   };
   return {
     async filesAreKnown(cancellation) {
-      for (const end = Date.now() + longest; !cancellation?.isCancellationRequested;) {
-        const rest = Math.min(heard + passedOn, end) - Date.now(); if (rest <= 0) return;
+      for (const start = Date.now(), end = start + longest; !cancellation?.isCancellationRequested;) {
+        const rest = Math.min(Math.max(heard + passedOn, start + noticed), end) - Date.now(); if (rest <= 0) return;
         await new Promise(resolve => setTimeout(resolve, rest));
       }
     },
@@ -233,7 +236,7 @@ function createBuildStart(vscode, projects, { passedOn = 350, longest = 3000 } =
       }
       return result;
     },
-    dispose() { disk.dispose(); }
+    dispose() { disk.dispose(); saves?.dispose(); }
   };
 }
 

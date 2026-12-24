@@ -117,6 +117,13 @@ function registerAutowiringFix(vscode,{analyze,refresh,inputsFor,injectionsIn=re
     }
   },{providedCodeActionKinds:[vscode.CodeActionKind.QuickFix]}));
 
+  /** Once it is answered the comparison goes, so the Java file is in front again. */
+  async function closeReview(review) {
+    const tabs=(vscode.window.tabGroups?.all||[]).flatMap(group=>group.tabs).filter(tab=>tab.input?.modified?.toString()===review.previewUri);
+    // A tab that was closed in the meantime is no reason to leave the edit out.
+    if (tabs.length) await Promise.resolve(vscode.window.tabGroups.close(tabs)).catch(()=>undefined);
+  }
+
   subscriptions.push(vscode.commands.registerCommand(PREVIEW,async(request,options)=>{
     let review;
     try {
@@ -127,6 +134,7 @@ function registerAutowiringFix(vscode,{analyze,refresh,inputsFor,injectionsIn=re
       const choice=await vscode.window.showWarningMessage('Apply the reviewed Spring Qualifier?',{modal:true,
         detail:review.change.text.trim()+'\n'+review.owner+'.'+review.injection+' → '+review.candidate.beanName+
           '\nVerified in the configured local Spring source model.'},'Apply Qualifier');
+      await closeReview(review);
       if (choice==='Apply Qualifier') return await apply(review.id);
       reviews.delete(review.id);
     } catch(error) {

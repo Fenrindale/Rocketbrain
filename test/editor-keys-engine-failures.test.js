@@ -14,22 +14,26 @@ const { registerDesktopEditorShortcuts } = require('../src/desktop-editor-shortc
 const { registerLibrarySources } = require('../src/java/library-source-vscode');
 
 const NOT_DONE = 'The Java engine could not do this. The reason is in the Rocketbrain Java output.', STARTING = 'The Java engine is still starting.', NO_CLASS = 'The definition provider did not resolve a Java library class here.';
-const TEXT = 'class Spare {\n int size;\n}\n', HIGHLIGHT = 'textDocument/documentHighlight', REFERENCES = 'textDocument/references', FORMAT = 'textDocument/formatting';
+const TEXT = 'class Spare {\n int size;\n}\n// The size.\n', HIGHLIGHT = 'textDocument/documentHighlight', REFERENCES = 'textDocument/references', FORMAT = 'textDocument/formatting';
 const lsp = (line, from, to) => ({ start: { line, character: from }, end: { line, character: to } });
 
 /** A Java file in the editor with the caret at its field, and an engine that fails in the requests named in `state.fails`. */
 async function opened(t) {
   const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'rb-keys-told-'))); t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const state = { fails: [], found: {}, status: undefined }, hints = [], edits = [], marks = [];
+  const state = { fails: [], found: {}, status: undefined, isKnown: true }, hints = [], edits = [], marks = [];
   const run = await startEngine({ parts: ['format-vscode'], prepare: ({ vscode }) => { vscode.workspace.getWorkspaceFolder = () => ({ uri: vscode.Uri.file(root), name: 'told', index: 0 }); },
     initialize: () => ({ capabilities: { textDocumentSync: { openClose: true, change: 2 }, documentFormattingProvider: true, referencesProvider: true, documentHighlightProvider: true, workspaceSymbolProvider: true } }),
-    answer(method) { if (state.fails.includes(method)) throw failure(-32603, 'Internal error.', 'java.lang.NullPointerException\n\tat engine.Look.run(Look.java:7)'); return state.found[method] ?? null; } });
+    answer(method) { if (state.fails.includes(method)) throw failure(-32603, 'Internal error.', 'java.lang.NullPointerException\n\tat engine.Look.run(Look.java:7)'); return state.found[method] ?? (method === HIGHLIGHT ? [] : null); } });
   t.after(() => run.stop()); const { editor } = run, { vscode, providers } = editor;
   vscode.Position.prototype.compareTo ??= function (other) { return this.line - other.line || this.character - other.character; }; vscode.Range.prototype.contains ??= function (at) { return this.start.compareTo(at) <= 0 && this.end.compareTo(at) >= 0; };
   const ask = async (kind, call) => { for (const [, provider] of (providers[kind] ?? []).map(item => item.length > 1 ? item : [undefined, ...item])) { const found = await Promise.resolve().then(() => call(provider)).catch(() => undefined); if (found?.length) return found; } return []; };
+  // Where nobody has a list, not even an empty one, Code OSS gives every place with the word at the caret.
+  const equalWords = at => { const lines = document.text.split('\n'), word = [...lines[at.line].matchAll(/\w+/gu)].find(({ 0: text, index }) => index <= at.character && at.character <= index + text.length)?.[0];
+    return word ? lines.flatMap((text, line) => [...text.matchAll(new RegExp(`\\b${word}\\b`, 'gu'))].map(({ index }) => ({ range: new vscode.Range(line, index, line, index + word.length), kind: 0 }))) : []; };
+  const highlights = async at => { for (const [, provider] of state.isKnown ? providers.registerDocumentHighlightProvider ?? [] : []) { const found = await Promise.resolve().then(() => provider.provideDocumentHighlights(document, at, TOKEN)).catch(() => undefined); if (Array.isArray(found)) return found; } return equalWords(at); };
   const commands = askingCommands(editor, { run: {
     'rocketbrain.java.status': () => state.status ?? run.java.getState(), 'rocketbrain.desktop.refactoring.hint': ({ message }) => { hints.push(message); },
-    'vscode.executeDocumentHighlights': (_, position) => ask('registerDocumentHighlightProvider', provider => provider.provideDocumentHighlights(document, position, TOKEN)),
+    'vscode.executeDocumentHighlights': (_, position) => highlights(position),
     'vscode.executeWorkspaceSymbolProvider': query => ask('registerWorkspaceSymbolProvider', provider => provider.provideWorkspaceSymbols(query, TOKEN)) } });
   const file = path.join(root, 'Spare.java'); fs.writeFileSync(file, TEXT); const document = commands.add(editor.open(file, TEXT)); await run.settle();
   const at = Object.assign(new vscode.Position(1, 6), { isEqual: other => other === at }), selection = { start: at, end: at, active: at, isEmpty: true, isEqual: other => other === selection };
@@ -51,6 +55,20 @@ test('Highlight Usages in File says at the caret that the engine failed, and sta
   state.fails = []; state.found = {}; state.status = { state: 'starting' }; assert.deepEqual(await press(), { ...SILENT, hints: [STARTING] });
   // Whoever moved on meanwhile hears nothing of it.
   state.status = undefined; state.fails = [REFERENCES]; const pressed = press(); page.document.version++; assert.deepEqual(await pressed, SILENT); assert.deepEqual(page.editor.shown, []);
+});
+
+test('Highlight Usages in File says why no engine answers, and marks no equal words in its place', async t => {
+  const page = await opened(t), { state } = page, press = () => page.press('rocketbrain.editor.highlightUsages');
+  // The editor does not know the engine yet, or no longer: nobody is asked.
+  state.isKnown = false;
+  for (const [status, reason] of [[{ state: 'starting' }, STARTING], [{ state: 'running', indexingPending: true }, STARTING], [{ state: 'disabled' }, OFF], [{ state: 'error', message: 'Java server exited.' }, 'Java server exited.']]) { state.status = status; assert.deepEqual(await press(), { ...SILENT, hints: [reason] }, JSON.stringify(status)); }
+  // Whoever moved on meanwhile hears nothing of it.
+  state.status = { state: 'starting' }; const pressed = press(); page.document.version++; assert.deepEqual(await pressed, SILENT);
+  // Text belongs to no engine, and there the equal words are all there is.
+  page.document.languageId = 'plaintext'; assert.deepEqual(await press(), { ...SILENT, marks: 2 }); page.document.languageId = 'java';
+  // An engine that is there and failed is no reason for them either.
+  state.isKnown = true; state.status = undefined; state.fails = [HIGHLIGHT]; assert.deepEqual(await press(), { ...SILENT, hints: [NOT_DONE] });
+  state.fails = []; state.found[HIGHLIGHT] = [{ range: lsp(1, 5, 9), kind: 3 }]; assert.deepEqual(await press(), { ...SILENT, marks: 1 });
 });
 
 test('Highlight Usages in File marks no usages of the code around a name that the engine cannot resolve', async t => {

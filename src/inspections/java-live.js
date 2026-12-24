@@ -228,13 +228,14 @@ function registerLiveInspections(context, vscode, { java, inspections, output, e
     if (value) return { do: 'introduce', uri, version, start: value[0], end: value[1] }; return copied === undefined ? undefined : { do: 'copy', text: copied };
   }
   // The arguments of a command stay with the extension, so the list of Alt+Enter asks for the lines of an offer that is no edit yet.
-  let previews;
-  // What can be done at the caret besides repairing a problem. It is looked up only when somebody asks, not whenever the caret moves.
+  // Another editor may be asked about while that list is open, so each document has its own.
+  const previews = new Map();
+  // What can be done at the caret besides repairing a problem. The bulb asks for it by itself when the caret rests, and has to know what Alt+Enter lists.
   const intentions = { async provideCodeActions(document, range, asked, token) {
-    const kind = vscode.CodeActionKind.RefactorRewrite; if (asked.triggerKind !== vscode.CodeActionTriggerKind?.Invoke || asked.only && !asked.only.contains(kind) || !isWanted(document)) return []; const text = document.getText(); if (text.length > MOST_FILE) return [];
+    const kind = vscode.CodeActionKind.RefactorRewrite; if (asked.only && !asked.only.contains(kind) || !isWanted(document)) return []; const text = document.getText(); if (text.length > MOST_FILE) return [];
     const editor = vscode.window.activeTextEditor, at = editor?.document === document && range.contains(editor.selection.active) ? editor.selection.active : range.start, { version } = document;
     const offers = await Promise.resolve().then(async () => live().offers?.({ path: document.uri.fsPath, text, modules: await modulesFor(document) }, document.offsetAt(at)) ?? []).catch(error => { note(error); return []; }); if (token?.isCancellationRequested || document.version !== version) return [];
-    previews = { uri: address(document), version, edits: new Map(offers.filter(offer => offer.value).map(offer => [offer.title, shownEdits(document, offer.edits)])) };
+    previews.set(address(document), { version, edits: new Map(offers.filter(offer => offer.value).map(offer => [offer.title, shownEdits(document, offer.edits)])) });
     return offers.map(offer => { const made = new vscode.CodeAction(offer.title, kind), request = requestOf(document, offer); if (request) made.command = { command: ACT, title: offer.title, arguments: [request] }; else made.edit = editOf(document, offer.edits); return made; });
   } };
   subscriptions.push(vscode.languages.registerCodeActionsProvider({ language: 'java', scheme: 'file' }, intentions, { providedCodeActionKinds: [vscode.CodeActionKind.RefactorRewrite] }));
@@ -282,7 +283,7 @@ function registerLiveInspections(context, vscode, { java, inspections, output, e
   const acts = {
     nothing: () => undefined,
     // The lines are those of the last answer, and of no other text.
-    preview: ({ uri, title }) => previews?.uri === uri && vscode.workspace.textDocuments.find(item => address(item) === uri)?.version === previews.version ? previews.edits.get(title) : undefined,
+    preview({ uri, title }) { const last = previews.get(uri); return last && vscode.workspace.textDocuments.find(item => address(item) === uri)?.version === last.version ? last.edits.get(title) : undefined; },
     copy: ({ text }) => vscode.env.clipboard.writeText(text),
     // The ways stand in a list at the caret, and the text shows the one that is looked at.
     async choose({ uri, version, now, ways }) {
@@ -330,7 +331,7 @@ function registerLiveInspections(context, vscode, { java, inspections, output, e
   const isKnown = (document, state = found.get(address(document))) => state?.version === document.version && state.round === round && !state.isPart;
   for (const subscription of [hearDisk(vscode, (file, what) => { hear(file, what).catch(note); }), vscode.window.onDidChangeVisibleTextEditors?.(() => { for (const document of shown()) if (!isKnown(document)) later(document, 0); }),
     vscode.workspace.onDidChangeTextDocument?.(({ document, contentChanges }) => { if (!contentChanges || contentChanges.length) { if (taken.has(address(document)) || shown().includes(document)) later(document); } }),
-    vscode.workspace.onDidCloseTextDocument?.(document => { if (document.languageId === 'java') forget(document); }),
+    vscode.workspace.onDidCloseTextDocument?.(document => { previews.delete(address(document)); if (document.languageId === 'java') forget(document); }),
     // Another file that was saved may use what is shown.
     vscode.workspace.onDidSaveTextDocument?.(document => { if (document.uri.scheme === 'file') hear(document.uri.fsPath, 'changed').catch(note); }),
     vscode.workspace.onDidChangeConfiguration?.(event => { if (event.affectsConfiguration('files.exclude')) renew(); }),

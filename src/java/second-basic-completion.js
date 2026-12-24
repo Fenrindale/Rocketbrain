@@ -4,6 +4,7 @@ const path = require('node:path');
 const { lexJava, parseJavaTokens } = require('../spring/java');
 const { destination, samePoint, requestLocations } = require('./navigation-symbols');
 const {binaryAncestorEvidence,binaryProtectedItems} = require('./binary-ancestor-completion');
+const { closeSuggestions } = require('../close-suggestions');
 
 const COMMAND = 'rocketbrain.java.secondBasicCompletion';
 const BASIC_COMMAND = 'rocketbrain.java.invokeBasicCompletion';
@@ -581,7 +582,7 @@ function registerSecondBasicCompletion(vscode, { java, searchSymbols, requestHie
     inlineRequest = { editor, document, position, version:document.version, text, context, stage };
     // The additional candidates come in the editor's own list. It opens only where none is open, and the one of the press before
     // is, or it says that there is nothing.
-    await vscode.commands.executeCommand('hideSuggestWidget');
+    await closeSuggestions(vscode);
     return vscode.commands.executeCommand('editor.action.triggerSuggest');
   }
 
@@ -699,7 +700,7 @@ function registerSecondBasicCompletion(vscode, { java, searchSymbols, requestHie
       return;
     }
     const member = context.kind === 'member', staticMethod = context.kind === 'staticMethod';
-    await vscode.commands.executeCommand('hideSuggestWidget');
+    await closeSuggestions(vscode);
     const runtime = await java.start();
     if (runtime.state !== 'running') throw Error('Start the independent Java language server before expanding completion.');
     const unchanged = () => vscode.workspace.isTrusted && vscode.window.activeTextEditor === editor && !document.isClosed &&

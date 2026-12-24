@@ -72,6 +72,8 @@ export function composeInplace(text: string, first: readonly InplaceEdit[], seco
 	return edits.filter(edit => edit.text !== text.slice(edit.start, edit.end));
 }
 
+/** A place in a text, as the editor names it. */
+interface InplaceSpot { startLineNumber: number; startColumn: number; endLineNumber: number; endColumn: number }
 const inplaceSigns = { gear: '  ', rename: '  //  ≡ ', comments: '  // ', delegate: ' Delegate ' } as const;
 
 export interface InplaceSession { answer: Promise<InplaceAnswer>; readonly kind?: string; again(): void; accept(): void; cancel(): void }
@@ -126,13 +128,13 @@ export function startInplace(editor: ICodeEditor, request: InplaceRequest, root:
 	const drop = (item: typeof widgets[number] | undefined) => { const index = item ? widgets.indexOf(item) : -1; if (index >= 0) { widgets.splice(index, 1); editor.removeContentWidget(item!.widget); } };
 	const startOf = () => { const now = primary(); return now ? { lineNumber: now.startLineNumber, column: now.startColumn } : undefined; };
 
-	const list = gitPart(document, 'div', 'rb-inplace-list'), rows = gitPart(document, 'div', 'rb-inplace-rows'); let chosen = -1, typed = false;
+	const list = gitPart(document, 'div', 'rb-inplace-list'), rows = gitPart(document, 'div', 'rb-inplace-rows'); let chosen = -1, typed = false, held: (InplaceSpot | null)[] = [];
 	rows.setAttribute('role', 'listbox'); rows.setAttribute('aria-label', 'Names'); list.append(rows);
 	if (request.hint) { const foot = gitPart(document, 'div', 'rb-inplace-hint'), more = gitPart(document, 'span', 'codicon codicon-kebab-vertical'); more.setAttribute('aria-hidden', 'true'); foot.append(gitPart(document, 'span', '', request.hint), more); list.append(foot); }
 	const shown = () => { const now = name(); return (request.choices ?? []).filter(choice => !typed || choice.toLowerCase().startsWith(now.toLowerCase())); };
 	const write1 = (value: string) => { const now = primary(); if (!now) return; write([{ range: now, text: value }]); follow(); const next = primary(); if (next) editor.setPosition({ lineNumber: next.endLineNumber, column: next.endColumn }); };
 	function draw(): void {
-		const all = shown(); if (chosen >= all.length) chosen = all.length - 1;
+		held = request.names.map((_, index) => at(index)); const all = shown(); if (chosen >= all.length) chosen = all.length - 1;
 		rows.replaceChildren(...all.map((choice, index) => { const row = gitPart(document, 'div', `rb-inplace-row${index === chosen ? ' rb-selected' : ''}`, choice); row.setAttribute('role', 'option'); row.setAttribute('aria-selected', String(index === chosen)); row.addEventListener('click', () => { chosen = index; write1(choice); draw(); editor.focus(); }); return row; }));
 		list.hidden = !all.length && !request.hint; if (words) words.textContent = balloonText();
 		for (const item of widgets) editor.layoutContentWidget(item.widget);
@@ -171,14 +173,23 @@ export function startInplace(editor: ICodeEditor, request: InplaceRequest, root:
 		const now = name(), edits = request.names.flatMap((_, index) => { const spot = index === request.primary ? undefined : at(index); return spot && model.getValueInRange(spot) !== now ? [{ range: spot, text: now }] : []; });
 		write(edits);
 	}
-	const inside = (change: { startLineNumber: number; startColumn: number; endLineNumber: number; endColumn: number }) => { const now = primary(); return !!now && change.startLineNumber === now.startLineNumber && change.endLineNumber <= now.endLineNumber && change.startColumn >= now.startColumn - 1; };
+	// A change names its place in the text before it, so it is compared with the places of that time (held). Taking away a sign too many beside
+	// the name goes on with it; what is typed over more than the name, as over the whole line, leaves nothing of it.
+	const isBefore = (line: number, column: number, otherLine: number, otherColumn: number) => line < otherLine || line === otherLine && column < otherColumn;
+	const meets = (change: InplaceSpot, spot: InplaceSpot | null) => !!spot && isBefore(change.startLineNumber, change.startColumn, spot.endLineNumber, spot.endColumn) && isBefore(spot.startLineNumber, spot.startColumn, change.endLineNumber, change.endColumn);
+	const inside = (change: InplaceSpot, fresh: string) => { const spot = held[request.primary]; return !!spot && change.startLineNumber === spot.startLineNumber && change.endLineNumber === spot.endLineNumber && (fresh ? change.startColumn >= spot.startColumn && change.endColumn <= spot.endColumn : change.startColumn <= spot.endColumn && change.endColumn >= spot.startColumn); };
+	// Rename is made by the extension, which looks for the old name: its places get that back once the editor is done with the change.
+	const quit = (value: InplaceAnswer, isKept: (spot: InplaceSpot | null) => boolean) => {
+		if (!request.back) { void leave(value, false); return; } finished = true; const left = held.map(isKept);
+		setTimeout(() => { if (editor.getModel() === model) write(request.names.flatMap(([start, end], index) => { const spot = left[index] ? at(index) : null; return spot ? [{ range: spot, text: text.slice(start, end) }] : []; })); clear(); settle(value); }, 0);
+	};
 	drops.push(editor.onDidChangeModelContent(event => {
 		if (own || finished) return;
 		if (event.isFlush) { void leave({ action: 'cancel', name: '', options: [] }, false); return; }
 		if (event.isUndoing || event.isRedoing) { if (model.getAlternativeVersionId() === version) void leave({ action: 'cancel', name: '', options: [] }, false); else draw(); return; }
 		typed = true; chosen = -1;
-		// What is typed elsewhere ends it, with the name as it stands.
-		if (!event.changes.every(change => inside(change.range))) { void leave({ action: 'done', name: name(), options: on() }, false); return; }
+		// What is typed elsewhere ends it, with the name as it stands. A name that was typed over with more around it is no name.
+		if (!event.changes.every(change => inside(change.range, change.text))) { const isKept = (spot: InplaceSpot | null) => !event.changes.some((change: { readonly range: InplaceSpot }) => meets(change.range, spot)); quit(isKept(held[request.primary]) ? { action: 'done', name: name(), options: on() } : { action: 'cancel', name: '', options: [] }, isKept); return; }
 		draw(); if (timer !== undefined) clearTimeout(timer); timer = setTimeout(() => { timer = undefined; if (!finished) { follow(); draw(); } }, 0);
 	}));
 	drops.push(editor.onDidChangeModel(() => void leave({ action: 'done', name: name(), options: on() }, false)));
@@ -192,7 +203,10 @@ export function startInplace(editor: ICodeEditor, request: InplaceRequest, root:
 		else if (key === 'Escape' && plain) void finish(request.keep ? 'done' : 'cancel');
 		else if ((key === 'ArrowDown' || key === 'ArrowUp') && plain && !shiftKey && shown().length) { const all = shown(); chosen = chosen < 0 ? key === 'ArrowDown' ? all[0] === name() && all.length > 1 ? 1 : 0 : all.length - 1 : (chosen + (key === 'ArrowDown' ? 1 : -1) + all.length) % all.length; const keep = typed; write1(all[chosen]); typed = keep; draw(); }
 		else if (altKey && shiftKey && !ctrlKey && event.browserEvent.code === 'KeyO') openPanel();
-		else return;
+		// Ctrl+A chooses the name. The whole text would be gone with the next letter.
+		else if (ctrlKey && !altKey && !shiftKey && !metaKey && (/^[a-z]$/iu.test(key) ? key.toLowerCase() === 'a' : event.browserEvent.code === 'KeyA')) {
+			const now = primary(), caret = editor.getPosition(); if (!now || !caret || caret.lineNumber !== now.startLineNumber || caret.column < now.startColumn || caret.column > now.endColumn) return; editor.setSelection(now);
+		} else return;
 		event.preventDefault(); event.stopPropagation();
 	}));
 

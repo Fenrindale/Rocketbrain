@@ -323,13 +323,16 @@ export function javaBackspace(text: string, at: number, unit: number): SmartEdit
 
 /**
  * The quote that closes a typed one where Code OSS leaves it out: behind a word, a number or a string, and before another string. In a
- * string or a comment it stays alone, and so it does before a name, a bracket or a dot.
+ * string or a comment it stays alone, and so it does before a name, a bracket or a dot. The one that ends a literal whose last sign is
+ * another quote, as in '"', stands behind a literal that is still open and begins none. Behind a backslash Code OSS types no quote over the
+ * one that is there; where that backslash is itself written with another one, as in "a\\", the quote ends the literal like any other.
  */
-export function typedQuote(text: string, at: number, sign: string, tokensOf: (text: string) => readonly { readonly kind: string; readonly start: number; readonly end: number }[] = javaTokens): SmartEdit | undefined {
+export function typedQuote(text: string, at: number, sign: string, tokensOf: (text: string) => readonly { readonly kind: string; readonly start: number; readonly end: number; readonly open?: boolean }[] = javaTokens): SmartEdit | undefined {
 	const next = text[at], before = text[at - 2], isOther = next !== undefined && '"\'`'.includes(next) && next !== sign, isBehind = before !== undefined && '"\'`'.includes(before) && before !== sign;
+	if (before === '\\' && next === sign && !isJavaEscaped(text, at - 1)) return tokensOf(text.slice(0, at - 1) + text.slice(at)).some(token => token.start < at - 1 && token.end === at && !token.open && text[token.start] === sign) ? { start: at, end: at + 1, text: '', caret: at } : undefined;
 	if (!isJavaWord(before) && !isBehind && !isOther || next !== undefined && !isOther && !/[\s;,)\]}]/u.test(next)) return undefined;
 	const around = tokensOf(text.slice(0, at - 1) + text.slice(at)).find(token => token.start < at - 1 && at - 1 <= token.end);
-	return !around || ['word', 'number', 'sign'].includes(around.kind) || isBehind && around.end === at - 1 && !['line', 'block', 'doc'].includes(around.kind) ? { start: at, end: at, text: sign, caret: at } : undefined;
+	return !around || ['word', 'number', 'sign'].includes(around.kind) || isBehind && around.end === at - 1 && !around.open && !['line', 'block', 'doc'].includes(around.kind) ? { start: at, end: at, text: sign, caret: at } : undefined;
 }
 
 /** What a typed sign brings with it, seen from right behind it: the sign that closes it, a semicolon behind the call, a generic type. */

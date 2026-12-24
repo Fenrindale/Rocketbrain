@@ -29,7 +29,7 @@ function registerStreamImports(context,vscode,{inspect:inspectSource,prepare:pre
   if(cancellation?.isCancellationRequested||cancellation?.aborted)stop();
   const lease=backgroundTasks?.track('database',{
     label:'Streaming reviewed rows into an uncommitted transaction',description:plan.database+'.'+plan.table,
-    detail:'Requests cancellation and rolls back the uncommitted import.',
+    detail:'Requests cancellation and rolls back the uncommitted import.',hasProgress:Boolean(cancellation),
     isCurrent:()=>!closed&&controllers.has(controller)&&!controller.signal.aborted,cancel:stop
   });
   try{

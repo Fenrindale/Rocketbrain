@@ -133,13 +133,18 @@ export function rocketbrainGoesOn(rows: { readonly isAskedAgain: boolean; readon
 	return !!rows && (rows.isAskedAgain || (language === 'java' || language === 'sql') && rows.isIncomplete);
 }
 
+/** Rocketbrain: the name that the letters of a row are typed for: a package behind the one that it is in has only the rest of its name there. */
+function rocketbrainTypedName({ textLabel, completion: { filterText } }: IRocketbrainRow & { readonly textLabel: string }): string {
+	const rest = filterText?.replace(/\\.$/, ''); return rest && textLabel.endsWith('.' + rest) ? rest : textLabel;
+}
+
 /**
  * Rocketbrain: whether a sign that was typed in Java begins another list. Code OSS goes on with the rows that fit the word with the sign, and
  * those are wrong ones: a dot fits what stands in the brackets of format(Object... args), a blank what stands in those of print(int value).
  * Rows go on whose own name has the dot, as that of a package, and the commands, whose names have blanks.
  */
 export function rocketbrainBeginsAnew(rows: readonly (IRocketbrainRow & { readonly textLabel: string })[], sign: string, language: string | undefined): boolean {
-	return language === 'java' && (sign === '.' ? !rows.some(({ word, textLabel }) => !!word && word.length > 1 && textLabel.startsWith(word)) : sign === ' ' && !rows.some(rocketbrainCommand));
+	return language === 'java' && (sign === '.' ? !rows.some(row => !!row.word && row.word.length > 1 && rocketbrainTypedName(row).startsWith(row.word)) : sign === ' ' && !rows.some(rocketbrainCommand));
 }
 
 /** Rocketbrain: whether a name has the typed letters as they were typed, its first letter or all of them. fitsCase in src/java/completion-list.js answers the same. */
@@ -157,7 +162,8 @@ const files = [
     edits: [
       ['/**\n * Sorted, filtered completion view model\n * */\n', `${helpers}/**\n * Sorted, filtered completion view model\n * */\n`],
       ['\tprivate _filteredItems?: StrictCompletionItem[];\n', '\tprivate _filteredItems?: StrictCompletionItem[];\n\tprivate _firstCommand?: CompletionItem;\n\tprivate _commandHead?: CompletionItem;\n' +
-        "\t/** Rocketbrain: which letters of the rows that are asked for again have to be written as they were typed. */\n\tletterCase: 'first' | 'all' | undefined;\n"],
+        "\t/** Rocketbrain: which letters have to be written as they were typed: those of a package behind a dot, and of every row while the list goes on. */\n\tletterCase: 'first' | 'all' | undefined;\n" +
+        '\t/** Rocketbrain: whether the list goes on with its rows while they are asked for again. */\n\tisGoingOn = false;\n'],
       ['\tgetItemsByProvider(): ReadonlyMap<', '\t/** Rocketbrain: the first command of the list. */\n\tget firstCommand(): CompletionItem | undefined {\n\t\tthis._ensureCachedState();\n\t\treturn this._firstCommand;\n\t}\n\n\t/** Rocketbrain: the row that has the head of the commands above it. */\n\tget commandHead(): CompletionItem | undefined {\n\t\tthis._ensureCachedState();\n\t\treturn this._commandHead;\n\t}\n\n' +
         '\t/** Rocketbrain: whether the next letter asks for the commands of the list again. */\n\tget isAskedAgain(): boolean {\n\t\treturn this._items.some(item => !!item.container.incomplete && !!rocketbrainCommand(item));\n\t}\n\n' +
         '\t/** Rocketbrain: whether the next letter asks for some of the rows again. */\n\tget isIncomplete(): boolean {\n\t\treturn this._items.some(item => !!item.container.incomplete);\n\t}\n\n' +
@@ -165,8 +171,9 @@ const files = [
       // Exchanged letters find a command that the first of them did not find.
       ['this._lineContext.characterCountDelta < value.characterCountDelta && this._filteredItems ? Refilter.Incr', 'this._lineContext.characterCountDelta < value.characterCountDelta && this._filteredItems && !this.isAskedAgain ? Refilter.Incr'],
       ['\t\tconst target: StrictCompletionItem[] = [];\n', '\t\tconst target: StrictCompletionItem[] = [];\n\t\tconst isAsked = this.isAskedAgain && rocketbrainAsks(leadingLineContent);\n'],
-      // The Java engine leaves out what is written in another way than the letters, and the rows of before must not bring that back.
-      ['\t\t\titem.word = word;\n', "\t\t\titem.word = word;\n\t\t\tif (this.letterCase && item.container.incomplete && !item.completion.sortText?.startsWith('~~') && !rocketbrainFitsCase(item.textLabel, word, this.letterCase)) {\n\t\t\t\tcontinue;\n\t\t\t}\n"],
+      // The Java engine leaves out what is written in another way than the letters, and the rows of before must not bring that back. The list that
+      // came with a dot is whole and nobody asks for it again: java.util.Fu would go on with java.util.function, and Enter would write that.
+      ['\t\t\titem.word = word;\n', "\t\t\titem.word = word;\n\t\t\tconst typedName = rocketbrainTypedName(item);\n\t\t\tif (this.letterCase && (typedName !== item.textLabel || this.isGoingOn && item.container.incomplete) && !item.completion.sortText?.startsWith('~~') && !rocketbrainFitsCase(typedName, word, this.letterCase)) {\n\t\t\t\tcontinue;\n\t\t\t}\n"],
       ['item.completion.filterText, item.filterTextLow!, 0, this._fuzzyScoreOptions);\n', 'item.completion.filterText, item.filterTextLow!, 0, this._fuzzyScoreOptions) ?? (isAsked && rocketbrainCommand(item) && rocketbrainFits(item, true) ? FuzzyScore.Default : undefined);\n'],
       ['\t\tthis._filteredItems = target.sort(this._snippetCompareFn);\n',
         '\t\tthis._filteredItems = rocketbrainCommandsBehind(target.sort(this._snippetCompareFn), isAsked);\n\t\tthis._firstCommand = this._filteredItems.find(rocketbrainCommand);\n\t\tthis._commandHead = rocketbrainHeadRow(this._filteredItems, isAsked);\n'],
@@ -204,6 +211,7 @@ const files = [
         '\t\t\tthis._completionModel = undefined;\n\t\t\tthis._context = undefined;\n'],
       ['\t\tconst ctx = new LineContext(model, position, { ...this._triggerState, refilter: true });\n\t\tthis._onNewContext(ctx);\n',
         '\t\tconst ctx = new LineContext(model, position, { ...this._triggerState, refilter: true });\n\t\tthis._onNewContext(ctx);\n\t\tthis._narrowListed(ctx);\n'],
+      ['\t\t\t// store containers so that they can be disposed later\n', '\t\t\tthis._completionModel.letterCase = this._letterCase();\n\n\t\t\t// store containers so that they can be disposed later\n'],
       // An answer that came after more letters were typed asks for the commands again, and the list showed nothing of it.
       ['\t\t\tthis._onNewContext(ctx);\n\n\t\t\t// finally report telemetry', '\t\t\tthis._onNewContext(ctx);\n\t\t\tthis._narrowListed(ctx);\n\n\t\t\t// finally report telemetry'],
       ['\tprivate _refilterCompletionItems(): void {\n',
@@ -230,7 +238,7 @@ const files = [
         '\t\tif (rows.isAskedAgain && (isBefore || rocketbrainIsInside(after)) && rocketbrainAsks(leadingLineContent)) {\n' +
         "\t\t\trows = new CompletionModel([], column, { leadingLineContent, characterCountDelta: 0 }, WordDistance.None, this._editor.getOption(EditorOption.suggest), this._editor.getOption(EditorOption.snippetSuggestions));\n" +
         '\t\t\tif (isBefore) {\n\t\t\t\tthis._listed = undefined;\n\t\t\t}\n' +
-        '\t\t} else if (!isBefore) {\n\t\t\trows.letterCase = this._letterCase();\n\t\t\trows.lineContext = { leadingLineContent, characterCountDelta: column - this._listed.column };\n\t\t} else {\n\t\t\treturn;\n\t\t}\n' +
+        '\t\t} else if (!isBefore) {\n\t\t\trows.letterCase = this._letterCase();\n\t\t\trows.isGoingOn = true;\n\t\t\trows.lineContext = { leadingLineContent, characterCountDelta: column - this._listed.column };\n\t\t} else {\n\t\t\treturn;\n\t\t}\n' +
         '\t\t// A list that Ctrl+Space opened would say that there are no suggestions.\n\t\tthis._onDidSuggest.fire({ completionModel: rows, triggerOptions: { ...this._triggerState, auto: this._triggerState.auto || !rows.items.length, refilter }, isFrozen: false });\n\t}\n\n' +
         '\tprivate _refilterCompletionItems(): void {\n'],
       ['\t\t\tif (ctx.leadingWord.word) {\n', '\t\t\t// Rocketbrain: behind a blank of a filter there is no word, and the letters before it still ask for commands.\n\t\t\tif (ctx.leadingWord.word || this._commandFilter() !== undefined) {\n'],

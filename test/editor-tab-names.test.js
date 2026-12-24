@@ -23,12 +23,16 @@ test('the template names a console without .sql and a query file with its extens
   assert.equal(tabName(query, '$NAME$ [$DATASOURCE$]', true), 'query.sql [MySQL 8.4 QA]');
   assert.equal(tabName(query, '$NAME$ [$DATASOURCE$]', false), undefined, 'query files keep their name when the box is cleared');
   assert.equal(tabName(console, '   ', true), undefined, 'an empty name leaves the file its own');
+  for (const template of ['$NAME$ [$DATASOURCE$]', '$DATASOURCE$: $NAME$ ($SCHEMA$)', undefined]) for (const dataSource of ['', undefined]) {
+    assert.equal(tabName({ ...console, dataSource }, template, true), 'console_1', 'the data source was removed');
+    assert.equal(tabName({ ...query, dataSource }, template, true), 'query.sql');
+  }
   assert.equal(formatTabName('$NAME$ $UNKNOWN$', { NAME: 'a' }), 'a $UNKNOWN$');
 });
 
 test('open tabs get their names sent to the workbench, again when the template changes, and only when they change', async () => {
   const sent = [], listeners = { tabs: [], configuration: [] };
-  let template = '$NAME$ [$DATASOURCE$]', queryFiles = true;
+  let template = '$NAME$ [$DATASOURCE$]', queryFiles = true, dataSource = 'MySQL 8.4 QA';
   const uri = (file, scheme = 'file') => ({ scheme, path: `/c:/rb/${file}`, toString: () => `${scheme}:///c%3A/rb/${file}` });
   const tabs = [uri('console.sql'), uri('query.sql'), uri('Main.java'), uri('console.sql', 'untitled')].map(value => ({ input: { uri: value } }));
   const vscode = {
@@ -39,7 +43,7 @@ test('open tabs get their names sent to the workbench, again when the template c
     },
     commands: { executeCommand: async (id, names) => { sent.push([id, names]); return true; } },
   };
-  const describe = value => value.path.endsWith('console.sql') ? { kind: 'console', fileName: 'console.sql', dataSource: 'MySQL 8.4 QA' }
+  const describe = value => value.path.endsWith('console.sql') ? { kind: 'console', fileName: 'console.sql', dataSource }
     : value.path.endsWith('query.sql') ? { kind: 'query', fileName: 'query.sql', dataSource: 'Local' } : undefined;
   const names = registerEditorTabNames(vscode, { describe, desktop: true });
   const settle = () => new Promise(resolve => setTimeout(resolve, 80));
@@ -54,10 +58,16 @@ test('open tabs get their names sent to the workbench, again when the template c
   template = '$NAME$';
   names.refresh(); await settle();
   assert.deepEqual(sent[2][1], [['file:///c%3A/rb/console.sql', 'console']]);
+  // The console of a removed data source loses the whole tail, and gets it again with its source.
+  template = '$NAME$ [$DATASOURCE$]';
+  names.refresh(); await settle(); dataSource = ''; names.refresh(); await settle();
+  assert.deepEqual([sent[4][1], names.nameOf(tabs[0].input.uri)], [[['file:///c%3A/rb/console.sql', 'console']], 'console']);
+  dataSource = 'MySQL 8.4 QA'; names.refresh(); await settle();
+  assert.deepEqual(sent[5][1], [['file:///c%3A/rb/console.sql', 'console [MySQL 8.4 QA]']]);
   names.dispose();
   const elsewhere = registerEditorTabNames(vscode, { describe, desktop: false });
   await settle();
-  assert.equal(sent.length, 3, 'outside the desktop build nothing is sent');
+  assert.equal(sent.length, 6, 'outside the desktop build nothing is sent');
   elsewhere.dispose();
 });
 

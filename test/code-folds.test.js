@@ -11,6 +11,7 @@ const test = require('node:test');
 const esbuild = require('esbuild');
 const { registerDefaultFolds, FOLD_SETTING } = require('../src/java/default-folds-vscode');
 const { DEFAULT_FOLDS } = require('../src/java/default-folds');
+const { bookmarkBar } = require('./helpers/bookmark-bar.js');
 
 const root = path.join(__dirname, '..'), source = path.join(root, 'desktop', 'workbench', 'rocketbrainCodeFolds.ts');
 // The names of Code OSS the module imports; what it registers is written down.
@@ -288,15 +289,31 @@ test('what the gutter says of a statement stands beside the line that shows it',
   editor.others.length = 0; assert.deepEqual(await look(), []);
   editor.others.push({ line: 14, options: change }, { line: 13, options: { ...change, linesDecorationsClassName: 'dirty-diff-glyph dirty-diff-added primary' } }); assert.deepEqual(await look(), [[12, 'dirty-diff-glyph dirty-diff-added primary rocketbrain-fold-carried']], 'one change is enough');
   // The line has marks of its own: a change, or something in the same lane. The marks beside the text and those of the folding are no concern of this one.
-  editor.others.push({ line: 12, options: { ...change, linesDecorationsClassName: 'dirty-diff-glyph dirty-diff-deleted primary' } }, { line: 13, options: stop }, { line: 13, options: { glyphMarginClassName: 'ced-bookmark' } }, { line: 13, options: { glyphMarginClassName: 'codicon-rocketbrain-mark-recursive', glyphMargin: { position: 3 }, description: 'Rocketbrain gutter mark' } });
-  assert.deepEqual(await look(), [[12, 'codicon-debug-breakpoint rocketbrain-fold-carried', 3], [12, 'ced-bookmark rocketbrain-fold-carried', 2]]);
-  editor.others.push({ line: 12, options: stop }); assert.deepEqual(await look(), [[12, 'ced-bookmark rocketbrain-fold-carried', 2]]);
+  editor.others.push({ line: 12, options: { ...change, linesDecorationsClassName: 'dirty-diff-glyph dirty-diff-deleted primary' } }, { line: 13, options: stop }, { line: 13, options: { glyphMarginClassName: 'codicon-other-glyph' } }, { line: 13, options: { glyphMarginClassName: 'codicon-rocketbrain-mark-recursive', glyphMargin: { position: 3 }, description: 'Rocketbrain gutter mark' } });
+  assert.deepEqual(await look(), [[12, 'codicon-debug-breakpoint rocketbrain-fold-carried', 3], [12, 'codicon-other-glyph rocketbrain-fold-carried', 2]]);
+  editor.others.push({ line: 12, options: stop }); assert.deepEqual(await look(), [[12, 'codicon-other-glyph rocketbrain-fold-carried', 2]]);
   // What Code OSS offers under the pointer stands in the lane of the breakpoints, and is none.
   editor.others.splice(0, 9, { line: 13, options: stop }, { line: 12, options: { glyphMarginClassName: 'codicon codicon-debug-hint', glyphMargin: { position: 3 }, description: 'breakpoint-helper-decoration' } }); assert.deepEqual(await look(), [[12, 'codicon-debug-breakpoint rocketbrain-fold-carried', 3]]);
   // Beside "{...}" nothing is told of what cannot be read, and an open method has its marks where they are.
   editor.others.splice(0, 9, { line: 13, options: change }); editor.changeSetting('rocketbrain.editor.folding.oneLineMethods', false); await settle(); assert.deepEqual([beside(dresses), shape(dresses.marks()).find(([line]) => line === 12)[3]], [[], '{...}']);
   editor.changeSetting('rocketbrain.editor.folding.oneLineMethods', true); await settle(); assert.equal(beside(dresses).length, 1);
   await part.folds.open(12); await settle(); assert.deepEqual(beside(dresses), []);
+});
+
+test('the bar of a bookmark on a hidden statement stands at the line that shows it', async () => {
+  const bar = bookmarkBar(), { editor, dresses, part } = await opened(SAMPLE, page => { page.others.push({ line: 13, options: bar }); }), look = async () => { editor.events.decorations.fire(); await settle(); return bars(); };
+  const bars = () => dresses.marks().filter(({ options }) => options.isWholeLine).map(({ range, options }) => [range.startLineNumber, options.className]), own = [[12, bar.className]];
+  assert.ok(bar.isWholeLine && bar.className && !bar.glyphMarginClassName, 'this is all the editor gets of a bookmark');
+  assert.deepEqual(bars(), own); const drawn = dresses.sets; await look(); assert.equal(dresses.sets, drawn, 'it is drawn once');
+  // It goes and comes with the bookmark, two of them are one bar, and a line that has its own bar gets none.
+  editor.others.length = 0; assert.deepEqual(await look(), []);
+  editor.others.push({ line: 13, options: bar }, { line: 14, options: bar }); assert.deepEqual(await look(), own);
+  editor.others.push({ line: 12, options: bar }); assert.deepEqual(await look(), []);
+  // The colour of a whole line, and what another extension draws there, is nothing the folded line has to tell.
+  editor.others.splice(0, 9, { line: 13, options: { ...bar, isWholeLine: false } }, { line: 13, options: { ...bar, description: 'exthost-api-other.colours' } }, { line: 13, options: { description: 'top-stack-frame', isWholeLine: true, className: 'debug-top-stack-frame-line' } }); assert.deepEqual(await look(), []);
+  editor.others.splice(0, 9, { line: 13, options: bar }); assert.deepEqual(await look(), own);
+  // An open method shows it where it is.
+  await part.folds.open(12); await settle(); assert.deepEqual(bars(), []);
 });
 
 test('a click on such a mark opens the method', async () => {

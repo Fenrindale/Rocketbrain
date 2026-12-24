@@ -122,6 +122,20 @@ test('after a change from outside a Maven build compiles again what the Java eng
   await project.again(); isPrice(await project.askIn(drawn, { line: 2, character: 'class Note { int put(Price price) { return price.t'.length }), project);
 });
 
+test('what the Java engine compiles while Maven is at work is compiled once more by Maven', async t => {
+  const till = 'target/classes/shop/Till.class', price = 'target/classes/shop/Price.class', sound = { [till]: FILES['build/classes/java/main/shop/Till.class'], [price]: FILES['build/classes/kotlin/main/shop/Price.class'] };
+  const uncompiled = 'class\tshop/Till\tTill.java\tjava/lang/Object\nmethod\tUnresolved compilation problem: \t()V\t4'; let builds = 0, wakesAt = 1, isStubborn = false;
+  // The engine empties the folder and writes its own class. It is newer than the source, and then Maven leaves it as it is. Kotlin is compiled at every build.
+  const build = ({ at, put }) => { builds++; if (builds === wakesAt || isStubborn) { fs.rmSync(at('target/classes'), { recursive: true, force: true }); put(at(till), uncompiled); } if (!fs.existsSync(at(till))) put(at(till), sound[till]); put(at(price), sound[price]); };
+  const project = await built(t, { tool: 'maven', files: { 'pom.xml': '<project/>' }, build });
+  assert.equal(builds, 2, 'the first after a start'); isPrice(await project.ask(), project);
+  await project.again(); assert.equal(builds, 3, 'where all is sound nothing is built twice'); isPrice(await project.ask(), project);
+  // All classes were sound before this one, as after a change of a Kotlin file.
+  wakesAt = 4; await project.again(); assert.equal(builds, 5); isPrice(await project.ask(), project);
+  // It is not tried for ever.
+  isStubborn = true; await project.again(); assert.equal(builds, 7); assert.equal(await project.ask(), undefined);
+});
+
 test('a source, a class or a build file that changed on the disk is seen at the next request, and is the only one that is read', async t => {
   const project = await built(t), reads = countReads(t, project.root);
   for (const name of ['src/main/java/shop/Drawer.java', 'src/main/kotlin/shop/Price.kt', 'build/classes/java/main/shop/Till.class', 'build.gradle']) {

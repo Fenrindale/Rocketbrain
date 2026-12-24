@@ -94,3 +94,9 @@ test('an extractor without rows still writes a whole text, and bytes are written
   const bytes = { columns: [{ name: 'data', kind: 'binary' }], table: 't', dialect: 'sqlite' }, one = id => { const writer = createExtractor(id, bytes); return writer.push([[{ hex: '0aff' }]]) + writer.end(); };
   assert.equal(one('insert'), "INSERT INTO t (data) VALUES (X'0aff');\n"); assert.equal(one('csv'), '0x0aff\n');
 });
+
+test('a text below a number stays a text in a SQLite column without a type, and a decimal stays one where a JDBC driver names no type', () => {
+  const rows = [['7'], ['1.10'], ['007']], write = (field, id) => createResultExtract({ columns: ['n'], fields: [{ name: 'n', numeric: true, ...field }], rows }, id).replace(/\s+/gu, ' ');
+  assert.equal(write({ type: '' }, 'json'), '[ { "n": 7 }, { "n": "1.10" }, { "n": "007" } ]');
+  for (const field of [{ type: '', jdbcType: 3 }, { type: 'decimal(4, 2)', jdbcType: 3 }]) assert.equal(write(field, 'json'), '[ { "n": 7 }, { "n": 1.10 }, { "n": "007" } ]');
+});

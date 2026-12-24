@@ -472,6 +472,8 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab; query
 	const search = (now = false) => { if (closed) return; const own = ++revision; if (timer) view.clearTimeout(timer); timer = view.setTimeout(() => { timer = undefined; void run(own); }, now ? 0 : tab === 'text' || tab === 'database' ? 260 : 120); drawFoot(); };
 
 	// ---- Choosing a row
+	// A result that did not open has taken no focus.
+	const giveBack = () => { if (!document.activeElement || document.activeElement === document.body) previous?.focus?.(); };
 	const activate = async (shift = false) => {
 		const row = rows[chosen]; if (!row || opening || closed) return;
 		if (row.kind === 'command') { if (!row.usable) return; field.value = `/${row.name} `; search(true); field.focus(); return; }
@@ -482,19 +484,20 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab; query
 			draw(); return;
 		}
 		if (row.kind === 'action' && !row.enabled) return;
-		remember(field.value); opening = true; close(false, true);
+		// What is opened takes the focus itself. For the rest it goes back first: Settings and the dialogs return it where they found it.
+		remember(field.value); opening = true; close(row.kind !== 'found', true);
 		try {
 			if (row.kind === 'found') await host.run('rocketbrain.searchEverywhere.openResult', { sessionId, id: row.item.id });
 			else if (row.kind === 'action') await host.run(row.command, ...row.args);
 			else if (row.kind === 'page') await host.run('rocketbrain.desktop.settingsDialog', { page: row.page });
 			else if (row.kind === 'configuration') await host.run('rocketbrain.java.workbench.runAnythingExecute', { sessionId: row.session, rowId: row.id, debug: !shift });
-		} catch { /* The command says what went wrong itself. */ } finally { opening = false; endSession(); }
+		} catch { /* The command says what went wrong itself. */ } finally { opening = false; endSession(); giveBack(); }
 	};
 	const openSide = async () => {
 		const row = rows[chosen]; if (row?.kind !== 'found' || row.item.type === 'database' || closed) return;
 		remember(field.value); close(false, true);
 		await host.run('rocketbrain.searchEverywhere.openResult', { sessionId, id: row.item.id, side: true }).catch(() => undefined);
-		endSession();
+		endSession(); giveBack();
 	};
 	link.addEventListener('click', () => { if (!link.disabled) void openSide(); });
 	historyButton.addEventListener('click', () => openPopup(historyButton, target => {

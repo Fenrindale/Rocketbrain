@@ -122,7 +122,7 @@ function standIn() {
     return editor;
   };
   window.makeModel = (name, lines, language = 'java', scheme = 'file') => ({ lines, version: 1, uri: { scheme, toString: () => `${scheme}:///p/${name}` }, getVersionId() { return this.version; }, getLanguageId: () => language, getLineCount() { return this.lines.length; },
-    getLineMaxColumn(line) { return this.lines[line - 1].length + 1; }, getLineFirstNonWhitespaceColumn(line) { return this.lines[line - 1].search(/\S|$/) + 1; } });
+    getLineContent(line) { return this.lines[line - 1]; }, getLineMaxColumn(line) { return this.lines[line - 1].length + 1; }, getLineFirstNonWhitespaceColumn(line) { return this.lines[line - 1].search(/\S|$/) + 1; } });
   window.calls = []; window.menus = [];
 }
 
@@ -193,7 +193,8 @@ test('the metrics are links: usages, the list of the inheritors and the annotati
   assert.deepEqual((await popup.getByRole('option').allInnerTexts()).map(text => text.replace(/\s+/g, ' ').trim()), ['Circle (demo) app', 'Anonymous in run() (demo) app']);
   await view.shot('inheritors');
   await page.keyboard.press('ArrowUp'); await page.keyboard.press('Enter');
-  assert.deepEqual((await view.calls()).at(-1).slice(0, 2), ['open', 'file:///p/Other.java']);
+  // The opened file is read at once, so more is asked behind the one opening.
+  assert.deepEqual((await view.calls()).filter(([name]) => name === 'open').map(call => call.slice(0, 2)), [['open', 'file:///p/Other.java']]);
   assert.equal(await popup.count(), 0);
   await page.evaluate(() => editor.show(shape));
   await view.part(1, 'usages').waitFor();

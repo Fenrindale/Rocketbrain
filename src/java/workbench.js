@@ -15,7 +15,7 @@ const { createRunAnything } = require('./run-anything');
 const { registerBuilds } = require('./build-window');
 const { registerProjectImport, IMPORT_COMMAND, REVIEW_PENDING_MODEL_COMMAND,
  CANCEL_PENDING_COMMAND } = require('./project-import-vscode');
-const { registerProjectStructure, isLevelChosen } = require('./project-structure-vscode');
+const { registerProjectStructure, chosenLevels } = require('./project-structure-vscode');
 const { levelSettings, moduleFileLevel } = require('./iml-language-level');
 const { registerModuleFromExisting } = require('./module-from-existing-vscode');
 const { createModelRenewal } = require('./model-renewal');
@@ -285,8 +285,7 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
  const levels=new Map();
  async function giveLevels(projects){
   for(const one of projects){
-   if(isLevelChosen(context.workspaceState,one.uri))continue;
-   const wanted=moduleFileLevel(one,roots(),java.projectSdks?.chosenVersion?.()),given=JSON.stringify([java.engineProcess?.().pid,one.tool,wanted]);
+   const wanted=moduleFileLevel(one,roots(),java.projectSdks?.chosenVersion?.(),chosenLevels(context.workspaceState,one.uri)),given=JSON.stringify([java.engineProcess?.().pid,one.tool,wanted]);
    if(levels.get(one.uri)===given)continue;
    levels.set(one.uri,given);if(!wanted||wanted===one.compliance)continue;
    try{const answer=await java.requestWorkspaceCommand('java.project.updateSettings',[one.uri,levelSettings(wanted)]);if(answer?.status===false)throw Error(answer.message);one.compliance=wanted;}
@@ -476,7 +475,9 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
   }
   const result=await refresh({cancellation:options.cancellation},operation);
   if(expectedModel){
-   const imported=result.projects.find(project=>project.root===root);
+   // A Maven root that only holds modules is listed without natures (workbench-model.js). When its modules are not proven, as with profiles
+   // or without the folder of one, that it is listed is all there is to see.
+   const imported=result.projects.find(project=>project.root===root),isListed=imported?.buildOnly&&imported.tool===expectedModel;
     const modulesConfirmed=requiredMembers?.length&&requiredMembers.every(member=>
       result.projects.some(project=>project.root===member&&
         observedModel(project.natures)===expectedModel));
@@ -484,7 +485,7 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
       (project.root===root||partialMembers.includes(project.root))&&
       observedModel(project.natures)==='gradle');
     if(moduleReview?!partialConfirmed:requiredMembers?.length?!modulesConfirmed:
-      observedModel(imported?.natures)!==expectedModel){
+      !isListed&&observedModel(imported?.natures)!==expectedModel){
     throw M.fail('The Java engine did not confirm the selected '+expectedModel+' project model. Inspect Java output before retrying.');
    }
   }

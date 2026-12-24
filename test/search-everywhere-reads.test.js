@@ -16,7 +16,7 @@ function started(t, files = project(), { navigation: settings, ...options } = {}
   const editor = countedEditor(t, files, options), state = new Map(), context = { workspaceState: { get: (key, fallback) => state.get(key) ?? fallback, async update(key, value) { state.set(key, value); } } };
   const navigation = registerNavigation(editor.vscode, context, { desktop: true, ...settings }); t.after(() => navigation.dispose()); editor.asked();
   let revision = 0; const run = (id, ...args) => editor.vscode.commands.executeCommand(id, ...args);
-  const collect = (tab, query, sessionId = 'window:1') => run('rocketbrain.searchEverywhere.collect', { sessionId, revision: revision++, query, tab, scope: 'project' });
+  const collect = (tab, query, sessionId = 'window:1', scope = 'project') => run('rocketbrain.searchEverywhere.collect', { sessionId, revision: revision++, query, tab, scope });
   const rows = async (...asks) => (await collect(...asks)).items.filter(item => ['file', 'text'].includes(item.type)).map(item => item.description).sort();
   return Object.assign(editor, { navigation, run, collect, rows, close: (sessionId = 'window:1') => run('rocketbrain.searchEverywhere.closeSession', sessionId) });
 }
@@ -89,6 +89,19 @@ test('a word is found in a project with very many files, saved or not, and not i
   assert.deepEqual(await editor.rows('text', 'wheel'), ['app/src/main/java/shop/build/Bill.java:3', 'bin/start.sh:1', 'lib/bin/main/copy.xml:1', 'zoo/out/Out.java:1']);
   const { reads } = editor.asked(); assert.equal(reads.filter(name => /target|\.class$/u.test(name)).length, 0);
   editor.disk.write('lib/build.gradle', '// made just now\n'); assert.deepEqual((await editor.rows('text', '<wheel')), [], 'the folder has become a module');
+});
+
+test('Files and All list what a build made only with the items outside the project', async t => {
+  const files = { 'app/pom.xml': '<project/>', 'app/src/main/java/shop/Bill.java': 'class Bill {}', 'app/src/main/java/shop/target/BillBoard.java': 'class BillBoard {}', 'app/src/main/resources/bill.sql': 'select 1',
+    'app/target/classes/shop/Bill.class': 'x', 'app/target/classes/shop/Bill$Line.class': 'x', 'app/target/classes/bill.sql': 'select 1' };
+  const own = ['app/src/main/java/shop/Bill.java', 'app/src/main/java/shop/target/BillBoard.java', 'app/src/main/resources/bill.sql'], all = Object.keys(files).filter(name => /bill/iu.test(name)).sort();
+  const editor = started(t, files), without = scope => async tab => (await editor.rows(tab, 'bill', 'window:1', scope)).filter(name => !/:\d+$/u.test(name));
+  for (const tab of ['files', 'all']) { assert.deepEqual(await without('project')(tab), own); assert.deepEqual(await without('all')(tab), all); }
+  assert.equal(editor.asked().searches.filter(name => name === '**/*').length <= 2, true, 'the names are looked for once, the texts once');
+  // More compiled classes than the list has rows do not take the place of the files of the project.
+  for (let count = 0; count < 130; count++) editor.disk.write(`app/target/classes/shop/Bill${count}.class`, 'x'); assert.deepEqual(await without('project')('files'), own);
+  // The Database mode builds nothing.
+  const database = started(t, files, { navigation: { getMode: () => 'datagrip' } }); assert.deepEqual(await database.rows('files', 'bill'), all);
 });
 
 test('the rows of a word stand in the same order whatever order the editor names the files in, the open ones first', async t => {

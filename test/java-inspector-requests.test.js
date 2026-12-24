@@ -11,16 +11,16 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 
-const requests = []; let starts = 0;
+const requests = []; let starts = 0, ends = 0;
 children.execFile = (_file, _args, _options, done) => { setImmediate(done, null, '', ''); };
 children.spawn = () => {
-  starts++; const child = new EventEmitter(), stream = () => Object.assign(new EventEmitter(), { setEncoding() { return this; } }); Object.assign(child, { stdout: stream(), stderr: stream(), stdin: Object.assign(new EventEmitter(), { write(text) { requests.push(text); const number = /^offer\t(\d+)/u.exec(text)?.[1]; setImmediate(() => child.stdout.emit('data', number ? `offers\t${number}\noffered\n` : 'part\nend\n')); } }), kill() {} }); return child;
+  starts++; const child = new EventEmitter(), stream = () => Object.assign(new EventEmitter(), { setEncoding() { return this; } }); Object.assign(child, { stdout: stream(), stderr: stream(), stdin: Object.assign(new EventEmitter(), { write(text) { requests.push(text); const number = /^offer\t(\d+)/u.exec(text)?.[1]; setImmediate(() => child.stdout.emit('data', number ? `offers\t${number}\noffered\n` : 'part\nend\n')); } }), kill() { ends++; } }); return child;
 };
 const { LiveInspector } = require('../src/inspections/java-inspector');
 
-function inspector(t) {
+function inspector(t, more) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-asked-')), engine = { javaHome: path.join(root, 'jdk'), serverPath: path.join(root, 'server') }; fs.mkdirSync(engine.javaHome); fs.mkdirSync(path.join(engine.serverPath, 'plugins'), { recursive: true });
-  fs.writeFileSync(path.join(engine.javaHome, 'release'), 'JAVA_VERSION="25"\n'); fs.writeFileSync(path.join(engine.serverPath, 'plugins', 'org.eclipse.jdt.core_1.jar'), ''); requests.length = 0; const live = new LiveInspector({ engine, storage: path.join(root, 'made') }); t.after(() => { live.dispose(); fs.rmSync(root, { recursive: true, force: true }); }); return live;
+  fs.writeFileSync(path.join(engine.javaHome, 'release'), 'JAVA_VERSION="25"\n'); fs.writeFileSync(path.join(engine.serverPath, 'plugins', 'org.eclipse.jdt.core_1.jar'), ''); requests.length = 0; const live = new LiveInspector({ engine, storage: path.join(root, 'made'), ...more }); t.after(() => { live.dispose(); fs.rmSync(root, { recursive: true, force: true }); }); return live;
 }
 const at = name => path.resolve('/work/shop', name), moduleOf = name => ({ level: 21, sources: [at(`${name}/src`)], classpath: [at(`lib/${name}.jar`)], roots: [at(`${name}/src`)] }), lines = (text, what) => text.split('\n').filter(line => line.startsWith(`${what}\t`)).map(line => line.slice(what.length + 1));
 
@@ -41,4 +41,12 @@ test('the settings of the modules and the list of files are written down once, n
   assert.ok(reads <= 40, `${reads} class paths read for 20 modules`); assert.equal(passes, 1); assert.equal(starts, 3, 'one process for each inspector');
   // Another project or another list is another request.
   await live.inspect({ path: at('m0/src/A.java'), text: '', checks: [], modules: [{ ...moduleOf('m0'), classpath: [at('lib/new.jar')] }], texts: [at('new.xml')] }); assert.deepEqual([lines(requests.at(-1), 'classpath'), lines(requests.at(-1), 'text')].map(list => list.map(file => path.basename(file))), [['new.jar'], ['new.xml']]);
+});
+
+test('the process stays while the bulb asks about the caret, and ends when nobody asks', async t => {
+  const live = inspector(t, { rest: 400 }), source = { path: at('one/src/A.java'), text: 'class A {}', modules: [moduleOf('one')] }, pause = time => new Promise(resolve => setTimeout(resolve, time));
+  await live.inspect({ ...source, checks: [] }); const before = [starts, ends];
+  for (let stop = 0; stop < 8; stop++) { await pause(100); await live.offers(source, 5); }
+  assert.deepEqual([starts, ends], before, 'the caret has moved for twice that time');
+  await pause(700); assert.deepEqual([starts, ends], [before[0], before[1] + 1]);
 });

@@ -61,15 +61,15 @@ function registerJavaTesting(context,vscode,{java,backend,backgroundTasks}={}) {
   function assertSaved(resolved){
     if(vscode.workspace.textDocuments.some(d=>d.languageId==='java'&&d.isDirty&&resolved.some(p=>inside(p.workspace,d.uri.fsPath))))throw new Error('Save the Java source files before discovering or running compiled tests.');
   }
-  function trackTestOperation(label,cancellation){
-    return trackCancellationSource(backgroundTasks,'java',{label},cancellation,()=>!disposed&&activeCancellation===cancellation);
+  function trackTestOperation(label,cancellation,hasProgress=false){
+    return trackCancellationSource(backgroundTasks,'java',{label,hasProgress},cancellation,()=>!disposed&&activeCancellation===cancellation);
   }
   async function discoverImpl(options={}){
     trusted();if(busy)throw new Error('Wait for the current Java test operation or cancel it.');busy=true;
     const cancellation=new vscode.CancellationTokenSource();activeCancellation=cancellation;
     const external=options.cancellation?.onCancellationRequested(()=>cancellation.cancel());
     if(options.cancellation?.isCancellationRequested)cancellation.cancel();
-    const lease=trackTestOperation('Discovering Java tests',cancellation);
+    const lease=trackTestOperation('Discovering Java tests',cancellation,Boolean(options.cancellation));
     const before=generation;
     try{
       if(cancellation.token.isCancellationRequested)throw new Error('Java test discovery cancelled.');

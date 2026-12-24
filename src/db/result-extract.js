@@ -2,7 +2,7 @@
 
 // What a table of rows becomes as text. These are the rows of DataGrip's Data Extractors popup, in the order of its Export Data
 // window, and they write what its preview shows for the same rows. The rows may arrive in parts, so a table of any size can be written.
-const { kindOf, literal, quoteName } = require('./grid-statements');
+const { kindOf, literal, quoteName, sqliteNumber } = require('./grid-statements');
 const { columnKind } = require('./result-export');
 
 const DELIMITED = ['transpose', 'columnHeader', 'rowHeader'], TRANSPOSE = ['transpose'];
@@ -27,7 +27,9 @@ const fieldKind = field => typeof field?.type === 'number' ? MYSQL_KINDS[columnK
 const textOf = value => value == null ? '' : typeof value !== 'object' ? String(value) : typeof value.hex === 'string' ? '0x' + value.hex : JSON.stringify(value);
 const toldText = value => value == null ? 'null' : textOf(value);
 const NUMBER = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/u, numeric = new Set(['integer', 'decimal', 'float']);
-const isNumber = (value, { kind }) => typeof value === 'number' ? Number.isFinite(value) : numeric.has(kind) && NUMBER.test(String(value));
+// A column of SQLite may have no type. Its first value told that it holds numbers, and the text '1.10' may stand below it. A JDBC driver that
+// names no type still gives its number (jdbcType), and '1.10' is a decimal there.
+const isNumber = (value, { kind, type, jdbcType }) => typeof value === 'number' ? Number.isFinite(value) : numeric.has(kind) && (type === '' && jdbcType === undefined ? sqliteNumber(String(value)) : NUMBER.test(String(value)));
 
 // Repeated column names get a numbered suffix so every value keeps its own key.
 function uniqueNames(columns) {
@@ -140,7 +142,7 @@ function createExtractor(id, about, options = {}) {
 /** The columns of a captured result for an extractor. */
 const resultColumns = result => result.columns.map((name, at) => {
   const field = result.fields?.[at], known = result.edit?.columns?.find?.(column => column.name === name);
-  return { name, kind: fieldKind(field), type: typeof field?.type === 'string' ? field.type : 'text', key: known?.primaryKey === true };
+  return { name, kind: fieldKind(field), type: typeof field?.type === 'string' ? field.type : 'text', key: known?.primaryKey === true, ...(field?.jdbcType !== undefined && { jdbcType: field.jdbcType }) };
 });
 
 /** A captured result as text. `exact` keeps the line break at its end, as a file has it. */

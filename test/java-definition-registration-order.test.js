@@ -85,6 +85,7 @@ test('a failed Quick Definition command leaves Java activated and native definit
     ['./project-analysis-core', projectAnalysis],
     ['./definition-feedback', definitionFeedback],
     ['./navigation-symbols', require('../src/java/navigation-symbols')],
+    ['./static-import-members', require('../src/java/static-import-members')],
     ['./forgotten-usages', require('../src/java/forgotten-usages')],
     ['./eclipse-isolated-model', { hasEclipseMetadata: () => false,
       inspectEclipseMetadata: () => ({ present: false, incomplete: false }) }],

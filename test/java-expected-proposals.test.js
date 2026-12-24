@@ -51,6 +51,19 @@ test('advanced Java completion anchors one terminal token and keeps constructor,
   assert.equal(verifyProposal(before,option,{...before,call:'fixture.Probe#use(java.lang.Object)',selected}),undefined);
 });
 
+test('closed packages of the JDK take no place among the constructors that javac tries',()=>{
+  const text='Runnable job = new Runnable();', hole=proposalHole(text,text.indexOf('new')+4), offsetAt=point=>point?.character;
+  const site=readProposalSite(hole,{kind:'new',start:text.indexOf('new'),end:text.indexOf(';'),argumentCount:0});
+  const named=detail=>{
+    const name=detail.split('(')[0].split('.').at(-1);
+    return {label:name,kind:4,insertText:name,detail,textEdit:{range:{start:{character:hole.start},end:{character:hole.end}},newText:name}};
+  };
+  const closed=Array.from({length:14},(_,index)=>'sun.awt.Closed'+index), names=[...closed,'com.sun.media.sound.Mixer.Mixer(int)','jdk.internal.ref.CleanerImpl','java.lang.Thread','demo.Typing.Typing()'];
+  const found=list=>jdtProposalCandidates(list.map(named),hole,site,offsetAt,hole.start).map(item=>item.name);
+  assert.deepEqual(found(names),['Thread','Typing']);
+  assert.equal(found(Array.from({length:20},(_,index)=>'demo.Own'+index)).length,12);
+});
+
 test('the collection conversion picker requires the same scoped source binding and enclosing overload',()=>{
   const source={name:'entries',kind:'PARAMETER',type:'fixture.Bean[][]',declarationStart:14};
   const hole={prefix:'ent',start:90};

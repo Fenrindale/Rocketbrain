@@ -3,6 +3,7 @@
 const { analyzeSql, dbType, scopeAt, sourceLayout } = require('./sql-analysis');
 const { joinedCompletionContext } = require('./sql-dml-usages');
 const { insertTarget, generated, automatic } = require('./sql-insert-target');
+const { closeSuggestions } = require('../close-suggestions');
 
 const COMMAND = 'rocketbrain.sql.completeMatchingType';
 const comparison = new Set(['=', '<=>', '<>', '!=', '>', '<', '>=', '<=']);
@@ -440,6 +441,8 @@ function registerSqlTypeCompletion(vscode, capture, readRoutineArguments) {
     const isCurrent = () => frame.isCurrent() && vscode.window.activeTextEditor === editor &&
       editor.selections.length === 1 && editor.selection.isEmpty && point.isEqual(editor.selection.active);
     if (!isCurrent()) return;
+    // Before the server may be asked: the list of the editor would take the Enter in the meantime.
+    const closed = closeSuggestions(vscode);
     let picked = comparisonCompletion(frame.model, frame.offset, frame.options, frame.catalog);
     const read = Object.hasOwn(frame, 'readRoutineArguments') ? frame.readRoutineArguments : readRoutineArguments;
     if (!picked?.choices.length && read) {
@@ -447,12 +450,12 @@ function registerSqlTypeCompletion(vscode, capture, readRoutineArguments) {
         picked = await routineArgumentCompletion(frame.model, frame.offset, frame.options, frame.catalog, read);
       } catch { /* Unavailable metadata leaves the argument untyped. */ }
     }
+    await closed;
     if (!isCurrent()) return;
     if (!picked?.choices.length) {
       void vscode.window.showInformationMessage('No type-matching value at this SQL location.');
       return;
     }
-    await vscode.commands.executeCommand('hideSuggestWidget');
     const selected = await vscode.window.showQuickPick(picked.choices, {
       title: 'SQL Type-Matching Completion', placeHolder: 'Expected type ' + picked.expected,
       matchOnDescription: true

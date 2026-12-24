@@ -3,6 +3,7 @@
 const { lexJava } = require('../spring/java');
 const { validIdentifier } = require('./file-templates');
 const { substitute } = require('./expected-completion');
+const { isLeftOut } = require('./completion-list');
 
 const TYPE_KINDS = new Set([4,7,22]);
 const MEMBER_KINDS = new Map([[2,'method'],[5,'field'],[13,'field'],[21,'field']]);
@@ -70,6 +71,8 @@ function constructorProposal(item,name,edit,site,hole) {
   if (suffix && !['<','('].includes(suffix[0])) return;
   const diamond=!site.explicitTypeArguments&&suffix.startsWith('<')?'<>':'';
   if (hole.appendParens && !item.label.startsWith(name+'()')) return;
+  // A class of a closed package never compiles, and would only take the time and the place of one that does.
+  if (isLeftOut({detail:fqn||rawDetail},'Constructor',{kind:'new'})) return;
   const insert=base+diamond+(hole.appendParens?'()':'');
   return {id:'constructor:'+base,name,label:name,kind:'constructor',fqn,insert};
 }

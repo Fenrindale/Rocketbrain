@@ -26,7 +26,7 @@ const samePhysical = (left,right) => {
 function registerBuildToolWindows(vscode, workbench, output, context) {
   let disposed = false;
   const models = {}, views = {}, changes = {}, recent = [];
-  const subscriptions = [], busy = new Set();
+  const subscriptions = [], busy = new Set(), opened = new Set();
   const recentlyUnlinkedKey = 'rocketbrain.java.gradle.recentlyUnlinked.v1';
   const savedUnlinked = context?.workspaceState?.get(recentlyUnlinkedKey,[]);
   const recentlyUnlinked = Array.isArray(savedUnlinked) ? savedUnlinked.filter(item =>
@@ -170,6 +170,9 @@ function registerBuildToolWindows(vscode, workbench, output, context) {
       configurationFile:file,expectedDescriptorDigest:digest,expectedFingerprint:fingerprint,
       expectedModel:tool,...(moduleFingerprint && {expectedModuleFingerprint:moduleFingerprint}),cancellation}));
     refreshView();
+    // The rest of the build is read without them, and nothing else would say why they are not listed.
+    const missing = tool === 'maven' ? M.missingMavenModules(project.root) : [];
+    if (missing.length) void vscode.window.showWarningMessage(`Maven: ${project.name} names ${missing.length > 1 ? 'modules' : 'a module'} without a pom.xml: ${missing.join(', ')}`);
     return result;
   }
   async function reloadAll(tool) {
@@ -490,8 +493,9 @@ function registerBuildToolWindows(vscode, workbench, output, context) {
       getParent(item) { return models[tool].nodes.get(item.parentId); },
       getTreeItem(item) {
         const current = models[tool].nodes.get(item.id);
-        const result = new vscode.TreeItem(item.label,item.children.length ?
-          vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None);
+        // The rows of a project go when its build file is saved, and come back as soon as it is read again.
+        const result = new vscode.TreeItem(item.label,!item.children.length ? vscode.TreeItemCollapsibleState.None :
+          opened.has(item.id) ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed);
         result.id = item.id;
         result.contextValue = `rocketbrainBuildTool.${tool}.${item.kind}`;
         result.tooltip = item.detail || item.descriptor || item.libraryPath || item.taskName || item.label;
@@ -505,6 +509,8 @@ function registerBuildToolWindows(vscode, workbench, output, context) {
     const view = vscode.window.createTreeView(WINDOWS[tool].view,{treeDataProvider:provider,showCollapseAll:true});
     views[tool] = view;
     subscriptions.push(view);
+    if (view.onDidExpandElement) subscriptions.push(view.onDidExpandElement(({element}) => opened.add(element.id)));
+    if (view.onDidCollapseElement) subscriptions.push(view.onDidCollapseElement(({element}) => opened.delete(element.id)));
     if (view.onDidChangeVisibility) subscriptions.push(view.onDidChangeVisibility(event => {
       if (event.visible) refreshView();
     }));

@@ -64,11 +64,15 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
   const LONG_TEXT=128*1024,LONG_STATEMENTS=100,longChecks=require('./sql-long-checks').createLongChecks(),longTimers=new Map();
   const dialectChecks=require('./sql-dialect-checks').createDialectChecks();
   const isLongText=text=>text.length>LONG_TEXT||Buffer.byteLength(text)>LONG_TEXT;
+  // The end of a pause in the typing. A host that stood still finds the time over before it hears of the keys that waited meanwhile: they
+  // are let in first, and each of them begins the pause anew.
+  function afterPause(run,delay){const timer=setTimeout(()=>setImmediate(()=>run(timer)),delay);timer.unref?.();return timer;}
   function forgetLong(key){clearTimeout(longTimers.get(key));longTimers.delete(key);longChecks.forget(key);}
   function checkLong(document,live,base,delay=250){
     const key=document.uri.toString();
     clearTimeout(longTimers.get(key));
-    const timer=setTimeout(()=>{
+    longTimers.set(key,afterPause(timer=>{
+      if(longTimers.get(key)!==timer)return;
       longTimers.delete(key);
       if(disposed||document.isClosed)return;
       if(live){checkLive(document,live,base);return;}
@@ -91,8 +95,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
       if(!pending&&(known||isProfileConsole(document))&&!opts.sqlMode?.includes('NO_BACKSLASH_ESCAPES'))found.push(...openEnd(document,text,{dialect,noBackslashEscapes:false}));
       collection.set(document.uri,found.slice(0,500));
       if(pending)checkLong(document,live,base,20);
-    },delay);
-    timer.unref?.();longTimers.set(key,timer);
+    },delay));
   }
   /** The quoted text or comment that is still open where the text ends. The statement it stands in has no end, so no pass reads it. */
   function openEnd(document,text,options){
@@ -132,12 +135,11 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     const known=wrong.filter(part=>before?.told.has(part.source)),state={rules,read,told:new Set(known.map(part=>part.source))};
     grammars.set(key,state);
     if(known.length<wrong.length){
-      state.timer=setTimeout(()=>{
-        if(disposed||document.isClosed)return;
+      state.timer=afterPause(()=>{
+        if(disposed||document.isClosed||grammars.get(key)!==state)return;
         for(const part of wrong)state.told.add(part.source);
         cache.delete(key);consoleReports.delete(key);analyzeDocument(document);
       },250);
-      state.timer.unref?.();
     }
     return statementIssues(document,known,{text});
   }
@@ -229,9 +231,10 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     if(seen?.version===document.version&&seen.base===base)return;
     consoleReports.set(key,{version:document.version,base});
     const live=liveDialect?.(document);
-    // While somebody types, a statement is not finished: what is wrong with it is told once the typing pauses.
-    if(isLongText(text)||live&&seen&&seen.version!==document.version){checkLong(document,live,base);return;}
-    if(live){clearTimeout(longTimers.get(key));longTimers.delete(key);checkLive(document,live,base);return;}
+    // While somebody types, a statement is not finished: what is wrong with it is told once the typing pauses, also when the catalog comes
+    // in between.
+    if(isLongText(text)||live&&(longTimers.has(key)||seen&&seen.version!==document.version)){checkLong(document,live,base);return;}
+    if(live){checkLive(document,live,base);return;}
     const opts=catalogOptions(base),known=base&&['mysql','mariadb'].includes(base.dialect),ddlModel=require('./ddl-model');
     const split=engine().statementRanges(text,{...opts,documentSqlModes:Boolean(known)&&ddlModel.scriptCatalogSupported(base)});
     if(split.statements.length>LONG_STATEMENTS||split.unknown.some(issue=>issue.reason==='SQL token limit reached.')){checkLong(document,live,base);return;}

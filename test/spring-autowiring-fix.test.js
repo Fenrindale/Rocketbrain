@@ -110,7 +110,7 @@ test('what is unsure elsewhere in the project refuses nothing, what is unsure ab
 
 test('the Quick Fix opens a read-only diff and applies only after explicit review',async()=>{
   const {input,model,injection}=modelFixture();
-  const registrations=new Map(),diffs=[];
+  const registrations=new Map(),diffs=[],java={input:{uri:{toString:()=>URI}}},tabs=[java];
   let codeProvider,previewProvider,updates=0,accepted;
   const uri=value=>({scheme:value.split(':')[0],path:new URL(value).pathname,toString:()=>value});
   class Range{
@@ -135,8 +135,9 @@ test('the Quick Fix opens a read-only diff and applies only after explicit revie
       }},
     languages:{registerCodeActionsProvider(_selector,provider){codeProvider=provider;return disposable();}},
     commands:{registerCommand(name,action){registrations.set(name,action);return disposable();},
-      async executeCommand(name,left,right){assert.equal(name,'vscode.diff');diffs.push({left,right});assert.match(previewProvider.provideTextDocumentContent(right),/@org\.springframework/);}},
-    window:{async showWarningMessage(){return accepted;},async showErrorMessage(message){throw new Error(message);}}};
+      async executeCommand(name,left,right){assert.equal(name,'vscode.diff');diffs.push({left,right});tabs.push({input:{original:left,modified:right}});assert.match(previewProvider.provideTextDocumentContent(right),/@org\.springframework/);}},
+    window:{tabGroups:{all:[{tabs}],async close(gone){for(const tab of gone)tabs.splice(tabs.indexOf(tab),1);return true;}},
+      async showWarningMessage(){assert.equal(tabs.length,2,'the comparison is there while it is asked about');return accepted;},async showErrorMessage(message){throw new Error(message);}}};
   const refresh=async()=>analyzeSpring(input.java,input.properties,input.options);
   const api=registerAutowiringFix(vscode,{analyze:refresh,refresh,enabled:()=>true,inputsFor:()=>input,output:{appendLine(){}}});
   try{
@@ -151,11 +152,13 @@ test('the Quick Fix opens a read-only diff and applies only after explicit revie
     const [request]=actions[0].command.arguments;
     accepted=undefined; await registrations.get(PREVIEW)(request);
     assert.equal(updates,0);
+    assert.deepEqual(tabs,[java],'the comparison goes with Cancel');
     accepted='Apply Qualifier';const applied=await registrations.get(PREVIEW)(request);
     assert.equal(applied.applied,true);
     assert.equal(updates,1);
     assert.match(document.getText(),/@org\.springframework\.beans\.factory\.annotation\.Qualifier\("fast-read"\) Mode mode/);
     assert.equal(diffs.length,2);
+    assert.deepEqual(tabs,[java],'and with Apply Qualifier');
     await assert.rejects(api.apply(applied.id),/expired/);
   }finally{api.dispose();}
 });

@@ -7,10 +7,13 @@ const { proposalHole,readProposalSite,jdtProposalCandidates,proposalExpression,v
 const { collectionProposalCandidates } = require('./expected-collection-completion');
 const { lexJava } = require('../spring/java');
 const { anonymousChoices,writeAnonymous } = require('./anonymous-class');
+const { closeSuggestions } = require('../close-suggestions');
+const { isRocketbrainDesktop } = require('../workspace-mode');
 
 const COMMAND = 'rocketbrain.java.completeExpectedValue';
 const REPEAT_COMMAND = 'rocketbrain.java.expandExpectedValue';
 const PICKER_CONTEXT = 'rocketbrain.java.expectedCompletionPicker';
+const GROWING_LIST = 'rocketbrain.desktop.growingList';
 const TITLE = 'Complete Java Value by Expected Type';
 const PROBES = ['null','0','false','(byte)0','(short)0',"'\\0'"];
 const CALL_DIAGNOSTICS = new Set(['compiler.err.cant.apply.symbol','compiler.err.cant.apply.symbols']);
@@ -52,7 +55,7 @@ function createExpectedCompletion(vscode,{
   java,assertReady,projects,findProject,classSources,classpaths,compile,assertUnchangedSourceSnapshots,operation,repeatPicker=false
 }) {
   const reports=new WeakMap();
-  let openPicker;
+  let openPicker, openList, lists=0;
   const canRepeat=repeatPicker&&typeof vscode.window.createQuickPick==='function';
   const valid=document=>document?.languageId==='java'&&!document.isClosed&&document.uri?.scheme==='file'&&
     !document.uri.authority&&!document.uri.query&&!document.uri.fragment&&vscode.workspace.getWorkspaceFolder(document.uri);
@@ -251,13 +254,55 @@ function createExpectedCompletion(vscode,{
     }
   }
 
+  /**
+   * The classes stand in the list at once, and the constructors come in below them when javac has tried them: that takes many seconds, and
+   * writing a class needs nothing of it. What is chosen, or closing the list, ends the search.
+   */
+  async function pickEarly(classes,editor,position) {
+    const id='expected'+ ++lists, items=classes.map(({id,label,description})=>({id,label,description})), search=new vscode.CancellationTokenSource();
+    const rowsOf=list=>list.map(({label,description,detail})=>({label,...description&&{description},...detail&&{detail}}));
+    const answer=vscode.commands.executeCommand(GROWING_LIST,{id,title:'Complete '+classes[0].head,hint:'Choose a type-compatible Java value',rows:rowsOf(items)});
+    let report;
+    openList=id;
+    void Promise.resolve(operation('Find Type-Compatible Java Values',async token=>{
+      const stop=token?.onCancellationRequested?.(()=>search.cancel());
+      try { return await inspect({document:editor.document,position,cancellation:search.token}); } finally { stop?.dispose(); }
+    })).then(found=>{
+      const more=pickerItems(found.candidates);
+      if (openList!==id||!more.length) return;
+      report=found;
+      items.push(...more);
+      return vscode.commands.executeCommand(GROWING_LIST+'.add',id,rowsOf(more));
+    }).catch(()=>{ /* Where javac can't read the statement the classes are what there is. */ });
+    try {
+      const at=(await answer)?.[0];
+      return {report,choice:items[at]};
+    } finally {
+      if (openList===id) openList=undefined;
+      search.cancel();
+      search.dispose();
+    }
+  }
+
   async function run() {
     const editor=vscode.window.activeTextEditor;
     const position=editor?.selection.active;
-    await vscode.commands.executeCommand('hideSuggestWidget');
+    await closeSuggestions(vscode);
     // An interface or an abstract class that is expected behind `new` is listed first, as an anonymous class with its methods
     // (anonymous-class.js). The engine names it also where javac can't read the statement yet, as before its semicolon.
     const classes=await anonymousChoices(java,editor).catch(()=>[]);
+    const current=()=>vscode.window.activeTextEditor===editor&&editor.selection.active.line===position.line&&
+      editor.selection.active.character===position.character;
+    const take=(report,choice)=>{
+      const anonymous=choice&&classes.find(item=>item.id===choice.id);
+      if (anonymous) return current()&&writeAnonymous(vscode,java,editor,anonymous);
+      return choice&&current()&&operation('Verify Java Value Completion',cancellation=>apply(report,choice.id,{cancellation}));
+    };
+    if (classes.length && isRocketbrainDesktop(vscode)) {
+      if (!current()) return;
+      const {report,choice}=await pickEarly(classes,editor,position);
+      return take(report,choice);
+    }
     const report=await Promise.resolve(operation('Find Type-Compatible Java Values',cancellation=>inspect({
       document:editor?.document,position,cancellation
     }))).catch(error=>{
@@ -270,19 +315,19 @@ function createExpectedCompletion(vscode,{
         'No visible values match '+report.expectedType+'.');
       return null;
     }
-    const current=()=>vscode.window.activeTextEditor===editor&&editor.selection.active.line===position.line&&
-      editor.selection.active.character===position.character;
     if (!current()) return;
     const choice=!classes.length&&!report.completionKind&&canRepeat
       ? await pickOrdinary(report,current)
       : await vscode.window.showQuickPick([...classes.map(({id,label,description})=>({id,label,description})),...pickerItems(report.candidates)],
         {title:'Complete '+report.expectedType,placeHolder:'Choose a type-compatible Java value'});
-    const anonymous=choice&&classes.find(item=>item.id===choice.id);
-    if (anonymous) return current()&&writeAnonymous(vscode,java,editor,anonymous);
-    return choice&&current()&&operation('Verify Java Value Completion',cancellation=>apply(report,choice.id,{cancellation}));
+    return take(report,choice);
   }
 
-  return {inspect,apply,run,expand,repeat,dispose:()=>openPicker?.picker.hide()};
+  const dispose=()=>{
+    openPicker?.picker.hide();
+    if (openList) void vscode.commands.executeCommand(GROWING_LIST+'.close',openList);
+  };
+  return {inspect,apply,run,expand,repeat,dispose};
 }
 
 module.exports={createExpectedCompletion,probeExpectedType,COMMAND,REPEAT_COMMAND,PICKER_CONTEXT,TITLE};

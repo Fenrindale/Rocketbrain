@@ -225,9 +225,9 @@ test('routine metadata arriving after the caret moves does not open a stale comp
     routines: [{ name: 'ready', type: 'PROCEDURE' }] };
   const point = { isEqual: value => value === point };
   const editor = { document: { languageId: 'sql' }, selection: { isEmpty: true, active: point }, selections: [point] };
-  let run, requested;
+  let run, requested; const ran = [];
   const vscode = {
-    commands: { registerCommand(_id, handler) { run = handler; return { dispose() {} }; } },
+    commands: { registerCommand(_id, handler) { run = handler; return { dispose() {} }; }, async executeCommand(id) { ran.push(id); } },
     window: { activeTextEditor: editor, showQuickPick() { assert.fail('Opened a stale SQL completion picker'); } }
   };
   const parameters = Promise.withResolvers();
@@ -236,6 +236,7 @@ test('routine metadata arriving after the caret moves does not open a stale comp
   }), target => { requested = target; return parameters.promise; });
   const pending = run();
   assert.equal(requested.name, 'ready');
+  assert.deepEqual(ran, ['hideSuggestWidget'], 'the list of the editor is closed before the server answers');
   editor.selection.active = {};
   parameters.resolve([{ ordinal: 1, mode: 'IN', name: 'day', type: 'date' }]);
   await pending;

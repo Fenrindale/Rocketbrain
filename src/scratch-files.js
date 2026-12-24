@@ -41,14 +41,14 @@ async function pickScratchLanguage(vscode, mode) {
   return id !== undefined && chosen?.extension ? chosen : undefined;
 }
 
-/** Makes scratch.<extension>, or scratch_1.<extension> and so on when that name is taken. */
-async function makeScratch(vscode, directory, extension) {
+/** Makes scratch.<extension>, or scratch_1.<extension> and so on when that name is taken, with this text in it. */
+async function makeScratch(vscode, directory, extension, text = '') {
   await vscode.workspace.fs.createDirectory(directory);
   const taken = new Set((await vscode.workspace.fs.readDirectory(directory)).map(([name]) => name.toLowerCase()));
   let name = `scratch.${extension}`;
   for (let index = 1; taken.has(name.toLowerCase()); index++) name = `scratch_${index}.${extension}`;
   const uri = vscode.Uri.joinPath(directory, name);
-  await vscode.workspace.fs.writeFile(uri, new Uint8Array());
+  await vscode.workspace.fs.writeFile(uri, Buffer.from(text));
   tellCreated(vscode, [uri]);
   return uri;
 }

@@ -75,6 +75,9 @@ function registerReactWorkbench(context,vscode) {
     return started===epoch && !token?.isCancellationRequested ? items.filter(Boolean) : [];
   }
 
+  // The TypeScript extension of the editor lists the props itself and knows where they are declared, and each would stand there twice.
+  const isAnswered = () => Boolean(vscode.extensions?.getExtension?.('vscode.typescript-language-features')?.isActive);
+
   context.subscriptions.push(diagnostics,
     vscode.workspace.onDidChangeTextDocument(({document})=>{
       if (document.uri.scheme==='file' && /\.(?:tsx?|json)$/u.test(document.uri.fsPath)) {
@@ -87,8 +90,7 @@ function registerReactWorkbench(context,vscode) {
     vscode.workspace.onDidChangeConfiguration(event=>{if (event.affectsConfiguration(namespace)) workers.stop();}),
     vscode.languages.registerCompletionItemProvider(selector,{
       async provideCompletionItems(document,position,token) {
-        // The TypeScript extension of the editor lists the props itself, and each would stand there twice.
-        if (!automatic(document) || vscode.extensions?.getExtension?.('vscode.typescript-language-features')?.isActive) return [];
+        if (!automatic(document) || isAnswered()) return [];
         const result=await inspect({document,position,action:'complete'},token).catch(()=>undefined);
         return (result?.props||[]).map(prop=>{
           const item=new vscode.CompletionItem(prop.name,vscode.CompletionItemKind.Property);
@@ -98,7 +100,7 @@ function registerReactWorkbench(context,vscode) {
       }
     }),
     vscode.languages.registerDefinitionProvider(selector,{
-      provideDefinition:(document,position,token)=>locations(document,position,'definition',token)
+      provideDefinition:async(document,position,token)=>isAnswered() ? [] : locations(document,position,'definition',token)
     }),
     vscode.languages.registerReferenceProvider(selector,{
       provideReferences:(document,position,options,token)=>locations(document,position,'references',token,options.includeDeclaration)

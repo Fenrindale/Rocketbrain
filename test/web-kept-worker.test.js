@@ -69,6 +69,13 @@ test('the props are left to the TypeScript extension once it answers', async t =
   assert.equal(await props(), 'name Card · string, count Card · number'); project.log(); typescript.isActive = true; assert.equal(await props(), ''); assert.deepEqual(project.log(), []);
 });
 
+test('the declaration of a prop is left to the TypeScript extension as well: two places of one prop would be a list', async t => {
+  const page = react(t), { providers, vscode } = page, typescript = { isActive: false }; vscode.extensions = { getExtension: id => id === 'vscode.typescript-language-features' ? typescript : undefined };
+  const text = APP.replace(' />', ' name="a" />'), card = page.open('src/Card.tsx', 'typescriptreact'); page.document.type(text); vscode.workspace.openTextDocument = async () => card;
+  const declared = async () => (await providers.definition.provideDefinition(page.document, text.indexOf('name=') + 1, cancelSource().token)).map(({ uri, range }) => `${path.basename(uri.fsPath)} ${CARD.slice(range.start, range.end)}`);
+  assert.deepEqual(await declared(), ['Card.tsx name']); page.project.log(); typescript.isActive = true; assert.deepEqual(await declared(), []); assert.deepEqual(page.project.log(), []);
+});
+
 test('the props follow every change of another file at once', async t => {
   const { app, at, both, disk, document, fire, open, project, props, root, uri } = react(t); await both('name Card · string, count Card · number'); await props(); project.log();
   disk.write('src/Card.tsx', CARD.replace('count', 'total')); assert.equal(await props(), 'name Card · string, total Card · number'); assert.deepEqual(project.log(), ['read Card.tsx']); fs.writeFileSync(path.join(root, 'src', 'Card.tsx'), CARD); await both('name Card · string, count Card · number');

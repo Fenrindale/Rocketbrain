@@ -21,7 +21,7 @@ async function open(t) {
   const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1000, height: 800 } });
-  const script = buildSync({ stdin: { contents: "export * from './rocketbrainNewElement';", resolveDir: workbenchDir, loader: 'ts' }, bundle: true, write: false, format: 'iife', globalName: 'made' }).outputFiles[0].text;
+  const script = buildSync({ stdin: { contents: "export * from './rocketbrainNewElement'; export { keepDialogFocus } from './rocketbrainGitDialogs';", resolveDir: workbenchDir, loader: 'ts' }, bundle: true, write: false, format: 'iife', globalName: 'made' }).outputFiles[0].text;
   const css = fs.readFileSync(path.join(workbenchDir, 'rocketbrainWorkbench.css'), 'utf8');
   await page.setContent(`<style>:root{${Object.entries(colors).map(([name, value]) => `--vscode-${name}:${value}`).join(';')}}body{margin:0;background:#1e1f22;font:13px "Segoe UI"}${css}</style>
     <div class="monaco-workbench rb-workbench" style="height:800px;overflow:auto"><div class="monaco-list" tabindex="0" style="position:absolute;left:40px;top:60px;width:240px;height:300px">
@@ -156,6 +156,26 @@ test('the refusal, EditorConfig and Resource Bundle dialogs', { skip: runtime.sk
   await page.getByRole('button', { name: 'OK' }).click();
   await page.waitForFunction(() => results.length === 3);
   assert.deepEqual((await view.results())[2], { name: 'messages', xml: false, locales: ['', 'en', 'ko', 'pt_BR'] });
+});
+
+test('the keys a dialog does not use do not reach the window behind it', { skip: runtime.skip }, async t => {
+  const view = await open(t), { page } = view, seen = () => page.evaluate(() => window.seen.splice(0));
+  await page.evaluate(() => { window.seen = []; window.addEventListener('keydown', event => seen.push(event.key)); window.kept = made.keepDialogFocus(host.root); });
+  await page.keyboard.press('Control+a'); assert.deepEqual(await seen(), ['Control', 'a'], 'the window itself has its keys');
+  await page.evaluate(() => { void made.showRefusalDialog(host, 'Cannot Create File', "'a?b.txt' cannot be a file name.").then(() => results.push('closed')); });
+  for (const key of ['Control+a', 'Control+z', 'Alt+1', 'F5', 'Delete', 'x']) await page.keyboard.press(key);
+  assert.deepEqual(await seen(), []); assert.deepEqual(await view.results(), [], 'and none of them closes it');
+  await page.keyboard.press('Space'); assert.deepEqual(await view.results(), ['closed'], 'the space bar presses the button');
+  await seen(); await page.evaluate(() => { void made.showEditorConfigDialog(host).then(value => results.push(value)); });
+  await page.getByText('EditorConfig standard').click(); await seen();
+  for (const key of ['Control+a', 'Control+Shift+z', 'Alt+7', 'Shift+F12', 'F5']) await page.keyboard.press(key);
+  assert.deepEqual((await seen()).filter(key => !['Control', 'Shift', 'Alt'].includes(key)), []);
+  await page.keyboard.press('Escape');
+  // A field keeps what the keys do in a field.
+  await page.evaluate(() => { void made.showResourceBundleDialog(host, ['en']).then(value => results.push(value)); });
+  await page.locator('.rb-new-bundle-name input').fill('messages'); await seen(); await page.keyboard.press('Control+a'); await page.keyboard.type('texts');
+  assert.equal(await page.locator('.rb-new-bundle-name input').inputValue(), 'texts'); await page.keyboard.press('Control+z'); assert.notEqual(await page.locator('.rb-new-bundle-name input').inputValue(), 'texts'); await page.keyboard.press('Alt+1');
+  assert.deepEqual((await seen()).filter(key => ['a', 'z', '1'].includes(key)), []);
 });
 
 test('File > New and the tree menus list New for their place and hand over the row', async () => {

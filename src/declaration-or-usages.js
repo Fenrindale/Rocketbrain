@@ -1,6 +1,6 @@
 'use strict';
 
-const { askEditor, hearEngines, missingEngine } = require('./java/engine-client');
+const { NOT_DONE, askEditor, hearEngines, missingEngine } = require('./java/engine-client');
 
 const editorLanguages = new Set(['java', 'sql']);
 const databaseDdlScheme = 'rocketbrain-object-source';
@@ -12,6 +12,15 @@ async function isOfName(vscode, document, position, { uri, range }) {
   const place = document.getWordRangeAtPosition(position); if (!place) return false;
   const text = await vscode.workspace.openTextDocument(uri).then(used => used.getText(range), () => '');
   return text.split('.').at(-1).trim() === document.getText(place);
+}
+
+/** Whether the caret is at a package in the import or package statement of its line. An import ends with a type, and a static one with a member of it. */
+function isPackageName(document, { line, character }) {
+  const text = document.lineAt(line).text, found = /^\s*(package|import(?:\s+static)?)\s+([\p{L}\p{N}_$]+(?:\s*\.\s*[\p{L}\p{N}_$]+)*)\s*(\.\s*\*)?\s*;/u.exec(text);
+  if (!found) return false;
+  const [whole, word, name, all] = found, start = whole.indexOf(name, whole.indexOf(word) + word.length); let end = name.length;
+  for (let others = word === 'package' ? 0 : Number(!all) + Number(word !== 'import'); others && end > 0; others--) end = name.lastIndexOf('.', end - 1);
+  return end > 0 && start <= character && character <= start + end;
 }
 
 function createDeclarationOrUsages(vscode, isAvailable = () => true) {
@@ -72,8 +81,9 @@ function createDeclarationOrUsages(vscode, isAvailable = () => true) {
       return;
     }
 
-    // Without an engine nothing was searched, so it is not known that there are none.
-    const reason = unread ?? (document.languageId === 'java' ? await missingEngine(vscode) : undefined);
+    // Without an engine nothing was searched, so it is not known that there are none. For a package of a library without its sources the
+    // engine fails each time, as it reads the classes there: such a name has no declaration, and there is nothing to look up in an output.
+    const reason = (unread === NOT_DONE && !definitions.length && document.languageId === 'java' && isPackageName(document, position) ? undefined : unread) ?? (document.languageId === 'java' ? await missingEngine(vscode) : undefined);
     if (isCurrent()) await run('editor.action.goToLocations', [], 'peek', reason ?? 'No declarations or usages found.');
   };
 }

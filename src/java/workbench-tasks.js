@@ -62,7 +62,7 @@ async function executeReviewedSource(spec, { active, output, cancellation, timeo
   active.add(record);
   const lease = backgroundTasks?.track('java', {
     label: spec.label, isCurrent: () => active.has(record) && !controller.signal.aborted,
-    cancel: stop
+    cancel: stop, hasProgress: Boolean(cancellation)
   });
   try { return await pending; }
   finally {
@@ -94,7 +94,8 @@ function nativeTaskRunner(vscode, { output, backgroundTasks } = {}) {
     const task = new vscode.Task({ type: 'rocketbrain-java-workbench', id: nonce, tool: spec.tool },
       folder || vscode.TaskScope.Workspace, spec.label, 'Rocketbrain',
       new vscode.ProcessExecution(spec.command, spec.args, { cwd: spec.cwd, env: spec.env }), []);
-    task.presentationOptions = { reveal: vscode.TaskRevealKind.Always, panel: vscode.TaskPanelKind.Dedicated, clear: true };
+    // The editor keeps a panel of its own for each task, and with a new id this is always another one. A shared one is used again once it is free.
+    task.presentationOptions = { reveal: vscode.TaskRevealKind.Always, panel: vscode.TaskPanelKind.Shared, clear: true };
 
     let execution, finish, timer, endTimer, subscription, lease;
     let settled = false, cancelled = false, timedOut = false;
@@ -139,7 +140,8 @@ function nativeTaskRunner(vscode, { output, backgroundTasks } = {}) {
       execution = await vscode.tasks.executeTask(task);
       if (cancelled || M.cancelled(cancellation) || disposed) stop();
       if (!settled && !cancelled) lease = backgroundTasks?.track('java', {
-        label: spec.label, isCurrent: () => active.has(record) && !cancelled, cancel: stop
+        // Who can cancel it from outside shows a progress for it.
+        label: spec.label, isCurrent: () => active.has(record) && !cancelled, cancel: stop, hasProgress: Boolean(cancellation)
       });
       return await pending;
     } catch (error) {
@@ -190,7 +192,7 @@ class BuildTasks {
         const spec = buildSpec(project, this.tools(project), [':help'], { discovery: true, output, initFile, includeJavafxImages });
         const result = await this.runner.execute(spec, { cancellation, timeoutMs: M.LIMITS.buildMs, ...(onOutput && { onOutput }) });
         if (result.code !== 0) {
-          throw M.fail('Gradle task discovery did not finish successfully. Check its dedicated task terminal.');
+          throw M.fail('Gradle task discovery did not finish successfully. Check its task terminal.');
         }
         ({ tasks, guards } = gradle.loadCatalog(output, project, this.roots(project)));
       } finally {

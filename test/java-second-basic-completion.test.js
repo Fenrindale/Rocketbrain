@@ -277,8 +277,13 @@ test('repeated Java completion adds reviewed candidates to the editor suggestion
     assert.equal(second[0].range.start,editor.selection.active);
     assert.equal(buffer,source,'candidates must not edit the document before acceptance');
 
+    // The desktop app takes back a list as well that was asked for and is not there yet.
+    const {env}=vscode;
+    vscode.env={...env,appName:'Rocketbrain'};
+    handlers.set('rocketbrain.desktop.closeSuggestions',handlers.get('hideSuggestWidget'));
     await press({suggestionsVisible:true});
-    assert.deepEqual(commands.splice(0),[THIRD_COMMAND,'hideSuggestWidget','editor.action.triggerSuggest']);
+    vscode.env=env;
+    assert.deepEqual(commands.splice(0),[THIRD_COMMAND,'rocketbrain.desktop.closeSuggestions','editor.action.triggerSuggest']);
     assert.deepEqual(list,{isOpen:true,opened:3});
     const third=await provider.provideCompletionItems(document,editor.selection.active,cancellation);
     assert.deepEqual(third.map(item=>item.label),['LayerSecondHidden','LayerSecondVisible']);

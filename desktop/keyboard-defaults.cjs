@@ -45,8 +45,8 @@ const sharedNativeCommands = [
   'workbench.action.terminal.scrollDown', 'workbench.action.terminal.scrollUpPage',
   'workbench.action.terminal.scrollDownPage', 'workbench.action.terminal.scrollToTop',
   'workbench.action.terminal.scrollToBottom', 'workbench.action.terminal.sendSequence',
-  // Escape closes Parameter Info, and Ctrl+C copies what is selected in the terminal; without a selection the shell has the key.
-  'closeParameterHints', 'workbench.action.terminal.copyAndClearSelection',
+  // Escape closes Parameter Info and the message at the caret, and Ctrl+C copies what is selected in the terminal; without a selection the shell has the key.
+  'closeParameterHints', 'leaveEditorMessage', 'workbench.action.terminal.copyAndClearSelection',
   'workbench.action.quit'
 ];
 
@@ -63,8 +63,8 @@ const nativeKeyExclusions = [
   ['quickInput.pageNext', 'ctrl+alt+pagedown'], ['quickInput.pagePrevious', 'ctrl+alt+pageup'],
   ['quickInput.hide', 'ctrl+alt+escape'], ['quickInput.hide', 'alt+escape'],
   ['quickInput.accept', 'ctrl+shift+alt+enter'], ['list.focusAnyLast', 'alt+end'],
-  // A tree of a tool window has the search box of the originals, and Escape there goes to the editor (rows below).
-  ['list.find', 'ctrl+alt+f'], ['list.find', 'f3'], ['list.clear', 'escape'],
+  // A tree of a tool window has the search box of the originals.
+  ['list.find', 'ctrl+alt+f'], ['list.find', 'f3'],
   // Shift+F10 is Run, and Stretch, Next Change and Move Element have the arrows (docs/desktop-04850-editor-keys.md).
   ['editor.action.showContextMenu', 'shift+f10'],
   ...['Up', 'Down', 'Left', 'Right'].map(way => ['cursorColumnSelect' + way, 'ctrl+shift+alt+' + way.toLowerCase()]),
@@ -441,6 +441,8 @@ const newBindings = [
   // The chosen suggestion is written first (docs/desktop-04890-sql-completion.md).
   ['ctrl+shift+enter', 'rocketbrain.desktop.completeWithSuggestion', editorInput + ' && suggestWidgetVisible && suggestWidgetHasFocusedSuggestion && !editorReadonly && editorLangId =~ /^(java|sql)$/'],
   ['ctrl+shift+enter', 'rocketbrain.sql.completeStatement', sqlStatement],
+  // The only row of a list stays chosen. Code OSS gives these keys to the editor then: the caret left the line, and the list was gone.
+  ...['up', 'down', 'pageup', 'pagedown'].map(key => [key, 'noop', editorInput + ' && suggestWidgetVisible && suggestWidgetHasFocusedSuggestion && !suggestWidgetMultipleSuggestions && editorLangId =~ /^(java|sql)$/']),
   ['ctrl+shift+up', 'rocketbrain.java.moveStatementUp', javaRefactoring],
   ['ctrl+shift+down', 'rocketbrain.java.moveStatementDown', javaRefactoring],
   ['ctrl+shift+up', 'rocketbrain.sql.moveStatementUp', sqlStatement],
@@ -534,11 +536,10 @@ const newBindings = [
   ...['ctrl+shift+f7', 'ctrl+f7'].map(key => [key, 'rocketbrain.editor.highlightUsages', editor + ' && (editorHasReferenceProvider || editorLangId == java' + javaModeFile + ' && isWorkspaceTrusted)']),
   ['f3', 'rocketbrain.editor.nextUsage', editor + ' && rocketbrain.usagesHighlighted && !findWidgetVisible'],
   ['shift+f3', 'rocketbrain.editor.previousUsage', editor + ' && rocketbrain.usagesHighlighted && !findWidgetVisible'],
-  // Escape in a tree of a tool window goes to the editor (both originals); the search box of the tree takes the key first.
-  // A list elsewhere drops its selection, as Code OSS has it.
+  // Escape in a tree of a tool window goes to the editor (both originals); the search box of the tree takes the key first. A list
+  // elsewhere keeps the row of Code OSS: one of ours would come before the rows that close the list of uses and a notification.
   ['escape', 'rocketbrain.desktop.tool.focusEditor', toolTree + ' && !treeFindOpen && (sideBarFocus || auxiliaryBarFocus || panelFocus)'],
-  ['escape', 'list.clear', toolTree + ' && !treeFindOpen && listHasSelectionOrFocus && !sideBarFocus && !auxiliaryBarFocus && !panelFocus'],
-  ['escape', 'rocketbrain.editor.clearUsages', editor + ' && rocketbrain.usagesHighlighted && !findWidgetVisible && !suggestWidgetVisible && !parameterHintsVisible && !editorHasSelection && !editorHasMultipleSelections && !renameInputVisible && !inSnippetMode && !editorHoverVisible && !rocketbrain.hoverOnKey'],
+  ['escape', 'rocketbrain.editor.clearUsages', editor + ' && rocketbrain.usagesHighlighted && !findWidgetVisible && !suggestWidgetVisible && !parameterHintsVisible && !editorHasSelection && !editorHasMultipleSelections && !renameInputVisible && !inSnippetMode && !editorHoverVisible && !messageVisible && !rocketbrain.hoverOnKey'],
   ['ctrl+f1', 'rocketbrain.editor.showDiagnostic', editor],
   ['ctrl+alt+left', 'workbench.action.navigateBack', workspace],
   ['ctrl+alt+right', 'workbench.action.navigateForward', workspace],
@@ -741,9 +742,9 @@ const newBindings = [
   // Close Diff Editor of both keymaps, for a comparison that a tool window opened: Escape closes its tab and the tool window
   // has the focus again. What Escape ends in the editor itself and a notification come first. The hover is gone before the key
   // is resolved, and rocketbrain.hoverOnKey tells that it was on show.
-  ['escape', 'rocketbrain.desktop.closeToolDiff', diffEditor + ' && rocketbrain.diffFromTool && !findWidgetVisible && !parameterHintsVisible && !editorHasSelection && !editorHasMultipleSelections && !inSnippetMode && !referenceSearchVisible && !codeActionMenuVisible && !breakpointWidgetVisible && !notificationToastsVisible && !notificationCenterVisible && !editorPartModal && !rocketbrain.usagesHighlighted && !editorHoverVisible && !rocketbrain.hoverOnKey'],
+  ['escape', 'rocketbrain.desktop.closeToolDiff', diffEditor + ' && rocketbrain.diffFromTool && !findWidgetVisible && !parameterHintsVisible && !editorHasSelection && !editorHasMultipleSelections && !inSnippetMode && !referenceSearchVisible && !codeActionMenuVisible && !breakpointWidgetVisible && !notificationToastsVisible && !notificationCenterVisible && !editorPartModal && !rocketbrain.usagesHighlighted && !editorHoverVisible && !messageVisible && !rocketbrain.hoverOnKey'],
   // Keys recorded from IntelliJ IDEA and DataGrip 2026.3 on 2026-12-10 (docs/original-keymap-20261210.md).
-  ['alt+1', 'rocketbrain.databases.focus', workspace + ' && rocketbrain.workspaceMode == datagrip'],
+  ['alt+1', 'rocketbrain.desktop.focusDatabaseTool', workspace + ' && rocketbrain.workspaceMode == datagrip'],
   ['ctrl+n', 'rocketbrain.desktop.searchEverywhereDialog', databaseWorkspace, { tab: 'database' }],
   ['ctrl+alt+shift+e', 'rocketbrain.desktop.searchEverywhereDialog', workspace, { tab: 'text' }],
   ['alt+\\', 'rocketbrain.desktop.showCollapsedMainMenu', '!inQuickOpen && !inQuickInput'],

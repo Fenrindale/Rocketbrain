@@ -74,7 +74,7 @@ import { connectTreeKeys } from './rocketbrainTreeKeys.js';
 import { connectTreeSearch } from './rocketbrainTreeSearch.js';
 import { navigationName, navigationOnlyType, navigationRowCommand, navigationSymbolName, navigationTreeNames, navigationTreePath, showNavigationList } from './rocketbrainNavigationList.js';
 import type { NavigationList, NavigationNeighbour } from './rocketbrainNavigationList.js';
-import { readUsedToolWindows, structureFollowsCursorKey, servicesOptionPrefix, gitCommitOptionPrefix, findTabPrefix, buildTabPrefix, structureSingleClickKey, toolWindowBarStateKeys, placeToolWindowButtons, updateToolWindowBarButtons, usedToolWindowsStorageKey, writeUsedToolWindows,
+import { keepToolWindowFocus, readUsedToolWindows, structureFollowsCursorKey, servicesOptionPrefix, gitCommitOptionPrefix, findTabPrefix, buildTabPrefix, structureSingleClickKey, toolWindowBarStateKeys, placeToolWindowButtons, updateToolWindowBarButtons, usedToolWindowsStorageKey, writeUsedToolWindows,
 	arrangeToolWindowMenu, arrangeToolWindowRows, moveSavedDocumentationRight, passTreeFocus, showSwitcher, switcherKeys, captureToolWindowLayouts, focusToolWindowMenu, keepMenuInWindow, keepClearOfRightToolWindowBar, setTitleInView, showRecordedMenu, treeRowPlace, statusBarWidgetEntries, statusBarWidgetRows, projectOptionRows, projectToolWindowViewModes, readToolWindowLayouts, toolWindowMenuFor, toolWindowMenuItems, structureViewOptions } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry, StructureSort, SwitcherRow, ToolWindowLayouts, ToolWindowMenuPlace, ToolWindowViewMode } from './rocketbrainToolWindowLayouts.js';
 import { openCloneRepositoryDialog } from './rocketbrainCloneRepository.js';
@@ -167,6 +167,7 @@ import { IExtensionService } from '../services/extensions/common/extensions.js';
 import { IWorkbenchLayoutService, Parts, Position } from '../services/layout/browser/layoutService.js';
 import { IAuxiliaryWindow, IAuxiliaryWindowService } from '../services/auxiliaryWindow/browser/auxiliaryWindowService.js';
 import { IViewsService } from '../services/views/common/viewsService.js';
+import { ILifecycleService } from '../services/lifecycle/common/lifecycle.js';
 import { IWorkingCopyHistoryEntry, IWorkingCopyHistoryService } from '../services/workingCopy/common/workingCopyHistory.js';
 import { IKeybindingEditingService } from '../services/keybinding/common/keybindingEditing.js';
 import { IOverlayWebview, IWebviewService } from '../contrib/webview/browser/webview.js';
@@ -644,10 +645,14 @@ const structureSingleClickStorageKey = 'rocketbrain.workbench.structureSingleCli
 const renameOutline = (title: HTMLElement | null | undefined) => {
 	if (title?.textContent?.trim() === 'Outline') title.textContent = 'Structure';
 };
+// What stands in a page of Settings and does something of its own with Escape.
+const settingsOwnEscape = '[role="menu"], .rb-file-types-line-editor, .rb-settings-list-edit, .rb-insp-name';
 const splitViewTops: Record<string, Record<WorkspaceMode, string>> = {
 	'rocketbrain.bookmarks.view': { java: projectContainer, database: databaseContainer },
 	outline: { java: projectContainer, database: filesContainer },
 };
+// The window on top of such a side. The container itself would give the focus to whichever of its two windows had it last.
+const splitTopViews: Record<string, string> = { [projectContainer]: 'rocketbrain.project', [databaseContainer]: 'rocketbrain.databases', [filesContainer]: 'rocketbrain.dbFiles' };
 const navigationPathKeys = new Set(['rocketbrain.navigationPath', 'rocketbrain.dbFiles.managedConsoleActive']);
 const stateKeys = new Set(['rocketbrain.dbFiles.canSelectOpenedFile', 'rocketbrain.projectName',
 	modeKey, 'isWorkspaceTrusted', 'workspaceFolderCount', 'inDebugMode',
@@ -1829,6 +1834,7 @@ class RocketbrainWorkbench {
 		@INativeHostService private readonly nativeHost: INativeHostService,
 		@IAccessibilitySignalService private readonly accessibilitySignals: IAccessibilitySignalService,
 		@IThemeService private readonly themes: IThemeService,
+		@ILifecycleService lifecycle: ILifecycleService,
 	) {
 		this.root = layout.mainContainer;
 		const collectWidgets = () => this.statusBarWidgetMenuItems();
@@ -2195,6 +2201,8 @@ class RocketbrainWorkbench {
 		const databaseOutputTool = this.databaseToolActions[1];
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.focusFilesTool', () =>
 			this.databaseToolActions[2].open?.()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.focusDatabaseTool', () =>
+			this.databaseToolActions[0].open?.()));
 		const outputRun = databaseOutputTool.run;
 		const outputPressed = databaseOutputTool.pressed;
 		databaseOutputTool.pressed = () => this.resultToolWindowViewMode() === 'window' ? !!this.resultsWindowHost
@@ -3257,14 +3265,13 @@ class RocketbrainWorkbench {
 			void this.disposeDatabaseDetachedHost(true, false).catch(error => this.notifications.error(error));
 			void this.disposeRunDetachedHost(true, false).catch(error => this.notifications.error(error));
 		} });
-		const captureBeforeClose = () => {
+		// Code OSS takes the contributions down before the page itself hears of the end, so the layout is written when the end is announced.
+		this.disposables.add(lifecycle.onWillShutdown(() => {
 			this.persistProjectDetachedBounds();
 			this.persistDatabaseDetachedBounds();
 			this.persistRunDetachedBounds();
 			if (!this.disposed && this.appliedMode === this.currentMode()) this.captureVisibleLayoutIfChanged();
-		};
-		window.addEventListener('beforeunload', captureBeforeClose);
-		this.disposables.add({ dispose: () => window.removeEventListener('beforeunload', captureBeforeClose) });
+		}));
 		const onWindowFocus = () => { void this.refreshHeaderWidgets(); };
 		window.addEventListener('focus', onWindowFocus);
 		this.disposables.add({ dispose: () => window.removeEventListener('focus', onWindowFocus) });
@@ -7583,7 +7590,8 @@ class RocketbrainWorkbench {
 				(caret.lineNumber < range.endLineNumber || caret.lineNumber === range.endLineNumber && caret.column <= range.endColumn);
 			let candidates = symbols;
 			while (true) {
-				const match = candidates.find(symbol => symbol?.range && contains(symbol));
+				// 3 is the package statement, which the folders of the bar show already.
+				const match = candidates.find(symbol => symbol?.range && symbol.kind !== 3 && contains(symbol));
 				if (!match) break;
 				if (!this.navigationBarShowMembers && navigationBarMemberKinds.has(match.kind ?? -1)) break;
 				const start = match.selectionRange ?? match.range;
@@ -11303,7 +11311,8 @@ class RocketbrainWorkbench {
 	}
 
 	private captureVisibleLayoutIfChanged(): void {
-		if (this.activeViewMode) return;
+		// The welcome screen widens the side for itself (updateHomeVisibility): no project is to open like that.
+		if (this.activeViewMode || this.root.classList.contains('rb-home-visible')) return;
 		if (this.hiddenToolWindows) this.restoreToolWindows(false);
 		const mode = this.appliedMode ?? this.currentMode();
 		if (this.layoutPreferences.get(mode) !== 'custom' && !this.matchesDefaultLayout(mode)) {
@@ -11478,7 +11487,7 @@ class RocketbrainWorkbench {
 				this.layout.setPartHidden(true, Parts.PANEL_PART);
 			}
 			if (this.restoreStructure) {
-				await this.openLeftBottomView('outline');
+				await this.openLeftBottomView('outline', false);
 			}
 			if (firstJavaLayout || auxiliaryUnavailable || filesVisible || restoredEmptyStructure || this.restoreStructure) {
 				this.layout.setPartHidden(true, Parts.AUXILIARYBAR_PART);
@@ -12578,9 +12587,17 @@ class RocketbrainWorkbench {
 		return !!container && Object.values(splitViewTops[id] ?? {}).includes(container);
 	}
 
+	// The outline view may not open directly before its contribution is ready; its focus command waits for it. That view takes the
+	// focus a while after it is asked to, so it is not asked when the focus belongs elsewhere.
+	private async openSplitView(id: string, focus: boolean): Promise<void> {
+		if (id !== 'outline') await this.views.openView(id, focus);
+		else if (focus) await this.commands.executeCommand('outline.focus');
+		else await this.commands.executeCommand('outline.focus', { preserveFocus: true });
+	}
+
 	// The view joins the tool window above it as a second pane and takes the lower half. With that tool window closed it opens
 	// alone and fills the side, as in the original: Bookmarks in its own container, Structure in one that Code OSS makes for it.
-	private async openLeftBottomView(id: string): Promise<void> {
+	private async openLeftBottomView(id: string, focus = true): Promise<void> {
 		const descriptor = this.descriptors.getViewDescriptorById(id);
 		const current = this.descriptors.getViewContainerByViewId(id)?.id;
 		const home = splitViewTops[id][this.currentMode()];
@@ -12601,9 +12618,7 @@ class RocketbrainWorkbench {
 		const moved = !!descriptor && !!target && this.descriptors.getViewContainerByViewId(id)?.id !== target.id, side = homeContainer && this.descriptors.getViewContainerLocation(homeContainer);
 		if (id === 'outline' && !top && !alone && descriptor && typeof side === 'number') this.descriptors.moveViewToLocation(descriptor, side, 'rocketbrain-left-bottom');
 		else if (moved) this.descriptors.moveViewsToContainer([descriptor!], target!, undefined, 'rocketbrain-left-bottom');
-		// The outline view may not open directly before its contribution is ready; its focus command waits for it.
-		if (id === 'outline') await this.commands.executeCommand('outline.focus');
-		else await this.views.openView(id, true);
+		await this.openSplitView(id, focus);
 		if (!moved || !top) return;
 		const panes = this.views.getActiveViewPaneContainerWithId?.(top) as unknown as
 			{ panes?: { id: string }[]; getPaneSize?(pane: unknown): number; resizePane?(pane: unknown, size: number): void } | null;
@@ -12768,8 +12783,7 @@ class RocketbrainWorkbench {
 				} else {
 					this.descriptors.moveViewToLocation(descriptor, location, 'rocketbrain-left-bottom');
 				}
-				if (view === 'outline') await this.commands.executeCommand('outline.focus');
-				else await this.views.openView(view, true);
+				await this.openSplitView(view, false);
 			}
 			// The hidden window gives the focus to the editor, not to the one that stays (orig-dg/pages-0494).
 			this.focusEditorPart();
@@ -12806,7 +12820,7 @@ class RocketbrainWorkbench {
 			const rejoin = this.splitViewsToRejoin(projectContainer);
 			await this.views.openView('rocketbrain.project', true);
 			this.projectTreeView()?.setVisibility(true);
-			for (const view of rejoin) await this.openLeftBottomView(view);
+			for (const view of rejoin) await this.openLeftBottomView(view, false);
 		}
 	}
 	private restoreToolTreeVisibility(id: string): void {
@@ -14552,6 +14566,8 @@ class RocketbrainWorkbench {
 			syncPageChanges();
 			status.textContent = message;
 			apply.disabled = busy || !hasPending(); cancel.disabled = busy; ok.disabled = busy;
+			// What is changed while the values are written would be lost: the page is drawn anew from the stored ones.
+			content.inert = busy;
 			const action = runtimeAction();
 			restart.hidden = !action; restart.disabled = busy || hasPending();
 			restart.textContent = action === 'reloadWindow' ? 'Restart Application' : 'Restart Extensions';
@@ -14594,6 +14610,8 @@ class RocketbrainWorkbench {
 				(focused !== document.body && !this.root.contains(focused))) return false;
 			// Show Hidden Tabs lists tabs over the page and closes by itself.
 			if (focused.closest?.('.rb-sql-hidden-tabs-menu')) return false;
+			// So do the menus of the pages. A line that is being written is dropped, and the search of a page is emptied, before the window closes.
+			if (focused.closest?.(settingsOwnEscape) || (focused as HTMLInputElement).value && focused.closest?.('.rb-insp-search')) return false;
 			event.preventDefault(); event.stopImmediatePropagation();
 			if (advancedSearchEscape?.(focused)) return true;
 			// DataGrip's nested query policy list keeps both surfaces on the first
@@ -16227,7 +16245,7 @@ class RocketbrainWorkbench {
 				add.setAttribute('aria-expanded', String(!menu.hidden));
 				if (!menu.hidden) (menu.firstElementChild as HTMLElement | null)?.focus(); });
 			menu.addEventListener('keydown', event => {
-				if (event.key === 'Escape') { event.preventDefault(); closeMenu(); add.focus(); }
+				if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeMenu(); add.focus(); }
 			});
 			setDefault.addEventListener('click', () => { const account = selected(); if (!account) return;
 				void this.commands.executeCommand<{ status: string; message?: string }>('rocketbrain.cloneSetDefaultAccount',
@@ -18312,6 +18330,20 @@ class RocketbrainWorkbench {
 			window.removeEventListener('resize', positionOpenProjectSubmenu);
 			if (this.closeToolWindowMenu === close) this.closeToolWindowMenu = undefined;
 		};
+		// The menu had the focus and is gone. The tool window has it again, unless something else took it; one that is not open leaves it to the editor.
+		const giveFocus = () => {
+			if (document !== this.root.ownerDocument || document.activeElement && document.activeElement !== document.body) return;
+			if (kind === 'container' ? !this.views.isViewContainerVisible(id) : !this.views.isViewVisible(id)) return this.focusEditorPart();
+			const view = kind === 'container' ? splitTopViews[id] : id, tool = view && this.views.getActiveViewWithId?.(view) ||
+				kind === 'container' && this.views.getActiveViewPaneContainerWithId?.(id) as unknown as { focus?(): void } | null;
+			if (tool) tool.focus?.();
+			if (toolPart) keepToolWindowFocus(this.layout.getContainer(window, toolPart)!);
+		};
+		// A chosen row runs with the focus back in the tool window: a tab that closes hands it on then, and a dialog returns it there.
+		// Structure and Terminal take the focus a while after they are asked to, which could be after a field the row opens, and Terminal
+		// opens again for it once a row hid it: they have it once the row has run.
+		const leave = () => { close(); if (id !== 'outline' && id !== 'terminal') giveFocus(); };
+		const act = (run: () => unknown) => { leave(); void Promise.resolve(run()).catch(error => this.notifications.error(error)).then(giveFocus); };
 		const openSubmenu = (selected: 'move' | 'viewMode' | 'resize' | ProjectOptionGroup) => {
 			submenu.hidden = selected !== 'move';
 			move.setAttribute('aria-expanded', String(selected === 'move'));
@@ -18450,7 +18482,7 @@ class RocketbrainWorkbench {
 				}
 				if (group === 'appearance') {
 					const nesting = this.contextItem('File Nesting…');
-					nesting.addEventListener('click', () => { close(); void this.openProjectFileNestingDialog(); });
+					nesting.addEventListener('click', () => act(() => this.openProjectFileNestingDialog()));
 					items.push(nesting);
 				}
 				entry.submenu.replaceChildren(...items);
@@ -18505,7 +18537,7 @@ class RocketbrainWorkbench {
 			}
 			const editScopes = this.contextItem('Edit Scopes');
 			// Edit Scopes… opens Settings at Appearance & Behavior › Scopes, as the original does (orig-idea/project-edit-scopes-0284.png).
-			editScopes.addEventListener('click', () => { close(); void this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'file-scopes' }); });
+			editScopes.addEventListener('click', () => act(() => this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'file-scopes' })));
 			menu.append(editScopes);
 			const search = this.contextItem('Speed Search');
 			search.addEventListener('click', () => {
@@ -18520,7 +18552,7 @@ class RocketbrainWorkbench {
 			groupTabs.setAttribute('aria-checked', String(this.projectGroupTabs));
 			groupTabs.addEventListener('click', () => {
 				this.toggleProjectGroupTabs();
-				this.finishCheckedMenuItem(groupTabs, this.projectGroupTabs, close);
+				this.finishCheckedMenuItem(groupTabs, this.projectGroupTabs, leave);
 			});
 			row.append(groupTabs);
 			menu.append(row);
@@ -18534,7 +18566,7 @@ class RocketbrainWorkbench {
 					String(this.databaseExplorerToolbarVisible)); }
 				catch { /* Keep the current window choice. */ }
 				this.updateToolWindowHeaders();
-				this.finishCheckedMenuItem(showToolbar, this.databaseExplorerToolbarVisible, close);
+				this.finishCheckedMenuItem(showToolbar, this.databaseExplorerToolbarVisible, leave);
 			});
 			menu.append(showToolbar);
 		}
@@ -18560,7 +18592,7 @@ class RocketbrainWorkbench {
 						: id === resultsContainer ? this.resultToolWindowViewMode() : this.runToolWindowViewMode) === option.id));
 				item.addEventListener('click', () => {
 					if (item.disabled) return;
-					close();
+					leave();
 					const change = id === projectContainer ? this.setProjectToolWindowViewMode(option.id)
 						: id === databaseContainer ? this.setDatabaseToolWindowViewMode(option.id)
 							: id === resultsContainer ? this.setResultToolWindowViewMode(option.id as 'dock-pinned' | 'window')
@@ -18579,10 +18611,7 @@ class RocketbrainWorkbench {
 			item.textContent = destinationLabel;
 			item.setAttribute('role', 'menuitem');
 			item.setAttribute('aria-label', destinationLabel);
-			item.addEventListener('click', () => {
-				close();
-				void this.moveToolWindow(id, kind, destination).catch(error => this.notifications.error(error));
-			});
+			item.addEventListener('click', () => act(() => this.moveToolWindow(id, kind, destination)));
 			submenu.append(item);
 		}
 		const hide = this.contextItem('Hide');
@@ -18591,10 +18620,7 @@ class RocketbrainWorkbench {
 			!(id === databaseContainer && this.databaseDetachedHost) &&
 			!(id === javaRunContainer && this.runDetachedHost) &&
 			!(kind === 'container' ? this.views.isViewContainerVisible(id) : this.views.isViewVisible(id));
-		hide.addEventListener('click', () => {
-			close();
-			this.hideToolWindow(id, kind);
-		});
+		hide.addEventListener('click', () => act(() => this.hideToolWindow(id, kind)));
 		menu.append(moveRow);
 		const project = kind === 'container' && id === projectContainer && this.currentMode() === 'java';
 		const recorded = toolWindowMenuFor(this.currentMode(), place ?? (point ? button.className.includes('rb-tool-header-options') ? 'header' : 'stripe' : 'options'),
@@ -18619,10 +18645,7 @@ class RocketbrainWorkbench {
 			resize.addEventListener('mouseenter', () => { if (!resize?.disabled) openSubmenu('resize'); });
 			for (const { direction, label: stretchLabel } of directions) {
 				const item = this.contextItem(stretchLabel);
-				item.addEventListener('click', () => {
-					close();
-					this.stretchTool(direction, part);
-				});
+				item.addEventListener('click', () => act(() => this.stretchTool(direction, part)));
 				resizeSubmenu.append(item);
 			}
 			row.append(resize, resizeSubmenu);
@@ -18630,32 +18653,27 @@ class RocketbrainWorkbench {
 		}
 		if (project) {
 			const remove = this.contextItem('Remove from Sidebar');
-			remove.addEventListener('click', () => {
-				close();
-				void this.removeProjectFromSidebar().catch(error => this.notifications.error(error));
-			});
+			remove.addEventListener('click', () => act(() => this.removeProjectFromSidebar()));
 			menu.append(remove);
 			const help = this.contextItem('Help');
-			help.addEventListener('click', () => {
-				close();
-				void this.commands.executeCommand('vscode.open', URI.parse('https://www.jetbrains.com/help/idea/project-tool-window.html'))
-					.catch(error => this.notifications.error(error));
-			});
+			help.addEventListener('click', () => act(() =>
+				this.commands.executeCommand('vscode.open', URI.parse('https://www.jetbrains.com/help/idea/project-tool-window.html'))));
 			menu.append(help);
 		}
 		if (unpin) {
 			const item = this.contextItem('Unpin');
 			item.setAttribute('aria-label', 'Unpin');
-			item.addEventListener('click', () => { close(); unpin(); });
+			item.addEventListener('click', () => act(unpin));
 			menu.append(item);
 		}
 		if (id !== projectContainer || recorded) menu.append(hide);
 		// Speed Search opens the find box of the tool window's tree, so the tool window takes focus first. Problems has its own.
-		arrangeToolWindowMenu(menu, recorded, toolPart, (command, stay) => { if (!stay) close(); void Promise.resolve(command === 'list.find' &&
+		// The commands of Terminal give the focus to a session themselves, also to one that opens as an editor tab.
+		arrangeToolWindowMenu(menu, recorded, toolPart, (command, stay) => { if (!stay) leave(); void Promise.resolve(command === 'list.find' &&
 			(kind === 'container' ? this.views.openViewContainer(id, true) : this.views.openView(id, true)))
 			.then(() => command === 'list.find' && (label === 'Problems' ? openProblemsSpeedSearch(this.views.getActiveViewWithId?.(
 				'workbench.panel.markers.view') as unknown as ProblemsViewLike | undefined) : toolPart && openTreeSearch(this.layout.getContainer(window, toolPart))) ? undefined : this.commands.executeCommand(command === 'list.find' ? 'rocketbrain.desktop.tree.speedSearch' : command))
-			.catch(error => this.notifications.error(error)); }, label,
+			.catch(error => this.notifications.error(error)).then(() => { if (!command.startsWith('workbench.action.terminal.') || !this.views.isViewContainerVisible(id)) giveFocus(); }); }, label,
 			key => key === structureFollowsCursorKey ? (this.views.getActiveViewWithId?.('outline') as unknown as
 				{ outlineViewState?: { followCursor?: boolean } } | null)?.outlineViewState?.followCursor === true
 				: key === structureSingleClickKey ? this.structureSingleClick() : key.startsWith(servicesOptionPrefix) ? this.services?.option(key.slice(servicesOptionPrefix.length)) === true
@@ -18840,9 +18858,12 @@ class RocketbrainWorkbench {
 			} else if (splitViewTops[id]) {
 				await this.openLeftBottomView(id);
 			} else {
-				await (container ? this.views.openViewContainer(id, true) : this.views.openView(id, true));
+				const split = Object.keys(splitViewTops).some(view => splitViewTops[view][this.currentMode()] === id &&
+					this.descriptors.getViewContainerByViewId(view)?.id === id);
+				await (container ? this.views.openViewContainer(id, !split) : this.views.openView(id, true));
+				if (split) await this.views.openView(splitTopViews[id], true);
 			}
-			for (const view of rejoin) await this.openLeftBottomView(view);
+			for (const view of rejoin) await this.openLeftBottomView(view, false);
 			this.rememberLayout('custom');
 			this.captureModeLayout(this.currentMode());
 			this.updateToolButtons();

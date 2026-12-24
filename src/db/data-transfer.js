@@ -4,7 +4,7 @@
 // and the inserts. What the Import window of DataGrip 2026.3 proposes was observed in both directions between MariaDB and SQLite
 // (_local/qa-0315/observed.md).
 
-const { kindOf, literal, quoteName } = require('./grid-statements');
+const { kindOf, literal, newLiteral, quoteName } = require('./grid-statements');
 const { constraint, createTable } = require('./table-ddl');
 
 const familyOf = dialect => dialect === 'mysql' || dialect === 'mariadb' ? 'mysql' : dialect;
@@ -151,7 +151,7 @@ const oneLine = error => String(error?.message ?? error).replace(/\s+/gu, ' ').t
  * `asNull` writes null in place of a value its column cannot hold. Answers { rows, failed }.
  */
 async function transferRows({ read, target, columns, errors, asNull = false, signal, progress }) {
-  const { service, session, dialect, table } = target, about = columns.map(column => ({ ...column, kind: kindOf(column.type) }));
+  const { service, session, dialect, table } = target, about = columns.map(column => ({ ...column, kind: kindOf(column.type), write: numbers.has(kindOf(column.from?.type, column.from?.jdbcType)) ? newLiteral : literal }));
   const head = `insert into ${table} (${about.map(column => quoteName(column.name, dialect)).join(', ')})\nvalues `;
   const insert = rows => head + rows.map(row => row.text).join(',\n       ');
   const send = sql => service.query(sql, { ...service.consoleQueryLimits, sessionId: session, maxRows: 1, allowUnboundedDml: true, direct: true });
@@ -177,7 +177,7 @@ async function transferRows({ read, target, columns, errors, asNull = false, sig
     let refused;
     const values = about.map(column => {
       const value = carried(row[column.at], column.from, column);
-      if (fits(value, column, dialect)) return literal(value, column, dialect);
+      if (fits(value, column, dialect)) return column.write(value, column, dialect);
       if (asNull) return 'null';
       refused ??= Error(`${JSON.stringify(String(value).slice(0, 80))} is no value for ${column.name} (${column.type}).`);
       return literal(value, { ...column, kind: 'text' }, dialect);

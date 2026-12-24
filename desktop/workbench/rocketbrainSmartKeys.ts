@@ -91,16 +91,22 @@ export function connectSmartKeys(host: SmartKeysHost): void {
 	}, editable);
 
 	// ---- the typed signs
-	const typed = (editor: ICodeEditor, sign: string) => {
-		const language = smartLanguageOf(editor.getModel()), isQuote = sign === '"' || sign === '\'' || sign === '`' && language === 'sql'; if (!language || !editor.hasTextFocus()) return; if (['(', '[', '{'].includes(sign)) open(editor); if (language === 'java' && (sign === '}' || sign === ':')) { if (sign === ':' || !over(editor)) closing(editor, sign); return; } if (!isQuote && !(language === 'java' && ['{', '<', '>', ';'].includes(sign))) return;
+	const typed = (editor: ICodeEditor, sign: string, blanks: string | undefined) => {
+		const language = smartLanguageOf(editor.getModel()), isQuote = sign === '"' || sign === '\'' || sign === '`' && language === 'sql'; if (!language || !editor.hasTextFocus()) return; if (['(', '[', '{'].includes(sign)) open(editor); if (language === 'java' && (sign === '}' || sign === ':')) { if (sign === ':' || !over(editor, blanks)) closing(editor, sign); return; } if (!isQuote && !(language === 'java' && ['{', '<', '>', ';'].includes(sign))) return;
 		if ((isQuote ? host.setting('editor.autoClosingQuotes') : sign === ';' ? undefined : host.setting('editor.autoClosingBrackets')) === 'never') return;
 		const selection = editor.getSelection(), model = editor.getModel()!; if (!selection) return;
 		if (!selection.isEmpty()) { if (sign === '{') block(editor, model, selection); return; }
 		const place = read(editor), edit = place && (language === 'java' ? javaTyped(place.text, place.at, sign, place.unit) : typedQuote(place.text, place.at, sign, text => smartSqlTokens(text, ['mysql', 'mariadb'].includes(String(host.context('rocketbrain.sql.caretDialect') ?? ''))))); if (place && edit) apply(place, edit);
 	};
-	/** A typed } goes over the one that stands there, where the braces around it are whole. It closes no block then, and nothing is laid out. */
-	const over = (editor: ICodeEditor) => {
-		const place = host.setting('editor.autoClosingBrackets') === 'never' ? undefined : read(editor), edit = place && javaTyped(place.text, place.at, '}', place.unit); if (!place || !edit) return false; apply(place, edit); return true;
+	/**
+	 * A typed } goes over the one that stands there, where the braces around it are whole. It closes no block then, and nothing is laid out.
+	 * Code OSS has moved the line by then: it looks for the partner behind everything that follows the brace, and at the line of that brace
+	 * instead of the one its head begins on. blanks: what the line began with before the sign, where nothing else stood in front of it.
+	 */
+	const over = (editor: ICodeEditor, blanks: string | undefined) => {
+		const place = host.setting('editor.autoClosingBrackets') === 'never' ? undefined : read(editor), edit = place && javaTyped(place.text, place.at, '}', place.unit); if (!place || !edit) return false;
+		const start = place.text.lastIndexOf('\n', place.at - 1) + 1, isMoved = blanks !== undefined && place.text.slice(start, place.at - 1) !== blanks; place.model.popStackElement();
+		apply(place, isMoved ? { start, end: edit.end, text: `${blanks}}`, caret: start + blanks.length + 1 } : edit); return true;
 	};
 	/**
 	 * A typed } goes under the line that opened its block and the colon of a case label one step into its switch, at every caret and as one
@@ -110,6 +116,7 @@ export function connectSmartKeys(host: SmartKeysHost): void {
 		const model = editor.getModel(), carets = editor.getSelections(); if (!model || !carets?.length || carets.some(caret => !caret.isEmpty()) || model.getValueLength() > smartKeysLongest) return;
 		const text = model.getValue(EndOfLinePreference.LF), starts = [0]; for (let at = text.indexOf('\n'); at >= 0; at = text.indexOf('\n', at + 1)) starts.push(at + 1);
 		const { lines, blocks } = javaClosing(text, carets.map(caret => starts[caret.positionLineNumber - 1] + caret.positionColumn - 1), sign, model.getOptions().indentSize);
+		if (lines.length) model.popStackElement();
 		if (lines.length) editor.executeCommands('rocketbrain.smartKeys', carets.map(caret => {
 			const row = caret.positionLineNumber, line = lines.find(item => item.start === starts[row - 1]); if (!line) return null; let kept = '';
 			return { getEditOperations: (_, builder) => { builder.addEditOperation(new Range(row, 1, row, line.end - line.start + 1), smartIndented(`\n${smartBlanks(line.width)}`, model).slice(1)); kept = builder.trackSelection(caret); }, computeCursorState: (_, helper) => helper.getTrackedSelection(kept) };
@@ -128,7 +135,11 @@ export function connectSmartKeys(host: SmartKeysHost): void {
 		const { indentSize } = model.getOptions(), pad = model.getLineContent(startLineNumber).slice(0, startColumn - 2), deeper = pad + ' '.repeat(indentSize), lines = code.replace(/\s+$/u, '').split('\n').map((line, index) => index ? line && ' '.repeat(indentSize) + line : line);
 		editor.executeEdits('rocketbrain.smartKeys', [{ range: around, text: smartIndented(`{\n${deeper}${lines.join('\n')}\n${pad}}`, model) }], [new Selection(startLineNumber + 1, deeper.length + 1, startLineNumber + lines.length, (lines.length > 1 ? 0 : deeper.length) + lines.at(-1)!.length + 1)]);
 	};
-	const meet = (editor: ICodeEditor) => { const listener = editor.onDidType(text => typed(editor, text)), gone = editor.onDidDispose(() => { listener.dispose(); gone.dispose(); }); host.keep(listener); };
+	const meet = (editor: ICodeEditor) => {
+		let blanks: string | undefined;
+		const before = editor.onWillType((text: string) => { const caret = text === '}' && editor.getSelection()?.isEmpty() ? editor.getPosition() : null, line = caret && editor.getModel()?.getLineContent(caret.lineNumber).slice(0, caret.column - 1); blanks = line === null || line?.trim() ? undefined : line; });
+		const listener = editor.onDidType(text => typed(editor, text, blanks)), gone = editor.onDidDispose(() => { for (const item of [before, listener, gone]) item.dispose(); }); host.keep(before); host.keep(listener);
+	};
 	for (const editor of host.editors.listCodeEditors()) meet(editor); host.keep(host.editors.onCodeEditorAdd(meet));
 }
 // END ROCKETBRAIN SMART KEYS

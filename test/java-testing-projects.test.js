@@ -16,6 +16,23 @@ test('explicit test framework profiles reject unsupported runners',async()=>{
  const h=fixture([]);await assert.rejects(resolveTestingProjects(h.context,h.vscode,h.java,[{workspace:h.root,classPath:[h.root],framework:'invented'}]),/junit or testng/);
  const projects=await resolveTestingProjects(h.context,h.vscode,h.java,[{workspace:h.root,classPath:[h.root],framework:'testng'}]);assert.equal(projects[0].framework,'testng');
 });
+test('a test file outside every imported project does not take the tests of the projects away',async t=>{
+ const fs=require('node:fs'),os=require('node:os'),root=fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(),'rb-stray-')));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const uri=file=>({scheme:'file',fsPath:file,toString:()=>pathToFileURL(file).href}),put=name=>{const file=path.join(root,name);fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,'');return file;};
+ // One beside the modules, one in a folder of a module that is no test root, and those that belong to the two modules.
+ const files=['src/test/java/stray/StrayTest.java','app/src/test/data/Sample.java','app/src/test/java/AppTest.java','lib/src/test/java/LibTest.java'].map(put),jar=put('junit-4.13.2.jar'),asked=[];let fails=file=>!/[\\/]src[\\/]test[\\/]java[\\/](?:App|Lib)Test/u.test(file);
+ const modules=['app','lib'].map(name=>({root:path.join(root,name),sourceRoots:[{path:path.join(root,name,'src/test/java'),scope:'test'}]})),token={isCancellationRequested:false};let known=modules;
+ const vscode={Uri:{file:uri},workspace:{isTrusted:true,workspaceFolders:[{uri:uri(root)}],getConfiguration:()=>({get:(key,fallback)=>key==='javaHome'?root:fallback}),findFiles:async()=>files.map(uri)}};
+ const java={workbench:{getSnapshot:()=>({projects:known})},requestWorkspaceCommand:async(command,[address])=>{const file=require('node:url').fileURLToPath(address);asked.push(path.basename(file));if(fails(file))throw Error('The engine has no project all.');
+  const project=path.join(root,path.relative(root,file).split(path.sep)[0]);return command==='java.project.getClasspaths'?{projectRoot:project,classpaths:[jar]}:{};}};
+ const found=async()=>(await resolveTestingProjects({globalStorageUri:uri(root)},vscode,java,undefined,token)).map(item=>path.basename(item.workspace));
+ assert.deepEqual([await found(),asked.splice(0)],[['app','lib'],['AppTest.java','AppTest.java','LibTest.java','LibTest.java','StrayTest.java']]);
+ // Nothing was read of the projects yet: what the engine answers is all that is known.
+ known=[];files.splice(1,1);assert.deepEqual(await found(),['app','lib']);
+ // A module of the build that fails is told, and so is that nothing was found at all.
+ known=modules;fails=file=>/LibTest/u.test(file);await assert.rejects(found(),/no project all/);fails=()=>true;known=[];await assert.rejects(found(),/no project all/);
+ fails=file=>{token.isCancellationRequested=true;return /Stray/u.test(file);};await assert.rejects(found(),/no project all/,'called off');
+});
 // A folder with no build file and a module file's module are projects the Java engine keeps in this window's storage
 // (docs/desktop-04220-tests-outside-src-test.md).
 test('a project the engine keeps in its storage runs from the open folder, with test files of the module file test roots', async () => {

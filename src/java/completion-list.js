@@ -37,14 +37,28 @@ function fitsCase(name, prefix, letters) {
   let at = 0; for (const letter of name) if (letter === prefix[at]) at++; return at >= prefix.length;
 }
 
+/** The packages and names in front of the typed letters, as "java.util." in `import java.util.Li`. */
+const outerOf = (text, start) => /(?:[\p{L}\p{N}_$]+\s*\.\s*)+$/u.exec(text.slice(Math.max(0, start - 300), start))?.[0].replace(/\s+/gu, '') ?? '';
+/**
+ * The engine calls a package by its whole name and writes all of it again, but a class behind the same dot by its own name. The letters
+ * behind the dot are compared with the rest of the name of the package then, and only that is written: with the whole name `java.util.Li`
+ * fitted java.util.logging better than List.
+ */
+function shortenPackage(vscode, document, item, { outer, start }) {
+  const text = textOf(item), { inserting, replacing } = item.range?.inserting ? item.range : { inserting: item.range, replacing: item.range };
+  if (!text.startsWith(outer) || !inserting || document.getText().slice(document.offsetAt(inserting.start), document.offsetAt(start)).replace(/\s+/gu, '') !== outer) return;
+  item.insertText = new vscode.SnippetString(text.slice(outer.length)); item.range = { inserting: new vscode.Range(start, inserting.end), replacing: new vscode.Range(start, replacing.end) };
+  item.filterText = item.filterText?.startsWith(outer) ? item.filterText.slice(outer.length) : nameOf(item).slice(outer.length);
+}
+
 /** The list of the engine at a place, changed where it stands. `recent` holds the keys of what was chosen, the last one first. */
 function shapeCompletions(vscode, document, position, result, { recent = [], letters = 'first', isAlphabetical = false, brackets = true } = {}) {
   const items = Array.isArray(result) ? result : result?.items, text = document.getText(); if (!Array.isArray(items) || text.length > LONGEST) return result;
   const offset = document.offsetAt(position), place = completionPlace(text, offset); let end = offset; while (isWord(text[end])) end++;
   const line = text.indexOf('\n', end), blankBelow = new Set(), anonymous = new Set(), rest = text.slice(end, line < 0 ? text.length : line).replace(/\r$/u, ''), classOf = place.kind === 'new' ? anonymousClasses(text, place.start, rest) : undefined, below = line < 0 ? '' : text.slice(line + 1).split('\n', 1)[0], kindOf = item => vscode.CompletionItemKind[item.kind], facts = place.kind === 'code' && !place.within ? codeBefore(text, place.start) : { follows: [] };
-  const isInstance = place.kind === 'member' && items.some(item => OF_INSTANCE.test(item.sortText ?? '')), kept = [], seen = new Set();
+  const isInstance = place.kind === 'member' && items.some(item => OF_INSTANCE.test(item.sortText ?? '')), kept = [], seen = new Set(), outer = ['import', 'member'].includes(place.kind) ? outerOf(text, place.start) : '', isInside = item => outer !== '' && kindOf(item) === 'Module' && nameOf(item).startsWith(outer);
   for (const item of items) {
-    const kind = kindOf(item), key = `${nameOf(item)}${argumentsOf(item)}#${TYPES.has(kind) ? item.detail ?? describedOf(item) : kind === 'Keyword' ? '' : item.detail ?? ''}`; if (isLeftOut(item, kind, place, isInstance) || seen.has(key) || !fitsCase(nameOf(item), place.prefix, letters)) continue; seen.add(key); kept.push(item);
+    const kind = kindOf(item), key = `${nameOf(item)}${argumentsOf(item)}#${TYPES.has(kind) ? item.detail ?? describedOf(item) : kind === 'Keyword' ? '' : item.detail ?? ''}`; if (isLeftOut(item, kind, place, isInstance) || seen.has(key) || !fitsCase(isInside(item) ? nameOf(item).slice(outer.length) : nameOf(item), place.prefix, letters)) continue; seen.add(key); kept.push(item);
   }
   // Java has no word to add in a string or a comment, which Enter would write there.
   const start = document.positionAt(place.start);
@@ -61,6 +75,7 @@ function shapeCompletions(vscode, document, position, result, { recent = [], let
     item.insertText = new vscode.SnippetString(own.text); const { inserting, replacing } = item.range?.inserting ? item.range : { inserting: item.range, replacing: item.range }; if (!inserting || !own.swallow || inserting.start.line !== position.line) continue;
     const after = document.positionAt(end + own.swallow); item.range = { inserting: end === offset ? new vscode.Range(inserting.start, after) : inserting, replacing: new vscode.Range(replacing.start, after) };
   }
+  for (const item of kept) if (isInside(item)) shortenPackage(vscode, document, item, { outer, start });
   if (!brackets) for (const item of kept) if (kindOf(item) === 'Method' && facts.isMember !== true) item.insertText = new vscode.SnippetString(textOf(item).replace(/\([\s\S]*$/u, ''));
   const order = new Map(recent.slice(0, KEPT).map((key, index) => [key, index + 1])); arrangeCompletions(kept, { text, offset, place, kindOf, isAlphabetical, recent: item => order.get(keyOf(item)) });
   // The command that runs behind a completed name learns what was chosen, and whether a call needs its brackets.

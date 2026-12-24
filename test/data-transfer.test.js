@@ -83,6 +83,17 @@ test('rows are written in one transaction, in parts', async t => {
   assert.deepEqual(to.read('select count(*), count(note), sum(id), max(hex(data)), min(note) from item'), [[1203, 602, 724206, '0AFF', "it's 0"]]);
 });
 
+test('a SQLite column without a type keeps the numbers of a file or another engine as numbers, and what SQLite held as it was', async t => {
+  const to = await target(t, 'create table item (id integer primary key, free)'), about = from => [{ name: 'id', type: 'integer', at: 0 }, { name: 'free', type: '', at: 1, from }];
+  const put = async (first, from, values) => { await transferRows({ read: each => each(values.map((value, at) => [String(first + at), value])), target: to, columns: about(from) }); await to.service.commit({ sessionId: 'writer' });
+    return to.read(`select typeof(free), free from item where id >= ${first} order by id`); };
+  const numbers = [['real', 2.55], ['real', 2.5], ['real', 3], ['integer', 4]];
+  assert.deepEqual(await put(1, { type: 'DOUBLE PRECISION' }, ['2.55', '2.50', '3.00', '4']), numbers);
+  assert.deepEqual(await put(11, { type: 'decimal(5,2)' }, ['2.55', '2.50', '3.00', '4']), numbers);
+  assert.deepEqual(await put(21, { type: 'INTEGER' }, ['007', '7']), [['text', '007'], ['integer', 7]]);
+  for (const [first, type] of [[31, 'TEXT'], [41, 'varchar(20)'], [51, '']]) assert.deepEqual(await put(first, { type }, ['1.10', '2.5']), [['text', '1.10'], ['real', 2.5]], type);
+});
+
 test('a refused row goes to the errors and the others stay; without errors it stops everything', async t => {
   const to = await target(t, 'create table item (id integer primary key, note text not null, data blob)'), lines = [];
   const rows = Array.from({ length: 40 }, (_none, at) => [String(at === 30 ? 5 : at), null, at === 17 ? null : 'x']), read = each => each(rows);

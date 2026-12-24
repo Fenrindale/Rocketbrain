@@ -42,8 +42,15 @@ function kindOf(type, jdbcType) {
 }
 
 const NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/u;
-// A number as SQLite writes it. '007' or '1.' in a column without a type can only be a text.
-const SQLITE_NUMBER = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:e[+-]\d+)?$/u;
+/** Whether a text is a number as SQLite gives it. '007', '1.', '1.10' or twenty digits in a column without a type can only be a text: read as a number they come back changed. */
+function sqliteNumber(text) {
+  const [, whole, fraction, exponent] = /^-?(0|[1-9]\d*)(\.(?:0|\d*[1-9]))?(e[+-]\d+)?$/u.exec(text) ?? [];
+  if (whole === undefined || !Number.isFinite(Number(text))) return false;
+  if (String(Number(text)) === text) return true;
+  if (!fraction && !exponent) return BigInt.asIntN(64, BigInt(text)).toString() === text;
+  // Fifteen digits are what a floating-point number keeps of every text.
+  return !/^e[+-]\d$/u.test(exponent) && (whole + (fraction === '.0' ? '' : fraction ?? '')).replace('.', '').replace(/^0+/u, '').length <= 15;
+}
 function quoteText(text, dialect) {
   const escaped = text.replaceAll("'", "''");
   if (dialect === 'mysql' || dialect === 'mariadb') return "'" + escaped.replaceAll('\\', '\\\\') + "'";
@@ -66,9 +73,9 @@ function literal(value, column, dialect) {
   const text = String(value), kind = column.kind ?? 'text';
   if (text.length > MAX_CELL) throw fail(`The value of ${column.name} is longer than 1 MiB.`);
   if (kind === 'binary' && /^0x(?:[0-9a-f]{2})*$/iu.test(text)) return quoteBytes(text.slice(2), dialect);
+  // SQLite keeps what it is given in a column without a type, whatever kind the first value gave that column (result-extract.js, fieldKind).
+  if (dialect === 'sqlite' && !column.type) return sqliteNumber(text) ? text : quoteText(text, dialect);
   if (['integer', 'decimal', 'float'].includes(kind) && NUMBER.test(text)) return text;
-  // SQLite keeps what it is given in a column without a type.
-  if (dialect === 'sqlite' && !column.type && SQLITE_NUMBER.test(text)) return text;
   if (kind === 'boolean') {
     if (/^(?:true|false)$/iu.test(text) && !['mysql', 'mariadb', 'sqlserver', 'oracle'].includes(dialect)) return text.toLowerCase();
     if (/^(?:true|false)$/iu.test(text)) return /^t/iu.test(text) ? '1' : '0';
@@ -78,15 +85,21 @@ function literal(value, column, dialect) {
     return text.length === 10 ? `DATE '${text}'` : `TIMESTAMP '${text}'`;
   return quoteText(text, dialect);
 }
+/** A value SQLite did not hold yet: typed into a cell, or a number of a file or another engine. '2.50' is a number there, also in a column without a type. */
+function newLiteral(value, column, dialect) {
+  if (typeof value !== 'string' || value.length > 40 || dialect !== 'sqlite' || column.type) return literal(value, column, dialect);
+  const plain = value.replace(/(\.\d*?)0+$/u, (_all, kept) => kept === '.' ? '.0' : kept);
+  return sqliteNumber(plain) ? value : literal(value, column, dialect);
+}
 
-/** What the user put into a cell: null, text, the default of the column, or an expression. */
-function given(input, column, dialect) {
+/** What the user put into a cell: null, text, the default of the column, or an expression. `isCopy`: the text is one that the grid shows. */
+function given(input, column, dialect, isCopy) {
   if (input === null || input?.kind === 'null') return 'null';
   if (input?.kind === 'default') return 'DEFAULT';
   if (input?.kind === 'expression' && typeof input.text === 'string' && input.text.trim()) return input.text.trim();
   const text = typeof input === 'string' ? input : input?.kind === 'value' && typeof input.text === 'string' ? input.text : undefined;
   if (text === undefined) throw fail(`Enter a value for ${column.name}.`);
-  return literal(text, column, dialect);
+  return (isCopy(text) ? literal : newLiteral)(text, column, dialect);
 }
 
 /**
@@ -113,7 +126,8 @@ function gridStatements(target, { deletes = [], updates = [], inserts = [] }) {
   const parts = new Set(cut.map(([row, at]) => rows[row]?.[at]));
   const written = (input, column, rowId) => {
     if (parts.size && parts.has(input?.text ?? input)) throw fail(`The value for ${column.name} was copied from a cell of which only the beginning was read. Use an SQL statement.`, rowId);
-    return given(input, column, dialect);
+    // Clone Row and a pasted cell bring what SQLite holds already.
+    return given(input, column, dialect, text => dialect === 'sqlite' && !column.type && rows.some(row => row.includes(text)));
   };
   const columnOf = (key, rowId) => {
     const column = named.get(key);
@@ -162,4 +176,4 @@ function gridStatements(target, { deletes = [], updates = [], inserts = [] }) {
 /** The text of DML Preview. */
 const previewText = statements => statements.map(({ sql }) => sql + ';\n\n').join('');
 
-module.exports = { gridStatements, kindOf, literal, previewText, quoteName, writable };
+module.exports = { gridStatements, kindOf, literal, newLiteral, previewText, quoteName, sqliteNumber, writable };

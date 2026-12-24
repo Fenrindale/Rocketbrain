@@ -28,7 +28,7 @@ function taskHost(launch) {
     workspace: { isTrusted: true, getWorkspaceFolder: () => ({}) },
     Uri: { parse: value => value },
     TaskRevealKind: { Always: 1 },
-    TaskPanelKind: { Dedicated: 1 },
+    TaskPanelKind: { Shared: 1, Dedicated: 2 },
     Task: class {
       constructor(definition, scope, name, source, execution) {
         Object.assign(this, { definition, scope, name, source, execution });

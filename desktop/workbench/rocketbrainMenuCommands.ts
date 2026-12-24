@@ -509,11 +509,24 @@ export function connectMenuCommands(host: MenuCommandsHost) {
 				processes = create('div', 'rb-processes'); processes.setAttribute('role', 'dialog'); processes.setAttribute('aria-label', 'Processes');
 				const title = create('div', 'rb-processes-title', 'Processes'), hide = create('button', 'rb-processes-hide codicon codicon-chrome-minimize'); hide.title = 'Hide'; hide.setAttribute('aria-label', 'Hide'); hide.addEventListener('click', hideProcesses);
 				title.append(hide); processes.append(title, create('div', 'rb-processes-body')); host.root.append(processes);
+				// Without its extension there is nothing to ask.
+				host.run('rocketbrain.desktop.backgroundProcesses').then(takeTracked, () => undefined);
 			}
 			drawProcesses();
 		};
 		context.auto.set(host.read(autoShowKey) === 'true');
 		jobsChanged = (job, began) => { drawProcesses(); if (began && context.auto.get() && !processes) setTimeout(() => { if (backgroundJobs.has(job) && (job.title || job.message)) showProcesses(); }, 500); };
+		// What the extension runs without a progress of Code OSS, such as the query of a console, stands in the same list (src/desktop-background-tasks.js).
+		const trackedJobs = new Map<number, BackgroundJob>();
+		const takeTracked = (list: unknown) => {
+			if (!Array.isArray(list)) return;
+			for (const [id, job] of [...trackedJobs]) if (!list.some(item => item.id === id)) { trackedJobs.delete(id); backgroundJobs.delete(job); jobsChanged?.(job, false); }
+			for (const { id, label, description } of list) if (!trackedJobs.has(id)) {
+				const job: BackgroundJob = { title: label, message: description ?? '', cancel: () => void host.run('rocketbrain.desktop.backgroundProcesses', id) };
+				trackedJobs.set(id, job); backgroundJobs.add(job); jobsChanged?.(job, true);
+			}
+		};
+		drops.push(CommandsRegistry.registerCommand('rocketbrain.desktop.processes.tracked', (_accessor: ServicesAccessor, list: unknown) => takeTracked(list)), { dispose: () => takeTracked([]) });
 		on('rocketbrain.desktop.processes.show', 'Show Processes', () => processes ? hideProcesses() : showProcesses());
 		on('rocketbrain.desktop.processes.autoShow', 'Show Processes Automatically', () => { const value = !context.auto.get(); context.auto.set(value); host.write(autoShowKey, String(value)); }, undefined, 'rocketbrain.processes.autoShow');
 		// ----- New in Database Explorer: Alt+Insert and the toolbar's New (docs/desktop-04730-explorer-new-popup.md)

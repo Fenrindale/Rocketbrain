@@ -363,7 +363,6 @@ export function showRefusalDialog(host: NewElementHost, title: string, detail: s
 		dialog.addEventListener('keydown', event => {
 			if (event.key === 'Tab') (document.activeElement === ok ? shut : ok).focus();
 			else if (event.key === 'Escape' || event.key === 'Enter') close();
-			else if (event.key !== ' ') return;
 			else { event.stopPropagation(); return; }
 			event.preventDefault(); event.stopPropagation();
 		});

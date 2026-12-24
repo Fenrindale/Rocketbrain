@@ -15,6 +15,8 @@ const SETTLE = 400, START = 4000, SAVE = 10_000;
 const GIT = [[/^checkout\b/u, 'Git checkout'], [/^merge\b/u, 'Git merge'], [/^cherry-pick\b/u, 'Git cherry-pick'], [/^revert\b/u, 'Git revert'], [/^pull\b/u, 'Git pull'], [/^rebase\b/u, 'Git rebase'], [/^reset\b/u, 'Git reset']];
 const kindOfGit = name => ({ 'Git merge': 'merge', 'Git cherry-pick': 'cherry-pick', 'Git revert': 'revert' })[name];
 const fold = file => process.platform === 'win32' ? path.resolve(file).toLowerCase() : path.resolve(file);
+// A scratch file that was made by an earlier version comes back in its tab with the address of the storage.
+const isLocal = uri => ['file', 'vscode-userdata'].includes(uri?.scheme) && Boolean(uri.fsPath);
 
 const LINE = /> (\d+) [+-]\d{4}\t(.*)$/u, RESET = 'reset: moving to HEAD';
 /** The last line of a log of Git and the one before: { line, time in seconds, text }. */
@@ -53,6 +55,8 @@ function registerLocalHistory(vscode, { context, limits, settle = SETTLE, start 
   const base = uri => path.basename(uri.fsPath);
   // ---- The folders that have a history ----
   const consoles = storage ? ['query-consoles', 'profile-sql-consoles', 'scratches'].map(name => path.join(storage, name)) : [];
+  // They are there before the first scratch or console, so that their history starts with it. Where they cannot be made there will be none.
+  const made = consoles.filter(folder => { try { return Boolean(fs.mkdirSync(folder, { recursive: true })); } catch { return false; } });
   function store(root, name) {
     const key = fold(root); let found = stores.get(key);
     if (found || !storage) return found;
@@ -97,7 +101,7 @@ function registerLocalHistory(vscode, { context, limits, settle = SETTLE, start 
   // One entry for what one command did to the files of a folder.
   function together(uris, name, moved) {
     const groups = new Map();
-    for (const uri of uris) { const found = uri.scheme === 'file' && storeOf(uri.fsPath); if (found) groups.set(found, [...groups.get(found) ?? [], uri.fsPath]); }
+    for (const uri of uris) { const found = isLocal(uri) && storeOf(uri.fsPath); if (found) groups.set(found, [...groups.get(found) ?? [], uri.fsPath]); }
     const work = [...groups].map(([found, files]) => { for (const file of files) found.heard.delete(fold(file)); return found.history.record(moved ? [] : files, name, { moved: moved?.filter(([, to]) => files.includes(to)) }); });
     return Promise.all(work).catch(error => console.error('Local History:', error));
   }
@@ -113,7 +117,7 @@ function registerLocalHistory(vscode, { context, limits, settle = SETTLE, start 
   const uriOf = given => given instanceof Uri ? given : given?.resourceUri ?? given?.uri;
   const inEditor = () => window.activeTextEditor?.document.uri ?? window.tabGroups?.activeTabGroup?.activeTab?.input?.uri;
   async function show(uri, more = {}) {
-    if (!uri || uri.scheme !== 'file') throw Error('Only local files have a history.');
+    if (!isLocal(uri)) throw Error('Only local files have a history.');
     const found = storeOf(uri.fsPath);
     if (!found) throw Error(`${base(uri)} does not belong to the project.`);
     const file = found.history.relative(uri.fsPath), folder = file === '' || (await fs.promises.stat(uri.fsPath).catch(() => undefined))?.isDirectory() === true;
@@ -127,6 +131,7 @@ function registerLocalHistory(vscode, { context, limits, settle = SETTLE, start 
   // Changes that were not saved yet belong to the right side, which is the open document itself.
   const unsaved = async (found, uri) => { if (found.heard.size) await flush(found); return uri; };
   const isText = bytes => !bytes.subarray(0, 8000).includes(0);
+  const at = file => { const same = workspace.textDocuments.filter(one => isLocal(one.uri) && fold(one.uri.fsPath) === fold(file)); return same.find(({ uri }) => uri.scheme === 'file') ?? same[0]; };
   const decode = async (bytes, uri) => typeof workspace.decode === 'function' ? workspace.decode(bytes, { uri }) : new TextDecoder().decode(bytes);
   async function contentOf({ found, file }, hash, name = file) {
     if (hash === undefined) return { state: 'none' };
@@ -135,7 +140,7 @@ function registerLocalHistory(vscode, { context, limits, settle = SETTLE, start 
     return isText(bytes) ? { state: 'text', name, text: await decode(bytes, Uri.file(found.history.absolute(name || file))) } : { state: 'binary', name };
   }
   async function currentOf({ found }, file) {
-    const uri = Uri.file(found.history.absolute(file)), document = workspace.textDocuments.find(one => one.uri.toString() === uri.toString());
+    const uri = Uri.file(found.history.absolute(file)), document = at(uri.fsPath);
     const bytes = await fs.promises.readFile(uri.fsPath).catch(() => undefined);
     // A document can outlive its file. Only one with unsaved text still stands for it then.
     if (document && (bytes || document.isDirty)) return { state: 'text', text: document.getText(), uri: uri.toString(), name: file };
@@ -152,16 +157,16 @@ function registerLocalHistory(vscode, { context, limits, settle = SETTLE, start 
     return { left: part(left), right: part(right) };
   }
   async function revert(entry, { ids, files, name }) {
-    const { found } = entry, chosen = async () => (await found.history.changes(entry.file, ids)).filter(({ file }) => !files || files.includes(file)), at = file => workspace.textDocuments.find(one => one.uri.scheme === 'file' && fold(one.uri.fsPath) === fold(found.history.absolute(file)));
+    const { found } = entry, chosen = async () => (await found.history.changes(entry.file, ids)).filter(({ file }) => !files || files.includes(file));
     // What was typed and not saved yet goes into the history first, so that it can be brought back.
-    for (const document of workspace.textDocuments) if (document.isDirty && document.uri.scheme === 'file' && found.history.relative(document.uri.fsPath) !== undefined && await document.save()) await found.history.record([document.uri.fsPath], `Modify ${base(document.uri)}`);
+    for (const document of workspace.textDocuments) if (document.isDirty && isLocal(document.uri) && found.history.relative(document.uri.fsPath) !== undefined && await document.save()) await found.history.record([document.uri.fsPath], `Modify ${base(document.uri)}`);
     const changes = await chosen(), lost = changes.filter(({ before }) => before === null);
     if (lost.length) throw Error(`${path.posix.basename(lost[0].file)} was too large to be kept.`);
     const contents = await Promise.all(changes.map(({ before }) => before === undefined ? undefined : found.history.content(before)));
     if (changes.some(({ before }, index) => before !== undefined && !contents[index])) throw Error('A content of this history is gone.');
     const edit = new vscode.WorkspaceEdit(), saved = [], paths = [];
     for (const [index, { file, was = file, kind }] of changes.entries()) {
-      const now = found.history.absolute(file), then = found.history.absolute(was), document = at(file);
+      const now = found.history.absolute(file), then = found.history.absolute(was), document = at(now);
       paths.push(now, then);
       if (kind === 'create') { await fs.promises.rm(now, { force: true }); continue; }
       // An open file keeps its editor and can be undone there.
@@ -222,12 +227,14 @@ function registerLocalHistory(vscode, { context, limits, settle = SETTLE, start 
   const created = files => together(files, several(files, 'Create'));
   // New makes its files without the editor, which tells of its own ones only.
   disposables.push(commands.registerCommand('rocketbrain.localHistory.created', async files => { if (files?.length) await created(files); }),
-    workspace.onWillSaveTextDocument(({ document: { uri } }) => { if (uri.scheme === 'file') saving.set(fold(uri.fsPath), Date.now()); }),
+    workspace.onWillSaveTextDocument(({ document: { uri } }) => { if (isLocal(uri)) saving.set(fold(uri.fsPath), Date.now()); }),
     workspace.onDidSaveTextDocument(({ uri }) => { saving.delete(fold(uri.fsPath)); if ([...stores.values()].some(({ doing }) => doing)) return; const work = together([uri], `Modify ${base(uri)}`); saves.add(work); void work.finally(() => saves.delete(work)); }),
     workspace.onDidCreateFiles(({ files }) => { void created(files); }), workspace.onDidDeleteFiles(({ files }) => { void together(files, several(files, 'Delete')); }),
     workspace.onDidRenameFiles(({ files }) => { void together(files.map(({ newUri }) => newUri), renamed(files), files.map(({ oldUri, newUri }) => [oldUri.fsPath, newUri.fsPath])); }),
     workspace.onDidChangeWorkspaceFolders(folders), ...(workspace.onDidGrantWorkspaceTrust ? [workspace.onDidGrantWorkspaceTrust(folders)] : []));
   folders();
+  // The first look at a folder writes nothing down, so it is taken while the folder is empty.
+  for (const folder of made) void stores.get(fold(folder))?.history.scan().catch(error => console.error('Local History:', error));
   return { mark, folders, flush: async () => { await Promise.all(saves); for (const found of stores.values()) await flush(found); }, storeOf: file => storeOf(file)?.history,
     dispose: async () => { for (const one of disposables) one.dispose(); await Promise.all([...stores.values()].map(close)); } };
 }

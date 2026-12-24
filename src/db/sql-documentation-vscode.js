@@ -129,22 +129,40 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
       } });
   }
 
-  // SQLite consoles and files have no analysis here. Their page comes from the reader of their Quick Documentation popup
-  // (docs/desktop-04430-editor-documentation.md), under the key the popup opens it with.
+  // The window follows the source with the page the popup of Ctrl+Q shows (nameDocumentation), under the key the popup opens it with, so that
+  // both say the same of a name. SQLite consoles and files have no other one.
   const madePage = found => ({ id: ++generation, key: `made:${found.title}`, label: String(found.title ?? '').slice(0, 80), text: sourceDocumentationText(found).slice(0, 24000), html: sourceHtml(found) });
   async function sourcePage(editor = vscode.window.activeTextEditor, place) {
     const document = editor?.document, position = place ?? editor?.selection?.active, request = ++asked;
     if (closed || !vscode.workspace.isTrusted || !document || document.isClosed || document.languageId !== 'sql' || !position) return;
     const version = document.version;
     let found;
-    try { found = await vscode.commands.executeCommand('rocketbrain.db.editorDocumentation', document.uri.toString(), document.offsetAt(position)); }
+    try { found = await nameDocumentation(document.uri.toString(), document.offsetAt(position), document); }
     catch { return; }
     const active = place ?? (vscode.window.activeTextEditor === editor ? editor.selection?.active : undefined);
     if (!found || request !== asked || closed || document.isClosed || document.version !== version ||
         active?.line !== position.line || active?.character !== position.character) return;
-    return madePage(found);
+    // F4 in the window goes back to the place, as from what the analysis tells.
+    return { ...madePage(found), ...namesOf(document) && { uri: document.uri, position, version, document } };
+  }
+  // What the analysis tells at once. The names of a MySQL or MariaDB data source are asked for their page first.
+  const pageAtOnce = (editor = vscode.window.activeTextEditor, place) => namesOf(editor?.document) ? undefined : capture(editor, place);
+  // The page of the caret, or of a place under the mouse. A name without a page has what the analysis tells of it.
+  async function placePage(editor = vscode.window.activeTextEditor, place) {
+    const page = pageAtOnce(editor, place);
+    if (page) return page;
+    const caret = editor?.selection?.active, reading = sourcePage(editor, place), request = asked, found = await reading, now = editor?.selection?.active;
+    if (found || request !== asked || !namesOf(editor?.document) || !place && (vscode.window.activeTextEditor !== editor || now?.line !== caret?.line || now?.character !== caret?.character)) return found;
+    return capture(editor, place);
   }
   // ----- The window of a name
+  /** The names a MySQL or MariaDB data source holds for an editor, undefined for other editors. The consoles of other engines keep what they had. */
+  function namesOf(document) {
+    if (closed || !database || !document || document.isClosed || document.languageId !== 'sql' || database.liveConsoleDialect?.(document)) return undefined;
+    let catalog;
+    try { catalog = sqlAnalysis.catalogOf?.(document); } catch { /* The connection is on its way out. */ }
+    return catalog && ['mysql', 'mariadb'].includes(catalog.dialect ?? 'mysql') ? catalog : undefined;
+  }
   // The statement of an object is read once for each reading of what its data source holds.
   const statements = new WeakMap();
   /** Runs an action with a query on the server that holds the names of an editor. Nothing is connected for it and no console gets busy. */
@@ -188,20 +206,16 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
    * Quick Documentation of the table, the view or the column named at a place of a SQL editor, for the popup below the caret and under the
    * mouse: that of a SQLite file (docs/desktop-04430-editor-documentation.md), or of a MySQL or MariaDB data source. Undefined for other names.
    */
-  async function nameDocumentation(uri, offset) {
+  async function nameDocumentation(uri, offset, document = vscode.workspace.textDocuments?.find(item => item.uri?.toString() === uri)) {
     if (closed || !vscode.workspace.isTrusted || typeof uri !== 'string' || !Number.isInteger(offset)) return undefined;
     try {
       const ofFile = await vscode.commands.executeCommand('rocketbrain.db.editorDocumentation', uri, offset);
       if (ofFile) return ofFile;
     } catch { /* No SQLite file answers for this editor. */ }
     try {
-      const document = vscode.workspace.textDocuments?.find(item => item.uri?.toString() === uri);
-      // The consoles of other engines keep what they had.
-      if (closed || !database || !document || document.isClosed || document.languageId !== 'sql' || database.liveConsoleDialect?.(document)) return undefined;
-      const catalog = sqlAnalysis.catalogOf?.(document), { version } = document;
-      const target = catalog && ['mysql', 'mariadb'].includes(catalog.dialect ?? 'mysql') ? namedObject(document.getText(), offset, catalog) : undefined;
+      const catalog = namesOf(document), target = catalog && namedObject(document.getText(), offset, catalog);
       if (!target) return undefined;
-      const ownId = database.consoleSourceId?.(document), code = await statementOf(document, catalog, target, ownId);
+      const { version } = document, ownId = database.consoleSourceId?.(document), code = await statementOf(document, catalog, target, ownId);
       return closed || document.isClosed || document.version !== version ? undefined : namePage(target, sourceName(document, ownId), code);
     } catch { return undefined; }
   }
@@ -211,13 +225,13 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
     const request = ++asked, found = await Promise.resolve(vscode.commands.executeCommand('rocketbrain.db.sourceDocumentation')).catch(() => undefined);
     return found && request === asked && !closed ? madePage(found) : undefined;
   }
-  // The page of the caret: at once where the analysis knows the name, after a short rest where its source is asked.
+  // The page of the caret: at once where the analysis tells it, after a short rest where its source is asked.
   function followEditor(editor = vscode.window.activeTextEditor) {
     clearTimeout(waiting);
-    const page = capture(editor);
+    const page = pageAtOnce(editor);
     if (page || editor?.document?.languageId !== 'sql') { asked++; if (page) remember(page); return; }
     waiting = setTimeout(() => {
-      void sourcePage(editor).then(found => { if (found && view && tabs.following()) remember(found); });
+      void placePage(editor).then(found => { if (found && view && tabs.following()) remember(found); });
     }, FOLLOW_DELAY);
     waiting.unref?.();
   }
@@ -238,7 +252,7 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
     const editor = vscode.window.visibleTextEditors?.find(item => item.document?.uri?.toString() === uri);
     if (!editor || !view || !tabs.following() || !Number.isSafeInteger(line) || !Number.isSafeInteger(character) || line < 0 || character < 0) return false;
     clearTimeout(waiting);
-    const position = new vscode.Position(line, character), page = capture(editor, position) ?? await sourcePage(editor, position);
+    const page = await placePage(editor, new vscode.Position(line, character));
     if (page && view && tabs.following()) remember(page);
     return true;
   }
@@ -292,7 +306,7 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
 
   async function open() {
     if (closed || !vscode.workspace.isTrusted) return false;
-    const page = capture() ?? await sourcePage();
+    const page = await placePage();
     if (page) return openPage(page);
     await vscode.commands.executeCommand(VIEW_ID + '.focus', { preserveFocus: true });
     return true;
@@ -337,7 +351,7 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
           vscode.window.showErrorMessage?.('Documentation: ' + (error.message || String(error))));
       });
       value.onDidDispose?.(() => { if (view === value) { view = undefined; viewMessages?.dispose(); viewMessages = undefined; } });
-      if (!currentPage()) { remember(capture()); if (!currentPage()) void sourcePage().then(found => { if (found && view && !currentPage()) remember(found); }); }
+      if (!currentPage()) { remember(pageAtOnce()); if (!currentPage()) void placePage().then(found => { if (found && view && !currentPage()) remember(found); }); }
       tabs.update();
     },
   }));

@@ -12,6 +12,7 @@ const { displayedRecordedModules } = require('./existing-iml-module');
 const { hasBuildNature, editableProject: editable, folderKind, excludedFolders, folderRole, fileRole } = require('./folder-roles');
 const { setFolderInModuleFile } = require('./iml-layout');
 const { addLibrary, libraryPlace } = require('./iml-libraries');
+const { ownFileLevel, projectFileLevel } = require('./iml-language-level');
 
 const OPEN = 'rocketbrain.java.projectStructure.open';
 const ARTIFACT_BUILD = 'rocketbrain.java.projectStructure.buildArtifact';
@@ -26,7 +27,8 @@ const ADD_AS_LIBRARY = 'rocketbrain.java.addAsLibrary';
 const MARK_FILE = 'rocketbrain.java.markFile';
 const PICK_SDK = 'rocketbrain.java.projectStructure.pickSdk';
 const DOWNLOAD_SDK = 'rocketbrain.java.projectStructure.downloadSdk';
-// What this window chose for language levels: the project's level ('' is SDK default) and the modules with one of their own.
+// What this window chose for language levels: the project's level and the modules with one of their own. '' is no level: isSdkDefault says that SDK
+// default was chosen for the project, and '' for a module that it has the project's in spite of the one in its module file.
 const LEVELS = 'rocketbrain.java.languageLevels.v1';
 const validLevel = value => typeof value === 'string' && /^(?:1\.8|8|9|[1-9]\d)$/.test(value);
 const compliance = level => level === '8' ? '1.8' : level;
@@ -85,6 +87,7 @@ function createdSourceFacets(project, workspaceRoots) {
 }
 
 function publicProject(project, workspaceRoots = [], projects = [], { ownLevels = {}, testClasspath } = {}) {
+  const ownLevel = ownLevels[project.uri] ?? String(ownFileLevel(project) ?? '');
   const artifactStore = readArtifactStore(project, workspaceRoots);
   let recordedModules = [], recordedModulesProblem = null;
   try {
@@ -105,7 +108,7 @@ function publicProject(project, workspaceRoots = [], projects = [], { ownLevels 
       scope: root.kind === 'test' || root.kind === 'testResource' ? 'test' : 'main', generated: false, unavailable: false, kind: root.kind }))],
     excluded: excludedFolders(project, { outputs: false }),
     testOutputRoots: (project.outputRoots || []).filter(root => root.scopes?.includes('test')).map(root => root.path),
-    ownLevel: Boolean(ownLevels[project.uri] && ownLevels[project.uri] === shownLevel(project.compliance)),
+    ownLevel: Boolean(ownLevel && ownLevel === shownLevel(project.compliance)),
     libraries: publicLibraries(project, testClasspath),
     facets: createdSourceFacets(project, workspaceRoots),
     recordedModules, recordedModulesProblem,
@@ -125,15 +128,24 @@ function publicLibraries(project, testClasspath = []) {
       .map(file => entry({ path: file, kind: 'classpath' }, 'Test'))];
 }
 
-/** Whether a language level was chosen for this module in Project Structure, its own or the one of the project. */
-const isLevelChosen = (state, uri) => { const saved = state?.get?.(LEVELS); return validLevel(saved?.modules?.[uri]) || validLevel(saved?.project); };
+/** What was chosen in Project Structure for the language level of this module: one of its own, the one of the project, or another one for the project. */
+const chosenLevels = (state, uri) => { const saved = state?.get?.(LEVELS), own = saved?.modules?.[uri]; return { isOwn: validLevel(own), isProjectDefault: own === '', isProject: validLevel(saved?.project) || saved?.isSdkDefault === true }; };
 
 function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots, java, output, mainClasses, state }) {
   const levels = () => {
     const saved = state?.get?.(LEVELS);
-    return { project: validLevel(saved?.project) ? saved.project : '',
-      modules: Object.fromEntries(Object.entries(saved?.modules || {}).filter(([uri, level]) => typeof uri === 'string' && validLevel(level)).slice(0, 64)) };
+    return { project: validLevel(saved?.project) ? saved.project : '', isSdkDefault: saved?.isSdkDefault === true,
+      modules: Object.fromEntries(Object.entries(saved?.modules || {}).filter(([uri, level]) => typeof uri === 'string' && (level === '' || validLevel(level))).slice(0, 64)) };
   };
+  // The level that the modules have from .idea/misc.xml, '' for the one of the SDK. Without it such a module would seem to have it for itself.
+  function projectLevel(projects) {
+    const sdks = java.projectSdks, sdk = sdks?.list().find(item => same(item.path, sdks.current() || '.'));
+    for (const project of projects) {
+      const found = projectFileLevel(project, workspaceRoots());
+      if (found) return found.isDefault && (found.level === Number(sdk?.major) || sdks?.chosenVersion?.()) ? '' : String(found.level);
+    }
+    return '';
+  }
   // What only the tests see comes from a second classpath; without it every library shows as Compile.
   async function testClasspath(project) {
     if (!vscode.workspace.isTrusted || project.buildOnly) return [];
@@ -143,13 +155,13 @@ function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots
     } catch { return []; }
   }
   const publicModel = async (snapshot, problem = null) => {
-    const { project, modules } = levels(), sdks = java.projectSdks;
+    const { project, isSdkDefault, modules } = levels(), sdks = java.projectSdks;
     const projects = [];
     for (const item of snapshot.projects) {
       projects.push(publicProject(item, workspaceRoots(), snapshot.projects, { ownLevels: modules, testClasspath: await testClasspath(item) }));
     }
     return { name: vscode.workspace.name || projects[0]?.name || '', projects, restricted: !vscode.workspace.isTrusted, problem,
-      languageLevel: project, sdks: sdks?.list() || [], projectSdk: sdks?.current() ?? '', download: sdks?.download || null };
+      languageLevel: project || (isSdkDefault ? '' : projectLevel(snapshot.projects)), sdks: sdks?.list() || [], projectSdk: sdks?.current() ?? '', download: sdks?.download || null };
   };
   const subscriptions = [];
   let applying = false;
@@ -270,9 +282,13 @@ function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots
         }
       }
       if (request.languageLevel !== undefined || request.ownLevels) {
-        const before = levels(), own = { ...before.modules };
-        for (const [uri, level] of Object.entries(request.ownLevels || {})) { if (validLevel(level)) own[uri] = level; else delete own[uri]; }
-        await state?.update?.(LEVELS, { project: validLevel(request.languageLevel ?? before.project) ? request.languageLevel ?? before.project : '', modules: own });
+        const before = levels(), own = { ...before.modules }, project = request.languageLevel ?? before.project;
+        for (const [uri, level] of Object.entries(request.ownLevels || {})) {
+          const module = observed(snapshot, uri);
+          if (validLevel(level)) own[uri] = level; else if (module && ownFileLevel(module)) own[uri] = ''; else delete own[uri];
+        }
+        const isSdkDefault = request.languageLevel === undefined ? before.isSdkDefault : request.languageLevel === '';
+        await state?.update?.(LEVELS, { project: validLevel(project) ? project : '', modules: own, ...(isSdkDefault && { isSdkDefault }) });
       }
       for (const item of removedArtifacts) {
         const project = observed(snapshot, item?.projectUri);
@@ -433,4 +449,4 @@ function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots
   return { dispose() { for (const item of subscriptions) item.dispose(); } };
 }
 
-module.exports = { registerProjectStructure, isLevelChosen, publicProject, revision, libraryLabel };
+module.exports = { registerProjectStructure, chosenLevels, publicProject, revision, libraryLabel };

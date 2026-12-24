@@ -16,22 +16,23 @@ const { registerBuildToolWindows, command } = require('../src/java/build-tool-wi
 async function until(check, time = 10_000) { for (const end = Date.now() + time; !check();) { if (Date.now() > end) throw Error('It did not happen.'); await wait(10); } }
 
 /**
- * A Maven project of one file with an engine that knows it. `on(command)` runs before the engine answers a command, `build(method, params)` is
+ * A Maven project of one file with an engine that knows it. `on(command, given)` runs before the engine answers a command, `build(method, params)` is
  * its answer to a build. `isLinked`: the folder is opened through a link.
  */
 async function shop(t, { isLinked = false } = {}) {
   const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'rb-engine-projects-'))), root = path.join(base, 'shop'), sources = path.join(root, 'src', 'main', 'java'), uri = pathToFileURL(root).href;
   t.after(() => fs.rmSync(base, { recursive: true, force: true }));
   fs.mkdirSync(path.join(sources, 'demo'), { recursive: true }); fs.writeFileSync(path.join(root, 'pom.xml'), '<project><modelVersion>4.0.0</modelVersion></project>'); fs.writeFileSync(path.join(sources, 'demo', 'Main.java'), 'package demo; class Main {}');
-  const asked = [], values = new Map(), memory = { get: (key, fallback) => values.get(key) ?? fallback, async update(key, value) { values.set(key, value); } }, engineOf = { libraries: [], sources: [sources], projects: [uri], on: () => {}, build: () => 1 }, builds = [];
+  const asked = [], values = new Map(), memory = { get: (key, fallback) => values.get(key) ?? fallback, async update(key, value) { values.set(key, value); } }, engineOf = { libraries: [], sources: [sources], projects: [uri], others: [], on: () => {}, build: () => 1 }, builds = [];
   const opened = isLinked ? path.join(base, 'link') : root; if (isLinked) fs.symlinkSync(root, opened, process.platform === 'win32' ? 'junction' : 'dir');
-  const answers = { 'java.project.getAll': () => engineOf.projects, 'java.project.getClasspaths': () => ({ projectRoot: uri, classpaths: engineOf.libraries, modulepaths: [] }),
+  // Only who asks for them is told of projects without Java, as a Maven root that holds modules.
+  const answers = { 'java.project.getAll': given => [...given?.length ? engineOf.others : [], ...engineOf.projects], 'java.project.getClasspaths': () => ({ projectRoot: uri, classpaths: engineOf.libraries, modulepaths: [] }),
     'java.project.getSettings': () => ({ 'org.eclipse.jdt.ls.core.sourcePaths': engineOf.sources, 'org.eclipse.jdt.ls.core.outputPath': path.join(root, 'target', 'classes'), 'org.eclipse.jdt.ls.core.natureIds': ['org.eclipse.jdt.core.javanature', 'org.eclipse.m2e.core.maven2Nature'] }) };
   const run = await startEngine({ parts: ['workbench', 'workbench-model'], context: { workspaceState: memory, globalState: memory, storageUri: { fsPath: path.join(base, 'storage') }, globalStorageUri: { fsPath: path.join(base, 'global') }, secrets: { async get() {}, async store() {}, async delete() {} } },
     prepare: ({ vscode }) => { const folder = { uri: vscode.Uri.file(opened), name: 'shop', index: 0 }; Object.assign(vscode.workspace, { workspaceFolders: [folder], getWorkspaceFolder: () => folder, findFiles: async () => [] }); },
     async answer(method, params) {
       if (/^java\/build/u.test(method)) { const [given] = [params].flat(); builds.push([method, given]); return engineOf.build(method, given); }
-      const [{ command } = {}] = [params].flat(); if (method !== 'workspace/executeCommand') return engineOf.other?.(method, params) ?? null; asked.push(command); await engineOf.on(command); return answers[command]?.() ?? null;
+      const [{ command, arguments: given } = {}] = [params].flat(); if (method !== 'workspace/executeCommand') return engineOf.other?.(method, params) ?? null; asked.push(command); await engineOf.on(command, given); return answers[command]?.(given) ?? null;
     } });
   t.after(() => run.stop());
   const { engine, java } = run, told = []; java.workbench.onDidChange(() => told.push(java.workbench.getSnapshot().projects));
@@ -93,6 +94,21 @@ test('Reload All Maven Projects takes a pom.xml that was saved before, or while 
   during = () => { save('four'); }; assert.equal(await press('reloadAll'), null); assert.match(errors[0], /^Maven: The reviewed build descriptor/u); assert.equal(imports(), 3);
 });
 
+test('Reload All Maven Projects goes through for a root whose modules are not proven, and names the ones that are missing', async t => {
+  const own = '<modelVersion>4.0.0</modelVersion><groupId>demo</groupId><artifactId>all</artifactId><version>1</version><packaging>pom</packaging>', child = '<project><modelVersion>4.0.0</modelVersion><parent><groupId>demo</groupId><artifactId>all</artifactId><version>1</version></parent><artifactId>core</artifactId></project>';
+  for (const [rest, core, expected] of [
+    ['<modules><module>core</module><module>tool</module></modules>', child, ['Maven: shop names a module without a pom.xml: tool']], ['<modules><module>gone</module><module>core</module><module>tool</module><module>${more}</module></modules>', child, ['Maven: shop names modules without a pom.xml: gone, tool']],
+    ['<modules><module>core</module></modules><profiles><profile><id>local</id></profile></profiles>', child, []], ['<modules><module>core/pom.xml</module></modules>', child, []], ['<modules><module>core</module></modules>', '<project><modelVersion>4.0.0</modelVersion><groupId>other</groupId><artifactId>core</artifactId><version>2</version></project>', []]]) {
+    const run = await shop(t), { status, told, root, uri, engineOf, asked } = run, sources = path.join(root, 'core', 'src', 'main', 'java');
+    fs.writeFileSync(path.join(root, 'pom.xml'), `<project>${own}${rest}</project>`); fs.rmSync(path.join(root, 'src'), { recursive: true }); fs.mkdirSync(sources, { recursive: true }); fs.writeFileSync(path.join(sources, 'Main.java'), 'class Main {}'); fs.writeFileSync(path.join(root, 'core', 'pom.xml'), core); fs.mkdirSync(path.join(root, 'tool'));
+    Object.assign(engineOf, { others: [uri], projects: [pathToFileURL(path.join(root, 'core')).href], sources: [sources] }); const { press, errors, questions, rows } = buildWindows(t, run);
+    await status('ServiceReady'); await until(() => told.length === 1); assert.deepEqual(rows().map(([name]) => name).sort(), ['core', 'shop']);
+    assert.equal((await press('reloadAll'))?.length, 2, rest); assert.deepEqual([errors, questions.slice(1), asked.filter(name => name === 'java.project.changeImportedProjects').length], [[], expected, 2], rest);
+    // An engine that no longer has the root did not reload it.
+    engineOf.on = (command, given) => { if (command === 'java.project.changeImportedProjects' && given[1].includes(uri)) engineOf.others = []; }; assert.equal(await press('reloadAll'), null, rest); assert.match(errors[0], /did not confirm the selected maven project model/u);
+  }
+});
+
 test('the buttons of the Maven tool window work while an error message stands there', async t => {
   const run = await shop(t), { status, told, reads, engineOf } = run, { press, errors } = buildWindows(t, run);
   await status('ServiceReady'); await until(() => told.length === 1);
@@ -147,6 +163,9 @@ test('a build begins when the engine has heard of the files that came a moment a
   const { root, press, editor, wire, engineOf } = await compiling(t), seen = [], file = path.join(root, 'src', 'main', 'java', 'demo', 'Late.java');
   engineOf.build = () => { seen.push(wire.filter(item => item.method === 'workspace/didChangeWatchedFiles').flatMap(item => item.params.changes).some(item => item.uri.endsWith('Late.java'))); return 1; };
   fs.writeFileSync(file, 'package demo; class Late {}'); editor.seen('Create', file); await press('build'); assert.deepEqual(seen, [true]);
+  // The editor sees it on the disk only a moment after it was written, and then the build has been asked for.
+  await wait(400); const later = path.join(path.dirname(file), 'Later.java'); engineOf.build = () => { seen.push(wire.filter(item => item.method === 'workspace/didChangeWatchedFiles').flatMap(item => item.params.changes).some(item => item.uri.endsWith('Later.java'))); return 1; };
+  fs.writeFileSync(later, 'package demo; class Later {}'); setTimeout(() => editor.seen('Create', later), 70); await press('build'); assert.deepEqual(seen.splice(1), [true]);
   // Also when its package is called like a folder that builds fill.
   const inside = path.join(root, 'src', 'main', 'java', 'demo', 'build', 'Late.java'); fs.mkdirSync(path.dirname(inside)); fs.writeFileSync(inside, 'package demo.build; class Late {}'); await wait(400);
   engineOf.build = () => { seen.push(wire.filter(item => item.method === 'workspace/didChangeWatchedFiles').flatMap(item => item.params.changes).some(item => item.uri.endsWith('build/Late.java'))); return 1; };
@@ -154,6 +173,9 @@ test('a build begins when the engine has heard of the files that came a moment a
   // What a build writes itself is nothing to wait for, and nothing holds a build up without end.
   await wait(400); const startOf = async () => { const start = Date.now(); let began; engineOf.build = () => { began = Date.now() - start; return 1; }; await press('build'); return began; };
   editor.seen('Create', path.join(root, 'target', 'classes', 'demo', 'Late.class')); editor.seen('Create', path.join(root, 'target', 'classes', 'more')); assert.ok(await startOf() < 300);
+  // The engine is told at once of what the editor saves itself. A build file is no part of that, nor is what comes later.
+  const saved = async (name, what = 'Change', pause = 30) => { await wait(400); const document = editor.open(name, 'package demo;'); editor.save(document); if (pause > 1000) await wait(pause); setTimeout(() => editor.seen(what, name), 30); return startOf(); };
+  assert.ok(await saved(file) < 300); for (const more of [[path.join(root, 'pom.xml')], [file, 'Create'], [file, 'Change', 1100]]) { const began = await saved(...more); assert.ok(began >= 370, `${more}: ${began}`); }
   editor.seen('Change', file); const busy = setInterval(() => editor.seen('Change', file), 50), began = await startOf(); clearInterval(busy); assert.ok(began >= 2900 && began < 6000, String(began));
 });
 

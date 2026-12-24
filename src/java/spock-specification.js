@@ -214,7 +214,7 @@ async function runSpockSpecification({ selection, project, tools, runner, verify
     await verify();
     await stageIdentity(folder, parent, identity);
     const report = await loadResults(folder, selection, id);
-    if (!report?.cases.length) throw fail('Gradle did not run the selected Spock specification. Check its dedicated task terminal.');
+    if (!report?.cases.length) throw fail('Gradle did not run the selected Spock specification. Check its task terminal.');
     return { state: result.code === 0 && report.cases.every(item => item.state !== 'FAILURE') ? 'succeeded' : 'failed',
       source: selection.uri, task: report.task, specification: report.specification, line: report.line, cases: report.cases, exitCode: result.code };
   } finally {

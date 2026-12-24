@@ -2,6 +2,7 @@
 
 const { sourceLayout } = require('./sql-analysis');
 const { identifier } = require('./schema-rename');
+const { closeSuggestions } = require('../close-suggestions');
 
 const command = 'rocketbrain.sql.secondBasicCompletion';
 const limit = 100;
@@ -114,7 +115,7 @@ function registerSqlSecondCompletion(vscode, capture, readRelations) {
     const isCurrent = () => request === generation && frame.isCurrent() && vscode.window.activeTextEditor === editor &&
       editor.selections.length === 1 && editor.selection.isEmpty && point.isEqual(editor.selection.active);
     const assertCurrent = () => { if (!isCurrent()) throw Error('The SQL completion location changed.'); };
-    await vscode.commands.executeCommand('hideSuggestWidget');
+    await closeSuggestions(vscode);
     if (!isCurrent()) return;
     let response;
     try { response = await readRelations(context.request, assertCurrent, frame.options); }

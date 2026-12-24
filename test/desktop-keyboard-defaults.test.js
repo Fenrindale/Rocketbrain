@@ -166,7 +166,7 @@ test('Alt+1 resolves to a native Project command that reopens a hidden Java tool
     assert.equal(command, 'rocketbrain.desktop.focusProjectToolWindow');
     // DataGrip's Alt+1 is Database Explorer.
     assert.equal(resolveProfileKey(evaluateProfile(compiled, true), 'alt+1',
-      { ...java, 'rocketbrain.workspaceMode': 'datagrip' }), 'rocketbrain.databases.focus');
+      { ...java, 'rocketbrain.workspaceMode': 'datagrip' }), 'rocketbrain.desktop.focusDatabaseTool');
     const workbench = createWorkbench('intellij');
     await new Promise(resolve => setImmediate(resolve));
     workbench.button('Project').click();
@@ -185,7 +185,7 @@ test('the key of a tool window hides it while it has the focus', () => {
     const rules = evaluateProfile(compiled, true), at = { inQuickOpen: false, inQuickInput: false, terminalFocus: false, inputFocus: false, editorTextFocus: false };
     const java = { ...at, 'rocketbrain.workspaceMode': 'intellij' }, database = { ...at, 'rocketbrain.workspaceMode': 'datagrip' };
     for (const [key, mode, view, show] of [['alt+1', java, 'rocketbrain.project', 'rocketbrain.desktop.focusProjectToolWindow'],
-      ['alt+1', database, 'rocketbrain.databases', 'rocketbrain.databases.focus'], ['alt+4', java, 'rocketbrain.java.runTool', 'rocketbrain.desktop.focusRunToolWindow'],
+      ['alt+1', database, 'rocketbrain.databases', 'rocketbrain.desktop.focusDatabaseTool'], ['alt+4', java, 'rocketbrain.java.runTool', 'rocketbrain.desktop.focusRunToolWindow'],
       ['alt+5', java, 'rocketbrain.java.debugTool', 'workbench.view.extension.rocketbrain-java-debug'], ['alt+9', java, 'rocketbrain.gitLog', 'rocketbrain.vcs.log.show'],
       ['alt+9', database, 'rocketbrain.gitLog', 'rocketbrain.vcs.log.show']]) {
       assert.equal(resolveProfileKey(rules, key, mode), show, key);
@@ -398,6 +398,12 @@ test('the keys of the originals that did nothing in an editor, and none that onl
     }
     // A caret is cloned while Ctrl is pressed twice, and the suggestions keep their keys.
     assert.equal(resolves('ctrl+down', { ...java, 'rocketbrain.editor.cloneCaret': true }), 'editor.action.insertCursorBelow'); assert.notEqual(resolves('ctrl+down', { ...java, suggestWidgetVisible: true }), 'scrollLineDown');
+    // The only row of a list stays chosen; with more rows, with none chosen and without a list the keys are what they were.
+    // The row of lists above has no condition here, so this asks as Code OSS does: the last row that fits has the key.
+    const list = { suggestWidgetVisible: true, suggestWidgetHasFocusedSuggestion: true }, last = (chord, state) => bindings.filter(item => item.keybinding.label === chord && matchesWhen(item.when?.serialize(), state)).at(-1)?.command;
+    for (const key of ['up', 'down', 'pageup', 'pagedown']) {
+      for (const state of [java, sql, console]) { assert.equal(last(key, { ...state, ...list }), 'noop', key); for (const more of [{ suggestWidgetMultipleSuggestions: true }, { suggestWidgetHasFocusedSuggestion: false }, { suggestWidgetVisible: false }, { editorLangId: 'plaintext' }, { editorFocus: false, editorTextFocus: false }]) assert.notEqual(last(key, { ...state, ...list, ...more }), 'noop', `${key} ${JSON.stringify(more)}`); }
+    }
     assert.equal(resolves('ctrl+enter', java), 'rocketbrain.desktop.splitLine'); assert.equal(resolves('ctrl+enter', { ...java, editorReadonly: true }), undefined);
     for (const language of ['sql', 'rocketbrain-http', 'rocketbrain-sqlite', 'duckdb-sql']) assert.notEqual(resolves('ctrl+enter', { ...sql, editorLangId: language }), 'rocketbrain.desktop.splitLine', language);
     // Smart Keys of Java and SQL; a list, a template or a word that is being composed keeps its keys.
@@ -431,6 +437,15 @@ test('a key that stands in a row of the main menu is bound', () => {
     for (const menu of spec) walk(menu.items, [menu.title]);
   }
   assert.deepEqual(missing, []);
+});
+
+test('a row of View > Tool Windows with a digit runs what its key runs', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'desktop', 'workbench', 'rocketbrainTitlebarMenu.ts'), 'utf8');
+  for (const [mode, count] of [['intellij', 9], ['datagrip', 9]]) {
+    const line = source.split(/\r?\n/u).find(item => item.startsWith(`export const ${mode}MainMenuSpec`)), spec = JSON.parse(line.slice(line.indexOf('= [') + 2).replace(/;\s*$/u, ''));
+    const rows = spec.find(menu => menu.title === 'View').items.find(row => row.t === 'Tool Windows').s.filter(row => row.c && /^Alt\+\d$/u.test(row.k ?? '')); assert.equal(rows.length, count, mode);
+    for (const row of rows) assert.ok(newBindings.some(([key, command, when]) => key === row.k.toLowerCase() && command === row.c && (!when?.includes('workspaceMode == ') || when.includes(`workspaceMode == ${mode}`))), `${mode}: ${row.t}`);
+  }
 });
 
 test('Project Enter, Shift+Enter and Space resolve through the native desktop keymap', () => {
@@ -954,7 +969,8 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
     const when = source.find(row => row[1] === command)[2];
     assert.ok(when.includes('rocketbrain.workspaceMode == datagrip') && when.includes(context));
   }
-  assert.deepEqual(keys('rocketbrain.databases.focus'), ['alt+1']);
+  assert.deepEqual(keys('rocketbrain.desktop.focusDatabaseTool'), ['alt+1'], 'Alt+1 opens Database Explorer with what was below it, as the tool window button does');
+  assert.deepEqual(keys('rocketbrain.databases.focus'), []);
   assert.deepEqual(keys('rocketbrain.desktop.resetToolWindowLayout'), ['shift+f12']);
   assert.deepEqual(keys('rocketbrain.desktop.quickSwitchScheme'), ['ctrl+`']);
   assert.deepEqual(keys('workbench.action.terminal.toggleTerminal'), ['alt+f12']);
@@ -1365,7 +1381,7 @@ test('each key of a tool window shows the window first and hides it from there, 
   for (const compiled of [false, true]) {
     const rules = evaluateProfile(compiled, true);
     for (const [key, mode, view, show] of [['alt+0', java, 'rocketbrain.gitCommit', 'rocketbrain.gitCommit.focus'], ['alt+0', database, 'rocketbrain.gitCommit', 'rocketbrain.gitCommit.focus'],
-      ['alt+1', java, 'rocketbrain.project', 'rocketbrain.desktop.focusProjectToolWindow'], ['alt+1', database, 'rocketbrain.databases', 'rocketbrain.databases.focus'],
+      ['alt+1', java, 'rocketbrain.project', 'rocketbrain.desktop.focusProjectToolWindow'], ['alt+1', database, 'rocketbrain.databases', 'rocketbrain.desktop.focusDatabaseTool'],
       ['alt+2', java, 'rocketbrain.bookmarks.view', 'rocketbrain.desktop.focusBookmarksToolWindow'],
       ['alt+3', java, 'rocketbrain.java.findResults', 'workbench.view.extension.rocketbrain-find-panel'], ['alt+3', database, 'rocketbrain.java.findResults', 'workbench.view.extension.rocketbrain-find-panel'],
       ['alt+4', java, 'rocketbrain.java.runTool', 'rocketbrain.desktop.focusRunToolWindow'], ['alt+4', database, 'rocketbrain.dbFiles', 'rocketbrain.desktop.focusFilesTool'],
@@ -1396,19 +1412,36 @@ test('each key of a tool window shows the window first and hides it from there, 
 test('Escape in a tree of a tool window goes to the editor and the find box of Code OSS has no key', () => {
   const tree = { listFocus: true, listHasSelectionOrFocus: true, inputFocus: false, editorTextFocus: false, inQuickInput: false, inQuickOpen: false, terminalFocus: false };
   for (const compiled of [false, true]) {
-    const native = [rule('escape', 'list.clear'), rule('f3', 'list.find'), rule('ctrl+alt+f', 'list.find'), rule('ctrl+left', 'list.collapseAll')];
+    // The rows of the lists of Code OSS in the order of their weight, and by name within one, as its registry sorts them.
+    const native = [rule('escape', 'list.clear', null, 'listFocus && !inputFocus && listHasSelectionOrFocus'), rule('escape', 'list.closeFind', null, 'listFocus && treeFindOpen'), rule('f3', 'list.find'), rule('ctrl+alt+f', 'list.find'), rule('ctrl+left', 'list.collapseAll')];
     const rules = evaluateProfile(compiled, true, [...incoming, ...native]);
     // The stand-in rules of the editor have no condition here; the rows of the lists and ours are what counts.
     const answering = (all, chord, state) => all.filter(item => /^(?:list|rocketbrain)\./.test(item.command) && item.keybinding.label === chord && matchesWhen(item.when?.serialize(), state)).map(item => item.command);
-    for (const part of ['sideBarFocus', 'auxiliaryBarFocus', 'panelFocus']) assert.deepEqual(answering(rules, 'escape', { ...tree, [part]: true }), ['rocketbrain.desktop.tool.focusEditor'], part);
+    // The last row that fits has the key.
+    for (const part of ['sideBarFocus', 'auxiliaryBarFocus', 'panelFocus']) assert.equal(answering(rules, 'escape', { ...tree, [part]: true }).at(-1), 'rocketbrain.desktop.tool.focusEditor', part);
     // A list that is not in a tool window drops its selection as before, and a field of a tool window keeps the key.
     assert.deepEqual(answering(rules, 'escape', tree), ['list.clear']);
     assert.deepEqual(answering(rules, 'escape', { ...tree, sideBarFocus: true, inputFocus: true }), []);
-    assert.deepEqual(answering(rules, 'escape', { ...tree, panelFocus: true, terminalFocus: true }), []);
-    assert.deepEqual(answering(rules, 'escape', { ...tree, sideBarFocus: true, treeFindOpen: true }), []);
+    assert.equal(answering(rules, 'escape', { ...tree, sideBarFocus: true, treeFindOpen: true }).at(-1), 'list.closeFind');
     assert.deepEqual(rules.filter(item => item.command === 'list.find' && ['f3', 'ctrl+alt+f'].includes(item.keybinding.label)), []);
-    assert.deepEqual(rules.filter(item => item.command === 'list.clear').length, 1, 'the row of Code OSS for Escape is replaced');
+    assert.deepEqual(rules.filter(item => item.command === 'list.clear').length, 1, 'only the row of Code OSS: one of ours would come after every other row for Escape');
     assert.deepEqual(answering(rules, 'ctrl+left', tree), ['list.collapseAll']);
+  }
+});
+
+// Rows of ours come after all rows of Code OSS, whatever weight those have.
+test('Escape closes the list of uses, a notification and the message at the caret before anything of a list or of the editor', () => {
+  const list = { listFocus: true, listHasSelectionOrFocus: true, inputFocus: false, editorTextFocus: false, inQuickInput: false, inQuickOpen: false, terminalFocus: false };
+  const editor = { inQuickInput: false, inQuickOpen: false, terminalFocus: false, inputFocus: true, editorFocus: true, editorTextFocus: true, textInputFocus: true, 'rocketbrain.usagesHighlighted': true };
+  for (const compiled of [false, true]) {
+    const rules = evaluateProfile(compiled, true, [rule('escape', 'leaveEditorMessage', null, 'messageVisible'), rule('escape', 'list.clear', null, 'listFocus && !inputFocus && listHasSelectionOrFocus'),
+      rule('escape', 'closeReferenceSearch', null, 'referenceSearchVisible && !config.editor.stablePeek'), rule('escape', 'notifications.hideToasts', null, 'notificationToastsVisible')]);
+    const last = state => rules.filter(item => item.keybinding.label === 'escape' && matchesWhen(item.when?.serialize(), state)).at(-1)?.command;
+    assert.equal(last({ ...list, referenceSearchVisible: true }), 'closeReferenceSearch', 'the list of the uses has the focus');
+    assert.equal(last({ ...list, notificationToastsVisible: true }), 'notifications.hideToasts');
+    assert.equal(last(list), 'list.clear');
+    assert.equal(last({ ...editor, messageVisible: true }), 'leaveEditorMessage');
+    assert.equal(last(editor), 'rocketbrain.editor.clearUsages', 'the next Escape takes the marks away');
   }
 });
 

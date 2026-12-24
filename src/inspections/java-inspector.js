@@ -120,10 +120,11 @@ class LiveInspector {
   }
   #next() {
     clearTimeout(this.timer); if (this.job || this.isDisposed) return; const job = this.waiting.shift();
-    if (!job) { this.timer = setTimeout(() => this.#stop(), this.rest); this.timer.unref?.(); return; }
+    if (!job) { this.#untilRest(); return; }
     if (this.starting && this.lombok !== job.lombok) this.#stop();
     this.job = job; this.lombok = job.lombok; this.starting ??= this.#start(); this.starting.then(() => { this.child?.stdin.write(job.text); }, error => { this.starting = undefined; if (this.job === job) this.job = undefined; job.reject(error); this.#next(); });
   }
+  #untilRest() { clearTimeout(this.timer); this.timer = setTimeout(() => this.#stop(), this.rest); this.timer.unref?.(); }
   #forget() { this.block = undefined; for (const answer of this.asked.values()) answer([]); this.asked.clear(); }
   #stop() { this.#forget(); const child = this.child; this.child = this.starting = undefined; child?.kill(); }
   /**
@@ -143,7 +144,7 @@ class LiveInspector {
   async types(source, at) { return (await this.#ask(source, at, '\ttypes')).map(line => line.split('\t')).filter(part => part[0] === 'type').map(part => ({ start: Number(part[1]), end: Number(part[2]), type: unescaped(part[3]) })); }
   async #ask({ path: file, text, options = {}, modules }, at, wanted = '') {
     if (this.isDisposed) return []; if (!this.starting) { this.lombok = lombokOf(modules); this.starting = this.#start(); this.starting.catch(() => { this.starting = undefined; }); }
-    try { await this.starting; } catch { return []; } if (!this.child) return [];
+    if (!this.job) this.#untilRest(); try { await this.starting; } catch { return []; } if (!this.child) return [];
     const number = ++this.offer, lines = [`offer\t${number}\t${at}${wanted}`, ...asked({ checks: [], names: [], options, texts: [] })];
     // The other modules matter only for the uses in other files, which nobody asks for here.
     for (const item of modules.slice(0, 1)) lines.push(settingsOf(item), `file\t0\t${plain(file)}\t1`, `unsaved\t0\t${escaped(text)}`);

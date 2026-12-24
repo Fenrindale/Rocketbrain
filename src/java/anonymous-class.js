@@ -11,7 +11,7 @@ const { changedPiece, codeOf, partners } = require('./closing-keys');
 const { positions } = require('./format-edits');
 
 const FILL = 'rocketbrain.java.implementAnonymousClass', LONGEST = 1024 * 1024, OBJECT = 'java.lang.Object';
-/** How long the import of a completed type may take, how often the engine is asked in that time, and how long after a change it may not have read the text yet. */
+/** How long the import of a completed type may take, how often the engine is asked in that time, and how long after a change it mostly has not read the text yet. */
 const PATIENCE = 5000, PAUSE = 100, SETTLING = 1000;
 const MODIFIERS = new Set(['public', 'protected', 'private', 'abstract', 'static', 'final', 'synchronized', 'native', 'strictfp', 'default']);
 const isWord = char => char !== undefined && /[\p{L}\p{N}_$]/u.test(char), blanksOf = line => /^[ \t]*/u.exec(line)[0];
@@ -273,7 +273,8 @@ async function fillAt(vscode, java, editor, { text, version, place, steps, isLat
   const wanted = await inDeclaredOrder(missing, [() => text, sourceOf]), answer = await request('java/addOverridableMethods', { context, overridableMethods: wanted }); if (document.version !== version) return false;
   const eol = document.eol === vscode.EndOfLine?.CRLF ? '\r\n' : '\n', changes = changesOf(answer, text, other => String(vscode.Uri.parse(String(other))) === String(document.uri)).map(change => ({ ...change, text: change.text.replace(/\r?\n/gu, eol) })); if (!changes.length) return false;
   const range = (start, end) => new vscode.Range(document.positionAt(start), document.positionAt(end)), caret = document.offsetAt(editor.selection.active), ended = about.isEnded && isEndedAt(text, own, caret) ? [{ start: own.close, end: own.close + 1, text: '' }] : [];
-  const write = async (list, isOwn) => { const isWritten = await editor.edit(builder => { for (const change of [...list, ...ended]) builder.replace(range(change.start, change.end), change.text); }, isOwn ? { undoStopBefore: true, undoStopAfter: true } : steps); if (isWritten) about.isEnded = false; return isWritten; };
+  // A semicolon that was put for the engine and goes here is one step of undo with the methods, so that no undo brings it to sight.
+  const write = async (list, isOwn) => { const isWritten = await editor.edit(builder => { for (const change of [...list, ...ended]) builder.replace(range(change.start, change.end), change.text); }, isOwn ? { undoStopBefore: !ended.length, undoStopAfter: true } : steps); if (isWritten) about.isEnded = false; return isWritten; };
   // The engine answers with one change from the top of the file, or from its first import, to behind the brace: imports, the code between
   // them as it was, and the methods. So what it wrote is read from the text that this makes. The end of the file stays, and tells which
   // braces are those of the class there.
@@ -312,11 +313,10 @@ async function fillAnonymous(vscode, java, editor, { steps = { undoStopBefore: f
       if (document.version === version) {
         if (failure) throw failure; if (isDone === false || isOver()) return false;
         // The class was completed just now: the engine reads the new text, or the import of its type is still to come. Of a text that rests
-        // the engine says nothing new, so only a change has it asked again then.
-        // The semicolon that isn't the user's stands there for a moment only.
-        isLate = true; if (about.isEnded && Date.now() - changedAt >= 2 * SETTLING) return false;
+        // a busy engine may still have something new to say, so it is asked again less often then.
+        isLate = true; const askedAt = Date.now();
         if (about.isHidden && !about.isEnded) { const code = codeOf(text), pairs = partners(code), own = anonymousAt(text, place, code, pairs); if (own && isUnended(text, own, code, pairs) && await put(own.close, own.close, ';', { undoStopBefore: steps.undoStopBefore, undoStopAfter: false })) { about.isEnded = true; changedAt = Date.now(); continue; } }
-        do await new Promise(resolve => { setTimeout(resolve, PAUSE); }); while (document.version === version && !about.isEnded && Date.now() - changedAt >= SETTLING && !isOver());
+        do await new Promise(resolve => { setTimeout(resolve, PAUSE); }); while (document.version === version && Date.now() - changedAt >= SETTLING && Date.now() - askedAt < SETTLING / 2 && !isOver());
         if (document.version === version) continue;
       } else if (!--left) { if (failure) throw failure; return false; }
       changedAt = Date.now();

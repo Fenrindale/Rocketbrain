@@ -13,7 +13,7 @@ export class Selection extends Range { constructor(a, b, c, d) { super(a, b, c, 
 const codeOss = { name: 'code-oss', setup(build) { build.onResolve({ filter: /^\.\.\/\.\.\// }, () => ({ path: 'all', namespace: 'code-oss' })); build.onLoad({ filter: /.*/, namespace: 'code-oss' }, () => ({ contents, loader: 'js' })); } };
 const loaded = (async () => { const module = { exports: {} }; Function('module', 'exports', (await esbuild.build({ entryPoints: [path.join(__dirname, '..', 'desktop', 'workbench', 'rocketbrainCompletionKeys.ts')], bundle: true, write: false, format: 'cjs', logLevel: 'silent', plugins: [codeOss] })).outputFiles[0].text)(module, module.exports); return module.exports; })();
 const event = () => { const runs = []; return [run => { runs.push(run); return { dispose() {} }; }, value => { for (const run of runs) run(value); }]; };
-const METHOD = 0, FIELD = 3, CLASS = 5, KEYWORD = 17, SNIPPET = 28;
+const METHOD = 0, FIELD = 3, CLASS = 5, PACKAGE = 8, KEYWORD = 17, SNIPPET = 28;
 
 /** One line of an editor with the caret at |; an item writes its text with the caret at $ in place of the word before the caret. */
 async function open(marked, { items = [], language = 'java', settings = {} } = {}) {
@@ -73,8 +73,25 @@ test('signs take the chosen item of a list that was asked for', async () => {
   assert.deepEqual([await run(args, ','), await run(value, ','), await run(value, '='), await run(none, '='), await run(value, '['), await run(none, ' ')], ['int a = plainTwo(), |', 'int a = size, |', 'int a = size = |', 'int a = plainOne()=|', 'int a = size[|]', 'int a = plainOne() |']);
   const stop = of(METHOD, 'stop();'), stopAll = of(METHOD, 'stopAll($);'); assert.deepEqual([await run(stop, ';', 'st|'), await run(stop, '(', 'st|'), await run(stop, '.', 'st|'), await run(stopAll, ';', 'st|'), await run(stopAll, '(', 'st|')], ['stop();|', 'stop(|);', 'stop().|', 'stopAll();|', 'stopAll(|);']);
   assert.deepEqual([await run(of(CLASS, 'String'), '.', 'Str|'), await run(of(CLASS, 'String'), '(', 'Str|'), await run(of(KEYWORD, 'int'), ' ', 'i|'), await run(of(KEYWORD, 'int'), '(', 'i|')], ['String.|', 'Str(|)', 'int |', 'i(|)']); assert.deepEqual([await run(value, '+'), await run(value, '1'), await run(of(SNIPPET, 'sout'), '.')], ['int a = pla+|', 'int a = pla1|', 'int a = pla.|']);
+  // A package of an import is written with its dot, one in the code without.
+  assert.deepEqual([await run(of(PACKAGE, 'logging.'), '.', 'import java.util.lo|;'), await run(of(PACKAGE, 'logging'), '.', 'java.util.lo|'), await run(of(PACKAGE, 'logging.'), '.', 'import java.util.|')], ['import java.util.logging.|;', 'java.util.logging.|', 'import java.util.logging.|']);
 });
 
 test('a list that came while typing takes nothing for a sign', async () => {
   const editor = await open('name.t|', { items: two(of(METHOD, 'trim()')) }); await editor.ask(true); assert.equal(editor.type('.'), 'name.t.|'); const sql = await open('select la|', { items: two(of(FIELD, 'label')), language: 'sql' }); await sql.ask(); assert.equal(sql.type(','), 'select label,|', 'SQL puts no blank behind a comma');
+});
+
+// The suggest controller of Code OSS itself, out of a checkout, with what the extension calls before a completion of its own.
+const checkout = process.env.ROCKETBRAIN_CODEOSS_SOURCE, real = { skip: !checkout && 'no checkout in ROCKETBRAIN_CODEOSS_SOURCE' };
+test('a list that was asked for and is not there yet does not open over another completion', real, async t => {
+  const { heldClock, loadList, openEditor, smallPage } = require('./helpers/suggest-list-page'), { closeSuggestions } = require('../src/close-suggestions'), frame = smallPage(), list = await loadList(checkout, true), clock = heldClock(), none = { dispose() {} }; t.after(() => clock.release());
+  /** Behind `new ` the engine names the classes, 300 ms later. */
+  const engine = asked => ({ _debugDisplayName: 'engine', triggerCharacters: [' '], async provideCompletionItems(model, { lineNumber, column }, _how, token) { asked.push(token); await new Promise(done => { setTimeout(done, 300); }); const range = new list.Selection(lineNumber, column, lineNumber, column); return { suggestions: ['ChildState', 'Runnable'].map(label => ({ label, kind: 5, insertText: label, range })) }; } });
+  const typed = async () => {
+    const asked = [], commands = new Map(), page = openEditor(list, frame, 'Runnable r =|', [engine(asked)], clock.tick); list.connectCompletionKeys({ editors: { listCodeEditors: () => [page.editor], onCodeEditorAdd: () => none }, setting: () => undefined, keep() {}, active: () => page.editor, on: (id, _title, run) => { commands.set(id, run); } });
+    page.type(' new '); assert.equal(asked.length > 0, true); return { page, asked, vscode: { env: { appName: 'Rocketbrain' }, commands: { executeCommand: async id => commands.get(id)() } } };
+  };
+  for (const wait of [0, 100, 290]) { const { page, asked, vscode } = await typed(); await page.pass(wait); assert.notEqual(page.state(), 'open'); await closeSuggestions(vscode); await page.pass(1000); assert.equal(page.state(), 'hidden', `${wait} ms after the blank`); assert.equal(asked.at(-1).isCancellationRequested, true, 'the engine hears of it'); page.ask(); await page.pass(1000); assert.deepEqual(page.rows(), ['ChildState', 'Runnable'], 'Ctrl+Space opens it all the same'); }
+  // One that stands is closed as before, and left alone it stays.
+  const { page, vscode } = await typed(); await page.pass(1000); assert.equal(page.state(), 'open'); await closeSuggestions(vscode); await page.pass(1000); assert.equal(page.state(), 'hidden');
 });

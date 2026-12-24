@@ -123,7 +123,7 @@ test('desktop scratch creation refreshes the shared Project scratch tree before 
         return request.rows.find(row => row.label === 'Java').id;
       } }
   };
-  registerDesktopEditorShortcuts(vscode, { subscriptions: [], globalStorageUri: file('storage') },
+  registerDesktopEditorShortcuts(vscode, { subscriptions: [], globalStorageUri: file(path.resolve('storage')) },
     { onScratchCreated: () => sequence.push('refreshed') });
   await commands.get('rocketbrain.editor.scratchFile')();
   assert.deepEqual(sequence, ['wrote', 'refreshed', 'opened']);
