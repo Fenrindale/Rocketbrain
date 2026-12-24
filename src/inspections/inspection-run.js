@@ -38,6 +38,9 @@ function wantedTools(profile, mode, { only, cleanup = false } = {}) {
   return { tools, order: only ? [] : profile.order ?? [] };
 }
 
+/** The fixes of a problem, each { fix, edits }. */
+const waysOf = item => [item, ...item.more ?? []].filter(way => way.edits).map(({ fix, edits }) => ({ fix, edits }));
+
 // A text that changed: the places after the change move, the ones it touches are marked.
 function shifted([start, end], from, to, by) {
   if (start === end ? start < from || start === from && to > from : end <= from) return [start, end];
@@ -52,7 +55,9 @@ class InspectedFile {
     const near = value => value <= from ? value : value >= to ? value + by : from;
     for (const item of this.problems) {
       const place = shifted([item.start, item.end], from, to, by); if (place) [item.start, item.end] = place; else { [item.start, item.end] = [near(item.start), Math.max(near(item.start), near(item.end))]; item.isTouched = true; }
-      if (item.edits) { const edits = item.edits.map(([a, b, words]) => { const at = shifted([a, b], from, to, by); return at && [...at, words]; }); if (item.isTouched || edits.includes(undefined)) { delete item.edits; delete item.fix; } else item.edits = edits; }
+      const moved = edits => { const now = item.isTouched ? [undefined] : edits.map(([a, b, words]) => { const at = shifted([a, b], from, to, by); return at && [...at, words]; }); return now.includes(undefined) ? undefined : now; };
+      const ways = waysOf(item).map(way => ({ fix: way.fix, edits: moved(way.edits) })).filter(way => way.edits); delete item.fix; delete item.edits; delete item.more;
+      if (ways.length) { Object.assign(item, ways[0]); if (ways.length > 1) item.more = ways.slice(1); }
     }
     for (const owner of this.owners) { owner.from = near(owner.from); owner.start = near(owner.start); owner.end = near(owner.end); }
   }
@@ -116,4 +121,4 @@ function suppressStatement(file, statement, id, comment = false) {
   return isAlone ? [line, line, `${indent}//noinspection ${id}${end}`] : [statement.start, statement.start, `${end}${indent}//noinspection ${id}${end}${indent}`];
 }
 
-module.exports = { ANNOTATOR, InspectedFile, LEVEL_WORDS, ORDER, fixEdits, inspectionOf, stateIn, suppressEdit, suppressPlaces, suppressStatement, wantedTools };
+module.exports = { ANNOTATOR, InspectedFile, LEVEL_WORDS, ORDER, fixEdits, inspectionOf, stateIn, suppressEdit, suppressPlaces, suppressStatement, wantedTools, waysOf };

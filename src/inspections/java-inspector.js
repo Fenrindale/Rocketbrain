@@ -58,7 +58,7 @@ const asked = ({ checks, names, options, texts }) => [...Object.entries(options)
 
 /** What the inspector wrote: the problems of each file, and the declarations they stand in. */
 function readInspection(text) {
-  const files = new Map(), owners = new Map(); let now, last, isDone = false;
+  const files = new Map(), owners = new Map(); let now, last, way, isDone = false;
   for (const line of Array.isArray(text) ? text : text.split(/\r?\n/u)) {
     const [what, ...parts] = line.split('\t');
     if (what === 'in') { const number = Number(parts[0]); if (!files.has(number)) files.set(number, []); now = files.get(number); }
@@ -66,8 +66,10 @@ function readInspection(text) {
     else if (what === 'problem') { const [id, start, end, level, owner, message] = parts; now.push(last = { id, start: Number(start), end: Number(end), ...level ? { level } : {}, ...Number(owner) ? { owner: Number(owner) } : {}, message: unescaped(message) }); }
     else if (what === 'statement') last.statement = { start: Number(parts[0]), declares: parts[1] === '1' };
     else if (what === 'parameter') last.parameter = Number(parts[0]);
-    else if (what === 'fix') { last.fix = unescaped(parts[0]); last.edits = []; }
-    else if (what === 'edit') last.edits.push([Number(parts[0]), Number(parts[1]), unescaped(parts[2])]);
+    else if (what === 'offered') last.isOffered = true;
+    // A problem can have several fixes: the first stands with it, the others behind it.
+    else if (what === 'fix') { if (last.fix === undefined) way = last; else (last.more ??= []).push(way = {}); way.fix = unescaped(parts[0]); way.edits = []; }
+    else if (what === 'edit') way.edits.push([Number(parts[0]), Number(parts[1]), unescaped(parts[2])]);
     else if (what === 'end') { isDone = true; break; }
   }
   if (!isDone) throw Error('The inspection ended before it was done.');

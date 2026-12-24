@@ -169,7 +169,7 @@ public final class Inspector {
       boolean syntax = p instanceof CategorizedProblem c && c.getCategoryID() == CategorizedProblem.CAT_SYNTAX; broken |= syntax; String own = names.get(String.valueOf(p.getID())); if (own != null && !on.contains(own)) continue; Report.Problem problem = new Report.Problem(report, own != null ? own : "java:" + p.getID(), Math.max(0, p.getSourceStart()), Math.max(p.getSourceStart(), p.getSourceEnd()) + 1, p.getMessage()); problem.error = p.isError(); problem.syntax = syntax; compiled(report, problem, p.getID()); report.found.add(problem);
     }
     // A file with syntax errors has a tree with holes: what isn't there would look like a problem.
-    if (!broken) { StatementChecks statements = new StatementChecks(report); DeclarationChecks declarations = new DeclarationChecks(report, statements); for (ASTVisitor check : List.of(new ExpressionChecks(report), statements, declarations)) try { unit.accept(check); } catch (RuntimeException e) { System.err.println(s.path + ": " + check.getClass().getName() + ": " + e); if (System.getProperty("rocketbrain.trace") != null) e.printStackTrace(); } declarations.comments(); }
+    if (!broken) { StatementChecks statements = new StatementChecks(report); DeclarationChecks declarations = new DeclarationChecks(report, statements); for (ASTVisitor check : Checks.of(report, statements, declarations)) try { unit.accept(check); } catch (RuntimeException e) { System.err.println(s.path + ": " + check.getClass().getName() + ": " + e); if (System.getProperty("rocketbrain.trace") != null) e.printStackTrace(); } declarations.comments(); }
     write(s, report); return !broken;
   }
   /** What can be done at once about a problem of the compiler. */
@@ -234,7 +234,8 @@ public final class Inspector {
       // The statement around it, which a comment can keep quiet, and an annotation when it declares a variable.
       Statement in = (Statement) Code.around(NodeFinder.perform(report.unit, p.start, Math.max(0, Math.min(p.end, report.unit.getLength()) - p.start)), Statement.class); if (in != null && !(in instanceof Block)) out.println("statement\t" + in.getStartPosition() + "\t" + (in instanceof VariableDeclarationStatement ? 1 : 0));
       if (Code.around(NodeFinder.perform(report.unit, p.start, Math.max(0, Math.min(p.end, report.unit.getLength()) - p.start)), SingleVariableDeclaration.class) instanceof SingleVariableDeclaration v && v.getParent() instanceof MethodDeclaration) out.println("parameter\t" + v.getStartPosition());
-      if (p.title != null) { out.println("fix\t" + plain(p.title)); for (Report.Edit edit : p.edits) out.println("edit\t" + edit.start() + "\t" + edit.end() + "\t" + plain(edit.text())); }
+      if (p.offered) out.println("offered");
+      for (Report.Problem way = p; way != null; way = way.next) if (way.title != null) { out.println("fix\t" + plain(way.title)); for (Report.Edit edit : way.edits) out.println("edit\t" + edit.start() + "\t" + edit.end() + "\t" + plain(edit.text())); }
     }
   }
   private int owner(Owners known, Report.Problem p) { return owner(known, NodeFinder.perform(known.unit, p.start, Math.max(0, Math.min(p.end, known.unit.getLength()) - p.start))); }

@@ -6,7 +6,7 @@ const { createSourceScopes, key, unique, written } = require('../java/source-sco
 const { bundledEngine } = require('../java/bundled-engine');
 const { CHECKS, problemTable } = require('./checks');
 const { exportHtml, exportSarif, exportXml, readOffline } = require('./inspection-export');
-const { engineOptions, optionValues } = require('./inspections-vscode');
+const { chosenOptions, engineOptions, optionValues } = require('./inspections-vscode');
 const { ANNOTATOR, InspectedFile, LEVEL_WORDS, fixEdits, inspectionOf, stateIn, suppressEdit, suppressPlaces, wantedTools } = require('./inspection-run');
 const { inspectJava } = require('./java-inspector');
 const SHOWN_OPTIONS = require('./options');
@@ -64,7 +64,7 @@ function registerInspectCode(context, vscode, { java, inspections, output, read 
       if (own.length) jobs.push({ level: Number(/\d+$/u.exec(String(module.level ?? ''))?.[0]) || 21, system: module.system,
         sources: unique([...near].flatMap(item => item.sources.filter(root => item === module || !root.test).map(root => root.path))), classpath: module.classpath, files: own });
     }
-    const checks = Object.keys(tools), body = optionValues('EmptyStatementBody', tools.EmptyStatementBody);
+    const checks = [...Object.keys(tools), ...chosenOptions(tools)], body = optionValues('EmptyStatementBody', tools.EmptyStatementBody);
     if (tools.CatchMayIgnoreException && optionValues('CatchMayIgnoreException', tools.CatchMayIgnoreException).m_ignoreCatchBlocksWithComments) checks.push('CatchMayIgnoreException.comments');
     if (tools.EmptyStatementBody && body.m_reportEmptyBlocks) checks.push('EmptyStatementBody.blocks');
     if (tools.EmptyStatementBody && body.commentsAreContent) checks.push('EmptyStatementBody.comments');
@@ -112,7 +112,7 @@ function registerInspectCode(context, vscode, { java, inspections, output, read 
       numbers.set(name, number); return number;
     };
     for (const item of problems) {
-      const level = state(item); if (!level) continue;
+      const level = state(item); if (!level || item.isOffered) continue;
       const start = Math.min(text.length, Math.max(0, item.start - mark));
       report.problems.push({ id: item.id ?? ANNOTATOR, level, message: item.message, start, end: Math.min(text.length, Math.max(start, item.end - mark)), owner: place(item.owner),
         ...item.edits ? { fix: item.fix, edits: item.edits.map(([from, to, words]) => [from - mark, to - mark, words]) } : {} });

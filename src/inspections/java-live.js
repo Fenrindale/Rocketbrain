@@ -8,8 +8,8 @@ const { bundledEngine } = require('../java/bundled-engine');
 const { changed, smallChange } = require('../java/introduce');
 const { contained } = require('../project-files');
 const { problemTable } = require('./checks');
-const { engineOptions, optionValues } = require('./inspections-vscode');
-const { InspectedFile, fixEdits, stateIn, suppressEdit, suppressPlaces, suppressStatement } = require('./inspection-run');
+const { chosenOptions, engineOptions, optionValues } = require('./inspections-vscode');
+const { InspectedFile, fixEdits, stateIn, suppressEdit, suppressPlaces, suppressStatement, waysOf } = require('./inspection-run');
 const { LiveInspector, Superseded } = require('./java-inspector');
 const { inspections: catalog } = require('./profile');
 const { showTypeInfo, typeInfoOffset } = require('../type-info');
@@ -32,7 +32,7 @@ function checksOf({ tools }) {
   if (on.CatchMayIgnoreException && option('CatchMayIgnoreException', 'm_ignoreCatchBlocksWithComments')) checks.push('CatchMayIgnoreException.comments');
   if (on.EmptyStatementBody && option('EmptyStatementBody', 'm_reportEmptyBlocks')) checks.push('EmptyStatementBody.blocks');
   if (on.EmptyStatementBody && option('EmptyStatementBody', 'commentsAreContent')) checks.push('EmptyStatementBody.comments');
-  return { checks, options: engineOptions({ tools: on }) };
+  return { checks: [...checks, ...chosenOptions(on)], options: engineOptions({ tools: on }) };
 }
 
 /**
@@ -143,7 +143,7 @@ function registerLiveInspections(context, vscode, { java, inspections, output, e
   function show(document, state) {
     const at = inspections.active(), list = [];
     for (const item of state.file.problems) {
-      const tool = at.tools[item.id], { on, level } = stateIn(tool, at.order ?? [], state.scopes); item.isOn = Boolean(tool) && on; item.level = level; if (!item.isOn || level === 'INFORMATION') continue;
+      const tool = at.tools[item.id], { on, level } = stateIn(tool, at.order ?? [], state.scopes); item.isOn = Boolean(tool) && on; item.level = item.isOffered ? 'INFORMATION' : level; if (!item.isOn || item.level === 'INFORMATION') continue;
       list.push(diagnosticOf(document, item));
     }
     collection.set(document.uri, list.slice(0, MOST_PROBLEMS));
@@ -203,7 +203,7 @@ function registerLiveInspections(context, vscode, { java, inspections, output, e
     for (const item of problemsAt(state, document.offsetAt(range.start), document.offsetAt(range.end))) {
       const row = rows.get(item.id), diagnostics = [diagnosticOf(document, item)], action = title => { const made = new vscode.CodeAction(title, kind); made.diagnostics = diagnostics; return made; };
       const name = item.edits ? undefined : deleted(state, item);
-      if (item.edits) { const made = action(item.fix); made.edit = editOf(document, fixEdits(state.file, [item]).edits); fixes.push({ made, row }); }
+      if (item.edits) for (const way of waysOf(item)) { const made = action(way.fix); made.edit = editOf(document, fixEdits(state.file, [way]).edits); fixes.push({ made, row }); }
       else if (name) { const made = action(`Safe delete '${name}'`); made.command = { command: ACT, title: made.title, arguments: [{ do: 'delete', uri: address(document), start: item.start }] }; fixes.push({ made, row }); }
       else if (!done.has(item.id)) { const made = action(`Inspection '${row.name}' options`); made.command = { command: ACT, title: made.title, arguments: [{ do: 'nothing' }] }; rest.push(made); }
       done.add(item.id);
@@ -264,7 +264,7 @@ function registerLiveInspections(context, vscode, { java, inspections, output, e
     const repairs = [], old = found.get(address(document))?.file;
     if (old) {
       const file = new InspectedFile(old.path, old.text); file.owners = old.owners.map(owner => ({ ...owner })); file.problems = old.problems.map(item => ({ ...item })); file.follow(text);
-      for (const item of problemsAt({ file }, from, to)) { const name = item.edits ? undefined : deleted({ file }, item), more = { isProblem: item.level !== 'INFORMATION' }; if (item.edits) repairs.push({ title: item.fix, ...more, edits: fixEdits(file, [item]).edits }); else if (name) repairs.push({ title: `Safe delete '${name}'`, ...more, removed: item.start }); }
+      for (const item of problemsAt({ file }, from, to)) { const name = item.edits ? undefined : deleted({ file }, item), more = { isProblem: item.level !== 'INFORMATION' }; if (item.edits) for (const way of waysOf(item)) repairs.push({ title: way.fix, ...more, edits: fixEdits(file, [way]).edits }); else if (name) repairs.push({ title: `Safe delete '${name}'`, ...more, removed: item.start }); }
     }
     const source = { path: document.uri.fsPath, text, modules: await modulesFor(document) }, intents = await Promise.resolve(live().offers?.(source, at)).catch(error => { note(error); return []; }) ?? [], types = isCall ? await Promise.resolve(live().types?.(source, at)).catch(() => []) ?? [] : [];
     return { offers: [...repairs, ...intents], isVoid: types.some(item => item.end === at && item.type === 'void') };

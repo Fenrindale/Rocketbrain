@@ -190,6 +190,17 @@ const PROJECT_CHECKS = Object.freeze({
   ThreadRun: "Reports 'run()' on a 'Thread', which starts no thread.",
   ThreadWithDefaultRunMethod: "Reports threads that have nothing to run.",
   WhileLoopSpinsOnField: 'Reports loops without a body that wait for a field to change.',
+
+  // The other groups, each beside the file of the inspector that makes its checks.
+  ...require('./checks/layout'),
+  ...require('./checks/wording'),
+  ...require('./checks/flow'),
+  ...require('./checks/level'),
+  ...require('./checks/bug'),
+  ...require('./checks/use'),
+  ...require('./checks/redundancy'),
+  ...require('./checks/class'),
+  ...require('./checks/library'),
 });
 
 module.exports = { PROJECT_CHECKS };

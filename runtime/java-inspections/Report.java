@@ -10,10 +10,14 @@ import org.eclipse.jdt.core.dom.*;
 final class Report {
   record Edit(int start, int end, String text) {}
   static final class Problem {
-    private final Report report; final String id, message; int start, end; String title; final List<Edit> edits = new ArrayList<>(); boolean error, syntax;
+    private final Report report; final String id, message; int start, end; String title; final List<Edit> edits = new ArrayList<>(); boolean error, syntax, offered; Problem next;
     Problem(Report report, String id, int start, int end, String message) { this.report = report; this.id = id; this.start = start; this.end = end; this.message = message; }
     Problem fix(String name, int from, int to, String text) { if (text == null) return this; title = name; edits.add(new Edit(from, to, shortened(text))); return this; }
     Problem fix(String name, ASTNode node, String text) { return fix(name, node.getStartPosition(), Code.end(node), text); }
+    /** Another way to fix the same problem: the edits that follow belong to it. */
+    Problem other() { return next = new Problem(report, id, start, end, message); }
+    /** Nothing is shown at the place: Alt+Enter only offers the fix. */
+    Problem offered() { offered = true; return this; }
     /** "~java.util.Objects" is written as "Objects", with an import where the file has none. */
     private String shortened(String text) {
       java.util.regex.Matcher named = NAMED.matcher(text); StringBuilder out = new StringBuilder();

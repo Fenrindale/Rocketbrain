@@ -49,6 +49,9 @@ function withOptions(id, kept, values) {
   return next;
 }
 
+/** The options that are ticked, as the Java inspector is asked about them: "IdOfTheInspection.nameOfTheOption". */
+const chosenOptions = tools => Object.keys(OPTIONS).filter(id => tools[id]).flatMap(id => Object.entries(optionValues(id, tools[id])).filter(([, value]) => value).map(([name]) => `${id}.${name}`));
+
 const shownIn = tool => tool.on || tool.scopes.some(scope => scope.on);
 // Whether a problem of the inspection can appear anywhere with this profile.
 const reports = tool => tool.on && (tool.scopes.length ? tool.rest && tool.level !== 'INFORMATION' || tool.scopes.some(scope => scope.on && scope.level !== 'INFORMATION')
@@ -349,4 +352,4 @@ function registerInspections(context, vscode, { getMode = () => 'intellij', proj
   return api;
 }
 
-module.exports = { COMMANDS, INTENTIONS_COMMAND, USE_COMMAND, OPTIONS, engineOptions, optionValues, registerInspections, shownIn };
+module.exports = { COMMANDS, INTENTIONS_COMMAND, USE_COMMAND, OPTIONS, chosenOptions, engineOptions, optionValues, registerInspections, shownIn };
