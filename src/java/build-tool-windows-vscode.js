@@ -111,7 +111,10 @@ function registerBuildToolWindows(vscode, workbench, output, context) {
   function withProgress(title,work) {
     return vscode.window.withProgress ? vscode.window.withProgress({
       location:vscode.ProgressLocation?.Notification || 15,title,cancellable:true
-    },(_progress,cancellation)=>work(cancellation)) : work(undefined);
+    },async (_progress,cancellation) => {
+      try { return await work(cancellation); }
+      catch (problem) { if (cancellation?.isCancellationRequested) problem.isCancelled = true; throw problem; }
+    }) : work(undefined);
   }
   function nextWorkspaceChange() {
     if (!vscode.workspace.onDidChangeWorkspaceFolders) {
@@ -199,7 +202,8 @@ function registerBuildToolWindows(vscode, workbench, output, context) {
       {modal:true},'Reload All');
     if (choice !== 'Reload All') return null;
     for (const item of reviewed) {
-      currentProject(tool,item.node,{allowChangedBuildFiles:true});
+      // A module whose folder was away for a moment may leave the list while the question stands. The reload of its build brings it back.
+      if (nodeNow(tool,item.node) || !reviewed.some(one => one.members.includes(item.project.root))) currentProject(tool,item.node,{allowChangedBuildFiles:true});
       if (descriptor(item.project,roots()) !== item.file ||
           M.buildFingerprint(item.project.root) !== item.fingerprint ||
           M.hash(fs.readFileSync(item.file,'utf8')) !== item.digest ||
@@ -527,14 +531,19 @@ function registerBuildToolWindows(vscode, workbench, output, context) {
       if (event.visible) refreshView();
     }));
     for (const name of tool === 'gradle' ? [...ACTIONS,...GRADLE_ACTIONS] : ACTIONS) subscriptions.push(vscode.commands.registerCommand(command(tool,name),arg => {
-      if (busy.has(tool)) return Promise.resolve(null);
-      busy.add(tool);
+      // One change of the projects at a time. What only runs or opens something does not wait for it.
+      const isChange = !['runTask','dependencies','openBuildFile'].includes(name);
+      if (isChange && busy.has(tool)) {
+        void vscode.window.showInformationMessage(`${WINDOWS[tool].title}: The projects are being read. Try again when that is done.`);
+        return Promise.resolve(null);
+      }
+      if (isChange) busy.add(tool);
       return Promise.resolve().then(() => action[name](tool,arg)).catch(problem => {
         output?.appendLine?.(`${WINDOWS[tool].title} tool window: ${problem.message}`);
-        // Not waited for: the buttons work again while the message stands there.
-        void vscode.window.showErrorMessage(`${WINDOWS[tool].title}: ${problem.message}`);
+        // Not waited for: the buttons work again while the message stands there. Who pressed Cancel knows that it ended.
+        if (!problem.isCancelled) void vscode.window.showErrorMessage(`${WINDOWS[tool].title}: ${problem.message}`);
         return null;
-      }).finally(() => busy.delete(tool));
+      }).finally(() => { if (isChange) busy.delete(tool); });
     }));
   }
   if (vscode.workspace.onDidChangeWorkspaceFolders) subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(refreshView));

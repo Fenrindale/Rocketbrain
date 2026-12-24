@@ -167,6 +167,28 @@ test('a reload brings a module that the engine does not have, and one whose fold
   fs.renameSync(away, core); seen('Create', core); await until(() => jobs.sent.length === 1); assert.ok(await press('reloadAll')); assert.deepEqual([errors, names(), jobs.most], [[], ['core', 'shop', 'tool', 'web'], 1]);
 });
 
+test('a module that leaves the list while the question stands is brought back by the reload', async t => {
+  const { press, errors, names, root, forget, seen, editor: { vscode } } = await shop(t, ['core', 'web']), core = path.join(root, 'core'), away = path.join(root, '..', 'core'); let asked;
+  vscode.window.showWarningMessage = async (text, _options, button) => { asked = text; await until(() => names().length === 2); return button; };
+  // Its folder was away for a moment. The list still has it when the button is pressed, and reads the projects again a second later.
+  fs.renameSync(core, away); forget('core'); seen('Delete', core); fs.renameSync(away, core); seen('Create', core); const result = await press('reloadAll');
+  assert.equal(asked, 'Reload all 3 Maven projects? Build configuration may run during import.'); assert.deepEqual([errors, names()], [[], ['core', 'shop', 'web']]); assert.ok(result?.length);
+});
+
+test('Cancel ends a reload without an error message, and other failures are still told', async t => {
+  const { press, errors, jobs, editor: { vscode } } = await shop(t, ['core']), source = new vscode.CancellationTokenSource(); vscode.window.withProgress = (_options, work) => work({}, source.token);
+  jobs.isSilent = true; const asked = press('reloadAll'); await until(() => jobs.updates); source.cancel(); assert.equal(await asked, null); assert.deepEqual(errors, []); jobs.isSilent = false;
+  vscode.window.withProgress = () => { throw Error('It went wrong.'); }; await until(() => !jobs.updates); assert.equal(await press('reloadAll'), null); assert.deepEqual(errors, ['Maven: It went wrong.']);
+});
+
+test('while the projects are read again a second reload says so, and what changes nothing still works', async t => {
+  const { press, errors, jobs, pom, editor: { vscode } } = await shop(t, ['core']), told = [], opened = []; vscode.window.showInformationMessage = async text => { told.push(text); };
+  vscode.workspace.openTextDocument = async uri => uri.fsPath; vscode.window.showTextDocument = async file => { opened.push(file); return file; };
+  jobs.isSilent = true; const first = press('reloadAll'); await until(() => jobs.updates); assert.equal(await press('reloadAll'), null); assert.equal(await press('openBuildFile'), pom); jobs.isSilent = false;
+  assert.equal((await first).length, 2); assert.deepEqual([errors, told, opened, jobs.sent.length], [[], ['Maven: The projects are being read. Try again when that is done.'], [pom], 1]);
+  assert.equal((await press('reloadAll')).length, 2, 'and afterwards it works again');
+});
+
 test('a module that the engine cannot take in does not hold a reload up for minutes', async t => {
   const { press, errors, jobs, declare, add, root } = await shop(t, ['core']); add('odd'); declare(['core', 'odd']); const { existsSync } = fs, odd = path.join(root, 'odd', 'pom.xml'), start = Date.now(), { now } = Date;
   t.mock.method(fs, 'existsSync', file => file === odd && jobs.isHeld ? false : existsSync(file)); // The clock goes fifty times as fast.
