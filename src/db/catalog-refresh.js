@@ -54,10 +54,11 @@ async function identity(query) {
     dialect: /MariaDB/i.test(version) ? 'mariadb' : 'mysql' };
 }
 
+/** The tables and views that are there now, or undefined where there are more than are looked at one by one. */
 async function inventory(query, schema, names) {
   const { rows } = await query('SELECT TABLE_NAME,TABLE_TYPE FROM information_schema.TABLES WHERE ' + exact('TABLE_SCHEMA') +
     objectFilter('TABLE_NAME', names) + ' ORDER BY CAST(TABLE_NAME AS BINARY) LIMIT ' + (limits.objects + 1), [schema, ...(names ?? [])]);
-  if (rows.length > limits.objects) throw Error('The schema has more than 120 visible objects. Refresh the full schema or select objects.');
+  if (rows.length > limits.objects) return undefined;
   const observed = rows.map(([name, type]) => ({ name: identifier(name, { table: true }),
     kind: type === 'VIEW' ? 'view' : ['BASE TABLE', 'SYSTEM VERSIONED'].includes(type) ? 'table' : 'unknown' }));
   if (new Set(observed.map(row => row.name)).size !== observed.length) throw Error('The database returned ambiguous object identities.');
@@ -119,6 +120,10 @@ function applyProgramResult(before, coverage, observed, names) {
   return { triggers, routines: observed.routines ?? before.routines };
 }
 
+/**
+ * Compares the tables and views of a schema with `before` and reads those that changed, or the named ones: { catalog, report, fingerprints, processed }.
+ * { full: true } where the schema is too large for that. The caller then reads it whole.
+ */
 async function readCatalogRefresh(query, schema, request, revision) {
   const { before, fingerprints = new Map(), assertCurrent = () => {} } = request;
   const names = selectedNames(request.names);
@@ -140,6 +145,7 @@ async function readCatalogRefresh(query, schema, request, revision) {
     throw Error('The server SQL mode or identifier rules changed. Refresh the full live catalog.');
   }
   const observed = await inventory(checkQuery, schema, names);
+  if (!observed) return { full: true };
   const programs = await observePrograms(checkQuery, schema, names, check);
   const present = new Map(observed.map(item => [item.name, item]));
   const objects = new Map([...before.tables, ...before.views].map(item => [item.name, item]));
@@ -212,9 +218,7 @@ async function readCatalogRefresh(query, schema, request, revision) {
     views: sorted.filter(item => item.kind === 'view'), coverage, complete: Object.values(coverage).every(status => status === 'loaded'),
     warnings: before.warnings.filter(warning => coverage[warning.area] !== 'loaded'),
     refresh: { mode: report.mode, checkedAt: new Date().toISOString(), staleObjects: [...stale.values()], stableCoverage } };
-  if (Buffer.byteLength(JSON.stringify(catalog)) > limits.mergedBytes) {
-    throw Error('The refreshed catalog exceeds its 32 MiB limit.');
-  }
+  if (Buffer.byteLength(JSON.stringify(catalog)) > limits.mergedBytes) return { full: true };
   return { catalog, report, fingerprints: nextFingerprints, processed };
 }
 

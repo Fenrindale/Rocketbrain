@@ -13,12 +13,12 @@ const { TableEditor } = require('./table-editor');
 const { LiveGrid } = require('./live-grid');
 const { LiveTables } = require('./live-table');
 const { relatedRowsFromObservation } = require('./db/related-rows');
-const { treePlace, placeValue } = require('./db/tree-place');
 const { runStatements } = require('./db/run-statements');
 const { crossLogicalKey } = require('./db/cross-schema-logical');
 const { keyParameters } = require('./db/sql-related-source');
 const { randomUUID } = require('node:crypto');
 const { logicalKey, scopeKey, logicalEdges } = require('./db/schema-erd');
+const { targetOf } = require('./db/source-contents');
 const { tableLayoutConnectionKey } = require('./db/result-layouts');
 const { createMetadataCache, observeCatalogIdentity } = require('./db/metadata-cache');
 const { runCatalogOperation } = require('./db/catalog-refresh');
@@ -33,22 +33,23 @@ const demoHistoryKey = require('node:crypto').createHash('sha256').update('rocke
 
 function activeDatabaseTreeSchema(schemaTree, state) {
   const roots = schemaTree.getChildren();
-  let source = state.profile?.id && roots.find(item => item.kind === 'profile' && item.profileId === state.profile.id);
-  if (!source && state.profile?.id) {
-    for (const root of roots.filter(item => item.kind === 'group')) {
-      source = schemaTree.getChildren(root).find(item => item.kind === 'profile' &&
-        item.profileId === state.profile.id);
-      if (source) break;
+  // A data source stands at the top, in a group or in a folder, and a folder may stand in another one.
+  const sourceIn = rows => {
+    const own = rows.find(item => item.kind === 'profile' && item.profileId === state.profile.id);
+    if (own) return own;
+    for (const row of rows.filter(item => ['group', 'source-folder'].includes(item.kind))) {
+      const found = sourceIn(schemaTree.getChildren(row));
+      if (found) return found;
     }
-  }
-  source ||= roots.find(item => item.kind === 'database' && item.catalogDatabase === state.metadata?.database);
+  };
+  const source = state.profile?.id && sourceIn(roots) || roots.find(item => item.kind === 'database' && item.catalogDatabase === state.metadata?.database);
   const schema = source && schemaTree.schemaRowsOf(source).find(item => item.schemaName === state.metadata?.database);
   return { source, schema };
 }
 
 async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTree, isVirtualSqlPreview = () => false,
   analysisOnlySql = () => false, { sampleData = true, datasetWorkflows = true, desktop = false, backgroundTasks,
-    getJavaWorkbench, generatedMetadataForDirectory, getFileScopes, fileNote } = {}) {
+    getJavaWorkbench, generatedMetadataForDirectory, getFileScopes, fileNote, contents, profileOf = () => undefined } = {}) {
   const { isProfileConsole: isVirtualProfileConsole, registerProfileConsoleFiles } = require('./db/profile-console-files');
   const profileFiles = registerProfileConsoleFiles(vscode, context);
   const managedConsoles = require('./db/managed-console-files').createManagedConsoleFiles(
@@ -98,6 +99,22 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   const consoleRuns = new Map(), consoleBusy = id => state.running.has(id) || consoleRuns.has(id);
   const metadataCache = createMetadataCache(context.workspaceState, { isTrusted: () => vscode.workspace.isTrusted && !state.disposed });
   let catalogFingerprints = new Map();
+  // Where `contents`, the store of what was read last (db/source-contents.js), has the data source Database Explorer is connected to; and
+  // the catalog in `state` that is only the last known one, as the schema could not be read again.
+  let catalogPlace, lastKnownCatalog;
+  /**
+   * The place of a saved data source in the store: { id, target, schema }. `profileOf(id)` tells its saved profile, as that of a connection does
+   * not say how it reached its server. A `connection` that was opened before the profile was changed may lead to another server: no place.
+   */
+  function sourcePlace(id, connection, database) {
+    const saved = contents && id && vscode.workspace.isTrusted ? profileOf(id) : undefined;
+    if (!saved || connection !== undefined && connection !== tableLayoutConnectionKey(undefined, { ...saved, database })) return undefined;
+    return { id: saved.id, target: targetOf(saved), schema: saved.database };
+  }
+  /** Keeps what was read. Without the server's rules for names a catalog is of no use to a console, so it takes the place of nothing. */
+  function keepContents(place, catalog, started) {
+    if (place && catalog?.semanticContextObserved) void contents.put(place, catalog.database, catalog, started);
+  }
   const cacheScheme = 'rocketbrain-offline-db-metadata';
   const analysisMetadata = () => (vscode.workspace.isTrusted ? state.offlineMetadata?.catalog : undefined) || state.metadata;
   const offlineDocumentsChanged = new vscode.EventEmitter();
@@ -380,17 +397,32 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     return ['schema-migration','stream-import','table-transfer','database-admin','native-dump','metadata-refresh'].some(key=>state.running.has(key));
   };
   const databaseGuard=(db,epoch)=>()=>vscode.workspace.isTrusted&&!state.disposed&&!state.switching&&state.db===db&&state.epoch===epoch;
-  function assertExclusiveReady(){reconcileStreamTransactions();if(!vscode.workspace.isTrusted||!state.mysql||state.disposed||state.switching)throw new Error('Connect to MySQL or MariaDB in a trusted workspace first.');if(state.running.size||state.connecting.size)throw new Error('Finish the current database operation or pending import transaction first.');}
+  function assertMysql(){if(!vscode.workspace.isTrusted||!state.mysql||state.disposed||state.switching)throw new Error('Connect to MySQL or MariaDB in a trusted workspace first.');}
+  function assertExclusiveReady(){reconcileStreamTransactions();assertMysql();if(state.running.size||state.connecting.size)throw new Error('Finish the current database operation or pending import transaction first.');}
   function streamFor(db){let manager=streamManagers.get(db);if(!manager){manager=new(require('./db/import-stream').StreamImporter)(db,{onStateChange:()=>{reconcileStreamTransactions();updateStatus();}});streamManagers.set(db,manager);}return manager;}
   async function closeDatabaseResources(db){const manager=streamManagers.get(db);if(manager){await manager.dispose();streamManagers.delete(db);}await mysqlTables.retire(db,()=>db.dispose());}
-  /** Reads the schema again after its objects changed. The rows of Database Explorer stay until the new ones are there; when they cannot be read, none are left. */
+  /**
+   * Nothing newer could be read: Database Explorer goes on showing what was read last, and says "last known" at its tables. These are no other
+   * names, so nobody is told of a new catalog. The number of schemas would be asked for again, and lost, because the server does not answer.
+   */
+  function keepLastKnown() {
+    const { metadata } = state, reason = 'The schema could not be read again. These are its last known objects.';
+    if (!metadata || metadata === lastKnownCatalog) return;
+    // The tables stay the same objects, as the rows of the tree know them. Only the catalog around them is a new one: the store has the other.
+    state.metadata = lastKnownCatalog = { ...metadata, refresh: { ...metadata.refresh, staleObjects: [...metadata.tables, ...metadata.views].map(({ name }) => ({ name, reason })) } };
+    catalogFingerprints.clear();
+    if (catalogPlace) contents.markStale(catalogPlace, metadata.database, reason);
+    schemaTree.refresh();
+  }
+  /** Reads the schema again after its objects changed. */
   async function refreshAfterSchemaAttempt(db, epoch, report) {
     const current = () => !state.disposed && db === state.db && epoch === state.epoch;
     if (!current()) return;
     let found = { state: 'refreshed' };
     try { await refreshSchema(); } catch {
       found = { state: 'failed', message: 'Refresh database metadata explicitly before further schema work.' };
-      if (current()) { state.metadata = null; state.schema = []; schemaTree.refresh(); connectionEvents.fire({ epoch, mysql: true, metadata: null }); }
+      // The statements may have changed what others read of the server, so they are told, though the names are the old ones.
+      if (current()) { keepLastKnown(); connectionEvents.fire({ epoch, mysql: state.mysql, metadata: analysisMetadata() }); }
     }
     if (report) report.metadataRefresh = found;
   }
@@ -606,30 +638,51 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       needsMysql, trusted: () => vscode.workspace.isTrusted, busy: exclusiveDatabaseWork, assertReady: assertExclusiveReady, updateStatus
     });
   }
-  function publishCatalog(metadata, schema) {
+  /** `started`: when the read began, as the store of the contents counts it. */
+  function publishCatalog(metadata, schema, started) {
+    keepContents(catalogPlace, metadata, started);
     state.schema = schema;
     state.metadata = metadata;
     schemaTree.refresh();
     connectionEvents.fire({ epoch: state.epoch, mysql: state.mysql, metadata: analysisMetadata() });
   }
+  /** The whole schema, read and shown. When that fails, the one before stays. */
+  async function readWholeCatalog({ db, mysql, id, current, assertCurrent }) {
+    const started = contents?.begin();
+    let metadata = null;
+    if (mysql) {
+      try { metadata = await db.metadata(); }
+      catch (error) { if (current()) keepLastKnown(); throw error; }
+    }
+    const schema = metadata ? [...metadata.tables, ...metadata.views] : await db.schema();
+    assertCurrent();
+    catalogFingerprints.clear();
+    publishCatalog(metadata, schema, started);
+    if (metadata) await verifySavedMetadata(db, id, metadata, () => current() && state.metadata === metadata);
+    return metadata;
+  }
   function refreshSchema() {
-    return readCatalogOperation(async ({ db, mysql, id, current, assertCurrent }) => {
-      const metadata = mysql ? await db.metadata() : null;
-      const schema = metadata ? [...metadata.tables, ...metadata.views] : await db.schema();
-      assertCurrent();
-      catalogFingerprints.clear();
-      publishCatalog(metadata, schema);
-      if (metadata) await verifySavedMetadata(db, id, metadata, () => current() && state.metadata === metadata);
-    });
+    return readCatalogOperation(async read => { await readWholeCatalog(read); });
+  }
+  /** What a refresh of objects tells when the whole schema was read in its place. */
+  function wholeRefreshReport(before, catalog, names) {
+    const namesOf = ({ tables, views }) => new Set([...tables, ...views].map(item => item.name)), was = namesOf(before), now = namesOf(catalog), isLoaded = area => catalog.coverage?.[area] === 'loaded';
+    const chosen = names ?? [...new Set([...was, ...now])], gone = chosen.filter(name => !now.has(name));
+    return { mode: 'full', database: catalog.database, revision: catalog.revision, checked: now.size, refreshed: chosen.filter(name => now.has(name)), unchanged: [],
+      removedFromView: gone.filter(name => was.has(name)), notVisible: gone.filter(name => !was.has(name)), failed: [], definitionsUnavailable: [],
+      triggerMetadataAvailable: isLoaded('triggers'), routineMetadataAvailable: isLoaded('routines') };
   }
   function refreshLiveObjects(names) {
-    return readCatalogOperation(async ({ db, id, before, current, assertCurrent }) => {
-      const { catalog, report, fingerprints, processed } = await db.refreshCatalog({
+    return readCatalogOperation(async read => {
+      const { db, id, before, current, assertCurrent } = read, started = contents?.begin();
+      // Objects are compared with a catalog this connection read. The last known one is not, and a very large one is not compared at all.
+      const { full, catalog, report, fingerprints, processed } = before && before === lastKnownCatalog ? { full: true } : await db.refreshCatalog({
         before, names, fingerprints: catalogFingerprints, assertCurrent
       });
+      if (full) return wholeRefreshReport(before, await readWholeCatalog(read), names);
       assertCurrent();
       catalogFingerprints = fingerprints;
-      publishCatalog(catalog, [...catalog.tables, ...catalog.views]);
+      publishCatalog(catalog, [...catalog.tables, ...catalog.views], started);
       if (id && metadataCache.has(id)) {
         try {
           const identity = await observeCatalogIdentity(db, catalog);
@@ -691,6 +744,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       state.epoch++; state.db = next; state.schema = knownSchema; state.metadata=metadata;state.label = label; state.mysql = mysql;state.profile=profile;
       catalogFingerprints.clear();
       state.tableLayoutConnection = tableLayoutConnection;
+      catalogPlace = sourcePlace(profile?.id, tableLayoutConnection, profile?.database);
       state.offlineMetadata = undefined;
       connectionEvents.fire({ epoch: state.epoch, label: state.label, mysql,metadata });
       for (const binding of tableSessions.values()) {
@@ -714,9 +768,11 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     const next = new MysqlService(config, { reportActivity: activityLog.createReporter(), reportSession: updateStatus }); state.candidates.add(next);
     if (profile?.id) pendingProfileSources.set(next, profile.id);
     try {
+      const layoutConnection = tableLayoutConnectionKey(config, profile);
+      const place = sourcePlace(profile?.id, layoutConnection, profile?.database), started = contents?.begin();
       const metadata = await next.metadata();
       const schema = [...metadata.tables,...metadata.views];
-      const layoutConnection = tableLayoutConnectionKey(config, profile);
+      keepContents(place, metadata, started);
       const endpoint = require('./db/local-transport').transportLabel(config.transport) || config.host;
       await switchDatabase(next, profile ? profile.name+' · '+config.database : `${config.database} @ ${endpoint}`,
         true, schema, expectedEpoch, metadata, profile, layoutConnection);
@@ -947,8 +1003,9 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       sharedSessionId: ['single-shared', 'shared-introspection'].includes(sessionControl) ? id : 'default' });
     const sessionId = activeShared ? db.clientSessionId('console', id) : id;
     const endpoint = profile.transport?.kind || `${profile.host || config.host}:${profile.port || config.port || 3306}`;
-    const record = { db, epoch, label, endpoint, sessionControl, readOnly, ownsDb: !activeShared,
-      routeKey: tableLayoutConnectionKey(config, profile),
+    const routeKey = tableLayoutConnectionKey(config, profile);
+    const record = { db, epoch, label, endpoint, sessionControl, readOnly, ownsDb: !activeShared, routeKey,
+      place: sourcePlace(profile.id, routeKey, profile.database),
       profile: { id: profile.id, name: profile.name, database: config.database } };
     state.connecting.add(sessionId);
     if (!activeShared) { state.candidates.add(db); pendingProfileSources.set(db, profile.id); }
@@ -1920,25 +1977,44 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (binding) return profileSessions.get(binding.id)?.dialect;
     return connectable(document) ? consoleConnector.dialect(consoleSourceId(document)) : undefined;
   }
-  // A console that has no session yet is completed and checked with what its data source shows in Database Explorer, as in the
-  // originals. Nothing is connected for it.
+  // A console that has no session yet is completed and checked with what its data source shows in Database Explorer or, while that is not
+  // connected, with what was read of it last, as in the originals. Nothing is connected for it.
+  const keptAsked = new Set(), keptNumbers = new WeakMap();
+  /** What was read last of the schema that a data source opens with. The first question reads it from the disk, and an event tells when it is there. */
+  function keptCatalog(id) {
+    const place = sourcePlace(id), catalog = place?.schema ? contents.peek(place, place.schema) : undefined;
+    if (catalog) { if (!keptNumbers.has(catalog)) keptNumbers.set(catalog, ++sequence); return catalog; }
+    const asked = place?.schema && JSON.stringify([place.id, place.target, place.schema]);
+    if (asked && !keptAsked.has(asked)) { keptAsked.add(asked); void contents.schema(place, place.schema); }
+    return undefined;
+  }
+  if (contents) context.subscriptions.push(contents.onDidChange(({ sourceId, from }) => {
+    const id = sourceId.toLowerCase();
+    if (from === 'stale' || state.disposed || state.mysql && state.profile?.id?.toLowerCase() === id) return;
+    const isWithoutSession = document => document.languageId === 'sql' && isQueryFile(document) && consoleSourceId(document)?.toLowerCase() === id && !catalogSession(document);
+    if (vscode.workspace.textDocuments.some(isWithoutSession)) profileSessionEvents.fire();
+  }));
   function sourceCatalogKey(document) {
     if (!vscode.workspace.isTrusted || state.disposed || !connectable(document)) return undefined;
     const id = consoleSourceId(document);
     if (state.profile?.id?.toLowerCase() === id.toLowerCase()) return state.mysql && !state.offlineMetadata && state.metadata
       ? JSON.stringify(['source', id, state.epoch, state.metadata.revision ?? null, consoleSchemaChanges]) : undefined;
     const key = consoleConnector.catalogKey?.(id);
-    return key ? JSON.stringify(['source', id, key, consoleSchemaChanges]) : undefined;
+    if (key) return JSON.stringify(['source', id, key, consoleSchemaChanges]);
+    const kept = keptCatalog(id);
+    return kept && JSON.stringify(['source', id, 'kept', keptNumbers.get(kept)]);
   }
+  /** Several consoles are given the same object, and the store and Database Explorer have it too: nobody writes into it. */
   async function sourceCatalog(document, named) {
     const id = consoleSourceId(document);
-    return state.profile?.id?.toLowerCase() === id.toLowerCase() ? structuredClone(state.metadata) : consoleConnector.catalog(id, named);
+    if (state.profile?.id?.toLowerCase() === id.toLowerCase()) return state.metadata;
+    return keptCatalog(id) ?? consoleConnector.catalog(id, named);
   }
-  /** The connection of a console that tells what its schema holds: { db, database }. Undefined while the console has none. */
+  /** The connection of a console that tells what its schema holds: { db, database, place }. Undefined while the console has none. */
   function catalogSession(document) {
     const binding = existingBinding(document), db = binding && profileSessions.has(binding.id) ? consoleDatabase(binding.id) : undefined;
     const { connected, database, needsReconnect } = db?.getSessionState(binding.id) ?? {};
-    return connected && database && !needsReconnect ? { db, database } : undefined;
+    return connected && database && !needsReconnect ? { db, database, place: profileSessions.get(binding.id).place } : undefined;
   }
   async function connectConsole(document) {
     const lost = lostSource(document);
@@ -2114,38 +2190,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     }
     return runSql(selectedSql(editor, {allowProfile:true}), editor.document,{userQuery:true});
   }
-  async function openTable(target, assertSource = () => {}) {
-    if (state.offlineMetadata) throw Error('Connect to preview table rows while using cached metadata.');
-    const name = typeof target === 'string' ? target : target?.table?.name;
-    const table = typeof name === 'string' && state.schema.find(item => item.name === name);
-    if (!table) return;
-    if (typeof target !== 'string' && target.table !== table) throw Error('The catalog changed. Choose the table again.');
-    const { db, epoch } = state;
-    function assertTable() {
-      assertSource();
-      if (state.disposed || state.switching || state.db !== db || state.epoch !== epoch || !state.schema.includes(table)) {
-        throw Error('The catalog changed. Choose the table again.');
-      }
-    }
-    const quoted = state.mysql ? '`' + name.replace(/`/g, '``') + '`' : '"' + name.replace(/"/g, '""') + '"';
-    const sql = `SELECT * FROM ${quoted} LIMIT ${state.mysql ? 200 : 100};`;
-    if (!state.mysql) {
-      const editor = await openSql(sql, assertTable);
-      assertTable();
-      return runSql(sql, editor.document);
-    }
-    if (desktop && state.profile?.id) return openMysqlData({ db, profile: state.profile }, { name, schema: state.metadata?.database, kind: table.kind });
-    const key = JSON.stringify([epoch, state.metadata?.database || state.profile?.database || '', name]);
-    return openMysqlTable({ db, epoch, name, key, sql, assertTable });
-  }
-  /** The data of a MySQL or MariaDB table in the tab every other engine has too. `owner`: { db, profile }, the connection it is read from. */
-  function openMysqlData({ db, profile }, { name, schema, kind }, where, { column } = {}) {
-    const place = schema || profile.database;
-    return liveTables.open({ key: JSON.stringify(['mysql', profile.id, place, name]), source: { id: profile.id, name: profile.name }, table: name, schema: place, kind, dialect: 'mysql', where, column,
-      // A source that is connected in Database Explorer by now is the one to read from.
-      createService: () => mysqlTables.service(state.mysql && state.profile?.id === profile.id ? state.db : db),
-      openDefinition: () => openConsoleDefinition(profile, { schema: place, name }), openRelated: (object, filter) => openMysqlData({ db, profile }, object, filter) });
-  }
+  const { openTable, openMysqlData, openMysqlObjectData } = require('./db/mysql-table-data').createMysqlTableData({ state, desktop, liveTables, mysqlTables,
+    openSql, runSql, openMysqlTable, openConsoleDefinition });
   async function openMysqlTable({ db, epoch, name, key, sql, assertTable, connection, profileSessionId }) {
     const existing = results.tableRecord(key);
     if (existing) {
@@ -2616,49 +2662,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     const view = vscode.window.createTreeView('rocketbrain.databases',
       { treeDataProvider: schemaTree, canSelectMany: true });
     databaseTreeView = view;
-    function selectedTable() {
-      const item = view.activeItem;
-      if (view.visible && item?.kind === 'table' && state.mysql &&
-          !state.disposed && !state.switching && !state.offlineMetadata && state.schema.includes(item.table)) {
-        return item;
-      }
-    }
-    function selectedJdbcObject() {
-      const item = view.activeItem;
-      if (view.visible && item?.kind === 'jdbc-object' &&
-          ['rocketbrain.jdbcObjectTable', 'rocketbrain.jdbcObjectView'].includes(item.contextValue)) return item;
-    }
-    function publishTableSelection() {
-      void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseTableSelected', Boolean(selectedTable()));
-      void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseObjectDataSelected',
-        Boolean(selectedTable() || selectedJdbcObject() || view.visible && view.activeItem?.objectTarget));
-      // The toolbar's Refresh needs a selected row, its Edit Data and DDL one that is or belongs to an object.
-      const row = view.visible ? view.activeItem : undefined;
-      void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseRowSelected', Boolean(row?.kind && row.kind !== 'group'));
-      const place = treePlace(row);
-      void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseTreePlace', place ? placeValue(place).replace('rocketbrain.tree.', '') : '');
-      void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseTreeSeveral', view.visible && (view.selection?.length ?? 0) > 1);
-      // File > New after Database Explorer: a folder of data sources, a data source, or a row below one.
-      void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseTreeRow', !row?.kind ? '' : row.kind === 'source-folder' && typeof row.folderPath === 'string' && row.folderPath ? 'folder'
-        : row.kind === 'profile' || /-profile$/u.test(row.kind) ? 'source' : row.kind === 'group' ? '' : 'other');
-      databaseTreeSelectionEvents.fire();
-    }
-    // A refresh forgets the selected row until the view has asked for the rows again.
-    let selectionTimer;
-    context.subscriptions.push(view, view.onDidChangeActiveItem(publishTableSelection), ...view.onDidChangeSelection ? [view.onDidChangeSelection(publishTableSelection)] : [], view.onDidChangeVisibility(publishTableSelection),
-      schemaTree.onDidChangeTreeData(() => { publishTableSelection(); clearTimeout(selectionTimer); selectionTimer = setTimeout(publishTableSelection, 500); selectionTimer.unref?.(); }),
-      { dispose: () => clearTimeout(selectionTimer) });
-    command('rocketbrain.openSelectedTable', () => {
-      const item = selectedTable();
-      if (item && vscode.workspace.isTrusted) return vscode.commands.executeCommand('rocketbrain.openTable', item);
-      const jdbc = selectedJdbcObject();
-      if (jdbc && vscode.workspace.isTrusted) return vscode.commands.executeCommand('rocketbrain.jdbc.openObjectData', jdbc);
-    });
-    command('rocketbrain.generateSelectedTableDdl', () => {
-      const item = selectedTable();
-      if (item && vscode.workspace.isTrusted) return vscode.commands.executeCommand('rocketbrain.db.sqlGenerator', item);
-    });
-    publishTableSelection();
+    require('./db/explorer-selection-vscode').registerExplorerSelection(context, vscode, { state, view, schemaTree, databaseTreeSelectionEvents, command });
     // The Project header ends its tree buttons with Collapse All, as in IntelliJ IDEA.
     const projectView = vscode.window.createTreeView('rocketbrain.project', { treeDataProvider: project, canSelectMany: true,
       showCollapseAll: true, ...desktop && { dragAndDropController: require('./project-files-vscode').createProjectDrag(vscode) } });
@@ -2839,7 +2843,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
 
   const api = {
     ...require('./db/authoring-facade').authoringFacade({state,assertReady:assertExclusiveReady,pendingDraft:pendingTableDraft,isTrusted:()=>vscode.workspace.isTrusted,sessions:()=>[...bindings.values()].map(binding=>state.db.getSessionState(binding.id)),updateStatus,refresh:refreshAfterSchemaAttempt}),
-    dispose:disposeDatabase,disconnectMysql:disconnect,applySessionMode,activityLog,
+    dispose:disposeDatabase,disconnectMysql:disconnect,applySessionMode,activityLog,writeOutput:line=>output.appendLine(line),
     openLiveConsole,
     activeConnectionProfile:()=>state.profile?structuredClone(state.profile):null,
     activeSessionMode:()=>state.mysql?{ mode:state.db.getSessionControl(),
@@ -2978,9 +2982,12 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         return connected && database && !needsReconnect ? JSON.stringify([binding.id, connectionId, database, schemaRevision, consoleSchemaChanges]) : sourceCatalogKey(document);
       },
       // Of a very large schema the catalog has the columns of some tables only, and those of the tables `named`.
-      read(document, named) {
-        const { db, database } = catalogSession(document) ?? {};
-        return db ? db.metadata(database, { named }) : sourceCatalog(document, named);
+      async read(document, named) {
+        const { db, database, place } = catalogSession(document) ?? {}, started = contents?.begin();
+        if (!db) return sourceCatalog(document, named);
+        const catalog = await db.metadata(database, { named });
+        keepContents(place, catalog, started);
+        return catalog;
       },
       /** The columns of tables that the catalog came without: a Map of the tables with their columns. */
       async columnsOf(document, names) {
@@ -3009,11 +3016,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     catalogSnapshot:()=>analysisMetadata()?structuredClone(analysisMetadata()):null,
     liveCatalogSnapshot:()=>state.mysql&&!state.offlineMetadata&&state.metadata?structuredClone(state.metadata):null,
     liveCatalogIdentity, revealDatabaseObject, routineArgumentTypes,
-    /** The rows of any table or view of the source Database Explorer shows. */
-    openMysqlObjectData(object, where, options) {
-      if (!state.mysql || !state.profile?.id) throw Error('Connect the data source in Database Explorer first.');
-      return openMysqlData({ db: state.db, profile: state.profile }, object, where, options);
-    },
+    openMysqlObjectData,
     /** Runs statements that change objects of the connected source and reads its schema again. `assertSource` throws when the source is gone. */
     async runCatalogStatements({ statements, assertSource, signal }) {
       assertExclusiveReady();
@@ -3162,8 +3165,13 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     inspectRelatedRows, openRelatedRows, returnToRelatedSource,
     onDidChangeDatabase: connectionEvents.event,
     onDidCompleteUserSql: completedUserSql.event,
-    async withDatabaseAdmin(action,{write=false}={}){
+    /**
+     * Lends the connected service. `write` tells of something that runs on the server, true where it may change it: that goes alone. Without it the
+     * catalog is only read, on the metadata session, where one question waits for the other. Consoles and other data sources need not wait for that.
+     */
+    async withDatabaseAdmin(action,{write}={}){
       if(typeof action!=='function')throw Error('Choose a database catalog or privilege operation.');
+      if(write===undefined){assertMysql();const{db,epoch}=state;return action({db,epoch,guard:databaseGuard(db,epoch)});}
       assertExclusiveReady();
       const protection = state.db.getSessionState().writeProtection;
       if (write && protection) {

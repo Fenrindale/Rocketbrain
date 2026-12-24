@@ -12,6 +12,7 @@ const { followDisk } = require('../follow-disk');
 const { hearDisk } = require('../disk-events');
 const { contained } = require('../project-files');
 const { tellCreated } = require('../made-files');
+const { rowSource } = require('./row-source');
 
 async function relativeToTreeRoot(rootPath, targetPath) {
   const rootReal = await fs.realpath(rootPath);
@@ -286,10 +287,9 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
   function selected(node) { return node || view?.activeItem; }
   // New Query Console does not ask: it belongs to the data source selected in Database Explorer, else to the one of the editor in front.
   function sourceInFocus() {
-    const node = database?.selectedDatabaseExplorerItem?.();
-    let inExplorer = dbConnections?.liveConsoles?.ofNode(node)?.id;
-    for (let at = node; at && !inExplorer; at = at.parent) if (at.kind === 'profile') inExplorer = at.profileId;
-    if (node && !inExplorer && !/^(?:duckdb|dynamodb-local)-/u.test(node.kind)) inExplorer = database.activeConnectionProfile?.()?.id;
+    const node = database?.selectedDatabaseExplorerItem?.(), source = rowSource(node);
+    // Only a row above the data sources, such as a folder of them, leaves it to the connected one.
+    const inExplorer = dbConnections?.liveConsoles?.ofNode(node)?.id ?? (node && !source ? database.activeConnectionProfile?.()?.id : source?.id);
     return profileRow(inExplorer) ?? profileRow(database?.describeEditorFile?.(vscode.window.activeTextEditor?.document.uri)?.profileId);
   }
   /** The data source of the console or the file in the editor. */

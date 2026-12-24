@@ -38,6 +38,10 @@ test('drop and truncate are written as DataGrip writes them', () => {
 test('a new name is a statement of its own, or the object is made again', async () => {
   const write = async (target, names, name, script) => statements((await renamer(target, names, script))(name));
   assert.equal(await write({ kind: 'table', name: 'orders', schema: 'shop' }, mysql, 'order lines'), 'rename table orders to `order lines`;');
+  // A table of another schema than the one the connection works in stays in its own.
+  assert.equal(await write({ kind: 'table', name: 'orders', schema: 'stock' }, mysql, 'order lines'), 'rename table stock.orders to stock.`order lines`;');
+  assert.equal(await write({ kind: 'table', name: 'orders', schema: 'stock' }, namesOf({ family: 'jdbc', dialect: 'clickhouse', current: 'shop' }), 'lines'), 'rename table stock.orders to stock.lines;');
+  assert.equal(await write({ kind: 'table', name: 'orders', schema: 'stock' }, namesOf({ family: 'jdbc', dialect: 'postgresql', current: 'shop' }), 'lines'), 'alter table stock.orders\n    rename to lines;');
   assert.equal(await write(part('column', 'note'), namesOf({ family: 'jdbc', dialect: 'sqlserver', current: 'shop' }), "it's"), "exec sp_rename 'orders.note', 'it''s', 'COLUMN';");
   const asked = [], again = await write(part('key', 'two'), mysql, 'pair', async (_what, { renamed }) => { asked.push(renamed); return `alter table orders\n    add constraint \`${renamed}\`\n        unique (a, b);\n\n`; });
   assert.equal(again, 'alter table orders\n    drop key two;\n\nalter table orders\n    add constraint pair\n        unique (a, b);');

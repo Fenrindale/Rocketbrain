@@ -3,8 +3,9 @@
 // The keys that DataGrip answers on a row of Database Explorer (docs/desktop-04920-explorer-row-keys.md). The keys themselves are in
 // desktop/keyboard-defaults.cjs. A row a key has nothing for stays as it is.
 
-const { treePlace, upwards } = require('./tree-place');
+const { treePlace } = require('./tree-place');
 const { targetOf } = require('./tree-objects');
+const { isConnectedSource, notConnected, rowSource } = require('./row-source');
 const { validBookmark } = require('./row-bookmark');
 const { selectIn: chooseIn } = require('./select-in');
 
@@ -29,10 +30,11 @@ function bookmarkOf(row, source) {
 
 function registerTreeKeys(vscode, { database, dbConnections, treeObjects, definitions }) {
   const execute = (id, ...args) => Promise.resolve(vscode.commands.executeCommand(id, ...args)), live = () => dbConnections.liveConsoles;
+  const savedSource = id => (dbConnections.list?.() ?? []).find(item => item.id === id);
   /** The data source of a row, also of one that is not connected. */
   function sourceOf(row) {
     const own = live()?.ofNode(row); if (own) return { id: own.id, name: own.name };
-    const id = [...upwards(row)].find(node => node.profileId)?.profileId ?? database.activeConnectionProfile?.()?.id, saved = (dbConnections.list?.() ?? []).find(item => item.id === id);
+    const saved = savedSource(rowSource(row)?.id);
     if (!saved) throw Error('This data source was removed or changed. Refresh Database Explorer.');
     return { id: saved.id, name: saved.profile.name };
   }
@@ -77,13 +79,13 @@ function registerTreeKeys(vscode, { database, dbConnections, treeObjects, defini
   const jump = row => ['folder', undefined].includes(kindOf(row)) ? undefined : execute('rocketbrain.db.files.pickSourceConsole', { profileId: sourceOf(row).id });
   const usageSettings = row => ['table', 'view', 'column'].includes(treePlace(row)?.place) ? execute('rocketbrain.sql.findUsages.settings', row) : undefined;
   const marked = run => row => { const mark = ['source', 'schema', 'object', 'part'].includes(kindOf(row)) && bookmarkOf(row, sourceOf(row)); return mark && run({ databaseRow: mark }); };
-  async function openBookmark({ source, kind, schema, table, tableKind, name }) {
+  async function openBookmark({ source, sourceName, kind, schema, table, tableKind, name }) {
     if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before using the database connection.');
     if (['schema', 'source'].includes(kind)) return openConsole(source);
     if (['procedure', 'function'].includes(kind)) return dbConnections.revealSource?.(source);
     const object = { schema, name: table ?? name, kind: table === undefined ? kind : tableKind ?? 'table' }, options = kind === 'column' ? { column: name } : {}, own = live()?.find(source);
     if (own) return live().openTable(own, object, undefined, options);
-    if (database.activeConnectionProfile?.()?.id !== source) throw Error('Connect the data source in Database Explorer first.');
+    if (!isConnectedSource(database, source)) { const saved = savedSource(source); throw saved ? notConnected(saved.profile.name) : Error(`${sourceName} is not among the data sources any more.`); }
     return database.openMysqlObjectData(object, undefined, options);
   }
 

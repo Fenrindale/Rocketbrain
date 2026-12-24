@@ -38,8 +38,8 @@ const { sessionLifecycle, initializationStatements } = require('./session-lifecy
 const { MODES, sessionControl, sessionOwner, sessionModeChange } = require('./session-control');
 const { observeServerTls, reviewedTls, guardBeforeAuthentication, changedPeer } = require('./server-tls-trust');
 const MAX_RESULT_BYTES = 4 * 1024 * 1024, HANDED_BYTES = 1024 * 1024;
-/** The names, columns and keys of a whole schema come in as many parts as they need, up to so many rows for one kind of them. */
-const MOST_CATALOG_ROWS = 1000000, CATALOG_MS = 60000;
+/** One question about a whole schema, such as the one for its columns, may take this much and this long. Its rows come in parts. */
+const SCHEMA_BYTES = 64 * 1024 * 1024, SCHEMA_MS = 120000;
 // Rows past the page are read and dropped so the console connection and its transaction stay open, as in DataGrip.
 // A result far larger than a page still closes the connection rather than streaming it all.
 const MAX_SKIPPED_ROWS = 100000;
@@ -239,6 +239,8 @@ class MysqlService {
   getSessionState(id = 'default') { return this._state(this._session(id)); }
   getSessionControl() { return this._sessionControl; }
   getPendingSessionControl() { return this._pendingSessionControl || null; }
+  /** The session that the consoles of the shared modes have in common. */
+  get sharedSessionId() { return this._sharedSessionId; }
   clientSessionId(kind, clientId) {
     return sessionOwner(this._sessionControl, kind, clientId, this._sharedSessionId);
   }
@@ -769,7 +771,7 @@ class MysqlService {
         (typeof requestedSchema !== 'string' || !requestedSchema || requestedSchema.length > 64 || requestedSchema.includes('\0'))) {
       throw Error('Choose one visible schema for SQL object resolution.');
     }
-    const inspect = (session, sql, values = []) => this._wholeRead(session, sql, values, 'SELECT');
+    const inspect = (session, sql, values) => this._introspect(sql, values, session);
     const contextFor = async (session, context) => {
       const result = await inspect(session, 'SELECT CURRENT_USER(), CURRENT_ROLE(), @@lower_case_table_names');
       const [account, role, folding] = result.rows[0] ?? [];
@@ -1436,10 +1438,10 @@ class MysqlService {
       // With `onRows` the rows are handed over in parts, and the server waits while one is worked on.
       let handed = Promise.resolve(), given = 0;
       const hand = () => {
-        const rows = result.rows, { connection } = session;
+        const rows = result.rows, size = bytes, { connection } = session;
         result.rows = []; result.spatial = undefined; bytes = 0; given += rows.length;
         connection.pause();
-        handed = handed.then(() => finished ? undefined : onRows({ columns: result.columns, fields: result.fields, rows }))
+        handed = handed.then(() => finished ? undefined : onRows({ columns: result.columns, fields: result.fields, rows, bytes: size }))
           .then(() => connection.resume(), error => this._lose(session, error, mayWrite));
       };
       const truncate = message => {
@@ -1525,7 +1527,7 @@ class MysqlService {
         });
         query.on('end', () => {
           if (onRows) {
-            void handed.then(() => finished || !result.rows.length && given ? undefined : onRows({ columns: result.columns, fields: result.fields, rows: result.rows }))
+            void handed.then(() => finished || !result.rows.length && given ? undefined : onRows({ columns: result.columns, fields: result.fields, rows: result.rows, bytes }))
               .then(() => { result.given = given + result.rows.length; result.rows = []; finish(); }, finish);
             return;
           }
@@ -1769,18 +1771,8 @@ class MysqlService {
       }
     });
   }
-  /** Every row of a question about a schema. One answer is held to 5,000 rows and 4 MiB, which the columns of a few hundred tables exceed. */
-  async _wholeRead(session, sql, values, operation = operationOf(sql)) {
-    const rows = [], onRows = part => {
-      if (rows.length + part.rows.length > MOST_CATALOG_ROWS) throw fail('ROCKETBRAIN_RESULT_LIMIT', `The schema has more than ${MOST_CATALOG_ROWS} columns or keys. Narrow the database scope.`);
-      for (const row of part.rows) rows.push(row);
-    };
-    const result = await this._stream(session, sql, parameters(values), { maxRows: 5000, timeoutMs: CATALOG_MS, onRows }, false, { category: 'metadata', operation });
-    if (result.truncated) throw fail('ROCKETBRAIN_RESULT_LIMIT', 'One name or comment of the schema exceeds the 4 MiB limit.');
-    return { ...result, rows, rowCount: rows.length };
-  }
-  /** isWhole: the answer is a list of a whole schema, which may be long. */
-  async _metadataQuery(sql, values = [], { isWhole = false } = {}) {
+  /** Asks on the metadata session when it is its turn: `ask(session)`. */
+  async _onMetadataSession(ask) {
     const session = this._metadataSession;
     // Introspection owns no user state or writes. A requested refresh may open
     // a fresh metadata connection after loss; console sessions never do this.
@@ -1792,13 +1784,37 @@ class MysqlService {
     }
     const read = async () => {
       await this._ensureConnection(session);
-      const result = isWhole ? await this._wholeRead(session, sql, values) : await this._stream(session, sql, parameters(values), { maxRows: 5000, timeoutMs: 10000 }, false,
-        { category: 'metadata', operation: operationOf(sql) });
-      if (result.truncated) throw new Error('The metadata exceeds the 5000-row or 4 MiB limit. Narrow the database scope.');
+      const result = await ask(session);
       await this._refreshState(session); return result;
     };
     const context = this._sessionContext.getStore();
     return context?.active && context.session === session ? read() : this._enqueue(session, read);
+  }
+  async _metadataQuery(sql, values = []) {
+    return this._onMetadataSession(async session => {
+      const result = await this._stream(session, sql, parameters(values), { maxRows: 5000, timeoutMs: 10000 }, false,
+        { category: 'metadata', operation: operationOf(sql) });
+      if (result.truncated) throw new Error('The metadata exceeds the 5000-row or 4 MiB limit. Narrow the database scope.');
+      return result;
+    });
+  }
+  /**
+   * Every row of a question about a whole schema. `_metadataQuery` is held to 5,000 rows and 4 MiB, which the columns of a few hundred tables exceed.
+   * `session`: the console to ask in place of the metadata session, called when it is the turn of that console.
+   */
+  async _introspect(sql, values = [], session) {
+    if (!session) return this._onMetadataSession(own => this._introspect(sql, values, own));
+    const rows = []; let bytes = 0;
+    // What comes behind the limit is read and dropped: the session may be the one of the user, whose transaction would end with the connection.
+    const onRows = part => {
+      bytes += part.bytes;
+      if (bytes > SCHEMA_BYTES) rows.length = 0; else for (const row of part.rows) rows.push(row);
+    };
+    const result = await this._stream(session, sql, parameters(values), { maxRows: 5000, timeoutMs: SCHEMA_MS, onRows }, false,
+      { category: 'metadata', operation: operationOf(sql) });
+    if (bytes > SCHEMA_BYTES) throw fail('ROCKETBRAIN_RESULT_LIMIT', 'The columns or keys of the schema take more than 64 MiB.');
+    if (result.truncated) throw fail('ROCKETBRAIN_RESULT_LIMIT', 'One name or comment of the schema exceeds the 4 MiB limit.');
+    return { ...result, rows, rowCount: rows.length };
   }
   routineArgumentTypes(target) {
     return require('./sql-routine-argument-metadata').readRoutineArgumentTypes(
@@ -1957,7 +1973,7 @@ class MysqlService {
     }
   }
   async schema() {
-    const result = await this._metadataQuery('SELECT TABLE_NAME, COLUMN_NAME, COLUMN_TYPE, COLUMN_KEY FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? ORDER BY TABLE_NAME, ORDINAL_POSITION', [this._options.database], { isWhole: true });
+    const result = await this._introspect('SELECT TABLE_NAME, COLUMN_NAME, COLUMN_TYPE, COLUMN_KEY FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? ORDER BY TABLE_NAME, ORDINAL_POSITION', [this._options.database]);
     const tables = new Map();
     for (const [tableName, name, type, key] of result.rows) {
       if (!tables.has(tableName)) tables.set(tableName, { name: tableName, columns: [] });
@@ -1967,11 +1983,15 @@ class MysqlService {
   }
   async metadata(database = this._options.database) {
     this._assertOpen();
-    let connection;
+    let connection, lost;
     const read = async (sql, values) => {
-      const result = await this._metadataQuery(sql, values, { isWhole: true });
+      // One schema is read over one connection. Where that has ended, its end is the answer, and nothing more is asked over another one.
+      if (lost) throw lost;
+      let result;
+      try { result = await this._introspect(sql, values); }
+      catch (error) { if (connection && connection !== this._metadataSession.connection) lost = error; throw error; }
       const active = this._metadataSession.connection;
-      if (!active || connection && active !== connection) throw Error('The metadata session changed. Refresh the full catalog again.');
+      if (!active || connection && active !== connection) throw lost = Error('The metadata session changed. Refresh the full catalog again.');
       connection = active;
       return result;
     };
@@ -1986,7 +2006,7 @@ class MysqlService {
       if (connection && connection === this._metadataSession.connection) this._catalogConnections.set(catalog, connection);
     }
     if (connection && connection !== this._metadataSession.connection) {
-      throw Error('The metadata session changed. Refresh the full catalog again.');
+      throw lost ?? Error('The metadata session changed. Refresh the full catalog again.');
     }
     return catalog;
   }
@@ -2008,6 +2028,7 @@ class MysqlService {
   relationshipJoinCatalog(request) {
     return this._relationshipCatalog(readRelationshipJoinCatalog, request);
   }
+  /** Reads again what changed in a catalog that this connection read. `{ full: true }`: the schema is too large for that, `metadata()` reads it whole. */
   async refreshCatalog(request) {
     const connection = this._catalogConnections.get(request.before);
     const assertCurrent = () => {
@@ -2019,7 +2040,7 @@ class MysqlService {
     assertCurrent();
     const result = await this._relationshipCatalog(readCatalogRefresh, { ...request, assertCurrent });
     assertCurrent();
-    this._catalogConnections.set(result.catalog, connection);
+    if (!result.full) this._catalogConnections.set(result.catalog, connection);
     return result;
   }
   relatedRowsCatalog(request) { return this._relationshipCatalog(readRelatedCatalog, request); }

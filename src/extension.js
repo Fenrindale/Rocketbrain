@@ -7,7 +7,7 @@ const { createDesktopExtensionProfile } = require('./desktop-extension-profile')
 const { ProjectTree } = require('./project-tree');
 
 const { SchemaTree } = require('./db/database-explorer-tree');
-let activeJava,activeJavaTesting,activeJavaUtilities,activeJavaNavigation,activeJavaInspections,activeJavaSourceAnalysis,activeJvmDiagnostics,activeSchemaRename,activeSqlScripts,activeSchemaComparison,activeStreamImports,activeTableTransfer,activeSchemaPrograms,activeSchemaCoordinator,activeSchemaDiagrams,activeSchemaDdlExport,activeDatabase,activeDbConnections,activeDbAuthoring,activeDbSessionTools,activeSpringProjects;
+let activeJava,activeJavaTesting,activeJavaUtilities,activeJavaNavigation,activeJavaInspections,activeJavaSourceAnalysis,activeJvmDiagnostics,activeSchemaRename,activeSqlScripts,activeSchemaComparison,activeStreamImports,activeTableTransfer,activeSchemaPrograms,activeSchemaCoordinator,activeSchemaDiagrams,activeSchemaDdlExport,activeDatabase,activeSourceContents,activeDbConnections,activeDbAuthoring,activeDbSessionTools,activeSpringProjects;
 async function activate(context) {
   // The desktop app carries its own Java engine; everything that runs Java asks for it.
   require('./java/bundled-engine').useBundledEngine(context.extensionPath);
@@ -68,14 +68,20 @@ async function activate(context) {
   // Settings › Inspections: the profiles decide which problems the engines look for and how the workbench shows them.
   const inspections = desktop ? require('./inspections/inspections-vscode').registerInspections(context, vscode, { getMode: () => workspaceMode }) : undefined;
   let localHistory, javaCoverage;
+  // What was read of the data sources the last time, for the time before anything is connected. A place in it needs the saved profile.
+  const savedProfileOf = id => activeDbConnections?.list().find(row => row.id.toLowerCase() === String(id).toLowerCase())?.profile;
   const { java, database, databaseError } = await registerCoreWorkbenches(
     () => registerJavaFeatures(context, vscode, { backgroundTasks, inspections, buildStarted: () => { void localHistory?.mark('Build started', { system: true }); } }),
-    () => require("./database-workbench").registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTree,
-      document=>sqlAnalysis?.virtualActive(document),document=>sqlAnalysis?.analysisOnly(document),
-      { sampleData: allows('sampleData'), datasetWorkflows: allows('datasetWorkflows'), desktop, backgroundTasks,
-        getJavaWorkbench: () => activeJava?.workbench, getFileScopes: fileScopes,
-        generatedMetadataForDirectory: directory => activeJava?.generatedMetadataForDirectory(directory) || [],
-        fileNote: file => javaCoverage?.note(file) }),
+    () => {
+      activeSourceContents = desktop ? require('./db/source-contents').createSourceContents({ log: line => activeDatabase?.writeOutput(line),
+        root: require('./db/local-storage-uri').localGlobalStorageUri(context, vscode).fsPath }) : undefined;
+      return require("./database-workbench").registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTree,
+        document=>sqlAnalysis?.virtualActive(document),document=>sqlAnalysis?.analysisOnly(document),
+        { sampleData: allows('sampleData'), datasetWorkflows: allows('datasetWorkflows'), desktop, backgroundTasks,
+          getJavaWorkbench: () => activeJava?.workbench, getFileScopes: fileScopes,
+          generatedMetadataForDirectory: directory => activeJava?.generatedMetadataForDirectory(directory) || [],
+          fileNote: file => javaCoverage?.note(file), contents: activeSourceContents, profileOf: savedProfileOf });
+    },
     async java => {
       context.subscriptions.push(java);
       await require('./workspace-mode').registerWorkspaceMode(context, vscode, mode => {
@@ -406,7 +412,7 @@ async function activate(context) {
   if (desktop) context.subscriptions.push(require('./db/sql-intentions-vscode').registerSqlIntentions(vscode, { database,
     consoleCatalog: sqlAnalysis.consoleCatalog, sqliteCatalog: () => sqlite.intentionCatalog(), readOnly: sqlAnalysis.analysisOnly,
     consoleDialect: uri => dbConnections?.liveConsoles?.ofFile(uri)?.dialect }));
-  if (desktop) context.subscriptions.push(require('./db/sql-suggest-vscode').registerSqlSuggestions(vscode, { globalState: context.globalState, folder: vscode.Uri.joinPath(context.globalStorageUri, 'sql-structures'), catalogOf: sqlAnalysis.catalogOf, idOf: document => database.consoleSourceId?.(document),
+  if (desktop) context.subscriptions.push(require('./db/sql-suggest-vscode').registerSqlSuggestions(vscode, { globalState: context.globalState, folder: vscode.Uri.joinPath(context.globalStorageUri, 'sql-structures'), catalogOf: sqlAnalysis.catalogOf, idOf: document => database.consoleSourceId?.(document), contents: activeSourceContents, profileOf: savedProfileOf,
     dialectOf: document => database.liveConsoleDialect(document) ?? (database.describeEditorFile(document.uri) ? 'mysql' : sqlFileDialect(document.uri)),
     sourceOf: document => dbConnections?.liveConsoles?.ofFile(document.uri)?.name ?? sourceNameOf(database.consoleSourceId?.(document)) ?? database.describeEditorFile(document.uri)?.label?.split(' · ')[0] ?? database.activeConnectionProfile?.()?.name }));
   else context.subscriptions.push(require('./db/live/console-completion').registerLiveCompletion(vscode, { dialectOf: database.liveConsoleDialect, catalogOf: sqlAnalysis.consoleCatalog }));
@@ -441,7 +447,7 @@ async function activate(context) {
   if (desktop) database.attachRowExport(treeObjects.exportGrid);
   if (desktop) dbConnections.ddlSources?.attachObjects(treeObjects.dumpOf);
   // Full-text Search shows the definitions the sources give, as Database Explorer does.
-  if (desktop) context.subscriptions.push(require('./db/full-text-search-vscode').registerFullTextSearch(vscode, { context, database, live: () => dbConnections.liveConsoles,
+  if (desktop) context.subscriptions.push(require('./db/full-text-search-vscode').registerFullTextSearch(vscode, { context, database, live: () => dbConnections.liveConsoles, nameOf: sourceNameOf,
     definition: async ({ family, item, schema, name, kind }) => {
       if (family === 'mysql') { const text = await objectSources.script({ kind, schema, name }); return typeof text === 'string' && text ? (text.startsWith('--') ? text : `-- auto-generated definition\n${text}`) : undefined; }
       if (item?.engine === 'sqlite') return (await require('./db/sqlite-profile-tree').readDefinition(item.route().file, name)).text;
@@ -571,5 +577,7 @@ async function deactivate() {
   if(testing)await testing.dispose();
   if (java) await java.dispose();
   const database=activeDatabase;activeDatabase=undefined;if(database)await database.dispose();
+  // What waits to be written is written before the window goes.
+  const contents=activeSourceContents;activeSourceContents=undefined;if(contents)await contents.dispose();
 }
 module.exports = { activate, deactivate };

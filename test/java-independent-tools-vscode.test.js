@@ -155,6 +155,7 @@ test('a failing optional Java registrar leaves Run, Test, navigation and databas
     ['./java/bundled-engine', { useBundledEngine() {} }],
     ['./project-tree', { ProjectTree: class {} }],
     ['./db/database-explorer-tree', { SchemaTree: class {} }],
+    ['./db/source-contents', require('../src/db/source-contents')],
     ['./database-workbench', { registerDatabaseWorkbench: () => database }],
     ['./workspace-mode', { registerWorkspaceMode: async (_context, _vscode, changed) => changed('intellij') }],
     ['./db/duckdb-vscode', { registerDuckDb: disposable }],

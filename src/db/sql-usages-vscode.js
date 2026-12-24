@@ -7,6 +7,7 @@ const fs = require('node:fs/promises');
 const { catalogLookup, sqlReferences, usageTarget, usagesIn, isLocal } = require('./sql-usages');
 const { parseSql, LIMITS } = require('./sql-tree');
 const { treePlace, upwards } = require('./tree-place');
+const { connectedProfile, rowSource } = require('./row-source');
 const { unreadTables, withColumns } = require('./named-columns');
 
 const SAVED = 'rocketbrain.sql.findUsagesOptions', PROJECT = Object.freeze({ id: 'project', label: 'Project Files' }), ALL = 'All Places';
@@ -66,15 +67,19 @@ function registerSqlUsages(vscode, { context, database, live }) {
     const object = rows.find(at => at.table || at.objectTarget || at.kind === 'catalogObject'), own = object?.objectTarget?.object ?? object?.object ?? object?.table;
     if (!own?.name) return undefined;
     const column = place.place === 'column' ? row.column?.name ?? labelOf(row) : undefined, item = live()?.ofNode(row);
-    if (!item && !database.activeConnectionProfile?.()) return undefined;
+    // Only the rows of MySQL and MariaDB are read from the connection Database Explorer has, and only those of the source it is connected to.
+    if (!item && (place.family !== 'mysql' || !rowSource(row)?.id && !database.activeConnectionProfile?.())) return undefined;
+    const source = item ?? connectedProfile(database, rowSource(row));
     const catalog = item ? await catalogWith(`"${own.name.replaceAll('"', '""')}"`, { id: item.id, key: live().catalogKey(item.id) ?? '' }, () => live().catalog(item.id), names => live().columnsOf(item.id, names)) : database.liveCatalogSnapshot?.();
     if (!catalog) return undefined;
-    const schema = own.schema || own.catalog, table = catalogLookup(catalog)([...schema ? [{ value: schema }] : [], { value: own.name }]) ?? catalogLookup(catalog)([{ value: own.name }]);
+    // That catalog holds one schema: a table of another one is not taken for the table that has its name there.
+    const schema = !item && rows.find(at => at.schemaName)?.schemaName || own.schema || own.catalog, lookup = catalogLookup(catalog);
+    const table = lookup([...schema ? [{ value: schema }] : [], { value: own.name }]) ?? (item ? lookup([{ value: own.name }]) : undefined);
     if (!table) return undefined;
     const named = column === undefined ? undefined : table.columns.find(name => name.toLowerCase() === column.toLowerCase()); if (column !== undefined && named === undefined) return undefined;
     const target = named === undefined ? { key: `table:${table.schema}\0${table.name}`.toLowerCase(), kind: table.kind, schema: table.schema, name: table.name }
       : { key: `column:${table.schema}\0${table.name}\0${named}`.toLowerCase(), kind: 'column', schema: table.schema, table: table.name, tableKind: table.kind, name: named };
-    return { source: { id: item?.id ?? database.activeConnectionProfile()?.id, name: item?.name || database.activeConnectionProfile()?.name || '', catalog, dialect: item?.dialect ?? catalog.dialect ?? 'mysql' }, target };
+    return { source: { id: source.id, name: source.name || '', catalog, dialect: item?.dialect ?? catalog.dialect ?? 'mysql' }, target };
   }
   const optionsOf = source => ({ dialect: source.dialect, ansiQuotes: source.catalog?.sqlMode?.includes?.('ANSI_QUOTES') === true, lookup: source.catalog ? catalogLookup(source.catalog) : undefined });
 

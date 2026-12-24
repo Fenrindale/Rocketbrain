@@ -104,6 +104,8 @@ test('invalid global database settings do not stop Java or project database star
     ['./inspections/inspections-vscode', { registerInspections: () => undefined }],
     ['./project-tree', { ProjectTree: class {} }],
     ['./db/database-explorer-tree', { SchemaTree: class {} }],
+    ['./db/local-storage-uri', { localGlobalStorageUri: () => ({ fsPath: os.tmpdir() }) }],
+    ['./db/source-contents', require('../src/db/source-contents')],
     ['./database-workbench', { registerDatabaseWorkbench: async () => {
       events.push('project-database'); throw Error('synthetic database failure');
     } }],
@@ -137,8 +139,10 @@ test('invalid global database settings do not stop Java or project database star
   await module.exports.deactivate();
 });
 
-test('desktop startup keeps Java and database active without registering Agent Sessions', async () => {
+test('desktop startup keeps Java and database active without registering Agent Sessions', async t => {
   const events = [], subscriptions = [];
+  const storage = fs.mkdtempSync(path.join(os.tmpdir(), 'rocketbrain-start-')); t.after(() => fs.rmSync(storage, { recursive: true, force: true }));
+  let contents, profileOf;
   const java = { setWorkspaceMode(mode) { events.push('mode:' + mode); }, dispose() {} };
   const database = { dispose() {} };
   const disposable = () => ({ dispose() {} });
@@ -177,8 +181,10 @@ test('desktop startup keeps Java and database active without registering Agent S
     ['./inspections/inspections-vscode', { registerInspections: () => undefined }],
     ['./project-tree', { ProjectTree: class {} }],
     ['./db/database-explorer-tree', { SchemaTree: class {} }],
-    ['./database-workbench', { registerDatabaseWorkbench: async () => {
-      events.push('database'); return database;
+    ['./db/local-storage-uri', { localGlobalStorageUri: () => ({ fsPath: storage }) }],
+    ['./db/source-contents', require('../src/db/source-contents')],
+    ['./database-workbench', { registerDatabaseWorkbench: async (...given) => {
+      events.push('database'); ({ contents, profileOf } = given.at(-1)); return database;
     } }],
     ['./workspace-mode', { registerWorkspaceMode: async (_context, _vscode, changed) => {
       changed('datagrip');
@@ -201,7 +207,14 @@ test('desktop startup keeps Java and database active without registering Agent S
   assert.ok(events.some(value => value.includes('later optional tool failed')));
   assert.ok(subscriptions.includes(java));
   assert.equal(imports.has('./ai/agent-sessions-vscode'), false);
+  // The workbench got the store of what is read of the data sources. What waits to be written is on the disk once the window has closed.
+  const place = { id: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', target: 'a'.repeat(64) };
+  assert.equal(profileOf(place.id), undefined, 'no profiles are there yet');
+  void contents.put(place, 'shop', { database: 'shop', scope: 'database', tables: [], views: [] });
   await module.exports.deactivate();
+  const next = require('../src/db/source-contents').createSourceContents({ root: storage });
+  assert.equal((await next.schema(place, 'shop'))?.database, 'shop');
+  await next.dispose();
 });
 
 test('a later optional registration failure does not deactivate Java navigation', async () => {
@@ -319,6 +332,7 @@ test('invalid project data source record leaves Java Run and Test registered and
     ['./inspections/inspections-vscode', { registerInspections: () => undefined }],
     ['./project-tree', { ProjectTree: class {} }],
     ['./db/database-explorer-tree', { SchemaTree: class {} }],
+    ['./db/source-contents', require('../src/db/source-contents')],
     ['./database-workbench', { registerDatabaseWorkbench: () => database }],
     ['./workspace-mode', { registerWorkspaceMode: async (_context, _vscode, changed) => changed('intellij') }],
     ['./db/duckdb-vscode', { registerDuckDb: disposable }],

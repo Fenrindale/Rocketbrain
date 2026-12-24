@@ -151,7 +151,8 @@ class SchemaTree {
       binding.catalogProfileId, binding.catalogOffline]);
     if (!this.schemaCatalog || !binding.catalogConnection || this.catalogCountKey === key) return;
     this.catalogCountKey = key;
-    this.catalogCount = undefined;
+    // The number of the same connection stands until there is a new one, also when the server does not give it.
+    if (this.countedKey !== key) { this.countedKey = key; this.catalogCount = undefined; }
     this.catalogNames = undefined;
     this.catalogTruncated = false;
     this.catalogKinds = undefined;

@@ -12,6 +12,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { promisify } = require('node:util');
 const zlib = require('node:zlib');
+const { replaceFile } = require('./replace-file');
 
 const gzip = promisify(zlib.gzip), gunzip = promisify(zlib.gunzip);
 // lines: so many may follow the list of all files before it is written again.
@@ -39,19 +40,6 @@ async function partOf(file, length, from = () => 0) {
   const handle = await fs.promises.open(file).catch(error => { if (missing(error)) return undefined; throw error; });
   if (!handle) return Buffer.alloc(0);
   try { const { size } = await handle.stat(); return size ? (await handle.read(Buffer.alloc(length), 0, length, from(size))).buffer : Buffer.alloc(0); } finally { await handle.close(); }
-}
-
-/** Puts a file in place in one step. Windows refuses that for a moment while another program, such as a virus scanner, has the old one open. */
-async function replace(file, content) {
-  const part = `${file}.${randomUUID().slice(0, 8)}`;
-  await fs.promises.writeFile(part, content);
-  for (let attempt = 1; ; attempt++) {
-    try { return await fs.promises.rename(part, file); }
-    catch (error) {
-      if (attempt === 10 || !['EPERM', 'EACCES', 'EBUSY'].includes(error.code)) { await fs.promises.rm(part, { force: true }).catch(() => {}); throw error; }
-      await new Promise(done => setTimeout(done, attempt * 20));
-    }
-  }
 }
 
 // A content is known by its hash. `null` stands for a file that was too large to keep, `undefined` for no file.
@@ -180,7 +168,7 @@ class LocalHistoryStore {
   }
   async #rewrite() {
     const file = path.join(this.directory, 'log.jsonl');
-    await replace(file, this.#entries.map(entry => `${JSON.stringify(entry)}\n`).join(''));
+    await replaceFile(file, this.#entries.map(entry => `${JSON.stringify(entry)}\n`).join(''));
     // The next look reads the new file from its start, together with what another window has added by then.
     this.#log = { at: 0 };
   }
@@ -204,7 +192,7 @@ class LocalHistoryStore {
         this.#lines += keys.length;
       } else {
         const id = randomUUID().slice(0, 8);
-        await replace(path.join(this.directory, 'files.json'), JSON.stringify({ id, files: [...files.values()].map(rowOf) })); this.#list = id;
+        await replaceFile(path.join(this.directory, 'files.json'), JSON.stringify({ id, files: [...files.values()].map(rowOf) })); this.#list = id;
         // The old lines say nothing about this list, so they may stay while another program keeps them from going.
         await fs.promises.rm(later, { force: true }).then(() => { this.#lines = 0; }, () => {});
       }
@@ -215,7 +203,7 @@ class LocalHistoryStore {
     const hash = hashOf(bytes), folder = path.join(this.directory, 'content', hash.slice(0, 2)), file = path.join(folder, hash);
     if (fs.existsSync(file)) return hash;
     await fs.promises.mkdir(folder, { recursive: true });
-    await replace(file, await gzip(bytes, { level: 1 }));
+    await replaceFile(file, await gzip(bytes, { level: 1 }));
     return hash;
   }
   /** The bytes of a content, undefined when they were not kept. */

@@ -114,7 +114,9 @@ async function renamer(target, names, script) {
   if (target.kind === 'table' || target.kind === 'view' && names.family === 'mysql') {
     const own = before + label(target.name), to = Object.hasOwn(RENAME.table, dialect) ? RENAME.table[dialect] : (table, name) => alter(table, `rename to ${name}`);
     if (!to) throw Error('This engine cannot rename a table.');
-    return name => [to(own, label(name), name)];
+    // These move the table into the schema of its new name, and without one into the schema the connection works in.
+    const into = names.family === 'mysql' || dialect === 'clickhouse' ? before : '';
+    return name => [to(own, into + label(name), name)];
   }
   if (target.kind === 'column') {
     const table = before + label(target.table), to = RENAME.column[dialect] ?? ((own, from, name) => alter(own, `rename column ${from} to ${name}`));

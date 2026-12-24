@@ -213,7 +213,7 @@ test('a console without a connection sees what its data source holds, and again 
   assert.deepEqual(await names(), ['city', 'big']); assert.equal(live.catalogKey('lite-1'), key);
   await live.run(live.find('lite-1'), ['CREATE TABLE crate(id INTEGER)']); assert.notEqual(live.catalogKey('lite-1'), key); assert.ok((await names()).includes('crate'));
   // A source that isn't connected in Database Explorer is left alone.
-  const closed = consoles(); assert.equal(closed.live.catalogKey('ora-1'), undefined); await assert.rejects(closed.live.catalog('ora-1'), /Connect the data source/u); assert.deepEqual(closed.ran, []); assert.equal(closed.live.catalogKey('nobody'), undefined);
+  const closed = consoles(); assert.equal(closed.live.catalogKey('ora-1'), undefined); await assert.rejects(closed.live.catalog('ora-1'), /^Error: Orders is not connected in Database Explorer\./u); assert.deepEqual(closed.ran, []); assert.equal(closed.live.catalogKey('nobody'), undefined);
 });
 
 test('open consoles are told when a window or Database Explorer changes the objects of their data source', async t => {

@@ -2,6 +2,7 @@
 
 const { statementAround, suggestSql } = require('./sql-suggest');
 const { analysisOf } = require('./sql-vscode');
+const { targetOf } = require('./source-contents');
 const { createHash } = require('node:crypto');
 
 // The completion of every SQL editor of the desktop app: query consoles, attached files and SQL files (docs/desktop-04890-sql-completion.md).
@@ -12,22 +13,37 @@ const KINDS = { column: 'Field', columns: 'Field', table: 'Struct', view: 'Inter
 const keyOf = item => `${item.kind} ${item.label.toLowerCase()}`;
 
 /**
- * What the data sources held when they were read last, for the time before the next connection: only the names and types of tables and
- * columns. DataGrip keeps them too.
+ * What the data sources held when they were read last, for the time before the next connection. DataGrip keeps it too. `contents` is the store
+ * of all that was read (source-contents.js); it knows the sources whose saved profile `profileOf` tells, those of MySQL and MariaDB. The others
+ * have a file in `folder` with only the names and types of tables and columns, and so has a source that the store has nothing of yet.
  */
-function keptStructures(vscode, folder) {
+function keptStructures(vscode, folder, { contents, profileOf = () => undefined } = {}) {
   const known = new Map(), fileOf = id => vscode.Uri.joinPath(folder, `${createHash('sha256').update(String(id)).digest('hex').slice(0, 32)}.json`);
   const shape = ({ dialect, database, tables = [], views = [] }) => { const plain = item => ({ name: item.name, ...item.kind ? { kind: item.kind } : {}, columns: (item.columns ?? []).map(({ name, type, primaryKey }) => ({ name, type, ...primaryKey ? { primaryKey } : {} })), ...item.foreignKeys?.length ? { foreignKeys: item.foreignKeys.map(({ columns, referencedTable, referencedColumns }) => ({ columns, referencedTable, referencedColumns })) } : {} }); return { dialect, database, tables: tables.map(plain), views: views.map(plain) }; };
+  /** What the store answers about the default schema of a source, in which its consoles begin. Nothing where it does not know the source, or fails. */
+  async function stored(id, ask) { try { const profile = contents && profileOf(id); return profile?.database ? await ask({ id: profile.id, target: targetOf(profile) }, profile.database) : undefined; } catch { return undefined; } }
   return {
-    async read(id) { if (!known.has(id)) { let catalog; try { catalog = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(fileOf(id))).toString('utf8')); } catch { /* It was never read. */ } if (!known.has(id)) known.set(id, { catalog: Array.isArray(catalog?.tables) ? catalog : undefined }); } return known.get(id).catalog; },
-    // Where the columns are too much to keep, the names of the tables are kept without them.
-    keep(id, catalog) { if (known.get(id)?.from === catalog) return undefined; let made = shape(catalog), text = JSON.stringify(made); const was = known.get(id); if (text.length > MOST) { const plain = item => ({ ...item, columns: [] }); made = { ...made, tables: made.tables.map(plain), views: made.views.map(plain) }; text = JSON.stringify(made); } known.set(id, { from: catalog, catalog: made, text }); if (was?.text === text || text.length > MOST) return undefined; return Promise.resolve(vscode.workspace.fs.createDirectory(folder)).then(() => vscode.workspace.fs.writeFile(fileOf(id), Buffer.from(text, 'utf8'))).catch(() => {}); }
+    async read(id) { const whole = await stored(id, (source, schema) => contents.schema(source, schema)); if (whole) return whole; if (!known.has(id)) { let catalog; try { catalog = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(fileOf(id))).toString('utf8')); } catch { /* It was never read. */ } if (!known.has(id)) known.set(id, { catalog: Array.isArray(catalog?.tables) ? catalog : undefined }); } return known.get(id).catalog; },
+    // Where the columns are too much to keep, the names of the tables are kept without them. What the store has on the disk is not kept here a
+    // second time: the file of before goes, or it would bring the old names back once the source has another host.
+    keep(id, catalog) {
+      const was = known.get(id); if (was?.from === catalog) return undefined; let made = shape(catalog), text = JSON.stringify(made);
+      if (text.length > MOST) { const plain = item => ({ ...item, columns: [] }); made = { ...made, tables: made.tables.map(plain), views: made.views.map(plain) }; text = JSON.stringify(made); }
+      if (was?.text === text) { was.from = catalog; return undefined; } const own = { from: catalog, catalog: made, text }; known.set(id, own);
+      return stored(id, (source, schema) => contents.has(source, schema)).then(async isStored => {
+        if (isStored) { own.catalog = undefined; await vscode.workspace.fs.delete(fileOf(id)); }
+        else if (text.length <= MOST) { await vscode.workspace.fs.createDirectory(folder); await vscode.workspace.fs.writeFile(fileOf(id), Buffer.from(text, 'utf8')); }
+      }).catch(() => {});
+    }
   };
 }
 
-/** `dialectOf`, `sourceOf` and `idOf` tell the dialect of a document, the name and the id of its data source, `catalogOf` what that holds. */
-function registerSqlSuggestions(vscode, { dialectOf, sourceOf = () => '', idOf = () => undefined, catalogOf, globalState, folder }) {
-  const recent = () => globalState?.get(RECENT, []) ?? [], structures = folder && keptStructures(vscode, folder);
+/**
+ * `dialectOf`, `sourceOf` and `idOf` tell the dialect of a document, the name and the id of its data source, `catalogOf` what that holds, and
+ * `contents` with `profileOf` what it held (keptStructures).
+ */
+function registerSqlSuggestions(vscode, { dialectOf, sourceOf = () => '', idOf = () => undefined, catalogOf, globalState, folder, contents, profileOf }) {
+  const recent = () => globalState?.get(RECENT, []) ?? [], structures = folder && keptStructures(vscode, folder, { contents, profileOf });
   // The catalog of a very large data source is another one each time a statement names a table whose columns were not read, so it is not written at a key.
   const writing = new Map(), keepLater = (id, catalog) => { clearTimeout(writing.get(id)); const timer = setTimeout(() => { writing.delete(id); void structures.keep(id, catalog); }, 2000); timer.unref?.(); writing.set(id, timer); };
   async function provideCompletionItems(document, position) {

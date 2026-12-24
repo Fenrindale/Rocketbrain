@@ -4,7 +4,9 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { attachCheckMetadata } = require('../src/db/metadata');
 const { runCatalogOperation, selectedNames } = require('../src/db/catalog-refresh');
+const { MysqlService } = require('../src/db/mysql');
 const { stableCreate } = require('../src/db/schema-rename');
+const { schemaServer, tablesOf } = require('./helpers/schema-server');
 
 test('only a top-level, volatile AUTO_INCREMENT option is excluded from refresh signatures', () => {
   const base = "CREATE TABLE `p` (id INT AUTO_INCREMENT) ENGINE=InnoDB COMMENT='AUTO_INCREMENT=<counter>'";
@@ -45,4 +47,36 @@ test('a refresh holds the catalog slot, rejects stale source identity and releas
   assert.equal(state.running.size, 0);
   assert.deepEqual(selectedNames(['T', 't']), ['T', 't']);
   assert.throws(() => selectedNames(['T', 'T']), /different/);
+});
+
+/** The real service on a stand-in server with these tables. */
+function serviceOf(t, tables, options) {
+  const server = schemaServer({ app: tables }, options), service = new MysqlService({ host: '127.0.0.1', user: 'tester', password: 'test-only', database: 'app' }, server);
+  t.after(() => service.dispose()); return { server, service, tables, shown: () => server.asked.filter(sql => sql.startsWith('SHOW CREATE')).length };
+}
+
+test('120 objects are compared one by one, and with one more the schema is to be read whole', async t => {
+  const { server, service, tables, shown } = serviceOf(t, tablesOf(120, { columns: 2 })), before = await service.metadata();
+  const first = await service.refreshCatalog({ before });
+  assert.deepEqual([first.full, first.report.checked, first.report.refreshed.length], [undefined, 120, 120]);
+  tables[7].columns = 3;
+  const second = await service.refreshCatalog({ before: first.catalog, fingerprints: first.fingerprints });
+  assert.deepEqual([second.report.refreshed, second.report.unchanged.length, second.catalog.tables[7].columns.length], [['t_00007'], 119, 3]);
+  assert.strictEqual(second.catalog.tables[8], first.catalog.tables[8]);
+  tables.push({ name: 't_00120', columns: 2 }); const asked = shown();
+  assert.deepEqual(await service.refreshCatalog({ before: second.catalog, fingerprints: second.fingerprints }), { full: true });
+  assert.equal(shown(), asked, 'no object was looked at'); assert.equal((await service.metadata()).tables.length, 121); assert.equal(server.connections.length, 1);
+});
+
+test('objects that come while a refresh runs end it, also when they are too many then', async t => {
+  let counted = 0; const made = serviceOf(t, tablesOf(120, { columns: 2 }), { answer: sql => {
+    if (/^SELECT TABLE_NAME,TABLE_TYPE FROM/u.test(sql) && ++counted === 2) made.tables.push({ name: 't_00120', columns: 2 });
+  } });
+  await assert.rejects(made.service.refreshCatalog({ before: await made.service.metadata() }), /changed during refresh/u); assert.equal(counted, 2);
+});
+
+test('a catalog too large to put one object into is read whole', async t => {
+  const { service } = serviceOf(t, tablesOf(3000, { note: 'x'.repeat(1024) })), before = await service.metadata();
+  assert.ok(Buffer.byteLength(JSON.stringify(before)) > 32 * 1024 * 1024);
+  assert.deepEqual(await service.refreshCatalog({ before, names: ['t_00001'] }), { full: true });
 });

@@ -3,6 +3,7 @@
 const { LiveConsoleService } = require('./console-service');
 const { runStatements } = require('../run-statements');
 const { createSqliteSource } = require('./sqlite-source');
+const { notConnected } = require('../row-source');
 const { dialectOf } = require('./jdbc-source');
 
 // Engine, the name DataGrip gives it, the kind of its row in Database Explorer, and the command that asks for its password.
@@ -89,7 +90,7 @@ function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdap
   // What a data source holds, for its consoles that have no connection yet; read again after a change that was made here.
   let changes = 0;
   function catalogKey(id) { const item = find(id); return item?.active() ? `${item.engine}:${item.revision}:${changes}` : undefined; }
-  const connected = id => { const item = find(id); if (!item?.active()) throw Error('Connect the data source in Database Explorer first.'); return item; };
+  const connected = id => { const item = find(id); if (!item?.active()) throw notConnected(item?.name); return item; };
   /** The catalog of a very large source has the columns of some tables only, and those of `named`. */
   const catalog = async (id, named) => lend(connected(id), service => service.metadata(undefined, { named }));
   /** The columns of tables that the catalog came without: a Map of the tables with their columns. */
