@@ -171,6 +171,11 @@ test('the keys a dialog does not use do not reach the window behind it', { skip:
   for (const key of ['Control+a', 'Control+Shift+z', 'Alt+7', 'Shift+F12', 'F5']) await page.keyboard.press(key);
   assert.deepEqual((await seen()).filter(key => !['Control', 'Shift', 'Alt'].includes(key)), []);
   await page.keyboard.press('Escape');
+  // A message that Code OSS draws lets Select All through by itself.
+  await page.evaluate(() => { const block = document.createElement('div'); block.className = 'monaco-dialog-modal-block'; block.innerHTML = '<div class="dialog-shadow"><div class="monaco-dialog-box" aria-modal="true"><button>Go on</button></div></div>'; host.root.append(block); block.querySelector('button').focus(); });
+  await seen(); for (const key of ['Control+a', 'Control+z', 'Alt+1', 'F5']) await page.keyboard.press(key);
+  assert.deepEqual((await seen()).filter(key => !['Control', 'Alt'].includes(key)), []); await page.keyboard.press('Escape'); assert.deepEqual(await seen(), ['Escape'], 'Escape goes on to the message');
+  await page.evaluate(() => document.querySelector('.monaco-dialog-modal-block').remove());
   // A field keeps what the keys do in a field.
   await page.evaluate(() => { void made.showResourceBundleDialog(host, ['en']).then(value => results.push(value)); });
   await page.locator('.rb-new-bundle-name input').fill('messages'); await seen(); await page.keyboard.press('Control+a'); await page.keyboard.type('texts');

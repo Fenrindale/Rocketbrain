@@ -339,10 +339,10 @@ export function keepDialogFocus(root: HTMLElement): { dispose(): void } {
 	};
 	// The window behind a modal dialog has no keys. One that the dialog leaves alone would go on to the keybindings: Select All and Undo work on the editor
 	// behind it when no field has the focus, and Alt+1 opens a tool window there. A field needs no keybinding to copy or undo; an editor in a dialog does.
-	// Letters, arrows, Enter and Escape go on as before.
+	// Letters, arrows, Enter and Escape go on as before. The messages of Code OSS let Select All through themselves, so they are held to the same.
 	const shortcut = (event: KeyboardEvent) => {
 		const target = event.target as HTMLElement;
-		if ((event.ctrlKey || event.altKey || event.metaKey || /^F\d+$/u.test(event.key)) && target.closest?.('[aria-modal="true"]')?.closest('.rb-dialog-backdrop, .rb-clone-backdrop') && !target.closest('.monaco-editor')) event.stopPropagation();
+		if ((event.ctrlKey || event.altKey || event.metaKey || /^F\d+$/u.test(event.key)) && target.closest?.('[aria-modal="true"]')?.closest('.rb-dialog-backdrop, .rb-clone-backdrop, .monaco-dialog-modal-block') && !target.closest('.monaco-editor')) event.stopPropagation();
 	};
 	document.addEventListener('mousedown', press); document.addEventListener('focusin', focused); document.addEventListener('keydown', escape, true); root.addEventListener('keydown', shortcut);
 	return { dispose: () => { document.removeEventListener('mousedown', press); document.removeEventListener('focusin', focused); document.removeEventListener('keydown', escape, true); root.removeEventListener('keydown', shortcut); } };
