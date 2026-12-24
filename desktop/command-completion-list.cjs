@@ -1,7 +1,7 @@
 'use strict';
 
 const crypto = require('node:crypto');
-const { sourceSha256: acceptanceSha256, patchJavaCompletionAcceptance } = require('./java-completion-acceptance.cjs');
+const { sourceSha256: acceptanceSha256, jdtCommand, patchJavaCompletionAcceptance } = require('./java-completion-acceptance.cjs');
 
 // Command completion of IntelliJ IDEA 2026.3 in the suggestion list of Code OSS (docs/desktop-04930-command-completion.md): the commands stand
 // behind the ordinary rows below the head "Commands", with a bulb in front and the key at the right, and a window beside the list shows
@@ -126,11 +126,11 @@ export function rocketbrainPlace<T extends IRocketbrainRow & { readonly textLabe
 }
 
 /**
- * Rocketbrain: whether the rows of a list go on with the letters while they are asked for again: those with commands, and in Java and SQL those
- * of every list that is not whole, as at a place where nothing was typed yet.
+ * Rocketbrain: whether the rows of a list go on with the letters while they are asked for again: those with commands, and every list in Java and
+ * SQL. One that is whole is asked for again at a dot, where the names of packages go on, and Enter took a row of the letters before the dot.
  */
-export function rocketbrainGoesOn(rows: { readonly isAskedAgain: boolean; readonly isIncomplete: boolean } | undefined, language: string | undefined): boolean {
-	return !!rows && (rows.isAskedAgain || (language === 'java' || language === 'sql') && rows.isIncomplete);
+export function rocketbrainGoesOn(rows: { readonly isAskedAgain: boolean } | undefined, language: string | undefined): boolean {
+	return !!rows && (rows.isAskedAgain || language === 'java' || language === 'sql');
 }
 
 /** Rocketbrain: the name that the letters of a row are typed for: a package behind the one that it is in has only the rest of its name there. */
@@ -147,8 +147,12 @@ export function rocketbrainBeginsAnew(rows: readonly (IRocketbrainRow & { readon
 	return language === 'java' && (sign === '.' ? !rows.some(row => !!row.word && row.word.length > 1 && rocketbrainTypedName(row).startsWith(row.word)) : sign === ' ' && !rows.some(rocketbrainCommand));
 }
 
-/** Rocketbrain: whether a name has the typed letters as they were typed, its first letter or all of them. fitsCase in src/java/completion-list.js answers the same. */
+/**
+ * Rocketbrain: whether a name has the typed letters as they were typed, its first letter or all of them. fitsCase in src/java/completion-list.js answers
+ * the same. Of names with dots the one behind the last dot is typed: util.L is no beginning of util.logging.
+ */
 export function rocketbrainFitsCase(name: string, typed: string, letters: 'first' | 'all'): boolean {
+	const dots = typed.split('.').length - 1; if (dots) { return rocketbrainFitsCase(name.split('.').slice(dots).join('.'), typed.slice(typed.lastIndexOf('.') + 1), letters); }
 	if (!typed || letters === 'first') { return !typed || name[0] === typed[0] || name[0]?.toLowerCase() !== typed[0].toLowerCase(); }
 	let at = 0; for (const letter of name) { if (letter === typed[at]) { at++; } } return at >= typed.length;
 }
@@ -166,7 +170,6 @@ const files = [
         '\t/** Rocketbrain: whether the list goes on with its rows while they are asked for again. */\n\tisGoingOn = false;\n'],
       ['\tgetItemsByProvider(): ReadonlyMap<', '\t/** Rocketbrain: the first command of the list. */\n\tget firstCommand(): CompletionItem | undefined {\n\t\tthis._ensureCachedState();\n\t\treturn this._firstCommand;\n\t}\n\n\t/** Rocketbrain: the row that has the head of the commands above it. */\n\tget commandHead(): CompletionItem | undefined {\n\t\tthis._ensureCachedState();\n\t\treturn this._commandHead;\n\t}\n\n' +
         '\t/** Rocketbrain: whether the next letter asks for the commands of the list again. */\n\tget isAskedAgain(): boolean {\n\t\treturn this._items.some(item => !!item.container.incomplete && !!rocketbrainCommand(item));\n\t}\n\n' +
-        '\t/** Rocketbrain: whether the next letter asks for some of the rows again. */\n\tget isIncomplete(): boolean {\n\t\treturn this._items.some(item => !!item.container.incomplete);\n\t}\n\n' +
         '\t/** Rocketbrain: whether every row of another list is one of this list, whichever of them the letters leave. Rows that nobody asks for again, as the snippets, can come at a word of a filter and say nothing. */\n\tcovers(other: CompletionModel): boolean {\n\t\tconst known = new Set(this._items.map(item => item.textLabel)), asked = other._items.filter(item => item.container.incomplete);\n\t\treturn (asked.length ? asked : other._items).every(item => known.has(item.textLabel));\n\t}\n\n\tgetItemsByProvider(): ReadonlyMap<'],
       // Exchanged letters find a command that the first of them did not find.
       ['this._lineContext.characterCountDelta < value.characterCountDelta && this._filteredItems ? Refilter.Incr', 'this._lineContext.characterCountDelta < value.characterCountDelta && this._filteredItems && !this.isAskedAgain ? Refilter.Incr'],
@@ -260,6 +263,36 @@ const files = [
         '\t\t\t\t\tthis.trigger({ auto: true, retrigger: true });\n\t\t\t\t\treturn;\n\t\t\t\t}\n\n' +
         '\t\t\t\t// Rocketbrain: a list that was asked for again closes when nothing fits, as rocketbrainCompletionKeys.ts closes a frozen one.\n' +
         '\t\t\t\tif (!this._context.triggerOptions.auto && !this._goesOn(this._listed?.rows)) {\n\t\t\t\t\t// freeze when IntelliSense was manually requested\n'],
+    ],
+  },
+  {
+    // A chosen row is asked about for its documentation, at each letter once more, and Code OSS takes the text and the command of the answer as
+    // well. A second question that began while the first was still out brought the text of the Java engine itself: Enter wrote the whole name of
+    // a package behind the part that stood there, and the semicolon that an import does not get. What such a row writes and runs is settled
+    // when it is listed, for its range is as well; an answer only tells more of it.
+    // Enter waits for the answer to a question that is still out, for that has the import of the row. It is the question of the list, though,
+    // which closes at Enter and gave it up, and the import was lost. And a question that was given up at the next letter told nothing, but its
+    // row counted as told of from then on, so Enter did not wait at all.
+    sourcePath: `${folder}suggest.ts`,
+    sourceSha256: 'd128c47ecbfa053d52b2c17e66145dd5780b251ee467d77729bfa15f45986dab',
+    edits: [
+      ["import { CancellationToken } from '../../../../base/common/cancellation.js';\n", "import { CancellationToken, CancellationTokenSource } from '../../../../base/common/cancellation.js';\n"],
+      ['\tprivate _resolveCache?: Promise<void>;\n',
+        '\tprivate _resolveCache?: Promise<void>;\n\n\t/** Rocketbrain: this row was taken, so the list that closes does not give up the question about it. */\n\trocketbrainIsTaken = false;\n'],
+      ['\t\t\tconst sub = token.onCancellationRequested(() => {\n',
+        '\t\t\tconst own = new CancellationTokenSource();\n\t\t\tconst sub = token.onCancellationRequested(() => {\n' +
+        '\t\t\t\tif (this.rocketbrainIsTaken) {\n\t\t\t\t\treturn;\n\t\t\t\t}\n\t\t\t\town.cancel();\n'],
+      ['resolveCompletionItem!(this.completion, token)).then(value => {\n',
+        'resolveCompletionItem!(this.completion, own.token)).then(value => {\n' +
+        '\t\t\t\t// Rocketbrain: a question that was given up tells nothing.\n\t\t\t\tif (own.token.isCancellationRequested) {\n\t\t\t\t\treturn;\n\t\t\t\t}\n'],
+      ['\t\t\t\tsub.dispose();\n', '\t\t\t\tsub.dispose();\n\t\t\t\town.dispose();\n'],
+      ['\t\t\tconst sw = new StopWatch(true);\n\t\t\tthis._resolveCache =',
+        '\t\t\tconst sw = new StopWatch(true);\n' +
+        '\t\t\t// Rocketbrain: the text and the command of a row of the Java engine are those it was listed with, whatever the answer brings.\n' +
+        '\t\t\tconst { insertText, insertTextRules, command } = this.completion;\n' +
+        `\t\t\tconst settled = (command as { $ident?: string } | undefined)?.$ident?.startsWith('${jdtCommand} /') ? { insertText, insertTextRules, command } : undefined;\n` +
+        '\t\t\tthis._resolveCache ='],
+      ['\t\t\t\tObject.assign(this.completion, value);\n', '\t\t\t\tObject.assign(this.completion, value, settled);\n'],
     ],
   },
   {
@@ -420,7 +453,8 @@ const files = [
       ['\tprivate readonly _lineSuffix = new MutableDisposable<LineSuffix>();\n',
         '\tprivate readonly _lineSuffix = new MutableDisposable<LineSuffix>();\n' +
         '\t/** Rocketbrain: what stood behind the caret at each request of the open list, by the place of the request. */\n' +
-        '\tprivate readonly _requestSuffixes = new DisposableMap<string, LineSuffix>();\n'],
+        '\tprivate readonly _requestSuffixes = new DisposableMap<string, LineSuffix>();\n' +
+        '\t/** Rocketbrain: how many rows were taken that still wait for something. */\n\tprivate _takenRows = 0;\n'],
       ['\t\t\tthis._lineSuffix.value = new LineSuffix(this.editor.getModel()!, e.position);\n',
         '\t\t\tthis._lineSuffix.value = new LineSuffix(this.editor.getModel()!, e.position);\n' +
         '\t\t\tthis._requestSuffixes.set(`${e.position.lineNumber}:${e.position.column}`, new LineSuffix(this.editor.getModel()!, e.position));\n'],
@@ -433,6 +467,17 @@ const files = [
         '\t\t\tif (chosen?.index && rocketbrainGoesOn(chosen.model, this.editor.getModel()?.getLanguageId())) {\n\t\t\t\tindex = Math.max(0, rocketbrainPlace(e.completionModel.items, chosen.item));\n\t\t\t}\n' +
         '\t\t\tif (this.model.state === State.Idle) {\n'],
       ['\t\tthis._lineSuffix.dispose();\n', '\t\tthis._lineSuffix.dispose();\n\t\tthis._requestSuffixes.dispose();\n'],
+      ['\t\t\ttasks.push(item.resolve(cts.token).then(() => {\n',
+        '\t\t\t// Rocketbrain: the answer to a question that is out already is waited for, also when the list closes.\n' +
+        '\t\t\titem.rocketbrainIsTaken = true;\n\t\t\ttasks.push(item.resolve(cts.token).then(() => {\n'],
+      // An import that is still to come belongs to a name that Ctrl+Z took away again.
+      ['\t\t\t\tif (e.isFlush) {\n',
+        '\t\t\t\t// Rocketbrain: or the row was taken back.\n\t\t\t\tif (e.isFlush || model.getAlternativeVersionId() <= modelVersionNow) {\n'],
+      // What is let go here are the rows of every list since the last time, also of one that was taken from while this row still waited.
+      ['\t\tPromise.all(tasks).finally(() => {\n', '\t\tthis._takenRows++;\n\t\tPromise.all(tasks).finally(() => {\n'],
+      ['\t\t\tthis.model.clear();\n\t\t\tcts.dispose();\n',
+        '\t\t\t// Rocketbrain: another row that was taken still waits for its import, or a new list is open. Their rows go with the next.\n' +
+        '\t\t\tthis._takenRows--;\n\t\t\tif (!this._takenRows && this.model.state === State.Idle) {\n\t\t\t\tthis.model.clear();\n\t\t\t}\n\t\t\tcts.dispose();\n'],
       ['\t\tconst suffixDelta = this._lineSuffix.value ? this._lineSuffix.value.delta(this.editor.getPosition()) : 0;\n',
         '\t\t// Rocketbrain: a command counts from its own request, every other row as before.\n' +
         '\t\tconst suffix = (rocketbrainCommand(item) && this._requestSuffixes.get(`${item.position.lineNumber}:${item.position.column}`)) || this._lineSuffix.value;\n' +

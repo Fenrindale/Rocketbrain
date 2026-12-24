@@ -29,7 +29,7 @@ const { registerJavaAutostart, shouldRestartJavaAfterSettings,
 const { resolveGradleImportJdk, inspectJdk } = require('./gradle-runtime-compat');
 const { compactJavaDefinitionHover } = require('./definition-hover');
 const { answerConfiguration, askedContext, offeredActions } = require('./engine-actions');
-const { NOT_DONE, NOT_STARTED, addressesFor, createBuildStart, openedLinks, plainAnswers, quietClient, reopenWhenBack } = require('./engine-client');
+const { NOT_DONE, NOT_STARTED, addressesFor, createBuildStart, createProjectChanges, openedLinks, plainAnswers, quietClient, reopenWhenBack } = require('./engine-client');
 const { inspectLocalDefinition, registerLocalDefinitionHover } = require('./local-definition');
 const { afterAWhile, definitionFeedback, clearsDefinitionFeedback } = require('./definition-feedback');
 const { definitionPoint } = require('./navigation-symbols');
@@ -421,6 +421,21 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     await stopNow();
     if (!disposed) update('eclipse-review-required', 'The Eclipse project files changed. Import the project again in Project from Existing Sources.');
   }
+  // The order of the imports and reloads for the engine that runs.
+  let projectChanges, isLeavingStuck = false;
+  // The engine is stuck in one of them, and a user could do nothing about it. The programs that it has started end with it, so then the user is asked.
+  async function leaveStuck(stuck, isTold) {
+    if (isLeavingStuck || client !== stuck) return;
+    isLeavingStuck = true;
+    try {
+      output.error('The Java engine said nothing for a long time while it took in a change of the projects.');
+      if (debuggerController?.hasActiveSessions() || api.workbench?.hasActiveRunsOrTasks()) {
+        const restart = 'Restart Java Engine', answer = await vscode.window.showWarningMessage('The Java engine stopped responding. Restarting it ends the programs that are running.', restart);
+        if (answer !== restart || client !== stuck) return;
+      } else if (!isTold) void vscode.window.showWarningMessage('The Java engine stopped responding and is being restarted.');
+      await (javaModeActive() ? api.restart() : api.stop());
+    } finally { isLeavingStuck = false; }
+  }
   async function stopNow(strict = false) {
     isStopping = true;
     try { await stopEngine(strict); } finally { isStopping = false; }
@@ -690,7 +705,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
       const {profile:nullChecks,...nullAnalysis}=readNullChecks(config);
       settings.java.compile.nullAnalysis=nullAnalysis;
       if (inspections) settings.java.settings = { url: await inspections.engineSettingsUrl() };
-      const { LanguageClient, ErrorAction, CloseAction, RevealOutputChannelOn, Trace } = require('vscode-languageclient/node');
+      const { LanguageClient, ErrorAction, CloseAction, RevealOutputChannelOn, State, Trace } = require('vscode-languageclient/node');
       if (generatedBefore && context.globalState?.update) {
         await context.globalState.update(generatedKey, generatedBefore);
       }
@@ -704,12 +719,18 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
         subscriptions.push(fileWatcher);
       }
       if (!buildStart) subscriptions.push(buildStart = createBuildStart(vscode, () => api.workbench?.getSnapshot?.().projects ?? []));
-      const addresses = addressesFor(vscode), addressOf = addresses?.converters.code2Protocol ?? (uri => uri.toString()), asked = plainAnswers(output);
+      const addresses = addressesFor(vscode), addressOf = addresses?.converters.code2Protocol ?? (uri => uri.toString()), plain = plainAnswers(output);
+      const changes = createProjectChanges({
+        settle: () => next.sendRequest('workspace/executeCommand', { command: 'java.project.getAll', arguments: [] }),
+        onSilence: isTold => { void leaveStuck(next, isTold).catch(reportSetupError); }
+      });
+      const asked = (type, param, token, send) => plain(type, param, token, changes.asked(send));
+      projectChanges = changes;
       const readiness = createDefinitionReadiness(), startFiles = (await triggerFiles(vscode)).map(file => addresses ? addressOf(vscode.Uri.parse(file)) : file);
-      const told = reopenWhenBack(vscode, javaDocumentSelector, async document => {
+      const told = changes.told(reopenWhenBack(vscode, javaDocumentSelector, async document => {
         if (client === next) await next.sendNotification('textDocument/didOpen', next.code2ProtocolConverter.asOpenTextDocumentParams(document));
-      }, document => addressOf(document.uri));
-      const next = new (quietClient(LanguageClient))('rocketbrain-java', 'Rocketbrain Java', { command: launch.command, args: launch.args, options: launch.options }, {
+      }, document => addressOf(document.uri)));
+      const next = new (quietClient(LanguageClient, line => changes.noted(line)))('rocketbrain-java', 'Rocketbrain Java', { command: launch.command, args: launch.args, options: launch.options }, {
         documentSelector: javaDocumentSelector,
         ...(addresses && { uriConverters: addresses.converters }),
         outputChannel: output,
@@ -841,7 +862,9 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
       update('starting', 'Starting the independent Eclipse JDT Language Server.');
       // Before the engine is ready it tells the same of the projects that it finds; they are read when it is.
       const tellProjects = what => { if (client === next && readiness.isReady && state.state === 'running') for (const listener of [...projectListeners]) listener(what); };
+      next.onDidChangeState?.(({ newState }) => { if (newState === State?.Stopped) changes.stop(); });
       next.onNotification('language/status', event => {
+        changes.status(event);
         // Sent at the end of an import and of every reload of a build. What these showed of their progress is over then.
         if (event.type === 'ProjectStatus') { if (client === next && readiness.isReady) projectAnalysis.ready(); tellProjects('done'); }
         if (event.type === 'ServiceReady') {
@@ -875,6 +898,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
       // 100: a project has another classpath. 200 and 210: projects were imported or deleted, and 'ProjectStatus' follows.
       next.onNotification('language/eventNotification', event => { if ([100, 200, 210].includes(event?.eventType)) tellProjects('changed'); });
       next.onNotification('language/progressReport', event => {
+        changes.progress(event);
         if (client !== next) return;
         projectAnalysis.progress(event);
       });
@@ -931,13 +955,14 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     /** The log of the Java part, for what counts and asks from outside of it. */
     output,
     /**
-     * The engine has changed what it knows of the projects by itself: 'changed' for a classpath, 'done' when it is through with an import or a
-     * reload. The command that asked for it was answered long before.
+     * The engine has changed what it knows of the projects: 'changed' for a classpath, 'done' when it is through with an import or a reload.
      */
     onDidChangeProjects(listener) {
       projectListeners.add(listener);
       return { dispose: () => projectListeners.delete(listener) };
     },
+    /** Settled as soon as the engine is through with the imports and reloads that anyone has asked for. In between it lists only a part of the projects. */
+    projectsSettled: () => projectChanges?.settled(),
     /** The running engine, for the thread dump. */
     engineProcess: () => ({ pid: client?._serverProcess?.pid, javaHome: state.javaHome }),
     async prepareSettingsOnlyMaven(root) {

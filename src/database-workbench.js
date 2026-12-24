@@ -429,13 +429,15 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     void vscode.commands.executeCommand('setContext', 'rocketbrain.profileDdlEditor', Boolean(profileDdlEditor));
     void vscode.commands.executeCommand('setContext', 'rocketbrain.sqlRunning', state.running.size + consoleRuns.size > 0);
     const action = sqlActionContext(document);
+    // Execute stays on without the data source, its key too: pressed, it says that the data source was removed.
+    const isRunnable = Boolean(action?.run || action?.edit && lostSource(document));
     const sessionActions = Boolean(action?.run && vscode.workspace.isTrusted &&
       (dedicated ? session : state.mysql) && !session?.needsReconnect && !session?.outcomeUnknown);
     const toolbar = {
       sqlInEditorResults: document?.languageId === 'sql' &&
         results.resultsLocation(document.uri.toString()) === 'editor',
-      sqlToolbarRunnable: Boolean(action?.run),
-      sqlToolbarAutocommit: session ? Boolean(session.autocommit) : dedicated && Boolean(action?.run),
+      sqlToolbarRunnable: isRunnable,
+      sqlToolbarAutocommit: session ? Boolean(session.autocommit) : dedicated && isRunnable,
       // Plans are read from MySQL, MariaDB and SQLite. Explain Analyse runs the statement and is there for MySQL and MariaDB only.
       sqlToolbarExplainable: Boolean(action?.run) && (!liveDialect(document) || liveDialect(document) === 'sqlite'),
       sqlToolbarAnalysable: Boolean(action?.run) && !liveDialect(document),
@@ -1561,7 +1563,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (!vscode.workspace.isTrusted || state.disposed || state.switching) throw Error('Open a trusted, connected profile console to explain a query.');
     assertFileRouteIdle(document);
     const binding = existingBinding(document);
-    if (!binding) throw Error('The dedicated profile console is not connected. Reopen it from its data source.');
+    if (!binding) throw Error(lostSource(document) ?? 'The dedicated profile console is not connected. Reopen it from its data source.');
     assertBinding(document, binding);
     const record = profileSessions.get(binding.id);
     if (!record || record.epoch !== binding.epoch) throw Error('The dedicated profile console changed. Reopen it from its data source.');
@@ -1906,6 +1908,12 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (!consoleConnector) return false;
     try { const id = consoleSourceId(document); return Boolean(id && consoleConnector.available(id)); } catch { return false; }
   }
+  /** What to say in a console, or a SQL file with a data source, once that data source was removed: nothing can run there any more. Undefined for every other editor. */
+  function lostSource(document) {
+    if (!consoleConnector || !isQueryFile(document) || existingBinding(document) || connectable(document)) return undefined;
+    return isManagedConsole(document) ? 'The data source of this console was removed. Open a console of another data source to run its statements.'
+      : 'The data source of this SQL file was removed. Attach another one to run its statements.';
+  }
   // The dialect of a console whose engine is neither MySQL nor MariaDB, also before it is connected.
   function liveDialect(document) {
     const binding = existingBinding(document);
@@ -1922,11 +1930,19 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     const key = consoleConnector.catalogKey?.(id);
     return key ? JSON.stringify(['source', id, key, consoleSchemaChanges]) : undefined;
   }
-  async function sourceCatalog(document) {
+  async function sourceCatalog(document, named) {
     const id = consoleSourceId(document);
-    return state.profile?.id?.toLowerCase() === id.toLowerCase() ? structuredClone(state.metadata) : consoleConnector.catalog(id);
+    return state.profile?.id?.toLowerCase() === id.toLowerCase() ? structuredClone(state.metadata) : consoleConnector.catalog(id, named);
+  }
+  /** The connection of a console that tells what its schema holds: { db, database }. Undefined while the console has none. */
+  function catalogSession(document) {
+    const binding = existingBinding(document), db = binding && profileSessions.has(binding.id) ? consoleDatabase(binding.id) : undefined;
+    const { connected, database, needsReconnect } = db?.getSessionState(binding.id) ?? {};
+    return connected && database && !needsReconnect ? { db, database } : undefined;
   }
   async function connectConsole(document) {
+    const lost = lostSource(document);
+    if (lost) throw Error(lost);
     if (existingBinding(document) || !connectable(document)) return true;
     return Boolean(await consoleConnector.connect(document.uri));
   }
@@ -2961,10 +2977,15 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         const { connected, connectionId, database, schemaRevision, needsReconnect } = consoleDatabase(binding.id).getSessionState(binding.id);
         return connected && database && !needsReconnect ? JSON.stringify([binding.id, connectionId, database, schemaRevision, consoleSchemaChanges]) : sourceCatalogKey(document);
       },
-      read(document) {
-        const binding = existingBinding(document), open = binding && profileSessions.has(binding.id) ? consoleDatabase(binding.id) : undefined;
-        const { connected, database, needsReconnect } = open?.getSessionState(binding.id) ?? {};
-        return connected && database && !needsReconnect ? open.metadata(database) : sourceCatalog(document);
+      // Of a very large schema the catalog has the columns of some tables only, and those of the tables `named`.
+      read(document, named) {
+        const { db, database } = catalogSession(document) ?? {};
+        return db ? db.metadata(database, { named }) : sourceCatalog(document, named);
+      },
+      /** The columns of tables that the catalog came without: a Map of the tables with their columns. */
+      async columnsOf(document, names) {
+        const { db, database } = catalogSession(document) ?? {};
+        return db ? db.columnsOf(names, database) : consoleConnector.columnsOf(consoleSourceId(document), names);
       }
     },
     captureProfileSqlCopyCatalog: document => captureProfileSqlCatalog(document),
@@ -3025,7 +3046,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
      * session of its own. Undefined for other editors, and when the console was not connected.
      */
     async consoleObjects(document) {
-      if (!isQueryFile(document) || liveDialect(document) || !await connectConsole(document)) return undefined;
+      if (!isQueryFile(document) || liveDialect(document) || lostSource(document) || !await connectConsole(document)) return undefined;
       const binding = existingBinding(document), record = binding && profileSessions.get(binding.id);
       if (!record) return undefined;
       const { connectionId, database } = record.db.getSessionState(binding.id);

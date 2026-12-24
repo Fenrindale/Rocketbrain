@@ -138,7 +138,7 @@ test('a blank and the star open no list, and in a string or a comment no sign do
 });
 
 test('the semicolon that ends an import closes the list', () => {
-  const rows = [Object.assign(proposal(['Map', 'Interface', 9164, 'java.util', 'Map;'], shapedAt('import java.util.Map|\n')), { filterText: 'Map;' }), Object.assign(proposal(['java.util.function', 'Module', 9164, '', 'java.util.function.${0:*};'], shapedAt('import java.util.Map|\n')), { filterText: 'java.util.function.*;' }), Object.assign(proposal(['Mapper', 'Class', 9164, 'java.util', 'Mapper'], shapedAt('import java.util.Map|\n')), { filterText: 'Mapper' })];
+  const rows = [Object.assign(proposal(['Map', 'Interface', 9164, 'java.util', 'Map;'], shapedAt('import java.util.Map|\n')), { filterText: 'Map;' }), Object.assign(proposal(['java.util.function', 'Module', 9164, '', 'java.util.function.${0:*};'], shapedAt('import java.util.Map|\n')), { filterText: 'java.util.function.${0:*};' }), Object.assign(proposal(['Mapper', 'Class', 9164, 'java.util', 'Mapper'], shapedAt('import java.util.Map|\n')), { filterText: 'Mapper' })];
   const text = 'import java.util.Map\n', { items } = shapeCompletions(vscode, documentOf(text), new Position(0, 20), { isIncomplete: true, items: rows });
   assert.deepEqual(items.map(item => item.filterText).sort(), ['Map', 'Mapper', 'java.util.function.']);
 });
@@ -146,7 +146,7 @@ test('the semicolon that ends an import closes the list', () => {
 /** A package as the engine names it: by its whole name, which it writes again from the first of the names on. isImport: in an import the end of the line comes with it. */
 function packageRow(name, document, position, isImport = true) {
   const text = document.getText(), at = document.offsetAt(position), start = document.positionAt(at - /[\p{L}\p{N}_$.]*$/u.exec(text.slice(0, at))[0].length); let end = at; while (/[\p{L}\p{N}_$]/u.test(text[end] ?? '')) end++;
-  return Object.assign(new CompletionItem(name, CompletionItemKind.Module), { sortText: '999999164', filterText: isImport ? `${name}.*;` : name, insertText: new SnippetString(isImport ? `${name}.\${0:*};` : name), range: { inserting: new Range(start, position), replacing: new Range(start, document.positionAt(end)) } });
+  return Object.assign(new CompletionItem(name, CompletionItemKind.Module), { sortText: '999999164', filterText: isImport ? `${name}.\${0:*};` : name, insertText: new SnippetString(isImport ? `${name}.\${0:*};` : name), range: { inserting: new Range(start, position), replacing: new Range(start, document.positionAt(end)) } });
 }
 
 test('behind a dot a package is known by the rest of its name', () => {
@@ -161,6 +161,8 @@ test('behind a dot a package is known by the rest of its name', () => {
   // In front of the first dot the whole name is typed, and what another package begins with is no part of it.
   assert.deepEqual(at('import jav|\n', ['java.util']), [['java.util', 'java.util.', 'import java.util.', 'import java.util.']]); assert.deepEqual(at('import java.uti|\n', ['java.util', 'javax.util']).map(row => row.slice(0, 3)), [['java.util', 'util.', 'import java.util.'], ['javax.util', 'javax.util.', 'import javax.util.']]);
   assert.deepEqual(at(inMethod('java.util.|'), names, { isImport: false }).map(row => row.slice(1, 3)), [['concurrent.locks', 'java.util.concurrent.locks'], ['logging', 'java.util.logging']], 'in code as well');
+  // A row that says no place goes over the word at the caret, which is the part behind the last dot.
+  const document = documentOf('import java.util.lo\n'), position = new Position(0, 19), [row] = shapeCompletions(vscode, document, position, { items: [Object.assign(packageRow(names[0], document, position), { range: undefined })] }).items; assert.deepEqual([row.insertText.value, row.range], ['logging.', undefined]);
 });
 
 test('the engine tells more of a package, and only the rest of its name is still written', async () => {

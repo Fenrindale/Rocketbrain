@@ -40,6 +40,13 @@ function database() {
   const about = item => ({ name: item.name, typeName: item.type ?? '', nullable: null, precision: 0, scale: 0, table: item.table ?? '', schema: item.database ?? '', column: item.column ?? '' });
   // An expression has no type of its own; the first value tells it, as it does for a driver.
   const typed = (columns, row) => row.forEach((value, at) => { const column = columns[at]; if (!column.typeName && column.numeric === undefined && value !== null) column.numeric = typeof value !== 'string' && !(value instanceof Uint8Array); });
+  const isShown = (item, schema) => (!schema || item.schema === schema) && !SYSTEM.test(item.name);
+  // The tables of a schema by their names, kept while they are handed out in parts.
+  let listed;
+  const listOf = (schema, skip) => {
+    if (!skip || listed?.schema !== schema) listed = { schema, found: all('PRAGMA table_list').filter(item => isShown(item, schema)).sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0) };
+    return listed.found;
+  };
   const cancelled = () => Object.assign(Error('The statement was cancelled.'), { code: 'ROCKETBRAIN_CANCELLED' });
   const firstWord = sql => /^(?:\s+|--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)*([a-z]+)/iu.exec(sql)?.[1]?.toUpperCase() ?? '';
   const actions = {
@@ -127,9 +134,10 @@ function database() {
     column: ({ table, column }) => ({ column: sqliteColumn(all, table, column) }),
     script: ({ what, options }) => ({ script: sqliteScript(all, what, options) }),
     table: ({ name, options }) => ({ table: sqliteTable(all, name ?? undefined, options) }),
-    tables: ({ schema, limit }) => {
-      const found = all('PRAGMA table_list').filter(item => (!schema || item.schema === schema) && !SYSTEM.test(item.name)).sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
-      return { tables: found.slice(0, limit).map(item => ({ catalog: null, schema: item.schema, name: item.name, kind: item.type === 'view' ? 'VIEW' : 'TABLE', comment: '', ...(item.type === 'virtual' && { virtual: true }) })), truncated: found.length > limit };
+    // The tables and the columns of a schema are handed out in parts: `skip` says where one begins, and `next` where the one behind it does.
+    tables: ({ schema, skip = 0, limit }) => {
+      const found = listOf(schema, skip), end = skip + limit;
+      return { tables: found.slice(skip, end).map(item => ({ catalog: null, schema: item.schema, name: item.name, kind: item.type === 'view' ? 'VIEW' : 'TABLE', comment: '', ...(item.type === 'virtual' && { virtual: true }) })), ...(found.length > end && { next: end }) };
     },
     // The foreign keys of a table, and with `incoming` those of other tables that point at it.
     links: ({ schema, table, incoming }) => {
@@ -150,22 +158,23 @@ function database() {
       }
       return { links: links.filter(link => link.columns.length && link.columns.length === link.referenced.length) };
     },
-    columns: ({ schema, table, limit }) => {
-      const columns = [];
+    // Those of `table`, or of whole tables until there are `limit` of them.
+    columns: ({ schema, table, skip = 0, limit }) => {
+      const columns = [], found = table ? all(`PRAGMA table_list(${quote(table)})`).filter(item => item.name === table && isShown(item, schema)) : listOf(schema, skip);
       const counted = item => /\bAUTOINCREMENT\b/iu.test(all(`SELECT sql FROM ${quote(item.schema)}.sqlite_schema WHERE type = 'table' AND name = ?`, item.name)[0]?.sql ?? '');
-      for (const item of all('PRAGMA table_list')) {
-        if (schema && item.schema !== schema || table && item.name !== table || SYSTEM.test(item.name)) continue;
-        const numbered = table && counted(item);
+      for (let at = table ? 0 : skip; at < found.length; at++) {
+        const item = found[at], numbered = table && counted(item);
+        if (!table && columns.length >= limit) return { columns, next: at };
         let own;
         // A view whose table is gone cannot be read; the others can.
         try { own = all(`PRAGMA ${quote(item.schema)}.table_xinfo(${quote(item.name)})`); } catch (error) { if (table) throw error; continue; }
         for (const column of own) {
-          if (columns.length >= limit) return { columns, truncated: true };
+          if (table && columns.length >= limit) return { columns, next: at };
           if (column.hidden !== 1) columns.push({ catalog: null, schema: item.schema, table: item.name, name: column.name, jdbcType: null, typeName: column.type, precision: null, scale: null,
             nullable: !column.notnull, defaultValue: column.dflt_value, primaryKey: column.pk > 0, autoIncrement: Boolean(numbered && column.pk), generated: column.hidden > 1 });
         }
       }
-      return { columns, truncated: false };
+      return { columns };
     }
   };
   parentPort.on('message', ({ id, action, values }) => {

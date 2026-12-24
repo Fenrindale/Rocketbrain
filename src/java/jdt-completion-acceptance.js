@@ -45,29 +45,22 @@ async function resolveJdtCompletion(vscode, item, token, resolve) {
   if (!isMarked(item)) return resolve(item, token);
   const context = completionContexts.get(item);
   const original = item.command.arguments?.[0] || undefined, about = item.command.arguments?.[1];
-  const markedRange = item.range;
-  item.command = original;
-  if (context) item.range = context.originalRange;
-  try {
-    const resolved = await resolve(item, token);
-    if (resolved) {
-      // The resolved LSP item can be a different object. It still belongs to
-      // this JDT provider, so mark it without changing unrelated providers.
-      if (!resolved.command && original) resolved.command = original;
-      markItem(vscode, context?.document, context?.position, resolved);
-      // The list was shaped (completion-list.js): the engine knows nothing of that, and its own text would come back here.
-      if (about) {
-        resolved.command.arguments[1] = about; for (const key of ['insertText', 'sortText', 'filterText']) resolved[key] = item[key];
-        if (about.blankAt !== undefined && !resolved.additionalTextEdits?.some(edit => edit.isBlankBelow)) resolved.additionalTextEdits = [...resolved.additionalTextEdits || [], Object.assign(vscode.TextEdit.insert(new vscode.Position(about.blankAt, 0), '\n'), { isBlankBelow: true })];
-      }
-    }
-    return resolved;
-  } finally {
-    item.range = markedRange;
-    if (!isMarked(item)) {
-      item.command = { title: original?.title || 'Complete Java symbol', command: jdtCommand, arguments: [original || null, ...about ? [about] : []] };
+  // The engine is asked about a copy that has its own command and range. The next letter can ask about the same row while this answer is
+  // still out, and it must not find the row without its mark: the text of the engine would come back for it.
+  const asked = Object.assign(Object.create(Object.getPrototypeOf(item)), item, { command: original }, context && { range: context.originalRange });
+  const resolved = await resolve(asked, token);
+  if (resolved) {
+    // The resolved LSP item can be a different object. It still belongs to
+    // this JDT provider, so mark it without changing unrelated providers.
+    if (!resolved.command && original) resolved.command = original;
+    markItem(vscode, context?.document, context?.position, resolved);
+    // The list was shaped (completion-list.js): the engine knows nothing of that, and its own text would come back here.
+    if (about) {
+      resolved.command.arguments[1] = about; for (const key of ['insertText', 'sortText', 'filterText']) resolved[key] = item[key];
+      if (about.blankAt !== undefined && !resolved.additionalTextEdits?.some(edit => edit.isBlankBelow)) resolved.additionalTextEdits = [...resolved.additionalTextEdits || [], Object.assign(vscode.TextEdit.insert(new vscode.Position(about.blankAt, 0), '\n'), { isBlankBelow: true })];
     }
   }
+  return resolved;
 }
 
 async function runOriginalCompletionCommand(vscode, original) {

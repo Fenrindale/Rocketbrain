@@ -70,10 +70,11 @@ function createDeclarationOrUsages(vscode, isAvailable = () => true) {
     // The API command includes declarations. Suppress the current occurrence so the peek lists usable destinations.
     const found = providedReferences || [];
     let usages = found.filter(location => !atOrigin(location));
-    // For a name that it cannot resolve the Java engine answers with the usages of the method or the field around it. All of them have the
-    // same name, so one of them tells. Where the name is resolved, its own place is among them.
-    if (usages.length && !definitions.length && isAsked && document.languageId === 'java' && !found.some(atOrigin)) {
-      if (!await isOfName(vscode, document, position, usages[0])) usages = [];
+    // For a name that it cannot resolve the Java engine answers with the usages of what stands around it: of the method or the field, and in
+    // java.util.function.Supplier at util with those of the type. All of them have the same name, so one of them tells: that at the caret, if
+    // there is one. The place of a type goes from the first package to the type, so it can hold the caret without being of the name there.
+    if (usages.length && !definitions.length && isAsked && document.languageId === 'java') {
+      if (!await isOfName(vscode, document, position, found.find(atOrigin) ?? usages[0])) usages = [];
       if (!isCurrent()) return;
     }
     if (usages.length) {

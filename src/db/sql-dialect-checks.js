@@ -270,8 +270,9 @@ function createDialectChecks() {
       const list = tokensOf(source, dialect); while (list.at(-1)?.text === ';') list.pop();
       if (!list.length) return { diagnostics: [] };
       const first = list[0].upper, changes = CHANGES.has(first) ? 'some' : OTHER_NAMES.has(first) ? 'all' : undefined;
-      // Without the whole catalog a name that is not in it may still be one of the database.
-      const known = catalog && catalog.complete !== false && catalog.coverage?.tables !== 'partial' ? catalog : undefined;
+      // Without the names of all tables one that is not in the catalog may still be there. A table whose columns were not read is not judged by them.
+      const hasNames = catalog?.coverage?.tables === 'loaded' && catalog.coverage.columns === 'partial';
+      const known = catalog && (hasNames || catalog.complete !== false) && catalog.coverage?.tables !== 'partial' ? catalog : undefined;
       if (dialect === 'sqlite' && hasSqlite) {
         try { return { diagnostics: sqliteIssues(source, list, judgeOf(known), Boolean(known)), changes }; }
         catch (error) { if (error?.code !== 'ERR_UNKNOWN_BUILTIN_MODULE' && error?.code !== 'MODULE_NOT_FOUND') throw error; hasSqlite = false; }

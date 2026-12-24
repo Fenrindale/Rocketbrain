@@ -20,11 +20,12 @@ const { levelSettings, moduleFileLevel } = require('./iml-language-level');
 const { registerModuleFromExisting } = require('./module-from-existing-vscode');
 const { createModelRenewal } = require('./model-renewal');
 const { addressesFor } = require('./engine-client');
-const IMPORT_BUDGET_MS=180000;
+// CONFIRM_MS: how long the engine may take to list a project that it has just imported.
+const IMPORT_BUDGET_MS=180000,CONFIRM_MS=20000;
 const CONFIG_KEY='rocketbrain.java.workbench.configurations.v18',SELECTED_CONFIG_KEY='rocketbrain.java.workbench.selectedConfiguration.v1',SECRET_PREFIX='rocketbrain.java.workbench.environment.',RUN_MARKER=Spring.marker,SPRING_SECRET_PREFIX='rocketbrain.java.workbench.spring.';
 const COMMANDS=['refresh','resync','build','tasks','runTask','configureRun','configureSpringRun','run','debug','startRunGroup','stop','deleteRunConfiguration','exportSharedRun','importSharedRun','reviewRuntimes','changeRuntime','revealProjectDependency','revealBuildOutput','mavenResolution','sourceTarget','openSource'].map(n=>'rocketbrain.java.workbench.'+n);
 const ALLOWED=new Set(['java.project.getAll','java.project.getSettings','java.project.getClasspaths','java.project.changeImportedProjects','vscode.java.resolveMainClass']);
-function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTasks,desktopRunTools=false,onWorkspaceReset}={}){let disposed=false,generation=0,launchGeneration=0,refreshing=new Map(),busy=false,snapshot={format:'RocketbrainJavaWorkbench',formatVersion:1,projects:[],limits:M.LIMITS},nodes=new Map(),importContinuation=null,workspaceReset=Promise.resolve(true);const active=new Map(),pendingStarts=new Map(),operations=new Set(),changed=new vscode.EventEmitter(),subscriptions=[changed];
+function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTasks,desktopRunTools=false,onWorkspaceReset}={}){let disposed=false,generation=0,launchGeneration=0,refreshing=new Map(),busy=false,snapshot={format:'RocketbrainJavaWorkbench',formatVersion:1,projects:[],limits:M.LIMITS},nodes=new Map(),importContinuation=null,workspaceReset=Promise.resolve(true);const active=new Map(),pendingStarts=new Map(),operations=new Set(),waits=new Set(),changed=new vscode.EventEmitter(),subscriptions=[changed];
  const trusted=()=>{if(disposed||!vscode.workspace.isTrusted)throw M.fail('Trust the local workspace before using Java project tools.');};
  const track=fn=>{const p=Promise.resolve().then(fn);operations.add(p);void p.finally(()=>operations.delete(p)).catch(()=>{});return p;};
  const config=()=>vscode.workspace.getConfiguration('rocketbrain.java'),roots=()=>M.workspaceRoots(vscode.workspace.workspaceFolders||[]),storage=path.join((context.storageUri||context.globalStorageUri).fsPath,'java-workbench');
@@ -41,7 +42,7 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
  }});
  // Builds started by runs and tests use the same window.
  const builds=java.builds=registerBuilds(vscode,{output,backgroundTasks});subscriptions.push(builds);
- async function requestOnce(name,args,cancellation,operation){trusted();if(!ALLOWED.has(name))throw M.fail('Unsupported Java project command.');if(M.cancelled(cancellation))throw M.fail('Java project operation cancelled.');const explicit=operation?.kind==='explicit-project-configuration',timeout=explicit?Math.min(IMPORT_BUDGET_MS,operation.deadline-Date.now()):M.LIMITS.metadataMs,timeoutError=()=>M.fail(explicit?'Java project configuration exceeded its 180-second limit. Its job may still be running. Check Java output, then refresh project metadata instead of replaying import.':'Java project metadata timed out. Wait for import to finish and refresh again.');if(timeout<=0)throw timeoutError();const source=new vscode.CancellationTokenSource();let sub,timer,rejectCancelled;const interrupted=new Promise((_,reject)=>{rejectCancelled=reject;}),cancel=()=>{source.cancel();rejectCancelled(M.fail(explicit?'Java project configuration wait cancelled. Its job may still be running; inspect Java output and refresh metadata instead of replaying import.':'Java project operation cancelled.'));};if(cancellation?.onCancellationRequested)sub=cancellation.onCancellationRequested(cancel);else if(cancellation?.addEventListener){cancellation.addEventListener('abort',cancel,{once:true});sub={dispose:()=>cancellation.removeEventListener('abort',cancel)};}try{return await Promise.race([java.requestWorkspaceCommand?java.requestWorkspaceCommand(name,args,source.token):java.executeWorkspaceCommand(name,...args),interrupted,new Promise((_,reject)=>{timer=setTimeout(()=>{source.cancel();reject(timeoutError());},timeout);})]);}finally{clearTimeout(timer);sub?.dispose();source.dispose();}}
+ async function requestOnce(name,args,cancellation,operation){if(disposed)throw M.fail('Java project operation cancelled.');trusted();if(!ALLOWED.has(name))throw M.fail('Unsupported Java project command.');if(M.cancelled(cancellation))throw M.fail('Java project operation cancelled.');const explicit=operation?.kind==='explicit-project-configuration',timeout=operation?.isWatched?Infinity:explicit?Math.min(IMPORT_BUDGET_MS,operation.deadline-Date.now()):M.LIMITS.metadataMs,timeoutError=()=>M.fail(explicit?'Java project configuration exceeded its 180-second limit. Its job may still be running. Check Java output, then refresh project metadata instead of replaying import.':'Java project metadata timed out. Wait for import to finish and refresh again.');if(timeout<=0)throw timeoutError();const source=new vscode.CancellationTokenSource();let sub,timer,rejectCancelled;const interrupted=new Promise((_,reject)=>{rejectCancelled=reject;}),cancel=()=>{source.cancel();rejectCancelled(M.fail(explicit?'Java project configuration wait cancelled. Its job may still be running; inspect Java output and refresh metadata instead of replaying import.':'Java project operation cancelled.'));};if(cancellation?.onCancellationRequested)sub=cancellation.onCancellationRequested(cancel);else if(cancellation?.addEventListener){cancellation.addEventListener('abort',cancel,{once:true});sub={dispose:()=>cancellation.removeEventListener('abort',cancel)};}waits.add(cancel);try{return await Promise.race([java.requestWorkspaceCommand?java.requestWorkspaceCommand(name,args,source.token):java.executeWorkspaceCommand(name,...args),interrupted,new Promise((_,reject)=>{if(timeout!==Infinity)timer=setTimeout(()=>{source.cancel();reject(timeoutError());},timeout);})]);}finally{clearTimeout(timer);waits.delete(cancel);sub?.dispose();source.dispose();}}
 
  async function request(name,args,cancellation,operation){for(;;){try{return await requestOnce(name,args,cancellation,operation);}catch(error){if(operation?.kind!=='explicit-project-configuration'||name!=='java.project.getSettings'||error?.code!==-32001||!/^Path must include project and resource name: \/[^/\r\n]{1,255}$/.test(error.message||''))throw error;await new Promise(resolve=>setTimeout(resolve,200));}}}
  const configurations=()=>{const values=context.workspaceState.get(CONFIG_KEY,[]);if(!Array.isArray(values)||values.length>M.LIMITS.configurations)throw M.fail('Saved Java run configurations exceed their supported bound.');return values.filter(v=>v?.format==='RocketbrainJavaRunConfiguration'&&v.formatVersion===1&&typeof v.id==='string');};
@@ -307,13 +308,16 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
  let linked;
  const addresses=()=>(linked??={now:addressesFor(vscode)}).now;
  const placeOf=file=>addresses()?.toEngine(file)??file,forEditor=value=>addresses()?.toEditor(value)??value,uriInEditor=uri=>vscode.Uri.parse(forEditor(uri));
+ // How many reloads that somebody asked for are under way.
+ let reloads=0;
  // The engine drops a Maven module when its folder goes, and doesn't list it again when the folder is back: an import passes over a pom.xml
  // that stands in a project it has. So it lets go of the projects around the module and imports the outermost of them anew. A Gradle build
  // would run its scripts for that, which only an explicit reload does.
  async function bringBack(missing){
   const poms=missing.filter(root=>fs.existsSync(path.join(root,'pom.xml'))),imports=new Set(),drops=new Set();
   if(!poms.length||java.getSourceFallback?.())return[];
-  if(busy||tasks.running)return undefined;
+  // Such a reload brings them back itself.
+  if(busy||tasks.running||reloads)return undefined;
   for(const root of poms){
    const around=snapshot.projects.filter(one=>one.tool==='maven'&&one.root!==root&&M.inside(one.root,root)).sort((a,b)=>a.root.length-b.root.length);
    if(!around.length&&poms.some(other=>other!==root&&M.inside(other,root)))continue;
@@ -328,7 +332,7 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
   canRead:()=>{const state=java.getState?.();return vscode.workspace.isTrusted&&state?.state==='running'&&!state.indexingPending&&!state.stopping;},
   note:error=>{if(!disposed)output.appendLine('Java Projects: '+error.message);}});
  subscriptions.push(renewal);
- // An import, a reload or a changed module file: a command of the engine is answered before its work is done, and what was read then may be old.
+ // An import, a reload or a changed module file: what was read before the engine is through with it may be old.
  const toldByEngine=java.onDidChangeProjects?.(what=>{hasNews=true;renewal.engineSays(what);});
  if(toldByEngine)subscriptions.push(toldByEngine);
 
@@ -345,6 +349,10 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
  // What a build file is compared by: a .project by what it says, because the engine writes into it, and by its bytes for a caller that wrote it.
  const descriptorDigests=file=>{const text=fs.readFileSync(file,'utf8');return[...path.basename(file)==='.project'?[descriptionDigest(text)]:[],M.hash(text)];};
  async function resyncProject(options){
+  reloads++;
+  try{return await reloadProject(options);}finally{reloads--;}
+ }
+ async function reloadProject(options){
   trusted();
   if (java.getSourceFallback?.()) {
    throw M.fail('Detach the source-only Java index before importing another project model.');
@@ -408,10 +416,11 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
    const requiredMembers=members?.filter(member=>expectedModel!=='maven'||
      !M.mavenBuildOnlyPackaging(member));
    const args=packaging||members?.length||partialMembers?.length?M.includeNonJavaProjects:[];
+  let listed=new Set();
   const observed=async requireMembers=>{
    const entries=await request('java.project.getAll',args,options.cancellation,operation);
    if(!Array.isArray(entries)||entries.length>M.LIMITS.projects)throw M.fail(`Inspect at most ${M.LIMITS.projects} imported Java and Maven build projects.`);
-   const physical=M.observedProjectRoots(entries,workspace);
+   const physical=listed=M.observedProjectRoots(entries,workspace);
     const available=partialMembers?.filter(member=>physical.has(member))||[];
     const complete=requiredMembers?.length&&requiredMembers.every(member=>physical.has(member));
     if(requireMembers&&requiredMembers?.length&&!complete)return [];
@@ -426,6 +435,10 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
       fs.lstatSync(path.join(root,'pom.xml'),{throwIfNoEntry:false})?.isFile())){
    await java.ensureMavenImportRuntime?.(root);
   }
+  // While the engine takes in another change it lists a part of the projects only. That one ends by itself, and this one has its own time.
+  const settled=java.projectsSettled?.();let isSettled=!settled;void settled?.then(()=>{isSettled=true;});
+  while(!isSettled&&!disposed&&!M.cancelled(options.cancellation))await Promise.race([settled,new Promise(resolve=>setTimeout(resolve,200))]);
+  if(settled)operation.deadline=Date.now()+IMPORT_BUDGET_MS;
   const updates=await observed(),known=updates.length>0;
    const partialNeedsRootImport=Boolean(moduleReview&&known&&!updates.includes(uri));
    if(expectedModel&&known&&!updates.includes(uri)&&!requiredMembers?.length&&!moduleReview){
@@ -458,20 +471,33 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
   const descriptor=(replaceModel?selectedDescriptor:configuration)&&
    M.physicalWorkspacePath(replaceModel?selectedDescriptor:configuration,workspace,{directory:false});
   if(buildIdentity&&M.buildFingerprint(root)!==buildIdentity)throw M.fail('The reviewed Maven build descriptor changed.');
+  // A module that the build names and the engine doesn't have, because it is new or its folder was away, comes with no update: as in bringBack
+  // the engine lets go of the projects around it and imports the build anew.
+  const absent=graph&&expectedModel!=='gradle'&&!replaceModel&&updates.includes(uri)?requiredMembers.filter(member=>!listed.has(member)):[];
+  const around=absent.length?[...listed].filter(other=>M.inside(root,other)&&absent.some(member=>M.inside(other,member))):[];
+  const urls=files=>files.map(file=>pathToFileURL(file).href);
   renewal.importStarts();
-  await request('java.project.changeImportedProjects',[
+  // A build can load for a long time what a changed file asks for. The answer comes when the engine is through with it, and an engine that gets
+  // stuck there is noticed (createProjectChanges), so the time for the reading begins after it.
+  operation.isWatched=known&&Boolean(settled);
+  await request('java.project.changeImportedProjects',absent.length?
+   [urls([path.join(root,'pom.xml')]),urls(requiredMembers.filter(member=>listed.has(member)&&!around.includes(member))),urls(around)]:[
    descriptor?[pathToFileURL(descriptor).href]:[],replaceModel||partialNeedsRootImport?[]:updates,replaceModel?[uri]:[]
   ],options.cancellation,operation);
+  if(operation.isWatched){operation.isWatched=false;operation.deadline=Date.now()+IMPORT_BUDGET_MS;}
+  // The engine answers when it is through with the import. What it doesn't have a while later it could not take in.
+  const unconfirmed=()=>M.fail('The Java engine did not confirm the selected '+(expectedModel?expectedModel+' ':'')+'project model. Inspect Java output before retrying.');
+  const confirmBy=Date.now()+CONFIRM_MS,pause=async()=>{if(Date.now()>confirmBy)throw unconfirmed();await new Promise(resolve=>setTimeout(resolve,200));};
   if(replaceModel){
    while(true){
     if((await observed(true)).length){
      const settings=await request('java.project.getSettings',[uri,['org.eclipse.jdt.ls.core.natureIds']],options.cancellation,operation);
      if(observedModel(settings?.['org.eclipse.jdt.ls.core.natureIds'])===expectedModel)break;
     }
-    await new Promise(resolve=>setTimeout(resolve,200));
+    await pause();
    }
    }else if(!known||requiredMembers?.length){
-   while(!(await observed(true)).length)await new Promise(resolve=>setTimeout(resolve,200));
+   while(!(await observed(true)).length)await pause();
   }
   const result=await refresh({cancellation:options.cancellation},operation);
   if(expectedModel){
@@ -486,7 +512,7 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
       observedModel(project.natures)==='gradle');
     if(moduleReview?!partialConfirmed:requiredMembers?.length?!modulesConfirmed:
       !isListed&&observedModel(imported?.natures)!==expectedModel){
-    throw M.fail('The Java engine did not confirm the selected '+expectedModel+' project model. Inspect Java output before retrying.');
+    throw unconfirmed();
    }
   }
   if(options.expectedFingerprint&&M.buildFingerprint(root)!==options.expectedFingerprint){
@@ -974,5 +1000,5 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
   listMavenExecutions:(id,cancellation)=>track(()=>sourceTarget.listMavenExecutions(id,cancellation)),
   openMavenExecution:(id,executionId,cancellation)=>track(()=>sourceTarget.openMavenExecution(id,executionId,cancellation)),
   reviewBuild:(id,options)=>track(()=>sourceTarget.reviewBuild(id,options)),runBuild:(id,options)=>track(()=>sourceTarget.runBuild(id,options))},mavenResolution:{inspect:options=>track(()=>mavenResolution.inspect(options)),
-  openPom:(id,node,kind)=>track(()=>mavenResolution.openPom(id,node,kind)),showReport:(id,node)=>track(()=>mavenResolution.showReport(id,node))},mixedJvm:{buildAndIndex:options=>track(()=>mixed.buildAndIndex(options)),definition:options=>track(()=>mixed.definition(options)),run:options=>track(()=>mixed.run(options))},refresh:options=>track(()=>refresh(options)).then(forEditor),getSnapshot:()=>forEditor(getSnapshot()),hasActiveRunsOrTasks:()=>Boolean(busy||tasks.running||active.size||pendingStarts.size||compound),mainClasses,resyncProject:options=>track(()=>resyncProject(options)).then(forEditor),discoverTasks:options=>track(()=>discoverTasks(options)),runTask:options=>track(()=>runTask(options)),saveRunConfiguration:options=>track(()=>saveRunConfiguration(options)),reviewModuleRuntimes:options=>track(()=>runtimeReview.inspect(options)),applyRuntimeChoice:(report,options)=>track(()=>runtimeReview.apply(report,options)),exportSharedRun:options=>track(()=>sharedRuns.exportSharedRun(options)),reviewSharedRun:options=>track(()=>sharedRuns.reviewSharedRun(options)),applySharedRun:options=>track(()=>sharedRuns.applySharedRun(options)),listRunConfigurations:()=>structuredClone(configurations().map(publicConfiguration)),deleteRunConfiguration:id=>track(()=>deleteRunConfiguration(id)),start:options=>track(()=>start(options)),startRunGroup:options=>track(()=>startRunGroup(options)),stop:options=>track(()=>stop(options)),getTreeChildren:id=>structuredClone(id?nodes.get(id)?.children||[]:treeRoots),async dispose(){if(disposing)return disposing;disposed=true;generation++;runAnything.dispose();sharedRuns.clear();disposing=(async()=>{await mavenResolution.dispose();await stop();await tasks.dispose();await Promise.allSettled([...operations]);for(const s of subscriptions)s.dispose();})();return disposing;}};}
+  openPom:(id,node,kind)=>track(()=>mavenResolution.openPom(id,node,kind)),showReport:(id,node)=>track(()=>mavenResolution.showReport(id,node))},mixedJvm:{buildAndIndex:options=>track(()=>mixed.buildAndIndex(options)),definition:options=>track(()=>mixed.definition(options)),run:options=>track(()=>mixed.run(options))},refresh:options=>track(()=>refresh(options)).then(forEditor),getSnapshot:()=>forEditor(getSnapshot()),hasActiveRunsOrTasks:()=>Boolean(busy||tasks.running||active.size||pendingStarts.size||compound),mainClasses,resyncProject:options=>track(()=>resyncProject(options)).then(forEditor),discoverTasks:options=>track(()=>discoverTasks(options)),runTask:options=>track(()=>runTask(options)),saveRunConfiguration:options=>track(()=>saveRunConfiguration(options)),reviewModuleRuntimes:options=>track(()=>runtimeReview.inspect(options)),applyRuntimeChoice:(report,options)=>track(()=>runtimeReview.apply(report,options)),exportSharedRun:options=>track(()=>sharedRuns.exportSharedRun(options)),reviewSharedRun:options=>track(()=>sharedRuns.reviewSharedRun(options)),applySharedRun:options=>track(()=>sharedRuns.applySharedRun(options)),listRunConfigurations:()=>structuredClone(configurations().map(publicConfiguration)),deleteRunConfiguration:id=>track(()=>deleteRunConfiguration(id)),start:options=>track(()=>start(options)),startRunGroup:options=>track(()=>startRunGroup(options)),stop:options=>track(()=>stop(options)),getTreeChildren:id=>structuredClone(id?nodes.get(id)?.children||[]:treeRoots),async dispose(){if(disposing)return disposing;disposed=true;generation++;runAnything.dispose();sharedRuns.clear();disposing=(async()=>{await mavenResolution.dispose();await stop();await tasks.dispose();for(const cancel of [...waits])cancel();await Promise.allSettled([...operations]);for(const s of subscriptions)s.dispose();})();return disposing;}};}
 module.exports={registerJavaWorkbench,CONFIG_KEY,SELECTED_CONFIG_KEY,SECRET_PREFIX,RUN_MARKER,COMMANDS,IMPORT_BUDGET_MS};

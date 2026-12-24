@@ -89,7 +89,11 @@ function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdap
   // What a data source holds, for its consoles that have no connection yet; read again after a change that was made here.
   let changes = 0;
   function catalogKey(id) { const item = find(id); return item?.active() ? `${item.engine}:${item.revision}:${changes}` : undefined; }
-  async function catalog(id) { const item = find(id); if (!item?.active()) throw Error('Connect the data source in Database Explorer first.'); return lend(item, service => service.metadata()); }
+  const connected = id => { const item = find(id); if (!item?.active()) throw Error('Connect the data source in Database Explorer first.'); return item; };
+  /** The catalog of a very large source has the columns of some tables only, and those of `named`. */
+  const catalog = async (id, named) => lend(connected(id), service => service.metadata(undefined, { named }));
+  /** The columns of tables that the catalog came without: a Map of the tables with their columns. */
+  const columnsOf = async (id, names) => lend(connected(id), service => service.columnsOf(names));
   // Database Explorer shows a SQLite file as it was when it was read.
   function changed(item, change) {
     if (change.schema) { changes++; database.consoleObjectsChanged?.(); }
@@ -128,7 +132,7 @@ function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdap
   const ofFile = uri => find(database.describeEditorFile?.(uri)?.profileId);
   /** Ends the connection of Database Explorer. The consoles end theirs in the workbench. */
   const close = async item => { if (item.active()) await item.close(); };
-  return { rows, find, ofNode, ofFile, catalogKey, catalog, openConsole, openTable, lend, run, refresh, remove, close, kinds: new Set(['sqlite-profile', 'jdbc-profile', ...Object.values(ENGINES).map(item => item.kind)]) };
+  return { rows, find, ofNode, ofFile, catalogKey, catalog, columnsOf, openConsole, openTable, lend, run, refresh, remove, close, kinds: new Set(['sqlite-profile', 'jdbc-profile', ...Object.values(ENGINES).map(item => item.kind)]) };
 }
 
 module.exports = { createLiveConsoles, ENGINES };

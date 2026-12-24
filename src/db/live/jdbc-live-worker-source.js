@@ -277,6 +277,12 @@ module.exports = oneShot.slice(0, boundary).replace(reader, () => reader + '    
         }
     }
 
+    // A driver that fetches ten rows at a time needs minutes for a large schema.
+    private static ResultSet many(ResultSet found) {
+        maybe(() -> { found.setFetchSize(1000); return true; }, false);
+        return found;
+    }
+
     // The tables of Database Explorer and of completion. A null schema means every schema.
     private static void tables(String id, Connection connection, String catalog, String schema, int limit) throws Exception {
         DatabaseMetaData about = connection.getMetaData();
@@ -288,7 +294,7 @@ module.exports = oneShot.slice(0, boundary).replace(reader, () => reader + '    
             }
         } catch (SQLException ignored) { }
         int count = 0;
-        try (ResultSet found = about.getTables(catalog, schema, "%", kept.isEmpty() ? null : kept.toArray(String[]::new))) {
+        try (ResultSet found = many(about.getTables(catalog, schema, "%", kept.isEmpty() ? null : kept.toArray(String[]::new)))) {
             while (found.next()) {
                 if (++count > limit) break;
                 say(id, "T", found.getString("TABLE_CAT"), found.getString("TABLE_SCHEM"), found.getString("TABLE_NAME"), found.getString("TABLE_TYPE"),
@@ -302,7 +308,7 @@ module.exports = oneShot.slice(0, boundary).replace(reader, () => reader + '    
         DatabaseMetaData about = connection.getMetaData();
         String escape = maybe(about::getSearchStringEscape, null);
         int count = 0;
-        try (ResultSet found = about.getColumns(catalog, schema == null ? null : exactPattern(escape, schema), table == null ? "%" : exactPattern(escape, table), "%")) {
+        try (ResultSet found = many(about.getColumns(catalog, schema == null ? null : exactPattern(escape, schema), table == null ? "%" : exactPattern(escape, table), "%"))) {
             while (found.next()) {
                 if (++count > limit) break;
                 say(id, "F", found.getString("TABLE_CAT"), found.getString("TABLE_SCHEM"), found.getString("TABLE_NAME"), found.getString("COLUMN_NAME"),

@@ -6,7 +6,7 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { bookmarkBar } = require('./helpers/bookmark-bar.js');
+const { bookmarkBar, editorBar } = require('./helpers/bookmark-bar.js');
 
 const checkout = process.env.ROCKETBRAIN_CODEOSS_SOURCE, real = { skip: checkout ? false : 'set ROCKETBRAIN_CODEOSS_SOURCE to a checkout of the pinned Code OSS' };
 let loaded;
@@ -267,7 +267,9 @@ test('a folded statement has its change and its breakpoint beside it, and a clic
 });
 
 test('a bookmark in a folded statement is seen at its line', real, async () => {
-  const bar = bookmarkBar(), page = await open(SHELF), [mark] = page.model.deltaDecorations([], [{ range: new page.code.Range(7, 1, 7, 1), options: bar }], 0); await page.settle();
+  // The bar is made by Code OSS here too; the other tests of the folds take the one of the helper, which has to be the same.
+  const bar = await editorBar(checkout); assert.deepEqual(Object.fromEntries(Object.entries(bar).filter(([, value]) => value !== undefined)), Object.fromEntries(Object.entries(bookmarkBar()).filter(([, value]) => value !== undefined)));
+  const page = await open(SHELF), [mark] = page.model.deltaDecorations([], [{ range: new page.code.Range(7, 1, 7, 1), options: bar }], 0); await page.settle();
   const beside = line => (page.model.getLineDecorations(line, 1) ?? []).filter(({ options }) => options.className === bar.className).length, drawn = () => page.view.getDecorationsInViewport(new page.code.Range(1, 1, page.view.getLineCount(), 1)).filter(({ options }) => options.className === bar.className).length;
   assert.deepEqual([beside(6), beside(10), drawn(), page.screen()], [1, 0, 1, OPENED]);
   // It moves with its method, stands at its own line alone when the method is open, and comes back with the fold.

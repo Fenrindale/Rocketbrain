@@ -50,7 +50,7 @@ test('Highlight Usages in File says at the caret that the engine failed, and sta
   assert.deepEqual(await press(), SILENT, 'nothing here has usages');
   for (const fails of [[HIGHLIGHT], [REFERENCES], [HIGHLIGHT, REFERENCES]]) { state.fails = fails; assert.deepEqual(await press(), { ...SILENT, hints: [NOT_DONE] }, fails.join()); }
   // What the references give is marked all the same, and an answer of the first request needs no second one.
-  const uri = String(page.document.uri); state.fails = [HIGHLIGHT]; state.found[REFERENCES] = [{ uri, range: lsp(1, 5, 9) }]; assert.equal((await press()).hints.length, 0);
+  const uri = String(page.document.uri); state.fails = [HIGHLIGHT]; state.found[REFERENCES] = [{ uri, range: lsp(1, 5, 9) }]; page.document.getWordRangeAtPosition = () => new page.vscode.Range(1, 5, 1, 9); assert.equal((await press()).hints.length, 0);
   state.fails = [REFERENCES]; state.found = { [HIGHLIGHT]: [{ range: lsp(1, 5, 9), kind: 3 }] }; assert.deepEqual((await press()).hints, []);
   state.fails = []; state.found = {}; state.status = { state: 'starting' }; assert.deepEqual(await press(), { ...SILENT, hints: [STARTING] });
   // Whoever moved on meanwhile hears nothing of it.
@@ -77,6 +77,8 @@ test('Highlight Usages in File marks no usages of the code around a name that th
   document.getWordRangeAtPosition = at => words.filter(([line, from, to]) => line === at.line && from <= at.character && at.character <= to).map(([line, from, to]) => new vscode.Range(line, from, line, to))[0];
   assert.deepEqual(await press(lsp(1, 5, 9)), [1], 'the name itself'); assert.deepEqual(await press(lsp(0, 6, 11)), [0], 'the class is called Spare, the word at the caret size'); assert.deepEqual(await press(lsp(0, 6, 11), lsp(1, 5, 9)), [2], 'the caret is at one of them');
   words.length = 0; assert.deepEqual(await press(lsp(0, 6, 11)), [0], 'there is no name at the caret');
+  // The place of a type goes from its first package on, so the caret can stand in it at a package that is only on the way to the type.
+  document.text = '\n a.size.Inner one;\n'; words.push([1, 3, 7]); assert.deepEqual(await press(lsp(1, 1, 13)), [0], 'the usages of Inner, asked for at its package'); assert.deepEqual(await press(lsp(1, 1, 7)), [1], 'the package itself');
 });
 
 test('Reindent Lines says at the caret that the engine gave no layout, and stays silent where the lines are right', async t => {

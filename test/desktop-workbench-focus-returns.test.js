@@ -91,6 +91,18 @@ test('a row of a tab of Find or Build leaves the focus in the tool window', asyn
   }
 });
 
+test('Escape gives the focus back to the tool window when its menu was opened at a tab or the header', async () => {
+  const id = 'workbench.view.extension.rocketbrain-find-panel', view = await menuOf('intellij', id, 'Find'), { workbench } = view, panel = workbench.part('workbench.parts.panel');
+  const button = workbench.toolHeader('panel').children.find(child => child.className.includes('rb-tool-header-options')), escape = async () => { workbench.documentListeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} }); await settle(); };
+  workbench.instance.finding.option = name => name === 'any'; const point = { x: 40, y: 40 };
+  for (const place of ['tab', 'fixedTab', undefined]) {
+    workbench.instance.showToolWindowContextMenu(button, 'Find', id, 'container', point, undefined, place); assert.ok(view.menu().contains(view.active()));
+    const taken = view.taken.length; await escape(); assert.deepEqual([view.menu(), view.active(), view.taken.length], [undefined, panel, taken + 1], place ?? 'header');
+  }
+  // The menu of the button itself, opened by the key on it, gives the focus back to the button.
+  workbench.instance.showToolWindowContextMenu(button, 'Find', id, 'container'); await escape(); assert.equal(view.active(), button);
+});
+
 test('the last tab closes its tool window, and Hide does too: the editor has the focus then', async () => {
   const id = 'workbench.view.extension.rocketbrain-find-panel', view = await menuOf('intellij', id, 'Find', { paneContainer: () => null }), { workbench } = view;
   workbench.instance.finding.option = name => name === 'any' || name === 'loose'; const plain = workbench.commands.executeCommand.bind(workbench.commands);

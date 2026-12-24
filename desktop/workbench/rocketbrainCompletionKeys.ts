@@ -57,6 +57,9 @@ export function completionBefore(line: string, at: number, sign: string): { from
 	return /\(\);$/u.test(line.slice(0, past)) ? { from: past - 1, to: past, at: past - 1 } : { at: past };
 }
 
+/** The keys that leave a text as it is: those that do nothing alone, and without one of them those that move the caret. */
+const unseenKeys = /^(?:Shift|Control|Alt|AltGraph|Meta|CapsLock|NumLock)$/u, unseenMoves = /^(?:Arrow(?:Up|Down|Left|Right)|Home|End|Page(?:Up|Down))$/u;
+
 /** A list of the extension that stands while more is searched. */
 interface GrowingList { readonly id: string; readonly rows: AskRow[]; readonly popup: HTMLElement; close(): void }
 /** Puts more rows below those of an open list. What is chosen and typed stays, and so does the place of the list: a row is not to go away under the mouse. */
@@ -125,6 +128,21 @@ export function connectCompletionKeys(host: CompletionKeysHost): void {
 	});
 	host.on?.('rocketbrain.desktop.growingList.add', 'Choose', (id: string, more: readonly AskRow[]) => { if (growing?.id === id && more.length) growList(growing, more); });
 	host.on?.('rocketbrain.desktop.growingList.close', 'Close', (id: string) => { if (growing?.id === id) growing.close(); });
+	// Text that only the Java engine is to read: the semicolon behind an anonymous class (src/java/anonymous-class.js). It stands in no step
+	// of undo, so no Ctrl+Z brings it to sight. It goes when it is taken back, and before a key does more than move the caret or the focus
+	// changes: a step of undo counts its places without it. Nobody can choose these two in the list of actions.
+	const unseen = new Map<string, () => boolean>();
+	host.on?.('rocketbrain.desktop.unseenText', 'Read Class', (uri?: string, version?: number, line = 1, column = 1, text = '') => {
+		const own = host.editors.listCodeEditors().filter((editor: ICodeEditor) => editor.getModel()?.uri.toString() === uri), model = own[0]?.getModel(); if (!uri || !model || !text) return false; unseen.get(uri)?.(); if (model.getVersionId() !== version) return false;
+		model.applyEdits([{ range: new Range(line, column, line, column), text }]); const marks = model.deltaDecorations([], [{ range: new Range(line, column, line, column + text.length), options: { description: 'rocketbrain-unseen-text', stickiness: 1 } }]);
+		const out = () => {
+			if (unseen.get(uri) !== out) return false; unseen.delete(uri); for (const item of listeners) item.dispose(); const range = model.isDisposed() ? null : model.getDecorationRange(marks[0]); if (!range) return false;
+			const isThere = model.getValueInRange(range) === text; model.deltaDecorations(marks, []); if (isThere) model.applyEdits([{ range, text: '' }]); return isThere;
+		};
+		const listeners = own.flatMap((editor: ICodeEditor) => [editor.onDidFocusEditorText(out), editor.onDidBlurEditorText(out), editor.onKeyDown(({ browserEvent: { key, ctrlKey, altKey, metaKey } }: { browserEvent: KeyboardEvent }) => { if (!unseenKeys.test(key) && (ctrlKey || altKey || metaKey || !unseenMoves.test(key))) out(); })]);
+		unseen.set(uri, out); return true;
+	}, 'false');
+	host.on?.('rocketbrain.desktop.unseenText.take', 'Read Class', (uri?: string) => unseen.get(uri ?? '')?.() ?? false, 'false');
 	// Complete Statement with the list open: the chosen item, and then what the statement still needs.
 	host.on?.('rocketbrain.desktop.completeWithSuggestion', 'Complete Statement', async () => {
 		const editor = host.active?.(), language = editor?.getModel()?.getLanguageId(); if (!editor || language !== 'java' && language !== 'sql') return;

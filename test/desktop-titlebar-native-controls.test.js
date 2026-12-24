@@ -121,3 +121,28 @@ test('the Main Menu button leaves the focus in the editor, so a row that ran giv
     await page.locator('#other').click(); assert.equal(await focus(), 'BUTTON');
     await page.evaluate(() => menu.dispose()); await page.locator('textarea').focus(); await page.getByRole('button', { name: 'Main Menu' }).click(); assert.equal(await focus(), 'BUTTON');
   });
+
+test('a press on a grey row or a line of an open menu leaves the focus on its row, and Escape gives it back to the tree', { skip: runtime.skip }, async t => {
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true }); t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.setContent('<main><style>.rb-tool-window-context-menu { position: fixed; width: 200px; } .rb-tool-window-context-submenu { position: absolute; left: 200px; } [hidden] { display: none; } button { display: block; }</style><div id="tree" tabindex="0">Tree</div><p>Text</p></main>');
+  await page.addScriptTag({ content: (await require('esbuild').build({ stdin: { contents: "export { keepMenuFocus } from './rocketbrainTitlebarMenu'; export { showRecordedMenu } from './rocketbrainToolWindowLayouts';",
+    resolveDir: path.join(__dirname, '..', 'desktop', 'workbench'), loader: 'ts' }, bundle: true, format: 'iife', globalName: 'made', write: false, plugins: [{ name: 'around', setup(build) {
+      // Of the sources of Code OSS nothing is needed for a menu.
+      build.onResolve({ filter: /^\.\.\// }, args => ({ path: args.path, namespace: 'loose' })); build.onLoad({ filter: /.*/, namespace: 'loose' }, () => ({ contents: 'module.exports = {};', loader: 'js' }));
+    } }] })).outputFiles[0].text });
+  const focus = () => page.evaluate(() => new Promise(done => setTimeout(() => done(document.activeElement.id || document.activeElement.textContent || document.activeElement.tagName), 20)));
+  const show = () => page.evaluate(() => { document.querySelector('#tree').focus(); made.showRecordedMenu(document.querySelector('main'), { x: 40, y: 80 }, 'Tab', [{ title: 'Close Tab', run() {} }, { title: 'Close Other Tabs' }, '-', { title: 'Pin Tab', run() {} }, { title: 'Resize', rows: [{ title: 'Stretch to Top', run() {} }, { title: 'Stretch to Left' }] }, { caption: 'Sort' }]); });
+  const press = async (selector, text) => { const { x, y, width, height } = await page.locator(selector).filter(text ? { hasText: text } : {}).first().boundingBox(); await page.mouse.click(x + width / 2, y + height / 2); };
+  await page.evaluate(() => { window.keeper = made.keepMenuFocus(document.querySelector('main')); });
+  await show(); assert.equal(await focus(), 'Close Tab'); await page.keyboard.press('ArrowDown'); assert.equal(await focus(), 'Pin Tab');
+  for (const [selector, text] of [['button', 'Close Other Tabs'], ['hr'], ['.rb-tool-window-context-caption']]) { await press(selector, text); assert.equal(await focus(), 'Pin Tab', text ?? selector); }
+  await page.keyboard.press('ArrowUp'); assert.equal(await focus(), 'Close Tab', 'the keys go on');
+  // The same in a submenu, and when the submenu goes because the pointer is on another row.
+  await page.locator('button', { hasText: 'Resize' }).click(); assert.equal(await focus(), 'Stretch to Top'); await press('button', 'Stretch to Left'); assert.equal(await focus(), 'Stretch to Top');
+  await page.locator('button', { hasText: 'Pin Tab' }).hover(); await page.waitForTimeout(50); assert.equal(await focus(), 'Resize');
+  await page.keyboard.press('Escape'); assert.deepEqual([await focus(), await page.locator('.rb-tool-window-context-menu').count()], ['tree', 0]);
+  // Outside of a menu a press on the page still takes the focus away, and so it does when nothing keeps it.
+  await press('p'); assert.equal(await page.evaluate(() => document.activeElement.tagName), 'BODY');
+  await page.evaluate(() => keeper.dispose()); await show(); await press('button', 'Close Other Tabs'); assert.equal(await page.evaluate(() => document.activeElement.tagName), 'BODY');
+});

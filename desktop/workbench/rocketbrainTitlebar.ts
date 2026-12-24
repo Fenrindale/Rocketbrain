@@ -59,7 +59,7 @@ import { createFontPage } from './rocketbrainFontPage.js';
 import { createFileEncodingsPage, type EncodingScope } from './rocketbrainFileEncodingsPage.js';
 import { createSqlConsoleToolbar } from './rocketbrainSqlConsoleToolbar.js';
 import { createConnectionTestFeedback } from './rocketbrainConnectionTestFeedback.js';
-import { installCompactMainMenu, createMainMenuSpec, mainMenuSpecUnavailablePrefix, desktopCommandAvailable,
+import { installCompactMainMenu, keepMenuFocus, createMainMenuSpec, mainMenuSpecUnavailablePrefix, desktopCommandAvailable,
 	datagripMainMenuSpec, intellijMainMenuSpec, desktopExcludedSubmenus, mainMenuContext, mainMenuEditorKeys, arrangeAddBreakpointRows, nameCoverageRows, nameMainMenuRunRows, nameMigrationRows, nameProfilingRow, nameProjectTestRows, nameProjectMainRows, nameSqlDialectRows, nameEditorSqlDialectRow, nameFilesRunRows, nameProjectBuildRows, nameZoomRow, nameColorRows, nameMoveRows } from './rocketbrainTitlebarMenu.js';
 import type { MainMenuSpecItem, MainMenuSpecMode } from './rocketbrainTitlebarMenu.js';
 import { createFirstRunFrame, mountFirstRun } from './rocketbrainFirstRunFocus.js';
@@ -2396,7 +2396,7 @@ class RocketbrainWorkbench {
 		homeTitleControls.append(homeBrand, homeMenu, homeTitle);
 		const left = this.titleBar?.querySelector<HTMLElement>(':scope > .titlebar-left');
 		left?.prepend(homeTitleControls);
-		this.compactMainMenu = this.disposables.add(installCompactMainMenu(this.root, left, homeTitle));
+		this.compactMainMenu = this.disposables.add(installCompactMainMenu(this.root, left, homeTitle)); this.disposables.add(keepMenuFocus(this.root));
 		this.navigationBar = this.element('nav', 'rb-navigation-bar');
 		this.navigationBar.setAttribute('aria-label', 'Navigation Bar');
 		this.navigationBar.addEventListener('keydown', event => this.navigationBarKeydown(event));
@@ -18287,7 +18287,7 @@ class RocketbrainWorkbench {
 		const menuHost = document === this.root.ownerDocument ? this.root
 			: this.projectDetachedHost?.auxiliary?.container ?? this.databaseDetachedHost?.auxiliary?.container ??
 				this.runDetachedHost?.auxiliary?.container ?? document.body;
-		const menu = this.element('div', 'rb-tool-window-context-menu');
+		const menu = this.element('div', 'rb-tool-window-context-menu'), from = place ?? (point ? button.className.includes('rb-tool-header-options') ? 'header' : 'stripe' : 'options');
 		menu.setAttribute('role', 'menu');
 		menu.setAttribute('aria-label', `${label} tool window`);
 		const moveRow = this.element('div', 'rb-tool-window-context-parent');
@@ -18395,7 +18395,8 @@ class RocketbrainWorkbench {
 					: viewMode && viewModeSubmenu && !viewModeSubmenu.hidden && viewModeSubmenu.contains(focused) ? viewMode
 						: resize && resizeSubmenu && !resizeSubmenu.hidden && resizeSubmenu.contains(focused) ? resize : undefined);
 				if (parent) { closeSubmenus(); parent.focus(); }
-				else { close(); button.focus(); }
+				// A menu of a header or a tab belongs to its tool window, which has the focus again; the button of the menu only where nothing takes it.
+				else { close(); if (from !== 'options' && from !== 'stripe') giveFocus(); if (!document.activeElement || document.activeElement === document.body) button.focus(); }
 			} else if (!focused || !menu.contains(focused)) {
 				return;
 			} else if (event.key === 'ArrowRight' &&
@@ -18623,8 +18624,7 @@ class RocketbrainWorkbench {
 		hide.addEventListener('click', () => act(() => this.hideToolWindow(id, kind)));
 		menu.append(moveRow);
 		const project = kind === 'container' && id === projectContainer && this.currentMode() === 'java';
-		const recorded = toolWindowMenuFor(this.currentMode(), place ?? (point ? button.className.includes('rb-tool-header-options') ? 'header' : 'stripe' : 'options'),
-			label, !!unpin);
+		const recorded = toolWindowMenuFor(this.currentMode(), from, label, !!unpin);
 		const toolPart = this.toolPartForContainer(kind === 'container' ? id : this.descriptors.getViewContainerByViewId(id)?.id ?? '');
 		// Project and the recorded tool windows have Resize.
 		if (project || recorded) {

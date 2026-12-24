@@ -62,6 +62,20 @@ export function installCompactMainMenu(root: HTMLElement, left: HTMLElement | nu
 		},
 	};
 }
+/**
+ * A press on a grey row, a line or the edge of a menu gives the focus to nothing, and so does a submenu that goes while it has the focus.
+ * The menu is still open then: the row that had the focus gets it back, or the row its submenu belongs to, so that the keys go on from
+ * there and the menu can hand the focus on when it closes.
+ */
+export function keepMenuFocus(root: HTMLElement): { dispose(): void } {
+	const document = root.ownerDocument, isLost = () => !document.activeElement || document.activeElement === document.body;
+	const left = (event: FocusEvent) => {
+		const row = event.target as HTMLElement | null; if (event.relatedTarget || !row?.closest?.('.rb-tool-window-context-menu')) return;
+		setTimeout(() => { for (let at: HTMLElement | null | undefined = row; at?.isConnected && isLost(); at = at.closest('.rb-tool-window-context-submenu')?.previousElementSibling as HTMLElement | null | undefined) at.focus({ preventScroll: true }); });
+	};
+	root.addEventListener('focusout', left);
+	return { dispose() { root.removeEventListener('focusout', left); } };
+}
 // The project window main menu follows the recorded IntelliJ IDEA and DataGrip 2026.3 menus. Each row runs the
 // Rocketbrain or Code OSS action with the same title, or the command its original shortcut reaches. Rows with
 // neither stay visible and disabled, so every menu keeps the original order and structure.

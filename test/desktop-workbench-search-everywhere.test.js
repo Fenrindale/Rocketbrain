@@ -297,8 +297,8 @@ test('Find Action asks for the editor in front, and finds the commands that no m
     activeTextEditorLanguageId: 'typescriptreact', activeEditor: { resource: { scheme: 'file', path: '/C:/Shop/src/App.tsx' } }, externalCommands: {
     'rocketbrain.searchEverywhere.collect': request => ({ revision: request.revision, items: [] }), 'rocketbrain.searchEverywhere.closeSession': () => {} } };
   const workbench = createWorkbench('intellij', false, 1, [], settings), w = searchWindowParts(workbench), D = workbench.contextKeyExpr;
-  for (const [id, when] of [['rocketbrain.react.checkProps', 'editorLangId == typescriptreact'], ['rocketbrain.goToDeclarationOrUsages', 'editorLangId =~ /^(java|sql)$/'], ['rocketbrain.java.mixed.build', 'rocketbrain.workspaceMode == intellij']]) {
-    workbench.menuRegistry.addCommand({ id, title: id, precondition: D.deserialize(when) });
+  for (const [id, when] of [['rocketbrain.react.checkProps', 'editorLangId == typescriptreact'], ['rocketbrain.goToDeclarationOrUsages', 'editorLangId =~ /^(java|sql)$/'], ['rocketbrain.java.mixed.build', 'rocketbrain.workspaceMode == intellij'], ['rocketbrain.java.restart', undefined]]) {
+    workbench.menuRegistry.addCommand({ id, title: id, precondition: when && D.deserialize(when) });
     workbench.commandRegistry.registerCommand(id, () => workbench.events.push([id]));
   }
   assert.equal(workbench.contextValue('editorLangId'), undefined, 'the window has no key of the editor');
@@ -306,7 +306,7 @@ test('Find Action asks for the editor in front, and finds the commands that no m
     await workbench.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog', { tab: 'actions' }); await w.wait();
     w.type(query); await w.wait(); const texts = w.rowTexts(); w.key('Escape'); await w.wait(); return texts;
   };
-  assert.match((await found('react props'))[0], /^Check React Props/u); assert.match((await found('mixed jvm'))[0], /^Build and Index Mixed JVM Sources/u);
+  assert.match((await found('react props'))[0], /^Check React Props/u); assert.match((await found('mixed jvm'))[0], /^Build and Index Mixed JVM Sources/u); assert.match((await found('restart java'))[0], /^Restart Java Engine.*File \| Cache Recovery/u);
   assert.ok(!(await found('declaration or usages')).some(text => /^Declaration or Usages/u.test(text)));
   settings.activeTextEditorLanguageId = 'java'; settings.activeEditor = { resource: { scheme: 'file', path: '/C:/Shop/src/App.java' } };
   for (const listener of listeners) listener();

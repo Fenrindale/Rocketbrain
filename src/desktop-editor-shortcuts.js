@@ -169,8 +169,8 @@ function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () =>
       const { answer: references, failure: unread } = await askEditor(uri, ['textDocument/references'], () => execute('vscode.executeReferenceProvider', uri, position));
       if (isStale()) return;
       const here = (references || []).filter(location => location.uri.toString() === uri.toString()), word = () => document.getText(document.getWordRangeAtPosition(position) ?? new vscode.Range(position, position));
-      // For a name that it cannot resolve the Java engine answers with the usages of the method or the field around it, and the caret is at none of them.
-      const isOther = document.languageId === 'java' && here.length && !here.some(({ range }) => range.contains(position)) && document.getText(here[0].range).split('.').at(-1).trim() !== word();
+      // For a name that it cannot resolve the Java engine answers with the usages of what stands around it, as Ctrl+B does (src/declaration-or-usages.js).
+      const one = document.languageId === 'java' ? here.find(({ range }) => range.contains(position)) ?? here[0] : undefined, isOther = one && document.getText(one.range).split('.').at(-1).trim() !== word();
       usages = isOther ? [] : here.map(({ range }) => ({ range, isWrite: false }));
       // Nothing is marked where there is nothing. That the engine could not look, or is not there, is said at the caret.
       const reason = references?.length ? undefined : failure ?? unread ?? (document.languageId === 'java' ? await missingEngine(vscode) : undefined);

@@ -920,12 +920,12 @@
       },
       {
         "command": "rocketbrain.java.restart",
-        "title": "Restart Java Language Server",
+        "title": "Restart Java Engine",
         "category": "Rocketbrain"
       },
       {
         "command": "rocketbrain.java.start",
-        "title": "Start Java Language Server",
+        "title": "Start Java Engine",
         "category": "Rocketbrain"
       },
       {

@@ -133,10 +133,10 @@ function freeAlias(table, taken) { const base = initials(table); if (!taken.has(
 
 /**
  * The suggestions at an offset: { start, end, isWhole, items }. An item is { label, tail, type, kind, insert, filter? }; `insert` holds
- * the caret at $0 where it is not at the end, `swallow` how much of what follows goes with it. isWhole is false where the first letter
- * brings other suggestions.
+ * the caret at $0 where it is not at the end, `swallow` how much of what follows goes with it. isWhole is false where the next letter
+ * brings other suggestions. `lately` has the names in lower case that were chosen lately.
  */
-function suggestSql(text, offset, { dialect = 'sqlite', catalog, source = '' } = {}) {
+function suggestSql(text, offset, { dialect = 'sqlite', catalog, source = '', lately } = {}) {
   const none = { start: offset, end: offset, isWhole: true, items: [] }; if (typeof text !== 'string') return none;
   const family = mysqlLike(dialect) ? 'mysql' : dialect === 'sqlite' ? 'sqlite' : 'other', statement = statementAround(text, offset, dialect), sql = text.slice(statement.start, statement.end), caret = offset - statement.start;
   // Nothing is offered inside a text or a comment.
@@ -144,7 +144,8 @@ function suggestSql(text, offset, { dialect = 'sqlite', catalog, source = '' } =
   const typed = /[\p{L}\p{N}_$]*$/u.exec(sql.slice(0, caret))[0]; if (/^\d/u.test(typed)) return none; const start = caret - typed.length, tail = /^[\p{L}\p{N}_$]*/u.exec(sql.slice(caret))[0], end = caret + tail.length, next = text.slice(statement.start + end), list = sqlWords(sql, dialect);
   const objects = [...catalog?.tables ?? [], ...catalog?.views ?? []], schema = catalog?.database ?? (family === 'sqlite' ? 'main' : ''), write = name => writeName(name, dialect), shownSchema = schema ? ` (${schema})` : '', commons = [];
   // Asked for every column of every table where the statement names none, so the names are put in order once.
-  const named = new Map(); for (const object of objects) { const key = String(object.name).toLowerCase(); if (!named.has(key)) named.set(key, object); }
+  const named = namesOf(catalog, objects); let isCut = false;
+  const shown = (list, nameOf = item => item.name) => { if (list.length <= MOST) return list; isCut = true; return closest(list, nameOf, typed.toLowerCase(), lately); };
   const objectOf = name => named.get(String(name).toLowerCase());
   const known = (table, owner) => (owner === undefined ? commons.find(item => sameName(item.name, table)) : undefined)?.columns ?? (owner === undefined || sameName(owner, schema) ? objectOf(table)?.columns : undefined) ?? [];
   // The queries of WITH, which stand for tables.
@@ -161,24 +162,44 @@ function suggestSql(text, offset, { dialect = 'sqlite', catalog, source = '' } =
   const keywords = (...names) => { for (const name of names) for (const word of [...PLACES[name]?.all ?? [], ...PLACES[name]?.[family] ?? []]) { const shown = name === 'pragma' ? word : isUpper ? word : word.toLowerCase(), isPlain = NO_BLANK.has(word) || name === 'type' || name === 'pragma'; add({ label: shown, kind: 'keyword', insert: word === 'CHECK' ? `${shown} ($0)` : word === 'EXISTS' ? `${shown}($0)` : isPlain ? shown : `${shown} `, swallow: !isPlain && word !== 'CHECK' && word !== 'EXISTS' && next[0] === ' ' ? 1 : 0 }); } };
   const columnsOf = item => { const tail = ` (${item.hasAlias || !item.table ? item.alias : schema && objectOf(item.table) ? `${schema}.${item.table}` : item.table})`; for (const column of item.columns) add({ label: column.name, tail, type: String(column.type ?? '').toLowerCase(), kind: 'column', insert: write(column.name) }); };
   const every = item => { if (item.columns.length > 1) add({ label: item.columns.map(column => column.name).join(', '), tail: item.table ? ` (${schema && objectOf(item.table) ? `${schema}.` : ''}${item.table})` : '', kind: 'columns', insert: item.columns.map(column => write(column.name)).join(', ') }); };
-  const tables = (list = objects) => { for (const item of commons) add({ label: item.name, kind: 'table', insert: write(item.name) }); for (const item of list) add({ label: item.name, tail: shownSchema, type: source, kind: item.kind === 'view' ? 'view' : 'table', insert: write(item.name) }); if (schema && list === objects) add({ label: schema, type: source, kind: 'schema', insert: `${write(schema)}.` }); };
+  const tables = (list = objects) => { for (const item of commons) add({ label: item.name, kind: 'table', insert: write(item.name) }); for (const item of shown(list)) add({ label: item.name, tail: shownSchema, type: source, kind: item.kind === 'view' ? 'view' : 'table', insert: write(item.name) }); if (schema && list === objects) add({ label: schema, type: source, kind: 'schema', insert: `${write(schema)}.` }); };
   const functions = () => { for (const [name, type] of functionsOf(dialect)) add({ label: name, tail: NO_ARGUMENTS.has(name) ? '()' : '(…)', type: typeof type === 'string' ? type : '', kind: 'function', insert: next[0] === '(' ? name : NO_ARGUMENTS.has(name) ? `${name}()` : `${name}($0)`, filter: name }); };
-  const values = () => { for (const item of near) if (item.hasAlias) add({ label: item.alias, type: item.table ?? '', kind: 'alias', insert: write(item.alias) }); for (const item of near) columnsOf(item); for (const item of used) columnsOf(item); for (const item of near) if (!item.hasAlias && item.table) add({ label: item.table, ...objectOf(item.table) ? { tail: shownSchema, type: source } : {}, kind: 'table', insert: write(item.table) }); if (!used.length) for (const item of objects) columnsOf({ table: item.name, alias: item.name, columns: item.columns ?? [] }); };
+  const values = () => { for (const item of near) if (item.hasAlias) add({ label: item.alias, type: item.table ?? '', kind: 'alias', insert: write(item.alias) }); for (const item of near) columnsOf(item); for (const item of used) columnsOf(item); for (const item of near) if (!item.hasAlias && item.table) add({ label: item.table, ...objectOf(item.table) ? { tail: shownSchema, type: source } : {}, kind: 'table', insert: write(item.table) }); if (!used.length) for (const { item, column } of shown(objects.flatMap(object => (object.columns ?? []).map(own => ({ item: object, column: own }))), own => own.column.name)) columnsOf({ table: item.name, alias: item.name, columns: [column] }); };
   const taken = () => new Set(used.map(item => String(item.alias).toLowerCase()));
 
   if (place === 'member') {
     const parts = flat(before), owner = parts.at(-2)?.name; if (owner === undefined) return none; const item = used.find(other => sameName(other.alias, owner)) ?? used.find(other => sameName(other.table ?? '', owner));
-    if (item && (item.columns.length || !sameName(owner, schema))) { columnsOf(item); every(item); if (family === 'sqlite' && item.table) for (const name of ['_ROWID_', 'OID', 'ROWID']) add({ label: name, type: 'integer', kind: 'column', insert: name }); } else if (sameName(owner, schema)) for (const object of objects) add({ label: object.name, tail: shownSchema, type: source, kind: object.kind === 'view' ? 'view' : 'table', insert: write(object.name) });
+    if (item && (item.columns.length || !sameName(owner, schema))) { columnsOf(item); every(item); if (family === 'sqlite' && item.table) for (const name of ['_ROWID_', 'OID', 'ROWID']) add({ label: name, type: 'integer', kind: 'column', insert: name }); } else if (sameName(owner, schema)) for (const object of shown(objects)) add({ label: object.name, tail: shownSchema, type: source, kind: object.kind === 'view' ? 'view' : 'table', insert: write(object.name) });
   } else if (place === 'table' || place === 'updating') { tables(); if (place === 'updating') keywords('updating'); }
   else if (place === 'joined') {
-    tables(); const names = taken(); for (const object of objects) { const alias = freeAlias(object.name, names); for (const item of near) for (const condition of joinConditions(item, object, alias, write, objectOf(item.table ?? ''))) add({ label: `${schema ? `${schema}.` : ''}${object.name} ${alias} on ${condition}`, kind: 'join', insert: `${write(object.name)} ${alias} on ${condition}` }); }
+    tables(); const names = taken(); for (const object of shown(objects)) { const alias = freeAlias(object.name, names); for (const item of near) for (const condition of joinConditions(item, object, alias, write, objectOf(item.table ?? ''))) add({ label: `${schema ? `${schema}.` : ''}${object.name} ${alias} on ${condition}`, kind: 'join', insert: `${write(object.name)} ${alias} on ${condition}` }); }
   } else if (place === 'columns') { const target = used[0] ?? near[0]; if (target) { if (target.columns.length > 1) add({ label: target.columns.map(column => column.name).join(', '), tail: ` (${schema ? `${schema}.` : ''}${target.table})`, kind: 'columns', insert: `${target.columns.map(column => write(column.name)).join(', ')}${next[0] === ')' ? ') ' : ''}`, swallow: next[0] === ')' ? next[1] === ' ' ? 2 : 1 : 0 }); columnsOf(target); } keywords('query'); }
   else if (place === 'setting') { for (const item of near) columnsOf(item); }
   else if (['select', 'value', 'values', 'ordering', 'valueOrQuery', 'case'].includes(place)) { values(); if (place === 'select' && near.length === 1) every(near[0]); if (place === 'case') keywords('when'); if (place === 'valueOrQuery') keywords('query'); if (schema) add({ label: schema, type: source, kind: 'schema', insert: `${write(schema)}.` }); if (place === 'select') keywords('choice'); keywords('value'); functions(); if (place !== 'ordering') add({ label: isUpper ? 'EXISTS' : 'exists', kind: 'keyword', insert: `${isUpper ? 'EXISTS' : 'exists'}($0)` }); }
   else if (place === 'afterTable' || place === 'joinTable') { const item = near.findLast(other => other.end !== undefined && other.end <= start); if (item?.table) add({ label: freeAlias(item.table, taken()), kind: 'alias', insert: `${freeAlias(item.table, taken())} `, swallow: next[0] === ' ' ? 1 : 0 }); if (place === 'joinTable') keywords('join'); keywords('afterTable'); }
   else if (place === 'afterAlias' || place === 'joinAlias') { if (place === 'joinAlias') keywords('join'); keywords('afterTable'); for (let at = found.length - 1; at >= 0; at--) if (/^as$/iu.test(found[at].label)) found.splice(at, 1); }
   else if (place === 'column') { keywords('column', 'afterValue'); } else if (place === 'type') { keywords('type', 'constraint'); } else if (place === 'cast') { keywords('type'); } else if (place === 'afterGroup') { keywords('afterGroup', 'afterValue'); } else if (place === 'set') { keywords('set', 'afterValue'); } else if (place !== 'nothing' && place !== 'names') keywords(place);
-  return { start: statement.start + start, end: statement.start + end, isWhole: Boolean(typed), place, items: found };
+  return { start: statement.start + start, end: statement.start + end, isWhole: Boolean(typed) && !isCut, place, items: found };
+}
+
+// A data source can have more tables than anybody reads through, and giving them all to the editor at each key would hold up the typing. Of
+// more than so many names only those that are closest to what is typed are given.
+const MOST = 2000, namesIn = new WeakMap();
+/** The objects by their names in lower case. For very many of them this is kept with their catalog. */
+function namesOf(catalog, objects) {
+  const kept = objects.length > MOST ? namesIn.get(catalog) : undefined; if (kept) return kept;
+  const named = new Map(); for (const object of objects) { const key = String(object.name).toLowerCase(); if (!named.has(key)) named.set(key, object); }
+  if (objects.length > MOST) namesIn.set(catalog, named);
+  return named;
+}
+/** Those whose names have the typed letters in their order: first what was chosen lately, then what begins with them, then what has them together. */
+function closest(list, nameOf, typed, lately) {
+  const ranks = [[], [], [], []], isScattered = name => { let from = 0; for (const letter of typed) { from = name.indexOf(letter, from) + 1; if (!from) return false; } return true; };
+  for (const item of list) {
+    const name = String(nameOf(item)).toLowerCase(), at = name.indexOf(typed), rank = at < 0 ? isScattered(name) ? 3 : undefined : lately?.has(name) ? 0 : at ? 2 : 1;
+    if (rank !== undefined && ranks[rank].length < MOST) ranks[rank].push(item);
+  }
+  return ranks.flat().slice(0, MOST);
 }
 
 /** The words of a bracket without those of the brackets in it; of these the closing sign stays. */
@@ -195,4 +216,4 @@ function joinConditions(item, object, alias, write, there) {
   return item.columns.filter(column => !column.primaryKey && !/^id$/iu.test(column.name) && object.columns?.some(other => sameName(other.name, column.name) && !other.primaryKey)).map(column => part(column.name, object.columns.find(other => sameName(other.name, column.name)).name));
 }
 
-module.exports = { PLACES, initials, placeAfter, sqlWords, suggestSql };
+module.exports = { PLACES, initials, placeAfter, sqlWords, statementAround, suggestSql };

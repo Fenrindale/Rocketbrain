@@ -3,6 +3,7 @@
 const { lexemeAt } = require('../sql-lexis');
 const { splitVisibleStatements } = require('../query-execution-settings');
 const { sameName, writeName } = require('../sql-names');
+const { analysisOf } = require('../sql-vscode');
 
 // What most of the engines share. The words of one engine alone are left out.
 const KEYWORDS = ('SELECT FROM WHERE GROUP BY ORDER BY HAVING JOIN LEFT JOIN RIGHT JOIN INNER JOIN CROSS JOIN ON AS AND OR NOT IN EXISTS BETWEEN LIKE IS NULL DISTINCT ALL UNION INTERSECT EXCEPT ' +
@@ -12,6 +13,9 @@ const KEYWORDS = ('SELECT FROM WHERE GROUP BY ORDER BY HAVING JOIN LEFT JOIN RIG
 const RELATION = new Set(['FROM', 'JOIN', 'INTO', 'UPDATE', 'TABLE']);
 const AFTER_RELATION = new Set(['WHERE', 'GROUP', 'ORDER', 'HAVING', 'LIMIT', 'JOIN', 'LEFT', 'RIGHT', 'INNER', 'CROSS', 'FULL', 'NATURAL', 'ON', 'USING', 'SET', 'VALUES', 'SELECT', 'UNION',
   'INTERSECT', 'EXCEPT', 'OFFSET', 'FETCH', 'FOR', 'WINDOW', 'RETURNING', 'WHEN', 'AND', 'OR', 'ADD', 'DROP', 'ALTER', 'RENAME']);
+
+// So many suggestions are given at once.
+const MOST = 500;
 
 /** Names, words and signs of a statement, with the text of quoted names taken out of their quotes. */
 function tokens(sql, dialect) {
@@ -100,20 +104,25 @@ function liveCompletions(text, offset, { dialect, catalog }) {
   else offered = [...used.flatMap(columnItems), ...used.filter(item => item.alias !== item.table).map(item => ({ label: item.alias, kind: 'alias', detail: item.table, insertText: write(item.alias) })),
     ...objects.map(objectItem), ...KEYWORDS.map(word => ({ label: word, kind: 'keyword', detail: '', insertText: word }))];
   const seen = new Set();
-  return offered.filter(item => fits(item.label) && !seen.has(item.kind + item.label) && seen.add(item.kind + item.label)).slice(0, 500);
+  return offered.filter(item => fits(item.label) && !seen.has(item.kind + item.label) && seen.add(item.kind + item.label)).slice(0, MOST);
 }
 
 /** Completion of the query consoles whose engine is neither MySQL nor MariaDB. */
 function registerLiveCompletion(vscode, { dialectOf, catalogOf }) {
   const kinds = { table: 'Struct', column: 'Field', alias: 'Reference', keyword: 'Keyword' }, order = ['column', 'alias', 'table', 'keyword'];
   return vscode.languages.registerCompletionItemProvider({ language: 'sql', scheme: 'file' }, {
-    provideCompletionItems(document, position) {
+    async provideCompletionItems(document, position) {
       const dialect = dialectOf(document); if (!dialect) return undefined;
-      return liveCompletions(document.getText(), document.offsetAt(position), { dialect, catalog: catalogOf(document) }).map(value => {
+      const text = document.getText(), offset = document.offsetAt(position); let isLate = false;
+      // Of a very large data source the columns of a table are read when a statement names it.
+      if (catalogOf(document)?.coverage?.columns === 'partial') { const own = statementAt(text, offset, dialect); isLate = (await analysisOf(vscode)?.columnsNamed(document, text.slice(own.start, own.end)))?.isLate === true; }
+      const found = liveCompletions(text, offset, { dialect, catalog: catalogOf(document) }), items = found.map(value => {
         const item = new vscode.CompletionItem(value.label, vscode.CompletionItemKind[kinds[value.kind]]);
         item.detail = value.detail; item.insertText = value.insertText; item.sortText = order.indexOf(value.kind) + value.label.toLowerCase();
         return item;
       });
+      // Of more than this the next letter brings others, and the columns that are still to come.
+      return new vscode.CompletionList(items, found.length >= MOST || isLate);
     }
   }, '.');
 }

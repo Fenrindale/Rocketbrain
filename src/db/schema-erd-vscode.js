@@ -540,7 +540,7 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
     const consoles = live();
     if (!consoles || !item.active()) throw new Error(`Connect ${item.name} in Database Explorer first.`);
     const { metadata, links } = await consoles.lend(item, async service => {
-      const metadata = await service.metadata();
+      const metadata = await service.metadata(undefined, { all: true });
       return { metadata, links: await service.foreignKeys(metadata.tables.slice(0, maxLinkedTables).map(table => table.name), metadata.database) };
     });
     trusted();

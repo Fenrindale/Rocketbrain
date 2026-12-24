@@ -44,7 +44,7 @@ interface CodeFoldPress {
 interface CodeFoldSeen {
 	range: CodeFoldSpan;
 	options: { description?: string; isWholeLine?: boolean; className?: string | null; zIndex?: number; glyphMarginClassName?: string | null; glyphMargin?: { position: number } | null; glyphMarginHoverMessage?: unknown;
-		linesDecorationsClassName?: string | null; linesDecorationsTooltip?: string | null };
+		linesDecorationsClassName?: string | null; linesDecorationsTooltip?: string | null; overviewRuler?: { color?: unknown; position?: number } | null };
 }
 export interface CodeFoldEditor {
 	getModel(): CodeFoldText | null;
@@ -125,8 +125,12 @@ const codeFoldTextTarget = 6, codeFoldGlyphTarget = 2, codeFoldEdgeTarget = 4, c
 // the offer of a breakpoint under the pointer, which takes no place.
 const codeFoldOtherMarks = /^(?:Rocketbrain gutter mark|folding-.*|rocketbrain-fold-.*|breakpoint-helper-decoration)$/;
 const codeFoldChange = /\bdirty-diff-glyph\b/, codeFoldProblem = /\bsquiggly-(?:error|warning)\b/;
-/** The bar of a bookmark: src/bookmarks-vscode.js draws it on the whole line, not in the gutter, and nothing else of the extension on a line of Java looks so. */
-const codeFoldBar = ({ description, isWholeLine, className }: CodeFoldSeen['options']): string | undefined => isWholeLine && className && /^exthost-api-rocketbrain/.test(description ?? '') ? className : undefined;
+/**
+ * The bar of a bookmark: src/bookmarks-vscode.js draws it on the whole line, not in the gutter. The description names no extension (Code OSS
+ * writes the identifier as an object: "exthost-api-[object Object]"), so its blue mark in the left lane of the overview tells it from others.
+ */
+const codeFoldBar = ({ description, isWholeLine, className, overviewRuler }: CodeFoldSeen['options']): string | undefined => isWholeLine && className && /^exthost-api-/.test(description ?? '') &&
+	overviewRuler?.position === 1 && (overviewRuler.color as { id?: string } | undefined)?.id === 'charts.blue' ? className : undefined;
 // Only folds near the visible lines are dressed, so a long file costs no more than a short one.
 const codeFoldReach = 100;
 

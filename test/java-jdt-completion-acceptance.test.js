@@ -73,6 +73,18 @@ test('failed JDT resolve restores its marked command and editor range', async ()
   assert.equal(item.range.replacing.end.character,6);
 });
 
+test('a row that is asked about again while the first answer is still out keeps its mark, its text and the line below it', async () => {
+  const edits = { ...vscode, Position: class { constructor(line, character) { Object.assign(this, { line, character }); } }, TextEdit: { insert: (at, newText) => ({ at, newText }) } }, original = { command: 'java.completion.accept', title: 'Accept' }, about = { key: 'k', blankAt: 4 };
+  const item = { label: 'foo', range: new Range({ line: 0, character: 0 }, position), command: original }; markJdtCompletions(vscode, document, position, [item]);
+  // What completion-list.js makes of it.
+  item.command.arguments[1] = about; item.insertText = 'shaped'; item.range = { inserting: new Range({ line: 0, character: 2 }, position), replacing: new Range({ line: 0, character: 2 }, { line: 0, character: 6 }) }; const before = { ...item }, ends = [], sent = [];
+  const ask = () => resolveJdtCompletion(edits, item, {}, incoming => { sent.push([incoming.command, incoming.range.end.character]); return new Promise((done, fail) => ends.push([() => done({ ...incoming, insertText: 'of the engine;' }), fail])); }), asked = [ask(), ask(), ask()];
+  assert.deepEqual({ ...item }, before, 'it stays as the window has it while the engine is asked'); assert.deepEqual(sent, Array(3).fill([original, 3]));
+  // The answers come in another order, and one not at all.
+  ends[2][0](); ends[1][1](Error('gone')); ends[0][0](); await assert.rejects(asked[1], /gone/u); assert.deepEqual({ ...item }, before);
+  for (const answer of [asked[0], asked[2]]) { const resolved = await answer; assert.deepEqual([resolved.insertText, resolved.command.command, resolved.command.arguments, resolved.additionalTextEdits.length], ['shaped', jdtCommand, [original, about], 1]); }
+});
+
 test('JDT resolve without a replacement command retains the original acceptance action', async () => {
   const original={command:'java.completion.accept',title:'Accept',arguments:['one']};
   const item={label:'foo',range:new Range({line:0,character:0},position),command:original};

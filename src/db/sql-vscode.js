@@ -6,6 +6,7 @@ const { isProfileConsole: isVirtualProfileConsole } = require('./profile-console
 const { createOverlayStore, overlayScope, buildOverlay } = require('./virtual-schema-overlays');
 const { callCompletions, callSignature } = require('./sql-call-completion');
 const { sqlEditorForAction } = require('./sql-editor-target');
+const { unreadTables, withColumns } = require('./named-columns');
 const overlaySourceScheme='rocketbrain-virtual-schema-source';
 // What the analysis did with a file is nothing the file has wrong. The desktop app marks only problems, as DataGrip does.
 const NOTES=new Set(['sql.script.sessionMode','sql.script.incomplete','sql.script.catalog','sql.virtual.overlay.active','sql.catalog.cached']);
@@ -105,7 +106,9 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
   // The consoles of the other engines, by the rules of their own dialect (sql-dialect-checks.js): each statement as those of a long text are.
   function checkLive(document,live,base){
     const {unfilteredChange}=require('./sql-lexis'),key=document.uri.toString(),text=document.getText(),options={dialect:live};
+    const unread=unreadIn.get(key)??new Set();
     const {reports,pending,changers}=longChecks.pass(key,text,options,base??live,source=>{
+      for(const name of unreadTables(base,source))unread.add(name);
       const scope=unfilteredChange(source,live),unfiltered=scope&&!scope.hasWhere?scope:undefined,{diagnostics,changes}=dialectChecks.read(source,live,base);
       return {report:unfiltered||diagnostics.length?{scope:unfiltered,diagnostics}:undefined,names:changes};
     });
@@ -117,7 +120,10 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
       ...statementIssues(document,[{start,end,model:{diagnostics:report.diagnostics.filter(issue=>!own(start,issue))}}],{text})]);
     if(!pending)found.push(...openEnd(document,text,options));
     collection.set(document.uri,found.slice(0,500));
-    if(pending)checkLong(document,live,base,20);
+    if(pending){unreadIn.set(key,unread);checkLong(document,live,base,20);return;}
+    // With the columns of the tables it names the text is checked again.
+    unreadIn.delete(key);
+    if(unread.size)void readColumns(document,[...unread]);
   }
   // MySQL and MariaDB: what no engine takes. A statement that is being typed is not finished, so what is wrong with it is told once the
   // typing pauses; the marks of the other statements stay meanwhile. At a key only the statement that changed is read again.
@@ -185,20 +191,47 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
   // session or its schema changes, and read again after two minutes for changes that were made elsewhere. Consoles that see the same
   // share one catalog. Typing on does not start a second read, and what cannot be read is asked for less and less often.
   const consoleCatalogs=new Map(),consoleReports=new Map(),consoles=new Map();
+  // The tables without columns that the statements of a console name, while its text is read in pieces.
+  const unreadIn=new Map(),COLUMNS_AT_ONCE=100,COLUMNS_WAIT=1000;
   let databaseChanges=0;
   function leaveConsole(key){
     const id=consoles.get(key)?.id;consoles.delete(key);
     if(id===undefined||[...consoles.values()].some(item=>item.id===id))return;
     clearTimeout(consoleCatalogs.get(id)?.timer);consoleCatalogs.delete(id);
   }
-  function forgetConsole(key){forgetLong(key);forgetGrammar(key);keptModels.delete(key);consoleReports.delete(key);leaveConsole(key);}
+  const consolesOf=id=>[...consoles.values()].filter(item=>item.id===id&&!item.document.isClosed).map(item=>item.document);
+  /**
+   * Reads the columns of tables that the catalog of a console came without, as its data source has very many. Answers whether there are new
+   * ones (isNew), and whether some are still to come (isLate) after `most` ms: a data source that is slow, or busy with something longer, is not
+   * waited for. What was asked for once is not asked for again before the catalog is read anew, nor waited for from the beginning.
+   */
+  async function readColumns(document,names,most=Infinity){
+    const id=consoles.get(document.uri.toString())?.id,known=consoleCatalogs.get(id),before=known?.catalog;
+    if(!names.length||!before||!profileCatalog.columnsOf)return {isNew:false,isLate:false};
+    const {asked}=known,fresh=names.filter(name=>!asked.has(name)).slice(0,COLUMNS_AT_ONCE);
+    if(fresh.length){
+      const reading=profileCatalog.columnsOf(document,fresh).then(columns=>{
+        if(disposed||known.asked!==asked||consoleCatalogs.get(id)!==known||!consolesOf(id).some(own=>profileCatalog.key(own)===id))return;
+        known.catalog=withColumns(known.catalog,columns);
+        known.named=[...new Set([...known.named,...columns.keys()])].slice(-COLUMNS_AT_ONCE);
+        for(const own of consolesOf(id)){events.fire(own);analyzeDocument(own);}
+      }).catch(()=>{/* They stay unread, and nothing is said about them. */});
+      for(const name of fresh)asked.set(name,{reading,at:Date.now()});
+    }
+    const awaited=names.map(name=>asked.get(name)).filter(Boolean),until=Math.max(0,...awaited.map(({at})=>at))+most;let isLate=false,timer;
+    await Promise.race([Promise.all(awaited.map(({reading})=>reading)),
+      ...(until<Infinity?[new Promise(resolve=>{timer=setTimeout(()=>{isLate=true;resolve();},Math.max(0,until-Date.now()));})]:[])]);
+    clearTimeout(timer);
+    return {isNew:known.catalog!==before,isLate};
+  }
+  function forgetConsole(key){unreadIn.delete(key);forgetLong(key);forgetGrammar(key);keptModels.delete(key);consoleReports.delete(key);leaveConsole(key);}
   function consoleCatalog(document){
     const key=document.uri.toString(),id=profileCatalog?.key(document);
     if(!id)return undefined;
     if(consoles.get(key)?.id!==id)leaveConsole(key);
     consoles.set(key,{document,id});
     let known=consoleCatalogs.get(id);
-    if(!known)consoleCatalogs.set(id,known={catalog:undefined,until:0,failures:0,reading:false,timer:undefined});
+    if(!known)consoleCatalogs.set(id,known={catalog:undefined,until:0,failures:0,reading:false,timer:undefined,asked:new Map(),named:[]});
     if(known.reading||known.until>Date.now())return known.catalog;
     clearTimeout(known.timer);
     known.timer=setTimeout(()=>readConsoles(id,known),350);known.timer.unref?.();
@@ -206,17 +239,17 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
   }
   async function readConsoles(id,known){
     if(disposed)return;
-    const open=()=>[...consoles.values()].filter(item=>item.id===id&&!item.document.isClosed).map(item=>item.document);
+    const open=()=>consolesOf(id);
     const reader=open().find(document=>profileCatalog.key(document)===id);
     if(reader){
       let catalog;
       const changes=databaseChanges;
       known.reading=true;
-      try{catalog=await profileCatalog.read(reader);}catch{/* Without a catalog only the checks of the text stay; another try follows after a while. */}
+      try{catalog=await profileCatalog.read(reader,known.named);}catch{/* Without a catalog only the checks of the text stay; another try follows after a while. */}
       known.reading=false;
       if(disposed||consoleCatalogs.get(id)!==known)return;
       if(profileCatalog.key(reader)===id){
-        if(catalog?.semanticContextObserved||catalog&&liveDialect?.(reader))known.catalog=catalog;
+        if(catalog?.semanticContextObserved||catalog&&liveDialect?.(reader)){known.catalog=catalog;known.asked=new Map();}
         known.failures=catalog?0:known.failures+1;
         known.until=changes!==databaseChanges?0:Date.now()+(catalog?120000:Math.min(120000,15000*2**known.failures));
         for(const document of open())events.fire(document);
@@ -1404,7 +1437,9 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
   }));
   subscriptions.push(vscode.workspace.onDidChangeConfiguration(event=>{if(event.affectsConfiguration('rocketbrain.sql.project')){projectGeneration++;projectPlans.clear();lastProjectReport=null;}}));
   if(onDidChangeProfileSessions)subscriptions.push(onDidChangeProfileSessions(()=>{consoleTypes.sessionsChanged();for(const document of vscode.workspace.textDocuments)if(document.languageId==='sql'&&!document.isClosed&&isProfileConsole(document))analyzeDocument(document);}));
-  const api={consoleCatalog,catalogOf:document=>isProfileConsole(document)?consoleCatalog(document):metadata,analyzeDocument,refreshMetadata,useDdlPreview,clearDdlPreview,virtualActive,analysisOnly,scriptContextAt,virtualSchemas,documentationAt,resolveColumnOrigin,prepareRename,renameDocument,findCatalogReferences,captureCatalogFileUsages,catalogTargetAt,planCatalogRename,validateCatalogRename,catalogRenameEdit,captureExplorerTarget,captureCopyReference,projectSnapshot:()=>lastProjectReport?structuredClone(lastProjectReport):null,invalidate,onDidChange:events.event,snapshot:()=>metadata?{database:metadata.database,dialect:metadata.dialect,loadedAt:metadata.loadedAt,...(Array.isArray(metadata.sqlMode)&&{sqlMode:[...metadata.sqlMode]})}:null,dispose(){disposed=true;if(analyses.get(vscode)===api)analyses.delete(vscode);scopeCache.clear();ddlPreviews.clear();preparedRenames.clear();projectPlans.clear();consoleTypes.clear();invalidate();for(const sub of subscriptions)sub.dispose();}};
+  /** Reads the columns of the tables that a text of a console names, for the completion, and waits a moment for them (readColumns). */
+  const columnsNamed=async(document,text)=>isProfileConsole(document)?readColumns(document,unreadTables(consoleCatalog(document),text),COLUMNS_WAIT):{isNew:false,isLate:false};
+  const api={consoleCatalog,columnsNamed,catalogOf:document=>isProfileConsole(document)?consoleCatalog(document):metadata,analyzeDocument,refreshMetadata,useDdlPreview,clearDdlPreview,virtualActive,analysisOnly,scriptContextAt,virtualSchemas,documentationAt,resolveColumnOrigin,prepareRename,renameDocument,findCatalogReferences,captureCatalogFileUsages,catalogTargetAt,planCatalogRename,validateCatalogRename,catalogRenameEdit,captureExplorerTarget,captureCopyReference,projectSnapshot:()=>lastProjectReport?structuredClone(lastProjectReport):null,invalidate,onDidChange:events.event,snapshot:()=>metadata?{database:metadata.database,dialect:metadata.dialect,loadedAt:metadata.loadedAt,...(Array.isArray(metadata.sqlMode)&&{sqlMode:[...metadata.sqlMode]})}:null,dispose(){disposed=true;if(analyses.get(vscode)===api)analyses.delete(vscode);scopeCache.clear();ddlPreviews.clear();preparedRenames.clear();projectPlans.clear();consoleTypes.clear();invalidate();for(const sub of subscriptions)sub.dispose();}};
   analyses.set(vscode,api);
   return api;
 }

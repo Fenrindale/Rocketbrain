@@ -2,12 +2,14 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { fileURLToPath } = require('node:url');
 const { hearDisk, isWithin: isInFolder } = require('../disk-events');
 const { contained } = require('../project-files');
 
 // What the clients of the language engines do beside handing messages on: a request that the engine cannot answer ends in a plain sentence,
 // a command that asked through the editor can hear of it, and a document whose file went away and came back is opened for the Java engine again.
-// A build waits until the engine has heard of the last files, and a project that was opened through a link has its real paths there.
+// A build waits until the engine has heard of the last files, a project that was opened through a link has its real paths there, and one change
+// of the projects waits for the other.
 
 /** What people read where an engine failed. Its own words and the stack are for its output, whose name stands there as well. */
 const failureTexts = (engine, output) => ({
@@ -96,9 +98,12 @@ function plainAnswers(output, texts = JAVA) {
   };
 }
 
-/** The library shows a failed start and a lost connection whatever its options say. Here it only writes them down; who made the client says what became of the engine. */
-const quietClient = LanguageClient => class extends LanguageClient {
-  error(message, data, show) { super.error(message, data, show === 'force' ? false : show); }
+/**
+ * The library shows a failed start and a lost connection whatever its options say. Here it only writes them down; who made the client says what became
+ * of the engine. `heard` is told of each of these lines too: what the engine itself writes into its log as an error is among them.
+ */
+const quietClient = (LanguageClient, heard) => class extends LanguageClient {
+  error(message, data, show) { heard?.(String(message)); super.error(message, data, show === 'force' ? false : show); }
 };
 
 const FILES = 'workspace/didChangeWatchedFiles', DELETED = 3;
@@ -177,6 +182,96 @@ function addressesFor(vscode) {
   };
 }
 
+const COMMAND = 'workspace/executeCommand', IMPORT = 'java.project.changeImportedProjects', SETTINGS = 'workspace/didChangeConfiguration';
+// The words of the engine: an update of the projects starts, something is done that has nothing to do with the projects, one of the two jobs
+// broke off and says nothing more.
+const UPDATE = /^Updating .*\bconfigurations?\b/u, ASIDE = /^(?:Publish Diagnostics|Validate documents|Searching|Background task)/u, BROKEN_OFF = /(?:^|\s|")(?:Applying the selected build files|Updating project configurations)/u;
+/** What people read when the engine said nothing more in the middle of a change. */
+const SILENT = 'The Java engine stopped responding and has to be restarted. Try again when it is ready.';
+// A Gradle that is downloaded first is a long time without a word.
+const isGradle = uris => uris.some(uri => { try { const place = fileURLToPath(uri); return /\.gradle(?:\.kts)?$/u.test(place) || ['build.gradle', 'build.gradle.kts', 'settings.gradle', 'settings.gradle.kts'].some(name => fs.existsSync(path.join(place, name))); } catch { return false; } });
+const givenUp = () => Object.assign(Error('Request got cancelled'), { code: -32800 });
+const patienceFor = uris => isGradle(uris) ? 600_000 : 120_000;
+/**
+ * The engine takes in a change of its projects, an import, a reload or a removal, with two jobs. The first holds the whole workspace and ends by
+ * starting the second, the update. When two updates of earlier changes still run then, it waits for them, and they wait for the workspace: from
+ * there on nothing about the projects is answered any more. A change is answered before even its first job begins, so three of them in a row,
+ * one for each module, are enough for it when a pom.xml that was just saved keeps the engine busy.
+ *
+ * So a change goes out alone, whoever asks for it: the next one follows when the engine has said that the update of the last one is over. The
+ * answer is held back as long, and who reads the projects then finds the new ones. Settings can start updates as well. They wait for the
+ * change that is under way, and the next change waits for theirs.
+ *
+ * Should the engine get stuck all the same, nobody waits without end. When it says nothing about the projects for as long as `patience(uris)`
+ * gives it, no change goes out any more and onSilence is called: with true when somebody still waits, who is told by the error. It is called
+ * again whenever another change is asked for.
+ * `settle` asks the engine for something small; when that is answered, all that it said before is here. `unfinished`: how long an update that
+ * says nothing holds the next change up.
+ */
+function createProjectChanges({ settle, onSilence, patience = patienceFor, unfinished = 20_000 }) {
+  const checks = new Set();
+  let last = Promise.resolve(), current, updates = 0, waiting = 0, heard = 0, isReporting = false, hasSettings = false, isStuck = false, end;
+  const hear = () => { heard = Date.now(); for (const check of [...checks]) check(); };
+  /** Answers true as soon as it is so, or false when the engine has said nothing for `longest`. */
+  const until = (isSo, longest) => new Promise((resolve, reject) => {
+    let timer; heard = Date.now();
+    const finish = act => { clearTimeout(timer); checks.delete(check); act(); };
+    const check = () => { if (end) finish(() => reject(end)); else if (isSo()) finish(() => resolve(true)); };
+    // A computer that slept in between wakes with all of that time over, and the engine could say nothing either.
+    const watch = () => { const now = Date.now(), rest = heard + longest - now; if (rest > 0) timer = setTimeout(() => { if (Date.now() - now - rest > 10_000) heard = Date.now(); watch(); }, rest); else finish(() => resolve(false)); };
+    checks.add(check); watch(); check();
+  });
+  /** The answer to a request, once it is there and `isSo` holds. */
+  async function through(sent, longest, isSo = () => true) {
+    let answer, failure; sent.then(value => { answer = { value }; hear(); }, error => { failure = { error }; hear(); });
+    if (!await until(() => failure || answer && isSo(), longest)) { isStuck = true; end = Error(SILENT); hear(); onSilence(waiting > 0); throw end; }
+    if (failure) throw failure.error;
+    return answer.value;
+  }
+  async function change(send, uris, token) {
+    if (end) { if (isStuck) onSilence(true); throw end; }
+    const own = current = { isSent: false, isUpdating: false, isBrokenOff: false }, longest = patience(uris);
+    try {
+      if (isReporting && hasSettings) { hasSettings = false; await through(settle().catch(() => {}), longest); }
+      // An update that broke off does not say so, and a single one cannot hold up a change for good.
+      if (!await until(() => !updates, unfinished)) updates = 0;
+      if (token?.isCancellationRequested) throw givenUp();
+      own.isSent = true;
+      // An engine that doesn't report what it does can't be waited for.
+      return await through(send(), longest, () => !isReporting || own.isBrokenOff || own.isUpdating && !updates);
+    } finally { current = undefined; }
+  }
+  return {
+    /** Goes around the way of a request to the engine. What went out can't be taken back: who gives up only waits no longer. */
+    asked: next => (type, param, token) => {
+      if ((type.method ?? type) !== COMMAND || param?.command !== IMPORT) return next(type, param, token);
+      const run = last.then(() => change(() => next(type, param), (param.arguments ?? []).flat(), token)); let given;
+      last = run.catch(() => {}); waiting++;
+      return Promise.race([run, new Promise((_resolve, reject) => { given = token?.onCancellationRequested(() => reject(givenUp())); })]).finally(() => { waiting--; given?.dispose(); });
+    },
+    /** Settled as soon as the engine is through with every change that was asked for. */
+    async settled() { for (let seen; seen !== last;) { seen = last; await seen; } },
+    /** Goes around the hook for notifications. */
+    told: hook => (type, send, params) => {
+      if ((type.method ?? type) !== SETTINGS) return hook(type, send, params);
+      const pass = () => { hasSettings = true; return hook(type, send, params); };
+      if (!current) return pass();
+      // Who sends them does not wait: the start of the engine, for which every request waits, stands behind them in one row (`serial` in index.js).
+      last.then(pass).catch(() => {}); return Promise.resolve();
+    },
+    /** What the engine says of itself, of its jobs and in its log. */
+    status({ type, message }) {
+      if (type === 'Message' && UPDATE.test(message)) { isReporting = true; updates++; if (current?.isSent) current.isUpdating = true; }
+      else if (type === 'ProjectStatus') updates = Math.max(0, updates - 1);
+      hear();
+    },
+    progress({ task }) { isReporting = true; if (!ASIDE.test(task)) hear(); },
+    noted(line) { if (current?.isSent && BROKEN_OFF.test(line)) { current.isBrokenOff = true; updates = 0; hear(); } },
+    /** The engine is gone. */
+    stop() { end ??= Object.assign(Error(JAVA.ended), { code: LOST_CONNECTION }); hear(); }
+  };
+}
+
 const JAVA_FILE = /\.(?:java|kts?|groovy|gradle|jar)$|[\\/](?:pom\.xml|gradle\.properties|\.project|\.classpath|[^\\/.]+)$/iu;
 // The folders that a build or a tool fills. Below src a package may have such a name.
 const WRITTEN = ['target', 'build', 'out', 'bin', '.git', '.gradle', '.idea', 'node_modules'];
@@ -240,4 +335,4 @@ function createBuildStart(vscode, projects, { noticed = 150, passedOn = 350, lon
   };
 }
 
-module.exports = { NOT_DONE, NOT_STARTED, addressesFor, askEditor, createBuildStart, failureTexts, hearEngines, missingEngine, noteFailure, openedLinks, plainAnswers, quietClient, reopenWhenBack };
+module.exports = { NOT_DONE, NOT_STARTED, addressesFor, askEditor, createBuildStart, createProjectChanges, failureTexts, hearEngines, missingEngine, noteFailure, openedLinks, plainAnswers, quietClient, reopenWhenBack };

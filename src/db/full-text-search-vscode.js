@@ -77,7 +77,7 @@ function registerFullTextSearch(vscode, { context, database, live, definition })
 		return live().lend(item, async service => {
 			const schemas = [];
 			for (const name of wanted) {
-				const metadata = await service.metadata(item.engine === 'sqlite' ? undefined : name);
+				const metadata = await service.metadata(item.engine === 'sqlite' ? undefined : name, { all: true });
 				let virtual = new Set();
 				if (item.engine === 'sqlite') {
 					await service.openSession('full-text', { readOnly: true });

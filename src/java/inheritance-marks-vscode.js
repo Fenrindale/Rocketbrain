@@ -58,7 +58,8 @@ function registerInheritanceMarks(vscode, { java, output, mode = () => 'intellij
   // What happens is counted, and an answer knows when it was asked for. moved: the last edit of a text or change of a file, from which on
   // the places in an answer may be others. last and named: since when the answers are old, all of them or those that rest on a name; saved,
   // read and whole concern the answers that were asked for before a text was saved, read again or had its brackets closed.
-  let clock = 0, moved = 0, passing, passesAt = 0;
+  // typed: the last edit of a text, and taken: the last one that the engine is known to have taken in.
+  let clock = 0, moved = 0, passing, passesAt = 0, typed = 0, taken = 0, taking;
   const last = { all: 0, saved: 0, read: 0, whole: 0 }, named = new Map(), passed = new Set();
   // What was read of each text, which ones were edited since, and which are not saved.
   const outlines = new Map(), unread = new Set(), unsaved = new Set();
@@ -231,6 +232,16 @@ function registerInheritanceMarks(vscode, { java, output, mode = () => 'intellij
     }
     const target = await targetOf(place, seen); return { answer: { place, isAbstract: target.method?.isAbstract === true }, isUnread: target.isUnread };
   }
+  /**
+   * The engine takes an edited text in with a delay of its own, and with a much longer one when it is busy. What stands above or below a method
+   * it tells from the text it has, so of a method that an undo has just brought back it knows nothing. Where a name is declared it tells only when
+   * it has every text as it is now. So after an edit one such question goes ahead of the others, whatever comes of it, and they wait for it.
+   */
+  async function takenIn(position, { mayStart }, token) {
+    if (taken >= typed || !mayStart && !isUp()) return;
+    const at = typed; if (taking?.at !== at) taking = { at, run: Promise.resolve(locations('declaration', position)).catch(() => undefined).then(() => { taken = Math.max(taken, at); }) };
+    const { run } = taking; await requestLocations(vscode, () => run, token, TIMEOUT);
+  }
   const placesIn = found => (found === null || found === undefined ? [] : [found].flat()).slice(0, MOST).map(place => destination(vscode, place, true)).filter(Boolean);
   /** What stands below a type or a method. isAnew: the places are not those of the engine, which named none. */
   async function below(state, { kind, of, item }, own, seen, token, asked) {
@@ -261,6 +272,7 @@ function registerInheritanceMarks(vscode, { java, output, mode = () => 'intellij
     const told = isSure => { if (moved > asked.at) asked.rests.push('read'); return isSure ? asked : { ...asked, ...pause() }; };
     const keep = (answer, isSure = true) => { state.failed.delete(item.key); state.values.set(item.key, { ...told(isSure), answer }); };
     try {
+      if (item.kind !== 'declaration') await takenIn({ textDocument: { uri: own.uri }, position: own.position }, seen, token);
       if (item.kind === 'super') { const { answer, isUnread } = await above(state, item, own, seen, token, asked); keep(answer, !isUnread); }
       else if (item.kind === 'implementation') keep(await below(state, item, own, seen, token, asked));
       else {
@@ -422,7 +434,7 @@ function registerInheritanceMarks(vscode, { java, output, mode = () => 'intellij
     const { document } = event; if (document?.languageId !== 'java' || !event.contentChanges?.length || !localUri(document.uri)) return;
     // Nothing more is asked about a text that is being typed, and typing never waits for an answer.
     const key = document.uri.toString(); states.get(key)?.cancel?.cancel(); unsaved.add(key); if (!isDrawn) return;
-    moved = ++clock; edited.set(fileKey(document.uri), clock); unread.add(key); schedule(document, delay);
+    moved = typed = ++clock; edited.set(fileKey(document.uri), clock); unread.add(key); schedule(document, delay);
   });
   // An answer that was asked for before a text was saved rests on what the engine made of the unsaved one.
   on(vscode.workspace.onDidSaveTextDocument, document => { if (unsaved.delete(document.uri.toString())) renew(late, 'saved'); });

@@ -309,8 +309,9 @@ test('the bar of a bookmark on a hidden statement stands at the line that shows 
   editor.others.length = 0; assert.deepEqual(await look(), []);
   editor.others.push({ line: 13, options: bar }, { line: 14, options: bar }); assert.deepEqual(await look(), own);
   editor.others.push({ line: 12, options: bar }); assert.deepEqual(await look(), []);
-  // The colour of a whole line, and what another extension draws there, is nothing the folded line has to tell.
-  editor.others.splice(0, 9, { line: 13, options: { ...bar, isWholeLine: false } }, { line: 13, options: { ...bar, description: 'exthost-api-other.colours' } }, { line: 13, options: { description: 'top-stack-frame', isWholeLine: true, className: 'debug-top-stack-frame-line' } }); assert.deepEqual(await look(), []);
+  // The colour of a whole line, and what another extension draws there, is nothing the folded line has to tell. All extensions have the same description.
+  editor.others.splice(0, 9, { line: 13, options: { ...bar, isWholeLine: false } }, { line: 13, options: { ...bar, overviewRuler: undefined } }, { line: 13, options: { ...bar, overviewRuler: { ...bar.overviewRuler, color: { id: 'charts.red' } } } }, { line: 13, options: { ...bar, overviewRuler: { ...bar.overviewRuler, color: '#3574f0' } } },
+    { line: 13, options: { ...bar, overviewRuler: { ...bar.overviewRuler, position: 7 } } }, { line: 13, options: { ...bar, description: 'selection-highlight' } }, { line: 13, options: { description: 'top-stack-frame', isWholeLine: true, className: 'debug-top-stack-frame-line' } }); assert.deepEqual(await look(), []);
   editor.others.splice(0, 9, { line: 13, options: bar }); assert.deepEqual(await look(), own);
   // An open method shows it where it is.
   await part.folds.open(12); await settle(); assert.deepEqual(bars(), []);

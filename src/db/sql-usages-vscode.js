@@ -7,6 +7,7 @@ const fs = require('node:fs/promises');
 const { catalogLookup, sqlReferences, usageTarget, usagesIn, isLocal } = require('./sql-usages');
 const { parseSql, LIMITS } = require('./sql-tree');
 const { treePlace, upwards } = require('./tree-place');
+const { unreadTables, withColumns } = require('./named-columns');
 
 const SAVED = 'rocketbrain.sql.findUsagesOptions', PROJECT = Object.freeze({ id: 'project', label: 'Project Files' }), ALL = 'All Places';
 const EXCLUDE = '**/{.git,.idea,.gradle,node_modules,target,build,out,dist,.vscode-test}/**', MAX_FILES = 2000, KEPT = 20;
@@ -36,13 +37,23 @@ function registerSqlUsages(vscode, { context, database, live }) {
     const reading = { key: key.key, catalog: Promise.resolve(read()) }; catalogs.set(key.id, reading);
     try { return await reading.catalog; } catch (error) { if (catalogs.get(key.id) === reading) catalogs.delete(key.id); throw error; }
   }
+  /** The same with the columns of the tables that a text names, which the catalog of a very large source comes without. */
+  async function catalogWith(text, key, read, columnsOf) {
+    const catalog = await catalogOnce(key, read), missing = unreadTables(catalog, text).slice(0, 100);
+    if (!missing.length) return catalog;
+    const columns = await columnsOf(missing).catch(() => undefined);
+    if (!columns) return catalog;
+    const whole = withColumns(catalog, columns);
+    if (catalogs.get(key.id)?.key === key.key) catalogs.set(key.id, { key: key.key, catalog: whole });
+    return whole;
+  }
   /** The data source of an editor and what it holds: { id?, name, catalog?, dialect }. */
   async function sourceOfDocument(document) {
     let own; try { own = database.describeEditorFile?.(document.uri); } catch { own = undefined; }
     const id = own?.profileId ?? database.consoleSourceOf?.(document.uri), dialect = database.liveConsoleDialect?.(document);
     if (id) {
       const key = database.profileCatalog.key(document);
-      const catalog = key ? await catalogOnce({ id: document.uri.toString(), key }, () => database.profileCatalog.read(document)) : undefined;
+      const catalog = key ? await catalogWith(document.getText(), { id: document.uri.toString(), key }, () => database.profileCatalog.read(document), names => database.profileCatalog.columnsOf(document, names)) : undefined;
       return { id, name: own?.label ?? '', catalog, dialect: catalog?.dialect ?? dialect ?? 'mysql' };
     }
     // A file without a data source of its own is read with the one Database Explorer shows, as its completion and its checks are.
@@ -56,7 +67,7 @@ function registerSqlUsages(vscode, { context, database, live }) {
     if (!own?.name) return undefined;
     const column = place.place === 'column' ? row.column?.name ?? labelOf(row) : undefined, item = live()?.ofNode(row);
     if (!item && !database.activeConnectionProfile?.()) return undefined;
-    const catalog = item ? await catalogOnce({ id: item.id, key: live().catalogKey(item.id) ?? '' }, () => live().catalog(item.id)) : database.liveCatalogSnapshot?.();
+    const catalog = item ? await catalogWith(`"${own.name.replaceAll('"', '""')}"`, { id: item.id, key: live().catalogKey(item.id) ?? '' }, () => live().catalog(item.id), names => live().columnsOf(item.id, names)) : database.liveCatalogSnapshot?.();
     if (!catalog) return undefined;
     const schema = own.schema || own.catalog, table = catalogLookup(catalog)([...schema ? [{ value: schema }] : [], { value: own.name }]) ?? catalogLookup(catalog)([{ value: own.name }]);
     if (!table) return undefined;

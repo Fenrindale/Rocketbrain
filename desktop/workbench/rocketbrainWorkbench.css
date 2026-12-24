@@ -8022,26 +8022,26 @@
 /* An empty check box or radio button of Settings is dark in a dark theme. */
 .monaco-workbench.rb-workbench:is(.vs-dark, .hc-black) :is(.rb-settings-dialog, .rb-ps-dialog, .rb-gitd, .rb-live-templates-contexts) input:is([type="checkbox"], [type="radio"]) { color-scheme: dark; }
 .monaco-workbench.rb-workbench:is(.vs-dark, .hc-black) :is(.rb-live-templates-context-tree, .rb-live-templates-functions, .rb-live-templates-area) { color-scheme: dark; }
-/* The scroll bars of the Font form and preview, of the SQL Code Style preview, of the empty Database Explorer, and of the Settings tree, pages and lists are thin
+/* The scroll bars of all our windows, lists and popups ([class*="rb-"]), and of what stands without a class of ours in the ones named here, are thin
    and dim without arrows, as in the originals (orig-dg/settings-editor-font-typography-0245.png, settings-tree-fresh-0-0248.png). Chromium draws arrows with the standard scrollbar-width, so the
    bars are drawn with the scroll bar pseudo-elements. */
-.monaco-workbench.rb-workbench :is(.rb-font-form, .rb-font-sample, .rb-sql-preview, .rb-settings-dialog *, .rb-dialog *, .rb-ask *, .rb-numbered *, .rb-ps-dialog *, .rb-ps-popup *, .rb-new-popup *, .rb-gitw *, .rb-ir-cover *, .rb-lh *, .rb-gsh *, .rb-gitm *, .rb-fd *, .rb-gitb *, .rb-qd *, .rb-vision-choose-list, .rb-dbg *, .rb-run-popup *, .rb-db-filter *, .rb-sql-parameters-dialog *, .rb-database-quick-start, .rb-source-doc-body, .rb-source-doc-body *)::-webkit-scrollbar {
+.monaco-workbench.rb-workbench :is([class*="rb-"], .rb-font-form, .rb-font-sample, .rb-sql-preview, .rb-settings-dialog *, .rb-dialog *, .rb-ask *, .rb-numbered *, .rb-ps-dialog *, .rb-ps-popup *, .rb-new-popup *, .rb-gitw *, .rb-ir-cover *, .rb-lh *, .rb-gsh *, .rb-gitm *, .rb-fd *, .rb-gitb *, .rb-qd *, .rb-vision-choose-list, .rb-dbg *, .rb-run-popup *, .rb-db-filter *, .rb-sql-parameters-dialog *, .rb-database-quick-start, .rb-source-doc-body, .rb-source-doc-body *)::-webkit-scrollbar {
 	width: 8px;
 	height: 8px;
 	background: transparent;
 }
-.monaco-workbench.rb-workbench :is(.rb-font-form, .rb-font-sample, .rb-sql-preview, .rb-settings-dialog *, .rb-dialog *, .rb-ask *, .rb-numbered *, .rb-ps-dialog *, .rb-ps-popup *, .rb-new-popup *, .rb-gitw *, .rb-ir-cover *, .rb-lh *, .rb-gsh *, .rb-gitm *, .rb-fd *, .rb-gitb *, .rb-qd *, .rb-vision-choose-list, .rb-dbg *, .rb-run-popup *, .rb-db-filter *, .rb-sql-parameters-dialog *, .rb-database-quick-start, .rb-source-doc-body, .rb-source-doc-body *)::-webkit-scrollbar-thumb {
+.monaco-workbench.rb-workbench :is([class*="rb-"], .rb-font-form, .rb-font-sample, .rb-sql-preview, .rb-settings-dialog *, .rb-dialog *, .rb-ask *, .rb-numbered *, .rb-ps-dialog *, .rb-ps-popup *, .rb-new-popup *, .rb-gitw *, .rb-ir-cover *, .rb-lh *, .rb-gsh *, .rb-gitm *, .rb-fd *, .rb-gitb *, .rb-qd *, .rb-vision-choose-list, .rb-dbg *, .rb-run-popup *, .rb-db-filter *, .rb-sql-parameters-dialog *, .rb-database-quick-start, .rb-source-doc-body, .rb-source-doc-body *)::-webkit-scrollbar-thumb {
 	border: 1px solid transparent;
 	border-radius: 4px;
 	background: var(--vscode-scrollbarSlider-background) padding-box;
 }
-.monaco-workbench.rb-workbench :is(.rb-font-form, .rb-font-sample, .rb-sql-preview, .rb-settings-dialog *, .rb-dialog *, .rb-ask *, .rb-numbered *, .rb-ps-dialog *, .rb-ps-popup *, .rb-new-popup *, .rb-gitw *, .rb-ir-cover *, .rb-lh *, .rb-gsh *, .rb-gitm *, .rb-fd *, .rb-gitb *, .rb-qd *, .rb-vision-choose-list, .rb-dbg *, .rb-run-popup *, .rb-db-filter *, .rb-sql-parameters-dialog *, .rb-database-quick-start, .rb-source-doc-body, .rb-source-doc-body *)::-webkit-scrollbar-thumb:hover {
+.monaco-workbench.rb-workbench :is([class*="rb-"], .rb-font-form, .rb-font-sample, .rb-sql-preview, .rb-settings-dialog *, .rb-dialog *, .rb-ask *, .rb-numbered *, .rb-ps-dialog *, .rb-ps-popup *, .rb-new-popup *, .rb-gitw *, .rb-ir-cover *, .rb-lh *, .rb-gsh *, .rb-gitm *, .rb-fd *, .rb-gitb *, .rb-qd *, .rb-vision-choose-list, .rb-dbg *, .rb-run-popup *, .rb-db-filter *, .rb-sql-parameters-dialog *, .rb-database-quick-start, .rb-source-doc-body, .rb-source-doc-body *)::-webkit-scrollbar-thumb:hover {
 	background: var(--vscode-scrollbarSlider-hoverBackground) padding-box;
 }
-.monaco-workbench.rb-workbench :is(.rb-font-form, .rb-font-sample, .rb-sql-preview, .rb-settings-dialog *, .rb-dialog *, .rb-ask *, .rb-numbered *, .rb-ps-dialog *, .rb-ps-popup *, .rb-new-popup *, .rb-gitw *, .rb-ir-cover *, .rb-lh *, .rb-gsh *, .rb-gitm *, .rb-fd *, .rb-gitb *, .rb-qd *, .rb-vision-choose-list, .rb-dbg *, .rb-run-popup *, .rb-db-filter *, .rb-sql-parameters-dialog *, .rb-database-quick-start, .rb-source-doc-body, .rb-source-doc-body *)::-webkit-scrollbar-corner {
+.monaco-workbench.rb-workbench :is([class*="rb-"], .rb-font-form, .rb-font-sample, .rb-sql-preview, .rb-settings-dialog *, .rb-dialog *, .rb-ask *, .rb-numbered *, .rb-ps-dialog *, .rb-ps-popup *, .rb-new-popup *, .rb-gitw *, .rb-ir-cover *, .rb-lh *, .rb-gsh *, .rb-gitm *, .rb-fd *, .rb-gitb *, .rb-qd *, .rb-vision-choose-list, .rb-dbg *, .rb-run-popup *, .rb-db-filter *, .rb-sql-parameters-dialog *, .rb-database-quick-start, .rb-source-doc-body, .rb-source-doc-body *)::-webkit-scrollbar-corner {
 	background: transparent;
 }
-.monaco-workbench.rb-workbench :is(.rb-font-form, .rb-font-sample, .rb-sql-preview, .rb-settings-dialog *, .rb-dialog *, .rb-ask *, .rb-numbered *, .rb-ps-dialog *, .rb-ps-popup *, .rb-new-popup *, .rb-gitw *, .rb-ir-cover *, .rb-lh *, .rb-gsh *, .rb-gitm *, .rb-fd *, .rb-gitb *, .rb-qd *, .rb-vision-choose-list, .rb-dbg *, .rb-run-popup *, .rb-db-filter *, .rb-sql-parameters-dialog *, .rb-database-quick-start, .rb-source-doc-body, .rb-source-doc-body *)::-webkit-scrollbar-button {
+.monaco-workbench.rb-workbench :is([class*="rb-"], .rb-font-form, .rb-font-sample, .rb-sql-preview, .rb-settings-dialog *, .rb-dialog *, .rb-ask *, .rb-numbered *, .rb-ps-dialog *, .rb-ps-popup *, .rb-new-popup *, .rb-gitw *, .rb-ir-cover *, .rb-lh *, .rb-gsh *, .rb-gitm *, .rb-fd *, .rb-gitb *, .rb-qd *, .rb-vision-choose-list, .rb-dbg *, .rb-run-popup *, .rb-db-filter *, .rb-sql-parameters-dialog *, .rb-database-quick-start, .rb-source-doc-body, .rb-source-doc-body *)::-webkit-scrollbar-button {
 	display: none;
 }
 /* The project mark at the right end of a Settings tree row and after a page title, as in the originals
@@ -10495,7 +10495,7 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-processes-title { display: flex; align-items: center; flex: none; height: 36px; padding: 0 8px 0 14px; font-weight: 600; }
 .monaco-workbench.rb-workbench :is(.rb-processes-hide, .rb-processes-stop) { margin-left: auto; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: none; color: inherit; cursor: pointer; }
 .monaco-workbench.rb-workbench :is(.rb-processes-hide, .rb-processes-stop):hover { background: var(--vscode-toolbar-hoverBackground); }
-.monaco-workbench.rb-workbench .rb-processes-body { flex: 1 1 auto; overflow: auto; padding: 4px 14px 12px; }
+.monaco-workbench.rb-workbench .rb-processes-body { flex: 1 1 auto; grid-template-columns: minmax(0, 1fr) /* a long message is cut, it makes no row wider */; overflow: hidden auto; padding: 4px 14px 12px; }
 .monaco-workbench.rb-workbench .rb-processes-row { padding: 6px 0; }
 .monaco-workbench.rb-workbench .rb-processes-head { display: flex; align-items: center; gap: 8px; min-height: 22px; }
 .monaco-workbench.rb-workbench .rb-processes-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

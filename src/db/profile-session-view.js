@@ -96,7 +96,8 @@ function renderProfileCatalog({ profile, catalog }) {
     }
   }
   if (!catalog.tables.length && !catalog.views.length) add('No tables or views are visible.');
-  if (!catalog.complete) add('Some metadata categories were unavailable to this account.');
+  if (catalog.coverage?.columns === 'partial') add('The columns of some tables were not read.');
+  else if (!catalog.complete) add('Some metadata categories were unavailable to this account.');
   return lines.join('\n');
 }
 

@@ -9,7 +9,8 @@ const source = require('./jdbc-live-worker-source');
 const { createLineProcess, failure } = require('./process-lines');
 
 const MARK = 'RBLIVE1';
-const START_MS = 30000, CONNECT_MS = 60000, READ_MS = 60000;
+// A process that does not answer in time is stopped, with all its consoles. The tables of a large schema take longer than one table does.
+const START_MS = 30000, CONNECT_MS = 60000, READ_MS = 60000, LIST_MS = 300000;
 const MAX_BYTES = 4 * 1024 * 1024, PART_BYTES = 1024 * 1024;
 const wire = value => Buffer.from(String(value), 'utf8').toString('base64');
 const plain = field => field === '-' ? null : Buffer.from(field, 'base64').toString('utf8');
@@ -151,8 +152,8 @@ async function startJdbcProcess({ javaHome, profile, memory, signal, onExit } = 
       setSchema: value => simple('schema', value), setCatalog: value => simple('catalog', value),
       schemas: async () => (await ask(['schemas'], { timeoutMs: READ_MS })).names ?? [],
       catalogs: async () => (await ask(['catalogs'], { timeoutMs: READ_MS })).names ?? [],
-      tables: async ({ catalog = '', schema = '', limit = 2000 } = {}) => { const { tables = [], truncated = false } = await ask(['tables', catalog, schema, limit], { timeoutMs: READ_MS }); return { tables, truncated }; },
-      columns: async ({ catalog = '', schema = '', table = '', limit = 20000 } = {}) => { const { columns = [], truncated = false } = await ask(['columns', catalog, schema, table, limit], { timeoutMs: READ_MS }); return { columns, truncated }; },
+      tables: async ({ catalog = '', schema = '', limit = 2000 } = {}) => { const { tables = [], truncated = false } = await ask(['tables', catalog, schema, limit], { timeoutMs: LIST_MS }); return { tables, truncated }; },
+      columns: async ({ catalog = '', schema = '', table = '', limit = 20000 } = {}) => { const { columns = [], truncated = false } = await ask(['columns', catalog, schema, table, limit], { timeoutMs: table ? READ_MS : LIST_MS }); return { columns, truncated }; },
       /** The names of the columns of the primary key. */
       keys: async ({ catalog = '', schema = '', table }) => ((await ask(['keys', catalog, schema, table], { timeoutMs: READ_MS })).names ?? []).map(item => item.name),
       /** The foreign keys of a table, and with `incoming` those of other tables that point at it. */

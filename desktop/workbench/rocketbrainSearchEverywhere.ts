@@ -125,6 +125,7 @@ const searchOwnRows: Record<'java' | 'database', [MainMenuSpecRow, string[]][]> 
 	[{ t: 'Java Tools', c: 'workbench.view.extension.rocketbrain-java-tools' }, ['View', 'Tool Windows']],
 	[{ t: 'Check React Props', c: 'rocketbrain.react.checkProps' }, ['Code']],
 	[{ t: 'Build and Index Mixed JVM Sources', c: 'rocketbrain.java.mixed.build' }, ['Build']],
+	[{ t: 'Restart Java Engine', c: 'rocketbrain.java.restart' }, ['File', 'Cache Recovery']],
 ] };
 /** The rows of the main menu of a mode that run something, with their keys and the menus they are in. */
 export function searchActions(mode: 'java' | 'database', enabled: (row: { c: string; e?: string }) => boolean): Extract<SeRow, { kind: 'action' }>[] {

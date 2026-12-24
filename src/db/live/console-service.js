@@ -5,15 +5,22 @@ const { runsAgain } = require('../run-again');
 const { typeText } = require('../column-type');
 const { kindOf, writable } = require('../grid-statements');
 const { failure } = require('./process-lines');
+const { withColumns } = require('../named-columns');
 
 // java.sql.Types that a grid puts to the right.
 const NUMERIC = new Set([-7, -6, -5, 2, 3, 4, 5, 6, 7, 8]);
 const fail = failure;
+// The names of all tables of a schema are read, up to a number that no schema is expected to have. Of the columns so many come with them; those of
+// the other tables are read when a statement names the table (named-columns.js). With more tables than TABLES_AHEAD all columns wait for that:
+// a driver may gather those of every table before it gives the first.
+const MOST_TABLES = 500000, TABLES_AHEAD = 10000, COLUMNS_AHEAD = 50000, MOST_COLUMNS = 1000000;
 let connectionNumber = 0;
 /** The names of the columns of an answer and what a grid knows of them. */
 const gridHead = ({ columns }) => ({ columns: columns.map(column => column.name),
   fields: columns.map(column => ({ name: column.name, schema: column.schema, table: column.table, originalTable: column.table, originalName: column.column || column.name, ...(column.jdbcType !== undefined && { jdbcType: column.jdbcType }),
     type: typeText(column), numeric: column.numeric === true || NUMERIC.has(column.jdbcType) || column.jdbcType === undefined && /int|real|double|float|numeric|decimal/iu.test(column.typeName) })) });
+/** A column of a table as completion, inspections and diagrams read it; `at` is how many stand before it. */
+const columnOf = (column, at) => ({ name: column.name, type: typeText(column), primaryKey: column.primaryKey === true, nullable: column.nullable !== false, defaultValue: column.defaultValue, extra: '', comment: '', ordinal: at + 1 });
 
 /**
  * The consoles of one data source whose engine is not MySQL or MariaDB. It answers what the console path asks of MysqlService,
@@ -283,24 +290,50 @@ class LiveConsoleService {
     });
   }
 
-  /** Tables and columns for completion and inspections, read beside the consoles so that none of them waits. */
-  async metadata(database) {
+  /** Where the reader finds the tables of a database, or of the one it is in itself. */
+  _place(connection, database) {
+    const name = database ?? this._name(connection.state());
+    return { name, where: this._source.switches === 'catalog' ? { catalog: name } : { catalog: connection.state().catalog ?? '', schema: name } };
+  }
+  /**
+   * Tables and columns for completion and inspections, read beside the consoles so that none of them waits. Of a very large schema only a part
+   * of the tables comes with its columns, and those of `named`; the others are `unread`. `all` reads every column, for what works on whole tables.
+   */
+  async metadata(database, { named = [], all: isWhole = false } = {}) {
     this._open();
-    const connection = await this._reader(), name = database ?? this._name(connection.state());
-    const where = this._source.switches === 'catalog' ? { catalog: name } : { catalog: connection.state().catalog ?? '', schema: name };
-    const [{ tables, truncated }, { columns, truncated: isCut }] = [await connection.tables({ ...where, limit: 5000 }), await connection.columns({ ...where, limit: 50000 })];
+    const connection = await this._reader(), { name, where } = this._place(connection, database);
+    const { tables, truncated } = await connection.tables({ ...where, limit: MOST_TABLES });
+    const { columns, truncated: isCut } = isWhole || tables.length <= TABLES_AHEAD ? await connection.columns({ ...where, limit: isWhole ? MOST_COLUMNS : COLUMNS_AHEAD }) : { columns: [], truncated: true };
     const objects = new Map(tables.map(item => [item.name, { name: item.name, kind: /VIEW/u.test(item.kind ?? '') ? 'view' : 'table', comment: item.comment, columns: [], indexes: [], foreignKeys: [], checks: [], ...(item.virtual && { virtual: true }) }]));
-    for (const column of columns) objects.get(column.table)?.columns.push({ name: column.name, type: typeText(column), primaryKey: column.primaryKey === true, nullable: column.nullable !== false, defaultValue: column.defaultValue, extra: '', comment: '', ordinal: objects.get(column.table).columns.length + 1 });
-    const all = [...objects.values()];
-    return { database: name, dialect: this.dialect, serverVersion: connection.server.version, revision: this._revision, loadedAt: new Date().toISOString(), scope: 'database', visibility: 'current-account',
-      tables: all.filter(item => item.kind !== 'view'), views: all.filter(item => item.kind === 'view'), routines: [], triggers: [], coverage: { tables: 'loaded', columns: 'loaded' }, warnings: [], complete: !truncated && !isCut, limitations: [] };
+    for (const column of columns) { const own = objects.get(column.table)?.columns; own?.push(columnOf(column, own.length)); }
+    if (isCut) {
+      // The table where the reading stopped may have more columns than came.
+      const last = objects.get(columns.at(-1)?.table);
+      if (last) last.columns = [];
+      for (const object of objects.values()) if (!object.columns.length) object.unread = true;
+    }
+    const all = [...objects.values()], hasUnread = all.some(item => item.unread);
+    const catalog = { database: name, dialect: this.dialect, serverVersion: connection.server.version, revision: this._revision, loadedAt: new Date().toISOString(), scope: 'database', visibility: 'current-account',
+      tables: all.filter(item => item.kind !== 'view'), views: all.filter(item => item.kind === 'view'), routines: [], triggers: [], coverage: { tables: truncated ? 'partial' : 'loaded', columns: hasUnread ? 'partial' : 'loaded' }, warnings: [], complete: !truncated && !hasUnread, limitations: [] };
+    const missing = hasUnread ? named.filter(table => objects.get(table)?.unread) : [];
+    return missing.length ? withColumns(catalog, await this.columnsOf(missing, name)) : catalog;
+  }
+  /** The columns of some tables of the database that metadata read: a Map of the tables with their columns. */
+  async columnsOf(names, database) {
+    this._open();
+    const connection = await this._reader(), { where } = this._place(connection, database), found = new Map();
+    for (const table of names) {
+      // A view may stand on a table that is gone. It has no columns to tell, and the others have.
+      const { columns } = await connection.columns({ ...where, table }).catch(error => { if (connection.closed()) throw error; return { columns: [] }; });
+      found.set(table, columns.map(columnOf));
+    }
+    return found;
   }
   /** The foreign keys of tables of the database that metadata read, one table after the other: { table: [link] }. */
   async foreignKeys(names, database) {
     this._open();
-    const connection = await this._reader(), name = database ?? this._name(connection.state()), found = {};
+    const connection = await this._reader(), { where } = this._place(connection, database), found = {};
     if (!connection.links) return found;
-    const where = this._source.switches === 'catalog' ? { catalog: name, schema: '' } : { catalog: connection.state().catalog ?? '', schema: name };
     for (const table of names) found[table] = await connection.links({ ...where, table }).catch(() => []);
     return found;
   }

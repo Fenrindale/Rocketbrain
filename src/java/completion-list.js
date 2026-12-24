@@ -42,12 +42,12 @@ const outerOf = (text, start) => /(?:[\p{L}\p{N}_$]+\s*\.\s*)+$/u.exec(text.slic
 /**
  * The engine calls a package by its whole name and writes all of it again, but a class behind the same dot by its own name. The letters
  * behind the dot are compared with the rest of the name of the package then, and only that is written: with the whole name `java.util.Li`
- * fitted java.util.logging better than List.
+ * fitted java.util.logging better than List. A row without a place of its own is written over the word at the caret.
  */
 function shortenPackage(vscode, document, item, { outer, start }) {
   const text = textOf(item), { inserting, replacing } = item.range?.inserting ? item.range : { inserting: item.range, replacing: item.range };
-  if (!text.startsWith(outer) || !inserting || document.getText().slice(document.offsetAt(inserting.start), document.offsetAt(start)).replace(/\s+/gu, '') !== outer) return;
-  item.insertText = new vscode.SnippetString(text.slice(outer.length)); item.range = { inserting: new vscode.Range(start, inserting.end), replacing: new vscode.Range(start, replacing.end) };
+  if (!text.startsWith(outer) || inserting && document.getText().slice(document.offsetAt(inserting.start), document.offsetAt(start)).replace(/\s+/gu, '') !== outer) return;
+  item.insertText = new vscode.SnippetString(text.slice(outer.length)); if (inserting) item.range = { inserting: new vscode.Range(start, inserting.end), replacing: new vscode.Range(start, replacing.end) };
   item.filterText = item.filterText?.startsWith(outer) ? item.filterText.slice(outer.length) : nameOf(item).slice(outer.length);
 }
 
@@ -67,8 +67,9 @@ function shapeCompletions(vscode, document, position, result, { recent = [], let
     const item = new vscode.CompletionItem(word, vscode.CompletionItemKind.Keyword); item.range = { inserting: new vscode.Range(start, position), replacing: new vscode.Range(start, document.positionAt(end)) }; item.insertText = new vscode.SnippetString(word); kept.push(item);
   }
   for (const item of kept) {
-    // The semicolon that ends an import, and every other one, closes the list: Enter would write the name over it.
-    if (item.filterText?.endsWith(';')) item.filterText = item.filterText.replace(/\*?;$/u, '');
+    // The semicolon that ends an import, and every other one, closes the list: Enter would write the name over it. A package has the star in
+    // front of it, as the place that is filled in: java.util.logging.${0:*};
+    if (item.filterText?.endsWith(';')) item.filterText = item.filterText.replace(/(?:\$\{0:\*\}|\*)?;$/u, '');
     // In a comment the engine writes a name as it is named there. Only a tag gets its blank.
     const own = place.within && kindOf(item) !== 'Keyword' ? undefined : completedText({ name: nameOf(item), kind: kindOf(item), text: textOf(item), place, facts, rest, isWanted: /^\d{5}8/u.test(item.sortText ?? ''), anonymous: classOf?.(textOf(item), item) }); if (!own) continue;
     if (own.isMember && !rest.trim() && /^\s*[^\s}]/u.test(below)) blankBelow.add(item); if (own.isAnonymous) anonymous.add(item);

@@ -34,8 +34,8 @@ const build = async more => (await esbuild.build({ stdin: { contents: entry, res
 
 const colors = { foreground: '#dfe1e5', 'menu-background': '#2b2d30', 'menu-foreground': '#dfe1e5', 'menu-selectionBackground': '#2e436e', 'menu-selectionForeground': '#dfe1e5', 'list-activeSelectionBackground': '#2e436e', 'list-activeSelectionForeground': '#dfe1e5', descriptionForeground: '#868a91', 'editor-background': '#191a1c',
   'widget-border': '#43454a', 'button-background': '#3574f0', 'button-foreground': '#fff', 'input-background': '#26282b', 'testing-iconPassed': '#5fad65', 'progressBar-background': '#3574f0' };
-async function open(t, html = '') {
-  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true }); t.after(() => browser.close());
+async function open(t, html = '', launch = {}) {
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true, ...launch }); t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1303, height: 900 } }), errors = []; page.on('pageerror', error => errors.push(error.message));
   await page.setContent(`<!doctype html><style>${fs.readFileSync(path.join(workbench, 'rocketbrainWorkbench.css'), 'utf8')}:root{${Object.entries(colors).map(([name, value]) => `--vscode-${name}:${value}`).join(';')}}body{margin:0}.codicon{display:inline-block;width:16px;height:16px}
 .monaco-workbench{position:relative;width:100vw;height:100vh;background:#191a1c;color:#dfe1e5;font:13px "Segoe UI",sans-serif}</style><div class="monaco-workbench rb-workbench vs-dark" tabindex="0">${html}</div>`);
@@ -319,6 +319,18 @@ test('the editor rows, words, Power Save Mode and the two windows of the Window 
   // Keys show the name of their main menu row, or the one Code OSS gives.
   for (const [key, shown] of [['d', 'Duplicate Linevia Ctrl+D'], ['e', 'Recent Filesvia Ctrl+E'], ['s', 'Some Editvia Ctrl+S'], ['ArrowLeft', 'Some Editvia Ctrl+S']]) { await page.keyboard.press(key); assert.equal(await page.locator('.rb-presentation-assistant').textContent(), shown); }
   await page.evaluate(() => made.dispose()); assert.equal(await page.locator('.rb-processes, .rb-presentation-assistant').count(), 0); assert.deepEqual(errors, []);
+});
+
+test('many tasks with long messages leave the Processes window without a bar at its foot, and its rows scroll with a thin one', options, async t => {
+  const { page, errors, shot } = await open(t, '<div class="rb-recent-files"><div class="rb-switcher-list" style="width: 80px; height: 40px; overflow: scroll"></div></div>', { ignoreDefaultArgs: ['--hide-scrollbars'] }); await connect(page);
+  await page.evaluate(() => { window.ends = []; const service = new menu.ProgressService(); for (const name of ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']) service.withProgress({ title: 'Running SQL query', cancellable: true }, progress => { progress.report({ message: `${name}.sqlite · console_${name} · writes · auto commit · a long name of a schema` }); return new Promise(done => ends.push(done)); }, () => {}); });
+  await page.evaluate(() => window.run('rocketbrain.desktop.processes.show')); assert.equal(await page.locator('.rb-processes-row').count(), 10); await shot('processes-many');
+  // Each row is as wide as its window, which cuts the message; only the rows below the edge are scrolled to.
+  const look = await page.locator('.rb-processes-body').evaluate(body => { const text = body.querySelector('.rb-processes-message'), style = getComputedStyle(body), edge = body.getBoundingClientRect().left + body.clientWidth - parseFloat(style.paddingRight); return { wide: body.scrollWidth - body.clientWidth, tall: body.scrollHeight > body.clientHeight, side: body.offsetWidth - body.clientWidth, foot: body.offsetHeight - body.clientHeight, isCut: text.scrollWidth > text.clientWidth, over: Math.round(Math.max(...[...body.querySelectorAll('.rb-processes-row *')].map(part => part.getBoundingClientRect().right)) - edge) }; });
+  assert.deepEqual(look, { wide: 0, tall: true, side: 8, foot: 0, isCut: true, over: 0 });
+  // The same thin bars in a list that no rule names: 15 pixels wide and white they would be those of the browser.
+  assert.deepEqual(await page.locator('.rb-switcher-list').evaluate(list => [list.offsetWidth - list.clientWidth, list.offsetHeight - list.clientHeight]), [8, 8]);
+  await page.evaluate(() => { for (const end of ends) end(); made.dispose(); }); assert.deepEqual(errors, []);
 });
 
 test('the Processes window lists what the extension runs without a progress, such as the query of a console, and cancels it', options, async t => {

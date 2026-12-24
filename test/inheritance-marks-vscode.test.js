@@ -83,9 +83,9 @@ function world({ visible = 'tap', settings = {}, mode = 'intellij', ready = true
   const library = { uri: { scheme: 'jdt', authority: 'contents', path: '/java.base/java.util/Comparator.class', fsPath: '/java.base/java.util/Comparator.class', toString: () => COMPARATOR }, languageId: 'java', isClosed: false, version: 1, getText: () => libraryText };
   const listeners = {}, event = name => run => { (listeners[name] ??= []).push(run); return { dispose() { listeners[name] = listeners[name].filter(other => other !== run); } }; };
   const fire = (name, value) => { for (const run of listeners[name] ?? []) run(value); };
-  const commands = new Map(), sent = [], shown = [], found = [], asked = [], cancelled = [], watched = [];
+  const commands = new Map(), sent = [], shown = [], found = [], asked = [], waited = [], cancelled = [], watched = [];
   const editor = { document: documents[visible], visibleRanges: [new Range(new Position(0, 0), new Position(60, 0))] };
-  const state = { ready, engine: 'running', trusted: true, mode, slow: undefined, projects: [], more: undefined };
+  const state = { ready, engine: 'running', trusted: true, mode, slow: undefined, projects: [], more: undefined, takes: undefined };
   class CancellationTokenSource {
     constructor() { const runs = []; this.token = { isCancellationRequested: false, onCancellationRequested: run => { runs.push(run); return { dispose() {} }; } }; this.runs = runs; }
     cancel() { if (this.token.isCancellationRequested) return; this.token.isCancellationRequested = true; for (const run of this.runs) run(); }
@@ -126,8 +126,11 @@ function world({ visible = 'tap', settings = {}, mode = 'intellij', ready = true
     [`implementation ${at(tap, 'compare(String')}`]: [to(tap, 'compare(String', 0, 7)],
     [`super ${at(tap, 'bend() {\n    }\n}')}`]: [to(tap, 'bend() {\n    }\n\n    @Override\n    public', 0, 4)],
   });
+  const isWait = (kind, { uri }, { line, character }) => { const before = (uri === valve.uri.toString() ? valve : tap).getText().split('\n')[line].slice(0, character); return kind === 'declaration' && /[\w>\]] +$/u.test(before) && !/\breturn +$/u.test(before); };
   const java = { start: async () => {}, getState: () => ({ ready: state.ready, state: state.engine }), whenIndexed: () => new Promise(resolve => { state.index = resolve; }), workbench: { onDidChange: event('import'), getSnapshot: () => ({ projects: state.projects }) },
     async navigationLocations(kind, { textDocument, position }, token) {
+      // Asked at the name of a class or a method, not at a call, it only tells when the engine has every text as it is now. takes: how that goes.
+      if (isWait(kind, textDocument, position)) { waited.push(position.line + 1); await state.takes?.(); return []; }
       const key = `${kind} ${textDocument.uri} ${position.line}:${position.character}`; asked.push(`${kind} ${position.line + 1}`);
       if (state.slow) await new Promise((resolve, reject) => { token.onCancellationRequested(() => { cancelled.push(key); reject(Error('cancelled')); }); state.slow.push(resolve); });
       // more: what a test wants the engine to say beyond that.
@@ -137,7 +140,7 @@ function world({ visible = 'tap', settings = {}, mode = 'intellij', ready = true
   const last = () => sent.findLast(item => item !== 'start'), lines = document => { const all = document.getText().split('\n'); return (sent.findLast(item => item.uri === document.uri.toString())?.marks ?? []).map(mark => `${mark.kind}: ${all[mark.line].trim()}`); };
   /** An edit as the editor tells it, and a rest behind it. */
   const type = async (document, value) => { document.set(value); fire('text', { document, contentChanges: [{}] }); await sleep(REST); };
-  return { vscode, java, marks, commands, sent, shown, found, asked, cancelled, watched, state, editor, valve, tap, fire, last, lines, type, settle: () => sleep(40),
+  return { vscode, java, marks, commands, sent, shown, found, asked, waited, cancelled, watched, isWait, state, editor, valve, tap, fire, last, lines, type, settle: () => sleep(40),
     mark: (document, words, kind) => ({ uri: document.uri.toString(), version: document.version, line: placeIn(document.getText(), words).start.line, kind }) };
 }
 const plain = model => model.lines.map(line => line.map(part => part.text).join(' '));
@@ -571,6 +574,46 @@ test('a class that was an enum has none of the marks its constants gave it', asy
   }
 });
 
+test('what an undo brings back gets its marks, however long the engine still answers from the text before it', async () => {
+  const text = 'enum Mood {\n    CALM,\n    LOUD {\n        @Override\n        String say() { return "!"; }\n    };\n\n    String say() { return ""; }\n}\n', own = ['overridden: enum Mood {', 'overriding: String say() { return "!"; }', 'overridden: String say() { return ""; }'];
+  for (const how of ['nothing', 'an error', 'an error instead of the declaration']) {
+    const { marks, asked, waited, state, tap, lines, type } = world(); let known = text, waiting = [];
+    // Until the engine takes a text in, a place that is not in the one it knows is nothing to it, or an error.
+    state.takes = () => new Promise((resolve, reject) => { if (known === tap.getText()) resolve(); else waiting.push(how === 'an error instead of the declaration' ? () => reject(Error('internal error')) : resolve); });
+    const take = async () => { known = tap.getText(); for (const run of waiting.splice(0)) run(); await sleep(REST); }, isAt = (words, line) => known.includes(words) && lineOf(known, words) === line + 1;
+    state.more = (kind, uri, { line }) => {
+      if (kind === 'super' && isAt('String say() { return "!"', line) && known.startsWith('enum')) return [{ uri, range: placeIn(known, 'String say() { return ""', 7, 3) }];
+      if (kind === 'implementation' && isAt('Mood {', line) && known.includes('LOUD {') && known.startsWith('enum')) return [{ uri, range: placeIn(known, 'LOUD {', 0, 4) }];
+      if (how !== 'nothing' && tap.getText() !== known) throw Error('no such element'); return [];
+    };
+    await type(tap, text); await take(); assert.deepEqual(lines(tap), own);
+    for (const step of [text.replace('enum', 'class'), text.replace(/,\n {4}LOUD[^]*?\n {4}\};/, ';')]) {
+      // A class has no constants: what the engine tells of the enum it still knows is no mark.
+      await type(tap, step); assert.deepEqual(lines(tap), [], step); await take(); assert.deepEqual(lines(tap), [], step);
+      const count = asked.length, waits = waited.length; await type(tap, text); await sleep(3 * REST);
+      assert.deepEqual([lines(tap), asked.length - count, waited.length - waits], [[own[0], own[2]], 0, 1], 'the text tells these two at once, and nothing is asked of an engine that has another text');
+      await take(); assert.deepEqual([lines(tap), since(asked, count)], [own, ['super 5']], how);
+    }
+    // Once for all the questions about a text; an edit that asks nothing waits for nothing either.
+    const count = [asked.length, waited.length]; await type(tap, text.replace('"!"', '"!!"')); assert.deepEqual([asked.length, waited.length], count);
+    marks.dispose();
+  }
+});
+
+test('one question waits for the engine to take an edit in, for all the others and for a click', async () => {
+  const { marks, asked, waited, state, commands, tap, valve, lines, type, mark, settle } = world(); await settle(); const kinds = () => lines(tap).map(line => line.replace(/:.*/, '')), before = kinds(), opened = asked.length;
+  assert.equal(waited.length, 0, 'a text that was never edited needs no wait');
+  // Another head makes every answer old: several questions at a time, and one wait.
+  let go; state.takes = () => new Promise(resolve => { go = resolve; });
+  await type(tap, tap.getText().replace('class Tap extends Pipe', 'class Tap extends  Pipe').replace('class Drip', 'final class Drip')); assert.deepEqual([waited.length, asked.length], [1, opened]);
+  // A click waits for the same answer. An edit meanwhile calls the questions off, and the next ones wait for that edit, in whichever text it was.
+  const click = commands.get(DESCRIBE)(mark(tap, 'class Tap', 'overridden')); await settle(); assert.deepEqual([waited.length, asked.length], [1, opened]);
+  go(); assert.ok(await click); await sleep(REST); assert.ok(asked.length > opened + 4); assert.deepEqual([waited.length, kinds()], [1, before]);
+  const count = asked.length; await type(valve, valve.getText().replace('void bend();', 'void bend();\n    abstract void turn();')); assert.equal(asked.length, count); go(); await sleep(REST);
+  assert.equal(waited.length, 2); assert.ok(asked.length > count); assert.deepEqual(kinds(), before);
+  marks.dispose();
+});
+
 test('the files the engine names are read once, and again only when they have changed', async t => {
   const folder = await files.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-marks-')); t.after(() => files.rm(folder, { recursive: true, force: true }));
   // A class and a lambda below the interface in files that are not open.
@@ -603,7 +646,7 @@ test('the files the engine names are read once, and again only when they have ch
 function scene(text, answers = {}, above = {}, options = {}) {
   const window = world({ options }), { tap, java, asked } = window, isAt = (words, { line, character }) => { if (!tap.getText().includes(words)) return false; const { start } = placeIn(tap.getText(), words); return start.line === line && start.character === character; };
   const placeOf = words => typeof words === 'string' ? { uri: tap.uri.toString(), range: placeIn(tap.getText(), words) } : words; tap.set(text);
-  java.navigationLocations = async (kind, { position }) => { asked.push(`${kind} ${position.line + 1}`); return (Object.entries(answers).find(([key]) => key.startsWith(`${kind} `) && isAt(key.slice(kind.length + 1), position))?.[1] ?? []).map(placeOf); };
+  java.navigationLocations = async (kind, { textDocument, position }) => { if (window.isWait(kind, textDocument, position)) return []; asked.push(`${kind} ${position.line + 1}`); return (Object.entries(answers).find(([key]) => key.startsWith(`${kind} `) && isAt(key.slice(kind.length + 1), position))?.[1] ?? []).map(placeOf); };
   const item = name => ({ name, uri: tap.uri.toString(), detail: 'shop' });
   java.hierarchy = async (method, params) => { asked.push(method.endsWith('prepareTypeHierarchy') ? `types ${params.position.line + 1}` : `above ${params.item.name}`);
     return method.endsWith('prepareTypeHierarchy') ? Object.keys(above).filter(name => isAt(`${name} extends`, params.position)).map(item) : (above[params.item.name] ?? []).map(item); };

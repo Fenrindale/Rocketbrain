@@ -138,10 +138,16 @@ function registerBuildToolWindows(vscode, workbench, output, context) {
     refreshView();
     return snapshot();
   }
+  // The build files are read from the disk. One that is on its way there, saved a moment ago, has to arrive before they are looked at.
+  async function saveFiles() {
+    await vscode.workspace.saveAll?.(false);
+    check();
+  }
   async function reloadOne(tool,arg,confirmed=false,approved) {
     const node = await chooseProject(tool,arg);
     if (!node) return null;
     if (confirmed && !approved) throw M.fail('Review the selected projects before reloading them.');
+    if (!approved) await saveFiles();
     const project = currentProject(tool,node,{allowChangedBuildFiles:true});
     const file = descriptor(project,roots());
     if (approved && (approved.node.id !== node.id || approved.project.uri !== project.uri ||
@@ -177,14 +183,15 @@ function registerBuildToolWindows(vscode, workbench, output, context) {
   }
   async function reloadAll(tool) {
     check();
+    if (!models[tool].roots.length) return null;
+    await saveFiles();
     const nodes = [...models[tool].roots];
     if (!nodes.length) return null;
     const reviewed = nodes.map(node => {
       const project = currentProject(tool,node,{allowChangedBuildFiles:true});
-      const file = descriptor(project,roots());
+      const file = descriptor(project,roots()), graph = M.verifiedModuleGraph(project.root,tool,roots());
       return {node,project,file,fingerprint:M.buildFingerprint(project.root),
-        digest:M.hash(fs.readFileSync(file,'utf8')),
-        moduleFingerprint:M.verifiedModuleGraph(project.root,tool,roots())?.fingerprint};
+        digest:M.hash(fs.readFileSync(file,'utf8')),moduleFingerprint:graph?.fingerprint,members:graph?.members || []};
     });
     const choice = await vscode.window.showWarningMessage(
       (nodes.length === 1 ? `Reload the ${WINDOWS[tool].title} project ${nodes[0].label}? ` :
@@ -200,12 +207,17 @@ function registerBuildToolWindows(vscode, workbench, output, context) {
         throw M.fail('The reviewed build descriptor or module graph changed. Refresh and review it again.');
       }
     }
-    const results = [];
-    for (const item of reviewed) {
+    // The reload of a build takes its modules with it, all but one that only holds modules of its own.
+    const results = [], reloaded = new Map();
+    for (const item of [...reviewed.filter(one => one.members.length),...reviewed.filter(one => !one.members.length)]) {
+      const {root,packaging,buildOnly} = item.project, known = !(buildOnly && packaging === 'pom') && reloaded.get(root);
+      if (known) { results.push(known); continue; }
       const current = nodeNow(tool,item.node);
       // A module that the reloaded build no longer names has left the list.
       if (!current && !snapshot().projects.some(project => project.uri === item.project.uri)) continue;
-      results.push(await reloadOne(tool,current,true,item));
+      const result = await reloadOne(tool,current,true,item);
+      results.push(result);
+      for (const member of item.members) reloaded.set(member,result);
     }
     return results;
   }

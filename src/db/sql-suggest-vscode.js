@@ -1,6 +1,7 @@
 'use strict';
 
-const { suggestSql } = require('./sql-suggest');
+const { statementAround, suggestSql } = require('./sql-suggest');
+const { analysisOf } = require('./sql-vscode');
 const { createHash } = require('node:crypto');
 
 // The completion of every SQL editor of the desktop app: query consoles, attached files and SQL files (docs/desktop-04890-sql-completion.md).
@@ -19,17 +20,27 @@ function keptStructures(vscode, folder) {
   const shape = ({ dialect, database, tables = [], views = [] }) => { const plain = item => ({ name: item.name, ...item.kind ? { kind: item.kind } : {}, columns: (item.columns ?? []).map(({ name, type, primaryKey }) => ({ name, type, ...primaryKey ? { primaryKey } : {} })), ...item.foreignKeys?.length ? { foreignKeys: item.foreignKeys.map(({ columns, referencedTable, referencedColumns }) => ({ columns, referencedTable, referencedColumns })) } : {} }); return { dialect, database, tables: tables.map(plain), views: views.map(plain) }; };
   return {
     async read(id) { if (!known.has(id)) { let catalog; try { catalog = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(fileOf(id))).toString('utf8')); } catch { /* It was never read. */ } if (!known.has(id)) known.set(id, { catalog: Array.isArray(catalog?.tables) ? catalog : undefined }); } return known.get(id).catalog; },
-    keep(id, catalog) { if (known.get(id)?.from === catalog) return undefined; const made = shape(catalog), text = JSON.stringify(made), was = known.get(id); known.set(id, { from: catalog, catalog: made, text }); if (was?.text === text || text.length > MOST) return undefined; return Promise.resolve(vscode.workspace.fs.createDirectory(folder)).then(() => vscode.workspace.fs.writeFile(fileOf(id), Buffer.from(text, 'utf8'))).catch(() => {}); }
+    // Where the columns are too much to keep, the names of the tables are kept without them.
+    keep(id, catalog) { if (known.get(id)?.from === catalog) return undefined; let made = shape(catalog), text = JSON.stringify(made); const was = known.get(id); if (text.length > MOST) { const plain = item => ({ ...item, columns: [] }); made = { ...made, tables: made.tables.map(plain), views: made.views.map(plain) }; text = JSON.stringify(made); } known.set(id, { from: catalog, catalog: made, text }); if (was?.text === text || text.length > MOST) return undefined; return Promise.resolve(vscode.workspace.fs.createDirectory(folder)).then(() => vscode.workspace.fs.writeFile(fileOf(id), Buffer.from(text, 'utf8'))).catch(() => {}); }
   };
 }
 
 /** `dialectOf`, `sourceOf` and `idOf` tell the dialect of a document, the name and the id of its data source, `catalogOf` what that holds. */
 function registerSqlSuggestions(vscode, { dialectOf, sourceOf = () => '', idOf = () => undefined, catalogOf, globalState, folder }) {
   const recent = () => globalState?.get(RECENT, []) ?? [], structures = folder && keptStructures(vscode, folder);
+  // The catalog of a very large data source is another one each time a statement names a table whose columns were not read, so it is not written at a key.
+  const writing = new Map(), keepLater = (id, catalog) => { clearTimeout(writing.get(id)); const timer = setTimeout(() => { writing.delete(id); void structures.keep(id, catalog); }, 2000); timer.unref?.(); writing.set(id, timer); };
   async function provideCompletionItems(document, position) {
     let catalog, source = ''; try { catalog = catalogOf(document); source = sourceOf(document) ?? ''; } catch { /* Without a data source the keywords stay. */ }
-    if (structures) { const { version } = document, id = idOf(document); if (id && catalog) void structures.keep(id, catalog); else if (id) { catalog = await structures.read(id); if (document.version !== version) return undefined; } }
-    const text = document.getText().replace(/\r\n/gu, '\n'), before = document.getText().slice(0, document.offsetAt(position)).replace(/\r\n/gu, '\n').length, found = suggestSql(text, before, { dialect: catalog?.dialect ?? dialectOf(document) ?? 'mysql', catalog, source });
+    // The text as it is now, also for an answer that takes a moment: the editor fits the list to what was typed meanwhile. Without a list it would show none.
+    const whole = document.getText(), text = whole.replace(/\r\n/gu, '\n'), before = whole.slice(0, document.offsetAt(position)).replace(/\r\n/gu, '\n').length; let isLate = false;
+    if (structures) { const id = idOf(document); if (id && catalog) { if (catalog.coverage?.columns === 'partial') keepLater(id, catalog); else void structures.keep(id, catalog); } else if (id) catalog = await structures.read(id); }
+    const dialect = catalog?.dialect ?? dialectOf(document) ?? 'mysql';
+    if (catalog?.coverage?.columns === 'partial') {
+      const own = statementAround(text, before, dialect), columns = await analysisOf(vscode)?.columnsNamed(document, text.slice(own.start, own.end));
+      isLate = columns?.isLate === true; if (columns?.isNew) catalog = catalogOf(document) ?? catalog;
+    }
+    const lately = new Set(recent().filter(key => /^(?:table|view|column) /u.test(key)).map(key => key.slice(key.indexOf(' ') + 1))), found = suggestSql(text, before, { dialect, catalog, source, lately });
     const start = position.translate(0, found.start - before), end = position.translate(0, found.end - before), order = new Map(recent().map((key, index) => [key, index]));
     const items = found.items.map((value, index) => {
       const item = new vscode.CompletionItem({ label: value.label, ...value.tail ? { detail: value.tail } : {}, ...value.type ? { description: value.type } : {} }, vscode.CompletionItemKind[KINDS[value.kind]]), swallow = value.swallow ?? 0, late = order.get(keyOf(value));
@@ -37,12 +48,12 @@ function registerSqlSuggestions(vscode, { dialectOf, sourceOf = () => '', idOf =
       item.range = { inserting: new vscode.Range(start, end.isEqual(position) ? end.translate(0, swallow) : position), replacing: new vscode.Range(start, end.translate(0, swallow)) };
       item.sortText = `${late === undefined ? 1 : 0}${String(late ?? index).padStart(5, '0')}`; item.command = { command: CHOSEN, title: '', arguments: [keyOf(value)] }; return item;
     });
-    // At an empty place the first letter asks again: keywords follow its case.
-    return new vscode.CompletionList(items, !found.isWhole);
+    // At an empty place the first letter asks again: keywords follow its case. Columns that are still to come are there at the next letter.
+    return new vscode.CompletionList(items, !found.isWhole || isLate);
   }
   const subscriptions = [vscode.languages.registerCompletionItemProvider({ language: 'sql' }, { provideCompletionItems }, '.'),
     vscode.commands.registerCommand(CHOSEN, key => typeof key === 'string' ? globalState?.update(RECENT, [key, ...recent().filter(other => other !== key)].slice(0, KEPT)) : undefined)];
-  return { provideCompletionItems, dispose() { for (const item of subscriptions.splice(0)) item.dispose(); } };
+  return { provideCompletionItems, dispose() { for (const timer of writing.values()) clearTimeout(timer); for (const item of subscriptions.splice(0)) item.dispose(); } };
 }
 
 module.exports = { keptStructures, registerSqlSuggestions };

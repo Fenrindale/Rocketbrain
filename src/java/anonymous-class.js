@@ -9,8 +9,9 @@ const G = require('./generate');
 const M = require('./class-members');
 const { changedPiece, codeOf, partners } = require('./closing-keys');
 const { positions } = require('./format-edits');
+const { isRocketbrainDesktop } = require('../workspace-mode');
 
-const FILL = 'rocketbrain.java.implementAnonymousClass', LONGEST = 1024 * 1024, OBJECT = 'java.lang.Object';
+const FILL = 'rocketbrain.java.implementAnonymousClass', UNSEEN = 'rocketbrain.desktop.unseenText', LONGEST = 1024 * 1024, OBJECT = 'java.lang.Object';
 /** How long the import of a completed type may take, how often the engine is asked in that time, and how long after a change it mostly has not read the text yet. */
 const PATIENCE = 5000, PAUSE = 100, SETTLING = 1000;
 const MODIFIERS = new Set(['public', 'protected', 'private', 'abstract', 'static', 'final', 'synchronized', 'native', 'strictfp', 'default']);
@@ -253,10 +254,11 @@ const releaseOf = (java, document) => { try { return require('./editor-statement
 
 /**
  * Fills the braces of the anonymous class around a place of a text, while the document still has this text. Answers nothing where the
- * engine doesn't know the type of the class yet. isLate: this was waited for, and the caret may be somewhere else by now. about.isHidden
- * tells that the engine doesn't see the class, about.isEnded that a semicolon was put behind it for the engine, which goes here.
+ * engine doesn't know the type of the class yet. about.from: where the caret was when all this began. about.isHidden tells that the
+ * engine doesn't see the class, about.isEnded that a semicolon was put behind it for the engine, which goes here: about.takeBack does
+ * that where it stands in no step of undo, and tells whether it was still there.
  */
-async function fillAt(vscode, java, editor, { text, version, place, steps, isLate, about }) {
+async function fillAt(vscode, java, editor, { text, version, place, steps, about }) {
   const { document } = editor; if (text.length > LONGEST) return false; const words = codeOf(text), pairs = partners(words), own = anonymousAt(text, place, words, pairs); if (!own?.isEmpty || own.type !== (about.type ??= own.type)) return false;
   const request = (method, params) => java.projectFiles.request(method, params), uri = document.uri.toString(), { line, character } = document.positionAt(place);
   const context = { textDocument: { uri }, range: { start: { line, character }, end: { line, character } }, context: { diagnostics: [] } };
@@ -272,9 +274,15 @@ async function fillAt(vscode, java, editor, { text, version, place, steps, isLat
   };
   const wanted = await inDeclaredOrder(missing, [() => text, sourceOf]), answer = await request('java/addOverridableMethods', { context, overridableMethods: wanted }); if (document.version !== version) return false;
   const eol = document.eol === vscode.EndOfLine?.CRLF ? '\r\n' : '\n', changes = changesOf(answer, text, other => String(vscode.Uri.parse(String(other))) === String(document.uri)).map(change => ({ ...change, text: change.text.replace(/\r?\n/gu, eol) })); if (!changes.length) return false;
-  const range = (start, end) => new vscode.Range(document.positionAt(start), document.positionAt(end)), caret = document.offsetAt(editor.selection.active), ended = about.isEnded && isEndedAt(text, own, caret) ? [{ start: own.close, end: own.close + 1, text: '' }] : [];
+  const range = (start, end) => new vscode.Range(document.positionAt(start), document.positionAt(end)), caret = document.offsetAt(editor.selection.active), ended = about.isEnded && !about.takeBack && isEndedAt(text, own, caret) ? [{ start: own.close, end: own.close + 1, text: '' }] : [];
   // A semicolon that was put for the engine and goes here is one step of undo with the methods, so that no undo brings it to sight.
-  const write = async (list, isOwn) => { const isWritten = await editor.edit(builder => { for (const change of [...list, ...ended]) builder.replace(range(change.start, change.end), change.text); }, isOwn ? { undoStopBefore: !ended.length, undoStopAfter: true } : steps); if (isWritten) about.isEnded = false; return isWritten; };
+  const write = async (list, isOwn) => {
+    if (about.isEnded && about.takeBack) {
+      const isGone = await about.takeBack(), rest = isGone ? text.slice(0, own.close) + text.slice(own.close + 1) : text; about.isEnded = false; if (document.getText() !== rest) return false;
+      if (isGone) list = list.map(change => ({ ...change, start: change.start - (change.start > own.close), end: change.end - (change.end > own.close) }));
+    }
+    const isWritten = await editor.edit(builder => { for (const change of [...list, ...ended]) builder.replace(range(change.start, change.end), change.text); }, isOwn ? { undoStopBefore: !ended.length, undoStopAfter: true } : steps); if (isWritten) about.isEnded = false; return isWritten;
+  };
   // The engine answers with one change from the top of the file, or from its first import, to behind the brace: imports, the code between
   // them as it was, and the methods. So what it wrote is read from the text that this makes. The end of the file stays, and tells which
   // braces are those of the class there.
@@ -285,7 +293,9 @@ async function fillAt(vscode, java, editor, { text, version, place, steps, isLat
   // What the engine brings in stands above the class: imports. Ours are put among them, and both come as one change.
   const known = made.slice(0, code[brace].start) + text.slice(own.open), body = classBody(methods, { indent: blanksOf(text.slice(text.lastIndexOf('\n', own.open - 1) + 1)), step: stepOf(editor), eol, types: listed(/<[\s\S]*>/u.exec(own.type)?.[0] ?? '<>'), release: releaseOf(java, document), variables: typeNamesAround(text, own.start, words, pairs), isTaken: takenIn(known) });
   const whole = M.changed(known, importsFor(known, body.imports)), above = changedPiece(text.slice(0, own.open), whole.slice(0, whole.length - (text.length - own.open)));
-  const isAway = isLate && (caret <= own.open || caret >= own.close);
+  // It was between the braces when this began. Out there somebody moved it, and may be typing, or the editor hasn't told yet where an import
+  // above has put it: then it still has the line and the column of the beginning.
+  const { line: row, character: column } = editor.selection.active, isAway = (caret <= own.open || caret >= own.close) && (row !== about.from.line || column !== about.from.character);
   if (!await write([...above.text || above.end > above.start ? [above] : [], { start: own.open, end: own.close, text: body.text }], isAway)) return false; if (isAway) return true;
   const start = own.open + above.text.length - (above.end - above.start); editor.selection = new vscode.Selection(document.positionAt(start + body.select[0]), document.positionAt(start + body.select[1])); return true;
 }
@@ -297,33 +307,39 @@ async function fillAt(vscode, java, editor, { text, version, place, steps, isLat
  * changed in the meantime; patience: how long the import of the type is waited for.
  *
  * A statement that ends with the class and has no semicolon can hide it from the engine. Then it gets one while the engine is asked, and
- * loses it with the change that writes the methods: the original writes none there.
+ * loses it when the methods are written: the original writes none there. In the app it stands in no step of undo, because an arrow key or
+ * an import that comes late ends the step in between; a key that does more than move the caret takes it away as well
+ * (desktop/workbench/rocketbrainCompletionKeys.ts), and then the engine gets it again. Elsewhere it is a change like any other.
  */
 async function fillAnonymous(vscode, java, editor, { steps = { undoStopBefore: false, undoStopAfter: true }, tries = 3, patience = PATIENCE } = {}) {
   const document = editor?.document; if (document?.languageId !== 'java' || editor.selections.length !== 1 || !editor.selection.isEmpty) return false;
-  const caret = () => document.offsetAt(editor.selection.active), about = {}, begun = Date.now(), isOver = () => Date.now() - begun >= patience; let place = caret(), text = document.getText();
+  const caret = () => document.offsetAt(editor.selection.active), about = { from: editor.selection.active }, begun = Date.now(), isOver = () => Date.now() - begun >= patience; let place = caret(), text = document.getText();
   // The import of the completed name may come in while the engine answers. Its answer is for the text before, so it is asked again
   // where the braces are now; braces that something was typed into are left alone.
   const follow = () => { const now = document.getText(); if (now === text) return; const piece = changedPiece(text, now); place = piece.end <= place ? place + piece.text.length - (piece.end - piece.start) : piece.start >= place ? place : caret(); text = now; };
-  const put = (start, end, next, how) => editor.edit(builder => builder.replace(new vscode.Range(document.positionAt(start), document.positionAt(end)), next), how);
+  const put = (start, end, next, how) => editor.edit(builder => builder.replace(new vscode.Range(document.positionAt(start), document.positionAt(end)), next), how), uri = String(document.uri);
+  const end = at => { if (!about.takeBack) return put(at, at, ';', { undoStopBefore: steps.undoStopBefore, undoStopAfter: false }); const { line, character } = document.positionAt(at); return vscode.commands.executeCommand(UNSEEN, uri, document.version, line + 1, character + 1, ';'); };
+  if (isRocketbrainDesktop(vscode)) about.takeBack = () => vscode.commands.executeCommand(`${UNSEEN}.take`, uri);
+  const uncover = async () => { const code = codeOf(text), pairs = partners(code), own = anonymousAt(text, place, code, pairs); if (!own?.isEmpty || !isUnended(text, own, code, pairs) || !await end(own.close)) return false; return about.isEnded = true; };
   try {
-    for (let left = tries, changedAt = begun, isLate = false; ;) {
+    for (let left = tries, changedAt = begun; ;) {
       follow(); const { version } = document; let failure;
-      const isDone = await fillAt(vscode, java, editor, { text, version, place, steps, isLate, about }).catch(error => { failure = error; return false; }); if (isDone) return true;
+      const isDone = await fillAt(vscode, java, editor, { text, version, place, steps, about }).catch(error => { failure = error; return false; }); if (isDone) return true;
       if (document.version === version) {
         if (failure) throw failure; if (isDone === false || isOver()) return false;
         // The class was completed just now: the engine reads the new text, or the import of its type is still to come. Of a text that rests
         // a busy engine may still have something new to say, so it is asked again less often then.
-        isLate = true; const askedAt = Date.now();
-        if (about.isHidden && !about.isEnded) { const code = codeOf(text), pairs = partners(code), own = anonymousAt(text, place, code, pairs); if (own && isUnended(text, own, code, pairs) && await put(own.close, own.close, ';', { undoStopBefore: steps.undoStopBefore, undoStopAfter: false })) { about.isEnded = true; changedAt = Date.now(); continue; } }
+        const askedAt = Date.now(); if (about.isHidden && (!about.isEnded || about.takeBack) && await uncover()) { changedAt = Date.now(); continue; }
         do await new Promise(resolve => { setTimeout(resolve, PAUSE); }); while (document.version === version && Date.now() - changedAt >= SETTLING && Date.now() - askedAt < SETTLING / 2 && !isOver());
         if (document.version === version) continue;
       } else if (!--left) { if (failure) throw failure; return false; }
+      // The key that changed the text took the semicolon away. Without it the engine would be asked in vain.
+      else if (about.isEnded && about.takeBack) { follow(); await uncover(); }
       changedAt = Date.now();
     }
   } finally {
     // Where nothing was written the semicolon goes by itself.
-    for (let left = tries; about.isEnded && left--;) { follow(); const own = anonymousAt(text, place); if (!own || !isEndedAt(text, own, caret()) || await put(own.close, own.close + 1, '', steps).then(isDone => isDone, () => true)) about.isEnded = false; }
+    if (about.isEnded && about.takeBack) await about.takeBack(); else for (let left = tries; about.isEnded && left--;) { follow(); const own = anonymousAt(text, place); if (!own || !isEndedAt(text, own, caret()) || await put(own.close, own.close + 1, '', steps).then(isDone => isDone, () => true)) about.isEnded = false; }
   }
 }
 

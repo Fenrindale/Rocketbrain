@@ -6,6 +6,8 @@ const { createLineProcess, failure } = require('./process-lines');
 
 const OPEN_MS = 20000, READ_MS = 60000;
 const MAX_BYTES = 4 * 1024 * 1024, PART_BYTES = 1024 * 1024;
+// So many tables or columns come in one answer. A longer one would hold up the editor while it is read.
+const PART_ITEMS = 2000;
 // A statement inside SQLite cannot be stopped between two rows that take long to find; its process is ended instead.
 const CANCEL_GRACE_MS = 1500;
 
@@ -40,6 +42,17 @@ async function openSqliteConnection({ file, autocommit = true, readOnly = false,
     tail = job.catch(() => {});
     return job;
   };
+  /** All parts of a list, until there are `limit` of it. */
+  const parts = async (action, values, limit) => {
+    const list = [];
+    let next = 0;
+    while (next !== undefined && list.length < limit) {
+      const answer = await ask([action, { ...values, skip: next, limit: Math.min(PART_ITEMS, limit - list.length) }], { timeoutMs: READ_MS });
+      for (const item of answer[action]) list.push(item);
+      ({ next } = answer);
+    }
+    return { [action]: list, truncated: next !== undefined };
+  };
   const simple = (action, values) => ask([action, values], { timeoutMs: READ_MS }).then(() => state);
   let server;
   try { ({ server } = await ask(['open', { file, readOnly, autocommit }], { signal, timeoutMs: OPEN_MS })); }
@@ -66,8 +79,13 @@ async function openSqliteConnection({ file, autocommit = true, readOnly = false,
     script: async (what, options) => (await ask(['script', { what, options }], { timeoutMs: READ_MS })).script,
     /** What the Create and Modify window needs of the file and of one table. */
     table: async (name, options) => (await ask(['table', { name, options }], { timeoutMs: READ_MS })).table,
-    tables: async ({ schema = '', limit = 2000 } = {}) => { const { tables, truncated } = await ask(['tables', { schema, limit }], { timeoutMs: READ_MS }); return { tables, truncated }; },
-    columns: async ({ schema = '', table = '', limit = 20000 } = {}) => { const { columns, truncated } = await ask(['columns', { schema, table, limit }], { timeoutMs: READ_MS }); return { columns, truncated }; },
+    tables: ({ schema = '', limit = 2000 } = {}) => parts('tables', { schema }, limit),
+    /** The columns of a table, or of all tables: whole ones then, as many as it takes for `limit` columns. */
+    columns: async ({ schema = '', table = '', limit = 20000 } = {}) => {
+      if (!table) return parts('columns', { schema }, limit);
+      const { columns, next } = await ask(['columns', { schema, table, limit }], { timeoutMs: READ_MS });
+      return { columns, truncated: next !== undefined };
+    },
     links: async ({ schema = '', table, incoming = false }) => (await ask(['links', { schema: schema || 'main', table, incoming }], { timeoutMs: READ_MS })).links ?? [],
     close: () => lines.close(2000)
   };
