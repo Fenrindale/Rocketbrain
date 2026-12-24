@@ -1419,6 +1419,10 @@ class MysqlService {
         finished = true; clearTimeout(timer);
         if (session.active === active) session.active = null;
         try { reportOutcome?.(outcomeOf(error && (error.code || true), result.truncated)); } catch { /* Recording is independent of the query. */ }
+        // A KILL QUERY that is on its way must not reach the next statement of this session.
+        if (active.killing && session.connected) void active.killing.then(() => settle(error)); else settle(error);
+      };
+      const settle = error => {
         if (error) reject(safeError(error, session.connection?._handshakePacket?.serverVersion, activity?.direct));
         else {
           const ended = performance.now();
@@ -1431,7 +1435,15 @@ class MysqlService {
       };
       const active = { mayWrite, abort: finish };
       session.active = active;
-      const timer = setTimeout(() => this._lose(session, fail('ROCKETBRAIN_TIMEOUT', 'The query exceeded ' + timeoutMs + ' ms. Its server session was closed; reconnect explicitly.')), timeoutMs);
+      const lose = () => this._lose(session, fail('ROCKETBRAIN_TIMEOUT', 'The query exceeded ' + timeoutMs + ' ms. Its server session was closed; reconnect explicitly.'));
+      // Others ask on the metadata session too, and a session of the user holds a transaction and temporary tables. A late question about the
+      // catalog ends there alone. The two minutes of a whole schema are another matter: its connection is given up, unless it is the user's.
+      const isKept = activity?.category === 'metadata' && (this._sessions.get(session.id) === session || session === this._metadataSession && !onRows);
+      const timer = setTimeout(() => {
+        if (!isKept) { lose(); return; }
+        active.tooLate = fail('ROCKETBRAIN_TIMEOUT', 'The query exceeded ' + timeoutMs + ' ms.');
+        void this._interrupt(session, active, lose);
+      }, timeoutMs);
       // Rows before a requested page are read and dropped, as DataGrip's Next Page runs the statement again.
       let skipped = 0, leading = 0;
       const end = skipRows < 0 ? [] : undefined;
@@ -1523,7 +1535,7 @@ class MysqlService {
         };
         query.on('error', error => {
           if (error?.fatal) this._lose(session, safeError(error, session.connection?._handshakePacket?.serverVersion), mayWrite);
-          else finish(error);
+          else finish(active.tooLate ?? error);
         });
         query.on('end', () => {
           if (onRows) {
@@ -1552,6 +1564,26 @@ class MysqlService {
         });
       } catch (error) { if (error?.fatal) this._lose(session, safeError(error), mayWrite); else finish(error); }
     });
+  }
+  /**
+   * Ends the statement a session runs with KILL QUERY, over a connection of its own: the session stays. Where the statement has not ended five
+   * seconds later, or the server takes no second connection, `lose` closes the session.
+   */
+  async _interrupt(session, active, lose) {
+    const helper = newSession('interrupt', true, this._options.database), { connectionId } = session, isRunning = () => session.active === active;
+    const timer = setTimeout(() => { if (isRunning()) lose(); }, 5000);
+    try {
+      if (!Number.isSafeInteger(connectionId)) throw fail('ROCKETBRAIN_STATE_UNAVAILABLE', 'The server did not tell the number of this connection.');
+      await this._ensureConnection(helper);
+      if (!isRunning()) return;
+      const killed = this._control(helper, 'KILL QUERY ' + connectionId);
+      active.killing = killed.catch(() => {});
+      await killed;
+    } catch { if (isRunning()) lose(); }
+    finally {
+      helper.closed = true; this._lose(helper, fail('ROCKETBRAIN_CLOSED', 'The connection that ended a statement was closed.'));
+      if (!isRunning()) clearTimeout(timer);
+    }
   }
   async _transaction(sql, options = {}, { requireIdle = false, commitRisk = false } = {}) {
     const session = this._session(options.sessionId);
@@ -1773,22 +1805,20 @@ class MysqlService {
   }
   /** Asks on the metadata session when it is its turn: `ask(session)`. */
   async _onMetadataSession(ask) {
-    const session = this._metadataSession;
-    // Introspection owns no user state or writes. A requested refresh may open
-    // a fresh metadata connection after loss; console sessions never do this.
-    if (session.needsReconnect && session === this._sessions.get(this._sharedSessionId)) {
+    const session = this._metadataSession, isShared = session === this._sessions.get(this._sharedSessionId);
+    if (session.needsReconnect && isShared) {
       throw fail('ROCKETBRAIN_RECONNECT_REQUIRED', 'The shared session lost its server connection. Reconnect it explicitly before refreshing metadata.');
     }
-    if (session.needsReconnect && !session.active) {
-      session.needsReconnect = false; session.inTransaction = false; session.transactionState = 'idle';
-    }
     const read = async () => {
+      // Introspection owns no user state or writes. A requested refresh may open a fresh metadata connection after loss; console sessions never
+      // do this. The question before this one may have lost the connection, so it is looked at now that it is the turn of this one.
+      if (session.needsReconnect && !isShared) { session.needsReconnect = false; session.inTransaction = false; session.transactionState = 'idle'; }
       await this._ensureConnection(session);
       const result = await ask(session);
       await this._refreshState(session); return result;
     };
     const context = this._sessionContext.getStore();
-    return context?.active && context.session === session ? read() : this._enqueue(session, read);
+    return context?.active && context.session === session ? read() : this._enqueue(session, read, { allowReconnect: !isShared });
   }
   async _metadataQuery(sql, values = []) {
     return this._onMetadataSession(async session => {
@@ -1989,7 +2019,11 @@ class MysqlService {
       if (lost) throw lost;
       let result;
       try { result = await this._introspect(sql, values); }
-      catch (error) { if (connection && connection !== this._metadataSession.connection) lost = error; throw error; }
+      catch (error) {
+        // A server that lets one question wait until its time is over would let every other part of the schema wait as long.
+        if (error?.code === 'ROCKETBRAIN_TIMEOUT' || connection && connection !== this._metadataSession.connection) lost = error;
+        throw error;
+      }
       const active = this._metadataSession.connection;
       if (!active || connection && active !== connection) throw lost = Error('The metadata session changed. Refresh the full catalog again.');
       connection = active;
@@ -2005,7 +2039,7 @@ class MysqlService {
       await attachCheckMetadata(read, catalog);
       if (connection && connection === this._metadataSession.connection) this._catalogConnections.set(catalog, connection);
     }
-    if (connection && connection !== this._metadataSession.connection) {
+    if (lost || connection && connection !== this._metadataSession.connection) {
       throw lost ?? Error('The metadata session changed. Refresh the full catalog again.');
     }
     return catalog;

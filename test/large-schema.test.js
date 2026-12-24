@@ -86,6 +86,43 @@ for (const [what, silent] of [['columns', columnsAsked], ['keys', indexesAsked]]
   isSilent = false; assert.equal((await service.metadata()).tables.length, 3); assert.equal(server.connections.length, 2);
 });
 
+const show = name => `SHOW CREATE TABLE \`app\`.\`${name}\``, killsOf = server => server.asked.filter(sql => sql.startsWith('KILL'));
+/** Lets everything go on that waits for no clock, until `isSo`. */
+async function settle(isSo = () => false) { for (let at = 0; at < 200 && !isSo(); at++) await turn(); }
+
+test('a question that takes too long is ended on the server, and what waits behind it is answered over the same connection', async t => {
+  const server = schemaServer({ app: tablesOf(3) }, { answer: sql => sql === show('t_00001') ? 'nothing' : undefined }), service = serviceOn(t, server); await service.metadata();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const late = service._metadataQuery(show('t_00001')).catch(error => error), whole = service.metadata(), next = service._metadataQuery(show('t_00002')); await settle();
+  t.mock.timers.tick(9999); await settle(); assert.deepEqual(killsOf(server), []); t.mock.timers.tick(1);
+  const error = await late; assert.equal(error.code, 'ROCKETBRAIN_TIMEOUT'); assert.match(error.message, /10000 ms/u); assert.doesNotMatch(error.message, /reconnect/iu, 'nothing is to be reconnected');
+  assert.deepEqual([(await whole).tables.length, (await next).rows[0][0]], [3, 't_00002']);
+  // The number is that of the first connection. The one that ended the question is closed.
+  assert.deepEqual([killsOf(server), server.connections.map(connection => connection.isDestroyed)], [['KILL QUERY 7'], [false, true]]);
+});
+
+test('a catalog question that takes too long does not end the transaction of the user in a shared session', async t => {
+  let silent = /^SHOW CREATE/u; const server = schemaServer({ app: tablesOf(3) }, { answer: sql => silent.test(sql) ? 'nothing' : undefined });
+  const service = serviceOn(t, server, { sessionControl: 'single-shared', sharedSessionId: 'source-1', readOnly: false }), sessionId = 'source-1';
+  const state = () => { const { connected, inTransaction, needsReconnect, outcomeUnknown, connectionId } = service.getSessionState(sessionId); return { connected, inTransaction, needsReconnect, outcomeUnknown, connectionId }; };
+  await service.openSession(sessionId); await service.begin({ sessionId }); const before = state(); assert.deepEqual([before.inTransaction, before.connectionId], [true, 7]);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const late = service._metadataQuery(show('t_00001')).catch(error => error); await settle(); t.mock.timers.tick(10000); assert.equal((await late).code, 'ROCKETBRAIN_TIMEOUT'); assert.deepEqual(state(), before);
+  // So it is with the two minutes a whole schema has. The rest of it is not asked for, as each part might take as long.
+  silent = columnsAsked; const whole = service.metadata().catch(error => error); await settle(() => columnsAsked.test(server.asked.at(-1))); t.mock.timers.tick(120000); const error = await whole;
+  assert.deepEqual([error.code, server.asked.filter(sql => indexesAsked.test(sql)).length], ['ROCKETBRAIN_TIMEOUT', 0]); assert.match(error.message, /120000 ms/u); assert.deepEqual(state(), before);
+  await service.commit({ sessionId }); assert.equal(state().inTransaction, false); assert.equal(killsOf(server).length, 2);
+});
+
+for (const [what, refusal, wait] of [['refuses to end it', Object.assign(Error('denied'), { code: 'ER_KILL_DENIED_ERROR', errno: 1095 }), 0], ['does not answer to that either', 'nothing', 5000]]) test(`where the server ${what}, the connection goes with the question, and the next one opens another`, async t => {
+  const server = schemaServer({ app: tablesOf(3) }, { answer: sql => sql === show('t_00001') ? 'nothing' : sql.startsWith('KILL') ? refusal : undefined }), service = serviceOn(t, server); await service.metadata();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const late = service._metadataQuery(show('t_00001')).catch(error => error), whole = service.metadata(), next = service._metadataQuery(show('t_00002')); await settle(); t.mock.timers.tick(10000);
+  await settle(() => killsOf(server).length); await settle(); if (wait) { assert.equal(server.connections[0].isDestroyed, false); t.mock.timers.tick(wait); }
+  assert.match((await late).message, /server session was closed/u); assert.deepEqual([(await whole).tables.length, (await next).rows[0][0]], [3, 't_00002']);
+  assert.deepEqual(server.connections.map(connection => connection.isDestroyed), [true, true, false]);
+});
+
 test('a refresh of more than 120 objects asks for the whole schema, and the named ones are still read alone', async t => {
   const server = schemaServer({ app: tablesOf(3000) }), service = serviceOn(t, server), before = await service.metadata(), asked = server.asked.length;
   assert.deepEqual(await service.refreshCatalog({ before }), { full: true });

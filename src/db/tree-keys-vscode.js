@@ -34,7 +34,9 @@ function registerTreeKeys(vscode, { database, dbConnections, treeObjects, defini
   /** The data source of a row, also of one that is not connected. */
   function sourceOf(row) {
     const own = live()?.ofNode(row); if (own) return { id: own.id, name: own.name };
-    const saved = savedSource(rowSource(row)?.id);
+    const above = rowSource(row), saved = savedSource(above?.id);
+    // The rows of these are not among the data sources that this part reads. They were neither removed nor changed.
+    if (!saved && ['duckdb-profile', 'dynamodb-local-profile', 'workspace-profile'].includes(above?.row?.kind)) throw Error(`This is not available for ${above.name}.`);
     if (!saved) throw Error('This data source was removed or changed. Refresh Database Explorer.');
     return { id: saved.id, name: saved.profile.name };
   }

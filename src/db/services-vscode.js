@@ -237,7 +237,11 @@ function registerDatabaseServices(context, vscode, { database, dbConnections, ge
     const live = dbConnections.liveConsoles, row = source.saved && live?.find(source.id), isEnded = result?.state === 'disconnected' || result?.state === 'already-disconnected';
     // As in Database Explorer, the connection it reads the source with ends together with those of the consoles.
     if (row) { if (isEnded) await live.close(row); }
-    else if (source.saved && isEnded) await vscode.commands.executeCommand('rocketbrain.connections.expireSessionPassword', source.id);
+    else if (source.saved && isEnded) {
+      // Also a connection that is still being prepared: it would be there a moment after the source was disconnected.
+      dbConnections.withdraw?.(source.id);
+      await vscode.commands.executeCommand('rocketbrain.connections.expireSessionPassword', source.id);
+    }
     refresh();
     return result;
   }

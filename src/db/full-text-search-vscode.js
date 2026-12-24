@@ -45,21 +45,28 @@ function registerFullTextSearch(vscode, { context, database, live, definition, n
 		return { family, row: source.row, name: source.name, id: family === 'mysql' ? source.id : live()?.ofNode(row)?.id, schema: found ? schema : undefined,
 			table: own && ['table', 'view', 'column', 'key', 'foreignKey', 'index', 'check', 'trigger'].includes(found?.place) ? own.name : undefined };
 	}
+	/**
+	 * The places a search is opened for. `target`: the row whose menu was used, or 'editor' for a console or a result grid. These have a source of
+	 * their own, so the row that is chosen in Database Explorer meanwhile counts only where that source is not known.
+	 */
 	function context_(target) {
-		const chosen = database.selectedDatabaseExplorerItems?.() ?? [], rows = target && !chosen.includes(target) ? [target] : chosen;
+		const isEditor = target === 'editor', row = isEditor ? undefined : target, chosen = isEditor ? [] : database.selectedDatabaseExplorerItems?.() ?? [];
+		const rows = row && !chosen.includes(row) ? [row] : chosen;
 		const found = rows.map(placeOfRow).filter(Boolean), places = found.filter(place => place.id);
 		if (places.length) return places;
 		// Neither the source of a row whose menu was used nor the one of the file in front is exchanged for the connected one.
-		const uri = target && found.length ? undefined : vscode.window.activeTextEditor?.document?.uri, file = uri && database.describeEditorFile?.(uri);
+		const uri = row && found.length ? undefined : vscode.window.activeTextEditor?.document?.uri, file = uri && database.describeEditorFile?.(uri);
 		if (file?.profileId) {
 			const item = live()?.find(file.profileId);
+			if (!item && database.isSavedSource?.(file.profileId) === false) throw Error(`The data source of this ${file.kind === 'console' ? 'console' : 'SQL file'} was removed.`);
 			return [item ? { family: 'live', id: item.id } : { family: 'mysql', id: file.profileId, name: nameOf(file.profileId) ?? file.label?.split(' · ')[0] }];
 		}
 		if (found.length) throw Error(`Full-text Search is not available for ${found[0].name || 'this data source'}.`);
 		// From a result grid or another place without a source of its own: the source that is connected, where there is one only.
 		const active = database.activeConnectionProfile?.(), connected = [...active && database.liveCatalogSnapshot?.() ? [{ family: 'mysql', id: active.id, name: active.name }] : [],
 			...(live()?.rows() ?? []).filter(item => item.engine !== 'sqlite' && item.active()).map(item => ({ family: 'live', id: item.id }))];
-		return connected.length === 1 ? connected : [];
+		if (connected.length === 1) return connected;
+		return isEditor ? context_() : [];
 	}
 
 	// What a source holds: { id, name, dialect, family, schemas: [{ name, tables: [{ name, kind, columns, fullText, fullTextIndexes }] }] }.
@@ -225,9 +232,11 @@ function registerFullTextSearch(vscode, { context, database, live, definition, n
 	}
 
 	// Rocketbrain's command keeps its name: menus, keys and the grid's menu run it.
-	// A row of Database Explorer may come with the command, from its menu.
+	// A row of Database Explorer may come with the command, from its menu, or 'editor' from a console or a grid. The Find window gives back what it
+	// was opened with, { again } or { id }: a row has an id too.
 	command('rocketbrain.db.searchRows', async target => {
-		const shown = await start(target?.kind ? target : undefined, Boolean(target?.again || target?.id));
+		const isRow = Boolean(target?.kind);
+		const shown = await start(isRow || target === 'editor' ? target : undefined, !isRow && Boolean(target?.again || target?.id));
 		const request = await vscode.commands.executeCommand('rocketbrain.desktop.fullTextSearchWindow', shown);
 		if (!request) return undefined;
 		return search(request);

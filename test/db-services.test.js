@@ -164,7 +164,7 @@ function host() {
       return { state: 'retained' }; },
     revealProfileSession: async target => { calls.push(['revealSession', target]); }
   };
-  const dbConnections = { list: () => data.profiles, onDidChange: profilesChanged.event };
+  const dbConnections = { list: () => data.profiles, onDidChange: profilesChanged.event, withdraw: id => { calls.push(['withdraw', id]); } };
   return { vscode, database, dbConnections, data, calls, errors, handlers, configurationChanged };
 }
 
@@ -290,6 +290,8 @@ test('Services keeps source actions scoped to the selected saved profile and rej
   assert.deepEqual(h.calls.find(call => call[1] === 'rocketbrain.db.files.newConsole')?.[2], { profileId: 'two' });
   await h.handlers.get('rocketbrain.dbServices.disconnectSource')(second);
   assert.deepEqual(h.calls.find(call => call[0] === 'disconnectSource'), ['disconnectSource', 'two']);
+  // Also a connection that is only being prepared is not wanted any more.
+  assert.deepEqual(h.calls.filter(call => call[0] === 'withdraw'), [['withdraw', 'two']]);
   h.data.profiles[1] = { ...h.data.profiles[1], revision: 4 };
   await h.handlers.get('rocketbrain.dbServices.revealSession')(secondSession);
   assert.match(h.errors.at(-1), /data source changed/);

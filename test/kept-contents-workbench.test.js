@@ -129,6 +129,20 @@ test('an answer without the rules for names replaces nothing that was kept', asy
   server.fails = /^SELECT VERSION\(\), @@sql_mode/u; await run('rocketbrain.db.forceRefreshMetadata'); assert.equal(contents.peek(placeOf(profile), 'app'), kept);
 });
 
+test('one refreshed table does not make the rest of the schema newer than what another window read since', async t => {
+  const folder = await temporary(t), profile = newProfile(), place = placeOf(profile), server = newServer({ app: [table('trees')] }), one = await windowOver(t, folder, { profile, server });
+  const atNextStart = async () => { const store = createSourceContents({ root: folder }), catalog = await store.schema(place, 'app'); await store.dispose(); return catalog?.tables.map(item => [item.name, item.columns.length]) ?? []; };
+  const refresh = async () => { const report = await one.run('rocketbrain.db.refreshObjectMetadata', { table: { name: 'trees' } }); assert.deepEqual([report.mode, report.refreshed, one.shell.errors], ['object', ['trees'], []]); };
+  await one.connect();
+  // The table itself is kept as it was read last, also the second time.
+  for (const columns of [4, 5]) { server.schemas.app[0] = table('trees', columns); await refresh(); assert.equal(one.contents.peek(place, 'app').tables[0].columns.length, columns); }
+  await until(async () => (await atNextStart())[0]?.[1] === 5);
+  server.schemas.app.push(table('baskets')); await pause(5); const other = await windowOver(t, folder, { profile, server }); await other.connect(); await other.close();
+  assert.deepEqual(await atNextStart(), [['trees', 5], ['baskets', 2]]);
+  await refresh(); assert.deepEqual(one.rows().map(([name]) => name), ['trees'], 'the first window has not read the schema again'); await one.close();
+  assert.deepEqual(await atNextStart(), [['trees', 5], ['baskets', 2]]);
+});
+
 test('a schema that cannot be read again stays in Database Explorer as the last known one, and the next read is a whole one', async t => {
   const folder = await temporary(t), profile = newProfile(), server = newServer({ app: [table('rows'), table('trees')] }), { api, contents, connect, run, rows, tree, shell } = await windowOver(t, folder, { profile, server, frozen: true });
   await connect(); assert.deepEqual(rows(), [['rows', undefined], ['trees', undefined]]);
@@ -157,6 +171,17 @@ test('statements that changed the schema leave the rows as they were when it can
   assert.notEqual(api.profileCatalog.key(document), key); assert.deepEqual(names(await api.profileCatalog.read(document)), ['trees'], 'a console of the source knows them too');
   server.fails = undefined; server.schemas.app.push(table('baskets')); await api.runCatalogStatements({ statements: ['CREATE TABLE baskets (id INT)'], assertSource() {} });
   assert.deepEqual(rows(), [['baskets', undefined], ['trees', undefined]]);
+});
+
+test('a change that ends while a Refresh reads is read after it', async t => {
+  const folder = await temporary(t), profile = newProfile(), server = newServer({ app: [table('trees')] }), { api, connect, rows, run, shell } = await windowOver(t, folder, { profile, server });
+  await connect(); let finish, goOn; const change = api.lendCatalogService(() => new Promise(done => { finish = done; }), { assertSource() {}, writes: true }); await until(() => finish);
+  // The names are read already, and the server takes its time with the columns.
+  const { MysqlService } = require('../src/db/mysql'), { _stream } = MysqlService.prototype; let isSlow = true;
+  t.mock.method(MysqlService.prototype, '_stream', async function (session, sql, ...rest) { if (isSlow && /COLUMN_COMMENT/u.test(sql)) await new Promise(done => { goOn = done; }); return _stream.call(this, session, sql, ...rest); });
+  const reads = server.reads(), refreshing = run('rocketbrain.db.forceRefreshMetadata'); await until(() => goOn);
+  server.schemas.app.push(table('baskets')); finish(); await pause(20); isSlow = false; goOn(); await Promise.all([change, refreshing]);
+  assert.deepEqual([rows(), server.reads() - reads, shell.errors], [[['baskets', undefined], ['trees', undefined]], 2, []]);
 });
 
 test('a schema with too many objects to look at one by one is read whole by a refresh of its objects', async t => {

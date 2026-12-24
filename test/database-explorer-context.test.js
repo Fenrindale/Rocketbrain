@@ -1005,6 +1005,23 @@ test('Explorer rejects stale source, switched connection, stale object, offline 
   assert.equal(f.calls.length, 0);
 });
 
+test('Explorer reads from an object that could not be read again, and begins no change from it', async () => {
+  const f = fixture();
+  f.state.metadata.refresh.staleObjects = [{ name: 'orders', reason: 'The schema could not be read again.' }];
+  const row = f.tree.getChildren(f.schema)[0], column = f.tree.findColumn(row, 'id');
+  assert.match(row.description, /last known/);
+  await f.actions.newConsole(row);
+  await f.actions.editData(row);
+  await f.actions.goToDdl(column);
+  await f.actions.copyDdl(row);
+  await f.actions.copyReference(column);
+  await f.actions.refresh(row);
+  assert.deepEqual(f.errors, []);
+  assert.equal(f.calls.length, 6);
+  for (const change of [f.actions.rename(row), f.actions.newColumn(row), f.actions.importData(row)]) await assert.rejects(change, /last-known metadata/);
+  assert.equal(f.calls.length, 6);
+});
+
 test('Explorer permits read-only inspection but blocks table changes and import', async () => {
   const f = fixture();
   f.state.profile.writeProtection.connectionReadOnly = true;

@@ -19,6 +19,8 @@ const { readClientPem, readPkcs12Identity, clientPassphrase, readJksTrustStore, 
 const { usesOpenBao, normalizeOpenBao, readOpenBaoPassword } = require('./openbao-credential');
 const { createSourceQueue, everySource, sharedAttempt } = require('./source-queue');
 const savedFailures=new WeakMap();
+/** The key of what changes one data source in the list: it waits for the other changes of the list and for the work of that source, not for what is done with others. */
+const theList=Symbol('the list of data sources');
 const tlsReviewTtlMs=2*60*1000;
 const persistedProfileOnFailure=error=>savedFailures.get(error)||null;
 const KEY='rocketbrain.database.profiles.v1',SCOPE='rocketbrain.database.secretScope.v1',MAX=32;
@@ -195,11 +197,12 @@ function sanitized(error){
 }
 
 // The project's data sources and the global ones have a manager each, and both hand their connections to the same workbench: the one
-// whose `connect` they were given. It has one active connection, so whatever replaces or closes that takes turns there.
+// whose `connect` they were given. It has one active connection, so whatever replaces or closes that takes turns there. `wishes`: the
+// connections that were asked for and are not there yet, in the order of asking.
 const workbenches=new WeakMap();
 function workbenchOf(connect){
  let workbench=workbenches.get(connect);
- if(!workbench){workbench={turns:createSourceQueue(),connecting:new Map()};if(connect)workbenches.set(connect,workbench);}
+ if(!workbench){workbench={turns:createSourceQueue(),connecting:new Map(),wishes:new Set()};if(connect)workbenches.set(connect,workbench);}
  return workbench;
 }
 
@@ -256,16 +259,39 @@ function createConnectionProfiles({state,secrets,connect,disconnect,getActivePro
   operations.add(operation);
   try{return await operation;}finally{operations.delete(operation);}
  }
+ /** Runs `work(wish)`, which connects the data source `id` if nobody withdraws the wish before its turn. */
+ async function wishFor(id,work){
+  const wish={id};workbench.wishes.add(wish);
+  try{return await work(wish);}finally{workbench.wishes.delete(wish);}
+ }
+ const assertWished=wish=>{if(wish.withdrawn)throw fail(wish.withdrawn);};
+ /** The connections of a data source that are not there yet, or those of all without an `id`, are not wanted any more. Who asks from now on gets a new one. */
+ function withdraw(id){
+  if(id===undefined||workbench.connecting.get('active')?.request.id===id)workbench.connecting.clear();
+  for(const wish of workbench.wishes)if(id===undefined||wish.id===id)wish.withdrawn='This data source was disconnected before its connection was ready.';
+ }
  /** Makes a prepared connection the active one of the workbench, once no other is being opened there. Answers the source that was active before. */
- const activate=(config,check)=>workbench.turns.run(everySource,async()=>{
-  check();
+ const activate=(config,check,wish)=>workbench.turns.run(everySource,async()=>{
+  check();assertWished(wish);
   const previousId=getActiveProfile()?.id;
   await connect(config);
+  // The one that was asked for last stays: one from before that is still being prepared, behind a slow tunnel for example, would take its place later.
+  for(const earlier of workbench.wishes){if(earlier===wish)break;earlier.withdrawn??='This data source was not connected: another one that was asked for later is connected already.';}
   return previousId;
  });
- function forgetReplaced(previousId,id){
-  if(previousId&&previousId!==id&&!isConnected(previousId)&&!hasProfileConsole(previousId))sessionPasswords.delete(previousId);
+ /**
+  * Forgets the password a session had for a data source, if that has neither a connection nor a console. A console that was asked for before
+  * and waits for its turn still needs it, so this waits as well. Whether the password is gone at once.
+  */
+ function forget(id){
+  const clear=()=>{
+   if(isConnected(id)||hasProfileConsole(id)||!sessionPasswords.delete(id))return false;
+   events.emit('change');return true;
+  };
+  if(queue.isFree(id))return clear();
+  void queue.run(id,clear);return false;
  }
+ function forgetReplaced(previousId,id){if(previousId&&previousId!==id)forget(previousId);}
  const sameCredentialTarget=(left,right)=>Boolean(right)&&left.user===right.user&&
   left.host===right.host&&left.port===right.port&&
    JSON.stringify(transportKey(left.transport))===JSON.stringify(transportKey(right.transport))&&
@@ -432,7 +458,7 @@ function createConnectionProfiles({state,secrets,connect,disconnect,getActivePro
   reconnectReviewedTlsTrust(request) {
    const input=clone(request);
    // It also writes what the server showed into the list.
-   return run(everySource,async(ticket,signal)=>{
+   return wishFor(input.id,wish=>run(everySource,async(ticket,signal)=>{
     if(input.approved!==true)throw fail('Approve the reviewed TLS identity before reconnecting.');
     const review=tlsReviews.get(input.reviewId);
     if(!review||review.id!==input.id)throw fail('Prepare a new TLS trust review.');
@@ -448,7 +474,7 @@ function createConnectionProfiles({state,secrets,connect,disconnect,getActivePro
      current();
      if(caFingerprint(prepared.config.ssl)!==review.observed.tlsPeer.caMaterialSha256)throw fail('The selected CA material changed after review. Review it again.');
      expectReviewedTls(prepared.config,review.observed.tlsPeer);
-     await activate(prepared.config,current);
+     await activate(prepared.config,current,wish);
      transferred=true;
      guard(ticket);
      const next=new Map(records);
@@ -456,11 +482,11 @@ function createConnectionProfiles({state,secrets,connect,disconnect,getActivePro
      try{await persist(next);}catch{return {connected:true,observationSaved:false};}
      return {connected:true,observationSaved:true};
     }finally{if(!transferred)await prepared?.dispose();}
-   });
+   }));
   },
   onDidChange(listener){events.on('change',listener);return{dispose(){events.off('change',listener);}};},
   test(request){const input=clone(request);return run(input.profile?.id,async(ticket,signal)=>{const p=normalizeProfile(input.profile),pass=await credentials(p,input.password,{openBaoToken:input.openBaoToken,signal}),result=await verify(p,pass,signal,{schemas:true,clientIdentityPassphrase:input.clientIdentityPassphrase,trustStorePassphrase:input.trustStorePassphrase,sshCredential:input.sshCredential});guard(ticket);return result;});},
-  save(request){const input=clone(request);return run(everySource,async(ticket,signal)=>{const p=normalizeProfile(input.profile,{allowUnconfigured:input.declaredVersionOnly===true}),previous=records.get(p.id);
+  save(request){const input=clone(request);workbench.connecting.clear();const work=wish=>run([theList,input.profile?.id],async(ticket,signal)=>{const p=normalizeProfile(input.profile,{allowUnconfigured:input.declaredVersionOnly===true}),previous=records.get(p.id);
   if(input.declaredVersionOnly===true){
    exact(input,['profile','expectedRevision','declaredVersionOnly']);
    if(!previous||input.expectedRevision!==previous.revision)throw fail('This profile edit is stale. Reopen it.');
@@ -485,8 +511,9 @@ function createConnectionProfiles({state,secrets,connect,disconnect,getActivePro
    modeApplyResult=await workbench.turns.run(everySource,()=>applySessionMode(p.id,p.sessionControl,input.sessionModeApply));
    guard(ticket);
   }
-  const next=new Map(records),record={profile:p,revision:(previous?.revision||0)+1,passwordPolicy:policy,rememberPassword:remember,verifiedAt:observed?new Date().toISOString():null,observed};next.set(p.id,record);try{await persist(next,[{id:p.id,value:remember?pass:undefined}],[{id:p.id,value:policy==='untilRestart'?JSON.stringify({sessionId:appSession,password:pass}):undefined}]);}catch(error){if(modeApplyResult?.state==='disconnected')error.message+=' Database sessions were disconnected before the profile save failed.';throw error;}sessionPasswords.delete(p.id);runPasswords.delete(p.id);if(policy==='forSession')sessionPasswords.set(p.id,pass);if(policy==='untilRestart')runPasswords.set(p.id,pass);if(input.connectAfterSave===true){try{trusted();let prepared,transferred=false;try{prepared=await prepare(p,pass,signal,{clientIdentityPassphrase:input.clientIdentityPassphrase,trustStorePassphrase:input.trustStorePassphrase,sshCredential:input.sshCredential,expectedAgentFingerprint:savedAgentFingerprint(record)});const previousId=await activate(prepared.config,trusted);transferred=true;trusted();forgetReplaced(previousId,p.id);}finally{if(!transferred)await prepared?.dispose();}return{...dto(record),connected:true};}catch(error){const failure=error instanceof Error?error:fail('Connection setup did not finish.');savedFailures.set(failure,Object.freeze({id:p.id,revision:record.revision}));throw failure;}}return dto(record);});},
-  connect(request){const input=clone(request);return sharedAttempt(workbench.connecting,'active',input,()=>run(input.id,async(ticket,signal)=>{const record=records.get(input.id);if(!record)throw fail('Choose a saved connection.');const effective=clone(record.profile);if(input.database!==undefined)effective.database=text(input.database,'schema',64);const pass=await credentials(effective,input.password,{openBaoToken:input.openBaoToken,signal});let prepared,transferred=false;try{prepared=await prepare(effective,pass,signal,{clientIdentityPassphrase:input.clientIdentityPassphrase,trustStorePassphrase:input.trustStorePassphrase,sshCredential:input.sshCredential,expectedAgentFingerprint:savedAgentFingerprint(record)});const previousId=await activate(prepared.config,()=>guard(ticket));transferred=true;guard(ticket);forgetReplaced(previousId,record.profile.id);if(record.passwordPolicy==='forSession')sessionPasswords.set(record.profile.id,pass);if(record.passwordPolicy==='untilRestart'){await secrets.store(runKey(record.profile.id),JSON.stringify({sessionId:appSession,password:pass}));runPasswords.set(record.profile.id,pass);}return{connected:true,profile:clone(effective),credentialSaved:record.rememberPassword};}finally{if(!transferred)await prepared?.dispose();}}));},
+  const next=new Map(records),record={profile:p,revision:(previous?.revision||0)+1,passwordPolicy:policy,rememberPassword:remember,verifiedAt:observed?new Date().toISOString():null,observed};next.set(p.id,record);try{await persist(next,[{id:p.id,value:remember?pass:undefined}],[{id:p.id,value:policy==='untilRestart'?JSON.stringify({sessionId:appSession,password:pass}):undefined}]);}catch(error){if(modeApplyResult?.state==='disconnected')error.message+=' Database sessions were disconnected before the profile save failed.';throw error;}sessionPasswords.delete(p.id);runPasswords.delete(p.id);if(policy==='forSession')sessionPasswords.set(p.id,pass);if(policy==='untilRestart')runPasswords.set(p.id,pass);if(input.connectAfterSave===true){try{trusted();let prepared,transferred=false;try{prepared=await prepare(p,pass,signal,{clientIdentityPassphrase:input.clientIdentityPassphrase,trustStorePassphrase:input.trustStorePassphrase,sshCredential:input.sshCredential,expectedAgentFingerprint:savedAgentFingerprint(record)});const previousId=await activate(prepared.config,trusted,wish);transferred=true;trusted();forgetReplaced(previousId,p.id);}finally{if(!transferred)await prepared?.dispose();}return{...dto(record),connected:true};}catch(error){const failure=error instanceof Error?error:fail('Connection setup did not finish.');savedFailures.set(failure,Object.freeze({id:p.id,revision:record.revision}));throw failure;}}return dto(record);});return input.connectAfterSave===true?wishFor(input.profile?.id,work):work();},
+  withdraw,
+  connect(request){const input=clone(request);return sharedAttempt(workbench.connecting,'active',input,()=>wishFor(input.id,wish=>run(input.id,async(ticket,signal)=>{assertWished(wish);const record=records.get(input.id);if(!record)throw fail('Choose a saved connection.');const effective=clone(record.profile);if(input.database!==undefined)effective.database=text(input.database,'schema',64);const pass=await credentials(effective,input.password,{openBaoToken:input.openBaoToken,signal});let prepared,transferred=false;try{prepared=await prepare(effective,pass,signal,{clientIdentityPassphrase:input.clientIdentityPassphrase,trustStorePassphrase:input.trustStorePassphrase,sshCredential:input.sshCredential,expectedAgentFingerprint:savedAgentFingerprint(record)});const previousId=await activate(prepared.config,()=>guard(ticket),wish);transferred=true;guard(ticket);forgetReplaced(previousId,record.profile.id);if(record.passwordPolicy==='forSession')sessionPasswords.set(record.profile.id,pass);if(record.passwordPolicy==='untilRestart'){await secrets.store(runKey(record.profile.id),JSON.stringify({sessionId:appSession,password:pass}));runPasswords.set(record.profile.id,pass);}return{connected:true,profile:clone(effective),credentialSaved:record.rememberPassword};}finally{if(!transferred)await prepared?.dispose();}})));},
   openDedicatedConsole(request) {
    const input = clone(request), open = () => run(input.id, async (ticket, signal) => {
     if (!openProfileConsole) throw fail('Dedicated profile consoles are unavailable.');
@@ -629,15 +656,17 @@ function createConnectionProfiles({state,secrets,connect,disconnect,getActivePro
   },
   disconnect(){
    const id=getActiveProfile()?.id;
-   workbench.connecting.clear();
-   return run(id===undefined?[]:id,async()=>{
-    // A source that has become the active one while this waited is not the one that was meant.
-    await workbench.turns.run(everySource,()=>getActiveProfile()?.id===id?disconnect(id):undefined);
-    if(id&&!hasProfileConsole(id))sessionPasswords.delete(id);
+   withdraw(id);
+   // A test or a comparison of the source has a connection of its own and goes on, so this does not wait for it.
+   return run([],async()=>{
+    let closed=id;
+    // A source that has become the active one while this waited is not the one that was meant. Where none was active, it is the one whose login was under way.
+    await workbench.turns.run(everySource,()=>{const now=getActiveProfile()?.id;closed??=now;return now===closed?disconnect(now):undefined;});
+    if(closed)forget(closed);
     return{disconnected:true};
    });
   },
-   expireSessionPassword(id){if(disposed||!records.has(id))return false;const cleared=sessionPasswords.delete(id);if(cleared)events.emit('change');return cleared;},
+   expireSessionPassword:id=>!disposed&&records.has(id)&&forget(id),
   remove(request){const input=clone(request);return run(everySource,async(ticket)=>{const record=records.get(input.id);if(!record)throw fail('The connection profile no longer exists.');if(input.expectedRevision!==record.revision)throw fail('This profile edit is stale. Reopen it.');requireClosedProfileConsoles(input.id);if(isConnected(input.id)){if(input.disconnect!==true)throw fail('Disconnect the active profile before removing it.');await workbench.turns.run(everySource,()=>isConnected(input.id)?disconnect(input.id):undefined);}guard(ticket);const next=new Map(records);next.delete(input.id);await persist(next,[{id:input.id,value:undefined}],[{id:input.id,value:undefined}]);sessionPasswords.delete(input.id);runPasswords.delete(input.id);return{removed:true};});},
   exportProfiles(){
    trusted();

@@ -134,6 +134,12 @@ test('Move of the extension: Up, Down and To Top Level move the row\'s source, T
     selected = third;
     await host.commands.executeCommand('rocketbrain.connections.moveToTopLevel');
     assert.deepEqual(await view.shown(), ['rbq', 'Team', '  shop', '  observe.sqlite', 'second.sqlite', 'third.sqlite']);
+    // The engine of a data source may have a digit in its name.
+    const cellar = Object.assign(new TreeItem('cellar', 1), { kind: 'h2-profile', profileId: 'H-cellar' }); tree.attachH2Source({ getChildren: () => [cellar] });
+    answers.push('Team'); await host.commands.executeCommand('rocketbrain.connections.moveToFolder', cellar);
+    assert.deepEqual(await view.shown(), ['rbq', 'Team', '  shop', '  observe.sqlite', '  cellar', 'second.sqlite', 'third.sqlite']);
+    await host.commands.executeCommand('rocketbrain.connections.setColor', 'blue', cellar); await new Promise(resolve => setTimeout(resolve, 150));
+    assert.ok(Object.values(published.at(-1).rows).includes('h-cellar')); assert.ok(published.at(-1).colors['h-cellar'], JSON.stringify(published.at(-1).colors));
     // A row below a data source is no data source to move.
     await assert.rejects(Promise.resolve().then(() => commands.get('rocketbrain.connections.moveUp')({ kind: 'sqlite-profile', profileId: 'S-x', parent: { profileId: 'S-x' } })), /data source/u);
   } finally { await api.dispose(); }

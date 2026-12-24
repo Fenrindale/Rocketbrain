@@ -96,13 +96,13 @@ async function signature(query, schema, object, triggerRows, assertCurrent) {
   } catch { assertCurrent(); return undefined; }
 }
 
-async function readObject(query, schema, expected, context, revision) {
+async function readObject(query, schema, expected, context, revision, areas) {
   const scoped = await readMetadata(query, schema, revision, expected.name, { exactScope: true });
   scoped.dialect = context.dialect;
   await attachCheckMetadata(query, scoped, expected.name);
   const objects = [...scoped.tables, ...scoped.views];
   if (objects.length !== 1 || objects[0].name !== expected.name || objects[0].kind !== expected.kind ||
-      !objects[0].columns.length || !objectAreas.every(area => scoped.coverage[area] === 'loaded')) {
+      !objects[0].columns.length || !areas.every(area => scoped.coverage[area] === 'loaded')) {
     throw Error('The exact object, columns and constraints could not be read.');
   }
   return objects[0];
@@ -152,6 +152,8 @@ async function readCatalogRefresh(query, schema, request, revision) {
   const stale = new Map((before.refresh?.staleObjects ?? []).map(item => [item.name, item]));
   const nextFingerprints = new Map(fingerprints);
   const processed = [];
+  // A server without check constraints, such as MySQL 5.7, did not give them for the whole schema either: that is no reason to give up its tables.
+  const areas = objectAreas.filter(area => area !== 'checks' || (before.refresh?.stableCoverage ?? before.coverage).checks === 'loaded');
   const report = { mode: names ? 'object' : 'incremental', database: schema, revision,
     checked: observed.length, refreshed: [], unchanged: [], removedFromView: [], notVisible: [], failed: [], definitionsUnavailable: [],
     triggerMetadataAvailable: !programs.triggerError, routineMetadataAvailable: names ? undefined : !programs.routineError };
@@ -181,9 +183,9 @@ async function readCatalogRefresh(query, schema, request, revision) {
       continue;
     }
     try {
-      const object = await readObject(checkQuery, schema, expected, start, revision);
+      const object = await readObject(checkQuery, schema, expected, start, revision, areas);
       const afterShape = await signature(checkQuery, schema, expected, programs.triggerRows, check);
-      if (beforeShape !== afterShape || !beforeShape && !equal(object, await readObject(checkQuery, schema, expected, start, revision))) {
+      if (beforeShape !== afterShape || !beforeShape && !equal(object, await readObject(checkQuery, schema, expected, start, revision, areas))) {
         throw Error('The object changed during inspection.');
       }
       const previous = objects.get(name);
@@ -209,7 +211,7 @@ async function readCatalogRefresh(query, schema, request, revision) {
   check();
 
   const stableCoverage = { ...(before.refresh?.stableCoverage ?? before.coverage) };
-  if (!names && !report.failed.length) for (const area of objectAreas) stableCoverage[area] = 'loaded';
+  if (!names && !report.failed.length) for (const area of areas) stableCoverage[area] = 'loaded';
   const programsAfter = applyProgramResult(before, stableCoverage, programs, names);
   const coverage = { ...stableCoverage };
   if (stale.size) for (const area of objectAreas) coverage[area] = 'unavailable';

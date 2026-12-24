@@ -101,6 +101,16 @@ test('Database Output opens one live query result in an editor tab and recovers 
   host.releaseAllRetiredQueryPanels(id);
 });
 
+test('Full-Text Search… in the menu of a grid is for the data source of the grid, not for the row that is chosen in Database Explorer', async () => {
+  const ran = [], uri = value => ({ path: value, toString: () => value }), page = { visible: true, onDidDispose() {}, webview: { cspSource: 'https://webview.test', asWebviewUri: value => value.toString(),
+    onDidReceiveMessage(listener) { page.receive = listener; return { dispose() {} }; }, postMessage: () => true } };
+  const vscode = { Uri: { joinPath: (base, ...parts) => uri([base.path, ...parts].join('/')) }, ViewColumn: { Active: 1 }, workspace: { isTrusted: true, getConfiguration: () => ({ get: (_key, fallback) => fallback }) },
+    commands: { executeCommand: async (...args) => { ran.push(args); } }, window: { showErrorMessage(message) { throw Error(message); } } };
+  const host = new ResultsView(vscode, { extensionUri: uri('file:///extension'), subscriptions: [] }); host.resolveWebviewView(page); await page.receive({ type: 'ready' });
+  const id = host.begin('SELECT id FROM people', 'MySQL console'); host.finish(id, { columns: ['id'], rows: [[1]], rowCount: 1 }); ran.length = 0;
+  await page.receive({ type: 'searchRows', id }); assert.deepEqual(ran.filter(([command]) => command === 'rocketbrain.db.searchRows'), [['rocketbrain.db.searchRows', 'editor']]);
+});
+
 test('Closing an editable result tab accepts its first delayed draft and releases retired listeners', async () => {
   const uri = value => ({ path: value, toString: () => value });
   const panels = [];

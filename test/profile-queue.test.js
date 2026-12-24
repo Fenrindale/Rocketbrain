@@ -1,6 +1,7 @@
 'use strict';
 
 // Data sources that are connected, tested or changed at the same time: each waits for its own work only, what changes their list waits for all.
+// The connection asked for last is the one that stays, and Disconnect takes back what is not there yet.
 // The second half runs the managers against the real workbench; only the driver and the reading of a schema are stand-ins there.
 
 const assert = require('node:assert/strict');
@@ -43,11 +44,14 @@ test('a queue keeps the order of one source, lets others pass, and holds all of 
   const done = [work('a', 'a1'), work('a', 'a2'), work('b', 'b1'), work(everySource, 'all'), work('b', 'b2'), work('c', 'c1')];
   await settle();
   assert.deepEqual(seen, ['a1', 'b1', 'b1.'], 'b goes on beside a, and nobody passes the work for all sources');
+  assert.deepEqual(['a', 'b', 'd', []].map(queue.isFree), [false, false, false, false], 'as what concerns every source is asked for');
   openFirst(); await settle();
   assert.deepEqual(seen.slice(3), ['a1.', 'a2', 'a2.', 'all']);
   openList();
   assert.deepEqual(await Promise.all(done), ['a1', 'a2', 'b1', 'all', 'b2', 'c1']);
   assert.deepEqual(seen.slice(7), ['all.', 'b2', 'c1', 'b2.', 'c1.']);
+  const openOne = gate.shut('one'), one = work('a', 'one'); assert.deepEqual(['a', ['b', 'a'], 'b', everySource].map(queue.isFree), [false, false, true, false]);
+  openOne(); await one; await settle(); assert.equal(queue.isFree(everySource), true);
 });
 
 test('work for two sources waits for both of them, and a failure is no reason to stop the next', async () => {
@@ -122,7 +126,46 @@ test('a source that does not answer holds up no other one', async t => {
   await api.connect({ id: B });
   assert.equal(here.active, B);
   assert.equal((await api.openDedicatedConsole({ id: C, revision: 1, fileUri: 'file:///c.sql' })).sessionId, 'of file:///c.sql');
-  open(); await Promise.all([failing, waiting]);
+  open(); await failing;
+  await assert.rejects(waiting, /another one that was asked for later is connected already/); assert.equal(here.active, B);
+});
+
+test('the source asked for last stays connected, however long an earlier one takes', async t => {
+  const tunnels = [], shut = doors(), { api, log, here, saved, gate } = await manager(t, {
+    createTunnel: async () => { tunnels.push('asked'); await shut.pass('tunnel'); return { endpoint: { host: '127.0.0.1', port: 1 }, dispose: async () => { tunnels.push('closed'); } }; } });
+  const ssh = { host: 'jump.test', port: 22, user: 'dev', privateKeyPath: path.resolve('id_test'), knownHostsPath: path.resolve('known_hosts') };
+  await api.save({ profile: profile(A, { ssh }), expectedRevision: saved.A.revision, verify: false });
+  // Behind a slow tunnel; the later one may also come out of the dialog, which saves and connects.
+  for (const later of [() => api.connect({ id: B }), () => api.save({ profile: profile(B), expectedRevision: api.list().find(row => row.id === B).revision, verify: false, connectAfterSave: true })]) {
+    const openTunnel = shut.shut('tunnel'), slow = api.connect({ id: A }); slow.catch(() => {}); await settle(); assert.deepEqual(tunnels.splice(0), ['asked']);
+    assert.equal((await later()).connected, true); openTunnel();
+    await assert.rejects(slow, /another one that was asked for later/); assert.deepEqual([here.active, tunnels.splice(0)], [B, ['closed']]); here.active = undefined;
+  }
+  // One that fails takes nothing away from the one before.
+  log.length = 0; const open = gate.shut('c.test'), testing = api.test({ profile: profile(C) }), before = api.connect({ id: C }); await assert.rejects(api.connect({ id: B, database: 'x'.repeat(65) }), /valid schema/);
+  open(); await testing; assert.equal((await before).connected, true); assert.equal(here.active, C);
+});
+
+test('Disconnect takes back a connection that is still being prepared, and closes one whose login is under way', async t => {
+  const { api, log, gate, here } = await manager(t);
+  // The test of A holds up the connection of A.
+  let open = gate.shut('a.test'); const testing = api.test({ profile: profile(A) }), waiting = api.connect({ id: A }); waiting.catch(() => {}); await settle();
+  assert.deepEqual(await api.disconnect(), { disconnected: true }); open(); await testing;
+  await assert.rejects(waiting, /disconnected before its connection was ready/); assert.equal(here.active, undefined);
+  log.length = 0; open = gate.shut('a.test'); const connecting = api.connect({ id: A }); connecting.catch(() => {}); await settle(); assert.deepEqual(log, ['connect A']);
+  const closing = api.disconnect(); await settle(); open(); assert.deepEqual(await closing, { disconnected: true });
+  assert.deepEqual([here.active, log], [undefined, ['connect A', 'connected A', 'disconnect A']]);
+  // Of one source: the others go on, and who asks for it again gets a new connection.
+  open = gate.shut('b.test'); const first = api.connect({ id: B }), second = api.connect({ id: A }); second.catch(() => {}); await settle();
+  api.withdraw(A); const again = api.connect({ id: A }); open();
+  assert.equal((await first).connected, true); await assert.rejects(second, /disconnected before/); assert.equal((await again).connected, true); assert.equal(here.active, A);
+});
+
+test('Disconnect does not wait for a test of the source', async t => {
+  const { api, gate, here } = await manager(t); await api.connect({ id: A });
+  const open = gate.shut('a.test'), testing = api.test({ profile: profile(A) }); await settle();
+  assert.deepEqual([await api.disconnect(), here.active], [{ disconnected: true }, undefined]);
+  open(); assert.equal((await testing).connected, true);
 });
 
 test('each source has its own row of consoles: the second waits for the first of the same source only', async t => {
@@ -147,7 +190,7 @@ test('a console waits for the connection of its source, and no connection is rep
   assert.deepEqual(log, ['opened A', 'connect B', 'connected B']);
 });
 
-test('saving, removing, copying and importing wait for every source, and what is asked after them sees the new list', async t => {
+test('removing, copying and importing wait for every source, saving for its own, and what is asked after them sees the new list', async t => {
   const { api, log, gate, saved } = await manager(t), open = gate.shut('a.test');
   const connecting = api.connect({ id: A }), rows = () => api.list().map(row => row.profile.name);
   const saving = api.save({ profile: profile(B, { name: 'B2', host: 'c.test' }), expectedRevision: saved.B.revision, verify: false });
@@ -156,13 +199,21 @@ test('saving, removing, copying and importing wait for every source, and what is
   const late = api.connect({ id: C }), testing = api.test({ profile: profile(B) });
   late.catch(() => {});
   await settle();
-  assert.deepEqual([rows(), log], [['A', 'B', 'C'], ['connect A']], 'nothing has changed while A is being connected, and nobody overtakes');
+  assert.deepEqual([rows(), log], [['A', 'B2', 'C'], ['connect A']], 'only B has changed while A is being connected, and nobody overtakes the others');
   open();
   assert.equal((await connecting).connected, true, 'the change of another source does not make this connection fail');
   assert.equal((await saving).revision, saved.B.revision + 1);
   await Promise.all([removing, copying, importing, testing]);
   assert.deepEqual(rows(), ['A', 'A (copy)', 'B2', 'D']);
   await assert.rejects(late, /Choose a saved connection/, 'C was removed before its turn came');
+});
+
+test('a data source is saved while another one is being connected, but not beside its own work or another change of the list', async t => {
+  const { api, gate, saved } = await manager(t), open = gate.shut('a.test'), connecting = api.connect({ id: A }), rows = () => api.list().map(row => row.profile.name); await settle();
+  const saveAs = (id, name, more) => api.save({ profile: profile(id, { name, ...more }), expectedRevision: saved[nameOf(id)].revision, verify: false });
+  await saveAs(B, 'B2'); assert.deepEqual(rows(), ['A', 'B2', 'C']);
+  const own = saveAs(A, 'A2'), after = saveAs(C, 'C2'); await settle(); assert.deepEqual(rows(), ['A', 'B2', 'C'], 'A waits for its connection, and C for the change before it');
+  open(); await connecting; await Promise.all([own, after]); assert.deepEqual(rows(), ['A2', 'B2', 'C2']);
 });
 
 test('an import that was reviewed before a waiting change is asked for again', async t => {
@@ -181,8 +232,9 @@ test('two actions that need the same source share one connection, a later wish d
   assert.deepEqual([log.filter(line => line.startsWith('connect ')), here.active], [['connect A', 'connect B', 'connect A'], A]);
   log.length = 0;
   const reopen = gate.shut('a.test'), before = api.connect({ id: A }), closing = api.disconnect(), after = api.connect({ id: A });
-  reopen(); await Promise.all([before, closing, after]);
-  assert.deepEqual(log, ['connect A', 'connected A', 'disconnect A', 'connect A', 'connected A']);
+  before.catch(() => {}); reopen(); await Promise.all([closing, after]);
+  await assert.rejects(before, /disconnected before its connection was ready/);
+  assert.deepEqual(log, ['disconnect A', 'connect A', 'connected A']);
 });
 
 test('Disconnect closes the source that was active when it was asked for, not the one connected meanwhile', async t => {
@@ -214,6 +266,19 @@ test('the password of a session is kept as long as its source is connected', asy
   assert.equal(await api.availablePassword(kept.id), true);
   connected.delete(A); await api.connect({ id: B });
   assert.equal(await api.availablePassword(kept.id), false);
+});
+
+test('a console that waits for its turn still finds the password of the session, which is forgotten behind it', async t => {
+  for (const lose of [({ api }) => api.connect({ id: B }), ({ api }) => api.disconnect(), ({ api, here }) => { here.active = undefined; assert.equal(api.expireSessionPassword(A), false, 'not at once'); }]) {
+    const all = await manager(t), { api, gate, here, saved } = all; let changes = 0;
+    const { revision } = await api.save({ profile: profile(A), expectedRevision: saved.A.revision, password: 'for-now', passwordPolicy: 'forSession', rememberPassword: false, verify: false }); await api.connect({ id: A });
+    const open = gate.shut('a.test'), testing = api.test({ profile: profile(A) }), opening = api.openDedicatedConsole({ id: A, revision, fileUri: 'file:///a.sql' }); await settle();
+    await lose(all); open(); await testing; assert.equal((await opening).sessionId, 'of file:///a.sql'); await settle();
+    assert.equal(await api.availablePassword(A), true, 'the console has it now');
+    // Without a console nothing keeps it, once the work of the source is over.
+    here.consoles.clear(); const last = gate.shut('a.test'), work = api.test({ profile: profile(A) }); await settle(); api.expireSessionPassword(A); assert.equal(await api.availablePassword(A), true);
+    last(); await work; api.onDidChange(() => { changes++; }); await settle(); assert.equal(await api.availablePassword(A), false); assert.ok(changes, 'the rows of the sources are told'); assert.equal(api.expireSessionPassword(A), false);
+  }
 });
 
 test('closing the manager ends what waits, without a connection', async t => {

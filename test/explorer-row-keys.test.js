@@ -55,6 +55,14 @@ test('Quick Definition shows the statement of the row and opens the object from 
   h.dispose(); assert.equal(h.commands.size, 0);
 });
 
+test('a data source these keys do not know is said to be that, not a removed one', async () => {
+  const h = app();
+  for (const row of [{ kind: 'duckdb-profile', label: 'pond', profileId: 'one' }, { kind: 'dynamodb-local-profile', label: 'pond', profileId: 'one' }, { kind: 'workspace-profile', label: 'pond' }]) {
+    h.choose(row); for (const key of ['bookmark', 'properties']) await h.press(key); assert.deepEqual([take(h.errors), take(h.calls)], [Array(2).fill('This is not available for pond.'), []], row.kind);
+  }
+  h.choose({ kind: 'profile', label: 'pond', profileId: 'one' }); await h.press('properties'); assert.deepEqual(take(h.errors), ['This data source was removed or changed. Refresh Database Explorer.']); h.dispose();
+});
+
 test('Show Source opens the data and leaves the focus in the tree; a schema opens its console', async () => {
   const h = app();
   for (const row of [table, column]) { h.choose(row); await h.press('showSource'); assert.deepEqual(take(h.calls), [['editData', row], ['reveal', row]]); }

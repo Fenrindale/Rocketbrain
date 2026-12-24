@@ -5,14 +5,16 @@
 
 const { upwards } = require('./tree-place');
 
-const SOURCE = /^(?:database|profile|(?:[a-z]+-)+profile|ddl-source)$/u;
+const SOURCE = /^(?:[a-z\d]+-)*profile$/u;
+/** Whether a row is that of a data source: of kind 'profile', or with its engine before that, as in 'h2-profile'. */
+const isSourceRow = row => SOURCE.test(row?.kind ?? '');
 
 /**
  * { id, name, row } of the data source above a row; nothing for a row that stands above the sources, such as a folder of them. The rows of a
  * catalog name their source themselves too, for a connection that has no row of its own. A connection that was never saved has no id.
  */
 function rowSource(row) {
-  const rows = [...upwards(row)], top = rows.find(at => SOURCE.test(at.kind ?? ''));
+  const rows = [...upwards(row)], top = rows.find(at => isSourceRow(at) || ['database', 'ddl-source'].includes(at.kind));
   const id = rows.map(at => at.sourceId ?? at.profileId ?? at.catalogProfileId).find(Boolean), label = top?.kind === 'database' ? undefined : top?.label;
   return top || id ? { id, name: typeof label === 'string' ? label : label?.label, row: top } : undefined;
 }
@@ -30,4 +32,4 @@ function connectedProfile(database, { id, name } = {}) {
   return database.activeConnectionProfile();
 }
 
-module.exports = { connectedProfile, isConnectedSource, notConnected, rowSource };
+module.exports = { connectedProfile, isConnectedSource, isSourceRow, notConnected, rowSource };

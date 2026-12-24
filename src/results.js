@@ -983,7 +983,7 @@ class ResultsView {
         await v.env.clipboard.writeText(msg.text);
       } else if (msg.type === 'searchRows') {
         if (!liveSurface() || activeRecord() !== record) return;
-        await v.commands.executeCommand('rocketbrain.db.searchRows');
+        await v.commands.executeCommand('rocketbrain.db.searchRows', 'editor');
       } else if (msg.type === 'copySelection' && activeRecord() === record) {
         await this.copySelection(record, msg);
       }

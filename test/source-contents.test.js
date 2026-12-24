@@ -92,6 +92,30 @@ test('a failure is one line in the log, without the path, and the contents stay 
   mock.mock.restore(); await store.put(source, 'shop', catalog, store.begin()); assert.equal((await files()).length, 2);
 });
 
+test('a full disk that cuts every file off leaves no parts of them', async t => {
+  const { start, files, lines } = await place(t), source = sourceOf(profileOf(ONE)), catalog = await catalogOf('shop'), store = start(), { writeFile } = fs.promises;
+  t.mock.method(fs.promises, 'writeFile', async (file, content, ...rest) => { if (!/\.json\.gz\.[0-9a-f]{8}$/u.test(file)) return writeFile(file, content, ...rest); await writeFile(file, content.subarray(0, 40)); throw Object.assign(Error('no space left'), { code: 'ENOSPC' }); });
+  for (let read = 0; read < 3; read++) await store.put(source, 'shop', catalog, store.begin());
+  assert.equal(lines.length, 3); assert.deepEqual((await files()).map(file => path.basename(file)), ['source.json']);
+});
+
+test('whether the store has a schema is answered by its file, once what waits is written', async t => {
+  const { start, schemas } = await place(t), source = sourceOf(profileOf(ONE)), store = start({ limits: { schema: 8000 } }), many = Array.from({ length: 60 }, (_, index) => `table_${index}`);
+  const large = store.put(source, 'shop', await catalogOf('shop', { tables: many }), store.begin()); assert.equal(await store.has(source, 'shop'), false, 'too large to be written, though it is in the memory'); await large;
+  void store.put(source, 'shop', await catalogOf('shop'), store.begin()); assert.equal(await store.has(source, 'shop'), true); assert.equal((await schemas()).length, 1, 'the file is there by then');
+  const held = t.mock.method(fs.promises, 'rename', async () => { throw Object.assign(Error('no space left'), { code: 'ENOSPC' }); });
+  void store.put(source, 'stock', await catalogOf('stock'), store.begin()); assert.equal(await store.has(source, 'stock'), false, 'the disk is full'); held.mock.restore();
+});
+
+test('a file from a clock that was ahead does not take the place of what is read now, and one of now takes the place of what that clock left', async t => {
+  const { start, textOf, schemas } = await place(t), source = sourceOf(profileOf(ONE)), old = await catalogOf('shop'), fresh = await catalogOf('shop', { tables: ['orders', 'items'] }); let time = Date.now() + 3_600_000; const now = () => time;
+  const ahead = start({ now }); await ahead.put(source, 'shop', old, ahead.begin()); time -= 3_600_000;
+  // The file is still being loaded when the read of the server ends.
+  const store = start({ now }), loading = store.schema(source, 'shop'), writing = store.put(source, 'shop', fresh, store.begin()); await Promise.all([loading, writing]);
+  assert.equal(store.peek(source, 'shop'), fresh); assert.equal(JSON.parse(await textOf((await schemas())[0])).catalog.tables.length, 2);
+  await ahead.check(); assert.equal(ahead.peek(source, 'shop').tables.length, 2, 'the window that had the clock ahead learns of it');
+});
+
 test('a file that cannot be understood counts as never read, stays, and gives way to the next read', async t => {
   const { start, schemas, textOf, lines } = await place(t), source = sourceOf(profileOf(ONE)), catalog = await catalogOf('shop');
   let store = start(); await store.put(source, 'shop', catalog, store.begin()); await store.dispose();

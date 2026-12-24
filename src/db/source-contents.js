@@ -138,7 +138,7 @@ function createSourceContents({ root, now = Date.now, limits: given = {}, log = 
     for (const listener of [...listeners]) try { listener({ sourceId, schema, from }); } catch (error) { log(`A listener of the kept contents failed (${error?.name}).`); }
   }
   // The clock of the computer may be set back: a mark from the time to come says nothing.
-  const isLater = (one, other) => one > other && one <= now() + 1000;
+  const isAhead = mark => mark > now() + 1000, isLater = (one, other) => one > other && !isAhead(one);
   // A path has the name of the user in it, so the log gets the code only.
   const say = text => error => { log(`${text} (${error?.code ?? error?.name}).`); };
   const enqueue = (work, text) => { const run = queue.then(work).catch(say(text)); queue = run; return run; };
@@ -166,7 +166,7 @@ function createSourceContents({ root, now = Date.now, limits: given = {}, log = 
     // At the same address another server answers since: what the one before held is not shown for it.
     if (value && name !== undefined) { const head = slotIn(slot.folder, undefined), { server } = await load(head) ?? {}; if (server && found.server && server !== found.server && found.started < head.started) value = undefined; }
     slot.seen = file.identity;
-    if (!value || slot.isGone || isLeaving(slot) || slot.value !== undefined && (isLater(slot.started, found.started) || slot.started === found.started && slot.readAt === found.readAt)) return;
+    if (!value || slot.isGone || isLeaving(slot) || slot.value !== undefined && (isLater(slot.started, found.started) || isAhead(found.started) && !isAhead(slot.started) || slot.started === found.started && slot.readAt === found.readAt)) return;
     if (found.started > slot.stale?.at) slot.stale = undefined;
     Object.assign(slot, { value, started: found.started, readAt: found.readAt }); tell(slot.folder.id, name, 'disk');
   }
@@ -194,7 +194,8 @@ function createSourceContents({ root, now = Date.now, limits: given = {}, log = 
       bytes = await gzip(text);
     }
     const put = async () => {
-      if (slot.isGone) return;
+      // While this was packed the slot may have got a read that began later: from the file of another window, or from here, and that one is written next.
+      if (slot.isGone || isLater(slot.started, started)) return;
       // Another window may have written a read that began later.
       if (await identityAt(file) !== slot.seen) {
         let there; try { there = name === undefined ? JSON.parse(((await readFile(file))?.bytes ?? 'null').toString()) : await startOf(file); } catch { /* It is not one of ours, or cut off. */ }
@@ -262,10 +263,11 @@ function createSourceContents({ root, now = Date.now, limits: given = {}, log = 
     peekHead: source => known(source, undefined)?.value,
     schema: async (source, name) => isName(name) ? load(slotOf(source, name)) : undefined,
     peek: (source, name) => isName(name) ? known(source, name)?.value : undefined,
+    /** Whether a schema is there after a restart too: what waits is written first, and then the file answers. Without a folder the memory does. */
     async has(source, name) {
       const slot = isName(name) ? slotOf(source, name) : undefined;
-      if (!slot || slot.value !== undefined) return Boolean(slot);
-      const identity = slot.file && !isLeaving(slot) ? await identityAt(slot.file).catch(() => undefined) : undefined;
+      if (!slot?.file) return slot?.value !== undefined;
+      await slot.saving; const identity = isLeaving(slot) ? undefined : await identityAt(slot.file).catch(() => undefined);
       return identity !== undefined && (identity !== slot.seen || slot.value !== undefined);
     },
     /** When a schema was read last, in milliseconds, also of one that was not loaded. */

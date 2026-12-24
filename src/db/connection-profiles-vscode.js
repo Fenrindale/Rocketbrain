@@ -7,6 +7,7 @@ const { usesOpenBao, normalizeOpenBao, reviewedEndpoint, inspectOpenBaoCa } = re
 const { usesAzureMysqlEntra } = require('./azure-mysql-entra');
 const { transportLabel } = require('./local-transport');
 const { createProfileTree, registerProfileCatalogViewer, sessionDescription } = require('./profile-session-view');
+const { isSourceRow } = require('./row-source');
 const { createLiveConsoles } = require('./live/live-consoles');
 const { createJdbcSources } = require('./live/jdbc-source');
 const { createDataSourceDialogSession } = require('./data-source-dialog-session');
@@ -434,6 +435,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   publishSources();
   publishConsoleAvailability();
   events.fire();
+  database.sourcesChanged?.();
  }
  // A source of the other engines that is removed in Database Explorer is told by the events alone.
  subscriptions.push(events.event(publishSources));
@@ -1339,7 +1341,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   command('rocketbrain.connections.renameSelectedSource', async item => {
    trusted();
    const focused = item ?? database.selectedDatabaseExplorerItem?.();
-   const id = focused && !focused.parent?.profileId && /^(?:[a-z]+-)*profile$/u.test(focused.kind ?? '') ? selectedDialogSource(focused) : undefined;
+   const id = !focused?.parent?.profileId && isSourceRow(focused) ? selectedDialogSource(focused) : undefined;
    if (!id) throw Error('Choose a data source to rename.');
    const opened = await vscode.commands.executeCommand('rocketbrain.connections.dialogOpen', { selectedId: id });
    const act = async request => {
@@ -1367,7 +1369,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   // 2026.3, _local/qa-0351/observed.md; docs/desktop-03510-data-source-colors.md). The workbench paints them from what is sent here.
   const colors = createDataSourceColors(context.workspaceState), rowColors = createRowColors(context.workspaceState);
   const folderKey = path => `folder:${path}`;
-  const sourceRow = item => item && !item.parent?.profileId && /^(?:[a-z]+-)*profile$/u.test(item.kind ?? '') && typeof item.profileId === 'string';
+  const sourceRow = item => isSourceRow(item) && !item.parent?.profileId && typeof item.profileId === 'string';
   let colorTimer, colorsSent = '';
   const publishColors = () => {
    clearTimeout(colorTimer);
@@ -1568,7 +1570,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    if (!profileId || !vscode.workspace.isTrusted) return;
    const selected = manager.list().find(row => row.id === profileId);
    if (!selected) return;
-   return database.disconnectProfileSource(profileId, risk => askDisconnect(selected.profile.name, risk)).then(result=>{if(result?.state==='disconnected'||result?.state==='already-disconnected')manager.expireSessionPassword(profileId);return result;});
+   return database.disconnectProfileSource(profileId, risk => askDisconnect(selected.profile.name, risk)).then(result=>{if(result?.state==='disconnected'||result?.state==='already-disconnected'){manager.withdraw(profileId);manager.expireSessionPassword(profileId);}return result;});
   });
   command('rocketbrain.connections.editSelectedSource', value => {
    const profileId = selectedDialogSource(value);

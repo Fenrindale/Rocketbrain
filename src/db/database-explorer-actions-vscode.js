@@ -71,7 +71,7 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     }
     return row;
   }
-  function capture(item, { live = false, object = false, writable = false, allowStaleObject = false } = {}) {
+  function capture(item, { live = false, object = false, writable = false } = {}) {
     const kind = kindOf(item);
     if (kind === 'catalogSchema' || kind === 'catalogObject') {
       if (writable && kind === 'catalogObject') throw Error('Choose the active schema for database changes.');
@@ -125,7 +125,8 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
       if (!table || JSON.stringify(table) !== item.catalogTableFingerprint) {
         throw Error('The selected table or view changed. Refresh and select it again.');
       }
-      if (!allowStaleObject && (database.liveCatalogSnapshot()?.refresh?.staleObjects || [])
+      // What only reads asks the server itself, so the last known object is good enough for it. A change is not begun from one.
+      if (writable && (database.liveCatalogSnapshot()?.refresh?.staleObjects || [])
         .some(entry => entry.name === table.name)) {
         throw Error('The selected object has last-known metadata. Refresh it before using this action.');
       }
@@ -140,8 +141,7 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     if (writable && active?.writeProtection?.connectionReadOnly) {
       throw Error('The selected data source is read only.');
     }
-    const assertSource = () => capture(item, { live: true, object: Boolean(table),
-      writable, allowStaleObject });
+    const assertSource = () => capture(item, { live: true, object: Boolean(table), writable });
     return { kind, row, catalog, table, column, assertSource };
   }
   function requireKind(context, ...expected) {
@@ -213,7 +213,7 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
       trusted();
       return execute(selected.connectCommand.command, ...(selected.connectCommand.arguments || []));
     }
-    const context = active(selected, { allowStaleObject: true });
+    const context = active(selected);
     if (context.kind === 'catalogSchema' || context.kind === 'catalogObject') {
       return execute('rocketbrain.schemaCatalog.refresh');
     }
@@ -378,13 +378,13 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
   async function copyReference(item) {
     const other = otherSource(item);
     if (other && !item?.objectTarget) return vscode.env.clipboard.writeText(other.name);
-    const context = capture(item, { allowStaleObject: true });
+    const context = capture(item);
     if (context.kind === 'profile') return vscode.env.clipboard.writeText(context.row.profile.name);
     if (context.kind === 'catalogSchema' || context.kind === 'catalogObject') {
       return vscode.env.clipboard.writeText(qualifiedSqlName('mysql', item.schemaName,
         ...(context.kind === 'catalogObject' ? [item.object.name] : [])));
     }
-    const activeContext = active(item, { allowStaleObject: true });
+    const activeContext = active(item);
     const parts = [activeContext.catalog.database];
     if (activeContext.table) parts.push(activeContext.table.name);
     if (activeContext.column) parts.push(activeContext.column.name);

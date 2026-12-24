@@ -53,6 +53,13 @@ test('a file that another program holds for a moment is written all the same', a
   assert.equal(refused, 3); assert.deepEqual(await names(store, 'a.txt'), ['Modify a.txt']); assert.deepEqual((await fs.promises.readdir(directory)).filter(name => /\.[0-9a-f]{8}$/u.test(name)), []);
 });
 
+test('a full disk leaves no parts of the contents it cut off', async t => {
+  const { directory, at, open } = await project(t, { 'a.txt': 'one' }), store = open(); t.after(() => store.dispose()); await store.scan(); const { writeFile } = fs.promises;
+  const held = t.mock.method(fs.promises, 'writeFile', async (file, content, ...rest) => { if (!/\.[0-9a-f]{8}$/u.test(file)) return writeFile(file, content, ...rest); await writeFile(file, content.subarray(0, 4)); throw Object.assign(Error('no space left'), { code: 'ENOSPC' }); });
+  await writeFile(at('a.txt'), 'two'); await store.record([at('a.txt')], 'Modify a.txt').catch(() => {}); assert.ok(held.mock.callCount()); held.mock.restore();
+  assert.deepEqual((await fs.promises.readdir(directory, { recursive: true })).filter(name => /\.[0-9a-f]{8}$/u.test(name)), []);
+});
+
 test('deleted folders and changes from outside are found, also while nothing ran', async t => {
   const { root, put, at, open, text, names, later } = await project(t, { 'a/one.txt': '1', 'a/b/two.txt': '2', 'keep.txt': 'k', 'node_modules/x/index.js': 'x', 'target/App.class': 'c', 'src/build/Plan.java': 'p', 'module/pom.xml': '<p/>', 'module/target/x.class': 'x' });
   let store = open(); await store.scan();

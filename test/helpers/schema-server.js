@@ -8,6 +8,7 @@ const inSchema = /information_schema\.(\w+)/u, named = /^SHOW CREATE (?:TABLE|VI
  * A MySQL or MariaDB server as far as reading its schemas goes: a stand-in for the driver, which answers from `schemas`, a list of tables by schema.
  * A table is { name, columns, indexes?, note? }: how many columns and indexes it has, and the comment of each column. Rows come only while the
  * connection is not paused, as from a real one. `answer(sql, values)` goes first: rows, an Error, or 'nothing' for a server that stays silent.
+ * KILL QUERY ends the statement another connection waits for: with an error there, and that connection stays.
  */
 function schemaServer(schemas, { version = '11.4.8-MariaDB', database = 'app', answer } = {}) {
   const asked = [], connections = [];
@@ -38,6 +39,16 @@ function schemaServer(schemas, { version = '11.4.8-MariaDB', database = 'app', a
   function createConnection(options) {
     const connection = new EventEmitter(); let status = 2, isPaused = false, goOn = () => {};
     const query = (request, done) => {
+      const killed = typeof request === 'string' && /^KILL QUERY (\d+)$/u.exec(request)?.[1];
+      if (killed) {
+        asked.push(request); const refused = answer?.(request, []); if (refused === 'nothing') return undefined;
+        queueMicrotask(() => {
+          if (refused) { done(refused); return; }
+          done(null, { affectedRows: 0, serverStatus: status }); const other = connections.find(item => item.threadId === Number(killed)), waiting = other?.waiting; if (!waiting) return;
+          other.waiting = undefined; waiting.emit('error', Object.assign(Error('Query execution was interrupted'), { code: 'ER_QUERY_INTERRUPTED', errno: 1317, sqlState: '70100' }));
+        });
+        return undefined;
+      }
       if (typeof request === 'string') {
         if (request.startsWith('START TRANSACTION')) status |= 1; else if (['COMMIT', 'ROLLBACK'].includes(request)) status &= ~1;
         queueMicrotask(() => { if (!connection.isDestroyed) done(null, { affectedRows: 0, serverStatus: status }); }); return undefined;
@@ -45,7 +56,7 @@ function schemaServer(schemas, { version = '11.4.8-MariaDB', database = 'app', a
       const { sql, values = [] } = request, stream = new EventEmitter(); asked.push(sql);
       queueMicrotask(() => {
         const rows = answer?.(sql, values) ?? rowsOf(sql, values, connection); let at = 0;
-        if (rows === 'nothing' || connection.isDestroyed) return;
+        if (rows === 'nothing' || connection.isDestroyed) { connection.waiting = stream; return; }
         if (rows instanceof Error) { stream.emit('error', rows); return; }
         stream.emit('fields', (rows[0] ?? ['none']).map((_, column) => ({ name: `f${column}` })));
         goOn = () => { while (at < rows.length && !isPaused && !connection.isDestroyed) stream.emit('result', rows[at++]); if (at === rows.length && !isPaused && !connection.isDestroyed) { goOn = () => {}; stream.emit('end'); } };

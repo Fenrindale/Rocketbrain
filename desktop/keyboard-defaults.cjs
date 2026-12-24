@@ -593,7 +593,9 @@ const newBindings = [
   // A project SQL file without a data source first asks for one (docs/desktop-04160-execute-asks-data-source.md).
   ['ctrl+enter', 'rocketbrain.db.sqlFileToolbar.execute', databaseSqlEditor + ' && rocketbrain.db.sqlFileToolbarActive'],
   ['ctrl+alt+e', 'rocketbrain.sql.showRecentQueries', databaseSqlEditor],
-  ['ctrl+alt+shift+f', 'rocketbrain.db.searchRows', databaseWorkspace + ' && (rocketbrain.mysqlConnected || rocketbrain.hasDatabaseProfiles)'],
+  // In a console or a grid the search is for the data source of that one, in Database Explorer for the chosen rows. The later rule wins there.
+  ['ctrl+alt+shift+f', 'rocketbrain.db.searchRows', databaseWorkspace + ' && (rocketbrain.mysqlConnected || rocketbrain.hasDatabaseProfiles)', 'editor'],
+  ['ctrl+alt+shift+f', 'rocketbrain.db.searchRows', databaseTree + ' && focusedView == rocketbrain.databases && (rocketbrain.mysqlConnected || rocketbrain.hasDatabaseProfiles)'],
   ['f4', 'rocketbrain.connections.openFocusedDatabaseObject', databaseTree + ' && focusedView == rocketbrain.databases'],
   ['f4', 'rocketbrain.connections.openSelectedConsole', databaseTree + ' && focusedView == rocketbrain.connections'],
   // Edit Data at a table, view or column the catalog of the editor's own data source knows (docs/desktop-04700-editor-object-rows.md).

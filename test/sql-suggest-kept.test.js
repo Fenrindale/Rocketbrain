@@ -65,6 +65,19 @@ test('the store answers for the default schema of a source, also in the next win
   profile.database = 'cellar'; assert.deepEqual(names(await structures.read(profile.id)), ['casks']);
 });
 
+test('names that the store could not write are kept in the older file, until it can', async t => {
+  const { rename } = fs; let isFull = false; t.mock.method(fs, 'rename', async (from, to) => { if (isFull && to.endsWith('.json.gz')) throw Object.assign(Error('no space left'), { code: 'ENOSPC' }); return rename(from, to); });
+  for (const [what, options] of [['too large', { limits: { schema: 500 } }], ['a full disk', {}]]) {
+    const folder = await folderOf(t), root = path.join(folder, 'source-contents'), profile = profileOf(), find = () => profile, catalog = await orchard(); isFull = !options.limits;
+    await structuresIn(folder).keep(profile.id, await schema('orchard', { trees: { id: 'int(11)' } }));
+    // The store has the schema in its memory, and still writes when the names are to be kept.
+    const said = [], contents = createSourceContents({ root, ...options, log: line => said.push(line) }), structures = structuresIn(folder, { contents, profileOf: find });
+    void contents.put(placeOf(profile), 'orchard', catalog, contents.begin()); await structures.keep(profile.id, catalog); await contents.dispose(); assert.equal(said.length, 1, what);
+    const next = createSourceContents({ root }), later = structuresIn(folder, { contents: next, profileOf: find }); assert.deepEqual([names(await later.read(profile.id)), (await later.files()).length], [['trees', 'rows'], 1], what);
+    isFull = false; const again = await orchard(); void next.put(placeOf(profile), 'orchard', again, next.begin()); await later.keep(profile.id, again); assert.deepEqual(await later.files(), [], 'not a second time'); await next.dispose();
+  }
+});
+
 test('what the store has on the disk is not kept a second time, so a source with another host shows nothing old', async t => {
   const folder = await folderOf(t), root = path.join(folder, 'source-contents'), profile = profileOf(), find = () => profile, catalog = await orchard();
   await structuresIn(folder).keep(profile.id, catalog);

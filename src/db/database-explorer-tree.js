@@ -3,6 +3,7 @@
 const { createTreeRows } = require('./source-tree');
 const { defaults } = require('./explorer-view-options');
 const { mysqlDetail } = require('./mysql-tree-detail');
+const { isSourceRow } = require('./row-source');
 const { treePlace, placeValue } = require('./tree-place');
 
 const KIND_FOLDERS = { table: 'tables', view: 'views', procedure: 'procedures', function: 'functions' };
@@ -16,6 +17,9 @@ class SchemaTree {
     this.viewOptions = options;
     this.rows = createTreeRows(vscode, options);
     this.quickStartVisible = false;
+    // What the server said last to each question of this connection about its schemas, and which of these answers it did not give again.
+    this.lastAnswers = new Map();
+    this.oldAnswers = new WeakSet();
     this.events = new vscode.EventEmitter();
     this.onDidChangeTreeData = this.events.event;
   }
@@ -145,20 +149,36 @@ class SchemaTree {
   selectedCatalogNode(item) {
     return this.currentCatalogNode(item) && this.selectedSchemaNames().includes(item.schemaName);
   }
+  /** Asks the server something about its schemas. Where it does not answer, what it said last over the same connection stays. */
+  async answerTo(question, ask) {
+    const { catalogConnection, catalogEpoch } = this.catalogBinding(), key = JSON.stringify([catalogConnection, catalogEpoch, ...question]);
+    try { const answer = await ask(); this.lastAnswers.set(key, answer); return answer; }
+    catch (error) {
+      const last = this.lastAnswers.get(key);
+      if (!last) throw error;
+      this.oldAnswers.add(last);
+      return last;
+    }
+  }
+  visibleSchemas() { return this.answerTo(['schemas'], () => this.schemaCatalog.visibleSchemas()); }
+  listed(schema, kind, after = '') { return this.answerTo(['objects', schema, kind, after], () => this.schemaCatalog.list(schema, kind, after)); }
   ensureCatalogCount() {
+    // While one connection takes the place of another nobody is asked: the server would not be, and there is no second time. The tree is drawn
+    // again once that has ended.
+    if (this.state.switching) return;
     const binding = this.catalogBinding();
     const key = JSON.stringify([binding.catalogConnection, binding.catalogEpoch, binding.catalogDatabase,
       binding.catalogProfileId, binding.catalogOffline]);
     if (!this.schemaCatalog || !binding.catalogConnection || this.catalogCountKey === key) return;
     this.catalogCountKey = key;
     // The number of the same connection stands until there is a new one, also when the server does not give it.
-    if (this.countedKey !== key) { this.countedKey = key; this.catalogCount = undefined; }
+    if (this.countedKey !== key) { this.countedKey = key; this.catalogCount = undefined; this.lastAnswers.clear(); }
     this.catalogNames = undefined;
     this.catalogTruncated = false;
     this.catalogKinds = undefined;
     this.activeRoutineCountKey = undefined;
     this.activeRoutineCount = undefined;
-    void Promise.resolve().then(() => this.schemaCatalog.visibleSchemas()).then(visible => {
+    void Promise.resolve().then(() => this.visibleSchemas()).then(visible => {
       if (this.catalogCountKey !== key) return;
       this.catalogCount = visible.truncated ? `${visible.names.length}+` : visible.names.length;
       this.catalogNames = visible.names;
@@ -179,7 +199,7 @@ class SchemaTree {
     const kinds = ['procedure', 'function'].filter(kind => this.visibleKind(kind) &&
       this.catalogKinds.some(item => item.kind === kind));
     if (!kinds.length) { this.activeRoutineCount = 0; return; }
-    void Promise.all(kinds.map(kind => this.schemaCatalog.list(binding.catalogDatabase, kind))).then(pages => {
+    void Promise.all(kinds.map(kind => this.listed(binding.catalogDatabase, kind))).then(pages => {
       if (this.activeRoutineCountKey !== key) return;
       const count = pages.reduce((sum, page) => sum + page.items.length, 0);
       this.activeRoutineCount = pages.some(page => page.next) ? `${count}+` : count;
@@ -321,13 +341,13 @@ class SchemaTree {
   async catalogKindItems(parent) {
     if (!this.selectedCatalogNode(parent)) return [];
     let visible;
-    try { visible = await this.schemaCatalog.visibleSchemas(); }
+    try { visible = await this.visibleSchemas(); }
     catch { return this.selectedCatalogNode(parent) ? [this.catalogMessage(parent, 'Catalog unavailable · refresh to retry')] : []; }
     if (!this.selectedCatalogNode(parent)) return [];
     if (!visible.names.includes(parent.schemaName)) return [this.catalogMessage(parent, 'Schema unavailable to this account')];
     const options = this.viewOptions(), kinds = visible.kinds.filter(item => this.visibleKind(item.kind));
     let pages;
-    try { pages = await Promise.all(kinds.map(item => this.schemaCatalog.list(parent.schemaName, item.kind))); }
+    try { pages = await Promise.all(kinds.map(item => this.listed(parent.schemaName, item.kind))); }
     catch { return this.selectedCatalogNode(parent) ? [this.catalogMessage(parent, 'Catalog unavailable · refresh to retry')] : []; }
     if (!this.selectedCatalogNode(parent)) return [];
     const routines = kinds.filter(item => ['procedure', 'function'].includes(item.kind)), joined = !options.separateRoutines && routines.length > 0;
@@ -358,7 +378,7 @@ class SchemaTree {
     if (!this.selectedCatalogNode(parent) || !this.visibleKind(kind)) return [];
     const schema = parent.schemaName;
     let page;
-    try { page = await this.schemaCatalog.list(schema, kind, parent.after ?? ''); }
+    try { page = await this.listed(schema, kind, parent.after); }
     catch { return this.selectedCatalogNode(parent) ? [this.catalogMessage(parent, 'Catalog unavailable · refresh to retry')] : []; }
     const { items, next } = page;
     if (!this.selectedCatalogNode(parent)) return [];
@@ -374,6 +394,7 @@ class SchemaTree {
       item.schemaName = schema;
       item.object = object;
       item.iconPath = new this.vscode.ThemeIcon(object.kind === 'view' ? 'eye' : 'database');
+      if (this.oldAnswers.has(page)) { item.description = 'last known'; item.tooltip = 'The schema could not be read again. These are its last known objects.'; }
       Object.assign(item, this.catalogBinding());
       item.catalogProfileRevision = parent.catalogProfileRevision;
       item.command = { command: 'rocketbrain.db.explorer.goToDdl', title: 'Go to DDL', arguments: [item] };
@@ -441,7 +462,7 @@ class SchemaTree {
   placed(rows, sorted) {
     if (!this.state.desktop || !this.places) return rows;
     const { vscode } = this;
-    return this.places.arrange(rows, { keepOrder: sorted, idOf: row => /^(?:[a-z]+-)*profile$/u.test(row?.kind ?? '') ? row.profileId : undefined, folderOf: row => row.legacyFolder,
+    return this.places.arrange(rows, { keepOrder: sorted, idOf: row => isSourceRow(row) ? row.profileId : undefined, folderOf: row => row.legacyFolder,
       folderRow: (path, name, children) => Object.assign(new vscode.TreeItem(name, vscode.TreeItemCollapsibleState.Expanded), {
         id: `source-folder:${path}`, kind: 'source-folder', folderPath: path, contextValue: 'rocketbrain.dataSourceFolder', iconPath: new vscode.ThemeIcon('folder'), children }) });
   }

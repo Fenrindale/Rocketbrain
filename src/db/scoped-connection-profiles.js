@@ -69,6 +69,7 @@ function createScopedConnectionProfiles({ project, global, activeProfile = () =>
     reconnectReviewedTlsTrust: route('reconnectReviewedTlsTrust'),
     availablePassword: route('availablePassword'),
     expireSessionPassword: route('expireSessionPassword'),
+    withdraw: route('withdraw'),
     disconnect() {
       const id = activeProfile()?.id;
       return (id && owner(id) || project).disconnect();

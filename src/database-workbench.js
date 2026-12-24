@@ -102,6 +102,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   // Where `contents`, the store of what was read last (db/source-contents.js), has the data source Database Explorer is connected to; and
   // the catalog in `state` that is only the last known one, as the schema could not be read again.
   let catalogPlace, lastKnownCatalog;
+  // When the read of a whole schema began, by its catalog. One that got some of its objects anew keeps that time: the others are as old as before.
+  const readStarted = new WeakMap();
   /**
    * The place of a saved data source in the store: { id, target, schema }. `profileOf(id)` tells its saved profile, as that of a connection does
    * not say how it reached its server. A `connection` that was opened before the profile was changed may lead to another server: no place.
@@ -113,6 +115,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   }
   /** Keeps what was read. Without the server's rules for names a catalog is of no use to a console, so it takes the place of nothing. */
   function keepContents(place, catalog, started) {
+    if (catalog && started !== undefined) readStarted.set(catalog, started);
     if (place && catalog?.semanticContextObserved) void contents.put(place, catalog.database, catalog, started);
   }
   const cacheScheme = 'rocketbrain-offline-db-metadata';
@@ -417,6 +420,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   /** Reads the schema again after its objects changed. */
   async function refreshAfterSchemaAttempt(db, epoch, report) {
     const current = () => !state.disposed && db === state.db && epoch === state.epoch;
+    // A Refresh of the user may be reading. A second read is refused meanwhile, and the first one may have begun before the objects changed.
+    if (current()) await catalogRead;
     if (!current()) return;
     let found = { state: 'refreshed' };
     try { await refreshSchema(); } catch {
@@ -633,10 +638,14 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     }
   });
   require('./db/native-dump-vscode').registerNativeDumpCommands(vscode, command, nativeDumps);
+  // The read of the catalog that is under way, or the last one: it ends without an error.
+  let catalogRead;
   async function readCatalogOperation(action, needsMysql = false) {
-    return runCatalogOperation(state, action, {
+    const isAlone = !state.running.has('metadata-refresh'), read = runCatalogOperation(state, action, {
       needsMysql, trusted: () => vscode.workspace.isTrusted, busy: exclusiveDatabaseWork, assertReady: assertExclusiveReady, updateStatus
     });
+    if (isAlone) catalogRead = read.then(() => {}, () => {});
+    return read;
   }
   /** `started`: when the read began, as the store of the contents counts it. */
   function publishCatalog(metadata, schema, started) {
@@ -674,7 +683,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   }
   function refreshLiveObjects(names) {
     return readCatalogOperation(async read => {
-      const { db, id, before, current, assertCurrent } = read, started = contents?.begin();
+      const { db, id, before, current, assertCurrent } = read, started = (names && before && readStarted.get(before)) ?? contents?.begin();
       // Objects are compared with a catalog this connection read. The last known one is not, and a very large one is not compared at all.
       const { full, catalog, report, fingerprints, processed } = before && before === lastKnownCatalog ? { full: true } : await db.refreshCatalog({
         before, names, fingerprints: catalogFingerprints, assertCurrent
@@ -757,7 +766,10 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         await selectedSource.closeSessions();
         await closeDatabaseResources(previous);
       } else await closeDatabaseResources(previous);
-    } finally { state.switching = false; }
+    } finally {
+      // What is asked of the server while the tree is drawn was put off until now.
+      state.switching = false; schemaTree.refresh();
+    }
   }
   async function connectMysql(config) {
     reconcileStreamTransactions();
@@ -2867,6 +2879,13 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       } catch { /* the session closed */ }
       return { kind, profileId, label: label || record?.label, fileName: uri.path.slice(uri.path.lastIndexOf('/') + 1),
         database: database || record?.profile?.database || '' };
+    },
+    /** Whether a data source is still among the saved ones: a console and a SQL file go on naming theirs once it was removed. */
+    isSavedSource: id => consoleConnector?.available(id) ?? true,
+    /** A saved data source was changed or removed. A console without a connection was checked with what is known of its source, which may be another server now. */
+    sourcesChanged() {
+      if (state.disposed) return;
+      if (vscode.workspace.textDocuments.some(document => document.languageId === 'sql' && isQueryFile(document) && !catalogSession(document))) profileSessionEvents.fire();
     },
     onEditorFilesChange(listener) { editorFilesChanged = listener; },
     /** The name the editor tab of a console shows, as Output and the transaction lines say it. */

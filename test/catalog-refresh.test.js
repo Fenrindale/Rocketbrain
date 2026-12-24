@@ -68,6 +68,20 @@ test('120 objects are compared one by one, and with one more the schema is to be
   assert.equal(shown(), asked, 'no object was looked at'); assert.equal((await service.metadata()).tables.length, 121); assert.equal(server.connections.length, 1);
 });
 
+test('a server without check constraints is refreshed by object too, and one that no longer gives them is not', async t => {
+  const missing = Object.assign(Error("Unknown table 'CHECK_CONSTRAINTS' in information_schema"), { code: 'ER_UNKNOWN_TABLE', errno: 1109 }); let checks = missing;
+  const { service, tables } = serviceOf(t, tablesOf(2, { columns: 2 }), { version: '5.7.44-log', answer: sql => /CHECK_CONSTRAINTS/u.test(sql) ? checks : undefined });
+  let before = await service.metadata(); assert.equal(before.coverage.checks, 'unavailable');
+  for (const names of [['t_00001'], undefined]) {
+    tables[1].columns++; const { catalog, report } = await service.refreshCatalog({ before, names }); before = catalog;
+    assert.deepEqual([report.failed, report.refreshed.includes('t_00001'), catalog.tables[1].columns.length, catalog.refresh.staleObjects], [[], true, tables[1].columns, []]);
+    assert.deepEqual([catalog.coverage.checks, catalog.coverage.columns], ['unavailable', 'loaded'], 'nobody says that they were read');
+  }
+  checks = [['t_00001', 'positive', 'c1 > 0', 'YES']]; before = await service.metadata(); assert.equal(before.tables[1].checks.length, 1); checks = missing;
+  const { catalog, report } = await service.refreshCatalog({ before, names: ['t_00001'] });
+  assert.deepEqual([report.failed.map(({ name }) => name), catalog.tables[1].checks.length], [['t_00001'], 1], 'what was known of them stays');
+});
+
 test('objects that come while a refresh runs end it, also when they are too many then', async t => {
   let counted = 0; const made = serviceOf(t, tablesOf(120, { columns: 2 }), { answer: sql => {
     if (/^SELECT TABLE_NAME,TABLE_TYPE FROM/u.test(sql) && ++counted === 2) made.tables.push({ name: 't_00120', columns: 2 });

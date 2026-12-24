@@ -25,14 +25,17 @@ function keptStructures(vscode, folder, { contents, profileOf = () => undefined 
   return {
     async read(id) { const whole = await stored(id, (source, schema) => contents.schema(source, schema)); if (whole) return whole; if (!known.has(id)) { let catalog; try { catalog = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(fileOf(id))).toString('utf8')); } catch { /* It was never read. */ } if (!known.has(id)) known.set(id, { catalog: Array.isArray(catalog?.tables) ? catalog : undefined }); } return known.get(id).catalog; },
     // Where the columns are too much to keep, the names of the tables are kept without them. What the store has on the disk is not kept here a
-    // second time: the file of before goes, or it would bring the old names back once the source has another host.
+    // second time: the file of before goes, or it would bring the old names back once the source has another host. The store is asked first, as it
+    // writes no schema that is too large and none on a full disk; until it has answered, nothing is said to be known here.
     keep(id, catalog) {
       const was = known.get(id); if (was?.from === catalog) return undefined; let made = shape(catalog), text = JSON.stringify(made);
       if (text.length > MOST) { const plain = item => ({ ...item, columns: [] }); made = { ...made, tables: made.tables.map(plain), views: made.views.map(plain) }; text = JSON.stringify(made); }
-      if (was?.text === text) { was.from = catalog; return undefined; } const own = { from: catalog, catalog: made, text }; known.set(id, own);
+      if (was?.text === text) { was.from = catalog; return undefined; } const own = { from: catalog, text }; known.set(id, own);
       return stored(id, (source, schema) => contents.has(source, schema)).then(async isStored => {
-        if (isStored) { own.catalog = undefined; await vscode.workspace.fs.delete(fileOf(id)); }
-        else if (text.length <= MOST) { await vscode.workspace.fs.createDirectory(folder); await vscode.workspace.fs.writeFile(fileOf(id), Buffer.from(text, 'utf8')); }
+        if (known.get(id) !== own) return; // A newer catalog came meanwhile, and what is done with that decides.
+        if (isStored) { await vscode.workspace.fs.delete(fileOf(id)); return; }
+        own.catalog = made;
+        if (text.length <= MOST) { await vscode.workspace.fs.createDirectory(folder); await vscode.workspace.fs.writeFile(fileOf(id), Buffer.from(text, 'utf8')); }
       }).catch(() => {});
     }
   };

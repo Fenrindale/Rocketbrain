@@ -71,6 +71,14 @@ if (!isMainThread) {
     await second.putHead(source, { names: ['shop', 'stock'] }, newer); await first.putHead(source, { names: ['shop'] }, older); assert.deepEqual((await start().head(source)).names, ['shop', 'stock']);
   });
 
+  test('a read that began later stays, also when its file is found while the older one is still being packed', async t => {
+    const { start } = await place(t), first = start(), second = start(), older = second.begin(); await new Promise(done => setTimeout(done, 5));
+    await first.put(source, 'shop', catalogOf('shop', 'later'), first.begin());
+    const found = second.schema(source, 'shop'), large = Object.assign(catalogOf('shop', 'older'), { tables: catalogOf('shop', 'older', 6000).tables });
+    await Promise.all([found, second.put(source, 'shop', large, older)]);
+    assert.equal(readOf(second.peek(source, 'shop')), 'later'); assert.equal(readOf(await start().schema(source, 'shop')), 'later');
+  });
+
   test('a file that another program holds twice is written all the same, and one that stays held is not', async t => {
     const { start, names } = await place(t), lines = [], store = start({ log: line => lines.push(line) }), { rename } = fs.promises; let refused = 0, times = 2;
     t.mock.method(fs.promises, 'rename', async (...paths) => { if (refused < times) { refused++; throw Object.assign(Error('held'), { code: 'EPERM' }); } return rename(...paths); });
