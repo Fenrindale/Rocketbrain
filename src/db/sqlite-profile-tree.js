@@ -54,13 +54,25 @@ async function readTable(file, name, options) {
   try { return await connection.table(name, options); } finally { await connection.close(); }
 }
 
-/** Another text after every commit: it changes the time of the file, or of the log beside it. Nothing when the file cannot be looked at. */
+/**
+ * Another text after every commit, nothing when the file cannot be looked at. Windows writes the time of a file that a program holds open
+ * late, so the counters that SQLite itself raises are read too: the one in the first bytes of the file, and with a log the one of its index.
+ */
 async function signOf(file) {
-  const look = async place => { const { ino, size, mtimeNs } = await fs.stat(place, { bigint: true }); return { size, sign: `${ino} ${size} ${mtimeNs}` }; };
+  const look = async (place, bytes) => {
+    const handle = await fs.open(place, 'r');
+    try {
+      const { ino, size, mtimeNs } = await handle.stat({ bigint: true }), { buffer, bytesRead } = await handle.read(Buffer.alloc(bytes), 0, bytes, 0);
+      const read = buffer.toString('hex', 0, bytesRead);
+      return { size, read, sign: `${ino} ${size} ${mtimeNs} ${read}` };
+    } finally { await handle.close(); }
+  };
+  const beside = (end, bytes) => look(file + end, bytes).catch(error => { if (error.code !== 'ENOENT') throw error; });
   try {
-    const { sign } = await look(file), log = await look(file + '-wal').catch(error => { if (error.code !== 'ENOENT') throw error; });
-    // To read a file that nobody else has open leaves an empty log beside it, which says as little as none.
-    return log?.size ? `${sign} ${log.sign}` : sign;
+    const { sign } = await look(file, 100), log = await beside('-wal', 32);
+    // To read a file that nobody else has open leaves an empty log beside it, which says as little as none. Readers write into the index too,
+    // so only its counters count.
+    return log?.size ? `${sign} ${log.sign} ${(await beside('-shm', 48))?.read}` : sign;
   } catch { return undefined; }
 }
 

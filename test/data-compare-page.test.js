@@ -58,7 +58,7 @@ test('differences are drawn on both sides, and the arrows, the tick and Toleranc
   // A long grid draws only what is in view, and both sides move together.
   const many = { columns: ['n', 'v'], numeric: [0], rows: Array.from({ length: 5000 }, (_none, at) => [at, `row ${at}`]) }, fewer = { ...many, rows: many.rows.filter(([n]) => n < 100 || n >= 140) };
   h.compare.show({ name: 'many', read: () => many }, { name: 'fewer', read: () => fewer }); await tab.waitForFunction(() => document.getElementById('name-left').textContent === 'many');
-  await tab.locator('#detect').click(); await tab.evaluate(() => { document.getElementById('left').scrollTop = 2000 * 27; }); await tab.waitForTimeout(150);
+  await tab.locator('#detect').click(); await tab.evaluate(() => { document.getElementById('left').scrollTop = 2000 * 27; }); await tab.waitForFunction(() => document.getElementById('right').scrollTop > 0); await tab.waitForTimeout(50);
   assert.ok(await tab.locator('.row').count() < 90); assert.equal(await tab.evaluate(() => Math.round((document.getElementById('left').scrollTop - document.getElementById('right').scrollTop) / 27)), 40);
   assert.deepEqual(problems, []);
 });
