@@ -39,11 +39,23 @@ function patchBreakpointActions(name,source) {
       '                res.add(known);'
     ].join('\n'));
   }
+  const kind = {'Breakpoint.java':'BreakpointRequest','Watchpoint.java':'WatchpointRequest','MethodBreakpoint.java':'EventRequest'}[name];
+  if (kind) {
+    // A request is enabled before its breakpoint keeps it: a hit in between has to find its breakpoint, too.
+    const policy = 'request.setSuspendPolicy(' + kind + '.SUSPEND_EVENT_THREAD);';
+    return replace(source,policy,policy + ' com.microsoft.java.debug.core.adapter.BreakpointActions.own(request, this);');
+  }
   if (name === 'JavaHotCodeReplaceProvider.java') {
     // It drops the frames of every thread that stands, and now that are all threads of the program.
     source = replace(source,'import com.microsoft.java.debug.core.adapter.AdapterUtils;',
       'import com.microsoft.java.debug.core.adapter.AdapterUtils;\nimport com.microsoft.java.debug.core.adapter.BreakpointActions;');
     return replace(source,'currentDebugSession.getAllThreads()','BreakpointActions.of(context).replaceable(currentDebugSession.getAllThreads())',3);
+  }
+  if (name === 'JavaDebugServer.java') {
+    source = replace(source,'import com.microsoft.java.debug.core.adapter.ProtocolServer;',
+      'import com.microsoft.java.debug.core.adapter.BreakpointActions;\nimport com.microsoft.java.debug.core.adapter.ProtocolServer;');
+    // The server of the engine answers one request after the other, also when an expression never comes to its end.
+    return replace(source,'new ProtocolServer(','new BreakpointActions.Server(');
   }
   if (name === 'StepRequestHandler.java') {
     source = replace(source,'import com.microsoft.java.debug.core.adapter.AdapterUtils;',
@@ -58,6 +70,15 @@ function patchBreakpointActions(name,source) {
       '',
       ''
     ].join('\n'),'');
+    source = replace(source,'                context.getThreadCache().removeEventThread(thread.uniqueID());\n                DebugUtility.resumeThread(thread);',[
+      '                BreakpointActions.of(context).stepping(threadId, () -> {',
+      '                    if (force == null || !force.finish(threadState.forceCleanup)) {',
+      '                        threadState.cleanupForcedStep(context.getDebugSession().getVM().eventRequestManager());',
+      '                    }',
+      '                });',
+      '                context.getThreadCache().removeEventThread(thread.uniqueID());',
+      '                DebugUtility.resumeThread(thread);'
+    ].join('\n'));
     // A step that would go on from here ends when a breakpoint stops the thread at the same place.
     return replace(source,'            if (isStepFiltersConfigured(threadState.stepFilters) || threadState.targetStepIn != null) {',[
       '            if (!BreakpointActions.of(context).stopsAt(threadId)',

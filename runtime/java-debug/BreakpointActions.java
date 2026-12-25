@@ -1,5 +1,7 @@
 package com.microsoft.java.debug.core.adapter;
 
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -9,18 +11,25 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Consumer;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
+import com.microsoft.java.debug.core.Configuration;
 import com.microsoft.java.debug.core.DebugEvent;
 import com.microsoft.java.debug.core.DebugException;
 import com.microsoft.java.debug.core.DebugUtility;
@@ -30,6 +39,8 @@ import com.microsoft.java.debug.core.IEvaluatableBreakpoint;
 import com.microsoft.java.debug.core.IMethodBreakpoint;
 import com.microsoft.java.debug.core.IWatchpoint;
 import com.microsoft.java.debug.core.adapter.handler.SetBreakpointsRequestHandler;
+import com.microsoft.java.debug.core.adapter.variables.StackFrameReference;
+import com.microsoft.java.debug.core.adapter.variables.VariableProxy;
 import com.microsoft.java.debug.core.protocol.Events;
 import com.microsoft.java.debug.core.protocol.IProtocolServer;
 import com.microsoft.java.debug.core.protocol.JsonUtils;
@@ -40,6 +51,7 @@ import com.sun.jdi.AbsentInformationException;
 import com.sun.jdi.ClassType;
 import com.sun.jdi.Field;
 import com.sun.jdi.IncompatibleThreadStateException;
+import com.sun.jdi.IntegerValue;
 import com.sun.jdi.Location;
 import com.sun.jdi.ObjectCollectedException;
 import com.sun.jdi.ObjectReference;
@@ -58,6 +70,7 @@ import com.sun.jdi.event.LocatableEvent;
 import com.sun.jdi.event.MethodEntryEvent;
 import com.sun.jdi.event.ThreadDeathEvent;
 import com.sun.jdi.event.WatchpointEvent;
+import com.sun.jdi.request.EventRequest;
 
 /**
  * What a breakpoint does when it is hit: whether the program stops, all of it or only the thread, and what is logged. The client
@@ -72,9 +85,13 @@ public final class BreakpointActions {
     private static final int STEP_MILLIS = 1000;
     private static final int PAUSE_MILLIS = 20;
     private static final int PAUSE_TRIES = 50;
+    private static final int WORK_MILLIS = 300;
+    private static final int FORMER_MILLIS = 1000;
     private static final Set<String> STEPS = Set.of("next", "stepIn", "stepOut", "rocketbrain/forceStepInto",
             "rocketbrain/forceStepOver", "rocketbrain/forceRunToCursor");
     private static final Set<String> STEP_REASONS = Set.of("step", "goto", "entry", "restartframe");
+    // The requests that can run code of the program, beside our own ones.
+    private static final Set<String> RUNS = Set.of("evaluate", "variables", "setVariable", "exceptionInfo", "inlineValues");
 
     private final IDebugAdapterContext context;
     private final IProtocolServer server;
@@ -83,6 +100,9 @@ public final class BreakpointActions {
     private volatile Map<String, Action> fields = Map.of();
     private volatile Map<String, Action> methods = Map.of();
     private volatile Map<String, Action> exceptions = Map.of();
+    // What was said of them before the last change, and when that was.
+    private volatile Map<String, Action> formerExceptions = Map.of();
+    private volatile long exceptionsChanged;
 
     // The stops that the client knows, and those that came while the whole program stood already or was making a step.
     private final Map<Long, Stop> stops = new LinkedHashMap<>();
@@ -96,13 +116,26 @@ public final class BreakpointActions {
     private int told;
     private int cause;
     private long stopper;
+    // Whether the client takes all threads for ones that stand.
+    private boolean shown;
     private boolean over;
     // Threads that are to pause while they pass breakpoints which do not stop, and those that such a breakpoint stops for it.
     private final Set<Long> pausing = new java.util.HashSet<>();
     private final Set<Long> halted = new java.util.HashSet<>();
     // Threads that are working out the expression of a breakpoint.
     private final Set<Long> evaluating = ConcurrentHashMap.newKeySet();
-    private final Set<Loan> loans = new java.util.HashSet<>();
+    // What was asked about a thread and is worked on there; for which of it the other threads were lent, and the threads that stand
+    // meanwhile without a stop of their own.
+    private final Map<Long, Work> works = new LinkedHashMap<>();
+    private final Set<Work> loans = new java.util.HashSet<>();
+    private final List<ThreadReference> raised = new ArrayList<>();
+    // The threads that go on as soon as such work has ended, and those whose request has no answer yet.
+    private final Map<Long, Work> leaving = new HashMap<>();
+    private final List<Work> left = new ArrayList<>();
+    // The threads in which something was evaluated: what the evaluation keeps of their frames is out of date as soon as they move.
+    private final Map<Long, ThreadReference> visited = new HashMap<>();
+    // How the step of a thread is given up.
+    private final Map<Long, Runnable> steppers = new HashMap<>();
 
     private BreakpointActions(IDebugAdapterContext context, IProtocolServer server) {
         this.context = context;
@@ -113,6 +146,9 @@ public final class BreakpointActions {
         Watched watched = new Watched(server);
         IDebugAdapterContext context = new DebugAdapterContext(watched, providers);
         watched.actions = new BreakpointActions(context, server);
+        if (server instanceof Server) {
+            ((Server) server).actions = watched.actions;
+        }
         return context;
     }
 
@@ -288,8 +324,10 @@ public final class BreakpointActions {
         }
     }
 
+    // One that is not among them any more is only about to be removed, and can be hit until that is done.
     private static Map<String, Action> named(List<JsonObject> points, String key, Map<String, Action> before) {
-        Map<String, Action> result = new HashMap<>();
+        Map<String, Action> result = new HashMap<>(before);
+        points.forEach(point -> result.remove(text(point, key)));
         for (JsonObject point : points) {
             String name = text(point, key);
             Action action = Action.read(point);
@@ -310,7 +348,11 @@ public final class BreakpointActions {
                 }
             }
         }
-        exceptions = result;
+        if (!result.equals(exceptions)) {
+            formerExceptions = exceptions;
+            exceptionsChanged = System.nanoTime();
+            exceptions = result;
+        }
     }
 
     // An unchanged one keeps what was compiled for it.
@@ -320,6 +362,11 @@ public final class BreakpointActions {
 
     public void tell(IBreakpoint point, int index) {
         point.putProperty(ACTION, index < lines.length ? lines[index] : null);
+    }
+
+    /** It can be hit before the breakpoint has it among its requests, and then belongs to it already. */
+    public static void own(EventRequest request, Object point) {
+        request.putProperty(ACTION, point);
     }
 
     public static void carry(IBreakpoint from, IBreakpoint to) {
@@ -464,6 +511,8 @@ public final class BreakpointActions {
             stops.remove(thread);
             pausing.remove(thread);
             halted.remove(thread);
+            steppers.remove(thread);
+            visited.remove(thread);
         }
     }
 
@@ -484,37 +533,33 @@ public final class BreakpointActions {
     private Hit hit(DebugEvent told) {
         Event event = told.event;
         if (event instanceof BreakpointEvent) {
-            Object known = event.request().getProperty(ACTION);
-            for (IBreakpoint point : known == null ? context.getBreakpointManager().getBreakpoints() : new IBreakpoint[] { (IBreakpoint) known }) {
-                if (known != null || point.requests().contains(event.request())) {
-                    event.request().putProperty(ACTION, point);
-                    return new Hit(told, (Action) point.getProperty(ACTION), point.getProperty("id"));
-                }
-            }
-            return new Hit(told, null, null);
+            IBreakpoint point = (IBreakpoint) event.request().getProperty(ACTION);
+            return point == null ? new Hit(told, null, null) : new Hit(told, (Action) point.getProperty(ACTION), point.getProperty("id"));
         }
         if (event instanceof WatchpointEvent) {
-            for (IWatchpoint point : context.getBreakpointManager().getWatchpoints()) {
-                if (point.requests().contains(event.request())) {
-                    return new Hit(told, fields.get(point.className() + "#" + point.fieldName()), point.getProperty("id"));
-                }
-            }
-            return new Hit(told, null, null);
+            IWatchpoint point = (IWatchpoint) event.request().getProperty(ACTION);
+            return point == null ? new Hit(told, null, null)
+                    : new Hit(told, fields.get(point.className() + "#" + point.fieldName()), point.getProperty("id"));
         }
         if (event instanceof MethodEntryEvent) {
             MethodEntryEvent entered = (MethodEntryEvent) event;
-            for (IMethodBreakpoint point : context.getBreakpointManager().getMethodBreakpoints()) {
-                if (point.requests().contains(event.request()) && point.methodName().equals(entered.method().name())
-                        && point.className().equals(entered.location().declaringType().name())) {
-                    return new Hit(told, methods.get(point.className() + "#" + point.methodName()), point.getProperty("id"));
-                }
+            IMethodBreakpoint point = (IMethodBreakpoint) event.request().getProperty(ACTION);
+            if (point != null && point.methodName().equals(entered.method().name())
+                    && point.className().equals(entered.location().declaringType().name())) {
+                return new Hit(told, methods.get(point.className() + "#" + point.methodName()), point.getProperty("id"));
             }
         }
         return null;
     }
 
+    // One that is taken away is told here first, and thrown exceptions are still reported for it until its request is gone.
     private List<Action> exceptions(ObjectReference thrown) {
-        Map<String, Action> known = exceptions;
+        List<Action> found = exceptions(thrown, exceptions);
+        boolean fresh = System.nanoTime() - exceptionsChanged < TimeUnit.MILLISECONDS.toNanos(FORMER_MILLIS);
+        return found.isEmpty() && fresh ? exceptions(thrown, formerExceptions) : found;
+    }
+
+    private static List<Action> exceptions(ObjectReference thrown, Map<String, Action> known) {
         List<Action> found = new ArrayList<>();
         ReferenceType type = known.isEmpty() || thrown == null ? null : thrown.referenceType();
         while (type instanceof ClassType) {
@@ -698,6 +743,8 @@ public final class BreakpointActions {
         final Events.StoppedEvent event;
         final ThreadReference thread;
         final boolean all;
+        // With which of the stops that the client was told of it came.
+        int number;
 
         Stop(Events.StoppedEvent event, ThreadReference thread, boolean all) {
             this.event = event;
@@ -730,6 +777,11 @@ public final class BreakpointActions {
             release(thread);
             return;
         }
+        if (event.allThreadsStopped && standing && loans.isEmpty()) {
+            // Pause for a thread that is not known, a virtual one that runs: the adapter has suspended all threads once more.
+            machine().resume();
+            return;
+        }
         if (paused) {
             event.reason = "pause";
         }
@@ -738,15 +790,17 @@ public final class BreakpointActions {
         Boolean step = steps.remove(event.threadId);
         hits.remove(event.threadId);
         boolean stepped = STEP_REASONS.contains(String.valueOf(event.reason));
+        endSteps(event, stepped, paused);
         if (running != null && (event.allThreadsStopped || running.thread == event.threadId)) {
             running.end();
         }
         if (thread == null) {
             // The adapter has suspended the whole program itself.
-            if (event.allThreadsStopped && (!standing || !loans.isEmpty())) {
+            if (event.allThreadsStopped) {
                 stand(event.threadId);
                 loans.clear();
                 lowerStops();
+                lowerRaised();
             }
             tell(event);
             return;
@@ -775,6 +829,32 @@ public final class BreakpointActions {
         }
         if (!standing && running == null) {
             showHeld();
+        }
+    }
+
+    /** A step of the thread is on its way, and this is how it is given up. */
+    public synchronized void stepping(long thread, Runnable end) {
+        steppers.put(thread, end);
+    }
+
+    // The adapter ends a step only at a line breakpoint and at an exception. After every other stop it would end later, when nobody waits
+    // for it any more: after a field, a method, and after Pause, which is for the steps of all threads.
+    private void endSteps(Events.StoppedEvent event, boolean stepped, boolean paused) {
+        Runnable own = steppers.remove(event.threadId);
+        List<Runnable> ended = new ArrayList<>();
+        if (own != null && !stepped) {
+            context.getStepResultManager().removeMethodResult(event.threadId);
+            ended.add(own);
+        }
+        if (paused || event.allThreadsStopped) {
+            ended.addAll(steppers.values());
+            steps.keySet().removeAll(steppers.keySet());
+            steppers.clear();
+        }
+        try {
+            ended.forEach(Runnable::run);
+        } catch (VMDisconnectedException gone) {
+            // The end of the program is told on its own.
         }
     }
 
@@ -811,11 +891,27 @@ public final class BreakpointActions {
         }
         stop.event.allThreadsStopped = standing;
         tell(stop.event);
+        stop.number = told;
     }
 
     private void tell(Events.StoppedEvent event) {
+        if (shown && !standing) {
+            tellGoing(event.threadId);
+            stops.values().stream().filter(stop -> stop.event.threadId != event.threadId).forEach(stop -> {
+                stop.event.allThreadsStopped = false;
+                told++;
+                server.sendEvent(stop.event);
+            });
+        }
+        shown = event.allThreadsStopped;
         told++;
         server.sendEvent(event);
+    }
+
+    // The client knows of a step that its own thread goes on, and takes the others for ones that still stand.
+    private void tellGoing(long thread) {
+        shown = false;
+        server.sendEvent(new Events.ContinuedEvent(thread, true));
     }
 
     // The stop of this thread, which is told next, is one of the whole program.
@@ -838,16 +934,11 @@ public final class BreakpointActions {
     }
 
     private void showHeld() {
-        List<Stop> waiting = new ArrayList<>(held);
-        held.clear();
-        for (Stop stop : waiting) {
+        // The first one can stop the program again. The others are held on then, as threads that stand and may be evaluating.
+        while (!standing && !held.isEmpty()) {
+            Stop stop = held.remove(0);
             try {
-                // The first one can stop the program again.
-                if (standing) {
-                    hold(stop);
-                } else {
-                    show(stop);
-                }
+                show(stop);
             } catch (ObjectCollectedException | IllegalThreadStateException | VMDisconnectedException gone) {
                 // The thread has ended.
             }
@@ -872,6 +963,9 @@ public final class BreakpointActions {
             synchronized (BreakpointActions.this) {
                 if (running == this) {
                     running = null;
+                    if (shown && !standing && stops.isEmpty()) {
+                        tellGoing(thread);
+                    }
                     showHeld();
                 }
             }
@@ -921,57 +1015,118 @@ public final class BreakpointActions {
         held.forEach(stop -> raise(stop.thread));
     }
 
-    private static final ScheduledExecutorService CLOCK = Executors.newSingleThreadScheduledExecutor(task -> {
-        Thread thread = new Thread(task, "Breakpoint actions");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private static ThreadFactory threads(String name) {
+        return task -> {
+            Thread thread = new Thread(task, name);
+            thread.setDaemon(true);
+            return thread;
+        };
+    }
+
+    private static final ScheduledExecutorService CLOCK = Executors.newSingleThreadScheduledExecutor(threads("Breakpoint actions"));
+    private static final ExecutorService WORKERS = Executors.newCachedThreadPool(threads("Debug request"));
 
     /**
-     * An expression, or the text of a value, can need a thread that stands: for a lock that it holds, or for its answer. When a
-     * request is still running code of the program after a moment, the other threads go on until it has come to its end.
+     * A request on its way. What it runs of the program, an expression or the text of a value, can need a thread that stands: for a
+     * lock that it holds, or for its answer. When it still runs after a moment, the other threads go on until it has come to its
+     * end. A thread that was hit keeps its lock, and the expression can be one that never ends: so the user can let the program go
+     * on meanwhile, also the thread of the request. That one stays with the expression, whose value nobody waits for any more, and
+     * goes on after it.
      */
-    private final class Loan implements Runnable {
-        private final ScheduledFuture<?> clock = CLOCK.scheduleWithFixedDelay(this, 300, 300, TimeUnit.MILLISECONDS);
+    private final class Work implements Runnable {
+        final Messages.Request request;
+        final ThreadReference thread;
+        final CompletableFuture<Messages.Response> answer = new CompletableFuture<>();
+        private final ScheduledFuture<?> clock = CLOCK.scheduleWithFixedDelay(this, WORK_MILLIS, WORK_MILLIS, TimeUnit.MILLISECONDS);
         private boolean over;
+
+        // The thread is null when the request does not name one.
+        Work(Messages.Request request, ThreadReference thread) {
+            this.request = request;
+            this.thread = thread;
+        }
 
         @Override
         public void run() {
+            Integer status = lendOrHalt();
+            if (status != null) {
+                answer.complete(AdapterUtils.setErrorResponse(response(request), ErrorCode.EVALUATE_FAILURE,
+                        "The expression has ended the program."));
+                machine().exit(status);
+            }
+        }
+
+        private Integer lendOrHalt() {
             synchronized (BreakpointActions.this) {
-                if (over || !standing || loans.contains(this) || !(evaluates(stops.values()) || evaluates(held))) {
-                    return;
+                Integer status = thread != null && evaluates(thread) ? halts(thread) : null;
+                if (status != null || over || !standing || loans.contains(this)
+                        || !(thread == null ? evaluates(stops.values()) || evaluates(held) : evaluates(thread))) {
+                    return status;
                 }
                 if (loans.isEmpty()) {
-                    raiseStops();
-                    machine().resume();
+                    lend();
                 }
                 loans.add(this);
+                return null;
             }
         }
 
         void end() {
-            clock.cancel(false);
             synchronized (BreakpointActions.this) {
                 over = true;
+                clock.cancel(false);
                 if (loans.remove(this) && loans.isEmpty()) {
                     takeBack();
+                } else if (raised.remove(thread) || thread != null && leaving.remove(thread.uniqueID(), this)) {
+                    // What is worked on in another thread can need this one, or it was resumed while it was at work.
+                    goOn(thread);
                 }
             }
         }
     }
 
-    // A thread that was hit runs only while something is evaluated in it.
+    // A thread that stands runs only while something is evaluated in it.
     private static boolean evaluates(java.util.Collection<Stop> stops) {
-        for (Stop stop : stops) {
-            try {
-                if (stop.thread.suspendCount() == 0) {
-                    return true;
-                }
-            } catch (ObjectCollectedException | IllegalThreadStateException gone) {
-                // The thread has ended.
-            }
+        return stops.stream().anyMatch(stop -> evaluates(stop.thread));
+    }
+
+    private static boolean evaluates(ThreadReference thread) {
+        try {
+            return thread.suspendCount() == 0;
+        } catch (ObjectCollectedException | IllegalThreadStateException gone) {
+            return false;
         }
-        return false;
+    }
+
+    // An expression that ends the program never comes back: the agent in the program waits for the end of every event before, also for
+    // the one that this thread stands at. All that the program does at its end is done by then, so it is ended from here.
+    private static Integer halts(ThreadReference thread) {
+        raise(thread);
+        try {
+            List<StackFrame> top = thread.frames(0, Math.min(2, thread.frameCount()));
+            if (top.size() < 2 || !"halt0".equals(top.get(0).location().method().name())
+                    || !"java.lang.Shutdown".equals(top.get(0).location().declaringType().name())) {
+                return null;
+            }
+            return ((IntegerValue) top.get(1).getArgumentValues().get(0)).value();
+        } catch (IncompatibleThreadStateException | ObjectCollectedException | IllegalThreadStateException gone) {
+            return null;
+        } finally {
+            release(thread);
+        }
+    }
+
+    private boolean hit(long thread) {
+        return stops.containsKey(thread) || held(thread) != null;
+    }
+
+    // The threads that were hit stay as they are, and so do those that an expression was asked in.
+    private void lend() {
+        works.values().stream().filter(work -> !hit(work.thread.uniqueID())).forEach(work -> raised.add(work.thread));
+        raised.forEach(BreakpointActions::raise);
+        raiseStops();
+        forgetVisited();
+        machine().resume();
     }
 
     private void takeBack() {
@@ -979,30 +1134,328 @@ public final class BreakpointActions {
         try {
             machine().suspend();
             lowerStops();
+            lowerRaised();
         } catch (VMDisconnectedException ended) {
             // Nothing is left to stop.
         }
     }
 
+    private void lowerRaised() {
+        raised.forEach(BreakpointActions::release);
+        raised.clear();
+    }
+
+    // The adapter does it only for the thread of a request. One that still evaluates is forgotten when it goes on.
+    private void forgetVisited() {
+        IEvaluationProvider engine = context.getProvider(IEvaluationProvider.class);
+        for (Iterator<Map.Entry<Long, ThreadReference>> all = visited.entrySet().iterator(); all.hasNext();) {
+            Map.Entry<Long, ThreadReference> one = all.next();
+            if (!hit(one.getKey()) && !works.containsKey(one.getKey()) && !leaving.containsKey(one.getKey())) {
+                engine.clearState(one.getValue());
+                all.remove();
+            }
+        }
+    }
+
+    // The thread keeps one suspension until the expression in it has ended, which stands it still again.
+    private void letGo(Work work) {
+        long id = work.thread.uniqueID();
+        work.over = true;
+        works.remove(id);
+        leaving.put(id, work);
+        left.add(work);
+        forgetFrames(work.thread);
+    }
+
+    private void goOn(ThreadReference thread) {
+        try {
+            context.getProvider(IEvaluationProvider.class).clearState(thread);
+            context.getStackFrameManager().clearStackFrames(thread);
+            release(thread);
+        } catch (VMDisconnectedException ended) {
+            // Nothing is left to resume.
+        }
+    }
+
+    // As the adapter does it for a thread that it resumes.
+    private void forgetFrames(ThreadReference thread) {
+        long id = thread.uniqueID();
+        context.getThreadCache().removeEventThread(id);
+        context.getThreadCache().clearThreadStoppedState(id);
+        context.getStepResultManager().removeMethodResult(id);
+        context.getExceptionManager().removeException(id);
+        context.getStackFrameManager().clearStackFrames(thread);
+        context.getRecyclableIdPool().removeObjectsByOwner(id);
+    }
+
+    // Not under the lock, as the next request can begin with the answer.
+    private void answerLeft() {
+        List<Work> all;
+        synchronized (this) {
+            all = new ArrayList<>(left);
+            left.clear();
+        }
+        all.forEach(work -> work.answer.complete(AdapterUtils.setErrorResponse(response(work.request), ErrorCode.EVALUATE_FAILURE,
+                "The program was resumed before this came to its end.")));
+    }
+
     private CompletableFuture<Messages.Response> lending(Messages.Request request,
             Function<Messages.Request, CompletableFuture<Messages.Response>> next) {
         // Also while the program runs: another thread can stop it before the answer is there.
-        Loan loan = new Loan();
-        try {
-            return next.apply(request).whenComplete((response, failure) -> loan.end());
-        } catch (RuntimeException failure) {
-            loan.end();
-            throw failure;
+        ThreadReference asked = asked(request.arguments);
+        Work work;
+        synchronized (this) {
+            if (asked != null && leaving.containsKey(asked.uniqueID())) {
+                if (text(request.arguments, "expression") != null) {
+                    return busy(request, ErrorCode.EVALUATE_FAILURE, asked);
+                }
+                asked = null;
+            }
+            if (runs(request, asked) && !request.arguments.has("threadId") && !standing && !hit(asked.uniqueID())) {
+                // Its frame is one of a breakpoint that it only passes. It is let go from there during the expression, and would
+                // stand for good after that.
+                return AdapterUtils.createAsyncErrorResponse(response(request), ErrorCode.EVALUATE_NOT_SUSPENDED_THREAD,
+                        "Evaluation failed because the thread is not suspended.");
+            }
+            if (asked != null && !loans.isEmpty() && !hit(asked.uniqueID()) && !raised.contains(asked)) {
+                // It runs for an expression in another thread, and stands while it is looked at.
+                takeBack();
+            }
+            work = new Work(request, asked);
+            if (asked != null) {
+                works.put(asked.uniqueID(), work);
+                if (runs(request, asked)) {
+                    visited.put(asked.uniqueID(), asked);
+                }
+            }
         }
+        if (!runs(request, work.thread)) {
+            try {
+                return next.apply(request).whenComplete((response, failure) -> work.end());
+            } catch (RuntimeException failure) {
+                work.end();
+                throw failure;
+            }
+        }
+        CompletableFuture.supplyAsync(() -> next.apply(request), WORKERS).thenCompose(Function.identity())
+                .whenComplete((response, failure) -> {
+                    work.end();
+                    if (failure == null) {
+                        work.answer.complete(response);
+                    } else {
+                        work.answer.completeExceptionally(failure);
+                    }
+                });
+        return work.answer;
+    }
+
+    // Whether it can run code of the program, and so may take its time.
+    private static boolean runs(Messages.Request request, ThreadReference thread) {
+        String command = String.valueOf(request.command);
+        return thread != null && (RUNS.contains(command) || command.startsWith("rocketbrain/"));
+    }
+
+    private static CompletableFuture<Messages.Response> busy(Messages.Request request, ErrorCode code, ThreadReference thread) {
+        return AdapterUtils.createAsyncErrorResponse(response(request), code,
+                String.format("The thread '%s' is still busy with an expression.", thread.name()));
+    }
+
+    // The thread that a request is about: it names it, or a frame or a value of it.
+    private ThreadReference asked(JsonObject arguments) {
+        for (String name : new String[] { "frameId", "variablesReference" }) {
+            Object known = context.getRecyclableIdPool().getObjectById((int) number(arguments, name, 0));
+            if (known instanceof StackFrameReference) {
+                return ((StackFrameReference) known).getThread();
+            } else if (known instanceof VariableProxy) {
+                return ((VariableProxy) known).getThread();
+            }
+        }
+        long id = number(arguments, "threadId", 0);
+        return id == 0 ? null : thread(id);
+    }
+
+    // The order of the requests.
+
+    /**
+     * Answers the requests in the order in which they come. Only what runs code of the program may take its time: after a moment
+     * those that follow go past it, but for the ones that look at the same thread or step in it.
+     */
+    public static final class Server extends ProtocolServer {
+        private IDebugAdapter adapter;
+        private BreakpointActions actions;
+        private final List<Messages.Request> waiting = new ArrayList<>();
+        private boolean busy;
+        // What came while a request was handled of threads that stop or go on: the client hears of it after its answer.
+        private final List<Events.DebugEvent> stops = new ArrayList<>();
+        private boolean holds;
+
+        public Server(InputStream input, OutputStream output, IProviderContext providers) {
+            super(input, output, made -> ((Server) made).adapter = new DebugAdapter(made, providers));
+        }
+
+        @Override
+        public void sendEvent(Events.DebugEvent event) {
+            synchronized (stops) {
+                if (holds && (event instanceof Events.StoppedEvent || event instanceof Events.ContinuedEvent)) {
+                    stops.add(event);
+                } else {
+                    super.sendEvent(event);
+                }
+            }
+        }
+
+        private void tellStops() {
+            synchronized (stops) {
+                stops.forEach(super::sendEvent);
+                stops.clear();
+            }
+        }
+
+        private void hold(boolean holds) {
+            synchronized (stops) {
+                this.holds = holds;
+                tellStops();
+            }
+        }
+
+        @Override
+        protected void dispatchRequest(Messages.Request request) {
+            synchronized (waiting) {
+                waiting.add(request);
+            }
+            handle();
+        }
+
+        // Also when something has come to its end that others have waited for.
+        private void handle() {
+            while (true) {
+                Messages.Request next;
+                List<Messages.Request> passed = new ArrayList<>();
+                synchronized (waiting) {
+                    next = busy ? null : actions.next(waiting, passed);
+                    if (next == null) {
+                        return;
+                    }
+                    busy = true;
+                }
+                try {
+                    hold(true);
+                    passed.forEach(request -> sendResponse(response(request)));
+                    answer(next);
+                } finally {
+                    hold(false);
+                    synchronized (waiting) {
+                        busy = false;
+                    }
+                }
+            }
+        }
+
+        private void answer(Messages.Request request) {
+            CompletableFuture<Messages.Response> given;
+            try {
+                given = adapter.dispatchRequest(request);
+            } catch (RuntimeException failure) {
+                given = CompletableFuture.failedFuture(failure);
+            }
+            CompletableFuture<Void> sent = given.handle((response, failure) -> response == null ? failed(request, failure) : response)
+                    .thenAccept(this::sendResponse).whenComplete((done, failure) -> actions.done(request));
+            sent.whenComplete((done, failure) -> handle());
+            try {
+                if (actions.takesTime(request)) {
+                    sent.get(WORK_MILLIS, TimeUnit.MILLISECONDS);
+                } else {
+                    sent.join();
+                }
+            } catch (TimeoutException working) {
+                // Its answer comes later.
+            } catch (InterruptedException ended) {
+                Thread.currentThread().interrupt();
+            } catch (CompletionException | ExecutionException failure) {
+                Logger.getLogger(Configuration.LOGGER_NAME).log(Level.SEVERE, "[answer][" + request.command + "]", failure);
+            }
+        }
+
+        private static Messages.Response failed(Messages.Request request, Throwable failure) {
+            Throwable cause = failure instanceof CompletionException && failure.getCause() != null ? failure.getCause() : failure;
+            if (cause instanceof VMDisconnectedException) {
+                return response(request);
+            }
+            DebugException known = cause instanceof DebugException ? (DebugException) cause : null;
+            String text = cause == null ? "There is no answer." : cause.getMessage() == null ? cause.toString() : cause.getMessage();
+            if (known == null || !known.isUserError()) {
+                Logger.getLogger(Configuration.LOGGER_NAME).log(Level.SEVERE, "[error response][" + request.command + "]: " + text, cause);
+            }
+            return AdapterUtils.setErrorResponse(response(request), known == null ? ErrorCode.UNKNOWN_FAILURE
+                    : ErrorCode.parse(known.getErrorCode()), text);
+        }
+    }
+
+    /**
+     * Takes the first request that need not wait. Resume goes past everything, and past the steps before it that have not begun:
+     * they are done with it.
+     */
+    private synchronized Messages.Request next(List<Messages.Request> waiting, List<Messages.Request> passed) {
+        for (int i = 0; i < waiting.size(); i++) {
+            Messages.Request request = waiting.get(i);
+            if (waits(request)) {
+                continue;
+            }
+            waiting.remove(i);
+            if ("continue".equals(request.command)) {
+                long id = number(request.arguments, "threadId", 0);
+                for (Messages.Request before : new ArrayList<>(waiting.subList(0, i))) {
+                    if (STEPS.contains(before.command) && (standing || number(before.arguments, "threadId", 0) == id)) {
+                        waiting.remove(before);
+                        passed.add(before);
+                    }
+                }
+            }
+            return request;
+        }
+        return null;
+    }
+
+    private boolean waits(Messages.Request request) {
+        if (works.isEmpty() || "continue".equals(request.command) || "continueAll".equals(request.command)) {
+            return false;
+        }
+        if ("redefineClasses".equals(request.command)) {
+            // It changes the frames of all threads.
+            return true;
+        }
+        try {
+            ThreadReference thread = asked(request.arguments);
+            return thread != null && works.containsKey(thread.uniqueID());
+        } catch (VMDisconnectedException ended) {
+            return false;
+        }
+    }
+
+    private synchronized boolean takesTime(Messages.Request request) {
+        return works.values().stream().anyMatch(work -> work.request == request && runs(request, work.thread));
+    }
+
+    private synchronized void done(Messages.Request request) {
+        works.values().removeIf(work -> work.request == request);
     }
 
     private VirtualMachine machine() {
         return context.getDebugSession().getVM();
     }
 
+    // A virtual one is known only while it stands, and is remembered here while it is still busy.
     private ThreadReference thread(long id) {
         ThreadReference thread = context.getThreadCache().getThread(id);
-        return thread != null || context.getDebugSession() == null ? thread : DebugUtility.getThread(context.getDebugSession(), id);
+        if (thread != null || context.getDebugSession() == null) {
+            return thread;
+        }
+        synchronized (this) {
+            if (leaving.containsKey(id)) {
+                return leaving.get(id).thread;
+            }
+        }
+        return DebugUtility.getThread(context.getDebugSession(), id);
     }
 
     CompletableFuture<Messages.Response> around(Messages.Request request,
@@ -1016,7 +1469,8 @@ public final class BreakpointActions {
         read(command, request.arguments);
         boolean resumes = "continue".equals(command);
         if ("continueAll".equals(command)) {
-            forgetStops();
+            leaveAll();
+            answerLeft();
         }
         if (context.getDebugSession() == null || context.isVmTerminated()) {
             return next.apply(request);
@@ -1029,32 +1483,73 @@ public final class BreakpointActions {
             return lending(request, next);
         }
         ThreadReference thread = thread(id);
-        if (thread == null) {
-            if (resumes) {
-                forgetStops();
+        if (thread == null && resumes) {
+            synchronized (this) {
+                tellNow();
+                // A virtual thread is known only while it stands. So this one runs, and the adapter would resume all others for it.
+                if (!standing || number(request.arguments, "rocketbrainStops", told) < cause) {
+                    return unasked(request, true, null, null);
+                }
+                // It is the program that is to go on, as from the thread that has stopped it.
+                id = stopper;
+                thread = thread(id);
+                request.arguments.addProperty("threadId", id);
             }
+        }
+        if (thread == null && resumes) {
+            leaveAll();
+            answerLeft();
             return next.apply(request);
+        }
+        if (thread == null) {
+            return AdapterUtils.createAsyncErrorResponse(response(request), ErrorCode.STEP_FAILURE,
+                    "Failed to step because the thread was not suspended.");
         }
         Turn turn;
         synchronized (this) {
+            tellNow();
             Stop before = stops.get(id);
-            // What another thread has stopped since the key was pressed keeps standing: the client says how many stops it knew then.
-            boolean late = standing && stopper != id && number(request.arguments, "rocketbrainStops", told) < cause;
+            Work work = works.containsKey(id) && !works.get(id).over ? works.get(id) : null;
+            Work gone = leaving.get(id);
+            // What was stopped since the key was pressed keeps standing: the client says how many stops it knew then. The end of a step
+            // is what the user waits for, and he goes on from there.
+            long known = number(request.arguments, "rocketbrainStops", told);
+            boolean late = standing && stopper != id && known < cause;
+            boolean unseen = before != null && known < before.number && !STEP_REASONS.contains(before.event.reason);
             // Without a stop that was told it is on its way, also when it stands for a moment at a breakpoint that does not stop.
-            if (before == null && (late || !standing)) {
-                return unasked(request, resumes, thread);
+            if (before == null ? late || !standing : resumes && (unseen || late && (work != null || gone != null))) {
+                return unasked(request, resumes, thread, before);
+            }
+            if (!resumes && gone != null) {
+                return busy(request, ErrorCode.STEP_FAILURE, thread);
             }
             boolean all = standing && !late;
             // A thread that is still on its way refuses a second step, which must not take the place of the first.
-            turn = new Turn(id, thread, resumes, before, all, late, !resumes && !steps.containsKey(id));
+            turn = new Turn(id, thread, resumes, before, all, late, !resumes && !steps.containsKey(id), work != null || gone != null);
             if (all) {
                 leave(id, thread);
             } else {
+                if (!loans.isEmpty()) {
+                    takeBack();
+                }
                 stops.remove(id);
+            }
+            if (gone != null) {
+                // Pause has stopped it in the middle of the expression.
+                release(thread);
+            } else if (work != null && !all) {
+                letGo(work);
             }
             if (!resumes) {
                 begin(turn, all);
             }
+        }
+        answerLeft();
+        if (turn.stays) {
+            Messages.Response response = response(request);
+            response.body = new Responses.ContinueResponseBody(false);
+            left(turn, response);
+            return CompletableFuture.completedFuture(response);
         }
         CompletableFuture<Messages.Response> answer;
         try {
@@ -1068,8 +1563,16 @@ public final class BreakpointActions {
                 stay(turn);
             } else {
                 left(turn, response);
+                answerLeft();
             }
         });
+    }
+
+    // Everything goes on from the stops that came before the request, so the client hears of them before the answer.
+    private void tellNow() {
+        if (server instanceof Server) {
+            ((Server) server).tellStops();
+        }
     }
 
     /** One request to go on: how its thread stood before, and what was begun for it. */
@@ -1081,9 +1584,11 @@ public final class BreakpointActions {
         final boolean all;
         final boolean late;
         final boolean first;
+        // It goes on by itself when the expression in it has ended.
+        final boolean stays;
         Step step;
 
-        Turn(long id, ThreadReference thread, boolean resumes, Stop before, boolean all, boolean late, boolean first) {
+        Turn(long id, ThreadReference thread, boolean resumes, Stop before, boolean all, boolean late, boolean first, boolean stays) {
             this.id = id;
             this.thread = thread;
             this.resumes = resumes;
@@ -1091,6 +1596,7 @@ public final class BreakpointActions {
             this.all = all;
             this.late = late;
             this.first = first;
+            this.stays = stays;
         }
     }
 
@@ -1117,11 +1623,15 @@ public final class BreakpointActions {
         return response;
     }
 
-    // The thread was running when the key was pressed. It stays as it is, also when another one has stopped the program since.
-    private CompletableFuture<Messages.Response> unasked(Messages.Request request, boolean resumes, ThreadReference thread) {
+    // The thread was running when the key was pressed. It stays as it is, also when it or another one was stopped since.
+    private CompletableFuture<Messages.Response> unasked(Messages.Request request, boolean resumes, ThreadReference thread, Stop before) {
         Messages.Response response = response(request);
         if (resumes) {
             response.body = new Responses.ContinueResponseBody(false);
+            if (before != null && !(standing && stopper == before.event.threadId)) {
+                before.event.allThreadsStopped = standing;
+                tell(before.event);
+            }
             tellAgain();
             return CompletableFuture.completedFuture(response);
         }
@@ -1169,6 +1679,16 @@ public final class BreakpointActions {
         }, PAUSE_MILLIS, TimeUnit.MILLISECONDS);
     }
 
+    // The adapter resumes all threads itself.
+    private synchronized void leaveAll() {
+        if (!loans.isEmpty()) {
+            takeBack();
+        }
+        new ArrayList<>(works.values()).stream().filter(work -> !work.over).forEach(this::letGo);
+        forgetVisited();
+        forgetStops();
+    }
+
     // Nothing is told of a program that has ended.
     private synchronized void end() {
         over = true;
@@ -1182,8 +1702,11 @@ public final class BreakpointActions {
         held.clear();
         hits.clear();
         steps.clear();
+        steppers.clear();
         loans.clear();
+        raised.clear();
         standing = false;
+        shown = false;
         if (running != null) {
             running.end();
         }
@@ -1191,12 +1714,12 @@ public final class BreakpointActions {
 
     // The other threads go on before the one of the request, which the adapter resumes itself.
     private void leave(long id, ThreadReference thread) {
+        if (!loans.isEmpty()) {
+            takeBack();
+        }
         stops.remove(id);
         if (!standing) {
             return;
-        }
-        if (!loans.isEmpty()) {
-            takeBack();
         }
         held.removeIf(stop -> stop.event.threadId == id);
         for (Iterator<Stop> all = stops.values().iterator(); all.hasNext();) {
@@ -1208,7 +1731,17 @@ public final class BreakpointActions {
             }
         }
         raise(thread);
+        for (Work work : new ArrayList<>(works.values())) {
+            long own = work.thread.uniqueID();
+            if (!work.over && !hit(own)) {
+                if (own != id) {
+                    raise(work.thread);
+                }
+                letGo(work);
+            }
+        }
         raiseStops();
+        forgetVisited();
         machine().resume();
         standing = false;
         context.getStackFrameManager().clearStackFrames();
@@ -1217,7 +1750,7 @@ public final class BreakpointActions {
     private synchronized void left(Turn turn, Messages.Response response) {
         boolean all = turn.all;
         try {
-            boolean goesOn = !turn.thread.isSuspended();
+            boolean goesOn = !turn.stays && !turn.thread.isSuspended();
             if (goesOn && stops.containsKey(turn.id)) {
                 // It had come to its next stop before the request came to it, and goes on from there.
                 all = standing && stopper == turn.id;
@@ -1231,7 +1764,7 @@ public final class BreakpointActions {
                 }
             }
             // It can stand already at the next breakpoint, which may let it go on.
-            if (standing && (goesOn || turn.late && !stops.containsKey(turn.id) && held(turn.id) == null)) {
+            if (standing && !turn.stays && (goesOn || turn.late && !stops.containsKey(turn.id) && held(turn.id) == null)) {
                 // Another thread has stopped the program, and this one with it.
                 raise(turn.thread);
                 if (turn.late) {
@@ -1244,6 +1777,7 @@ public final class BreakpointActions {
             return;
         }
         if (turn.resumes && all) {
+            shown = false;
             if (response.body instanceof Responses.ContinueResponseBody) {
                 ((Responses.ContinueResponseBody) response.body).allThreadsContinued = true;
             }

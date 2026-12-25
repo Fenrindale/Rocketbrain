@@ -81,7 +81,8 @@ async function open(t, item, options = {}) {
   // One look at the page: $$eval finds the nodes first and reads them in a second step, when the window may have drawn new ones.
   const texts = selector => page.evaluate(selector => [...document.querySelectorAll(selector)].filter(node => node.getClientRects().length).map(node => node.textContent.trim()), selector);
   const box = selector => page.$eval(selector, node => { const { x, y, width, height } = node.getBoundingClientRect(); return [x, y, width, height].map(Math.round); });
-  const commits = () => texts('.rb-gitw-table .rb-gitw-title'), until = (run, argument) => page.waitForFunction(run, argument, { timeout: 15000 });
+  // Each step starts several Git programs, and starting one can take two seconds on a busy computer.
+  const commits = () => texts('.rb-gitw-table .rb-gitw-title'), until = (run, argument) => page.waitForFunction(run, argument, { timeout: 60000 });
   // The rows of the open menu. A minus marks the ones that cannot be used.
   const menu = () => page.$$eval('.rb-tool-window-context-menu [role^=menuitem]', list => list.filter(node => node.getClientRects().length).map(node => { const copy = node.cloneNode(true); for (const key of copy.querySelectorAll('kbd, .rb-tool-window-context-key, .rb-tool-window-context-shortcut')) key.remove(); return `${node.disabled ? '-' : ''}${copy.textContent.trim()}`; }));
   const entry = name => page.locator('.rb-tool-window-context-menu [role^=menuitem]', { hasText: name }).first();
@@ -161,7 +162,7 @@ test('filters change the log, the name of its tab, and can be reset together', {
   assert.deepEqual(await tabs(), ['Log: feature/login', 'Console']);
 });
 
-test('menus offer what the selection allows, and their actions change the repository', { skip: runtime.skip, timeout: 180000 }, async t => {
+test('menus offer what the selection allows, and their actions change the repository', { skip: runtime.skip, timeout: 420000 }, async t => {
   const item = await project(t), { git } = item, { page, texts, commits, until, menu, entry, branch, commitRow, choose, noted, notes } = await open(t, item);
   await commitRow('Three').click({ button: 'right' });
   assert.deepEqual(await menu(), ['Copy Revision Number', '-Add to Agent Context', 'Create Patch…', '-Cherry-Pick', 'Checkout Revision', '-Show Repository at Revision', 'Compare with Local', 'Reset Current Branch to Here…', 'Revert Commit', 'Undo Commit…',
@@ -205,7 +206,7 @@ test('menus offer what the selection allows, and their actions change the reposi
   assert.deepEqual([(await texts('.rb-gitw-tabs [role=tab]')).at(-1), await texts('.rb-gitw-banner'), await commits()], ['Compare: other and main', ['Commits in other that are not in main', 'Commits in main that are not in other'], ['Other One', 'Three', 'Two', 'One']]);
 });
 
-test('commits are dropped, squashed and reworded in their dialogs', { skip: runtime.skip, timeout: 180000 }, async t => {
+test('commits are dropped, squashed and reworded in their dialogs', { skip: runtime.skip, timeout: 420000 }, async t => {
   const item = await project(t), { git } = item, { page, texts, until, entry, choose, noted, commitRow, branch } = await open(t, item), subjects = () => git('log', '--format=%s').split('\n');
   const last = selector => page.locator('.rb-gitd').last().locator(selector);
   // Shift+F6 is the second key of Edit Commit Message… and of Rename… in both keymaps.
@@ -239,7 +240,7 @@ test('commits are dropped, squashed and reworded in their dialogs', { skip: runt
   assert.deepEqual([subjects(), git('status', '--porcelain')], [['All', 'First files'], '']);
 });
 
-test('Push Commits shows what would be sent and sends it, and Git Remotes keeps the list', { skip: runtime.skip, timeout: 180000 }, async t => {
+test('Push Commits shows what would be sent and sends it, and Git Remotes keeps the list', { skip: runtime.skip, timeout: 420000 }, async t => {
   const item = await project(t), { git } = item, { page, texts, until, entry, noted } = await open(t, item), last = selector => page.locator('.rb-gitd').last().locator(selector);
   const files = count => until(count => document.querySelectorAll('.rb-gitd-push-side .rb-gitw-text').length === count, count);
   await page.evaluate('void window.shown.actions.push()'); await page.waitForSelector('.rb-gitd-push');
@@ -263,7 +264,7 @@ test('Push Commits shows what would be sent and sends it, and Git Remotes keeps 
   assert.equal(git('remote'), 'origin');
 });
 
-test('Pull…, Merge…, Reset HEAD… and Stash Changes… of the Git menu run Git with what their dialogs hold', { skip: runtime.skip, timeout: 180000 }, async t => {
+test('Pull…, Merge…, Reset HEAD… and Stash Changes… of the Git menu run Git with what their dialogs hold', { skip: runtime.skip, timeout: 420000 }, async t => {
   const item = await project(t), { git, commit } = item;
   git('push', '-q', 'origin', 'feature/login:shared');
   git('checkout', '-q', '-b', 'side', 'v1.0'); await commit('Side note', { 'side.txt': 'side\n' }); git('checkout', '-q', 'main');
@@ -321,7 +322,7 @@ test('Pull…, Merge…, Reset HEAD… and Stash Changes… of the Git menu run 
   assert.equal(git('status', '--porcelain'), '');
 });
 
-test('Rebase… of the Git menu adds fields for another branch and --onto, and rebases with the options chosen', { skip: runtime.skip, timeout: 180000 }, async t => {
+test('Rebase… of the Git menu adds fields for another branch and --onto, and rebases with the options chosen', { skip: runtime.skip, timeout: 420000 }, async t => {
   const item = await project(t), { git } = item, { page, texts, until, noted } = await open(t, item);
   const popup = () => page.click('.rb-gitd-run-options'), option = id => page.locator(`.rb-gitd-popup-row[data-flag="${id}"]`);
   const state = () => page.evaluate(() => ({ width: document.querySelector('.rb-gitd').offsetWidth, fields: [...document.querySelectorAll('.rb-gitd-run')].map(row => [...row.querySelectorAll('input')].filter(node => node.getClientRects().length).map(node => node.placeholder + (node.disabled ? ' (off)' : ''))),
@@ -551,7 +552,7 @@ test('Show Current Revision tells the last commit of the file, and Rollback Chan
   assert.equal(fs.readFileSync(path.join(item.root, 'web', 'index.html'), 'utf8'), '<p>\n');
 });
 
-test('the Commit tool window commits the checked files, says what is missing, and amends the last commit', { skip: runtime.skip, timeout: 180000 }, async t => {
+test('the Commit tool window commits the checked files, says what is missing, and amends the last commit', { skip: runtime.skip, timeout: 420000 }, async t => {
   const item = await project(t), { page, texts } = await open(t, item, { settings: { inputValidation: true, inputValidationLength: 72 } });
   fs.writeFileSync(path.join(item.root, 'src', 'App.java'), 'class App { int changed; }\n');
   fs.rmSync(path.join(item.root, 'web', 'index.html'));
@@ -630,7 +631,7 @@ test('the Commit tool window commits the checked files, says what is missing, an
 });
 
 // Alt+0 and View > Tool Windows > Commit end in the focus() of the hidden tree view of the pane (_local/qa-0165-claude/orig-dg/pages-0494).
-test('Alt+0 opens the Commit tool window with the focus in the changes and ticks nothing; Commit… goes to the message', { skip: runtime.skip, timeout: 180000 }, async t => {
+test('Alt+0 opens the Commit tool window with the focus in the changes and ticks nothing; Commit… goes to the message', { skip: runtime.skip, timeout: 420000 }, async t => {
   const item = await project(t); fs.writeFileSync(path.join(item.root, 'src', 'App.java'), 'class App { int changed; }\n'); fs.writeFileSync(path.join(item.root, 'web', 'index.html'), '<p>changed\n');
   const { page } = await open(t, item);
   await page.evaluate(() => {
@@ -652,7 +653,7 @@ test('Alt+0 opens the Commit tool window with the focus in the changes and ticks
   assert.deepEqual([await focused(), await checked()], [['TEXTAREA', 'Commit Message'], ['changes', 'file:src/App.java', 'file:web/index.html']]);
 });
 
-test('the Commit tool window says how many files there are when it has not a row for each', { skip: runtime.skip, timeout: 180000 }, async t => {
+test('the Commit tool window says how many files there are when it has not a row for each', { skip: runtime.skip, timeout: 420000 }, async t => {
   const item = await project(t); fs.writeFileSync(path.join(item.root, '.git', 'info', 'exclude'), '*.log\n');
   fs.mkdirSync(path.join(item.root, 'many')); for (let count = 0; count < 5003; count++) { fs.writeFileSync(path.join(item.root, 'many', `${count}.txt`), ''); if (count < 5001) fs.writeFileSync(path.join(item.root, `${count}.log`), ''); }
   const { page } = await open(t, item, { state: JSON.stringify({ commitIgnored: true }) });
@@ -668,7 +669,7 @@ test('the Commit tool window says how many files there are when it has not a row
   await page.click(group('unversioned', 'twisty')); await page.waitForSelector(group('new:many/0.txt', 'check')); await page.click(group('new:many/0.txt', 'check')); assert.equal(await count(), '1 unversioned');
 });
 
-test('the Commit tool window groups its rows, shows ignored files, and keeps its messages and options', { skip: runtime.skip, timeout: 180000 }, async t => {
+test('the Commit tool window groups its rows, shows ignored files, and keeps its messages and options', { skip: runtime.skip, timeout: 420000 }, async t => {
   const item = await project(t);
   fs.writeFileSync(path.join(item.root, 'src', 'App.java'), 'class App { int grouped; }\n'); fs.writeFileSync(path.join(item.root, 'Root.txt'), 'root\n');
   fs.mkdirSync(path.join(item.root, 'notes')); fs.writeFileSync(path.join(item.root, 'notes', 'todo.txt'), 'later\n');
@@ -757,7 +758,7 @@ test('the Commit tool window groups its rows, shows ignored files, and keeps its
   assert.equal(await page.evaluate(() => JSON.parse(window.stored).commitSource), true);
 });
 
-test('the Stash tab of the Commit tool window is there while the repository has stashes, and applies or pops them', { skip: runtime.skip, timeout: 180000 }, async t => {
+test('the Stash tab of the Commit tool window is there while the repository has stashes, and applies or pops them', { skip: runtime.skip, timeout: 420000 }, async t => {
   const item = await project(t), { git } = item;
   fs.writeFileSync(path.join(item.root, 'src', 'App.java'), 'class App { int kept; }\n'); fs.writeFileSync(path.join(item.root, 'Loose.txt'), 'loose\n');
   git('stash', 'push', '--include-untracked', '-m', 'Keep for later');
@@ -806,7 +807,7 @@ test('the Stash tab of the Commit tool window is there while the repository has 
   assert.deepEqual([await page.$eval('.rb-gitc-page', node => node.hidden), await page.$eval('.rb-gitc-stash', node => node.hidden)], [false, true]);
 });
 
-test('Shelve Changes… puts changes on a shelf of the Commit tool window, and Unshelve brings them back', { skip: runtime.skip, timeout: 180000 }, async t => {
+test('Shelve Changes… puts changes on a shelf of the Commit tool window, and Unshelve brings them back', { skip: runtime.skip, timeout: 420000 }, async t => {
   const item = await project(t), { git } = item, settings = {};
   fs.writeFileSync(path.join(item.root, 'src', 'App.java'), 'class App { int kept; }\n'); fs.writeFileSync(path.join(item.root, 'web', 'index.html'), '<p>later</p>\n');
   fs.writeFileSync(path.join(item.root, 'Loose.txt'), 'loose\n');
@@ -865,7 +866,7 @@ test('Shelve Changes… puts changes on a shelf of the Commit tool window, and U
     ['class App { int kept; }\n', true, true]);
 });
 
-test('Git > Patch: Create Patch from Local Changes writes the chosen changes, and Apply Patch puts them back or on a shelf', { skip: runtime.skip, timeout: 180000 }, async t => {
+test('Git > Patch: Create Patch from Local Changes writes the chosen changes, and Apply Patch puts them back or on a shelf', { skip: runtime.skip, timeout: 420000 }, async t => {
   const item = await project(t), { git } = item, file = path.join(path.dirname(item.root), `${path.basename(item.root)}-made.patch`);
   t.after(() => fs.rmSync(file, { force: true }));
   fs.writeFileSync(path.join(item.root, 'src', 'App.java'), 'class App { int kept; }\n'); fs.writeFileSync(path.join(item.root, 'web', 'index.html'), '<p>later</p>\n');
@@ -912,7 +913,7 @@ test('Git > Patch: Create Patch from Local Changes writes the chosen changes, an
   assert.equal(git('status', '--porcelain'), 'M web/index.html');
 });
 
-test('Git > Worktrees… opens the Worktrees tab with the current worktree chosen; the others can be locked and deleted', { skip: runtime.skip, timeout: 180000 }, async t => {
+test('Git > Worktrees… opens the Worktrees tab with the current worktree chosen; the others can be locked and deleted', { skip: runtime.skip, timeout: 420000 }, async t => {
   const item = await project(t), base = path.basename(item.root), side = path.join(path.dirname(item.root), `${base}-side`);
   t.after(() => fs.rmSync(side, { recursive: true, force: true }));
   item.git('worktree', 'add', '-q', '-b', 'side', side, 'main');

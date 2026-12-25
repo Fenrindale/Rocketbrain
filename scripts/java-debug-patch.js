@@ -69,6 +69,7 @@ const CORE_PATCH_FROM = '                Path fullpath = Paths.get(path, sourceN
 const CORE_PATCH_TO = '                try {\n                    Path fullpath = Paths.get(path, sourceName);\n                    if (Files.isRegularFile(fullpath)) {\n                        return fullpath.toString();\n                    }\n                } catch (InvalidPathException invalidGeneratedSource) {\n                    // Runtime-generated source names such as <generated> are not files.\n                    // Keep the frame without source instead of failing the whole stack.\n                }';
 const PATCH_FROM = 'this.serverSocket = new ServerSocket(0, 1);';
 const PATCH_TO = 'this.serverSocket = new ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"));';
+const BREAKPOINT_ACTION_SITES = ['EventHub.java','SetBreakpointsRequestHandler.java','Breakpoint.java','Watchpoint.java','MethodBreakpoint.java'];
 const PATCH_NOTICE = [
   'Rocketbrain Java debug server patches v20',
   'Patch 20: a hit stops the whole program or its thread alone, or nothing, and logs a message, a stack trace and an expression, before a step can end at it.',
@@ -76,6 +77,9 @@ const PATCH_NOTICE = [
   'Original source SHA-256: ' + REPLACE_SOURCE_SHA256,
   'Change: a hot code replacement drops frames of the threads that were hit or stepped, not of those that stand only because the whole program does.',
   'Change: during a step into one of several methods a breakpoint stops as it does elsewhere, in the thread of the step and in the others.',
+  'Change: a hit finds its breakpoint also while that is only just set or removed.',
+  'Change: a step is given up with every other stop of its thread, also at a field or a method and with Pause.',
+  'Change: the requests are answered by a server of this patch, so that Resume, steps, Pause and Stop get past an expression that is still running.',
   'Patch 19: tell the Debug tool window the threads, thread dump and frame details, and return early from or throw in the method on top.',
   'Patch 18: arm an exact Java source cursor target when its class is prepared later by the debuggee.',
   'Patch 17: Force Step Over and Force Run to Cursor suppress user breakpoint events in their own VM, before conditions, logpoints and adapter hit counters.',
@@ -165,11 +169,11 @@ async function buildPatchedBundle({ target, javaHome, serverPath, upstreamJar, s
     const original = await verifiedText(site.sourceUrl,site.sha256,path.join(target,site.name+'.upstream'));
     const kotlin = KOTLIN_LINE_UPSTREAM.includes(site) ? patchKotlinLines(site.name,original) : original;
     const forced = FORCE_EXECUTION_UPSTREAM.includes(site) || site.name==='Breakpoint.java' ? patchForceExecution(site.name,kotlin) : kotlin;
-    return {...site,patched:['EventHub.java','SetBreakpointsRequestHandler.java'].includes(site.name) ? patchBreakpointActions(site.name,forced) : forced};
+    return {...site,patched:BREAKPOINT_ACTION_SITES.includes(site.name) ? patchBreakpointActions(site.name,forced) : forced};
   }));
   const license = await verifiedText(LICENSE_URL, LICENSE_SHA256, path.join(target, 'LICENSE.txt'));
   if (originalSource.split(PATCH_FROM).length !== 2) throw new Error('Expected exactly one Java debug server socket construction.');
-  const patchedSource = originalSource.replace(PATCH_FROM, PATCH_TO);
+  const patchedSource = patchBreakpointActions('JavaDebugServer.java', originalSource.replace(PATCH_FROM, PATCH_TO));
   if (originalCoreSource.split(CORE_PATCH_FROM).length !== 2) throw new Error('Expected exactly one source lookup path construction.');
   const patchedCoreSource = originalCoreSource.replace(CORE_PATCH_FROM, CORE_PATCH_TO);
   const patchedExceptionSource = patchExceptionSession(originalExceptionSource);
@@ -225,11 +229,6 @@ async function buildPatchedBundle({ target, javaHome, serverPath, upstreamJar, s
     const patchedReplaceSource = patchBreakpointActions(REPLACE_SOURCE_NAME, originalReplaceSource);
     const javaFile = path.join(sourceDir, 'JavaDebugServer.java'); await fs.promises.writeFile(javaFile, patchedSource);
     const coreJar = path.join(stage, 'lib', 'com.microsoft.java.debug.core-0.53.1.jar');
-    run(executable('javac'), ['--release', '11', '-encoding', 'UTF-8', '-cp', [upstreamJar, coreJar].join(path.delimiter), '-d', classes, javaFile]);
-    const packagePath = path.join('com', 'microsoft', 'java', 'debug', 'plugin', 'internal');
-    const compiledFiles = fs.readdirSync(path.join(classes, packagePath));
-    if (compiledFiles.length !== 3 || compiledFiles.some(name => !/^JavaDebugServer(?:\$[12])?\.class$/.test(name))) throw new Error('Unexpected patched Java class output.');
-    for (const name of compiledFiles) await fs.promises.copyFile(path.join(classes, packagePath, name), path.join(stage, packagePath, name));
     const coreStage = path.join(buildDir, 'core-stage'), coreClasses = path.join(buildDir, 'core-classes');
     await fs.promises.mkdir(coreStage); await fs.promises.mkdir(coreClasses);
     run(executable('jar'), ['xf', coreJar], coreStage);
@@ -281,6 +280,12 @@ async function buildPatchedBundle({ target, javaHome, serverPath, upstreamJar, s
     run(executable('javac'), ['--release', '11', '-encoding', 'UTF-8', '-cp', [coreJar, ...dependencies].join(path.delimiter),
       '-d', coreClasses, coreJava, exceptionJava, adapterJava, stepJava, inspectionJava, coroutineJava, kotlinWatchJava, kotlinLocalJava, kotlinFieldsJava, kotlinAccessJava,
       kotlinValuesJava, kotlinCollectionsJava, stringPagesJava, kotlinLinesJava, forcedExecutionJava, debugWindowJava, breakpointActionsJava,...patchedLineFiles]);
+    // The server hands its requests to a class of the core.
+    run(executable('javac'), ['--release', '11', '-encoding', 'UTF-8', '-cp', [coreClasses, upstreamJar, coreJar, ...dependencies].join(path.delimiter), '-d', classes, javaFile]);
+    const packagePath = path.join('com', 'microsoft', 'java', 'debug', 'plugin', 'internal');
+    const compiledFiles = fs.readdirSync(path.join(classes, packagePath));
+    if (compiledFiles.length !== 3 || compiledFiles.some(name => !/^JavaDebugServer(?:\$[12])?\.class$/.test(name))) throw new Error('Unexpected patched Java class output.');
+    for (const name of compiledFiles) await fs.promises.copyFile(path.join(classes, packagePath, name), path.join(stage, packagePath, name));
     // This one belongs to the plugin and needs the engine around it.
     const replaceJava = path.join(sourceDir, REPLACE_SOURCE_NAME); await fs.promises.writeFile(replaceJava, patchedReplaceSource);
     const engine = fs.readdirSync(path.join(serverPath, 'plugins')).filter(name => /^org\.eclipse\.(?:core\.(?:jobs|resources|runtime)|equinox\.common|jdt\.(?:core|core\.compiler\.batch|ls\.core)|osgi)_[^/\\]*\.jar$/.test(name)).map(name => path.join(serverPath, 'plugins', name));

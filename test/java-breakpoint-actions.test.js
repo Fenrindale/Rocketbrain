@@ -125,13 +125,47 @@ const turns = [
   '    }',
   '    static volatile long turned;',
   '    static void spins() {',
+  '        long round = 0;',
   '        while (!open) {',
+  '            round++;',
   '            turned++; // SPIN',
   '        }',
+  '    }',
+  '    static void tumble() {',
+  '        turned++; // TUMBLE',
+  '        try { throw new IllegalStateException(); } catch (IllegalStateException e) { }',
   '    }',
   '    static void beats() {',
   '        while (!open) {',
   '            nap(12); // BEAT',
+  '        }',
+  '    }',
+  '    static final Object lock = new Object();',
+  '    static int locked() { synchronized (lock) { return 5; } }',
+  '    static void holds() {',
+  '        synchronized (lock) {',
+  '            go = true;',
+  '            say("holds"); // HOLDS',
+  '        }',
+  '    }',
+  '    static void asks() {',
+  '        while (!go) nap(1);',
+  '        nap(100);',
+  '        say("asks"); // ASKS',
+  '    }',
+  '    static int leave(int code) { System.exit(code); return 0; }',
+  '    static int total;',
+  '    static void adds() { nap(1); total++; nap(1); }',
+  '    static void counts() {',
+  '        adds(); // ADDS',
+  '        say("counted");',
+  '    }',
+  '    static void spin() { for (long end = System.nanoTime() + 3_000_000L; System.nanoTime() < end;) Thread.onSpinWait(); }',
+  '    static void races() {',
+  '        for (int round = 0; round < 1000; round++) {',
+  '            spin(); // RACES',
+  '            ticks += 0;',
+  '            nap(300);',
   '        }',
   '    }',
   '    static void swap() {',
@@ -154,8 +188,14 @@ const turns = [
   '        else if (args[0].equals("ends")) both(TurnFixture::ends, TurnFixture::late);',
   '        else if (args[0].equals("smart")) both(TurnFixture::smart, TurnFixture::late);',
   '        else if (args[0].equals("meet")) both(TurnFixture::meets, TurnFixture::meets);',
+  '        else if (args[0].equals("three")) { Thread third = new Thread(TurnFixture::own); third.start(); both(TurnFixture::other, TurnFixture::late); third.join(); }',
   '        else if (args[0].equals("busy")) busy();',
+  '        else if (args[0].equals("tumbles")) while (true) tumble();',
   '        else if (args[0].equals("beats")) both(TurnFixture::spins, TurnFixture::beats);',
+  '        else if (args[0].equals("locks")) both(TurnFixture::holds, TurnFixture::asks);',
+  '        else if (args[0].equals("counts")) counts();',
+  '        else if (args[0].equals("races")) races();',
+  '        else if (args[0].equals("light")) { Thread light = Thread.ofVirtual().start(TurnFixture::own); new Thread(TurnFixture::late).start(); other(); light.join(); }',
   '        else own();',
   '        nap(300); say("end");',
   '    }',
@@ -373,6 +413,137 @@ test('a breakpoint stops the program, its thread or nothing, and logs each part 
       }
     });
 
+    await t.test('an expression in a thread that passes a breakpoint gets the other threads too', async () => {
+      for (const action of [mode({ suspend: 'none' }), { condition: 'turned < 0' }]) {
+        const client = await startTurns('beats', client => turnPoints(client, { line: turn('BEAT') }, { line: turn('SPIN'), ...action })); let stop = await client.stop(), value;
+        const first = (await client.request('threads')).threads.find(({ name }) => name === 'Thread [first]').id;
+        // Between two of its hits nothing can be evaluated in it.
+        for (let i = 0; i < 20 && !value; i++) {
+          value = await client.value(first, 'needs()').catch(error => { if (!/suspended by step or breakpoint|not suspended/u.test(error.message)) throw error; });
+          if (!value) { await run(client, stop.threadId); stop = await client.stop(); }
+        }
+        assert.equal(value, '8'); assert.equal(await moved(client, stop.threadId), 0, 'the others stand again');
+        const turned = Number(await client.value(stop.threadId, 'turned')); await run(client, stop.threadId); await client.stop(); assert.ok(Number(await client.value(stop.threadId, 'turned')) > turned, 'it goes on with the others');
+        client.adapter.dispose();
+      }
+    });
+
+    await t.test('nothing is evaluated in a thread of a running program that only passes a breakpoint, as it would stand after that', async () => {
+      const client = await startTurns('beats', client => turnPoints(client, { line: turn('SPIN') })), { threadId } = await client.stop();
+      await turnPoints(client, { line: turn('SPIN'), ...mode({ suspend: 'none', log: 'turned' }) }); await run(client, threadId);
+      for (let i = 0; i < 3; i++) {
+        const [{ id: frameId }] = await until(async () => { const frames = await client.frames(threadId); return frames.length && frames; }, 60000);
+        await assert.rejects(client.request('evaluate', { expression: 'never()', frameId, context: 'watch' }), /the thread is not suspended/u);
+        const logged = client.logged().length; await until(() => client.logged().length > logged, 10000);
+      }
+      client.adapter.dispose();
+    });
+
+    await t.test('an expression that waits for a stopped thread keeps nobody from going on', async () => {
+      const waiting = async suspend => {
+        const client = await startTurns('locks', client => turnPoints(client, { line: turn('HOLDS'), ...mode({ suspend: 'thread' }) }, { line: turn('ASKS'), ...mode({ suspend }) }));
+        const holds = (await client.stop()).threadId, asks = (await client.stop()).threadId, [{ id: frameId }] = await client.frames(asks), value = client.request('evaluate', { expression: 'locked()', frameId, context: 'watch' }); value.catch(() => {});
+        await pause(); await pause(); return { client, holds, asks, value };
+      };
+      // The other thread can be looked at, stepped and let go, and then the value is there.
+      const { client, holds, asks, value } = await waiting('thread'); assert.equal((await client.frames(holds))[0].line, turn('HOLDS')); assert.equal(await client.value(holds, 'go'), 'true');
+      await client.request('next', { threadId: holds }); assert.deepEqual(await client.stop().then(({ threadId, reason }) => [threadId, reason]), [holds, 'step']); await run(client, holds); assert.equal((await value).result, '5');
+      assert.equal((await client.frames(asks))[0].line, turn('ASKS')); await run(client, asks); await client.end(); assert.equal(client.text('stdout'), 'holds\nasks\nend\n');
+      for (const suspend of ['thread', 'all']) {
+        // So does the thread of the expression, as soon as that has ended; a step that was waiting for it is over as well.
+        const { client, holds, asks, value } = await waiting(suspend), step = client.request('next', { threadId: asks }); await run(client, asks); await step; await assert.rejects(value, /The program was resumed before/u);
+        await pause(); assert.equal(client.text('stdout'), ''); assert.equal((await client.frames(holds))[0].line, turn('HOLDS')); await run(client, holds); await client.end(); assert.equal(client.text('stdout'), 'holds\nasks\nend\n');
+      }
+      const stopped = await waiting('all'); await stopped.client.request('disconnect', { terminateDebuggee: true }); await stopped.client.end();
+    });
+
+    await t.test('an expression goes on in a thread that waits to be told, also when another one stops the program first', async () => {
+      const client = await startTurns('three', client => turnPoints(client, ...['OWN', 'OTHER', 'LATE'].map(mark => ({ line: turn(mark) })))), own = (await client.stop()).threadId;
+      // Both others come to their breakpoints during this one.
+      assert.equal(await client.value(own, 'needs()'), '8'); const other = (await client.request('threads')).threads.find(({ name }) => name === 'Thread [first]').id;
+      const [{ id: frameId }] = await client.frames(other), value = client.request('evaluate', { expression: 'slow()', frameId, context: 'watch' }); await run(client, own); const late = await client.stop(); assert.equal(await stopName(client, late), 'Thread [second]'); assert.equal((await value).result, '7');
+      assert.equal(await moved(client, late.threadId), 0); await run(client, late.threadId); assert.equal((await client.stop()).threadId, other); await run(client, other); await client.end(); assert.equal(client.stops(), 3);
+    });
+
+    await t.test('the variables of a thread that only stands with the others can be read at every stop', async () => {
+      const client = await startTurns('beats', client => turnPoints(client, { line: turn('BEAT') })); let stop = await client.stop(), before = -1;
+      const first = (await client.request('threads')).threads.find(({ name }) => name === 'Thread [first]').id;
+      for (let i = 0; i < 4; i++) {
+        const round = Number(await client.value(first, 'round')); assert.ok(round > before, `${before} and then ${round}`); before = round;
+        await run(client, stop.threadId); stop = await client.stop();
+      }
+      client.adapter.dispose();
+    });
+
+    await t.test('an expression can end the program', async () => {
+      for (const suspend of ['thread', 'all']) {
+        const client = await startTurns('own', client => turnPoints(client, { line: turn('OWN'), ...mode({ suspend }) })), { threadId } = await client.stop();
+        await assert.rejects(client.value(threadId, 'leave(3)'), /The expression has ended the program/u); await client.end(); assert.equal(client.messages.find(({ event }) => event === 'exited').body.exitCode, 3);
+      }
+    });
+
+    await t.test('a step is over with every stop on its way', async () => {
+      for (const [command, point, reason] of [['setDataBreakpoints', { dataId: 'fixture.TurnFixture#total', accessType: 'write' }, 'data breakpoint'], ['setFunctionBreakpoints', { name: 'fixture.TurnFixture#adds' }, 'function breakpoint']]) {
+        const client = await startTurns('counts', async client => { await turnPoints(client, { line: turn('ADDS') }); await client.request(command, { breakpoints: [{ ...point, ...mode({ suspend: 'all' }) }] }); }), { threadId } = await client.stop();
+        await client.request('next', { threadId }); assert.equal((await client.stop()).reason, reason); await run(client, threadId); await client.end(); assert.equal(client.stops(), 2);
+      }
+      for (const command of ['next', 'rocketbrain/forceStepOver']) {
+        const client = await startTurns('steps', client => turnPoints(client, { line: turn('LONG') })), { threadId } = await client.stop();
+        await client.request(command, { threadId }); await pause(); await client.request('pause', { threadId }); assert.equal((await client.stop()).reason, 'pause'); await run(client, threadId); await client.end(); assert.equal(client.stops(), 2, command);
+      }
+    });
+
+    await t.test('the client hears that the others go on when a step takes long or ends at a stop of its thread alone', async () => {
+      const told = client => client.messages.filter(({ event }) => event === 'stopped' || event === 'continued').map(({ event, body }) => [event, body.reason ?? 'all', body.allThreadsStopped ?? body.allThreadsContinued]);
+      const alone = await startTurns('smart', client => turnPoints(client, { line: turn('SMART') }, { line: turn('PASS'), ...mode({ suspend: 'thread' }) })), { threadId } = await alone.stop();
+      await alone.request('next', { threadId }); await alone.stop(); assert.ok(await moved(alone, threadId) > 0); assert.deepEqual(told(alone), [['stopped', 'breakpoint', true], ['continued', 'all', true], ['stopped', 'breakpoint', false]]); alone.adapter.dispose();
+      const long = await startTurns('steps', client => turnPoints(client, { line: turn('LONG') })), first = (await long.stop()).threadId; await long.request('next', { threadId: first }); await long.stop();
+      assert.deepEqual(told(long), [['stopped', 'breakpoint', true], ['continued', 'all', true], ['stopped', 'step', true]]); await run(long, first); await long.end();
+    });
+
+    await t.test('a second key for a virtual thread that has gone on leaves the stop of another thread alone', async () => {
+      const client = await startTurns('light', client => turnPoints(client, { line: turn('OWN') }, { line: turn('OTHER') })), light = await client.stop(); assert.equal(await client.value(light.threadId, 'go = true'), 'true');
+      await run(client, light.threadId); const other = await client.stop(); assert.notEqual(other.threadId, light.threadId);
+      // It was pressed before the client knew of the other stop.
+      client.adapter.stops--; const again = run(client, light.threadId); client.adapter.stops++; assert.equal((await again).allThreadsContinued, false); assert.deepEqual(await client.stop(5000), other, 'the client hears again that all stand');
+      assert.equal(await moved(client, other.threadId), 0); assert.equal((await client.frames(other.threadId))[0].line, turn('OTHER'));
+      await assert.rejects(client.request('next', { threadId: light.threadId }), /was not suspended/u, 'and that this thread makes no step'); await run(client, other.threadId); await client.end(); assert.equal(client.stops(), 3);
+    });
+
+    await t.test('Resume of a virtual thread that has gone on is for the program, and no stop of another thread is lost', async () => {
+      const client = await startTurns('light', client => turnPoints(client, ...['OWN', 'OTHER', 'LATE'].map(mark => ({ line: turn(mark) })))), light = await client.stop(); assert.equal(await client.value(light.threadId, 'go = true'), 'true');
+      // One of the others comes to its breakpoint while something is evaluated at that of the first.
+      await run(client, light.threadId); const late = await client.stop(); assert.equal(await client.value(late.threadId, 'needs()'), '8'); assert.equal((await run(client, light.threadId)).allThreadsContinued, true);
+      const other = await client.stop(5000); assert.equal((await client.frames(other.threadId))[0].line, turn('OTHER')); await run(client, other.threadId); await client.end(); assert.equal(client.stops(), 3);
+    });
+
+    await t.test('Pause of a virtual thread in the moment of another stop leaves the program as it stands', async () => {
+      const client = await startTurns('light', client => turnPoints(client, { line: turn('OWN') }, { line: turn('OTHER') })), light = await client.stop(); assert.equal(await client.value(light.threadId, 'go = true'), 'true'); await run(client, light.threadId);
+      const other = await client.stop(); await client.request('pause', { threadId: light.threadId }); await run(client, other.threadId); await until(() => client.messages.find(({ event }) => event === 'terminated'), 15000); assert.equal(client.stops(), 2);
+    });
+
+    await t.test('a virtual thread that is let go while something is evaluated in it stays known until that has ended', async () => {
+      const client = await startTurns('light', client => turnPoints(client, { line: turn('OWN') }, { line: turn('OTHER') })), { threadId } = await client.stop(), [{ id: frameId }] = await client.frames(threadId);
+      const value = client.request('evaluate', { expression: 'slow()', frameId, context: 'watch' }), step = run(client, threadId).then(() => client.request('next', { threadId })); await assert.rejects(value, /The program was resumed before/u);
+      await assert.rejects(step, /is still busy with an expression/u); const other = await client.stop(); assert.notEqual(other.threadId, threadId); await run(client, other.threadId); await client.end(); assert.equal(client.stops(), 2);
+    });
+
+    await t.test('the client is right about a thread whose stop and the next key cross', async () => {
+      for (const suspend of ['thread', 'all']) {
+        const client = await startTurns('races', client => turnPoints(client, { line: turn('RACES'), ...mode({ suspend }) })), { threadId } = await client.stop();
+        // Resume was pressed before the client knew of this breakpoint: it stays, and is told again.
+        client.adapter.stops--; const resumed = run(client, threadId); client.adapter.stops++; await resumed; await client.stop(5000); assert.equal(await client.value(threadId, 'round'), '0');
+        // And here about when the step ends.
+        for (let i = 0; i < 12; i++) {
+          const step = client.request('next', { threadId }), end = performance.now() + 2.6 + i / 5; while (performance.now() < end); await Promise.all([step, run(client, threadId)]); await new Promise(done => setTimeout(done, 40));
+          const told = () => client.messages.findLastIndex(({ event, type, command }) => event === 'stopped' || type === 'response' && ['next', 'continue'].includes(command)), stops = at => client.messages[at].event === 'stopped';
+          const before = told(), stands = (await client.frames(threadId)).length > 0; if (before === told()) assert.equal(stands, stops(before), `round ${i}`);
+          client.read = told() + 1; if (stops(client.read - 1)) await run(client, threadId); await client.stop();
+        }
+        client.adapter.dispose();
+      }
+    });
+
     await t.test('a step into one of several methods leaves the stops of other threads alone, and ends at a breakpoint', async () => {
       for (const isInWay of [false, true]) {
         const client = await startTurns('smart', client => turnPoints(client, { line: turn('SMART') }, { line: turn('LATE') }, ...isInWay ? [{ line: turn('PASS') }] : [])), { threadId } = await client.stop(), { targets } = await client.request('stepInTargets', { frameId: (await client.frames(threadId))[0].id });
@@ -399,6 +570,20 @@ test('a breakpoint stops the program, its thread or nothing, and logs each part 
       const point = { line: turn('BUSY'), ...mode({ suspend: 'none' }) }, client = await startTurns('busy', client => turnPoints(client, point));
       for (let i = 0; i < 12; i++) { await turnPoints(client); await turnPoints(client, point); }
       await turnPoints(client, { line: turn('BUSY') }); const { threadId } = await client.stop(8000); assert.equal((await client.frames(threadId))[0].line, turn('BUSY'));
+      client.adapter.dispose();
+    });
+
+    await t.test('what stops nothing does not stop the program either while it is only just set or removed', async () => {
+      const none = mode({ suspend: 'none' }), client = await startTurns('tumbles', async () => {});
+      for (const [kind, rounds, set] of [
+        ['line', 25, on => turnPoints(client, ...on ? [{ line: turn('TUMBLE'), ...none }] : [])],
+        ['field', 4, on => client.request('setDataBreakpoints', { breakpoints: on ? [{ dataId: 'fixture.TurnFixture#turned', accessType: 'write', ...none }] : [] })],
+        ['method', 4, on => client.request('setFunctionBreakpoints', { breakpoints: on ? [{ name: 'fixture.TurnFixture#tumble', ...none }] : [] })],
+        ['exception', 6, on => { client.actions = on ? { '': none } : {}; return client.request('setExceptionBreakpoints', { filters: on ? ['caught', 'uncaught'] : [] }); }]
+      ]) {
+        for (let i = 0; i < rounds && !client.stops(); i++) await Promise.all(Array.from({ length: 20 }, (_, at) => set(at % 2 === 0)));
+        await pause(); assert.equal(client.stops(), 0, kind);
+      }
       client.adapter.dispose();
     });
 
