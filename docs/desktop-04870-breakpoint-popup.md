@@ -21,7 +21,7 @@ IntelliJ IDEA 2026.3, 2026-12-23, ps-observe의 Dates.java 12행에 중단점을
 ## 정한 것
 
 - 디버거는 기록을 남긴 중단점에서 멈추지 않는다. 그래서 Suspend를 끄면 "Breakpoint hit" message가 켜지고, 기록할 것이 없으면 Suspend가 켜진다. Breakpoints 창과 같다.
-- All과 Thread는 고를 수 없다. 늘 모든 스레드가 멈춘다. Stack trace도 표시만 한다.
+- All과 Thread는 고를 수 없다. Stack trace도 표시만 한다. 늘 모든 스레드가 멈춘다고 적었는데 틀렸다. 나중에 재어 보니 걸린 스레드만 멈췄다. 0.496.0부터 고를 수 있다.
 - Restore previous breakpoint는 조건, 횟수, 기록할 것을 되돌린다.
 
 ## 남은 것
