@@ -4,7 +4,8 @@ const crypto = require('node:crypto');
 
 // What a breakpoint does at a hit goes to the Java debugger in the field `mode` (rocketbrainBreakpointLook.ts). Code OSS sends that field
 // with the breakpoints of lines only, so the method breakpoints and field watchpoints send it here as well. A condition or a count that is
-// taken away from one of these two stayed in force: an update without a text was no change.
+// taken away from one of these two stayed in force: an update without a text was no change. The small editor for a condition, which shows
+// no mode, forgot it, and Run to Cursor in a thread that stands alone stopped all the others.
 const sourcePath = 'src/vs/workbench/contrib/debug/common/debugModel.ts';
 const sourceSha256 = '56f1445388d4477f30c28832355e41423cda6176aa0fbff4708856575e788e78';
 
@@ -24,18 +25,35 @@ const edits = [
     '\t\t\taccessType: this.accessType,\n\t\t\tcondition: this.condition,\n\t\t\thitCondition: this.hitCondition,\n\t\t\tmode: this.mode,\n\t\t} as DebugProtocol.DataBreakpoint;']
 ];
 
-function patchText(source) {
-  return edits.reduce((text, [from, to]) => {
-    if (text.split(from).length !== 2) throw new Error('A pinned place of the breakpoint model is missing or repeated.');
+const widgetPath = 'src/vs/workbench/contrib/debug/browser/breakpointWidget.ts';
+const widgetSha256 = '82632c522d9371b30c6cc34adc9ff6233ae1783eb119329214a400315a971f7e';
+// A new log message is a new answer to the question whether the program goes on, so with it the old mode is over.
+const widgetEdits = [[
+  '\t\t\t\tmode = this.modeInput?.mode;\n\t\t\t\tmodeLabel = this.modeInput?.label;\n\t\t\t}\n',
+  "\t\t\t\tmode = this.modeInput?.mode;\n\t\t\t\tmodeLabel = this.modeInput?.label;\n\t\t\t} else if (this.breakpoint && (logMessage || '') === (this.breakpoint.logMessage || '')) {\n\t\t\t\t({ mode, modeLabel } = this.breakpoint);\n\t\t\t}\n"
+]];
+const servicePath = 'src/vs/workbench/contrib/debug/browser/debugService.ts';
+const serviceSha256 = 'e4eb18137ae656543ff1ab0f45a7952a9409505e3b8adb90f25259a28d373816';
+const serviceEdits = [[
+  '\t\tconst breakpoints = await this.addBreakpoints(uri, [{ lineNumber, column }], false);\n',
+  `\t\t// The others run on, so they are not stopped at the cursor either.
+\t\tconst alone = viewModel.focusedSession?.configuration.type === 'rocketbrain-java' && viewModel.focusedThread?.stoppedDetails?.allThreadsStopped === false;
+\t\tconst breakpoints = await this.addBreakpoints(uri, [{ lineNumber, column, ...alone ? { mode: 'rocketbrain:{"suspend":"thread"}' } : {} }], false);\n`
+]];
+
+function patchText(source, changes = edits) {
+  return changes.reduce((text, [from, to]) => {
+    if (text.split(from).length !== 2) throw new Error('A pinned place of the breakpoints is missing or repeated.');
     return text.replace(from, () => to);
   }, source);
 }
 
-function patchSource(source) {
+const patcher = (name, sha256, changes) => source => {
   const normalized = source.replaceAll('\r\n', '\n');
   const received = crypto.createHash('sha256').update(normalized).digest('hex');
-  if (received !== sourceSha256) throw new Error(`Unexpected original ${sourcePath} (SHA-256 ${received}).`);
-  return patchText(normalized);
-}
+  if (received !== sha256) throw new Error(`Unexpected original ${name} (SHA-256 ${received}).`);
+  return patchText(normalized, changes);
+};
+const patchSource = patcher(sourcePath, sourceSha256, edits), patchWidget = patcher(widgetPath, widgetSha256, widgetEdits), patchService = patcher(servicePath, serviceSha256, serviceEdits);
 
-module.exports = { sourcePath, sourceSha256, patchText, patchSource };
+module.exports = { sourcePath, sourceSha256, patchText, patchSource, widgetPath, patchWidget, servicePath, patchService };

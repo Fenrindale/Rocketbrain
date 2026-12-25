@@ -40,7 +40,7 @@ function page() {
   const document = { activeElement: null, listeners: [], createElement: tag => new Node_(document, tag), getElementById: id => [...document.head.all(), ...document.body.all()].find(node => node.id === id) ?? null,
     addEventListener(type, run, capture = false) { document.listeners.push({ type, run, capture }); }, removeEventListener(type, run) { document.listeners = document.listeners.filter(item => item.type !== type || item.run !== run); } };
   document.head = new Node_(document, 'head'); document.body = new Node_(document, 'body');
-  document.defaultView = { innerWidth: 1200, innerHeight: 800, getComputedStyle: () => ({ fontFamily: 'Test Mono' }) };
+  document.defaultView = { innerWidth: 1200, innerHeight: 800, getComputedStyle: () => ({ fontFamily: 'Test Mono' }), addEventListener() {}, removeEventListener() {} };
   const workbench = document.createElement('div'); workbench.className = 'monaco-workbench'; document.body.append(workbench);
   return { document, workbench };
 }

@@ -21,12 +21,12 @@ const SCHEMA = `CREATE TABLE big(n INTEGER PRIMARY KEY, label TEXT); WITH RECURS
   CREATE VIEW small AS SELECT * FROM big WHERE n < 4`;
 
 /** Tables of a real SQLite file with the panels the workbench would give them. */
-async function tablesOf(t, { answers = [], size = 10, more = '', service: made } = {}) {
+async function tablesOf(t, { answers = [], size = 10, more = '', memory = {}, service: made } = {}) {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-live-table-')), file = path.join(folder, 'grid.sqlite');
   const db = new DatabaseSync(file);
   db.exec(SCHEMA + more);
   db.close();
-  const panels = [], contexts = {}, asked = [], opened = [], remembered = new Map();
+  const panels = [], contexts = {}, asked = [], opened = [], remembered = new Map(Object.entries(memory));
   let grid, tables, width = size;
   const vscode = { Uri: { joinPath: (base, ...parts) => path.posix.join(base, ...parts), file: value => value }, env: { clipboard: { writeText: async () => {} } }, ViewColumn: { Active: -1 },
     commands: { executeCommand: async (id, key, value) => { if (id === 'setContext') contexts[key] = value; } }, workspace: { isTrusted: true },
@@ -355,8 +355,8 @@ test('a table opened for a column chooses the first cell of that column once, as
 });
 
 /** The page of a table in a browser. `hold` keeps its next rows back, and `holdMessages` what the page says to the host; each answers what lets them go. */
-async function tablePage(t) {
-  const all = await tablesOf(t, { answers: [false] }), { panels, host, open, services } = all, record = await open(), panel = panels[0], service = services[0], query = service.query.bind(service);
+async function tablePage(t, options) {
+  const all = await tablesOf(t, { answers: [false], ...options }), { panels, host, open, services } = all, record = await open(), panel = panels[0], service = services[0], query = service.query.bind(service);
   let rows, messages; service.query = async (...values) => { await rows; return query(...values); };
   const hold = () => { let release; rows = new Promise(resolve => { release = resolve; }); return release; }, holdMessages = () => { let release; messages = new Promise(resolve => { release = resolve; }); return release; };
   const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true }); t.after(() => browser.close());
@@ -415,4 +415,62 @@ test('the menus of the page go when the focus goes to another part of the window
     await open(); await settled(); assert.ok(await menus() > 0, `menu ${index} opened`);
     await leave(); assert.equal(await menus(), 0, `menu ${index} went`);
   }
+});
+
+test('the × of a field takes back an Enter that still waits for the rows', { skip: runtime.skip, timeout: 90000 }, async t => {
+  const { record, page, errors, hold, settled, texts, enter } = await tablePage(t), end = async release => { release(); await settled(); await settled(); return [await texts(), record.tableQuery.where, record.tableQuery.order, await page.locator('#grid tbody tr:nth-child(1) td:nth-child(3)').textContent()]; };
+  let release = hold(); await page.locator('#output-toolbar').getByLabel('Reload Page').click(); await settled(); assert.equal(record.paging, true);
+  await page.click('#table-where'); await enter('n > 3'); await settled(); await page.click('#table-where-clear'); await settled(); assert.deepEqual(await end(release), [['', ''], '', '', 'row 1']);
+  release = hold(); await page.click('#table-where'); await enter('n > 3'); await settled(); await page.click('#table-order'); await enter('n desc'); await settled(); await page.click('#table-order-clear'); await settled();
+  assert.deepEqual(await end(release), [['n > 3', ''], 'n > 3', '', 'row 4']); assert.deepEqual(errors, []);
+});
+
+test('a condition from outside the page takes the place of a text that was not sent, and of none that is typed while its rows are read', { skip: runtime.skip, timeout: 90000 }, async t => {
+  const { host, record, tables, page, errors, hold, settled, texts, sort } = await tablePage(t), related = where => tables.open({ key: 'big', where });
+  await page.click('#table-where'); await page.keyboard.type('n > 3'); await settled(); await related('n = 7'); await settled(); assert.deepEqual([await texts(), record.tableQuery.where, record.result.rows.length], [['n = 7', ''], 'n = 7', 1]);
+  // The same condition once more counts too.
+  await page.click('#table-where'); await page.keyboard.type(' or n = 1'); await related('n = 7'); await settled(); assert.deepEqual(await texts(), ['n = 7', '']);
+  const release = hold(), opened = related('n = 8'); await settled(); assert.deepEqual(await texts(), ['n = 8', '']); await page.click('#table-where'); await page.keyboard.type(' or n = 9'); release(); await opened; await settled();
+  assert.deepEqual([await texts(), record.tableQuery.where], [['n = 8 or n = 9', ''], 'n = 8']);
+  // A sort is no such condition, and neither is the query that comes back after one that failed.
+  await sort(2); await settled(); assert.deepEqual([await texts(), record.tableQuery.where], [['n = 8 or n = 9', 'label'], 'n = 8']);
+  await related('nope = 1'); await settled(); assert.equal((await texts())[0], 'nope = 1'); await page.click('#table-where'); await page.keyboard.press('End'); await page.keyboard.type('0');
+  await host.fetchResultPage(record, 0, 10, { again: true }); await settled(); assert.deepEqual([await texts(), record.tableQuery.where, errors], [['nope = 10', 'label'], 'n = 8', []]);
+});
+
+test('no cell opens while other rows are on their way, because its change would go with the old ones', { skip: runtime.skip, timeout: 90000 }, async t => {
+  const { host, record, page, errors, hold, settled, enter } = await tablePage(t), cell = page.locator('#grid tbody tr:nth-child(2) td:nth-child(3)'), editor = page.locator('.inline-cell-input');
+  const open = async () => { await cell.dblclick(); await settled(); const isOpen = await editor.count() > 0; if (isOpen) { await page.keyboard.press('Escape'); await settled(); } return isOpen; };
+  for (const [name, start] of [['WHERE', async () => { await page.click('#table-where'); await enter('n > 0'); }], ['a sort', () => page.locator('#grid thead th').nth(2).getByRole('button', { name: /sort/iu }).first().click()], ['Last Page', async () => { void host.fetchResultPage(record, -10, 10); }]]) {
+    const release = hold(); await start(); await settled(); assert.deepEqual([record.paging, await open()], [true, false], name); release(); await settled(); await settled(); assert.deepEqual([record.paging, record.editBusy, await open()], [false, false, true], `${name}, the rows are there`);
+  }
+  // Rows that never came leave the grid as it was, also when the counting before them fails.
+  await page.click('#table-where'); await page.keyboard.press('Control+a'); await enter('nope > 0'); await settled(); assert.deepEqual([record.editBusy, await open()], [false, true]);
+  const { fetch, statement } = host.pageFetchers.get(record); host.pageFetchers.set(record, { fetch, statement, count: { sql: '', run: async () => { throw Error('The count failed.'); } } });
+  await assert.rejects(host.fetchResultPage(record, -10, 10), /count failed/u); await settled(); assert.deepEqual([record.editBusy, await open(), errors], [false, true, []]);
+});
+
+test('a condition that fails once more stays in the field of a table that could not be read', { skip: runtime.skip, timeout: 90000 }, async t => {
+  const { record, page, errors, settled, texts, enter } = await tablePage(t, { memory: { big: { where: 'gone > 1', order: '' } } }); assert.deepEqual([record.state, await texts()], ['error', ['gone > 1', '']]);
+  await page.click('#table-where'); await page.keyboard.press('Control+a'); await enter('alsogone > 3'); await settled(); assert.match(record.error, /alsogone/u); assert.deepEqual(await texts(), ['alsogone > 3', '']);
+  await page.click('#table-where'); await page.keyboard.press('Control+a'); await enter('n > 3'); await settled(); assert.deepEqual([record.state, record.result.rows.length, await texts(), errors], ['done', 10, ['n > 3', ''], []]);
+});
+
+test('Enter behind Ctrl+A runs the condition and takes no choice into it', { skip: runtime.skip, timeout: 90000 }, async t => {
+  const { record, page, errors, settled, texts } = await tablePage(t), list = page.locator('#table-where-choices');
+  await page.click('#table-where'); await page.keyboard.type('n > 3 and la'); assert.equal(await list.count(), 1); await page.keyboard.press('Control+a'); await settled(); assert.equal(await list.count(), 0);
+  // Pressed before the page has been told of the selection.
+  await page.keyboard.press('End'); await page.keyboard.press('Control+Space'); assert.equal(await list.count(), 1); await page.locator('#table-where').evaluate(field => { field.select(); field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); }); await settled();
+  assert.deepEqual([await list.count(), await texts(), errors], [0, ['n > 3 and la', ''], []]); assert.match(record.gridError.message, /la/u);
+});
+
+test('the menu of the window over a text of the page leaves the popup or the cell editor under it open', { skip: runtime.skip, timeout: 90000 }, async t => {
+  const { page, errors, settled } = await tablePage(t), leave = () => page.evaluate(() => window.dispatchEvent(new Event('blur'))), sent = () => page.evaluate(() => window.told.splice(0)), popup = page.locator('#result-local-filter-popup');
+  await page.evaluate(() => { window.told = []; const post = window.__post; window.__post = message => { window.told.push(message.type); return post(message); }; });
+  const open = async () => { await page.locator('[aria-label="Local Filter label"]').click(); await popup.waitFor(); }, menu = selector => page.locator(selector).click({ button: 'right' });
+  await open(); await menu('#result-local-filter-search'); await leave(); await settled(); assert.equal(await popup.isVisible(), true, 'the menu has the focus'); await page.waitForTimeout(350); await leave(); assert.equal(await popup.count() && await popup.isVisible(), false, 'the focus goes elsewhere later');
+  // No menu came: a key in the page tells it.
+  await open(); await menu('#result-local-filter-search'); await page.keyboard.press('a'); await leave(); assert.equal(await popup.count() && await popup.isVisible(), false);
+  const cell = page.locator('#grid tbody tr:nth-child(2) td:nth-child(3)'); await cell.dblclick(); await page.locator('.inline-cell-input').waitFor(); await sent(); await menu('.inline-cell-input'); await leave(); await page.waitForTimeout(350); assert.deepEqual((await sent()).filter(type => type === 'cellLeft'), []);
+  await leave(); await settled(); assert.deepEqual([(await sent()).filter(type => type === 'cellLeft'), errors], [['cellLeft'], []]);
 });

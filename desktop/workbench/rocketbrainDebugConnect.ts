@@ -132,7 +132,12 @@ export function connectDebug(workbench: DebugWorkbench) {
 			const on = model.areBreakpointsActivated() && (store.any || store.types.some(type => type.enabled));
 			for (const point of model.getExceptionBreakpoints()) { const want = point.filter === 'caught' ? on && store.caught : point.filter === 'uncaught' ? on && store.uncaught : undefined; if (want !== undefined && !(point as { supportsCondition?: boolean }).supportsCondition && point.enabled !== want) fail(debug.enableOrDisableBreakpoints(want, point)); }
 		};
-		const classes = () => { const only = store.any ? [] : store.types.filter(type => type.enabled).map(type => type.name), actions = Object.fromEntries(Object.entries(store.actions ?? {}).filter(([name]) => name ? store.types.some(type => type.name === name && type.enabled) : store.any)), next = JSON.stringify([only, store.filter, actions]); if (next === sent || workbench.mode() !== 'java') return; sent = next; fail(workbench.run('rocketbrain.java.debugWindow.exceptions', { only, filter: store.filter, actions }).catch(error => { sent = ''; throw error; })); };
+		const classes = () => {
+			const types = store.types.filter(type => type.enabled).map(type => type.name), only = store.any ? [] : types, all = [...store.any ? [''] : [], ...types];
+			// Several can be meant by one exception, and each does what it is set to. So one that has the usual settings is named beside the others.
+			const actions = all.some(name => store.actions?.[name]) ? Object.fromEntries(all.map(name => [name, store.actions?.[name] ?? { mode: 'rocketbrain:{"suspend":"all"}' }])) : {}, next = JSON.stringify([only, store.filter, actions]); if (next === sent || workbench.mode() !== 'java') return;
+			sent = next; fail(workbench.run('rocketbrain.java.debugWindow.exceptions', { only, filter: store.filter, actions }).catch(error => { sent = ''; throw error; }));
+		};
 		points = { java: () => workbench.mode() === 'java', exceptions: () => ({ any: store.any, caught: store.caught, uncaught: store.uncaught, types: store.types, filter: store.filter, actions: store.actions }), keep: state => { Object.assign(store, state); save(); filters(); classes(); },
 			option: (id, name, value) => { const list = store[name]; if (value !== undefined && value !== list.includes(id)) { if (value) list.push(id); else list.splice(list.indexOf(id), 1); save(); } return list.includes(id); },
 			locate: point => workbench.run<{ uri: string; line: number }>('rocketbrain.java.debugWindow.locate', point).then(found => found && { uri: URI.parse(found.uri), line: found.line }),
@@ -214,7 +219,7 @@ export function connectDebug(workbench: DebugWorkbench) {
 				if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey && !(onNumber && here.length)) return;
 				// Beside the numbers the debugger of Code OSS answers a click on a line; what it would ask about, and the marks it does not know, are for us.
 				if (!onNumber && !here.some((point: IBreakpoint) => point.condition || point.hitCondition || point.logMessage || point.triggeredBy) && !(member && target.closest('.rb-bp'))) return;
-				if (!here.length && !member && ((spot as { detail?: { isAfterLines?: boolean } }).detail?.isAfterLines || onNumber && !isBreakpointByNumber(true, text.getLanguageId()) || !debug.getAdapterManager().hasEnabledDebuggers() || !debug.canSetBreakpointsIn(text))) return;
+				if (!here.length && !member && ((spot as { detail?: { isAfterLines?: boolean } }).detail?.isAfterLines || onNumber && !isBreakpointByNumber(true, text.getLanguageId(), uri.scheme) || !debug.getAdapterManager().hasEnabledDebuggers() || !debug.canSetBreakpointsIn(text))) return;
 			}
 			// Without its default a pressed pointer brings no click of the mouse.
 			if (event.type !== 'pointerdown') event.preventDefault(); event.stopImmediatePropagation();

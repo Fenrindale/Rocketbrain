@@ -1,9 +1,9 @@
 'use strict';
 
 // Lets BreakpointActions see each request and each event of the adapter: what a breakpoint stops and logs is decided there.
-const replace = (source,before,after) => {
-  if (source.split(before).length !== 2) throw Error('Unexpected pinned Java breakpoint action source: ' + before.trim());
-  return source.replace(before,() => after);
+const replace = (source,before,after,count = 1) => {
+  if (source.split(before).length !== count + 1) throw Error('Unexpected pinned Java breakpoint action source: ' + before.trim());
+  return source.replaceAll(before,() => after);
 };
 
 function patchBreakpointActions(name,source) {
@@ -38,6 +38,12 @@ function patchBreakpointActions(name,source) {
       '                }',
       '                res.add(known);'
     ].join('\n'));
+  }
+  if (name === 'JavaHotCodeReplaceProvider.java') {
+    // It drops the frames of every thread that stands, and now that are all threads of the program.
+    source = replace(source,'import com.microsoft.java.debug.core.adapter.AdapterUtils;',
+      'import com.microsoft.java.debug.core.adapter.AdapterUtils;\nimport com.microsoft.java.debug.core.adapter.BreakpointActions;');
+    return replace(source,'currentDebugSession.getAllThreads()','BreakpointActions.of(context).replaceable(currentDebugSession.getAllThreads())',3);
   }
   if (name !== 'EventHub.java') throw Error('Unknown Java breakpoint action site: ' + name);
   source = replace(source,'import java.util.logging.Logger;','import java.util.ArrayList;\nimport java.util.List;\nimport java.util.logging.Logger;');

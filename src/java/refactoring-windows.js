@@ -191,7 +191,7 @@ function registerRefactoringWindows(vscode, { java, request, state, usages }) {
     registrations.push(vscode.commands.registerCommand(id, start));
   }
   registrations.push(createMigrationWindows(tools, shown, classes, { usages }));
-  /** spot: the code that something is introduced for, as { text, start, end }, where it is not the selected one. */
+  /** spot: the code that something is introduced for, as { text, start, end, isJoined }, where it is not the selected one. Answers true when it was introduced. */
   return { run: (kind, spot) => run[kind](spot), runAt: (kind, uri) => atRow[kind](uri), related: row => tests.relatedToRow(row), dispose() { for (const item of registrations) item.dispose(); tools.dispose(); } };
 }
 

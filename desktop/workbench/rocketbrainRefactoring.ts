@@ -25,6 +25,8 @@ export interface InplaceRequest {
 	uri: string;
 	// The version of the text that the places belong to. A letter that was typed since then has moved them.
 	version?: number;
+	// The last step of undo wrote what only this change needs, so both are one step.
+	isJoined?: boolean;
 	// Which refactoring it is. window: the same key once more asks for its window; without one it opens the options.
 	kind?: string; window?: boolean;
 	// What is done to the text first, then the places of the name in the changed text. primary: the one that is written in.
@@ -231,7 +233,7 @@ export function startInplace(editor: ICodeEditor, request: InplaceRequest, root:
 		clear(); await rewind();
 		if (keeps) {
 			const edits = composeInplace(text, request.edits, second);
-			editor.pushUndoStop(); editor.executeEdits('rocketbrain.refactoring', edits.map(edit => ({ range: range(edit.start, edit.end), text: edit.text }))); editor.pushUndoStop();
+			if (request.isJoined) editor.popUndoStop(); else editor.pushUndoStop(); editor.executeEdits('rocketbrain.refactoring', edits.map(edit => ({ range: range(edit.start, edit.end), text: edit.text }))); editor.pushUndoStop();
 			const to = request.names[request.caret ?? request.primary], moved = second.filter(edit => edit.start < to[0] || edit.start === to[0] && edit.end === to[0]).reduce((sum, edit) => sum + edit.text.length - (edit.end - edit.start), 0);
 			const spot = model.getPositionAt(to[0] + moved + (request.caret === undefined ? now.length : 0)); editor.setPosition(spot); editor.revealPositionInCenterIfOutsideViewport?.(spot);
 		} else { if (selections.length) editor.setSelections(selections); editor.setScrollTop(scroll.top); editor.setScrollLeft(scroll.left); }

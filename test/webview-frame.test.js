@@ -76,6 +76,22 @@ test('letters typed behind Ctrl+A, Ctrl+Z, Ctrl+Y and Ctrl+Backspace all stay in
   assert.deepEqual(errors, [], 'the page allows its changed script');
 });
 
+test('the focus that a popup of the window gives back to the frame goes on to the page in it, unless something else has taken it', real, async t => {
+  const { openWebview } = require('./helpers/webview-frame');
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true, args: ['--site-per-process'] }); t.after(() => browser.close());
+  const open = async patched => {
+    const view = await openWebview(browser, checkout, FIELDS, { patched }), { page, frame } = view;
+    await page.evaluate(() => { document.body.prepend(Object.assign(document.createElement('input'), { id: 'popup' })); }); await frame.evaluate(() => { window.keys = ''; addEventListener('keydown', event => { window.keys += event.key; }); });
+    // Longer than the frame needs to notice that the focus is elsewhere, and to hand it on.
+    const wait = () => page.waitForTimeout(400), back = then => page.evaluate(then => { document.getElementById('view').contentWindow.focus(); if (then) setTimeout(() => document.getElementById('popup').focus(), 10); }, then);
+    await frame.click('#button'); await page.focus('#popup'); await wait(); return { ...view, wait, back, typed: async key => { await page.keyboard.type(key); await wait(); return [await page.inputValue('#popup'), await frame.evaluate(() => window.keys)]; } };
+  };
+  const before = await open(false); await before.back(); await before.wait(); assert.deepEqual(await before.typed('a'), ['', ''], 'the page of Code OSS keeps it, and nobody hears the key'); await before.page.close();
+  const view = await open(true); await view.back(); await view.wait(); assert.deepEqual(await view.typed('a'), ['', 'a']);
+  // The next popup opens while the focus is on its way back.
+  await view.page.focus('#popup'); await view.wait(); await view.back(true); await view.wait(); assert.deepEqual([await view.typed('b'), view.errors], [['b', 'a'], []]);
+});
+
 test('the WHERE and ORDER BY fields and the editor of a cell get every letter that is typed behind Ctrl+A', real, async t => {
   const { openWebview } = require('./helpers/webview-frame'), { ResultsView } = require('../src/results');
   const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true }); t.after(() => browser.close());
@@ -102,6 +118,47 @@ test('the WHERE and ORDER BY fields and the editor of a cell get every letter th
   await cell.dblclick(); await frame.waitForSelector('.inline-cell-input'); await page.keyboard.press('Control+a'); await type('Daejeon');
   assert.equal(await frame.inputValue('.inline-cell-input'), 'Daejeon'); await page.keyboard.press('Enter'); assert.equal(await cell.textContent(), 'Daejeon');
   assert.deepEqual([await page.evaluate(() => ran), view.errors.filter(text => !/ERR_FAILED/u.test(text))], [[], []]);
+});
+
+test('the menu of the window over a text of a result leaves the popup under it open, and the popup goes when the focus does not come back', real, async t => {
+  const { openWebview } = require('./helpers/webview-frame'), { ResultsView } = require('../src/results'), none = () => ({ dispose() {} });
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true, args: ['--site-per-process'] }); t.after(() => browser.close());
+  const assets = Object.fromEntries(['results.js', 'results.css'].map(name => [name, fs.readFileSync(path.join(__dirname, '../src/ui', name), 'utf8')])); let receive, view, html = '';
+  const vscode = { Uri: { joinPath: (root, ...parts) => path.posix.join(root, ...parts) }, ViewColumn: { Active: 1 }, workspace: { isTrusted: true, getConfiguration: () => ({ get: (_key, fallback) => fallback }), onDidChangeConfiguration: none },
+    window: { state: { focused: true }, showErrorMessage: message => assert.fail(message), createWebviewPanel: () => ({ visible: true, onDidDispose() {}, webview: { cspSource: 'https://assets.test', get html() { return html; }, set html(value) { html = value; }, asWebviewUri: uri => `https://assets.test/${path.posix.basename(uri)}`,
+      onDidReceiveMessage: listener => { receive = listener; return none(); }, postMessage: async message => view?.page.evaluate(message => window.toPage(message), message) } }) } };
+  const host = new ResultsView(vscode, { extensionUri: '/virtual/rocketbrain', subscriptions: [] }, { editAction: async () => {} }), query = { page: 0, pageSize: 25, sort: [], filters: [] };
+  const id = host.beginLiveTable({ key: 'people', table: 'people', schema: 'main', kind: 'table', sql: 'SELECT t.* FROM people t', source: 'fixture', dialect: 'sqlite', pager: {} });
+  host.finish(id, { columns: ['id', 'city'], rows: [[1, 'Seoul of old']], rowCount: 1, durationMs: 1, browse: { ...query, pageable: true, hasPrevious: false, hasNext: false },
+    edit: { direct: true, table: 'people', modelId: 'm', rowIds: ['one'], canEdit: true, columns: [{ name: 'id', kind: 'integer', type: 'int', primaryKey: true }, { name: 'city', kind: 'text', type: 'varchar(40)', editable: true, nullable: true }], query } }, undefined, { connected: true, autocommit: false, readOnly: false });
+  view = await openWebview(browser, checkout, html, { assets, fromPage: message => receive(message) }); const { page, frame } = view, wait = (time = 500) => page.waitForTimeout(time); host.send(); const cell = frame.locator('td[role="button"][aria-label$="column city"]').first(); await cell.waitFor();
+  await page.evaluate(() => { window.showsMenu = true; document.body.append(Object.assign(document.createElement('input'), { id: 'tool' })); });
+  /** Opens the menu in the place. Longer than the host waits before it closes the editor of a cell that has lost the focus. */
+  const menu = async selector => { const box = await frame.locator(selector).first().boundingBox(); await page.mouse.click(box.x + Math.min(20, box.width / 2), box.y + Math.min(12, box.height / 2), { button: 'right' }); await wait(); assert.equal(await page.evaluate(() => document.activeElement.id), 'menu', selector); };
+  const close = async command => { await page.evaluate(command => window.closeMenu(command), command); await wait(250); }, isOpen = async selector => await frame.locator(selector).count() > 0 && await frame.locator(selector).first().isVisible();
+  const filter = async () => { await frame.locator('[aria-label="Local Filter city"]').click(); await frame.fill('#result-local-filter-search', 'Seo'); await wait(100); };
+  // Select All of the menu stands for its Paste here, which needs the clipboard. A letter shows who has the keys.
+  await filter(); await menu('#result-local-filter-search'); await close('selectAll'); await page.keyboard.type('x'); assert.equal(await frame.inputValue('#result-local-filter-search'), 'x');
+  await page.focus('#tool'); await wait(150); assert.equal(await isOpen('#result-local-filter-popup'), false, 'the focus goes elsewhere once the menu has gone');
+  // A press beside the menu closes it and gives the focus to another place, which the page hears of only when the menu has gone.
+  await filter(); await menu('#result-local-filter-search'); await page.focus('#tool'); await close(); assert.equal(await isOpen('#result-local-filter-popup'), true); await wait(); assert.deepEqual([await isOpen('#result-local-filter-popup'), await page.evaluate(() => document.activeElement.id)], [false, 'tool']);
+  // The selected words of the documentation of a cell are there for Copy.
+  await cell.click(); await page.keyboard.press('Control+q'); await frame.waitForSelector('.result-value-doc-body pre'); const box = await frame.locator('.result-value-doc-body pre').boundingBox(); await page.mouse.dblclick(box.x + 8, box.y + 8); const words = () => frame.evaluate(() => String(getSelection()).trim()); assert.equal(await words(), 'Seoul');
+  await menu('.result-value-doc-body pre'); await close(); assert.deepEqual([await isOpen('.result-value-doc'), await words()], [true, 'Seoul']); await page.keyboard.press('Escape');
+  await cell.dblclick(); await frame.waitForSelector('.inline-cell-input'); await page.keyboard.type('new'); await menu('.inline-cell-input'); assert.equal(await isOpen('.inline-cell-input'), true); await close(); await page.keyboard.press('End'); await page.keyboard.type('er'); assert.equal(await frame.inputValue('.inline-cell-input'), 'newer');
+  // The same for a field that had the focus before a list of the window took it.
+  await page.keyboard.press('Escape'); await frame.click('#table-where'); await page.keyboard.type('id'); await page.evaluate(() => document.getElementById('tool').focus()); await wait(100); await page.evaluate(() => document.getElementById('view').focus()); await wait(250); await page.keyboard.type(' > 0'); assert.equal(await frame.inputValue('#table-where'), 'id > 0');
+  assert.deepEqual(view.errors.filter(text => !/ERR_FAILED/u.test(text)), []);
+});
+
+test('a page of another extension that asks for thin scroll bars gets no light ones in a dark theme', real, async t => {
+  const { openWebview } = require('./helpers/webview-frame'), browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true, ignoreDefaultArgs: ['--hide-scrollbars'] }); t.after(() => browser.close());
+  const html = '<!doctype html><html><body><div id="thin" style="height:100px;overflow:auto;scrollbar-width:thin"><p style="height:900px"></p></div><div id="plain" style="height:100px;overflow:auto"><p style="height:900px"></p></div></body></html>', dim = 'rgba(121, 121, 121, 0.4) rgb(30, 31, 34)';
+  const bars = async extension => { const view = await openWebview(browser, checkout, html, { extension }), found = await view.frame.evaluate(() => ['thin', 'plain'].map(id => { const box = document.getElementById(id); return [getComputedStyle(box).scrollbarColor, box.offsetWidth - box.clientWidth]; })); assert.deepEqual(view.errors, []); await view.page.close(); return found; };
+  assert.deepEqual((await bars('other.extension')).map(([color]) => color), [dim, dim]);
+  // Our own pages and those of Code OSS have the thin bars without arrows. A window without an extension is one of Code OSS.
+  for (const extension of ['rocketbrain-local.rocketbrain', 'vscode.markdown-language-features', '']) assert.deepEqual((await bars(extension))[1], ['auto', 8], extension);
+  assert.equal((await bars('vscodeish.other'))[0][0], dim);
 });
 
 test('the title row and the toolbars of Database Output open no menu, and the scroll bars of a web view are thin and have no arrows', real, async t => {

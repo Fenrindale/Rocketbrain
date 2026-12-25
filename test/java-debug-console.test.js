@@ -56,8 +56,9 @@ async function started(t, script, extra = []) {
 
 test('the lines of a breakpoint that came together go on together, before what came after them', async t => {
   const run = await started(t, "process.stdin.once('data',()=>process.exit(0))"), send = messages => { for (const socket of run.sockets) socket.write(Buffer.concat(messages.map((message, index) => frame({ seq: 500 + index, type: 'event', ...message })))); };
-  await until(() => run.event('output').length, 'the command line'); const before = run.seen.length, line = output => ({ event: 'output', body: { category: 'console', output } });
-  send([line('one\n'), line('two\n'), line('three\n'), { event: 'stopped', body: { reason: 'breakpoint', threadId: 1 } }, line('four\n'), { event: 'output', body: { category: 'console', output: 'linked\n', line: 3 } }, line('five\n'), { event: 'output', body: { category: 'telemetry', output: 'x' } }, line('six\n')]);
+  await until(() => run.event('output').length, 'the command line'); const before = run.seen.length, line = output => ({ event: 'output', body: { category: 'console', output } }), full = output => ({ event: 'output', body: { category: 'console', output, variablesReference: 0, line: 0, column: 0, type: 'output' } });
+  // The engine sends the fields that a line does not use as well.
+  send([line('one\n'), full('two\n'), full('three\n'), { event: 'stopped', body: { reason: 'breakpoint', threadId: 1 } }, line('four\n'), { event: 'output', body: { category: 'console', output: 'linked\n', line: 3 } }, line('five\n'), { event: 'output', body: { category: 'telemetry', output: 'x' } }, line('six\n')]);
   await until(() => run.text().includes('six'), 'the last line');
   assert.deepEqual(run.seen.slice(before).filter(message => message.type === 'event').map(({ event, body }) => event === 'output' ? body.output : event), ['one\ntwo\nthree\n', 'stopped', 'four\n', 'linked\n', 'five\n', 'x', 'six\n']);
   // Without actions the request goes on as it was; with them the engine gets both at once.

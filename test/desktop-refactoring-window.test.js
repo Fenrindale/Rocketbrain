@@ -135,6 +135,17 @@ test('the name is written in the editor: all places follow, Enter keeps it as on
   await see(() => editor.model.undo()); assert.equal(await see(() => editor.text()), text, 'one step back');
 });
 
+test('what was written for the change alone goes back with it', options, async t => {
+  const start = text.replace('x * 2;', 'x * 2');
+  for (const isJoined of [true, false]) {
+    const r = await open(t, start), { see } = r; await see(() => { const at = editor.model.getPositionAt(editor.text().indexOf('\n    }')), { lineNumber, column } = at; editor.executeEdits('', [{ range: { startLineNumber: lineNumber, startColumn: column, endLineNumber: lineNumber, endColumn: column }, text: ';' }]); editor.pushUndoStop(); });
+    assert.equal(await see(() => editor.text()), text); await r.begin({ ...variable, isJoined }); await r.type('su'); await r.key('Enter'); await r.done(); assert.equal(await see(() => editor.text()), body('su'));
+    await see(() => editor.model.undo()); assert.equal(await see(() => editor.text()), isJoined ? start : text);
+    // Escape takes back the change, and who wrote the rest does so with that.
+    await see(() => editor.model.getValue()); if (!isJoined) { await r.begin({ ...variable, isJoined: true }); await r.key('Escape'); await r.done(); assert.equal(await see(() => editor.text()), text); }
+  }
+});
+
 test('no name is written into another text than the one its places belong to', options, async t => {
   const r = await open(t, text), version = await r.see(() => editor.getModel().getVersionId()); await r.begin({ ...variable, version: version + 1 }); await r.done(); assert.equal(await r.see(() => answer === undefined && editor.getModel().getValue()), text);
   await r.begin({ ...variable, version }); await r.settle(); assert.equal(await r.see(() => editor.getModel().getValue()), body('i')); await r.key('Escape'); await r.done(); assert.equal(await r.see(() => editor.getModel().getValue()), text);

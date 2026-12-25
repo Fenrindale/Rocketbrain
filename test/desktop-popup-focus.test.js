@@ -46,6 +46,16 @@ test('a press in a frame closes the menu and gives the keys to the frame', { ski
   await page.evaluate(() => window.menu('editor')); await page.mouse.click(350, 540); assert.deepEqual([await focus(), await menus()], ['grid', 0]);
 });
 
+test('a list over a frame gives the keys back to the frame, not to what had them before it', { skip }, async t => {
+  const { page, focus } = await open(t), typed = () => page.locator('#editor').inputValue();
+  // The page is told nothing of the press in the frame but that it has lost the focus.
+  for (const isQuick of [false, true]) for (const end of [() => page.keyboard.press('Escape'), () => page.mouse.click(50, 520)]) {
+    await page.locator('#editor').click(); await page.mouse.click(350, 540); assert.equal(await focus(), 'grid');
+    await page.evaluate(isQuick => { made.showSwitcher(document.querySelector('main'), [], [{ label: 'Main.java', icon: 'file', open() {} }], 0, isQuick); }, isQuick); assert.match(await focus(), /Main\.java/u);
+    await end(); assert.equal(await focus(), 'grid'); await page.keyboard.type('5'); assert.equal(await typed(), '');
+  }
+});
+
 test('Escape in the Switcher gives the keys back, and a menu over a dialog gives them to the dialog', { skip }, async t => {
   const { page, focus } = await open(t), switcher = () => page.evaluate(() => { document.getElementById('editor').focus(); made.showSwitcher(document.querySelector('main'), [{ label: 'Project', icon: 'folder', key: '1', open() {} }], [{ label: 'Main.java', icon: 'file', open() {} }], 0, false); });
   await switcher(); assert.match(await focus(), /Main\.java/u); await page.keyboard.press('Escape'); assert.equal(await focus(), 'editor');

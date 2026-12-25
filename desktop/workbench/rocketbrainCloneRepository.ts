@@ -120,12 +120,13 @@ export function openCloneRepositoryDialog(host: CloneRepositoryHost): void {
 	if (host.closeDialog || host.disposed) return;
 	const cloneMode = host.currentMode();
 	const document = host.root.ownerDocument;
-	const previous = document.activeElement as HTMLElement | null;
+	let previous = document.activeElement as HTMLElement | null;
 	const backdrop = host.element('div', 'rb-clone-backdrop');
 	const dialog = host.element('div', 'rb-clone-dialog');
 	dialog.setAttribute('role', 'dialog');
 	dialog.setAttribute('aria-modal', 'true');
 	dialog.setAttribute('aria-label', 'Clone Repository');
+	dialog.tabIndex = -1;
 	const header = host.element('div', 'rb-clone-header');
 	const title = host.element('h2', 'rb-clone-title');
 	title.textContent = 'Clone Repository';
@@ -148,6 +149,8 @@ export function openCloneRepositoryDialog(host: CloneRepositoryHost): void {
 	footer.append(status, actions);
 	dialog.append(header, body, footer);
 	backdrop.append(dialog);
+	// A press beside the controls leaves the focus where it is, as in the other dialogs.
+	backdrop.addEventListener('mousedown', event => { if (!(event.target as HTMLElement).closest('button, input, select, label')) event.preventDefault(); });
 	host.root.append(backdrop);
 
 	const state = {
@@ -256,6 +259,16 @@ export function openCloneRepositoryDialog(host: CloneRepositoryHost): void {
 		if (pollTimer !== undefined) win?.clearTimeout(pollTimer);
 		pollTimer = undefined;
 	};
+	const isLost = () => !document.activeElement || document.activeElement === document.body;
+	const hasFocus = () => isLost() || dialog.contains(document.activeElement);
+	/** Takes the dialog out of the page. Who went to another place of the window meanwhile stays there. */
+	const leave = () => {
+		if (host.closeDialog === finish) host.closeDialog = undefined;
+		if (!backdrop.parentElement) return;
+		const isBack = hasFocus();
+		backdrop.remove();
+		if (isBack) previous?.focus?.();
+	};
 	const finish = () => {
 		if (closed) return;
 		closed = true;
@@ -266,9 +279,7 @@ export function openCloneRepositoryDialog(host: CloneRepositoryHost): void {
 			void host.commands.executeCommand('rocketbrain.cancelCloneAuthentication').then(undefined, () => {});
 		}
 		state.token = '';
-		host.closeDialog = undefined;
-		backdrop.remove();
-		previous?.focus?.();
+		leave();
 	};
 	host.closeDialog = finish;
 	const command = async (name: string, payload?: unknown): Promise<CloneCommandResult> => {
@@ -496,9 +507,7 @@ export function openCloneRepositoryDialog(host: CloneRepositoryHost): void {
 			state.repositorySearchError[provider] = result.status === 'cancelled' ? '' :
 				cloneFailureText(result, 'Server repository search failed.');
 		}
-		const activeSearch = document.activeElement?.classList.contains('rb-clone-repository-search');
 		render();
-		if (activeSearch) content.querySelector<HTMLInputElement>('.rb-clone-repository-search')?.focus();
 	};
 	const selectSavedAccount = (provider: CloneProvider,
 		account: { provider: CloneProvider; server: string; accountLabel: string; accountId?: string }) => {
@@ -623,13 +632,20 @@ export function openCloneRepositoryDialog(host: CloneRepositoryHost): void {
 		state.info = 'Checking project trust…';
 		render();
 		try {
-			const requested = URI.file(state.destination);
 			const cloned = URI.file(state.clonedPath);
-			const normalize = (path: string) => {
-				const trimmed = path.replace(/[\\/]+$/, '');
-				return isWindows ? trimmed.toLowerCase() : trimmed;
+			// The clone command answers with the path as it resolved it: without blanks around it, without dots, and with a drive.
+			const plain = (path: string) => {
+				const full = URI.file(path.trim()).fsPath, parts: string[] = [];
+				for (const part of full.split(isWindows ? /[\\/]+/ : /\/+/)) {
+					if (part === '..') { if (parts.length > 1) parts.pop(); }
+					else if (part !== '.' && (part || !parts.length)) parts.push(part);
+				}
+				const resolved = parts.join('/');
+				// The name of another computer keeps both of its strokes.
+				return isWindows ? (/^[\\/]{2}/.test(full) ? '/' : '') + resolved.toLowerCase() : resolved;
 			};
-			if (!state.clonedPath || normalize(requested.fsPath) !== normalize(cloned.fsPath)) {
+			const requested = plain(state.destination), made = plain(state.clonedPath);
+			if (!state.clonedPath || requested !== made && !(isWindows && /^\/[^/]/.test(requested) && requested === made.slice(2))) {
 				throw new Error('The cloned location differs from the selected destination.');
 			}
 			const expected = trust === 'trust';
@@ -654,25 +670,13 @@ export function openCloneRepositoryDialog(host: CloneRepositoryHost): void {
 		renderStatus();
 		// Java's first import opens its own model and build-settings dialogs in
 		// this workbench. Release the Clone modal while that command runs, then
-		// restore it only if the importer needs the user to retry.
-		const releaseForJavaImport = cloneMode !== 'database';
-		const priorDisplay = backdrop.style.display;
-		if (releaseForJavaImport) {
-			backdrop.style.display = 'none';
-			host.closeDialog = undefined;
-		}
-		let result: CloneCommandResult;
-		try {
-			result = await command('rocketbrain.openClonedProject', { path: state.clonedPath,
-				openInNewWindow, safeMode: trust === 'safeMode',
-				...(placement && { placement }),
-				productMode: cloneMode === 'database' ? 'datagrip' : 'intellij' });
-		} finally {
-			if (releaseForJavaImport && !closed) {
-				backdrop.style.display = priorDisplay;
-				if (!host.closeDialog) host.closeDialog = finish;
-			}
-		}
+		// restore it only if the importer needs the user to retry. A layer that is
+		// only hidden still keeps the keys from every list and dialog after it.
+		if (cloneMode !== 'database') leave();
+		const result = await command('rocketbrain.openClonedProject', { path: state.clonedPath,
+			openInNewWindow, safeMode: trust === 'safeMode',
+			...(placement && { placement }),
+			productMode: cloneMode === 'database' ? 'datagrip' : 'intellij' });
 		if (closed) return;
 		if (result.status === 'opening' || result.status === 'attached' || result.status === 'imported' ||
 			result.status === 'review-required' || result.status === 'source-indexed' ||
@@ -721,6 +725,13 @@ export function openCloneRepositoryDialog(host: CloneRepositoryHost): void {
 		}
 		else {
 			state.stage = 'trust';
+			if (!backdrop.parentElement) {
+				// It covers the window again, so the keys are its own, wherever they went meanwhile.
+				if (!isLost()) previous = document.activeElement as HTMLElement;
+				host.root.append(backdrop);
+				if (!host.closeDialog) host.closeDialog = finish;
+				dialog.focus();
+			}
 			const nextStep: Record<string, string> = {
 				'cancelled': 'Opening the project was cancelled. You can try again.',
 				'setup-needed': 'The Java engine did not start. Choose how to open the project again.',
@@ -741,7 +752,28 @@ export function openCloneRepositoryDialog(host: CloneRepositoryHost): void {
 				'Clone complete. Open the cloned directory as a DataGrip project when you are ready.');
 		finish();
 	};
+	let shownStage: typeof state.stage | undefined;
+	/** The first control of a step has the keys: the address of the form, else the main button. While it clones the dialog itself has them, so that a second Enter does not cancel. */
+	const focusStep = () => {
+		const first = state.stage === 'form' ? content.querySelector<HTMLElement>('.rb-clone-input') ?? tabs.querySelector<HTMLElement>('.rb-clone-tab-selected') :
+			actions.querySelector<HTMLElement>('.rb-clone-primary');
+		(first ?? dialog).focus();
+	};
+	const nameOf = (control: Element) => control.getAttribute('aria-label') ?? control.querySelector('.rb-clone-tab-text')?.textContent ?? control.textContent;
 	const render = () => {
+		// Every control is made anew, and the focus goes with the old ones.
+		const isOwn = hasFocus(), had = shownStage === state.stage && dialog.contains(document.activeElement) ? document.activeElement as HTMLInputElement : undefined;
+		const name = had && nameOf(had), start = had?.selectionStart, end = had?.selectionEnd ?? null;
+		shownStage = state.stage;
+		draw();
+		if (!isOwn || !backdrop.parentElement) return;
+		// A list that arrives leaves the keys to the control that had them.
+		const same = had && [...dialog.querySelectorAll<HTMLInputElement>('button:not([disabled]), input:not([disabled]), select:not([disabled])')].find(control => control.tagName === had.tagName && nameOf(control) === name);
+		if (!same) { focusStep(); return; }
+		same.focus();
+		if (typeof start === 'number') same.setSelectionRange(start, end);
+	};
+	const draw = () => {
 		tabs.replaceChildren();
 		content.replaceChildren();
 		actions.replaceChildren();
@@ -1163,17 +1195,20 @@ export function openCloneRepositoryDialog(host: CloneRepositoryHost): void {
 	};
 	closeButton.addEventListener('click', () => { if (state.stage === 'cloning') void cancelClone(); else finish(); });
 	dialog.addEventListener('keydown', event => {
-		if (event.key === 'Escape') {
+		// A held Enter would answer every question on its way, the one about trust too.
+		if (event.key === 'Enter' && event.repeat) event.preventDefault();
+		else if (event.key === 'Escape') {
 			event.preventDefault(); event.stopPropagation();
 			if (state.stage === 'cloning') void cancelClone(); else if (state.stage !== 'opening') finish();
 		} else if (event.key === 'Tab') {
 			const focusable = [...dialog.querySelectorAll<HTMLButtonElement | HTMLInputElement | HTMLSelectElement>('button:not([disabled]), input:not([disabled]), select:not([disabled])')];
 			const first = focusable[0], last = focusable.at(-1);
-			if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+			if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog)) { event.preventDefault(); last?.focus(); }
 			else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
 		}
 	});
 	render();
+	focusStep();
 	void Promise.all([command('rocketbrain.cloneKnownAccounts'),
 		command('rocketbrain.cloneAccountsDetailed')]).then(([result, detailed]) => {
 		if (closed || result.status !== 'listed' || !Array.isArray(result.accounts)) return;
@@ -1230,6 +1265,7 @@ export function openCloneRepositoryDialog(host: CloneRepositoryHost): void {
 			if (clone) clone.disabled = !validClone();
 		}
 	}).catch(() => { /* The destination can still be chosen manually. */ });
-	win?.requestAnimationFrame(() => dialog.querySelector<HTMLElement>('.rb-clone-input, .rb-clone-tab')?.focus());
+	// A menu that opened the dialog may give the focus back to what had it before, a moment later.
+	win?.requestAnimationFrame(() => { if (!closed && !dialog.contains(document.activeElement)) focusStep(); });
 }
 // END ROCKETBRAIN CLONE REPOSITORY

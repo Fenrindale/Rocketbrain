@@ -594,10 +594,11 @@ export function keepFocusAfterPopups(root: HTMLElement): { dispose(): void } {
 		for (let at = node; at && at !== root; at = at.parentElement) { if (at.getAttribute?.('role') === 'menu') menu = at; if (at.parentElement === root && /^rb-/.test(String(at.className))) own = at; }
 		return menu ?? own;
 	};
-	const focused = (event: FocusEvent) => {
-		const node = event.target as HTMLElement | null; if (!node?.closest || node === document.body || node.closest('.monaco-menu, .menubar, .shadow-root-host')) return;
+	const note = (node: HTMLElement | null) => {
+		if (!node?.closest || node === document.body || node.closest('.monaco-menu, .menubar, .shadow-root-host')) return;
 		const popup = popupOf(node); last = [...last.filter(each => each.popup !== popup && each.popup?.isConnected !== false), { popup, node }];
 	};
+	const focused = (event: FocusEvent) => note(event.target as HTMLElement | null);
 	const isLost = () => !document.activeElement || document.activeElement === document.body;
 	const used = () => {
 		// A press on the title of a list has taken the focus from it already, and the list is still open.
@@ -608,15 +609,17 @@ export function keepFocusAfterPopups(root: HTMLElement): { dispose(): void } {
 			last.filter(each => each.popup?.isConnected !== false).at(-1)?.node.focus({ preventScroll: true });
 		});
 	};
+	// A press in a frame, such as the rows of a result, gives the frame the focus without a word to this page, which only loses it.
+	const left = () => { if (document.activeElement?.tagName === 'IFRAME') note(document.activeElement as HTMLElement); used(); };
 	// A menu that Code OSS opens over the field of a popup, such as the one with Paste, belongs to the popup, which would close at a press beside
 	// itself and take the field away. The scroll bar of a long menu needs the press.
 	const pressed = (event: PointerEvent) => {
 		const path = (event.composedPath?.() ?? []) as HTMLElement[], isIn = (name: string) => path.some(at => at.classList?.contains(name)); if (isIn('context-view') && !isIn('scrollbar')) event.stopImmediatePropagation();
 	};
-	document.addEventListener('focusin', focused, true); view.addEventListener('blur', used);
+	document.addEventListener('focusin', focused, true); view.addEventListener('blur', left);
 	for (const type of ['pointerdown', 'click', 'keydown', 'keyup']) view.addEventListener(type, used, true);
 	view.addEventListener('pointerdown', pressed, true);
-	return { dispose() { document.removeEventListener('focusin', focused, true); view.removeEventListener('blur', used); view.removeEventListener('pointerdown', pressed, true); for (const type of ['pointerdown', 'click', 'keydown', 'keyup']) view.removeEventListener(type, used, true); } };
+	return { dispose() { document.removeEventListener('focusin', focused, true); view.removeEventListener('blur', left); view.removeEventListener('pointerdown', pressed, true); for (const type of ['pointerdown', 'click', 'keydown', 'keyup']) view.removeEventListener(type, used, true); } };
 }
 export function showRecordedMenu(root: HTMLElement, point: { x: number; y: number }, label: string,
 	entries: RecordedMenuEntry[]): () => void {

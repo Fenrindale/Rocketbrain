@@ -22,11 +22,25 @@ function rocketbrainFieldKey(event) {
   return event.shiftKey && [45, 46].includes(event.keyCode);
 }
 
+// A popup of the window that ends gives the focus back to the frame that had it. This page around the web view has it then, and the web view
+// hears no key: neither the arrows of a grid nor the Escape that closes a popup of its own. So the focus goes on to the web view, unless
+// something else in the window has taken it by then.
+const passFocus = `		// The focus that comes to this page belongs to the web view in it.
+		window.addEventListener('focus', () => setTimeout(() => {
+			const view = getActiveFrame();
+			if (view?.contentWindow && document.hasFocus() && document.activeElement !== view) {
+				view.contentWindow.focus();
+			}
+		}, 50));`;
+
 const indented = text => text.split('\n').map(line => line.replace(/^( {2})*/u, spaces => '\t'.repeat(2 + spaces.length / 2))).join('\n');
 // The scroll bars of a web view are thin and dim without arrows, as those of our windows (rocketbrainWorkbench.css). Chromium draws arrows
 // with the standard scrollbar-color and passes over ::-webkit-scrollbar.
 const scrollBars = [
-  ['\t\t\thtml {\n\t\t\t\tscrollbar-color: var(--vscode-scrollbarSlider-background) var(--vscode-editor-background);\n\t\t\t}\n\n', ''],
+  // Without that colour a page that sets scrollbar-width gets the light bar of the system in a dark theme. Ours does not, but one of another
+  // extension may: such a page keeps the rule, and with it the bars of Code OSS.
+  ['\t\t\thtml {\n\t\t\t\tscrollbar-color: var(--vscode-scrollbarSlider-background) var(--vscode-editor-background);\n\t\t\t}\n\n',
+    "\t\t\t${/^(?:rocketbrain-local|vscode)\\./.test(searchParams.get('extensionId') || 'vscode.') ? '' : 'html { scrollbar-color: var(--vscode-scrollbarSlider-background) var(--vscode-editor-background); }'}\n\n"],
   ['\t\t\t::-webkit-scrollbar {\n\t\t\t\twidth: 10px;\n\t\t\t\theight: 10px;\n\t\t\t}\n',
     '\t\t\t::-webkit-scrollbar {\n\t\t\t\twidth: 8px;\n\t\t\t\theight: 8px;\n\t\t\t\tbackground: transparent;\n\t\t\t}\n\n\t\t\t::-webkit-scrollbar-button {\n\t\t\t\tdisplay: none;\n\t\t\t}\n'],
   ['\t\t\t::-webkit-scrollbar-corner {\n\t\t\t\tbackground-color: var(--vscode-editor-background);\n', '\t\t\t::-webkit-scrollbar-corner {\n\t\t\t\tbackground: transparent;\n'],
@@ -38,7 +52,7 @@ const edits = [
   ['\t\tconst handleInnerKeydown = (e) => {\n',
     '\t\tconst handleInnerKeydown = (e) => {\n\t\t\tif (rocketbrainFieldKey(e)) {\n\t\t\t\treturn;\n\t\t\t}\n\n'],
   ["\t\t/**\n\t\t * @param {'did-keydown' | 'did-keyup'} channel\n",
-    `${indented(rocketbrainFieldKey.toString())}\n\n\t\t/**\n\t\t * @param {'did-keydown' | 'did-keyup'} channel\n`],
+    `${indented(rocketbrainFieldKey.toString())}\n\n${passFocus}\n\n\t\t/**\n\t\t * @param {'did-keydown' | 'did-keyup'} channel\n`],
 ];
 
 function replaceOnce(source, before, after) {

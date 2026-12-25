@@ -176,7 +176,8 @@ function createEngineTexts(vscode, tell, addressFor = document => document.uri.t
   function compare(address, copy) {
     if (!copy?.isOfDisk || !isCurrent(address, copy) || copy.document.uri.scheme !== 'file') return undefined;
     const { document } = copy, text = document.getText();
-    try { if (fs.readFileSync(document.uri.fsPath, 'utf8').replace(/^\uFEFF/u, '') === text) return undefined; } catch { return undefined; } // News of its own tells of a file that is gone.
+    // It reads in the charset that the build names for the sources, and only these letters are the same in all of them.
+    try { if (/^\p{ASCII}*$/u.test(text) && fs.readFileSync(document.uri.fsPath, 'utf8').replace(/^\uFEFF/u, '') === text) return undefined; } catch { return undefined; } // News of its own tells of a file that is gone.
     copy.isOfDisk = false; copy.given = document.version;
     return tell(CHANGE, { textDocument: { uri: address, version: document.version }, contentChanges: [{ text }] });
   }

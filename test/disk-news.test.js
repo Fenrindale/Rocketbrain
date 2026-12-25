@@ -139,12 +139,13 @@ async function fileEditors(t) {
       export const importAMDNodeModule = async () => library;` } });
   const loose = (own = {}) => new Proxy(own, { get: (_, key) => key in own ? own[key] : typeof key !== 'string' || key === 'then' ? undefined : /^on[A-Z]/u.test(key) ? () => ({ dispose() {} }) : () => undefined });
   const event = () => { const list = new Set(); return { on: run => { list.add(run); return { dispose: () => list.delete(run) }; }, fire: value => { for (const run of [...list]) run(value); } }; };
-  /** The text of a tab. All its lines get the end that most of them have. */
+  /** The text of a tab. All its lines get the end that most of them have, and a mark at the start is kept apart. One that is too large is given in pieces only. */
   const pageOf = (uri, first) => {
-    const changed = event(), even = text => { const ends = text.match(/\r\n|\r|\n/gu) ?? []; return text.replace(/\r\n|\r|\n/gu, ends.filter(end => end !== '\n').length > ends.length / 2 ? '\r\n' : '\n'); }, undone = [];
+    const changed = event(), mark = /^\uFEFF?/u.exec(first)[0], even = all => { const text = all.replace(/^\uFEFF/u, ''), ends = text.match(/\r\n|\r|\n/gu) ?? []; return text.replace(/\r\n|\r|\n/gu, ends.filter(end => end !== '\n').length > ends.length / 2 ? '\r\n' : '\n'); }, undone = [];
     let now = { text: even(first), id: 1 }, version = 1; const become = (next, isUndoing = false) => { now = next; version++; changed.fire({ isUndoing, isRedoing: false }); };
-    return { uri, getValue: () => now.text, getVersionId: () => version, getAlternativeVersionId: () => now.id, getLanguageId: () => 'java', isDisposed: () => false, isAttachedToEditor: () => true, dispose() {}, pushStackElement() {}, onWillDispose: () => ({ dispose() {} }), onDidChangeLanguage: () => ({ dispose() {} }), onDidChangeContent: changed.on,
-      createSnapshot() { let text = now.text; return { read() { const part = text; text = null; return part; } }; }, put(text) { if (even(text) === now.text) return; undone.push(now); become({ text: even(text), id: version + 1 }); }, undo() { become(undone.pop(), true); } };
+    const page = { uri, isHuge: false, isTooLargeForHeapOperation: () => page.isHuge, getValue() { if (page.isHuge) throw new Error('Operation would exceed heap memory limits'); return now.text; }, getVersionId: () => version, getAlternativeVersionId: () => now.id, getLanguageId: () => 'java', isDisposed: () => false, isAttachedToEditor: () => true, dispose() {}, pushStackElement() {}, onWillDispose: () => ({ dispose() {} }), onDidChangeLanguage: () => ({ dispose() {} }), onDidChangeContent: changed.on,
+      createSnapshot() { let text = mark + now.text; return { read() { const part = text; text = null; return part; } }; }, put(text) { if (even(text) === now.text) return; undone.push(now); become({ text: even(text), id: version + 1 }); }, undo() { become(undone.pop(), true); } };
+    return page;
   };
   let backup; const pages = new Map(), isMuted = { now: false }, provider = new code.InMemoryFileSystemProvider(), told = provider.onDidChangeFile; t.after(() => provider.dispose());
   Object.defineProperty(provider, 'onDidChangeFile', { value: run => told(changes => { if (!isMuted.now) run([...changes]); }) });
@@ -225,11 +226,31 @@ test('the question stays away where nobody else has written', real, async t => {
   // Lines that end in two ways, a mark at the start, and letters that the encoding lacks.
   const mixed = await open('int one;\r\nint two;\nint three;\r\n'); mixed.type(`${mixed.text()}int four;`); await focus(); assert.equal(isAsked(), false); await mixed.save(); await quiet(mixed, 'int one;\r\nint two;\r\nint three;\r\nint four;');
   const marked = await open('\uFEFFint one;'); assert.equal(marked.text(), 'int one;'); marked.type('int two;'); await focus(); assert.equal(isAsked(), false); await marked.save(); await quiet(marked, 'int two;', '\uFEFFint two;');
+  const twice = await open('\uFEFF\uFEFFint one;'); assert.equal(twice.text(), 'int one;'); for (const text of ['int two;', 'int three;']) { twice.type(text); await focus(); assert.equal(isAsked(), false); await twice.save(); await quiet(twice, text, `\uFEFF\uFEFF${text}`); }
   const latin = await open(Buffer.from('caf\u00E9', 'latin1'), { encoding: 'windows1252' }); assert.equal(latin.text(), 'caf\u00E9'); latin.type('caf\u00E9 \uAC00'); await focus(); assert.equal(isAsked(), false); await latin.save(); latin.type('caf\u00E9 \uAC00!'); await focus(); await latin.save();
   assert.deepEqual([latin.text(), (await latin.raw()).toString('latin1'), isAsked(), latin.isDirty()], ['caf\u00E9 \uAC00!', 'caf\u00E9 ?!', false, false]);
   // The same text in another encoding, chosen for the file.
   await latin.model.setEncoding('utf8', 0); await wait(40); assert.deepEqual([await latin.disk(), isAsked(), latin.isDirty()], ['caf\u00E9 \uAC00!', false, false]);
   assert.deepEqual(failed, []);
+});
+
+test('a file with unsaved text takes the place of another one, whose tab is open', real, async t => {
+  const { open, failed, isAsked, answer, focus, pause, textFiles } = await fileEditors(t);
+  // Code OSS moves the file and gives the tab that is there the unsaved text. The disk tells of it at any time.
+  const moved = async isTold => { const till = await open('int target;'); await till.write('int source;', { isTold: false }); await textFiles.files.resolve(till.uri, { reload: { async: false }, contents: { text: 'int source; int typed;' } }); if (isTold) await till.write('int source;'); return till; };
+  for (const isTold of [false, true]) {
+    const till = await moved(isTold); await pause(); await focus(); assert.deepEqual([till.text(), till.isDirty(), await till.disk(), isAsked()], ['int source; int typed;', true, 'int source;', false]);
+    await till.save(); assert.deepEqual([await till.disk(), till.isDirty(), isAsked()], ['int source; int typed;', false, false]);
+    const other = await moved(isTold); await pause(); await other.write('int out;', { isTold }); await other.save(); assert.deepEqual([await other.disk(), isAsked()], ['int out;', true], 'somebody else has written since'); await answer('Load FS Changes'); assert.deepEqual([other.text(), other.isDirty()], ['int out;', false]);
+  }
+  assert.deepEqual(failed, []);
+});
+
+test('a text that is too large to be read as a whole is written all the same', real, async t => {
+  const { open, failed, isAsked, focus } = await fileEditors(t), till = await open('int one;');
+  till.page.isHuge = true; for (const text of ['int two;', 'int three;']) { till.type(text); await focus(); await till.save(); assert.deepEqual([await till.disk(), till.isDirty(), isAsked()], [text, false, false]); }
+  // Most of it is taken away again.
+  till.page.isHuge = false; till.type('int four;'); await focus(); assert.equal(isAsked(), false); await till.save(); assert.deepEqual([await till.disk(), till.isDirty(), isAsked()], ['int four;', false, false]); assert.deepEqual(failed, []);
 });
 
 test('Keep Memory Changes writes the file in its encoding', real, async t => {

@@ -112,8 +112,8 @@ export function connectCompletionKeys(host: CompletionKeysHost): void {
 				if (text === '.' && hasCommands) { const at = editor.getPosition(); if (at && editor.getModel()?.getLineContent(at.lineNumber)[at.column - 2] === '.') return; }
 				isAsked = false; controller.acceptSelectedSuggestion(true, false); typed = { sign: text, kind };
 				const model = editor.getModel(), caret = editor.getPosition(); if (!model || !caret) return;
-				// A package of an import brings its dot with it, and the typed one takes the place of that.
-				if (text === '.' && kind === packageKind && model.getLineContent(caret.lineNumber)[caret.column - 2] === '.') { const at = caret.column - 1; editor.executeEdits('rocketbrain.completion', [{ range: new Range(caret.lineNumber, at, caret.lineNumber, at + 1), text: '' }], [new Selection(caret.lineNumber, at, caret.lineNumber, at)]); }
+				// A package brings its dot with it, and the typed sign takes the place of that, at each caret.
+				if (kind === packageKind) { const dots = (editor.getSelections() ?? []).filter((one: Selection) => one.isEmpty() && model.getLineContent(one.positionLineNumber)[one.positionColumn - 2] === '.'); if (dots.length) editor.executeEdits('rocketbrain.completion', dots.map(({ positionLineNumber: line, positionColumn: column }: Selection) => ({ range: new Range(line, column - 1, line, column), text: '' }))); }
 				if (!callKinds.has(kind)) return;
 				const { from, to, at } = completionBefore(model.getLineContent(caret.lineNumber), caret.column - 1, text), end = new Selection(caret.lineNumber, at + 1, caret.lineNumber, at + 1);
 				if (from !== undefined && to !== undefined) editor.executeEdits('rocketbrain.completion', [{ range: new Range(caret.lineNumber, from + 1, caret.lineNumber, to + 1), text: '' }], [end]); else if (at !== caret.column - 1) editor.setSelection(end);

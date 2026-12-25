@@ -191,11 +191,13 @@ function registerJavaCommandCompletion(vscode, { java, isActive = () => true }) 
     const { document } = editor, { start, end } = place.value ?? place, windows = java.refactoringWindows, quiet = { stopBefore: false, stopAfter: false, isJoined: true };
     // The windows of the app are told the code. If it were selected, the next letter would take its place while the engine thinks about it.
     if (!await writeStep(vscode, editor, place.isOpen ? [{ start: at, end: at, text: ';' }] : [], windows ? [at, at] : [start, end], { text, ...quiet })) return undefined; const now = place.isOpen ? `${text.slice(0, at)};${text.slice(at)}` : text;
-    try { await (windows ? windows.run(INTRODUCED[row], { text: now, start, end }) : execute(KEYS[row])); }
+    let isDone = false; try { isDone = await (windows ? windows.run(INTRODUCED[row], { text: now, start, end, isJoined: place.isOpen === true }) : execute(KEYS[row])) === true; }
     finally {
-      // A letter can come first each time, so it is tried until none does.
-      for (const end = Date.now() + PATIENCE; place.isOpen; await pause(15)) {
-        const typed = typedSince(now, at, document.getText()); if (typed === undefined || document.isClosed || document.offsetAt(editor.selection.active) > at + typed.length || await writeStep(vscode, editor, [{ start: at + typed.length, end: at + typed.length + 1, text: '' }], undefined, quiet) || Date.now() > end) break;
+      // It ends the new line when something came of it. A letter can come first each time, so it is tried until none does.
+      for (const end = Date.now() + PATIENCE; place.isOpen && !isDone; await pause(15)) {
+        // Who went on further down has left it at the end of its line.
+        const found = document.getText(), typed = typedSince(now, at, found), isLeft = found.startsWith(now.slice(0, at + 1)) && /[\r\n]/u.test(found[at + 1] ?? '\n'), spot = typed !== undefined ? at + typed.length : isLeft ? at : undefined;
+        if (spot === undefined || document.isClosed || await writeStep(vscode, editor, [{ start: spot, end: spot + 1, text: '' }], undefined, quiet) || Date.now() > end) break;
       }
     }
     return undefined;

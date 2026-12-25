@@ -13,7 +13,7 @@ const { patchCaretKeys, patchMouseController, patchMouseHandler, viewControllerP
 const { debugEditorActionsPath, debugEditorActionsSha256, patchDebugEditorActions } = require('./java-debug-shortcuts.cjs');
 const { sourcePath: breakpointGutterPath, sourceSha256: breakpointGutterSha256,
   patchBreakpointGutter, patchBreakpointHint, patchBreakpointLook } = require('./java-gutter-breakpoints.cjs');
-const { sourcePath: breakpointModePath, patchSource: patchBreakpointModeSource } = require('./debug-breakpoint-mode.cjs');
+const { sourcePath: breakpointModePath, patchSource: patchBreakpointModeSource, widgetPath: breakpointWidgetPath, patchWidget: patchBreakpointWidget, servicePath: debugServicePath, patchService: patchDebugService } = require('./debug-breakpoint-mode.cjs');
 const { sourcePath: editorTabClosePath, patchSource: patchEditorTabCloseSource,
   patchCompiled: patchEditorTabCloseCompiled } = require('./editor-tab-close-selection.cjs');
 const { sourcePath: editorTabPlacementPath, patchSource: patchEditorTabPlacementSource,
@@ -393,6 +393,8 @@ function installSourcePatch(checkout) {
   const debugEditorFile = path.join(checkout, debugEditorActionsPath);
   const breakpointGutterFile = path.join(checkout, breakpointGutterPath);
   const breakpointModeFile = path.join(checkout, breakpointModePath), breakpointModePatched = patchBreakpointModeSource(fs.readFileSync(breakpointModeFile, 'utf8'));
+  const breakpointWidgetFile = path.join(checkout, breakpointWidgetPath), breakpointWidgetPatched = patchBreakpointWidget(fs.readFileSync(breakpointWidgetFile, 'utf8'));
+  const debugServiceFile = path.join(checkout, debugServicePath), debugServicePatched = patchDebugService(fs.readFileSync(debugServiceFile, 'utf8'));
   const editorTabCloseFile = path.join(checkout, editorTabClosePath);
   const editorTabPlacementFile = path.join(checkout, editorTabPlacementPath);
   const sideTabsFile = path.join(checkout, sideTabsPath);
@@ -563,6 +565,8 @@ function installSourcePatch(checkout) {
   fs.writeFileSync(debugEditorFile, debugEditorPatched);
   fs.writeFileSync(breakpointGutterFile, breakpointGutterPatched);
   fs.writeFileSync(breakpointModeFile, breakpointModePatched);
+  fs.writeFileSync(breakpointWidgetFile, breakpointWidgetPatched);
+  fs.writeFileSync(debugServiceFile, debugServicePatched);
   fs.writeFileSync(editorTabCloseFile, editorTabClosePatched);
   fs.writeFileSync(editorTabPlacementFile, editorTabPlacementPatched);
   fs.writeFileSync(sideTabsFile, sideTabsPatched);

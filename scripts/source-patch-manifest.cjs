@@ -64,6 +64,8 @@ const tracked = [
   'src/vs/workbench/contrib/chat/browser/chat.shared.contribution.ts',
   'src/vs/workbench/contrib/codeEditor/browser/editorLineNumberMenu.ts',
   'src/vs/workbench/contrib/debug/browser/breakpointEditorContribution.ts',
+  'src/vs/workbench/contrib/debug/browser/breakpointWidget.ts',
+  'src/vs/workbench/contrib/debug/browser/debugService.ts',
   'src/vs/workbench/contrib/debug/common/debugModel.ts',
   'src/vs/workbench/contrib/debug/browser/debugEditorActions.ts',
   'src/vs/workbench/contrib/webview/browser/pre/index.html',

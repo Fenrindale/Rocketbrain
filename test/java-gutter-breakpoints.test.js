@@ -24,7 +24,7 @@ test('the class names are those of the workbench, and the build uses all changes
 });
 
 /** The debugger's part of an editor with these glyphs beside line 5. `text`: the lines of the file, `breakpoints`: those of the debugger, `numbers`: how wide the numbers are. */
-async function open(glyphs, { text: written = '', breakpoints = [], programs = [], settings = {}, numbers = 40, language = 'java' } = {}) {
+async function open(glyphs, { text: written = '', breakpoints = [], programs = [], settings = {}, numbers = 40, language = 'java', scheme = 'file' } = {}) {
   const source = fs.readFileSync(path.join(checkout, sourcePath), 'utf8').replaceAll('\r\n', '\n'); assert.equal(createHash('sha256').update(source).digest('hex'), sourceSha256);
   const given = { 'range.js': 'export class Range { constructor(...at) { [this.startLineNumber, this.startColumn, this.endLineNumber, this.endColumn] = at; } equalsRange(other) { return JSON.stringify(this) === JSON.stringify(other); } }', 'editorOptions.js': 'export const EditorOption = { lineNumbers: 76 };',
     'debug.js': 'export const IDebugService = () => {}, CONTEXT_BREAKPOINT_WIDGET_VISIBLE = { bindTo() {} }, State = {}, BreakpointWidgetContext = {}, BREAKPOINT_EDITOR_CONTRIBUTION_ID = "";', 'editorBrowser.js': 'export const MouseTargetType = { GUTTER_GLYPH_MARGIN: 2, GUTTER_LINE_NUMBERS: 3 }, ContentWidgetPositionPreference = {};', 'browser.js': 'export const isSafari = false;', 'canIUse.js': 'export const BrowserFeatures = { pointerEvents: true };',
@@ -38,7 +38,7 @@ async function open(glyphs, { text: written = '', breakpoints = [], programs = [
     tsconfigRaw: { compilerOptions: { experimentalDecorators: true, useDefineForClassFields: false, target: 'ES2022' } } });
   const module = { exports: {} }; Function('module', 'exports', text)(module, module.exports);
   const listeners = {}, hints = new Map(), points = [], lines = written.split('\n'), drawn = { marks: [], grounds: [], offer: undefined };
-  const model = { uri: 'file:///Loops.java', getVersionId: () => 1, getLanguageId: () => language, getValue: () => written, getLineCount: () => lines.length, getLineContent: line => lines[line - 1], getLineFirstNonWhitespaceColumn: line => lines[line - 1].search(/\S/u) + 1, validateRange: range => range, getDecorationRange: id => ranges.get(id) ?? null }, ranges = new Map();
+  const model = { uri: { scheme, path: '/Loops.java' }, getVersionId: () => 1, getLanguageId: () => language, getValue: () => written, getLineCount: () => lines.length, getLineContent: line => lines[line - 1], getLineFirstNonWhitespaceColumn: line => lines[line - 1].search(/\S/u) + 1, validateRange: range => range, getDecorationRange: id => ranges.get(id) ?? null }, ranges = new Map();
   const never = { dispose() {} }, on = name => run => { listeners[name] = run; return never; }; let last = 0;
   const editor = { onMouseDown: on('down'), onMouseMove: on('move'), onMouseLeave: on('leave'), onDidChangeModel: () => never, onDidChangeModelDecorations: on('moved'), onDidChangeConfiguration: on('options'), getModel: () => model, hasModel: () => true, getLayoutInfo: () => ({ lineNumbersWidth: numbers }),
     createDecorationsCollection: () => ({ set: list => { drawn.grounds = list; }, clear() { drawn.grounds = []; } }),
@@ -102,4 +102,6 @@ test('a breakpoint is offered where its mark will stand, not on a mark', real, a
   const beside = await open([], { text: LOOPS, settings: { [setting]: false } }); await beside.draw(); beside.rest('cgmr', { line: 6 }); assert.deepEqual([beside.drawn.offer.lineNumberClassName, beside.drawn.offer.glyphMarginClassName], [undefined, 'codicon codicon-debug-hint']);
   // A number alone selects its line without the setting, and always in SQL.
   assert.deepEqual(beside.rest('line-numbers', { line: 6, type: 3 }), []); const sql = await open([], { text: 'select 1;', language: 'sql' }); await sql.draw(); assert.deepEqual([sql.rest('line-numbers', { line: 1, type: 3 }), sql.rest('cgmr', { line: 1 })], [[], [[1, 'Click to add a breakpoint']]]);
+  // The older side of a comparison is no text of the program.
+  const older = await open([], { text: LOOPS, scheme: 'git' }); await older.draw(); assert.deepEqual(older.rest('line-numbers', { line: 6, type: 3 }), []);
 });

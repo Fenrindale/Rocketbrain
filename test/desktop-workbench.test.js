@@ -5139,21 +5139,13 @@ function fileConflictFixture({ dirty: startsDirty = false } = {}) {
   const emit = (name, value) => listeners.get(name)?.(value);
   const resource = { scheme: 'file', authority: '', path: '/project/src/Worker.java', fsPath: 'C:\\project\\src\\Worker.java',
     query: '', toString: () => 'file:///project/src/Worker.java' };
-  let disk = 'base';
-  let diskExists = true;
-  let readFails = false;
-  let writeFails = false;
-  let mtime = 1;
-  let buffer = 'base';
-  let version = 1;
-  let dirty = startsDirty;
-  let saving;
+  let disk = 'base', diskExists = true, readFails = false, writeFails = false, mtime = 1, buffer = 'base', version = 1, dirty = startsDirty, saving;
   const writes = [];
   const model = {
     resource, isResolved: () => true, isDirty: () => dirty, getEncoding: () => 'utf8',
     hasState: state => state === 2 && Boolean(saving), joinState: state => state === 2 && saving ? saving.done : Promise.resolve(),
     async resolve() { if (dirty || saving) return; buffer = disk; version++; emit('resolve', { model }); },
-    textEditorModel: { getValue: () => buffer, getVersionId: () => version },
+    textEditorModel: { getValue: () => buffer, getVersionId: () => version, isTooLargeForHeapOperation: () => false },
     createSnapshot() { const value = buffer; return { read() { const chunk = this.done ? null : value; this.done = true; return chunk; } }; },
     async revert() {
       if (!diskExists) throw Error('The disk file is missing');
@@ -10419,7 +10411,7 @@ test('Clone releases its modal while Java first-import settings are reviewed', a
   const settings = descendants(workbench.root).find(element =>
     element.attributes.get('aria-label') === 'Gradle Settings');
   assert.ok(settings, 'Java import can open the build-settings dialog');
-  assert.equal(cloneBackdrop.style.display, 'none');
+  assert.equal(cloneBackdrop.parentElement, undefined);
   descendants(settings).find(element => element.tag === 'button' && element.textContent === 'Continue').click();
   await flush(); await flush();
   assert.equal(choices[0].status, 'continue');

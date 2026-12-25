@@ -39,7 +39,8 @@ class JavaDebugAdapter {
   // A breakpoint that logs and does not stop gives a line for each round of a loop: the lines that came together go on together.
   show(message) {
     const body = message.type === 'event' && message.event === 'output' ? message.body : undefined;
-    if (body?.category !== 'console' || typeof body.output !== 'string' || Object.keys(body).length !== 2) return this.send(message);
+    // The engine fills in what a line does not have: no value, the source line 0.
+    if (body?.category !== 'console' || typeof body.output !== 'string' || body.source || body.line || body.variablesReference || body.group || body.data) return this.send(message);
     if (this.lines) this.lines.body.output += body.output; else this.lines = { ...message, body: { ...body } };
   }
   flush() { const { lines } = this; this.lines = undefined; if (lines) this.fire(lines); }

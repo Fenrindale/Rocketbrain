@@ -78,11 +78,19 @@ async function runOriginalCompletionCommand(vscode, original) {
  */
 async function intoBrackets(vscode, editor, pause) {
   const { document, selection: { active: { line, character } } } = editor, text = document.lineAt(line).text; if (text.slice(character - 2, character) !== '()') return;
-  // The line goes down when the import comes.
-  const isThere = () => vscode.window.activeTextEditor === editor && !document.isClosed && editor.selections.length === 1 && editor.selection.isEmpty && editor.selection.active.character === character && document.lineAt(editor.selection.active.line).text === text;
-  for (let left = 15; left && isThere(); left--) {
-    const inside = new vscode.Position(editor.selection.active.line, character - 1), help = await vscode.commands.executeCommand('vscode.executeSignatureHelpProvider', document.uri, inside); if (!isThere()) return;
-    if (help?.signatures?.length) { const at = new vscode.Position(editor.selection.active.line, character - 1); if (help.signatures.some(one => one.parameters?.length)) { const now = document.getText(), place = document.offsetAt(at); await selectIn(vscode, editor, now, [place, place]); } return; }
+  // What was typed behind the brackets since then, when it can only be an argument; undefined when something else happened. The line goes down when the import comes.
+  const typed = () => {
+    const { active, isEmpty } = editor.selection; if (vscode.window.activeTextEditor !== editor || document.isClosed || editor.selections.length !== 1 || !isEmpty) return undefined;
+    const now = document.lineAt(active.line).text, end = character + now.length - text.length, words = now.slice(character, end);
+    return end >= character && now === text.slice(0, character) + words + text.slice(character) && active.character >= character && active.character <= end && /^(?:$|[\p{L}\p{N}_$"'(!~-])/u.test(words) ? words : undefined;
+  };
+  for (let left = 15; left && typed() !== undefined; left--) {
+    const inside = new vscode.Position(editor.selection.active.line, character - 1), help = await vscode.commands.executeCommand('vscode.executeSignatureHelpProvider', document.uri, inside), words = typed(); if (words === undefined) return;
+    if (help?.signatures?.length) {
+      if (!help.signatures.some(one => one.parameters?.length)) return; const now = document.getText(), place = document.offsetAt(new vscode.Position(editor.selection.active.line, character - 1)), end = place + 1 + words.length;
+      // The bracket goes behind the letters, so they and a quote that the editor closed stay as they are. A letter that comes first makes another round.
+      const written = words ? writeStep(vscode, editor, [{ start: place, end: place + 1, text: '' }, { start: end, end, text: ')' }], undefined, { text: now, stopBefore: false, stopAfter: false }) : selectIn(vscode, editor, now, [place, place]); if (await written) return;
+    }
     await new Promise(done => { setTimeout(done, pause); });
   }
 }

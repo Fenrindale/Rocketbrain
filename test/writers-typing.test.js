@@ -36,11 +36,14 @@ async function shownAfter({ marked, languageId = 'java', start }, when, key) {
     return page.shown();
   } finally { clock.release(); }
 }
-/** Tries a letter and an arrow at each moment. The letter comes first, and the writer gives up or does its work with it, or it comes behind all. */
+/**
+ * Tries a letter and an arrow at each moment. The letter comes first, and the writer gives up or does its work with it, or it comes behind all.
+ * follows: the writer takes the letter along, so it stands at the new place in any case.
+ */
 async function typedOn(name, writer) {
-  const done = await shownAfter(writer), typed = text => text.replace(/«[^»]*»|\|/u, 'x|'), seen = new Set(), first = typed(writer.marked), last = typed(done); assert.equal(done, writer.done, name); const known = [first, last, await shownAfter({ ...writer, marked: first }).catch(() => first)];
+  const done = await shownAfter(writer), typed = text => text.replace(/«[^»]*»|\|/u, 'x|'), seen = new Set(), first = typed(writer.marked), last = typed(done); assert.equal(done, writer.done, name); const known = writer.follows ? [last] : [first, last, await shownAfter({ ...writer, marked: first }).catch(() => first)];
   for (let when = 0; when <= 160; when += 4) { const shown = await shownAfter(writer, when, 'x'); assert.ok(known.includes(shown), `${name}, a letter after ${when} ms:\n${shown}`); seen.add(shown); }
-  assert.ok(seen.has(first) && seen.has(last), `${name}: the letter was tried before and behind the change`);
+  assert.ok((writer.follows || seen.has(first)) && seen.has(last), `${name}: the letter was tried before and behind the change`);
   for (let when = 0; when <= 160; when += 8) assert.notEqual(await shownAfter(writer, when, writer.arrow ?? 'ArrowDown'), done, `${name}, the caret came back after ${when} ms`);
 }
 /** Plays the popup that lists the rows at the caret. */
@@ -67,7 +70,7 @@ test('typing on behind Surround With and Unwrap', real, async () => {
 
 test('typing on behind the brackets that a completed row gets later', real, async () => {
   await typedOn('a call', { marked: java('dim|;'), done: java('dim(|);'), start: page => bracketsLater(page.vscode, { call: 'one' }, () => ({ insert: '()', move: 1 })) });
-  await typedOn('a new object', { marked: java('new Lamp()|;'), done: java('new Lamp(|);'), start: page => { page.on('vscode.executeSignatureHelpProvider', async () => { await later(20); return { signatures: [{ parameters: [{}] }] }; }); return bracketsLater(page.vscode, { isNew: true }, bracketsAfter); } });
+  await typedOn('a new object', { follows: true, marked: java('new Lamp()|;'), done: java('new Lamp(|);'), start: page => { page.on('vscode.executeSignatureHelpProvider', async () => { await later(20); return { signatures: [{ parameters: [{}] }] }; }); return bracketsLater(page.vscode, { isNew: true }, bracketsAfter); } });
 });
 
 test('typing on behind Extract Routine', real, async () => {

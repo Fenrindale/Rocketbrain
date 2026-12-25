@@ -42,7 +42,7 @@ const lookEdits = [
   ["const breakpointHelperDecoration: IModelDecorationOptions = {\n\tdescription: 'breakpoint-helper-decoration',\n\tglyphMarginClassName: ThemeIcon.asClassName(icons.debugBreakpointHint),\n",
     "const breakpointHelperDecoration = (isOverNumber: boolean): IModelDecorationOptions => ({\n\tdescription: 'breakpoint-helper-decoration',\n\t...breakpointOffer(isOverNumber),\n"],
   ["\"Click to add a breakpoint\")),\n\tstickiness: TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges\n};\n", "\"Click to add a breakpoint\")),\n\tstickiness: TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges\n});\n"],
-  ['e.target.type === MouseTargetType.GUTTER_LINE_NUMBERS) && this.debugService', 'e.target.type === MouseTargetType.GUTTER_LINE_NUMBERS && isBreakpointByNumber(this.isOverNumber, model.getLanguageId())) && this.debugService'],
+  ['e.target.type === MouseTargetType.GUTTER_LINE_NUMBERS) && this.debugService', 'e.target.type === MouseTargetType.GUTTER_LINE_NUMBERS && isBreakpointByNumber(this.isOverNumber, model.getLanguageId(), model.uri.scheme)) && this.debugService'],
   ['\t\t\t\t}, breakpointHelperDecoration\n', '\t\t\t\t}, breakpointHelperDecoration(this.isOverNumber)\n'],
   ['showBreakpointsInOverviewRuler: boolean): { range: Range; options: IModelDecorationOptions }[] {', 'showBreakpointsInOverviewRuler: boolean, isOverNumber = false): { range: Range; options: IModelDecorationOptions }[] {'],
   ['showBreakpointsInOverviewRuler, hasOtherBreakpointsOnLine),\n', 'showBreakpointsInOverviewRuler, hasOtherBreakpointsOnLine, isOverNumber),\n'],

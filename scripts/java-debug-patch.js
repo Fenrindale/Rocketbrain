@@ -24,6 +24,10 @@ const INSPECTION_SOURCE_SHA256 = '9e4ecb59403bacf8f2dc7ef537a13717a17981ad0636b1
 const STEP_SOURCE_ENTRY = 'com/microsoft/java/debug/core/adapter/handler/StepRequestHandler.java';
 const STEP_SOURCE_URL = `https://raw.githubusercontent.com/microsoft/java-debug/${SOURCE_COMMIT}/com.microsoft.java.debug.core/src/main/java/${STEP_SOURCE_ENTRY}`;
 const STEP_SOURCE_SHA256 = '0fd14198967e13437ab3010627671ed9409d33d8427397a5e1fde7f78db7bf81';
+const REPLACE_SOURCE_NAME = 'JavaHotCodeReplaceProvider.java';
+const REPLACE_SOURCE_ENTRY = 'com/microsoft/java/debug/plugin/internal/' + REPLACE_SOURCE_NAME;
+const REPLACE_SOURCE_URL = `https://raw.githubusercontent.com/microsoft/java-debug/${SOURCE_COMMIT}/com.microsoft.java.debug.plugin/src/main/java/${REPLACE_SOURCE_ENTRY}`;
+const REPLACE_SOURCE_SHA256 = 'b3298d5cb8945304d1aac9b2569e4ccdcf8e9299761e57f4ddc285571239de3f';
 const KOTLIN_LINE_UPSTREAM = kotlinLineSites.map(site=>({...site,
   sourceUrl:'https://raw.githubusercontent.com/microsoft/java-debug/'+SOURCE_COMMIT+'/com.microsoft.java.debug.core/src/main/java/'+site.entry}));
 const FORCE_EXECUTION_UPSTREAM = forceExecutionSites.map(site=>({...site,
@@ -68,6 +72,9 @@ const PATCH_TO = 'this.serverSocket = new ServerSocket(0, 1, java.net.InetAddres
 const PATCH_NOTICE = [
   'Rocketbrain Java debug server patches v20',
   'Patch 20: a hit stops the whole program or its thread alone, or nothing, and logs a message, a stack trace and an expression, before a step can end at it.',
+  'Patch 20 source: ' + REPLACE_SOURCE_URL,
+  'Original source SHA-256: ' + REPLACE_SOURCE_SHA256,
+  'Change: a hot code replacement drops frames of the threads that were hit or stepped, not of those that stand only because the whole program does.',
   'Patch 19: tell the Debug tool window the threads, thread dump and frame details, and return early from or throw in the method on top.',
   'Patch 18: arm an exact Java source cursor target when its class is prepared later by the debuggee.',
   'Patch 17: Force Step Over and Force Run to Cursor suppress user breakpoint events in their own VM, before conditions, logpoints and adapter hit counters.',
@@ -204,11 +211,17 @@ async function buildPatchedBundle({ target, javaHome, serverPath, upstreamJar, s
     const entries = run(executable('jar'), ['tf', upstreamJar]);
     for (const entry of entries.split(/\r?\n/).filter(Boolean)) if (entry.startsWith('/') || /^[a-z]:/i.test(entry) || entry.replace(/\\/g, '/').split('/').includes('..')) throw new Error('Unsafe upstream JAR entry.');
     run(executable('jar'), ['xf', upstreamJar], stage);
+    let originalReplaceSource;
     if (sourceJar) {
       const entry = 'com/microsoft/java/debug/plugin/internal/JavaDebugServer.java';
-      run(executable('jar'), ['xf', sourceJar, entry], sourceDir);
+      run(executable('jar'), ['xf', sourceJar, entry, REPLACE_SOURCE_ENTRY], sourceDir);
       if (hash(fs.readFileSync(path.join(sourceDir, entry))) !== SOURCE_SHA256) throw new Error('Maven source JAR and pinned upstream source do not agree.');
+      const mavenReplaceSource = fs.readFileSync(path.join(sourceDir, REPLACE_SOURCE_ENTRY));
+      if (hash(mavenReplaceSource) !== REPLACE_SOURCE_SHA256) throw new Error('Maven hot code replacement source and pinned upstream source do not agree.');
+      originalReplaceSource = mavenReplaceSource.toString('utf8');
     }
+    originalReplaceSource ??= await verifiedText(REPLACE_SOURCE_URL, REPLACE_SOURCE_SHA256, path.join(target, 'JavaHotCodeReplaceProvider.upstream.java'));
+    const patchedReplaceSource = patchBreakpointActions(REPLACE_SOURCE_NAME, originalReplaceSource);
     const javaFile = path.join(sourceDir, 'JavaDebugServer.java'); await fs.promises.writeFile(javaFile, patchedSource);
     const coreJar = path.join(stage, 'lib', 'com.microsoft.java.debug.core-0.53.1.jar');
     run(executable('javac'), ['--release', '11', '-encoding', 'UTF-8', '-cp', [upstreamJar, coreJar].join(path.delimiter), '-d', classes, javaFile]);
@@ -267,6 +280,11 @@ async function buildPatchedBundle({ target, javaHome, serverPath, upstreamJar, s
     run(executable('javac'), ['--release', '11', '-encoding', 'UTF-8', '-cp', [coreJar, ...dependencies].join(path.delimiter),
       '-d', coreClasses, coreJava, exceptionJava, adapterJava, stepJava, inspectionJava, coroutineJava, kotlinWatchJava, kotlinLocalJava, kotlinFieldsJava, kotlinAccessJava,
       kotlinValuesJava, kotlinCollectionsJava, stringPagesJava, kotlinLinesJava, forcedExecutionJava, debugWindowJava, breakpointActionsJava,...patchedLineFiles]);
+    // This one belongs to the plugin and needs the engine around it.
+    const replaceJava = path.join(sourceDir, REPLACE_SOURCE_NAME); await fs.promises.writeFile(replaceJava, patchedReplaceSource);
+    const engine = fs.readdirSync(path.join(serverPath, 'plugins')).filter(name => /^org\.eclipse\.(?:core\.(?:jobs|resources|runtime)|equinox\.common|jdt\.(?:core|core\.compiler\.batch|ls\.core)|osgi)_[^/\\]*\.jar$/.test(name)).map(name => path.join(serverPath, 'plugins', name));
+    run(executable('javac'), ['--release', '11', '-encoding', 'UTF-8', '-cp', [coreClasses, coreJar, upstreamJar, ...engine, ...dependencies].join(path.delimiter), '-d', classes, replaceJava]);
+    for (const name of ['JavaHotCodeReplaceProvider.class', 'JavaHotCodeReplaceProvider$ChangedClassFilesVisitor.class']) await fs.promises.copyFile(path.join(classes, packagePath, name), path.join(stage, packagePath, name));
     const corePackage = path.join('com', 'microsoft', 'java', 'debug', 'core');
     const actionClasses = fs.readdirSync(path.join(coreClasses, corePackage, 'adapter')).filter(name => /^BreakpointActions(?:\$\w+)?\.class$/.test(name)).sort();
     for (const file of ['DebugSession.class', 'adapter/AdapterUtils.class', 'adapter/DebugAdapter.class',
@@ -328,6 +346,7 @@ async function buildPatchedBundle({ target, javaHome, serverPath, upstreamJar, s
     await fs.promises.writeFile(manifestPath, main.replace(/\r?\n/g, '\r\n') + '\r\n\r\n');
     const sourcesDir = path.join(meta, 'rocketbrain-sources'); await fs.promises.mkdir(sourcesDir);
     await fs.promises.writeFile(path.join(sourcesDir, 'JavaDebugServer.java'), patchedSource);
+    await fs.promises.writeFile(path.join(sourcesDir, REPLACE_SOURCE_NAME), patchedReplaceSource);
     await fs.promises.writeFile(path.join(sourcesDir, 'AdapterUtils.java'), patchedCoreSource);
     await fs.promises.writeFile(path.join(sourcesDir, 'DebugSession.java'), patchedExceptionSource);
     await fs.promises.writeFile(path.join(sourcesDir, 'DebugAdapter.java'), patchedInspectionSource);
@@ -355,6 +374,7 @@ async function buildPatchedBundle({ target, javaHome, serverPath, upstreamJar, s
       exceptionSourceSha256: EXCEPTION_SOURCE_SHA256, patchedExceptionSourceSha256: hash(Buffer.from(patchedExceptionSource)),
       inspectionSourceSha256: INSPECTION_SOURCE_SHA256, patchedInspectionSourceSha256: hash(Buffer.from(patchedInspectionSource)),
       stepSourceSha256: STEP_SOURCE_SHA256, patchedStepSourceSha256: hash(Buffer.from(patchedStepSource)),
+      replaceSourceSha256: REPLACE_SOURCE_SHA256, patchedReplaceSourceSha256: hash(Buffer.from(patchedReplaceSource)), replaceSourceUrl: REPLACE_SOURCE_URL,
       localInspectionSourceSha256: hash(Buffer.from(localInspectionSource)),
       coroutineSourceSha256: hash(Buffer.from(coroutineSource)),
       kotlinWatchSourceSha256: hash(Buffer.from(kotlinWatchSource)),

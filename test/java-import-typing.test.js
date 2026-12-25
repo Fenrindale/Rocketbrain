@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { engineProvider, javaEditor, jdtCommand, vscode } = require('./helpers/java-engine-list');
 const { heldClock, loadList, smallPage } = require('./helpers/suggest-list-page');
+const { twoSides } = require('./helpers/two-sided-editor');
 
 const checkout = process.env.ROCKETBRAIN_CODEOSS_SOURCE, real = { skip: checkout ? false : 'set ROCKETBRAIN_CODEOSS_SOURCE to a checkout of the pinned Code OSS' };
 let made; const sources = () => made ??= (async () => { const frame = smallPage(); return { frame, list: await loadList(checkout, true) }; })();
@@ -31,6 +32,23 @@ test('a package that is told about twice is still written once', real, async () 
   // The next letter chooses the same row again while the engine still answers for the letter before.
   const { line, ran } = await typedImport([['java.util.concurrent.', 160, 500], ['ato', 160, 300]], { telling: 400 }); assert.equal(line, 'import java.util.concurrent.atomic.|');
   assert.deepEqual(ran.map(([, name]) => name.split(' ')[0]), [jdtCommand], 'what runs behind a completed name runs all the same');
+});
+
+test('a sign takes the place of the dot of a package at every caret', real, async () => {
+  const { frame, list } = await sources(), body = code => `class Lamp {\n    void go() {\n        ${code}\n    }\n}\n`, named = (text, position) => {
+    const line = text.split('\n')[position.line].slice(0, position.character), typed = /[\w.]*$/u.exec(line)[0], start = new Position(position.line, position.character - typed.length), isImport = line.startsWith('import '), range = { inserting: new Range(start, position), replacing: new Range(start, position) };
+    return !typed ? [] : ['java.util', 'java.util.regex'].filter(name => name.startsWith(typed)).map((name, index) => Object.assign(new CompletionItem({ label: name, description: '(package)' }, CompletionItemKind.Module), { detail: `(package) ${name}`, sortText: `99999918${index}`, filterText: name, insertText: new SnippetString(isImport ? `${name}.\${0:*};` : name), range, command: { title: '', command: 'java.completion.onDidSelect', arguments: ['2', '0'] } }));
+  };
+  // Ctrl+Space behind the letters at one or two carets, then a sign and a letter.
+  const typed = async (marked, sign) => {
+    const clock = heldClock(); try {
+      const parts = marked.split('|'), page = twoSides({ list, frame, clock }, `${parts[0]}|${parts.slice(1).join('')}`, { providers: [engineProvider({ rows: named, listing: 20, telling: 10 })] }), { editor, model } = page;
+      editor.setSelections(parts.slice(0, -1).map((_, index) => model.getPositionAt(parts.slice(0, index + 1).join('').length)).map(({ lineNumber, column }) => new list.Selection(lineNumber, column, lineNumber, column)));
+      for (const letter of 'java.ut') { page.type(letter); await page.pass(80); } page.ask(); await page.pass(300); assert.equal(page.state(), 'open'); for (const key of [sign, 'x']) { page.type(key); await page.pass(150); } await page.pass(1500); return model.getValue();
+    } finally { clock.release(); }
+  };
+  assert.equal(await typed(body('|\n        |'), '.'), body('java.util.x\n        java.util.x')); assert.equal(await typed('import |\nimport |\n', '.'), 'import java.util.x\nimport java.util.x\n');
+  for (const sign of [';', ')', ' ']) assert.equal(await typed(body('Object a = |'), sign), body(`Object a = java.util${sign}x`));
 });
 
 test('a class of an import gets no semicolon, whether the list stood there before its letters or not', real, async () => {

@@ -2,7 +2,8 @@
 
 // A page of the extension in the frame that Code OSS puts around every web view (pre/index.html of the pinned checkout), and a window
 // that hears the keys of the page and answers some with a command for it, as the keybindings of Code OSS do. The window is held up: its
-// answers come when `release` is called. The keys of the clipboard are only written down.
+// answers come when `release` is called. The keys of the clipboard are only written down. `extension` is the one that the page is of. After
+// `showsMenu` was set in the window, a right click opens its menu, which `closeMenu` closes again, with a command for the page or without.
 
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -12,15 +13,21 @@ const { sourcePath, patchSource } = require('../../desktop/webview-frame.cjs');
 const WINDOW = 'https://window.test', SALT = 'fixture';
 const HOST = `${BigInt('0x' + crypto.createHash('sha256').update(JSON.stringify({ parentOrigin: WINDOW, salt: SALT })).digest('hex')).toString(32).padStart(52, '0')}.frame.test`;
 
-const windowPage = () => `<!doctype html><title>window</title><style>body { margin: 0; }</style><iframe id="view" style="border:0;width:1180px;height:760px" src="https://${HOST}/index.html?${new URLSearchParams({
-  id: 'view', origin: SALT, parentOrigin: WINDOW, platform: 'electron', disableServiceWorker: 'true', swVersion: '1' })}"></iframe><script>
+const windowPage = extension => `<!doctype html><title>window</title><style>body { margin: 0; }</style><iframe id="view" style="border:0;width:1180px;height:760px" src="https://${HOST}/index.html?${new URLSearchParams({
+  id: 'view', origin: SALT, parentOrigin: WINDOW, platform: 'electron', disableServiceWorker: 'true', swVersion: '1', extensionId: extension })}"></iframe><script>
   const ANSWERS = { 'ctrl 65': 'selectAll', 'ctrl 90': 'undo', 'ctrl 89': 'redo', 'ctrl+shift 90': 'redo' };
   Object.assign(window, { heard: [], ran: [], waiting: [], menus: 0, ready: new Promise(resolve => { addEventListener('message', event => { if (event.data.channel === 'webview-ready') resolve(event.ports[0]); }); }) });
+  // As contextMenuHandler.ts of Code OSS: the menu takes the focus at once, and gives it back when it closes with the focus in it.
+  const openMenu = send => {
+    const before = document.activeElement, menu = Object.assign(document.createElement('div'), { id: 'menu', tabIndex: 0, textContent: 'Copy Paste' });
+    menu.style.cssText = 'position:absolute;left:10px;top:765px'; document.body.append(menu); menu.focus(); send('set-context-menu-visible', { visible: true });
+    window.closeMenu = command => { if (document.activeElement === menu) before.focus(); menu.remove(); send('set-context-menu-visible', { visible: false }); if (command) send('execCommand', command); };
+  };
   window.show = async contents => {
     const port = await window.ready, send = (channel, args) => port.postMessage({ channel, args });
     port.onmessage = ({ data: { channel, data } }) => {
       if (channel === 'onmessage') void window.fromPage?.(data.message);
-      if (channel === 'did-context-menu') window.menus++;
+      if (channel === 'did-context-menu') { window.menus++; if (window.showsMenu) openMenu(send); }
       if (channel !== 'did-keydown' || [16, 17, 18].includes(data.keyCode)) return;
       const key = [data.ctrlKey && 'ctrl', data.shiftKey && 'shift', data.altKey && 'alt'].filter(Boolean).join('+') + ' ' + data.keyCode; window.heard.push(key);
       if (ANSWERS[key]) window.waiting.push(ANSWERS[key]);
@@ -33,13 +40,13 @@ const windowPage = () => `<!doctype html><title>window</title><style>body { marg
 </script>`;
 
 /** Opens `html` in the frame. Answers the page of the window and the frame of the page itself. */
-async function openWebview(browser, checkout, html, { patched = true, assets = {}, fromPage } = {}) {
+async function openWebview(browser, checkout, html, { patched = true, assets = {}, extension = 'rocketbrain-local.rocketbrain', fromPage } = {}) {
   const source = fs.readFileSync(path.join(checkout, sourcePath), 'utf8'), frame = patched ? patchSource(source) : source;
   const page = await browser.newPage({ viewport: { width: 1200, height: 800 } }), errors = [];
   page.on('pageerror', error => errors.push(error.message)); page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
   await page.route('**/*', route => {
     const { hostname, pathname } = new URL(route.request().url()), name = pathname.slice(1);
-    const body = hostname === 'window.test' ? windowPage() : hostname === HOST && name === 'index.html' ? frame : hostname === HOST && name === 'fake.html' ? '<!DOCTYPE html><html><body></body></html>' : assets[name];
+    const body = hostname === 'window.test' ? windowPage(extension) : hostname === HOST && name === 'index.html' ? frame : hostname === HOST && name === 'fake.html' ? '<!DOCTYPE html><html><body></body></html>' : assets[name];
     if (body === undefined) return route.abort();
     return route.fulfill({ contentType: name.endsWith('.js') ? 'application/javascript' : name.endsWith('.css') ? 'text/css' : 'text/html', body });
   });

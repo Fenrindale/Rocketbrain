@@ -242,19 +242,22 @@ function createIntroduce(tools, shown) {
   }
   const remember = (kind, state) => state.functional ? undefined : kind === 'variable' ? keep(kind, { final: state.final, isVar: state.isVar }) : kind === 'parameter' ? keep(kind, { final: state.final }) : keep(kind, { visibility: state.visibility });
 
-  /** spot: the code it is for, where that is not the selected one: { text, start, end }. */
+  /**
+   * spot: the code it is for, where that is not the selected one: { text, start, end }. isJoined: the last step of undo is a part of this one.
+   * Answers true when something was written, or is asked about in the preview.
+   */
   async function run(kind, spot) {
-    const at = tools.place(); if (spot) { if (spot.text !== at.text) throw new Hint(CHANGED); Object.assign(at, { start: spot.start, end: spot.end, caret: spot.end }); } const range = await expression(at, kind);
+    const at = tools.place(); if (spot) { if (spot.text !== at.text) throw new Hint(CHANGED); Object.assign(at, { start: spot.start, end: spot.end, caret: spot.end, isJoined: spot.isJoined }); } const range = await expression(at, kind);
     if (!range) return;
     const state = startState(kind, at, range);
     if (kind === 'parameter' && !await overridden(at, range, state)) return;
     if (!await occurrences(kind, at, range, state)) return;
-    await named(kind, at, range, state);
+    return named(kind, at, range, state);
   }
   /** Lets the name be written in the editor, with the choices beside it, until it is done. */
   async function named(kind, at, range, state) {
     for (;;) {
-      const made = await make(kind, at, range, state), answer = await tools.inplace(at, request(kind, at, state, made));
+      const made = await make(kind, at, range, state), answer = await tools.inplace(at, { ...request(kind, at, state, made), ...at.isJoined ? { isJoined: true } : {} });
       if (!answer) throw new Hint('Click into the code and try again.');
       if (answer.action === 'cancel') return;
       if (isName(answer.name)) state.name = answer.name;
@@ -267,11 +270,11 @@ function createIntroduce(tools, shown) {
         Object.assign(state, values);
         await remember(kind, state);
         await finish(kind, at, range, state);
-        return;
+        return true;
       }
       await remember(kind, state);
       if (kind === 'parameter') await finish(kind, at, range, state);
-      return;
+      return true;
     }
   }
   return { run, make, expression, named, overridden, startState, request, withParameter };

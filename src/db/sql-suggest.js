@@ -193,7 +193,8 @@ const NAMES = new Set(['table', 'view', 'column', 'alias', 'schema', 'join']), R
  * data source for more of them as well; neither counts where an alias can stand, nor for a letter that nothing begins with.
  */
 function meant(found, typed, place) {
-  const letter = typed[0], begins = ({ label }) => label.toLowerCase().split(/[^\p{L}\p{N}]+/u).some(word => word.startsWith(letter));
+  // A name can begin with a sign as well, as _id and _ROWID_ do. Then it is no sign between two words.
+  const letter = typed[0], between = /[\p{L}\p{N}]/u.test(letter) ? /[^\p{L}\p{N}]+/u : /[^\p{L}\p{N}_$]+/u, begins = ({ label }) => label.toLowerCase().split(between).some(word => word.startsWith(letter));
   if (NAMED.has(place) || typed.length === 1 && !found.some(({ label }) => label.toLowerCase().startsWith(letter))) return found.filter(begins);
   return found.flatMap(item => {
     const at = item.label.toLowerCase().indexOf(letter); if (at < 0 || begins(item) || NAMES.has(item.kind) && !ROW_IDS.has(item.label)) return [item];

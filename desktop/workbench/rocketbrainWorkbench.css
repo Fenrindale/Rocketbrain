@@ -2580,6 +2580,8 @@
 	overflow: hidden;
 }
 
+.monaco-workbench.rb-workbench .rb-clone-dialog:focus { outline: none; }
+
 .monaco-workbench.rb-workbench .rb-html-export-dialog {
 	width: min(408px, 100%);
 	height: min(414px, calc(100vh - 32px));

@@ -15,15 +15,15 @@ const OLD = 'class Till {\n    int coins;\n    int notes;\n}\n', pause = time =>
 /**
  * A folder with Java files, the editor, and the copies of an engine that reads the disk: a save takes the text of the file, and so does each look at
  * the file as long as the copy had no change since it was opened or saved. A change without a copy is dropped, as after the file was deleted, and one
- * without a range is the whole text.
+ * without a range is the whole text. `charset` is the one that the build names for the sources, in which the engine reads them.
  */
-async function shop(t, { isLinked = false } = {}) {
+async function shop(t, { isLinked = false, charset = 'utf8' } = {}) {
   const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'rb-engine-text-'))), real = path.join(base, 'shop'), root = isLinked ? path.join(base, 'link') : real; fs.mkdirSync(real);
   if (isLinked) fs.symlinkSync(real, root, process.platform === 'win32' ? 'junction' : 'dir');
   const run = await startEngine({ initialize: () => ({ capabilities: { textDocumentSync: { openClose: true, change: 2, save: { includeText: true } } } }), prepare: ({ vscode }) => { const folder = { uri: vscode.Uri.file(root), name: 'shop', index: 0 }; vscode.workspace.workspaceFolders = [folder]; } });
   t.after(async () => { await run.stop(); fs.rmSync(base, { recursive: true, force: true }); });
   const { editor, wire, settle, engine, client } = run, { vscode, offsetAt, seen } = editor, copies = new Map(), without = new Set(), said = [];
-  const diskOf = uri => { const file = vscode.Uri.parse(uri).fsPath; return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : undefined; }, look = uri => { const copy = copies.get(uri); if (copy && !copy.isOwn) copy.text = diskOf(uri); };
+  const diskOf = uri => { const file = vscode.Uri.parse(uri).fsPath; return fs.existsSync(file) ? fs.readFileSync(file, charset) : undefined; }, look = uri => { const copy = copies.get(uri); if (copy && !copy.isOwn) copy.text = diskOf(uri); };
   const put = (text, { range, text: added }) => range ? text.slice(0, offsetAt(text, range.start)) + added + text.slice(offsetAt(text, range.end)) : added;
   const take = ({ method, params }) => {
     const uri = params?.textDocument?.uri, copy = copies.get(uri); if (/^textDocument\/did/u.test(method)) said.push([method.slice(13), ...(params.contentChanges ?? []).map(item => item.range ? 'piece' : 'whole')].join(' '));
@@ -77,6 +77,13 @@ test('who types on while a save is written has the text of the editor in the eng
   run.save(document, () => run.edit(document, 'int coin;', 'int more;\n    int coin;')); await run.quiet(); isSame(run, document, 'at once');
   run.edit(document, 'notes', 'note'); await run.quiet(); isSame(run, document, 'typed on');
   run.save(document, () => run.edit(document, 'int more;', 'int even;')); run.edit(document, 'int even;', 'int evening;'); await run.quiet(); isSame(run, document, 'typed before the engine has read the file');
+});
+
+test('a file that the engine reads in another charset than the editor has the text of the editor there', async t => {
+  const run = await shop(t, { charset: 'latin1' }), document = run.show('Till.java', OLD.replace('int coins;', '/* \uB3D9\uC804 */ int coins;')), plain = run.show('Plain.java', 'class Plain { int coins; }\n');
+  for (const word of ['coin', 'cent']) { run.edit(document, word === 'coin' ? 'coins' : 'coin', word); run.save(document); await run.quiet(); isSame(run, document, 'saved'); run.edit(document, 'notes', 'notes '); await run.quiet(); isSame(run, document, 'typed on'); }
+  // The letters that are the same in all of them need no second message.
+  run.edit(plain, 'coins', 'coin'); await run.quiet(); run.said.length = 0; run.save(plain); await run.quiet(); isSame(run, plain); assert.deepEqual(run.said, ['didSave']);
 });
 
 test('nobody who asks right after a save or after news of a file is answered from the other text', async t => {

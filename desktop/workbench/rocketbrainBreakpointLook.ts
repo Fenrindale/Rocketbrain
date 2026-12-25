@@ -71,8 +71,10 @@ export const breakpointOffer = (isOverNumber: boolean) => isOverNumber ? { lineN
 export const breakpointNumbersSetting = 'rocketbrain.editor.breakpointsOverLineNumbers';
 /** The mark stands beside the text when the editor shows no numbers. */
 export const isBreakpointOverNumber = (editor: { getLayoutInfo(): { readonly lineNumbersWidth: number } }, setting: unknown) => setting !== false && editor.getLayoutInfo().lineNumbersWidth > 0;
+/** Where the text of a program that runs can come from. An older text in a comparison, or one that is made for a look at it, has another scheme. */
+const breakpointPlaces = /^(?:file|jdt|debug|vscode-notebook-cell|vscode-remote|rocketbrain-ssh)$/u;
 /** Whether a click on a number without a mark sets one. In SQL it selects the line, as the statements of a console seldom are for a debugger. */
-export const isBreakpointByNumber = (isOverNumber: boolean, language: string) => isOverNumber && !/^(?:sql|rocketbrain-jdbc)$/u.test(language);
+export const isBreakpointByNumber = (isOverNumber: boolean, language: string, scheme: string) => isOverNumber && breakpointPlaces.test(scheme) && !/^(?:sql|rocketbrain-jdbc)$/u.test(language);
 
 /** A member of a Java class and the line with its name. Types within types are joined by $, as the debugger names them. */
 export interface JavaMember { readonly kind: 'method' | 'field'; readonly type: string; readonly name: string; readonly line: number }

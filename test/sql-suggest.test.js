@@ -25,6 +25,13 @@ test('only the keywords that can follow are offered', () => {
   assert.equal(plain('|')[0], 'SELECT'); assert.ok(plain('|').includes('VACUUM')); assert.ok(!plain('|', { dialect: 'mysql' }).includes('VACUUM')); assert.ok(plain('|', { dialect: 'mysql' }).includes('SHOW')); assert.equal(at('|').isWhole, false); assert.equal(at('s|').isWhole, true); assert.equal(plain('s|')[0], 'select', 'a small letter brings small keywords');
 });
 
+test('a name that begins with a sign is found by it', () => {
+  // The row has no filter of its own: with one it would go with the next letter, and stand before a column with the name _id until then.
+  for (const letters of ['_', '_r', '_ROW']) { const row = at(`select c.${letters}| from crate c`).items.find(({ label }) => label === '_ROWID_'); assert.ok(row, letters); assert.equal(row.filter, undefined, letters); }
+  // Between two words it stands as before.
+  assert.equal(at('select c.i| from crate c').items.find(({ label }) => label === '_ROWID_')?.filter, '_ROWI');
+});
+
 test('columns, tables and aliases of the statement', () => {
   assert.deepEqual(labels('select | from crate;').slice(0, 5), ['id (main.crate)', 'label (main.crate)', 'crate (main)', 'id, label (main.crate)', 'main']); assert.deepEqual(labels('select | from crate c;').slice(0, 4), ['c', 'id (c)', 'label (c)', 'id, label (main.crate)']); assert.deepEqual(at('select | from crate;').items[0].type, 'integer');
   assert.deepEqual(labels('select |').slice(0, 3), ['id (main.crate)', 'label (main.crate)', 'id (main.shelf)'], 'without a table all columns'); assert.deepEqual(labels('select * from |'), ['crate (main)', 'shelf (main)', 'rel_box (main)', 'part (main)', 'wide view (main)', 'main']); assert.deepEqual(labels('select * from main.|'), ['crate (main)', 'shelf (main)', 'rel_box (main)', 'part (main)', 'wide view (main)']);

@@ -31,10 +31,14 @@ async function codeOssBundle(contents, { own = /^$/u, patches = {}, plugins = []
   return text;
 }
 
-/** Functions of the modules in desktop/workbench as `globalName` in a page. Of Code OSS nothing is there for them but a registry that takes their commands. */
-async function workbenchBundle(contents, globalName = 'made') {
+/**
+ * Functions of the modules in desktop/workbench as `globalName` in a page. Of Code OSS nothing is there for them but a registry that takes
+ * their commands and what `loose` adds, or, with `isReal`, the modules of base in the checkout.
+ */
+async function workbenchBundle(contents, globalName = 'made', { loose = '', isReal = false } = {}) {
+  const real = name => isReal && /^\.\.\/\.\.\/base\//u.test(name) && path.join(path.resolve(checkout), 'src', 'vs', name.slice(6).replace(/\.js$/u, '.ts'));
   const { outputFiles: [{ text }] } = await esbuild.build({ stdin: { contents, resolveDir: path.join(__dirname, '..', '..', 'desktop', 'workbench'), loader: 'ts' }, bundle: true, format: 'iife', globalName, write: false, logLevel: 'silent', plugins: [{ name: 'around', setup(build) {
-    build.onResolve({ filter: /^\.\.\// }, args => ({ path: args.path, namespace: 'loose' })); build.onLoad({ filter: /.*/, namespace: 'loose' }, () => ({ contents: 'module.exports = { CommandsRegistry: { registerCommand: () => ({ dispose() {} }) } };', loader: 'js' }));
+    build.onResolve({ filter: /^\.\.\// }, args => { const file = real(args.path); return file ? { path: file } : args.resolveDir.endsWith('workbench') ? { path: args.path, namespace: 'loose' } : undefined; }); build.onLoad({ filter: /.*/, namespace: 'loose' }, () => ({ contents: 'module.exports = { CommandsRegistry: { registerCommand: () => ({ dispose() {} }) }, ' + loose + ' };', loader: 'js' }));
   } }] });
   return text;
 }

@@ -367,6 +367,8 @@ test('a click on the number of a line sets, disables and removes a breakpoint, a
   await page.evaluate(() => { java.drawn.zone = 7; }); await press(45, 7); assert.deepEqual([await points(), (await passed()).length], [[], 2]); await page.evaluate(() => { java.drawn.zone = undefined; });
   await page.evaluate(() => { window.peek = markedEditor(['class Peek {', '  int a;', '}'], { path: '/project/src/demo/Peek.java' }); const node = peek.editor.getDomNode(); listed.push(peek.editor); node.style.cssText = 'position:absolute;left:0;top:200px;width:300px;height:100px;z-index:9'; java.editor.getDomNode().append(node); });
   await press(45, 12); assert.deepEqual([await points(), await passed()], [['Peek.java:2'], []]); await press(45, 12); assert.deepEqual(await points(), []); await page.evaluate(() => { peek.editor.getDomNode().remove(); listed.pop(); });
+  // The older side of a comparison is no text of the program, so a click selects the line there as well.
+  await page.evaluate(() => { const model = java.editor.getModel(); window.ownUri = model.uri; model.uri = Object.assign(Object.create(model.uri), { scheme: 'git' }); }); await press(45, 12); assert.deepEqual([await points(), (await passed()).length], [[], 2]); await page.evaluate(() => { java.editor.getModel().uri = ownUri; });
   // In SQL a click on a number selects the line as before; the one that has a mark there is removed.
   await press(550 + 45, 2); assert.deepEqual([await points(), (await passed()).length], [[], 2]); await page.evaluate(() => maker.debug.addBreakpoints(sql.editor.getModel().uri, [{ lineNumber: 2 }])); await press(550 + 45, 2); assert.deepEqual([await points(), await passed()], [[], []]);
 
@@ -403,7 +405,7 @@ test('what an exception breakpoint does is kept and told to the Java side, and M
   await page.addScriptTag({ content: await connectBundle() }); const thrown = { mode: 'rocketbrain:{"suspend":"none","stack":true}', condition: 'getMessage() != null' };
   await page.evaluate(thrown => {
     const quiet = target => new Proxy(target, { get: (object, key) => key in object ? object[key] : () => ({ dispose() { } }) }), ran = window.ran = [], given = { IDebugService: quiet(maker.debug), ICodeEditorService: quiet({ listCodeEditors: () => [] }) };
-    window.stored = JSON.stringify({ any: false, types: [{ name: 'demo.Broken', enabled: true }, { name: 'demo.Quiet', enabled: false }], actions: { 'demo.Broken': thrown, 'demo.Quiet': thrown, 'demo.Bad': { mode: 7 }, '': thrown } });
+    window.stored = JSON.stringify({ any: false, types: [{ name: 'demo.Broken', enabled: true }, { name: 'demo.Quiet', enabled: false }, { name: 'demo.Usual', enabled: false }], actions: { 'demo.Broken': thrown, 'demo.Quiet': thrown, 'demo.Bad': { mode: 7 }, '': thrown } });
     for (const filter of ['caught', 'uncaught']) maker.exceptions.push({ filter, enabled: false, getId: () => filter });
     connecting.connectDebug({ root: host.root, dialogs: host, run: async (command, ...args) => { ran.push([command, ...args]); }, menu() { }, closeMenu() { }, prompt() { }, copy() { }, mode: () => 'java', show() { }, pane: () => undefined, changed() { }, setting: () => undefined, change() { }, read: () => window.stored, write(key, value) { window.stored = value; } });
     rbCommands['rocketbrain.desktop.debug.connect']({ get: id => given[id] ?? quiet({}) }); rbCommands['rocketbrain.desktop.debug.breakpoints'](undefined, 'exception:demo.Broken');
@@ -413,9 +415,13 @@ test('what an exception breakpoint does is kept and told to the Java side, and M
   await page.check(row('Suspend:')); await page.check(row('Thread')); await settle(); const now = { ...thrown, mode: 'rocketbrain:{"suspend":"thread","stack":true}' };
   // Only what is on is told; the rest is kept for later.
   assert.deepEqual(await told(), { only: ['demo.Broken'], filter: '', actions: { 'demo.Broken': now } }); assert.deepEqual(JSON.parse(await page.evaluate(() => stored)).actions, { 'demo.Broken': now, 'demo.Quiet': thrown, '': thrown });
+  // One exception can be meant by several of them. So the others are named with what they do as soon as one does something of its own.
+  const tick = async name => { await page.click(`.rb-dbgd-list [data-key="exception:${name}"] input`); await settle(); }, usual = { mode: 'rocketbrain:{"suspend":"all"}' };
+  await tick('demo.Usual'); assert.deepEqual(await told(), { only: ['demo.Broken', 'demo.Usual'], filter: '', actions: { 'demo.Broken': now, 'demo.Usual': usual } });
+  await tick(''); assert.deepEqual(await told(), { only: [], filter: '', actions: { '': thrown, 'demo.Broken': now, 'demo.Usual': usual } }); await tick('');
   await page.evaluate(() => maker.debug.setBreakpointsActivated(false)); await settle(); assert.deepEqual(await enabled(), [false, false]);
   await page.evaluate(() => maker.debug.setBreakpointsActivated(true)); await settle(); assert.deepEqual(await enabled(), [true, true]);
-  await page.click('.rb-dbgd-bar [aria-label="Remove Breakpoint"]'); await settle(); assert.deepEqual([JSON.parse(await page.evaluate(() => stored)).actions, await told()], [{ 'demo.Quiet': thrown, '': thrown }, { only: [], filter: '', actions: {} }]);
+  await page.click('.rb-dbgd-bar [aria-label="Remove Breakpoint"]'); await settle(); assert.deepEqual([JSON.parse(await page.evaluate(() => stored)).actions, await told()], [{ 'demo.Quiet': thrown, '': thrown }, { only: ['demo.Usual'], filter: '', actions: {} }]);
 }));
 
 test('a menu opens in a separate window, which makes no elements of its own', browser, () => withWindows({}, async ({ page }) => {

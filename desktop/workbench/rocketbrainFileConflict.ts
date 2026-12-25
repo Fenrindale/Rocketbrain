@@ -40,7 +40,10 @@ export class RocketbrainFileConflictController {
 		const remember = (model: ITextFileEditorModel) => {
 			if (model.resource.scheme !== 'file') return;
 			(model as RocketbrainWrittenModel).beforeWrite = (isForced: boolean) => this.mayWrite(model, isForced);
-			if (!model.isDirty() && model.isResolved()) this.fileConflictBaselines.set(model.resource.toString(), this.textOf(model));
+			const key = model.resource.toString(), wasKnown = this.fileConflictBaselines.delete(key); if (!model.isResolved() || this.isTooLarge(model)) return;
+			if (!model.isDirty()) this.fileConflictBaselines.set(key, this.textOf(model));
+			// A file with unsaved text was put in the place of this one. What the disk holds now is of nobody else.
+			else if (wasKnown) void this.checkFileCacheConflict(model, true, true);
 		};
 		for (const model of files.models) remember(model);
 		this.subscriptions.push(files.onDidResolve(({ model }) => remember(model)));
@@ -87,6 +90,11 @@ export class RocketbrainFileConflictController {
 		return { text: model.textEditorModel?.getValue() ?? '', encoding: model.getEncoding() };
 	}
 
+	/** Code OSS gives no text that is this large, only the pieces to write. */
+	private isTooLarge(model: ITextFileEditorModel): boolean {
+		return model.textEditorModel?.isTooLargeForHeapOperation() === true;
+	}
+
 	private async saveIsOver(model: ITextFileEditorModel): Promise<void> {
 		while (model.hasState(2 /* TextFileEditorModelState.PENDING_SAVE */)) {
 			await model.joinState(2 /* TextFileEditorModelState.PENDING_SAVE */).catch(() => { /* It tells of its error itself. */ });
@@ -94,13 +102,14 @@ export class RocketbrainFileConflictController {
 	}
 
 	/** Whether the file still holds the text, as far as it can. */
-	private async isOnDisk(resource: URI, disk: string, known: RocketbrainKnownText): Promise<boolean> {
-		if (disk === known.text) return true;
+	private async isOnDisk(resource: URI, read: string, known: RocketbrainKnownText): Promise<boolean> {
+		// A mark at the start is no part of the text in the editor, also when the file has two of them.
+		const [disk, own] = [read, known.text].map(text => text.replace(/^\uFEFF+/u, '')); if (disk === own) return true;
 		// The editor gives all lines of a file the same end.
 		const isMixed = /\r(?!\n)/u.test(disk) || /\r\n/u.test(disk) && /(?:^|[^\r])\n/u.test(disk), lines = (text: string) => text.replace(/\r\n?/gu, '\n');
-		if (isMixed && lines(disk) === lines(known.text)) return true;
+		if (isMixed && lines(disk) === lines(own)) return true;
 		// A character that the encoding lacks is written as another one.
-		const [there, written] = await Promise.all([disk, known.text].map(text => this.textFiles.getEncodedReadable(resource, text, { encoding: known.encoding })));
+		const [there, written] = await Promise.all([disk, own].map(text => this.textFiles.getEncodedReadable(resource, text, { encoding: known.encoding })));
 		if (!('read' in there)) return !('read' in written) && there.equals(written);
 		if (!('read' in written)) return false;
 		for (;;) {
@@ -117,6 +126,8 @@ export class RocketbrainFileConflictController {
 	private async mayWrite(model: RocketbrainWrittenModel, isForced: boolean): Promise<boolean> {
 		if (this.disposed) return true;
 		const resource = model.resource, key = resource.toString();
+		// The time and the size of such a file are looked at when it is written.
+		if (this.isTooLarge(model)) { this.fileConflictBaselines.delete(key); return true; }
 		if (!isForced) {
 			if (this.fileConflictPending.has(key)) return false;
 			// A file that is gone is made again, and one that can't be read tells of it when it is written.
@@ -164,7 +175,7 @@ export class RocketbrainFileConflictController {
 	}
 
 	private async checkFileCacheConflict(model: ITextFileEditorModel, observedChange: boolean, isNew = false): Promise<void> {
-		if (this.disposed || model.resource.scheme !== 'file' || !model.isDirty()) return;
+		if (this.disposed || model.resource.scheme !== 'file' || !model.isDirty() || this.isTooLarge(model)) return;
 		const resource = model.resource;
 		const key = resource.toString();
 		if (this.fileConflictPending.has(key)) return;

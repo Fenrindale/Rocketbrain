@@ -22,9 +22,9 @@ class MarkdownString { constructor() { this.value = ''; } appendCodeblock(code) 
 
 /**
  * A row of the list is taken behind the text of an editor. name: what is written for the new thing, or nothing when Escape ends it. keys: what is
- * pressed behind Enter, as [time, key]. Answers the text with the caret, the messages, and what the engine was asked.
+ * pressed behind Enter, as [time, key]. type: that of the value. Answers the text with the caret, the messages, and what the engine was asked.
  */
-async function taken(marked, label, { name, keys = [], isApp = true, thinking = 40, isRefused = false, offers = [] } = {}) {
+async function taken(marked, label, { name, type = 'String', keys = [], isApp = true, thinking = 40, isRefused = false, offers = [] } = {}) {
   const { frame, list } = await sources(), clock = heldClock(), hints = [], asked = [], providers = [];
   try {
     const page = twoSides({ list, frame, clock }, marked, { appName: isApp ? 'Rocketbrain' : 'another editor', more: {
@@ -33,15 +33,15 @@ async function taken(marked, label, { name, keys = [], isApp = true, thinking = 
     vscode.workspace.textDocuments.push(document); vscode.Uri.parse = () => document.uri; page.on('rocketbrain.desktop.refactoring.hint', ({ message }) => { hints.push(message); return true; });
     const at = offset => model.getPositionAt(offset), placed = (start, end) => ({ startLineNumber: at(start).lineNumber, startColumn: at(start).column, endLineNumber: at(end).lineNumber, endColumn: at(end).column });
     // What rocketbrainRefactoring.ts does: the change comes at once with its name chosen, and goes again with Escape.
-    page.on('rocketbrain.desktop.refactoring.inplace', async ({ version, edits, names, primary }) => {
-      if (model.getVersionId() !== version) return undefined; window.pushUndoStop(); window.executeEdits('rename', edits.map(({ start, end, text }) => ({ range: placed(start, end), text }))); const [from, to] = names[primary], own = model.getVersionId(); window.setSelection(new list.Selection(at(from).lineNumber, at(from).column, at(to).lineNumber, at(to).column)); await later(60);
+    page.on('rocketbrain.desktop.refactoring.inplace', async ({ version, edits, names, primary, isJoined }) => {
+      if (model.getVersionId() !== version) return undefined; if (isJoined && name) window.popUndoStop(); else window.pushUndoStop(); window.executeEdits('rename', edits.map(({ start, end, text }) => ({ range: placed(start, end), text }))); const [from, to] = names[primary], own = model.getVersionId(); window.setSelection(new list.Selection(at(from).lineNumber, at(from).column, at(to).lineNumber, at(to).column)); await later(60);
       if (!name) { page.undo(); return { action: 'cancel', name: '', options: [] }; } if (model.getVersionId() === own) { window.executeEdits('rename', names.map(([start, end]) => ({ range: placed(start, end), text: name }))); window.setPosition(at(from + name.length)); } window.pushUndoStop(); return { action: 'done', name, options: [] };
     });
     const request = async (method, { command, context }) => {
       if (method !== 'java/getRefactorEdit') return null; const text = document.getText(), from = offsetAt(text, context.range.start), to = offsetAt(text, context.range.end), value = text.slice(from, to), isEnded = text[to] === ';'; asked.push([command, value, text.slice(to, text.indexOf('\n', to))]); await later(thinking);
       if (!isEnded && /^\w+$/u.test(value) && /^\s*[a-z]\w*(?:\+\+| =|\.)/u.test(text.slice(to)) || command === 'extractVariableAllOccurrence' || isRefused) return null;
       const place = (start, end = start) => ({ start: pointAt(text, start), end: pointAt(text, end) }), answer = (edits, offset, length) => ({ edit: { changes: { x: edits } }, command: { arguments: [{ offset, length }] } }), stop = to + Number(isEnded), behind = text.indexOf('\n    }', to) + 6;
-      if (command === 'extractVariable') return answer([{ range: place(from, stop), newText: `String string = ${value};` }], from + 7, 6);
+      if (command === 'extractVariable') return answer([{ range: place(from, stop), newText: `${type} string = ${value};` }], from + type.length + 1, 6);
       return answer([{ range: place(from, to), newText: `extracted(${value})` }, { range: place(behind), newText: `\n\n    private String extracted(String ${value}) {\n        return ${value};\n    }` }], from, 9);
     };
     // What Alt+Enter has for the place, and the change of the one that is taken, which the extension makes as one of the workspace (src/inspections/java-live.js): the answer comes a while behind it.
@@ -70,11 +70,22 @@ test('a variable is introduced for a name whatever the next line begins with', r
   const shown = await taken(wrapped('name..extract m|'), 'Extract method', { name: 'shown' }); assert.equal(shown.shown.replace('|', ''), wrapped('shown(name);').replace(/\}\n$/u, '\n    private String shown(String name) {\n        return name;\n    }\n}\n')); assert.deepEqual(shown.hints, []);
 });
 
+test('the new line keeps its semicolon and is one step of undo', real, async () => {
+  // The value is the beginning of the type, so the new line reads as if somebody had typed on behind the value.
+  for (const [value, type] of [['i', 'int'], ['c', 'char'], ['d', 'double'], ['name', 'String']]) {
+    const body = code => wrapped(code).replace('String name', `${type} ${value}`), { shown, page } = await taken(body(`${value}.var|`), 'Introduce variable', { type, name: 'text' }); assert.equal(shown, body(`${type} text| = ${value};`)); page.undo(); assert.equal(page.text(), body(`${value}.var`), 'no semicolon that nobody has typed');
+  }
+});
+
 test('the semicolon goes again when nothing was introduced', real, async () => {
   const left = await taken(wrapped('name.var|'), 'Introduce variable'); assert.equal(left.shown, wrapped('name|')); assert.deepEqual(left.hints, []);
   const refused = await taken(wrapped('name.var|'), 'Introduce variable', { isRefused: true }); assert.equal(refused.shown, wrapped('name|')); assert.equal(refused.hints.length, 1);
   // No step of undo is left for it.
   refused.page.undo(); assert.equal(refused.page.text(), wrapped('name.var'));
+  // Who goes on in the next line meanwhile finds none behind the name either.
+  for (const isRefused of [true, false]) for (const when of [60, 100]) for (const more of ['', 'x']) {
+    const { shown } = await taken(wrapped('name.var|'), 'Introduce variable', { isRefused, thinking: 200, keys: [[when, 'ArrowDown'], ...more ? [[when + 20, more]] : []] }); if (isRefused || !more) assert.equal(shown.replace('|', ''), wrapped('name', `belo${more}w++;`), `${isRefused}, ${when}, ${more}`);
+  }
 });
 
 test('a letter that comes while the engine thinks takes no code away', real, async () => {
