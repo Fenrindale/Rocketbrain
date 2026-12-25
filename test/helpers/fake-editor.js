@@ -8,7 +8,7 @@ function fakeEditor(text, uri = 'file:///p/A.java') {
   // The options as Code OSS keeps them: a new value goes into the object of the old one (applyUpdate in editorOptions.ts), and quickSuggestions is one.
   const raw = { quickSuggestions: { other: 'on', comments: 'off', strings: 'off' }, suggestOnTriggerCharacters: true, wordBasedSuggestions: 'off', occurrencesHighlight: 'singleFile', selectionHighlight: true, parameterHints: { enabled: true, cycle: true } };
   const updated = (into, fresh) => { for (const [key, value] of Object.entries(structuredClone(fresh))) { const next = key === 'quickSuggestions' && typeof value === 'boolean' ? { other: value ? 'on' : 'off', comments: value ? 'on' : 'off', strings: value ? 'on' : 'off' } : value; if (next && typeof next === 'object' && into[key] && typeof into[key] === 'object') updated(into[key], next); else into[key] = next; } };
-  let version = 1, newest = 1, selection = { start: 0, end: 0 }, stopped = true;
+  let version = 1, newest = 1, selection = { start: 0, end: 0 }, stopped = true, isUndone = false;
   const offset = ({ lineNumber, column }) => text.split('\n').slice(0, lineNumber - 1).reduce((sum, line) => sum + line.length + 1, 0) + column - 1;
   const position = at => { const before = text.slice(0, at).split('\n'); return { lineNumber: before.length, column: before.at(-1).length + 1 }; };
   const ranged = ({ start, end }) => { const from = position(start), to = position(end); return { startLineNumber: from.lineNumber, startColumn: from.column, endLineNumber: to.lineNumber, endColumn: to.column }; };
@@ -23,7 +23,7 @@ function fakeEditor(text, uri = 'file:///p/A.java') {
   };
   const change = (edits, flags = {}) => {
     const list = edits.map(edit => ({ ...plain(edit.range), text: edit.text })).sort((a, b) => b.start - a.start), changes = edits.map(edit => ({ range: edit.range, text: edit.text }));
-    if (!flags.isUndoing) { if (stopped) undo.push({ text, version, selection: { ...selection } }); stopped = false; }
+    isUndone = flags.isUndoing === true; if (!flags.isUndoing) { if (stopped) undo.push({ text, version, selection: { ...selection } }); stopped = false; }
     for (const edit of list) { text = text.slice(0, edit.start) + edit.text + text.slice(edit.end); for (const marks of collections) for (const mark of marks) shift(mark, edit); for (const key of ['start', 'end']) if (selection[key] >= edit.end) selection[key] += edit.text.length - (edit.end - edit.start); }
     version = flags.version ?? ++newest; tell('content', { changes, isFlush: false, isUndoing: false, isRedoing: false, ...flags });
   };
@@ -34,7 +34,9 @@ function fakeEditor(text, uri = 'file:///p/A.java') {
       stopped = true; change([{ range: ranged({ start: from, end: to }), text: last.text.slice(from, until) }], { isUndoing: true, version: last.version }); selection = last.selection; } };
   const node = document.createElement('div'); node.tabIndex = 0; node.className = 'monaco-editor'; document.querySelector('.monaco-workbench').append(node);
   const editor = { model, node, listeners, undo, getDomNode: () => node, getScrolledVisiblePosition: () => ({ left: 60, top: 40, height: 20 }), getModel: () => model, getSelections: () => [ranged(selection)], getSelection: () => ({ ...ranged(selection), getStartPosition: () => position(selection.start), getEndPosition: () => position(selection.end) }), getPosition: () => position(selection.end), setSelection: range => { selection = plain(range); }, setSelections: ([range]) => { selection = plain(range); }, setPosition: spot => { const at = offset(spot); selection = { start: at, end: at }; },
-    getScrollTop: () => 0, getScrollLeft: () => 0, setScrollTop() {}, setScrollLeft() {}, getRawOptions: () => raw, updateOptions: value => updated(raw, value), pushUndoStop: () => { stopped = true; }, popUndoStop: () => { stopped = false; }, executeEdits: (_source, edits) => change(edits),
+    getScrollTop: () => 0, getScrollLeft: () => 0, setScrollTop() {}, setScrollLeft() {}, getRawOptions: () => raw, updateOptions: value => updated(raw, value), pushUndoStop: () => { stopped = true; },
+    // While something can be redone no step is opened again; who has asked for the steps before can bring them back as they were.
+    popUndoStop: () => { if (!isUndone) stopped = false; }, invokeWithinContext: run => run({ get: () => ({ createSnapshot: () => ({}), restoreSnapshot: () => { isUndone = false; } }) }), executeEdits: (_source, edits) => change(edits),
     createDecorationsCollection: list => { const marks = []; const set = items => { marks.splice(0, marks.length, ...items.map(item => ({ ...plain(item.range), stickiness: item.options.stickiness, options: item.options }))); }; set(list); collections.add(marks); return { get length() { return marks.length; }, getRange: index => marks[index] ? ranged(marks[index]) : null, set, clear: () => { marks.length = 0; } }; },
     addContentWidget: widget => { widgets.set(widget.getId(), widget); node.after(widget.getDomNode()); }, removeContentWidget: widget => { widgets.delete(widget.getId()); widget.getDomNode().remove(); }, layoutContentWidget() {}, focus: () => node.focus(),
     onDidChangeModelContent: on('content'), onDidChangeModel: on('model'), onMouseDown: on('mouse'), onKeyDown: on('keys'), onDidDispose: on('dispose'), isSimpleWidget: false,

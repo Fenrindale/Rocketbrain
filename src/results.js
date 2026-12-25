@@ -79,6 +79,7 @@ class ResultsView {
     this.queryEditors = new WeakMap();
     this.queryCancellations = new WeakMap();
     this.pageFetchers = new WeakMap();
+    this.idleWaiters = [];
     this.objectCatalogs = new WeakMap();
     this.revealObject = revealObject;
     this.openObjectDefinition = openObjectDefinition;
@@ -688,7 +689,8 @@ class ResultsView {
       if ((isTable ? !liveSurface() && !tableDraftState : isDetached ? !liveSurface() && !retiredQueryDraft : this.view !== view && !retiredWindowDraft) || !record ||
           (isTable ? record.id !== tableId : isDetached ? record.id !== detachedId : record.surface === 'table') ||
           (!record.result && !tabActions.has(msg.type) &&
-            !(isTable && (msg.type === 'reloadTable' || msg.type === 'queryTable' && record.live) && record.state === 'error'))) return;
+            // The page waits for the answer to a query, which runs behind the first rows when these are still read.
+            !(isTable && (msg.type === 'reloadTable' && record.state === 'error' || msg.type === 'queryTable' && record.live)))) return;
       if (!isDetached && this.queryPanels.has(record.id)) return;
       if (msg.type === 'openResultInEditor') {
         if (!isDetached && liveSurface() && Number.isInteger(msg.draftCount) && msg.draftCount === 0 &&
@@ -894,7 +896,8 @@ class ResultsView {
         if (Object.hasOwn(names, msg.name)) await v.commands.executeCommand('rocketbrain.sql.documentation' + names[msg.name],
           ...Number.isFinite(msg.x) && Number.isFinite(msg.y) ? [{ x: msg.x, y: msg.y }] : []);
         // The window of the font size is gone, maybe by a key that led elsewhere, of which the page hears nothing.
-        if (msg.name === 'fontSize') await view.webview.postMessage({ type: 'documentationSized' });
+        // The page itself may have been closed meanwhile, too.
+        if (msg.name === 'fontSize') try { await view.webview.postMessage({ type: 'documentationSized' }); } catch {}
       } else if (msg.type === 'documentResultCell') {
         if (!liveSurface() || !v.workspace.isTrusted || activeRecord() !== record) {
           throw Error('Select a current result cell in the active grid.');
@@ -1296,7 +1299,7 @@ class ResultsView {
   }
   // DataGrip's First, Previous, Next and Last Page run the statement again and read that page from the server,
   // writing it to Output as "500 rows retrieved starting from 501 in 343 ms (execution: 23 ms, fetching: 320 ms)".
-  async fetchResultPage(record, skipRows, maxRows, { again = false, toEnd = false } = {}) {
+  async fetchResultPage(record, skipRows, maxRows, { again = false } = {}) {
     const pager = this.pageFetchers.get(record);
     if (!pager?.fetch || record.closing || record.state !== 'done' || record.paging || !again && (record.editBusy || record.hasDraft || record.review) ||
         !record.result?.columns?.length || !Number.isInteger(maxRows) || maxRows < 1 || maxRows > 5000 ||
@@ -1304,30 +1307,32 @@ class ResultsView {
       throw Error('This result cannot read another page. Run the statement again.');
     }
     // Other rows take the place of these, and a cell that is changed meanwhile would go with them: no cell opens until they are there.
-    const wasBusy = record.editBusy, hold = isHeld => { record.editBusy = wasBusy || isHeld && Boolean(record.result.edit); };
+    record.awaitsRows = true;
     // Last Page: a table counts its rows and reads the last of them, a console reads its statement to the end.
-    if (skipRows < 0 && pager.statement) {
-      hold(true);
-      try { await this.countResultRows(record); }
-      catch (error) { hold(false); this.send(); throw error; }
+    const toEnd = skipRows < 0 && Boolean(pager.statement);
+    if (toEnd) {
+      try { await this.countResultRows(record, true); }
+      catch (error) { record.awaitsRows = false; this.send(); throw error; }
       skipRows = Math.max(0, record.countedRows - maxRows);
-      toEnd = true;
     }
+    while (skipRows !== undefined) skipRows = await this._readPage(record, pager, skipRows, maxRows, toEnd);
+  }
+  /** Reads and shows one page. Answers from where the rows are read once more, because these ended before the last one. */
+  async _readPage(record, pager, skipRows, maxRows, toEnd) {
     const last = skipRows < 0;
     const entryId = `${record.id}:page:${crypto.randomUUID()}`;
     record.paging = true;
-    hold(true);
     const sql = pager.statement?.(skipRows, maxRows);
     this.databaseOutput.begin({ ...record, ...(sql && { sql }), id: entryId, clientUri: pager.clientUri, outputSchema: pager.outputSchema });
     this.sendDatabaseOutput();
     this.send();
-    let result, error;
+    let result, error, next;
     try { result = await pager.fetch(skipRows, maxRows); }
     catch (caught) { error = caught; }
-    finally { record.paging = false; hold(false); }
     this.databaseOutput.finish(entryId, last && result ? { ...result, fromEnd: maxRows } : result, error && (error.message || String(error)), result?.state ?? error?.state);
     this.sendDatabaseOutput();
-    if (!error && !record.closing && this.history.includes(record)) {
+    const isShown = !error && !record.closing && this.history.includes(record);
+    if (isShown) {
       record.result = { ...result, startRow: last ? result.startRow ?? 1 : skipRows + 1 };
       // The end of the rows tells their number; a page before it tells that there are more.
       const end = record.result.startRow - 1 + result.rowCount;
@@ -1341,13 +1346,16 @@ class ResultsView {
       record.chart = result.columns?.length ? { revision: ++this.resultSequence, numeric: numericColumns(result),
         integer: integerColumns(result) } : undefined;
       record.mapColumns = mapColumns(result);
-      this.resultPaged?.(record.id);
+      // Large values ended the reading of a table before its last row: as many rows as fitted are read once more, from its end.
+      const from = record.countedRows - result.rowCount;
+      if (toEnd && result.truncated && from > skipRows) next = from;
     }
+    // Between the two readings nothing else begins, and the page is not told that they are over.
+    record.paging = record.awaitsRows = next !== undefined;
+    if (isShown) this.resultPaged?.(record.id);
     this.send();
     if (error) throw error;
-    // Large values ended the reading of a table before its last row: as many rows as fitted are read once more, from its end.
-    const from = record.countedRows - result.rowCount;
-    if (toEnd && result.truncated && from > skipRows && !record.closing && this.history.includes(record)) await this.fetchResultPage(record, from, maxRows, { again, toEnd });
+    return next;
   }
   /** The tab of a table that has a connection of its own (live-table.js). `pager` reads its pages. */
   beginLiveTable({ key, table, schema, kind, sql, source, clientId, dialect, pager }) {
@@ -1400,7 +1408,8 @@ class ResultsView {
     };
   }
   // DataGrip's Count Rows runs a COUNT statement on the server and writes it to Output as "completed in 3 ms".
-  async countResultRows(record) {
+  // `goesOn`: the last page is read right behind it.
+  async countResultRows(record, goesOn = false) {
     const pager = this.pageFetchers.get(record);
     if (!pager?.count || record.closing || record.state !== 'done' || record.paging || !record.result?.columns?.length) {
       throw Error('Count Rows is not available for this result.');
@@ -1413,9 +1422,9 @@ class ResultsView {
     let result, error;
     try { result = await pager.count.run(); }
     catch (caught) { error = caught; }
-    finally { record.paging = false; }
     const count = Number(result?.rows?.[0]?.[0]);
     if (!error && !(Number.isSafeInteger(count) && count >= 0)) error = Error('The server did not return a row count.');
+    record.paging = goesOn && !error;
     this.databaseOutput.finish(entryId, error ? undefined : { durationMs: result.durationMs },
       error && (error.message || String(error)), result?.state ?? error?.state);
     this.sendDatabaseOutput();
@@ -2118,6 +2127,11 @@ class ResultsView {
       this.send();
     }
   }
+  /** Settles when a result is neither read nor changed any more, or when it is gone. */
+  async whenIdle(record) {
+    while (this.history.includes(record) && this.isBusy(record)) await new Promise(resolve => { this.idleWaiters.push(resolve); });
+  }
+  isBusy(record) { return Boolean(record.paging || record.editBusy || record.state === 'running'); }
   editState(id, patch) {
     const record = this.history.find(item => item.id === id);
     if (record) {
@@ -2192,6 +2206,7 @@ class ResultsView {
       ...(showResults && this.windowView === this.view && { showResults: true }) });
     for (const entry of this.tablePanels.values()) this.sendTablePanel(entry);
     for (const entry of this.queryPanels.values()) this.sendQueryPanel(entry);
+    for (const look of this.idleWaiters.splice(0)) look();
   }
 }
 module.exports = { ResultsView };

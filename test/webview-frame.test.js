@@ -100,7 +100,7 @@ test('the WHERE and ORDER BY fields and the editor of a cell get every letter th
   const vscode = { Uri: { joinPath: (root, ...parts) => path.posix.join(root, ...parts) }, ViewColumn: { Active: 1 }, workspace: { isTrusted: true, getConfiguration: () => ({ get: (_key, fallback) => fallback }), onDidChangeConfiguration: none },
     window: { showErrorMessage: message => sent.push({ error: message }), createWebviewPanel: () => ({ visible: true, onDidDispose() {}, webview: { cspSource: 'https://assets.test', get html() { return html; }, set html(value) { html = value; }, asWebviewUri: uri => `https://assets.test/${path.posix.basename(uri)}`,
       onDidReceiveMessage: listener => { receive = listener; return none(); }, postMessage: async message => view?.page.evaluate(message => window.toPage(message), message) } }) } };
-  const host = new ResultsView(vscode, { extensionUri: '/virtual/rocketbrain', subscriptions: [] }, { editAction: async () => {} }), query = { page: 0, pageSize: 25, sort: [], filters: [] };
+  const host = new ResultsView(vscode, { extensionUri: '/virtual/rocketbrain', subscriptions: [] }, { editAction: async (id, { type, where, order, requestId }) => { if (type === 'queryTable') host.editState(id, { tableQuery: { where, order, sort: [] }, editResponseId: requestId }); } }), query = { page: 0, pageSize: 25, sort: [], filters: [] };
   const id = host.beginLiveTable({ key: 'people', table: 'people', schema: 'main', kind: 'table', sql: 'SELECT t.* FROM people t', source: 'fixture', dialect: 'sqlite', pager: {} });
   host.finish(id, { columns: ['id', 'city'], rows: [[1, 'Seoul']], rowCount: 1, durationMs: 1, browse: { ...query, pageable: true, hasPrevious: false, hasNext: false },
     edit: { direct: true, table: 'people', modelId: 'm', rowIds: ['one'], canEdit: true, columns: [{ name: 'id', kind: 'integer', type: 'int', primaryKey: true }, { name: 'city', kind: 'text', type: 'varchar(40)', editable: true, nullable: true }], query } }, undefined, { connected: true, autocommit: false, readOnly: false });
@@ -112,7 +112,7 @@ test('the WHERE and ORDER BY fields and the editor of a cell get every letter th
     assert.equal(await frame.inputValue(`#table-${field}`), text);
     await page.keyboard.press('Enter'); await release();
   }
-  // Nobody answers here, so the second question has the condition of the first one with it, as the fields show it.
+  // The second question has the condition of the first one with it, as the fields show it.
   const asked = sent.filter(message => message.type === 'queryTable'); assert.deepEqual(asked.map(({ where, order }) => [where, order]), [['city is null', ''], ['city is null', 'city']]);
   // A cell opens with its text selected; Ctrl+A selects it once more, and the new word stands there whole.
   await cell.dblclick(); await frame.waitForSelector('.inline-cell-input'); await page.keyboard.press('Control+a'); await type('Daejeon');
@@ -148,6 +148,12 @@ test('the menu of the window over a text of a result leaves the popup under it o
   await cell.dblclick(); await frame.waitForSelector('.inline-cell-input'); await page.keyboard.type('new'); await menu('.inline-cell-input'); assert.equal(await isOpen('.inline-cell-input'), true); await close(); await page.keyboard.press('End'); await page.keyboard.type('er'); assert.equal(await frame.inputValue('.inline-cell-input'), 'newer');
   // The same for a field that had the focus before a list of the window took it.
   await page.keyboard.press('Escape'); await frame.click('#table-where'); await page.keyboard.type('id'); await page.evaluate(() => document.getElementById('tool').focus()); await wait(100); await page.evaluate(() => document.getElementById('view').focus()); await wait(250); await page.keyboard.type(' > 0'); assert.equal(await frame.inputValue('#table-where'), 'id > 0');
+  // A row of a menu of the page asks for no menu of the window, which would leave it open without the keys. Neither does a grey row or a line between the rows take them.
+  const own = frame.locator('[role="menu"]:visible'), asked = () => page.evaluate(() => window.menus), before = await asked(), focused = () => frame.evaluate(() => document.activeElement.closest('[role="menu"]') ? document.activeElement.textContent : document.activeElement.tagName);
+  for (const [name, row, button] of [['a row', 'button:enabled', 'right'], ...['right', 'left'].flatMap(button => [['a grey row', 'button:disabled', button], ['a line', '[role="separator"]', button]])]) {
+    await cell.click({ button: 'right' }); await wait(150); const first = await focused(), box = await own.first().locator(row).first().boundingBox(); await page.mouse.click(box.x + 20, box.y + box.height / 2, { button }); await wait();
+    assert.deepEqual([await own.count(), await asked(), await focused()], [1, before, first], `${name}, ${button}`); await page.keyboard.press('ArrowDown'); await wait(50); assert.notEqual(await focused(), first); await page.keyboard.press('Escape'); await wait(150); assert.equal(await own.count(), 0, `${name}, ${button}: Escape`);
+  }
   assert.deepEqual(view.errors.filter(text => !/ERR_FAILED/u.test(text)), []);
 });
 

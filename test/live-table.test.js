@@ -26,9 +26,9 @@ async function tablesOf(t, { answers = [], size = 10, more = '', memory = {}, se
   const db = new DatabaseSync(file);
   db.exec(SCHEMA + more);
   db.close();
-  const panels = [], contexts = {}, asked = [], opened = [], remembered = new Map(Object.entries(memory));
+  const panels = [], contexts = {}, asked = [], opened = [], clipped = [], remembered = new Map(Object.entries(memory));
   let grid, tables, width = size;
-  const vscode = { Uri: { joinPath: (base, ...parts) => path.posix.join(base, ...parts), file: value => value }, env: { clipboard: { writeText: async () => {} } }, ViewColumn: { Active: -1 },
+  const vscode = { Uri: { joinPath: (base, ...parts) => path.posix.join(base, ...parts), file: value => value }, env: { clipboard: { writeText: async text => { clipped.push(text); } } }, ViewColumn: { Active: -1 },
     commands: { executeCommand: async (id, key, value) => { if (id === 'setContext') contexts[key] = value; } }, workspace: { isTrusted: true },
     window: { showErrorMessage: message => { throw Error(message); }, createWebviewPanel(_type, title) {
       const closing = [], viewing = [], panel = { title, active: true, visible: true, reveal() { panel.revealed = (panel.revealed ?? 0) + 1; }, onDidDispose: listener => { closing.push(listener); return { dispose() {} }; },
@@ -56,7 +56,7 @@ async function tablesOf(t, { answers = [], size = 10, more = '', memory = {}, se
   const send = (record, type, more) => tables.handle(record.id, { type, requestId: 'r' + Math.random(), draftRevision: 1, ...more });
   const change = more => ({ changes: { updates: [], inserts: [], deletes: [], ...more } });
   const output = () => host.databaseOutput.snapshot().map(entry => [entry.connected && '(connected)', entry.sql?.replaceAll('\n', ' ') ?? entry.message].filter(Boolean).join(' '));
-  return { host, tables, panels, contexts, open, read, send, change, asked, output, opened, services, changed, resize: value => { width = value; } };
+  return { host, tables, panels, contexts, open, read, send, change, asked, output, opened, clipped, services, changed, resize: value => { width = value; } };
 }
 
 test('the statement of a page has the lines DataGrip writes, where the engine can take them', () => {
@@ -356,7 +356,7 @@ test('a table opened for a column chooses the first cell of that column once, as
 
 /** The page of a table in a browser. `hold` keeps its next rows back, and `holdMessages` what the page says to the host; each answers what lets them go. */
 async function tablePage(t, options) {
-  const all = await tablesOf(t, { answers: [false], ...options }), { panels, host, open, services } = all, record = await open(), panel = panels[0], service = services[0], query = service.query.bind(service);
+  const all = await tablesOf(t, { answers: [false], ...options }), { panels, host, open, services } = all, record = await open(options?.table), panel = panels[0], service = services[0], query = service.query.bind(service);
   let rows, messages; service.query = async (...values) => { await rows; return query(...values); };
   const hold = () => { let release; rows = new Promise(resolve => { release = resolve; }); return release; }, holdMessages = () => { let release; messages = new Promise(resolve => { release = resolve; }); return release; };
   const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true }); t.after(() => browser.close());
@@ -442,17 +442,19 @@ test('no cell opens while other rows are on their way, because its change would 
   const { host, record, page, errors, hold, settled, enter } = await tablePage(t), cell = page.locator('#grid tbody tr:nth-child(2) td:nth-child(3)'), editor = page.locator('.inline-cell-input');
   const open = async () => { await cell.dblclick(); await settled(); const isOpen = await editor.count() > 0; if (isOpen) { await page.keyboard.press('Escape'); await settled(); } return isOpen; };
   for (const [name, start] of [['WHERE', async () => { await page.click('#table-where'); await enter('n > 0'); }], ['a sort', () => page.locator('#grid thead th').nth(2).getByRole('button', { name: /sort/iu }).first().click()], ['Last Page', async () => { void host.fetchResultPage(record, -10, 10); }]]) {
-    const release = hold(); await start(); await settled(); assert.deepEqual([record.paging, await open()], [true, false], name); release(); await settled(); await settled(); assert.deepEqual([record.paging, record.editBusy, await open()], [false, false, true], `${name}, the rows are there`);
+    const release = hold(); await start(); await settled(); assert.deepEqual([record.paging, await open()], [true, false], name); release(); await settled(); await settled(); assert.deepEqual([record.paging, record.awaitsRows, await open()], [false, false, true], `${name}, the rows are there`);
   }
   // Rows that never came leave the grid as it was, also when the counting before them fails.
-  await page.click('#table-where'); await page.keyboard.press('Control+a'); await enter('nope > 0'); await settled(); assert.deepEqual([record.editBusy, await open()], [false, true]);
+  await page.click('#table-where'); await page.keyboard.press('Control+a'); await enter('nope > 0'); await settled(); assert.deepEqual([record.awaitsRows, await open()], [false, true]);
   const { fetch, statement } = host.pageFetchers.get(record); host.pageFetchers.set(record, { fetch, statement, count: { sql: '', run: async () => { throw Error('The count failed.'); } } });
-  await assert.rejects(host.fetchResultPage(record, -10, 10), /count failed/u); await settled(); assert.deepEqual([record.editBusy, await open(), errors], [false, true, []]);
+  await assert.rejects(host.fetchResultPage(record, -10, 10), /count failed/u); await settled(); assert.deepEqual([record.awaitsRows, await open(), errors], [false, true, []]);
 });
 
 test('a condition that fails once more stays in the field of a table that could not be read', { skip: runtime.skip, timeout: 90000 }, async t => {
-  const { record, page, errors, settled, texts, enter } = await tablePage(t, { memory: { big: { where: 'gone > 1', order: '' } } }); assert.deepEqual([record.state, await texts()], ['error', ['gone > 1', '']]);
+  const { tables, record, page, errors, hold, holdMessages, settled, texts, enter } = await tablePage(t, { memory: { big: { where: 'gone > 1', order: '' } } }); assert.deepEqual([record.state, await texts()], ['error', ['gone > 1', '']]);
   await page.click('#table-where'); await page.keyboard.press('Control+a'); await enter('alsogone > 3'); await settled(); assert.match(record.error, /alsogone/u); assert.deepEqual(await texts(), ['alsogone > 3', '']);
+  // Enter on its way while the host reads the same rows again: it is answered as well, behind them.
+  const arrive = holdMessages(), release = hold(); await page.click('#table-where'); await page.keyboard.press('Control+a'); await enter('goneas > 5'); const again = tables.open({ key: 'big', where: 'alsogone > 3' }); arrive(); await settled(); assert.equal(record.state, 'running'); release(); await again; await settled(); assert.match(record.error, /goneas/u); assert.deepEqual(await texts(), ['goneas > 5', '']);
   await page.click('#table-where'); await page.keyboard.press('Control+a'); await enter('n > 3'); await settled(); assert.deepEqual([record.state, record.result.rows.length, await texts(), errors], ['done', 10, ['n > 3', ''], []]);
 });
 
@@ -473,4 +475,75 @@ test('the menu of the window over a text of the page leaves the popup or the cel
   await open(); await menu('#result-local-filter-search'); await page.keyboard.press('a'); await leave(); assert.equal(await popup.count() && await popup.isVisible(), false);
   const cell = page.locator('#grid tbody tr:nth-child(2) td:nth-child(3)'); await cell.dblclick(); await page.locator('.inline-cell-input').waitFor(); await sent(); await menu('.inline-cell-input'); await leave(); await page.waitForTimeout(350); assert.deepEqual((await sent()).filter(type => type === 'cellLeft'), []);
   await leave(); await settled(); assert.deepEqual([(await sent()).filter(type => type === 'cellLeft'), errors], [['cellLeft'], []]);
+});
+
+test('a condition from outside the page that comes while rows are read runs behind them, the last one of several', async t => {
+  const { host, tables, services, open, output } = await tablesOf(t), related = where => tables.open({ key: 'big', where }), read = () => [record.state, record.tableQuery.where, record.result.rows.map(([n]) => Number(n)), record.gridError, record.sql.split('\n')[2]];
+  // The first rows are on their way, as after F4 on a slow server, and F4 on another row opens the same table.
+  const first = open(), service = services[0], query = service.query.bind(service); let rows, release; const hold = () => { rows = new Promise(resolve => { release = resolve; }); }; service.query = async (...values) => { await rows; return query(...values); }; hold();
+  const [record] = host.history, both = [related('n = 7'), related('n = 8')]; await new Promise(setImmediate); assert.deepEqual([record.state, record.tableQuery.where], ['running', 'n = 8'], 'the field shows it at once');
+  release(); await Promise.all([first, ...both]); assert.deepEqual(read(), ['done', 'n = 8', [8], undefined, 'WHERE n = 8']); assert.deepEqual(output(), ['(connected) SELECT t.* FROM big t LIMIT 11', 'SELECT t.* FROM big t WHERE n = 8 LIMIT 11']);
+  // The same while other rows of an open table are read, and behind a reading that fails.
+  for (const before of ['n > 3', 'nope = 1']) { hold(); const paged = tables.handle(record.id, { type: 'queryTable', where: before, order: '' }), next = related('n = 9'); release(); await Promise.all([paged, next]); assert.deepEqual(read(), ['done', 'n = 9', [9], undefined, 'WHERE n = 9'], before); await related('n = 8'); }
+  // A tab that is closed meanwhile asks for nothing any more.
+  hold(); const paged = tables.handle(record.id, { type: 'queryTable', where: 'n > 3', order: '' }), next = related('n = 9'), count = output().length; tables.results.dropTableResult(record.id); release(); await Promise.all([paged, next]); assert.equal(output().length, count);
+});
+
+test('a table whose connection is lost while its rows are read shows that nothing is open any more', async t => {
+  const { host, open, send, change, services } = await tablesOf(t), record = await open(), state = () => (({ connected, inTransaction, autocommit }) => [connected, inTransaction, autocommit])(record.sessionState);
+  const lose = () => { const { connection } = services[0]._sessions.get('table'); connection.run = async () => { await connection.close(); throw Error('The connection was lost.'); }; };
+  for (const [name, read] of [['a condition', () => send(record, 'queryTable', { where: 'n > 3', order: '' })], ['another page', () => host.fetchResultPage(record, 10, 10).catch(() => {})], ['Count Rows', () => host.countResultRows(record).catch(() => {})]]) {
+    await send(record, 'setTransactionMode', { mode: 'manual' }); await send(record, 'submitChanges', change({ updates: [{ rowId: record.result.edit.rowIds[1], values: { label: { kind: 'value', text: 'mine' } } }] })); assert.deepEqual(state(), [true, true, false], name);
+    lose(); await read(); assert.deepEqual(state(), [false, false, false], name);
+    // The next statement makes a new connection.
+    await send(record, 'queryTable', { where: '', order: '' }); assert.deepEqual([state(), record.result.rows.length, record.gridError], [[true, false, false], 10, undefined], name);
+  }
+});
+
+test('what is asked for in WHERE while something else is under way is asked behind it', { skip: runtime.skip, timeout: 90000 }, async t => {
+  const { record, services: [service], page, errors, hold, holdMessages, settled, texts, enter, asked } = await tablePage(t, { answers: [true] }), cell = page.locator('#grid tbody tr:nth-child(2) td:nth-child(3)');
+  const end = async () => { for (let turn = 0; turn < 4; turn++) await settled(); return [await texts(), record.tableQuery.where, Number(record.result.rows[0][0]), record.hasDraft]; };
+  const change = async text => { await cell.dblclick(); await page.keyboard.press('Control+a'); await enter(text); await settled(); }, submits = service.submitRows.bind(service);
+  /** Submits, and answers what lets the statement go. */
+  const submit = async () => { let release; const waits = new Promise(resolve => { release = resolve; }); service.submitRows = async (...values) => { await waits; return submits(...values); }; await page.locator('#output-toolbar').getByLabel(/^Submit/u).first().click(); await settled(); assert.equal(record.editBusy, true); return release; };
+  await page.click('#table-where'); await enter('n > 3'); await settled(); await change('mine');
+  let release = await submit(); await page.click('#table-where-clear'); await settled(); release(); assert.deepEqual(await end(), [['', ''], '', 1, false], 'the × during a Submit');
+  await change('yours'); release = await submit(); await page.click('#table-where'); await enter('n > 5'); await settled(); release(); assert.deepEqual(await end(), [['n > 5', ''], 'n > 5', 6, false], 'Enter during a Submit');
+  // Changes that were made before a count began, and of which nobody was asked yet: the question comes behind the count.
+  await change('more'); release = hold(); await page.click('#query-row-total'); await settled(); assert.equal(record.paging, true); await page.click('#table-where'); await page.keyboard.press('Control+a'); await enter('n > 6'); await settled(); release(); assert.deepEqual([await end(), asked.length], [[['n > 6', ''], 'n > 6', 7, false], 1]);
+  // The × before the host has heard of the Enter before it.
+  await page.click('#table-where-clear'); await end(); release = holdMessages(); await page.click('#table-where'); await enter('n > 3'); await page.click('#table-where-clear'); await settled(); release(); assert.deepEqual(await end(), [['', ''], '', 1, false]);
+  assert.deepEqual(errors, []);
+});
+
+test('Enter during Last Page of a table with large values runs when both of its readings are over', { skip: runtime.skip, timeout: 90000 }, async t => {
+  const { record, services: [service], page, errors, settled, texts, enter } = await tablePage(t, { table: 'wide', size: 500, more: `; CREATE TABLE wide(n INTEGER PRIMARY KEY, body TEXT); INSERT INTO wide WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM c WHERE i < 400) SELECT i, printf('%.*c', 20000, 'x') FROM c` });
+  const query = service.query.bind(service), waiting = [], step = async () => { for (let turn = 0; turn < 40 && !waiting.length; turn++) await settled(); waiting.shift()(); await settled(); }; service.query = async (...values) => { await new Promise(resolve => waiting.push(resolve)); return query(...values); };
+  await page.click('#query-page-last'); await step(); await page.click('#table-where'); await enter('n < 5'); await step(); assert.deepEqual([record.result.startRow, await texts()], [1, ['n < 5', '']], 'the second reading');
+  await step(); assert.deepEqual([record.paging, await texts()], [true, ['n < 5', '']], 'the condition'); await step(); await settled(); assert.deepEqual([record.paging, await texts(), record.tableQuery.where, record.result.rows.length, waiting, errors], [false, ['n < 5', ''], 'n < 5', 4, [], []]);
+});
+
+test('the arrows go on in the grid after a sort, another page, Reload Page and Count Rows', { skip: runtime.skip, timeout: 90000 }, async t => {
+  const { host, page, errors, hold, settled, enter, sort } = await tablePage(t), cell = (row, column) => page.locator(`#grid tbody tr:nth-child(${row}) td:nth-child(${column + 1})`);
+  const at = () => page.evaluate(() => { const cell = document.activeElement, id = cell.id; return id ? '#' + id : cell.matches('#grid td') ? [cell.parentElement.sectionRowIndex + 1, cell.cellIndex] : cell.tagName; }), button = name => page.locator('#output-toolbar').getByLabel(name, { exact: true }).click();
+  // Without a chosen cell none gets chosen: the grid itself has the keys.
+  await sort(2); await settled(); assert.equal(await at(), '#grid'); await page.keyboard.press('ArrowDown'); assert.deepEqual(await at(), [1, 1]);
+  await page.click('#query-page-size'); await page.getByRole('menuitemradio', { name: '10', exact: true }).click(); await settled();
+  for (const [name, press] of [['a sort', () => sort(2)], ['Count Rows', () => page.click('#query-row-total')], ['Next Page', () => page.click('#page-next')], ['Previous Page', () => page.click('#page-previous')], ['Last Page', () => page.click('#query-page-last')], ['First Page', () => page.click('#query-page-first')], ['Reload Page', () => button('Reload Page')]]) {
+    await cell(3, 2).click(); await settled(); const release = hold(); await press(); await settled(); assert.deepEqual(await at(), [3, 2], `${name}, while it reads`); release(); await settled(); await settled(); assert.deepEqual(await at(), [3, 2], name); await page.keyboard.press('ArrowDown'); assert.deepEqual(await at(), [4, 2], name);
+  }
+  // A cell that is chosen while the rows of a condition are read, and a button that takes the focus and stays.
+  const release = hold(); await page.click('#table-where'); await enter('n > 0'); await settled(); await cell(2, 2).click(); release(); await settled(); await settled(); assert.deepEqual(await at(), [2, 2]);
+  await page.focus('#output-find'); host.send(); await settled(); assert.equal(await at(), '#output-find');
+  // The × leaves the caret in its field, whether it has asked for something or not.
+  await page.click('#table-where-clear'); await settled(); assert.deepEqual([await at(), errors], ['#table-where', []]);
+});
+
+test('a cell can be copied while other rows are read, and a Submit waits for the count of the rows', { skip: runtime.skip, timeout: 90000 }, async t => {
+  const { host, record, page, errors, clipped, read, hold, settled, enter } = await tablePage(t), cell = page.locator('#grid tbody tr:nth-child(2) td:nth-child(3)'), submit = page.locator('#output-toolbar').getByLabel(/^Submit/u).first(), preview = page.locator('#output-preview');
+  let release = hold(); await page.click('#table-where'); await enter('n > 0'); await settled(); await cell.click(); await page.keyboard.press('Control+c'); await settled(); assert.deepEqual([record.paging, clipped, host.exportable(record)], [true, ['row 2'], true]); release(); await settled();
+  await cell.dblclick(); await page.keyboard.press('Control+a'); await enter('mine'); await settled(); const pressed = async () => [await submit.isEnabled(), await preview.isEnabled()]; assert.deepEqual(await pressed(), [true, true]);
+  // The count leaves the rows as they are: a cell can be changed meanwhile.
+  release = hold(); await page.click('#query-row-total'); await settled(); assert.deepEqual([record.paging, await pressed()], [true, [false, false]]); await cell.dblclick(); await page.keyboard.press('Control+a'); await enter('yours'); await settled();
+  release(); await settled(); await settled(); assert.deepEqual([record.countedRows, await pressed()], [25, [true, true]]); await submit.click(); await settled(); await settled(); assert.deepEqual([read('select label from big where n = 2'), record.hasDraft, errors], [['yours'], false, []]);
 });

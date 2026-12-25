@@ -7,7 +7,7 @@
 const C = require('./command-completion');
 const { javaFile, partsAround } = require('./java-syntax');
 const { askEditor, missingEngine } = require('./engine-client');
-const { selectIn, writeStep } = require('../one-step-edit');
+const { followSign, selectIn, writeStep } = require('../one-step-edit');
 const { showTypeInfo } = require('../type-info');
 const { typedPairs } = require('../typed-pairs');
 
@@ -188,18 +188,22 @@ function registerJavaCommandCompletion(vscode, { java, isActive = () => true }) 
    * `below++;` would be a variable called below, and the engine finds no value there. It goes again when nothing came of it.
    */
   async function introduce({ text, at, place }, editor, row) {
-    const { document } = editor, { start, end } = place.value ?? place, windows = java.refactoringWindows, quiet = { stopBefore: false, stopAfter: false, isJoined: true };
-    // The windows of the app are told the code. If it were selected, the next letter would take its place while the engine thinks about it.
-    if (!await writeStep(vscode, editor, place.isOpen ? [{ start: at, end: at, text: ';' }] : [], windows ? [at, at] : [start, end], { text, ...quiet })) return undefined; const now = place.isOpen ? `${text.slice(0, at)};${text.slice(at)}` : text;
-    let isDone = false; try { isDone = await (windows ? windows.run(INTRODUCED[row], { text: now, start, end, isJoined: place.isOpen === true }) : execute(KEYS[row])) === true; }
-    finally {
-      // It ends the new line when something came of it. A letter can come first each time, so it is tried until none does.
-      for (const end = Date.now() + PATIENCE; place.isOpen && !isDone; await pause(15)) {
-        // Who went on further down has left it at the end of its line.
-        const found = document.getText(), typed = typedSince(now, at, found), isLeft = found.startsWith(now.slice(0, at + 1)) && /[\r\n]/u.test(found[at + 1] ?? '\n'), spot = typed !== undefined ? at + typed.length : isLeft ? at : undefined;
-        if (spot === undefined || document.isClosed || await writeStep(vscode, editor, [{ start: spot, end: spot + 1, text: '' }], undefined, quiet) || Date.now() > end) break;
+    const { document } = editor, { start, end } = place.value ?? place, windows = java.refactoringWindows, quiet = { stopBefore: false, stopAfter: false, isJoined: true }, now = place.isOpen ? `${text.slice(0, at)};${text.slice(at)}` : text;
+    // Whatever is typed meanwhile, the semicolon is found again.
+    const sign = place.isOpen && windows ? followSign(vscode, document, at, now) : undefined;
+    try {
+      // The windows of the app are told the code. If it were selected, the next letter would take its place while the engine thinks about it.
+      if (!await writeStep(vscode, editor, place.isOpen ? [{ start: at, end: at, text: ';' }] : [], windows ? [at, at] : [start, end], { text, ...quiet })) return undefined;
+      let isDone = false; try { isDone = await (windows ? windows.run(INTRODUCED[row], { text: now, start, end, isJoined: place.isOpen === true }) : execute(KEYS[row])) === true; }
+      finally {
+        // It ends the new line when something came of it. A letter can come first each time, so it is tried until none does.
+        for (const end = Date.now() + PATIENCE; place.isOpen && !isDone; await pause(15)) {
+          const found = document.getText(), own = sign ? sign.at : found === now ? at : undefined;
+          // Who typed on right behind it has taken it for the end of the line.
+          if (own === undefined || document.isClosed || found[own + 1] !== now[at + 1] || await writeStep(vscode, editor, [{ start: own, end: own + 1, text: '' }], undefined, quiet) || Date.now() > end) break;
+        }
       }
-    }
+    } finally { sign?.dispose(); }
     return undefined;
   }
   /** Go to declaration leaves the caret behind the name, not before it. */

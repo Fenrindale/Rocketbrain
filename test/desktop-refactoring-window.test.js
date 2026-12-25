@@ -15,7 +15,7 @@ const { fakeEditor } = require('./helpers/fake-editor');
 const { placeAt, popupRows, refactoringsFor } = require('../src/java/refactor-this');
 
 const workbench = path.join(__dirname, '..', 'desktop', 'workbench'), runtime = browserRuntime(), options = { skip: runtime.skip };
-const contents = `export const ICodeEditorService = 'ICodeEditorService';
+const contents = `export const ICodeEditorService = 'ICodeEditorService', IUndoRedoService = 'undoRedoService';
 export const MessageController = { get: editor => ({ showMessage: (text, position) => { editor.told = [text, position]; } }) };
 export const CommandsRegistry = { registerCommand(id, run) { (globalThis.rbCommands ??= {})[id] = run; return { dispose() { delete globalThis.rbCommands[id]; } }; }, getCommand: () => undefined };`;
 const codeOss = { name: 'code-oss', setup(build) {

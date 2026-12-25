@@ -120,8 +120,11 @@ class LiveTables {
     if (columns.length && item.choices?.names !== names) item.choices = { names, lists: fieldChoices(item.dialect, columns) };
     this.results.editState(item.id, { tableQuery: this._query(item, item, result?.columns), ...(item.choices && { tableChoices: item.choices.lists }) });
   }
-  /** What the fields show. `given` tells one condition from outside the page from the next: such a one takes the place of a text that was not sent. */
-  _query({ order, given }, texts, columns = []) { return { where: texts.where, order: texts.order, sort: sortColumns(order, columns), ...(given && { given }) }; }
+  /**
+   * What the fields show. A query that waits stands in them already. `given` tells one condition from outside the page from the next: such a one
+   * takes the place of a text that was not sent.
+   */
+  _query({ order, given, next }, texts, columns = []) { return { where: texts.where, order: texts.order, ...next, sort: sortColumns(order, columns), ...(given && { given }) }; }
 
   async _connect(item) {
     if (item.connected) return;
@@ -134,7 +137,7 @@ class LiveTables {
   async _reading(item, action) {
     const before = this._state(item)?.inTransaction === true, end = () => !before && this._state(item)?.inTransaction ? item.service.rollback({ sessionId: SESSION }) : undefined;
     let result;
-    try { result = await action(); } catch (error) { await Promise.resolve(end()).catch(() => {}); throw error; }
+    try { result = await action(); } catch (error) { await Promise.resolve(end()).catch(() => {}); this._observed(item); throw error; }
     const state = await end();
     if (state) result.state = state;
     return result;
@@ -187,21 +190,42 @@ class LiveTables {
   /** A tab whose connection was closed shows it at once, not only when its user presses Commit. */
   _observed(item) {
     const record = this.tables.get(item.id) === item ? this._record(item.id) : undefined, state = this._state(item);
-    // What was under way at that moment tells it itself.
+    // What was under way at that moment tells it itself, and what was only read looks here again when it has failed.
     if (!record?.sessionState?.connected || !state || state.connected || state.busy) return;
     const told = item.service.takeLoss?.(SESSION);
-    this.results.editState(item.id, { sessionState: state, ...(told && { gridError: { message: told } }) });
+    // The next statement of a table makes a new connection by itself, also at MySQL, whose consoles ask for it.
+    this.results.editState(item.id, { sessionState: { ...state, needsReconnect: false }, ...(told && { gridError: { message: told } }) });
   }
   /** After a page was read: the grid can be changed again, and the heads show the sort. */
   paged(id) { const item = this.tables.get(id); if (item) { this.grid.bind(id, this._console(item)); this._show(item); } }
 
-  async _apply(item, { where = item.where, order = item.order }, isGiven = false) {
-    const record = this._record(item.id), previous = { where: item.where, order: item.order, total: item.total };
-    if (record.paging || record.editBusy) return;
+  /** Reads the table with another condition or order. The connection runs one statement at a time: what is asked for meanwhile runs behind it, the last of several. */
+  async _apply(item, change, isGiven = false) {
+    const record = this._record(item.id);
+    if (isGiven) item.given = (item.given ?? 0) + 1;
+    if (item.applying || this.results.isBusy(record)) {
+      item.next = { ...item.next, ...change };
+      if (isGiven) this._show(item);
+      await (item.turn ??= this._applyNext(item, record));
+      return;
+    }
+    item.applying = this._readWith(item, record, change, isGiven);
+    try { await item.applying; } finally { item.applying = undefined; }
+  }
+  async _applyNext(item, record) {
+    // A query that fails puts the one before it back, which has to be over as well.
+    await item.applying?.catch(() => {});
+    await this.results.whenIdle(record);
+    const { next } = item;
+    item.next = item.turn = undefined;
+    if (this.tables.get(item.id) === item) await this._apply(item, next);
+  }
+  async _readWith(item, record, { where = item.where, order = item.order }, isGiven) {
+    const previous = { where: item.where, order: item.order, total: item.total };
     if (record.hasDraft && !await this.grid.leaveChanges(item.id)) { this._show(item); return; }
     Object.assign(item, { where: where.trim(), order: order.trim() });
     // Shown at once, so that what is typed while the rows are read stays.
-    if (isGiven) { item.given = (item.given ?? 0) + 1; this._show(item); }
+    if (isGiven) this._show(item);
     if (item.where !== previous.where) { item.total = undefined; this.results.forgetCount(record); }
     if (record.state !== 'done') { this.results.editState(item.id, { state: 'running', error: undefined }); await this._first(item); return; }
     try { await this.results.fetchResultPage(record, 0, record.pageLimit ?? item.limit, { again: true }); }
@@ -229,7 +253,7 @@ class LiveTables {
     try {
       if (message.type === 'queryTable') {
         if (![message.where, message.order].every(value => typeof value === 'string' && value.length <= 8192)) return;
-        await this._apply(item, message);
+        await this._apply(item, { where: message.where.trim(), order: message.order.trim() });
       } else if (message.type === 'reloadTable' && record.state === 'error') await this._apply(item, {});
       else if (message.type === 'setTransactionMode') await this._transaction(item, message.mode === 'manual' ? 'manual' : 'auto');
       else if (message.type === 'commitChanges' || message.type === 'submitCommitChanges') {

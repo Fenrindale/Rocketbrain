@@ -4,6 +4,7 @@ import type { IValidEditOperation } from '../../editor/common/model.js';
 import { MessageController } from '../../editor/contrib/message/browser/messageController.js';
 import { CommandsRegistry } from '../../platform/commands/common/commands.js';
 import type { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
+import { IUndoRedoService } from '../../platform/undoRedo/common/undoRedo.js';
 import { createGitTree, gitButton, gitChoice, gitDialog, gitPart } from './rocketbrainGitDialogs.js';
 import type { GitDialogHost, GitTreeRow } from './rocketbrainGitDialogs.js';
 import { endWithFocus, treeRowPlace } from './rocketbrainToolWindowLayouts.js';
@@ -89,6 +90,10 @@ export function startInplace(editor: ICodeEditor, request: InplaceRequest, root:
 	const drops: { dispose(): void }[] = [], first = request.names[request.primary];
 	let settle!: (answer: InplaceAnswer) => void, finished = false, own = 0, timer: ReturnType<typeof setTimeout> | undefined;
 	const answer = new Promise<InplaceAnswer>(resolve => { settle = resolve; });
+	// What is shown goes back with Undo. As long as the editor could do it again, it opens no step before it, so it forgets it then: what is
+	// written next belongs to the step before.
+	const steps = request.isJoined ? editor.invokeWithinContext((accessor: ServicesAccessor) => accessor.get(IUndoRedoService)) : undefined, before = steps?.createSnapshot(model.uri);
+	const forget = () => { if (steps && before && model.getAlternativeVersionId() === version) steps.restoreSnapshot(before); };
 	const write = (edits: { range: ReturnType<typeof range>; text: string }[]) => { if (!edits.length) return; own++; try { editor.executeEdits('rocketbrain.inplace', edits.map(edit => ({ ...edit, forceMoveMarkers: false }))); } finally { own--; } };
 
 	// Completion and the marks of the editor would stand in the way of the name. What they were is copied: the editor writes a new value into the object of the old one.
@@ -191,7 +196,8 @@ export function startInplace(editor: ICodeEditor, request: InplaceRequest, root:
 	drops.push(editor.onDidChangeModelContent(event => {
 		if (own || finished) return;
 		if (event.isFlush) { void leave({ action: 'cancel', name: '', options: [] }, false); return; }
-		if (event.isUndoing || event.isRedoing) { if (model.getAlternativeVersionId() === version) void leave({ action: 'cancel', name: '', options: [] }, false); else draw(); return; }
+		// The editor tells of the step before the text has the number of that time again.
+		if (event.isUndoing || event.isRedoing) { draw(); void Promise.resolve().then(() => { if (finished || model.getAlternativeVersionId() !== version) return; forget(); void leave({ action: 'cancel', name: '', options: [] }, false); }); return; }
 		typed = true; chosen = -1;
 		// What is typed elsewhere ends it, with the name as it stands. A name that was typed over with more around it is no name.
 		if (!event.changes.every(change => inside(change.range, change.text))) { const isKept = (spot: InplaceSpot | null) => !event.changes.some((change: { readonly range: InplaceSpot }) => meets(change.range, spot)); quit(isKept(held[request.primary]) ? { action: 'done', name: name(), options: on() } : { action: 'cancel', name: '', options: [] }, isKept); return; }
@@ -220,6 +226,7 @@ export function startInplace(editor: ICodeEditor, request: InplaceRequest, root:
 		own++; try {
 			for (let step = 0; model.getAlternativeVersionId() !== version && model.canUndo() && step < 1000; step++) await model.undo();
 			if (model.getValue() !== text) editor.executeEdits('rocketbrain.inplace', [{ range: model.getFullModelRange(), text }]);
+			forget();
 		} finally { own--; }
 	};
 	const clear = () => { finished = true; if (timer !== undefined) clearTimeout(timer); for (const item of [...widgets]) drop(item); panel = undefined; for (const item of drops.splice(0)) item.dispose(); };

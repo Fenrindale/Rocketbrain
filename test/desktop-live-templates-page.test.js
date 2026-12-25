@@ -15,7 +15,7 @@ const { catalogOf } = require('../src/live-templates/catalog');
 const { contextTrees } = require('../src/live-templates/contexts');
 
 const workbench = path.join(__dirname, '..', 'desktop', 'workbench'), runtime = browserRuntime(), options = { skip: runtime.skip };
-const contents = `export const ICodeEditorService = 'ICodeEditorService'; export const MessageController = { get: () => undefined }; export const CommandsRegistry = { registerCommand: () => ({ dispose() {} }), getCommand: () => undefined };`;
+const contents = `export const ICodeEditorService = 'ICodeEditorService', IUndoRedoService = 'undoRedoService'; export const MessageController = { get: () => undefined }; export const CommandsRegistry = { registerCommand: () => ({ dispose() {} }), getCommand: () => undefined };`;
 const codeOss = { name: 'code-oss', setup(build) {
   build.onResolve({ filter: /^\.\.\/(?:\.\.|contrib|services)\// }, () => ({ path: 'all', namespace: 'code-oss' }));
   build.onLoad({ filter: /.*/, namespace: 'code-oss' }, () => ({ contents, loader: 'js' }));

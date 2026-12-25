@@ -11,7 +11,7 @@ const { missingCheckout, workbenchBundle } = require('./helpers/code-oss-bundle'
 const { validateCloneRequest } = require('../src/git/clone-core');
 
 const runtime = browserRuntime(), skip = runtime.skip || false;
-const MODULES = `export { openCloneRepositoryDialog } from './rocketbrainCloneRepository'; export { keepFocusAfterPopups } from './rocketbrainToolWindowLayouts'; export { keepDialogFocus, gitDialog } from './rocketbrainGitDialogs';`;
+const MODULES = `export { openCloneRepositoryDialog } from './rocketbrainCloneRepository'; export { keepFocusAfterPopups } from './rocketbrainToolWindowLayouts'; export { keepDialogFocus, gitDialog } from './rocketbrainGitDialogs'; export { showNewListPopup } from './rocketbrainNewElement';`;
 const LOOSE = `isWindows: true, normalize: text => text, URI: { file: text => ({ fsPath: text }), parse: text => text }`;
 const PLACE = 'C:\\work\\shop';
 
@@ -32,7 +32,8 @@ async function open(t, { policy = 'ask', mode = 'java', isReal = false } = {}) {
     window.host = { root, disposed: false, closeDialog: undefined, notifications: { info: text => window.ran.push(text) }, context: { getContextKeyValue: () => 1 }, configuration: { getValue: () => policy }, currentMode: () => mode,
       element: (tag, className) => Object.assign(document.createElement(tag), { className }), workspaceTrust: { setUrisTrust: async (_, isTrusted) => { window.isTrusted = isTrusted; }, getUriTrustInfo: async () => ({ trusted: window.isTrusted }) },
       commands: { executeCommand: async (id, request) => {
-        if (id === 'rocketbrain.cloneRepository') { await later('clone'); return { status: 'cloned', destination: await window.resolved(request) }; }
+        if (id === 'rocketbrain.cloneRepository') { const end = await later('clone'); return end ?? { status: 'cloned', destination: await window.resolved(request) }; }
+        if (id === 'rocketbrain.cancelClone') { window.ran.push('cancel'); return { status: 'cancel-requested' }; }
         if (id === 'rocketbrain.openClonedProject') { window.ran.push('open ' + request.path); return later('open'); }
         if (id === 'rocketbrain.cloneListRepositories') return request.page ? later('page') : { status: 'listed', repositories: [{ name: 'shop', url: 'https://example.org/a/shop.git' }], nextPage: 2 };
         if (id.startsWith('rocketbrain.cloneKnown') || id.startsWith('rocketbrain.cloneAccounts')) return { status: 'listed', accounts: [{ provider: 'github', server: 'https://github.com', accountLabel: 'me', accountId: 'a'.repeat(64) }] };
@@ -69,6 +70,37 @@ test('Enter held on Clone answers no question', { skip }, async t => {
   await page.keyboard.up('Enter'); await held(); assert.equal(await step(), 'Trust this project?'); await page.keyboard.up('Enter'); assert.deepEqual(await ran(), []);
 });
 
+test('Escape held while it clones cancels the clone and leaves the form with what was typed', { skip }, async t => {
+  const { page, focus, step, answer, press, show, fill, ran } = await open(t);
+  await show(); await fill(PLACE); await press('Clone'); await page.keyboard.down('Escape'); await page.keyboard.down('Escape'); assert.deepEqual([await ran(), await step()], [['cancel'], 'Cloning repository…']);
+  await answer('clone', { status: 'cancelled' }); await page.keyboard.down('Escape'); assert.deepEqual([await focus(), await step(), await page.getByLabel('Clone into').inputValue()], ['URL', 'form', PLACE]);
+  // A new press closes it.
+  await page.keyboard.up('Escape'); await page.keyboard.press('Escape'); assert.deepEqual([await focus(), await step()], ['editor', 'closed']);
+});
+
+test('a dialog over the Clone window leads back to it, also when the window has drawn itself anew meanwhile', { skip }, async t => {
+  const { page, errors, focus, step, answer, press, show } = await open(t), closer = () => page.evaluate(() => typeof window.host.closeDialog);
+  for (const isNew of [false, true]) {
+    await show(); await page.getByRole('tab', { name: /^GitHub[^ ]/u }).click(); await press('Load more'); await page.getByLabel('Search repositories').focus();
+    await page.evaluate(() => { void made.gitDialog(window.host, { title: 'Message', width: 300, cancel: null }, () => ({ read: () => true })); }); assert.equal(await focus(), 'OK');
+    if (isNew) await answer('page', { status: 'listed', page: 2, repositories: [{ name: 'tools', url: 'https://example.org/a/tools.git' }] });
+    await page.keyboard.press('Escape'); assert.deepEqual([await focus(), await step(), await closer()], [isNew ? 'Clone Repository' : 'Search repositories', 'form', 'function']);
+    // It is still the open window: no other one opens over it, and Escape closes it.
+    await page.evaluate(() => { made.openCloneRepositoryDialog(window.host); void made.showNewListPopup(window.host, { title: 'New', rows: [{ id: 'file', label: 'File' }] }); }); assert.deepEqual([await page.locator('.rb-clone-backdrop').count(), await page.locator('.rb-new-popup').count()], [1, 0]);
+    await page.keyboard.press('Escape'); assert.deepEqual([await focus(), await step(), await closer(), errors], ['editor', 'closed', 'undefined', []]);
+  }
+});
+
+test('a dialog that has drawn itself anew under another one has the keys, and Tab stays in it', { skip }, async t => {
+  const { page, focus } = await open(t), ask = title => page.evaluate(title => { void made.gitDialog(window.host, { title, width: 300 }, body => { const field = document.createElement('input'); field.setAttribute('aria-label', title + ' field'); body.append(field); return { focus: field, read: () => field.value }; }); }, title);
+  for (const [key, next] of [['Tab', 'First field'], ['Shift+Tab', 'Cancel']]) {
+    await page.locator('#editor').click(); await ask('First'); await ask('Second'); assert.equal(await focus(), 'Second field');
+    await page.evaluate(() => { const old = document.querySelector('[aria-label="First field"]'); old.replaceWith(old.cloneNode()); });
+    await page.keyboard.press('Escape'); assert.equal(await focus(), 'First'); await page.keyboard.press(key); assert.equal(await focus(), next);
+    await page.keyboard.press('Escape'); assert.deepEqual([await focus(), await page.evaluate(() => typeof window.host.closeDialog)], ['editor', 'undefined']);
+  }
+});
+
 test('a list of repositories that arrives leaves the keys to the field that has them', { skip }, async t => {
   const { page, focus, answer, press, show } = await open(t);
   await show(); await page.getByRole('tab', { name: /^GitHub[^ ]/u }).click(); assert.match(await focus(), /^GitHub/u); await press('Load more');
@@ -94,10 +126,27 @@ test('while the Java import runs nothing is left of the dialog, and it takes no 
   await page.keyboard.press('Escape'); assert.deepEqual([await focus(), await step(), await page.evaluate(() => typeof window.host.closeDialog), errors], ['other', 'closed', 'undefined', []]);
 });
 
+test('a dialog that comes back after a failed import is the open one, whatever was open by then', { skip }, async t => {
+  const { page, errors, focus, step, answer, press, show, fill } = await open(t, { policy: 'thisWindow' }), closer = () => page.evaluate(() => typeof window.host.closeDialog);
+  const lists = () => page.locator('.rb-new-popup').count(), again = async () => { await page.evaluate(() => made.openCloneRepositoryDialog(window.host)); return page.locator('.rb-clone-backdrop').count(); };
+  const start = async () => { await show(); await fill(PLACE); await press('Clone'); await answer('clone'); await press('Yes'); await press('Trust Project'); };
+  // A list in which a key was pressed ends with the focus. Another one closes at the first press in the dialog, which keeps the keys.
+  for (const isUsed of [true, false]) {
+    await start(); await page.evaluate(() => { void made.showNewListPopup(window.host, { title: 'New', rows: [{ id: 'file', label: 'File' }, { id: 'folder', label: 'Folder' }] }); }); if (isUsed) await page.keyboard.press('ArrowDown');
+    await answer('open', { status: 'engine-not-ready' }); assert.deepEqual([await focus(), await lists(), await closer(), await again()], ['Trust Project', isUsed ? 0 : 1, 'function', 1]);
+    const box = await page.locator('.rb-clone-question').boundingBox(); await page.mouse.click(box.x + 20, box.y + 5); assert.deepEqual([await focus(), await lists(), await closer(), await again()], [isUsed ? 'Trust Project' : 'Clone Repository', 0, 'function', 1]);
+    await page.keyboard.press('Escape'); assert.deepEqual([await step(), await closer()], ['closed', 'undefined']); await focus();
+  }
+  // A dialog under it is the open one again when this one closes.
+  await start(); await page.evaluate(() => { void made.gitDialog(window.host, { title: 'New Branch', width: 300 }, body => { const field = Object.assign(document.createElement('input'), { id: 'name' }); body.append(field); return { focus: field, read: () => field.value }; }); });
+  await answer('open', { status: 'engine-not-ready' }); assert.deepEqual([await focus(), await again()], ['Trust Project', 1]); await page.keyboard.press('Escape'); assert.deepEqual([await focus(), await step(), await closer(), await again()], ['name', 'closed', 'function', 0]);
+  await page.keyboard.press('Escape'); assert.deepEqual([await focus(), await closer(), errors], ['editor', 'undefined', []]);
+});
+
 test('a clone opens from every destination that the clone command takes', { skip: skip || missingCheckout || process.platform !== 'win32' && 'the paths of Windows' }, async t => {
   const { page, wait, answer, press, show, fill, ran, step } = await open(t, { policy: 'newWindow', isReal: true });
   const drive = path.resolve('/').slice(0, 2);
-  for (const [typed, made = PLACE] of [[PLACE], ['C:/work/shop'], [`${PLACE}\\`], [`${PLACE} `], [` ${PLACE}`], ['C:\\work\\x\\..\\shop'], ['C:\\work\\.\\shop'], ['C:\\work\\\\shop'], ['\\\\server\\share\\shop', '\\\\server\\share\\shop'], ['/work/shop', `${drive}\\work\\shop`]]) {
+  for (const [typed, made = PLACE] of [[PLACE], ['C:/work/shop'], [`${PLACE}\\`], [`${PLACE} `], [` ${PLACE}`], [`${PLACE} \\`, `${PLACE} `], [`${PLACE}\u3000/`, `${PLACE}\u3000`], ['C:\\work\\x\\..\\shop'], ['C:\\..\\work\\shop'], ['\\\\server\\share\\..\\shop', '\\\\server\\share\\shop'], ['\\\\server\\share\\x\\..\\shop', '\\\\server\\share\\shop'], ['C:\\work\\.\\shop'], ['C:\\work\\\\shop'], ['\\\\server\\share\\shop', '\\\\server\\share\\shop'], ['/work/shop', `${drive}\\work\\shop`]]) {
     await show(); await fill(typed); await press('Clone'); await answer('clone'); await press('Yes'); await press('Trust Project');
     assert.deepEqual([await ran(), await step()], [[`open ${made}`], 'closed'], JSON.stringify(typed)); await answer('open', { status: 'imported' }); await ran(); await wait();
   }

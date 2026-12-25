@@ -1,6 +1,6 @@
 'use strict';
 
-const { selectIn, writeStep } = require('../one-step-edit');
+const { followSign, selectIn, writeStep } = require('../one-step-edit');
 
 const jdtCommand = 'rocketbrain.java.afterJdtCompletion';
 const completionContexts = new WeakMap();
@@ -71,28 +71,52 @@ async function runOriginalCompletionCommand(vscode, original) {
   return vscode.commands.executeCommand(original.command, ...(Array.isArray(original.arguments) ? original.arguments : []));
 }
 
+/** The places of the brackets that a piece of code closes without having opened them. Those in quotes and behind // are none. */
+function closersIn(code) {
+  const found = []; let open = 0; for (const { 0: sign, index } of code.matchAll(/\/\/.*|"(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?|[()]/gu)) if (sign === '(') open++; else if (sign === ')' && --open < 0) { found.push(index); open = 0; } return found;
+}
+/** The new objects of a document whose brackets wait for the constructors. */
+const waiting = new WeakMap();
 /**
  * The engine has one row for a class and writes the brackets of any of its constructors: `RuntimeException()` for one letter and
  * `RuntimeException(|)` for the next. The caret goes into empty brackets where another constructor takes something. A class that is not imported
- * yet has no constructors for the engine until its import is there, which takes up to a second for the first class of a package.
+ * yet has no constructors for the engine until its import is there, which takes up to a second for the first class of a package. An argument
+ * that is typed until then is taken into the brackets, wherever the caret goes on. An object in the argument that waits as well comes first: the
+ * next bracket that somebody types is its own.
  */
 async function intoBrackets(vscode, editor, pause) {
-  const { document, selection: { active: { line, character } } } = editor, text = document.lineAt(line).text; if (text.slice(character - 2, character) !== '()') return;
-  // What was typed behind the brackets since then, when it can only be an argument; undefined when something else happened. The line goes down when the import comes.
+  const { document } = editor, others = waiting.get(document) ?? []; waiting.set(document, others); for (const other of [...others]) await other.writing;
+  const lineFrom = (text, offset) => /^[^\r\n]*/u.exec(text.slice(offset))[0], begun = document.getText(), start = document.offsetAt(editor.selection.active); if (begun.slice(start - 2, start) !== '()') return;
+  const tail = lineFrom(begun, start), wanted = closersIn(tail).length, bracket = followSign(vscode, document, start - 1), own = { get at() { return bracket.at; }, writing: undefined }, wait = time => new Promise(done => { setTimeout(done, time); });
+  /** What stands behind the brackets now, or undefined when that is no argument and what follows it. */
   const typed = () => {
-    const { active, isEmpty } = editor.selection; if (vscode.window.activeTextEditor !== editor || document.isClosed || editor.selections.length !== 1 || !isEmpty) return undefined;
-    const now = document.lineAt(active.line).text, end = character + now.length - text.length, words = now.slice(character, end);
-    return end >= character && now === text.slice(0, character) + words + text.slice(character) && active.character >= character && active.character <= end && /^(?:$|[\p{L}\p{N}_$"'(!~-])/u.test(words) ? words : undefined;
+    const place = bracket.at; if (place === undefined || vscode.window.activeTextEditor !== editor || document.isClosed || editor.selections.length !== 1) return undefined;
+    const now = document.getText(), rest = lineFrom(now, place + 1), caret = document.offsetAt(editor.selection.active), closers = closersIn(rest), words = rest.endsWith(tail) ? rest.slice(0, rest.length - tail.length) : tail.startsWith(')') && closers.length ? rest.slice(0, closers[0]) : undefined;
+    if (now.slice(place - 1, place + 1) !== '()' || words === undefined) return undefined; const found = { now, rest, words, place, caret, end: place + 1 + words.length, isClosed: closers.length > wanted };
+    if (!words && !found.isClosed) return editor.selection.isEmpty && caret === place + 1 ? found : undefined;
+    // In the line below the argument can go on.
+    return /^(?:[\p{L}\p{N}_$"'(~)-]|!(?!=))/u.test(rest) && (found.isClosed || caret <= place + 1 + rest.length || /[\p{L}\p{N}_$"')\]]$/u.test(words)) ? found : undefined;
   };
-  for (let left = 15; left && typed() !== undefined; left--) {
-    const inside = new vscode.Position(editor.selection.active.line, character - 1), help = await vscode.commands.executeCommand('vscode.executeSignatureHelpProvider', document.uri, inside), words = typed(); if (words === undefined) return;
-    if (help?.signatures?.length) {
-      if (!help.signatures.some(one => one.parameters?.length)) return; const now = document.getText(), place = document.offsetAt(new vscode.Position(editor.selection.active.line, character - 1)), end = place + 1 + words.length;
-      // The bracket goes behind the letters, so they and a quote that the editor closed stay as they are. A letter that comes first makes another round.
-      const written = words ? writeStep(vscode, editor, [{ start: place, end: place + 1, text: '' }, { start: end, end, text: ')' }], undefined, { text: now, stopBefore: false, stopAfter: false }) : selectIn(vscode, editor, now, [place, place]); if (await written) return;
+  others.push(own);
+  try {
+    let takes = false, last = '';
+    // Each letter that comes first makes another round, and so does a list that stands open.
+    for (let left = 15, found; left && (found = typed()); left--) {
+      if (!takes) {
+        const help = await vscode.commands.executeCommand('vscode.executeSignatureHelpProvider', document.uri, document.positionAt(found.place)); if (!help?.signatures?.length) { await wait(pause); continue; }
+        if (!help.signatures.some(one => one.parameters?.length)) return; takes = true; left = 2000; if (!(found = typed())) return;
+      }
+      const { now, rest, words, place, caret, end, isClosed } = found, isSame = rest === last || !words && !isClosed; last = rest;
+      // Behind a ! the next sign tells whether an argument begins there. A list for the last letter opens a moment after it.
+      if (isSame && words !== '!' && !others.some(other => other.at > place && other.at < end)) {
+        const quiet = { text: now, stopBefore: false, stopAfter: false, isAfterList: true }, closing = { start: place, end: place + 1, text: '' };
+        // Who has closed the brackets wrote the closing one. Otherwise it goes behind the letters, so they and a quote that the editor closed stay as they are. The next bracket was typed over for it then.
+        const isTypedOver = caret > end && /^\)+$/u.test(now.slice(end, caret));
+        own.writing = isClosed ? writeStep(vscode, editor, [closing], undefined, quiet) : words ? writeStep(vscode, editor, [closing, { start: end, end, text: ')' }], isTypedOver ? [caret - 1, caret - 1] : undefined, quiet) : selectIn(vscode, editor, now, [place, place]); if (await own.writing) return;
+      }
+      await wait(Math.min(pause, 15));
     }
-    await new Promise(done => { setTimeout(done, pause); });
-  }
+  } finally { others.splice(others.indexOf(own), 1); bracket.dispose(); }
 }
 
 /** A call that was completed in front of brackets or letters gets the caret, or brackets, where the original has them. */

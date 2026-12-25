@@ -25,12 +25,13 @@ function sameOffset(text, other, offset) { if (text === other) return offset; co
  * the editor had at `version`; when it has another one by now nothing is written. select: what is selected afterwards, [anchor, caret] in
  * the changed text. within: [from, to] in the text before; when the caret has left it meanwhile it stays with the code where it stands, and
  * the change is a step of undo of its own. Without `select` the caret stays with its code as well. isJoined: the change goes into the step of undo
- * before it, also when that has ended. Answers whether it was written.
+ * before it, also when that has ended. isAfterList: a change closes the list of completion, and the Enter that was meant for the list would break
+ * the line, so nothing is written while it is open; the answer comes when it has gone or something was typed. Answers whether it was written.
  */
-async function writeStep(vscode, editor, changes, select, { text = editor.document.getText(), version = editor.document.version, within, stopBefore = true, stopAfter = true, isJoined = false } = {}) {
+async function writeStep(vscode, editor, changes, select, { text = editor.document.getText(), version = editor.document.version, within, stopBefore = true, stopAfter = true, isJoined = false, isAfterList = false } = {}) {
   const { document } = editor; if (version === document.version && text !== document.getText()) return false; const { list, after } = appliedTo(text, changes), placed = (source, [start, end]) => [...lineAndColumn(source, start), ...lineAndColumn(source, end)];
   if (isRocketbrainDesktop(vscode)) {
-    const isWritten = await vscode.commands.executeCommand(WRITE, String(document.uri), version, { changes: list.map(change => ({ range: placed(text, [change.start, change.end]), text: change.text })), stopBefore, stopAfter, ...isJoined ? { isJoined } : {}, ...select ? { select: placed(after, select) } : {}, ...within ? { within: placed(text, within) } : {} });
+    const isWritten = await vscode.commands.executeCommand(WRITE, String(document.uri), version, { changes: list.map(change => ({ range: placed(text, [change.start, change.end]), text: change.text })), stopBefore, stopAfter, ...isJoined ? { isJoined } : {}, ...isAfterList ? { isAfterList } : {}, ...select ? { select: placed(after, select) } : {}, ...within ? { within: placed(text, within) } : {} });
     // Nothing is said where no editor of the window shows the text.
     if (typeof isWritten === 'boolean') return isWritten;
   }
@@ -51,5 +52,17 @@ async function writeStep(vscode, editor, changes, select, { text = editor.docume
 async function selectIn(vscode, editor, after, select) {
   const text = editor.document.getText(), caret = editor.document.offsetAt(editor.selection.active); return isSameText(text, after) && writeStep(vscode, editor, [], select.map(offset => sameOffset(after, text, offset)), { text, within: [caret, caret] });
 }
+/**
+ * Follows the sign at a place of a document while something is typed before it or behind it. at: where it stands now, undefined once it was
+ * taken away. text: the text it belongs to, when the document gets that only now. The sign is there again whenever the document has that text.
+ */
+function followSign(vscode, document, offset, text) {
+  let at = text === undefined || document.getText() === text ? offset : undefined;
+  const heard = vscode.workspace.onDidChangeTextDocument(({ document: changed, contentChanges }) => {
+    if (changed !== document) return; if (document.getText() === text) { at = offset; return; } const was = at;
+    for (const { rangeOffset: from, rangeLength, text: words } of contentChanges) if (at !== undefined && from <= was) at = from + rangeLength <= was ? at + words.length - rangeLength : undefined;
+  });
+  return { get at() { return at; }, dispose: () => heard.dispose() };
+}
 
-module.exports = { WRITE, selectIn, writeStep };
+module.exports = { WRITE, followSign, selectIn, writeStep };

@@ -386,8 +386,8 @@ export function gitDialog<T>(host: Pick<GitDialogHost, 'root' | 'closeDialog' | 
 		if (host.closeDialog === close) host.closeDialog = under?.isConnected === false ? undefined : below;
 		const inside = previous?.isConnected && previous.closest?.('.rb-dialog-backdrop');
 		// The window under it may have drawn the control anew that had the focus. The window itself has the keys then, or Escape would not close it.
-		const other = previous?.isConnected === false && under?.isConnected ? under.querySelector<HTMLElement>('[aria-modal="true"][tabindex], [aria-modal="true"] :is(button, input, select, textarea, [tabindex="0"]):not([disabled])') : null;
-		backdrop.remove(); if (other) other.focus(); else if (host.focusBack && !outer && !inside) host.focusBack(previous); else previous?.focus?.(); settle(value);
+		const other = previous?.isConnected === false && under?.isConnected ? under.querySelector<HTMLElement>('[aria-modal="true"]') : null;
+		backdrop.remove(); if (other) { if (!other.hasAttribute('tabindex')) other.tabIndex = -1; other.focus(); } else if (host.focusBack && !outer && !inside) host.focusBack(previous); else previous?.focus?.(); settle(value);
 	};
 	let asking = false;
 	const close = () => {
@@ -405,7 +405,7 @@ export function gitDialog<T>(host: Pick<GitDialogHost, 'root' | 'closeDialog' | 
 		else if (event.key === 'Tab') {
 			const stops = [...dialog.querySelectorAll<HTMLElement>('button, input, select, textarea, [tabindex="0"]')].filter(item => !(item as HTMLButtonElement).disabled && item.tabIndex >= 0 && item.getClientRects().length);
 			const edge = event.shiftKey ? stops[0] : stops.at(-1);
-			if (document.activeElement !== edge) { event.stopPropagation(); return; }
+			if (document.activeElement !== edge && document.activeElement !== dialog) { event.stopPropagation(); return; }
 			(event.shiftKey ? stops.at(-1) : stops[0])?.focus();
 		} else { event.stopPropagation(); return; }
 		event.preventDefault(); event.stopPropagation();

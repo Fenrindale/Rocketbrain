@@ -2580,7 +2580,7 @@
 	overflow: hidden;
 }
 
-.monaco-workbench.rb-workbench .rb-clone-dialog:focus { outline: none; }
+.monaco-workbench.rb-workbench :is(.rb-clone-dialog, .rb-dialog):focus { outline: none; }
 
 .monaco-workbench.rb-workbench .rb-html-export-dialog {
 	width: min(408px, 100%);

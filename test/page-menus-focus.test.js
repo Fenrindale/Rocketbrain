@@ -59,11 +59,9 @@ async function result(t, central) {
   const host = new ResultsView({ Uri: { joinPath: (...parts) => path.posix.join(...parts) }, workspace: { getConfiguration: () => ({ get: (_key, fallback) => fallback }) } }, { extensionUri: '/virtual', subscriptions: [] });
   const view = { webview: { cspSource: 'https://rocketbrain.test', html: '', asWebviewUri: uri => `https://rocketbrain.test/${path.posix.basename(uri)}` } }; host.buildWebview(view, central ? 'table' : 'output', !central);
   const query = { page: 0, pageSize: 10, sort: [], filters: [] }, columns = [{ name: 'n', kind: 'integer', type: 'int', primaryKey: true }, { name: 'label', kind: 'text', type: 'varchar(40)', editable: true, nullable: true }];
-  return open(t, view.webview.html, async ({ frame, tell }) => {
-    await tell({ type: 'results', selectedResultId: 1, workspaceTrusted: true, dataEditorPreferences: host.dataEditorPreferences(), history: [{ id: 1, state: 'done', sql: 'SELECT * FROM t', sourceLabel: 'Fixture', hasQueryEditor: !central, chart: { revision: 1, integer: [0] },
-      result: { columns: ['n', 'label'], rows: [[1, 'one'], [2, 'two'], [3, 'three']], rowCount: 3, ...central && { browse: { ...query, pageable: true, hasPrevious: false, hasNext: true }, edit: { table: 't', modelId: 'm', rowIds: ['a', 'b', 'c'], columns, query, canEdit: true } } } }] });
-    await frame.locator('#grid tbody td[data-result-cell]').first().waitFor();
-  });
+  const message = { type: 'results', selectedResultId: 1, workspaceTrusted: true, dataEditorPreferences: host.dataEditorPreferences(), history: [{ id: 1, state: 'done', sql: 'SELECT * FROM t', sourceLabel: 'Fixture', hasQueryEditor: !central, chart: { revision: 1, integer: [0] },
+      result: { columns: ['n', 'label'], rows: [[1, 'one'], [2, 'two'], [3, 'three']], rowCount: 3, ...central && { browse: { ...query, pageable: true, hasPrevious: false, hasNext: true }, edit: { table: 't', modelId: 'm', rowIds: ['a', 'b', 'c'], columns, query, canEdit: true } } } }] };
+  return { message, ...await open(t, view.webview.html, async ({ frame, tell }) => { await tell(message); await frame.locator('#grid tbody td[data-result-cell]').first().waitFor(); }) };
 }
 const cell = (frame, at = 1) => frame.locator('#grid tbody td[data-result-cell]').nth(at), right = { button: 'right' }, documentation = async ({ page, frame }) => { await cell(frame).click(); await page.keyboard.press('Control+q'); };
 const documentationMenu = async view => { await documentation(view); await view.frame.click('.result-value-doc-more'); };
@@ -89,6 +87,30 @@ test('the menus of a table go with the focus and leave it where it went', option
     ['the count of rows', '#row-count-menu', ({ frame }) => frame.click('#row-count-button')],
     ['the place of the paging', '#row-count-position-menu', ({ frame }) => frame.click('#row-count-more')],
   ]);
+});
+test('a menu over the rows stays when they are drawn again', options, async t => {
+  const view = await result(t, false), { page, frame, tell, message, settled } = view, down = async times => { for (let at = 0; at < times; at++) await page.keyboard.press('ArrowDown'); };
+  // What is open, where it stands, what has the keys and what is typed in it.
+  const shown = () => frame.evaluate(() => [...document.querySelectorAll('[role=menu], #result-local-filter-popup, .result-value-doc')].filter(item => item.getClientRects().length).map(item => { const { x, y } = item.getBoundingClientRect(), active = document.activeElement; return [item.id || item.className, Math.round(x), Math.round(y), item.scrollTop, item.contains(active) ? active.value + active.textContent + active.checked + active.selectionStart : '']; }));
+  const again = async change => { const next = structuredClone(message); change?.(next.history[0]); await tell(next); await settled(); }, head = at => frame.locator('#grid th[data-result-column]').nth(at), into = async selector => { await frame.locator(selector + ' [aria-haspopup=menu]:enabled').first().focus(); await page.keyboard.press('ArrowRight'); };
+  for (const [name, count, show, back] of [
+    ['the menu of a cell', 1, async () => { await cell(frame).click(right); await down(3); }, 'one'],
+    ['its second list', 2, async () => { await cell(frame).click(right); await into('#result-cell-menu'); await down(2); }, 'one'],
+    ['the menu of a column', 1, async () => { await head(1).click(right); await down(4); }],
+    ['its display types', 2, async () => { await head(0).click(right); await into('#result-header-menu'); await down(1); }],
+    ['the local filter', 1, async () => { await frame.locator('.result-local-filter-icon').nth(1).click(); await page.keyboard.type('two'); await page.keyboard.press('ArrowLeft'); }],
+    ['a value of the local filter', 1, async () => { await frame.locator('.result-local-filter-icon').nth(1).click(); await frame.locator('#result-local-filter-values input').nth(1).focus(); }],
+    ['the extractors', 1, () => frame.click('#output-extractor')],
+    ['Quick Documentation', 1, () => documentation(view)]
+  ]) await t.test(name, async () => {
+    await show(); await settled(); const before = await shown(); assert.equal(before.length, count); await again(); await again(); assert.deepEqual(await shown(), before);
+    if (back) { for (let at = 0; at < count; at++) await page.keyboard.press('Escape'); assert.deepEqual([await shown(), await frame.evaluate(() => document.activeElement.textContent)], [[], back], 'Escape leads back to the cell'); }
+    // Rows of another statement, or none at all, take it away.
+    else for (let at = 0; at < count; at++) await page.keyboard.press('Escape');
+    if (/^the (?:menu|local)/u.test(name)) { await show(); await again(record => { record.result.columns = ['other', 'names']; record.result.rows = []; }); assert.deepEqual(await shown(), []); await again(); }
+  });
+  // A row still does its work, on the record that has come meanwhile.
+  await cell(frame).click(right); await again(record => { record.result.rows[0][1] = 'new'; }); await frame.getByRole('menuitem', { name: /^Copy Ctrl/u }).first().waitFor(); await frame.locator('#result-cell-menu button').filter({ hasText: 'Show Record View' }).click(); await settled(); assert.match(await frame.locator('#grid').textContent(), /new/u);
 });
 test('Quick Documentation of a value stays while the window of its font size has the focus', options, async t => {
   const view = await result(t, false), { page, frame, tell } = view, size = () => frame.evaluate(() => document.body.style.getPropertyValue('--documentation-font-size'));

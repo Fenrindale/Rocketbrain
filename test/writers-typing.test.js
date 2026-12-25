@@ -18,6 +18,7 @@ const { registerDesktopEditorShortcuts } = require('../src/desktop-editor-shortc
 const { registerDesktopSurround } = require('../src/desktop-surround-selection');
 const { bracketsAfter } = require('../src/java/completion-list');
 const { bracketsLater } = require('../src/java/jdt-completion-acceptance');
+const { engineProvider, vscode: shapes } = require('./helpers/java-engine-list');
 const { heldClock, loadList, smallPage } = require('./helpers/suggest-list-page');
 const { twoSides } = require('./helpers/two-sided-editor');
 
@@ -71,6 +72,38 @@ test('typing on behind Surround With and Unwrap', real, async () => {
 test('typing on behind the brackets that a completed row gets later', real, async () => {
   await typedOn('a call', { marked: java('dim|;'), done: java('dim(|);'), start: page => bracketsLater(page.vscode, { call: 'one' }, () => ({ insert: '()', move: 1 })) });
   await typedOn('a new object', { follows: true, marked: java('new Lamp()|;'), done: java('new Lamp(|);'), start: page => { page.on('vscode.executeSignatureHelpProvider', async () => { await later(20); return { signatures: [{ parameters: [{}] }] }; }); return bracketsLater(page.vscode, { isNew: true }, bracketsAfter); } });
+});
+
+/**
+ * Types an argument behind the brackets of a new object, a key every gap ms, while the engine doesn't know the constructors yet: it has no answer
+ * for so many questions. \n takes the chosen row where a list stands open, and "new" is the row of another object. Answers the code and what follows it up to the next statement.
+ */
+async function argued(code, keys, { gap, late }) {
+  const { frame, list } = await sources(), clock = heldClock(), { Position, Range, CompletionItem, CompletionItemKind, SnippetString } = shapes;
+  const rows = (text, position) => { const typed = /\w*$/u.exec(text.split('\n')[position.line].slice(0, position.character))[0], range = () => new Range(new Position(position.line, position.character - typed.length), position); return typed && 'cause'.startsWith(typed) ? [Object.assign(new CompletionItem({ label: 'cause', description: 'Throwable' }, CompletionItemKind.Variable), { sortText: '999999163', filterText: 'cause', insertText: new SnippetString('cause'), range: { inserting: range(), replacing: range() } })] : []; };
+  try {
+    const page = twoSides({ list, frame, clock }, java(code), { more, providers: [engineProvider({ rows, listing: 20 })], editorOptions: { tabSize: 4, autoClosingOvertype: 'always' } }); let asked = 0; await page.pass(20);
+    page.on('vscode.executeSignatureHelpProvider', async () => { await later(40); return asked++ < late ? undefined : { signatures: [{ parameters: [{}] }] }; }); const begin = () => bracketsLater(page.vscode, { isNew: true }, bracketsAfter), runs = [begin()];
+    for (const key of keys) { await page.pass(gap); if (key === 'new') { page.type('new Lamp()'); runs.push(later(8).then(begin)); } else if (key === '\n' && page.state() === 'open') page.accept(); else if (key.length === 1) page.type(key); else page.press(key); }
+    await page.pass(1500); if (page.state() === 'open') page.escape(); await page.pass(200); await Promise.all(runs); return page.shown().split('\n        ').slice(1, -1).join(' / ');
+  } finally { clock.release(); }
+}
+test('what is typed before the constructors are known stands in the brackets', real, async () => {
+  // Together with the closing bracket, and with what follows it. A bracket in quotes closes nothing.
+  for (const [code, keys, done] of [['throw new Lamp()|', '"a");', 'throw new Lamp("a");|'], ['throw new Lamp()|', 'cause);', 'throw new Lamp(cause);|'], ['throw new Lamp()|', ');', 'throw new Lamp();|'], ['throw new Lamp()|', '")");', 'throw new Lamp(")");|'], ['throw new Lamp()|', 'a.b(1));', 'throw new Lamp(a.b(1));|'],
+    ['use(new Lamp()|);', 'x)', 'use(new Lamp(x)|);'], ['use(new Lamp()|);', 'x))', 'use(new Lamp(x))|;'], ['use(new Lamp()|)', 'x));', 'use(new Lamp(x));|'], ['use(new Lamp()|, 1);', 'x)', 'use(new Lamp(x)|, 1);']])
+    for (const late of [0, 1, 3, 5]) for (const gap of [20, 60, 110]) assert.equal(await argued(code, keys, { gap, late }), done, `${keys} every ${gap} ms, ${late} questions without an answer`);
+  // Who has gone on to the next line or to the end of this one by then finds it there as well.
+  for (const gap of [20, 60, 90]) { assert.equal(await argued('throw new Lamp()|', 'cause);\n', { gap, late: 6 }), 'throw new Lamp(cause); / |', `${gap}`); assert.equal(await argued('throw new Lamp()|;', [...'cause', 'End'], { gap, late: 6 }), 'throw new Lamp(cause);|', `${gap}`); }
+  // An object can be the argument of another one, whose brackets wait as well.
+  for (const [code, keys, done] of [['use(new Lamp()|);', ['new'], 'use(new Lamp(new Lamp(|)));'], ['throw new Lamp()|', ['new', ...'x'], 'throw new Lamp(new Lamp(x|))'], ['throw new Lamp()|', ['new', ...'x)'], 'throw new Lamp(new Lamp(x)|)'], ['throw new Lamp()|', ['new', ...'x));'], 'throw new Lamp(new Lamp(x));|'], ['throw new Lamp()|', ['new', ...'));'], 'throw new Lamp(new Lamp());|'], ['use(new Lamp()|)', ['new', ...'x)));'], 'use(new Lamp(new Lamp(x)));|']])
+    for (const late of [0, 1, 3, 5, 8]) for (const gap of [4, 12, 20, 60, 110]) assert.equal(await argued(code, keys, { gap, late }), done, `${keys} every ${gap} ms, ${late} questions without an answer`);
+});
+test('a comparison behind a new object is no argument of it, and a ! before a name is one', real, async () => {
+  for (const gap of [20, 60]) { assert.equal(await argued('if (new Lamp()|)', '!=null', { gap, late: 3 }), 'if (new Lamp()!=null|)'); assert.equal(await argued('use(new Lamp()|);', '!x', { gap, late: 3 }), 'use(new Lamp(!x|));'); }
+});
+test('Enter takes the row of a list that was open when the constructors became known', real, async () => {
+  for (const late of [1, 2, 3, 4, 5]) for (const gap of [60, 90, 120, 150, 180, 220]) assert.equal(await argued('throw new Lamp()|', 'cau\n', { gap, late }), 'throw new Lamp(cause|)', `a key every ${gap} ms, ${late} questions without an answer`);
 });
 
 test('typing on behind Extract Routine', real, async () => {

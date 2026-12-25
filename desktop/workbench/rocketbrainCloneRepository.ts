@@ -5,6 +5,7 @@ import type { IConfigurationService } from '../../platform/configuration/common/
 import type { IContextKeyService } from '../../platform/contextkey/common/contextkey.js';
 import type { INotificationService } from '../../platform/notification/common/notification.js';
 import type { IWorkspaceTrustManagementService } from '../../platform/workspace/common/workspaceTrust.js';
+import { layerOf } from './rocketbrainGitDialogs.js';
 
 // BEGIN ROCKETBRAIN CLONE REPOSITORY
 type CloneProvider = 'url' | 'github' | 'githubEnterprise' | 'gitlab';
@@ -149,8 +150,8 @@ export function openCloneRepositoryDialog(host: CloneRepositoryHost): void {
 	footer.append(status, actions);
 	dialog.append(header, body, footer);
 	backdrop.append(dialog);
-	// A press beside the controls leaves the focus where it is, as in the other dialogs.
-	backdrop.addEventListener('mousedown', event => { if (!(event.target as HTMLElement).closest('button, input, select, label')) event.preventDefault(); });
+	// A press beside the controls leaves the focus where it is, as in the other dialogs. A list under this one that closes at the press gives it to the window behind.
+	backdrop.addEventListener('mousedown', event => { if ((event.target as HTMLElement).closest('button, input, select, label')) return; event.preventDefault(); if (!dialog.contains(document.activeElement)) dialog.focus(); });
 	host.root.append(backdrop);
 
 	const state = {
@@ -261,9 +262,11 @@ export function openCloneRepositoryDialog(host: CloneRepositoryHost): void {
 	};
 	const isLost = () => !document.activeElement || document.activeElement === document.body;
 	const hasFocus = () => isLost() || dialog.contains(document.activeElement);
+	// What stood in the window when the dialog came back over it after an import, and how to close that.
+	let under: HTMLElement | null = null, below: (() => void) | undefined;
 	/** Takes the dialog out of the page. Who went to another place of the window meanwhile stays there. */
 	const leave = () => {
-		if (host.closeDialog === finish) host.closeDialog = undefined;
+		if (host.closeDialog === finish) host.closeDialog = under?.isConnected ? below : undefined;
 		if (!backdrop.parentElement) return;
 		const isBack = hasFocus();
 		backdrop.remove();
@@ -633,18 +636,19 @@ export function openCloneRepositoryDialog(host: CloneRepositoryHost): void {
 		render();
 		try {
 			const cloned = URI.file(state.clonedPath);
-			// The clone command answers with the path as it resolved it: without blanks around it, without dots, and with a drive.
+			// The clone command answers with the path as it resolved it: without blanks around what was typed, without dots, and with a drive.
 			const plain = (path: string) => {
-				const full = URI.file(path.trim()).fsPath, parts: string[] = [];
+				const full = URI.file(path).fsPath, isShare = isWindows && /^[\\/]{2}/.test(full), parts: string[] = [];
 				for (const part of full.split(isWindows ? /[\\/]+/ : /\/+/)) {
-					if (part === '..') { if (parts.length > 1) parts.pop(); }
+					// Dots lead no higher than the drive, or than the share of another computer.
+					if (part === '..') { if (parts.length > (isShare ? 3 : 1)) parts.pop(); }
 					else if (part !== '.' && (part || !parts.length)) parts.push(part);
 				}
 				const resolved = parts.join('/');
 				// The name of another computer keeps both of its strokes.
-				return isWindows ? (/^[\\/]{2}/.test(full) ? '/' : '') + resolved.toLowerCase() : resolved;
+				return isWindows ? (isShare ? '/' : '') + resolved.toLowerCase() : resolved;
 			};
-			const requested = plain(state.destination), made = plain(state.clonedPath);
+			const requested = plain(state.destination.trim()), made = plain(state.clonedPath);
 			if (!state.clonedPath || requested !== made && !(isWindows && /^\/[^/]/.test(requested) && requested === made.slice(2))) {
 				throw new Error('The cloned location differs from the selected destination.');
 			}
@@ -728,9 +732,11 @@ export function openCloneRepositoryDialog(host: CloneRepositoryHost): void {
 			if (!backdrop.parentElement) {
 				// It covers the window again, so the keys are its own, wherever they went meanwhile.
 				if (!isLost()) previous = document.activeElement as HTMLElement;
+				under = layerOf(host.root, previous);
 				host.root.append(backdrop);
-				if (!host.closeDialog) host.closeDialog = finish;
 				dialog.focus();
+				// A list that ended with the focus is no window to go back to. Another one stands under this dialog until it closes.
+				below = host.closeDialog; host.closeDialog = finish;
 			}
 			const nextStep: Record<string, string> = {
 				'cancelled': 'Opening the project was cancelled. You can try again.',
@@ -1199,6 +1205,8 @@ export function openCloneRepositoryDialog(host: CloneRepositoryHost): void {
 		if (event.key === 'Enter' && event.repeat) event.preventDefault();
 		else if (event.key === 'Escape') {
 			event.preventDefault(); event.stopPropagation();
+			// A held one that has cancelled the clone leaves the form with what was typed.
+			if (event.repeat) return;
 			if (state.stage === 'cloning') void cancelClone(); else if (state.stage !== 'opening') finish();
 		} else if (event.key === 'Tab') {
 			const focusable = [...dialog.querySelectorAll<HTMLButtonElement | HTMLInputElement | HTMLSelectElement>('button:not([disabled]), input:not([disabled]), select:not([disabled])')];

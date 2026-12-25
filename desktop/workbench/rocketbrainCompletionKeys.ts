@@ -59,7 +59,7 @@ export function completionBefore(line: string, at: number, sign: string): { from
 
 /** A change of the extension and the caret behind it (src/one-step-edit.js). Places are lines and columns, counted from 1. */
 type WrittenPlace = readonly [number, number, number, number];
-interface WrittenStep { readonly changes: readonly { readonly range: WrittenPlace; readonly text: string }[]; readonly select?: WrittenPlace; readonly within?: WrittenPlace; readonly stopBefore?: boolean; readonly stopAfter?: boolean; readonly isJoined?: boolean }
+interface WrittenStep { readonly changes: readonly { readonly range: WrittenPlace; readonly text: string }[]; readonly select?: WrittenPlace; readonly within?: WrittenPlace; readonly stopBefore?: boolean; readonly stopAfter?: boolean; readonly isJoined?: boolean; readonly isAfterList?: boolean }
 /**
  * Where a place of a text is once changes are written, all counted from its beginning. A place at the beginning of what is replaced, or where
  * something is put in, stays before it; one inside keeps its distance to the end.
@@ -159,7 +159,11 @@ export function connectCompletionKeys(host: CompletionKeysHost): void {
 	host.on?.('rocketbrain.desktop.writeStep', 'Write Code', (uri?: string, version?: number, step?: WrittenStep) => {
 		const own = host.editors.listCodeEditors().filter((editor: ICodeEditor) => editor.getModel()?.uri.toString() === uri), active = host.active?.(), editor = own.find((item: ICodeEditor) => item === active) ?? own[0], model = editor?.getModel(); if (!uri || !editor || !model || !step) return undefined;
 		// Nothing moves under a letter that is still being composed.
-		if (model.getVersionId() !== version || editor.inComposition) return false; unseen.get(uri)?.();
+		if (model.getVersionId() !== version || editor.inComposition) return false;
+		// The change would close an open list, and the Enter that was meant for it would break the line. Who can wait is told when it has gone, or when the text is another one.
+		const list = step.isAfterList ? (editor.getContribution?.('editor.contrib.suggestController') as unknown as CompletionController | null)?.model : undefined;
+		if (list && list.state !== 0) return new Promise<boolean>(done => { const heard: { dispose(): void }[] = [], end = () => { for (const item of heard.splice(0)) item.dispose(); done(false); }; heard.push(list.onDidCancel(({ retrigger }) => { if (!retrigger) end(); }), editor.onDidChangeModelContent(end), editor.onDidChangeModel(end), editor.onDidDispose(end)); });
+		unseen.get(uri)?.();
 		const rangeOf = ([line, column, endLine, endColumn]: WrittenPlace) => new Range(line, column, endLine, endColumn), chosen = editor.getSelections() ?? [], isThere = !step.within || chosen.length === 1 && rangeOf(step.within).containsPosition(chosen[0].getPosition());
 		const changes = step.changes.map(({ range, text }) => { const at = rangeOf(range); return { range: at, text, from: model.getOffsetAt(at.getStartPosition()), to: model.getOffsetAt(at.getEndPosition()), size: text.replace(/\r\n|\r|\n/gu, model.getEOL()).length }; });
 		const ends = chosen.map((item: Selection) => [item.getSelectionStart(), item.getPosition()].map(place => movedByStep(model.getOffsetAt(place), changes))), selected = () => step.select && isThere ? [new Selection(...step.select)] : ends.map(([start, end]: number[]) => Selection.fromPositions(model.getPositionAt(start), model.getPositionAt(end)));

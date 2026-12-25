@@ -132,7 +132,8 @@
   const gridSelections = new Map();
   let gridSelectionHeld = false, gridDrag;
   // The cell that had the focus when a request for new rows (ORDER BY, a page) left the grid without it.
-  let pendingCellFocus;
+  // `drawnLoading` is the result that was drawn last while its rows were on their way.
+  let pendingCellFocus, drawnLoading;
   document.addEventListener('focusin', event => { if (!document.getElementById('grid')?.contains(event.target)) pendingCellFocus = undefined; });
   const drafts = new Map(), browseForms = new Map(),bulkForms=new Map(), layouts = new Map();
   const queryPages = new Map();
@@ -691,6 +692,8 @@
   }
   // A console result takes changes at once; a table tab of MySQL first asks for its read/write mode.
   const directEditing = record => record?.result?.edit?.direct === true;
+  // No cell changes while a change is under way, and none while other rows are on their way, because it would go with the old ones.
+  const holdsCells = record => Boolean(record.editBusy || record.awaitsRows);
   /** The rows of the selection, or the one of the focused cell. */
   function selectedGridRows(record) {
     if (!record?.result) return [];
@@ -938,7 +941,7 @@
       toolIcon(clear, '×');
       clear.title = 'Clear';
       clear.setAttribute('aria-label', `Clear ${label}`);
-      clear.onclick = () => { input.value = ''; clear.hidden = true; field.paint(); if ([current()?.tableQuery, askedTableQuery, nextTableQuery].some(query => query?.[kind])) queryTable(current(), { [kind]: '' }); else input.focus(); };
+      clear.onclick = () => { input.value = ''; clear.hidden = true; field.paint(); if ([current()?.tableQuery, askedTableQuery, nextTableQuery].some(query => query?.[kind])) queryTable(current(), { [kind]: '' }); input.focus(); };
       half.append(history, caption, field.box, clear);
       bar.append(half);
     }
@@ -948,17 +951,14 @@
   const readsTableRows = record => record.state === 'running' || Boolean(record.paging);
   function queryTable(record, change, fromField = false) {
     if (!record?.tableQuery) return;
-    const isReading = readsTableRows(record);
-    if (tableQueryBlocked(record) && !isReading) return;
-    const { where, order } = { ...record.tableQuery, ...change };
-    if (!fromField && !isReading && !askedTableQuery && where === record.tableQuery.where && order === record.tableQuery.order) return;
+    const waits = Boolean(askedTableQuery) || tableQueryBlocked(record), { where, order } = { ...record.tableQuery, ...change };
+    if (!fromField && !waits && where === record.tableQuery.where && order === record.tableQuery.order) return;
     for (const kind of Object.keys(change)) keptTexts[kind] = $('table-' + kind).value;
-    // The host reads one query at a time and leaves out a second one: it is asked for when the rows are there.
-    if (isReading || askedTableQuery) nextTableQuery = { ...nextTableQuery, ...change };
-    if (!isReading) askTableQuery(record, change);
+    // One query is asked for at a time. The next one waits for its answer, for the rows that are read, and for a Submit or an open cell editor.
+    if (waits) nextTableQuery = { ...nextTableQuery, ...change }; else askTableQuery(record, change);
   }
   function askTableQuery(record, change) {
-    const { where, order } = { ...record.tableQuery, ...askedTableQuery && { where: askedTableQuery.where, order: askedTableQuery.order }, ...change };
+    const { where, order } = { ...record.tableQuery, ...change };
     askedTableQuery = { where, order, requestId: `${record.id}:query:${++requestSequence}`, before: JSON.stringify([record.tableQuery.where, record.tableQuery.order]) };
     vscode.postMessage({ type: 'queryTable', id: record.id, where, order, requestId: askedTableQuery.requestId });
   }
@@ -968,17 +968,24 @@
       const known = filterBarHistory.get(filterBarKey(record))?.[kind] || [];
       if (query[kind] && known[0] !== query[kind]) rememberFilterBar(record, kind, query[kind]);
     }
+    // A condition from outside this page, as that of F4 on a foreign key, takes the place of a text that was not sent, and of one that waits.
+    if (query.given !== givenTableQuery) {
+      givenTableQuery = query.given; $('table-where').value = keptTexts.where = query.where;
+      if (nextTableQuery) nextTableQuery = nextTableQuery.order === undefined ? undefined : { order: nextTableQuery.order };
+    }
     // The names of the columns come with the first rows: the fields are drawn again whenever the rows are.
     // A record that was already on its way when Enter was pressed says nothing about the query: the fields wait for its answer.
-    if (askedTableQuery && !readsTableRows(record) && (shown !== askedTableQuery.before || record.editResponseId === askedTableQuery.requestId)) askedTableQuery = shownTableQuery = undefined;
+    let isRefused = false;
+    if (askedTableQuery && !readsTableRows(record) && (shown !== askedTableQuery.before || record.editResponseId === askedTableQuery.requestId)) {
+      isRefused = Boolean(record.hasDraft) && shown === askedTableQuery.before;
+      askedTableQuery = shownTableQuery = undefined;
+    }
     if (!askedTableQuery && nextTableQuery && !tableQueryBlocked(record)) {
       const next = nextTableQuery;
       nextTableQuery = undefined;
       // Changes of the grid that were not given up a moment ago are not asked about again.
-      if (!record.hasDraft && Object.entries(next).some(([kind, text]) => text.trim() !== query[kind])) askTableQuery(record, next);
+      if (!isRefused && Object.entries(next).some(([kind, text]) => text.trim() !== query[kind])) askTableQuery(record, next);
     }
-    // A condition from outside this page, as that of F4 on a foreign key, takes the place of a text that was not sent.
-    if (query.given !== givenTableQuery) { givenTableQuery = query.given; keptTexts.where = $('table-where').value; shownTableQuery = undefined; }
     if (!askedTableQuery && !nextTableQuery && shown !== shownTableQuery) {
       for (const kind of ['where', 'order']) {
         const input = $('table-' + kind);
@@ -1067,7 +1074,7 @@
       set('output-delete-row', editing && Boolean(remove && !remove.disabled));
     }
     set('output-revert', usable('revert-selected'));
-    set('output-preview', usable('review'));
+    set('output-preview', usable('review') && !record?.paging);
     set('output-submit', usable('submit-changes'));
     // The Tx selector moved out of the edit row; it shows only while that row is active, otherwise the disabled Tx button.
     const transactionShown = editing && !liveTable && !$('transaction-mode').hidden;
@@ -2222,7 +2229,7 @@
       vscode.postMessage({ type, id: record.id, ...payload }); return;
     }
     const item = draft(record);
-    if (item.pendingRequestId || record.editBusy) return;
+    if (item.pendingRequestId || holdsCells(record)) return;
     const requestId=`${record.id}:${Date.now()}:${++requestSequence}`,message={type,id:record.id,requestId,draftRevision:item.revision,...payload};
     if(new TextEncoder().encode(JSON.stringify(message)).length>1100000){record.editError='This request exceeds the table input limit. Use a smaller batch; no data was staged.';render();return;}
     item.pendingRequestId = requestId;
@@ -2391,7 +2398,7 @@
   // Keeps what the open cell editor holds and closes it. Nothing comes back when the value does not fit: the editor stays, marked.
   function finishInlineCell(focus = true) {
     const active = current(), editing = editingCell, input = editing.inline;
-    if (!active || active.id !== editing.id || active.readOnly || active.editBusy ||
+    if (!active || active.id !== editing.id || active.readOnly || holdsCells(active) ||
         active.result?.edit?.modelId !== editing.modelId ||
         active.sessionState?.outcomeUnknown || active.sessionState?.needsReconnect ||
         draft(active).pendingRequestId) return;
@@ -2575,7 +2582,7 @@
     if (!inserted) {
       td.onfocus = () => { const form = bulkForm(record); form.anchorRowId = rowId; form.anchorColumn = column.name; };
       td.onpaste = event => {
-        if (event.target !== td || record.readOnly || record.editBusy || draft(record).pendingRequestId || record.review) return;
+        if (event.target !== td || record.readOnly || holdsCells(record) || draft(record).pendingRequestId || record.review) return;
         const value = event.clipboardData?.getData('text/plain');
         if (typeof value !== 'string') return;
         event.preventDefault();
@@ -3305,7 +3312,7 @@
     if (!model) { $('reload').disabled = !record.externalTable && !(record.canReload && !record.paging); return; }
     const cellOpen = editingCell?.id === record.id;
     const unavailableDraft = record.localDraftUnavailable && record.hasDraft && count(item) === 0;
-    const blocked = Boolean(record.editBusy || item.pendingRequestId || record.editExpired || session?.needsReconnect || session?.outcomeUnknown || unavailableDraft || record.draftRecoveryPending);
+    const blocked = Boolean(holdsCells(record) || item.pendingRequestId || record.editExpired || session?.needsReconnect || session?.outcomeUnknown || unavailableDraft || record.draftRecoveryPending);
     const enabled = model.canEdit && !record.readOnly && !blocked;
     const dirty = count(item) > 0 || wrong;
     $('enable-edit').hidden = !record.readOnly;
@@ -3319,9 +3326,10 @@
     $('transaction-mode').title = session?.inTransaction
       ? 'Changing mode asks to roll back this session\'s active transaction.'
       : 'Choose automatic commit on Submit or manual Commit and Roll Back.';
-    $('submit-changes').disabled = !enabled || !dirty || wrong || cellOpen;
+    // The connection counts the rows first, and a Submit would do nothing meanwhile.
+    $('submit-changes').disabled = !enabled || !dirty || wrong || cellOpen || Boolean(record.paging);
     $('submit-commit').hidden = session?.autocommit !== false;
-    $('submit-commit').disabled = !enabled || cellOpen || wrong || (!dirty && !session?.inTransaction);
+    $('submit-commit').disabled = !enabled || cellOpen || wrong || Boolean(record.paging) || (!dirty && !session?.inTransaction);
     $('commit').hidden = $('rollback').hidden = session?.autocommit !== false;
     $('revert-selected').disabled = !enabled || !dirty || cellOpen;
     $('revert-selected').title = 'Revert selected cells or row; use Discard Draft to revert all local edits.';
@@ -3335,7 +3343,7 @@
     $('resume-draft').hidden = !record.draftRecoveryPending || !dirty;
     $('resume-draft').disabled = cellOpen || record.editBusy || Boolean(item.pendingRequestId);
     $('review').disabled = !enabled || !dirty || cellOpen;
-    $('apply').disabled = !enabled || !record.review || wrong || cellOpen;
+    $('apply').disabled = !enabled || !record.review || wrong || cellOpen || Boolean(record.paging);
     $('commit').disabled = !enabled || dirty || !session?.inTransaction || cellOpen;
     $('rollback').disabled = !enabled || dirty || !session?.inTransaction || cellOpen;
     $('reload').disabled = blocked || dirty && !direct || cellOpen || direct && Boolean(record.paging || !record.canReload);
@@ -3841,7 +3849,7 @@
   /** Puts one value into a cell. One that does not fit its column stays in the cell, marked, and holds Submit back. */
   function stageSideValue(record, cell, text, expression) {
     const position = cellPositions.get(cell), column = record.result.edit?.columns[position.column];
-    if (!column || !cell.classList.contains('editable') || record.editBusy || draft(record).pendingRequestId) { renderSidePanel(record); return; }
+    if (!column || !cell.classList.contains('editable') || holdsCells(record) || draft(record).pendingRequestId) { renderSidePanel(record); return; }
     const item = draft(record), { updates, inserts } = item;
     let value, message;
     if (expression) value = { kind: 'expression', text };
@@ -4765,7 +4773,7 @@
   }
 
   function stageGridValue(record, cell, position, kind) {
-    if (!position || !cell.classList.contains('editable') || record.editBusy || record.readOnly || draft(record).pendingRequestId) return;
+    if (!position || !cell.classList.contains('editable') || holdsCells(record) || record.readOnly || draft(record).pendingRequestId) return;
     const column = record.result.edit?.columns[position.column];
     if (!column || (kind === 'null' ? !column.nullable : column.required || column.autoIncrement)) return;
     const prior = draft(record), previousCount = count(prior), previousRevision = prior.revision;
@@ -6158,13 +6166,22 @@
     return row && !row.hidden ? [...row.cells].find(cell => cellPositions.get(cell)?.column === position.column) : undefined;
   }
 
+  const loadsRows = record => Boolean(draft(record).pendingRequestId || record.paging);
+  /** A button that is drawn anew, hidden or disabled since it was pressed hands the focus to the grid, where the arrows go on. The grid keeps its own. */
+  function keepPressedFocus(pressed) {
+    const active = document.activeElement, grid = $('grid');
+    if (!document.hasFocus() || active && active !== document.body && active !== pressed || editingCell || document.querySelector('dialog[open]')) return;
+    if (active === pressed && !pressed.disabled && pressed.getClientRects().length || !grid.querySelector('table') || !grid.getClientRects().length) return;
+    (gridTabCell?.isConnected ? gridTabCell : grid).focus({ preventScroll: true });
+  }
+
   function restoreCellFocus(position) {
     if (!position) return;
     const cell = findDataCell(position), record = current();
     // While new rows load (ORDER BY, another page) the grid keeps the focus for them, as the original's grid does,
     // even when the focused row is not among the new rows.
-    const loading = record?.id === position.result && Boolean(draft(record).pendingRequestId);
-    const waited = pendingCellFocus?.result === position.result;
+    const loading = record?.id === position.result && loadsRows(record);
+    const waited = [pendingCellFocus?.result, drawnLoading].includes(position.result);
     pendingCellFocus = loading ? position : undefined;
     if (cell) cell.focus({ preventScroll: true });
     else if (loading) return;
@@ -7015,15 +7032,88 @@
     $('result-sql-text').textContent = '';
   }
 
+  // A message about any result draws the grid anew. A menu or popup that stands over it stays, as in the original: it is opened again over the cell or the head that is there now.
+  let drawnColumns = [];
+  function popupsOverGrid(record) {
+    const focused = document.activeElement, columns = drawnColumns, found = [];
+    const placeOf = menu => {
+      const buttons = [...menu.querySelectorAll('button')], row = buttons.indexOf(focused);
+      return { left: parseFloat(menu.style.left), top: parseFloat(menu.style.top), scroll: menu.scrollTop, row, label: buttons[row]?.textContent };
+    };
+    const takePlace = (menu, { scroll, row, label }) => {
+      menu.scrollTop = scroll;
+      const button = menu.querySelectorAll('button')[row];
+      if (button && !button.disabled && button.textContent === label) button.focus({ preventScroll: true });
+    };
+    const cell = menuCell && cellPositions.get(menuCell), dataCell = position => {
+      const found = findDataCell(position);
+      return found && cellPositions.get(found)?.column === position.column ? found : undefined;
+    };
+    if (cell?.mode === 'grid' && cell.result === record?.id) {
+      const menu = $('result-cell-menu'), at = placeOf(menu), name = columns[cell.column], under = document.getElementById('result-cell-submenu');
+      const parent = under && { row: [...menu.querySelectorAll('button')].indexOf(cellSubmenuParent), label: cellSubmenuParent.textContent, at: placeOf(under) };
+      found.push(now => {
+        const next = now.result.columns[cell.column] === name && dataCell(cell);
+        if (!next || !openCellMenu(next, at.left, at.top)) return;
+        takePlace(menu, at);
+        const button = parent && menu.querySelectorAll('button')[parent.row];
+        if (!button || button.disabled || button.textContent !== parent.label) return;
+        button.click();
+        const submenu = document.getElementById('result-cell-submenu');
+        if (submenu && parent.at.row >= 0) takePlace(submenu, parent.at);
+        else button.focus({ preventScroll: true });
+      });
+    }
+    if (headerColumn && headerColumn.id === record?.id) {
+      const { index } = headerColumn, menu = $('result-header-menu'), at = placeOf(menu), name = columns[index], under = document.getElementById('result-header-submenu'), inside = under && placeOf(under);
+      found.push(now => {
+        if (now.result.columns[index] !== name) return;
+        openHeaderMenu(now, index, at.left, at.top);
+        takePlace(menu, at);
+        const parent = inside && menu.querySelector('[aria-haspopup="menu"]');
+        if (!parent) return;
+        parent.click();
+        if (inside.row >= 0) takePlace(document.getElementById('result-header-submenu'), inside);
+        else parent.focus({ preventScroll: true });
+      });
+    }
+    if (localFilterPopup && localFilterPopup.id === record?.id) {
+      const { index } = localFilterPopup, popup = $('result-local-filter-popup'), search = $('result-local-filter-search'), list = $('result-local-filter-values'), name = columns[index];
+      const { value, selectionStart, selectionEnd } = search, { left, top } = popup.style, scroll = list.scrollTop, box = focused?.type === 'checkbox' && list.contains(focused) ? focused.getAttribute('aria-label') : undefined;
+      found.push(now => {
+        const anchor = now.result.columns[index] === name && $('grid').querySelector(`th[data-result-column="${index}"] .result-local-filter-icon`);
+        if (!anchor) return;
+        openLocalFilterPopup(now, index, anchor);
+        if (!localFilterPopup) return;
+        Object.assign(popup.style, { left, top });
+        search.value = value;
+        search.oninput();
+        search.setSelectionRange(selectionStart, selectionEnd);
+        list.scrollTop = scroll;
+        if (focused === $('result-local-filter-select-all')) focused.focus();
+        else if (box !== undefined) [...list.querySelectorAll('input')].find(item => item.getAttribute('aria-label') === box)?.focus({ preventScroll: true });
+      });
+    }
+    // The list of the targets and that of the extractors do not go, but lead back to their cell.
+    const from = extractorCell && cellPositions.get(extractorCell);
+    if (from?.mode === 'grid' && from.result === record?.id) found.push(() => { if (extractorCell && !extractorCell.isConnected) extractorCell = dataCell(from) ?? extractorCell; });
+    return () => {
+      const now = current();
+      if (now?.id !== record?.id || now?.state !== 'done' || !now.result || resultLayout(now).mode !== 'grid') return;
+      for (const open of found) open(now);
+    };
+  }
+
   function render(requestedFocus) {
-    const active = current();
+    const active = current(), reopenPopups = popupsOverGrid(active);
     // An update for the same result keeps a popup from a toolbar, paging or Output pane button open, as IntelliJ does.
-    if (!(toolbarMenu && toolbarMenuRecordId === active?.id && toolbarMenuAnchor?.closest?.('#output-toolbar, #browse-pagination, #database-output, #result-side-panel'))) closeToolbarMenu();
+    if (!(toolbarMenu && toolbarMenuRecordId === active?.id && toolbarMenuAnchor?.closest?.('#output-toolbar, #browse-pagination, #database-output, #result-side-panel, #table-query-bar'))) closeToolbarMenu();
     if (outputToolbar) queueMicrotask(syncOutputToolbar);
     const grid = $('grid'), windowId = active?.result?.browse?.window?.id;
     const inlineFocused = editingCell?.inline && document.activeElement === editingCell.inline;
     const returnFocus = requestedFocus || cellPositions.get(menuCell || document.activeElement) ||
       (pendingCellFocus && (!document.activeElement || document.activeElement === document.body) ? pendingCellFocus : undefined);
+    const pressed = outputSurface && document.activeElement?.matches('button, #grid') ? document.activeElement : undefined;
     if (resultFind && (!active?.result || active.id !== resultFind.id)) closeGridFind();
     if (columnPicker && (active?.id !== columnPicker.id || active?.state !== 'done')) closeColumnPicker();
     closeColumnMenu();
@@ -7164,6 +7254,11 @@
     renderSidePanel(active);
     if (editingCell?.inline) attachInlineCell(inlineFocused);
     else if (!editingCell) restoreCellFocus(returnFocus);
+    drawnLoading = loadsRows(active) ? active.id : undefined;
+    drawnColumns = result.columns;
+    reopenPopups();
+    // The toolbar is brought up to date before that.
+    if (pressed) queueMicrotask(() => keepPressedFocus(pressed));
   }
 
   function visibleScrollAnchor(grid) {
@@ -7946,7 +8041,18 @@
   const left = () => { for (const run of leavings) run(); };
   // The focus comes back a moment after the menu has gone, or it is somewhere else. The same when no menu came.
   const awaitFocus = () => setTimeout(() => { if (hasWindowMenu()) return; asksWindowMenu = false; if (!document.hasFocus()) left(); }, 300);
-  document.addEventListener('contextmenu', event => { asksWindowMenu = !event.defaultPrevented; });
+  // A press on a grey row or a heading of a menu takes the focus from the row that has it and gives it to nothing: the row gets it back.
+  document.addEventListener('focusout', ({ target, relatedTarget }) => {
+    const menu = target.closest?.('[role="menu"]'), isNowhere = element => !element || element.contains(menu);
+    if (menu && isNowhere(relatedTarget)) setTimeout(() => {
+      if (document.hasFocus() && isNowhere(document.activeElement) && target.getClientRects().length) target.focus({ preventScroll: true });
+    });
+  });
+  document.addEventListener('contextmenu', event => {
+    // A row of a menu of this page has none of its own. That of the window would take the keys from the menu.
+    if (event.target.closest?.('[role="menu"]')) event.preventDefault();
+    asksWindowMenu = !event.defaultPrevented;
+  });
   for (const name of ['pointerdown', 'keydown']) document.addEventListener(name, () => { asksWindowMenu = false; }, true);
   window.addEventListener('blur', () => { if (asksWindowMenu) awaitFocus(); else left(); });
   new MutationObserver(changes => { if (asksWindowMenu && !hasWindowMenu() && changes.some(({ oldValue }) => oldValue?.includes('vscode-context-menu-visible'))) awaitFocus(); })
