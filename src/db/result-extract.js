@@ -2,7 +2,7 @@
 
 // What a table of rows becomes as text. These are the rows of DataGrip's Data Extractors popup, in the order of its Export Data
 // window, and they write what its preview shows for the same rows. The rows may arrive in parts, so a table of any size can be written.
-const { kindOf, literal, quoteName, sqliteNumber } = require('./grid-statements');
+const { conditions, kindOf, literal, quoteName, sqliteNumber } = require('./grid-statements');
 const { columnKind } = require('./result-export');
 
 const DELIMITED = ['transpose', 'columnHeader', 'rowHeader'], TRANSPOSE = ['transpose'];
@@ -30,6 +30,19 @@ const NUMBER = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/u, numeric = new S
 // A column of SQLite may have no type. Its first value told that it holds numbers, and the text '1.10' may stand below it. A JDBC driver that
 // names no type still gives its number (jdbcType), and '1.10' is a decimal there.
 const isNumber = (value, { kind, type, jdbcType }) => typeof value === 'number' ? Number.isFinite(value) : numeric.has(kind) && (type === '' && jdbcType === undefined ? sqliteNumber(String(value)) : NUMBER.test(String(value)));
+// JSON and Python have words for the two truth values, and SQLite writes them as 1 and 0. Undefined for every other value.
+const truthOf = (value, { kind }) => typeof value === 'boolean' ? value : kind === 'boolean' && /^(?:true|false)$/iu.test(String(value)) ? /^t/iu.test(String(value)) : undefined;
+const plainNumber = (value, column) => isNumber(value, column.kind === 'boolean' ? { ...column, kind: 'integer' } : column);
+// What finds a row by the value of a column. MySQL, MariaDB and SQLite get the plain form that the original writes.
+const found = (name, value, column, dialect) => value == null ? `${name} IS NULL` : ['mysql', 'mariadb', 'sqlite'].includes(dialect) ? `${name} = ${literal(value, column, dialect)}` : conditions(name, value, column, dialect).join(' AND ');
+// These engines refuse a value for a column they number themselves (GENERATED ALWAYS AS IDENTITY) unless the statement says that it is meant.
+const OVERRIDING = new Set(['postgresql', 'h2', 'hsqldb']);
+// A statement must not write a computed column, so these leave it out unless it is all there is.
+const WRITING = new Set(['insert', 'sql-updates', 'sql-insert-multirow', 'sql-insert-statements']);
+const keptColumns = (extractor, columns, { computed = false } = {}) => {
+  const kept = WRITING.has(extractor) && !computed ? columns.filter(column => !column.generated) : columns;
+  return kept.length ? kept : columns;
+};
 
 // Repeated column names get a numbered suffix so every value keeps its own key.
 function uniqueNames(columns) {
@@ -52,20 +65,24 @@ function delimited(id, { columns }, { columnHeader = false, rowHeader = false, t
   return { head: () => columnHeader ? line([...rowHeader ? ['#'] : [], ...names]) : '', row: (values, at) => line([...rowHeader ? [String(at + 1)] : [], ...values]) };
 }
 
-function statements(id, { columns, table = 'MY_TABLE', dialect, ddl }) {
-  const word = id === 'insert' || id === 'sql-updates' ? text => text : text => text.toLowerCase(), name = column => quoteName(column.name, dialect);
+function statements(id, { columns, table = 'MY_TABLE', dialect, naming, ddl }) {
+  const word = id === 'insert' || id === 'sql-updates' ? text => text : text => text.toLowerCase(), name = column => quoteName(column.name, dialect, naming);
   const list = columns.map(name).join(', '), values = row => `(${row.map((value, at) => literal(value ?? null, columns[at], dialect)).join(', ')})`;
-  if (id === 'sql-insert-multirow') return { row: (row, at) => (at ? ',\n        ' : `insert into ${table} (${list})\nvalues  `) + values(row), tail: count => count ? ';' : '' };
-  if (id !== 'sql-updates') return { head: () => ddl ? ddl.trimEnd() + '\n\n' : '', row: row => `${word('INSERT INTO')} ${table} (${list}) ${word('VALUES')} ${values(row)};\n` };
-  const found = columns.some(column => column.key) ? columns.filter(column => column.key) : columns, changed = columns.some(column => column.key) ? columns.filter(column => !column.key) : columns;
-  const is = row => column => { const value = row[columns.indexOf(column)]; return value == null ? `${name(column)} IS NULL` : `${name(column)} = ${literal(value, column, dialect)}`; };
+  // HSQLDB takes the clause only for a table that numbers its rows, and the definition written above them (ddl) may not say so. Firebird takes it
+  // only where the column is GENERATED ALWAYS.
+  const takes = OVERRIDING.has(dialect) && !(dialect === 'hsqldb' && ddl && !/\bidentity\b/iu.test(ddl)), isMeant = column => column.identity && (takes || dialect === 'firebird' && column.identity === 'always');
+  const meant = columns.some(isMeant) ? ` ${word('OVERRIDING SYSTEM VALUE')}` : '';
+  if (id === 'sql-insert-multirow') return { row: (row, at) => (at ? ',\n        ' : `insert into ${table} (${list})${meant}\nvalues  `) + values(row), tail: count => count ? ';' : '' };
+  if (id !== 'sql-updates') return { head: () => ddl ? ddl.trimEnd() + '\n\n' : '', row: row => `${word('INSERT INTO')} ${table} (${list})${meant} ${word('VALUES')} ${values(row)};\n` };
+  const keys = columns.some(column => column.key) ? columns.filter(column => column.key) : columns, changed = columns.some(column => column.key) ? columns.filter(column => !column.key) : columns;
+  const is = row => column => found(name(column), row[columns.indexOf(column)], column, dialect);
   const set = row => column => `${name(column)} = ${literal(row[columns.indexOf(column)] ?? null, column, dialect)}`;
-  return { row: row => changed.length ? `UPDATE ${table} SET ${changed.map(set(row)).join(', ')} WHERE ${found.map(is(row)).join(' AND ')};\n` : '' };
+  return { row: row => changed.length ? `UPDATE ${table} SET ${changed.map(set(row)).join(', ')} WHERE ${keys.map(is(row)).join(' AND ')};\n` : '' };
 }
 
 function json({ columns }) {
   const names = uniqueNames(columns).map(name => JSON.stringify(name));
-  const value = (cell, column) => cell == null ? 'null' : typeof cell === 'boolean' ? String(cell) : isNumber(cell, column) ? String(cell) : typeof cell === 'object' && typeof cell.hex !== 'string' ? JSON.stringify(cell) : JSON.stringify(textOf(cell));
+  const value = (cell, column) => cell == null ? 'null' : truthOf(cell, column) !== undefined ? String(truthOf(cell, column)) : plainNumber(cell, column) ? String(cell) : typeof cell === 'object' && typeof cell.hex !== 'string' ? JSON.stringify(cell) : JSON.stringify(textOf(cell));
   return { row: (row, at) => `${at ? ',' : '['}\n  {\n${row.map((cell, index) => `    ${names[index]}: ${value(cell, columns[index])}`).join(',\n')}\n  }`, tail: count => count ? '\n]' : '[]' };
 }
 
@@ -107,16 +124,16 @@ function xml({ columns }, { transpose = false }) {
 
 function python({ columns }) {
   const text = value => `'${String(value).replace(/[\\']/gu, '\\$&').replaceAll('\n', '\\n').replaceAll('\r', '\\r').replaceAll('\t', '\\t')}'`;
-  const value = (cell, column) => cell == null ? 'None' : typeof cell === 'boolean' ? (cell ? 'True' : 'False') : isNumber(cell, column) ? String(cell) : text(textOf(cell));
+  const value = (cell, column) => cell == null ? 'None' : truthOf(cell, column) !== undefined ? (truthOf(cell, column) ? 'True' : 'False') : plainNumber(cell, column) ? String(cell) : text(textOf(cell));
   return { all: rows => `import pandas as pd\n\ndata = {${transposed(columns, rows).map((values, at) => `${text(uniqueNames(columns)[at])}: [${values.map(cell => value(cell, columns[at])).join(', ')}]`).join(', ')}}\ndf = pd.DataFrame(data)\n` };
 }
 const oneRow = ({ columns, dialect }) => ({ row: (row, at) => (at ? ', ' : '') + row.map((value, index) => literal(value ?? null, columns[index], dialect)).join(', ') });
-const where = ({ columns, dialect }) => ({ row: (row, at) => (at ? '\nOR ' : '') + row.map((value, index) => `${quoteName(columns[index].name, dialect)} ${value == null ? 'IS NULL' : `= ${literal(value, columns[index], dialect)}`}`).join(' AND ') });
+const where = ({ columns, dialect, naming }) => ({ row: (row, at) => (at ? '\nOR ' : '') + row.map((value, index) => found(quoteName(columns[index].name, dialect, naming), value, columns[index], dialect)).join(' AND ') });
 
 const WRITERS = { json, markdown, pretty, xml, 'html-groovy': html, 'python-dataframe': python, 'one-row': oneRow, 'where-clause': where };
 
 /**
- * Writes rows with an extractor. `about`: { columns: [{ name, kind, type, key }], table (its written name), dialect, ddl }.
+ * Writes rows with an extractor. `about`: { columns: [{ name, kind, type, key, identity (numbered by the server) }], table (its written name), dialect, naming (of quoteName), ddl }.
  * `push(rows)` and at last `end()` give the text; those that need every row first, such as a transposed table, give it at the end.
  */
 function createExtractor(id, about, options = {}) {
@@ -142,15 +159,19 @@ function createExtractor(id, about, options = {}) {
 /** The columns of a captured result for an extractor. */
 const resultColumns = result => result.columns.map((name, at) => {
   const field = result.fields?.[at], known = result.edit?.columns?.find?.(column => column.name === name);
-  return { name, kind: fieldKind(field), type: typeof field?.type === 'string' ? field.type : 'text', key: known?.primaryKey === true, ...(field?.jdbcType !== undefined && { jdbcType: field.jdbcType }) };
+  // XML of Derby is read as a CLOB (live-table.js, selectList) and still written as XML, and so is a type of DuckDB.
+  const type = /^(?:xml|timestamp_s)$/iu.test(known?.type ?? '') ? known.type : typeof field?.type === 'string' ? field.type : 'text';
+  return { name, kind: fieldKind(field), type, key: known?.primaryKey === true, ...(field?.jdbcType !== undefined && { jdbcType: field.jdbcType }),
+    ...(known?.autoIncrement === true && known.defaultValue == null && { identity: true }), ...(known?.generated === true && { generated: true }) };
 });
 
 /** A captured result as text. `exact` keeps the line break at its end, as a file has it. */
-function createResultExtract(result, extractor, { exact = false, table, dialect = 'mysql', ...options } = {}) {
+function createResultExtract(result, extractor, { exact = false, table, dialect = 'mysql', naming, ...options } = {}) {
   if (!extractors.has(extractor)) throw Error('Choose a supported data extractor.');
   if (!Array.isArray(result?.columns) || !Array.isArray(result.rows)) throw Error('Select a completed result to copy.');
-  const writer = createExtractor(extractor, { columns: resultColumns(result), table, dialect }, options), text = writer.push(result.rows) + writer.end();
+  const all = resultColumns(result), columns = keptColumns(extractor, all, options), places = columns.map(column => all.indexOf(column));
+  const writer = createExtractor(extractor, { columns, table, dialect, naming }, options), text = writer.push(columns.length < all.length ? result.rows.map(row => places.map(at => row[at])) : result.rows) + writer.end();
   return exact ? text : text.replace(/\n$/u, '');
 }
 
-module.exports = { createExtractor, createResultExtract, extractors, fieldKind, isNumber, resultColumns };
+module.exports = { createExtractor, createResultExtract, extractors, fieldKind, isNumber, keptColumns, resultColumns };

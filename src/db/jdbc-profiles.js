@@ -90,13 +90,18 @@ function normalizeStoredProfiles(value) {
   return { version: 2, profiles };
 }
 
-/** `read` answers what Database Explorer asks about the open connection: runJdbc, or the process of its consoles. */
-function createJdbcProfiles({ state, isTrusted, getJavaHome, read = runJdbc }) {
+/**
+ * `read` answers what Database Explorer asks about the open connection: runJdbc, or the process of its consoles. Test Connection asks it too, since a
+ * file that a console has open takes no second process, but with `own`: the driver that is tested has to be the one that answers.
+ * `isShared(credential)` says that a process of consoles answers, which reads several tables at a time.
+ */
+function createJdbcProfiles({ state, isTrusted, getJavaHome, read = runJdbc, isShared = () => false }) {
   const approvals = new Map();
   const captures = new Map();
   const planReviews = new Map();
   const grids = new Map();
   const edits = new Map();
+  const describing = new Set();
   let active, operation, disposed = false;
   function trusted() {
     if (disposed || !isTrusted()) throw fail('Trust the workspace before using custom JDBC profiles.');
@@ -122,6 +127,20 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome, read = runJdbc }) {
       if (controller.signal.aborted) throw fail('The JDBC operation was cancelled.');
       return value;
     } finally { operation = undefined; signal?.removeEventListener('abort', cancel); }
+  }
+  /** The same for one of several readings of the open connection that keep nobody waiting. */
+  async function aside(action, signal) {
+    trusted();
+    const controller = new AbortController(), cancel = () => controller.abort();
+    describing.add(controller);
+    signal?.addEventListener('abort', cancel, { once: true });
+    if (signal?.aborted) cancel();
+    try {
+      const value = await action(controller.signal);
+      trusted();
+      if (controller.signal.aborted) throw fail('The JDBC operation was cancelled.');
+      return value;
+    } finally { describing.delete(controller); signal?.removeEventListener('abort', cancel); }
   }
   function current() {
     if (!active) throw fail('Open a saved JDBC connection first.');
@@ -338,8 +357,8 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome, read = runJdbc }) {
         const item = profiles().find(entry => entry.id === id && !entry.postgresql);
         if (!item) throw fail('Select a current approved custom JDBC driver.');
         const credential = credentials(input);
-        return runJdbc({ javaHome: getJavaHome(), profile: view(item), credential,
-          operation: 'catalog', signal: cancellation });
+        return read({ javaHome: getJavaHome(), profile: view(item), credential,
+          operation: 'catalog', signal: cancellation, own: true });
       }, signal);
     },
     testApprovedVersion(id, versionId, input, { expectedRevision, signal } = {}) {
@@ -352,8 +371,8 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome, read = runJdbc }) {
           throw fail('Choose an approved JDBC driver version.');
         }
         const credential = credentials(input);
-        return runJdbc({ javaHome: getJavaHome(), profile: view({ ...item, selectedVersion: versionId }),
-          credential, operation: 'catalog', signal: cancellation });
+        return read({ javaHome: getJavaHome(), profile: view({ ...item, selectedVersion: versionId }),
+          credential, operation: 'catalog', signal: cancellation, own: true });
       }, signal);
     },
     open(id, input, { signal, logLevel, onDriverLog } = {}) {
@@ -381,8 +400,10 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome, read = runJdbc }) {
       return { profile, credential: { ...credential }, database: catalog.connection.schema || catalog.connection.catalog || '' };
     },
     catalog() { trusted(); return structuredClone(current().catalog); },
+    /** Whether the open connection reads tables beside each other. */
+    describesAside: () => Boolean(active && isShared(active.credential)),
     describe(index, { signal } = {}) {
-      return run(async cancellation => {
+      return (this.describesAside() ? aside : run)(async cancellation => {
         const { profile, credential, catalog } = current();
         const table = Number.isInteger(index) && catalog.objects[index];
         if (!table) throw fail('Select a table or view from the active JDBC catalog.');
@@ -496,7 +517,7 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome, read = runJdbc }) {
         throw fail(cause.message + ' Reload the row to confirm the result of this edit before submitting another.');
       });
     },
-    close() { operation?.abort(); active = undefined; clearSessionWork(); },
+    close() { operation?.abort(); for (const controller of describing) controller.abort(); active = undefined; clearSessionWork(); },
     dispose() { this.close(); disposed = true; approvals.clear(); }
   };
 }

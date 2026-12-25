@@ -22,13 +22,14 @@ function readOptions(raw) {
 // Truncate table shows Generate alone, and DataGrip 2026.3 left its names as Auto writes them with Always chosen before (docs/desktop-04650-sql-generator-engines.md).
 function usableOptions(options, can = EVERYTHING) {
   const mode = can.modes?.includes(options.mode) ? options.mode : 'create';
-  return { ...options, mode, place: can.place ? options.place : 'column', cascade: can.cascade ? options.cascade : false, ...(mode === 'truncate' && { qualify: 'auto' }) };
+  return { ...options, mode, place: can.place ? options.place : 'column', ifExists: can.exists === false ? false : options.ifExists, cascade: can.cascade ? options.cascade : false, ...(mode === 'truncate' && { qualify: 'auto' }) };
 }
 
 /**
  * The SQL Generator tool window of DataGrip mode (docs/desktop-04640-sql-generator.md). `show(target)` puts the text of another object in it:
  * `target.generate(options)` gives the text for the options of the window, `target.console(text)` opens a query console with it, and
- * `target.can` says which Generate choices, Place constraints and DROP CASCADE its engine has; the others are shown turned off.
+ * `target.can` says which Generate choices, Place constraints and DROP CASCADE its engine has, and with `exists: false` that it has no IF EXISTS; those are
+ * shown turned off.
  * The window keeps the object it was opened for, whatever is chosen in Database Explorer afterwards, as DataGrip 2026.3 does.
  */
 function registerSqlGeneratorWindow(context, vscode, { memory = context.globalState } = {}) {

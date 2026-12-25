@@ -4,13 +4,19 @@
  * What the changes of a result grid become in SQL. DataGrip writes one statement for each row: first the deleted rows,
  * then the changed ones, then the new ones. DML Preview shows them over several lines and Output in one.
  */
+const { engineFinder, engineValue, isArray, quoteBytes, quoteText } = require('./engine-values');
+const { isReserved } = require('./reserved-words');
+
 const fail = (message, rowId) => Object.assign(Error(message), { code: 'ROCKETBRAIN_GRID_VALUE', ...(rowId !== undefined && { rowId }) });
 const MAX_ROWS = 500, MAX_CELL = 1024 * 1024;
 
 // How a name without quotes is stored, and the marks around one with them.
 const FOLD = { postgresql: 'lower', cockroach: 'lower', duckdb: 'any', mysql: 'any', mariadb: 'any', sqlite: 'any', sqlserver: 'any',
   oracle: 'upper', h2: 'upper', hsqldb: 'upper', derby: 'upper', firebird: 'upper' };
-const PLAIN = { lower: /^[a-z_][a-z0-9_]*$/u, upper: /^[A-Z][A-Z0-9_]*$/u, any: /^[A-Za-z_][A-Za-z0-9_]*$/u };
+const PLAIN = { lower: /^[a-z_][a-z0-9_]*$/u, upper: /^[A-Z][A-Z0-9_]*$/u, any: /^[A-Za-z_][A-Za-z0-9_]*$/u, none: /^(?!)/u };
+// H2 has a setting for it, and of an engine that is not known here only its driver can tell. Until it did, such a name gets its quotes.
+const ASKED = { h2: 'upper', generic: 'none' };
+const CLOSING = { '[': ']' };
 const KEYWORDS = new Set(('ALL ALTER ANALYZE AND ANY AS ASC BETWEEN BOTH BY CASE CAST CHECK COLLATE COLUMN CONSTRAINT CREATE CROSS CURRENT_DATE CURRENT_TIME CURRENT_TIMESTAMP CURRENT_USER ' +
   'CURSOR DATABASE DATE DEFAULT DELETE DESC DESCRIBE DISTINCT DROP ELSE END ESCAPE EXCEPT EXEC EXECUTE EXISTS EXPLAIN FALSE FETCH FILE FOR FOREIGN FROM FULL FUNCTION GRANT GROUP GROUPS HAVING IN INDEX ' +
   'INNER INSERT INTERSECT INTERVAL INTO IS JOIN KEY KEYS LATERAL LEADING LEFT LEVEL LIKE LIMIT MINUS MODE NATURAL NOT NULL NUMBER OF OFFSET ON OPTION OR ORDER OUTER OVER PARTITION PRIMARY PROCEDURE RANGE ' +
@@ -20,18 +26,22 @@ const KEYWORDS = new Set(('ALL ALTER ANALYZE AND ANY AS ASC BETWEEN BOTH BY CASE
 /** Whether the rows of this engine can be changed from a grid. */
 const writable = dialect => Object.hasOwn(FOLD, dialect);
 
-function quoteName(name, dialect) {
-  const text = String(name);
-  if (PLAIN[FOLD[dialect] ?? 'any'].test(text) && !KEYWORDS.has(text.toUpperCase())) return text;
-  if (dialect === 'mysql' || dialect === 'mariadb') return '`' + text.replaceAll('`', '``') + '`';
-  if (dialect === 'sqlserver') return '[' + text.replaceAll(']', ']]') + ']';
-  return '"' + text.replaceAll('"', '""') + '"';
+/** `naming` is what the driver said of the names of its connection: { fold, mark } of namesFrom in src/db/jdbc.js. */
+function quoteName(name, dialect, naming) {
+  const text = String(name), isAsked = Object.hasOwn(ASKED, dialect ?? '');
+  if (PLAIN[isAsked ? naming?.fold ?? ASKED[dialect] : FOLD[dialect] ?? 'any'].test(text) && !KEYWORDS.has(text.toUpperCase()) && !isReserved(text, dialect)) return text;
+  const mark = dialect === 'mysql' || dialect === 'mariadb' ? '`' : dialect === 'sqlserver' ? '[' : dialect === 'generic' ? naming?.mark ?? '"' : '"', end = CLOSING[mark] ?? mark;
+  // A driver without a mark says that its engine takes no quotes.
+  return mark ? mark + text.replaceAll(end, end + end) + end : text;
 }
 
 /** integer, decimal, float, boolean, binary, json, datetime, text: what a value of this column type is. */
 function kindOf(type, jdbcType) {
-  const base = /^[a-z_ ]+/u.exec(String(type ?? '').toLowerCase())?.[0].trim() ?? '';
-  if ([-2, -3, -4, 2004].includes(jdbcType) || /blob|binary|bytea|^raw|^long raw|^image|^rowversion/u.test(base)) return 'binary';
+  const name = String(type ?? '').toLowerCase(), base = /^[a-z_ ]+/u.exec(name)?.[0].trim() ?? '';
+  // An array, a range and a UUID are shown as texts, whatever they are made of; the drivers of H2 and HSQLDB say that a UUID is bytes. Firebird has blobs of text.
+  if (jdbcType === 2003 || isArray(type) || /^(?:uuid$|(?:int[48]|num|date|ts|tstz)(?:multi)?range|blob sub_type (?:text|1)\b)/u.test(name)) return 'text';
+  if (/^binary_(?:float|double)/u.test(name)) return 'float';
+  if ([-2, -3, -4, 2004].includes(jdbcType) || /blob|binary|bytea|^raw|^long raw|^image|^rowversion/u.test(base) || / for bit data/u.test(name)) return 'binary';
   if ([16].includes(jdbcType) || /^bool/u.test(base)) return 'boolean';
   if ([91, 92, 93, 2013, 2014].includes(jdbcType) || /^(?:date|time|year$|timestamp|smalldatetime)/u.test(base)) return 'datetime';
   if (/^json/u.test(base)) return 'json';
@@ -51,20 +61,6 @@ function sqliteNumber(text) {
   // Fifteen digits are what a floating-point number keeps of every text.
   return !/^e[+-]\d$/u.test(exponent) && (whole + (fraction === '.0' ? '' : fraction ?? '')).replace('.', '').replace(/^0+/u, '').length <= 15;
 }
-function quoteText(text, dialect) {
-  const escaped = text.replaceAll("'", "''");
-  if (dialect === 'mysql' || dialect === 'mariadb') return "'" + escaped.replaceAll('\\', '\\\\') + "'";
-  // A national literal, so that no character outside the code page of the database is lost.
-  if (dialect === 'sqlserver' && /[^\x00-\x7f]/u.test(text)) return "N'" + escaped + "'";
-  return "'" + escaped + "'";
-}
-function quoteBytes(hex, dialect) {
-  // MySQL reads `0x` without digits as the name of a column.
-  if (['mysql', 'mariadb', 'sqlserver'].includes(dialect)) return hex || dialect === 'sqlserver' ? '0x' + hex : "x''";
-  if (dialect === 'postgresql' || dialect === 'cockroach') return "'\\x" + hex + "'";
-  if (dialect === 'oracle') return "HEXTORAW('" + hex + "')";
-  return "X'" + hex + "'";
-}
 /** The value of a cell in SQL. `value` is null or the text the grid shows. */
 function literal(value, column, dialect) {
   if (value === null) return 'null';
@@ -72,6 +68,8 @@ function literal(value, column, dialect) {
   if (typeof value.hex === 'string') return quoteBytes(value.hex, dialect);
   const text = String(value), kind = column.kind ?? 'text';
   if (text.length > MAX_CELL) throw fail(`The value of ${column.name} is longer than 1 MiB.`);
+  const own = engineValue(text, column, dialect);
+  if (own !== undefined) return own;
   if (kind === 'binary' && /^0x(?:[0-9a-f]{2})*$/iu.test(text)) return quoteBytes(text.slice(2), dialect);
   // SQLite keeps what it is given in a column without a type, whatever kind the first value gave that column (result-extract.js, fieldKind).
   if (dialect === 'sqlite' && !column.type) return sqliteNumber(text) ? text : quoteText(text, dialect);
@@ -90,6 +88,12 @@ function newLiteral(value, column, dialect) {
   if (typeof value !== 'string' || value.length > 40 || dialect !== 'sqlite' || column.type) return literal(value, column, dialect);
   const plain = value.replace(/(\.\d*?)0+$/u, (_all, kept) => kept === '.' ? '.0' : kept);
   return sqliteNumber(plain) ? value : literal(value, column, dialect);
+}
+
+/** What finds a row by a value it has, one or more conditions. `name` is the written name of the column. */
+function conditions(name, value, column, dialect) {
+  if (value === null) return [`${name} IS NULL`];
+  return (typeof value.hex === 'string' ? undefined : engineFinder(name, String(value), column.type ?? '', dialect)) ?? [`${name} = ${literal(value, column, dialect)}`];
 }
 
 /** What the user put into a cell: null, text, the default of the column, or an expression. `isCopy`: the text is one that the grid shows. */
@@ -143,11 +147,13 @@ function gridStatements(target, { deletes = [], updates = [], inserts = [] }) {
   };
   const where = rowId => {
     const row = rowOf(rowId);
-    return finders.map(column => {
+    const found = finders.flatMap(column => {
       const value = row[columns.indexOf(column)];
       if (isCut(rowId, column)) throw fail(`This row cannot be found by ${column.name}, of which only the beginning was read. Use an SQL statement.`, rowId);
-      return quoteName(column.name, dialect) + (value === null ? ' IS NULL' : ' = ' + literal(value, column, dialect));
+      return conditions(quoteName(column.name, dialect), value, column, dialect);
     });
+    if (found.every(condition => condition.endsWith(' IS NOT NULL'))) throw fail('The values of this table cannot be compared, so its rows cannot be changed here. Use an SQL statement.', rowId);
+    return found;
   };
   const push = (kind, about, sql, line) => statements.push({ kind, ...about, sql, line });
   for (const rowId of deletes) {
@@ -166,7 +172,8 @@ function gridStatements(target, { deletes = [], updates = [], inserts = [] }) {
     const list = columns.filter(column => column.insertable !== false).map(column => [column, values[column.name]])
       .filter(([column, input]) => input === undefined ? !column.autoIncrement && column.defaultValue == null : input?.kind !== 'default')
       .map(([column, input]) => [quoteName(column.name, dialect), written(input === undefined ? null : input, column)]);
-    const empty = dialect === 'mysql' || dialect === 'mariadb' ? '() VALUES ()' : 'DEFAULT VALUES';
+    // Derby and Oracle have no word for a row of defaults, but one for the default of a column.
+    const empty = dialect === 'mysql' || dialect === 'mariadb' ? '() VALUES ()' : dialect === 'derby' || dialect === 'oracle' ? `(${quoteName((columns.find(column => column.insertable !== false) ?? columns[0]).name, dialect)}) VALUES (DEFAULT)` : 'DEFAULT VALUES';
     const [head, tail] = list.length ? [`INSERT INTO ${name} (${list.map(([key]) => key).join(', ')})`, `VALUES (${list.map(([, value]) => value).join(', ')})`] : [`INSERT INTO ${name}`, empty];
     push('insert', { insert }, `${head}\n${tail}`, `${head} ${tail}`);
   });
@@ -176,4 +183,4 @@ function gridStatements(target, { deletes = [], updates = [], inserts = [] }) {
 /** The text of DML Preview. */
 const previewText = statements => statements.map(({ sql }) => sql + ';\n\n').join('');
 
-module.exports = { gridStatements, kindOf, literal, newLiteral, previewText, quoteName, sqliteNumber, writable };
+module.exports = { conditions, gridStatements, kindOf, literal, newLiteral, previewText, quoteName, sqliteNumber, writable };

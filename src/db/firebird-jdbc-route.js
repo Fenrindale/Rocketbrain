@@ -2,7 +2,8 @@
 
 const path = require('node:path');
 
-const fail = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_FIREBIRD_ROUTE' });
+const { connectionValidationError } = require('./connection-test-diagnostics');
+const fail = message => connectionValidationError('ROCKETBRAIN_FIREBIRD_ROUTE', message);
 const validId = value => typeof value === 'string' && /^[a-f0-9-]{36}$/iu.test(value);
 const validJar = value => typeof value === 'string' && path.isAbsolute(value) &&
   /\.jar$/iu.test(value) && value.length <= 4096 && !/[\x00-\x1f\x7f]/u.test(value) &&
@@ -35,4 +36,13 @@ function firebirdJdbcUrl(input) {
   return `jdbc:firebird://${profile.host}:${profile.port}/${profile.database}`;
 }
 
-module.exports = { firebirdProfile, firebirdJdbcUrl, validJar };
+/**
+ * The URL a Firebird connection is made with. Without a character set Firebird takes the bytes of a text as they come: an accented letter
+ * is stored as two in a column of another character set, and nothing says so. A character set the user wrote stays.
+ */
+function firebirdUrlWithCharacterSet(url) {
+  if (!/^jdbc:firebird(?:sql)?:/iu.test(url) || /[?&;](?:encoding|(?:isc_dpb_)?lc_ctype|char_?set|(?:isc_dpb_)?local_?encoding)=/iu.test(url)) return url;
+  return url + (!url.includes('?') ? '?' : /[?&;]$/u.test(url) ? '' : '&') + 'encoding=UTF8';
+}
+
+module.exports = { firebirdProfile, firebirdJdbcUrl, firebirdUrlWithCharacterSet, validJar };

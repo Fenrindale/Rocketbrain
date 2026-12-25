@@ -13,8 +13,8 @@ function relationsOf(links, column, shown) {
 }
 
 /** The condition that finds the related rows of `rows` in the other table, as DataGrip writes it into the WHERE field. */
-function relationWhere({ columns, referenced }, { shown, rows, dialect }) {
-  const at = columns.map(name => shown.findIndex(item => same(item.name, name))), names = referenced.map(name => quoteName(name, dialect));
+function relationWhere({ columns, referenced }, { shown, rows, dialect, naming }) {
+  const at = columns.map(name => shown.findIndex(item => same(item.name, name))), names = referenced.map(name => quoteName(name, dialect, naming));
   const found = new Map(rows.map(row => at.map(index => row[index])).map(values => [JSON.stringify(values), values]));
   const value = (values, part) => literal(values[part], shown[at[part]], dialect);
   const equal = (values, part) => names[part] + (values[part] === null ? ' IS NULL' : ' = ' + value(values, part));

@@ -49,6 +49,14 @@ jobs:
           Remove-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'rocketbrain-java-cache') -Recurse -Force
           "ROCKETBRAIN_JAVA_ENGINE=$engine" >> $env:GITHUB_ENV
 
+      # These compile stand-in drivers and run the workers of the extension, so they need a JDK. Without one they are skipped.
+      - name: Test the JDBC workers with the JDK that the desktop app carries
+        shell: pwsh
+        run: |
+          $env:ROCKETBRAIN_TEST_JAVA_HOME = Join-Path $env:ROCKETBRAIN_JAVA_ENGINE 'jdk'
+          node --test --test-concurrency=2 test/jdbc-live-worker.test.js test/jdbc-worker-answers.test.js test/jdbc-worker-failures.test.js test/jdbc-catalog-worker.test.js test/jdbc-shared-process.test.js test/oracle-readonly-worker.test.js
+          if ($LASTEXITCODE -ne 0) { throw 'A JDBC worker test failed.' }
+
       - uses: actions/setup-node@v4
         with:
           node-version: 24.18.0
@@ -80,7 +88,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Pinned completion list, fold or edit key test failed.' }
           node --test --test-concurrency=2 test/java-argument-typing.test.js test/java-import-typing.test.js test/java-anonymous-class-typing.test.js test/java-command-introduce.test.js test/one-step-edit.test.js test/writers-typing.test.js test/sql-list-typing.test.js test/sql-completion-middle.test.js
           if ($LASTEXITCODE -ne 0) { throw 'Pinned typing test failed.' }
-          node --test --test-concurrency=2 test/context-menu-focus.test.js test/desktop-panel-title-layout.test.js test/desktop-bulb-place.test.js test/editor-tab-side-placement.test.js test/webview-frame.test.js test/debug-breakpoint-mode.test.js
+          node --test --test-concurrency=2 test/context-menu-focus.test.js test/desktop-panel-title-layout.test.js test/desktop-clone-dialog.test.js test/desktop-bulb-place.test.js test/editor-tab-side-placement.test.js test/webview-frame.test.js test/debug-breakpoint-mode.test.js
           if ($LASTEXITCODE -ne 0) { throw 'Pinned window, tab, frame or breakpoint test failed.' }
 
       - name: Install Code OSS dependencies and compile Windows app

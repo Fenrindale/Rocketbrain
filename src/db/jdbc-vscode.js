@@ -8,7 +8,7 @@ const { maxLibraries } = require('./jdbc');
 const { postgresqlRoute, postgresJdbcEndpointUrl } = require('./postgresql-jdbc');
 const { renderPostgreSqlPlan, renderPostgreSqlPlanReview } = require('./postgresql-plan');
 const { openPostgreSqlGrid } = require('./postgresql-grid-vscode');
-const { observedPostgreSqlObject, openPostgreSqlObjectData } = require('./postgresql-object-data');
+const { observedJdbcObject, observedPostgreSqlObject, openPostgreSqlObjectData } = require('./postgresql-object-data');
 const { createCustomDriverDialogAdapter } = require('./custom-driver-dialog-adapter');
 const { createCustomJdbcSourceAdapter } = require('./custom-jdbc-source-adapter');
 const { createJdbcConnectionDiagnostics } = require('./jdbc-connection-diagnostics');
@@ -16,7 +16,8 @@ const { createJdbcDriverLogCapture, supportedJdbcLogProvider } = require('./jdbc
 const { createJdbcLogSettingsState } = require('./jdbc-log-settings-state');
 const { safeJdbcError } = require('./jdbc-safe-error');
 const { createTreeRows } = require('./source-tree');
-const { driverDetail, schemasOf, unread } = require('./engine-tree');
+const { dialectOf } = require('./live/jdbc-source');
+const { driverDetail, schemasOf, schemaRows, unread } = require('./engine-tree');
 const { defaults: viewDefaults } = require('./explorer-view-options');
 
 const language = 'rocketbrain-jdbc';
@@ -36,7 +37,7 @@ function expirePreviousPasswordOnOpen(api, passwordStore) {
 function registerJdbc(vscode, context, database, { profileState = context.workspaceState,
   getJavaHome = () => vscode.workspace.getConfiguration('rocketbrain.java').get('javaHome'), sources } = {}) {
   const api = createJdbcProfiles({ state: profileState, isTrusted: () => vscode.workspace.isTrusted,
-    getJavaHome, ...(sources && { read: sources.run }) });
+    getJavaHome, ...(sources && { read: sources.run, isShared: credential => Boolean(sources.find?.(credential)) }) });
   const passwordStore = createPostgreSqlPasswordStore(profileState, context.secrets,
     { sessionId: vscode.env?.sessionId });
   const removeProfile = api.remove.bind(api);
@@ -44,6 +45,37 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
   const closeProfile = api.close.bind(api);
   api.close = () => { const id = api.active()?.id; closeProfile(); if (id) passwordStore.expireSession(id); };
   expirePreviousPasswordOnOpen(api, passwordStore);
+  // The connection does one thing at a time and refuses a second one. Rows that are opened together therefore read their tables one after the
+  // other, unless the process of the consoles reads them. A new connection does not wait until a lock lets them end: it stops them.
+  let last = Promise.resolve();
+  const reading = new Set(), cancelled = () => Object.assign(Error('JDBC operation cancelled.'), { code: 'ROCKETBRAIN_JDBC_CANCELLED' });
+  /** Does this work when its turn comes. Whoever cancels it before does not wait for the others. */
+  const inLine = async (work, signal) => {
+    const turn = last.then(() => { if (signal?.aborted) throw cancelled(); return work(); });
+    last = turn.catch(() => {});
+    if (!signal) return turn;
+    let leave;
+    const left = new Promise((_resolve, reject) => { leave = () => reject(cancelled()); signal.addEventListener('abort', leave, { once: true }); if (signal.aborted) leave(); });
+    try { return await Promise.race([turn, left]); } finally { signal.removeEventListener('abort', leave); }
+  };
+  const openNow = api.open;
+  api.open = (id, input, options) => {
+    for (const stop of reading) stop.abort();
+    return inLine(() => openNow(id, input, options), options?.signal);
+  };
+  /** Reads what is in a table for its row. `current()` says whether the row still belongs to the open connection. */
+  async function readRow(index, current) {
+    const stop = new AbortController(), work = async () => current() ? api.describe(index, { signal: stop.signal }) : undefined;
+    reading.add(stop);
+    try { return await (current() && api.describesAside() ? work() : inLine(work)); }
+    catch (error) {
+      if (!stop.signal.aborted) throw error;
+      // The row goes with its connection, once the other one is open.
+      await last;
+      if (current()) throw Error('This table was not read, because another data source was being connected. Open the row again.');
+      return undefined;
+    } finally { reading.delete(stop); }
+  }
   context.subscriptions.push({ dispose: () => passwordStore.close() });
   const sourceAdapter = createCustomJdbcSourceAdapter({ state: profileState,
     isTrusted: () => vscode.workspace.isTrusted, driverApi: api,
@@ -59,7 +91,7 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
     try { return await fn(...args); }
     catch (cause) {
       if (cause?.code !== 'ROCKETBRAIN_JDBC_CANCELLED')
-        void vscode.window.showErrorMessage('Rocketbrain JDBC: ' + safeJdbcError(cause));
+        void vscode.window.showErrorMessage('Rocketbrain JDBC: ' + (cause?.code === 'ROCKETBRAIN_JDBC_OBJECT' ? cause.message : safeJdbcError(cause)));
     } finally {
       void vscode.commands.executeCommand('setContext', 'rocketbrain.jdbcConnected', Boolean(api.active()));
       void vscode.commands.executeCommand('setContext', 'rocketbrain.postgreSqlPlans', api.supportsPostgreSqlPlans());
@@ -285,10 +317,13 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
     const plans = api.supportsPostgreSqlPlans();
     // A row reads its table by its number in the list of this connection. Another connection of the same source numbers its objects anew.
     const current = () => here() && api.connectionId() === connectionId;
-    return treeRows.outlineRows(parent, { loadedAt: catalogSeen.at, schemas: schemasOf(catalog.objects, catalog.connection, (object, index) => {
+    return schemaRows(treeRows, parent, { loadedAt: catalogSeen.at, truncated: catalog.truncated, schemas: schemasOf(catalog.objects, catalog.connection, (object, index) => {
       const contextValue = !plans ? undefined : ['TABLE', 'BASE TABLE'].includes(object.kind) ? 'rocketbrain.jdbcObjectTable' : ['VIEW', 'MATERIALIZED VIEW'].includes(object.kind) ? 'rocketbrain.jdbcObjectView' : undefined;
-      const details = async () => { const detail = current() && driverDetail(await api.describe(index)); return detail && current() ? detail : unread(); };
-      return { row: { kind: 'jdbc-object', objectIndex: index, object: { ...object }, contextValue }, details };
+      const objectTarget = { profileId: parent.profileId, sourceId: parent.sourceId, connectionId, objectIndex: index, object: { ...object } };
+      const details = async () => { const detail = await readRow(index, current); return detail && current() ? driverDetail(detail, dialectOf(api.consoleRoute().credential.url)) : unread(); };
+      // A double-click opens a row of a PostgreSQL profile by its context value (src/db/explorer-selection-vscode.js). A command would open it once more.
+      return { row: { kind: 'jdbc-object', objectIndex: index, object: { ...object }, objectTarget, isCurrent: current, contextValue,
+        ...(!contextValue && { command: { command: 'rocketbrain.jdbc.openObjectData', title: 'Open Data', arguments: [objectTarget] } }) }, details };
     }) });
   }
   database?.attachJdbcSource(explorer);
@@ -648,7 +683,7 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
   /** Opens tables with a connection of their own: `open(object)`. */
   api.attachTableOpener = open => { tableOpener = open; };
   command('openPostgreSqlGrid', table => openPostgreSqlGrid({ vscode, api, progress, table }));
-  command('openObjectData', target => tableOpener ? tableOpener(observedPostgreSqlObject(api, target).object) : openPostgreSqlObjectData({ api, target, progress,
+  command('openObjectData', target => tableOpener ? tableOpener(observedJdbcObject(api, target).object) : openPostgreSqlObjectData({ api, target, progress,
     ...(database?.openJdbcTableData && { openTable: value => database.openJdbcTableData(value) }),
     publish: database?.publishJdbcResult ? value => database.publishJdbcResult(value) :
       value => show('query-results.json', value.report) }));
@@ -661,7 +696,7 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
     const catalog = api.catalog();
     const rows = catalog.objects.map((item, index) => ({ index, label: [item.catalog, item.schema, item.name].filter(Boolean).join('.'), description: item.kind }));
     const selected = await vscode.window.showQuickPick(rows, { title: 'Browse JDBC Tables and Views',
-      placeHolder: catalog.truncated ? 'First 500 objects from the driver' : undefined });
+      placeHolder: catalog.truncated ? 'First 5,000 objects from the driver' : undefined });
     if (!selected) return;
     return show('table-columns.json', await progress('Inspecting JDBC Columns', signal => api.describe(selected.index, { signal })));
   });

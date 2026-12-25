@@ -1,0 +1,322 @@
+'use strict';
+
+// The rows of the data sources that run on a JDBC driver of the user, and of PostgreSQL profiles, in Database Explorer: each table is an object
+// with a place, its menu works, a double-click opens it, and what its menu changed is read again. The modules are those of the application, put
+// together as src/extension.js does. The stand-ins are the editor and the driver process, which keeps its tables in a Map and does what the
+// statements say.
+
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const test = require('node:test');
+const { SchemaTree } = require('../src/db/database-explorer-tree');
+const { createFirebirdProfileTree } = require('../src/db/engine-trees');
+const { schemasOf } = require('../src/db/engine-tree');
+const { defaults } = require('../src/db/explorer-view-options');
+const { registerJdbc } = require('../src/db/jdbc-vscode');
+const { createJdbcSources } = require('../src/db/live/jdbc-source');
+const { createLiveConsoles } = require('../src/db/live/live-consoles');
+const { createTreeObjects } = require('../src/db/tree-objects-vscode');
+const { targetOf } = require('../src/db/tree-objects');
+const { treePlace } = require('../src/db/tree-place');
+
+const DRIVER = '11111111-1111-4111-8111-111111111111', PROFILE = '22222222-2222-4222-8222-222222222222', DUCK = 'jdbc:duckdb:C:/work/shop.duckdb', GENERATED = 'jdbc:firebird://127.0.0.1:3050/C:/work/shop.fdb';
+class EventEmitter { constructor() { this.event = () => ({ dispose() {} }); } fire() {} dispose() {} }
+class TreeItem { constructor(label, collapsibleState) { this.label = label; this.collapsibleState = collapsibleState; } }
+class ThemeIcon { constructor(id) { this.id = id; } }
+const labelOf = row => String(row.label?.label ?? row.label);
+const columns = (...names) => names.map(name => ({ name, typeName: 'INTEGER', nullable: true }));
+
+/**
+ * A database behind a driver. `at`: the catalog and the schema the driver names for its connections and its tables. `tables`: { name: { kind, columns } }.
+ * A table in `locked` keeps whoever reads it waiting until he gives up. `isDeaf`: he does not hear of it for a while.
+ */
+function engine(at, tables, { isDeaf = false, truncated = false } = {}) {
+  const locked = new Set(), known = new Map(Object.entries(tables)), ran = [], asked = [], place = { catalog: at.catalog ?? null, schema: at.schema ?? null };
+  const nameIn = text => text.split('.').at(-1).replaceAll('"', '');
+  const found = name => known.get(name) ?? (() => { throw Error(`There is no table ${name}.`); })();
+  async function report({ operation, object, credential, signal }) {
+    asked.push(operation === 'describe' ? object.name : operation);
+    await new Promise(setImmediate); // The answer of another process takes a moment.
+    if (operation === 'describe' && locked.has(object.name)) await new Promise((_resolve, reject) => {
+      const stop = () => setTimeout(() => reject(Object.assign(Error('cancelled'), { code: 'ROCKETBRAIN_JDBC_CANCELLED' })), isDeaf ? 1500 : 0);
+      if (signal.aborted) stop(); else signal.addEventListener('abort', stop, { once: true });
+    });
+    if (credential?.password === 'wrong') throw Object.assign(Error('refused'), { code: 'ROCKETBRAIN_JDBC_CONNECTION' });
+    if (operation === 'describe') { const { columns, keys = [], foreignKeys = [], indexes = [] } = found(object.name); return structuredClone({ columns, keys, foreignKeys, indexes }); }
+    return { connection: { product: 'Fixture', version: '18.1', ...place }, objects: [...known].map(([name, { kind = 'TABLE' }]) => ({ ...place, name, kind })), truncated };
+  }
+  async function run(sql) {
+    const [, table, column] = /^alter table (\S+)\s+drop (?:column )?(\w+)$/u.exec(sql.trim()) ?? [], dropped = /^drop table (?:if exists )?(\S+)/u.exec(sql)?.[1];
+    if (table) found(nameIn(table)).columns = found(nameIn(table)).columns.filter(item => item.name !== column);
+    else if (dropped) { found(nameIn(dropped)); known.delete(nameIn(dropped)); } else throw Error('Syntax error.');
+    ran.push(sql);
+    return { results: [{ updateCount: 0 }] };
+  }
+  function connect() {
+    let closed = false; const state = () => ({ open: !closed, inTransaction: false, ...at });
+    return { server: { version: '18.1' }, state, closed: () => closed, onLost() {}, run, report, setAutocommit: async () => state(), close: async () => { closed = true; } };
+  }
+  return { known, ran, asked, locked, report, connect };
+}
+
+/** Database Explorer with a PostgreSQL profile and an approved driver of the user. `engines`: the database behind the start of a URL. */
+function explorer(t, engines) {
+  const at = url => Object.entries(engines).find(([start]) => url.startsWith(start))[1], commands = new Map(), errors = [], opened = [], windows = [], warnings = [], works = { titles: [], started: 0, cancels: [] };
+  const version = (id, driverClass) => ({ id, name: 'Initial driver', driverClass, jar: path.resolve('driver.jar'), sha256: 'b'.repeat(64), size: 1024, libraries: [] });
+  const state = new Map([['rocketbrain.jdbc.profiles.v1', { version: 2, profiles: [
+    { id: DRIVER, name: 'Fixture driver', selectedVersion: DRIVER, versions: [version(DRIVER, 'org.fixture.Driver')], user: '', urlTemplate: 'jdbc:duckdb:' },
+    { id: PROFILE, name: 'reports', selectedVersion: PROFILE, versions: [version(PROFILE, 'org.postgresql.Driver')], user: 'reader', postgresql: { host: '127.0.0.1', port: 5432, database: 'reports', schema: 'public', tls: 'loopback' } }] }]]);
+  const vscode = { EventEmitter, TreeItem, ThemeIcon, TreeItemCollapsibleState: { None: 0, Collapsed: 1 }, ProgressLocation: { Notification: 1 }, Uri: { from: value => value }, env: { clipboard: { writeText: async text => { windows.push(text); } } },
+    workspace: { isTrusted: true, getConfiguration: () => ({ get: () => '' }), registerTextDocumentContentProvider: () => ({ dispose() {} }) },
+    window: { showErrorMessage: async text => { errors.push(text); }, showInformationMessage: async () => {}, showInputBox: async () => 'secret', showWarningMessage: async text => { warnings.push(text); },
+      withProgress: (options, work) => { works.titles.push(options.title); return work({ report() {} }, { isCancellationRequested: false, onCancellationRequested: cancel => { works.cancels.push(cancel); return { dispose() {} }; } }); } },
+    commands: { registerCommand(id, run) { commands.set(id, run); return { dispose() {} }; }, executeCommand: async (id, ...args) => commands.get(id)?.(...args) } };
+  const tree = new SchemaTree({ desktop: true, mysql: false, sampleData: false }, vscode, () => defaults);
+  const database = { attachJdbcSource: source => tree.attachJdbcSource(source), refreshDatabaseExplorer() {}, databaseExplorerChildren: row => tree.getChildren(row), selectedDatabaseExplorerItem: () => undefined,
+    openLiveTable: async ({ source, schema, table }) => { opened.push([source.name, schema, table]); return table; } };
+  const sources = createJdbcSources({ getJavaHome: () => '', read: options => { if (options.operation === 'describe') works.started++; return at(options.credential.url).report(options); },
+    start: async () => ({ connect: async ({ credential }) => at(credential.url).connect(), closed: () => false, close: async () => {} }) });
+  const context = { subscriptions: [], workspaceState: { get: (key, fallback) => structuredClone(state.get(key) ?? fallback), update: async (key, value) => { state.set(key, structuredClone(value)); } } };
+  const jdbc = registerJdbc(vscode, context, database, { sources });
+  const live = createLiveConsoles({ execute: vscode.commands.executeCommand, database, sources, jdbc });
+  // As src/db/connection-profiles-vscode.js does.
+  jdbc.attachTableOpener(object => live.openTable(live.rows().find(row => row.kind === 'jdbc-profile' && row.active()), object));
+  // The window with the statements of Drop: OK with its first choice.
+  commands.set('rocketbrain.desktop.statements', async ({ texts }) => { const [key] = Object.keys(texts); windows.push(texts[key]); return { key, text: texts[key] }; });
+  const actions = createTreeObjects(vscode, { database, dbConnections: { liveConsoles: live, list: () => [] }, objectSources: {}, renames: () => undefined });
+  t.after(async () => { tree.dispose(); jdbc.dispose(); await sources.dispose(); });
+  return { vscode, tree, jdbc, live, actions, commands, errors, opened, windows, warnings, works,
+    save: (name, jdbcUrl) => jdbc.dialogSourceAdapter.save({ profile: { name, driverId: DRIVER, jdbcUrl, user: '' } }),
+    connect: ({ id }) => commands.get('rocketbrain.jdbc.openSource')({ sourceId: id }),
+    connectProfile: () => { const { id, revision } = jdbc.dialogAdapter.list()[0]; return jdbc.dialogAdapter.openSaved({ id, revision, password: 'secret' }); },
+    /** The row at a path of labels, as Database Explorer reads it now. */
+    async row(...labels) { let at; for (const label of labels) { const rows = await tree.getChildren(at); at = rows.find(row => labelOf(row) === label); assert.ok(at, `${label} is one of ${rows.map(labelOf)}`); } return at; } };
+}
+const shop = (more = {}) => ({ crate: { columns: columns('id', 'title') }, lamp: { columns: columns('id') }, tall: { kind: 'VIEW', columns: columns('id') }, ...more });
+
+for (const [name, source, at, connect] of [['a driver of the user', 'shop', { catalog: 'shop', schema: 'main' }, async app => { await app.connect(await app.save('shop', DUCK)); }],
+  ['a PostgreSQL profile', 'reports', { catalog: 'reports', schema: 'public' }, app => app.connectProfile()]]) {
+  test(`${name}: a table, a view and what is in them are objects with a place, and their menu changes them`, async t => {
+    const store = engine(at, shop()), app = explorer(t, { jdbc: store });
+    await connect(app);
+    const table = await app.row(source, at.schema, 'tables', 'crate'), title = await app.row(source, at.schema, 'tables', 'crate', 'columns', 'title'), view = await app.row(source, at.schema, 'views', 'tall');
+    // What the menu of a row goes by.
+    assert.deepEqual([table, title, view].map(row => app.tree.getTreeItem(row).contextValue), ['rocketbrain.tree.jdbc.table', 'rocketbrain.tree.jdbc.column', 'rocketbrain.tree.jdbc.view']);
+    const { node: _node, ...target } = targetOf(title);
+    assert.deepEqual([target.schema, target.table, target.name, target.tableKind], [at.schema, 'crate', 'title', 'table']);
+    assert.equal(await app.actions.editData(table), 'crate');
+    assert.deepEqual(app.opened, [[source, at.schema, 'crate']]);
+    await app.actions.copyDdl(table);
+    assert.match(app.windows.pop(), new RegExp(`^create table ${at.schema}\\.crate\\n`, 'u'));
+    // The statement names the table of the column, the driver runs it, and nothing goes wrong when the source is read again.
+    assert.deepEqual(await app.actions.drop(title), { state: 'applied' });
+    assert.match(store.ran.at(-1), /^alter table \S*crate\s+drop (?:column )?title$/u);
+    assert.deepEqual((await app.tree.getChildren(await app.row(source, at.schema, 'tables', 'crate', 'columns'))).map(labelOf), ['id']);
+    // The rows from before belong to the connection before.
+    assert.deepEqual(await app.tree.getChildren(table), []);
+    assert.deepEqual(await app.actions.drop(await app.row(source, at.schema, 'tables', 'crate')), { state: 'applied' });
+    assert.deepEqual((await app.tree.getChildren(await app.row(source, at.schema, 'tables'))).map(labelOf), ['lamp']);
+    assert.deepEqual(app.errors, []);
+  });
+
+  test(`${name}: tables that are opened together are read one after the other, and a new connection does not wait for them`, async t => {
+    const store = engine(at, shop()), app = explorer(t, { jdbc: store });
+    await connect(app);
+    const rows = await app.tree.getChildren(await app.row(source, at.schema, 'tables'));
+    const names = async found => (await Promise.all(found.map(row => row.details()))).map(detail => detail.columns?.map(column => column.name));
+    assert.deepEqual(await names(rows), [['id', 'title'], ['id']]);
+    const reading = names(rows), [item] = app.live.rows().filter(row => row.active());
+    await app.live.refresh(item);
+    // They belong to the connection before, so the first is stopped and the second is not asked for.
+    assert.deepEqual(await reading, [undefined, undefined]);
+    assert.deepEqual(store.asked.filter(name => name === 'catalog').length, 2);
+    store.asked.splice(0, store.asked.length - 1);
+    // While the source is read again a row waits, and then belongs to the connection before: it asks for nothing.
+    const again = app.live.refresh(item), late = rows[0].details();
+    await again;
+    assert.deepEqual(await late, {});
+    assert.deepEqual(store.asked, ['catalog', 'catalog']);
+  });
+
+  test(`${name}: a table that waits for a lock keeps neither the next connection nor its Cancel waiting`, { timeout: 20000 }, async t => {
+    const store = engine(at, shop(), { isDeaf: true }), app = explorer(t, { jdbc: store });
+    await connect(app);
+    const [crate, lamp] = await app.tree.getChildren(await app.row(source, at.schema, 'tables')), [item] = app.live.rows().filter(row => row.active());
+    store.locked.add('crate');
+    const waiting = [crate.details(), lamp.details()].map(work => work.then(detail => detail.columns?.length, error => error.message));
+    await new Promise(setImmediate);
+    // Whoever cancels Connect has it back at once, although the driver has not let go of the table yet.
+    const stop = new AbortController(), began = Date.now(), opening = app.jdbc.open(DRIVER, { url: DUCK, user: '', password: '' }, { signal: stop.signal });
+    stop.abort();
+    await assert.rejects(opening, { code: 'ROCKETBRAIN_JDBC_CANCELLED' });
+    assert.ok(Date.now() - began < 1000, 'the lock was not waited for');
+    // The connection is the same as before, so its rows say why they have nothing.
+    const sentence = 'This table was not read, because another data source was being connected. Open the row again.';
+    assert.deepEqual(await Promise.all(waiting), [sentence, sentence]);
+    assert.deepEqual((await lamp.details()).columns.map(column => column.name), ['id']);
+    // And a connection that is made ends the wait of the row.
+    const again = crate.details();
+    await app.live.refresh(item);
+    assert.deepEqual(await again, {});
+  });
+
+  test(`${name}: while a console is open, a table that waits for a lock does not hold up the others`, { timeout: 20000 }, async t => {
+    const store = engine(at, shop()), app = explorer(t, { jdbc: store });
+    await connect(app);
+    const [crate, lamp] = await app.tree.getChildren(await app.row(source, at.schema, 'tables')), [item] = app.live.rows().filter(row => row.active());
+    store.locked.add('crate');
+    await app.live.lend(item, async service => {
+      await service.describe({ name: 'lamp', ...at });
+      const waiting = crate.details().then(() => 'read', error => error.message);
+      assert.deepEqual((await lamp.details()).columns.map(column => column.name), ['id']);
+      assert.equal(await Promise.race([waiting, new Promise(resolve => setTimeout(resolve, 50, 'waits'))]), 'waits');
+      app.jdbc.close();
+      assert.equal(await waiting.then(() => 'ended'), 'ended', 'closing the connection ends the wait');
+    });
+  });
+}
+
+test('several tables are read over one connection, with a progress that can be cancelled, and not by a process for each', async t => {
+  const link = { foreignKeys: [{ name: 'TO_CRATE', columns: ['id'], schema: 'main', table: 'crate', referenced: ['id'] }] };
+  const store = engine({ catalog: 'shop', schema: 'main' }, { crate: { columns: columns('id') }, lamp: { columns: columns('id'), ...link }, mat: { columns: columns('id') } }), app = explorer(t, { jdbc: store });
+  await app.connect(await app.save('shop', DUCK));
+  const tables = await app.row('shop', 'main', 'tables');
+  app.works.titles.splice(0);
+  await app.actions.copyDdl(tables);
+  assert.equal(app.windows.pop().match(/^create table/gmu).length, 3);
+  // The foreign keys say which table is dropped first.
+  assert.deepEqual(await app.actions.drop(tables), { state: 'applied' });
+  assert.deepEqual([app.windows.pop().match(/\w+(?=;)/gu), app.works.started, app.works.titles.slice(0, 2)], [['lamp', 'crate', 'mat'], 0, ['Read Tables', 'Read Tables']]);
+  // Cancel ends the wait for a table that another connection has locked, and nothing is said or done.
+  for (const name of ['one', 'two']) store.known.set(name, { columns: columns('id') });
+  await app.live.refresh(app.live.rows().find(row => row.active()));
+  store.locked.add('two'); app.works.cancels.splice(0);
+  const stopped = app.actions.drop(await app.row('shop', 'main', 'tables'));
+  for (let turn = 0; !store.asked.includes('two') && turn < 200; turn++) await new Promise(setImmediate);
+  for (const cancel of app.works.cancels) cancel();
+  await assert.rejects(stopped, { code: 'ROCKETBRAIN_JDBC_CANCELLED' });
+  assert.deepEqual([[...store.known.keys()], app.windows, app.errors], [['one', 'two'], [], []]);
+});
+
+test('a table that is dropped takes its column with it, so one statement is enough', async t => {
+  const store = engine({ catalog: 'shop', schema: 'main' }, shop()), app = explorer(t, { jdbc: store });
+  await app.connect(await app.save('shop', DUCK));
+  const title = await app.row('shop', 'main', 'tables', 'crate', 'columns', 'title'), crate = await app.row('shop', 'main', 'tables', 'crate');
+  assert.deepEqual(await app.actions.drop(crate, [title, crate]), { state: 'applied' });
+  assert.deepEqual([store.ran, app.errors], [['drop table main.crate'], []]);
+});
+
+test('a list of tables that was cut says so on its folder, and before statements are written for it', async t => {
+  const store = engine({ catalog: 'shop', schema: 'main' }, shop(), { truncated: true }), app = explorer(t, { jdbc: store }), cut = 'Only the first 5,000 tables and views of this data source are shown.';
+  await app.connect(await app.save('shop', DUCK));
+  const tables = await app.row('shop', 'main', 'tables'), item = app.tree.getTreeItem(tables);
+  assert.deepEqual([item.description, item.tooltip], ['2+', cut]);
+  await app.actions.copyDdl(tables);
+  assert.deepEqual(app.warnings, [`${cut} The statements are for these alone.`]);
+  await app.actions.copyDdl(await app.row('shop', 'main', 'tables', 'crate'));
+  assert.equal(app.warnings.length, 1, 'one table is whole');
+  const whole = explorer(t, { jdbc: engine({ catalog: 'shop', schema: 'main' }, shop()) });
+  await whole.connect(await whole.save('shop', DUCK));
+  assert.equal(whole.tree.getTreeItem(await whole.row('shop', 'main', 'tables')).description, '2');
+});
+
+test('the definition of a schema says how many views it leaves out', async t => {
+  const store = engine({ catalog: 'shop', schema: 'main' }, shop()), app = explorer(t, { jdbc: store }), told = count => `The JDBC driver gives no definition of a view, so ${count} not in the text.`;
+  await app.connect(await app.save('shop', DUCK));
+  await app.actions.copyDdl(await app.row('shop', 'main'));
+  assert.deepEqual(app.warnings.splice(0), [told('one view is')]);
+  store.known.set('wide', { kind: 'VIEW', columns: columns('id') });
+  await app.live.refresh(app.live.rows().find(row => row.active()));
+  await app.actions.copyDdl(await app.row('shop', 'main'));
+  assert.deepEqual(app.warnings.splice(0), [told('2 views are')]);
+  // Whoever asks for the tables gets them all.
+  await app.actions.copyDdl(await app.row('shop', 'main', 'tables'));
+  assert.deepEqual(app.warnings, []);
+});
+
+test('the type of a column has the digits its engine keeps, as the URL of the source tells it', async t => {
+  const clock = { clock: { columns: [{ name: 'SEEN', typeName: 'TIMESTAMP', jdbcType: 93, precision: 29, scale: 9, nullable: true }] } }, at = { catalog: 'TIMES', schema: 'PUBLIC' };
+  const app = explorer(t, { 'jdbc:h2:': engine(at, clock), 'jdbc:derby:': engine(at, clock) });
+  for (const [name, url, type] of [['times', 'jdbc:h2:C:/work/times', 'TIMESTAMP(9)'], ['moments', 'jdbc:derby:C:/work/times', 'TIMESTAMP']]) {
+    await app.connect(await app.save(name, url));
+    assert.equal((await app.row(name, 'PUBLIC', 'tables', 'clock', 'columns', 'SEEN')).description, type);
+    await app.actions.copyDdl(await app.row(name, 'PUBLIC', 'tables', 'clock'));
+    assert.ok(app.windows.pop().includes(`SEEN ${type}\n`), type);
+  }
+});
+
+test('a double-click opens the table of its row, for a driver of the user as for PostgreSQL, and a row of an earlier connection opens nothing', async t => {
+  const duck = engine({ catalog: 'shop', schema: 'main' }, shop()), other = engine({ catalog: 'shop', schema: 'main' }, shop()), post = engine({ catalog: 'reports', schema: 'public' }, shop({ parted: { kind: 'PARTITIONED TABLE', columns: columns('id') } }));
+  const app = explorer(t, { [DUCK]: duck, 'jdbc:duckdb:': other, 'jdbc:postgresql:': post }), click = row => app.commands.get(row.command.command)(...row.command.arguments);
+  const first = await app.save('shop', DUCK), second = await app.save('copy', 'jdbc:duckdb:C:/work/copy.duckdb');
+  await app.connect(first);
+  const table = await app.row('shop', 'main', 'tables', 'crate');
+  assert.equal(await click(table), 'crate');
+  assert.equal(await click(await app.row('shop', 'main', 'views', 'tall')), 'tall');
+  assert.deepEqual(app.opened.splice(0), [['shop', 'main', 'crate'], ['shop', 'main', 'tall']]);
+  // The other source has the same driver and a table of the same name in the same place of its list. It must not be opened for this row.
+  await app.connect(second);
+  assert.equal(await click(table), undefined);
+  assert.equal(app.errors.pop(), 'Rocketbrain JDBC: The catalog changed. Refresh and select the object again.');
+  await app.connectProfile();
+  assert.equal(await click(table), undefined);
+  assert.equal(app.errors.pop(), 'Rocketbrain JDBC: Select a table or view from the connected data source.');
+  assert.deepEqual(app.opened, []);
+  // A row of a PostgreSQL profile is opened by its context value (src/db/explorer-selection-vscode.js), so a command would open it twice.
+  const row = await app.row('reports', 'public', 'tables', 'crate');
+  assert.deepEqual([row.contextValue, row.command], ['rocketbrain.jdbcObjectTable', undefined]);
+  assert.equal(await app.commands.get('rocketbrain.jdbc.openObjectData')(row), 'crate');
+  assert.equal(await click(await app.row('reports', 'public', 'tables', 'parted')), 'parted');
+  assert.deepEqual([app.opened, app.errors], [[['reports', 'public', 'crate'], ['reports', 'public', 'parted']], []]);
+});
+
+test('Refresh of a source with a driver of the user reads it again, and keeps what was read when that fails', async t => {
+  const store = engine({ catalog: 'shop', schema: 'main' }, shop()), app = explorer(t, { jdbc: store }), saved = await app.save('shop', DUCK);
+  await app.connect(saved);
+  store.known.set('fresh', { columns: columns('id') });
+  await app.live.refresh(app.live.find(saved.id));
+  const tables = async () => (await app.tree.getChildren(await app.row('shop', 'main', 'tables'))).map(labelOf);
+  assert.deepEqual(await tables(), ['crate', 'fresh', 'lamp']);
+  const adapter = app.jdbc.dialogSourceAdapter, asked = store.asked.length;
+  await assert.rejects(adapter.openSaved({ id: saved.id, revision: DRIVER, password: 'secret' }), { message: 'The custom JDBC data source changed. Reopen its settings.' });
+  assert.equal(store.asked.length, asked, 'the driver is not asked for a source that was changed');
+  await assert.rejects(adapter.openSaved({ id: saved.id, revision: saved.revision, password: 'wrong' }), /connection failed/u);
+  assert.equal(adapter.active().id, saved.id);
+  assert.deepEqual(await tables(), ['crate', 'fresh', 'lamp']);
+});
+
+test('an engine without schemas: the row that holds its tables gives its name to no statement', async t => {
+  // Firebird through a driver of the user, and through the entry of its own.
+  const store = engine({}, { CRATE: { columns: columns('ID', 'TITLE') } }), app = explorer(t, { jdbc: store });
+  await app.connect(await app.save('shop', GENERATED));
+  const { connection, objects } = await store.report({ operation: 'catalog' });
+  app.tree.attachFirebirdSource(createFirebirdProfileTree(app.vscode, { options: () => defaults, adapter: { list: () => [{ id: 'fire', revision: 'r1', profile: { name: 'fire' } }],
+    session: () => ({ profileId: 'fire', revision: 'r1', connectionId: 'c1', connection, objects }), describeObject: ({ object }) => store.report({ operation: 'describe', object }) } }));
+  for (const source of ['shop', 'fire']) for (const labels of [['CRATE'], ['CRATE', 'columns', 'TITLE']]) {
+    const row = await app.row(source, 'default', 'tables', ...labels), schema = await app.row(source, 'default');
+    assert.equal(schema.schemaName, '', source);
+    assert.ok(!targetOf(row).schema, `${source} ${labels} is in no schema`);
+    assert.equal(treePlace(schema).place, 'schema');
+  }
+  const table = await app.row('shop', 'default', 'tables', 'CRATE');
+  await app.actions.copyDdl(table);
+  assert.match(app.windows.pop(), /^create table CRATE\n/u);
+  await app.actions.copyReference(await app.row('shop', 'default', 'tables', 'CRATE', 'columns', 'TITLE'));
+  assert.equal(app.windows.pop(), 'CRATE.TITLE');
+  await assert.rejects(async () => app.actions.copyReference(await app.row('shop', 'default')), { message: 'This engine has no schemas, so this row has no name to copy.' });
+  assert.deepEqual(await app.actions.drop(table), { state: 'applied' });
+  assert.match(store.ran.at(-1), /^drop table (?:if exists )?CRATE\b/u);
+  assert.deepEqual(app.errors, []);
+});
+
+test('a schema has no name of its own where the driver names none', () => {
+  const nameless = (objects, connection) => schemasOf(objects, connection, () => ({})).map(({ name, nameless = false }) => [name, nameless]);
+  assert.deepEqual(nameless([{ name: 'T' }], {}), [['default', true]]);
+  assert.deepEqual(nameless([], undefined), [['default', true]]);
+  // The catalog of the connection is a file for some drivers, which their tables are not in.
+  assert.deepEqual(nameless([{ name: 'T' }], { catalog: 'C:/work/shop.mdb' }), [['C:/work/shop.mdb', true]]);
+  assert.deepEqual(nameless([], { catalog: 'shop' }), [['shop', false]]);
+  assert.deepEqual(nameless([{ name: 'T' }, { name: 'U', schema: 'B' }], { schema: 'A' }), [['A', false], ['B', false]]);
+  // A schema that really is called default, as the first one of ClickHouse.
+  assert.deepEqual(nameless([{ name: 'T', schema: 'default' }], {}), [['default', false]]);
+});

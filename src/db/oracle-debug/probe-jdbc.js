@@ -4,7 +4,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
-const { javaExecutable, copyJdbcDriverArtifact } = require('../jdbc');
+const { javaExecutable, copyJdbcDriverArtifact, jvmLanguage, removeWorkerFolder } = require('../jdbc');
 const jdbcWorkerSource = require('../jdbc-worker-source.json');
 const probeWorkerSource = require('./probe-worker-source.json');
 const { OracleProbeError, approvedOrigin, identifier, ownedRoutine, scalarBind, valueReference, plainString, validateIdentity } = require('./probe-transport');
@@ -50,10 +50,7 @@ async function launchWorker(profile, deadline) {
   deadline.signal.throwIfAborted();
   const directory = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), 'rocketbrain-oracle-probe-'));
   const files = ['driver.jar', 'ProbeWorker.java', 'DriverWorker.java'];
-  const cleanup = async () => {
-    for (const name of files) await fs.unlink(path.join(directory, name)).catch(cause => { if (cause.code !== 'ENOENT') throw cause; });
-    await fs.rmdir(directory);
-  };
+  const cleanup = () => removeWorkerFolder(directory);
   try {
     const copied = await copyJdbcDriverArtifact(profile.driver.jar, path.join(directory, files[0]), deadline.signal);
     if (copied.sha256 !== profile.driver.sha256) throw error('driver', 'The Oracle JDBC driver bytes changed after approval.');
@@ -62,12 +59,12 @@ async function launchWorker(profile, deadline) {
     deadline.signal.throwIfAborted();
     const allowed = new Set(['SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP', 'TMPDIR', 'LANG', 'LC_ALL']);
     const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => allowed.has(name.toUpperCase())));
-    const child = spawn(java.executable, ['-Xmx192m', '-XX:ActiveProcessorCount=2', '-Duser.home=.', '-Djava.io.tmpdir=.',
+    const child = spawn(java.executable, ['-Xmx192m', '-XX:ActiveProcessorCount=2', jvmLanguage, '-Duser.home=.', '-Djava.io.tmpdir=.',
       '--class-path', '.', '--source', '25', files[1]], { cwd: directory, env, windowsHide: true, shell: false, stdio: ['pipe', 'pipe', 'ignore'] });
-    child.once('close', () => { void cleanup().catch(() => {}); });
+    child.once('close', () => { void cleanup(); });
     return child;
   } catch (failure) {
-    await cleanup().catch(() => {});
+    await cleanup();
     throw failure;
   }
 }

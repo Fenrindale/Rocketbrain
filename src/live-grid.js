@@ -9,6 +9,11 @@ const rowsOf = changes => {
   if (!changes || !['updates', 'inserts', 'deletes'].every(key => Array.isArray(changes[key])) || Buffer.byteLength(JSON.stringify(changes), 'utf8') > 1024 * 1024) throw Error('The changes of this grid cannot be read. Reload the page.');
   return changes;
 };
+/** Whether the statement names the place of its table itself, so that it reads the same table wherever its console works. */
+const namesPlace = ({ columns = [] }, sql, dialect) => {
+  const source = gridSource({ columns, fields: columns.map(name => ({ name })) }, sql, dialect);
+  return Boolean(dialect === 'sqlserver' ? source?.catalog : source?.schema);
+};
 
 /**
  * Changing the rows of a console result, as DataGrip does it for every engine: the page keeps the changes until Submit, which
@@ -24,8 +29,26 @@ class LiveGrid {
   has(id) { return this.grids.has(id); }
   forget(id) { this.grids.delete(id); }
 
-  /** Gives a result what its grid needs. Nothing of this may keep the rows from being shown. */
+  /** The schema or database a console works in now. Undefined where its service does not tell. */
+  _place({ service, sessionId }) { try { return service.getSessionState?.(sessionId)?.database; } catch { return undefined; /* The console is closed. */ } }
+  /**
+   * Whether the console went to another schema after the rows were read. The same words mean another table there, so page, reload and Submit are
+   * refused then, unless the statement names the schema itself.
+   */
+  _moved(console, place = this._place(console)) {
+    const { read } = console;
+    if (console.table || !read?.place || !place || place === read.place) return false;
+    if (!read.isNamed) throw Error(`These rows were read in ${read.place}, and the console works in ${place} now. Go back to ${read.place} or run the statement again.`);
+    return true;
+  }
+  /** Throws when the statement of these rows would read another table by now. */
+  samePlace(console) { if (console) this._moved(console); }
+  /** Gives a result what its grid needs. Nothing of this may keep the rows from being shown, but a page of another table is none of this result. */
   async describe(console, result) {
+    console.read ??= { place: result.state?.database, isNamed: namesPlace(result, console.sql, console.dialect) };
+    this._moved(console, result.state?.database);
+    // Statements that a copy or an export writes from these rows name them as the connection does.
+    if (console.service.naming) result.naming = console.service.naming;
     if (!writable(console.dialect)) return;
     try {
       const source = console.table ? { ...console.table, columns: result.columns, checked: true } : gridSource(result, console.sql, console.dialect);
@@ -38,9 +61,11 @@ class LiveGrid {
         result.edit = { ...base, table: source.table, canEdit: false, columns: result.columns.map(name => ({ name, type: '', kind: 'text', nullable: true, editable: false, insertable: false })) };
         return;
       }
+      const { naming } = console.service, named = parts => parts.filter(Boolean).map(part => quoteName(part, console.dialect, naming)).join('.');
+      console.read.name = named([table.home, table.schema, table.table]);
       result.edit = { ...base, table: table.table, schema: table.schema, ...(table.catalog && { catalog: table.catalog }), relations: Boolean(console.openRelated), canEdit: !table.readOnly, keySize: table.keySize,
-        name: (table.current || !table.schema ? '' : quoteName(table.schema, console.dialect) + '.') + quoteName(table.table, console.dialect),
-        columns: columns.map(column => ({ ...column, sqlName: quoteName(column.name, console.dialect), editable: !column.generated, insertable: !column.generated, required: false })) };
+        name: table.current ? named([table.table]) : console.read.name,
+        columns: columns.map(column => ({ ...column, sqlName: quoteName(column.name, console.dialect, naming), editable: !column.generated, insertable: !column.generated, required: false })) };
     } catch { /* The result stays as it is. */ }
   }
   /** After another page of the same result is shown. */
@@ -94,7 +119,7 @@ class LiveGrid {
     if (!link) return links.length ? links.map(item => ({ table: item.table, columns: item.incoming ? item.referenced : item.columns })) : undefined;
     const part = (record.result.cut ?? []).find(([row, at]) => chosen.includes(rows[row]) && link.columns.some(key => same(key, edit.columns[at].name)));
     if (part) throw Error(`Only the beginning of ${edit.columns[part[1]].name} was read, so its related rows cannot be found.`);
-    await console.openRelated({ name: link.table, schema: link.schema ?? undefined, catalog: link.catalog ?? undefined, kind: 'table' }, relationWhere(link, { shown: edit.columns, rows: chosen, dialect: console.dialect }));
+    await console.openRelated({ name: link.table, schema: link.schema ?? undefined, catalog: link.catalog ?? undefined, kind: 'table' }, relationWhere(link, { shown: edit.columns, rows: chosen, dialect: console.dialect, naming: console.service.naming }));
     return undefined;
   }
 
@@ -106,7 +131,7 @@ class LiveGrid {
   _statements(record, console, changes) {
     const { edit, rows, cut } = record.result;
     if (!edit.canEdit) throw Error('The rows of this result cannot be changed.');
-    return gridStatements({ dialect: console.dialect, name: edit.name, columns: edit.columns, keySize: edit.keySize, rowIds: edit.rowIds, rows, cut }, rowsOf(changes));
+    return gridStatements({ dialect: console.dialect, name: this._moved(console) ? console.read.name : edit.name, columns: edit.columns, keySize: edit.keySize, rowIds: edit.rowIds, rows, cut }, rowsOf(changes));
   }
   /** Asks before unsubmitted changes go. Answers whether they are gone. */
   async leaveChanges(id) {
@@ -116,6 +141,7 @@ class LiveGrid {
   }
   async _reload(id, record, console) {
     console.current();
+    this._moved(console);
     await this.results.reloadResult(id);
   }
   async _submit(id, record, console, message) {
@@ -123,13 +149,18 @@ class LiveGrid {
     if (!statements.length) return;
     console.current();
     this.results.editState(id, { review: undefined });
+    let sessionState;
     try {
-      await (console.run ?? (action => this.withSession(console.sessionId, action)))((sessionId, service) => service.submitRows(statements, { sessionId, report: statement => this.results.logStatement(record, statement.line) }));
+      await (console.run ?? (action => this.withSession(console.sessionId, action)))(async (sessionId, service) => {
+        try { await service.submitRows(statements, { sessionId, report: statement => this.results.logStatement(record, statement.line) }); }
+        // A refused Submit can leave a transaction open, and only one that is shown can be committed or rolled back.
+        catch (error) { try { sessionState = service.getSessionState(sessionId); } catch { /* The console is closed. */ } throw error; }
+      });
     } catch (error) {
       const at = error.statement;
       // After an unexpected count nothing tells which row is to blame, so every changed one is marked.
       const counted = error.code === 'ROCKETBRAIN_GRID_COUNT';
-      this.results.editState(id, { gridError: { message: error.message, ...(at && { details: `${error.message}\n\n${at.sql};`,
+      this.results.editState(id, { ...(sessionState && { sessionState }), gridError: { message: error.message, ...(at && { details: `${error.message}\n\n${at.sql};`,
         rows: (counted ? statements : [at]).map(({ rowId, insert, kind }) => ({ rowId, insert, kind })), focus: !counted }) } });
       return;
     }

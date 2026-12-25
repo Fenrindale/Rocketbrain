@@ -19,6 +19,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
+import java.sql.SQLFeatureNotSupportedException;
 import java.sql.Statement;
 import java.sql.Types;
 import java.util.Base64;
@@ -226,9 +227,9 @@ class DriverWorker {
         // setAutoCommit(false). The ClickHouse dialog restricts its console
         // syntax; use a least-privilege database account as well.
         if (product.equals("clickhouse")) return;
-        // SQLServerConnection.setReadOnly is unsupported by the Microsoft driver.
-        // The host accepts one bounded SELECT and rolls this transaction back.
-        if (product.equals("microsoft sql server")) {
+        // SQLServerConnection.setReadOnly is unsupported by the Microsoft driver, that of DuckDB throws and
+        // that of H2 does nothing. The host accepts one bounded SELECT and rolls this transaction back.
+        if (product.equals("microsoft sql server") || product.equals("duckdb") || product.equals("h2")) {
             connection.setAutoCommit(false);
             return;
         }
@@ -268,24 +269,39 @@ class DriverWorker {
         connection.setAutoCommit(false);
     }
 
+    // How the engine keeps a name that stands without quotes: in capitals, in small letters, or as it is written. "none" where such a name can mean
+    // another object than the one that is shown under it.
+    static String namesWithout(DatabaseMetaData metadata) {
+        try {
+            if (metadata.storesUpperCaseIdentifiers()) return "upper";
+            if (metadata.storesLowerCaseIdentifiers()) return "lower";
+            return metadata.supportsMixedCaseIdentifiers() || metadata.storesMixedCaseIdentifiers() && !metadata.supportsMixedCaseQuotedIdentifiers() ? "any" : "none";
+        } catch (Exception | LinkageError unknown) { return "none"; }
+    }
+
+    static String nameMark(DatabaseMetaData metadata) { try { return metadata.getIdentifierQuoteString(); } catch (Exception | LinkageError unknown) { return null; } }
+
+    static final int TABLES = 5000, COLUMNS = 5000;
+
     static void catalog(Connection connection, DatabaseMetaData metadata) throws Exception {
         String catalog = connection.getCatalog(), schema = connection.getSchema();
         emit("I", metadata.getDatabaseProductName(), metadata.getDatabaseProductVersion(), metadata.getDriverName(),
-            metadata.getDriverVersion(), catalog, schema);
+            metadata.getDriverVersion(), catalog, schema, namesWithout(metadata), nameMark(metadata));
         int rows = 0;
         boolean postgres = isPostgres(metadata);
         String[] types = postgres ? new String[]{"TABLE", "BASE TABLE", "VIEW", "MATERIALIZED VIEW", "PARTITIONED TABLE"}
             : isClickHouse(metadata) ? new String[]{"TABLE", "BASE TABLE", "VIEW", "MATERIALIZED VIEW", "MEMORY TABLE", "LOG TABLE",
                 "REMOTE TABLE", "DICTIONARY", "SYSTEM TABLE", "TEMPORARY TABLE"}
             : new String[]{"TABLE", "BASE TABLE", "VIEW"};
-        try (ResultSet tables = metadata.getTables(catalog, schema, "%", types)) {
+        // The name of the schema is a pattern here: in one with an underscore a driver looks into the schemas with another letter in that place as well.
+        try (ResultSet tables = metadata.getTables(catalog, schema == null || schema.isEmpty() ? schema : exactPattern(metadata.getSearchStringEscape(), schema), "%", types)) {
             while (tables.next()) {
                 if (postgres && !nullText(schema).equals(nullText(tables.getString("TABLE_SCHEM")))) continue;
-                if (++rows > 500) break;
+                if (++rows > TABLES) break;
                 emit("T", tables.getString("TABLE_CAT"), tables.getString("TABLE_SCHEM"), tables.getString("TABLE_NAME"), tables.getString("TABLE_TYPE"));
             }
         }
-        emit("D", Boolean.toString(rows > 500));
+        emit("D", Boolean.toString(rows > TABLES));
     }
 
     static String exactPattern(String escape, String text) {
@@ -305,7 +321,38 @@ class DriverWorker {
 
     static String brief(String text) { return text != null && text.length() > 1000 ? text.substring(0, 1000) : text; }
 
-    // The keys, foreign keys and indexes of one table: K place, name, column; X place, name, schema, table, column, its column; N name, unique, column, condition.
+    // What a driver does not tell of a table, or tells wrongly: U index, name of the unique constraint behind it; Q column, how it is computed;
+    // J index, its statement as the server writes it. A question takes the last of catalog, schema and table.
+    private static final String COMPUTED = "select column_name, generation_expression from information_schema.columns where is_generated = 'ALWAYS'" +
+        " and table_catalog = ? and table_schema = ? and table_name = ?";
+    static final String[][] CATALOGS = {
+        {"h2", "Q", COMPUTED}, {"hsql database engine", "Q", COMPUTED}, {"duckdb", "Q", COMPUTED},
+        {"apache derby", "U", "select g.CONGLOMERATENAME, c.CONSTRAINTNAME from SYS.SYSCONSTRAINTS c join SYS.SYSKEYS k on k.CONSTRAINTID = c.CONSTRAINTID" +
+            " join SYS.SYSCONGLOMERATES g on g.CONGLOMERATEID = k.CONGLOMERATEID join SYS.SYSTABLES t on t.TABLEID = c.TABLEID join SYS.SYSSCHEMAS s on s.SCHEMAID = t.SCHEMAID" +
+            " where c.TYPE = 'U' and s.SCHEMANAME = ? and t.TABLENAME = ? order by c.CONSTRAINTNAME"},
+        {"firebird", "Q", "select trim(trailing from r.RDB$FIELD_NAME), f.RDB$COMPUTED_SOURCE from RDB$RELATION_FIELDS r join RDB$FIELDS f on f.RDB$FIELD_NAME = r.RDB$FIELD_SOURCE" +
+            " where f.RDB$COMPUTED_BLR is not null and r.RDB$RELATION_NAME = ?"},
+        {"postgresql", "J", "select i.relname, pg_catalog.pg_get_indexdef(x.indexrelid) from pg_catalog.pg_index x join pg_catalog.pg_class i on i.oid = x.indexrelid" +
+            " join pg_catalog.pg_class t on t.oid = x.indrelid join pg_catalog.pg_namespace n on n.oid = t.relnamespace where n.nspname = ? and t.relname = ?"}
+    };
+
+    static void untold(DatabaseMetaData metadata, String... place) throws Exception {
+        String product = nullText(metadata.getDatabaseProductName()).toLowerCase(Locale.ROOT);
+        for (String[] catalog : CATALOGS) {
+            if (!product.startsWith(catalog[0])) continue;
+            try (var statement = metadata.getConnection().prepareStatement(catalog[2])) {
+                statement.setQueryTimeout(5);
+                int count = (int) catalog[2].chars().filter(sign -> sign == '?').count();
+                for (int at = 1; at <= count; at++) statement.setString(at, place[place.length - count + at - 1]);
+                try (ResultSet found = statement.executeQuery()) {
+                    for (int rows = 0; rows < COLUMNS && found.next(); rows++) emit(catalog[1], found.getString(1), found.getString(2));
+                }
+            }
+        }
+    }
+
+    // The keys, foreign keys and indexes of one table: K place, name, column; X place, name, schema, table, column, its column, what happens to it when the
+    // other row is changed and when it is deleted; N name, unique, column, condition.
     static void constraints(DatabaseMetaData metadata, String catalog, String schema, String object) {
         String inCatalog = catalog.isEmpty() ? null : catalog, inSchema = schema.isEmpty() ? null : schema;
         optional(() -> {
@@ -316,7 +363,7 @@ class DriverWorker {
         optional(() -> {
             try (ResultSet links = metadata.getImportedKeys(inCatalog, inSchema, object)) {
                 for (int rows = 0; rows < 500 && links.next(); rows++) emit("X", field(links, "KEY_SEQ"), field(links, "FK_NAME"), field(links, "PKTABLE_SCHEM"),
-                    links.getString("PKTABLE_NAME"), links.getString("FKCOLUMN_NAME"), links.getString("PKCOLUMN_NAME"));
+                    links.getString("PKTABLE_NAME"), links.getString("FKCOLUMN_NAME"), links.getString("PKCOLUMN_NAME"), field(links, "UPDATE_RULE"), field(links, "DELETE_RULE"));
             }
         });
         // Estimates are enough here: Oracle would otherwise collect statistics first.
@@ -325,10 +372,11 @@ class DriverWorker {
                 for (int rows = 0; rows < 500 && indexes.next(); rows++) {
                     String name = indexes.getString("INDEX_NAME"), column = indexes.getString("COLUMN_NAME");
                     if (name != null && column != null) emit("N", name, Boolean.toString(!indexes.getBoolean("NON_UNIQUE")),
-                        "D".equals(field(indexes, "ASC_OR_DESC")) ? column + " desc" : column, brief(field(indexes, "FILTER_CONDITION")));
+                        "D".equals(field(indexes, "ASC_OR_DESC")) ? column + " desc" : column, field(indexes, "FILTER_CONDITION"));
                 }
             }
         });
+        optional(() -> untold(metadata, catalog, schema, object));
     }
 
     static void describe(DatabaseMetaData metadata, String catalog, String schema, String object) throws Exception {
@@ -339,16 +387,27 @@ class DriverWorker {
             while (columns.next()) {
                 if (!object.equals(columns.getString("TABLE_NAME")) || !catalog.equals(nullText(columns.getString("TABLE_CAT"))) ||
                         !schema.equals(nullText(columns.getString("TABLE_SCHEM")))) continue;
-                if (++rows > 250) break;
+                if (++rows > COLUMNS) break;
                 // Some drivers give the default as a stream, which the columns after it would close.
                 String name = columns.getString("COLUMN_NAME"), type = columns.getString("DATA_TYPE"), typeName = columns.getString("TYPE_NAME"),
                     size = columns.getString("COLUMN_SIZE"), digits = columns.getString("DECIMAL_DIGITS"), comment = field(columns, "REMARKS"), standard = field(columns, "COLUMN_DEF");
                 emit("C", name, type, typeName, columns.getString("IS_NULLABLE"), size, digits);
-                emit("A", brief(comment), brief(standard), field(columns, "IS_AUTOINCREMENT"));
+                // A default and a condition go whole into the definition of the table, or not at all.
+                emit("A", brief(comment), standard, field(columns, "IS_AUTOINCREMENT"), field(columns, "IS_GENERATEDCOLUMN"));
             }
         }
+        // A few engines have tables without columns, which must not be taken for one that was dropped meanwhile.
+        if (rows == 0 && !isThere(metadata, catalog, schema, object)) emit("G", object);
         constraints(metadata, catalog, schema, object);
-        emit("D", Boolean.toString(rows > 250));
+        emit("D", Boolean.toString(rows > COLUMNS));
+    }
+
+    static boolean isThere(DatabaseMetaData metadata, String catalog, String schema, String object) throws SQLException {
+        String escape = metadata.getSearchStringEscape();
+        try (ResultSet tables = metadata.getTables(catalog.isEmpty() ? null : catalog, exactPattern(escape, schema), exactPattern(escape, object), null)) {
+            while (tables.next()) if (object.equals(tables.getString("TABLE_NAME"))) return true;
+        }
+        return false;
     }
 
     static String readText(ResultSet result, int position) throws Exception {
@@ -362,6 +421,11 @@ class DriverWorker {
                 value.append(buffer, 0, count);
             }
             return value.toString();
+        } catch (SQLFeatureNotSupportedException absent) {
+            // The driver of DuckDB has no streams.
+            String value = result.getString(position);
+            if (value != null && value.length() > CELL_BYTES) throw new SQLException("Text cell limit", "RB001");
+            return value;
         }
     }
 
@@ -373,6 +437,10 @@ class DriverWorker {
                     byte[] bytes = stream.readNBytes(CELL_BYTES / 2);
                     if (bytes.length >= CELL_BYTES / 2) throw new SQLException("Binary cell limit", "RB001");
                     return "0x" + HexFormat.of().formatHex(bytes);
+                } catch (SQLFeatureNotSupportedException absent) {
+                    byte[] bytes = result.getBytes(position);
+                    if (bytes != null && bytes.length >= CELL_BYTES / 2) throw new SQLException("Binary cell limit", "RB001");
+                    return bytes == null ? null : "0x" + HexFormat.of().formatHex(bytes);
                 }
             }
             case Types.CHAR, Types.VARCHAR, Types.LONGVARCHAR, Types.NCHAR, Types.NVARCHAR, Types.LONGNVARCHAR, Types.CLOB, Types.NCLOB -> {
@@ -778,6 +846,31 @@ class DriverWorker {
         }
     }
 
+    // The SQLSTATE, the number and the sentence of a failure. JDBC0 says that it did not come from a database at all.
+    static void failed(Throwable error) throws Exception {
+        Throwable shown = error;
+        for (int deep = 0; deep < 10 && !(shown instanceof SQLException) && shown.getCause() != null; deep++) shown = shown.getCause();
+        String state = "JDBC0", number = "0";
+        var text = new StringBuilder();
+        if (shown instanceof SQLException refused) {
+            String observed = refused.getSQLState();
+            state = observed != null && observed.matches("[A-Z0-9]{5}") ? observed : null;
+            number = String.valueOf(refused.getErrorCode());
+            int more = 0;
+            for (SQLException next = refused; next != null && more < 6; next = next.getNextException(), more++) added(text, next);
+            // A driver may only say that the attempt failed; the reason is in the cause.
+            more = 0;
+            for (Throwable cause = refused.getCause(); cause != null && more < 6; cause = cause.getCause(), more++) added(text, cause);
+        } else text.append(shown);
+        emit("E", state, number, text.isEmpty() ? null : text.length() > 4000 ? text.substring(0, 4000) : text.toString());
+    }
+
+    private static void added(StringBuilder text, Throwable failure) {
+        String said = failure.getMessage();
+        if (said == null || said.isBlank() || text.indexOf(said) >= 0) return;
+        text.append(text.isEmpty() ? "" : "\n").append(failure instanceof SQLException ? said : failure.toString());
+    }
+
     public static void main(String[] args) {
         var in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
         try (var ignored = new PrintStream(OutputStream.nullOutputStream())) {
@@ -838,13 +931,8 @@ class DriverWorker {
                     }
                 }
             }
-        } catch (SQLException error) {
-            String state = error.getSQLState();
-            try { emit("E", state != null && state.matches("[A-Z0-9]{5}") ? state : "JDBC0"); }
-            catch (Exception ignored) { }
-            System.exit(1);
         } catch (Exception | LinkageError error) {
-            try { emit("E", "JDBC0"); }
+            try { failed(error); }
             catch (Exception ignored) { }
             System.exit(1);
         }

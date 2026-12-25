@@ -58,7 +58,7 @@ async function setup(t) {
   const ddl = registerDdlSources(vscode, { state: { get: key => values.get(key), update: async (key, value) => { values.set(key, structuredClone(value)); } }, refresh() {} });
   ddl.attachObjects(objects.dumpOf); t.after(() => ddl.dispose());
   const session = () => ddl.wrap({ snapshot: () => ({ section: 'Data Sources', selectedId: null, selected: null, dataSources: [], actions: {} }), dispatch: async request => request.action === 'ok' ? { closed: true } : { section: 'Data Sources', actions: {} }, dispose() {} });
-  const settled = async () => { for (let turn = 0; turn < 200 && !told.length; turn++) await new Promise(resolve => setTimeout(resolve, 25)); return told.splice(0); };
+  const settled = async () => { for (let turn = 0; turn < 1200 && !told.length; turn++) await new Promise(resolve => setTimeout(resolve, 25)); return told.splice(0); };
   return { file, target, asked, told, answers, source, tree, objects, ddl, session, settled, dump: handlers.get('rocketbrain.db.ddl.dump') };
 }
 

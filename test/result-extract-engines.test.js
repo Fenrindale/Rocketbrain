@@ -1,0 +1,97 @@
+'use strict';
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { createExtractor, createResultExtract, resultColumns } = require('../src/db/result-extract');
+const { kindOf } = require('../src/db/grid-statements');
+
+/** A result as LiveConsoleService and LiveGrid give it. `about`: [name, type, jdbcType, what the grid knows of the column]. */
+const result = (about, rows) => ({ columns: about.map(([name]) => name), rows, fields: about.map(([name, type, jdbcType]) => ({ name, type, jdbcType })),
+  edit: { columns: about.map(([name, type, jdbcType, known]) => ({ name, type, kind: kindOf(type, jdbcType), primaryKey: false, autoIncrement: false, defaultValue: null, ...known })) } });
+const extract = (id, dialect, about, rows) => createResultExtract(result(about, rows), id, { table: 'T', dialect });
+
+test('JSON and Python have every digit of a number and the words for true and false', () => {
+  const about = [['B', 'BIGINT', -5], ['D', 'DECIMAL(31, 10)', 3], ['R', 'DOUBLE', 8], ['T', 'BOOLEAN', 16], ['P', 'bool', -7], ['V', 'VARCHAR(5)', 12], ['A', 'INTEGER ARRAY', 2003]];
+  const rows = [['9223372036854775807', '-123456789012345678901.1234567890', '1.7976931348623157E308', 'true', 'false', 'true', '[1, 2]'], [null, '0.10', 'NaN', null, 'true', '12', '5']];
+  assert.equal(extract('json', 'h2', about, rows), `[
+  {
+    "B": 9223372036854775807,
+    "D": -123456789012345678901.1234567890,
+    "R": 1.7976931348623157E308,
+    "T": true,
+    "P": false,
+    "V": "true",
+    "A": "[1, 2]"
+  },
+  {
+    "B": null,
+    "D": 0.10,
+    "R": "NaN",
+    "T": null,
+    "P": true,
+    "V": "12",
+    "A": "5"
+  }
+]`);
+  assert.match(extract('python-dataframe', 'h2', about, rows), /'B': \[9223372036854775807, None\], .*'T': \[True, None\], 'P': \[False, True\], 'V': \['true', '12'\]/u);
+  // SQLite writes a boolean as a number, and any text may stand in such a column.
+  assert.match(extract('json', 'sqlite', [['T', 'BOOLEAN']], [['1'], [0], ['maybe']]), /"T": 1\n[^]*"T": 0\n[^]*"T": "maybe"\n/u);
+});
+
+test('INSERT statements with the number the server gave a row say that they mean it', () => {
+  const about = [['ID', 'INTEGER', 4, { autoIncrement: true }], ['X', 'INTEGER', 4]], rows = [['7', '1'], ['8', null]];
+  assert.equal(extract('insert', 'postgresql', [['id', 'int4', 4, { autoIncrement: true }], ['x', 'int4', 4]], rows), 'INSERT INTO T (id, x) OVERRIDING SYSTEM VALUE VALUES (7, 1);\nINSERT INTO T (id, x) OVERRIDING SYSTEM VALUE VALUES (8, null);');
+  for (const dialect of ['h2', 'hsqldb']) {
+    assert.match(extract('insert', dialect, about, rows), /^INSERT INTO T \(ID, X\) OVERRIDING SYSTEM VALUE VALUES \(7, 1\);/u);
+    assert.match(extract('sql-insert-statements', dialect, about, rows), /^insert into T \(ID, X\) overriding system value values \(7, 1\);/u);
+    assert.equal(extract('sql-insert-multirow', dialect, about, rows), 'insert into T (ID, X) overriding system value\nvalues  (7, 1),\n        (8, null);');
+  }
+  // A serial column of PostgreSQL has a default and takes any value; HSQLDB refuses the words for a table without such a column, and the others do not know them.
+  assert.match(extract('insert', 'postgresql', [['id', 'int4', 4, { autoIncrement: true, defaultValue: "nextval('t_id_seq'::regclass)" }]], [['7']]), /^INSERT INTO T \(id\) VALUES \(7\);/u);
+  assert.match(extract('insert', 'hsqldb', about.slice(1), [['1']]), /^INSERT INTO T \(X\) VALUES \(1\);/u);
+  for (const dialect of ['derby', 'firebird', 'duckdb', 'mysql', 'mariadb', 'sqlite']) assert.match(extract('insert', dialect, about, rows), /^INSERT INTO T \(ID, X\) VALUES \(7, 1\);/u);
+  // A file with the definition above the rows must run as a whole, and the table it creates in HSQLDB may be one without such a column.
+  const file = (dialect, ddl) => { const writer = createExtractor('insert', { columns: resultColumns(result(about, rows)), table: 'T', dialect, ddl }); return writer.push([rows[0]]) + writer.end(); };
+  assert.equal(file('hsqldb', 'create table T\n(\n    ID INTEGER,\n    X INTEGER\n);\n'), 'create table T\n(\n    ID INTEGER,\n    X INTEGER\n);\n\nINSERT INTO T (ID, X) VALUES (7, 1);\n');
+  assert.match(file('hsqldb', 'create table T (ID INTEGER generated always as identity, X INTEGER);'), /OVERRIDING SYSTEM VALUE VALUES \(7, 1\);\n$/u);
+  assert.match(file('postgresql', 'create table T (ID int4, X int4);'), /OVERRIDING SYSTEM VALUE VALUES \(7, 1\);\n$/u);
+});
+
+test('Firebird: the number of a row is written, and it is meant only where the server gives it always', () => {
+  const insert = identity => { const writer = createExtractor('insert', { columns: [{ name: 'ID', type: 'INTEGER', kind: 'integer', identity }, { name: 'N', type: 'INTEGER', kind: 'integer' }], table: 'T', dialect: 'firebird' }); return writer.push([['7', '1']]) + writer.end(); };
+  // [42000][335545137] without the words, and [42000][335545135] with them for GENERATED BY DEFAULT.
+  assert.deepEqual([insert('always'), insert(true)], ['INSERT INTO T (ID, N) OVERRIDING SYSTEM VALUE VALUES (7, 1);\n', 'INSERT INTO T (ID, N) VALUES (7, 1);\n']);
+});
+
+test('statements that write rows leave a computed column out, and those that only show or find them keep it', () => {
+  const about = [['ID', 'INTEGER', 4, { primaryKey: true }], ['N', 'INTEGER', 4], ['TWICE', 'INTEGER', 4, { generated: true }]], rows = [['1', '2', '4']];
+  for (const [extractor, expected] of [['insert', 'INSERT INTO T (ID, N) VALUES (1, 2);'], ['sql-insert-statements', 'insert into T (ID, N) values (1, 2);'], ['sql-insert-multirow', 'insert into T (ID, N)\nvalues  (1, 2);'], ['sql-updates', 'UPDATE T SET N = 2 WHERE ID = 1;'],
+    ['where-clause', 'ID = 1 AND N = 2 AND TWICE = 4'], ['one-row', '1, 2, 4']]) assert.equal(extract(extractor, 'derby', about, rows), expected, extractor);
+  // The tick of SQL Inserts asks for it, and a selection of nothing else is written as it is.
+  assert.equal(createResultExtract(result(about, rows), 'insert', { table: 'T', dialect: 'derby', computed: true }), 'INSERT INTO T (ID, N, TWICE) VALUES (1, 2, 4);');
+  assert.equal(extract('insert', 'derby', about.slice(2), [['4']]), 'INSERT INTO T (TWICE) VALUES (4);');
+  // What the driver said of names goes with it.
+  assert.equal(createResultExtract(result(about, rows), 'insert', { table: 'T', dialect: 'h2', naming: { fold: 'lower', mark: '"' } }), 'INSERT INTO T ("ID", "N") VALUES (1, 2);');
+});
+
+test('exported statements hold and find the values in the form of their engine', () => {
+  const h2 = [['J', 'JSON', 1111], ['A', 'INTEGER ARRAY', 2003], ['U', 'UUID', -2]], row = ['{"a":1}', '[1, null]', '0x123e4567e89b12d3a456426614174000'], uuid = "'123e4567-e89b-12d3-a456-426614174000'";
+  assert.equal(extract('insert', 'h2', h2, [row]), `INSERT INTO T (J, A, U) VALUES (JSON '{"a":1}', ARRAY[1, NULL], ${uuid});`);
+  assert.equal(extract('one-row', 'h2', h2, [row]), `JSON '{"a":1}', ARRAY[1, NULL], ${uuid}`);
+  assert.equal(extract('where-clause', 'h2', h2, [row, [null, null, null]]), `J = JSON '{"a":1}' AND CAST(A AS VARCHAR) = '[1, null]' AND U = ${uuid}\nOR J IS NULL AND A IS NULL AND U IS NULL`);
+  assert.equal(extract('sql-updates', 'derby', [['R', 'REAL', 7], ['C', 'CLOB', 2005], ['B', 'BLOB', 2004]], [['1.1', 'x', '0x01']]),
+    "UPDATE T SET R = 1.1, C = 'x', B = CAST(X'01' AS BLOB) WHERE R = CAST(1.1 AS REAL) AND CAST(C AS VARCHAR(32672)) = 'x' AND LENGTH(B) = 1;");
+  assert.throws(() => extract('insert', 'h2', [['A', 'CHARACTER VARYING(9) ARRAY', 2003]], [['[a, b]']]), /The elements of A cannot be told apart/u);
+  // XML of Derby is read as a CLOB (live-table.js) and has to be made into XML again.
+  const xml = { ...result([['X', 'CLOB', 2005]], [['<a/>']]), edit: { columns: [{ name: 'X', type: 'XML', kind: 'text' }] } };
+  assert.equal(resultColumns(xml)[0].type, 'XML');
+  assert.equal(createResultExtract(xml, 'insert', { table: 'T', dialect: 'derby' }), "INSERT INTO T (X) VALUES (XMLPARSE(DOCUMENT CAST('<a/>' AS CLOB) PRESERVE WHITESPACE));");
+});
+
+test('statements for MySQL, MariaDB and SQLite are written as before', () => {
+  const about = [['id', 'int', undefined, { primaryKey: false, autoIncrement: true }], ['f', 'float'], ['j', 'json']];
+  for (const dialect of ['mysql', 'mariadb']) {
+    assert.equal(extract('where-clause', dialect, about, [['1', '1.1', '{"a": 1}']]), `id = 1 AND f = 1.1 AND j = '{"a": 1}'`);
+    assert.equal(extract('insert', dialect, about, [['1', '1.1', '{"a": 1}']]), `INSERT INTO T (id, f, j) VALUES (1, 1.1, '{"a": 1}');`);
+  }
+});

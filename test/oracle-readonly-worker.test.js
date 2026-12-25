@@ -43,9 +43,10 @@ test('owned Oracle fixture reaches JDBC worker only after a server read-only tra
           : runJdbc(request) });
       try {
         await adapter.openSaved({ id, revision, password: 'ephemeral' });
-        const consoleResult = await adapter.querySaved({ connectionId: adapter.active().connectionId,
-          sql: 'SELECT * FROM HR.PEOPLE;\n' });
-        assert.deepEqual(consoleResult.rows, [['7']]);
+        const { id: profileId, connectionId, catalog } = adapter.active();
+        const table = adapter.objectRequest({ profileId, revision, connectionId, objectIndex: 0, object: catalog.objects[0] });
+        assert.equal(table.sql, 'SELECT * FROM HR.PEOPLE');
+        assert.deepEqual((await table.load()).rows, [['7']]);
       } finally { adapter.dispose(); }
       await assert.rejects(runJdbc({ javaHome, profile,
         credential: { ...credential, url: 'jdbc:oracle:thin:@mock:1521:FAIL' },

@@ -553,8 +553,9 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
     return (tables.find(table => table.name === name) ?? tables.find(table => table.name.toLowerCase() === name.toLowerCase()))?.name;
   }
   // DataGrip 2026.3 names the diagram of a schema row after the schema (observed 2026-12-20); other rows keep their names.
+  // An engine without schemas has one row all the same, whose schemaName is empty.
   const schemaTitle = item => ['source-schema', 'schema'].includes(item?.kind) ?
-    item.schemaName ?? (typeof item.label === 'string' ? item.label : item.label?.label) : undefined;
+    item.schemaName || (typeof item.label === 'string' ? item.label : item.label?.label) : undefined;
   // A row of Database Explorer: a data source, a schema, or a table or view in it.
   async function target(item) {
     const other = item && vscode.workspace.isTrusted ? live()?.ofNode(item) : undefined;

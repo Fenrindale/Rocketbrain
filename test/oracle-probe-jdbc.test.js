@@ -129,7 +129,7 @@ test('the Oracle Probe source compiles with the application JDBC driver loader o
   } finally { await fs.rm(directory, { recursive: true, force: true }); }
 });
 
-test('production Oracle Probe launch stages an exact driver and sanitizes its JDBC exception', { skip: !javaHome, timeout: 30000 }, async () => {
+test('production Oracle Probe launch stages an exact driver and sanitizes its JDBC exception', { skip: !javaHome, timeout: 30000 }, async t => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-probe-driver-'));
   const bin = name => path.join(javaHome, 'bin', name + (process.platform === 'win32' ? '.exe' : ''));
   try {
@@ -139,10 +139,18 @@ test('production Oracle Probe launch stages an exact driver and sanitizes its JD
     await run(bin('javac'), ['--release', '25', '-d', classes, path.join(__dirname, 'fixtures', 'oracle-probe-fixture-driver', 'OracleDriver.java')], { windowsHide: true });
     await run(bin('jar'), ['--create', '--file', jar, '-C', classes, '.'], { windowsHide: true });
     const sha256 = createHash('sha256').update(await fs.readFile(jar)).digest('hex');
+    // Whatever the driver leaves there, the folder of the worker is gone after the refusal.
+    const own = path.join(directory, 'temp'), kept = ['TEMP', 'TMP', 'TMPDIR'].map(name => [name, process.env[name]]);
+    await fs.mkdir(own);
+    for (const [name] of kept) process.env[name] = own;
+    t.after(() => { for (const [name, value] of kept) if (value === undefined) delete process.env[name]; else process.env[name] = value; });
     const connect = approved => createOracleProbeJdbcTransport({ resolveProfile: async () => ({ ...profile, javaHome, driver: { jar, sha256: approved } }) });
     await assert.rejects(connect('b'.repeat(64)).openTarget(origin, deadline()), { code: 'driver' });
     await assert.rejects(connect(sha256).openTarget(origin, deadline()), {
       code: 'worker', message: 'Oracle Probe call failed (ORA-01017).'
     });
+    const left = async () => (await fs.readdir(own)).filter(name => name.startsWith('rocketbrain-'));
+    for (let turn = 0; turn < 100 && (await left()).length; turn++) await new Promise(resolve => setTimeout(resolve, 50));
+    assert.deepEqual(await left(), []);
   } finally { await fs.rm(directory, { recursive: true, force: true }); }
 });

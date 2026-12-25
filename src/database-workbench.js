@@ -1826,8 +1826,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
               if (gridConsole) await liveGrid.describe(gridConsole, page);
               return page;
             },
-            readRows: (signal, each) => { sameConsole(); return withSession(binding.id, (sessionId, database) => database.readRows(executionSql, { sessionId, signal }, each)); },
-            ...(countSql && { countRows: { sql: countSql, run: () => { sameConsole(); return withSession(binding.id, (sessionId, database) =>
+            readRows: (signal, each) => { sameConsole(); liveGrid.samePlace(gridConsole); return withSession(binding.id, (sessionId, database) => database.readRows(executionSql, { sessionId, signal }, each)); },
+            ...(countSql && { countRows: { sql: countSql, run: () => { sameConsole(); liveGrid.samePlace(gridConsole); return withSession(binding.id, (sessionId, database) =>
               database.query(countSql, { sessionId, ...database.consoleQueryLimits, maxRows: 1, ...direct })); } } })
           };
         })()) });

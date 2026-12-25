@@ -8,9 +8,10 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { kindOf, literal, quoteName } = require('./grid-statements');
-const { createExtractor, extractors, fieldKind, isNumber, resultColumns } = require('./result-extract');
+const { createExtractor, extractors, fieldKind, isNumber, keptColumns, resultColumns } = require('./result-extract');
 const { workbookWriter } = require('./result-xlsx');
 const { FORMATS, createStatement, delimitedReader, detectFormat, familyOf, fileColumns, newType, transferRows } = require('./data-transfer');
+const { selectList } = require('../live-table');
 
 const XLSX = { label: 'Excel (xlsx)', extension: 'xlsx', options: ['transpose', 'separateSheet'] };
 const PREVIEW = 100, SAMPLE = 256 * 1024;
@@ -33,16 +34,22 @@ function sheetValue(value, { kind, type, jdbcType }) {
 }
 const stemOf = file => path.basename(file).replace(/\.[^.]+$/u, '') || 'data';
 
-/** Work with a session of its own on a service a data source lends. `run(sql, rows)` gives the result of one statement. */
+/** Work with a session of its own on a service a data source lends. `run(sql, rows)` gives the result of one statement, `known(table)` what a JDBC driver tells of the columns of a table. */
 async function inSession(service, { readOnly }, work) {
   const id = 'transfer-' + randomUUID();
   await service.openSession(id, { readOnly });
   const run = (sql, rows = 1000) => service.query(sql, { ...service.consoleQueryLimits, sessionId: id, maxRows: rows, allowUnboundedDml: !readOnly, direct: true });
-  try { return await work({ id, run }); } finally { await Promise.resolve(service.closeSession(id)).catch(() => {}); }
+  const known = async ({ schema, name }) => (await Promise.resolve(service.gridTable?.({ table: name, schema }, id)).catch(() => undefined))?.columns ?? [];
+  try { return await work({ id, run, known }); } finally { await Promise.resolve(service.closeSession(id)).catch(() => {}); }
 }
 
-/** The columns of a table or view: [{ name, type, kind, notNull, key, generated }], in their order. */
-async function columnsOf(source, run, { schema, name }) {
+// What the drivers of these do not tell of a column: DuckDB computes it, Firebird always numbers it.
+const COLUMN_FACTS = {
+  duckdb: (schema, name) => [`select column_name from information_schema.columns where table_schema = ${schema ?? 'current_schema()'} and table_name = ${name} and is_generated = 'ALWAYS'`, { generated: true }],
+  firebird: (_schema, name) => [`select trim(trailing from RDB$FIELD_NAME) from RDB$RELATION_FIELDS where RDB$RELATION_NAME = ${name} and RDB$IDENTITY_TYPE = 0`, { identity: 'always' }]
+};
+/** The columns of a table or view: [{ name, type, kind, notNull, key, generated, identity }], in their order. `run` and `known` are those of inSession. */
+async function columnsOf(source, { run, known }, { schema, name }) {
   const { dialect } = source.names, text = value => literal(value, { kind: 'text' }, dialect);
   let found;
   if (source.family === 'mysql') {
@@ -54,8 +61,14 @@ async function columnsOf(source, run, { schema, name }) {
     found = (await run(`select name, type, "notnull", pk, hidden from pragma_table_xinfo(${text(name)})`, 5000)).rows
       .filter(([, , , , hidden]) => Number(hidden) !== 1).map(([column, type, notNull, key, hidden]) => ({ name: column, type: type ?? '', notNull: Number(notNull) === 1, key: Number(key) > 0, generated: Number(hidden) > 1 }));
   } else {
-    const { columns, fields } = await run(`select * from ${source.names.prefix({ schema })}${source.names.label(name)}`, 1);
-    found = columns.map((column, at) => ({ name: column, type: typeof fields?.[at]?.type === 'string' ? fields[at].type : '', jdbcType: fields?.[at]?.jdbcType, notNull: false, key: false, generated: false }));
+    // The rows tell the columns; the driver knows more of those of a table: its key, the ones the server computes or numbers, and which are XML.
+    const told = await known({ schema, name }), { columns, fields } = await run(`select ${selectList(dialect, told, source.names.naming)} from ${source.names.prefix({ schema })}${source.names.label(name)} t`, 1);
+    found = resultColumns({ columns, fields: columns.map((_column, at) => ({ ...fields?.[at], type: fields?.[at]?.type ?? '' })), edit: { columns: told } })
+      .map(column => ({ ...column, notNull: false, generated: column.generated === true }));
+    const [sql, facts] = COLUMN_FACTS[dialect]?.(schema && text(schema), text(name)) ?? [];
+    // An older server may not know the question.
+    const meant = sql ? (await run(sql, 5000).catch(() => ({ rows: [] }))).rows.map(([column]) => column) : [];
+    if (meant.length) found = found.map(column => meant.includes(column.name) ? { ...column, ...facts } : column);
   }
   if (!found.length) throw Error(`${name} was not found. Refresh Database Explorer.`);
   return found.map(column => ({ ...column, kind: kindOf(column.type, column.jdbcType) }));
@@ -115,27 +128,32 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
   const extractorOf = id => id === 'xlsx' ? XLSX : extractors.get(id) ?? (() => { throw Error('Choose a supported extractor.'); })();
   // What can be exported, an item: { name (of its file), shown, dialect, table (its written name), ddl(), first(), rows(service, kept, signal, each) }.
   // `first` gives { columns, rows } for the preview; `each({ columns, rows })` is awaited for every part and is called at least once.
-  const selectOf = (source, target, columns) => `select ${columns.map(column => quoteName(column.name, source.names.dialect)).join(', ')}\nfrom ${label(source, target)}`;
+  function selectOf(source, target, columns) {
+    const { dialect, naming } = source.names, list = selectList(dialect, columns, naming);
+    return list === 't.*' ? `select ${columns.map(column => quoteName(column.name, dialect, naming)).join(', ')}\nfrom ${label(source, target)}` : `select ${list}\nfrom ${label(source, target)} t`;
+  }
   function tableItem(source, target) {
     const { names } = source, { schema, name } = target;
-    return { name, shown: [schema, name].filter(Boolean).join('.'), dialect: names.dialect, table: names.label(schema ?? '') && schema ? `${names.label(schema)}.${names.label(name)}` : names.label(name), ddl: () => source.script(target),
-      first: () => source.lend(service => inSession(service, { readOnly: true }, async ({ run }) => { const columns = await columnsOf(source, run, target), read = await run(selectOf(source, target, columns), PREVIEW); return { columns: toldOf(columns, read), rows: whole(read) }; })),
-      rows: (service, kept, signal, each) => inSession(service, { readOnly: true }, async ({ id, run }) => {
-        const columns = kept(await columnsOf(source, run, target));
-        await service.readRows(selectOf(source, target, columns), { sessionId: id, signal }, read => each({ columns: toldOf(columns, read), rows: whole(read) }));
+    return { name, shown: [schema, name].filter(Boolean).join('.'), dialect: names.dialect, naming: names.naming, table: names.label(schema ?? '') && schema ? `${names.label(schema)}.${names.label(name)}` : names.label(name), ddl: () => source.script(target),
+      first: () => source.lend(service => inSession(service, { readOnly: true }, async on => { const columns = await columnsOf(source, on, target), read = await on.run(selectOf(source, target, columns), PREVIEW); return { columns: toldOf(columns, read), rows: whole(read) }; })),
+      rows: (service, kept, signal, each) => inSession(service, { readOnly: true }, async on => {
+        const columns = kept(await columnsOf(source, on, target));
+        await service.readRows(selectOf(source, target, columns), { sessionId: on.id, signal }, read => each({ columns: toldOf(columns, read), rows: whole(read) }));
       }) };
   }
   /** A result grid, or without `rows` a statement. `read(signal, each)` runs the statement; without it the rows that were read are all there is, and of the values in `cut` only the beginning. */
   function gridItem({ name, shown, dialect, table, columns, fields, rows, read, cut }) {
     const loaded = rows ? { columns, rows: whole({ fields, rows }) } : MADE_UP;
-    return { name, shown, dialect, table, cut: cut?.length, first: async () => loaded, rows: async (_service, _kept, signal, each) => read
-      ? read(signal, part => each({ columns: columns ?? resultColumns(part), rows: whole(part) })) : each(loaded) };
+    // The statement gives all of them, and not every extractor writes them all.
+    const only = (kept, { columns: all, rows: read_ }) => { const some = kept(all), places = some.map(column => all.indexOf(column)); return some.length === all.length ? { columns: all, rows: read_ } : { columns: some, rows: read_.map(row => places.map(at => row[at])) }; };
+    return { name, shown, dialect, table, cut: cut?.length, first: async () => loaded, rows: async (_service, kept, signal, each) => read
+      ? read(signal, part => each(only(kept, { columns: columns ?? resultColumns(part), rows: whole(part) }))) : each(only(kept, loaded)) };
   }
   /** What is to be said of rows that cannot be read again, where some of their values are not whole. */
   const partsOf = items => { const cut = items.reduce((sum, item) => sum + (item.cut ?? 0), 0); return cut ? `Only the beginning of ${cut === 1 ? 'one value' : `${count(cut)} values`} was read from the database.` : undefined; };
-  // Computed columns stay out of SQL Inserts unless they are asked for.
-  const keptOf = (extractor, options) => columns => columns.filter(column => extractor !== 'insert' || options.computed || !column.generated);
-  const writerOf = async ({ dialect, table, ddl }, columns, extractor, options) => createExtractor(extractor, { columns: columns.map(({ name, type, kind, key }) => ({ name, type, kind, key })), table, dialect,
+  // Computed columns stay out of the statements unless they are asked for.
+  const keptOf = (extractor, options) => columns => keptColumns(extractor, columns, options);
+  const writerOf = async ({ dialect, naming, table, ddl }, columns, extractor, options) => createExtractor(extractor, { columns: columns.map(({ name, type, kind, key, jdbcType, identity }) => ({ name, type, kind, key, ...(jdbcType !== undefined && { jdbcType }), ...(identity && { identity }) })), table, dialect, naming,
     ...(options.ddl && extractor === 'insert' && ddl && { ddl: await ddl() }) }, options);
 
   async function showExport(entry, files) {
@@ -186,14 +204,16 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
     const files = items.map(({ name }) => several ? path.join(where, `${name.replace(/[<>:"/\\|?*\x00-\x1f]/gu, '_')}.${extension}`) : where), there = files.filter(file => fs.existsSync(file));
     if (new Set(files.map(fold)).size < files.length) throw Error('Two of these tables would have the same file.');
     if (there.length && await warn(there.length === 1 ? `${path.basename(there[0])} already exists. Do you want to replace it?` : `${there.length} of these files already exist. Do you want to replace them?`, { modal: true }, 'Replace') !== 'Replace') return { state: 'asked' };
+    let finished = 0;
     void withProgress(several ? 'Export Data to Files' : 'Export Data to File', (signal, progress) => entry.lend(async service => {
       let rows = 0;
-      for (const [at, item] of items.entries()) rows += await exportItem(service, item, { file: files[at], extractor, options, signal, progress: done => progress(`${item.name}: ${count(done)} rows`) });
+      for (const [at, item] of items.entries()) { rows += await exportItem(service, item, { file: files[at], extractor, options, signal, progress: done => progress(`${item.name}: ${count(done)} rows`) }); finished++; }
       return rows;
     })).then(async rows => {
       const part = partsOf(items);
       if (await (part ? warn : say)([`${rowsWere(rows)} exported to ${several ? `${files.length} files` : path.basename(files[0])}.`, part].filter(Boolean).join(' '), 'Show in Explorer')) await execute('revealFileInOS', vscode.Uri.file(files[0]));
-    }, error => vscode.window.showErrorMessage(`Export failed: ${error.message}`));
+    // They are written in the order of the rows, one after the other.
+    }, error => vscode.window.showErrorMessage([`Export failed: ${error.message}`, several && (finished ? `The files up to ${path.basename(files[finished - 1])} are complete: ${count(finished)} of ${count(files.length)}.` : 'No file was written.')].filter(Boolean).join(' ')));
     return { state: 'started' };
   }
   async function exportText(entry, { extractor, options = {} }) {
@@ -231,8 +251,8 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
       return { columns, format, header, trim, detected: guess.format, rows: rows.slice(header ? 1 : 0, (header ? 1 : 0) + PREVIEW).map(row => columns.map((_column, at) => row[at + skip] ?? null)), note: `file: ${path.basename(from.path)}  format: ${{ csv: 'CSV', tsv: 'TSV', pipe: 'Pipe-separated', semicolon: 'Semicolon-separated' }[format]}` };
     }
     const source = sources.ofId(from.source), target = { schema: from.schema, name: from.name };
-    return source.lend(service => inSession(service, { readOnly: true }, async ({ run }) => {
-      const columns = await columnsOf(source, run, target), result = await run(selectOf(source, target, columns), PREVIEW);
+    return source.lend(service => inSession(service, { readOnly: true }, async on => {
+      const columns = await columnsOf(source, on, target), result = await on.run(selectOf(source, target, columns), PREVIEW);
       return { columns, dialect: source.names.dialect, rows: result.rows.map(row => row.map(shown)), note: `table: ${from.name}`, keys: source.family !== 'jdbc' };
     }));
   }
@@ -250,7 +270,7 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
     const wanted = String(to.table ?? '').trim();
     if (to.table !== undefined) {
       const there = all.find(table => fold(table) === fold(wanted));
-      if (there !== undefined) return { tables: all, table: there, existing: true, columns: (await source.lend(service => inSession(service, { readOnly: true }, ({ run }) => columnsOf(source, run, { schema: to.schema, name: there })))).map(({ name: column, type, generated }) => ({ name: column, type, ...(generated && { generated }) })) };
+      if (there !== undefined) return { tables: all, table: there, existing: true, columns: (await source.lend(service => inSession(service, { readOnly: true }, on => columnsOf(source, on, { schema: to.schema, name: there })))).map(({ name: column, type, generated }) => ({ name: column, type, ...(generated && { generated }) })) };
       if (wanted && taken.has(fold(wanted))) throw Error(`The schema has another object called ${wanted}.`);
     }
     let table = wanted || name;

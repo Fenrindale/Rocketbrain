@@ -1,6 +1,7 @@
 'use strict';
 
-const allowedKinds = new Set(['TABLE', 'BASE TABLE', 'VIEW', 'MATERIALIZED VIEW']);
+const allowedKinds = new Set(['TABLE', 'BASE TABLE', 'PARTITIONED TABLE', 'VIEW', 'MATERIALIZED VIEW']);
+const fail = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_JDBC_OBJECT' });
 
 function quoteIdentifier(value) {
   if (typeof value !== 'string' || !value || Buffer.byteLength(value, 'utf8') > 256 || value.includes('\0')) {
@@ -9,20 +10,31 @@ function quoteIdentifier(value) {
   return '"' + value.replaceAll('"', '""') + '"';
 }
 
-function observedPostgreSqlObject(api, target) {
-  const active = api.active();
-  if (!active || target?.kind !== 'jdbc-object' || target.profileId !== active.id ||
-      !Number.isInteger(target.objectIndex) || target.objectIndex < 0) {
-    throw Error('Select a table or view from the connected PostgreSQL data source.');
+/**
+ * The table or view that a row of Database Explorer stands for, as the open connection lists it, for every driver. `row` is the row or its
+ * `objectTarget`. A row counts the objects of the connection it was read with, so one of an earlier connection is refused: the same number
+ * can be another table now. `engine` stands in the messages.
+ */
+function observedJdbcObject(api, row, engine = '') {
+  const target = row?.objectTarget ?? row, active = api.active(), connectionId = api.connectionId?.(), of = engine && engine + ' ';
+  if (!active || target?.profileId !== active.id || !Number.isInteger(target.objectIndex) || target.objectIndex < 0) {
+    throw fail(`Select a table or view from the connected ${of}data source.`);
   }
+  const object = target.connectionId === undefined || target.connectionId === connectionId ? api.catalog().objects[target.objectIndex] : undefined;
+  if (!object || !target.object || ['catalog', 'schema', 'name', 'kind'].some(key => target.object[key] !== object[key])) {
+    throw fail(`The ${of}catalog changed. Refresh and select the object again.`);
+  }
+  return { active, object, connectionId };
+}
+
+function observedPostgreSqlObject(api, row) {
+  const { active, object, connectionId } = observedJdbcObject(api, row, 'PostgreSQL');
   const profile = api.list().find(item => item.id === active.id && item.postgresql);
-  const object = api.catalog().objects[target.objectIndex];
-  if (!profile || !object || !allowedKinds.has(object.kind) ||
-      object.schema !== profile.postgresql.schema || object.catalog !== profile.postgresql.database ||
-      !target.object || ['catalog', 'schema', 'name', 'kind'].some(key => target.object[key] !== object[key])) {
-    throw Error('The PostgreSQL catalog changed. Refresh and select the object again.');
+  if (!profile || !allowedKinds.has(object.kind) ||
+      object.schema !== profile.postgresql.schema || object.catalog !== profile.postgresql.database) {
+    throw fail('The PostgreSQL catalog changed. Refresh and select the object again.');
   }
-  return { active, object, connectionId: api.connectionId?.(),
+  return { active, object, connectionId,
     sql: 'SELECT * FROM ' + quoteIdentifier(object.schema) + '.' + quoteIdentifier(object.name) + ' LIMIT 500' };
 }
 
@@ -49,4 +61,4 @@ async function openPostgreSqlObjectData({ api, target, progress, publish, openTa
   return report;
 }
 
-module.exports = { observedPostgreSqlObject, openPostgreSqlObjectData };
+module.exports = { observedJdbcObject, observedPostgreSqlObject, openPostgreSqlObjectData };

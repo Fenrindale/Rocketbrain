@@ -16,8 +16,8 @@ const {firebirdJdbcUrl}=require('./firebird-jdbc-route');
 const {clickhouseJdbcUrl}=require('./clickhouse-jdbc-route');
 const {dynamoDbLocalUrl}=require('./dynamodb-local-dialog-adapter');
 const {createDataSourceAdapterRegistry}=require('./data-source-adapter-registry');
-const {safeJdbcError}=require('./jdbc-safe-error');
-const {connectionTestDiagnostics}=require('./connection-test-diagnostics');
+const {safeJdbcError,engineSentenceOf}=require('./jdbc-safe-error');
+const {connectionTestDiagnostics,driverDetails}=require('./connection-test-diagnostics');
 
 const tabs=Object.freeze(['General','Options','SSH/SSL','Schemas','Advanced']);
 const editable=new Set(['name','group','color','comment','declaredServerVersion','host','port','user','database','tls','ssh',
@@ -461,9 +461,11 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   };
  }
  function problem(error,kind){
+  // The process of the consoles hands on what the engine said; the workers of jdbc.js keep it aside for the window.
   const message=/^ROCKETBRAIN_JDBC(?:_|$)/u.test(error?.code||'')?safeJdbcError(error):
-   (['ROCKETBRAIN_PROFILE','ROCKETBRAIN_DIALOG','ROCKETBRAIN_POSTGRESQL','ROCKETBRAIN_MYSQL_JDBC','ROCKETBRAIN_LOCAL_TRANSPORT','ROCKETBRAIN_DYNAMODB_LOCAL'].includes(error?.code)||
-   /^ROCKETBRAIN_(?:SQLITE|DUCKDB|SQLSERVER|ORACLE|CLICKHOUSE|H2|HSQLDB|COCKROACH|LOCALDB)_[A-Z_]+$/.test(error?.code||'')
+   engineSentenceOf(driverDetails(error))||
+   (['ROCKETBRAIN_PROFILE','ROCKETBRAIN_DIALOG','ROCKETBRAIN_POSTGRESQL','ROCKETBRAIN_MYSQL_JDBC','ROCKETBRAIN_LOCAL_TRANSPORT','ROCKETBRAIN_DYNAMODB_LOCAL','ROCKETBRAIN_DATABASE_PROCESS'].includes(error?.code)||
+   /^ROCKETBRAIN_(?:SQLITE|DUCKDB|SQLSERVER|ORACLE|CLICKHOUSE|H2|HSQLDB|DERBY|FIREBIRD|COCKROACH|LOCALDB)_[A-Z_]+$/.test(error?.code||'')
     ?String(error.message).slice(0,500):
     'The data source operation failed. Review the connection settings and try again.');
   return {kind,message};

@@ -161,6 +161,7 @@ function database() {
     // Those of `table`, or of whole tables until there are `limit` of them.
     columns: ({ schema, table, skip = 0, limit }) => {
       const columns = [], found = table ? all(`PRAGMA table_list(${quote(table)})`).filter(item => item.name === table && isShown(item, schema)) : listOf(schema, skip);
+      // In a list of all tables only a whole number as the primary key is left open: nothing else can have the word.
       const counted = item => /\bAUTOINCREMENT\b/iu.test(all(`SELECT sql FROM ${quote(item.schema)}.sqlite_schema WHERE type = 'table' AND name = ?`, item.name)[0]?.sql ?? '');
       for (let at = table ? 0 : skip; at < found.length; at++) {
         const item = found[at], numbered = table && counted(item);
@@ -171,7 +172,7 @@ function database() {
         for (const column of own) {
           if (table && columns.length >= limit) return { columns, next: at };
           if (column.hidden !== 1) columns.push({ catalog: null, schema: item.schema, table: item.name, name: column.name, jdbcType: null, typeName: column.type, precision: null, scale: null,
-            nullable: !column.notnull, defaultValue: column.dflt_value, primaryKey: column.pk > 0, autoIncrement: Boolean(numbered && column.pk), generated: column.hidden > 1 });
+            nullable: !column.notnull, defaultValue: column.dflt_value, primaryKey: column.pk > 0, autoIncrement: table || !column.pk || !/^integer$/iu.test(column.type) ? Boolean(numbered && column.pk) : undefined, generated: column.hidden > 1 });
         }
       }
       return { columns };

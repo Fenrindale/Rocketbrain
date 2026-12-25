@@ -1537,7 +1537,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   });
   command('rocketbrain.connections.openFocusedDatabaseObject', () => {
    const focused = database.selectedDatabaseExplorerItem?.();
-   if(focused?.objectTarget)return focused.command&&vscode.commands.executeCommand(focused.command.command,...focused.command.arguments);
+   // The tables of a PostgreSQL profile have a target and no command; they are opened below.
+   if(focused?.objectTarget&&focused.command)return vscode.commands.executeCommand(focused.command.command,...focused.command.arguments);
    if (focused?.kind === 'jdbc-object' &&
        ['rocketbrain.jdbcObjectTable', 'rocketbrain.jdbcObjectView'].includes(focused.contextValue) &&
        vscode.workspace.isTrusted) {

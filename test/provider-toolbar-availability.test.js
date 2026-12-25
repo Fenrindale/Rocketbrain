@@ -79,6 +79,10 @@ test('Explorer toolbar opens central settings for a selected source, and a SQLit
     assert.equal(await vscode.commands.executeCommand('rocketbrain.connections.openFocusedDatabaseObject'), 'table');
     assert.equal(openedTables.length, 1);
     assert.deepEqual([openedTables[0].table, openedTables[0].schema, openedTables[0].dialect, openedTables[0].source], ['probe', 'main', 'sqlite', { id: sqliteId, name: 'Local SQLite' }]);
+    // A table of a PostgreSQL profile knows what it stands for, but its row has no command of its own.
+    commands.set('rocketbrain.jdbc.openObjectData', row => row.label);
+    selected = { kind: 'jdbc-object', label: 'events', contextValue: 'rocketbrain.jdbcObjectTable', objectTarget: { object: { name: 'events', schema: 'public', kind: 'TABLE' } } };
+    assert.equal(await vscode.commands.executeCommand('rocketbrain.connections.openFocusedDatabaseObject'), 'events');
   } finally { await api.dispose(); }
 });
 

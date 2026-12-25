@@ -41,8 +41,9 @@ function registerFullTextSearch(vscode, { context, database, live, definition, n
 		const family = source.row?.kind === 'profile' || source.row?.kind === 'database' ? 'mysql' : 'live';
 		const schemaRow = rows.find(at => SCHEMA_KINDS.has(at.kind)), found = treePlace(row);
 		const object = rows.find(at => at.table || at.objectTarget || at.kind === 'catalogObject'), own = object?.objectTarget?.object ?? object?.object ?? object?.table;
-		const schema = object?.object?.schema ?? (object?.objectTarget && (own.schema || own.catalog)) ?? schemaRow?.schemaName ?? labelOf(schemaRow);
-		return { family, row: source.row, name: source.name, id: family === 'mysql' ? source.id : live()?.ofNode(row)?.id, schema: found ? schema : undefined,
+		// The name of a schema row is empty where the engine has no schemas (engine-tree.js). Its label is for the eye only.
+		const schema = own?.schema || own?.catalog || (schemaRow?.schemaName ?? labelOf(schemaRow));
+		return { family, row: source.row, name: source.name, id: family === 'mysql' ? source.id : live()?.ofNode(row)?.id, schema: found ? schema : undefined, shown: labelOf(schemaRow),
 			table: own && ['table', 'view', 'column', 'key', 'foreignKey', 'index', 'check', 'trigger'].includes(found?.place) ? own.name : undefined };
 	}
 	/**
@@ -69,7 +70,8 @@ function registerFullTextSearch(vscode, { context, database, live, definition, n
 		return isEditor ? context_() : [];
 	}
 
-	// What a source holds: { id, name, dialect, family, schemas: [{ name, tables: [{ name, kind, columns, fullText, fullTextIndexes }] }] }.
+	// What a source holds: { id, name, dialect, family, schemas: [{ name, shown, tables: [{ name, kind, columns, fullText, fullTextIndexes }] }] }. `shown` is
+	// what the windows call a schema whose engine has none.
 	async function readSource(place, wanted) {
 		if (place.family === 'mysql') {
 			const profile = connectedProfile(database, place), catalog = database.liveCatalogSnapshot?.();
@@ -84,19 +86,20 @@ function registerFullTextSearch(vscode, { context, database, live, definition, n
 		if (!item?.active()) throw notConnected(item?.name ?? place.name);
 		return live().lend(item, async service => {
 			const schemas = [];
-			for (const name of wanted) {
-				const metadata = await service.metadata(item.engine === 'sqlite' ? undefined : name, { all: true });
+			for (const { name, shown } of wanted) {
+				const metadata = await service.metadata(item.engine === 'sqlite' ? undefined : name || undefined, { all: true }), own = item.engine === 'sqlite' ? 'main' : name || metadata.database || '';
 				let virtual = new Set();
 				if (item.engine === 'sqlite') {
 					await service.openSession('full-text', { readOnly: true });
 					const answer = await service.query("SELECT name FROM sqlite_master WHERE type = 'table' AND lower(sql) LIKE 'create virtual table%using fts%'", { sessionId: 'full-text', maxRows: 1000 });
 					virtual = new Set(answer.rows.map(row => row[0]));
 				}
-				const tables = metadata.tables.map(table => ({ name: table.name, kind: 'table',
+				// Database Explorer does not show the tables an engine keeps for itself.
+				const tables = metadata.tables.filter(table => !table.system).map(table => ({ name: table.name, kind: 'table',
 					columns: table.columns.map(({ name: column, type, primaryKey, nullable }) => ({ name: column, type, primaryKey, nullable })), fullText: virtual.has(table.name) }));
 				// The original searched the table SQLite keeps its schema in as well, and showed it first.
 				if (item.engine === 'sqlite' && !tables.some(table => /^sqlite_(?:master|schema)$/iu.test(table.name))) tables.unshift({ name: 'sqlite_master', kind: 'table', columns: SQLITE_MASTER });
-				schemas.push({ name: item.engine === 'sqlite' ? 'main' : name, tables });
+				schemas.push({ name: own, tables, ...(!own && { shown: shown || 'default' }) });
 			}
 			return { id: item.id, family: 'live', name: item.name, dialect: item.dialect, engine: item.engine, schemas };
 		});
@@ -104,10 +107,11 @@ function registerFullTextSearch(vscode, { context, database, live, definition, n
 	async function schemasOf(place) {
 		if (place.family === 'mysql') return [];
 		const item = live()?.find(place.id);
-		if (item?.engine === 'sqlite') return ['main'];
-		if (place.schema) return [place.schema];
-		const shown = place.row ? (await database.databaseExplorerChildren?.(place.row) ?? []).filter(row => row.kind === 'source-schema').map(labelOf).filter(Boolean) : [];
-		return shown.length ? shown : [item?.database].filter(Boolean);
+		if (item?.engine === 'sqlite') return [{ name: 'main' }];
+		if (place.schema !== undefined) return [{ name: place.schema, shown: place.shown }];
+		const rows = place.row ? (await database.databaseExplorerChildren?.(place.row) ?? []).filter(row => row.kind === 'source-schema') : [];
+		// Without a row the place its connection works in is searched.
+		return rows.length ? rows.map(row => ({ name: row.schemaName ?? labelOf(row), shown: labelOf(row) })) : [{ name: item?.database }];
 	}
 
 	// The window: what it shows at the start.
@@ -138,7 +142,7 @@ function registerFullTextSearch(vscode, { context, database, live, definition, n
 		const last = { text: '', mode: 'contains', columns: 'all', limit: 10, ...context.globalState.get(LAST) };
 		return { token, ...last, sources: sources.map(({ id, name, dialect, engine, family, schemas }) => ({ id, name, dialect, engine: engine ?? 'mysql', family,
 			// The original's tree leaves out a SQLite full-text table, though a search of its whole source reads it.
-			schemas: schemas.map(schema => ({ name: schema.name, tables: schema.tables.filter(table => !table.fullText).map(({ name: table, kind }) => ({ name: table, kind })) })) })), chosen: chosen.map(id => ({ source: id })) };
+			schemas: schemas.map(schema => ({ name: schema.shown ?? schema.name, tables: schema.tables.filter(table => !table.fullText).map(({ name: table, kind }) => ({ name: table, kind })) })) })), chosen: chosen.map(id => ({ source: id })) };
 	}
 
 	// The tables of the rows that are chosen in the window: [{ source, schema?, table? }].
@@ -147,7 +151,7 @@ function registerFullTextSearch(vscode, { context, database, live, definition, n
 		for (const source of sources) {
 			const mine = picked.filter(item => item.source === source.id);
 			for (const schema of source.schemas) for (const table of schema.tables) {
-				if (mine.some(item => (!item.schema || item.schema === schema.name) && (!item.table || item.table === table.name)) && !out.some(at => at.table === table)) out.push({ source, schema: schema.name, table });
+				if (mine.some(item => (!item.schema || item.schema === (schema.shown ?? schema.name)) && (!item.table || item.table === table.name)) && !out.some(at => at.table === table)) out.push({ source, schema: schema.name, shown: schema.shown ?? schema.name, table });
 			}
 		}
 		return out;
@@ -158,7 +162,10 @@ function registerFullTextSearch(vscode, { context, database, live, definition, n
 			const own = found.filter(item => item.source === source);
 			const made = fullTextStatements({ dialect: source.dialect, text: request.text, mode: request.mode, columns: request.columns, limit: request.limit,
 				tables: own.map(item => ({ ...item.table, schema: item.schema })) });
-			for (const statement of made) out.push({ source, schema: statement.table.schema, table: own.find(item => item.table.name === statement.table.name && item.schema === statement.table.schema).table, sql: statement.sql, where: statement.where });
+			for (const statement of made) {
+				const { schema, shown, table } = own.find(item => item.table.name === statement.table.name && item.schema === statement.table.schema);
+				out.push({ source, schema, shown, table, sql: statement.sql, where: statement.where });
+			}
 		}
 		return out;
 	}
@@ -214,14 +221,14 @@ function registerFullTextSearch(vscode, { context, database, live, definition, n
 		}
 		const places = [];
 		for (const item of found) {
-			const uri = `${SCHEME}:/${encodeURIComponent(item.source.id)}/${encodeURIComponent(item.schema)}/${encodeURIComponent(item.table.name)}.sql`;
+			const uri = `${SCHEME}:/${encodeURIComponent(item.source.id)}/${encodeURIComponent(item.shown)}/${encodeURIComponent(item.table.name)}.sql`;
 			// Another source may have been connected since.
 			const isHere = item.source.family !== 'mysql' || isConnectedSource(database, item.source.id);
 			const text = (isHere ? await definition?.({ family: item.source.family, item: live()?.find(item.source.id), schema: item.schema, name: item.table.name, kind: item.table.kind }).catch(() => undefined) : undefined) ?? plainDefinition(item.table);
 			texts.set(vscode.Uri.parse(uri).toString(), text);
 			const lines = text.split('\n'), at = lines.findIndex(line => /^create (?:table|view)/u.test(line)), column = at < 0 ? -1 : lines[at].indexOf(item.table.name);
 			places.push({ uri, line: at + 1 || 1, column: column + 1 || 1, endLine: at + 1 || 1, endColumn: column < 0 ? 1 : column + 1 + item.table.name.length, type: 'Usage in Database Schema',
-				table: { source: item.source.name, engine: item.source.engine ?? 'mysql', schema: item.schema, name: item.table.name, kind: item.table.kind, count: item.count,
+				table: { source: item.source.name, engine: item.source.engine ?? 'mysql', schema: item.shown, name: item.table.name, kind: item.table.kind, count: item.count,
 					command: 'rocketbrain.db.fullText.open', args: [{ id, index: places.length }] } });
 		}
 		searches.set(id, { request, sources, found, uris: places.map(place => vscode.Uri.parse(place.uri).toString()) });

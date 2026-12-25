@@ -40,7 +40,8 @@ function desk(t, wire) {
   const vscode = { EventEmitter, TreeItem, ThemeIcon, SnippetString: class { constructor(value) { this.value = value; } }, TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 },
     Uri: { from: ({ scheme, path: place, query }) => ({ toString: () => `${scheme}:${place}?${query}` }) },
     workspace: { isTrusted: true, textDocuments: [], registerTextDocumentContentProvider(scheme, provider) { providers.set(scheme, provider); return { dispose: () => providers.delete(scheme) }; } },
-    window: { activeTextEditor: undefined, showErrorMessage: async text => { told.push(text); }, showInformationMessage: async text => { told.push(text); } },
+    window: { activeTextEditor: undefined, showErrorMessage: async text => { told.push(text); }, showInformationMessage: async text => { told.push(text); }, showWarningMessage: async text => { told.push(text); },
+      withProgress: (_options, work) => work({ report() {} }, { isCancellationRequested: false, onCancellationRequested: () => ({ dispose() {} }) }) }, ProgressLocation: { Notification: 15 },
     commands: { registerCommand(id, run) { commands.set(id, run); return { dispose: () => commands.delete(id) }; },
       async executeCommand(id, ...args) { if (commands.has(id)) return commands.get(id)(...args); if (id === 'rocketbrain.desktop.definitions.show') shown.push(args[0][0]); return undefined; } } };
   const { database, dbConnections, objectSources = {} } = wire(vscode), treeObjects = createTreeObjects(vscode, { database, dbConnections, objectSources });
@@ -268,7 +269,7 @@ test('a JDBC source: a row whose connection was replaced is refused, and not wri
   assert.equal(await onRow(fresh), `! ${unread('SHELF')}`);
 });
 
-test('a data source of an added driver: a word of a console gets the row of its table, and a part below that row is not written as a table', async t => {
+test('a data source of an added driver: a word of a console gets the row of its table, and a part below that row the statement that adds it', async t => {
   // The data source as its dialog saves it (src/db/jdbc-vscode.js). What its driver answers stands in for the connection.
   const id = '00000000-0000-4000-a000-000000000493', number = { name: 'id', typeName: 'int4', nullable: false }, text = { name: 'title', typeName: 'varchar', precision: 40 };
   const saved = { version: 2, profiles: [{ id, name: 'added source', selectedVersion: id, versions: [{ id, name: 'driver', jar: path.resolve('postgresql.jar'), driverClass: 'org.postgresql.Driver', sha256: 'b'.repeat(64), size: 1024, libraries: [] }],
@@ -296,9 +297,9 @@ test('a data source of an added driver: a word of a console gets the row of its 
   assert.equal(await onWord(id, 'select title from events', 'events'), table, 'the table of the schema the console works in, not the one in kept');
   assert.equal(await onWord(id, 'select title from events', 'title'), 'alter table events\n    add title varchar(40);\n\n');
   assert.equal(await onWord(id, 'select title from seen', 'seen'), '! Quick Definition: The JDBC driver gives no definition of a view.');
-  // The rows below such a table do not say which table they belong to. Nothing is written for them, least of all a table of their own name.
-  assert.equal(await onRow(row('added source > public > tables > events > columns > title')), '! The JDBC driver gives no definition of this object.');
-  assert.equal(await onRow(row('added source > public > tables > events > keys > events_pkey')), '! The JDBC driver gives no definition of this object.');
+  // The rows below such a table know it, and what is written for them changes that table and makes none of their own name.
+  assert.equal(await onRow(row('added source > public > tables > events > columns > title')), 'alter table events\n    add title varchar(40);\n\n');
+  assert.equal(await onRow(row('added source > public > tables > events > keys > events_pkey')), 'alter table public.events\n    add constraint events_pkey\n        primary key (id);\n\n');
   // A row reads its table over the connection it was made for. When the source gets another one while a definition is being written, the row
   // tells nothing more, and nothing is not a table without columns. The table that has its place in the new list of objects is not read either.
   const unread = '! Quick Definition: Database Explorer has not read the table events. Refresh Database Explorer.', tables = row('added source > public > tables');

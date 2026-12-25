@@ -109,6 +109,7 @@ function draw() {
   // What the engine of the object cannot do stays in its place, turned off.
   for (const choice of $('mode').options) choice.disabled = Array.isArray(can.modes) && !can.modes.includes(choice.value);
   $('place').disabled = can.place === false;
+  $('exists').disabled = can.exists === false;
   $('cascade').disabled = can.cascade !== true;
   for (const id of ['mode', 'qualify', 'place']) if (options[id] !== undefined) $(id).value = options[id];
   $('exists').checked = options.ifExists === true;

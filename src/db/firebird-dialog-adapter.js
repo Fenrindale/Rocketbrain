@@ -3,10 +3,11 @@
 const { randomUUID } = require('node:crypto');
 const { examineJdbcDriver, runJdbc } = require('./jdbc');
 const { firebirdProfile, firebirdJdbcUrl, validJar } = require('./firebird-jdbc-route');
+const { connectionValidationError } = require('./connection-test-diagnostics');
 
 const storageKey = 'rocketbrain.firebird.profiles.v1';
 const driverClass = 'org.firebirdsql.jdbc.FBDriver';
-const fail = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_FIREBIRD_DIALOG' });
+const fail = message => connectionValidationError('ROCKETBRAIN_FIREBIRD_DIALOG', message);
 const validId = value => typeof value === 'string' && /^[a-f0-9-]{36}$/iu.test(value);
 const hash = value => typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value);
 const objectKinds = new Set(['TABLE', 'BASE TABLE', 'VIEW']);

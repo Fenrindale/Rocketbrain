@@ -3,15 +3,20 @@
 const { createTreeRows, kindOf } = require('./source-tree');
 const { typeText } = require('./column-type');
 
+/** What the worker of a driver reads of a data source at most (runtime/jdbc/DriverWorker.java, TABLES). */
+const CUT = 'Only the first 5,000 tables and views of this data source are shown.';
+
 /** What a driver told about a table, as the folders of Database Explorer need it. */
-function driverDetail(detail) {
+function driverDetail(detail, dialect) {
+  // The table was dropped after it was listed.
+  if (detail.gone) return unread();
   const keys = detail.keys ?? [], foreignKeys = detail.foreignKeys ?? [], indexes = detail.indexes ?? [];
   const fold = name => String(name).toLowerCase(), keyed = new Set(keys.filter(key => key.primary).flatMap(key => key.columns).map(fold));
   const linked = new Set(foreignKeys.flatMap(key => key.columns).map(fold)), indexed = new Set(indexes.flatMap(index => index.columns).map(name => fold(name).replace(/ desc$/u, '')));
   const unique = indexes.filter(index => index.unique && !keys.some(key => key.columns.map(fold).join() === index.columns.map(fold).join()));
   return { ...detail,
-    columns: detail.columns.map(column => ({ name: column.name, type: typeText(column), nullable: column.nullable !== false, comment: column.comment, defaultValue: column.defaultValue,
-      autoIncrement: column.autoIncrement === true, primaryKey: keyed.has(fold(column.name)), foreignKey: linked.has(fold(column.name)), indexed: indexed.has(fold(column.name)) })),
+    columns: detail.columns.map(column => ({ name: column.name, type: typeText(column, dialect), nullable: column.nullable !== false, comment: column.comment, defaultValue: column.defaultValue,
+      autoIncrement: column.autoIncrement === true, ...(column.generated && { generated: true }), primaryKey: keyed.has(fold(column.name)), foreignKey: linked.has(fold(column.name)), indexed: indexed.has(fold(column.name)) })),
     keys: [...keys, ...unique.map(index => ({ name: index.name, primary: false, columns: index.columns }))].map((key, at) => ({ ...key, number: at + 1 })),
     foreignKeys: foreignKeys.map((key, at) => ({ ...key, number: at + 1 })), indexes };
 }
@@ -23,7 +28,7 @@ function driverDetail(detail) {
 const unread = () => ({});
 
 /**
- * The rows of the saved data sources of one engine. Kinds, context values and commands start with `name`.
+ * The rows of the saved data sources of one engine. Kinds, context values and commands start with `name`, which is its dialect as well.
  *
  * `tooltip` gets the profile. `opened(row)` is the open catalog of a source: { revision, connectionId, connection, objects }, or nothing.
  * `describe(target)` reads a table. `openable(object, opened)` says whether the engine can open its data.
@@ -41,15 +46,15 @@ function createEngineTree(vscode, { name, context = name, adapter, options, tool
     const current = () => session(row)?.connectionId === now.connectionId;
     const schemas = schemasOf(now.objects, now.connection, (object, index) => {
       const target = { profileId: row.id, revision: row.revision, connectionId: now.connectionId, objectIndex: index, object: { ...object } }, data = openable(object, now);
-      return { row: { kind: `${name}-object`, objectTarget: target, contextValue: `rocketbrain.${context}Object${data ? '' : 'ReadOnly'}`,
+      return { row: { kind: `${name}-object`, objectTarget: target, isCurrent: current, contextValue: `rocketbrain.${context}Object${data ? '' : 'ReadOnly'}`,
           ...(data && { command: { command: `rocketbrain.${context}.openObject`, title: 'Open Data', arguments: [target] } }) },
         details: async () => {
           if (!current()) return unread();
           const [detail, extra] = await Promise.all([describe(target), more?.(target)]);
-          return current() ? { ...driverDetail(detail), ...extra } : unread();
+          return current() ? { ...driverDetail(detail, name), ...extra } : unread();
         } };
     });
-    return { schemas, loadedAt: now.loadedAt };
+    return { schemas, loadedAt: now.loadedAt, truncated: now.truncated };
   }
   return {
     getChildren(parent) {
@@ -62,7 +67,7 @@ function createEngineTree(vscode, { name, context = name, adapter, options, tool
         if (now) {
           node.description = String(outline(row, now).schemas.length);
           // The row may be older than the connection its source has now.
-          node.children = () => { const next = session(row); return next ? rows.outlineRows(node, outline(row, next)) : []; };
+          node.children = () => { const next = session(row); return next ? schemaRows(rows, node, outline(row, next)) : []; };
         } else node.command = { command: `rocketbrain.${context}.openSaved`, title: 'Connect', arguments: [{ profileId: row.id, revision: row.revision }] };
         return node;
       });
@@ -70,17 +75,43 @@ function createEngineTree(vscode, { name, context = name, adapter, options, tool
   };
 }
 
-/** The schemas of the objects a driver listed. `read(object, index)` gives the rest of an object's row. */
+/**
+ * The schemas of the objects a driver listed. `read(object, index)` gives the rest of an object's row. One that is `nameless` holds objects of
+ * which the driver names neither a schema nor a catalog, as Firebird's does: its name is for the eye only.
+ */
 function schemasOf(objects, connection, read) {
-  const schemas = new Map(), current = connection?.schema || connection?.catalog || 'default';
+  const schemas = new Map(), named = new Set([connection?.schema]), current = connection?.schema || connection?.catalog || 'default';
   objects.forEach((object, index) => {
     if (typeof object?.name !== 'string' || !object.name) return;
-    const name = object.schema || object.catalog || current;
+    const own = object.schema || object.catalog, name = own || current;
+    if (own) named.add(own);
     if (!schemas.has(name)) schemas.set(name, []);
     schemas.get(name).push({ name: object.name, kind: kindOf(object.kind), comment: object.comment, ...read(object, index) });
   });
-  if (!schemas.size) schemas.set(current, []);
-  return [...schemas].sort(([one], [other]) => one < other ? -1 : 1).map(([name, found]) => ({ name, objects: found }));
+  if (!schemas.size) { schemas.set(current, []); named.add(connection?.catalog); }
+  return [...schemas].sort(([one], [other]) => one < other ? -1 : 1).map(([name, found]) => ({ name, objects: found, ...(!named.has(name) && { nameless: true }) }));
 }
 
-module.exports = { createEngineTree, driverDetail, schemasOf, unread };
+/**
+ * The rows below a connected source, made by `rows` (src/db/source-tree.js). The row of a nameless schema gets an empty `schemaName`: that is
+ * what the statements written for its objects take (src/db/tree-objects.js), and they must not hold a name the engine does not know. Where the
+ * driver had more tables than were read, no folder of them is known to be whole: they say so, and `cutNote` is what a statement for all of them tells.
+ */
+function schemaRows(rows, parent, outline) {
+  const nameless = new Set(outline.schemas.filter(schema => schema.nameless).map(schema => schema.name));
+  const marked = found => {
+    for (const row of found) {
+      const isSchema = row.kind === 'source-schema';
+      if (isSchema && nameless.has(row.label)) row.schemaName = '';
+      if (outline.truncated && (isSchema || row.kind === 'source-folder' && row.objectKind)) {
+        Object.assign(row, { cutNote: CUT, tooltip: CUT, ...(!isSchema && { description: `${row.description ?? 0}+` }) });
+      }
+      if (row.children && row.kind === 'source-folder' && !row.objectKind || isSchema && outline.truncated) { const { children } = row; row.children = () => marked(children()); }
+    }
+    return found;
+  };
+  const found = rows.outlineRows(parent, outline);
+  return nameless.size || outline.truncated ? marked(found) : found;
+}
+
+module.exports = { createEngineTree, driverDetail, schemasOf, schemaRows, unread };

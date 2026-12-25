@@ -3,7 +3,7 @@
 const { isIP } = require('node:net');
 const { dnsName } = require('./connection-security');
 const { providerFor } = require('./data-source-provider-catalog');
-const { safeJdbcError } = require('./jdbc-safe-error');
+const { safeJdbcError, engineSentence, engineSentenceOf, withEngineSentence } = require('./jdbc-safe-error');
 
 const validationMessages = new WeakMap();
 
@@ -41,19 +41,24 @@ const driverMessages = new Map(Object.entries({
 }));
 
 const jdbcCodes = new Set(['JAR', 'CLASS', 'JAVA', 'LOG_UNSUPPORTED', 'READ_ONLY', 'LIMIT',
-  'DRIVER_DIALOG', 'SOURCE', 'PROFILE', 'CONNECTION', 'CANCELLED', 'DRIVER', 'SERVER']
+  'DRIVER_DIALOG', 'SOURCE', 'PROFILE', 'CONNECTION', 'CANCELLED', 'TIMEOUT', 'DRIVER', 'SERVER']
   .map(name => 'ROCKETBRAIN_JDBC_' + name));
 
 function driverDetails(error, observedVersion) {
   const details = {};
   if (driverMessages.has(error?.code) || jdbcCodes.has(error?.code)) details.code = error.code;
-  if (typeof error?.sqlState === 'string' && /^(?:[0-9][A-Z0-9]|HY|IM|S0|XX|HV|P0)[A-Z0-9]{3}$/u.test(error.sqlState)) {
-    details.sqlState = error.sqlState;
-  }
+  // The engines have classes of their own: S1000 (HSQLDB), XJ040 (Derby), F0000 (PostgreSQL).
+  if (typeof error?.sqlState === 'string' && /^[A-Z0-9]{5}$/u.test(error.sqlState)) details.sqlState = error.sqlState;
   // MariaDB can advertise a compatibility prefix. Never copy a free-form server build suffix.
   const version = typeof observedVersion === 'string' && /^(?:5\.5\.5-(?=\d+\.\d+\.\d+-MariaDB))?(\d{1,5}(?:\.\d{1,5}){1,4})(?=$|[-+\s])/u.exec(observedVersion);
   if (version) details.serverVersion = version[1];
-  return details;
+  return withEngineSentence(details, sentenceOf(error));
+}
+
+/** The sentence of the engine: the one a worker kept for the window, or the error of a console process, which consists of it. */
+function sentenceOf(error) {
+  return engineSentenceOf(error) ?? (error?.code === 'ROCKETBRAIN_DATABASE' && typeof error.vendorCode === 'number' ?
+    engineSentence(error.sqlState, error.vendorCode, error.message) : undefined);
 }
 
 function networkEndpoint(host, port) {
@@ -77,12 +82,8 @@ function connectionTestDiagnostics(error, engine, profile, driverUrl) {
   const supplied = error?.connectionDiagnostic || error;
   const details = driverDetails(supplied, supplied?.serverVersion);
   const generic = 'The connection test failed. Review the connection settings.';
-  let message = driverMessages.get(details.code) || validationMessages.get(error);
-  if (!message && details.code === 'ROCKETBRAIN_JDBC_SERVER' && details.sqlState) {
-    message = 'The JDBC operation failed (SQLSTATE ' + details.sqlState + ').';
-  } else if (!message && jdbcCodes.has(details.code)) {
-    message = safeJdbcError({ code: details.code });
-  }
+  let message = driverMessages.get(details.code) || validationMessages.get(error) || engineSentenceOf(details);
+  if (!message && jdbcCodes.has(details.code)) message = safeJdbcError(details);
   if (!message && error?.code === 'ROCKETBRAIN_PROFILE') message = 'The database connection could not be verified. Check the address, credentials, certificates and server availability.';
   return { dbms, ...(endpoint && { endpoint }), ...details, message: message || generic };
 }

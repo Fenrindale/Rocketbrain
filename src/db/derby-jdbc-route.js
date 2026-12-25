@@ -2,7 +2,8 @@
 
 const path = require('node:path');
 
-const fail = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_DERBY_ROUTE' });
+const { connectionValidationError } = require('./connection-test-diagnostics');
+const fail = message => connectionValidationError('ROCKETBRAIN_DERBY_ROUTE', message);
 const validId = value => typeof value === 'string' && /^[a-f0-9-]{36}$/iu.test(value);
 const printable = (value, limit) => typeof value === 'string' && value.length <= limit && !/[\x00-\x1f\x7f]/u.test(value);
 const localPath = (value, extension) => printable(value, 4096) && path.isAbsolute(value) &&

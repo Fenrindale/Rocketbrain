@@ -177,18 +177,20 @@ async function transferRows({ read, target, columns, errors, asNull = false, sig
     let refused;
     const values = about.map(column => {
       const value = carried(row[column.at], column.from, column);
-      if (fits(value, column, dialect)) return column.write(value, column, dialect);
-      if (asNull) return 'null';
-      refused ??= Error(`${JSON.stringify(String(value).slice(0, 80))} is no value for ${column.name} (${column.type}).`);
-      return literal(value, { ...column, kind: 'text' }, dialect);
+      try {
+        if (fits(value, column, dialect)) return column.write(value, column, dialect);
+        if (asNull) return 'null';
+        throw Error(`${JSON.stringify(String(value).slice(0, 80))} is no value for ${column.name} (${column.type}).`);
+      } catch (error) { refused ??= error; }
+      // The file of the refused rows has the value as it came, unless it is too long for a statement.
+      try { return literal(value, { name: column.name, kind: 'text' }, dialect); } catch { return 'null'; }
     });
     return { text: `(${values.join(', ')})`, refused };
   };
   await read(async rows => {
     let part = [], size = 0;
     for (const row of rows) {
-      let made;
-      try { made = written(row); } catch (error) { made = { text: `(${about.map(() => 'null').join(', ')})`, refused: error }; }
+      const made = written(row);
       if (made.refused) { await refuse(made, made.refused); continue; }
       if (part.length && (part.length === PART || size + made.text.length > TEXT)) { await put(part); part = []; size = 0; }
       part.push(made); size += made.text.length;

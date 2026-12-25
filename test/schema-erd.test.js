@@ -243,6 +243,9 @@ test('Show Diagram reads another data source, and the SQL editor shows the table
   // A schema row shows the same diagram as its data source, in the tab named after the schema (docs/desktop-04310-diagram-editor.md).
   const schema = await commands.get('rocketbrain.schema.diagram')({ kind: 'source-schema', label: 'main', parent: { sourceId: 'lite-1' } });
   assert.deepEqual([schema.diagram.focus, panels.length, panels[0].title], [null, 2, 'main']);
+  // An engine without schemas has one such row all the same: it is named only for the eye.
+  await commands.get('rocketbrain.schema.diagram')({ kind: 'source-schema', schemaName: '', label: 'default', parent: { sourceId: 'lite-1' } });
+  assert.equal(panels[0].title, 'default');
   await commands.get('rocketbrain.schema.diagram')({ kind: 'sqlite-profile', sourceId: 'lite-1' });
   assert.equal(panels[0].title, 'second.sqlite');
   // A change of the connected MySQL or MariaDB catalog leaves it alone; its table opens in the data source.

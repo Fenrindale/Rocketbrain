@@ -184,6 +184,11 @@ test('an engine gets only the choices it has, and the kept options come back for
   assert.deepEqual([asked.at(-1).mode, asked.at(-1).qualify], ['truncate', 'auto']);
   await window.handle({ type: 'option', key: 'mode', value: 'drop' });
   assert.deepEqual([asked.at(-1).mode, asked.at(-1).qualify], ['drop', 'always']);
+  // Derby and Firebird have no IF EXISTS. What was chosen for the others is kept for them.
+  await window.handle({ type: 'option', key: 'ifExists', value: true });
+  assert.equal(asked.at(-1).ifExists, true);
+  await window.show({ generate, console: async () => undefined, can: { modes: ['create', 'truncate', 'drop'], place: false, cascade: false, exists: false } });
+  assert.deepEqual([asked.at(-1).ifExists, fake.posted.findLast(message => message.type === 'state').can.exists, stored.get(MEMORY_KEY).ifExists], [false, false, true]);
 });
 
 test('the SQL Generator window has the rows of DataGrip in their order, and those Rocketbrain cannot do stay off', () => {
@@ -198,4 +203,9 @@ test('the SQL Generator window has the rows of DataGrip in their order, and thos
   assert.deepEqual([...html.matchAll(/class="tool" id="(\w+)" title="([^"]+)"/gu)].map(match => [match[1], match[2]]), [['copy', 'Copy to Clipboard'], ['save', 'Save into File'], ['console', 'Open in Console']]);
   const script = html.match(/<script nonce="[^"]+">([\s\S]*)<\/script>/u)[1];
   assert.doesNotThrow(() => new vm.Script(script), 'the script of the window parses');
+  // The window as it draws what an engine can do.
+  const parts = new Map(), part = id => { if (!parts.has(id)) parts.set(id, { options: [], addEventListener() {}, classList: { toggle() {} }, setAttribute() {}, focus() {} }); return parts.get(id); };
+  let receive; vm.runInNewContext(script, { acquireVsCodeApi: () => ({ postMessage() {} }), document: { getElementById: part, addEventListener() {} }, window: { addEventListener: (_type, listener) => { receive = listener; } } });
+  const drawn = can => { receive({ data: { type: 'state', options: { mode: 'drop' }, can, text: '', ready: true } }); return [part('exists').disabled, part('cascade').disabled]; };
+  assert.deepEqual([drawn({ cascade: true }), drawn({ cascade: false, exists: false })], [[false, false], [true, true]]);
 });

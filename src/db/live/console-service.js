@@ -1,11 +1,12 @@
 'use strict';
 
-const { driverText, unfilteredChange, countRows } = require('../sql-lexis');
+const { driverText, unfilteredChange, countRows, words } = require('../sql-lexis');
 const { runsAgain } = require('../run-again');
 const { typeText } = require('../column-type');
 const { kindOf, writable } = require('../grid-statements');
 const { failure } = require('./process-lines');
 const { withColumns } = require('../named-columns');
+const { holdsReadOnly, mayWrite } = require('./read-only');
 
 // java.sql.Types that a grid puts to the right.
 const NUMERIC = new Set([-7, -6, -5, 2, 3, 4, 5, 6, 7, 8]);
@@ -15,12 +16,48 @@ const fail = failure;
 // a driver may gather those of every table before it gives the first.
 const MOST_TABLES = 500000, TABLES_AHEAD = 10000, COLUMNS_AHEAD = 50000, MOST_COLUMNS = 1000000;
 let connectionNumber = 0;
+const READ_ONLY = 'This console is read-only. Enable read/write mode explicitly before changing data.';
+const LOST = 'The changes that were not committed are gone.', UNSURE = 'Read the data again to see whether the changes were committed.';
+const NOT_ALONE = 'This Submit cannot be taken back alone: roll back the open transaction, which takes back its earlier changes too.';
+const PART = 'Nothing is committed yet. The database took back the changes before the statement that failed, so only those behind it would be kept. Commit again to keep them, or roll back.';
+// After a failed statement these take back the whole transaction, and their COMMIT says nothing of it.
+const FAILS_WHOLE = new Set(['postgresql', 'cockroach', 'duckdb']);
+/** Puts a sentence of our own behind the message of a server, which often ends without a full stop. */
+const withMore = (message, more) => `${message.trimEnd()}${/[.!?]$/u.test(message.trimEnd()) ? '' : '.'} ${more}`;
+const isOpen = connection => Boolean(connection) && !connection.closed() && connection.state().open;
+/** Whether the statement that failed ended its transaction, as the victim of a deadlock does at most engines. */
+const isTransactionEnd = (connection, error) => /^40/u.test(error.sqlState ?? '') && isOpen(connection) && !connection.state().inTransaction;
+/** The statements that mark a place in a transaction, go back to it and give it up. Undefined where the engine has none. */
+function savepointOf(dialect) {
+  const name = 'rocketbrain_grid', back = `ROLLBACK TO SAVEPOINT ${name}`, release = `RELEASE SAVEPOINT ${name}`;
+  if (dialect === 'duckdb' || dialect === 'clickhouse') return undefined;
+  // These two know no RELEASE and put a second savepoint of the same name in the place of the first.
+  if (dialect === 'sqlserver') return { set: `SAVE TRANSACTION ${name}`, back: `ROLLBACK TRANSACTION ${name}` };
+  if (dialect === 'oracle') return { set: `SAVEPOINT ${name}`, back };
+  // Derby takes one at a time, so each has to be given up.
+  return { set: `SAVEPOINT ${name}${dialect === 'derby' ? ' ON ROLLBACK RETAIN CURSORS' : ''}`, back, release };
+}
 /** The names of the columns of an answer and what a grid knows of them. */
-const gridHead = ({ columns }) => ({ columns: columns.map(column => column.name),
+const gridHead = ({ columns }, dialect) => ({ columns: columns.map(column => column.name),
   fields: columns.map(column => ({ name: column.name, schema: column.schema, table: column.table, originalTable: column.table, originalName: column.column || column.name, ...(column.jdbcType !== undefined && { jdbcType: column.jdbcType }),
-    type: typeText(column), numeric: column.numeric === true || NUMERIC.has(column.jdbcType) || column.jdbcType === undefined && /int|real|double|float|numeric|decimal/iu.test(column.typeName) })) });
-/** A column of a table as completion, inspections and diagrams read it; `at` is how many stand before it. */
-const columnOf = (column, at) => ({ name: column.name, type: typeText(column), primaryKey: column.primaryKey === true, nullable: column.nullable !== false, defaultValue: column.defaultValue, extra: '', comment: '', ordinal: at + 1 });
+    type: typeText(column, dialect), numeric: column.numeric === true || NUMERIC.has(column.jdbcType) || column.jdbcType === undefined && /int|real|double|float|numeric|decimal/iu.test(column.typeName) })) });
+/** Whether a column is calculated, undefined where its driver does not say it. That of MySQL says it of each default that is an expression, too, and only a column that is calculated has no default there. */
+const isCalculated = (column, dialect) => column.generated === true && ['mysql', 'mariadb'].includes(dialect) && column.defaultValue != null ? false : column.generated;
+/**
+ * A column of a table as completion, inspections and diagrams read it; `at` is how many stand before it. What the driver leaves open is left out: a defaultValue of null says
+ * that a row has to give the value, which nobody knows of a column that may count by itself or may be calculated. The drivers name no primary key among the columns.
+ */
+function columnOf(column, at, dialect) {
+  const generated = isCalculated(column, dialect), { autoIncrement } = column, defaultValue = column.defaultValue ?? (column.defaultValue === null && generated !== undefined && autoIncrement !== undefined ? null : undefined);
+  return { name: column.name, type: typeText(column, dialect), ...(column.primaryKey !== undefined && { primaryKey: column.primaryKey === true }), nullable: column.nullable !== false, ...(defaultValue !== undefined && { defaultValue }),
+    ...(autoIncrement !== undefined && { autoIncrement }), ...(generated !== undefined && { generated }), extra: '', comment: '', ordinal: at + 1 };
+}
+
+/** The synonyms of a schema of HSQLDB, whose driver leaves them out. Versions before 2.3.4 have none. */
+async function synonymsOf(connection, schema) {
+  const answer = await connection.run?.(`SELECT SYNONYM_NAME FROM INFORMATION_SCHEMA.SYSTEM_SYNONYMS WHERE SYNONYM_SCHEMA = '${schema.replaceAll("'", "''")}'`, { maxRows: MOST_TABLES }).catch(error => { if (connection.closed()) throw error; });
+  return (answer?.results?.[0]?.rows ?? []).map(([name]) => ({ name, kind: 'SYNONYM' }));
+}
 
 /**
  * The consoles of one data source whose engine is not MySQL or MariaDB. It answers what the console path asks of MysqlService,
@@ -36,6 +73,8 @@ class LiveConsoleService {
   }
   get engine() { return this._source.engine; }
   get dialect() { return this._source.dialect; }
+  /** How the last connection takes names (quoteName in src/db/grid-statements.js). */
+  get naming() { return this._naming; }
   get consoleQueryLimits() { return { maxRows: 500, timeoutMs: 0 }; }
   getSessionControl() { return 'dedicated'; }
   getPendingSessionControl() { return null; }
@@ -68,50 +107,130 @@ class LiveConsoleService {
   async openSession(id, { readOnly = this._defaultReadOnly } = {}) {
     this._open();
     let session = this._sessions.get(id);
-    if (!session) this._sessions.set(id, session = { id, readOnly, autocommit: true, isolation: undefined, connection: undefined, connectionId: null, database: '', schema: undefined, schemaRevision: 0 });
+    if (!session) this._sessions.set(id, session = { id, readOnly, autocommit: true, isolation: undefined, connection: undefined, connectionId: null, database: '', schemaRevision: 0 });
     try { await this._connect(session); } catch (error) { if (!session.connectionId) this._sessions.delete(id); throw error; }
     return this._state(session);
+  }
+  /** Whether a lost connection took changes with it of which the user was not told yet. */
+  _isLost(session) {
+    if (session.changed && session.connection && !isOpen(session.connection)) { session.changed = false; session.lost = true; }
+    return Boolean(session.lost);
+  }
+  /** What is to be said, once, of the changes a lost connection took with it. */
+  takeLoss(id) {
+    const session = this._session(id);
+    if (!this._isLost(session)) return undefined;
+    session.lost = false;
+    return `The connection was closed. ${LOST}`;
+  }
+  /** Tells it before anything is done on a new connection. */
+  _assertKept(session) { const told = this.takeLoss(session.id); if (told) throw fail('ROCKETBRAIN_TRANSACTION_LOST', told); }
+  /** The error of something that was under way when the connection was lost tells it as well, and so does one that ended the transaction. */
+  _withLoss(session, error) {
+    const isTakenBack = session.changed && isTransactionEnd(session.connection, error);
+    if (this._isLost(session) || isTakenBack) { session.lost = false; error.message = withMore(error.message, LOST); }
+    // The statements behind it begin a new transaction, and its Commit must not look like that of all.
+    if (isTakenBack) { session.changed = false; session.isPart = true; }
+    return error;
+  }
+  /** Refuses the first Commit after a transaction was taken back, where something ran since. */
+  _assertWhole(session) {
+    const isPart = session.isPart && isOpen(session.connection) && session.connection.state().inTransaction;
+    session.isPart = false;
+    if (isPart) throw fail('ROCKETBRAIN_TRANSACTION_LOST', PART);
+  }
+  /** Refuses the first work on a new connection that could not go to the schema of the last one, where the same words mean other tables. */
+  _assertPlace(session) {
+    const { astray } = session;
+    session.astray = undefined;
+    if (astray !== undefined) throw fail('ROCKETBRAIN_DATABASE', `The console was connected again and could not go back to ${astray}. It works in ${session.database || 'no schema'} now. Choose the schema, then run this again.`);
+  }
+  /** Leaves a connection whose transaction or mode is not what the console shows. The next statement makes another. */
+  async _abandon(session, connection) {
+    if (session.connection === connection) session.connection = undefined;
+    await Promise.resolve(connection.close()).catch(() => {});
+  }
+  async _made(session, signal) {
+    const options = { autocommit: session.autocommit, readOnly: session.readOnly, signal };
+    try { return await this._source.connect(options); }
+    catch (error) {
+      // The driver of DuckDB refuses to make a connection read-only. Then the statements of the console are refused here (_assertAllowed).
+      if (!session.readOnly || holdsReadOnly(this.dialect, { readOnly: true }) || signal?.aborted || !/read.?only/iu.test(error.message)) throw error;
+      return this._source.connect({ ...options, readOnly: false });
+    }
+  }
+  /** Does what a driver may refuse in a transaction, which with autocommit off begins with its first question. Nothing waits for Commit here. */
+  async _outside(session, connection, work) {
+    if (session.autocommit) return work();
+    await connection.setAutocommit(true);
+    try { return await work(); } finally { await connection.setAutocommit(false).catch(() => this._abandon(session, connection)); }
   }
   /** Connects a console, also again after its connection was lost, with the settings its user chose. */
   async _connect(session, signal) {
     this._open();
-    if (session.connection && !session.connection.closed() && session.connection.state().open) return session.connection;
+    if (isOpen(session.connection)) return session.connection;
     session.connecting ??= (async () => {
-      const connection = await this._source.connect({ autocommit: session.autocommit, readOnly: session.readOnly, signal });
+      const previous = session.connection, connection = await this._made(session, signal);
+      this._isLost(session);
       if (this._disposed || !this._sessions.has(session.id)) { await connection.close(); throw fail('ROCKETBRAIN_DATABASE', 'The console was closed while connecting.'); }
-      session.connection = connection; session.connectionId = ++connectionNumber; session.defaultIsolation = connection.state().isolation;
+      // The source counts its connections, and one that the server ended is still there.
+      void Promise.resolve(previous?.close()).catch(() => {});
+      session.isOpenedReadOnly = session.readOnly;
+      this._naming = connection.server?.names;
+      session.connection = connection; session.connectionId = ++connectionNumber; session.defaultIsolation = connection.state().isolation; session.isPart = false;
       connection.onLost(() => { if (session.connection === connection) { session.schemaRevision++; this._reportSession(); } });
-      if (session.isolation) await connection.setIsolation(session.isolation).catch(() => {});
-      if (session.schema && session.schema !== this._name(connection.state())) await this._switch(connection, session.schema).catch(() => {});
+      if (session.isolation) await this._outside(session, connection, () => connection.setIsolation(session.isolation)).catch(() => {});
+      // Where the last connection worked, also when a typed statement had brought it there.
+      const { database: place, catalog } = session, isBack = () => this._name(connection.state()) === place && (!catalog || connection.state().catalog === catalog);
+      if (place && this._source.switches && !isBack()) {
+        const home = this._name(connection.state());
+        if (catalog && connection.state().catalog !== catalog) await connection.setCatalog(catalog).catch(() => {});
+        if (!isBack()) await this._switch(connection, place).catch(() => {});
+        // PostgreSQL takes a schema that is gone.
+        if (!isBack()) { session.astray = place; if (this._name(connection.state()) !== home) await this._switch(connection, home).catch(() => {}); }
+      }
       this._observe(session);
       return connection;
     })().finally(() => { session.connecting = undefined; });
     return session.connecting;
   }
   _observe(session) {
+    if (isOpen(session.connection) && !session.connection.state().inTransaction) session.changed = false;
     const name = this._name(session.connection?.state());
     if (name !== session.database) { session.database = name; session.schemaRevision++; }
+    session.catalog = session.connection?.state().catalog ?? undefined;
     this._reportSession();
   }
   _switch(connection, name) { return this._source.switches === 'catalog' ? connection.setCatalog(name) : connection.setSchema(name); }
 
+  /** The engine refuses writes in a read-only console where its driver can ask for that. For the others they are refused here. */
+  _assertAllowed(session, sql) {
+    if (session.readOnly && !holdsReadOnly(this.dialect, session.connection?.state()) && mayWrite(sql, this.dialect)) throw fail('ROCKETBRAIN_READ_ONLY', READ_ONLY);
+  }
   /** `page` says that the statement ran before and only other rows of it are wanted, which a statement that changes something must not be asked for. */
   async query(sql, { sessionId, maxRows = 500, skipRows = 0, timeoutMs = 0, allowUnboundedDml = false, page = false } = {}) {
     const session = this._session(sessionId);
     if (page && !runsAgain(sql, this.dialect)) throw fail('ROCKETBRAIN_PAGE_WRITE', 'Only a statement that reads rows can fetch another page.');
     if (session.controller) throw fail('ROCKETBRAIN_SESSION_BUSY', 'This console already has a running query.');
+    this._assertKept(session);
     const scope = this.inspectDmlScope(sql);
-    if (scope && !scope.hasWhere && !allowUnboundedDml) throw fail('ROCKETBRAIN_UNBOUNDED_DML', `Review the ${scope.command} without an outer WHERE clause before running it.`);
+    // A read-only console does not run it at all.
+    if (scope && !scope.hasWhere && !allowUnboundedDml && !session.readOnly) throw fail('ROCKETBRAIN_UNBOUNDED_DML', `Review the ${scope.command} without an outer WHERE clause before running it.`);
     const controller = session.controller = new AbortController(), text = driverText(sql, this.dialect);
     const timer = timeoutMs ? setTimeout(() => controller.abort(), timeoutMs) : undefined;
     const started = performance.now();
     let answer;
     try {
       const connection = await this._connect(session, controller.signal);
+      this._assertPlace(session);
+      this._assertAllowed(session, sql);
+      if (session.isPart && ['COMMIT', 'END'].includes(words(sql, this.dialect)[0]?.word)) this._assertWhole(session);
       answer = await connection.run(text, { skipRows, maxRows, signal: controller.signal });
+      if (connection.state().inTransaction && mayWrite(sql, this.dialect)) session.changed = true;
     } catch (error) {
       const cancelled = controller.signal.aborted && error.code !== 'ROCKETBRAIN_CANCELLED' ? fail('ROCKETBRAIN_CANCELLED', error.message) : error;
       if (error.sqlState && !cancelled.message.startsWith('[')) cancelled.message = `[${[error.sqlState, error.vendorCode || ''].filter(Boolean).join('][')}] ${cancelled.message}`;
+      this._withLoss(session, cancelled);
       this._observe(session);
       cancelled.state = this._state(session);
       throw cancelled;
@@ -125,23 +244,26 @@ class LiveConsoleService {
   async readRows(sql, { sessionId, size = 500, signal } = {}, each) {
     const session = this._session(sessionId);
     if (session.controller) throw fail('ROCKETBRAIN_SESSION_BUSY', 'This console already has a running query.');
+    this._assertKept(session);
     const controller = session.controller = new AbortController(), stop = () => controller.abort();
     if (signal?.aborted) stop(); else signal?.addEventListener('abort', stop, { once: true });
     let connection, rowCount = 0;
     try {
       connection = await this._connect(session, controller.signal);
+      this._assertPlace(session);
+      this._assertAllowed(session, sql);
       const [first] = (await connection.cursor(driverText(sql, this.dialect), { signal: controller.signal })).results ?? [];
       if (!first?.columns.length) throw fail('ROCKETBRAIN_DATABASE', 'This statement gives no rows.');
-      let { columns, fields } = gridHead(first);
+      let { columns, fields } = gridHead(first, this.dialect);
       for (let more = true, part; more; rowCount += part.rows.length) {
         part = (await connection.next({ maxRows: size, signal: controller.signal })).results?.at(-1) ?? { rows: [] };
         more = part.truncated === true;
-        if (part.columns?.length) ({ columns, fields } = gridHead(part));
+        if (part.columns?.length) ({ columns, fields } = gridHead(part, this.dialect));
         if (part.rows.length || !rowCount) await each({ columns, fields, rows: part.rows });
         if (controller.signal.aborted) throw fail('ROCKETBRAIN_CANCELLED', 'The statement was cancelled.');
       }
       return { rowCount };
-    } finally {
+    } catch (error) { throw this._withLoss(session, error); } finally {
       signal?.removeEventListener('abort', stop);
       await Promise.resolve(connection?.leave()).catch(() => {});
       session.controller = undefined;
@@ -154,7 +276,7 @@ class LiveConsoleService {
     const executedAt = answer.executedAt ?? ended;
     const before = item => item.start ?? Math.max(0, skipRows);
     // `cut` has the places [row, column] of the values of which only the beginning was read.
-    const grid = item => ({ ...gridHead(item), rows: item.rows, rowCount: item.rows.length, truncated: Boolean(item.truncated), ...(item.cut?.length && { cut: item.cut }),
+    const grid = item => ({ ...gridHead(item, this.dialect), rows: item.rows, rowCount: item.rows.length, truncated: Boolean(item.truncated), ...(item.cut?.length && { cut: item.cut }),
       durationMs: Math.round((ended - started) * 100) / 100, affectedRows: 0, warningCount: messages.length,
       executionMs: Math.round(executedAt - started), fetchingMs: Math.round(ended - executedAt), ...(before(item) > 0 && { startRow: before(item) + 1 }) });
     const affectedRows = updated.reduce((sum, item) => sum + Math.max(0, item.updated), 0);
@@ -166,6 +288,8 @@ class LiveConsoleService {
   /** The columns of the table behind a result, with what its grid has to know to change them. Undefined where this is no table of its own. */
   async gridTable({ table, schema, catalog }, sessionId) {
     const session = this._session(sessionId);
+    // These know no schemas: shop.box is a table of another database.
+    if (!catalog && ['mysql', 'mariadb'].includes(this.dialect)) [catalog, schema] = [schema, undefined];
     if (!writable(this.dialect) || session.controller || !session.connection || session.connection.closed()) return undefined;
     const connection = session.connection, at = connection.state(), byCatalog = this._source.switches === 'catalog';
     const place = { catalog: catalog ?? (byCatalog ? at.catalog : undefined) ?? '', schema: schema ?? (byCatalog ? undefined : at.schema) ?? '' };
@@ -176,9 +300,11 @@ class LiveConsoleService {
     const found = columns[0], key = connection.keys ? await connection.keys({ catalog: found.catalog ?? '', schema: found.schema ?? '', table: found.table }) : columns.filter(item => item.primaryKey).map(item => item.name);
     const links = connection.links ? await connection.links({ catalog: found.catalog ?? '', schema: found.schema ?? '', table: found.table }).catch(() => []) : [];
     const linked = new Set(links.flatMap(link => link.columns).map(name => name.toLowerCase()));
-    return { table: found.table, schema: found.schema ?? undefined, catalog: found.catalog ?? undefined, current: !found.schema || found.schema === at.schema, keySize: key.length, readOnly: session.readOnly,
-      columns: columns.map(item => ({ name: item.name, type: typeText(item), kind: kindOf(item.typeName, item.jdbcType ?? undefined), nullable: item.nullable !== false, defaultValue: item.defaultValue ?? null,
-        primaryKey: key.includes(item.name), autoIncrement: item.autoIncrement === true, generated: item.generated === true, foreignKey: linked.has(item.name.toLowerCase()) })) };
+    // `home` is the database, where a name needs it as well once the console works in another one.
+    const home = byCatalog && found.catalog && found.catalog !== found.schema ? found.catalog : undefined;
+    return { table: found.table, schema: found.schema ?? undefined, catalog: found.catalog ?? undefined, ...(home && { home }), current: (!found.schema || found.schema === at.schema) && (!home || home === at.catalog), keySize: key.length, readOnly: session.readOnly,
+      columns: columns.map(item => ({ name: item.name, type: typeText(item, this.dialect), kind: kindOf(item.typeName, item.jdbcType ?? undefined), nullable: item.nullable !== false, defaultValue: item.defaultValue ?? null,
+        primaryKey: key.includes(item.name), autoIncrement: item.autoIncrement === true, generated: isCalculated(item, this.dialect) === true, foreignKey: linked.has(item.name.toLowerCase()) })) };
   }
   /** The foreign keys of a table and those of other tables that point at it: [{ columns, catalog, schema, table, referenced, incoming }]. */
   async gridLinks({ table, schema, catalog }, sessionId) {
@@ -190,12 +316,18 @@ class LiveConsoleService {
    * `report(statement)` is called before each and answers a function for its outcome.
    */
   async submitRows(statements, { sessionId, report = () => () => {} }) {
-    const { session, connection } = await this._idle(sessionId);
-    const controller = session.controller = new AbortController(), own = session.autocommit, mark = 'rocketbrain_grid', server = this.dialect === 'sqlserver';
+    const { session, connection } = await this._ready(sessionId);
+    this._assertPlace(session);
+    if (session.readOnly) throw fail('ROCKETBRAIN_READ_ONLY', READ_ONLY);
+    const isBegun = connection.state().inTransaction, own = session.autocommit && !isBegun, mark = isBegun ? savepointOf(this.dialect) : undefined;
+    // Where no change waits for Commit yet, the whole transaction is this Submit, which every engine can take back. One that a statement
+    // began with autocommit on is not ended by the driver, but by the statement of its user.
+    const isAlone = !isBegun || !mark && !session.changed && !session.autocommit;
+    const controller = session.controller = new AbortController();
     let marked = false, at;
     try {
       if (own) await connection.setAutocommit(false);
-      else { await connection.run(server ? `SAVE TRANSACTION ${mark}` : this.dialect === 'derby' ? `SAVEPOINT ${mark} ON ROLLBACK RETAIN CURSORS` : `SAVEPOINT ${mark}`, { maxRows: 1, signal: controller.signal }); marked = true; }
+      else if (mark) { await connection.run(mark.set, { maxRows: 1, signal: controller.signal }); marked = true; }
       for (const statement of statements) {
         at = statement;
         const done = report(statement), started = performance.now();
@@ -211,18 +343,42 @@ class LiveConsoleService {
         }
       }
       at = undefined;
-      if (own) await connection.commit();
+      if (own) await this._commit(session, connection);
+      else {
+        if (mark) await this._release(connection, mark);
+        session.changed = true;
+      }
     } catch (error) {
-      if (own) await connection.rollback().catch(() => {});
-      else if (marked) await connection.run(server ? `ROLLBACK TRANSACTION ${mark}` : `ROLLBACK TO SAVEPOINT ${mark}`, { maxRows: 1 }).catch(() => {});
       if (at) error.statement = at;
-      throw error;
+      // A deadlock has taken everything back already.
+      if (!isAlone && isTransactionEnd(connection, error)) error.message = error.message.replace(' All changes will be rolled back.', '');
+      else if (isAlone) await connection.rollback().catch(() => this._abandon(session, connection));
+      // Without its savepoint nothing of this Submit has run.
+      else if (isOpen(connection) && (marked ? !await this._goBack(connection, mark) : !mark)) error.message = withMore(error.message.replace(' All changes will be rolled back.', ''), NOT_ALONE);
+      throw this._withLoss(session, error);
     } finally {
-      if (own) await connection.setAutocommit(true).catch(() => {});
+      // Turning autocommit on commits, so a connection that did not take its changes back is not used again.
+      if (own && session.connection === connection) await connection.setAutocommit(true).catch(() => this._abandon(session, connection));
       session.controller = undefined;
       this._revision++;
       this._observe(session);
     }
+  }
+
+  /** Gives a savepoint up. One that stays harms nobody but Derby; a lost connection is another matter. */
+  async _release(connection, { release }) {
+    if (release) await connection.run(release, { maxRows: 1 }).catch(error => { if (!isOpen(connection)) throw error; });
+  }
+  /** Goes back to a savepoint. False when the engine does not know it any more, as after a deadlock. */
+  async _goBack(connection, mark) {
+    try { await connection.run(mark.back, { maxRows: 1 }); } catch { return false; }
+    await this._release(connection, mark).catch(() => {});
+    return true;
+  }
+  /** A connection that is lost during the commit leaves open whether the server has done it. */
+  async _commit(session, connection) {
+    try { await connection.commit(); }
+    catch (error) { if (!isOpen(connection)) { session.changed = false; error.message = withMore(error.message, UNSURE); } throw error; }
   }
 
   async observeSqlExecutionContext(id) {
@@ -238,19 +394,37 @@ class LiveConsoleService {
     if (session.controller) throw fail('ROCKETBRAIN_SESSION_BUSY', 'Finish the running query of this console first.');
     return { session, connection };
   }
+  /** The same for what changes something: it does not go on before its user knows that earlier changes are gone. */
+  async _ready(id) { this._assertKept(this._session(id)); return this._idle(id); }
   _expect(session, expected) {
     if (expected !== undefined && session.connectionId !== expected) throw fail('ROCKETBRAIN_DATABASE', 'This console reconnected after its menu opened. Open the menu again.');
   }
   async _change(id, expectedConnectionId, action) {
-    const { session, connection } = await this._idle(id);
+    const { session, connection } = await this._ready(id);
     this._expect(session, expectedConnectionId);
     try { await action(connection, session); }
-    catch (error) { this._observe(session); error.state = this._state(session); throw error; }
+    // What is refused here is no statement in the middle of a run: its user goes on with new changes.
+    catch (error) { this._withLoss(session, error); session.isPart = false; this._observe(session); error.state = this._state(session); throw error; }
     this._observe(session);
     return this._state(session);
   }
-  commit({ sessionId, expectedConnectionId } = {}) { return this._change(sessionId, expectedConnectionId, connection => connection.commit()); }
-  rollback({ sessionId, expectedConnectionId } = {}) { return this._change(sessionId, expectedConnectionId, connection => connection.rollback()); }
+  commit({ sessionId, expectedConnectionId } = {}) {
+    return this._change(sessionId, expectedConnectionId, async (connection, session) => {
+      if (FAILS_WHOLE.has(this.dialect) && connection.state().inTransaction) await connection.run('SELECT 1', { maxRows: 1 }).catch(error => {
+        if (!isOpen(connection)) throw error;
+        throw fail('ROCKETBRAIN_TRANSACTION_FAILED', `Nothing was committed: a statement of this transaction failed, and ${connection.server.product} takes back all of its changes then. Roll back and make them again.`);
+      });
+      this._assertWhole(session);
+      await this._commit(session, connection);
+    });
+  }
+  rollback({ sessionId, expectedConnectionId } = {}) {
+    // What a lost connection took with it is taken back already.
+    const session = this._session(sessionId);
+    if (this._isLost(session)) session.lost = false;
+    session.isPart = false;
+    return this._change(sessionId, expectedConnectionId, connection => connection.rollback());
+  }
   begin({ sessionId } = {}) { return this.setAutocommit(false, { sessionId }); }
   setAutocommit(enabled, { sessionId, expectedConnectionId, beforeChange } = {}) {
     return this._change(sessionId, expectedConnectionId, async (connection, session) => {
@@ -262,7 +436,13 @@ class LiveConsoleService {
   setReadOnly(readOnly, { sessionId } = {}) {
     return this._change(sessionId, undefined, async (connection, session) => {
       if (connection.state().inTransaction) throw fail('ROCKETBRAIN_DATABASE', 'Commit or roll back before changing the console mode.');
-      await connection.setReadOnly(readOnly); session.readOnly = readOnly;
+      // A driver that cannot change it is no reason to write: then the statements are refused here (_assertAllowed).
+      await this._outside(session, connection, () => connection.setReadOnly(readOnly)).catch(error => { if (!isOpen(connection) || !readOnly && connection.state().readOnly) throw error; });
+      session.readOnly = readOnly;
+      if (readOnly || !session.isOpenedReadOnly || this.engine !== 'sqlite') return;
+      // SQLite opened the file itself for reading only, and that stays so for this connection.
+      await this._abandon(session, connection);
+      try { await this._connect(session); } catch (error) { session.readOnly = true; throw error; }
     });
   }
   async getTransactionIsolation({ sessionId } = {}) { const { session } = await this._idle(sessionId); return this._state(session); }
@@ -270,7 +450,7 @@ class LiveConsoleService {
     return this._change(sessionId, expectedConnectionId, async (connection, session) => {
       if (connection.state().inTransaction) throw fail('ROCKETBRAIN_DATABASE', 'Commit or roll back before changing the isolation level.');
       beforeChange?.();
-      await connection.setIsolation(level); session.isolation = selection === 'explicit' ? level : undefined;
+      await this._outside(session, connection, () => connection.setIsolation(level)); session.isolation = selection === 'explicit' ? level : undefined;
     });
   }
 
@@ -283,10 +463,10 @@ class LiveConsoleService {
   setConsoleSchema(schema, { sessionId, expectedConnectionId, expectedDatabase, beforeChange } = {}) {
     return this._change(sessionId, expectedConnectionId, async (connection, session) => {
       if (session.database !== expectedDatabase) throw fail('ROCKETBRAIN_DATABASE', 'The console changed. Open its schema list again.');
-      if (schema === session.database) return;
+      if (schema === session.database) { session.astray = undefined; return; }
       if (!this._source.switches) throw fail('ROCKETBRAIN_UNSUPPORTED', `${connection.server.product} has no current schema to change.`);
       beforeChange?.();
-      await this._switch(connection, schema); session.schema = schema;
+      await this._switch(connection, schema); session.astray = undefined;
     });
   }
 
@@ -298,14 +478,19 @@ class LiveConsoleService {
   /**
    * Tables and columns for completion and inspections, read beside the consoles so that none of them waits. Of a very large schema only a part
    * of the tables comes with its columns, and those of `named`; the others are `unread`. `all` reads every column, for what works on whole tables.
+   * The drivers of Oracle, H2 and Derby list the synonyms with the tables, often without columns, and HSQLDB is asked for them. Those of SQL Server, and the routines of every engine, nobody asks for here.
    */
   async metadata(database, { named = [], all: isWhole = false } = {}) {
     this._open();
     const connection = await this._reader(), { name, where } = this._place(connection, database);
-    const { tables, truncated } = await connection.tables({ ...where, limit: MOST_TABLES });
+    const { tables: listed, truncated } = await connection.tables({ ...where, limit: MOST_TABLES }); if (this.dialect === 'hsqldb') listed.push(...await synonymsOf(connection, name));
+    // Firebird keeps its own tables beside those of the user, and its driver names them first.
+    const isOfSystem = item => /^SYSTEM\b/u.test(item.kind ?? ''), system = listed.filter(isOfSystem), tables = system.length ? [...listed.filter(item => !isOfSystem(item)), ...system] : listed;
     const { columns, truncated: isCut } = isWhole || tables.length <= TABLES_AHEAD ? await connection.columns({ ...where, limit: isWhole ? MOST_COLUMNS : COLUMNS_AHEAD }) : { columns: [], truncated: true };
-    const objects = new Map(tables.map(item => [item.name, { name: item.name, kind: /VIEW/u.test(item.kind ?? '') ? 'view' : 'table', comment: item.comment, columns: [], indexes: [], foreignKeys: [], checks: [], ...(item.virtual && { virtual: true }) }]));
-    for (const column of columns) { const own = objects.get(column.table)?.columns; own?.push(columnOf(column, own.length)); }
+    const objects = new Map(tables.map(item => [item.name, { name: item.name, kind: /VIEW/u.test(item.kind ?? '') ? 'view' : 'table', comment: item.comment, columns: [], indexes: [], foreignKeys: [], checks: [], ...(item.virtual && { virtual: true }), ...(isOfSystem(item) && { system: true }), ...(/SYNONYM/u.test(item.kind ?? '') && { synonym: true }) }]));
+    // Which columns are the key decides in PostgreSQL what may stand beside a GROUP BY. Its driver tells the keys of a schema at once, the others would be asked for each table.
+    const keys = this.dialect === 'postgresql' && !isCut && connection.schemaKeys ? await connection.schemaKeys(where).catch(error => { if (connection.closed()) throw error; }) : undefined;
+    for (const column of columns) { const own = objects.get(column.table)?.columns; own?.push(columnOf(keys ? { ...column, primaryKey: Boolean(keys.get(column.table)?.includes(column.name)) } : column, own.length, this.dialect)); }
     if (isCut) {
       // The table where the reading stopped may have more columns than came.
       const last = objects.get(columns.at(-1)?.table);
@@ -325,7 +510,7 @@ class LiveConsoleService {
     for (const table of names) {
       // A view may stand on a table that is gone. It has no columns to tell, and the others have.
       const { columns } = await connection.columns({ ...where, table }).catch(error => { if (connection.closed()) throw error; return { columns: [] }; });
-      found.set(table, columns.map(columnOf));
+      found.set(table, columns.map((column, at) => columnOf(column, at, this.dialect)));
     }
     return found;
   }
@@ -336,6 +521,13 @@ class LiveConsoleService {
     if (!connection.links) return found;
     for (const table of names) found[table] = await connection.links({ ...where, table }).catch(() => []);
     return found;
+  }
+  /** What Database Explorer shows of a table, `object`: { catalog, schema, name } as it was listed. Many of them are read faster here than by a process for each. */
+  async describe(object, { signal } = {}) {
+    this._open();
+    const connection = await this._reader();
+    if (signal?.aborted) throw fail('ROCKETBRAIN_CANCELLED', 'The statement was cancelled.');
+    return connection.report({ operation: 'describe', object, signal });
   }
   captureSqlTypeCompletionCatalog(_id, schema) { return this.metadata(schema).then(async catalog => ({ catalog, referenceContext: { sqlMode: [], serverVersion: catalog.serverVersion, dialect: this.dialect, database: catalog.database } })); }
   async _reader() {
@@ -349,7 +541,7 @@ class LiveConsoleService {
   async reconnect(id) {
     const session = this._session(id);
     if (session.controller) throw fail('ROCKETBRAIN_SESSION_BUSY', 'Cancel or finish the current query before reconnecting.');
-    const previous = session.connection; session.connection = undefined;
+    const previous = session.connection; session.connection = undefined; session.changed = session.lost = false;
     await previous?.close();
     await this._connect(session);
     return this._state(session);

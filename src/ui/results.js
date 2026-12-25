@@ -791,7 +791,7 @@
   // WHERE and ORDER BY of a table stand above its rows, half of the width each, with the earlier ones behind the icon.
   // `keptTexts` is what stood in each field when it was last written or asked with: what was typed since then stays. `askedTableQuery` is
   // the query on its way to the host, whose record still has the one before, and `nextTableQuery` what was asked for behind it.
-  let shownTableQuery, askedTableQuery, nextTableQuery;
+  let shownTableQuery, askedTableQuery, nextTableQuery, givenTableQuery;
   const keptTexts = { where: '', order: '' };
   /**
    * Makes a field of the bar a line of SQL: its words have the colours of a console, the bracket at the caret shows its partner, and
@@ -882,6 +882,8 @@
     };
     /** The keys of the list, while it is open. Answers whether the key was one of them. */
     const key = event => {
+      // Behind Ctrl+A the caret is at no word any more, and a taken row would go into the whole text.
+      if (list && input.selectionStart !== input.selectionEnd) close();
       const plain = !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey, step = { ArrowDown: 1, ArrowUp: -1, PageDown: 8, PageUp: -8 }[event.key];
       if (event.key === ' ' && event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey) open(true);
       else if (!list || !plain) return false;
@@ -896,7 +898,8 @@
     input.addEventListener('scroll', () => { line.style.transform = `translateX(${-input.scrollLeft}px)`; });
     input.addEventListener('keyup', event => { paint(); if (list && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) open(); });
     input.addEventListener('mouseup', () => { close(); paint(); });
-    for (const name of ['focus', 'select']) input.addEventListener(name, paint);
+    input.addEventListener('focus', paint);
+    input.addEventListener('select', () => { if (input.selectionStart !== input.selectionEnd) close(); paint(); });
     input.addEventListener('blur', () => { close(); paint(); });
     return { box, paint, key };
   }
@@ -935,7 +938,7 @@
       toolIcon(clear, '×');
       clear.title = 'Clear';
       clear.setAttribute('aria-label', `Clear ${label}`);
-      clear.onclick = () => { input.value = ''; clear.hidden = true; field.paint(); if (current()?.tableQuery?.[kind] || askedTableQuery?.[kind]) queryTable(current(), { [kind]: '' }); else input.focus(); };
+      clear.onclick = () => { input.value = ''; clear.hidden = true; field.paint(); if ([current()?.tableQuery, askedTableQuery, nextTableQuery].some(query => query?.[kind])) queryTable(current(), { [kind]: '' }); else input.focus(); };
       half.append(history, caption, field.box, clear);
       bar.append(half);
     }
@@ -974,6 +977,8 @@
       // Changes of the grid that were not given up a moment ago are not asked about again.
       if (!record.hasDraft && Object.entries(next).some(([kind, text]) => text.trim() !== query[kind])) askTableQuery(record, next);
     }
+    // A condition from outside this page, as that of F4 on a foreign key, takes the place of a text that was not sent.
+    if (query.given !== givenTableQuery) { givenTableQuery = query.given; keptTexts.where = $('table-where').value; shownTableQuery = undefined; }
     if (!askedTableQuery && !nextTableQuery && shown !== shownTableQuery) {
       for (const kind of ['where', 'order']) {
         const input = $('table-' + kind);
@@ -5195,6 +5200,7 @@
     // A mark turns at the press; the answer of the extension comes later and has the last word.
     const choose = name => {
       if (name in documentationOptions) takeDocumentationOptions({ ...documentationOptions, [name]: !documentationOptions[name] });
+      at.isSized = name === 'fontSize';
       vscode.postMessage({ type: 'documentationOption', id: at.record.id, name, ...place });
     };
     const rows = [['Open in Documentation Tool Window', 'Ctrl+Q', () => { at.cell.focus({ preventScroll: true }); showValueDoc(at.record, at.cell, at.position); }],
@@ -5275,6 +5281,8 @@
   document.addEventListener('keydown', event => {
     if (!valueDoc || ['Control', 'Shift', 'Alt', 'Meta'].includes(event.key)) return;
     if (valueDocMenu?.contains(document.activeElement)) {
+      // A shortcut of the window, as Alt+1, goes on to it.
+      if (event.altKey || event.metaKey || event.ctrlKey && event.key.toLowerCase() !== 'q') return;
       const items = [...valueDocMenu.querySelectorAll('button:not(:disabled)')], index = items.indexOf(document.activeElement);
       if (event.key === 'Escape') { closeValueDocMenu(); valueDoc.querySelector('.result-value-doc-more')?.focus({ preventScroll: true }); }
       else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') items[(index + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus({ preventScroll: true });
@@ -7190,6 +7198,8 @@
       return;
     }
     if (event.data?.type === 'documentationOptions') { takeDocumentationOptions(event.data.documentation); return; }
+    // The focus comes back to the page a moment after that window has gone, or it is somewhere else.
+    if (event.data?.type === 'documentationSized') { const at = valueDocAt; setTimeout(() => { if (at && valueDocAt === at && !document.hasFocus()) closeValueDoc(); }, 300); return; }
     if (event.data?.type === 'databaseOutput') {
       if (event.data.sessions) clientSessions = event.data.sessions;
       if (Array.isArray(event.data.entries)) databaseOutputEntries = event.data.entries;
@@ -7927,7 +7937,21 @@
   document.addEventListener('pointerdown', event => {
     if (editingCell?.inline && directEditing(current()) && !$('grid').contains(event.target)) finishInlineCell();
   }, true);
-  window.addEventListener('blur', () => { if (editingCell?.inline && directEditing(current())) vscode.postMessage({ type: 'cellLeft', id: editingCell.id }); });
+  // The menu that the window opens over a text of this page, the one with Paste, has the focus while it is open. It belongs to the popup or the
+  // cell editor under it, which gets the focus back. Code OSS marks the page as long as the menu is there.
+  let asksWindowMenu = false;
+  const leavings = [], hasWindowMenu = () => document.body.classList.contains('vscode-context-menu-visible');
+  /** Calls `run` when the focus has gone to another place, also when it went there by way of that menu. */
+  const whenLeft = run => { leavings.push(run); };
+  const left = () => { for (const run of leavings) run(); };
+  // The focus comes back a moment after the menu has gone, or it is somewhere else. The same when no menu came.
+  const awaitFocus = () => setTimeout(() => { if (hasWindowMenu()) return; asksWindowMenu = false; if (!document.hasFocus()) left(); }, 300);
+  document.addEventListener('contextmenu', event => { asksWindowMenu = !event.defaultPrevented; });
+  for (const name of ['pointerdown', 'keydown']) document.addEventListener(name, () => { asksWindowMenu = false; }, true);
+  window.addEventListener('blur', () => { if (asksWindowMenu) awaitFocus(); else left(); });
+  new MutationObserver(changes => { if (asksWindowMenu && !hasWindowMenu() && changes.some(({ oldValue }) => oldValue?.includes('vscode-context-menu-visible'))) awaitFocus(); })
+    .observe(document.body, { attributes: true, attributeFilter: ['class'], attributeOldValue: true });
+  whenLeft(() => { if (editingCell?.inline && directEditing(current())) vscode.postMessage({ type: 'cellLeft', id: editingCell.id }); });
   $('grid').addEventListener('wheel', event => {
     if (Math.abs(event.deltaY) > Math.abs(event.deltaX) && !event.ctrlKey && !event.shiftKey) {
       moveScroll(event.deltaY > 0 ? 'next' : 'previous', true);
@@ -8010,9 +8034,15 @@
     const cell = event.target.closest('[data-result-cell]');
     if (cell && openCellMenu(cell, event.clientX, event.clientY)) event.preventDefault();
   });
+  let lastFocused;
+  document.addEventListener('focusin', event => { lastFocused = event.target; });
   window.addEventListener('focus', () => setTimeout(() => {
     const active = document.activeElement;
-    if (active && active !== document.body) return;
+    // It may have gone again by now, and would be taken back.
+    if (!document.hasFocus() || active && active !== document.body) return;
+    // The page forgets which element had the focus when the window, another process, takes it. A field gets it again: what is typed next would
+    // change a cell otherwise.
+    if (lastFocused?.isConnected && lastFocused.matches('input:enabled, textarea:enabled') && lastFocused.getClientRects().length) { lastFocused.focus({ preventScroll: true }); return; }
     if (document.querySelector('dialog[open]')) return;
     if (!gridTabCell && $('grid').querySelector('table') && $('grid').getClientRects().length) { $('grid').focus({ preventScroll: true }); return; }
     if (!gridTabCell?.isConnected || !gridTabCell.getClientRects().length) return;
@@ -8035,8 +8065,10 @@
     if (popup && !popup.contains(event.target)) closeDataExtractors();
   }, true);
   // A press or a key beside this page is not told to it: the menus go with the focus, which stays where it went.
-  window.addEventListener('blur', () => {
-    closeHeaderMenu(); closeColumnMenu(); closeCellMenu(); closeLocalFilterPopup(); closeDataExtractors(); closeToolbarMenu(); closeValueDoc();
+  whenLeft(() => {
+    closeHeaderMenu(); closeColumnMenu(); closeCellMenu(); closeLocalFilterPopup(); closeDataExtractors(); closeToolbarMenu();
+    // The window of its font size takes the focus, and the documentation shows every step of it.
+    if (valueDocAt?.isSized) { valueDocAt.isSized = false; closeValueDocMenu(); } else closeValueDoc();
     if (querySqlPopupResultId !== undefined) closeQuerySqlPopup();
   });
   $('result-header-menu').addEventListener('keydown', event => {

@@ -61,11 +61,8 @@ module.exports = oneShot.slice(0, boundary) + String.raw`
                                 if (maxRows < 1 || maxRows > 500) throw new SQLException("Invalid row limit", "RB001");
                                 query(connection, metadata, sql, maxRows);
                             } else throw new SQLException("Protocol operation invalid", "RB001");
-                        } catch (SQLException error) {
-                            String state = error.getSQLState();
-                            emit("E", state != null && state.matches("[A-Z0-9]{5}") ? state : "JDBC0");
                         } catch (Exception | LinkageError error) {
-                            emit("E", "JDBC0");
+                            failed(error);
                         } finally {
                             try { rollbackReadOnly(connection, metadata); }
                             catch (SQLException error) { break; }
@@ -74,12 +71,8 @@ module.exports = oneShot.slice(0, boundary) + String.raw`
                     rollbackReadOnly(connection, metadata);
                 }
             }
-        } catch (SQLException error) {
-            String state = error.getSQLState();
-            try { emit("E", state != null && state.matches("[A-Z0-9]{5}") ? state : "JDBC0"); }
-            catch (Exception ignored) { }
         } catch (Exception | LinkageError error) {
-            try { emit("E", "JDBC0"); }
+            try { failed(error); }
             catch (Exception ignored) { }
         }
     }

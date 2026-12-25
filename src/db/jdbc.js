@@ -13,6 +13,9 @@ const { postgresJdbcUrl, validatePostgreSqlQuery } = require('./postgresql-jdbc'
 const { parsePostgreSqlPlanQuery, normalizePostgreSqlPlan } = require('./postgresql-plan');
 const { gridNames, wireGridEdit } = require('./postgresql-grid');
 const { driverDetails } = require('./connection-test-diagnostics');
+const { engineSentence, withEngineSentence } = require('./jdbc-safe-error');
+const { credentialFreeJdbcUrl } = require('./jdbc-url-credentials');
+const { firebirdUrlWithCharacterSet } = require('./firebird-jdbc-route');
 const source = require('./jdbc-worker-source.json');
 const sessionSource = require('./jdbc-session-worker-source');
 
@@ -27,6 +30,10 @@ const text = (value, maximum) => typeof value === 'string' && Buffer.byteLength(
 const isHash = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 const classPattern = /^(?:[A-Za-z_$][A-Za-z0-9_$]*\.)+[A-Za-z_$][A-Za-z0-9_$]*$/;
 const localPath = value => text(value, 4096) && path.isAbsolute(value) && !/^\\\\/.test(value);
+// Drivers and Java itself write their messages in the language of Windows. The program speaks English; the country stays the user's.
+const jvmLanguage = '-Duser.language=en';
+const workerOptions = ['-Xmx256m', '-XX:ActiveProcessorCount=2', jvmLanguage, '-Duser.home=.', '-Djava.io.tmpdir=.',
+  '--class-path', '.', '--source', '25', 'DriverWorker.java'];
 
 async function driverCopy(file, destination, signal) {
   if (!localPath(file) || path.extname(file).toLowerCase() !== '.jar') throw fail('JAR', 'Choose one local JDBC driver JAR.');
@@ -52,15 +59,18 @@ async function driverCopy(file, destination, signal) {
   } finally { await handle.close(); }
 }
 
+/**
+ * Removes the folder of a worker with everything the driver left in it: Derby writes a log, DuckDB unpacks its library there, and a JVM
+ * does not remove either. A link is removed, not followed. An answer that is there already must not be lost because a file stays.
+ */
+const removeWorkerFolder = folder => fs.rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {});
+
 async function scratch(action) {
   const folder = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), 'rocketbrain-jdbc-'));
   const driver = path.join(folder, 'driver.jar'), worker = path.join(folder, 'DriverWorker.java');
   const libraries = Array.from({ length: maxLibraries }, (_, index) => path.join(folder, 'library-' + index + '.jar'));
   try { return await action({ folder, driver, worker, libraries }); }
-  finally {
-    for (const file of [worker, driver, ...libraries]) await fs.unlink(file).catch(cause => { if (cause.code !== 'ENOENT') throw cause; });
-    await fs.rmdir(folder);
-  }
+  finally { await removeWorkerFolder(folder); }
 }
 
 async function inspect(file, destination, signal, knownClasses) {
@@ -149,16 +159,25 @@ function credentials(value) {
   const noAuth = value.authMode === 'no-auth';
   if (noAuth && (value.user !== '' || value.password !== ''))
     throw fail('CONNECTION', 'No auth cannot send a JDBC user name or password.');
-  return { url: value.url, user: value.user, password: value.password, noAuth };
+  return { url: firebirdUrlWithCharacterSet(value.url), user: value.user, password: value.password, noAuth };
+}
+
+/** What the driver said, for the window. A driver may repeat what it was given, so nothing is taken from it where the URL holds a secret. */
+function tellerOf({ url, password }) {
+  if (!credentialFreeJdbcUrl(url)) return () => undefined;
+  // A short password is hidden where it stands alone, not inside other words.
+  const edge = password.length > 3 ? ['', ''] : ['(?<![\\p{L}\\p{N}])', '(?![\\p{L}\\p{N}])'];
+  const secret = password && new RegExp(edge.join(password.replace(/[\\^$.*+?()[\]{}|]/gu, '\\$&')), 'gu');
+  return (state, number, sentence) => engineSentence(state, number, secret ? sentence?.replace(secret, '***') : sentence);
 }
 
 function wire(value) { return Buffer.from(String(value), 'utf8').toString('base64'); }
 
-function response(output, operation, onDriverLog) {
+function response(output, operation, onDriverLog, tell = () => undefined) {
   const isPlan = planOperations.has(operation);
   const lines = output.trimEnd().split(/\r?\n/);
-  const columns = [], rows = [], objects = [], keys = [], links = [], indexes = [];
-  let connection, truncated, plan, relation, updated;
+  const columns = [], rows = [], objects = [], keys = [], links = [], indexes = [], untold = [];
+  let connection, truncated, plan, relation, updated, gone = false;
   for (const line of lines) {
     const [marker, type, ...encoded] = line.split('\t');
     if (marker !== protocol) throw fail('PROTOCOL', 'The JDBC driver returned an unsupported response.');
@@ -168,7 +187,7 @@ function response(output, operation, onDriverLog) {
       try { onDriverLog?.({ provider: fields[0], level: fields[1] }); } catch { }
       continue;
     }
-    if (type === 'E' && fields.length === 1 && /^[A-Z0-9]{5}$/.test(fields[0])) {
+    if (type === 'E' && fields.length === 3 && (fields[0] === null || /^[A-Z0-9]{5}$/.test(fields[0]))) {
       if (fields[0] === 'RB001') throw fail('LIMIT', 'The JDBC result has a column or value above the supported limit.');
       if (fields[0] === 'RB002') throw fail('JAR', 'The JDBC driver bytes changed after approval.');
       if (fields[0] === 'RB003') throw fail('READ_ONLY', 'The JDBC driver did not accept a read-only connection.');
@@ -181,9 +200,13 @@ function response(output, operation, onDriverLog) {
       if (fields[0] === 'RB010') throw fail('PLAN_LOCK', 'Measured PostgreSQL plans require scoped MAINTAIN permission, table ownership or equivalent lock privileges.');
       if (fields[0] === 'RB011') throw fail('PLAN_BUSY', 'The PostgreSQL table has a conflicting schema or maintenance lock. Prepare another review when the table is available.');
       if (fields[0] === 'RB012') throw fail('LOG_UNSUPPORTED', 'This JDBC driver logging configuration is unavailable.');
-      if (fields[0] === 'JDBC0') throw fail('DRIVER', 'The JDBC driver could not be initialized. Check its class and separate dependencies.');
-      throw Object.assign(fail('SERVER', 'The JDBC operation failed (SQLSTATE ' + fields[0] + ').'),
-        driverDetails({ sqlState: fields[0] }, connection?.version));
+      const [state, number, sentence] = fields;
+      if (state === 'JDBC0') {
+        const problem = fail('DRIVER', 'The JDBC driver could not be initialized. Check its class and separate dependencies.'), said = tell(null, 0, sentence);
+        throw withEngineSentence(problem, said && problem.message + '\n' + said);
+      }
+      throw withEngineSentence(Object.assign(fail('SERVER', state ? 'The JDBC operation failed (SQLSTATE ' + state + ').' : 'The JDBC operation failed.'),
+        driverDetails({ sqlState: state }, connection?.version)), tell(state, Number(number), sentence));
     }
     if (type === 'P' && isPlan && !plan) {
       const [version, relation] = fields;
@@ -209,23 +232,27 @@ function response(output, operation, onDriverLog) {
       rows.push({ version, values });
     } else if (type === 'U' && operation === 'grid-update' && !updated && fields.length === 2 && /^-?\d{1,19}$/.test(fields[0])) {
       updated = { identity: fields[0], value: fields[1], committed: true };
-    } else if (type === 'I' && operation === 'catalog' && fields.length === 6) {
-      const [product, version, driver, driverVersion, catalog, schema] = fields;
-      connection = { product, version, driver, driverVersion, catalog, schema };
-    } else if (type === 'T' && operation === 'catalog' && fields.length === 4 && objects.length < 500) {
+    } else if (type === 'I' && operation === 'catalog' && fields.length === 8) {
+      const [product, version, driver, driverVersion, catalog, schema, fold, mark] = fields;
+      connection = { product, version, driver, driverVersion, catalog, schema, names: namesFrom(fold, mark) };
+    } else if (type === 'T' && operation === 'catalog' && fields.length === 4 && objects.length < 5000) {
       const [catalog, schema, name, kind] = fields;
       objects.push({ catalog, schema, name, kind });
-    } else if (type === 'C' && ['query', 'describe'].includes(operation) && fields.length === 6 && columns.length < 250) {
+    } else if (type === 'C' && ['query', 'describe'].includes(operation) && fields.length === 6 && columns.length < (operation === 'query' ? 250 : 5000)) {
       const [name, jdbcType, typeName, nullable, precision, scale] = fields;
       columns.push({ name, jdbcType: Number(jdbcType), typeName, nullable: nullable === '1' || nullable === 'YES' ? true :
         nullable === '0' || nullable === 'NO' ? false : null,
       precision: precision === null ? null : Number(precision), scale: scale === null ? null : Number(scale) });
-    } else if (type === 'A' && operation === 'describe' && columns.length && fields.length === 3) {
-      const [comment, defaultValue, autoIncrement] = fields;
-      Object.assign(columns.at(-1), { ...(comment && { comment }), ...(defaultValue && { defaultValue: defaultValue.trim() }), ...(autoIncrement === 'YES' && { autoIncrement: true }) });
+    } else if (type === 'A' && operation === 'describe' && columns.length && fields.length === 4) {
+      const [comment, defaultValue, autoIncrement, generated] = fields;
+      // The driver of Firebird says both of a column that numbers itself.
+      Object.assign(columns.at(-1), { ...(comment && { comment }), ...(defaultValue && { defaultValue: defaultValue.trim() }),
+        ...(autoIncrement === 'YES' ? { autoIncrement: true } : generated === 'YES' && { generated: true }) });
     } else if (type === 'K' && operation === 'describe' && fields.length === 3) keys.push(fields);
-    else if (type === 'X' && operation === 'describe' && fields.length === 6) links.push(fields);
+    else if (type === 'X' && operation === 'describe' && fields.length === 8) links.push(fields);
     else if (type === 'N' && operation === 'describe' && fields.length === 4) indexes.push(fields);
+    else if (['U', 'Q', 'J'].includes(type) && operation === 'describe' && fields.length === 2) untold.push([type, ...fields]);
+    else if (type === 'G' && operation === 'describe' && fields.length === 1 && !columns.length) gone = true;
     else if (type === 'R' && operation === 'query' && rows.length < 500 && fields.length === columns.length) rows.push(fields);
     else if (type === 'D' && !isPlan && operation !== 'grid-update' && fields.length === 1 && ['true', 'false'].includes(fields[0]) &&
         truncated === undefined) truncated = fields[0] === 'true';
@@ -241,17 +268,33 @@ function response(output, operation, onDriverLog) {
   if (operation === 'grid-update') return updated;
   if (operation === 'grid-read') return { relation, columns, rows, truncated };
   if (operation === 'catalog') return { connection, objects, truncated };
-  return operation === 'query' ? { columns, rows, truncated } : { columns, ...constraints(keys, links, indexes), truncated };
+  if (operation === 'query') return { columns, rows, truncated };
+  const parts = constraints(keys, links, indexes);
+  for (const [type, name, told] of untold) {
+    const column = columns.find(item => item.name === name), index = parts.indexes.find(item => item.name === name);
+    if (type === 'Q' && column) Object.assign(column, { generated: true, defaultValue: told ?? undefined });
+    if (type === 'J' && index) index.definition = told;
+    // The columns of a key have no direction.
+    if (type === 'U' && index) parts.keys.push({ name: told, primary: false, columns: index.columns.map(column => column.replace(/ desc$/u, '')), index: name });
+  }
+  return { columns, ...parts, truncated, ...(gone && { gone }) };
 }
+
+/** How a connection takes a name without quotes, as src/db/grid-statements.js asks for it: { fold: 'upper' | 'lower' | 'any' | 'none', mark }. */
+const namesFrom = (fold, mark) => ({ fold: ['upper', 'lower', 'any'].includes(fold) ? fold : 'none', mark: (mark ?? '"').trim() });
+
+// What happens to a row when the one it refers to is changed or deleted (java.sql.DatabaseMetaData.importedKey…). The others change nothing.
+const RULES = { 0: 'cascade', 2: 'set null', 4: 'set default' };
 
 /** The rows of a driver, one for each column, as the keys, foreign keys and indexes of a table. */
 function constraints(keys, links, indexes) {
   const bySequence = (one, other) => Number(one[0]) - Number(other[0]), found = { keys: [], foreignKeys: [], indexes: [] };
   if (keys.length) found.keys.push({ name: keys[0][1] || null, primary: true, columns: [...keys].sort(bySequence).map(([, , column]) => column) });
-  for (const [sequence, name, schema, table, column, referenced] of links) {
+  for (const [sequence, name, schema, table, column, referenced, onUpdate, onDelete] of links) {
     let link = found.foreignKeys.at(-1);
     // A driver without names starts every key with its first column.
-    if (!link || Number(sequence) === 1 || link.name !== (name || null)) found.foreignKeys.push(link = { name: name || null, schema: schema || undefined, table, columns: [], referenced: [] });
+    if (!link || Number(sequence) === 1 || link.name !== (name || null)) found.foreignKeys.push(link = { name: name || null, schema: schema || undefined, table, columns: [], referenced: [],
+      ...(RULES[onUpdate] && { onUpdate: RULES[onUpdate] }), ...(RULES[onDelete] && { onDelete: RULES[onDelete] }) });
     link.columns.push(column); link.referenced.push(referenced);
   }
   for (const [name, unique, column, where] of indexes) {
@@ -265,12 +308,11 @@ function constraints(keys, links, indexes) {
 /** The answer of a reader that ran in a console process, checked like the answer of the one-shot worker. */
 const readReport = (lines, operation) => response(lines.map(([tag, ...fields]) => [protocol, tag, ...fields.map(field => field === null ? '-' : wire(field))].join('\t')).join('\n'), operation);
 
-function execute(java, operation, directory, args, signal, onDriverLog) {
+function execute(java, operation, directory, args, signal, onDriverLog, tell) {
   if (signal?.aborted) return Promise.reject(fail('CANCELLED', 'JDBC operation cancelled.'));
   const allowed = new Set(['SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP', 'TMPDIR', 'LANG', 'LC_ALL']);
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => allowed.has(name.toUpperCase())));
-  const child = spawn(java.executable, ['-Xmx256m', '-XX:ActiveProcessorCount=2', '-Duser.home=.', '-Djava.io.tmpdir=.',
-    '--class-path', '.', '--source', '25', 'DriverWorker.java'], { cwd: directory, windowsHide: true, shell: false,
+  const child = spawn(java.executable, workerOptions, { cwd: directory, windowsHide: true, shell: false,
     env, stdio: ['pipe', 'pipe', 'ignore'] });
   const parts = [];
   let bytes = 0, interrupted, grace;
@@ -296,7 +338,7 @@ function execute(java, operation, directory, args, signal, onDriverLog) {
     child.once('close', code => {
       if (interrupted) return reject(interrupted);
       try {
-        const result = response(Buffer.concat(parts).toString('utf8'), operation, onDriverLog);
+        const result = response(Buffer.concat(parts).toString('utf8'), operation, onDriverLog, tell);
         if (code) throw fail('DRIVER', 'The JDBC JVM did not complete this operation.');
         resolve(result);
       } catch (cause) { reject(cause); }
@@ -371,7 +413,7 @@ async function runJdbc({ javaHome, profile, credential, operation, sql = '', obj
       payload, ...names,
       maxRows, approved.length - 1, ...approved.slice(1).map(item => item.sha256),
        profile.postgresql?.database || '', profile.postgresql?.schema || '', logLevel,
-       auth.noAuth ? '1' : '0'], signal, onDriverLog);
+       auth.noAuth ? '1' : '0'], signal, onDriverLog, tellerOf(auth));
     return request ? normalizePostgreSqlPlan({ ...result, database: profile.postgresql.database, request, measured }) : result;
   });
 }
@@ -383,7 +425,7 @@ async function openJdbcSession({ javaHome, profile, credential, signal }) {
   if (signal?.aborted) throw fail('CANCELLED', 'JDBC connection cancelled.');
   if (!isHash(profile?.sha256)) throw fail('JAR', 'Review the JDBC driver and its exact SHA-256 before connecting.');
   const driver = driverClass(profile.driverClass);
-  const auth = credentials(credential);
+  const auth = credentials(credential), tell = tellerOf(auth);
   const java = await javaExecutable(javaHome);
   const approved = [profile, ...(Array.isArray(profile.libraries) ? profile.libraries : [])];
   const root = await fs.realpath(os.tmpdir());
@@ -392,16 +434,7 @@ async function openJdbcSession({ javaHome, profile, credential, signal }) {
     worker: path.join(folder, 'DriverWorker.java'),
     libraries: Array.from({ length: maxLibraries }, (_, index) => path.join(folder, 'library-' + index + '.jar')) };
   let child, termination, clean = false;
-  const cleanup = async () => {
-    if (clean) return;
-    clean = true;
-    // Never recursively remove a driver-controlled directory. These are the
-    // only files this session creates; Derby may additionally write derby.log.
-    for (const file of [files.worker, files.driver, ...files.libraries, path.join(folder, 'derby.log')]) {
-      await fs.unlink(file).catch(cause => { if (cause.code !== 'ENOENT') throw cause; });
-    }
-    await fs.rmdir(folder).catch(cause => { if (cause.code !== 'ENOENT' && cause.code !== 'ENOTEMPTY') throw cause; });
-  };
+  const cleanup = async () => { if (clean) return; clean = true; await removeWorkerFolder(folder); };
   try {
     const observed = await inspectClasspath(profile.jar, driver,
       approved.slice(1).map(item => item.jar), files, signal);
@@ -412,9 +445,7 @@ async function openJdbcSession({ javaHome, profile, credential, signal }) {
     await fs.writeFile(files.worker, sessionSource, { flag: 'wx', mode: 0o600 });
     const allowed = new Set(['SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP', 'TMPDIR', 'LANG', 'LC_ALL']);
     const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => allowed.has(name.toUpperCase())));
-    child = spawn(java.executable, ['-Xmx256m', '-XX:ActiveProcessorCount=2', '-Duser.home=.', '-Djava.io.tmpdir=.',
-      '--class-path', '.', '--source', '25', 'DriverWorker.java'],
-    { cwd: folder, windowsHide: true, shell: false, env, stdio: ['pipe', 'pipe', 'ignore'] });
+    child = spawn(java.executable, workerOptions, { cwd: folder, windowsHide: true, shell: false, env, stdio: ['pipe', 'pipe', 'ignore'] });
     let output = '', active, stopped = false, failure, tail = Promise.resolve();
     termination = new Promise(resolve => {
       child.once('error', () => { failure = fail('JAVA', 'The independent JDBC JVM could not start.');
@@ -451,7 +482,7 @@ async function openJdbcSession({ javaHome, profile, credential, signal }) {
         if (marker !== protocol) { stop(fail('PROTOCOL', 'The JDBC worker returned an unsupported response.')); return; }
         if (type === 'D' || type === 'E') {
           const pending = active; active = undefined;
-          try { pending.resolve(response(pending.lines.join('\n'), pending.operation)); }
+          try { pending.resolve(response(pending.lines.join('\n'), pending.operation, undefined, tell)); }
           catch (cause) { pending.reject(cause); }
         }
       }
@@ -518,4 +549,5 @@ async function openJdbcSession({ javaHome, profile, credential, signal }) {
   }
 }
 
-module.exports = { examineJdbcDriver, runJdbc, openJdbcSession, readReport, reportQuery, inspectClasspath, credentials, classpathFingerprint, maxLibraries, javaExecutable, copyJdbcDriverArtifact: driverCopy };
+module.exports = { examineJdbcDriver, runJdbc, openJdbcSession, namesFrom, readReport, reportQuery, inspectClasspath, credentials, classpathFingerprint, maxLibraries, javaExecutable,
+  jvmLanguage, removeWorkerFolder, copyJdbcDriverArtifact: driverCopy };

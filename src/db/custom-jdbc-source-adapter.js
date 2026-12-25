@@ -213,7 +213,9 @@ function createCustomJdbcSourceAdapter({ state, isTrusted = () => true, driverAp
         ...(logLevel && { logLevel }), ...(onDriverLog && { onDriverLog }) });
     } catch (error) {
       if (signal?.aborted || error?.code === 'ROCKETBRAIN_JDBC_CANCELLED') throw cancelled();
-      throw fail('The JDBC source connection failed. Review the driver, URL, user, and password.');
+      const failure = fail('The JDBC source connection failed. Review the driver, URL, user, and password.');
+      failure.connectionDiagnostic = driverDetails(error, error?.serverVersion);
+      throw failure;
     }
     try {
       trusted();
@@ -229,6 +231,13 @@ function createCustomJdbcSourceAdapter({ state, isTrusted = () => true, driverAp
     changed();
     return catalog;
   };
+  /** Opens a source as it was saved then, as the adapters of the other engines do: Refresh and changes made from Database Explorer read it again so. */
+  const openSaved = async ({ id, revision, password, signal } = {}) => {
+    trusted();
+    if (!stored().some(item => item.id === id && item.revision === revision))
+      throw fail('The custom JDBC data source changed. Reopen its settings.');
+    return open({ id, password, signal });
+  };
   const active = () => {
     if (disposed || !isTrusted() || !opened || !driverApi.connectionId() ||
         opened.connectionId !== driverApi.connectionId() || driverApi.active()?.id !== opened.driverId) return null;
@@ -241,7 +250,7 @@ function createCustomJdbcSourceAdapter({ state, isTrusted = () => true, driverAp
     opened = undefined;
     changed();
   }
-  return { list, normalize: normalizeCustomJdbcSource, test, save, remove, open, active, close,
+  return { list, normalize: normalizeCustomJdbcSource, test, save, remove, open, openSaved, active, close,
     dispose() { close(); rebindProofs.clear(); disposed = true; } };
 }
 

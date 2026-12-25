@@ -893,6 +893,8 @@ class ResultsView {
         const names = { popupFirst: 'PopupFirst', onHover: 'MouseMove', fontSize: 'FontSize' };
         if (Object.hasOwn(names, msg.name)) await v.commands.executeCommand('rocketbrain.sql.documentation' + names[msg.name],
           ...Number.isFinite(msg.x) && Number.isFinite(msg.y) ? [{ x: msg.x, y: msg.y }] : []);
+        // The window of the font size is gone, maybe by a key that led elsewhere, of which the page hears nothing.
+        if (msg.name === 'fontSize') await view.webview.postMessage({ type: 'documentationSized' });
       } else if (msg.type === 'documentResultCell') {
         if (!liveSurface() || !v.workspace.isTrusted || activeRecord() !== record) {
           throw Error('Select a current result cell in the active grid.');
@@ -1301,15 +1303,20 @@ class ResultsView {
         !Number.isSafeInteger(skipRows) || skipRows < 0 && skipRows !== -maxRows) {
       throw Error('This result cannot read another page. Run the statement again.');
     }
+    // Other rows take the place of these, and a cell that is changed meanwhile would go with them: no cell opens until they are there.
+    const wasBusy = record.editBusy, hold = isHeld => { record.editBusy = wasBusy || isHeld && Boolean(record.result.edit); };
     // Last Page: a table counts its rows and reads the last of them, a console reads its statement to the end.
     if (skipRows < 0 && pager.statement) {
-      await this.countResultRows(record);
+      hold(true);
+      try { await this.countResultRows(record); }
+      catch (error) { hold(false); this.send(); throw error; }
       skipRows = Math.max(0, record.countedRows - maxRows);
       toEnd = true;
     }
     const last = skipRows < 0;
     const entryId = `${record.id}:page:${crypto.randomUUID()}`;
     record.paging = true;
+    hold(true);
     const sql = pager.statement?.(skipRows, maxRows);
     this.databaseOutput.begin({ ...record, ...(sql && { sql }), id: entryId, clientUri: pager.clientUri, outputSchema: pager.outputSchema });
     this.sendDatabaseOutput();
@@ -1317,7 +1324,7 @@ class ResultsView {
     let result, error;
     try { result = await pager.fetch(skipRows, maxRows); }
     catch (caught) { error = caught; }
-    finally { record.paging = false; }
+    finally { record.paging = false; hold(false); }
     this.databaseOutput.finish(entryId, last && result ? { ...result, fromEnd: maxRows } : result, error && (error.message || String(error)), result?.state ?? error?.state);
     this.sendDatabaseOutput();
     if (!error && !record.closing && this.history.includes(record)) {
@@ -1555,9 +1562,9 @@ class ResultsView {
   }
   /** Whose rows a result has, as its statements name it, and the SQL of its source. */
   statementTarget(record) {
-    const fields = record.result.fields || [], first = fields[0], { dialect = 'mysql' } = record;
+    const { naming } = record.result, fields = record.result.fields || [], first = fields[0], { dialect = 'mysql' } = record;
     const oneTable = first?.originalTable && fields.length === record.result.columns.length && fields.every(field => field.originalTable === first.originalTable && field.schema === first.schema);
-    return { dialect, table: oneTable ? [first.schema, first.originalTable].filter(Boolean).map(name => quoteName(name, dialect)).join('.') : 'MY_TABLE' };
+    return { dialect, naming, table: oneTable ? [first.schema, first.originalTable].filter(Boolean).map(name => quoteName(name, dialect, naming)).join('.') : 'MY_TABLE' };
   }
   /** What the Export Data window has to know of a result. A statement that only reads is run again for all of its rows (see begin); the others give those that were read. */
   exportedGrid(record) {

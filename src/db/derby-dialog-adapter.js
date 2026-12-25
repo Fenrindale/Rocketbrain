@@ -5,9 +5,10 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { examineJdbcDriver, openJdbcSession } = require('./jdbc');
 const { derbyProfile, derbyLibraries, derbyDriverClass, derbyJdbcUrl } = require('./derby-jdbc-route');
+const { connectionValidationError } = require('./connection-test-diagnostics');
 
 const storageKey = 'rocketbrain.derby.profiles.v1';
-const fail = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_DERBY_DIALOG' });
+const fail = message => connectionValidationError('ROCKETBRAIN_DERBY_DIALOG', message);
 const hash = value => typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value);
 const validId = value => typeof value === 'string' && /^[a-f0-9-]{36}$/iu.test(value);
 const selectedKinds = new Set(['TABLE', 'BASE TABLE', 'VIEW']);

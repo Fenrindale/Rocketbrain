@@ -93,7 +93,7 @@ function liveCompletions(text, offset, { dialect, catalog }) {
   const typed = /[\p{L}\p{N}_$]*$/u.exec(sql.slice(0, caret))[0], start = caret - typed.length, before = list.filter(item => item.end <= start), last = before.at(-1);
   const fits = value => value.toLowerCase().startsWith(typed.toLowerCase()), objects = [...(catalog?.tables ?? []), ...(catalog?.views ?? [])];
   const write = name => writeName(name, dialect), used = relations(list);
-  const objectItem = item => ({ label: item.name, kind: 'table', detail: item.kind === 'view' ? 'view' : 'table', insertText: write(item.name) });
+  const objectItem = item => ({ label: item.name, kind: 'table', detail: item.kind === 'view' ? 'view' : 'table', insertText: write(item.name), ...(item.system && { system: true }) });
   const columnItems = entry => (objects.find(item => sameName(item.name, entry.table))?.columns ?? []).map(column => ({ label: column.name, kind: 'column', detail: `${entry.alias} · ${column.type}`, insertText: write(column.name) }));
   let offered;
   if (last?.sign === '.') {
@@ -118,7 +118,9 @@ function registerLiveCompletion(vscode, { dialectOf, catalogOf }) {
       if (catalogOf(document)?.coverage?.columns === 'partial') { const own = statementAt(text, offset, dialect); isLate = (await analysisOf(vscode)?.columnsNamed(document, text.slice(own.start, own.end)))?.isLate === true; }
       const found = liveCompletions(text, offset, { dialect, catalog: catalogOf(document) }), items = found.map(value => {
         const item = new vscode.CompletionItem(value.label, vscode.CompletionItemKind[kinds[value.kind]]);
-        item.detail = value.detail; item.insertText = value.insertText; item.sortText = order.indexOf(value.kind) + value.label.toLowerCase();
+        item.detail = value.detail; item.insertText = value.insertText;
+        // The tables an engine keeps for itself stand behind those of the user.
+        item.sortText = order.indexOf(value.kind) + (value.system ? '~' : '') + value.label.toLowerCase();
         return item;
       });
       // Of more than this the next letter brings others, and the columns that are still to come.
