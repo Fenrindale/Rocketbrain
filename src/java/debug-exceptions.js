@@ -55,9 +55,9 @@ function checkEngine(policy, build) {
 // The exception breakpoints of the Breakpoints window are the workbench's; what they ask for is held here for the window and given
 // to the debugger, not written into the project (IntelliJ IDEA keeps breakpoints out of the project's files). A workspace setting
 // written by hand is still read until the window asks for others, and again after it changes.
-function createExceptionControls(vscode, { run, ensureTrusted, engineState, hasSessions, output }) {
+function createExceptionControls(vscode, { run, ensureTrusted, engineState, hasSessions, output, tell = () => {} }) {
   let queued = Promise.resolve();
-  let applied, held;
+  let applied, held, actions = {};
   const config = () => vscode.workspace.getConfiguration?.('rocketbrain.java');
   const get = () => held ?? exceptionPolicy(config()?.get(setting));
 
@@ -90,6 +90,14 @@ function createExceptionControls(vscode, { run, ensureTrusted, engineState, hasS
     if (!vscode.workspace.workspaceFolders?.length) throw Error('Open a Java workspace to share exception filters with its debug sessions.');
     held = policy;
     return sync(true);
+  }
+
+  // A program that starts gets them with its filters, one that runs is told at once.
+  async function act(value) {
+    const next = exceptionActions(value);
+    if (JSON.stringify(next) === JSON.stringify(actions)) return;
+    actions = next;
+    await tell(next);
   }
 
   const prompts = {
@@ -125,7 +133,15 @@ function createExceptionControls(vscode, { run, ensureTrusted, engineState, hasS
       void sync(true).catch(error => output.appendLine('Java exception filters could not be applied. ' + error.message));
     }
   });
-  return { get, update, edit, sync, dispose() { listener?.dispose(); } };
+  return { get, update, edit, sync, act, actions: () => actions, dispose() { listener?.dispose(); } };
 }
 
-module.exports = { createExceptionControls, exceptionPolicy, debugSettings, classFilter };
+// What a hit of an exception breakpoint stops and logs, by the name of its class; '' stands for any exception.
+const EXCEPTION_ACTIONS_REQUEST = 'rocketbrain/exceptionActions';
+function exceptionActions(value) {
+  const entries = value && typeof value === 'object' && !Array.isArray(value) ? Object.entries(value) : [];
+  return Object.fromEntries(entries.filter(([name, told]) => (name === '' || binaryClassName.test(name)) && told && typeof told === 'object').slice(0, 25)
+    .map(([name, told]) => [name, Object.fromEntries(['mode', 'condition'].filter(key => typeof told[key] === 'string' && told[key].trim()).map(key => [key, told[key]]))]));
+}
+
+module.exports = { createExceptionControls, exceptionPolicy, exceptionActions, debugSettings, classFilter, EXCEPTION_ACTIONS_REQUEST };

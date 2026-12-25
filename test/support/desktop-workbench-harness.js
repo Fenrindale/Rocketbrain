@@ -159,7 +159,8 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
         { group: '4_save', command: { id: 'workbench.action.files.saveAs', title: { value: 'Save &&As...', original: 'Save As...' } } },
         { group: '2_open', command: { id: 'workbench.action.files.openFileFolder', title: { value: 'Open...', original: 'Open...' } },
           when: contextKeyExpr.equals('isMacNative', true) }, ...registered];
-      if (key === 'main') return [...nativeMenus, { submenu: 'go', title: 'Go' },
+      if (key === 'main') return [...nativeMenus, { order: 1, submenu: 'file', title: 'File' }, { order: 2, submenu: 'edit', title: 'Edit' }, { order: 4, submenu: 'view', title: 'View' },
+        { order: 5, submenu: 'go', title: 'Go' }, { order: 6, submenu: 'run', title: 'Run' }, { order: 8, submenu: 'help', title: 'Help' },
         { submenu: { id: 'MenubarSelectionMenu' }, title: 'Selection' },
         { submenu: { id: 'MenubarTerminalMenu' }, title: 'Terminal' }, ...registered];
       return [...nativeMenus, ...registered];
@@ -487,9 +488,10 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const nativeHostIdentifier = () => {};
   const accessibilitySignalIdentifier = () => {};
   const themeIdentifier = () => {};
-  const customEditorLabelIdentifier = Symbol();
+  const customEditorLabelIdentifier = () => {};
   // The names the patched CustomEditorLabelService was given last (Database | Query Files and Consoles).
-  const customEditorLabels = settings.customEditorLabelService ?? { names: undefined, setRocketbrainNames(names) { this.names = [...names]; } };
+  const customEditorLabels = settings.customEditorLabelService ?? { names: undefined, setRocketbrainNames(names) { this.names = [...names]; },
+    getName(resource) { return this.names?.find(([key]) => key === resource.toString())?.[1]; } };
   const editorIdentifier = () => {};
   // Every expression can be negated, as in Code OSS, which writes each one out as a list of alternatives. `terms` counts them and `opposite`
   // those of its negation. A condition with very many stops the window for good, so it is an error here.
@@ -936,6 +938,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     settings.accessibilitySignalService ?? { async playSound(sound, many) { events.push(['play-sound', sound.fileName, many]); } },
     { getColorTheme: () => settings.colorTheme ?? { settingsId: 'Rocketbrain Dark', themeTokenColors: [], colorMap: {}, getDefault: () => undefined } },
     { onWillShutdown(fn) { shutdownListeners.add(fn); return { dispose() { shutdownListeners.delete(fn); } }; } },
+    customEditorLabels,
   );
 
   const header = title.querySelector('.rb-workbench-header');

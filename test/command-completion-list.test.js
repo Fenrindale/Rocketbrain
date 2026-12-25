@@ -30,6 +30,12 @@ test('the patch of the suggestion list refuses a changed file, and a missing or 
   }
 });
 
+test('a row gets no private member that each row has', () => {
+  // completionModel.ts has a copy of the type of a row, which leaves out what is private, and the build stops where that is not optional. Only the
+  // compiler tells so: what runs these sources in the tests drops the types.
+  const { edits } = files.find(file => file.sourcePath.endsWith('/suggest.ts')); for (const [, after] of edits) assert.doesNotMatch(after, /\tprivate (?!\w+\?:)/);
+});
+
 test('the source build patches the suggestion list and lists its files', () => {
   const patcher = read('desktop/patch-workbench.cjs'), manifest = read('scripts/source-patch-manifest.cjs'); assert.match(patcher, /patchCommandListSource\(file, fs\.readFileSync/); assert.match(patcher, /for \(const \{ name, text \} of commandLists\) fs\.writeFileSync\(name, text\);/);
   for (const file of files) assert.ok(manifest.includes(`'${file.sourcePath}'`), file.sourcePath);
@@ -401,7 +407,11 @@ test('a blank anywhere else is asked and answered as before', real, async () => 
   assert.equal((await run(patched, 'name|;', '..go ', { language: 'kotlin' })).asked.at(-1), 'engine name..go at a sign  ', 'only Java has commands');
   // With the commands switched off, and in a line that asks for none, the list of the build does what Code OSS does.
   const off = { 'rocketbrain.java.commandCompletion': false };
-  for (const [code, keys, settings] of [['name|;', '..tr a<<b', off], ['name|;', '.tr a<<', off], ['|', 'name tr<<<', off], ['// name|', ' tr a<<', {}]]) for (const late of [0, 300]) { const options = { late, settings, members: ['trim', 'name', 'also'] }; assert.deepEqual(await run(patched, code, keys, options), await run(original, code, keys, options), `${code} ${keys}`); }
+  for (const [code, keys, settings] of [['name|;', '..tr a<<b', off], ['name|;', '.tr a<<', off], ['|', 'name tr<<<', off], ['// name|', ' tr a<<', {}]]) for (const late of [0, 300]) {
+    const options = { late, settings, members: ['trim', 'name', 'also'] }, own = await run(patched, code, keys, options), plain = await run(original, code, keys, options);
+    // Where the answer is late and no row of it fits the letter that was typed meanwhile, the word is asked for once more (java-argument-typing.test.js).
+    if (late) own.asked.splice(plain.asked.length, own.asked.slice(plain.asked.length).filter(line => line.endsWith('name..trb by hand')).length); assert.deepEqual(own, plain, `${code} ${keys}`);
+  }
 });
 
 // ---- a filter of one word behind the dots

@@ -38,6 +38,24 @@ test('typed letters narrow the list, and Escape takes them back before it closes
   await list.start('askList', { id: 'c', rows: [], title: 'Data Grids' }); assert.deepEqual(await list.rows(), ['Nothing to show']); await list.page.evaluate(() => commands.askClose('c')); assert.equal(await list.answer(), 'nothing', 'what is no longer wanted closes');
 });
 
+test('a key that takes the focus out of a list ends it, and the focus stays where it went', options, async t => {
+  const list = await open(t), start = () => list.start('askList', { id: 'a', title: 'File Structure', rows }), there = () => list.page.locator('.rb-ask').count(); await list.page.evaluate(() => {
+    const root = document.querySelector('.monaco-workbench'), tool = document.createElement('input'), frame = document.createElement('iframe'); tool.id = 'tool'; frame.id = 'frame'; frame.srcdoc = '<input>'; root.append(tool, frame);
+    // What the workbench does with the keys that the list leaves to it.
+    window.addEventListener('keydown', event => { if (event.ctrlKey && event.key === 'z' || event.altKey && event.key === '1') tool.focus(); if (event.altKey && event.key === '6') frame.contentWindow.focus(); });
+  }); await list.page.waitForTimeout(60);
+  for (const [key, place] of [['Control+z', 'tool'], ['Alt+1', 'tool'], ['Alt+6', 'frame']]) { await start(); await list.keys(key); await list.page.waitForTimeout(20); assert.equal(await list.answer(), 'nothing', key); assert.equal(await there(), 0, key); assert.equal(await list.focused(), place, key); await list.page.locator('#before').focus(); }
+  // The list itself, and what only looks like a way out: another key, and a focus that somebody takes without a key.
+  await start(); await list.keys('ArrowDown', 'Control+b'); assert.equal(await list.answer(), 'waiting'); await list.keys('Escape'); assert.equal(await list.answer(), 'nothing'); assert.equal(await list.focused(), 'before');
+  await start(); await list.page.locator('#tool').focus(); assert.equal(await list.answer(), 'waiting'); assert.equal(await there(), 1); await list.page.getByText('Keymap').click(); assert.deepEqual(await list.answer(), [3]);
+});
+
+test('a window that a key opens over a list gives the focus back to where the list would have given it', options, async t => {
+  const list = await open(t); await list.page.evaluate(() => { window.others = []; window.addEventListener('keydown', event => { if (event.ctrlKey && event.key === 'e') { event.preventDefault(); void commands.askList({ id: `other${others.length}`, title: 'Recent Files', rows: [{ label: 'Lamp.java' }] }).then(value => { others.push(value); }); } }); });
+  // The list that had the focus is gone when the window over it closes, also with a third one in between.
+  for (const count of [1, 2]) { await list.start('askList', { id: 'a', title: 'File Structure', rows }); await list.keys('ArrowDown', ...Array(count).fill('Control+e')); assert.equal(await list.answer(), 'nothing'); assert.equal(await list.page.locator('.rb-ask').count(), 1); await list.keys('Escape'); assert.equal(await list.focused(), 'before', `${count}`); assert.equal(await list.page.locator('.rb-ask').count(), 0); }
+});
+
 test('several answers have check boxes and OK', options, async t => {
   const list = await open(t); await list.start('askList', { id: 'a', title: 'Tables', many: true, rows: [{ label: 'crate', isPicked: true }, { label: 'shelf' }, { label: 'part' }] }); if (process.env.RB_PD_SHOTS) await list.page.screenshot({ path: path.join(process.env.RB_PD_SHOTS, 'ask-many.png') });
   await list.keys('ArrowDown', ' '); await list.page.getByRole('option', { name: 'crate' }).click(); assert.deepEqual(await list.page.evaluate(() => [...document.querySelectorAll('.rb-ask-row')].map(row => row.getAttribute('aria-selected'))), ['false', 'true', 'false']); await list.page.getByRole('button', { name: 'OK' }).click(); assert.deepEqual(await list.answer(), [1]);

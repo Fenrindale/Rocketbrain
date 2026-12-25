@@ -4,7 +4,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const {
   listFileTemplates, listCopyrightProfiles, matchesFileScope, templateVariableError,
-  validIdentifier, checkPackage, writeTemplateFile, contained, physicalDirectory
+  validIdentifier, checkPackage, copyrightHeader, writeTemplateFile, contained, physicalDirectory
 } = require('./file-templates');
 const { runJavaScratch } = require('./scratch-engine');
 const { SCRATCH_NAME, storagePaths, regularScratch, migratedScratchPath, migrateLegacyScratchFiles } =

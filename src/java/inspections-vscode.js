@@ -65,8 +65,8 @@ function registerJavaInspections(context,vscode,{ java } = {}) {
     if (cancellation?.isCancellationRequested) throw Error('Java inspection cancelled.');
   }
 
-  function profiles(uri) {
-    return inspectionProfiles(vscode.workspace.getConfiguration('rocketbrain.java',uri).get('inspectionProfiles',[]));
+  function profiles() {
+    return inspectionProfiles(vscode.workspace.getConfiguration('rocketbrain.java').get('inspectionProfiles',[]));
   }
 
   function foldersFor(uri) {
@@ -169,7 +169,7 @@ function registerJavaInspections(context,vscode,{ java } = {}) {
     const folders = foldersFor(folderUri);
     const compilerRule = java && Object.hasOwn(compilerRules,ruleId) ? compilerRules[ruleId] : undefined;
     const chosen = compilerRule ? inspectionProfile({ name:compilerRule.label }) :
-      ruleId === undefined ? profiles(folderUri).find(profile => profile.name === profileName) : namedInspectionProfile(ruleId);
+      ruleId === undefined ? profiles().find(profile => profile.name === profileName) : namedInspectionProfile(ruleId);
     if (!chosen) throw Error('The selected Java inspection profile no longer exists.');
     if (fileMasks !== undefined && (fileUri || ruleId === undefined)) {
       throw Error('File masks apply when running a named Java inspection across a workspace scope.');
@@ -240,7 +240,7 @@ function registerJavaInspections(context,vscode,{ java } = {}) {
   async function chooseProfile() {
     const scope = await chooseScope();
     if (!scope) return;
-    const profilesInScope = profiles(scope.uri);
+    const profilesInScope = profiles();
     const choice = await vscode.window.showQuickPick([
       ...profilesInScope.map(profile => ({ label:profile.name,description:profile.include.join(', '),profile })),
       { label:'Edit Inspection Profiles',settings:true }

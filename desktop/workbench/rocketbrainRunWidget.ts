@@ -1,5 +1,6 @@
 import { gitChoice, gitDialog } from './rocketbrainGitDialogs.js';
 import type { GitDialogHost } from './rocketbrainGitDialogs.js';
+import { endWithFocus } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN RUN WIDGET
 // The run widget of the title bar: the chosen run configuration with its popup, the menu of the More Actions button and
@@ -93,7 +94,7 @@ export function openRunPopup(root: HTMLElement, options: RunPopupOptions): RunPo
 	const close = () => {
 		if (gone) return; gone = true;
 		child?.close(); options.owner?.child(undefined);
-		for (const [name, handler] of heard) document.removeEventListener(name, handler, true);
+		for (const [name, handler] of heard) document.removeEventListener(name, handler as EventListener, true);
 		const held = node.contains(document.activeElement);
 		node.remove();
 		if (held && before?.isConnected) before.focus({ preventScroll: true });
@@ -192,14 +193,16 @@ export function openRunPopup(root: HTMLElement, options: RunPopupOptions): RunPo
 		if (!popup.holds(target) && !options.opener?.contains(target)) close();
 	};
 	const heard: [string, (event: never) => void][] = [['keydown', keydown], ['keyup', keyup], ['pointerdown', outside]];
+	// A list of one of its rows belongs to it. When a key leads out of that one, all of them go.
+	endWithFocus(node, () => popup.closeAll(), () => before?.focus({ preventScroll: true }), place => popup.holds(place));
 	for (const [name, handler] of heard) document.addEventListener(name, handler as EventListener, true);
 	redraw(); root.append(node);
 	const box = node.getBoundingClientRect();
 	const at = options.at ?? { x: (view.innerWidth - box.width) / 2, y: (view.innerHeight - box.height) / 2 };
 	node.style.left = `${Math.max(0, Math.min(at.x, view.innerWidth - box.width - 4))}px`;
 	node.style.top = `${Math.max(0, Math.min(at.y, view.innerHeight - box.height - 4))}px`;
-	node.focus({ preventScroll: true });
 	options.owner?.child(popup);
+	node.focus({ preventScroll: true });
 	return popup;
 }
 

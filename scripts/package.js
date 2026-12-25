@@ -109,6 +109,7 @@ async function verifyArchive(archive, vsceManifest) {
     'dist/java-debug/JvmStringPages.java',
     'dist/java-debug/ForcedExecution.java',
     'dist/java-debug/DebugWindowRequests.java',
+    'dist/java-debug/BreakpointActions.java',
     'dist/android-debug/AndroidBreakpoint.java',
     'dist/ios-debug/simulator_lldb.py',
     'dist/java-debug/KmpClassLines.java',

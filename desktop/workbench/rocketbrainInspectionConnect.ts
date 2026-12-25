@@ -18,7 +18,7 @@ export interface InspectionConnectHost extends Omit<MarkupHost, 'editor'> {
 }
 export function connectInspections(host: InspectionConnectHost) {
 	const drops: { dispose(): void }[] = [], dialogs: GitDialogHost = Object.assign(host.dialogs, { menu: host.menu, pickFile: () => Promise.resolve(undefined), pickFolder: () => Promise.resolve(undefined) });
-	const settings = (more: object) => host.run('rocketbrain.desktop.settingsDialog', more), editScopes = () => void settings({ page: 'Appearance & Behavior > Scopes' }).catch(host.say), browse = (folder: string) => host.run<string>('rocketbrain.desktop.pickPath', { folder: true, title: 'Select Output Directory', open: folder });
+	const settings = (more: object) => host.run('rocketbrain.desktop.settingsDialog', more), browse = (folder: string) => host.run<string>('rocketbrain.desktop.pickPath', { folder: true, title: 'Select Output Directory', open: folder });
 	const results = createInspectionResults({
 		root: host.root, run: host.run, menu: host.menu, say: host.say, copy: host.copy, read: host.read, write: host.write, editor: host.editor, show: host.show, changed: host.changed, preview: host.preview, open: host.open,
 		act: request => host.run('rocketbrain.java.inspections.act', request), usages: () => host.run('rocketbrain.java.findUsages'), settings: inspection => void settings({ page: 'Editor > Inspections', ...inspection ? { inspection } : {} }).catch(host.say),
@@ -27,7 +27,7 @@ export function connectInspections(host: InspectionConnectHost) {
 	const isAsked = (value: unknown): value is InspectedAsked => ['inspect', 'cleanup', 'one', 'again'].includes((value as InspectedAsked | undefined)?.kind!) && Array.isArray((value as InspectedAsked).profiles);
 	const commands: Record<string, (...args: unknown[]) => unknown> = {
 		// "Configure…" opens the settings; the window comes back when they are closed.
-		ask: async asked => { if (!isAsked(asked) || dialogs.closeDialog) return undefined; const answer = await showInspectionScope(dialogs, asked, editScopes); if (answer?.configure) { await settings({ page: 'Editor > Inspections' }); await closed(); } return answer; },
+		ask: async asked => { if (!isAsked(asked) || dialogs.closeDialog) return undefined; const answer = await showInspectionScope(dialogs, asked, page => void settings({ page }).catch(host.say)); if (answer?.configure) { await settings({ page: 'Editor > Inspections' }); await closed(); } return answer; },
 		find: rows => Array.isArray(rows) && !dialogs.closeDialog ? showInspectionNames(dialogs, rows as InspectedName[]) : undefined,
 		export: asked => dialogs.closeDialog ? undefined : showInspectionExport(dialogs, asked as { format: string; title: string; folder: string }, browse),
 		show: report => results.take(report as InspectedReport), closeAll: () => results.closeAll(),

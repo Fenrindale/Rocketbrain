@@ -7,6 +7,7 @@ const M = require('./class-members');
 const G = require('./generate');
 const { languageRelease } = require('./editor-statements-vscode');
 const { changed, smallChange } = require('./introduce');
+const { selectIn } = require('../one-step-edit');
 const { Hint } = require('./refactoring-flows');
 const { offsetAt, pointAt } = require('./usage-target');
 
@@ -54,9 +55,11 @@ function createGenerateWindows(tools, classes, methods) {
     const { edits, placeOf } = G.composed(own, caret, texts, { imports, options: at.options }), after = changed(before, edits);
     await write({ files: [{ uri: at.uri, before: at.text, after, edits: smallChange(at.text, after).edits }], resources: [] }, { label });
     const editor = vscode.window.activeTextEditor; if (editor?.document.uri.toString() !== at.uri.toString()) return;
-    const behind = text => { const end = text.lastIndexOf('{\n') + 1; return [end, end]; }, [first, last] = (caretOf ?? behind)(texts[0].text), point = offset => { const { line, character } = pointAt(after, placeOf(0, offset)); return new vscode.Position(line, character); };
-    if (isBelow) { const end = placeOf(0, texts[0].text.length), below = pointAt(after, end + (/^[ \t]*\r?\n(?=[ \t]*\r?\n)/u.exec(after.slice(end))?.[0].length ?? 0)), place = new vscode.Position(below.line, below.character); editor.selection = new vscode.Selection(place, place); editor.revealRange?.(new vscode.Range(place, place)); return; }
-    editor.selection = new vscode.Selection(point(first), point(last)); editor.revealRange?.(new vscode.Range(point(0), point(last)));
+    const behind = text => { const end = text.lastIndexOf('{\n') + 1; return [end, end]; }, [first, last] = (caretOf ?? behind)(texts[0].text), point = offset => { const { line, character } = pointAt(after, offset); return new vscode.Position(line, character); };
+    /** Nothing is chosen, and nothing scrolls, where a key came before it. */
+    const choose = async (from, to, top) => { if (await selectIn(vscode, editor, after, [from, to])) editor.revealRange?.(new vscode.Range(point(top), point(to))); };
+    if (isBelow) { const end = placeOf(0, texts[0].text.length), below = end + (/^[ \t]*\r?\n(?=[ \t]*\r?\n)/u.exec(after.slice(end))?.[0].length ?? 0); return choose(below, below, below); }
+    await choose(placeOf(0, first), placeOf(0, last), placeOf(0, 0));
   }
 
   // ----- What the engine writes, as members of our own

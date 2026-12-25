@@ -17,8 +17,9 @@ const EXPECTED = 300, USUAL = { Variable: 9161, Field: 9162, Constant: 9162, Enu
 const TYPES = new Set(['Class', 'Interface', 'Enum', 'Struct', 'Constructor']), VALUES = new Set(['Field', 'Constant', 'EnumMember', 'Property']);
 
 /**
- * Where the caret stands: behind a dot, in an import or a package, at an annotation, behind new, or anywhere else. within: the string or
- * the comment around it, as textAround names it, where no code is written.
+ * Where the caret stands: behind a dot, in an import or a package, at an annotation, behind new, or anywhere else. receiver: the name before
+ * the dot. wanted: the type of the variable that gets the new object. within: the string or the comment around it, as textAround names it, where
+ * no code is written.
  */
 function completionPlace(text, offset) {
   let start = offset; while (start > 0 && /[\p{L}\p{N}_$]/u.test(text[start - 1])) start--;
@@ -26,7 +27,9 @@ function completionPlace(text, offset) {
   const line = text.slice(text.lastIndexOf('\n', start - 1) + 1, start), sign = text[before - 1];
   const kind = /^\s*(?:import|package)\b/u.test(line) ? 'import' : sign === '.' || text.slice(before - 2, before) === '::' ? 'member' : sign === '@' ? 'annotation' : /(?:^|[^\p{L}\p{N}_$])new$/u.test(text.slice(Math.max(0, before - 4), before)) ? 'new' : 'code';
   const receiver = kind === 'member' && sign === '.' ? /([\p{L}_$][\p{L}\p{N}_$]*)\s*$/u.exec(text.slice(Math.max(0, before - 200), before - 1))?.[1] : undefined;
-  const within = textAround(text, offset); return { start, prefix, kind, ...receiver ? { receiver } : {}, ...within ? { within } : {} };
+  // The name of the declared type in `Comparator<String> order = new`.
+  const wanted = kind === 'new' ? /([\p{L}_$][\p{L}\p{N}_$]*)\s*(?:<[^;(){}=]*>)?(?:\s*\[\s*\])*\s+[\p{L}_$][\p{L}\p{N}_$]*\s*=\s*new$/u.exec(text.slice(Math.max(0, before - 300), before))?.[1] : undefined;
+  const within = textAround(text, offset); return { start, prefix, kind, ...receiver ? { receiver } : {}, ...wanted ? { wanted } : {}, ...within ? { within } : {} };
 }
 
 /** The package and the imports of a source, which tell the classes that are near. */
@@ -51,6 +54,15 @@ function packageRank(name, near) {
   if (/^javax\./u.test(name)) return 9; if (/^java\./u.test(name)) return 8; return 6;
 }
 
+/**
+ * How near a class is that stands in `pack`: its package, or the class it is nested in. A nested class of a library that is not imported is seldom
+ * meant: java.util.Formatter.BigDecimalLayoutForm stood above java.math.BigDecimal.
+ */
+function holderRank(pack, name, near) {
+  const top = pack.replace(/(?:^|\.)\p{Lu}.*$/u, ''), rank = packageRank(pack, near);
+  return top === pack || !rank || near.packages.has(pack) || near.types.has(pack) || near.types.has(`${pack}.${name}`) ? rank : Math.max(5, packageRank(top, near)) + 0.5;
+}
+
 const nameOf = item => typeof item.label === 'string' ? item.label : item.label?.label ?? '';
 /** The class that has a member: String of "String.charAt(int index) : char". */
 const ownerOf = detail => /^([\p{L}\p{N}_$.<>?, ]+)\.[\p{L}\p{N}_$]+(?:\(| :|$)/u.exec(detail ?? '')?.[1]?.replace(/<.*$/u, '').split('.').at(-1);
@@ -73,9 +85,10 @@ function completionRank(item, { place, near, kindOf, recent = () => undefined })
   if (isType) {
     const holder = kind === 'Constructor' ? detail : detail || (typeof item.label === 'object' ? item.label.description : ''), pack = holder.includes('.') ? holder.slice(0, holder.lastIndexOf('.')) : typeof item.label === 'object' && item.label.description || '';
     // Behind new those that fit the expected type stand first, and among them what was chosen lately. A class is old there when its
-    // constructors are, as those of Integer: it comes behind the others that fit, and before what does not fit at all.
-    if (fits && place.kind === 'new') return [1, late ? late - 1000 : packageRank(pack, near) + (isOld ? 100 : 0), text];
-    return [late ? 2 : isOld ? 12 : 11, late || packageRank(pack, near), text];
+    // constructors are, as those of Integer: it comes behind the others that fit, and before what does not fit at all. Of a type that is not
+    // imported yet the engine doesn't know what fits it. The type itself does.
+    if ((fits || name === place.wanted) && place.kind === 'new') return [1, late ? late - 1000 : holderRank(pack, name, near) + (isOld ? 100 : 0), text];
+    return [late ? 2 : isOld ? 12 : 11, late || holderRank(pack, name, near), text];
   }
   if (place.kind === 'annotation') return [11, 5, text];
   if (kind === 'Module') return [13, 0, text];

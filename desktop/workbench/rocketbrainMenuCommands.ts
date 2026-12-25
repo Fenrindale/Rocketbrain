@@ -176,7 +176,7 @@ export function connectMenuCommands(host: MenuCommandsHost) {
 		if (host.tool()) return closeTabs('active');
 		const last = host.lastTool(), page = pageTabs(last); if (page && tabCount(page)) return void host.run(page + 'CloseTab');
 		const open = last && tabs(last).find(tab => chosen(tab) && cross(tab));
-		if (open) shutTab(open); else last?.hide();
+		if (open) shutTab(open); else last?.hide(); return undefined;
 	};
 	const closeTabs = async (which: 'active' | 'others' | 'all') => {
 		const page = pageTabs(); if (page) return void host.run(page + { active: 'CloseTab', others: 'CloseOthers', all: 'CloseAll' }[which]);
@@ -201,10 +201,10 @@ export function connectMenuCommands(host: MenuCommandsHost) {
 		const document = host.root.ownerDocument, view = document.defaultView!;
 		const create = (tag: string, className: string, text?: string): HTMLElement => { const element = document.createElement(tag); element.className = className; if (text !== undefined) element.textContent = text; return element; };
 		const context = {
-			tool: contexts.createKey('rocketbrain.tool.active', false), last: contexts.createKey('rocketbrain.tool.last', false), tabs: contexts.createKey('rocketbrain.tool.tabs', 0), closable: contexts.createKey('rocketbrain.tool.closable', 0),
-			side: contexts.createKey('rocketbrain.tool.side', false), place: contexts.createKey<string>('rocketbrain.tool.place', ''), kind: contexts.createKey<string>('rocketbrain.tool.kind', ''), mode: contexts.createKey<string>('rocketbrain.tool.viewMode', ''), modes: contexts.createKey<string>('rocketbrain.tool.viewModes', ''), lines: contexts.createKey('rocketbrain.view.lineNumbers', true), gutter: contexts.createKey('rocketbrain.view.gutterIcons', true),
-			guides: contexts.createKey('rocketbrain.view.indentGuides', true), bom: contexts.createKey<'yes' | 'no' | ''>('rocketbrain.file.bom', ''), power: contexts.createKey('rocketbrain.powerSave', false),
-			assistant: contexts.createKey('rocketbrain.presentationAssistant', false), auto: contexts.createKey('rocketbrain.processes.autoShow', false), direction: contexts.createKey<string>('rocketbrain.textDirection', 'content'),
+			tool: contexts.createKey<boolean>('rocketbrain.tool.active', false), last: contexts.createKey<boolean>('rocketbrain.tool.last', false), tabs: contexts.createKey<number>('rocketbrain.tool.tabs', 0), closable: contexts.createKey<number>('rocketbrain.tool.closable', 0),
+			side: contexts.createKey<boolean>('rocketbrain.tool.side', false), place: contexts.createKey<string>('rocketbrain.tool.place', ''), kind: contexts.createKey<string>('rocketbrain.tool.kind', ''), mode: contexts.createKey<string>('rocketbrain.tool.viewMode', ''), modes: contexts.createKey<string>('rocketbrain.tool.viewModes', ''), lines: contexts.createKey<boolean>('rocketbrain.view.lineNumbers', true), gutter: contexts.createKey<boolean>('rocketbrain.view.gutterIcons', true),
+			guides: contexts.createKey<boolean>('rocketbrain.view.indentGuides', true), bom: contexts.createKey<'yes' | 'no' | ''>('rocketbrain.file.bom', ''), power: contexts.createKey<boolean>('rocketbrain.powerSave', false),
+			assistant: contexts.createKey<boolean>('rocketbrain.presentationAssistant', false), auto: contexts.createKey<boolean>('rocketbrain.processes.autoShow', false), direction: contexts.createKey<string>('rocketbrain.textDirection', 'content'),
 		};
 		const on = (id: string, title: string, run: (...args: any[]) => unknown, precondition?: string, toggled?: string) => {
 			const when = (text: string | undefined) => text === undefined ? undefined : ContextKeyExpr.deserialize(text);

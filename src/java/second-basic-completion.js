@@ -5,6 +5,7 @@ const { lexJava, parseJavaTokens } = require('../spring/java');
 const { destination, samePoint, requestLocations } = require('./navigation-symbols');
 const {binaryAncestorEvidence,binaryProtectedItems} = require('./binary-ancestor-completion');
 const { closeSuggestions } = require('../close-suggestions');
+const { writeStep } = require('../one-step-edit');
 
 const COMMAND = 'rocketbrain.java.secondBasicCompletion';
 const BASIC_COMMAND = 'rocketbrain.java.invokeBasicCompletion';
@@ -661,13 +662,8 @@ function registerSecondBasicCompletion(vscode, { java, searchSymbols, requestHie
     // The editor names Tab only for this provider's focused item (desktop/java-completion-acceptance.cjs).
     // Enter inserts at the caret; Tab replaces the remainder of the identifier.
     const end = mode === 'tab' ? context.end : document.offsetAt(position);
-    const range = new vscode.Range(document.positionAt(context.start),document.positionAt(end));
-    const expected = text.slice(0,context.start) + selected.insert + text.slice(end);
-    if (await editor.edit(edit => edit.replace(range,selected.insert),{undoStopBefore:true,undoStopAfter:true}) &&
-        vscode.window.activeTextEditor === editor && document.getText() === expected) {
-      const caret = document.positionAt(context.start + selected.cursorOffset);
-      editor.selection = new vscode.Selection(caret,caret);
-    }
+    const caret = context.start + selected.cursorOffset;
+    await writeStep(vscode,editor,[{start:context.start,end,text:selected.insert}],[caret,caret],{text,within:[context.start,end]});
     clearInline();
   }
 
@@ -757,13 +753,8 @@ function registerSecondBasicCompletion(vscode, { java, searchSymbols, requestHie
         if (!indexIsCurrent() || !await selected.validateBinary(findProject(java,document)).catch(()=>false) ||
           !selectionIsCurrent() || !indexIsCurrent()) return;
       }
-      const range = new vscode.Range(document.positionAt(context.start),document.positionAt(context.end));
-      const expected = text.slice(0,context.start) + selected.insert + text.slice(context.end);
-      if (await editor.edit(edit => edit.replace(range,selected.insert),{undoStopBefore:true,undoStopAfter:true}) &&
-          vscode.window.activeTextEditor === editor && document.getText() === expected) {
-        const caret = document.positionAt(context.start + selected.cursorOffset);
-        editor.selection = new vscode.Selection(caret,caret);
-      }
+      const caret = context.start + selected.cursorOffset;
+      await writeStep(vscode,editor,[{start:context.start,end:context.end,text:selected.insert}],[caret,caret],{text,within:[context.start,context.end]});
     });
   }
 

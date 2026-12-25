@@ -160,9 +160,41 @@ test('behind a dot a package is known by the rest of its name', () => {
   assert.deepEqual(at('import java.util.Li|\n', names, { letters: 'none' }).length, 2);
   // In front of the first dot the whole name is typed, and what another package begins with is no part of it.
   assert.deepEqual(at('import jav|\n', ['java.util']), [['java.util', 'java.util.', 'import java.util.', 'import java.util.']]); assert.deepEqual(at('import java.uti|\n', ['java.util', 'javax.util']).map(row => row.slice(0, 3)), [['java.util', 'util.', 'import java.util.'], ['javax.util', 'javax.util.', 'import javax.util.']]);
-  assert.deepEqual(at(inMethod('java.util.|'), names, { isImport: false }).map(row => row.slice(1, 3)), [['concurrent.locks', 'java.util.concurrent.locks'], ['logging', 'java.util.logging']], 'in code as well');
+  assert.deepEqual(at(inMethod('java.util.|'), names, { isImport: false }).map(row => row.slice(1, 3)), [['concurrent.locks', 'java.util.concurrent.locks.'], ['logging', 'java.util.logging.']], 'in code as well');
+  // The dot stands there already, letters go on behind the caret, or the line ends behind a package.
+  assert.deepEqual(at(inMethod('java.ut|.List'), ['java.util'], { isImport: false }).map(([, , entered]) => entered), ['java.util.List']); assert.deepEqual(at(inMethod('java.ut|x'), ['java.util'], { isImport: false }).map(row => row.slice(2)), [['java.utilx', 'java.util']]); assert.deepEqual(at('module lamp {\n    exports lamp.sh|;\n}\n', ['lamp.shade'], { isImport: false }).map(row => row.slice(2)), [['exports lamp.shade;', 'exports lamp.shade;']]);
+  // In code the engine writes a class with its package as well.
+  const code = inMethod('java.util.reg').replace('\n    }', '\n        return;\n    }'), whole = documentOf(code), caret = whole.positionAt(code.indexOf('.reg') + 4), from = whole.positionAt(code.indexOf('java.util.reg')), range = () => ({ inserting: new Range(from, caret), replacing: new Range(from, caret) });
+  const told = shapeCompletions(vscode, whole, caret, { items: [Object.assign(new CompletionItem('GregorianCalendar', CompletionItemKind.Class), { detail: 'java.util.GregorianCalendar', filterText: 'java.util.GregorianCalendar', insertText: new SnippetString('java.util.GregorianCalendar'), range: range() }), Object.assign(new CompletionItem('ArrayList', CompletionItemKind.Constructor), { detail: 'java.util.ArrayList', filterText: 'java.util.ArrayList<>(${0})', insertText: new SnippetString('java.util.ArrayList<>(${0})'), range: range() })] }, { letters: 'none' }).items;
+  assert.deepEqual(told.map(item => [item.filterText, item.insertText.value, item.range.inserting.start.character, item.range.inserting.end.character]), [['GregorianCalendar', 'GregorianCalendar', 18, 21], ['ArrayList', 'ArrayList<>(${0})', 18, 21]]);
   // A row that says no place goes over the word at the caret, which is the part behind the last dot.
   const document = documentOf('import java.util.lo\n'), position = new Position(0, 19), [row] = shapeCompletions(vscode, document, position, { items: [Object.assign(packageRow(names[0], document, position), { range: undefined })] }).items; assert.deepEqual([row.insertText.value, row.range], ['logging.', undefined]);
+});
+
+test('a row is known by its name and by nothing that the engine writes behind it', () => {
+  // [the text the engine compares the letters with, its kind, what is typed for the row]
+  const given = [['concat(String str) : String', 'Method', 'concat'], ['charAt(int) : char', 'Method', 'charAt'], ['ArrayList<>(${0})', 'Constructor', 'ArrayList'], ['Runnable() {\n\t${0}\n};', 'Constructor', 'Runnable'], ['Future<V>() {\n\t${0}\n};', 'Constructor', 'Future'], ['SuppressWarnings ', 'Interface', 'SuppressWarnings'], ['value = ', 'Property', 'value'], ['new ', 'Keyword', 'new'], ['List;', 'Interface', 'List'], ['java.util.${0:*};', 'Module', 'java.util.'], ['@param', 'Text', '@param'], ['Größe$1()', 'Method', 'Größe$1'], ['this.count', 'Field', 'this.count'], ['name', 'Variable', 'name'], ['() {\n\t${0}\n}', 'Constructor', '(']];
+  const text = inMethod(''), position = new Position(9, 8), items = given.map(([filterText, kind]) => Object.assign(new CompletionItem(filterText, CompletionItemKind[kind]), { filterText, insertText: new SnippetString(filterText), range: { inserting: new Range(position, position), replacing: new Range(position, position) } }));
+  const found = shapeCompletions(vscode, documentOf(text), position, { isIncomplete: false, items }).items, typed = new Map(found.map(item => [item.label, item.filterText])); assert.deepEqual(given.map(([label]) => typed.get(label)), given.map(([, , name]) => name));
+});
+
+test('the name of a module has no dot behind it, that of a package in the same declaration has one', () => {
+  for (const [code, name, sort, after] of [['requires java.sq|;', 'java.sql', 'module', 'java.sql'], ['exports demo\n        to java.sq|;', 'java.sql', 'module', 'java.sql'], ['uses java.uti|;', 'java.util', 'package', 'java.util.']]) {
+    const text = `module lamp {\n    ${code}\n}\n`, document = documentOf(text.replace('|', '')), position = document.positionAt(text.indexOf('|')), from = new Position(position.line, position.character - /[\w.]+(?=\|)/u.exec(code)[0].length);
+    const item = Object.assign(new CompletionItem({ label: name, description: `(${sort})` }, CompletionItemKind.Module), { detail: `(${sort}) ${name}`, sortText: '999999215', filterText: name, insertText: new SnippetString(name), range: { inserting: new Range(from, position), replacing: new Range(from, position) } });
+    const [row] = shapeCompletions(vscode, document, position, { items: [item] }).items; assert.equal(`java.${row.insertText.value}`, after, code);
+  }
+});
+
+test('a keyword that the engine left out has its first letter as it is typed', () => {
+  // For the types of a class that is not imported the engine has no row at all, and `short` was written over `Str`.
+  const words = (code, letters) => shaped(inMethod(code), [], { letters }).names; assert.deepEqual(words('new ArrayList<S|>()', 'first'), []); assert.deepEqual(words('new ArrayList<S|>()', 'none').sort(), ['short', 'super', 'switch']); assert.deepEqual(words('use(s|)', 'first').sort(), ['short', 'super', 'switch']);
+});
+
+test('where the name of a field is typed no keyword is listed', () => {
+  const words = code => shaped(`class Lamp {\n    ${code}\n}\n`, []).names;
+  for (const code of ['private String n|', 'List<Map<String, int[]>> n|', 'int[] n|', 'java.util.List<String>[] n|', 'void go() throws n|']) assert.deepEqual(words(code), [], code);
+  for (const code of ['private n|', 'n|', '@Deprecated n|', '@java.lang.Deprecated n|', 'int size; n|', 'public static <T extends Lamp> n|']) assert.deepEqual(words(code), ['non-sealed'], code);
 });
 
 test('the engine tells more of a package, and only the rest of its name is still written', async () => {
@@ -182,9 +214,33 @@ test('behind new the classes stand as near as they are, and those that fit the e
   const lists = [row('Spare', 9164, 'demo'), row('Vector', 8684, 'java.util'), row('CopyOnWriteArrayList', 8684, 'java.util.concurrent'), row('LinkedList', 8684, 'java.util'), row('ArrayList', 8684, 'java.util'), row('Stack', 8684, 'java.util')], of = options => shaped(inMethod('List<String> l = new |;'), lists, options).names;
   assert.deepEqual(of(), ['ArrayList', 'LinkedList', 'Stack', 'Vector', 'CopyOnWriteArrayList', 'Spare']);
   const recent = ['demo.Spare', 'java.util.Stack']; assert.deepEqual(of({ recent }), ['Stack', 'ArrayList', 'LinkedList', 'Vector', 'CopyOnWriteArrayList', 'Spare'], 'what was chosen lately goes first among those that fit');
+  // Of a type that is not imported yet the engine doesn't know what fits it. The type itself stands first.
+  const near = [row('Comparable', 9164, 'java.lang'), row('Comparator', 9164, 'java.util'), row('CompareGenerator', 9163, 'com.sun.org.apache')], first = code => shaped(inMethod(code), near).names[0];
+  for (const code of ['Comparator<String> c = new Compar|', 'Comparator<Map<String, List<String>>> c = new Compar|;', 'final java.util.Comparator<String> c =\n            new Compar|;', 'Comparator<String>[] all = new Compar|', 'Comparator all = new Compar|']) assert.equal(first(code), 'Comparator', code); for (const code of ['new Compar|', 'size = new Compar|', 'use(size < 3, new Compar|)', 'Object c = new Compar|']) assert.equal(first(code), 'Comparable', code);
   // The engine marks Integer as old, because its constructors are. It is still the only one that is a Number.
   const numbers = of => [['InternalError', 'java.lang', of], ['Integer', 'java.lang', 8763, [1]], ['IntSummaryStatistics', 'java.util', of]].map(([name, pack, number, tags]) => [...row(name, number, pack), tags]);
   assert.deepEqual(shaped(inMethod('Number n = new Int|;'), numbers(9163)).names, ['Integer', 'InternalError', 'IntSummaryStatistics']); assert.deepEqual(shaped(inMethod('Object o = new Int|;'), numbers(8763)).names, ['InternalError', 'IntSummaryStatistics', 'Integer']);
+});
+
+test('the command behind a new object learns that its brackets are empty', () => {
+  const told = (text, code = 'throw new Lam|;', number = 9163) => shaped(inMethod(code), [['Lamp', 'Constructor', number, 'demo', text]]).items.find(item => item.label.label === 'Lamp').command.arguments[1].isNew;
+  const { items: [missing] } = shaped(inMethod('seal|').replace('        seal', '    }\n    seal').replace('seal\n    }', 'seal'), []); assert.deepEqual([missing.label, missing.isOwn], ['sealed', true], 'a keyword that the engine left out is ours');
+  assert.equal(told('Lamp()'), true); assert.equal(told('Lamp(${0})'), undefined); assert.equal(told('Lamp'), undefined, 'the brackets stand there already'); assert.equal(told('Lamp() {\n\t${0}\n};'), true, 'of another type than the wanted one only the name comes'); assert.equal(told('Lamp() {\n\t${0}\n};', 'Lamp lamp = new Lam|;', 8684), undefined, 'the braces get the methods');
+});
+
+test('a nested class of a library stands behind the classes of the packages that are used every day', () => {
+  const row = (name, kind, pack) => [name, kind, 9164, pack, name], rows = [row('BigDecimalLayoutForm', 'Enum', 'java.util.Formatter'), row('BigDecimal', 'Class', 'java.math'), row('BigDecoder', 'Class', 'sun.misc')], names = (code, given = rows) => shaped(code, given).names.filter(name => given.some(([own]) => own === name));
+  assert.deepEqual(names(inMethod('BigDec|')), ['BigDecimal', 'BigDecimalLayoutForm']); assert.deepEqual(names(inMethod('BigDec|', 'String')), ['BigDecimal', 'BigDecimalLayoutForm'], 'java.util.* brings no class that is nested in one of its classes');
+  // Its class is imported, or it is of the project.
+  assert.deepEqual(names(inMethod('BigDec|').replace('java.util.*;', 'java.util.Formatter;')), ['BigDecimalLayoutForm', 'BigDecimal']); assert.deepEqual(names(inMethod('BigDec|').replace('java.util.*;', 'java.util.Formatter.*;')), ['BigDecimalLayoutForm', 'BigDecimal']);
+  assert.deepEqual(names(inMethod('Par|'), [row('Parser', 'Class', 'java.net'), row('Part', 'Class', 'demo.Spare')]), ['Part', 'Parser']);
+});
+
+test('behind a name that is only being declared no static member of a class far away is listed', () => {
+  const far = [['cbrt(double a) : double', 'Method', 9211, 'java.lang.Math'], ['cbrt(double a) : double', 'Method', 9211, 'java.lang.StrictMath']]; for (const code of ['int count.c|', 'String name.c|', 'int count.|']) assert.deepEqual(shaped(inMethod(code), [...far, ['clone() : Object', 'Method', 9163, 'Object']]).names, ['clone()'], code);
+  // The engine names the package of a class that is not imported yet, and of nothing else that stands before the dot.
+  assert.deepEqual(shaped(inMethod('Objects.requireNonNullE|'), [['requireNonNullElse(T a, T b) : T', 'Method', 9163, 'java.util.Objects']]).names, ['requireNonNullElse(T a, T b)']); assert.deepEqual(shaped(inMethod('TimeUnit.SEC|'), [['SECONDS : TimeUnit', 'Field', 9162, 'java.util.concurrent.TimeUnit']]).names, ['SECONDS']);
+  for (const code of ['Math.cb|', 'java.lang.Math.cb|']) assert.deepEqual(shaped(inMethod(code), [['cbrt(double a) : double', 'Method', 9179, 'Math']]).names, ['cbrt(double a)'], code);
 });
 
 const checkout = process.env.ROCKETBRAIN_CODEOSS_SOURCE;

@@ -3,7 +3,7 @@ import { ICodeEditorService } from '../../editor/browser/services/codeEditorServ
 import { CommandsRegistry } from '../../platform/commands/common/commands.js';
 import type { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
 import { IKeybindingService } from '../../platform/keybinding/common/keybinding.js';
-import { speedSearchRanges } from './rocketbrainToolWindowLayouts.js';
+import { endWithFocus, speedSearchRanges } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN TREE SEARCH
 /** The name of a row of a tree of a tool window, as the search box reads it. */
@@ -21,8 +21,8 @@ export interface FileStructureRow { depth: number; label: string; detail?: strin
 export interface FileStructureRequest { title: string; box?: { label: string; checked: boolean }; rows: FileStructureRow[]; selected?: number }
 export type FileStructureAnswer = { row: number } | { box: boolean } | undefined;
 const fileStructureIcons: Record<string, string> = { object: 'codicon-json', array: 'codicon-symbol-array', tag: 'codicon-code', header: 'codicon-symbol-array', body: 'codicon-json', handler: 'codicon-debug-continue', symbol: 'codicon-symbol-field' };
-/** The File Structure popup of a file (Ctrl+F12): the name of the file above a tree of what it holds. */
-export function showFileStructure(root: HTMLElement, request: FileStructureRequest, done: (answer: FileStructureAnswer) => void): () => void {
+/** The File Structure popup of a file (Ctrl+F12): the name of the file above a tree of what it holds. back: gives the focus back when nothing was chosen. */
+export function showFileStructure(root: HTMLElement, request: FileStructureRequest, done: (answer: FileStructureAnswer) => void, back: () => void = () => undefined): () => void {
 	const document = root.ownerDocument, page = document.defaultView!, rows = request.rows;
 	const part = (tag: string, css: string, text = '') => { const element = document.createElement(tag); element.style.cssText = css; element.textContent = text; return element; };
 	const popup = part('div', 'position:fixed;z-index:2600;box-sizing:border-box;width:540px;height:539px;display:flex;flex-direction:column;outline:none;border-radius:8px;' +
@@ -83,9 +83,9 @@ export function showFileStructure(root: HTMLElement, request: FileStructureReque
 	const outside = (event: Event) => { if (!popup.contains(event.target as Node)) finish(undefined); };
 	let closed = false;
 	const close = () => { if (closed) return; closed = true; document.removeEventListener('pointerdown', outside, true); popup.remove(); };
-	const finish = (answer: FileStructureAnswer) => { if (closed) return; close(); done(answer); };
+	const finish = (answer: FileStructureAnswer, isBack = !answer) => { if (closed) return; close(); if (isBack) back(); done(answer); };
 	popup.addEventListener('keydown', keys); document.addEventListener('pointerdown', outside, true);
-	root.append(popup); draw(); popup.focus();
+	root.append(popup); endWithFocus(popup, () => finish(undefined, false), back); draw(); popup.focus();
 	return () => finish(undefined);
 }
 export interface TreeSearchHost {
@@ -269,7 +269,7 @@ export function connectTreeSearch(host: TreeSearchHost): { dispose(): void } {
 			const asked = request as FileStructureRequest | undefined;
 			closeStructure?.();
 			if (typeof asked?.title !== 'string' || !Array.isArray(asked.rows)) return resolve(undefined);
-			closeStructure = showFileStructure(host.root, asked, answer => { closeStructure = undefined; if (!answer) host.editor(); resolve(answer); });
+			closeStructure = showFileStructure(host.root, asked, answer => { closeStructure = undefined; resolve(answer); }, () => host.editor());
 		})
 	};
 	for (const [id, run] of Object.entries(commands)) disposables.push(host.command(id, (...args) => Promise.resolve(run(...args)).catch(host.say)));

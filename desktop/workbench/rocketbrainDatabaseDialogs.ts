@@ -3,6 +3,7 @@ import type { GitDialogHost } from './rocketbrainGitDialogs.js';
 import { showSqlEvaluate } from './rocketbrainDebugDialogs.js';
 import type { SqlEvaluation } from './rocketbrainDebugDialogs.js';
 import type { DdlSourceState } from './rocketbrainDataSourceDialogState.js';
+import { endWithFocus } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN DATABASE DIALOGS
 // The small windows behind File > New of the Database mode, laid out as DataGrip 2026.3 shows them (orig-dg/pages-0309): a data
@@ -264,19 +265,19 @@ export function ddlSourcePage(document: Document, source: DdlSourceState, act: (
 	const at = source.files.indexOf(chosenFile), tools = gitPart(document, 'div', 'rb-dds-tools'), holder = gitPart(document, 'div', 'rb-dds-files');
 	const move = (by: number) => { const files = [...source.files], [file] = files.splice(at, 1); files.splice(at + by, 0, file); edit({ files }); };
 	// DataGrip's chooser takes files and directories at once; the one of Windows takes either, so the list has a row for each.
-	let menu: HTMLElement | undefined;
+	let menu: HTMLElement | undefined, opener: HTMLElement | undefined;
+	const shut = () => { page.ownerDocument.removeEventListener('pointerdown', beside, true); menu?.remove(); menu = undefined; }, beside = (event: Event) => { const target = event.target as HTMLElement; if (!menu?.contains(target) && !target.closest?.('.rb-dds-adds')) shut(); };
 	const add = (under: HTMLElement) => {
-		if (menu) { menu.remove(); menu = undefined; return; }
-		const made = menu = gitPart(document, 'div', 'rb-dds-menu'); made.setAttribute('role', 'menu');
+		if (menu) { shut(); return; }
+		const made = menu = gitPart(document, 'div', 'rb-dds-menu'); opener = under; made.setAttribute('role', 'menu');
 		for (const [label, folders] of [['DDL Files', false], ['Directories', true], ['Files Scope', undefined]] as const) {
 			const row = gitPart(document, 'button', 'rb-dds-menu-row', label); row.type = 'button'; row.setAttribute('role', 'menuitem'); row.disabled = folders === undefined;
-			row.addEventListener('click', () => { made.remove(); menu = undefined; act('ddlPick', { folders }); }); made.append(row);
+			row.addEventListener('click', () => { shut(); act('ddlPick', { folders }); }); made.append(row);
 		}
 		const box = under.getBoundingClientRect(), base = page.getBoundingClientRect(); made.style.left = `${box.left - base.left}px`; made.style.top = `${box.bottom - base.top + 2}px`;
-		page.append(made); made.querySelector('button')?.focus();
+		page.append(made); page.ownerDocument.addEventListener('pointerdown', beside, true); endWithFocus(made, shut, () => under.focus()); made.querySelector('button')?.focus();
 	};
-	page.addEventListener('keydown', event => { if (event.key === 'Escape' && menu) { event.stopPropagation(); menu.remove(); menu = undefined; } });
-	page.addEventListener('pointerdown', event => { if (menu && !menu.contains(event.target as Node) && !(event.target as HTMLElement).closest('.rb-dds-adds')) { menu.remove(); menu = undefined; } });
+	page.addEventListener('keydown', event => { if (event.key === 'Escape' && menu) { event.stopPropagation(); shut(); opener?.focus(); } });
 	const plus = button('Add', 'add', () => add(plus)), dialect = gitPart(document, 'select', 'rb-dialog-input');
 	plus.classList.add('rb-dds-adds');
 	tools.append(plus, button('Remove', 'remove', () => edit({ files: source.files.filter(file => file !== chosenFile) }), at < 0), button('Up', 'arrow-up', () => move(-1), at < 1), button('Down', 'arrow-down', () => move(1), at < 0 || at === source.files.length - 1),

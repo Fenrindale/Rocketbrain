@@ -28,7 +28,7 @@ export function createHttpViewer(accessor: ServicesAccessor, make: IInstantiatio
 	};
 	const listeners = [
 		editor.onMouseDown(event => {
-			const { target } = event; if (!event.event.leftButton) return; const data = (target.detail as { injectedText?: { options?: { attachedData?: { http?: HttpAction } } } } | undefined)?.injectedText?.options?.attachedData?.http; down = undefined;
+			const { target } = event; if (!event.event.leftButton) return; const data = (target as { detail?: { injectedText?: { options?: { attachedData?: { http?: HttpAction } } } } }).detail?.injectedText?.options?.attachedData?.http; down = undefined;
 			if (data) { event.event.preventDefault(); act(data); return; }
 			const fold = target.type === 4 && shown?.folds.find(item => item.line === target.position?.lineNumber); if (fold) { event.event.preventDefault(); act(fold.action); return; }
 			if (target.position && target.type === 6) down = { line: target.position.lineNumber, column: target.position.column };

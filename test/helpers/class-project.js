@@ -173,7 +173,8 @@ function classProject(t, { file = 'shop/Crate.java', caret, from = 0, select = '
   const uri = Uri.file(path.join(base, file)), text = own[file], at = text.indexOf(caret) + from; assert.ok(text.includes(caret), caret);
   const positionOf = offset => { const { line, character } = pointAt(text, offset); return new Position(line, character); }, spot = positionOf(at), stop = positionOf(at + select.length), begin = () => ({ start: spot, end: stop, active: stop });
   const documentOf = place => { const body = textOf(place); return { uri: place, languageId: 'java', version: 1, isClosed: false, getText: () => body, offsetAt: point => offsetAt(body, point), positionAt: offset => { const { line, character } = pointAt(body, offset); return new Position(line, character); } }; };
-  const document = documentOf(uri), editor = { document, options: { tabSize: 4, insertSpaces: true }, selection: begin() };
+  // The editor shows what was written last, and what is typed as soon as it is there (seen.typing).
+  const shown = () => written?.[file] === undefined ? text : seen.typing?.(written[file]) ?? written[file], document = { ...documentOf(uri), getText: shown, offsetAt: point => offsetAt(shown(), point), positionAt: offset => { const { line, character } = pointAt(shown(), offset); return new Position(line, character); } }, editor = { document, options: { tabSize: 4, insertSpaces: true }, selection: begin() };
   const handlers = new Map(), seen = { menus: [], names: [], requests: [], windows: [], states: [], tabs: [], hints: [], asked: [], said: [], settings: {}, shown: [], configuration: {} }, answers = [], folder = { uri: Uri.file(root), name: 'shops', index: 0 };
   let written;
 

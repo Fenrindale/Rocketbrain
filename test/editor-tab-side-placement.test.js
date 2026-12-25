@@ -4,8 +4,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
+const { buildSync, transformSync } = require('esbuild');
 const { patchCompiled, patchSourceGroup, patchSourceTabs, patchSourceTitle,
-  placementKey, widthKey } = require('../desktop/editor-tab-side-placement.cjs');
+  placementKey, tabFolder, tabsPath, widthKey } = require('../desktop/editor-tab-side-placement.cjs');
 
 const classAnchor = 'mI=I([m(6,W),m(7,ne),m(8,He),m(9,Te),m(10,Fe),m(11,vi),m(12,nt),m(13,yn),m(14,le),m(15,gs),m(16,Et),m(17,ce),m(18,sc),m(19,mi),m(20,yt),m(21,Ce),m(22,ye)],mI);';
 const compiledFixture = [
@@ -264,6 +265,36 @@ test('side title, tab height, scroll axes and drop marker outrank pinned horizon
   assert.ok(leftDropIndex > dropIndex);
   assert.ok(classesIn(selectorsFor(leftDropIndex)[0]) > classesIn(baseDrop));
   assert.match(css.slice(css.indexOf('{', leftDropIndex) + 1, css.indexOf('}', leftDropIndex)), /top:\s*auto\s*;/);
+});
+
+const consoles = 'c:/data/globalStorage/rocketbrain/query-consoles', first = '2b7cb11b-02b9-404f-ad17-5059502eb346', second = 'e6739bf4-5f0b-42b2-929e-a3b30d7dee99';
+/** An open file as the tabs see it: its name and, for a verbosity, the folder it is in. */
+const opened = (name, file) => ({ resource: { path: `/${file}` }, getName: () => name, getDescription: () => path.win32.dirname(file).replaceAll('/', '\\'), getTitle: () => file, hasCapability: () => false });
+
+test('the folder with the id of a data source tells no tabs apart; a folder in it and the one of a project file do', () => {
+  const folder = new Function(`${transformSync(tabFolder, { loader: 'ts' }).code}; return rocketbrainTabFolder;`)();
+  assert.deepEqual([`${consoles}/${first}/console.sql`, `${consoles}/${second.toUpperCase()}/console_1.sql`, `${consoles}/${first}/reports/may/console.sql`].map(file => folder(opened('console', file))), [undefined, undefined, 'reports/may']);
+  assert.deepEqual(['d:/shop/sql/run.sql', 'd:/shop/query-consoles/may/run.sql'].map(file => folder(opened('run.sql', file))), ['d:\\shop\\sql', 'd:\\shop\\query-consoles\\may']);
+  assert.equal(folder({ resource: undefined, getDescription: () => 'Settings' }), 'Settings');
+});
+
+const checkout = process.env.ROCKETBRAIN_CODEOSS_SOURCE;
+test('two consoles of removed data sources are both called console, with nothing behind it', { skip: checkout ? false : 'set ROCKETBRAIN_CODEOSS_SOURCE to a checkout of the pinned Code OSS' }, () => {
+  // The labels are made by the methods of the pinned source, as the patch leaves them.
+  const source = patchSourceTabs(fs.readFileSync(path.join(checkout, tabsPath), 'utf8')), method = name => { const at = source.indexOf(`\tprivate ${name}(`); assert.ok(at > 0, name); return source.slice(at, source.indexOf('\n\t}\n', at) + 4); };
+  const code = buildSync({ bundle: true, write: false, format: 'cjs', platform: 'node', tsconfigRaw: '{}', stdin: { loader: 'ts', resolveDir: checkout, contents: `
+    import { shorten } from './src/vs/base/common/labels.js'; import { getOrSet } from './src/vs/base/common/map.js';
+    const Verbosity = { SHORT: 0, MEDIUM: 1, LONG: 2 }, EditorsOrder = { SEQUENTIAL: 1 }, EditorInputCapabilities = { ForceDescription: 64 }, computeEditorAriaLabel = () => '';
+    ${tabFolder} export class Tabs { path = { sep: '\\\\' }; groupView = {}; editorPartsView = {}; constructor(tabsModel, labelFormat) { this.tabsModel = tabsModel; this.groupsView = { partOptions: { labelFormat } }; }
+    ${['computeTabLabels', 'shortenTabLabels', 'getLabelConfigFlags'].map(method).join('\n')} }` } }).outputFiles[0].text, held = { exports: {} };
+  new Function('module', 'exports', 'require', code)(held, held.exports, require);
+  const labels = (editors, format = 'default') => { const tabs = new held.exports.Tabs({ getEditors: () => editors, activeEditor: editors[0] }, format); tabs.computeTabLabels(); return tabs.tabLabels.map(label => [label.name, label.description || '']); };
+  const lost = [opened('console', `${consoles}/${first}/console.sql`), opened('console', `${consoles}/${second}/console.sql`)];
+  assert.deepEqual(labels(lost), [['console', ''], ['console', '']]);
+  for (const format of ['short', 'medium', 'long']) assert.deepEqual(labels(lost, format), [['console', ''], ['console', '']], format);
+  assert.deepEqual(labels([opened('console', `${consoles}/${first}/may/console.sql`), opened('console', `${consoles}/${second}/may/console.sql`), ...lost]).map(label => label[1]), ['', '', '', '']);
+  // Files of a project are told apart as before.
+  assert.deepEqual(labels([opened('run.sql', 'd:/shop/sql/run.sql'), opened('run.sql', 'd:/shop/old/run.sql'), lost[0]]), [['run.sql', 'd:\\…\\sql'], ['run.sql', 'd:\\…\\old'], ['console', '']]);
 });
 
 test('side patch fails closed on compiled and source drift', () => {

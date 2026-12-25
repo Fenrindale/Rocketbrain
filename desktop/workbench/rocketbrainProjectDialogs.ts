@@ -1,5 +1,6 @@
 import { createGitTree, gitButton, gitChoice, gitDialog, gitField, gitInput, gitPart } from './rocketbrainGitDialogs.js';
 import type { GitDialogHost, GitTreeRow } from './rocketbrainGitDialogs.js';
+import { endWithFocus } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN PROJECT DIALOGS
 // Rename, Delete, Move and Copy of the Project tool window, the questions about folders and packages, Conflicts Detected of a safe
@@ -333,11 +334,11 @@ function projectPaths(host: ProjectDialogHost, request: ProjectDialogRequest): P
 	popup.append(gitPart(document, 'div', 'rb-new-title', request.title), list);
 	return new Promise(resolve => {
 		let at = 0, finished = false;
-		const finish = (action?: string) => {
+		const finish = (action?: string, isBack = true) => {
 			if (finished) return;
 			finished = true; document.removeEventListener('pointerdown', outside, true);
 			if (host.closeDialog === close) host.closeDialog = undefined;
-			popup.remove(); previous?.focus?.(); resolve(action ? { action, checks: [] } : undefined);
+			popup.remove(); if (isBack) previous?.focus?.(); resolve(action ? { action, checks: [] } : undefined);
 		};
 		const close = () => finish(), outside = (event: Event) => { if (!popup.contains(event.target as Node)) finish(); };
 		const lines = rows.map((row, index) => {
@@ -353,7 +354,7 @@ function projectPaths(host: ProjectDialogHost, request: ProjectDialogRequest): P
 			else if (event.key === 'Enter') finish(rows[at].id); else if (event.key === 'Escape') finish(); else if (event.key !== 'Tab') { event.stopPropagation(); return; }
 			event.preventDefault(); event.stopPropagation();
 		});
-		host.root.append(popup); host.closeDialog = close; document.addEventListener('pointerdown', outside, true); select(0);
+		host.root.append(popup); host.closeDialog = close; document.addEventListener('pointerdown', outside, true); endWithFocus(popup, () => finish(undefined, false), () => previous?.focus?.()); select(0);
 		const view = document.defaultView!, size = popup.getBoundingClientRect();
 		popup.style.left = `${Math.max(4, Math.round((view.innerWidth - size.width) / 2))}px`; popup.style.top = `${Math.max(4, Math.round((view.innerHeight - size.height) / 2))}px`;
 		list.focus();

@@ -353,3 +353,66 @@ test('a table opened for a column chooses the first cell of that column once, as
   await settled();
   assert.deepEqual([await selected(), errors], [[[1, 1, '1']], []], 'a column the table does not have chooses nothing');
 });
+
+/** The page of a table in a browser. `hold` keeps its next rows back, and `holdMessages` what the page says to the host; each answers what lets them go. */
+async function tablePage(t) {
+  const all = await tablesOf(t, { answers: [false] }), { panels, host, open, services } = all, record = await open(), panel = panels[0], service = services[0], query = service.query.bind(service);
+  let rows, messages; service.query = async (...values) => { await rows; return query(...values); };
+  const hold = () => { let release; rows = new Promise(resolve => { release = resolve; }); return release; }, holdMessages = () => { let release; messages = new Promise(resolve => { release = resolve; }); return release; };
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true }); t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1200, height: 520 } }), errors = []; page.on('pageerror', error => errors.push(error.message));
+  await page.route('**/*', route => { const name = path.posix.basename(route.request().url());
+    return /^results\.(?:js|css)$/u.test(name) ? route.fulfill({ status: 200, contentType: name.endsWith('.js') ? 'application/javascript' : 'text/css', body: fs.readFileSync(path.join(__dirname, '../src/ui', name)) }) : route.abort(); });
+  let posted = Promise.resolve(); panel.post = data => (posted = posted.then(() => page.evaluate(payload => { window.dispatchEvent(new MessageEvent('message', { data: payload })); }, data)));
+  await page.exposeFunction('__post', async message => { await messages; return panel.receive(message); });
+  await page.evaluate(() => { window.acquireVsCodeApi = () => ({ postMessage: message => { void window.__post(message); }, getState() {}, setState() {} }); });
+  await page.setContent(panel.webview.html, { waitUntil: 'networkidle' });
+  const settled = async () => { for (let turn = 0; turn < 6; turn++) { await page.waitForTimeout(25); await posted; } };
+  host.send(); await settled();
+  return { ...all, record, page, errors, hold, holdMessages, settled, enter: async (text = '') => { await page.keyboard.type(text); await page.keyboard.press('Enter'); },
+    texts: async () => [await page.inputValue('#table-where'), await page.inputValue('#table-order')], sort: name => page.locator('#grid thead th').nth(name).getByRole('button', { name: /sort/iu }).first().click() };
+}
+
+test('what is typed in WHERE while the rows are read stays there, and an untouched field shows the query of the rows', { skip: runtime.skip, timeout: 90000 }, async t => {
+  const { record, page, errors, hold, settled, texts, enter, sort, send, asked } = await tablePage(t), first = () => page.locator('#grid tbody tr:nth-child(1) td:nth-child(3)').textContent();
+  let release = hold(); await page.click('#table-where'); await enter('n > 3 '); await settled();
+  assert.deepEqual([record.paging, await texts()], [true, ['n > 3 ', '']], 'the field does not go back while the rows are read');
+  await page.keyboard.type('and n < 9'); release(); await settled(); assert.deepEqual([await texts(), await first(), record.tableQuery.where], [['n > 3 and n < 9', ''], 'row 4', 'n > 3']);
+  release = hold(); await enter(); release(); await settled(); assert.deepEqual([await texts(), record.tableQuery.where], [['n > 3 and n < 9', ''], 'n > 3 and n < 9']);
+  // A sort from the head of a column writes its text into the other field.
+  await sort(2); await settled(); assert.deepEqual(await texts(), ['n > 3 and n < 9', 'label']);
+  // Changes of the grid that are not given up: nothing is read, and the field goes back to the query of the rows on show.
+  await send(record, 'draftChanged', { modelId: record.result.edit.modelId, count: 1 }); await page.click('#table-order'); await page.keyboard.press('End'); await enter(' desc'); await settled();
+  assert.deepEqual([asked.length, await texts(), errors], [1, ['n > 3 and n < 9', 'label'], []]);
+});
+
+test('no letter of WHERE is lost to a record that was on its way, and an Enter or the × while rows are read counts afterwards', { skip: runtime.skip, timeout: 90000 }, async t => {
+  const { host, record, page, errors, hold, holdMessages, settled, texts, enter, sort } = await tablePage(t), both = async () => { await settled(); await settled(); return [await texts(), record.tableQuery.where, record.tableQuery.order]; };
+  // The host is busy when Enter is pressed, and something else sends it the record with the query before.
+  let release = holdMessages(); await page.click('#table-where'); await enter('n > 3'); host.send(); await settled(); assert.deepEqual(await texts(), ['n > 3', '']);
+  await page.keyboard.type(' and n < 9'); release(); assert.deepEqual(await both(), [['n > 3 and n < 9', ''], 'n > 3', '']);
+  // A second Enter while the rows of the first are read, and letters behind it.
+  await page.keyboard.press('Control+a'); release = hold(); await enter('n > 4'); await settled(); await enter(' and n < 8'); await page.keyboard.type(' or n = 1'); release();
+  assert.deepEqual(await both(), [['n > 4 and n < 8 or n = 1', ''], 'n > 4 and n < 8', '']); assert.equal(record.result.rows.length, 3);
+  // Both before the host has heard of the first.
+  await page.keyboard.press('Control+a'); release = holdMessages(); await enter('n > 5'); await enter(' and n < 8'); release(); assert.deepEqual(await both(), [['n > 5 and n < 8', ''], 'n > 5 and n < 8', '']);
+  // The × while rows are read: the field is empty, and so is the condition in the end.
+  release = hold(); await enter(' and n <> 6'); await settled(); await page.click('#table-where-clear'); release(); assert.deepEqual(await both(), [['', ''], '', '']);
+  // What was typed and not asked for yet outlives a sort, and the space at the end of a condition its rows.
+  await page.click('#table-where'); await page.keyboard.type('n > 3 '); await sort(2); assert.deepEqual(await both(), [['n > 3 ', 'label'], '', 'label']);
+  await page.click('#table-where'); await page.keyboard.press('End'); await enter(); await settled(); await page.keyboard.type('and n < 9'); assert.deepEqual(await both(), [['n > 3 and n < 9', 'label'], 'n > 3', 'label']);
+  // A wrong condition stays to be corrected, with the letters behind it.
+  await page.keyboard.press('Control+a'); release = hold(); await enter('nope > 3'); await settled(); await page.keyboard.type(' or n'); release(); assert.deepEqual((await both())[0], ['nope > 3 or n', 'label']); assert.match(record.gridError.message, /nope/u);
+  assert.deepEqual(errors, []);
+});
+
+test('the menus of the page go when the focus goes to another part of the window', { skip: runtime.skip, timeout: 90000 }, async t => {
+  const { page, settled } = await tablePage(t), leave = () => page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  const cell = (row, column) => page.locator(`#grid tbody tr:nth-child(${row}) td:nth-child(${column + 1})`), menus = () => page.getByRole('menu').count();
+  const opened = [() => cell(2, 2).click({ button: 'right' }), () => page.locator('#grid thead th').nth(2).click({ button: 'right' }), () => page.getByRole('button', { name: 'WHERE history' }).click(), () => page.locator('#query-page-size').click()];
+  await page.locator('#table-where').fill('n > 3'); await page.locator('#table-where').press('Enter'); await settled();
+  for (const [index, open] of opened.entries()) {
+    await open(); await settled(); assert.ok(await menus() > 0, `menu ${index} opened`);
+    await leave(); assert.equal(await menus(), 0, `menu ${index} went`);
+  }
+});

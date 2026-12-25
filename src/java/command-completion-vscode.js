@@ -7,6 +7,7 @@
 const C = require('./command-completion');
 const { javaFile, partsAround } = require('./java-syntax');
 const { askEditor, missingEngine } = require('./engine-client');
+const { selectIn, writeStep } = require('../one-step-edit');
 const { showTypeInfo } = require('../type-info');
 const { typedPairs } = require('../typed-pairs');
 
@@ -22,7 +23,7 @@ const KEYS = { rename: 'rocketbrain.refactoring.rename', signature: 'rocketbrain
   safeDelete: 'rocketbrain.java.safeDelete', usages: 'rocketbrain.java.showUsagesPopup', hierarchy: 'rocketbrain.java.typeHierarchy', typeInfo: 'rocketbrain.java.typeInfo', reference: 'rocketbrain.java.copyReference', extract: 'rocketbrain.java.extractMethod', members: 'rocketbrain.java.fileStructure', inline: 'rocketbrain.java.inlineMethod',
   constant: 'rocketbrain.java.extractConstant', field: 'rocketbrain.java.extractField', parameter: 'rocketbrain.java.introduceParameter', variable: 'rocketbrain.java.extractVariable', templates: 'rocketbrain.liveTemplates.insert', logpoint: 'editor.debug.action.addLogPoint' };
 /** These work on the code that is selected, the others on the name at the caret. */
-const SELECTED = new Set(['typeInfo', 'extract', 'constant', 'field', 'parameter', 'variable']), NAMED = new Set(['rename', 'signature', 'move', 'inline']);
+const SELECTED = new Set(['typeInfo', 'extract', 'constant', 'field', 'parameter', 'variable']), INTRODUCED = { extract: 'method', constant: 'constant', field: 'field', parameter: 'parameter', variable: 'variable' }, NAMED = new Set(['rename', 'signature', 'move', 'inline']);
 
 const pause = time => new Promise(resolve => { setTimeout(resolve, time); });
 /** What was typed at a place of a text since it was read: '' when it is the same, undefined when something else happened to it. */
@@ -143,16 +144,18 @@ function registerJavaCommandCompletion(vscode, { java, isActive = () => true }) 
   }
   async function run(id, row) {
     const session = sessions.find(item => item.id === String(id)), editor = session?.place && await editorOf(session); if (!editor) return undefined;
-    const { document } = editor, { text, at, place, offers } = session, point = offset => document.positionAt(offset), select = (start, end = start) => { editor.selection = new vscode.Selection(point(start), point(end)); }, range = (start, end) => new vscode.Range(point(start), point(end));
-    /** One change that one Undo takes back, and what is selected after it. */
-    const write = async (edits, [start, end]) => { if (edits.length && !await editor.edit(builder => { for (const [from, to, words] of edits) builder.replace(range(from, to), words); })) return false; select(start, end); editor.revealRange?.(range(start, end)); return true; };
+    const { document } = editor, { text, at, place, offers } = session, point = offset => document.positionAt(offset), range = (start, end) => new vscode.Range(point(start), point(end));
+    /** Chooses code, or puts the caret somewhere, unless something was typed in between. That stays, and nothing is done to it. */
+    const select = (start, end = start) => writeStep(vscode, editor, [], [start, end]);
+    /** One change that one Undo takes back, and what is selected after it, when the caret still stands where the dots were. */
+    const write = async (edits, [start, end]) => { if (!await writeStep(vscode, editor, edits.map(([from, to, words]) => ({ start: from, end: to, text: words })), [start, end], { text, within: [at, at] })) return false; editor.revealRange?.(range(start, end)); return true; };
     const { indentSize, tabSize, insertSpaces } = editor.options, options = { tabSize: [indentSize, tabSize].find(Number.isInteger) ?? 4, insertSpaces: insertSpaces !== false };
-    select(at);
+    if (!await writeStep(vscode, editor, [], [at, at], { text })) return undefined;
 
     if (row.startsWith('offer:')) {
       const offer = offers[Number(row.slice(6))]; if (!offer) return undefined; await execute(ACT, { do: 'take', uri: session.uri, offer });
-      // The caret stays with the declaration.
-      if (offer.title === 'Split into declaration and assignment' && offer.edits?.length === 1 && editor.document.getText() !== text) { const end = editor.document.getText().indexOf(';', offer.edits[0][0]); if (end >= 0) select(end); }
+      // The caret stays with the declaration, unless somebody has typed on in the meantime.
+      if (offer.title === 'Split into declaration and assignment' && offer.edits?.length === 1) { const [[from, to, words]] = offer.edits, split = text.slice(0, from) + words + text.slice(to), end = split.indexOf(';', from); if (end >= 0) await selectIn(vscode, editor, split, [end, end]); }
       return undefined;
     }
     if (row === 'commentBlock' || row === 'commentLine') { const made = C.commentOf(text, place, row === 'commentLine'); return made && write(made.edits, [at + made.move, at + made.move]); }
@@ -165,18 +168,37 @@ function registerJavaCommandCompletion(vscode, { java, isActive = () => true }) 
     }
     if (row.startsWith('surround:')) {
       const made = C.surroundOf(text, place, row.slice(9), { step: stepAt(C.asRead(text, place), (place.statement ?? place).start, options) }); if (!await write(made.edits, made.select) || !made.isNamed) return undefined;
-      select(made.select[1]); return execute(KEYS.rename);
+      return await select(made.select[1]) ? execute(KEYS.rename) : undefined;
     }
     // The accessors of one field are those of Generate with the caret in that field.
     if (row.startsWith('generate:') || row.startsWith('generateOne:')) return java.generateMember?.(row.slice(row.indexOf(':') + 1));
     if (!Object.hasOwn(KEYS, row)) return undefined;
     // A name that a method gets in its head is no expression, so its type is told as it is written there.
-    if (row === 'typeInfo' && place.valueType) { const { start, end, valueType: type } = place; select(start, end); await showTypeInfo(vscode, editor, [{ start, end, type }]); return undefined; }
-    // The variable of a test with instanceof stands for the test. In front of a name that is declared, Safe delete means that name.
-    if (SELECTED.has(row)) { const { start, end } = place.value ?? place; select(start, end); } else if (row === 'safeDelete' && place.of) select(place.of[1]);
+    if (row === 'typeInfo' && place.valueType) { const { start, end, valueType: type } = place; if (await select(start, end)) await showTypeInfo(vscode, editor, [{ start, end, type }]); return undefined; }
+    // The variable of a test with instanceof stands for the test.
+    if (Object.hasOwn(INTRODUCED, row)) return introduce(session, editor, row);
+    // In front of a name that is declared, Safe delete means that name.
+    let isThere = true; if (SELECTED.has(row)) { const { start, end } = place.value ?? place; isThere = await select(start, end); } else if (row === 'safeDelete' && place.of) isThere = await select(place.of[1]);
     // Behind the brace of a method, on an empty line and at a parameter these are about the declaration around it.
-    else if (NAMED.has(row) && place.name && (!place.word || row !== 'rename' && place.kind.startsWith('parameter')) && !(row === 'signature' && place.kind === 'parameter')) select(place.name[1]);
-    await execute(KEYS[row]); if (row === 'declaration') await toEnd(editor, point(at)); return undefined;
+    else if (NAMED.has(row) && place.name && (!place.word || row !== 'rename' && place.kind.startsWith('parameter')) && !(row === 'signature' && place.kind === 'parameter')) isThere = await select(place.name[1]);
+    if (!isThere) return undefined; await execute(KEYS[row]); if (row === 'declaration') await toEnd(editor, point(at)); return undefined;
+  }
+  /**
+   * Introduces something for the code before the dots. A line without its semicolon gets one first: with the next line, `name` and
+   * `below++;` would be a variable called below, and the engine finds no value there. It goes again when nothing came of it.
+   */
+  async function introduce({ text, at, place }, editor, row) {
+    const { document } = editor, { start, end } = place.value ?? place, windows = java.refactoringWindows, quiet = { stopBefore: false, stopAfter: false, isJoined: true };
+    // The windows of the app are told the code. If it were selected, the next letter would take its place while the engine thinks about it.
+    if (!await writeStep(vscode, editor, place.isOpen ? [{ start: at, end: at, text: ';' }] : [], windows ? [at, at] : [start, end], { text, ...quiet })) return undefined; const now = place.isOpen ? `${text.slice(0, at)};${text.slice(at)}` : text;
+    try { await (windows ? windows.run(INTRODUCED[row], { text: now, start, end }) : execute(KEYS[row])); }
+    finally {
+      // A letter can come first each time, so it is tried until none does.
+      for (const end = Date.now() + PATIENCE; place.isOpen; await pause(15)) {
+        const typed = typedSince(now, at, document.getText()); if (typed === undefined || document.isClosed || document.offsetAt(editor.selection.active) > at + typed.length || await writeStep(vscode, editor, [{ start: at + typed.length, end: at + typed.length + 1, text: '' }], undefined, quiet) || Date.now() > end) break;
+      }
+    }
+    return undefined;
   }
   /** Go to declaration leaves the caret behind the name, not before it. */
   async function toEnd(before, from) {

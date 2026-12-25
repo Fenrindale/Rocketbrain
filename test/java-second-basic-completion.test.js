@@ -12,6 +12,7 @@ const { BASIC_COMMAND, COMMAND, THIRD_COMMAND, ACCEPT_COMMAND, SECOND_PICKER_CON
 const { resolveLaunch,serverSettings } = require('../src/java/runtime');
 const { StdioLsp,positionOf,until } = require('./helpers/stdio-lsp');
 const { runJavaFixture } = require('./helpers/instance-inline-fixture');
+const { WRITE } = require('../src/one-step-edit');
 const { ConvertedCommands } = require('./helpers/converted-commands');
 const { suggestControllers } = require('./helpers/suggest-acceptance');
 
@@ -312,6 +313,17 @@ test('repeated Java completion adds reviewed candidates to the editor suggestion
         'Enter must insert before the right-hand identifier text');
       assert.equal(editor.selection.active.offset,source.indexOf('LayerSec')+'editor.hidden.LayerSecondVisible'.length);
     }
+
+    // The app writes the text and sets the caret with one message, so no key comes in between.
+    buffer=source;document.version++;editor.selection=new Selection(pointAt(contextOffset),pointAt(contextOffset));
+    await press();await press({suggestionsVisible:true});
+    const [near]=await provider.provideCompletionItems(document,editor.selection.active,cancellation), written=[];
+    handlers.set(WRITE,(...step)=>{written.push(step);return true;});vscode.env={...env,appName:'Rocketbrain'};
+    await vscode.commands.executeCommand(near.command.command,...near.command.arguments);vscode.env=env;handlers.delete(WRITE);
+    const start=source.indexOf('LayerSec'), columns=(from,to)=>[from,to].flatMap(at=>[pointAt(at).line+1,pointAt(at).character+1]);
+    assert.deepEqual(written,[[original.toString(),document.version,{changes:[{range:columns(start,contextOffset),text:'editor.hidden.LayerSecondHidden'}],stopBefore:true,stopAfter:true,
+      select:columns(start,start).map((at,index)=>index%2?at+'editor.hidden.LayerSecondHidden'.length:at),within:columns(start,contextOffset)}]]);
+    assert.equal(buffer,source,'nothing is written a second time');
 
     buffer=source;document.version++;editor.selection=new Selection(pointAt(contextOffset),pointAt(contextOffset));
     await press();await press({suggestionsVisible:true});

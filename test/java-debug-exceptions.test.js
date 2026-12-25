@@ -8,7 +8,7 @@ const { pathToFileURL } = require('node:url');
 const { test } = require('node:test');
 const { resolveLaunch, serverSettings } = require('../src/java/runtime');
 const { DEBUG_BUILD, resolveDebugBundle } = require('../src/java/debug-runtime');
-const { exceptionPolicy, debugSettings, createExceptionControls } = require('../src/java/debug-exceptions');
+const { exceptionActions, exceptionPolicy, debugSettings, createExceptionControls } = require('../src/java/debug-exceptions');
 const { exceptionFixture } = require('./helpers/java-exception-fixture');
 const { StdioLsp, until } = require('./helpers/stdio-lsp');
 const { DapClient } = require('./java-debug-dap');
@@ -94,6 +94,18 @@ test('Java filters update once after a change, survive a second debug launch and
     listener({ affectsConfiguration: key => key === 'rocketbrain.java.exceptionBreakpoints' });
     assert.deepEqual(controls.get(), policy);
   } finally { controls.dispose(); }
+});
+
+test('what the hits of exceptions do is told once to the programs that run', async () => {
+  const told = [], controls = createExceptionControls({ workspace: { workspaceFolders: [], onDidChangeConfiguration: () => ({ dispose() {} }), getConfiguration: () => ({ get: () => undefined }) } }, { ensureTrusted() {}, engineState: () => ({}), hasSessions: () => true, async run() {}, output: { appendLine() {} }, tell: async actions => { told.push(actions); } });
+  const thread = { mode: 'rocketbrain:{"suspend":"thread"}' }, kept = { '': thread, 'demo.Broken$Inner': { ...thread, condition: 'true' } };
+  assert.deepEqual(controls.actions(), {});
+  // Names that are none, and words the engine does not know, do not reach it.
+  await controls.act({ ...kept, 'demo.Broken$Inner': { ...kept['demo.Broken$Inner'], more: 1 }, 'no class': thread, 'demo.Empty': null });
+  assert.deepEqual([controls.actions(), told], [kept, [kept]]);
+  await controls.act(structuredClone(kept)); assert.equal(told.length, 1, 'the same is not told again');
+  await controls.act({}); assert.deepEqual([controls.actions(), told.length], [{}, 2]);
+  assert.deepEqual([exceptionActions(undefined), exceptionActions(['x']), exceptionActions({ 'demo.A': { mode: 7, condition: ' ' } })], [{}, {}, { 'demo.A': {} }]); controls.dispose();
 });
 
 test('pinned Java debugger filters real caught and uncaught exceptions by subtype and throw location', {

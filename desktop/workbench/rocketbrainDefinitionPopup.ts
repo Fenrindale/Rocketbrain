@@ -9,7 +9,7 @@ import { IEditorService } from '../services/editor/common/editorService.js';
 import { findOwnerLook } from './rocketbrainFindWindow.js';
 import type { FindUsages } from './rocketbrainFindWindow.js';
 import { previewServices } from './rocketbrainPreviewServices.js';
-import { treeRowPlace } from './rocketbrainToolWindowLayouts.js';
+import { endWithFocus, treeRowPlace } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 import { showTargetList } from './rocketbrainTargetList.js';
 import type { TargetRequest } from './rocketbrainTargetList.js';
@@ -91,6 +91,8 @@ export function showDefinitionPopup(host: DefinitionHost, at: { x: number; y: nu
 		else if (!(event.ctrlKey && event.shiftKey && !event.altKey && event.code === 'KeyI')) return;
 		event.preventDefault(); event.stopPropagation();
 	};
+	// closed(true) once more is what Escape would have told: the row or the editor takes the focus.
+	endWithFocus(box, () => close(false), () => host.closed(true), place => !!place.closest('.rb-tool-window-context-menu'));
 	box.addEventListener('keydown', keys, true); document.addEventListener('mousedown', outside, true); window.addEventListener('blur', lost);
 
 	// Below the line of the caret, or above it when there is more room; always as a whole inside the window.

@@ -15,7 +15,7 @@ import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 type InspectedRange = Omit<FindRange, 'uri'>;
 export interface InspectedOwner extends InspectedRange { up?: number; kind: string; access: string; isStatic?: boolean; label: string }
 // isMember: the declaration itself is the problem. quiet: what @SuppressWarnings can be put on, from the inside out.
-export interface InspectedProblem extends InspectedRange { number: number; id: string; level: string; message: string; owner?: number; fix?: string; isMember?: boolean; quiet?: string[] }
+export interface InspectedProblem extends InspectedRange { number: number; id: string; level: string; message: string; owner?: number; fixes?: string[]; isMember?: boolean; quiet?: string[] }
 export interface InspectedFile { uri: string; name: string; path: string; module: string; folder: string; package?: string; owners: InspectedOwner[]; problems: InspectedProblem[] }
 export interface InspectedReport {
 	id: string; title: string; project: string; profile: string; only?: string; isOffline?: boolean; more?: boolean;
@@ -112,7 +112,7 @@ export function createInspectionResults(host: InspectionHost) {
 	// What can be done with the chosen problems: their fixes by title, and where they can be kept quiet.
 	// Rows that hold several inspections.
 	const isWide = (row: GitTreeRow) => /root|group|level/u.test(about(row)!.kind);
-	const fixes = (): RecordedMenuEntry[] => { if (tree.picked().some(row => isWide(row))) return []; const list = chosen().filter(item => !isOut(item.problem.number)), titles = new Map<string, number[]>(); for (const { problem } of list) if (problem.fix) titles.set(problem.fix, [...titles.get(problem.fix) ?? [], problem.number]); return [...titles].map(([title, numbers]) => ({ title: numbers.length === list.length ? title : `${title} (${numbers.length} ${numbers.length === 1 ? 'problem' : 'problems'})`, run: () => fail(tell(act('fix', { problems: numbers, title }))) })); };
+	const fixes = (): RecordedMenuEntry[] => { if (tree.picked().some(row => isWide(row))) return []; const list = chosen().filter(item => !isOut(item.problem.number)), titles = new Map<string, number[]>(); for (const { problem } of list) for (const title of new Set(problem.fixes)) titles.set(title, [...titles.get(title) ?? [], problem.number]); return [...titles].map(([title, numbers]) => ({ title: numbers.length === list.length ? title : `${title} (${numbers.length} ${numbers.length === 1 ? 'problem' : 'problems'})`, run: () => fail(tell(act('fix', { problems: numbers, title }))) })); };
 	const quiets = (): [RecordedMenuEntry[], RecordedMenuEntry[]] => {
 		const list = chosen().filter(item => item.problem.quiet?.length && !isOut(item.problem.number)); if (!list.length || tree.picked().some(row => isWide(row))) return [[], []]; const numbers = list.map(item => item.problem.number), quiet = (where: string) => () => fail(tell(act('suppress', { problems: numbers, where })));
 		const members = new Set(list.flatMap(({ problem }) => problem.quiet!.filter(kind => kind !== 'class')).map(kind => kind === 'constructor' ? 'method' : kind === 'constant' ? 'field' : kind)), hasClass = list.some(item => item.problem.quiet!.includes('class'));

@@ -96,7 +96,7 @@ const recorded = (header: ToolWindowMenuRow[], options = header, help = false): 
 	options: [...options, ...shared, ...help ? ['-', 'Help'] : []],
 });
 const tabRows = (list: string) => ['Close All Tabs', 'Close Other Tabs', '-', 'Select Next Tab', 'Select Previous Tab', list, '-'];
-const fileRows = (appearance: ToolWindowMenuRow[]): ToolWindowMenuRow[] => [['Behavior', 0], ['Appearance', appearance], ['Sort By', 0],
+const fileRows = (appearance: ToolWindowMenuRow[] | 0): ToolWindowMenuRow[] => [['Behavior', 0], ['Appearance', appearance], ['Sort By', 0],
 	'Edit Scopes…', '-', 'Speed Search', '-', 'Group Tabs'];
 const projectRows = fileRows(0);
 const treeRows = (...rows: string[]) => [...rows, '-', 'Speed Search', '-'];
@@ -462,9 +462,17 @@ export function arrangeToolWindowMenu(menu: HTMLElement, rows: ToolWindowMenuRow
 // DataGrip draws the Database Output title, its tabs and its buttons in one header row, which the results view draws
 // itself. While a part shows that tool window, the part hides its own title row and gives the view the height.
 const titleHeights = new WeakMap<object, (() => number) | undefined>();
+type LaidOutPart = { layout?(width: number, height: number, top?: number, left?: number): void; relayout?(): void; getContainer?(): HTMLElement | undefined };
+// What the grid gave each part last. The grid lays out only the parts whose own place or size has changed: one that must take in its title
+// or the tool window bar beside it gets the same place once more from here.
+const givenPlaces = new WeakMap<object, Parameters<NonNullable<LaidOutPart['layout']>>>();
+function layOutAgain(part: LaidOutPart): boolean {
+	const given = givenPlaces.get(part); if (given) part.layout?.(...given); else part.relayout?.();
+	return !!given || !!part.relayout;
+}
 export function setTitleInView(layout: unknown, part: string, container: HTMLElement | undefined, inView: boolean): void {
-	const host = layout as { parts?: Map<string, { options?: { titleHeight?: () => number } }>; layout?(): void };
-	const options = host.parts?.get(part)?.options;
+	const host = layout as { parts?: Map<string, LaidOutPart & { options?: { titleHeight?: () => number } }>; layout?(): void };
+	const own = host.parts?.get(part), options = own?.options;
 	if (!container || !options || container.classList.contains('rb-title-in-view') === inView) return;
 	container.classList.toggle('rb-title-in-view', inView);
 	if (inView) {
@@ -474,7 +482,7 @@ export function setTitleInView(layout: unknown, part: string, container: HTMLEle
 		options.titleHeight = titleHeights.get(options);
 		titleHeights.delete(options);
 	}
-	host.layout?.();
+	if (!layOutAgain(own!)) host.layout?.();
 }
 // Put the rows of a filled submenu in the recorded order; see arrangeToolWindowMenu. The record shows the Project view,
 // and rows other views add stay.
@@ -495,15 +503,15 @@ export function focusToolWindowMenu(menu: HTMLElement): void {
 }
 // The right tool window bar lies over the window's right edge. The part beside it, a tool window or the editor,
 // lays its content out up to the bar, as the originals keep both clear of their tool window bars.
-type LaidOutPart = { layout(width: number, height: number, top?: number, left?: number): void; getContainer?(): HTMLElement | undefined };
 export function keepClearOfRightToolWindowBar(layout: unknown, bar: HTMLElement): () => void {
 	const host = layout as { parts?: Map<string, LaidOutPart>; mainContainerDimension?: { width: number }; layout(): void };
-	const restore: (() => void)[] = [];
+	const restore: (() => void)[] = [], kept: LaidOutPart[] = [];
 	for (const id of ['sidebar', 'editor', 'panel', 'auxiliarybar']) {
-		const part = host.parts?.get('workbench.parts.' + id);
-		if (!part) continue;
-		const original = part.layout;
+		const part = host.parts?.get('workbench.parts.' + id), original = part?.layout;
+		if (!part || !original) continue;
+		kept.push(part);
 		part.layout = function (width, height, top, left) {
+			givenPlaces.set(part, [width, height, top, left]);
 			const edge = host.mainContainerDimension?.width ?? Infinity;
 			const covered = bar.hidden || left === undefined || left + width < edge - 1 ? 0 : bar.offsetWidth;
 			// The part element keeps the width the grid gives it, so its header, which fills the part, is padded clear too.
@@ -511,10 +519,10 @@ export function keepClearOfRightToolWindowBar(layout: unknown, bar: HTMLElement)
 			if (container) container.style.paddingRight = covered ? covered + 'px' : '';
 			return original.call(this, Math.max(0, width - covered), height, top, left);
 		};
-		restore.push(() => { part.layout = original; const container = part.getContainer?.(); if (container) container.style.paddingRight = ''; });
+		restore.push(() => { part.layout = original; givenPlaces.delete(part); const container = part.getContainer?.(); if (container) container.style.paddingRight = ''; });
 	}
 	const Observer = (globalThis as { MutationObserver?: typeof MutationObserver }).MutationObserver;
-	const observer = restore.length && Observer ? new Observer(() => host.layout()) : undefined;
+	const observer = restore.length && Observer ? new Observer(() => { host.layout(); for (const part of kept) layOutAgain(part); }) : undefined;
 	observer?.observe(bar, { attributes: true, attributeFilter: ['hidden'] });
 	return () => { observer?.disconnect(); for (const undo of restore) undo(); };
 }
@@ -572,6 +580,44 @@ export function structureViewOptions(language: string | undefined, state: { sort
 }
 // A separate window refuses to make elements, so the main window makes them for it.
 export function elementDocument(own: Document): Document { const main = (own.defaultView?.opener as Window | null | undefined)?.document; return main ?? own; }
+/**
+ * What is typed after a menu, a list or a dialog of ours has gone must arrive somewhere. A press beside one closes it before the browser
+ * moves the focus, and on a place that cannot have the focus, such as a tool window bar, the focus is then on nothing. The same is left
+ * when one goes with the focus in it, as the Switcher does at Escape. What had the focus before gets it back in both cases.
+ */
+export function keepFocusAfterPopups(root: HTMLElement): { dispose(): void } {
+	const document = root.ownerDocument, view = document.defaultView!;
+	// What had the focus last in the window itself and in each open popup, the newest last. The menus of Code OSS see to it themselves.
+	let last: { popup: HTMLElement | undefined; node: HTMLElement }[] = [];
+	const popupOf = (node: HTMLElement | null): HTMLElement | undefined => {
+		let own: HTMLElement | undefined, menu: HTMLElement | undefined;
+		for (let at = node; at && at !== root; at = at.parentElement) { if (at.getAttribute?.('role') === 'menu') menu = at; if (at.parentElement === root && /^rb-/.test(String(at.className))) own = at; }
+		return menu ?? own;
+	};
+	const focused = (event: FocusEvent) => {
+		const node = event.target as HTMLElement | null; if (!node?.closest || node === document.body || node.closest('.monaco-menu, .menubar, .shadow-root-host')) return;
+		const popup = popupOf(node); last = [...last.filter(each => each.popup !== popup && each.popup?.isConnected !== false), { popup, node }];
+	};
+	const isLost = () => !document.activeElement || document.activeElement === document.body;
+	const used = () => {
+		// A press on the title of a list has taken the focus from it already, and the list is still open.
+		const popup = isLost() ? last.at(-1)?.popup : popupOf(document.activeElement as HTMLElement); if (!popup) return;
+		view.setTimeout(() => {
+			if (popup.isConnected || !isLost()) return;
+			// Never past a dialog that is still open.
+			last.filter(each => each.popup?.isConnected !== false).at(-1)?.node.focus({ preventScroll: true });
+		});
+	};
+	// A menu that Code OSS opens over the field of a popup, such as the one with Paste, belongs to the popup, which would close at a press beside
+	// itself and take the field away. The scroll bar of a long menu needs the press.
+	const pressed = (event: PointerEvent) => {
+		const path = (event.composedPath?.() ?? []) as HTMLElement[], isIn = (name: string) => path.some(at => at.classList?.contains(name)); if (isIn('context-view') && !isIn('scrollbar')) event.stopImmediatePropagation();
+	};
+	document.addEventListener('focusin', focused, true); view.addEventListener('blur', used);
+	for (const type of ['pointerdown', 'click', 'keydown', 'keyup']) view.addEventListener(type, used, true);
+	view.addEventListener('pointerdown', pressed, true);
+	return { dispose() { document.removeEventListener('focusin', focused, true); view.removeEventListener('blur', used); view.removeEventListener('pointerdown', pressed, true); for (const type of ['pointerdown', 'click', 'keydown', 'keyup']) view.removeEventListener(type, used, true); } };
+}
 export function showRecordedMenu(root: HTMLElement, point: { x: number; y: number }, label: string,
 	entries: RecordedMenuEntry[]): () => void {
 	const document = root.ownerDocument, view = document.defaultView!, maker = elementDocument(document);
@@ -597,9 +643,12 @@ export function showRecordedMenu(root: HTMLElement, point: { x: number; y: numbe
 		menu.remove();
 		document.removeEventListener('pointerdown', outside, true);
 		document.removeEventListener('keydown', keydown, true);
+		view.removeEventListener('blur', framed);
 		if (inside && previous?.isConnected) previous.focus?.({ preventScroll: true });
 	};
 	const outside = (event: Event) => { if (!menu.contains(event.target as Node)) close(); };
+	// A press in a frame, such as the grid of a result, is not told to this page. The frame has the focus then.
+	const framed = () => view.setTimeout(() => { if (document.activeElement?.tagName === 'IFRAME') close(); });
 	const keydown = (event: KeyboardEvent) => {
 		const active = document.activeElement as HTMLElement | null;
 		// Escape closes the menu before anything behind it, also when none of its rows can be chosen.
@@ -669,8 +718,10 @@ export function showRecordedMenu(root: HTMLElement, point: { x: number; y: numbe
 	menu.style.left = `${Math.max(8, Math.min(point.x, view.innerWidth - Math.max(240, width + 8)))}px`;
 	menu.style.top = `${Math.max(8, point.y + height > view.innerHeight - 8 ? point.y - height : point.y)}px`;
 	menu.classList.toggle('rb-tool-window-context-flip', point.x + 420 > view.innerWidth);
+	endWithFocus(menu, close, () => previous?.focus?.({ preventScroll: true }));
 	document.addEventListener('pointerdown', outside, true);
 	document.addEventListener('keydown', keydown, true);
+	view.addEventListener('blur', framed);
 	if (!toolWindowMenuItems(menu).length) { menu.tabIndex = -1; menu.focus?.(); } else if (first) first.focus?.(); else focusToolWindowMenu(menu);
 	return close;
 }
@@ -797,6 +848,8 @@ export function showDocumentationPopup(root: HTMLElement, anchor: { left: number
 		popup.style.top = `${isBelow ? anchor.bottom : anchor.top - Math.min(height, room)}px`;
 	};
 	place();
+	// What it tells about keeps the focus while it is open, so it goes too when a key leads away from there.
+	endWithFocus(popup, close, () => previous?.focus?.({ preventScroll: true }), item => !!item.closest?.(over) || !!previous && previous !== document.body && previous.contains(item));
 	document.addEventListener('pointerdown', outside, true);
 	document.addEventListener('keydown', keydown, true);
 	// false when the focus is in the popup already.
@@ -880,7 +933,7 @@ export interface SwitcherRow { label: string; icon: string; key?: string; shortc
 // it shows both.
 export function showSwitcher(root: HTMLElement, tools: SwitcherRow[], files: SwitcherRow[], selected: number,
 	releaseOpens: boolean, recentLocations?: () => unknown): () => void {
-	const document = root.ownerDocument, view = document.defaultView!;
+	const document = root.ownerDocument, view = document.defaultView!, previous = document.activeElement as HTMLElement | null;
 	const create = (tag: string, className: string, text?: string) => {
 		const element = document.createElement(tag);
 		element.className = className;
@@ -978,6 +1031,7 @@ export function showSwitcher(root: HTMLElement, tools: SwitcherRow[], files: Swi
 	view.addEventListener('keydown', keydown, true);
 	view.addEventListener('keyup', keyup, true);
 	view.addEventListener('blur', close);
+	endWithFocus(popup, close, () => previous?.focus?.({ preventScroll: true }));
 	select(side, index);
 	return close;
 }
@@ -1022,9 +1076,10 @@ export function focusDrawnWindow(pane: HTMLElement | undefined, own?: () => unkn
 	if (!inside()) own?.();
 	for (const wanted of [':is([role="tree"], [role="treegrid"], [role="grid"], [role="listbox"], [role="log"])', ':is(input, textarea):not([disabled])']) {
 		if (inside()) return true;
-		Array.from(node.querySelectorAll<HTMLElement>(wanted)).find(item => item.tabIndex >= 0 && item.getClientRects().length > 0)?.focus();
+		// The window stands where it is: a part that is laid out a moment later must not be scrolled over its title.
+		Array.from(node.querySelectorAll<HTMLElement>(wanted)).find(item => item.tabIndex >= 0 && item.getClientRects().length > 0)?.focus({ preventScroll: true });
 	}
-	if (!inside()) { node.tabIndex = -1; node.focus(); }
+	if (!inside()) { node.tabIndex = -1; node.focus({ preventScroll: true }); }
 	return true;
 }
 /** Closing a tab takes the focused element out of the page. The tool window it stood in keeps the focus then, on what it shows now. */
@@ -1047,5 +1102,39 @@ export function passTreeFocus(views: { getView(id: string): unknown; onViewsRegi
 	};
 	pass();
 	return views.onViewsRegistered?.(pass) ?? { dispose() { /* Nothing listens. */ } };
+}
+/**
+ * Ends a popup when a key takes the focus out of it, as Alt+1 and Ctrl+Z do: no key reaches it there any more, not even Escape. A press in the
+ * page of a tool window does the same, for the popup is not told of it. Where the focus goes without either the popup stays, because a menu
+ * that opened it may give the focus back to the editor late, and a press on its own title leaves the focus where it was. The popup stands in
+ * its window already when this is called. ended: closes it, chooses nothing and leaves the focus where it went.
+ * back: gives the focus to where the popup would have given it. A window that the key opened gives it to the row or the list that had it, and
+ * that is gone by then.
+ * isOwn: a place outside the popup that belongs to it, such as a list of one of its rows, a question it asks, or the row it tells about. The
+ * popup stays while the focus is there, and goes when a key takes the focus from there.
+ */
+export function endWithFocus(popup: HTMLElement, ended: () => void, back: () => void, isOwn: (place: Element) => boolean = () => false): void {
+	const document = popup.ownerDocument, window = document.defaultView; let isPressed = false, isBeside = false, inside: HTMLElement | undefined;
+	// The menu of Code OSS over a field, the one with Paste, belongs to the popup too.
+	const isIn = (place: Element | null) => !!place && (popup.contains(place) || !!place.closest?.('.context-view') || isOwn(place));
+	// What had the focus may still stand somewhere, as an action does that went back into its bar.
+	const hand = (had: HTMLElement) => { had.focus = options => { HTMLElement.prototype.focus.call(had, options); if (document.activeElement !== had) back(); }; };
+	const stop = () => { document.removeEventListener('keydown', pressed, true); document.removeEventListener('focusout', left, true); window?.removeEventListener('pointerdown', aimed, true); };
+	// What a press beside the popup does is up to the popup: one on the button that opened it closes it a moment later.
+	const aimed = (event: Event) => { isPressed = false; isBeside = !popup.contains(event.target as Node); };
+	const pressed = (event: KeyboardEvent) => { if (!popup.isConnected) stop(); else if (isIn(event.target as Element | null)) isPressed = true; };
+	const left = (event: FocusEvent) => {
+		if (!popup.isConnected) { stop(); return; }
+		const had = event.target as HTMLElement; if (popup.contains(had)) inside = had; else if (!isIn(had)) return;
+		const went = (next: Element, isAimed = false) => { if (!isPressed && !isAimed || isIn(next)) return; stop(); if (inside) hand(inside); ended(); if (!had.isConnected) hand(had); };
+		if (event.relatedTarget) { went(event.relatedTarget as Element); return; }
+		// The page inside a tool window is a document of its own, which is not named here. In another window nothing was chosen instead.
+		setTimeout(() => {
+			const now = document.activeElement; if (!popup.isConnected || !document.hasFocus() || !now) return;
+			// The title and the edge of the popup cannot have the focus, and after a press there it is on nothing.
+			if (now === document.body) { if (!isBeside && had.isConnected) had.focus({ preventScroll: true }); } else went(now, now.tagName === 'IFRAME' && now.matches(':hover'));
+		}, 0);
+	};
+	document.addEventListener('keydown', pressed, true); document.addEventListener('focusout', left, true); window?.addEventListener('pointerdown', aimed, true);
 }
 // END ROCKETBRAIN TOOL WINDOW LAYOUTS

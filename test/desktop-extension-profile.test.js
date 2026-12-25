@@ -89,6 +89,7 @@ test('Desktop projection removes exclusive extension contributions and leaves or
   assert.ok(!Object.values(contributions.menus).flat().some(item =>
     item.command?.startsWith('rocketbrain.agentSessions.')));
   for (const language of ['[java]', '[sql]']) assert.equal(contributions.configurationDefaults[language]['editor.wordBasedSuggestions'], 'off');
+  assert.equal(contributions.configurationDefaults['[sql]']['editor.suggest.matchOnWordStartOnly'], false, 'a name is found by letters out of its middle');
   assert.equal(contributions.configurationDefaults['workbench.startupEditor'], 'none');
   assert.equal(contributions.configurationDefaults['window.commandCenter'], false);
   assert.equal(contributions.configurationDefaults['workbench.localHistory.enabled'], false);

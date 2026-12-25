@@ -1,5 +1,7 @@
 'use strict';
 
+const { selectIn, writeStep } = require('../one-step-edit');
+
 const jdtCommand = 'rocketbrain.java.afterJdtCompletion';
 const completionContexts = new WeakMap();
 
@@ -42,7 +44,8 @@ function markJdtCompletions(vscode, document, position, result) {
 }
 
 async function resolveJdtCompletion(vscode, item, token, resolve) {
-  if (!isMarked(item)) return resolve(item, token);
+  // A keyword of ours: the engine knows nothing of it.
+  if (item.isOwn) return item; if (!isMarked(item)) return resolve(item, token);
   const context = completionContexts.get(item);
   const original = item.command.arguments?.[0] || undefined, about = item.command.arguments?.[1];
   // The engine is asked about a copy that has its own command and range. The next letter can ask about the same row while this answer is
@@ -68,13 +71,29 @@ async function runOriginalCompletionCommand(vscode, original) {
   return vscode.commands.executeCommand(original.command, ...(Array.isArray(original.arguments) ? original.arguments : []));
 }
 
+/**
+ * The engine has one row for a class and writes the brackets of any of its constructors: `RuntimeException()` for one letter and
+ * `RuntimeException(|)` for the next. The caret goes into empty brackets where another constructor takes something. A class that is not imported
+ * yet has no constructors for the engine until its import is there, which takes up to a second for the first class of a package.
+ */
+async function intoBrackets(vscode, editor, pause) {
+  const { document, selection: { active: { line, character } } } = editor, text = document.lineAt(line).text; if (text.slice(character - 2, character) !== '()') return;
+  // The line goes down when the import comes.
+  const isThere = () => vscode.window.activeTextEditor === editor && !document.isClosed && editor.selections.length === 1 && editor.selection.isEmpty && editor.selection.active.character === character && document.lineAt(editor.selection.active.line).text === text;
+  for (let left = 15; left && isThere(); left--) {
+    const inside = new vscode.Position(editor.selection.active.line, character - 1), help = await vscode.commands.executeCommand('vscode.executeSignatureHelpProvider', document.uri, inside); if (!isThere()) return;
+    if (help?.signatures?.length) { const at = new vscode.Position(editor.selection.active.line, character - 1); if (help.signatures.some(one => one.parameters?.length)) { const now = document.getText(), place = document.offsetAt(at); await selectIn(vscode, editor, now, [place, place]); } return; }
+    await new Promise(done => { setTimeout(done, pause); });
+  }
+}
+
 /** A call that was completed in front of brackets or letters gets the caret, or brackets, where the original has them. */
-async function bracketsLater(vscode, about, bracketsAfter) {
-  const editor = vscode.window.activeTextEditor; if (!about || !('call' in about) || editor?.document.languageId !== 'java' || editor.selections.length !== 1 || !editor.selection.isEmpty) return;
+async function bracketsLater(vscode, about, bracketsAfter, { pause = 100 } = {}) {
+  const editor = vscode.window.activeTextEditor; if (!about || editor?.document.languageId !== 'java' || editor.selections.length !== 1 || !editor.selection.isEmpty) return;
+  if (about.isNew) return intoBrackets(vscode, editor, pause); if (!('call' in about)) return;
   const { active } = editor.selection, text = editor.document.lineAt(active.line).text; if (!/[\p{L}\p{N}_$]/u.test(text[active.character - 1] ?? '')) return;
   const fix = bracketsAfter(text, active.character, about.call); if (!fix) return;
-  if (fix.insert && !await editor.edit(builder => builder.insert(active, fix.insert), { undoStopBefore: false, undoStopAfter: false })) return;
-  const at = new vscode.Position(active.line, active.character + fix.move); editor.selection = new vscode.Selection(at, at);
+  const from = editor.document.offsetAt(active), to = from + fix.move; await writeStep(vscode, editor, [{ start: from, end: from, text: fix.insert ?? '' }], [to, to], { within: [from, from], stopBefore: false, stopAfter: false });
 }
 
 /** Parameter Info opens a second after a call was completed and the caret still waits in its empty brackets, as in IntelliJ IDEA. */

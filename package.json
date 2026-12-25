@@ -563,7 +563,7 @@
       { "command": "rocketbrain.jdbc.openPostgreSqlPlanJson", "title": "Open Original PostgreSQL Plan JSON", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && rocketbrain.postgreSqlPlans" },
       { "command": "rocketbrain.jdbc.comparePostgreSqlPlans", "title": "Compare PostgreSQL Plans", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && rocketbrain.postgreSqlPlans" },
       { "command": "rocketbrain.jdbc.openPostgreSqlGrid", "title": "Open PostgreSQL Table Grid", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && rocketbrain.postgreSqlGrid" },
-      { "command": "rocketbrain.jdbc.openObjectData", "title": "Open PostgreSQL Table Data", "category": "Database", "enablement": "isWorkspaceTrusted && rocketbrain.jdbcConnected" },
+      { "command": "rocketbrain.jdbc.openObjectData", "title": "Open Table Data", "category": "Database", "enablement": "isWorkspaceTrusted && rocketbrain.jdbcConnected" },
       { "command": "rocketbrain.jdbc.openObjectGrid", "title": "Edit PostgreSQL Table Data", "category": "Database", "enablement": "isWorkspaceTrusted && rocketbrain.postgreSqlGrid" },
       { "command": "rocketbrain.jdbc.browse", "title": "Browse JDBC Tables and Views", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && rocketbrain.jdbcConnected" },
       { "command": "rocketbrain.jdbc.close", "title": "Close JDBC Connection", "category": "Rocketbrain", "enablement": "rocketbrain.jdbcConnected" },
@@ -725,7 +725,7 @@
       { "command": "rocketbrain.acp.removeSavedSession", "title": "Remove a Saved ACP Session", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.acp.recoverSavedSessions", "title": "Recover Saved ACP Workspace Storage", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.localSqlAssistant.compareProposals", "title": "Compare Local SQL Proposals", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive" },
-      { "command": "rocketbrain.sql.explainVisual", "title": "Explain Plan", "category": "Database", "enablement": "editorLangId == sql && isWorkspaceTrusted && (rocketbrain.mysqlConnected || rocketbrain.sqlToolbarRunnable && (rocketbrain.dbFiles.managedConsoleActive || rocketbrain.sqlToolbarDataSource))", "icon": "$(graph)" },
+      { "command": "rocketbrain.sql.explainVisual", "title": "Explain Plan", "category": "Database", "enablement": "editorLangId == sql && isWorkspaceTrusted && (rocketbrain.mysqlConnected || rocketbrain.sqlToolbarRunnable && rocketbrain.sqlToolbarExplainable && (rocketbrain.dbFiles.managedConsoleActive || rocketbrain.sqlToolbarDataSource))", "icon": "$(graph)" },
       { "command": "rocketbrain.sql.measurePlan", "title": "Explain Analyse", "category": "Database", "enablement": "editorLangId == sql && rocketbrain.mysqlConnected && isWorkspaceTrusted" },
       { "command": "rocketbrain.sql.comparePlans", "title": "Compare Captured SQL Plans", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.sql.measurePlanSeries", "title": "Measure SQL Plan Series", "category": "Rocketbrain", "enablement": "editorLangId == sql && rocketbrain.mysqlConnected && isWorkspaceTrusted" },
@@ -2672,7 +2672,7 @@
         { "command": "rocketbrain.sql.changeRoutineSignature", "group": "refactor@5" }
       ],
       "rocketbrain.sql.explainMenu": [
-        { "command": "rocketbrain.sql.explainVisual", "when": "rocketbrain.sqlToolbarActiveCatalog || rocketbrain.sqlToolbarRunnable && (rocketbrain.dbFiles.managedConsoleActive || rocketbrain.sqlToolbarDataSource)", "group": "navigation@1" },
+        { "command": "rocketbrain.sql.explainVisual", "when": "rocketbrain.sqlToolbarActiveCatalog || rocketbrain.sqlToolbarRunnable && rocketbrain.sqlToolbarExplainable && (rocketbrain.dbFiles.managedConsoleActive || rocketbrain.sqlToolbarDataSource)", "group": "navigation@1" },
         { "command": "rocketbrain.sql.measurePlan", "when": "rocketbrain.sqlToolbarActiveCatalog", "group": "navigation@2" }
       ],
       "rocketbrain.sql.sessionMenu": [
@@ -3853,6 +3853,12 @@
           "default": "proper",
           "scope": "application",
           "description": "Editor | General | Smart Keys: Unindent on Backspace."
+        },
+        "rocketbrain.editor.breakpointsOverLineNumbers": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Show the marks of breakpoints in place of the line numbers. While it is on, a click on a line number sets or removes a breakpoint."
         },
         "rocketbrain.editor.consoleSoftWraps": {
           "type": "boolean",

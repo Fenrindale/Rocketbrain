@@ -1,3 +1,5 @@
+import { endWithFocus } from './rocketbrainToolWindowLayouts.js';
+
 // BEGIN ROCKETBRAIN FILE ACTIONS
 // Reformat File (Ctrl+Alt+Shift+L) and File Path (Ctrl+Alt+F12), laid out as IntelliJ IDEA and DataGrip 2026.3 show
 // them (research/captures/original-dialogs-20261211).
@@ -205,16 +207,16 @@ export function showFilePathPopup(host: FileActionsHost, rows: FilePathRow[], an
 	select(0);
 	return new Promise(resolve => {
 		let finished = false;
-		const finish = (row?: FilePathRow) => {
+		const finish = (row?: FilePathRow, isBack = !row) => {
 			if (finished) return;
 			finished = true;
 			document.removeEventListener('pointerdown', outside, true);
 			popup.remove();
-			if (!row) previous?.focus?.();
+			if (isBack) previous?.focus?.();
 			resolve(row);
 		};
 		const outside = (event: Event) => { if (!popup.contains(event.target as Node)) finish(); };
-		document.addEventListener('pointerdown', outside, true);
+		document.addEventListener('pointerdown', outside, true); endWithFocus(popup, () => finish(undefined, false), () => previous?.focus?.());
 		items.forEach((item, index) => {
 			item.addEventListener('mousemove', () => { if (selected !== index) select(index); });
 			item.addEventListener('click', () => finish(rows[index]));

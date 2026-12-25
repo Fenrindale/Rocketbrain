@@ -1,11 +1,12 @@
 import type { ICodeEditor, IContentWidget, IEditorMouseEvent } from '../../editor/browser/editorBrowser.js';
 import { ICodeEditorService } from '../../editor/browser/services/codeEditorService.js';
+import type { IValidEditOperation } from '../../editor/common/model.js';
 import { MessageController } from '../../editor/contrib/message/browser/messageController.js';
 import { CommandsRegistry } from '../../platform/commands/common/commands.js';
 import type { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
 import { createGitTree, gitButton, gitChoice, gitDialog, gitPart } from './rocketbrainGitDialogs.js';
 import type { GitDialogHost, GitTreeRow } from './rocketbrainGitDialogs.js';
-import { treeRowPlace } from './rocketbrainToolWindowLayouts.js';
+import { endWithFocus, treeRowPlace } from './rocketbrainToolWindowLayouts.js';
 import { showSqlQuickEvaluate } from './rocketbrainDebugDialogs.js';
 import type { SqlQuickAnswer } from './rocketbrainDebugDialogs.js';
 
@@ -22,6 +23,8 @@ export interface InplaceEdit { start: number; end: number; text: string }
 export interface InplaceOption { id: string; label: string; on?: boolean; off?: boolean; again?: boolean; start?: number; end?: number; text?: string }
 export interface InplaceRequest {
 	uri: string;
+	// The version of the text that the places belong to. A letter that was typed since then has moved them.
+	version?: number;
 	// Which refactoring it is. window: the same key once more asks for its window; without one it opens the options.
 	kind?: string; window?: boolean;
 	// What is done to the text first, then the places of the name in the changed text. primary: the one that is written in.
@@ -596,7 +599,7 @@ export function chooseNumbered(root: HTMLElement, anchor: { x: number; y: number
 	let settle!: (index: number | undefined) => void, done = false, selected = -1;
 	const answer = new Promise<number | undefined>(resolve => { settle = resolve; });
 	popup.setAttribute('role', 'dialog'); popup.setAttribute('aria-label', title); list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', title); list.tabIndex = 0;
-	const finish = (index?: number) => { if (done || index !== undefined && rows[index]?.off) return; done = true; popup.remove(); more.look?.(); document.removeEventListener('pointerdown', outside, true); back(); settle(index); };
+	const finish = (index?: number, isBack = true) => { if (done || index !== undefined && rows[index]?.off) return; done = true; popup.remove(); more.look?.(); document.removeEventListener('pointerdown', outside, true); if (isBack) back(); settle(index); };
 	const outside = (event: Event) => { if (!popup.contains(event.target as Node)) finish(); };
 	const items = rows.map((row, index) => {
 		if (row.line) list.append(gitPart(document, 'div', 'rb-numbered-line')); if (row.title) list.append(gitPart(document, 'div', 'rb-numbered-title', row.title));
@@ -617,7 +620,7 @@ export function chooseNumbered(root: HTMLElement, anchor: { x: number; y: number
 	popup.append(gitPart(document, 'div', 'rb-numbered-head', title), list); root.append(popup);
 	const { offsetWidth: width, offsetHeight: height } = popup; popup.style.left = `${Math.max(4, Math.min(anchor.x, view.innerWidth - width - 4))}px`; popup.style.top = `${anchor.y + height <= view.innerHeight - 4 ? anchor.y : Math.max(4, anchor.top - height)}px`;
 	if (more.isMiddle) { popup.style.left = `${Math.max(4, Math.round((view.innerWidth - width) / 2))}px`; popup.style.top = `${Math.max(4, Math.round((view.innerHeight - height) / 2))}px`; }
-	document.addEventListener('pointerdown', outside, true); list.focus(); if (rows.length) move((more.first ?? 0) - 1, 1);
+	document.addEventListener('pointerdown', outside, true); endWithFocus(popup, () => finish(undefined, false), back); list.focus(); if (rows.length) move((more.first ?? 0) - 1, 1);
 	return { answer, close: () => finish() };
 }
 
@@ -635,7 +638,7 @@ export function connectRefactoring(workbench: RefactoringWorkbench) {
 	on('rocketbrain.desktop.refactoring.inplace', async (accessor, request?: InplaceRequest) => {
 		const editors = accessor.get(ICodeEditorService), editor = editors.getFocusedCodeEditor() ?? editors.getActiveCodeEditor(), model = editor?.getModel();
 		if (!request || !Array.isArray(request.names) || !request.names[request.primary]) throw new Error('Choose a name to write.');
-		if (!editor || !model || model.uri.toString() !== request.uri) return undefined;
+		if (!editor || !model || model.uri.toString() !== request.uri || request.version !== undefined && model.getVersionId() !== request.version) return undefined;
 		session?.accept(); const made = session = startInplace(editor, request, workbench.root);
 		try { return await made.answer; } finally { if (session === made) session = undefined; }
 	});
@@ -647,8 +650,8 @@ export function connectRefactoring(workbench: RefactoringWorkbench) {
 		numbered?.close(); if (!rows.length || !editor || !node || !position) return undefined;
 		const place = editor.getScrolledVisiblePosition(position), box = node.getBoundingClientRect(), x = box.left + (place?.left ?? 60), top = box.top + (place?.top ?? 40);
 		// A way to write something shows itself in the text while its row is chosen; the text is as before when the list closes.
-		const model = editor.getModel(), isShown = model !== null && model.uri.toString() === request?.uri && rows.some(row => row.edits); let before: ReturnType<typeof model.applyEdits> | void;
-		const look = (index?: number) => { if (before) model!.applyEdits(before as Parameters<typeof model.applyEdits>[0]); before = undefined; const edits = index === undefined ? undefined : rows[index].edits; if (edits?.length) before = model!.applyEdits(edits, true); };
+		const model = editor.getModel(), isShown = model !== null && model.uri.toString() === request?.uri && rows.some(row => row.edits); let before: IValidEditOperation[] | undefined;
+		const look = (index?: number) => { if (before) model!.applyEdits(before); before = undefined; const edits = index === undefined ? undefined : rows[index].edits; if (edits?.length) before = model!.applyEdits(edits, true); };
 		const made = chooseNumbered(workbench.root, { x, top, y: top + (place?.height ?? 20) }, request?.title ?? 'Refactor This', rows, () => editor.focus(), request?.plain === true, { first: request?.now, ...isShown ? { look } : {} }); numbered = made; return made.answer;
 	});
 	// The answer of Quick Evaluate Expression at the caret of its console, until the popup closes.

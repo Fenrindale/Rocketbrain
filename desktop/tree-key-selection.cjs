@@ -23,7 +23,7 @@ function patchTreeKeys(source) {
     '\tif (!key || !e.elements.length || key.ctrlKey || key.altKey || key.metaKey || key.shiftKey && key.key.length > 1) {',
     '\t\treturn;',
     '\t}',
-    '\tthis.tree?.setSelection(e.elements);',
+    '\tthis.tree?.setSelection([...e.elements]);',
     '}));', ''].map(line => line && '\t\t' + line).join('\n') + source.slice(start);
 }
 

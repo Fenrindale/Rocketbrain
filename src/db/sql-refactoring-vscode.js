@@ -1,6 +1,7 @@
 'use strict';
 
 const { isRocketbrainDesktop } = require('../workspace-mode');
+const { writeStep } = require('../one-step-edit');
 const { prepareRoutineRefactor, prepareRoutineSignature, describeRoutineSignature, describeRoutineInvocation,
   describeRoutineParameter } = require('./sql-routine-refactoring');
 const { registerWorkspaceRoutineSignature } = require('./sql-routine-workspace-vscode');
@@ -31,10 +32,11 @@ const EXTRACT_ROUTINE_CHECK = 'rocketbrain.sql.extractRoutine.check';
 function registerSqlRefactorings(vscode, { database, sqlAnalysis, dialectOf = () => undefined }) {
   const workspaceSignature = registerWorkspaceRoutineSignature(vscode, database, sqlAnalysis);
   let disposed = false;
-  // "with" and "as" of a new CTE follow the keyword case of the SQL formatter; DataGrip wrote them in lower case.
-  const cteOptions = document => ({ keywordCase: vscode.workspace.getConfiguration('rocketbrain.sql', document.uri).get('formatting.keywordCase', 'preserve') });
+  // "with" and "as" of a new CTE follow the keyword case of the SQL formatter; DataGrip wrote them in lower case. It belongs to the
+  // window: read for a file, as at each letter and caret move, it costs a line in the log.
+  const cteOptions = () => ({ keywordCase: vscode.workspace.getConfiguration('rocketbrain.sql').get('formatting.keywordCase', 'preserve') });
   const subqueryAt = (document, selection) => prepareSubqueryAsCte(document.getText(),
-    { start: document.offsetAt(selection.start), end: document.offsetAt(selection.end) }, cteOptions(document));
+    { start: document.offsetAt(selection.start), end: document.offsetAt(selection.end) }, cteOptions());
   // Inline… works on the caret alone, as in DataGrip; a selection is read at its active end.
   const inlineAt = (document, selection) => prepareInline(document.getText(), document.offsetAt(selection.active ?? selection.start));
   const aliasAt = (document, selection) => prepareTableAlias(document.getText(), document.offsetAt(selection.active ?? selection.start), { isTable: knownTables(document, selection) });
@@ -344,10 +346,8 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis, dialectOf = ()
     if (!name || parameters.some(item => !item.name)) return undefined;
     source.assertSource();
     const eol = document.eol === vscode.EndOfLine?.CRLF ? '\r\n' : '\n', { edits, call } = extractRoutineEdits(plan, { name, parameters, dialect, eol });
-    const done = await editor.edit(builder => { for (const edit of edits) builder.replace(new vscode.Range(document.positionAt(edit.start), document.positionAt(edit.end)), edit.text); });
-    if (!done) throw Error('The SQL editor did not take the change.');
     // The call is chosen afterwards with the caret at its start.
-    editor.selection = new vscode.Selection(document.positionAt(call.end), document.positionAt(call.start));
+    if (!await writeStep(vscode, editor, edits, [call.end, call.start], { within: [source.range.start, source.range.end] })) throw Error('The SQL editor did not take the change.');
     editor.revealRange(editor.selection);
     return undefined;
   }
@@ -358,7 +358,7 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis, dialectOf = ()
     if (!prepared) throw Error('Place the caret on a table of the data source that has no alias.');
     source.assertSource();
     if (!isRocketbrainDesktop(vscode)) return apply(source, prepared.edits);
-    return vscode.commands.executeCommand('rocketbrain.desktop.refactoring.inplace', { uri: String(source.document.uri), kind: 'alias',
+    return vscode.commands.executeCommand('rocketbrain.desktop.refactoring.inplace', { uri: String(source.document.uri), version: source.document.version, kind: 'alias',
       edits: prepared.edits, names: prepared.names, primary: prepared.primary, sign: 'comments', keep: true });
   }
 

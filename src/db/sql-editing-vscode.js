@@ -4,6 +4,7 @@ const { formatSql }=require('./sql-format');
 const { templates,resolveTemplate }=require('./sql-templates');
 const { sqlQuickFixes,missingObjectIntent }=require('./sql-quick-fixes');
 const { sqlJoinFixes }=require('./sql-join-fixes');
+const { writeStep }=require('../one-step-edit');
 const { keptJoinCatalog }=require('./kept-server-answers');
 const { isProfileConsole: isVirtualProfileConsole }=require('./profile-console-files');
 const { sqlEditorForAction } = require('./sql-editor-target');
@@ -20,7 +21,8 @@ function registerSqlEditing(context,vscode,{database,sqlAnalysis,captureDeclarat
     open(document);
     const catalog=database.catalogSnapshot();
     const indent=options.insertSpaces===false?'\t':' '.repeat(Math.min(8,Math.max(1,Number(options.tabSize)||2)));
-    const settings=vscode.workspace.getConfiguration('rocketbrain.sql',document.uri);
+    // Both belong to the window: read for a file they cost a line in the log.
+    const settings=vscode.workspace.getConfiguration('rocketbrain.sql');
     const style=settings.get('formatting.style','expanded');
     const keywordCase=settings.get('formatting.keywordCase','preserve');
     const eol = document.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n';
@@ -122,17 +124,8 @@ function registerSqlEditing(context,vscode,{database,sqlAnalysis,captureDeclarat
     const selected = { anchor: document.offsetAt(selection.anchor), active: document.offsetAt(selection.active) };
     const result = plan(document.getText(), selected, formattingOptions(document, editor.options));
     if (!result) return false;
-    if (result.edits.length) {
-      const previousVersion = document.version;
-      const applied = await editor.edit(builder => {
-        for (const edit of result.edits) {
-          builder.replace(new vscode.Range(document.positionAt(edit.start), document.positionAt(edit.end)), edit.text);
-        }
-      }, { undoStopBefore: true, undoStopAfter: true });
-      if (!applied || document.version !== previousVersion + 1 || vscode.window.activeTextEditor !== editor) return Boolean(applied);
-    }
-    const anchor = document.positionAt(result.anchor), active = document.positionAt(result.active);
-    editor.selection = new vscode.Selection(anchor, active);
+    if (!await writeStep(vscode, editor, result.edits, [result.anchor, result.active], { within: [selected.active, selected.active] })) return false;
+    const { active } = editor.selection;
     editor.revealRange(new vscode.Range(active, active), vscode.TextEditorRevealType.InCenterIfOutsideViewport);
     return true;
   }

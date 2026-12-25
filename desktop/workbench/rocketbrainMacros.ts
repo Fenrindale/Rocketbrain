@@ -179,7 +179,7 @@ export function connectMacros(host: MacrosHost) {
 	const start = (accessor: ServicesAccessor) => {
 		if (shown) return;
 		const contexts = accessor.get(IContextKeyService), keys = accessor.get(IKeybindingService), commands = accessor.get(ICommandService);
-		const state = contexts.createKey<string>('rocketbrain.macro.state', 'idle'), count = contexts.createKey('rocketbrain.macro.saved', 0), recent = contexts.createKey('rocketbrain.macro.last', false);
+		const state = contexts.createKey<string>('rocketbrain.macro.state', 'idle'), count = contexts.createKey<number>('rocketbrain.macro.saved', 0), recent = contexts.createKey<boolean>('rocketbrain.macro.last', false);
 		shown = () => { state.set(recording ? 'recording' : playing ? 'playing' : 'idle'); count.set(saved.length); recent.set(!!last); };
 		title = command => { const found = MenuRegistry.getCommand(command)?.title ?? CommandsRegistry.getCommand(command)?.metadata?.description; return typeof found === 'string' ? found : found?.value; };
 		const on = (id: string, name: string, run: () => unknown, when: string) => drops.push(CommandsRegistry.registerCommand(id, run), MenuRegistry.addCommand({ id, title: name, precondition: ContextKeyExpr.deserialize(when) }));

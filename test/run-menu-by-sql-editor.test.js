@@ -95,8 +95,11 @@ test('the Run menu has the rows the original shows for each kind of SQL editor',
   assert.deepEqual([enabled(file.split(';')[0], {}), enabled(file.split(';')[0], attached), enabled(file.split(';')[0], { 'rocketbrain.profileConsole': true })], [true, true, false]);
   const commands = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')).contributes.commands;
   const explains = keys => holds(commands.find(item => item.command === 'rocketbrain.sql.explainVisual').enablement, { editorLangId: 'sql', isWorkspaceTrusted: true, ...keys });
-  assert.deepEqual([explains({}), explains({ 'rocketbrain.sqlToolbarRunnable': true }), explains({ ...attached, 'rocketbrain.sqlToolbarRunnable': true }), explains(attached),
-    explains({ 'rocketbrain.dbFiles.managedConsoleActive': true, 'rocketbrain.sqlToolbarRunnable': true }), explains({ 'rocketbrain.mysqlConnected': true })], [false, false, true, false, true, true]);
+  const runs = { 'rocketbrain.sqlToolbarRunnable': true, 'rocketbrain.sqlToolbarExplainable': true }, console = { 'rocketbrain.dbFiles.managedConsoleActive': true };
+  assert.deepEqual([explains({}), explains(runs), explains({ ...attached, ...runs }), explains(attached), explains({ ...console, ...runs }), explains({ 'rocketbrain.mysqlConnected': true })], [false, false, true, false, true, true]);
+  // Once the data source was removed Execute stays on, to say so, and Explain Plan is off as in the toolbar of the editor.
+  runs['rocketbrain.sqlToolbarExplainable'] = false;
+  assert.deepEqual([explains({ ...attached, ...runs }), explains({ ...console, ...runs })], [false, false]);
   // console_17 [second.sqlite]: a query console, with the caret on the statement and after it.
   const query = { 'rocketbrain.profileConsole': true, 'rocketbrain.dbFiles.managedConsoleActive': true };
   const rest = `Explain Plan; |; Edit Configurations…; |; ${last}; Full-Text Search…; |; Import Data from File(s)…`;

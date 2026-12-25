@@ -243,6 +243,8 @@ menu.addEventListener('keydown',e=>{
   else if(e.key==='Escape'||e.key==='Tab'){e.preventDefault();e.stopPropagation();closeMenu();}
 });
 document.addEventListener('mousedown',e=>{if(!menu.hidden&&!menu.contains(e.target))closeMenu();});
+// A press or a key beside this page is not told to it. The focus is somewhere else by then and stays there.
+window.addEventListener('blur',()=>{menuAnchor=null;if(!menu.hidden)closeMenu();});
 function filterMenu(){
   const anchor=$('filter'),box=anchor.getBoundingClientRect();
   openMenu(box,[{label:'Show All',check:!state.filter,run:()=>send('filter','')},

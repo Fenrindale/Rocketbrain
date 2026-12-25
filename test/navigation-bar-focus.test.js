@@ -46,6 +46,9 @@ async function project(t, files, { sources = [], consoles } = {}) {
     externalCommands: { 'rocketbrain.project.neighbours': value => commands.get('rocketbrain.project.neighbours')(value) } };
 }
 
+/** The row with the focus in a tree. Only the list service of Code OSS tells it: a tree view has setFocus and getSelection, but no getFocus. */
+const focusIn = (bar, tree, row) => { bar.settings.focusedList = { getFocus: () => row ? [row] : [], getHTMLElement: () => tree.node }; tree.node.focus(); };
+
 /** The workbench with an editor on `resource`, and what a person sees of the bar. */
 function open(mode, app, resource, more = {}) {
   const editorFocus = [], range = (from, to) => ({ startLineNumber: from, startColumn: 1, endLineNumber: to, endColumn: 2 });
@@ -118,13 +121,16 @@ test('From a row of Project the bar shows the place of that row until the focus 
     asked.push(given.toString()); const range = (from, to) => ({ startLineNumber: from, startColumn: 1, endLineNumber: to, endColumn: 2 }); return /Bulb/u.test(given.toString()) ? [{ name: 'Bulb', kind: 9, range: range(3, 3) }] : lampSymbols(range);
   } } }), { workbench } = bar; await settle(); asked.splice(0);
   const rows = await app.tree.getChildren((await app.tree.getChildren((await app.tree.getChildren((await app.tree.getChildren())[0]))[0]))[0]);
-  const focusRow = async name => { const row = await app.tree.getTreeItem(rows.find(item => path.basename(item.resourceUri.fsPath) === name)); workbench.projectTree.getFocus = () => [{ handle: row.id, label: { label: row.label }, resourceUri: row.resourceUri, contextValue: row.contextValue }]; workbench.projectTree.node.focus(); };
+  const focusRow = async name => { const row = await app.tree.getTreeItem(rows.find(item => path.basename(item.resourceUri.fsPath) === name)); focusIn(bar, workbench.projectTree, { handle: row.id, label: { label: row.label }, resourceUri: row.resourceUri, contextValue: row.contextValue }); };
   await focusRow('Bulb.java'); await bar.go(); assert.deepEqual(bar.labels(), ['bulbs', 'src', 'light', 'Bulb'], 'the row, without a member of the open file');
   assert.deepEqual(asked.splice(0), [app.uri('src/light/Bulb.java').toString()]); assert.deepEqual(bar.signs(), [undefined, undefined, undefined, 'symbol-enum']);
   assert.equal(bar.focused(), 'Bulb'); assert.equal(bar.chosen(), 'Bulb');
   bar.press('Escape'); assert.equal(bar.focused(), 'Bulb'); bar.press('Escape'); assert.deepEqual(bar.editorFocus, ['editor']);
   bar.bar.listeners.get('focusout')({ relatedTarget: null }); await settle(); assert.deepEqual(bar.labels(), ['bulbs', 'src', 'light', 'Lamp', 'glow'], 'the bar is on the open file again');
   await focusRow('shade'); await bar.go(); assert.deepEqual(bar.labels(), ['bulbs', 'src', 'light', 'shade']); assert.equal(bar.chosen(), 'shade');
+  // The list that had the focus last may be another one, such as Structure, while the focus is on a button of the Project window.
+  bar.press('Escape'); bar.press('Escape'); bar.bar.listeners.get('focusout')({ relatedTarget: null }); await settle();
+  await focusRow('Bulb.java'); bar.settings.focusedList.getHTMLElement = () => workbench.databaseTree.node; await bar.go(); assert.deepEqual(bar.labels(), ['bulbs', 'src', 'light', 'Lamp', 'glow']);
 });
 
 test('A query console has the consoles of its data source beside it, and one is opened with its data source', async t => {
@@ -145,7 +151,7 @@ function explorer(workbench, vscode) {
   const outline = make.outlineRows(source, { schemas: [{ name: 'main', objects: [object('lamp', 'table'), object('bulb', 'table'), object('switch', 'table'), object('bright', 'view')] }] });
   const keep = (item, below) => ({ handle: item.id, label: { label: item.label }, contextValue: placeValue(treePlace(item)), themeIcon: item.iconPath, children: below });
   const top = keep(folder, [keep(source, outline.map(schema => keep(schema, schema.children().map(group => keep(group, group.children().map(table => keep(table)))))))]);
-  workbench.databaseTree.root = { children: [top] }; workbench.databaseTree.getFocus = () => []; const main = top.children[0].children[0];
+  workbench.databaseTree.root = { children: [top] }; const main = top.children[0].children[0];
   return { source: top.children[0], main, tables: main.children.find(row => row.label.label === 'tables'), views: main.children.find(row => row.label.label === 'views') };
 }
 
@@ -165,11 +171,11 @@ test('Table data and a definition have the tables of the schema beside them, as 
 
 test('From a row of Database Explorer the bar shows its place, and a row that opens nothing is chosen in the tree', async t => {
   const app = await project(t, { 'report.sql': '' }), bar = open('datagrip', app, app.uri('report.sql')), { workbench } = bar, rows = explorer(workbench, app.vscode), chosen = [];
-  Object.assign(workbench.databaseTree, { getFocus: () => [rows.tables.children[0]], setSelection: ([row]) => chosen.push(row.label.label), setFocus: row => chosen.push(row.label.label), async reveal(row) { chosen.push(row.label.label); } });
-  workbench.databaseTree.node.focus(); await bar.go();
+  Object.assign(workbench.databaseTree, { setSelection: ([row]) => chosen.push(row.label.label), setFocus: row => chosen.push(row.label.label), async reveal(row) { chosen.push(row.label.label); } });
+  focusIn(bar, workbench.databaseTree, rows.tables.children[0]); await bar.go();
   assert.deepEqual(bar.labels(), ['Database', 'rooms', 'lamps.sqlite', 'main', 'tables', 'bulb']); assert.equal(bar.focused(), 'bulb'); assert.deepEqual(bar.rows(), ['bulb', 'lamp', 'switch']);
   bar.press('Escape'); bar.press('Escape'); assert.deepEqual(bar.editorFocus, ['editor']); bar.bar.listeners.get('focusout')({ relatedTarget: null }); await settle(); assert.deepEqual(bar.labels(), ['bulbs', 'report.sql']);
-  workbench.databaseTree.getFocus = () => [rows.tables]; workbench.databaseTree.node.focus(); await bar.go(); assert.deepEqual(bar.rows(), ['tables', 'views']); bar.press('ArrowDown'); bar.press('Enter'); await settle();
+  focusIn(bar, workbench.databaseTree, rows.tables); await bar.go(); assert.deepEqual(bar.rows(), ['tables', 'views']); bar.press('ArrowDown'); bar.press('Enter'); await settle();
   assert.deepEqual(chosen, ['views', 'views', 'views']); assert.deepEqual(bar.ran('rocketbrain.db.tree.editData'), []);
 });
 

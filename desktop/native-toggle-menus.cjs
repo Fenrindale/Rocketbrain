@@ -32,7 +32,7 @@ function patchNativeToggleSources({ menubar, menu, actions }) {
 \t\t\tif (!this.keepRocketbrainToggleMenuOpen(e.action)) this.setUnfocusedState();
 \t\t}));
 \t\tthis._register(this.actionRunner.onDidRun(e => {
-\t\t\tif (this.keepRocketbrainToggleMenuOpen(e.action)) this.focusedMenu?.widget.refreshCheckedItems();
+\t\t\tif (this.keepRocketbrainToggleMenuOpen(e.action)) this.focusedMenu?.widget?.refreshCheckedItems();
 \t\t}));`);
   menubar = replaceOnce(menubar, '\tprivate hideMenubar(): void {', `\t${shouldKeep}\n\n\tprivate hideMenubar(): void {`);
 
@@ -90,7 +90,7 @@ function patchNativeToggleSources({ menubar, menu, actions }) {
 function patchNativeToggleCompiled(source) {
   source = replaceOnce(source,
     'this.actionRunner.onWillRun(()=>{this.setUnfocusedState()})',
-    `this.actionRunner.onWillRun(e=>{this.keepRocketbrainToggleMenuOpen(e.action)||this.setUnfocusedState()})),this._register(this.actionRunner.onDidRun(e=>{this.keepRocketbrainToggleMenuOpen(e.action)&&this.focusedMenu?.widget.refreshCheckedItems()})`);
+    `this.actionRunner.onWillRun(e=>{this.keepRocketbrainToggleMenuOpen(e.action)||this.setUnfocusedState()})),this._register(this.actionRunner.onDidRun(e=>{this.keepRocketbrainToggleMenuOpen(e.action)&&this.focusedMenu?.widget?.refreshCheckedItems()})`);
   source = replaceOnce(source,
     'setUnfocusedState(){this.options.visibility===',
     `keepRocketbrainToggleMenuOpen(e){if(e.checked===void 0)return!1;try{return window.localStorage.getItem("${storageKey}")==="true"}catch{return!1}}setUnfocusedState(){this.options.visibility===`);

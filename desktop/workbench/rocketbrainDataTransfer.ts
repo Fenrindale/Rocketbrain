@@ -1,5 +1,6 @@
 import { createGitTree, gitButton, gitChoice, gitDialog, gitInput, gitPart, showGitConfirm } from './rocketbrainGitDialogs.js';
 import type { GitDialogHost, GitTreeRow } from './rocketbrainGitDialogs.js';
+import { endWithFocus } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 import type { TableEditorWorkbench } from './rocketbrainTableEditor.js';
 
@@ -175,10 +176,10 @@ export function showImportData(host: GitDialogHost, request: ImportRequest, ask:
 			const box = gitPart(document, 'div', 'rb-dt-popup'), from = anchor.getBoundingClientRect(), around = frame.dialog.getBoundingClientRect(), data = (row: GitTreeRow) => row.data as Place;
 			const list = createGitTree(document, { label: 'Choose', empty: 'Loading…', open: row => { shut(); take(data(row)); }, load: async row => { const { source, name, schema } = data(row), answer = await ask<{ tables?: string[] }>('target', { to: { source, schema }, name: 'x' });
 				return (answer.tables ?? []).map(table => ({ key: JSON.stringify([source, schema, table]), text: table, icon: 'table', data: { source, name, schema, table } })); } });
-			const shut = () => { document.removeEventListener('pointerdown', outside, true); box.remove(); anchor.focus(); }, outside = (event: Event) => { if (!box.contains(event.target as Node)) shut(); };
+			const shut = (isBack = true) => { document.removeEventListener('pointerdown', outside, true); box.remove(); if (isBack) anchor.focus(); }, outside = (event: Event) => { if (!box.contains(event.target as Node)) shut(); };
 			box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Choose'); box.append(list.node); box.style.right = `${Math.max(8, around.right - from.right)}px`; box.style.top = `${from.bottom - around.top + 2}px`;
 			box.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); shut(); } });
-			frame.dialog.append(box); document.addEventListener('pointerdown', outside, true); list.show([]); list.node.focus();
+			frame.dialog.append(box); document.addEventListener('pointerdown', outside, true); endWithFocus(box, () => shut(false), () => anchor.focus()); list.show([]); list.node.focus();
 			void ask<{ sources?: { id: string; name: string; schemas: string[] }[] }>('places').then(answer => {
 				const sources = answer.sources ?? []; names = new Map(sources.map(({ id, name }) => [id, name]));
 				const all = sources.map(({ id, name, schemas }): GitTreeRow => ({ key: id, text: name, icon: 'database', rows: schemas.map((schema): GitTreeRow => ({ key: JSON.stringify([id, schema]), text: schema, icon: 'symbol-namespace', data: { source: id, name, schema }, ...(tables && { rows: [] }) })) }));

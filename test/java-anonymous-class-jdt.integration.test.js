@@ -25,16 +25,25 @@ const CompletionItemKind = {}; ['Text', 'Method', 'Function', 'Constructor', 'Fi
 
 /** An editor over a file that the engine has open. Every change is told to it, as the extension does. */
 function editorOf(lsp, uri, marked) {
-  let text = marked.replace('|', ''), version = 1, chosen = [marked.indexOf('|'), marked.indexOf('|')];
+  let text = marked.replace('|', ''), version = 1, chosen = [marked.indexOf('|'), marked.indexOf('|')]; const heard = new Set();
   const positionAt = offset => { const rows = text.slice(0, offset).split('\n'); return new Position(rows.length - 1, rows.at(-1).length); }, offsetAt = ({ line, character }) => text.split('\n').slice(0, line).reduce((sum, row) => sum + row.length + 1, 0) + character;
   const put = list => {
     for (const item of list.map(item => ({ start: offsetAt(item.range.start), end: offsetAt(item.range.end), text: item.text })).sort((a, b) => b.start - a.start)) { text = text.slice(0, item.start) + item.text + text.slice(item.end); chosen = chosen.map(offset => offset >= item.end ? offset + item.text.length - (item.end - item.start) : offset > item.start ? item.start + item.text.length : offset); }
-    lsp.notify('textDocument/didChange', { textDocument: { uri, version: ++version }, contentChanges: [{ text }] });
+    lsp.notify('textDocument/didChange', { textDocument: { uri, version: ++version }, contentChanges: [{ text }] }); for (const run of heard) run({ document });
   };
   const document = { languageId: 'java', uri: { scheme: 'file', fsPath: '', toString: () => uri }, isClosed: false, eol: 1, get version() { return version; }, getText: () => text, positionAt, offsetAt };
   const editor = { document, options: { tabSize: 4, insertSpaces: true }, get selection() { return new Selection(positionAt(chosen[0]), positionAt(chosen[1])); }, set selection(value) { chosen = [offsetAt(value.anchor), offsetAt(value.active)]; }, get selections() { return [this.selection]; }, async edit(change) { const list = []; change({ replace: (range, next) => list.push({ range, text: next }) }); put(list); return true; } };
   const show = () => chosen[0] === chosen[1] ? `${text.slice(0, chosen[0])}|${text.slice(chosen[0])}` : `${text.slice(0, chosen[0])}«${text.slice(...chosen)}»${text.slice(chosen[1])}`;
-  return { document, editor, put, show };
+  return { document, editor, put, show, heard };
+}
+
+/** What the app has beside this: the commands that write into its window (desktop/workbench/rocketbrainCompletionKeys.ts), and keys. */
+function windowOf(vscode, { document, editor, put, heard }) {
+  let unseen; const take = () => { if (unseen === undefined) return false; const start = document.positionAt(unseen), end = document.positionAt(unseen + 1); unseen = undefined; put([{ range: new Range(start, end), text: '' }]); return true; }, placed = ([line, column, endLine, endColumn]) => new Range(new Position(line - 1, column - 1), new Position(endLine - 1, endColumn - 1));
+  vscode.env = { appName: 'Rocketbrain' }; vscode.workspace.onDidChangeTextDocument = run => { heard.add(run); return { dispose() { heard.delete(run); } }; };
+  vscode.commands.registerCommand('rocketbrain.desktop.unseenText', (_, version, line, column, text) => { if (version !== document.version) return false; const place = new Position(line - 1, column - 1); unseen = document.offsetAt(place); put([{ range: new Range(place, place), text }]); return true; }); vscode.commands.registerCommand('rocketbrain.desktop.unseenText.take', take);
+  vscode.commands.registerCommand('rocketbrain.desktop.writeStep', (_, version, { changes, select }) => { if (version !== document.version) return false; take(); put(changes.map(({ range, text }) => ({ range: placed(range), text }))); if (select) { const { start, end } = placed(select); editor.selection = new Selection(start, end); } return true; });
+  return letter => { take(); const { start, end } = new Range(editor.selection.anchor, editor.selection.active); put([{ range: new Range(start, end), text: letter }]); };
 }
 
 test('the engine completes anonymous classes with their methods, whatever the file knows of their type', { skip: !config && 'Set ROCKETBRAIN_JAVA_TEST_CONFIG to a file with the javaHome and the serverPath of the Java engine.', timeout: 420000 }, async t => {
@@ -52,15 +61,16 @@ test('the engine completes anonymous classes with their methods, whatever the fi
     const vscodeFor = editor => { const commands = new Map(); return { Position, Range, Selection, SnippetString, CompletionItem, CompletionList, CompletionItemKind, EndOfLine: { LF: 1, CRLF: 2 }, Uri: { parse: value => ({ value: String(value), toString: () => decodeURIComponent(String(value)).toLowerCase().replace(/^file:\/\/\/([a-z]):/u, 'file:///$1:') }) }, window: { activeTextEditor: editor }, workspace: { openTextDocument: async ({ value }) => { const text = fs.readFileSync(fileURLToPath(value), 'utf8'); return { getText: () => text }; } }, commands: { registerCommand: (id, run) => { commands.set(id, run); return { dispose() {} }; }, executeCommand: async (id, ...given) => commands.get(id)?.(...given) } }; };
     const itemsOf = made => java.completionProposals({ textDocument: { uri: made.uri }, position: { ...made.editor.selection.active } });
     /** Basic completion: the first proposal of a name goes in, the command behind it runs, and the import comes when the engine sends it. */
-    async function basic(marked, wanted, { isTab = false } = {}) {
-      const made = open(marked), vscode = vscodeFor(made.editor); registerAnonymousClass(vscode, { java });
+    async function basic(marked, wanted, { isTab = false, typed = '', gap = 30 } = {}) {
+      const made = open(marked), vscode = vscodeFor(made.editor), type = typed && windowOf(vscode, made); registerAnonymousClass(vscode, { java });
       const place = ({ line, character }) => new Position(line, character), ranged = ({ start, end }) => new Range(place(start), place(end)), answer = await until(async () => { const found = await itemsOf(made), list = found?.items ?? found ?? []; return list.some(item => item.label.startsWith(wanted)) ? list : undefined; }, 90000);
       const from = new Map(), items = answer.map(item => { const own = Object.assign(new CompletionItem(item.labelDetails ? { label: item.label, ...item.labelDetails } : item.label, item.kind - 1), { sortText: item.sortText, filterText: item.filterText, detail: item.detail, insertText: new SnippetString(item.textEdit?.newText ?? item.insertText ?? item.label), range: item.textEdit?.insert ? { inserting: ranged(item.textEdit.insert), replacing: ranged(item.textEdit.replace) } : ranged(item.textEdit?.range), command: { title: 'Accept', command: 'test.accept', arguments: [null] } }); from.set(own, item); return own; });
       const shaped = shapeCompletions(vscode, made.document, made.editor.selection.active, { items, isIncomplete: false }).items, item = shaped.find(one => (one.label.label ?? one.label).startsWith(wanted)); assert.ok(item, wanted);
       const range = item.range.inserting ? item.range[isTab ? 'replacing' : 'inserting'] : item.range, start = made.document.offsetAt(range.start), indent = /^ */u.exec(made.document.getText().slice(made.document.getText().lastIndexOf('\n', start - 1) + 1))[0], body = item.insertText.value.replaceAll('\n', `\n${indent}`).replaceAll('\t', '    '), at = body.indexOf('$0');
       made.put([{ range, text: body.replace('$0', '') }]); const caret = made.document.positionAt(start + (at < 0 ? body.length : at)); made.editor.selection = new Selection(caret, caret);
       const resolving = lsp.request('completionItem/resolve', from.get(item), 60000).then(resolved => { const edits = resolved?.additionalTextEdits ?? []; if (edits.length) made.put(edits.map(edit => ({ range: edit.range, text: edit.newText }))); return edits.length; }), original = item.command.arguments[0];
-      await Promise.all([resolving, original?.command ? vscode.commands.executeCommand(original.command, ...original.arguments) : undefined]); return made.show().replaceAll(made.name, 'Kettle');
+      const keys = (async () => { for (const letter of typed) { type(letter); await new Promise(done => { setTimeout(done, gap); }); } })();
+      await Promise.all([resolving, keys, original?.command ? vscode.commands.executeCommand(original.command, ...original.arguments) : undefined]); return made.show().replaceAll(made.name, 'Kettle');
     }
     async function smart(marked) {
       const made = open(marked), choices = await until(async () => { const found = await anonymousChoices(java, made.editor); return found.length ? found : undefined; }, 60000); await writeAnonymous(vscodeFor(made.editor), java, made.editor, choices[0]); return made.show().replaceAll(made.name, 'Kettle');
@@ -85,6 +95,11 @@ test('the engine completes anonymous classes with their methods, whatever the fi
     const idle = code => `package demo;\n\nclass Kettle implements Runnable {\n    Runnable job(boolean now) {\n        ${code}\n    }\n}\n`;
     await same(basic(idle('if (now) {\n            Runnable job = new Runn|\n        }\n        return null;'), 'Runnable'), idle(`if (now) {\n            Runnable job = new Runnable${run.replaceAll('\n', '\n    ')}\n        }\n        return null;`));
     await same(basic(idle('return new Runn|'), 'Runnable'), idle(`return new Runnable${run}`));
+    // Who types on at once finds the letters in the first method, whatever the engine makes of them between the braces.
+    for (const [typed, gap] of [['int k = 5;', 5], ['int k = 5;', 60], ['go();', 25], ['System.out.println("a");', 15], ['// a', 40], ['int k', 0]]) {
+      await same(basic(inKettle('Runnable job = new Runn|'), 'Runnable', { typed, gap }), inKettle(`Runnable job = new Runnable${run.replace('|', `${typed}|`)}`), `${typed}, ${gap} ms`);
+      await same(basic(inKettle('Comparator<String> order = new Compar|'), 'Comparator', { typed, gap }), inKettle(`Comparator<String> order = new Comparator<String>${compare.replace('«return 0;»', `${typed}|`)}`, IMPORT), `${typed}, ${gap} ms`);
+    }
     // The engine names the T of a class as Kettle.T, and an Entry without its Map and without an import.
     const own = await basic(`package demo;\n\n${IMPORT}class Kettle<T> {\n    Comparator<T> order = new Comp|;\n}\n`, 'Comparator'); assert.match(own, /order = new Comparator<T>\(\) \{\n {8}@Override\n {8}public int compare\(T \w+, T \w+\) \{\n {12}«return 0;»/u);
     const entry = await basic(inKettle('Map.Entry<String, Integer> first = new Ent|;', 'import java.util.Map;\n\n'), 'Entry'); assert.match(entry, /^package demo;\n\nimport java\.util\.Map;\n\nclass[\s\S]*first = new Map\.Entry<String, Integer>\(\) \{\n {12}@Override\n {12}public String getKey\(\) \{\n {16}«return "";»/u);

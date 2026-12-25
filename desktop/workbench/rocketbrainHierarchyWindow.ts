@@ -32,7 +32,7 @@ const hierarchyViews: Record<Exclude<HierarchyView, 'method'>, [icon: string, la
 };
 const hierarchyIcons: Record<string, [icon: string, color: string]> = {
 	class: ['symbol-class', 'class'], abstract: ['symbol-class', 'class'], record: ['symbol-class', 'class'], anonymous: ['symbol-class', 'class'], interface: ['symbol-interface', 'interface'], annotation: ['symbol-interface', 'interface'],
-	enum: ['symbol-enum', 'enumerator'], method: ['symbol-method', 'method'], constructor: ['symbol-method', 'method'], field: ['symbol-field', 'field'], constant: ['symbol-enum-member', 'enumeratorMember'],
+	enum: ['symbol-enum', 'enumerator'], method: ['symbol-method', 'method'], constructor: ['symbol-method', 'method'] as [string, string], field: ['symbol-field', 'field'], constant: ['symbol-enum-member', 'enumeratorMember'],
 };
 export const hierarchyTitle = (view: HierarchyView, name: string) => ({ class: `Class ${name}`, supertypes: `Supertypes of ${name}`, subtypes: `Subtypes of ${name}`, callers: `Callers of ${name}`, callees: `Callees of ${name}`, method: `Method ${name}` })[view];
 const usagesOf = (row: HierarchyRow) => (row.usages ?? 1) > 1 ? ` (${row.usages} usages)` : '';
@@ -73,7 +73,7 @@ export function showHierarchyExport(host: GitDialogHost, request: { path: string
 
 export function createHierarchyWindow(host: HierarchyWorkbench) {
 	const document = host.root.ownerDocument, node = gitPart(document, 'div', 'rb-gitw rb-hw'), blank = gitPart(document, 'div', 'rb-gitw-blank', 'The hierarchy of a type or of a method appears here.');
-	const { dialogs: own } = host, dialogs: GitDialogHost = { root: own.root, get closeDialog() { return own.closeDialog; }, set closeDialog(value) { own.closeDialog = value; }, focusBack: previous => own.focusBack(previous), menu: () => undefined, pickFile: async () => undefined, pickFolder: async () => undefined };
+	const { dialogs: own } = host, dialogs: GitDialogHost = { root: own.root, get closeDialog() { return own.closeDialog; }, set closeDialog(value) { own.closeDialog = value; }, focusBack: own.focusBack && (previous => own.focusBack!(previous)), menu: () => undefined, pickFile: async () => undefined, pickFolder: async () => undefined };
 	const saved = (() => { try { const value = JSON.parse(host.read(hierarchyStorageKey) ?? '{}'); return value && typeof value === 'object' ? value as Record<string, unknown> : {}; } catch { return {}; } })();
 	const options = { sorted: saved.sorted === true, filter: saved.filter === true, single: saved.single === true, scope: hierarchyScopes.some(([id]) => id === saved.scope) ? saved.scope as string : 'all', path: typeof saved.path === 'string' ? saved.path : '' };
 	const save = () => host.write(hierarchyStorageKey, JSON.stringify(options));

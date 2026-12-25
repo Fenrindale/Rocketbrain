@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { JDT_VERSION, inspectJavaHome, inspectServerPath } = require('./runtime');
-const { DEBUG_WINDOW_BUILD, DEBUG_WINDOW_FILE, resolveDebugBundle } = require('./debug-runtime');
+const { BREAKPOINT_ACTIONS_BUILD, BREAKPOINT_ACTIONS_FILE, resolveDebugBundle } = require('./debug-runtime');
 const { bundledEngine } = require('./bundled-engine');
 const COMPLETE_FILE = '.rocketbrain-install-complete';
 // The oldest JDK whose projects JDT LS still compiles.
@@ -182,11 +182,11 @@ async function updateManagedDebugger(target, { javaHome, serverPath, debugBundle
   const folder = path.join(target, 'java-debug');
   if (!fs.existsSync(folder)) return debugBundlePath;
   const selected = resolveDebugBundle(debugBundlePath, serverPath);
-  if (!selected || selected.build === DEBUG_WINDOW_BUILD || path.dirname(selected.path) !== fs.realpathSync(folder)) {
+  if (!selected || selected.build === BREAKPOINT_ACTIONS_BUILD || path.dirname(selected.path) !== fs.realpathSync(folder)) {
     return debugBundlePath;
   }
   try {
-    const latest = path.join(folder, DEBUG_WINDOW_FILE);
+    const latest = path.join(folder, BREAKPOINT_ACTIONS_FILE);
     if (fs.existsSync(latest)) return resolveDebugBundle(latest).path;
     const { provisionDebugger } = require('../../scripts/java-debug-provision');
     return (await provisionDebugger(folder, log, { javaHome, serverPath })).debugBundlePath;

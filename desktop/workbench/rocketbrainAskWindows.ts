@@ -1,4 +1,6 @@
 import { gitDialog, type GitDialogHost } from './rocketbrainGitDialogs.js';
+import { sqlToolbarLists } from './rocketbrainSqlConsoleToolbar.js';
+import { endWithFocus } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN ASK WINDOWS
 // The lists and the questions of the extension in the shape of IntelliJ IDEA 2026.3 (docs/desktop-04900-lists-and-questions.md): a list
@@ -58,7 +60,7 @@ export function showAskList(root: HTMLElement, request: AskListRequest): { reado
 	const { list, search, key } = askRows(document, request, index => finish([index])); popup.setAttribute('role', 'dialog'); popup.setAttribute('aria-label', title ?? 'Choose'); if (title) popup.append(askPart(document, 'div', 'rb-ask-title', title)); popup.append(search, list); if (request.title && request.hint) popup.append(askPart(document, 'div', 'rb-ask-hint', request.hint));
 	// Escape takes back what was typed first.
 	popup.addEventListener('keydown', event => { const isOurs = key(event); if (!isOurs && event.key === 'Escape') finish(); else if (!isOurs && event.key !== 'Tab') return; event.preventDefault(); event.stopPropagation(); });
-	root.append(popup); document.addEventListener('pointerdown', outside, true); list.focus(); return { answer, close: () => finish() };
+	root.append(popup); document.addEventListener('pointerdown', outside, true); endWithFocus(popup, () => finish(undefined, false), () => previous?.focus?.()); list.focus(); return { answer, close: () => finish() };
 }
 
 /** Several answers: a dialog with a check box at every row. */
@@ -83,6 +85,7 @@ function showAskText(host: AskWindowsHost, dialogs: GitDialogHost, request: AskT
 }
 
 export function connectAskWindows(host: AskWindowsHost): void {
+	sqlToolbarLists.endWithFocus = endWithFocus;
 	const dialogs: GitDialogHost = { root: host.root, closeDialog: undefined, menu() { }, pickFile: () => Promise.resolve(undefined), pickFolder: () => Promise.resolve(undefined) }; let open: { id: string; close(): void } | undefined;
 	host.on('rocketbrain.desktop.askList', 'Choose', async (request?: AskListRequest) => { if (!request || !Array.isArray(request.rows)) return undefined; if (request.many) { open = { id: request.id, close: () => dialogs.closeDialog?.() }; return showAskMany(dialogs, request); } const shown = showAskList(host.root, request); open = { id: request.id, close: shown.close }; return shown.answer; });
 	host.on('rocketbrain.desktop.askText', 'Input', (request?: AskTextRequest) => { if (!request) return undefined; open = { id: request.id, close: () => dialogs.closeDialog?.() }; return showAskText(host, dialogs, request); });

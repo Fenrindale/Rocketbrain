@@ -9,7 +9,7 @@ const { pathToFileURL } = require('node:url');
 const { JavaDebugAdapter } = require('../src/java/debug-adapter');
 const { REQUEST } = require('../src/java/debug-console');
 const { plainConsoleText } = require('../src/java/debug-process');
-const { DEBUG_WINDOW_BUILD, resolveDebugBundle } = require('../src/java/debug-runtime');
+const { DEBUG_WINDOW_BUILDS, resolveDebugBundle } = require('../src/java/debug-runtime');
 const { resolveLaunch, serverSettings } = require('../src/java/runtime');
 const { StdioLsp, until } = require('./helpers/stdio-lsp');
 
@@ -64,7 +64,7 @@ class Client {
 
 test('a debugged program tells its threads, dump and frames, returns early, throws and ends softly', { skip: !runtimeConfig, timeout: 300000 }, async t => {
   const { javaHome, serverPath, debugBundlePath } = JSON.parse(await fs.readFile(runtimeConfig, 'utf8'));
-  if (resolveDebugBundle(debugBundlePath, serverPath)?.build !== DEBUG_WINDOW_BUILD) return t.skip('The Java debugger of this engine does not answer the Debug window.');
+  if (!DEBUG_WINDOW_BUILDS.includes(resolveDebugBundle(debugBundlePath, serverPath)?.build)) return t.skip('The Java debugger of this engine does not answer the Debug window.');
   const root = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), 'rb-java-debug-window-')), project = path.join(root, 'project');
   t.after(() => fs.rm(root, { recursive: true, force: true, maxRetries: 8, retryDelay: 150 }));
   const file = path.join(project, 'src', 'main', 'java', 'fixture', 'WindowFixture.java'), rootUri = pathToFileURL(project).href;

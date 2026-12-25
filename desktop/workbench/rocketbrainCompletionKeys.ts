@@ -57,6 +57,17 @@ export function completionBefore(line: string, at: number, sign: string): { from
 	return /\(\);$/u.test(line.slice(0, past)) ? { from: past - 1, to: past, at: past - 1 } : { at: past };
 }
 
+/** A change of the extension and the caret behind it (src/one-step-edit.js). Places are lines and columns, counted from 1. */
+type WrittenPlace = readonly [number, number, number, number];
+interface WrittenStep { readonly changes: readonly { readonly range: WrittenPlace; readonly text: string }[]; readonly select?: WrittenPlace; readonly within?: WrittenPlace; readonly stopBefore?: boolean; readonly stopAfter?: boolean; readonly isJoined?: boolean }
+/**
+ * Where a place of a text is once changes are written, all counted from its beginning. A place at the beginning of what is replaced, or where
+ * something is put in, stays before it; one inside keeps its distance to the end.
+ */
+export function movedByStep(place: number, changes: readonly { readonly from: number; readonly to: number; readonly size: number }[]): number {
+	let moved = place, before = 0; for (const { from, to, size } of [...changes].sort((a, b) => a.from - b.from)) { if (place <= from) break; before += size - (to - from); moved = place >= to ? place + before : Math.max(place + before, from + before + (to - from) - size); } return moved;
+}
+
 /** The keys that leave a text as it is: those that do nothing alone, and without one of them those that move the caret. */
 const unseenKeys = /^(?:Shift|Control|Alt|AltGraph|Meta|CapsLock|NumLock)$/u, unseenMoves = /^(?:Arrow(?:Up|Down|Left|Right)|Home|End|Page(?:Up|Down))$/u;
 
@@ -143,6 +154,19 @@ export function connectCompletionKeys(host: CompletionKeysHost): void {
 		unseen.set(uri, out); return true;
 	}, 'false');
 	host.on?.('rocketbrain.desktop.unseenText.take', 'Read Class', (uri?: string) => unseen.get(uri ?? '')?.() ?? false, 'false');
+	// What the extension writes together with the caret (src/one-step-edit.js). A key is done before all of it or behind all of it: with one
+	// message for the text and another for the caret, a letter that was typed between them stood apart from the next one.
+	host.on?.('rocketbrain.desktop.writeStep', 'Write Code', (uri?: string, version?: number, step?: WrittenStep) => {
+		const own = host.editors.listCodeEditors().filter((editor: ICodeEditor) => editor.getModel()?.uri.toString() === uri), active = host.active?.(), editor = own.find((item: ICodeEditor) => item === active) ?? own[0], model = editor?.getModel(); if (!uri || !editor || !model || !step) return undefined;
+		// Nothing moves under a letter that is still being composed.
+		if (model.getVersionId() !== version || editor.inComposition) return false; unseen.get(uri)?.();
+		const rangeOf = ([line, column, endLine, endColumn]: WrittenPlace) => new Range(line, column, endLine, endColumn), chosen = editor.getSelections() ?? [], isThere = !step.within || chosen.length === 1 && rangeOf(step.within).containsPosition(chosen[0].getPosition());
+		const changes = step.changes.map(({ range, text }) => { const at = rangeOf(range); return { range: at, text, from: model.getOffsetAt(at.getStartPosition()), to: model.getOffsetAt(at.getEndPosition()), size: text.replace(/\r\n|\r|\n/gu, model.getEOL()).length }; });
+		const ends = chosen.map((item: Selection) => [item.getSelectionStart(), item.getPosition()].map(place => movedByStep(model.getOffsetAt(place), changes))), selected = () => step.select && isThere ? [new Selection(...step.select)] : ends.map(([start, end]: number[]) => Selection.fromPositions(model.getPositionAt(start), model.getPositionAt(end)));
+		if (!changes.length) { if (step.select && isThere) editor.setSelections(selected()); return true; }
+		// What ends where something new begins stays as long as it is: a bracket that the editor closed is typed over only while its place keeps to one line.
+		if (step.stopBefore || !isThere) editor.pushUndoStop(); else if (step.isJoined) editor.popUndoStop(); const isWritten = editor.executeEdits('rocketbrain.writeStep', changes.map(({ range, text }) => ({ range, text, forceMoveMarkers: false })), selected); if (step.stopAfter) editor.pushUndoStop(); return isWritten;
+	}, 'false');
 	// Complete Statement with the list open: the chosen item, and then what the statement still needs.
 	host.on?.('rocketbrain.desktop.completeWithSuggestion', 'Complete Statement', async () => {
 		const editor = host.active?.(), language = editor?.getModel()?.getLanguageId(); if (!editor || language !== 'java' && language !== 'sql') return;

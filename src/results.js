@@ -278,7 +278,8 @@ class ResultsView {
     if (!this.windowMode() || this.resultsLocation() === 'editor') await this.closeResultsWindow();
   }
   globalResultsLocation() {
-    const location = this.vscode.workspace?.getConfiguration?.('rocketbrain.database')?.get?.('showResultsIn', 'databaseOutput');
+    // Asked at each letter of a console. Without a scope the read costs a line in the log, as the setting is one of a file.
+    const location = this.vscode.workspace?.getConfiguration?.('rocketbrain.database', null)?.get?.('showResultsIn', 'databaseOutput');
     if (this.lastLocation === undefined) this.lastLocation = location;
     return location;
   }
@@ -1268,12 +1269,12 @@ class ResultsView {
     return this.focus('focusDatabaseOutput');
   }
   activateOutputOnlyForSelectedFile() {
-    return this.vscode.workspace?.getConfiguration?.('rocketbrain.database')
+    return this.vscode.workspace?.getConfiguration?.('rocketbrain.database', null)
       ?.get?.('activateOutputOnlyForSelectedFile', true) !== false;
   }
   sendDatabaseOutput(selectOutput = false, followEditor = false, selectCompletedClient = false) {
     if (this.viewReady || this.panelViewReady) {
-      const showTimestamp = this.vscode.workspace?.getConfiguration?.('rocketbrain.database')
+      const showTimestamp = this.vscode.workspace?.getConfiguration?.('rocketbrain.database', null)
         ?.get?.('showTimestampForQueryOutput', true) !== false;
       // Editor | General | Console: Use soft wraps in console sets how the Output log starts and what Restore Default Layout returns to.
       const softWrap = this.vscode.workspace?.getConfiguration?.('rocketbrain.editor')?.get?.('consoleSoftWraps', false) === true;
@@ -1773,7 +1774,7 @@ class ResultsView {
     return this.vscode.commands.executeCommand('rocketbrain.runQuery', document.uri);
   }
   openResultsInNewTab() {
-    const setting = this.vscode.workspace?.getConfiguration?.('rocketbrain.database');
+    const setting = this.vscode.workspace?.getConfiguration?.('rocketbrain.database', null);
     // Host-only unit fixtures without a configuration API retain their explicit
     // history behavior. Rocketbrain Desktop contributes a false default.
     return setting?.get?.('openResultsInNewTab', false) ?? true;

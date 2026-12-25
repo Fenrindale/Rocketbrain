@@ -14,6 +14,8 @@ const folder = 'src/vs/editor/contrib/suggest/browser/';
 const headHeight = 28;
 /** The list is this wide when it has commands, unless the user made it another size. */
 const listWidth = 542;
+/** The engine is asked about a row that the letters chose once it has been the chosen one for so long, in ms. */
+const chosenTime = 250;
 /** The window beside the list is this wide for words. With code it is as wide as the code, between the other two. */
 const wordsWidth = 320, codeWidth = [300, 500];
 
@@ -208,10 +210,11 @@ const files = [
       ['\t\t\t\t\tretrigger: Boolean(this._completionModel),\n',
         '\t\t\t\t\tretrigger: !!this._completionModel && !rocketbrainBeginsAnew(this._completionModel.items, lastChar, this._editor.getModel()?.getLanguageId()),\n'],
       ['\tprivate _completionModel: CompletionModel | undefined;\n',
-        '\tprivate _completionModel: CompletionModel | undefined;\n\t/** Rocketbrain: the rows the list shows while they are asked for again, the column of the question they came with, and the first column where they are all there is. */\n\tprivate _listed: { readonly rows: CompletionModel; readonly column: number; readonly from: number } | undefined;\n'],
+        '\tprivate _completionModel: CompletionModel | undefined;\n\t/** Rocketbrain: the rows the list shows while they are asked for again, the column of the question they came with, and the first column where they are all there is. */\n\tprivate _listed: { readonly rows: CompletionModel; readonly column: number; readonly from: number } | undefined;\n\t/** Rocketbrain: the version of the text that the open question was asked for. */\n\tprivate _askedVersion = 0;\n'],
       ['\t\t\tthis._completionModel = undefined;\n\t\t\tthis._context = undefined;\n',
         '\t\t\tthis._listed = retrigger ? this._widestRows() : undefined;\n' +
         '\t\t\tthis._completionModel = undefined;\n\t\t\tthis._context = undefined;\n'],
+      ['\t\t// Capture context when request was sent\n\t\tthis._context = ctx;\n', '\t\t// Capture context when request was sent\n\t\tthis._context = ctx;\n\t\tthis._askedVersion = model.getVersionId();\n'],
       ['\t\tconst ctx = new LineContext(model, position, { ...this._triggerState, refilter: true });\n\t\tthis._onNewContext(ctx);\n',
         '\t\tconst ctx = new LineContext(model, position, { ...this._triggerState, refilter: true });\n\t\tthis._onNewContext(ctx);\n\t\tthis._narrowListed(ctx);\n'],
       ['\t\t\t// store containers so that they can be disposed later\n', '\t\t\tthis._completionModel.letterCase = this._letterCase();\n\n\t\t\t// store containers so that they can be disposed later\n'],
@@ -243,13 +246,28 @@ const files = [
         '\t\t\tif (isBefore) {\n\t\t\t\tthis._listed = undefined;\n\t\t\t}\n' +
         '\t\t} else if (!isBefore) {\n\t\t\trows.letterCase = this._letterCase();\n\t\t\trows.isGoingOn = true;\n\t\t\trows.lineContext = { leadingLineContent, characterCountDelta: column - this._listed.column };\n\t\t} else {\n\t\t\treturn;\n\t\t}\n' +
         '\t\t// A list that Ctrl+Space opened would say that there are no suggestions.\n\t\tthis._onDidSuggest.fire({ completionModel: rows, triggerOptions: { ...this._triggerState, auto: this._triggerState.auto || !rows.items.length, refilter }, isFrozen: false });\n\t}\n\n' +
+        '\t/** Rocketbrain: whether this is an answer that came after more was typed. No key is left then that would ask for what was typed. */\n' +
+        '\tprivate _isTypedSince({ triggerOptions: { refilter } }: LineContext): boolean {\n\t\treturn !refilter && this._editor.getModel()?.getVersionId() !== this._askedVersion;\n\t}\n\n' +
+        '\t/** Rocketbrain: whether a row of the list still fits what stands before the caret. */\n' +
+        '\tprivate _isFitting({ leadingLineContent, column }: LineContext, rows: CompletionModel, from: LineContext): boolean {\n\t\trows.lineContext = { leadingLineContent, characterCountDelta: column - from.column };\n\t\treturn rows.items.length > 0;\n\t}\n\n' +
+        '\t/** Rocketbrain: no row goes on, so the list is over. A letter opens the next one by the rules for a letter where none is open. One that was typed before the answer came opens it now. */\n' +
+        '\tprivate _beginAnew(ctx: LineContext): void {\n\t\tconst isTyped = this._isTypedSince(ctx);\n\t\tthis.cancel();\n\t\tif (isTyped) {\n\t\t\tthis._doTriggerQuickSuggest();\n\t\t}\n\t}\n\n' +
+        '\t/** Rocketbrain: writes what a completed class brings with it, while more is typed already. That moves the line of the caret and closes the list there, so it is asked for again: no key is left that would. */\n' +
+        '\trocketbrainWriteAbove(write: () => void): void {\n\t\tconst open = this._triggerState, isTyped = this._editor.getModel()?.getVersionId() !== this._askedVersion;\n\t\twrite();\n' +
+        '\t\t// Behind letters that were typed since the question the rules for a letter say whether there is a list.\n' +
+        '\t\tif (!open || this._triggerState || isTyped && !LineContext.shouldAutoTrigger(this._editor)) {\n\t\t\treturn;\n\t\t}\n' +
+        '\t\tconst { auto, triggerKind, triggerCharacter } = open;\n\t\tthis.trigger(isTyped ? { auto } : { auto, triggerKind, triggerCharacter });\n\t}\n\n' +
         '\tprivate _refilterCompletionItems(): void {\n'],
       ['\t\t\tif (ctx.leadingWord.word) {\n', '\t\t\t// Rocketbrain: behind a blank of a filter there is no word, and the letters before it still ask for commands.\n\t\t\tif (ctx.leadingWord.word || this._commandFilter() !== undefined) {\n'],
       // A list that Ctrl+Space opened behind two dots says that there are no suggestions, and stays. From the next key on it closes instead.
       ['\t\t\t\tthis.trigger({ auto: this._context.triggerOptions.auto, retrigger: true });\n\t\t\t} else {\n\t\t\t\tthis.cancel();\n', '\t\t\t\tthis.trigger({ auto: this._commandFilter() !== undefined || this._context.triggerOptions.auto, retrigger: true });\n\t\t\t} else {\n\t\t\t\tthis.cancel();\n'],
       // A number begins no word for Code OSS, and the list stood still at one.
+      // At a new word Code OSS goes on with the rows it has and asks nobody about the word. That is right for ORDER BY behind `order b`. Where no row
+      // fits any more, as behind a bracket or when the answer to the word before came late, there was no list until the next letter, and none behind the last one.
       ['\t\t\tconst shouldAutoTrigger = LineContext.shouldAutoTrigger(this._editor);\n\t\t\tif (shouldAutoTrigger && this._context) {\n',
-        '\t\t\tconst isNextWord = this._isBehindBlank(), shouldAutoTrigger = isNextWord || LineContext.shouldAutoTrigger(this._editor);\n\t\t\tif (shouldAutoTrigger && this._context) {\n'],
+        '\t\t\tconst isNextWord = this._isBehindBlank(), shouldAutoTrigger = isNextWord || LineContext.shouldAutoTrigger(this._editor);\n' +
+        '\t\t\tif (shouldAutoTrigger && this._context && this._commandFilter() === undefined && !this._isFitting(ctx, this._completionModel, this._context)) {\n\t\t\t\tthis._beginAnew(ctx);\n\t\t\t\treturn;\n\t\t\t}\n' +
+        '\t\t\tif (shouldAutoTrigger && this._context) {\n'],
       ['\t\t\t\tconst map = this._completionModel.getItemsByProvider();\n\t\t\t\tthis.trigger({\n\t\t\t\t\tauto: this._context.triggerOptions.auto,\n',
         '\t\t\t\t// Rocketbrain: the next word of a filter with blanks asks for the commands again, as every other letter does: a row that is called by\n' +
         '\t\t\t\t// more of its name can look different.\n' +
@@ -261,6 +279,10 @@ const files = [
         '\t\t\t\tif (ctx.column > this._context.column && !this._completionModel.isAskedAgain && this._commandFilter() !== undefined) {\n' +
         '\t\t\t\t\t// Rocketbrain: no command was found for the letters of the question, and more were typed since. Those can find one.\n' +
         '\t\t\t\t\tthis.trigger({ auto: true, retrigger: true });\n\t\t\t\t\treturn;\n\t\t\t\t}\n\n' +
+        '\t\t\t\tif (shouldAutoTrigger && this._commandFilter() === undefined && this._isTypedSince(ctx) && (this._context.triggerOptions.auto || !this._context.leadingWord.word)) {\n' +
+        '\t\t\t\t\t// Rocketbrain: more letters were typed before this answer came, and no row of it fits them: the engine knows no class behind `throw new `,\n' +
+        '\t\t\t\t\t// and one letter finds less than three. Typed slowly the next letter would have asked.\n' +
+        '\t\t\t\t\tif (this._context.triggerOptions.auto) {\n\t\t\t\t\t\tthis._beginAnew(ctx);\n\t\t\t\t\t} else {\n\t\t\t\t\t\tthis.trigger({ auto: false, retrigger: true });\n\t\t\t\t\t}\n\t\t\t\t\treturn;\n\t\t\t\t}\n\n' +
         '\t\t\t\t// Rocketbrain: a list that was asked for again closes when nothing fits, as rocketbrainCompletionKeys.ts closes a frozen one.\n' +
         '\t\t\t\tif (!this._context.triggerOptions.auto && !this._goesOn(this._listed?.rows)) {\n\t\t\t\t\t// freeze when IntelliSense was manually requested\n'],
     ],
@@ -273,15 +295,27 @@ const files = [
     // Enter waits for the answer to a question that is still out, for that has the import of the row. It is the question of the list, though,
     // which closes at Enter and gave it up, and the import was lost. And a question that was given up at the next letter told nothing, but its
     // row counted as told of from then on, so Enter did not wait at all.
+    // The Java engine does one thing after the other, and finishes what was given up as well: up to a second for a row. Each letter gave up the question
+    // about a row and asked it again, so ten letters of a class were ten questions, and the list behind the next dot and the import of the class
+    // came after all of them. A question that the engine has goes on now and answers for the row whenever it is chosen again, only one is out at a time,
+    // and a row that is chosen no more when its turn comes is not asked about. A row that each letter changes is asked about not at all
+    // (suggestWidget.ts below); Enter asks at once.
     sourcePath: `${folder}suggest.ts`,
     sourceSha256: 'd128c47ecbfa053d52b2c17e66145dd5780b251ee467d77729bfa15f45986dab',
     edits: [
-      ["import { CancellationToken } from '../../../../base/common/cancellation.js';\n", "import { CancellationToken, CancellationTokenSource } from '../../../../base/common/cancellation.js';\n"],
+      ["import { CancellationToken } from '../../../../base/common/cancellation.js';\n", "import { raceTimeout } from '../../../../base/common/async.js';\nimport { CancellationToken, CancellationTokenSource } from '../../../../base/common/cancellation.js';\n"],
+      ['export class CompletionItem {\n', '/** Rocketbrain: the question about a row that the Java engine has not answered yet. */\nlet rocketbrainAsked: Promise<void> | undefined;\n\nexport class CompletionItem {\n'],
+      ['\tasync resolve(token: CancellationToken) {\n',
+        '\t/** Rocketbrain: whether this is a row of the Java engine. Not private: completionModel.ts copies the type of a row member by member, which leaves out what is. */\n\tget rocketbrainIsOfEngine(): boolean {\n' +
+        `\t\treturn !!(this.completion.command as { $ident?: string } | undefined)?.$ident?.startsWith('${jdtCommand} /');\n\t}\n\n` +
+        '\t/** Rocketbrain: whether the engine would have to be asked to tell of this row. */\n\tget rocketbrainIsToAsk(): boolean {\n\t\treturn !this._resolveCache && this.rocketbrainIsOfEngine;\n\t}\n\n' +
+        '\tasync resolve(token: CancellationToken) {\n' +
+        '\t\t// A row that was taken waits for nobody: behind the question for the next list the engine has forgotten it, and its import with it.\n\t\twhile (rocketbrainAsked && !this.rocketbrainIsTaken && this.rocketbrainIsToAsk) {\n\t\t\t// One that is never answered holds up nobody for good.\n\t\t\tconst asked = rocketbrainAsked;\n\t\t\tawait raceTimeout(asked, 5000);\n\t\t\tif (rocketbrainAsked === asked) {\n\t\t\t\trocketbrainAsked = undefined;\n\t\t\t}\n\t\t\tif (token.isCancellationRequested) {\n\t\t\t\treturn;\n\t\t\t}\n\t\t}\n'],
       ['\tprivate _resolveCache?: Promise<void>;\n',
         '\tprivate _resolveCache?: Promise<void>;\n\n\t/** Rocketbrain: this row was taken, so the list that closes does not give up the question about it. */\n\trocketbrainIsTaken = false;\n'],
       ['\t\t\tconst sub = token.onCancellationRequested(() => {\n',
         '\t\t\tconst own = new CancellationTokenSource();\n\t\t\tconst sub = token.onCancellationRequested(() => {\n' +
-        '\t\t\t\tif (this.rocketbrainIsTaken) {\n\t\t\t\t\treturn;\n\t\t\t\t}\n\t\t\t\town.cancel();\n'],
+        '\t\t\t\tif (this.rocketbrainIsTaken || settled) {\n\t\t\t\t\treturn;\n\t\t\t\t}\n\t\t\t\town.cancel();\n'],
       ['resolveCompletionItem!(this.completion, token)).then(value => {\n',
         'resolveCompletionItem!(this.completion, own.token)).then(value => {\n' +
         '\t\t\t\t// Rocketbrain: a question that was given up tells nothing.\n\t\t\t\tif (own.token.isCancellationRequested) {\n\t\t\t\t\treturn;\n\t\t\t\t}\n'],
@@ -290,8 +324,12 @@ const files = [
         '\t\t\tconst sw = new StopWatch(true);\n' +
         '\t\t\t// Rocketbrain: the text and the command of a row of the Java engine are those it was listed with, whatever the answer brings.\n' +
         '\t\t\tconst { insertText, insertTextRules, command } = this.completion;\n' +
-        `\t\t\tconst settled = (command as { $ident?: string } | undefined)?.$ident?.startsWith('${jdtCommand} /') ? { insertText, insertTextRules, command } : undefined;\n` +
-        '\t\t\tthis._resolveCache ='],
+        '\t\t\tconst settled = this.rocketbrainIsOfEngine ? { insertText, insertTextRules, command } : undefined;\n' +
+        '\t\t\tconst asked: Promise<void> = this._resolveCache ='],
+      // The answer to a question that was given up says nothing of the one that was asked since.
+      ['\t\t\t\tif (isCancellationError(err)) {\n', '\t\t\t\tif (isCancellationError(err) && this._resolveCache === asked) {\n'],
+      ['\t\t\t});\n\t\t}\n\t\treturn this._resolveCache;\n',
+        '\t\t\t\tif (rocketbrainAsked === asked) {\n\t\t\t\t\trocketbrainAsked = undefined;\n\t\t\t\t}\n\t\t\t});\n\t\t\tif (settled) {\n\t\t\t\trocketbrainAsked = asked;\n\t\t\t}\n\t\t}\n\t\treturn this._resolveCache;\n'],
       ['\t\t\t\tObject.assign(this.completion, value);\n', '\t\t\t\tObject.assign(this.completion, value, settled);\n'],
     ],
   },
@@ -379,8 +417,17 @@ const files = [
     sourceSha256: '6d78df45cd6c9c4bd3b7fc2e3a237c3ace416d9fb7c8774d9797a2a4906b614d',
     edits: [
       ["import { CompletionModel } from './completionModel.js';\n", "import { CompletionModel, rocketbrainCommand, rocketbrainSaid } from './completionModel.js';\n"],
+      ['disposableTimeout, TimeoutTimer }', 'disposableTimeout, timeout, TimeoutTimer }'],
+      // The engine is asked about a row that the letters chose once it has stayed the chosen one for a while, however many letters come meanwhile. So the
+      // import of a class is there at Enter, and the engine is free for the next list. The keys and the mouse ask at once.
+      ['\t\t\tthis._currentSuggestionDetails = createCancelablePromise(async token => {\n',
+        '\t\t\tif (this._chosen?.item !== item) {\n\t\t\t\tthis._chosen = { item, since: Date.now() };\n\t\t\t}\n' +
+        `\t\t\tconst left = this._isListing ? this._chosen.since + ${chosenTime} - Date.now() : 0;\n` +
+        '\t\t\tthis._currentSuggestionDetails = createCancelablePromise(async token => {\n\t\t\t\tif (left > 0 && item.rocketbrainIsToAsk) {\n\t\t\t\t\tawait timeout(left, token);\n\t\t\t\t}\n'],
+      ['\t\tthis._onDidFocus.pause();\n\t\tthis._onDidSelect.pause();\n\t\ttry {\n\t\t\tthis._list.splice(0,', '\t\tthis._onDidFocus.pause();\n\t\tthis._onDidSelect.pause();\n\t\tthis._isListing = true;\n\t\ttry {\n\t\t\tthis._list.splice(0,'],
+      ['\t\t} finally {\n\t\t\tthis._onDidFocus.resume();\n', '\t\t} finally {\n\t\t\tthis._isListing = false;\n\t\t\tthis._onDidFocus.resume();\n'],
       ['\tprivate _explainMode: boolean = false;\n',
-        '\tprivate _explainMode: boolean = false;\n\t/** Rocketbrain: whether a command opened the window beside the list, whether the user closed it while this list is open, and whether that took it from every row. */\n\tprivate _isCommandDetails: boolean = false;\n\tprivate _isCommandDetailsOff: boolean = false;\n\tprivate _isCommandWantedOff: boolean = false;\n'],
+        '\tprivate _explainMode: boolean = false;\n\t/** Rocketbrain: whether a command opened the window beside the list, whether the user closed it while this list is open, and whether that took it from every row. */\n\tprivate _isCommandDetails: boolean = false;\n\tprivate _isCommandDetailsOff: boolean = false;\n\tprivate _isCommandWantedOff: boolean = false;\n\t/** Rocketbrain: while the rows are listed: the row that is chosen then was chosen by the letters. */\n\tprivate _isListing: boolean = false;\n\t/** Rocketbrain: the row that was chosen last, and since when. */\n\tprivate _chosen: { readonly item: CompletionItem; readonly since: number } | undefined;\n'],
       ['\t\tconst renderer = instantiationService.createInstance(ItemRenderer, this.editor);\n',
         '\t\tconst renderer = instantiationService.createInstance(ItemRenderer, this.editor);\n\t\trenderer.isFirstCommand = element => element === this._completionModel?.commandHead;\n'],
       ['\t\t\tgetHeight: (_element: CompletionItem): number => this.getLayoutInfo().itemHeight,\n',
@@ -470,6 +517,9 @@ const files = [
       ['\t\t\ttasks.push(item.resolve(cts.token).then(() => {\n',
         '\t\t\t// Rocketbrain: the answer to a question that is out already is waited for, also when the list closes.\n' +
         '\t\t\titem.rocketbrainIsTaken = true;\n\t\t\ttasks.push(item.resolve(cts.token).then(() => {\n'],
+      ['\t\t\t\tthis.editor.executeEdits(\n\t\t\t\t\t\'suggestController.additionalTextEdits.async\',\n\t\t\t\t\titem.completion.additionalTextEdits.map(edit => EditOperation.replaceMove(Range.lift(edit.range), edit.text))\n\t\t\t\t);\n',
+        '\t\t\t\tconst edits = item.completion.additionalTextEdits.map(edit => EditOperation.replaceMove(Range.lift(edit.range), edit.text));\n' +
+        '\t\t\t\tthis.model.rocketbrainWriteAbove(() => this.editor.executeEdits(\'suggestController.additionalTextEdits.async\', edits));\n'],
       // An import that is still to come belongs to a name that Ctrl+Z took away again.
       ['\t\t\t\tif (e.isFlush) {\n',
         '\t\t\t\t// Rocketbrain: or the row was taken back.\n\t\t\t\tif (e.isFlush || model.getAlternativeVersionId() <= modelVersionNow) {\n'],

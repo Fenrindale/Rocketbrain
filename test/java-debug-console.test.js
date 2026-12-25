@@ -37,11 +37,11 @@ async function engine(t, args) {
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(async () => { for (const socket of sockets) socket.destroy(); await new Promise(resolve => server.close(resolve)); });
-  return { server, received, port: server.address().port };
+  return { server, sockets, received, port: server.address().port };
 }
 
 async function started(t, script, extra = []) {
-  const args = [process.execPath, '-e', script, ...extra], { server, received, port } = await engine(t, args);
+  const args = [process.execPath, '-e', script, ...extra], { server, sockets, received, port } = await engine(t, args);
   const vscode = { EventEmitter: class { constructor() { this.emitter = new EventEmitter(); this.event = callback => { this.emitter.on('x', callback); return { dispose() {} }; }; } fire(value) { this.emitter.emit('x', value); } dispose() { this.emitter.removeAllListeners(); } } };
   const seen = [], adapter = new JavaDebugAdapter(vscode, port, () => {}, undefined, () => {}, undefined, undefined, undefined, () => {}, 'UTF-8');
   adapter.onDidSendMessage(message => seen.push(message)); t.after(() => adapter.dispose());
@@ -51,8 +51,19 @@ async function started(t, script, extra = []) {
   const text = (category) => seen.filter(message => message.event === 'output' && (!category || message.body.category === category)).map(message => message.body.output).join('');
   const event = name => seen.filter(message => message.event === name);
   request('launch', {});
-  return { adapter, server, received, seen, request, answer, text, event, args };
+  return { adapter, server, sockets, received, seen, request, answer, text, event, args };
 }
+
+test('the lines of a breakpoint that came together go on together, before what came after them', async t => {
+  const run = await started(t, "process.stdin.once('data',()=>process.exit(0))"), send = messages => { for (const socket of run.sockets) socket.write(Buffer.concat(messages.map((message, index) => frame({ seq: 500 + index, type: 'event', ...message })))); };
+  await until(() => run.event('output').length, 'the command line'); const before = run.seen.length, line = output => ({ event: 'output', body: { category: 'console', output } });
+  send([line('one\n'), line('two\n'), line('three\n'), { event: 'stopped', body: { reason: 'breakpoint', threadId: 1 } }, line('four\n'), { event: 'output', body: { category: 'console', output: 'linked\n', line: 3 } }, line('five\n'), { event: 'output', body: { category: 'telemetry', output: 'x' } }, line('six\n')]);
+  await until(() => run.text().includes('six'), 'the last line');
+  assert.deepEqual(run.seen.slice(before).filter(message => message.type === 'event').map(({ event, body }) => event === 'output' ? body.output : event), ['one\ntwo\nthree\n', 'stopped', 'four\n', 'linked\n', 'five\n', 'x', 'six\n']);
+  // Without actions the request goes on as it was; with them the engine gets both at once.
+  const filters = { filters: ['caught'] }; run.request('setExceptionBreakpoints', filters); const sent = () => run.received.filter(message => message.command === 'setExceptionBreakpoints').map(message => message.arguments); await until(() => sent().length === 1, 'the filters'); assert.deepEqual(sent(), [filters]);
+  run.adapter.exceptionActions = () => ({ '': { condition: 'true' } }); run.request('setExceptionBreakpoints', filters); await until(() => sent().length === 2, 'the filters'); assert.deepEqual(sent()[1], { ...filters, rocketbrainActions: { '': { condition: 'true' } } });
+});
 
 test('the program of a session runs here, reads typed text and says how it ended', async t => {
   const run = await started(t, "process.stdout.write('ready '+process.env.RB_TEST+' 한글\\n');process.stderr.write('bad\\n');process.stdin.once('data',d=>{process.stdout.write('got '+d);process.exit(7)})");

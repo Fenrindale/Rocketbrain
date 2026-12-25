@@ -256,8 +256,8 @@ export function connectFind(workbench: FindWorkbench) {
 		};
 		const commands: Record<string, (accessor: ServicesAccessor, ...args: never[]) => unknown> = {
 			findInFilesDialog: asked(false), replaceInFilesDialog: asked(true),
-			findUsagesWindow: (_, usages: FindUsages, newTab?: boolean) => { if (usages && typeof usages.id === 'string' && Array.isArray(usages.places)) return made.usages(usages, newTab === true); },
-			typeMigrationWindow: (_, request: unknown) => { if (isTypeMigration(request)) return made.migration(request); },
+			findUsagesWindow: (_, usages: FindUsages, newTab?: boolean) => usages && typeof usages.id === 'string' && Array.isArray(usages.places) ? made.usages(usages, newTab === true) : undefined,
+			typeMigrationWindow: (_, request: unknown) => isTypeMigration(request) ? made.migration(request) : undefined,
 			findNothing: (_, request: FindNothing) => {
 				if (typeof request?.heading !== 'string' || typeof request.where !== 'string') return; closeNothing?.();
 				closeNothing = showFindNothing(workbench.root, workbench.button(), request, () => void workbench.run(request.options?.command ?? 'rocketbrain.java.findUsages.settings', ...request.options?.args ?? []).catch(say));

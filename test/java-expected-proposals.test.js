@@ -262,8 +262,9 @@ test('real JDT and Javac complete a Spring constructor, generic subtype and type
   for (const sample of specimens) {
     const draft=source.replace(sample.original,sample.draft);
     change(draft);
-    const offset=draft.indexOf(sample.marker)+sample.marker.length;
-    const report=await service.inspect({document,position:document.positionAt(offset)});
+    const offset=draft.indexOf(sample.marker)+sample.marker.length,position=document.positionAt(offset);
+    editor.selection=new Selection(position,position);
+    const report=await service.inspect({document,position});
     assert.equal(report.expectedType,sample.expected,sample.draft);
     assert.ok(report.candidates.some(item=>item.id===sample.candidate),
       JSON.stringify({sample,candidates:report.candidates,raw:(lastProposals?.items||lastProposals)?.slice(0,6)}));

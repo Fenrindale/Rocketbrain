@@ -7,7 +7,8 @@ const { hearDisk, isWithin: isInFolder } = require('../disk-events');
 const { contained } = require('../project-files');
 
 // What the clients of the language engines do beside handing messages on: a request that the engine cannot answer ends in a plain sentence,
-// a command that asked through the editor can hear of it, and a document whose file went away and came back is opened for the Java engine again.
+// a command that asked through the editor can hear of it, a document whose file went away and came back is opened for the Java engine again, and
+// the text that this engine has of a document stays that of the editor.
 // A build waits until the engine has heard of the last files, a project that was opened through a link has its real paths there, and one change
 // of the projects waits for the other.
 
@@ -140,6 +141,81 @@ function reopenWhenBack(vscode, selector, open, addressFor = document => documen
       if (isGiven(document) && !fs.existsSync(document.uri.fsPath)) continue;
       lost.delete(address);
       if (isGiven(document)) await open(document);
+    }
+  };
+}
+
+const OPEN = 'textDocument/didOpen', CHANGE = 'textDocument/didChange', CLOSE = 'textDocument/didClose';
+/**
+ * Keeps the text that the Java engine has of a document the same as that of the editor. A change goes to the engine as a piece, and the engine
+ * puts it where its own copy has that place. Once the two texts differ, all that it says of the file is wrong, and formatting destroys the file.
+ *
+ * They differ when the engine has read the file by itself. It does so when it hears of a save, and a copy that was opened or saved and not
+ * changed since then takes the text of the file whenever the engine looks at the disk. But another program may have written by then: the editor
+ * reads that a moment later and tells it as a change of its old text. And who types on while a save is written has more than the file holds.
+ *
+ * So the first change after an opening and after a save takes the whole text along, and the copy is the engine's own from there on: every
+ * other change goes as the piece that it is. With a save, and with news of the file, the two texts are compared, as the next change may never
+ * come. With a save that is done in the same moment, or somebody could ask in between and be answered from the other text. A project that the
+ * engine takes in later knows nothing of the documents that were opened before, so they are opened again.
+ *
+ * What a message has to carry is noted while the editor tells of it. It is sent a little later, and the document may have gone on by then.
+ * `tell(method, params)` sends a notification to the engine, and `addressFor` is the address that the engine has for a document.
+ */
+function createEngineTexts(vscode, tell, addressFor = document => document.uri.toString()) {
+  // By their address: the document, the version up to which the engine has or gets its text as a whole, and whether the copy still follows the file.
+  const copies = new Map();
+  const copyOf = document => copies.get(addressFor(document));
+  const isCurrent = (address, copy) => copies.get(address) === copy && !copy.document.isClosed;
+  const note = document => { copies.set(addressFor(document), { document, given: document.version, isOfDisk: true }); };
+  const open = document => {
+    note(document);
+    return tell(OPEN, { textDocument: { uri: addressFor(document), languageId: document.languageId, version: document.version, text: document.getText() } });
+  };
+  /** The engine reads the file just now. Where that is not the text of the editor, it gets the editor's right after it. */
+  function compare(address, copy) {
+    if (!copy?.isOfDisk || !isCurrent(address, copy) || copy.document.uri.scheme !== 'file') return undefined;
+    const { document } = copy, text = document.getText();
+    try { if (fs.readFileSync(document.uri.fsPath, 'utf8').replace(/^\uFEFF/u, '') === text) return undefined; } catch { return undefined; } // News of its own tells of a file that is gone.
+    copy.isOfDisk = false; copy.given = document.version;
+    return tell(CHANGE, { textDocument: { uri: address, version: document.version }, contentChanges: [{ text }] });
+  }
+  return {
+    open,
+    middleware: {
+      didOpen(document, next) { note(document); return next(document); },
+      didChange(event, next) {
+        const { document } = event, copy = copyOf(document);
+        if (copy?.isOfDisk) { copy.isOfDisk = false; copy.given = document.version; copy.whole = { version: document.version, text: document.getText() }; }
+        return next(event);
+      },
+      didSave(document, next) { const copy = copyOf(document), saved = next(document); if (copy) copy.isOfDisk = true; return Promise.all([saved, compare(addressFor(document), copy)]); },
+      didClose(document, next) { copies.delete(addressFor(document)); return next(document); }
+    },
+    /** Goes around the hook for notifications. */
+    told: hook => async (type, send, params) => {
+      const method = type.method ?? type, address = params?.textDocument?.uri, copy = copies.get(address);
+      if (method === CHANGE && copy) {
+        const { version } = params.textDocument;
+        if (copy.whole?.version === version) { params = { ...params, contentChanges: [{ text: copy.whole.text }] }; copy.whole = undefined; }
+        // A piece that was on its way when the whole text was taken is in it.
+        else if (version <= copy.given && params.contentChanges.some(change => change.range)) return;
+      }
+      // A document that is opened again for this message has its text already.
+      const following = method === FILES ? [...copies].filter(([, item]) => item.isOfDisk) : [];
+      await hook(type, send, params);
+      if (!following.length) return;
+      const news = new Set(params.changes.filter(item => item.type !== DELETED).map(item => placeOf(vscode.Uri.parse(item.uri))));
+      const isTold = place => news.has(place) || path.dirname(place) !== place && isTold(path.dirname(place));
+      await Promise.all(following.map(([own, item]) => isTold(placeOf(vscode.Uri.parse(own))) ? compare(own, item) : undefined));
+    },
+    /** The engine has taken in these projects: their folders as addresses. It goes on with a copy that it had before, or has none. A file that is gone waits until it is back. */
+    async imported(folders) {
+      const places = folders.map(folder => placeOf(vscode.Uri.parse(folder)).replace(/[\\/]+$/u, ''));
+      for (const [address, copy] of [...copies]) {
+        const place = placeOf(vscode.Uri.parse(address)); if (!isCurrent(address, copy) || copy.document.uri.scheme !== 'file' || !places.some(folder => isWithin(place, folder)) || !fs.existsSync(copy.document.uri.fsPath)) continue;
+        await Promise.all([tell(CLOSE, { textDocument: { uri: address } }), open(copy.document)]);
+      }
     }
   };
 }
@@ -335,4 +411,4 @@ function createBuildStart(vscode, projects, { noticed = 150, passedOn = 350, lon
   };
 }
 
-module.exports = { NOT_DONE, NOT_STARTED, addressesFor, askEditor, createBuildStart, createProjectChanges, failureTexts, hearEngines, missingEngine, noteFailure, openedLinks, plainAnswers, quietClient, reopenWhenBack };
+module.exports = { NOT_DONE, NOT_STARTED, addressesFor, askEditor, createBuildStart, createEngineTexts, createProjectChanges, failureTexts, hearEngines, missingEngine, noteFailure, openedLinks, plainAnswers, quietClient, reopenWhenBack };

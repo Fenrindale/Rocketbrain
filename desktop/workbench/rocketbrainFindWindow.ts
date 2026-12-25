@@ -2,6 +2,7 @@ import { createGitTree, createTabAim, gitButton, gitCount, gitFileIcon, gitFoldB
 import type { GitTreeRow } from './rocketbrainGitDialogs.js';
 import { createTypeMigrationTab } from './rocketbrainTypeMigration.js';
 import type { TypeMigrationRequest } from './rocketbrainTypeMigration.js';
+import { endWithFocus } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN FIND WINDOW
@@ -420,6 +421,8 @@ export function showFindPopup(host: FindHost, view: FindView, start: FindStart, 
 		if (done || !inEditor) event.stopPropagation();
 	});
 	dialog.append(head, look.box, ...swap ? [swap.box] : [], bar, main, foot); host.root.append(dialog); hold(); document.addEventListener('pointerdown', outside, true);
+	// Only the keys of the editor below lead out of the window. A pinned one stays, as it does at a press beside it.
+	endWithFocus(dialog, () => shut(false), () => previous?.focus?.(), place => view.pinned || asking || !!place.closest('.rb-tool-window-context-menu, .rb-dialog-backdrop'));
 	drawWhere(); draw(false); searching.focus(); searching.select();
 	void Promise.all([host.scopes(), database ? [] : host.modules()]).then(([foundScopes, foundModules]) => { if (closed) return; scopes = foundScopes; modules = foundModules; if (query.kind === 'scope' || query.kind === 'module') { const before = query.kind === 'module' ? query.module : query.scope; drawWhere(); if (before !== (query.kind === 'module' ? query.module : query.scope)) schedule(); } }).catch(host.say);
 	if (query.text) schedule();

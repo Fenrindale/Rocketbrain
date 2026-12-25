@@ -145,7 +145,7 @@ export function connectEditKeys(accessor: ServicesAccessor, host: EditKeysHost):
 	});
 
 	// ----- Close Diff Editor: Escape in a comparison that a tool window opened closes it, and the tool window has the focus again
-	const toolKey = contexts.createKey('rocketbrain.diffFromTool', false), toolParts = '.part.sidebar, .part.auxiliarybar, .part.panel';
+	const toolKey = contexts.createKey<boolean>('rocketbrain.diffFromTool', false), toolParts = '.part.sidebar, .part.auxiliarybar, .part.panel';
 	let opened: { input: EditorInput; back: HTMLElement }[] = [];
 	const fromTool = (input: EditorInput | undefined) => input && opened.find(item => item.input === input || item.input.matches(input));
 	host.keep(editors.onWillOpenEditor(event => {

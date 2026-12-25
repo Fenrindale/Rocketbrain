@@ -62,7 +62,7 @@ async function openDebugWindows(page, { css = '', state = null, width = 1303, he
     const side = windows.side(kind); side.header(document.querySelector('.rb-tool-header-options'), true); side.attach(document.querySelector('.pane-body'));
     Object.assign(window, { host, maker, windows, side, options, pointState: points });
     const pointStore = { java: () => true, exceptions: () => points, keep: next => Object.assign(points, next), option(id, name, value) { const list = kept[name]; if (value !== undefined && value !== list.includes(id)) { if (value) list.push(id); else list.splice(list.indexOf(id), 1); } return list.includes(id); },
-      locate: async point => ({ uri: maker.uri('/project/src/demo/Steps.java'), line: 16, asked: point }), preview(box, uri, line) { box.textContent = `${uri.path}:${line}`; return () => box.replaceChildren(); } };
+      locate: async point => ({ uri: maker.uri('/project/src/demo/Steps.java'), line: 16, asked: point }), preview(box, uri, line, look) { box.textContent = `${uri.path}:${line}`; window.previewLook = look; return () => box.replaceChildren(); }, kind: point => window.methodLines?.includes(point.lineNumber) ? 'method' : 'line' };
     window.breakpoints = first => dbg.showDebugBreakpoints(host, pointStore, first); window.pointPopup = (id, at, earlier) => dbg.showDebugPointPopup(host, pointStore, id, at, () => { window.returned = (window.returned ?? 0) + 1; }, earlier);
   }, { state, kind, answers, services });
   return { calls };
@@ -71,7 +71,7 @@ async function openDebugWindows(page, { css = '', state = null, width = 1303, he
 const serviceNames = ['VSBuffer', 'URI', 'CodeEditorWidget', 'ICodeEditorService', 'IModelService', 'ITextModelService', 'IFileDialogService', 'IFileService', 'IInstantiationService', 'IOpenerService', 'IDebugService', 'Expression', 'IEditorService', 'IConfigurationService', 'ILanguageService', 'EditorExtensionsRegistry'];
 const services = { name: 'code-oss', setup(build) {
   build.onResolve({ filter: /^\.\.\/(?:\.\.|contrib|services)\// }, ({ path: name }) => ({ path: name, namespace: 'code-oss' }));
-  build.onLoad({ filter: /.*/, namespace: 'code-oss' }, () => ({ contents: `export const CommandsRegistry = { registerCommand(id, run) { (globalThis.rbCommands ??= {})[id] = run; return { dispose() {} }; } };${serviceNames.map(name => `export const ${name} = '${name}';`).join('')}` }));
+  build.onLoad({ filter: /.*/, namespace: 'code-oss' }, () => ({ contents: `export const CommandsRegistry = { registerCommand(id, run) { (globalThis.rbCommands ??= {})[id] = run; return { dispose() {} }; } }, MenuRegistry = { addCommand(row) { (globalThis.rbMenuCommands ??= []).push(row); return { dispose() {} }; } }, ContextKeyExpr = { has: key => key };${serviceNames.map(name => `export const ${name} = '${name}';`).join('')}` }));
 } };
 async function connectBundle() {
   return (await esbuild.build({ entryPoints: [path.join(workbench, 'rocketbrainDebugConnect.ts')], plugins: [services], bundle: true, write: false, format: 'iife', globalName: 'connecting', platform: 'browser', logLevel: 'silent' })).outputFiles[0].text;

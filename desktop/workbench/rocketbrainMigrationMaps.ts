@@ -26,7 +26,7 @@ export function ownMigrationNames(value: unknown): string[] {
 	return [...new Set<string>((Array.isArray(value) ? value : []).map(item => typeof item?.name === 'string' ? item.name.trim() : '').filter(Boolean))];
 }
 
-export function showMigrationRun(host: GitDialogHost, request: MigrationRunRequest): Promise<MigrationRunAnswer | undefined> {
+export function showMigrationRun(host: MigrationMapsHost['dialogs'], request: MigrationRunRequest): Promise<MigrationRunAnswer | undefined> {
 	const document = host.root.ownerDocument;
 	return gitDialog<MigrationRunAnswer>(host, { title: 'Package and Class Migration', width: 533, ok: 'Run', help: true }, (body, frame) => {
 		const head = gitPart(document, 'div', 'rb-migration-head'), links = gitPart(document, 'span', 'rb-migration-links'), scope = gitPart(document, 'select', 'rb-dialog-input');
@@ -38,7 +38,7 @@ export function showMigrationRun(host: GitDialogHost, request: MigrationRunReque
 	});
 }
 
-function askMigrationRule(host: GitDialogHost, rule?: MigrationRule): Promise<MigrationRule | undefined> {
+function askMigrationRule(host: MigrationMapsHost['dialogs'], rule?: MigrationRule): Promise<MigrationRule | undefined> {
 	const document = host.root.ownerDocument;
 	return gitDialog<MigrationRule>(host, { title: 'Edit Class/Package Migration Rule', width: 403 }, (body, frame) => {
 		const kinds = gitPart(document, 'div', 'rb-migration-kinds'), forPackage = gitChoice(document, 'radio', 'Package', rule?.kind !== 'class', 'rb-migration-kind'), forClass = gitChoice(document, 'radio', 'Class', rule?.kind === 'class', 'rb-migration-kind');
@@ -50,7 +50,7 @@ function askMigrationRule(host: GitDialogHost, rule?: MigrationRule): Promise<Mi
 	});
 }
 
-export function showMigrationMap(host: GitDialogHost, request: MigrationMapRequest): Promise<MigrationMap | undefined> {
+export function showMigrationMap(host: MigrationMapsHost['dialogs'], request: MigrationMapRequest): Promise<MigrationMap | undefined> {
 	const document = host.root.ownerDocument; let rules = (request.map?.rules ?? []).map(item => ({ ...item })), at = rules.length ? 0 : -1;
 	return gitDialog<MigrationMap>(host, { title: request.title, width: 648, height: 511, ok: 'Save' }, (body, frame) => {
 		const name = gitInput(document, request.map?.name, 'Map name'), text = gitPart(document, 'textarea', 'rb-dialog-input'), box = gitPart(document, 'div', 'rb-migration-box'), bar = gitPart(document, 'div', 'rb-migration-tools'), table = gitPart(document, 'div', 'rb-migration-table');

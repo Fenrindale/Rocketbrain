@@ -179,7 +179,7 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 	const document = host.root.ownerDocument, window = document.defaultView!, { debug } = host, model = debug.getModel(), focus = debug.getViewModel(), label = debugLabels[kind], way = debugWay(kind), debugging = way === 'debug', service = kind === 'services' || kind === 'servicesDebug';
 	const node = gitPart(document, 'div', `rb-dbg rb-dbg-${way}${service ? ' rb-dbg-service' : ''}`), bar = gitPart(document, 'div', 'rb-dbg-bar'), content = gitPart(document, 'div', 'rb-dbg-content');
 	bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', label); node.append(bar, content);
-	const runs: DebugRun[] = []; let active: DebugRun | undefined, strip: HTMLElement | undefined, holder: HTMLButtonElement | undefined, frame = 0, deep = false, due = false, disposed = false;
+	const runs: DebugRun[] = []; let active: DebugRun | undefined, strip: HTMLElement | undefined, holder: HTMLButtonElement | undefined, frame = 0, due = false, disposed = false;
 
 	const inRun = (run: DebugRun) => { const inside = (session: IDebugSession): boolean => session === run.session || !!session.parentSession && session.parentSession !== session && inside(session.parentSession); return model.getSessions(true).filter(inside); };
 	const threadsOf = (run: DebugRun) => run.ended ? [] : inRun(run).flatMap(session => session.getAllThreads());
@@ -565,7 +565,7 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 	};
 	const focusView = () => { if (!active) return; if (active.view === 'console') (active.tests ?? active.console)?.focus(); else if (active.view === 'frames') parts?.variables.node.focus(); };
 	// Several events tell the same change, so the page is drawn once for them.
-	const refresh = (values = false) => { if (values) deep = true; else due = true; frame ||= window.setTimeout(() => { frame = 0; if (disposed) return; const threads = due; deep = due = false; draw(); if (threads && active && !active.ended && debugging) void readThreads(active); }, 20); };
+	const refresh = (values = false) => { if (!values) due = true; frame ||= window.setTimeout(() => { frame = 0; if (disposed) return; const threads = due; due = false; draw(); if (threads && active && !active.ended && debugging) void readThreads(active); }, 20); };
 
 	const take = (run: DebugRun) => { run.kind = kind; run.touch = () => { drawTabs(); updateTools(); host.changed(); }; };
 	const opened = (run: DebugRun) => { const { session } = run; take(run); run.drop.push((() => { const item = session.onDidChangeName(name => { run.name = name; drawTabs(); }); return () => item.dispose(); })()); };

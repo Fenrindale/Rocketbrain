@@ -1,3 +1,5 @@
+import { endWithFocus } from './rocketbrainToolWindowLayouts.js';
+
 // BEGIN ROCKETBRAIN PROJECT STRUCTURE
 // File > Project Structure… (Ctrl+Alt+Shift+S), its Create JAR from Modules and Select Main Class dialogs and the Build Artifact popup, laid
 // out as IntelliJ IDEA 2026.3 shows them (_local/qa-0165-claude/orig-idea/pages-0293). What the Java engine can change is live: the SDKs, the
@@ -146,13 +148,13 @@ export function showStructurePopup(host: StructureHost, rows: readonly Structure
 	popup.style.top = `${Math.max(4, y + size.height > height - 4 && anchor.above !== undefined ? anchor.above - size.height : Math.min(Math.round(y), height - size.height - 4))}px`;
 	return new Promise(resolve => {
 		let selected = -1, finished = false, child: HTMLElement | undefined, childRow = -1;
-		const finish = (id?: string) => {
+		const finish = (id?: string, isBack = true) => {
 			if (finished) return;
 			finished = true;
 			document.removeEventListener('pointerdown', outside, true);
-			child?.dispatchEvent(new (view?.CustomEvent ?? CustomEvent)('rb-ps-close'));
+			child?.dispatchEvent(new (view?.CustomEvent ?? CustomEvent)('rb-ps-close', { detail: isBack }));
 			popup.remove();
-			previous?.focus?.();
+			if (isBack) previous?.focus?.();
 			resolve(id);
 		};
 		// A click in a folder of rows is a click in its parent too.
@@ -179,7 +181,9 @@ export function showStructurePopup(host: StructureHost, rows: readonly Structure
 			if (row.rows) openRows(selected); else finish(row.id);
 		};
 		document.addEventListener('pointerdown', outside, true);
-		popup.addEventListener('rb-ps-close', () => finish());
+		// The lists of a folder of rows end together.
+		endWithFocus(popup, () => finish(undefined, false), () => previous?.focus?.(), place => !!place.closest('.rb-ps-popup'));
+		popup.addEventListener('rb-ps-close', event => finish(undefined, (event as CustomEvent).detail !== false));
 		items.forEach((item, index) => {
 			item.addEventListener('mousemove', () => {
 				if (selected === index) return;

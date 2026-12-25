@@ -79,8 +79,9 @@ function registerJavaDebugWindow(vscode, { java, workbench, debugTools, output, 
     }),
     run('openFrame', open),
     run('openType', openType),
-    // The classes that stop the program; without an argument they are only told.
-    run('exceptions', async ({ only, filter } = {}) => {
+    // The classes that stop the program and what their hits do; without an argument they are only told.
+    run('exceptions', async ({ only, filter, actions } = {}) => {
+      if (actions) await debugTools.exceptions.act(actions);
       const policy = exceptionPolicy(debugTools.exceptions.get()), next = { ...policy };
       if (Array.isArray(only)) next.exceptionTypes = only;
       // Classes that may throw, and after a minus those that may not.

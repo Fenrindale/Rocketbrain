@@ -63,7 +63,9 @@ function registerSqlSuggestions(vscode, { dialectOf, sourceOf = () => '', idOf =
     const start = position.translate(0, found.start - before), end = position.translate(0, found.end - before), order = new Map(recent().map((key, index) => [key, index]));
     const items = found.items.map((value, index) => {
       const item = new vscode.CompletionItem({ label: value.label, ...value.tail ? { detail: value.tail } : {}, ...value.type ? { description: value.type } : {} }, vscode.CompletionItemKind[KINDS[value.kind]]), swallow = value.swallow ?? 0, late = order.get(keyOf(value));
-      item.insertText = value.insert.includes('$0') ? new vscode.SnippetString(value.insert.replace(/[\\}]/gu, sign => `\\${sign}`)) : value.insert; if (value.filter) item.filterText = value.filter;
+      item.insertText = value.insert.includes('$0') ? new vscode.SnippetString(value.insert.replace(/[\\}]/gu, sign => `\\${sign}`)) : value.insert;
+      // The row of all columns is found by the letters of each of them. A typed comma ends a name and belongs to no row: the next name has a list of its own.
+      if (value.filter ?? value.kind === 'columns') item.filterText = value.filter ?? value.label.replaceAll(', ', '\t');
       item.range = { inserting: new vscode.Range(start, end.isEqual(position) ? end.translate(0, swallow) : position), replacing: new vscode.Range(start, end.translate(0, swallow)) };
       item.sortText = `${late === undefined ? 1 : 0}${String(late ?? index).padStart(5, '0')}`; item.command = { command: CHOSEN, title: '', arguments: [keyOf(value)] }; return item;
     });

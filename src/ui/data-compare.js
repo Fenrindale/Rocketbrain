@@ -121,6 +121,8 @@
   $('separate').onclick = () => { closeMenu(); vscode.postMessage({ type: 'separate' }); };
   document.addEventListener('mousedown', event => { if (!$('menu').contains(event.target) && !$('settings').contains(event.target)) closeMenu(); });
   $('menu').addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); closeMenu(true); } });
+  // A press or a key beside this page is not told to it. The focus is somewhere else by then and stays there.
+  window.addEventListener('blur', () => closeMenu());
   window.addEventListener('blur', () => closeMenu()); window.addEventListener('resize', () => { if (told) draw(); });
   window.addEventListener('message', ({ data: message }) => {
     if (message?.type === 'grids') { data = message.sides; told = message.told; chosen = undefined; at = -1; turn++; $('detect').checked = message.detect; $('tolerance').value = message.tolerance; $('sides').hidden = $('names').hidden = false; $('status').hidden = true; build(); for (const node of sides) node.scrollTop = node.scrollLeft = 0; draw(); tools(); sides[0].focus({ preventScroll: true }); }

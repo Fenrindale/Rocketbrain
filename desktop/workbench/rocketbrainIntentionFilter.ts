@@ -29,14 +29,20 @@ export function filterIntentions(registry: { all(model: never): ActionProvider[]
 	registry.all = function (model) { return all.call(registry, model).map(wrap); };
 	return { dispose: () => { registry.all = all; } };
 }
-interface BulbWidget { _editor: { getModel(): Parameters<typeof listsIntentions>[1] | null; getSelection(): { isEmpty(): boolean; getPosition(): { lineNumber: number; column: number } } | null }; hide(): void; gutterHide(): void; update(actions: { validActions: readonly IntentionItem[] }, ...rest: unknown[]): void }
+interface BulbWidget { getPosition(): { position: { lineNumber: number; column: number } | null } | null; _editor: { getModel(): (Parameters<typeof listsIntentions>[1] & { getLineContent(line: number): string }) | null; getSelection(): { isEmpty(): boolean; getPosition(): { lineNumber: number; column: number } } | null }; hide(): void; gutterHide(): void; update(actions: { validActions: readonly IntentionItem[] }, ...rest: unknown[]): void }
 // The list of Alt+Enter leaves out what the original does not offer, and opens nothing where that is all. Code OSS lights its bulb for these
 // actions too: it goes out there, as nothing would open behind it.
+// It also goes out where Code OSS would draw it over the first letter of a line. A line without a free place before it has its bulb in the
+// gutter, but not when a mark of a run or a breakpoint stands there.
 export function dimIntentionBulb(widget: { prototype: BulbWidget }): { dispose(): void } {
 	const own = widget.prototype, update = own.update;
 	own.update = function (actions, ...rest) {
 		const model = this._editor.getModel(), selection = this._editor.getSelection();
-		if (!model || listsIntentions(actions.validActions, model, selection?.isEmpty() ? selection.getPosition() : undefined)) return update.call(this, actions, ...rest);
+		if (!model || listsIntentions(actions.validActions, model, selection?.isEmpty() ? selection.getPosition() : undefined)) {
+			update.call(this, actions, ...rest);
+			const at = this.getPosition()?.position; if (at && /^ ?\S/u.test(model?.getLineContent(at.lineNumber).slice(at.column - 1) ?? '')) this.hide();
+			return;
+		}
 		this.gutterHide(); this.hide();
 	};
 	return { dispose: () => { own.update = update; } };

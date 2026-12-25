@@ -104,8 +104,8 @@ test('an engine that cannot start says so in a sentence', async t => {
 
 /**
  * The text that the engine has of a file, by the rules read in its code: a deletion of the file or of a folder above it takes one use of
- * its copy away, a change without a copy is dropped, an opening counts one use more and sets the text. File changes are handled by
- * another thread, so they are taken where they were sent or (late) after everything else.
+ * its copy away, a change without a copy is dropped, one without a range is the whole text, an opening counts one use more and sets the text. File
+ * changes are handled by another thread, so they are taken where they were sent or (late) after everything else.
  */
 function engineCopy(wire, uri, offsetAt, late = false) {
   let uses = 0, text; const files = wire.filter(item => item.method === 'workspace/didChangeWatchedFiles');
@@ -115,7 +115,7 @@ function engineCopy(wire, uri, offsetAt, late = false) {
     else if (params?.textDocument?.uri !== uri) continue;
     else if (method === 'textDocument/didOpen') { uses++; text = params.textDocument.text; }
     else if (method === 'textDocument/didClose') close();
-    else if (method === 'textDocument/didChange' && uses) for (const { range, text: added } of params.contentChanges) text = text.slice(0, offsetAt(text, range.start)) + added + text.slice(offsetAt(text, range.end));
+    else if (method === 'textDocument/didChange' && uses) for (const { range, text: added } of params.contentChanges) text = range ? text.slice(0, offsetAt(text, range.start)) + added + text.slice(offsetAt(text, range.end)) : added;
   }
   return { uses, text };
 }

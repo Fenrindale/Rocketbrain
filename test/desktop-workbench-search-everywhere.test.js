@@ -306,7 +306,7 @@ test('Find Action asks for the editor in front, and finds the commands that no m
     await workbench.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog', { tab: 'actions' }); await w.wait();
     w.type(query); await w.wait(); const texts = w.rowTexts(); w.key('Escape'); await w.wait(); return texts;
   };
-  assert.match((await found('react props'))[0], /^Check React Props/u); assert.match((await found('mixed jvm'))[0], /^Build and Index Mixed JVM Sources/u); assert.match((await found('restart java'))[0], /^Restart Java Engine.*File \| Cache Recovery/u);
+  assert.match((await found('react props'))[0], /^Check React Props/u); assert.match((await found('mixed jvm'))[0], /^Build and Index Mixed JVM Sources/u); assert.match((await found('restart java'))[0], /^Restart Java Engine\s*File$/u);
   assert.ok(!(await found('declaration or usages')).some(text => /^Declaration or Usages/u.test(text)));
   settings.activeTextEditorLanguageId = 'java'; settings.activeEditor = { resource: { scheme: 'file', path: '/C:/Shop/src/App.java' } };
   for (const listener of listeners) listener();
@@ -373,6 +373,19 @@ test('Search Everywhere says that files were left out when it found nothing', as
   w.key('Escape');
 });
 
+test('Search Everywhere says that nothing was found only when the search has ended', async () => {
+  let answer; const externalCommands = { 'rocketbrain.searchEverywhere.collect': request => request.query ? new Promise(resolve => { answer = items => resolve({ revision: request.revision, items }); }) : { revision: request.revision, items: [] }, 'rocketbrain.searchEverywhere.closeSession': () => {} };
+  const workbench = createWorkbench('datagrip', false, 1, [], { externalCommands }), w = searchWindowParts(workbench);
+  await workbench.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog'); await w.wait(); w.tab('Database').click(); await w.wait();
+  const says = () => { const line = w.find(element => element.className === 'rb-se-nothing'); return line.hidden ? '' : line.textContent; };
+  // The empty field was searched when the window opened. The first letters of a word are not answered by that.
+  assert.equal(says(), ''); w.type('crat'); assert.equal(says(), 'Searching…'); await w.wait(); assert.equal(says(), 'Searching…');
+  answer([{ id: '1', type: 'database', label: 'crate', description: 'crate', preview: '', external: true, kind: 'table' }]); await w.wait(); assert.deepEqual([says(), w.rowTexts()], ['', ['crate']]);
+  // The rows of the word before stay until the answer, as they did.
+  w.type('crats'); assert.deepEqual([says(), w.rowTexts()], ['', ['crate']]); await w.wait(); answer([]); await w.wait(); assert.equal(says(), 'Nothing found.');
+  w.type('cratsx'); assert.equal(says(), 'Searching…'); w.key('Escape');
+});
+
 test('Search Everywhere asks again while the Java server is not ready', async () => {
   let workbench, asked = 0;
   const externalCommands = {
@@ -388,7 +401,7 @@ test('Search Everywhere asks again while the Java server is not ready', async ()
   const w = searchWindowParts(workbench);
   await workbench.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog', { tab: 'classes' }); await w.wait();
   w.type('Calc'); await w.wait();
-  assert.deepEqual([asked, w.rows().length], [1, 0]);
+  assert.deepEqual([asked, w.rows().length], [1, 0]); assert.equal(w.find(element => element.className === 'rb-se-nothing').textContent, 'Searching…');
   await new Promise(resolve => setTimeout(resolve, 2300));
   assert.equal(asked, 2);
   assert.match(w.rowTexts()[0], /^Calc/u);

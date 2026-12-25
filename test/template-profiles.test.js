@@ -96,6 +96,10 @@ test('normal file-template prompts use scoped defaults, allow no header and refu
     assert.equal(shown.uri.fsPath,result.path);
     const original=await shown.getText();
     assert.ok(original.startsWith('// Copyright '+year()));
+    // New | Java Class asks for the same header without a template.
+    const header=await util.defaultCopyrightHeader({directory:path.join(main,'example'),name:'Created',packageName:'example'});
+    assert.ok(header.startsWith('// Copyright '+year())&&original.startsWith(header));
+    assert.equal(await util.defaultCopyrightHeader({directory:root,name:'Created',packageName:''}),'');
     await assert.rejects(util.createFile({sourceRoot:main,templateName:'maven main component',name:'Created',
       packageName:'example',variables:{label:'other'}}),/already exists/);
     assert.equal(await fs.readFile(result.path,'utf8'),original);

@@ -1,0 +1,69 @@
+'use strict';
+
+// The page that Code OSS puts around every web view.
+
+const crypto = require('node:crypto');
+
+// The frame of a web view hands every key on to the window. For Ctrl+A and its like the window answers with a command that the frame then
+// carries out on the page. In a text field that answer is too late: the browser has selected the text already, and what has been typed
+// since is selected a second time, or undone, and the next letter takes its place. The window need only be busy for a moment. So a text
+// field does its own editing keys, at once, and the window does not hear of them.
+const sourcePath = 'src/vs/workbench/contrib/webview/browser/pre/index.html';
+const sourceSha256 = '0aa945c4f62d0099d1c38ffb30a201422eae53ca9f1e922d09c2b05ca73b437c';
+
+/** Whether the browser itself does what this key asks for in the text field that has it. */
+function rocketbrainFieldKey(event) {
+  const field = event.composedPath()[0], name = field?.localName;
+  const text = name === 'textarea' || field?.isContentEditable ||
+    name === 'input' && !['button', 'checkbox', 'color', 'file', 'image', 'radio', 'range', 'reset', 'submit'].includes(field.type);
+  if (!text || event.altKey || event.metaKey) return false;
+  // Ctrl with Insert, A, C, V, X, Y, Z; Ctrl+Shift+Z; Shift with Insert, Delete.
+  if (event.ctrlKey) return (event.shiftKey ? [90] : [45, 65, 67, 86, 88, 89, 90]).includes(event.keyCode);
+  return event.shiftKey && [45, 46].includes(event.keyCode);
+}
+
+const indented = text => text.split('\n').map(line => line.replace(/^( {2})*/u, spaces => '\t'.repeat(2 + spaces.length / 2))).join('\n');
+// The scroll bars of a web view are thin and dim without arrows, as those of our windows (rocketbrainWorkbench.css). Chromium draws arrows
+// with the standard scrollbar-color and passes over ::-webkit-scrollbar.
+const scrollBars = [
+  ['\t\t\thtml {\n\t\t\t\tscrollbar-color: var(--vscode-scrollbarSlider-background) var(--vscode-editor-background);\n\t\t\t}\n\n', ''],
+  ['\t\t\t::-webkit-scrollbar {\n\t\t\t\twidth: 10px;\n\t\t\t\theight: 10px;\n\t\t\t}\n',
+    '\t\t\t::-webkit-scrollbar {\n\t\t\t\twidth: 8px;\n\t\t\t\theight: 8px;\n\t\t\t\tbackground: transparent;\n\t\t\t}\n\n\t\t\t::-webkit-scrollbar-button {\n\t\t\t\tdisplay: none;\n\t\t\t}\n'],
+  ['\t\t\t::-webkit-scrollbar-corner {\n\t\t\t\tbackground-color: var(--vscode-editor-background);\n', '\t\t\t::-webkit-scrollbar-corner {\n\t\t\t\tbackground: transparent;\n'],
+  ['\t\t\t::-webkit-scrollbar-thumb {\n', '\t\t\t::-webkit-scrollbar-thumb {\n\t\t\t\tborder: 1px solid transparent;\n\t\t\t\tborder-radius: 4px;\n\t\t\t\tbackground-clip: padding-box;\n'],
+];
+
+const edits = [
+  ...scrollBars,
+  ['\t\tconst handleInnerKeydown = (e) => {\n',
+    '\t\tconst handleInnerKeydown = (e) => {\n\t\t\tif (rocketbrainFieldKey(e)) {\n\t\t\t\treturn;\n\t\t\t}\n\n'],
+  ["\t\t/**\n\t\t * @param {'did-keydown' | 'did-keyup'} channel\n",
+    `${indented(rocketbrainFieldKey.toString())}\n\n\t\t/**\n\t\t * @param {'did-keydown' | 'did-keyup'} channel\n`],
+];
+
+function replaceOnce(source, before, after) {
+  const first = source.indexOf(before);
+  if (first < 0 || source.indexOf(before, first + 1) >= 0) throw new Error('A pinned anchor of the web view frame is missing or repeated.');
+  return source.slice(0, first) + after + source.slice(first + before.length);
+}
+
+/** The page allows the one script that it carries by the hash of its text. */
+function scriptHash(source) {
+  const scripts = [...source.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gu)];
+  if (scripts.length !== 1) throw new Error('The web view frame does not carry one script.');
+  return `'sha256-${crypto.createHash('sha256').update(scripts[0][1]).digest('base64')}'`;
+}
+
+function patchText(source) {
+  const patched = edits.reduce((text, [before, after]) => replaceOnce(text, before, after), source);
+  return replaceOnce(patched, scriptHash(source), scriptHash(patched));
+}
+
+function patchSource(source) {
+  const normalized = source.replaceAll('\r\n', '\n');
+  const received = crypto.createHash('sha256').update(normalized).digest('hex');
+  if (received !== sourceSha256) throw new Error(`Unexpected original ${sourcePath} (SHA-256 ${received}).`);
+  return patchText(normalized);
+}
+
+module.exports = { sourcePath, sourceSha256, scrollBars, rocketbrainFieldKey, scriptHash, patchText, patchSource };

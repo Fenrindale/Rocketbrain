@@ -37,7 +37,7 @@ export function connectMarkup(host: MarkupConnectHost) {
 	const front = () => host.service.activeEditor?.resource, code = () => { const editor = host.service.activeTextEditorControl as ICodeEditor | undefined; return typeof editor?.getModel === 'function' && typeof editor.getPosition === 'function' ? editor : undefined; };
 	let path = '';
 	const messages = createMessagesWindow({ ...outer, show: () => host.messages.show(), hide: () => host.messages.hide(),
-		open: (place, keep) => host.service.openEditor({ resource: URI.parse(place.uri), options: { selection: { startLineNumber: place.line, startColumn: place.column }, preserveFocus: keep, pinned: !keep } } as Parameters<IEditorService['openEditor']>[0]),
+		open: (place, keep) => host.service.openEditor({ resource: URI.parse(place.uri), options: { selection: { startLineNumber: place.line, startColumn: place.column }, preserveFocus: keep, pinned: !keep } }),
 		save: async text => { const answer = await showHierarchyExport(dialogs, { path: path || `${host.folder()}messages.txt`, text, copy: host.copy, browse: file => host.run<string>('rocketbrain.java.hierarchy.browse', file) }); if (answer) { path = answer.path; await host.run('rocketbrain.java.hierarchy.save', answer); } } });
 	// The editors of this window need the services of the workbench, which only a command is given.
 	let finder: ReturnType<typeof createJsonPathWindow> | undefined;
@@ -57,7 +57,7 @@ export function connectMarkup(host: MarkupConnectHost) {
 		const editor = code(), model = editor?.getModel(); if (!editor || !model) return; const regions = customRegions(model.getLinesContent());
 		// Without regions IntelliJ IDEA and DataGrip 2026.3 say so in a hint above the caret; the words are Rocketbrain's.
 		if (!regions.length) { const caret = editor.getPosition(); if (caret) MessageController.get(editor)?.showMessage(noCustomFoldings, caret); return; }
-		const chosen = await showRegionList(host.root, 'Go to Custom Folding', regions); editor.focus(); if (chosen === undefined || editor.getModel() !== model) return;
+		const chosen = await showRegionList(host.root, 'Go to Custom Folding', regions, () => editor.focus()); if (chosen === undefined || editor.getModel() !== model) return;
 		const { line, column } = regions[chosen]; editor.setPosition({ lineNumber: line, column }); editor.revealLineInCenterIfOutsideViewport(line);
 	};
 	const onFile = (command: string) => () => { const uri = front(); return uri && host.run(command, uri.toString()); };

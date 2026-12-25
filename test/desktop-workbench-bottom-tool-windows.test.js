@@ -45,11 +45,11 @@ test('the first Database Output of a new DataGrip layout is a third of the windo
 
 test('Database Output draws its header in its view, so the part hides its title row and the view opens the recorded Options menu', async () => {
   const output = 'workbench.view.extension.rocketbrain-query-panel';
-  const panelOptions = {};
-  let relayouts = 0;
-  const workbench = createWorkbench('datagrip', false, 1, [], {
-    layout: { parts: new Map([['workbench.parts.panel', { options: panelOptions }]]), layout() { relayouts++; } } });
+  const panelOptions = {}, laidOut = [], part = { options: panelOptions, layout(...place) { laidOut.push([...place, panelOptions.titleHeight?.()]); } };
+  // The layout of the window passes over a part whose place and size are what they were.
+  const workbench = createWorkbench('datagrip', false, 1, [], { layout: { parts: new Map([['workbench.parts.panel', part]]), layout() {} } });
   await flush();
+  part.layout(1400, 300, 600, 0);
   const panel = workbench.part('workbench.parts.panel');
   const content = panel.ownerDocument.createElement('div');
   content.className = 'content';
@@ -61,7 +61,7 @@ test('Database Output draws its header in its view, so the part hides its title 
   // The results view draws DataGrip's one header row, so the part's own title row takes no height.
   assert.equal(panel.classList.contains('rb-title-in-view'), true);
   assert.equal(panelOptions.titleHeight(), 0);
-  assert.ok(relayouts > 0);
+  assert.deepEqual(laidOut, [[1400, 300, 600, 0, undefined], [1400, 300, 600, 0, 0]], 'the part takes the height of its title in at once');
   assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.toolWindowOptions', { x: 'left', y: 30 }), false);
   assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.toolWindowOptions', { x: 600, y: 30 }), true);
   const popup = () => workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
@@ -96,6 +96,7 @@ test('Database Output draws its header in its view, so the part hides its title 
   assert.notEqual(workbench.visible.get(1), output);
   assert.equal(panel.classList.contains('rb-title-in-view'), false);
   assert.equal(panelOptions.titleHeight, undefined);
+  assert.deepEqual(laidOut.at(-1), [1400, 300, 600, 0, undefined]);
   assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.hideToolWindow'), false);
   await workbench.openView('rocketbrain.results');
   await flush();

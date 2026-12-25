@@ -160,11 +160,13 @@ test('Spring Maven/JDT offers exact implicit fields and no-argument members, exc
     assert.equal(source.slice(start,start+original.length),original);
     change(source.slice(0,start)+prefix+source.slice(start+original.length));
     const position=document.positionAt(start+prefix.length);
+    editor.selection=new Selection(position,position);
     const report=await service.inspect({document,position});
     assert.equal(report.expectedType,'org.springframework.beans.factory.config.BeanDefinition');
     assert.deepEqual(report.candidates.map(item=>[item.insert,item.binding?.binding]),[[original,binding]]);
     assert.equal((await service.apply(report,'instance:'+binding)).state,'applied');
     assert.equal(buffer,source);
+    assert.equal(document.offsetAt(editor.selection.active),start+original.length);
     const name=binding.split('#').at(-1).split('(')[0];
     const anchor=start+original.indexOf(name)+1;
     const declarationLine=document.positionAt(source.indexOf(declaration)).line;

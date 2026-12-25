@@ -1,5 +1,6 @@
 import { createGitTree, gitButton, gitChoice, gitDialog, gitInput, gitPart, showGitConfirm } from './rocketbrainGitDialogs.js';
 import type { GitDialogHost, GitTreeRow } from './rocketbrainGitDialogs.js';
+import { endWithFocus } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN TABLE EDITOR
@@ -71,7 +72,7 @@ function statementsPart(host: GitDialogHost, dialog: HTMLElement, options: { rec
 	const later = () => { clearTimeout(timer); asked++; timer = setTimeout(() => void write(), 120); };
 
 	const gear = gitButton(document, 'settings-gear', 'Settings', () => { if (shut) shut(); else show(); }), open = gitButton(document, 'link-external', 'Open query in console', () => options.open(text.value));
-	let shut: (() => void) | undefined;
+	let shut: ((isBack?: boolean) => void) | undefined;
 	const show = () => {
 		const box = gitPart(document, 'div', 'rb-te-settings'), qualify = gitPart(document, 'select', 'rb-dialog-input'), place = gitPart(document, 'select', 'rb-dialog-input');
 		box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Settings');
@@ -87,9 +88,9 @@ function statementsPart(host: GitDialogHost, dialog: HTMLElement, options: { rec
 			box1('Allow object recreation', settings.recreate, options.recreate ? on => { settings.recreate = on; } : undefined), box1('Use surrogate (auto-generated) names', false), box1('Skip DEFINER clause', false), box1('Ignore modification of the identifier case', false),
 			box1('Specify the next value for sequences', true), box1('Skip grants', false), box1('Show grants in user definition', true), box1('Ignore order', false), box1('Regenerate database-provided code', false), box1('Reformat generated code', reformat, on => { reformat = on; }));
 		const outside = (event: Event) => { if (!box.contains(event.target as Node) && !gear.contains(event.target as Node)) shut?.(); };
-		shut = () => { shut = undefined; document.removeEventListener('pointerdown', outside, true); box.remove(); gear.focus(); };
+		shut = (isBack = true) => { shut = undefined; document.removeEventListener('pointerdown', outside, true); box.remove(); if (isBack) gear.focus(); };
 		box.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); shut?.(); } });
-		document.addEventListener('pointerdown', outside, true); node.append(box); qualify.focus();
+		document.addEventListener('pointerdown', outside, true); node.append(box); endWithFocus(box, () => shut?.(false), () => gear.focus()); qualify.focus();
 	};
 	head.append(fold, gitPart(document, 'span', 'rb-dbd-preview-line'), gear, open); node.append(head, text);
 	return { node, settings, later, write };

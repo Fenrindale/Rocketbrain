@@ -1,3 +1,4 @@
+import { endWithFocus } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 import { gitButton, gitDialog, gitInput, gitPart, type GitDialogHost } from './rocketbrainGitDialogs.js';
 import { chooseNumbered, javaWords } from './rocketbrainRefactoring.js';
@@ -443,7 +444,7 @@ function askLiveTemplateGroup(host: GitDialogHost, title: string, taken: readonl
 }
 
 /** Change and Define: the places as a tree with check boxes. Every press counts at once. Answers how to close it. */
-function showLiveTemplatePlaces(host: GitDialogHost, options: { mode: 'java' | 'database'; at: { x: number; y: number }; places: readonly LiveTemplatePlace[]; read(): readonly string[]; write(next: string[]): void; done(): void }): () => void {
+function showLiveTemplatePlaces(host: GitDialogHost, options: { mode: 'java' | 'database'; at: { x: number; y: number }; places: readonly LiveTemplatePlace[]; read(): readonly string[]; write(next: string[]): void; done(): void; back(): void }): () => void {
 	const layer = host.root, document = layer.ownerDocument, view = document.defaultView!, popup = gitPart(document, 'div', 'rb-live-templates-contexts'), box = gitPart(document, 'div', 'rb-live-templates-context-tree');
 	box.setAttribute('role', 'tree'); box.setAttribute('aria-label', 'Applicable contexts'); box.tabIndex = 0; popup.append(box);
 	const top: LiveTemplatePlace = { label: 'Everywhere', children: options.places }, open = new Set<LiveTemplatePlace>([top]), now = () => new Set(options.read());
@@ -486,10 +487,10 @@ function showLiveTemplatePlaces(host: GitDialogHost, options: { mode: 'java' | '
 		event.preventDefault(); event.stopPropagation();
 	});
 	const outside = (event: Event) => { if (!popup.contains(event.target as Node)) close(); };
-	const close = () => { if (isOver) return; isOver = true; popup.remove(); document.removeEventListener('pointerdown', outside, true); options.done(); };
+	const close = (isBack = true) => { if (isOver) return; isOver = true; popup.remove(); document.removeEventListener('pointerdown', outside, true); options.done(); if (isBack) options.back(); };
 	const width = options.mode === 'java' ? 540 : 326, height = Math.min(500, view.innerHeight - 8); layer.append(popup); draw(); popup.style.width = `${width}px`; popup.style.height = `${height}px`;
 	popup.style.left = `${Math.max(4, Math.min(options.at.x, view.innerWidth - width - 4))}px`; popup.style.top = `${Math.max(4, Math.min(options.at.y, view.innerHeight - 4 - height))}px`;
-	document.addEventListener('pointerdown', outside, true); box.focus();
+	document.addEventListener('pointerdown', outside, true); box.focus(); endWithFocus(popup, () => close(false), options.back);
 	const first = rows.find(row => row.node.id !== undefined && now().has(row.node.id)); if (first) { selected = first.node; mark(); first.element.scrollIntoView?.({ block: 'center' }); }
 	return close;
 }
@@ -744,7 +745,7 @@ export function createLiveTemplates(host: any, ctx: LiveTemplatesContext) {
 	const openPlaces = (at: { x: number; y: number }) => {
 		const entry = current(); if (!entry || !can()) return; closeChild?.();
 		const close = showLiveTemplatePlaces(ctx.dialogs, { mode: ctx.mode, at, places: state.model!.about.contexts[ctx.mode], read: () => entry.contexts,
-			write: next => { entry.contexts = next; save(); refreshRow(entry); showText(entry); showApplies(entry); showOptions(entry, ''); }, done: () => { closeChild = undefined; if (!isGone) change.focus?.(); } });
+			write: next => { entry.contexts = next; save(); refreshRow(entry); showText(entry); showApplies(entry); showOptions(entry, ''); }, done: () => { closeChild = undefined; }, back: () => { if (!isGone) change.focus?.(); } });
 		closeChild = close;
 	};
 

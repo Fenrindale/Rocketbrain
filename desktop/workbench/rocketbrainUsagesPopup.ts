@@ -1,6 +1,7 @@
 import { ICodeEditorService } from '../../editor/browser/services/codeEditorService.js';
 import { CommandsRegistry } from '../../platform/commands/common/commands.js';
 import type { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
+import { endWithFocus } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN USAGES POPUP
@@ -30,13 +31,13 @@ export function usagesPopupRows(request: UsagesPopupRequest, lines: (uri: string
 }
 
 interface UsagesPopupHost { root: HTMLElement; menu(point: { x: number; y: number }, label: string, entries: RecordedMenuEntry[]): void; scopes(): Promise<{ id: string; label: string; off?: boolean }[]> }
-/** The window at a place of the screen. Answers what was chosen, or undefined. */
-export function showUsagesPopup(host: UsagesPopupHost, request: UsagesPopupRequest, lines: (uri: string, line: number) => string | undefined, at: { x: number; y: number }): { answer: Promise<UsagesPopupAnswer | undefined>; close(): void; readonly element: HTMLElement } {
+/** The window at a place of the screen. Answers what was chosen, or undefined. back: gives the focus to where it was when nothing was chosen. */
+export function showUsagesPopup(host: UsagesPopupHost, request: UsagesPopupRequest, lines: (uri: string, line: number) => string | undefined, at: { x: number; y: number }, back: () => void = () => undefined): { answer: Promise<UsagesPopupAnswer | undefined>; close(): void; readonly element: HTMLElement } {
 	const document = host.root.ownerDocument, page = document.defaultView!, box = usagePart(document, 'div', 'rb-up'), head = usagePart(document, 'div', 'rb-up-head'), tools = usagePart(document, 'div', 'rb-up-tools'), list = usagePart(document, 'div', 'rb-up-list'), foot = usagePart(document, 'div', 'rb-up-foot');
 	box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Show Usages'); box.tabIndex = -1; list.setAttribute('role', 'listbox');
-	const options = { merge: true, read: true, write: true, comments: true }; let rows: UsagesPopupRow[] = [], chosen = 0, done: (value: UsagesPopupAnswer | undefined) => void = () => undefined;
+	const options = { merge: true, read: true, write: true, comments: true }; let rows: UsagesPopupRow[] = [], chosen = 0, isClosed = false, done: (value: UsagesPopupAnswer | undefined) => void = () => undefined;
 	const answer = new Promise<UsagesPopupAnswer | undefined>(resolve => { done = resolve; });
-	const close = (value?: UsagesPopupAnswer) => { document.removeEventListener('pointerdown', outside, true); box.remove(); done(value); };
+	const close = (value?: UsagesPopupAnswer, isBack = !value) => { if (isClosed) return; isClosed = true; document.removeEventListener('pointerdown', outside, true); box.remove(); if (isBack) back(); done(value); };
 	const outside = (event: Event) => { if (!box.contains(event.target as Node) && !(event.target as HTMLElement).closest?.('.rb-tool-window-context-menu')) close(); };
 	const title = usagePart(document, 'span', 'rb-up-title'), count = usagePart(document, 'span', 'rb-up-count'), toFind = usagePart(document, 'button', 'rb-up-button codicon codicon-link-external');
 	title.append(`${request.caption} `, usagePart(document, 'b', '', request.name), ...request.detail ? [' ', usagePart(document, 'span', 'rb-up-detail', request.detail)] : []);
@@ -72,7 +73,8 @@ export function showUsagesPopup(host: UsagesPopupHost, request: UsagesPopupReque
 	});
 	box.append(head, tools, list, foot); host.root.append(box); draw();
 	const size = box.getBoundingClientRect(); box.style.left = `${Math.max(4, Math.min(at.x, page.innerWidth - size.width - 4))}px`; box.style.top = `${Math.max(4, at.y + size.height > page.innerHeight - 4 ? at.y - size.height - 22 : at.y)}px`;
-	document.addEventListener('pointerdown', outside, true); box.focus(); return { answer, close: () => close(), element: box };
+	// The list of the scopes is a menu of the window.
+	document.addEventListener('pointerdown', outside, true); endWithFocus(box, () => close(undefined, false), back, place => !!place.closest('.rb-tool-window-context-menu')); box.focus(); return { answer, close: () => close(), element: box };
 }
 
 /** Red words above the caret, gone with the next key, a click or after a while. The type of an expression is no error and stays until then. */
@@ -99,8 +101,8 @@ export function connectUsagesPopup(workbench: UsagesPopupWorkbench): { dispose()
 		// The lines come from the extension's view of the files, once for each file.
 		for (const uri of new Set(request.places.map(place => place.uri))) { const text = await workbench.run<string>('rocketbrain.desktop.usagesPopup.text', uri).catch(() => undefined); texts.set(uri, (text ?? '').split(/\r\n|\n|\r/u)); }
 		const shown = showUsagesPopup({ root: workbench.root, menu: workbench.menu, scopes: async () => await workbench.run<{ id: string; label: string; off?: boolean }[]>('rocketbrain.project.findScopes', { usages: true }) ?? [{ id: 'project', label: 'Project Files' }] },
-			request, (uri, line) => texts.get(uri)?.[line - 1], at ? { x: at.x, y: at.y + at.height + 2 } : { x: workbench.root.clientWidth / 2 - 195, y: workbench.root.clientHeight / 3 });
-		open = shown; const answer = await shown.answer; if (open === shown) open = undefined; if (!answer) at?.editor.focus(); return answer;
+			request, (uri, line) => texts.get(uri)?.[line - 1], at ? { x: at.x, y: at.y + at.height + 2 } : { x: workbench.root.clientWidth / 2 - 195, y: workbench.root.clientHeight / 3 }, () => at?.editor.focus());
+		open = shown; const answer = await shown.answer; if (open === shown) open = undefined; return answer;
 	});
 	const words = CommandsRegistry.registerCommand('rocketbrain.desktop.editorHint', (accessor: ServicesAccessor, request?: { lines?: string[] }) => {
 		const lines = Array.isArray(request?.lines) ? request.lines.filter(line => typeof line === 'string').slice(0, 4) : []; if (!lines.length) return;

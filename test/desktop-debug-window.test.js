@@ -12,7 +12,7 @@ const { connectBundle, openDebugWindows } = require('./helpers/debug-window-page
 
 const runtime = browserRuntime();
 const module_ = { exports: {} };
-new Function('module', 'exports', buildSync({ stdin: { contents: "export * from './rocketbrainDebugText'; export * from './rocketbrainDebugWindow'; export * from './rocketbrainDebugDialogs';", resolveDir: path.join(__dirname, '..', 'desktop', 'workbench'), loader: 'ts' },
+new Function('module', 'exports', buildSync({ stdin: { contents: "export * from './rocketbrainDebugText'; export * from './rocketbrainDebugWindow'; export * from './rocketbrainDebugDialogs'; export * from './rocketbrainBreakpointLook';", resolveDir: path.join(__dirname, '..', 'desktop', 'workbench'), loader: 'ts' },
   bundle: true, write: false, format: 'cjs', platform: 'node' }).outputFiles[0].text)(module_, module_.exports);
 const text = module_.exports;
 
@@ -315,7 +315,7 @@ test('a run of one test shows its class as the root without the rows of the test
 test('with several programs the button opens the list under it, and the same key stops them all', browser, () => withWindows({}, async ({ page, calls, texts, settle }) => {
   await page.addScriptTag({ content: await connectBundle() });
   await page.evaluate(() => {
-    const quiet = target => new Proxy(target, { get: (object, key) => key in object ? object[key] : () => ({ dispose() { } }) }), given = { IDebugService: quiet(maker.debug) }, menus = window.menus = [];
+    const quiet = target => new Proxy(target, { get: (object, key) => key in object ? object[key] : () => ({ dispose() { } }) }), given = { IDebugService: quiet(maker.debug), ICodeEditorService: quiet({ listCodeEditors: () => [] }) }, menus = window.menus = [];
     const bar = document.createElement('div'); bar.style.cssText = 'position:absolute;top:20px;left:640px;z-index:9'; host.root.append(bar);
     window.buttons = Object.fromEntries(['run', 'debug', 'stop'].map(name => { const button = document.createElement('button'); button.textContent = name; button.append(Object.assign(document.createElement('span'), { className: 'codicon' })); bar.append(button); return [name, button]; }));
     window.connected = connecting.connectDebug({ root: host.root, dialogs: host, run: async () => undefined, menu(point, label, entries) { menus.push([point, label]); host.menu(point, label, entries); }, closeMenu: () => window.closeMenu?.(), prompt() { }, copy() { }, mode: () => 'java',
@@ -329,6 +329,93 @@ test('with several programs the button opens the list under it, and the same key
   assert.ok((await texts('.rb-tool-window-context-menu [role^=menuitem]')).some(text => text.includes('Stop All 2')));
   await page.evaluate(() => { rbCommands['rocketbrain.desktop.debug.stop'](); }); await settle();
   assert.deepEqual([await page.evaluate(() => menus.length), await page.locator('.rb-tool-window-context-menu').count(), calls.filter(call => call[0] === 'rocketbrain/console')], [1, 0, [['rocketbrain/console', { action: 'stop' }], ['rocketbrain/console', { action: 'stop' }]]]);
+}));
+
+// An editor as the debugger's part of the workbench sees it: lines of 20 px with the margin for marks at the left and the numbers beside it.
+const markedEditor = (lines, { language = 'java', path: name = '/project/src/demo/Steps.java' } = {}) => {
+  const node = document.createElement('div'), margin = document.createElement('div'); node.className = 'monaco-editor'; node.style.cssText = 'position:absolute;top:100px;left:400px;width:500px;height:400px;z-index:9'; margin.className = 'margin'; margin.style.cssText = 'position:absolute;left:0;top:0;width:60px;height:400px'; node.append(margin); host.root.append(node);
+  const never = () => ({ dispose() { } }), heard = {}, on = key => run => { heard[key] = run; return never(); }, drawn = { marks: [] }; let numbers = 40, version = 1;
+  const model = { uri: maker.uri(name), getVersionId: () => version, getLanguageId: () => language, getValue: () => lines.join('\n'), getLineContent: line => lines[line - 1], getLineCount: () => lines.length };
+  const editor = { isSimpleWidget: false, getDomNode: () => node, getContainerDomNode: () => node, getModel: () => model, getLayoutInfo: () => ({ glyphMarginLeft: 0, glyphMarginWidth: 20, lineNumbersLeft: 20, lineNumbersWidth: numbers }), focus() { }, revealLine() { }, getScrolledVisiblePosition: ({ lineNumber }) => ({ top: (lineNumber - 1) * 20, height: 20 }),
+    getTargetAtClientPoint(x, y) { const line = Math.floor((y - node.getBoundingClientRect().top) / 20) + 1; if (line === drawn.zone) return { type: 5, position: { lineNumber: line - 1 }, detail: {} }; return { type: x - node.getBoundingClientRect().left <= 20 ? 2 : 3, position: { lineNumber: Math.min(line, lines.length) }, detail: { isAfterLines: line > lines.length } }; }, createDecorationsCollection: () => ({ get length() { return drawn.marks.length; }, set(list) { drawn.marks = list; }, clear() { drawn.marks = []; } }),
+    onDidChangeModel: on('model'), onDidLayoutChange: on('layout'), onDidChangeModelContent: on('content') };
+  const passed = []; for (const type of ['pointerdown', 'mousedown', 'contextmenu']) margin.addEventListener(type, event => { passed.push(type); if (type === 'contextmenu') event.preventDefault(); });
+  return { editor, drawn, passed, put(line, value) { lines.splice(line - 1, 0, value); version++; heard.content(); }, resize(width) { numbers = width; heard.layout(); } };
+};
+test('a click on the number of a line sets, disables and removes a breakpoint, and the marks of methods and fields stand beside them', browser, () => withWindows({ width: 1400, height: 900 }, async ({ page, texts, settle }) => {
+  await page.addScriptTag({ content: await connectBundle() }); await page.addScriptTag({ content: `window.markedEditor = ${markedEditor}` });
+  await page.evaluate(source => {
+    const quiet = target => new Proxy(target, { get: (object, key) => key in object ? object[key] : () => ({ dispose() { } }) }), settings = window.settings = {}, ran = window.ran = []; window.stored = null;
+    window.java = markedEditor(source.split('\n')); window.sql = markedEditor(['select 1;', 'select 2;'], { language: 'sql', path: '/project/a.sql' }); sql.editor.getDomNode().style.left = '950px';
+    const { debug } = maker, listed = window.listed = [java.editor, sql.editor]; Object.assign(debug, { getAdapterManager: () => ({ hasEnabledDebuggers: () => true }), canSetBreakpointsIn: () => true, async addBreakpoints(uri, [{ lineNumber }]) { maker.point(lineNumber, { uri, originalUri: uri }); await debug.updateBreakpoints(uri, new Map()); } });
+    const given = { IDebugService: quiet(debug), ICodeEditorService: quiet({ listCodeEditors: () => listed }), IConfigurationService: quiet({ onDidChangeConfiguration: run => { window.settingChanged = run; return { dispose() { } }; } }), IModelService: quiet({ getModel: uri => listed.map(item => item.getModel()).find(model => model.uri.toString() === uri.toString()) }) };
+    connecting.connectDebug({ root: host.root, dialogs: host, run: async (command, ...args) => { ran.push([command, ...args]); }, menu() { }, closeMenu() { }, prompt() { }, copy() { }, mode: () => 'java', show() { }, pane: () => undefined, changed() { }, setting: key => settings[key], change(key, value) { settings[key] = value; settingChanged({ affectsConfiguration: name => name === key }); }, read: () => window.stored, write(key, value) { window.stored = value; } });
+    rbCommands['rocketbrain.desktop.debug.connect']({ get: id => given[id] ?? quiet({}) });
+  }, source); await settle();
+  const points = () => page.evaluate(() => maker.breakpoints.map(({ uri, lineNumber, enabled }) => `${uri.path.split('/').at(-1)}:${lineNumber}${enabled ? '' : ' off'}`)), passed = () => page.evaluate(() => java.passed.splice(0).concat(sql.passed.splice(0)));
+  const press = async (x, line, options) => { await page.mouse.move(400 + x, 100 + line * 20 - 10); if (options?.key) await page.keyboard.down(options.key); await page.mouse.click(400 + x, 100 + line * 20 - 10, { button: options?.button ?? 'left' }); if (options?.key) await page.keyboard.up(options.key); await settle(); };
+  // The editor does not hear the press, so it selects no line.
+  await press(45, 10); assert.deepEqual([await points(), await passed()], [['Steps.java:10'], []]);
+  await press(45, 10, { key: 'Shift' }); assert.deepEqual([await points(), await passed()], [['Steps.java:10 off'], []]); await press(45, 10, { key: 'Shift' }); assert.deepEqual(await points(), ['Steps.java:10']);
+  await press(45, 10, { button: 'right' }); assert.deepEqual([await texts('.rb-dbgd-popup .rb-dbgd-title'), await passed()], [['Line breakpoint'], []]);
+  // The popup hangs below the mark, which stands at the end of the numbers.
+  const { left, width } = await page.$eval('.rb-dbgd-popup', box => { const { left, width } = box.getBoundingClientRect(); return { left, width }; }); assert.ok(left <= 452 && left + width >= 452, `${left} ${width}`); await page.keyboard.press('Escape'); await settle();
+  await press(45, 10); assert.deepEqual([await points(), await passed()], [[], []]);
+  // Other keys, the margin beside the numbers and the space below the text are left to the editor.
+  await press(45, 10, { key: 'Control' }); await press(10, 10); await press(45, 19); assert.deepEqual([await points(), [...new Set(await passed())]], [[], ['pointerdown', 'mousedown']]);
+  // The row of the usages above a method stands between two lines and is none of them; in a peek the line is one of the editor inside.
+  await page.evaluate(() => { java.drawn.zone = 7; }); await press(45, 7); assert.deepEqual([await points(), (await passed()).length], [[], 2]); await page.evaluate(() => { java.drawn.zone = undefined; });
+  await page.evaluate(() => { window.peek = markedEditor(['class Peek {', '  int a;', '}'], { path: '/project/src/demo/Peek.java' }); const node = peek.editor.getDomNode(); listed.push(peek.editor); node.style.cssText = 'position:absolute;left:0;top:200px;width:300px;height:100px;z-index:9'; java.editor.getDomNode().append(node); });
+  await press(45, 12); assert.deepEqual([await points(), await passed()], [['Peek.java:2'], []]); await press(45, 12); assert.deepEqual(await points(), []); await page.evaluate(() => { peek.editor.getDomNode().remove(); listed.pop(); });
+  // In SQL a click on a number selects the line as before; the one that has a mark there is removed.
+  await press(550 + 45, 2); assert.deepEqual([await points(), (await passed()).length], [[], 2]); await page.evaluate(() => maker.debug.addBreakpoints(sql.editor.getModel().uri, [{ lineNumber: 2 }])); await press(550 + 45, 2); assert.deepEqual([await points(), await passed()], [[], []]);
+
+  // A method breakpoint and a field watchpoint know no line; the class that is open does.
+  const marks = () => page.evaluate(() => java.drawn.marks.map(({ range, options }) => [range.startLineNumber, options.className ?? options.lineNumberClassName ?? options.glyphMarginClassName])), waited = () => page.waitForTimeout(80);
+  await page.evaluate(() => { maker.debug.addFunctionBreakpoint({ name: 'demo.Counter#add', condition: 'value > 3' }, 'method-a'); maker.field({ description: 'demo.Counter#total' }); maker.debug.addFunctionBreakpoint({ name: 'demo.Other#add' }, 'method-b'); }); await waited();
+  assert.deepEqual(await marks(), [[8, 'rb-bp-number rb-bp rb-bp-method rb-bp-when'], [4, 'rb-bp-number rb-bp rb-bp-field'], [8, 'rb-bp-ground'], [4, 'rb-bp-ground']]);
+  // They follow the text, and the setting.
+  await page.evaluate(() => java.put(1, '// one more')); await page.waitForTimeout(560); assert.deepEqual((await marks()).slice(0, 2).map(([line]) => line), [9, 5]);
+  await page.evaluate(() => { rbCommands['rocketbrain.desktop.editor.breakpointsOverLineNumbers'](); }); await waited(); assert.deepEqual([await page.evaluate(() => settings), (await marks()).slice(0, 2)], [{ 'rocketbrain.editor.breakpointsOverLineNumbers': false }, [[9, 'codicon-rocketbrain-breakpoint rb-bp rb-bp-method rb-bp-when'], [5, 'codicon-rocketbrain-breakpoint rb-bp rb-bp-field']]]);
+  await press(45, 10); assert.deepEqual([await points(), (await passed()).length], [[], 2], 'a number selects its line again');
+  await page.evaluate(() => { rbCommands['rocketbrain.desktop.editor.breakpointsOverLineNumbers'](); }); await waited(); assert.equal(await page.evaluate(() => settings['rocketbrain.editor.breakpointsOverLineNumbers']), true);
+  assert.deepEqual(await page.evaluate(() => rbMenuCommands.map(({ id, title, toggled }) => [id, title, toggled])), [['rocketbrain.desktop.editor.breakpointsOverLineNumbers', 'Breakpoints Over Line Numbers', 'config.rocketbrain.editor.breakpointsOverLineNumbers']]);
+  await press(45, 9, { button: 'right' }); assert.deepEqual(await page.$$eval('.rb-dbgd-list .rb-gitw-row[aria-selected=true]', rows => rows.map(row => row.dataset.key)), ['method-a']); await page.keyboard.press('Escape'); await settle();
+  await press(45, 9); await press(45, 5); await waited(); assert.deepEqual([await page.evaluate(() => [maker.methods.map(item => item.getId()), maker.fields.length, maker.breakpoints.length]), await marks()], [[['method-b'], 0, 0], []]);
+}));
+
+test('a breakpoint that the program took away after its first hit is forgotten for good, also by those that waited for it', browser, () => withWindows({}, async ({ page, calls, settle }) => {
+  await page.addScriptTag({ content: await connectBundle() });
+  await page.evaluate(() => {
+    const quiet = target => new Proxy(target, { get: (object, key) => key in object ? object[key] : () => ({ dispose() { } }) }), given = { IDebugService: quiet(maker.debug), ICodeEditorService: quiet({ listCodeEditors: () => [] }) }, once = { mode: 'rocketbrain:{"suspend":"none","once":true}' };
+    connecting.connectDebug({ root: host.root, dialogs: host, run: async () => undefined, menu() { }, closeMenu() { }, prompt() { }, copy() { }, mode: () => 'java', show() { }, pane: () => undefined, changed() { }, setting: () => undefined, change() { }, read: () => null, write() { } });
+    rbCommands['rocketbrain.desktop.debug.connect']({ get: id => given[id] ?? quiet({}) }); maker.start('One'); maker.start('Two');
+    maker.point(10, once); maker.point(12, { triggeredBy: 'line-10' }); maker.point(14); maker.debug.addFunctionBreakpoint({ name: 'demo.Counter#add', ...once }, 'method-a'); window.field = maker.field({ description: 'demo.Counter#total', ...once }).getId();
+  }); await settle(); const kept = () => page.evaluate(() => maker.kept), sent = () => calls.filter(([name]) => name === 'sendAllBreakpoints').length;
+  await page.evaluate(() => maker.spend('line-10')); await settle(); const field = await page.evaluate(() => field);
+  assert.deepEqual([await kept(), sent()], [['line-12', 'line-14', 'method-a', field], 1]); assert.equal(await page.evaluate(() => maker.breakpoints[0].triggeredBy), undefined, 'the one that waited does not wait for ever');
+  await page.evaluate(() => maker.spend('method-a')); await settle(); assert.deepEqual(await kept(), ['line-12', 'line-14', field]); await page.evaluate(() => maker.spend(field)); await settle(); assert.deepEqual(await kept(), ['line-12', 'line-14']);
+  // Any other one is only told, and stays with the service.
+  await page.evaluate(() => { maker.kept = undefined; maker.spend('line-14'); }); await settle(); assert.deepEqual([await kept(), sent()], [undefined, 1]);
+}));
+
+test('what an exception breakpoint does is kept and told to the Java side, and Mute Breakpoints is for exceptions too', browser, () => withWindows({ width: 1400, height: 900 }, async ({ page, settle }) => {
+  await page.addScriptTag({ content: await connectBundle() }); const thrown = { mode: 'rocketbrain:{"suspend":"none","stack":true}', condition: 'getMessage() != null' };
+  await page.evaluate(thrown => {
+    const quiet = target => new Proxy(target, { get: (object, key) => key in object ? object[key] : () => ({ dispose() { } }) }), ran = window.ran = [], given = { IDebugService: quiet(maker.debug), ICodeEditorService: quiet({ listCodeEditors: () => [] }) };
+    window.stored = JSON.stringify({ any: false, types: [{ name: 'demo.Broken', enabled: true }, { name: 'demo.Quiet', enabled: false }], actions: { 'demo.Broken': thrown, 'demo.Quiet': thrown, 'demo.Bad': { mode: 7 }, '': thrown } });
+    for (const filter of ['caught', 'uncaught']) maker.exceptions.push({ filter, enabled: false, getId: () => filter });
+    connecting.connectDebug({ root: host.root, dialogs: host, run: async (command, ...args) => { ran.push([command, ...args]); }, menu() { }, closeMenu() { }, prompt() { }, copy() { }, mode: () => 'java', show() { }, pane: () => undefined, changed() { }, setting: () => undefined, change() { }, read: () => window.stored, write(key, value) { window.stored = value; } });
+    rbCommands['rocketbrain.desktop.debug.connect']({ get: id => given[id] ?? quiet({}) }); rbCommands['rocketbrain.desktop.debug.breakpoints'](undefined, 'exception:demo.Broken');
+  }, thrown); await settle();
+  const enabled = () => page.evaluate(() => maker.exceptions.map(item => item.enabled)), told = () => page.evaluate(() => ran.filter(([command]) => command === 'rocketbrain.java.debugWindow.exceptions').at(-1)?.[1]), row = label => `.rb-dbgd-details label:has-text("${label}") input`;
+  assert.deepEqual(await enabled(), [true, true]); assert.deepEqual([await page.isChecked(row('Suspend:')), await page.isChecked(row('Stack trace')), await page.inputValue('.rb-dbgd-details [aria-label="Condition"]')], [false, true, 'getMessage() != null']);
+  await page.check(row('Suspend:')); await page.check(row('Thread')); await settle(); const now = { ...thrown, mode: 'rocketbrain:{"suspend":"thread","stack":true}' };
+  // Only what is on is told; the rest is kept for later.
+  assert.deepEqual(await told(), { only: ['demo.Broken'], filter: '', actions: { 'demo.Broken': now } }); assert.deepEqual(JSON.parse(await page.evaluate(() => stored)).actions, { 'demo.Broken': now, 'demo.Quiet': thrown, '': thrown });
+  await page.evaluate(() => maker.debug.setBreakpointsActivated(false)); await settle(); assert.deepEqual(await enabled(), [false, false]);
+  await page.evaluate(() => maker.debug.setBreakpointsActivated(true)); await settle(); assert.deepEqual(await enabled(), [true, true]);
+  await page.click('.rb-dbgd-bar [aria-label="Remove Breakpoint"]'); await settle(); assert.deepEqual([JSON.parse(await page.evaluate(() => stored)).actions, await told()], [{ 'demo.Quiet': thrown, '': thrown }, { only: [], filter: '', actions: {} }]);
 }));
 
 test('a menu opens in a separate window, which makes no elements of its own', browser, () => withWindows({}, async ({ page }) => {
@@ -345,17 +432,22 @@ test('a menu opens in a separate window, which makes no elements of its own', br
 }));
 
 test('the popup of a breakpoint changes it at once and grows when it no longer suspends', browser, () => withWindows({ width: 1400, height: 900 }, async ({ page, calls, texts, settle }) => {
-  const popup = '.rb-dbgd-popup', row = label => `${popup} label:has-text("${label}") input`, last = () => calls.filter(call => call[0] === 'updateBreakpoint').at(-1)?.[2], box = selector => page.$eval(selector, item => { const { x, y, width, height } = item.getBoundingClientRect(); return [x, y, width, height].map(Math.round); });
+  const popup = '.rb-dbgd-popup', acts = told => ({ mode: `rocketbrain:${JSON.stringify(told)}` }), whom = async () => [await page.isEnabled(row('All')), await page.isEnabled(row('Thread')), await page.isChecked(row('Thread'))], row = label => `${popup} label:has-text("${label}") input`, last = () => calls.filter(call => call[0] === 'updateBreakpoint').at(-1)?.[2], box = selector => page.$eval(selector, item => { const { x, y, width, height } = item.getBoundingClientRect(); return [x, y, width, height].map(Math.round); });
   await page.evaluate(() => { maker.point(12); maker.point(20, { condition: 'sum > 3', logMessage: 'Breakpoint reached at Steps.java:20 {sum}' }); pointPopup('line-12', { x: 500, y: 200 }); }); await settle();
   // Below the mark, with the arrow at it.
   const [x, y, width, height] = await box(popup); assert.deepEqual([x, y, width], [287, 209, 426]); assert.ok(height > 195 && height < 240, String(height));
   assert.deepEqual(await texts(`${popup} .rb-dbgd-title, ${popup} .rb-dialog-choice, ${popup} .rb-dbgd-label, ${popup} button:not(.rb-gitw-tool)`), ['Line breakpoint', 'Enabled', 'Suspend:', 'All', 'Thread', 'Condition:', 'More (Ctrl+Shift+F8)', 'Done']);
   assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Condition:');
   await page.uncheck(row('Enabled')); await settle(); assert.deepEqual(calls.filter(call => call[0] === 'enable').at(-1).slice(1), ['line-12', false]);
-  // Without Suspend the log parts come up, and they stay when it is ticked again.
-  await page.uncheck(row('Suspend:')); await settle(); assert.deepEqual(last(), { logMessage: 'Breakpoint reached at Steps.java:12' }); assert.deepEqual(await texts(`${popup}-logs .rb-dialog-choice, ${popup}-logs .rb-dbgd-label`), ['"Breakpoint hit" message', 'Stack trace', 'Evaluate and log:', 'Remove once hit']); assert.ok((await box(popup))[3] > height + 90);
-  await page.check(row('Suspend:')); await settle(); assert.deepEqual(last(), {}); assert.equal(await page.isVisible(`${popup}-logs`), true);
-  await page.check(row('Remove once hit')); await page.fill(`${popup} [aria-label="Condition:"]`, 'item != null'); await page.keyboard.press('Enter'); await settle();
+  // All or the one thread; each choice reaches the debugger at once.
+  assert.deepEqual(await whom(), [true, true, false]); await page.check(row('Thread')); await settle(); assert.deepEqual(last(), acts({ suspend: 'thread' }));
+  // Without Suspend the log parts come up, and they stay when it is ticked again. None of them has to be ticked.
+  await page.uncheck(row('Suspend:')); await settle(); assert.deepEqual([last(), await page.isChecked(row('Breakpoint hit')), await whom()], [acts({ suspend: 'none' }), false, [false, false, true]]); assert.deepEqual(await texts(`${popup}-logs .rb-dialog-choice, ${popup}-logs .rb-dbgd-label`), ['"Breakpoint hit" message', 'Stack trace', 'Evaluate and log:', 'Remove once hit']); assert.ok((await box(popup))[3] > height + 90);
+  await page.check(row('Breakpoint hit')); await page.check(row('Stack trace')); await page.fill(`${popup} [aria-label="Evaluate and log:"]`, 'sum'); await page.focus(row('Enabled')); await settle();
+  assert.deepEqual(last(), { ...acts({ suspend: 'none', hit: true, stack: true, log: 'sum' }), logMessage: 'Breakpoint reached at Steps.java:12 {sum}' }, 'the message is for debuggers that know no more');
+  await page.check(row('Suspend:')); await page.check(row('All')); await settle(); assert.deepEqual(last(), acts({ suspend: 'all', hit: true, stack: true, log: 'sum' }), 'it stops and logs'); assert.equal(await page.isVisible(`${popup}-logs`), true);
+  await page.uncheck(row('Breakpoint hit')); await page.uncheck(row('Stack trace')); await page.fill(`${popup} [aria-label="Evaluate and log:"]`, ''); await page.focus(row('Enabled')); await settle(); assert.deepEqual(last(), {});
+  await page.check(row('Remove once hit')); await settle(); assert.deepEqual(last(), acts({ suspend: 'all', once: true })); await page.fill(`${popup} [aria-label="Condition:"]`, 'item != null'); await page.keyboard.press('Enter'); await settle();
   assert.deepEqual([last(), await page.$(popup), await page.evaluate(() => returned)], [{ condition: 'item != null' }, null, 1], 'Enter is Done');
   // One that logs opens with those parts; the key leads to the window with all of them.
   await page.evaluate(() => { pointPopup('line-20', { x: 20, y: 880 }); }); await settle(); assert.deepEqual([await page.inputValue(`${popup} [aria-label="Condition:"]`), await page.inputValue(`${popup} [aria-label="Evaluate and log:"]`), await page.isChecked(row('Suspend:')), await page.isChecked(row('Breakpoint hit'))], ['sum > 3', 'sum', false, true]);
@@ -364,6 +456,38 @@ test('the popup of a breakpoint changes it at once and grows when it no longer s
   await page.evaluate(() => { pointPopup('line-12', { x: 500, y: 200 }); }); await page.keyboard.press('Escape'); await settle(); assert.equal(await page.$(popup), null); await page.evaluate(() => { pointPopup('line-12', { x: 500, y: 200 }); }); await page.mouse.click(1200, 700); await settle(); assert.equal(await page.$(popup), null);
   await page.evaluate(() => { pointPopup('line-12', { x: 500, y: 200 }, { condition: 'sum > 9' }); }); await page.click(`${popup} >> text=Restore previous breakpoint`); await settle(); assert.deepEqual([last(), await page.$(popup)], [{ condition: 'sum > 9' }, null]);
   assert.equal(await page.evaluate(() => pointPopup('line-99', { x: 1, y: 1 })), undefined);
+  // What it was told is there when it opens again.
+  await page.evaluate(told => { maker.point(30, told); window.methodLines = [30]; pointPopup('line-30', { x: 500, y: 200 }); }, acts({ suspend: 'thread', stack: true, once: true })); await settle();
+  assert.deepEqual([await texts(`${popup} .rb-dbgd-title`), await whom(), await page.isVisible(`${popup}-logs`), await page.isChecked(row('Stack trace')), await page.isChecked(row('Remove once hit'))], [['Method breakpoint'], [true, true, true], true, true, true]); await page.keyboard.press('Escape');
+}));
+
+test('a debugger that knows no more either stops or logs', browser, () => withWindows({ width: 1400, height: 900 }, async ({ page, calls, settle }) => {
+  await page.evaluate(() => { const uri = maker.uri('/project/web/cart.js'); maker.point(4, { uri, originalUri: uri }); pointPopup('line-4', { x: 500, y: 200 }); }); await settle();
+  const popup = '.rb-dbgd-popup', row = label => `${popup} label:has-text("${label}") input`, last = () => calls.filter(call => call[0] === 'updateBreakpoint').at(-1)?.[2];
+  await page.uncheck(row('Suspend:')); await settle(); assert.deepEqual([last(), await page.isChecked(row('Breakpoint hit'))], [{ logMessage: 'Breakpoint reached at cart.js:4' }, true]);
+  for (const label of ['All', 'Thread', 'Stack trace']) assert.equal(await page.isEnabled(row(label)), false, label);
+  await page.check(row('Suspend:')); await settle(); assert.deepEqual([last(), await page.isChecked(row('Breakpoint hit'))], [{}, false]);
+  await page.keyboard.press('Escape'); await page.evaluate(() => { void breakpoints('line-4'); }); await settle(); const field = label => `.rb-dbgd-details label:has-text("${label}") input`;
+  for (const label of ['All', 'Thread', 'Stack trace']) assert.equal(await page.isEnabled(field(label)), false, label); assert.equal(await page.isEnabled(field('Breakpoint hit')), true);
+}));
+
+test('the marks in the Breakpoints window tell the kind and the state', browser, () => withWindows({ width: 1400, height: 900 }, async ({ page, settle }) => {
+  const acts = told => ({ mode: `rocketbrain:${JSON.stringify(told)}` });
+  await page.evaluate(({ free, thrown }) => {
+    maker.start('Counter'); maker.point(12); maker.point(14, { condition: 'sum > 3' }); maker.point(16, free); maker.point(18, { enabled: false }); maker.point(20, { condition: 'sum > 3' }); maker.point(22); window.methodLines = [22]; maker.point(24);
+    maker.field({ description: 'demo.Counter#total' }); maker.debug.addFunctionBreakpoint({ name: 'demo.Counter#add' }, 'method-a'); maker.found('line-12', true); maker.found('line-20', true); maker.found('method-a', true); maker.found('line-24', false, 'No executable code found at this line'); maker.found('line-22', false);
+    Object.assign(pointState, { any: false, types: [{ name: 'demo.Broken', enabled: true }], actions: { 'demo.Broken': thrown } }); void breakpoints('line-12');
+  }, { free: acts({ suspend: 'none' }), thrown: { ...acts({ suspend: 'none', hit: true }), condition: 'x > 1' } }); await settle();
+  const looks = () => page.$$eval('.rb-dbgd-list .rb-gitw-row', rows => Object.fromEntries(rows.map(row => [`${row.dataset.key.split(':')[0]} ${row.textContent.replaceAll('\u200b', '').trim()}`, [...row.classList].filter(name => name.startsWith('rb-bp-')).map(name => name.slice(6)).join(' ')])));
+  const seen = { 'group Java Line Breakpoints': 'line', 'line-24 Steps.java:24': 'line bad', 'line-22 Steps.java:22': 'method', 'line-20 Steps.java:20': 'line when sure', 'line-18 Steps.java:18': 'line off', 'line-16 Steps.java:16': 'line free', 'line-14 Steps.java:14': 'line when', 'line-12 Steps.java:12': 'line sure',
+    'group Java Field Watchpoints': 'field', 'field-0 Counter.total': 'field', 'group Java Method Breakpoints': 'method', 'method-a demo.Counter.add': 'method sure', 'group Java Exception Breakpoints': 'exception', 'exception Any exception': 'exception off', 'exception demo.Broken': 'exception free when', 'group JavaScript Exception Breakpoints': 'exception', 'script Any exception': 'exception off' };
+  const now = await looks(), field = Object.keys(now).find(key => key.endsWith('Counter.total')); now['field-0 Counter.total'] = now[field]; if (field !== 'field-0 Counter.total') delete now[field]; assert.deepEqual(now, seen);
+  // The mark is drawn in our own shape, and the colour is that of the state.
+  const drawn = key => page.$eval(`.rb-dbgd-list .rb-gitw-row[data-key="${key}"] .rb-gitw-icon`, icon => { const { width, backgroundColor, maskImage } = getComputedStyle(icon, '::before'); return [width, backgroundColor, maskImage.split('"')[1]]; });
+  const [plain, free, off, method] = await Promise.all(['line-14', 'line-16', 'line-18', 'method-a'].map(drawn)); assert.deepEqual([plain[0], free[1], plain[2] === free[2]], ['12px', 'rgb(242, 197, 92)', true]); assert.notEqual(free[1], plain[1]); assert.equal(new Set([plain[2], off[2], method[2]]).size, 3);
+  // Muted ones are grey without a sign of the program; the mark in the preview follows.
+  assert.equal(await page.evaluate(() => previewLook()), 'rb-bp rb-bp-line rb-bp-sure'); await page.evaluate(() => maker.debug.setBreakpointsActivated(false)); await settle();
+  assert.deepEqual([(await looks())['line-12 Steps.java:12'], (await looks())['line-16 Steps.java:16'], await page.evaluate(() => previewLook())], ['line muted', 'line muted', 'rb-bp rb-bp-line rb-bp-muted']);
 }));
 
 test('the Breakpoints window changes the debugger as the original does', browser, () => withWindows({ width: 1400, height: 900 }, async ({ page, calls, texts, settle, menu }) => {
@@ -372,12 +496,20 @@ test('the Breakpoints window changes the debugger as the original does', browser
   assert.deepEqual([await texts('.rb-dbgd-title'), await texts('.rb-dbgd-preview')], [['Steps.java:12, Line breakpoint'], ['/project/src/demo/Steps.java:12']]);
   const row = label => `.rb-dbgd-details label:has-text("${label}") input`, last = () => calls.filter(call => call[0] === 'updateBreakpoint').at(-1);
   await page.check(row('Condition:')); await page.fill('[aria-label="Condition"]', 'sum > 3'); await page.focus('.rb-dbgd-list .rb-gitw-tree'); await settle(); assert.deepEqual(last(), ['updateBreakpoint', 'line-12', { condition: 'sum > 3' }]);
-  await page.check(row('Breakpoint hit')); await settle(); assert.deepEqual(last()[2], { logMessage: 'Breakpoint reached at Steps.java:12' }); assert.equal(await page.isChecked(row('Suspend:')), false);
+  const acts = told => ({ mode: `rocketbrain:${JSON.stringify(told)}` });
+  await page.check(row('Breakpoint hit')); await settle(); assert.deepEqual(last()[2], acts({ suspend: 'all', hit: true })); assert.equal(await page.isChecked(row('Suspend:')), true);
+  await page.check(row('Thread')); await page.check(row('Stack trace')); await settle(); assert.deepEqual(last()[2], acts({ suspend: 'thread', hit: true, stack: true }));
+  await page.uncheck(row('Suspend:')); await page.uncheck(row('Breakpoint hit')); await page.uncheck(row('Stack trace')); await settle(); assert.deepEqual([last()[2], await page.isEnabled(row('All')), await page.isEnabled(row('Thread'))], [acts({ suspend: 'none' }), false, false], 'it may do nothing at all');
   await page.check(row('Pass count:')); await page.fill('[aria-label="Pass count:"]', '3'); await page.focus('.rb-dbgd-list .rb-gitw-tree'); await settle(); assert.deepEqual(last()[2], { hitCondition: '3' });
   await page.click('.rb-dbgd-list .rb-gitw-row:has-text("Any exception")'); await page.check(row('Enabled')); await page.uncheck(row('Caught exception')); assert.deepEqual(await page.evaluate(() => [pointState.any, pointState.caught, pointState.uncaught]), [true, false, true]);
+  await page.uncheck(row('Suspend:')); await page.check(row('Evaluate and log:')); await page.fill('[aria-label="Evaluate and log"]', '"seen"'); await page.check(row('Condition:')); await page.fill('[aria-label="Condition"]', 'getMessage() != null'); await page.focus('.rb-dbgd-list .rb-gitw-tree'); await settle();
+  assert.deepEqual(await page.evaluate(() => pointState.actions), { '': { ...acts({ suspend: 'none', log: '"seen"' }), condition: 'getMessage() != null' } });
+  await page.uncheck(row('Condition:')); await page.uncheck(row('Evaluate and log:')); await page.check(row('Suspend:')); await settle(); assert.deepEqual(await page.evaluate(() => pointState.actions), {}, 'the usual one keeps nothing');
+  await page.click('.rb-dbgd-list .rb-gitw-row:has-text("Any exception") >> nth=1'); await settle(); for (const label of ['Enabled', 'Suspend:', 'All', 'Thread', 'Condition:', 'Breakpoint hit', 'Stack trace', 'Evaluate and log:']) assert.equal(await page.isEnabled(row(label)), false, `${label} of a JavaScript exception`);
   await page.click('.rb-dbgd-points .rb-gitw-tool[aria-label="Add Breakpoint"]'); assert.deepEqual(await menu(), ['Java Field Watchpoints', 'Java Exception Breakpoints', 'Java Method Breakpoints', '(off) JavaScript Exception Breakpoints', '(off) Kotlin Property Watchpoints']);
   await page.click('.rb-tool-window-context-menu >> text=Java Method Breakpoints'); await page.fill('[aria-label="Class pattern:"]', 'demo.Counter'); await page.fill('[aria-label="Method name:"]', 'add'); await page.keyboard.press('Enter'); await settle();
   assert.deepEqual([calls.find(call => call[0] === 'addMethod'), await texts('.rb-dbgd-title')], [['addMethod', { name: 'demo.Counter#add' }], ['demo.Counter.add, Method breakpoint']]);
+  await page.check(row('Thread')); await page.check(row('Stack trace')); await settle(); assert.deepEqual(await page.evaluate(() => maker.methods.map(({ name, mode }) => ({ name, mode }))), [{ name: 'demo.Counter#add', ...acts({ suspend: 'thread', stack: true }) }]);
   await page.click('.rb-dbgd-points .rb-gitw-tool[aria-label="Remove Breakpoint"]'); await settle(); assert.equal(await page.evaluate(() => maker.methods.length), 0);
   await page.click('.rb-dbgd-points .rb-dialog-primary'); await settle(); assert.equal(await page.$('.rb-dbgd-points'), null);
 }));

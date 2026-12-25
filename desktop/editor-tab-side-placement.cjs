@@ -64,8 +64,24 @@ function patchSourceTitle(source) {
   return result;
 }
 
+/** Code OSS tells tabs of one name apart by their folders. The folder of a query console is the id of its data source, which says nothing to the user: only a folder made inside it counts. */
+const tabFolder = `// Rocketbrain: the folder that tells tabs of one name apart. That of a query console bears the id of its data source and is left out.
+function rocketbrainTabFolder(editor: EditorInput, verbosity?: Verbosity): string | undefined {
+	const own = /\\/query-consoles\\/[\\da-f]{8}(?:-[\\da-f]{4}){3}-[\\da-f]{12}\\/(?:(.*)\\/)?[^/]*$/i.exec(editor.resource?.path ?? '');
+	return own ? own[1] : editor.getDescription(verbosity);
+}
+
+`;
+
+function patchTabFolders(source) {
+  let result = replaceUnique(source, 'interface IEditorInputLabel {\n', tabFolder + 'interface IEditorInputLabel {\n');
+  result = replaceUnique(result, 'description: editor.getDescription(verbosity),', 'description: rocketbrainTabFolder(editor, verbosity),');
+  result = replaceUnique(result, 'duplicateLabels.map(({ editor }) => editor.getDescription(Verbosity.LONG));', 'duplicateLabels.map(({ editor }) => rocketbrainTabFolder(editor, Verbosity.LONG));');
+  return replaceUnique(result, 'duplicateLabel.description = duplicateLabel.editor.getDescription(Verbosity.LONG);', 'duplicateLabel.description = rocketbrainTabFolder(duplicateLabel.editor, Verbosity.LONG);');
+}
+
 function patchSourceTabs(source) {
-  let result = verify(source, tabsPath, tabsSha256);
+  let result = patchTabFolders(verify(source, tabsPath, tabsSha256));
   result = replaceUnique(result,
     "import { ScrollbarVisibility } from '../../../../base/common/scrollable.js';",
     "import { ScrollbarVisibility } from '../../../../base/common/scrollable.js';\nimport { IConfigurationService } from '../../../../platform/configuration/common/configuration.js';");
@@ -163,5 +179,5 @@ function patchCompiled(source) {
   return result;
 }
 
-module.exports = { groupPath, tabsPath, titlePath, placementKey, widthKey,
+module.exports = { groupPath, tabsPath, titlePath, placementKey, widthKey, tabFolder,
   patchSourceGroup, patchSourceTabs, patchSourceTitle, patchCompiled };

@@ -179,7 +179,27 @@ function suggestSql(text, offset, { dialect = 'sqlite', catalog, source = '', la
   else if (place === 'afterTable' || place === 'joinTable') { const item = near.findLast(other => other.end !== undefined && other.end <= start); if (item?.table) add({ label: freeAlias(item.table, taken()), kind: 'alias', insert: `${freeAlias(item.table, taken())} `, swallow: next[0] === ' ' ? 1 : 0 }); if (place === 'joinTable') keywords('join'); keywords('afterTable'); }
   else if (place === 'afterAlias' || place === 'joinAlias') { if (place === 'joinAlias') keywords('join'); keywords('afterTable'); for (let at = found.length - 1; at >= 0; at--) if (/^as$/iu.test(found[at].label)) found.splice(at, 1); }
   else if (place === 'column') { keywords('column', 'afterValue'); } else if (place === 'type') { keywords('type', 'constraint'); } else if (place === 'cast') { keywords('type'); } else if (place === 'afterGroup') { keywords('afterGroup', 'afterValue'); } else if (place === 'set') { keywords('set', 'afterValue'); } else if (place !== 'nothing' && place !== 'names') keywords(place);
-  return { start: statement.start + start, end: statement.start + end, isWhole: Boolean(typed) && !isCut, place, items: found };
+  return { start: statement.start + start, end: statement.start + end, isWhole: Boolean(typed) && !isCut, place, items: typed ? meant(found, typed.toLowerCase(), place) : found };
+}
+
+/** Where an alias can stand without AS. */
+const NAMED = new Set(['column', 'afterTable', 'joinTable', 'afterAlias', 'updated']);
+/** What a data source calls its own. The other rows are words of SQL. */
+const NAMES = new Set(['table', 'view', 'column', 'alias', 'schema', 'join']), ROW_IDS = new Set(['_ROWID_', 'OID', 'ROWID']);
+/**
+ * The suggestions for typed letters. DataGrip has a word also for a letter in its middle, behind those that begin with it. But Enter takes
+ * the first row, and it must not write over a name that nobody knows here: neither INTERSECT over the alias in `from crate t` nor DAYNAME over
+ * the column in `select name` of a table that was not read. So the middle of a word of SQL counts for one letter alone, that of a name of the
+ * data source for more of them as well; neither counts where an alias can stand, nor for a letter that nothing begins with.
+ */
+function meant(found, typed, place) {
+  const letter = typed[0], begins = ({ label }) => label.toLowerCase().split(/[^\p{L}\p{N}]+/u).some(word => word.startsWith(letter));
+  if (NAMED.has(place) || typed.length === 1 && !found.some(({ label }) => label.toLowerCase().startsWith(letter))) return found.filter(begins);
+  return found.flatMap(item => {
+    const at = item.label.toLowerCase().indexOf(letter); if (at < 0 || begins(item) || NAMES.has(item.kind) && !ROW_IDS.has(item.label)) return [item];
+    // The filter of such a word ends with the letter, so that the next one takes it from the list.
+    return typed.length === 1 ? [{ ...item, filter: item.label.slice(0, at + 1) }] : [];
+  });
 }
 
 // A data source can have more tables than anybody reads through, and giving them all to the editor at each key would hold up the typing. Of

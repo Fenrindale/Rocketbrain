@@ -1,5 +1,6 @@
 import { gitButton, gitDialog, gitPart } from './rocketbrainGitDialogs.js';
 import type { GitDialogHost } from './rocketbrainGitDialogs.js';
+import { endWithFocus } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN EDITOR BANNER
 // The banner IntelliJ IDEA 2026.3 shows above a Java file of a project without a JDK, "Project JDK is not defined"
@@ -168,16 +169,16 @@ export function showSdkPopup(host: EditorBannerHost, jdks: readonly SdkPopupJdk[
 	select(0);
 	return new Promise(resolve => {
 		let finished = false;
-		const finish = (choice?: SdkPopupChoice) => {
+		const finish = (choice?: SdkPopupChoice, isBack = !choice) => {
 			if (finished) return;
 			finished = true;
 			document.removeEventListener('pointerdown', outside, true);
 			popup.remove();
-			if (!choice) previous?.focus?.();
+			if (isBack) previous?.focus?.();
 			resolve(choice);
 		};
 		const outside = (event: Event) => { if (!popup.contains(event.target as Node)) finish(); };
-		document.addEventListener('pointerdown', outside, true);
+		document.addEventListener('pointerdown', outside, true); endWithFocus(popup, () => finish(undefined, false), () => previous?.focus?.());
 		items.forEach((item, index) => {
 			item.addEventListener('mousemove', () => { if (selected !== index) select(index); });
 			item.addEventListener('click', () => finish(rows[index].choice));
@@ -303,16 +304,16 @@ export function showBannerOptions(host: EditorBannerHost, rows: readonly { reado
 	select(0);
 	return new Promise(resolve => {
 		let finished = false;
-		const finish = () => {
+		const finish = (isBack = true) => {
 			if (finished) return;
 			finished = true;
 			document.removeEventListener('pointerdown', outside, true);
 			popup.remove();
-			previous?.focus?.();
+			if (isBack) previous?.focus?.();
 			resolve();
 		};
 		const outside = (event: Event) => { if (!popup.contains(event.target as Node)) finish(); };
-		document.addEventListener('pointerdown', outside, true);
+		document.addEventListener('pointerdown', outside, true); endWithFocus(popup, () => finish(false), () => previous?.focus?.());
 		items.forEach((item, index) => item.addEventListener('mousemove', () => { if (selected !== index) select(index); }));
 		popup.addEventListener('keydown', event => {
 			const move = event.key === 'ArrowDown' ? (selected + 1) % items.length : event.key === 'ArrowUp' ? (selected + items.length - 1) % items.length
@@ -409,11 +410,11 @@ export function showSqlDialectsDialog(host: GitDialogHost, request: SqlDialectsR
 			popup.style.left = `${Math.round(at.left)}px`; popup.style.top = `${Math.round(at.bottom)}px`;
 			popup.style.minWidth = `${Math.max(160, Math.round(at.width))}px`; popup.style.maxHeight = `${Math.max(120, Math.min(300, room))}px`;
 			const outside = (event: Event) => { if (!popup.contains(event.target as Node)) done(); };
-			const done = (position?: number) => {
+			const done = (position?: number, isBack = true) => {
 				document.removeEventListener('pointerdown', outside, true);
 				popup.remove(); picking = undefined;
 				if (position !== undefined) { values[index] = request.dialects[position]; cell.textContent = values[index]; }
-				table.focus();
+				if (isBack) table.focus();
 			};
 			popup.addEventListener('keydown', event => {
 				const move = event.key === 'ArrowDown' ? chosen + 1 : event.key === 'ArrowUp' ? chosen - 1 : event.key === 'Home' ? 0 : event.key === 'End' ? options.length - 1
@@ -426,7 +427,7 @@ export function showSqlDialectsDialog(host: GitDialogHost, request: SqlDialectsR
 			});
 			host.root.append(popup);
 			picking = () => done();
-			document.addEventListener('pointerdown', outside, true);
+			document.addEventListener('pointerdown', outside, true); endWithFocus(popup, () => done(undefined, false), () => table.focus());
 			mark(chosen);
 			popup.focus();
 		}

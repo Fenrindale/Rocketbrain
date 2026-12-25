@@ -305,6 +305,8 @@ function diagramClient({ card, maxPosition, nodeSize, edgeRoute, labelPlace }) {
   document.addEventListener('pointerdown', event => {
     if (!exportMenu.hidden && !exportMenu.contains(event.target) && !byId('export').contains(event.target)) closeExport(false);
   });
+  // A press or a key beside this page is not told to it. The focus is somewhere else by then and stays there.
+  window.addEventListener('blur', () => closeExport(false));
   byId('export-image').addEventListener('click', () => {
     closeExport(true);
     if (!current) return;

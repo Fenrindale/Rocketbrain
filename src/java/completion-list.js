@@ -22,8 +22,9 @@ const keyOf = item => (item.detail ? String(item.detail).split(' : ')[0] : `${de
 function isLeftOut(item, kind, place, isInstance) {
   if (kind === 'Snippet') return true;
   if (TYPES.has(kind) || kind === 'Module') { const holder = kind === 'Module' ? nameOf(item) : /^[\p{L}\p{N}_$.]+$/u.test(item.detail ?? '') && item.detail.includes('.') ? item.detail.slice(0, item.detail.lastIndexOf('.')) : describedOf(item); return CLOSED.test(holder); }
-  // Static members that are not imported have the package of their class with them; the original names them on the second Ctrl+Space.
-  if (place.kind === 'code' && ['Method', 'Field', 'Constant', 'EnumMember'].includes(kind) && /^\p{Ll}[\p{L}\p{N}_$]*\.[\p{L}\p{N}_$.]+\.[\p{L}\p{N}_$]+(?:\(| :)/u.test(item.detail ?? '')) return true;
+  // Static members that are not imported have the package of their class with them; the original names them on the second Ctrl+Space. Behind the dot
+  // of a class that is not imported they are meant. Behind a variable that is only being declared, as in `int count.c`, the engine lists them too.
+  if ((place.kind === 'code' || place.kind === 'member' && /^[^\p{Lu}]/u.test(place.receiver ?? '')) && ['Method', 'Field', 'Constant', 'EnumMember'].includes(kind) && /^\p{Ll}[\p{L}\p{N}_$]*\.[\p{L}\p{N}_$.]+\.[\p{L}\p{N}_$]+(?:\(| :)/u.test(item.detail ?? '')) return true;
   return isInstance && place.kind === 'member' && STATIC.test(item.sortText ?? '');
 }
 
@@ -37,14 +38,23 @@ function fitsCase(name, prefix, letters) {
   let at = 0; for (const letter of name) if (letter === prefix[at]) at++; return at >= prefix.length;
 }
 
+/**
+ * What is typed for a row: its name, and no more. The engine compares the letters with all that it writes and says: `concat(String str) : String`
+ * fits `concat(Str`, `ArrayList<>(${0})` fits `ArrayList<>(0`, `List;` the semicolon that ends an import. The row stayed in the list while the
+ * argument was typed, nobody was asked about that, and Enter wrote the name over the call. Any sign that is no part of the name closes the list now.
+ * A package keeps the dot behind it. The braces of an anonymous class are listed in the brackets that are there, and begin with the first of them.
+ */
+const typedFor = (text, kind) => kind === 'Keyword' ? text.trimEnd() : /^(?:@?(?:[\p{L}\p{N}_.]|\$(?!\{))+|\()/u.exec(text)?.[0] ?? text;
+
 /** The packages and names in front of the typed letters, as "java.util." in `import java.util.Li`. */
 const outerOf = (text, start) => /(?:[\p{L}\p{N}_$]+\s*\.\s*)+$/u.exec(text.slice(Math.max(0, start - 300), start))?.[0].replace(/\s+/gu, '') ?? '';
 /**
- * The engine calls a package by its whole name and writes all of it again, but a class behind the same dot by its own name. The letters
- * behind the dot are compared with the rest of the name of the package then, and only that is written: with the whole name `java.util.Li`
- * fitted java.util.logging better than List. A row without a place of its own is written over the word at the caret.
+ * The engine calls a package by its whole name and writes all of it again, but in an import a class behind the same dot by its own name. The
+ * letters behind the dot are compared with the rest of the name of the package then, and only that is written: with the whole name
+ * `java.util.Li` fitted java.util.logging better than List. In code it writes a class with its package too, and `java.util.reg` fitted
+ * GregorianCalendar better than the package. A row without a place of its own is written over the word at the caret.
  */
-function shortenPackage(vscode, document, item, { outer, start }) {
+function shortenName(vscode, document, item, { outer, start }) {
   const text = textOf(item), { inserting, replacing } = item.range?.inserting ? item.range : { inserting: item.range, replacing: item.range };
   if (!text.startsWith(outer) || inserting && document.getText().slice(document.offsetAt(inserting.start), document.offsetAt(start)).replace(/\s+/gu, '') !== outer) return;
   item.insertText = new vscode.SnippetString(text.slice(outer.length)); if (inserting) item.range = { inserting: new vscode.Range(start, inserting.end), replacing: new vscode.Range(start, replacing.end) };
@@ -55,6 +65,9 @@ function shortenPackage(vscode, document, item, { outer, start }) {
 function shapeCompletions(vscode, document, position, result, { recent = [], letters = 'first', isAlphabetical = false, brackets = true } = {}) {
   const items = Array.isArray(result) ? result : result?.items, text = document.getText(); if (!Array.isArray(items) || text.length > LONGEST) return result;
   const offset = document.offsetAt(position), place = completionPlace(text, offset); let end = offset; while (isWord(text[end])) end++;
+  // Letters that were typed since the engine was asked stand behind the caret here. They are no part of a range: the window adds what came since
+  // to each of them, and Enter left a semicolon there that belongs to the completed text. The engine tells where the word ended when it was asked.
+  const last = items.reduce((found, { range }) => range?.replacing?.end.line === position.line ? Math.min(found, Math.max(offset, document.offsetAt(range.replacing.end))) : found, end);
   const line = text.indexOf('\n', end), blankBelow = new Set(), anonymous = new Set(), rest = text.slice(end, line < 0 ? text.length : line).replace(/\r$/u, ''), classOf = place.kind === 'new' ? anonymousClasses(text, place.start, rest) : undefined, below = line < 0 ? '' : text.slice(line + 1).split('\n', 1)[0], kindOf = item => vscode.CompletionItemKind[item.kind], facts = place.kind === 'code' && !place.within ? codeBefore(text, place.start) : { follows: [] };
   const isInstance = place.kind === 'member' && items.some(item => OF_INSTANCE.test(item.sortText ?? '')), kept = [], seen = new Set(), outer = ['import', 'member'].includes(place.kind) ? outerOf(text, place.start) : '', isInside = item => outer !== '' && kindOf(item) === 'Module' && nameOf(item).startsWith(outer);
   for (const item of items) {
@@ -64,23 +77,28 @@ function shapeCompletions(vscode, document, position, result, { recent = [], let
   const start = document.positionAt(place.start);
   const there = new Set(kept.filter(item => kindOf(item) === 'Keyword').map(nameOf)), isImport = place.kind === 'import' && /(?:^|\n)[ \t]*import[ \t]+$/u.test(text.slice(0, place.start));
   for (const word of place.within ? [] : place.kind === 'code' ? missingKeywords({ facts, prefix: place.prefix, there }) : isImport && 'static'.startsWith(place.prefix) && !there.has('static') ? ['static'] : []) {
-    const item = new vscode.CompletionItem(word, vscode.CompletionItemKind.Keyword); item.range = { inserting: new vscode.Range(start, position), replacing: new vscode.Range(start, document.positionAt(end)) }; item.insertText = new vscode.SnippetString(word); kept.push(item);
+    // As the names of the engine: where it had none, as for a class that is not imported, `new ArrayList<Str` had `short` as its only row.
+    if (!fitsCase(word, place.prefix, letters)) continue;
+    const item = new vscode.CompletionItem(word, vscode.CompletionItemKind.Keyword); item.isOwn = true; item.range = { inserting: new vscode.Range(start, position), replacing: new vscode.Range(start, document.positionAt(last)) }; item.insertText = new vscode.SnippetString(word); kept.push(item);
   }
   for (const item of kept) {
-    // The semicolon that ends an import, and every other one, closes the list: Enter would write the name over it. A package has the star in
-    // front of it, as the place that is filled in: java.util.logging.${0:*};
-    if (item.filterText?.endsWith(';')) item.filterText = item.filterText.replace(/(?:\$\{0:\*\}|\*)?;$/u, '');
+    if (item.filterText) item.filterText = typedFor(item.filterText, kindOf(item));
     // In a comment the engine writes a name as it is named there. Only a tag gets its blank.
     const own = place.within && kindOf(item) !== 'Keyword' ? undefined : completedText({ name: nameOf(item), kind: kindOf(item), text: textOf(item), place, facts, rest, isWanted: /^\d{5}8/u.test(item.sortText ?? ''), anonymous: classOf?.(textOf(item), item) }); if (!own) continue;
     if (own.isMember && !rest.trim() && /^\s*[^\s}]/u.test(below)) blankBelow.add(item); if (own.isAnonymous) anonymous.add(item);
     item.insertText = new vscode.SnippetString(own.text); const { inserting, replacing } = item.range?.inserting ? item.range : { inserting: item.range, replacing: item.range }; if (!inserting || !own.swallow || inserting.start.line !== position.line) continue;
-    const after = document.positionAt(end + own.swallow); item.range = { inserting: end === offset ? new vscode.Range(inserting.start, after) : inserting, replacing: new vscode.Range(replacing.start, after) };
+    const after = document.positionAt(last + own.swallow); item.range = { inserting: last === offset ? new vscode.Range(inserting.start, after) : inserting, replacing: new vscode.Range(replacing.start, after) };
   }
-  for (const item of kept) if (isInside(item)) shortenPackage(vscode, document, item, { outer, start });
+  for (const item of kept) if (isInside(item) || outer && TYPES.has(kindOf(item)) && item.filterText?.startsWith(outer)) shortenName(vscode, document, item, { outer, start });
+  // A package goes on with a dot in code as well as in an import. A typed one takes its place (rocketbrainCompletionKeys.ts). Letters that were
+  // typed since the question are part of its name, others behind the caret are not. The name of a module ends without a dot.
+  if (place.kind !== 'import' && !place.within && last === offset && text[end] !== '.' && !/^\s*(?:exports|opens)\b/u.test(text.slice(text.lastIndexOf('\n', place.start - 1) + 1, place.start)))
+    for (const item of kept) if (kindOf(item) === 'Module' && !/^\(module\)/u.test(item.detail ?? '') && !textOf(item).endsWith('.')) item.insertText = new vscode.SnippetString(`${textOf(item)}.`);
   if (!brackets) for (const item of kept) if (kindOf(item) === 'Method' && facts.isMember !== true) item.insertText = new vscode.SnippetString(textOf(item).replace(/\([\s\S]*$/u, ''));
   const order = new Map(recent.slice(0, KEPT).map((key, index) => [key, index + 1])); arrangeCompletions(kept, { text, offset, place, kindOf, isAlphabetical, recent: item => order.get(keyOf(item)) });
-  // The command that runs behind a completed name learns what was chosen, and whether a call needs its brackets.
-  for (const item of kept) if (item.command?.arguments) item.command.arguments[1] = { key: keyOf(item), ...brackets && ['Method', 'Constructor'].includes(kindOf(item)) && argumentsOf(item) ? { call: argumentsOf(item) !== '()' } : {}, ...blankBelow.has(item) ? { blankAt: position.line + 1 } : {} };
+  // The command that runs behind a completed name learns what was chosen, whether a call needs its brackets, and that a new object has empty ones.
+  const isNew = item => place.kind === 'new' && !anonymous.has(item) && /[^\n]\(\)$/u.test(textOf(item));
+  for (const item of kept) if (item.command?.arguments) item.command.arguments[1] = { key: keyOf(item), ...isNew(item) ? { isNew: true } : {}, ...brackets && ['Method', 'Constructor'].includes(kindOf(item)) && argumentsOf(item) ? { call: argumentsOf(item) !== '()' } : {}, ...blankBelow.has(item) ? { blankAt: position.line + 1 } : {} };
   // An anonymous class gets its methods behind the completion, before what the engine wanted to run there (anonymous-class.js).
   for (const item of anonymous) if (item.command?.arguments) item.command.arguments[0] = { title: 'Implement Methods', command: FILL, arguments: [item.command.arguments[0] ?? null] };
   // The engine names no classes at an empty place; the first letter asks again.

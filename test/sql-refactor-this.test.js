@@ -180,7 +180,7 @@ test('Table alias... stands in the menus only at a table of the data source with
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(host.contexts['rocketbrain.sql.tableAliasAtCaret'], true);
     await host.commands['rocketbrain.sql.introduceTableAlias']();
-    assert.deepEqual(host.calls, [['rocketbrain.desktop.refactoring.inplace', { uri: 'file:///shelf.sql', kind: 'alias', edits: [
+    assert.deepEqual(host.calls, [['rocketbrain.desktop.refactoring.inplace', { uri: 'file:///shelf.sql', version: 1, kind: 'alias', edits: [
       { start: 7, end: 12, text: 'c' }, { start: 33, end: 33, text: ' c' }, { start: 40, end: 45, text: 'c' }], names: [[7, 8], [30, 31], [38, 39]], primary: 1, sign: 'comments', keep: true }]]);
   } finally { host.dispose(); }
   // The same name in no catalog, or the table the caret is on as the database names it.

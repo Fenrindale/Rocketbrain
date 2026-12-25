@@ -1,6 +1,7 @@
 import { gitBrowse, gitButton, gitChoice, gitDialog, gitField, gitInput, gitPart, showGitConfirm } from './rocketbrainGitDialogs.js';
 import type { GitDialogHost } from './rocketbrainGitDialogs.js';
 import { httpTry } from './rocketbrainHttpToolbar.js';
+import { endWithFocus } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN MARKUP WINDOWS
@@ -134,16 +135,16 @@ export function customRegions(lines: readonly string[]): CustomRegion[] {
 	lines.forEach((text, index) => { const start = mark.from.exec(text); if (start) { const region = { name: mark.name(start[2]), line: index + 1, column: start[1].length + 1, level: open.length }; open.push(region); found.push(region); } else if (mark.to.test(text)) { const last = open.pop(); if (last) closed.add(last); } });
 	return found.filter(region => closed.has(region));
 }
-/** A list with a title in the middle of the window. Answers the place of the chosen row. */
-export function showRegionList(root: HTMLElement, title: string, rows: readonly { name: string; level: number }[]): Promise<number | undefined> {
+/** A list with a title in the middle of the window. Answers the place of the chosen row. back: gives the focus back to the editor. */
+export function showRegionList(root: HTMLElement, title: string, rows: readonly { name: string; level: number }[], back: () => void): Promise<number | undefined> {
 	const document = root.ownerDocument, popup = gitPart(document, 'div', 'rb-sql-statement-chooser rb-recent-usages rb-mk-regions'), list = gitPart(document, 'div', 'rb-sql-statement-list'); let chosen = 0;
 	popup.setAttribute('role', 'dialog'); popup.setAttribute('aria-label', title); list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', title); list.tabIndex = 0; popup.append(gitPart(document, 'div', 'rb-sql-statement-title', title), list);
 	return new Promise(resolve => {
-		const finish = (index?: number) => { document.removeEventListener('pointerdown', outside, true); if (popup.isConnected) { popup.remove(); resolve(index); } }, outside = (event: Event) => { if (!popup.contains(event.target as Node)) finish(); };
+		const finish = (index?: number, isBack = true) => { document.removeEventListener('pointerdown', outside, true); if (popup.isConnected) { popup.remove(); if (isBack) back(); resolve(index); } }, outside = (event: Event) => { if (!popup.contains(event.target as Node)) finish(); };
 		const items = rows.map((row, index) => { const item = gitPart(document, 'div', 'rb-sql-statement-row', row.name); item.setAttribute('role', 'option'); item.style.paddingLeft = `${8 + 12 * row.level}px`; item.addEventListener('mousemove', () => { if (chosen !== index) select(index); }); item.addEventListener('click', () => finish(index)); list.append(item); return item; });
 		const select = (index: number) => { chosen = index; items.forEach((item, at) => item.setAttribute('aria-selected', String(at === index))); items[index].scrollIntoView({ block: 'nearest' }); };
 		list.addEventListener('keydown', event => { const { key } = event; if (key === 'ArrowDown' || key === 'ArrowUp') select((chosen + (key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length); else if (key === 'Home') select(0); else if (key === 'End') select(rows.length - 1); else if (key === 'Enter') finish(chosen); else if (key === 'Escape') finish(); else return; event.preventDefault(); event.stopPropagation(); });
-		root.append(popup); const view = document.defaultView!; popup.style.left = `${Math.max(4, Math.round((view.innerWidth - popup.offsetWidth) / 2))}px`; popup.style.top = `${Math.max(4, Math.round((view.innerHeight - popup.offsetHeight) / 2))}px`; select(0); list.focus(); document.addEventListener('pointerdown', outside, true);
+		root.append(popup); const view = document.defaultView!; popup.style.left = `${Math.max(4, Math.round((view.innerWidth - popup.offsetWidth) / 2))}px`; popup.style.top = `${Math.max(4, Math.round((view.innerHeight - popup.offsetHeight) / 2))}px`; select(0); list.focus(); document.addEventListener('pointerdown', outside, true); endWithFocus(popup, () => finish(undefined, false), back);
 	});
 }
 

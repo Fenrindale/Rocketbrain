@@ -3,7 +3,8 @@
 // What stands between the Java engine and the list of Code OSS: our own two steps (completion-list.js, jdt-completion-acceptance.js), and
 // what Code OSS and the language client do around them. A row goes to the window as a copy; a question about it is answered with a copy of
 // what the extension gives back, text and command with it. The engine answers in the shapes that the real one has for an import: a package
-// by its whole name with the star to fill in, a class with its semicolon. Its answers take as long as the test says.
+// by its whole name with the star to fill in, a class with its semicolon. Its answers take as long as the test says. A question for a list lets
+// it forget the rows of the list before: asked about one of those afterwards it tells nothing that belongs to it, no import either.
 
 const { shapeCompletions } = require('../../src/java/completion-list');
 const { jdtCommand, markJdtCompletions, resolveJdtCompletion } = require('../../src/java/jdt-completion-acceptance');
@@ -41,10 +42,10 @@ function rowsAt(text, position) {
 /**
  * Who is asked for the rows of the list. listing, telling: how long the engine takes for a list and for a question about a row, in ms, as a
  * number or as what gives one for each question. asked: what stood before the caret at each question for a list. edits: what comes with a row
- * by its name and the text, as the engine tells it with the row alone. commands: what stands behind a row, by the name the window has for it.
+ * by its name and the text, as the engine tells it with the row alone. signs: at which signs the list asks. commands: what stands behind a row, by the name the window has for it.
  */
-function engineProvider({ listing = 140, telling = 8, rows = rowsAt, edits = () => undefined } = {}) {
-  const taking = value => { const time = typeof value === 'function' ? value() : value; return new Promise(done => { setTimeout(done, time); }); }, shown = new Map(), asked = [], told = [], commands = new Map(); let count = 0;
+function engineProvider({ listing = 140, telling = 8, rows = rowsAt, edits = () => undefined, signs = ['.'] } = {}) {
+  const taking = value => { const time = typeof value === 'function' ? value() : value; return new Promise(done => { setTimeout(done, time); }); }, shown = new Map(), asked = [], told = [], commands = new Map(); let count = 0, lists = 0;
   const place = ({ start, end }) => ({ startLineNumber: start.line + 1, startColumn: start.character + 1, endLineNumber: end.line + 1, endColumn: end.character + 1 });
   /** A row as it is sent to the window. The window knows a command by a name of its own and runs it with that alone. */
   const sent = item => (item.command && commands.set(`${item.command.command} /${++count}`, item.command), {
@@ -53,21 +54,21 @@ function engineProvider({ listing = 140, telling = 8, rows = rowsAt, edits = () 
     range: item.range?.inserting ? { insert: place(item.range.inserting), replace: place(item.range.replacing) } : item.range && place(item.range)
   });
   return {
-    asked, told, commands, _debugDisplayName: 'engine', triggerCharacters: ['.'],
+    asked, told, commands, _debugDisplayName: 'engine', triggerCharacters: signs,
     async provideCompletionItems(model, { lineNumber, column }, _, token) {
-      const position = new Position(lineNumber - 1, column - 1), text = model.getValue(), items = rows(text, position); asked.push(model.getLineContent(lineNumber).slice(0, column - 1)); await taking(listing); if (token.isCancellationRequested) return undefined;
+      const position = new Position(lineNumber - 1, column - 1), text = model.getValue(), items = rows(text, position), own = ++lists; asked.push(model.getLineContent(lineNumber).slice(0, column - 1)); await taking(listing); if (token.isCancellationRequested) return undefined;
       // The document of the extension has what was typed in the meantime.
       const document = documentOf(model.getValue()), found = shapeCompletions(vscode, document, position, markJdtCompletions(vscode, document, position, { isIncomplete: false, items }));
-      const suggestions = found.items.map(item => { const row = sent(item); shown.set(row, { item, text, position }); return row; });
+      const suggestions = found.items.map(item => { const row = sent(item); shown.set(row, { item, text, position, own }); return row; });
       // The extension forgets the rows, and the commands behind them, when the window says so.
       return { incomplete: Boolean(found.isIncomplete), suggestions, dispose() { for (const row of suggestions) { shown.delete(row); if (row.command) commands.delete(row.command.$ident); } } };
     },
     async resolveCompletionItem(row, token) {
-      if (!shown.has(row)) return row; const { item, text, position } = shown.get(row), before = sent(item);
+      if (!shown.has(row)) return row; const { item, text, position, own: list } = shown.get(row), before = sent(item), isKnown = list === lists;
       const resolved = await resolveJdtCompletion(vscode, item, token, async given => {
         // The engine tells of the row as it has it, which is not what we made of it.
         const name = (given.label.label ?? given.label), own = rows(text, position).find(other => other.label.label === name); await taking(telling); told.push(name); if (token.isCancellationRequested) return null;
-        return Object.assign(own, { documentation: `About ${name}`, additionalTextEdits: edits(name, text) });
+        return Object.assign(own, { documentation: `About ${name}`, additionalTextEdits: isKnown ? edits(name, text) : undefined });
       });
       if (!resolved || !shown.has(row)) return row; const { documentation, detail, additionalTextEdits, insertText, insertTextRules, command } = sent(resolved); return Object.assign(row, before, { documentation, detail, additionalTextEdits, insertText, insertTextRules, command });
     }

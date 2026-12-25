@@ -2,7 +2,7 @@ import { ICodeEditorService } from '../../editor/browser/services/codeEditorServ
 import { CommandsRegistry } from '../../platform/commands/common/commands.js';
 import type { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
 import { gitPart } from './rocketbrainGitDialogs.js';
-import { projectOptionRows, showRecordedMenu, treeRowPlace } from './rocketbrainToolWindowLayouts.js';
+import { endWithFocus, projectOptionRows, showRecordedMenu, treeRowPlace } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry, RecordedMenuRow } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN TREE KEYS
@@ -64,7 +64,7 @@ export function showBookmarkKeys(root: HTMLElement, anchor: { x: number; y: numb
 	const popup = gitPart(document, 'div', 'rb-numbered rb-bookmark-keys'), board = gitPart(document, 'div', 'rb-bookmark-board'), field = gitPart(document, 'input', 'rb-dialog-input'), legend = gitPart(document, 'div', 'rb-bookmark-legend'), keys = new Map<string, HTMLElement>();
 	let settle!: (answer: BookmarkKeysAnswer | undefined) => void, isDone = false, chosen = request.current && /^[0-9A-Z]$/u.test(request.current) ? request.current : '1';
 	const answer = new Promise<BookmarkKeysAnswer | undefined>(resolve => { settle = resolve; });
-	const finish = (key?: string) => { if (isDone) return; isDone = true; popup.remove(); document.removeEventListener('pointerdown', outside, true); back(); settle(key ? { key, description: field.value.trim() } : undefined); };
+	const finish = (key?: string, isBack = true) => { if (isDone) return; isDone = true; popup.remove(); document.removeEventListener('pointerdown', outside, true); if (isBack) back(); settle(key ? { key, description: field.value.trim() } : undefined); };
 	const outside = (event: Event) => { if (!popup.contains(event.target as Node)) finish(); };
 	const choose = (key: string) => { chosen = key; for (const [name, item] of keys) item.setAttribute('aria-selected', String(name === key)); board.setAttribute('aria-activedescendant', keys.get(key)!.id); };
 	const block = (rows: readonly (readonly string[] | string)[]) => {
@@ -93,7 +93,7 @@ export function showBookmarkKeys(root: HTMLElement, anchor: { x: number; y: numb
 		event.preventDefault(); event.stopPropagation();
 	});
 	const { offsetWidth: width, offsetHeight: height } = popup; popup.style.left = `${Math.max(4, Math.min(anchor.x, page.innerWidth - width - 4))}px`; popup.style.top = `${anchor.y + height <= page.innerHeight - 4 ? anchor.y : Math.max(4, anchor.top - height)}px`;
-	document.addEventListener('pointerdown', outside, true); board.focus(); return { answer, close: () => finish() };
+	document.addEventListener('pointerdown', outside, true); endWithFocus(popup, () => finish(undefined, false), back); board.focus(); return { answer, close: () => finish() };
 }
 /** Keys on a row of the Project view that only the workbench can answer. */
 export function connectTreeKeys(host: TreeKeysHost): { dispose(): void } {

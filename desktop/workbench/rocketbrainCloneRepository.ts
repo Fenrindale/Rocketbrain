@@ -1,3 +1,4 @@
+import { isWindows } from '../../base/common/platform.js';
 import { URI } from '../../base/common/uri.js';
 import type { ICommandService } from '../../platform/commands/common/commands.js';
 import type { IConfigurationService } from '../../platform/configuration/common/configuration.js';
@@ -867,7 +868,7 @@ export function openCloneRepositoryDialog(host: CloneRepositoryHost): void {
 					destinationInput.value = state.destination;
 					cloneButton.disabled = !validClone();
 				});
-				urlInput.autocomplete = 'url';
+				urlInput.setAttribute('autocomplete', 'url');
 				content.append(makeRow(`${urlLabel}:`, urlInput));
 				const destinationRow = host.element('div', 'rb-clone-destination');
 				const destinationInput = makeInput(state.destination, 'Clone into', value => {

@@ -72,10 +72,10 @@ import { homeProjectIconMaxFileBytes, homeProjectIconMaxDataUrlLength, homeProje
 	homeProjectIconPngPattern, readHomeRecentIcons, checkHomeProjectIconSvg } from './rocketbrainHomeRecentIcons.js';
 import { connectTreeKeys } from './rocketbrainTreeKeys.js';
 import { connectTreeSearch } from './rocketbrainTreeSearch.js';
-import { navigationName, navigationOnlyType, navigationRowCommand, navigationSymbolName, navigationTreeNames, navigationTreePath, showNavigationList } from './rocketbrainNavigationList.js';
+import { navigationName, navigationOnlyType, navigationRowCommand, navigationRowName, navigationSymbolName, navigationTreeNames, navigationTreePath, showNavigationList } from './rocketbrainNavigationList.js';
 import type { NavigationList, NavigationNeighbour } from './rocketbrainNavigationList.js';
 import { keepToolWindowFocus, readUsedToolWindows, structureFollowsCursorKey, servicesOptionPrefix, gitCommitOptionPrefix, findTabPrefix, buildTabPrefix, structureSingleClickKey, toolWindowBarStateKeys, placeToolWindowButtons, updateToolWindowBarButtons, usedToolWindowsStorageKey, writeUsedToolWindows,
-	arrangeToolWindowMenu, arrangeToolWindowRows, moveSavedDocumentationRight, passTreeFocus, showSwitcher, switcherKeys, captureToolWindowLayouts, focusToolWindowMenu, keepMenuInWindow, keepClearOfRightToolWindowBar, setTitleInView, showRecordedMenu, treeRowPlace, statusBarWidgetEntries, statusBarWidgetRows, projectOptionRows, projectToolWindowViewModes, readToolWindowLayouts, toolWindowMenuFor, toolWindowMenuItems, structureViewOptions } from './rocketbrainToolWindowLayouts.js';
+	arrangeToolWindowMenu, arrangeToolWindowRows, moveSavedDocumentationRight, passTreeFocus, endWithFocus, showSwitcher, switcherKeys, captureToolWindowLayouts, focusToolWindowMenu, keepFocusAfterPopups, keepMenuInWindow, keepClearOfRightToolWindowBar, setTitleInView, showRecordedMenu, treeRowPlace, statusBarWidgetEntries, statusBarWidgetRows, projectOptionRows, projectToolWindowViewModes, readToolWindowLayouts, toolWindowMenuFor, toolWindowMenuItems, structureViewOptions } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry, StructureSort, SwitcherRow, ToolWindowLayouts, ToolWindowMenuPlace, ToolWindowViewMode } from './rocketbrainToolWindowLayouts.js';
 import { openCloneRepositoryDialog } from './rocketbrainCloneRepository.js';
 import { filePathRows, reformatFileCommands, showFilePathPopup, showReformatFileDialog } from './rocketbrainFileActions.js';
@@ -114,7 +114,6 @@ import { connectInspections } from './rocketbrainInspectionConnect.js';
 import { connectCodeTools } from './rocketbrainCodeTools.js';
 import { connectProjectWizard } from './rocketbrainProjectWizard.js';
 import { connectFullTextSearch } from './rocketbrainFullTextSearch.js';
-import type { BalloonText } from './rocketbrainIdeWindows.js';
 import { connectRefactoring } from './rocketbrainRefactoring.js';
 import { connectLiveTemplates } from './rocketbrainLiveTemplates.js';
 import { connectMacros } from './rocketbrainMacros.js';
@@ -681,7 +680,7 @@ const viewingModeStateKeys = new Set(['isFullscreen', 'inZenMode']);
 // that registration makes Code OSS reject its own command as a duplicate.
 const nativeCommand = CommandsRegistry.getCommand.bind(CommandsRegistry);
 CommandsRegistry.getCommand = id => id === 'workbench.action.openSettings' && nativeCommand(id)
-	? { id, handler: (accessor, query?: string) => {
+	? { id, handler: (accessor, query?: unknown) => {
 		const key = typeof query === 'string' && query.startsWith('@id:') ? query.slice(4) : undefined;
 		return key ? accessor.get(ICommandService).executeCommand('rocketbrain.desktop.settingsDialog', { settingKey: key })
 			: accessor.get(ICommandService).executeCommand('rocketbrain.desktop.settingsDialog');
@@ -854,7 +853,7 @@ CommandsRegistry.registerCommand('rocketbrain.desktop.projectFocus', () => proje
 // Compare File with Editor shows on a file row of the Project view or the Files window while the editor in front holds another file,
 // as DataGrip 2026.3 showed it on notes.sql with a console in front (docs/desktop-04060-compare-file-with-editor.md).
 const watchCompareEditorRow = (contexts: IContextKeyService, editorFile: () => URI | undefined, onEditorChange: (listener: () => void) => { dispose(): void } | undefined): DisposableStore => {
-	const key = contexts.createKey('rocketbrain.tree.otherEditorFile', false), trees = new Set<ITreeView>(), store = new DisposableStore();
+	const key = contexts.createKey<boolean>('rocketbrain.tree.otherEditorFile', false), trees = new Set<ITreeView>(), store = new DisposableStore();
 	let row: { uri: string; file: boolean } | undefined;
 	const update = (): void => { const editor = editorFile()?.toString(); key.set(!!row?.file && editor !== undefined && projectTestKey(editor) !== projectTestKey(row.uri)); };
 	const views = Registry.as<IViewsRegistry>('workbench.registry.view');
@@ -889,7 +888,7 @@ CommandsRegistry.registerCommand('rocketbrain.desktop.sqlDialects', (_, value?: 
 	return true;
 });
 const watchSqlDialectRow = (contexts: IContextKeyService): DisposableStore => {
-	const key = contexts.createKey('rocketbrain.files.sqlFile', false), store = new DisposableStore();
+	const key = contexts.createKey<boolean>('rocketbrain.files.sqlFile', false), store = new DisposableStore();
 	let watched: ITreeView | undefined;
 	const views = Registry.as<IViewsRegistry>('workbench.registry.view');
 	const attach = (): void => {
@@ -1241,18 +1240,15 @@ quickAccess.getQuickAccessProviders = context => nativeQuickAccessList(context)
 CommandsRegistry.registerCommand('rocketbrain.desktop.editorTabNames', (accessor, payload: unknown) => {
 	const names = editorTabNameEntries(payload), service = accessor.get(ICustomEditorLabelService);
 	if (!names || !service.setRocketbrainNames) return false;
-	service.setRocketbrainNames(names);
+	service.setRocketbrainNames(names); for (const [resource, name] of names) lastTabNames.set(resource, name);
 	return true;
 });
+// The names come for open tabs only. Recent Files lists a console also after its tab has been closed.
+const lastTabNames = new Map<string, string>();
 CommandsRegistry.registerCommand('rocketbrain.desktop.moveSelectedFile', accessor => {
-	const selection = accessor.get(IExplorerService).getContext(true, true);
-	if (selection.length !== 1) {
-		return;
-	}
-	const file = selection[0];
-	if (!file.isDirectory && file.resource.scheme === 'file') {
-		return accessor.get(ICommandService).executeCommand('rocketbrain.sql.moveFile', file.resource);
-	}
+	const selection = accessor.get(IExplorerService).getContext(true, true), file = selection[0];
+	return selection.length === 1 && !file.isDirectory && file.resource.scheme === 'file'
+		? accessor.get(ICommandService).executeCommand('rocketbrain.sql.moveFile', file.resource) : undefined;
 });
 
 CommandsRegistry.registerCommand('rocketbrain.desktop.copyEditorSelection', async (accessor, cut: boolean) => {
@@ -1558,9 +1554,7 @@ class RocketbrainWorkbench {
 	private readonly titleBar: HTMLElement | undefined;
 	private readonly commonActions: WorkbenchAction[];
 	private readonly javaActions: WorkbenchAction[];
-	private readonly javaOverflowActions: WorkbenchAction[];
 	private readonly databaseActions: WorkbenchAction[];
-	private readonly databaseOverflowActions: WorkbenchAction[];
 	private sqlConsoleToolbarController: ReturnType<typeof createSqlConsoleToolbar> | undefined;
 	private readonly utilityNavigation: HTMLElement;
 	private readonly toolbarButtons = new Map<ToolbarSection, Map<string, HTMLButtonElement>>();
@@ -1835,6 +1829,7 @@ class RocketbrainWorkbench {
 		@IAccessibilitySignalService private readonly accessibilitySignals: IAccessibilitySignalService,
 		@IThemeService private readonly themes: IThemeService,
 		@ILifecycleService lifecycle: ILifecycleService,
+		@ICustomEditorLabelService private readonly editorNames: ICustomEditorLabelService,
 	) {
 		this.root = layout.mainContainer;
 		const collectWidgets = () => this.statusBarWidgetMenuItems();
@@ -2042,8 +2037,6 @@ class RocketbrainWorkbench {
 			{ label: 'Stop', icon: 'debug-stop', run: () => this.debugging?.stop(), enabled: () => !!this.debugging?.running().length, compact: true },
 			{ label: 'Test', icon: 'beaker', command: 'rocketbrain.java.testing.discover', enabled: project },
 		];
-		this.javaOverflowActions = this.javaActions.filter(action =>
-			action.label === 'Build' || action.label === 'Test');
 
 		this.databaseActions = [
 			{ label: 'New Connection', icon: 'plug', run: () => this.openDataSourcesAndDrivers({ startAdd: true }), enabled: trusted },
@@ -2053,7 +2046,6 @@ class RocketbrainWorkbench {
 			{ label: 'Commit', icon: 'check', command: 'rocketbrain.commit', enabled: transaction, compact: true },
 			{ label: 'Rollback', icon: 'discard', command: 'rocketbrain.rollback', enabled: transaction, compact: true },
 		];
-		this.databaseOverflowActions = this.databaseActions.filter(action => action.label !== 'Run SQL');
 
 		this.commonActions = [
 			{ label: 'Search Everywhere', icon: 'search', command: 'rocketbrain.searchEverywhere', compact: true },
@@ -2217,7 +2209,7 @@ class RocketbrainWorkbench {
 				this.updateToolButtons();
 				return;
 			}
-			if (this.configuredQueryResultsLocation() !== 'services') return outputRun?.();
+			if (this.configuredQueryResultsLocation() !== 'services') { await outputRun?.(); return; }
 			if (databaseOutputTool.pressed?.()) this.layout.setPartHidden(true, Parts.PANEL_PART);
 			else await this.views.openView('rocketbrain.results', true);
 			this.updateToolButtons();
@@ -2396,7 +2388,7 @@ class RocketbrainWorkbench {
 		homeTitleControls.append(homeBrand, homeMenu, homeTitle);
 		const left = this.titleBar?.querySelector<HTMLElement>(':scope > .titlebar-left');
 		left?.prepend(homeTitleControls);
-		this.compactMainMenu = this.disposables.add(installCompactMainMenu(this.root, left, homeTitle)); this.disposables.add(keepMenuFocus(this.root));
+		this.compactMainMenu = this.disposables.add(installCompactMainMenu(this.root, left, homeTitle)); this.disposables.add(keepMenuFocus(this.root)); this.disposables.add(keepFocusAfterPopups(this.root));
 		this.navigationBar = this.element('nav', 'rb-navigation-bar');
 		this.navigationBar.setAttribute('aria-label', 'Navigation Bar');
 		this.navigationBar.addEventListener('keydown', event => this.navigationBarKeydown(event));
@@ -2482,7 +2474,7 @@ class RocketbrainWorkbench {
 		this.ensureMainMenuVisibility();
 		this.root.classList.toggle('rb-toolbar-hidden', this.toolbarHidden);
 		this.root.classList.toggle('rb-compact-mode', this.compactMode);
-		if (this.statusBarHidden !== undefined && this.layout.isVisible(Parts.STATUSBAR_PART) === this.statusBarHidden) {
+		if (this.statusBarHidden !== undefined && this.showsPart(Parts.STATUSBAR_PART) === this.statusBarHidden) {
 			this.layout.setPartHidden(this.statusBarHidden, Parts.STATUSBAR_PART);
 		}
 		window.requestAnimationFrame?.(() => { if (!this.disposed && this.titleBar) this.layout.layout(); });
@@ -2577,9 +2569,8 @@ class RocketbrainWorkbench {
 			}));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.resultsWindow.postMessage',
 			(_, request: unknown) => {
-				const value = request as { token?: unknown; message?: unknown } | null;
-				return this.resultsWindowHost?.token === value?.token
-					? this.resultsWindowHost.webview.postMessage(value.message) : false;
+				const value = request as { token?: unknown; message?: unknown } | null, host = this.resultsWindowHost;
+				return host && value && host.token === value.token ? host.webview.postMessage(value.message) : false;
 			}));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.resultsWindow.focus',
 			(_, token: unknown) => {
@@ -2672,7 +2663,7 @@ class RocketbrainWorkbench {
 			this.hideViewToolWindow(which === 'documentation' ? this.documentationWindow() : resultsContainer)));
 		// The editor closes its hover as a key goes down, before the key is resolved; this key keeps the hover's state for the
 		// second Ctrl+Q (docs/desktop-04510-java-documentation-tabs.md), and for the Escape that only closes the hover.
-		const hoverOnKey = this.context.createKey('rocketbrain.hoverOnKey', false), keyWindow = this.root.ownerDocument.defaultView!;
+		const hoverOnKey = this.context.createKey<boolean>('rocketbrain.hoverOnKey', false), keyWindow = this.root.ownerDocument.defaultView!;
 		const hoverKey = (event: KeyboardEvent) => {
 			if (event.ctrlKey ? event.code !== 'KeyQ' : event.key !== 'Escape' || event.shiftKey || event.altKey || event.metaKey) return;
 			if (!this.context.getContext(event.target as HTMLElement).getValue('editorHoverVisible')) return;
@@ -3090,7 +3081,7 @@ class RocketbrainWorkbench {
 		this.connectImportHint();
 		// What each window below asks of the workbench.
 		const shared = { root: this.root, mode: () => this.currentMode(), run: <T>(command: string, ...args: unknown[]) => this.commands.executeCommand<T>(command, ...args), say: (error: unknown) => void this.notifications.error(error as Error),
-			command: (id: string, run: (...args: unknown[]) => unknown) => CommandsRegistry.registerCommand(id, (_, ...args: unknown[]) => run(...args)), prompt: (severity: number, message: BalloonText | string, choices: { label: string; run(): void }[]) => void this.notifications.prompt(severity, message, choices),
+			command: (id: string, run: (...args: unknown[]) => unknown) => CommandsRegistry.registerCommand(id, (_, ...args: unknown[]) => run(...args)), prompt: (severity: number, message: string, choices: { label: string; run(): void }[]) => void this.notifications.prompt(severity, message, choices),
 			menu: (point: { x: number; y: number }, label: string, entries: RecordedMenuEntry[]) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, entries); },
 			read: (key: string) => this.layoutStorage?.getItem(key) ?? null, write: (key: string, value: string) => { try { this.layoutStorage?.setItem(key, value); } catch { /* Keep the choice of this window. */ } }, copy: (text: string) => void this.nativeHost.writeClipboardText(text) };
 		const panes = () => Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous) });
@@ -3116,7 +3107,7 @@ class RocketbrainWorkbench {
 			pane: () => (this.views.getActiveViewPaneContainerWithId?.(buildContainer)?.getView?.(buildView) as unknown as { element?: HTMLElement } | undefined)?.element,
 			used: () => { if (this.usedToolWindows.has('Build')) return; this.usedToolWindows.add('Build'); this.layoutStorage?.setItem(usedToolWindowsStorageKey, writeUsedToolWindows(this.layoutStorage.getItem(usedToolWindowsStorageKey), this.workspace.getWorkspace().id, this.usedToolWindows)); },
 			changed: () => this.updateToolButtons(), note: (severity, message) => void this.notifications.notify({ severity, message, priority: 2 /* Only in Notifications */ }),
-			open: (place, keep) => this.editors.openEditor({ resource: URI.parse(place.uri), options: { selection: { startLineNumber: place.line, startColumn: place.column }, preserveFocus: keep, pinned: true } } as Parameters<IEditorService['openEditor']>[0]),
+			open: (place, keep) => this.editors.openEditor({ resource: URI.parse(place.uri), options: { selection: { startLineNumber: place.line, startColumn: place.column }, preserveFocus: keep, pinned: true } }),
 			show: async focus => { const tool = this.javaToolActions.find(action => action.label === 'Build'); if (focus) { if (!tool?.pressed?.()) await tool?.open?.(); } else if (!tool?.pressed?.()) { if (this.layoutPreferences.get(this.currentMode()) !== 'custom') this.dockPanelAtBottom(); await this.views.openView(buildView, false); this.updateToolButtons(); } setTimeout(() => this.updateToolWindowHeaders(), 300); },
 			hide: () => { const tool = this.javaToolActions.find(action => action.label === 'Build'); if (tool?.pressed?.()) void tool.run?.(); }, settings: () => void this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'Build, Execution, Deployment > Compiler' }) });
 		this.disposables.add(this.building);
@@ -3158,7 +3149,7 @@ class RocketbrainWorkbench {
 		this.disposables.add(connectFullTextSearch({ ...shared, dialogs: panes() }));
 		this.inspecting = connectInspections({ ...shared, dialogs: panes(), editor: () => this.editors.activeEditorPane?.focus(), preview: box => this.finding.preview(box), changed: () => this.updateToolWindowHeaders(),
 			show: async () => { const tool = this.javaToolActions.find(action => action.label === 'Problems'); if (!tool?.pressed?.()) await tool?.open?.(); this.updateToolButtons(); this.updateToolWindowHeaders(); setTimeout(() => this.updateToolWindowHeaders(), 300); },
-			open: (place, stay) => this.editors.openEditor({ resource: URI.parse(place.uri), options: { selection: { startLineNumber: place.line, startColumn: place.column }, preserveFocus: stay, pinned: true } } as Parameters<IEditorService['openEditor']>[0]) });
+			open: (place, stay) => this.editors.openEditor({ resource: URI.parse(place.uri), options: { selection: { startLineNumber: place.line, startColumn: place.column }, preserveFocus: stay, pinned: true } }) });
 		this.disposables.add(this.inspecting);
 		this.disposables.add(connectIntentions({ ...shared, widgets: this.actionWidgets, isOpen: () => this.context.getContextKeyValue('codeActionMenuVisible') === true, value: key => this.configuration.getValue(key), update: (key, value) => this.configuration.updateValue(key, value),
 			caret: () => { const at = (this.editors.activeTextEditorControl as ICodeEditor | undefined)?.getSelection?.(); return at?.isEmpty() ? at.getPosition() : undefined; },
@@ -3627,9 +3618,9 @@ class RocketbrainWorkbench {
 		other.textContent = 'Other';
 		const arrow = this.element('span', 'codicon codicon-chevron-right');
 		arrow.setAttribute('aria-hidden', 'true'); arrow.style.float = 'right'; other.append(arrow);
-		const close = () => {
+		const close = (isBack = true) => {
 			if (this.closeDialog === close) this.closeDialog = undefined;
-			backdrop.remove(); previous?.focus?.();
+			backdrop.remove(); if (isBack) previous?.focus?.();
 		};
 		const closeOther = () => {
 			otherMenu?.remove(); otherMenu = undefined; otherActive = -1;
@@ -3717,7 +3708,7 @@ class RocketbrainWorkbench {
 			}
 		});
 		backdrop.addEventListener('click', event => { if (event.target === backdrop) close(); });
-		backdrop.append(menu); this.root.append(backdrop); this.closeDialog = close;
+		backdrop.append(menu); this.root.append(backdrop); this.closeDialog = close; endWithFocus(backdrop, () => close(false), () => previous?.focus?.());
 		document.defaultView?.requestAnimationFrame(() => menu.focus());
 	}
 
@@ -4451,7 +4442,7 @@ class RocketbrainWorkbench {
 						}
 					})(); }, false, busy));
 				} else {
-					const provider = state.drivers.find(row => row.id === state.driverId);
+					const provider = state.drivers.find(row => row.id === state!.driverId);
 					const heading = this.element('h3', 'rb-datasources-heading'); heading.textContent = provider?.name || 'Drivers';
 					content.append(heading);
 					const description = this.element('p', 'rb-datasources-note');
@@ -4710,7 +4701,7 @@ class RocketbrainWorkbench {
 						if (note) general.append(note);
 						fields.append(general);
 						if (duckdb) {
-							const saved = state.dataSources.find(row => row.id === state.selectedId);
+							const saved = state.dataSources.find(row => row.id === state!.selectedId);
 							fields.append(makeButton('Open Read-Only Query', () => { void (async () => {
 								if (!await reviewConnectionTrust() || !await flush()) return;
 								if (state?.actions.apply) {
@@ -5846,7 +5837,7 @@ class RocketbrainWorkbench {
 				if (event.key === 'Enter' && document.activeElement !== cancel) { event.preventDefault(); next.click(); }
 				if (event.key === 'Tab') {
 					const focusable = [external.radio, ...modelRadios, sources.radio, next, cancel]
-						.filter(item => !item.disabled && (!modelChoices.hidden || !modelRadios.includes(item)));
+						.filter(item => !item.disabled && (!modelChoices.hidden || !modelRadios.includes(item as HTMLInputElement)));
 					const first = focusable[0], last = focusable.at(-1);
 					if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
 					else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
@@ -7289,7 +7280,7 @@ class RocketbrainWorkbench {
 		});
 	}
 
-	private element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string): HTMLElementTagNameMap[K] {
+	element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string): HTMLElementTagNameMap[K] {
 		const element = this.root.ownerDocument.createElement(tag);
 		element.className = className;
 		return element;
@@ -7531,7 +7522,7 @@ class RocketbrainWorkbench {
 			(resourcePath === comparablePath(candidate.uri) ||
 				resourcePath.startsWith(comparablePath(candidate.uri).replace(/\/$/, '') + '/')))
 			.sort((left, right) => right.uri.path.length - left.uri.path.length)[0] : folders[0];
-		const segments: { label: string; kind: string; run: () => void | Promise<void>; isFile?: boolean }[] = [];
+		const segments: { label: string; kind: string; run: () => unknown; isFile?: boolean }[] = [];
 		const database = row?.path ? navigationTreeNames(row.path) : row ? undefined : this.databasePath(resource);
 		if (database) database.forEach((label, index) => segments.push({ label, kind: index === database.length - 1 ? 'file' : 'database', isFile: index === database.length - 1, run: async () => {
 			if (index === database.length - 1 && !row) this.editors.activeEditorPane?.focus();
@@ -7558,7 +7549,7 @@ class RocketbrainWorkbench {
 					} });
 			}
 		}
-		const appendSegment = (label: string, kind: string, run: () => void | Promise<void>, sign?: number | string) => {
+		const appendSegment = (label: string, kind: string, run: () => unknown, sign?: number | string) => {
 			if (this.navigationBar.children.length) {
 				const separator = this.element('span', 'rb-navigation-separator');
 				separator.textContent = '›'; separator.setAttribute('aria-hidden', 'true');
@@ -7645,7 +7636,7 @@ class RocketbrainWorkbench {
 	 *  gets the focus in the bar, and its neighbours open above it. Without a file the bar starts at its first segment. */
 	private focusNavigationBar(): boolean {
 		if (this.navigationBarPlacement === 'hidden') return false;
-		if (this.navigationBarPlacement === 'status' && !this.layout.isVisible(Parts.STATUSBAR_PART)) return false;
+		if (this.navigationBarPlacement === 'status' && !this.showsPart(Parts.STATUSBAR_PART)) return false;
 		const row = this.navigationTreeRow();
 		// The bar is drawn anew, since the class of a file may have become known after the caret came to rest.
 		if (!this.navigationBar.contains(this.root.ownerDocument.activeElement)) { this.navigationRow = row; this.renderNavigationBar(); }
@@ -7661,12 +7652,13 @@ class RocketbrainWorkbench {
 	}
 
 	private navigationTreeRow(): typeof this.navigationRow {
-		const active = this.root.ownerDocument.activeElement;
-		const focused = (tree: ITreeView | undefined) => active && (tree?.container as HTMLElement | undefined)?.contains(active) ? tree?.getFocus()[0] : undefined;
+		// The view of a tree does not tell its focused row; its list does, the one that had the focus last.
+		const active = this.root.ownerDocument.activeElement, list = this.lists.lastFocusedList;
+		const focused = (tree: ITreeView | undefined) => { const box = tree?.container as HTMLElement | undefined; return active && list && box?.contains(active) && box.contains(list.getHTMLElement()) ? list.getFocus()[0] as ITreeItem | undefined : undefined; };
 		const own = focused(this.projectTreeView()), kind = /^rocketbrain\.project\.(directory|file|member)\b/u.exec(own?.contextValue ?? '')?.[1];
 		if (own?.resourceUri && kind) {
 			const uri = URI.revive(own.resourceUri), name = uri.path.slice(uri.path.lastIndexOf('/') + 1);
-			return { uri, ...kind === 'directory' ? {} : { label: kind === 'file' && own.label?.label || name } };
+			return { uri, ...kind === 'directory' ? {} : { label: kind === 'file' && navigationRowName(own) || name } };
 		}
 		const found = focused(this.databaseTreeView()), path = found && navigationTreePath(this.databaseTreeRows(), found.handle);
 		return path && { path };
@@ -7683,7 +7675,7 @@ class RocketbrainWorkbench {
 		if (row?.path || names && names[0] !== 'Database Consoles') {
 			const path = row?.path ?? navigationTreePath(this.databaseTreeRows(), names!.slice(1)), current = path?.at(-1), isDefinition = resource?.scheme === 'rocketbrain-object-source';
 			const rows: readonly ITreeItem[] = (path && path.length > 1 ? path[path.length - 2].children : current ? this.databaseTreeRows() : undefined) ?? [];
-			return rows.map(item => ({ label: item.label?.label ?? '', icon: item.themeIcon?.id, isCurrent: item === current, run: run(async () => {
+			return rows.map(item => ({ label: navigationRowName(item), icon: item.themeIcon?.id, isCurrent: item === current, run: run(async () => {
 				const command = navigationRowCommand(item, isDefinition), tree = this.databaseTreeView();
 				if (command) return this.commands.executeCommand(command, { $treeViewId: 'rocketbrain.databases', $treeItemHandle: item.handle });
 				await this.views.openView('rocketbrain.databases', true); tree?.setSelection([item]); tree?.setFocus(item); return tree?.reveal(item);
@@ -7800,6 +7792,7 @@ class RocketbrainWorkbench {
 		});
 		menu.append(settings, viewMode); this.root.append(menu);
 		opener.setAttribute('aria-haspopup', 'menu'); opener.setAttribute('aria-expanded', 'true');
+		endWithFocus(menu, close, () => opener.focus());
 		document.addEventListener('pointerdown', outside, true);
 		document.addEventListener('keydown', keydown, true);
 		this.closeMainGearMenu = close;
@@ -8153,9 +8146,9 @@ class RocketbrainWorkbench {
 			const id = `rocketbrain.desktop.homeRecent.${generation}.${index}`;
 			const title = recent.label.replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 120) || 'Project';
 			this.homeRecentMenuRegistrations.push(CommandsRegistry.registerCommand(id, () => {
-				if (this.disposed || !this.root.classList.contains('rb-home-visible')) return;
+				if (this.disposed || !this.root.classList.contains('rb-home-visible')) return undefined;
 				const current = this.homeRecents.find(project => homeRecentKey(project) === key);
-				if (current) return this.openHomeRecent(current);
+				return current && this.openHomeRecent(current);
 			}));
 			this.homeRecentMenuRegistrations.push(MenuRegistry.appendMenuItem(homeRecentMenu, {
 				group: '01_recent', order: index, command: { id, title },
@@ -8442,7 +8435,7 @@ class RocketbrainWorkbench {
 	}
 
 	private showHomeRecentMenu(point: { x: number; y: number },
-		items: { label: string; run: () => void | Promise<void>; shortcut?: string; enabled?: boolean }[], returnFocus?: HTMLElement,
+		items: { label: string; run: () => unknown; shortcut?: string; enabled?: boolean }[], returnFocus?: HTMLElement,
 		name = 'Recent project actions'): void {
 		this.closeHomeRecentMenu?.();
 		const document = this.root.ownerDocument;
@@ -8450,12 +8443,12 @@ class RocketbrainWorkbench {
 		const menu = this.element('div', 'rb-tool-window-context-menu rb-home-recent-menu');
 		menu.setAttribute('role', 'menu');
 		menu.setAttribute('aria-label', name);
-		const close = () => {
+		const close = (isBack = true) => {
 			menu.remove();
 			document.removeEventListener('pointerdown', outside, true);
 			document.removeEventListener('keydown', keydown, true);
 			if (this.closeHomeRecentMenu === close) this.closeHomeRecentMenu = undefined;
-			if (returnFocus && (this.root.contains(returnFocus) || this.homeSidebar?.contains(returnFocus))) returnFocus.focus();
+			if (isBack && returnFocus && (this.root.contains(returnFocus) || this.homeSidebar?.contains(returnFocus))) returnFocus.focus();
 		};
 		const outside = (event: PointerEvent) => { if (!menu.contains(event.target as Node)) close(); };
 		const keydown = (event: KeyboardEvent) => {
@@ -8486,6 +8479,7 @@ class RocketbrainWorkbench {
 		menu.style.left = `${Math.max(8, Math.min(point.x, window.innerWidth - 226))}px`;
 		menu.style.top = `${Math.max(8, Math.min(point.y, window.innerHeight - items.length * 30 - 12))}px`;
 		this.root.append(menu);
+		endWithFocus(menu, () => close(false), () => returnFocus?.focus());
 		document.addEventListener('pointerdown', outside, true);
 		document.addEventListener('keydown', keydown, true);
 		this.closeHomeRecentMenu = close;
@@ -9315,7 +9309,7 @@ class RocketbrainWorkbench {
 
 	private openRunConfigurations(fileDialog: IFileDialogService, options?: RunConfigurationsOptions): Promise<void> {
 		return openRunConfigurationsDialog(this.fileActionsHost(), {
-			execute: (command, request) => this.commands.executeCommand(command, request),
+			execute: <T>(command: string, request?: unknown) => this.commands.executeCommand<T>(command, request) as Promise<T>,
 			pick: async ({ title, folder, path }) => (await fileDialog.showOpenDialog({ title, canSelectFiles: !folder, canSelectFolders: folder === true, canSelectMany: false, defaultUri: path ? URI.file(path) : undefined }))?.[0]?.fsPath,
 			changed: () => { void this.refreshHeaderWidgets(); },
 			fail: message => this.notifications.error(message)
@@ -10098,10 +10092,10 @@ class RocketbrainWorkbench {
 		});
 		let closed = false;
 		let selected = Math.max(0, choices.findIndex(choice => choice.selected && choice.run));
-		const close = () => {
+		const close = (isBack = true) => {
 			if (closed) return;
 			closed = true; if (this.closeDialog === close) this.closeDialog = undefined;
-			backdrop.remove(); previous?.focus?.();
+			backdrop.remove(); if (isBack) previous?.focus?.();
 		};
 		const execute = (index: number) => {
 			const run = choices[index]?.run;
@@ -10130,7 +10124,7 @@ class RocketbrainWorkbench {
 				event.preventDefault(); event.stopPropagation(); execute(index);
 			}
 		});
-		backdrop.append(popup); this.root.append(backdrop); this.closeDialog = close;
+		backdrop.append(popup); this.root.append(backdrop); this.closeDialog = close; endWithFocus(popup, () => close(false), () => previous?.focus?.());
 		select(selected, 1);
 	}
 
@@ -10341,7 +10335,7 @@ class RocketbrainWorkbench {
 			if (!key || seen.has(key) || !resource && !editor) return [];
 			seen.add(key);
 			const open = (group?: number) => editor ? this.editors.openEditor(editor, { pinned: true }, group) : this.editors.openEditor({ resource: resource!, options: { pinned: true } }, group);
-			const found: SwitcherRow = { label: editor?.getName() ?? resource!.path.split('/').at(-1)!, icon: 'file', detail: resource?.scheme === 'file' ? resource.fsPath.replace(/[\\/][^\\/]*$/, '') : editor?.getDescription() ?? '',
+			const found: SwitcherRow = { label: editor?.getName() ?? this.tabName(resource!), icon: 'file', detail: resource?.scheme === 'file' ? resource.fsPath.replace(/[\\/][^\\/]*$/, '') : editor?.getDescription() ?? '',
 				open: () => open(), openToSide: () => open(-2) };
 			if (resource) places.set(found, resource);
 			return [found];
@@ -10358,6 +10352,11 @@ class RocketbrainWorkbench {
 		this.closeRecentFiles?.();
 		this.closeRecentFiles = showRecentFiles(this.root, { tools: this.recentTools(), files, edited, editedOnly, locations: only => this.openHomeRecentLocations(only),
 			dress: (item, element, label) => { const resource = places.get(item); if (!resource) return; this.menuCommands?.dressFile(resource, element, label); element.dataset.rocketbrainResource = resource.toString(); this.fileColors.show(element); } });
+	}
+
+	/** The name on the tab of a file, or the one it had before the tab was closed: a console has the name of its data source there. */
+	private tabName(resource: URI): string {
+		return this.editorNames.getName(resource) || !this.editors.findEditors?.(resource)?.length && lastTabNames.get(resource.toString()) || resource.path.split('/').at(-1) || resource.path;
 	}
 
 	// The tool windows of Recent Files, in the order of the originals. Some are there only while they have something to show.
@@ -10414,10 +10413,10 @@ class RocketbrainWorkbench {
 		list.setAttribute('role', 'listbox');
 		const footer = this.element('div', 'rb-project-recent-footer');
 		let displayed = entries, selected = 0, closed = false;
-		const close = () => {
+		const close = (isBack = true) => {
 			if (closed) return;
 			closed = true; if (this.closeDialog === close) this.closeDialog = undefined;
-			backdrop.remove(); previous?.focus?.();
+			backdrop.remove(); if (isBack) previous?.focus?.();
 		};
 		const rows: HTMLElement[] = [];
 		const select = (index: number) => {
@@ -10447,7 +10446,7 @@ class RocketbrainWorkbench {
 				const row = this.element('button', 'rb-project-recent-row rb-project-recent-location');
 				row.type = 'button'; row.setAttribute('role', 'option');
 				const filename = this.element('strong', 'rb-project-recent-name');
-				filename.textContent = location.resource.path.split('/').at(-1) || location.resource.path;
+				filename.textContent = this.tabName(location.resource);
 				const path = this.element('span', 'rb-project-recent-path'); path.textContent = this.projectRecentPath(location.resource);
 				const age = Math.max(0, Math.floor((Date.now() - location.at) / 60000));
 				const time = this.element('span', 'rb-project-recent-time');
@@ -10470,7 +10469,7 @@ class RocketbrainWorkbench {
 		checkbox.addEventListener('change', filter);
 		filter();
 		body.append(list); popup.append(heading, body, footer); backdrop.append(popup); this.root.append(backdrop);
-		this.closeDialog = close;
+		this.closeDialog = close; endWithFocus(popup, () => close(false), () => previous?.focus?.());
 		backdrop.addEventListener('click', event => { if (event.target === backdrop) close(); });
 		backdrop.addEventListener('keydown', event => {
 			if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
@@ -10508,10 +10507,10 @@ class RocketbrainWorkbench {
 		const empty = this.element('div', 'rb-home-recent-empty');
 		empty.textContent = files ? 'No recent files' : 'No matching items found.';
 		let closed = false;
-		const close = () => {
+		const close = (isBack = true) => {
 			if (closed) return;
 			closed = true; if (this.closeDialog === close) this.closeDialog = undefined;
-			backdrop.remove(); previous?.focus?.();
+			backdrop.remove(); if (isBack) previous?.focus?.();
 		};
 		if (files) {
 			const sidebar = this.element('div', 'rb-home-recent-sidebar');
@@ -10542,7 +10541,7 @@ class RocketbrainWorkbench {
 			body.append(sidebar, empty);
 		} else body.append(empty);
 		popup.append(heading, body); backdrop.append(popup); this.root.append(backdrop);
-		this.closeDialog = close;
+		this.closeDialog = close; endWithFocus(popup, () => close(false), () => previous?.focus?.());
 		backdrop.addEventListener('click', event => { if (event.target === backdrop) close(); });
 		backdrop.addEventListener('keydown', event => {
 			if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
@@ -10554,12 +10553,12 @@ class RocketbrainWorkbench {
 		await this.pending;
 		if (this.disposed) return;
 		const mode = this.currentMode();
-		const choices = [{ label: 'Default', id: null as string | null },
+		const choices: IQuickPickItem[] = [{ label: 'Default' },
 			...this.namedLayouts.filter(layout => layout.mode === mode)
 				.map(layout => ({ label: layout.name, id: layout.id }))];
 		const selected = await this.quickInput.pick(choices, { placeHolder: 'Layout', ignoreFocusLost: true });
 		if (!selected || this.currentMode() !== mode) return;
-		if (selected.id === null) await this.resetToolWindowLayout();
+		if (selected.id === undefined) await this.resetToolWindowLayout();
 		else await this.applyNamedLayout(selected.id);
 	}
 
@@ -10601,7 +10600,7 @@ class RocketbrainWorkbench {
 		await this.exitFocusViewMode();
 		const visible = new Map<Parts, boolean>();
 		for (const part of [Parts.SIDEBAR_PART, Parts.AUXILIARYBAR_PART, Parts.PANEL_PART,
-			Parts.ACTIVITYBAR_PART, Parts.STATUSBAR_PART]) visible.set(part, this.layout.isVisible(part));
+			Parts.ACTIVITYBAR_PART, Parts.STATUSBAR_PART]) visible.set(part, this.showsPart(part));
 		const snapshot: FocusViewSnapshot = { visible,
 			centered: this.layout.isMainEditorLayoutCentered(),
 			fullscreen: this.root.classList.contains('fullscreen'), fontZoomSteps: 0 };
@@ -10643,7 +10642,7 @@ class RocketbrainWorkbench {
 			}
 		} finally {
 			for (const [part, wasVisible] of snapshot.visible) {
-				if (this.layout.isVisible(part) !== wasVisible) this.layout.setPartHidden(!wasVisible, part);
+				if (this.showsPart(part) !== wasVisible) this.layout.setPartHidden(!wasVisible, part);
 			}
 			this.layout.centerMainEditorLayout(snapshot.centered);
 			this.root.classList.remove('rb-distraction-free');
@@ -10659,8 +10658,11 @@ class RocketbrainWorkbench {
 		catch { /* Keep this window's toolbar setting. */ }
 	}
 
+	// Code OSS asks for the window of the parts each of its windows has, such as the status bar. This workbench is the main window's.
+	private showsPart(part: Parts): boolean { return this.layout.isVisible(part, this.root.ownerDocument.defaultView!); }
+
 	private toggleStatusBar(): void {
-		const hidden = this.layout.isVisible(Parts.STATUSBAR_PART);
+		const hidden = this.showsPart(Parts.STATUSBAR_PART);
 		this.layout.setPartHidden(hidden, Parts.STATUSBAR_PART);
 		this.statusBarHidden = hidden;
 		try { this.layoutStorage?.setItem('rocketbrain.workbench.statusBarHidden', String(hidden)); }
@@ -11556,7 +11558,7 @@ class RocketbrainWorkbench {
 	// and the bottom one keep their size (DataGrip: Files goes from 346 to 890 wide and the editor to 30). Code OSS's
 	// own auxiliary bar maximize hides everything else instead.
 	private toggleMaximizedSidePart(part: Parts): void {
-		if (!this.layout.isVisible(part)) return;
+		if (!this.showsPart(part)) return;
 		const size = this.layout.getSize(part);
 		const restore = this.sideWidthsBeforeMaximize.get(part);
 		if (restore !== undefined) {
@@ -11698,6 +11700,7 @@ class RocketbrainWorkbench {
 		};
 		names.addEventListener('click', () => this.finishCheckedMenuItem(names, this.toggleToolWindowNames(), close, opener));
 		menu.append(names); this.root.append(menu);
+		endWithFocus(menu, close, () => opener.focus());
 		document.addEventListener('pointerdown', outside, true);
 		document.addEventListener('focusin', focusOutside, true);
 		document.addEventListener('keydown', keydown, true);
@@ -11816,6 +11819,7 @@ class RocketbrainWorkbench {
 		menu.style.left = `${Math.max(8, Math.min(beside ? rect.right + 1 : rect.left + 2, viewport.innerWidth - (beside ? 308 : 238)))}px`;
 		menu.style.top = `${beside ? Math.max(8, Math.min(rect.top, viewport.innerHeight - rows.length * 24 - 16)) : rect.bottom}px`;
 		this.root.append(menu);
+		endWithFocus(menu, close, () => opener.focus());
 		document.addEventListener('pointerdown', outside, true);
 		document.addEventListener('focusin', focusOutside, true);
 		document.addEventListener('keydown', keydown, true);
@@ -11827,18 +11831,15 @@ class RocketbrainWorkbench {
 	// files. The previous file is selected; Ctrl+Tab steps on and releasing Ctrl opens the selection.
 	// Ctrl+Tab opens the Switcher with Ctrl held; pinned opens the variant that stays until Enter or Escape.
 	private switchEditorOrTool(pinned = false): void {
-		const mode = this.currentMode();
 		const files = this.editors.getEditors(EditorsOrder.MOST_RECENTLY_ACTIVE).map(({ editor, groupId }) => {
 			const resource = editor.resource;
 			const live = () => { const group = this.editorGroups.getGroup(groupId); return group?.contains(editor) && !editor.isDisposed() ? group : undefined; };
 			return { label: editor.getName(), icon: 'file', detail: resource?.scheme === 'file'
 				? resource.fsPath.replace(/[\\/][^\\/]*$/, '') : editor.getDescription() ?? '', open: () => {
 				const group = live();
-				if (group) return this.editors.openEditor(editor, { revealIfOpened: true }, group);
-			}, openToSide: () => {
-				// -2 is SIDE_GROUP: the group to the right of the active one, made when there is none.
-				if (live()) return this.editors.openEditor(editor, undefined, -2);
-			} };
+				return group && this.editors.openEditor(editor, { revealIfOpened: true }, group);
+			// -2 is SIDE_GROUP: the group to the right of the active one, made when there is none.
+			}, openToSide: () => live() && this.editors.openEditor(editor, undefined, -2) };
 		});
 		showSwitcher(this.root, this.recentTools(), files, !this.focusedToolPart() && files.length > 1 ? 1 : 0, !pinned,
 			() => this.openHomeRecentLocations());
@@ -12114,7 +12115,7 @@ class RocketbrainWorkbench {
 		const previousFocus = document.activeElement as HTMLElement | null;
 		let closed = false;
 		let state: ProjectSpacePreview;
-		const close = (notifyExtension: boolean) => {
+		const close = (notifyExtension: boolean, isBack = true) => {
 			if (closed) return;
 			closed = true;
 			document.removeEventListener('keydown', onKeyDown, true);
@@ -12122,7 +12123,7 @@ class RocketbrainWorkbench {
 			viewport.removeEventListener('resize', place);
 			popup.remove();
 			if (this.projectSpacePreview?.root === popup) this.projectSpacePreview = undefined;
-			previousFocus?.focus?.();
+			if (isBack) previousFocus?.focus?.();
 			if (notifyExtension) void this.commands.executeCommand('rocketbrain.project.previewDismissed',
 				{ key: state.key, token: state.token })
 				.catch(() => {});
@@ -12140,6 +12141,7 @@ class RocketbrainWorkbench {
 		});
 		dismiss.addEventListener('click', () => close(true));
 		place();
+		endWithFocus(popup, () => close(true, false), () => previousFocus?.focus?.());
 		document.addEventListener('keydown', onKeyDown, true);
 		document.addEventListener('pointerdown', onPointerDown, true);
 		viewport.addEventListener('resize', place);
@@ -12198,7 +12200,7 @@ class RocketbrainWorkbench {
 		const send = (action: 'hide' | 'button' | 'accept', extra: Record<string, unknown> = {}) =>
 			void this.commands.executeCommand('rocketbrain.java.usagePopupInput',
 				{ id: state.id, revision: state.revision, action, ...extra }).catch(() => {});
-		const close = (notifyExtension: boolean) => {
+		const close = (notifyExtension: boolean, isBack = true) => {
 			if (closed) return;
 			closed = true;
 			releaseDrag();
@@ -12212,7 +12214,7 @@ class RocketbrainWorkbench {
 			viewport.removeEventListener('blur', onBlur);
 			popup.remove();
 			if (this.javaUsagesPopup?.root === popup) this.javaUsagesPopup = undefined;
-			previousFocus?.focus?.();
+			if (isBack) previousFocus?.focus?.();
 			if (notifyExtension) send('hide');
 		};
 		const select = (index: number, focus: boolean) => {
@@ -12272,6 +12274,7 @@ class RocketbrainWorkbench {
 			event.preventDefault();
 		});
 		dismiss.addEventListener('click', () => close(true));
+		endWithFocus(popup, () => close(true, false), () => previousFocus?.focus?.());
 		document.addEventListener('keydown', onKeyDown, true);
 		document.addEventListener('pointerdown', onPointerDown, true);
 		document.addEventListener('pointermove', onPointerMove, true);
@@ -12951,7 +12954,7 @@ class RocketbrainWorkbench {
 		const row = target?.closest?.('.monaco-list-row');
 		if (!row || row.getAttribute('aria-selected') !== 'true' || row.querySelector('.monaco-tl-twistie.collapsible') ||
 			!row.querySelector('.custom-view-tree-node-item-icon.codicon-database') ||
-			target.closest('.monaco-tl-twistie, .actions, [role="button"]')) return;
+			target!.closest('.monaco-tl-twistie, .actions, [role="button"]')) return;
 		void this.commands.executeCommand('rocketbrain.db.explorer.connectSelected')
 			.catch(error => this.notifications.error(error));
 	}
@@ -13260,7 +13263,7 @@ class RocketbrainWorkbench {
 
 	// The place of an undocked window keeps its size while the window is away; a hidden part has none.
 	private undockSize(part: Parts): { width: number; height: number } {
-		const size = this.layout.isVisible(part) ? this.layout.getSize(part) : { width: 0, height: 0 }, before = this.undockSizes.get(part);
+		const size = this.showsPart(part) ? this.layout.getSize(part) : { width: 0, height: 0 }, before = this.undockSizes.get(part);
 		const kept = { width: size.width || before?.width || 0, height: size.height || before?.height || Math.round(this.root.clientHeight * .33) };
 		this.undockSizes.set(part, kept);
 		return kept;
@@ -13493,7 +13496,7 @@ class RocketbrainWorkbench {
 		const label = id === projectContainer ? 'Project' : id === databaseContainer ? 'Database Explorer'
 			: id === resultsContainer ? 'Database Output' : 'Run';
 		const selected = await this.quickInput.pick((id === resultsContainer ?
-			[{ id: 'dock-pinned', label: 'Dock Pinned' }, { id: 'window', label: 'Window' }] : projectToolWindowViewModes)
+			[{ id: 'dock-pinned' as const, label: 'Dock Pinned' }, { id: 'window' as const, label: 'Window' }] : projectToolWindowViewModes)
 			.map(option => ({ label: option.label, id: option.id })), {
 			placeHolder: `${label} View Mode`,
 			ignoreFocusLost: true,
@@ -13564,7 +13567,7 @@ class RocketbrainWorkbench {
 				void this.commands.executeCommand('rocketbrain.searchEverywhere.closeSession', actionSessionId).catch(() => {});
 			if (restoreFocus) previous?.focus?.();
 		};
-		this.closeDialog = closeSelf;
+		this.closeDialog = closeSelf; endWithFocus(dialog, () => close(false), () => previous?.focus?.());
 		const contextLabel = () => {
 			const chosen = catalog?.directories.find(item => item.contextRoot === selectedDirectory);
 			return chosen?.label || catalog?.directories.find(item => item.contextRoot === catalog?.defaultDirectory)?.label ||
@@ -13744,19 +13747,18 @@ class RocketbrainWorkbench {
 
 	private openSearchEverywhereDialog(options: { tab?: SearchEverywhereTab; query?: string } = {}): void {
 		if (this.closeDialog || this.disposed) return;
+		// A command of the extension is in MenuRegistry before the extension starts and runs it.
+		const menuRuns = (command: string) => !!(CommandsRegistry.getCommand(command) || MenuRegistry.getCommand(command)), home = this.context.getContextKeyValue(homeFileMenuKey) === true;
 		// The window of the originals (rocketbrainSearchEverywhere.ts); it is the open dialog of the title bar until it closes.
 		showSearchEverywhere({
 			root: this.root, mode: () => this.currentMode(), storage: this.layoutStorage,
 			run: <T>(command: string, ...args: unknown[]) => this.commands.executeCommand<T>(command, ...args) as Promise<T>,
 			ready: async command => { await this.extensions.activateByEvent(`onCommand:${command}`); },
 			hold: close => { this.closeDialog = close; }, release: close => { if (this.closeDialog === close) this.closeDialog = undefined; },
-			enabled: row => {
-				// A command of the extension is in MenuRegistry before the extension starts and runs it.
-				if (!CommandsRegistry.getCommand(row.c) && !MenuRegistry.getCommand(row.c)) return false;
-				const own = MenuRegistry.getCommand(row.c)?.precondition, asked = row.e ? ContextKeyExpr.deserialize(row.e) : undefined;
-				const now = mainMenuContext(this.context.getContext(null));
-				return (!own || own.evaluate(now)) && (!asked || !!asked.evaluate(now));
-			},
+			enabled: command => menuRuns(command) && (MenuRegistry.getCommand(command)?.precondition?.evaluate(mainMenuContext(this.context.getContext(null))) ?? true),
+			// The rows as the main menu has them before Menus and Toolbars takes any away. Home has a File and a View of its own.
+			menu: { runs: menuRuns, holds: condition => !condition || condition.evaluate(this.context.getContext(null) as never),
+				items: menu => defaultDesktopMenuItems(menu === undefined ? MenuId.MenubarMainMenu : !home ? menu as MenuId : menu === MenuId.MenubarFileMenu ? homeFileMenu : menu === MenuId.MenubarViewMenu ? homeViewMenu : menu as MenuId) },
 			pages: () => settingsPages,
 			setting: { has: key => this.configuration.keys().default.includes(key), get: key => this.configuration.getValue(key),
 				set: (key, value) => this.configuration.updateValue(key, value) },
@@ -13806,9 +13808,9 @@ class RocketbrainWorkbench {
 		const label = this.element('div', 'rb-git-operations-group'); label.textContent = 'Git';
 		list.append(label);
 		const rows: { item: HTMLButtonElement; operation: GitOperation }[] = [];
-		const finish = () => {
+		const finish = (isBack = true) => {
 			if (this.closeDialog !== finish) return;
-			this.closeDialog = undefined; backdrop.remove(); previous?.focus?.();
+			this.closeDialog = undefined; backdrop.remove(); if (isBack) previous?.focus?.();
 		};
 		const activate = (operation: GitOperation) => {
 			if (!operation.command || this.disposed) return;
@@ -13832,7 +13834,7 @@ class RocketbrainWorkbench {
 			}
 		});
 		popup.append(title, list); backdrop.append(popup); this.root.append(backdrop);
-		this.closeDialog = finish;
+		this.closeDialog = finish; endWithFocus(popup, () => finish(false), () => previous?.focus?.());
 		const enabled = () => rows.filter(row => !row.item.disabled).map(row => row.item);
 		backdrop.addEventListener('pointerdown', event => { if (event.target === backdrop) finish(); });
 		popup.addEventListener('keydown', event => {
@@ -13897,11 +13899,11 @@ class RocketbrainWorkbench {
 			{ label: 'Enable Version Control Integration…', command: 'rocketbrain.desktop.enableVersionControlIntegration', enabled: false }
 		] : projectActions;
 		let visible: HTMLButtonElement[] = [];
-		const finish = () => {
+		const finish = (isBack = true) => {
 			if (this.closeDialog !== finish) return;
-			this.closeDialog = undefined; backdrop.remove(); previous?.focus?.();
+			this.closeDialog = undefined; backdrop.remove(); if (isBack) previous?.focus?.();
 		};
-		this.closeDialog = finish;
+		this.closeDialog = finish; endWithFocus(popup, () => finish(false), () => previous?.focus?.());
 		const activate = (action: VcsAction) => {
 			if (!action.enabled || this.disposed) return;
 			if (this.currentMode() !== mode) { finish(); return; }
@@ -13955,7 +13957,7 @@ class RocketbrainWorkbench {
 		const mode = this.currentMode();
 		if (this.closeDialog || this.disposed) return;
 		let snapshot: { status?: string; projectRoot?: string | null; gitAvailable?: boolean;
-			mappings?: { directory?: string; path?: string; vcs: string }[]; ignoredRoots?: string[] };
+			mappings?: { directory?: string; path?: string; vcs: string }[]; ignoredRoots?: string[] } | undefined;
 		try {
 			snapshot = await this.commands.executeCommand<typeof snapshot>(mode === 'java' ?
 				'rocketbrain.idea.vcs.directoryMappings' : 'rocketbrain.db.project.directoryMappings');
@@ -14265,10 +14267,10 @@ class RocketbrainWorkbench {
 		const buttonCommands: string[] = [];
 		let selected = 0;
 		let closed = false;
-		const finish = () => {
+		const finish = (isBack = true) => {
 			if (closed) return;
 			closed = true; if (this.closeDialog === finish) this.closeDialog = undefined;
-			backdrop.remove(); previous?.focus?.();
+			backdrop.remove(); if (isBack) previous?.focus?.();
 		};
 		const execute = (index: number) => {
 			const item = buttons[index];
@@ -14298,7 +14300,7 @@ class RocketbrainWorkbench {
 		if (!buttons.length) {
 			const empty = this.element('p', 'rb-settings-note'); empty.textContent = 'This quick list has no actions.'; popup.append(empty);
 		}
-		backdrop.append(popup); this.root.append(backdrop); this.closeDialog = finish;
+		backdrop.append(popup); this.root.append(backdrop); this.closeDialog = finish; endWithFocus(popup, () => finish(false), () => previous?.focus?.());
 		const select = (index: number, direction: 1 | -1) => {
 			if (!buttons.length) return;
 			for (let visited = 0; visited < buttons.length; visited++) {
@@ -14314,6 +14316,7 @@ class RocketbrainWorkbench {
 					event.key === 'ArrowDown' ? 1 : -1); return;
 			}
 			if (event.key === 'Enter') { event.preventDefault(); execute(selected); return; }
+			if (event.altKey || event.ctrlKey || event.metaKey) return;
 			const index = [...'0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'].indexOf(event.key.toUpperCase());
 			if (index >= 0 && index < buttons.length) { event.preventDefault(); execute(index); }
 		});
@@ -15317,10 +15320,11 @@ class RocketbrainWorkbench {
 			'process-elevation': systemPage('Process Elevation', 'rb-dbmisc-process-elevation', processElevationRows, 245),
 			'server-certificates': systemPage('Server Certificates', 'rb-dbmisc-server-certificates', () => serverCertificateRows(systemWidth), 380),
 			'kerberos': systemPage('Kerberos Authentication', 'rb-dbmisc-kerberos', kerberosRows, 140),
-			// Preview Sound plays the file the way Code OSS plays a signal's sound, whether that signal is on or not.
+			// Preview Sound plays the file the way Code OSS plays a signal's sound, whether that signal is on or not. The last argument
+			// only reminds a caller of Code OSS to read that; the service does not take it.
 			'accessibility': createDatabaseMiscPage(this, { content, title: 'Appearance & Behavior › Accessibility', className: 'rb-dbmisc-accessibility',
 				rows: () => accessibilityRows(this.currentMode() === 'java', this.currentMode() === 'java' ? 611 : 625,
-					file => void this.accessibilitySignals?.playSound({ fileName: file } as never, true)),
+					file => void this.accessibilitySignals?.playSound({ fileName: file } as never, true, undefined as never)),
 				height: this.currentMode() === 'java' ? 1078 : 1049, value: stagedValue, stage: stageValue, saved: savedValue }),
 			'data-editor-appearance': createDatabaseMiscPage(this, { content, title: 'Appearance & Behavior › Data Editor and Viewer',
 				className: 'rb-dbmisc-data-editor-look', height: 560, value: stagedValue, stage: stageValue, saved: savedValue,
@@ -15798,7 +15802,7 @@ class RocketbrainWorkbench {
 			heading.textContent = 'Version Control › Directory Mappings';
 			content.append(heading);
 			let snapshot: { status?: string; projectRoot?: string | null; gitAvailable?: boolean;
-				mappings?: IdeaMapping[]; ignoredRoots?: string[]; unregisteredRoots?: string[] };
+				mappings?: IdeaMapping[]; ignoredRoots?: string[]; unregisteredRoots?: string[] } | undefined;
 			try {
 				snapshot = await this.commands.executeCommand<typeof snapshot>('rocketbrain.idea.vcs.directoryMappings');
 				if (closed || selectedPage !== 'version-control') return;
@@ -16383,7 +16387,7 @@ class RocketbrainWorkbench {
 				const defaultValue = field.source === 'layout' ? true : inspected?.defaultValue;
 				const saved = field.source === 'layout' ? layoutValue(field.key) : inspected?.userValue ?? defaultValue;
 				if (String(saved) === String(defaultValue)) drafts.delete(draftKey);
-				else drafts.set(draftKey, { field, value: defaultValue, target: fieldTarget });
+				else drafts.set(draftKey, { field, value: defaultValue as string | boolean, target: fieldTarget });
 				message = ''; renderPage(); updateFooter();
 			});
 			return reset;
@@ -17921,7 +17925,6 @@ class RocketbrainWorkbench {
 				this.availableProjectViews()[index]?.id === this.projectViewId) as HTMLElement | undefined;
 		}
 		if (!anchor) return false;
-		this.closeProjectViewList?.();
 		const document = anchor.ownerDocument;
 		const window = document.defaultView!;
 		const host = this.projectDetachedHost?.auxiliary?.container ?? this.root;
@@ -17957,6 +17960,7 @@ class RocketbrainWorkbench {
 		menu.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - 180))}px`;
 		menu.style.top = `${Math.max(8, Math.min(rect.bottom, window.innerHeight - 150))}px`;
 		host.append(menu);
+		endWithFocus(menu, close, () => anchor?.focus());
 		document.addEventListener('pointerdown', outside, true);
 		document.addEventListener('keydown', keydown, true);
 		this.closeProjectViewList = close;
@@ -17981,13 +17985,13 @@ class RocketbrainWorkbench {
 			};
 			const click = (event: MouseEvent) => { event?.stopPropagation?.(); open(); };
 			const context = (event: MouseEvent) => {
+				// Every place of the header has the menu of the tool window: Code OSS has one of its own for what is left out. A field, such as
+				// the filter of Output, keeps Cut, Copy and Paste.
 				const target = event.target as HTMLElement | null;
-				// A Terminal session tab opens the original's tab menu (Rename Session, Close Tab and the rest).
-				if (target !== title && target !== button && !target?.closest?.('.rb-terminal-tab, .rb-problems-tab') &&
-					!title.querySelector('.title-label')?.contains(target)) return;
-				if (!this.activeToolWindowAt(part)) return;
+				if (!this.activeToolWindowAt(part) || target?.closest?.('input, textarea')) return;
 				event.preventDefault();
 				event.stopImmediatePropagation();
+				// A Terminal session tab opens the original's tab menu (Rename Session, Close Tab and the rest).
 				const tab = target?.closest?.('.rb-terminal-tab, .rb-problems-tab');
 				open({ x: event.clientX, y: event.clientY }, !tab ? undefined : tab.querySelector('button') ? 'tab' : 'fixedTab');
 			};
@@ -18032,7 +18036,7 @@ class RocketbrainWorkbench {
 					run: async id => id === 'workbench.action.closeAuxiliaryBar' ? this.hideToolWindow(filesContainer, 'container') : this.commands.executeCommand(id), error: e => this.notifications.error(e) });
 			updateTerminalHeader(button, part === Parts.PANEL_PART && target?.label === 'Terminal'
 				? this.views.getActiveViewWithId?.('terminal') as unknown as TerminalViewLike | null ?? undefined : undefined, {
-				run: (id, ...args) => this.commands.executeCommand(id, ...args), error: e => this.notifications.error(e),
+				run: (id, ...args) => this.commands.executeCommand(id, ...args), error: e => this.notifications.error(e as Error),
 				defaultName: () => String(this.configuration.getValue?.('rocketbrain.terminal.defaultTabName') ?? '').trim().slice(0, 80) || 'Local',
 				menu: (anchor, items) => { const box = anchor.getBoundingClientRect(); this.showHomeRecentMenu({ x: box.left, y: box.bottom + 2 }, items, anchor); } });
 			updateProblemsHeader(button, part === Parts.PANEL_PART && target?.label === 'Problems'
@@ -18141,7 +18145,6 @@ class RocketbrainWorkbench {
 			}
 		};
 		const context = (event: MouseEvent) => {
-			if ((event.target as HTMLElement | null)?.closest?.('.actions')) return;
 			event.preventDefault();
 			event.stopImmediatePropagation();
 			this.showToolWindowContextMenu(options, label, id, 'view', { x: event.clientX, y: event.clientY }, undefined, 'header');
@@ -18444,7 +18447,7 @@ class RocketbrainWorkbench {
 				item.click();
 			}
 		};
-		const renderProjectOptions = (snapshot: ProjectOptionSnapshot,
+		const renderProjectOptions = (snapshot: ProjectOptionSnapshot | undefined,
 			focusChoice?: { group: ProjectOptionGroup; id: string }): boolean => {
 			if (!snapshot || typeof snapshot.viewMode !== 'string' || !snapshot.groups ||
 				![...projectSubmenus.keys()].every(group => Array.isArray(snapshot.groups[group]))) return false;
@@ -18586,7 +18589,7 @@ class RocketbrainWorkbench {
 			viewMode.addEventListener('click', () => openSubmenu('viewMode'));
 			viewMode.addEventListener('mouseenter', () => openSubmenu('viewMode'));
 			for (const option of id === resultsContainer ?
-				[{ id: 'dock-pinned', label: 'Dock Pinned' }, { id: 'window', label: 'Window' }] : projectToolWindowViewModes) {
+				[{ id: 'dock-pinned' as const, label: 'Dock Pinned' }, { id: 'window' as const, label: 'Window' }] : projectToolWindowViewModes) {
 				const item = this.contextItem(option.label, 'menuitemradio');
 				item.setAttribute('aria-checked', String((id === projectContainer ? this.projectToolWindowViewMode
 					: id === databaseContainer ? this.databaseToolWindowViewMode
@@ -18690,6 +18693,7 @@ class RocketbrainWorkbench {
 		const over = menu.getBoundingClientRect().right - (window.innerWidth - 8);
 		if (over > 0) menu.style.left = `${Math.max(8, x - over)}px`;
 		keepMenuInWindow(menu, window.innerHeight);
+		endWithFocus(menu, close, giveFocus);
 		document.addEventListener('pointerdown', outside, true);
 		document.addEventListener('focusin', focusOutside, true);
 		document.addEventListener('keydown', keydown, true);

@@ -1,4 +1,4 @@
-import { showRecordedMenu } from './rocketbrainToolWindowLayouts.js';
+import { endWithFocus, showRecordedMenu } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN DATABASE EXPLORER
@@ -66,6 +66,7 @@ export function showKindFilter(root: HTMLElement, point: { x: number; y: number 
 		else return;
 		event.preventDefault(); event.stopPropagation();
 	};
+	const previous = document.activeElement as HTMLElement | null; endWithFocus(popup, close, () => previous?.focus?.());
 	document.addEventListener('pointerdown', outside, true);
 	document.addEventListener('keydown', keydown, true);
 	boxes[0]?.box.focus();

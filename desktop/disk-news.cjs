@@ -3,7 +3,8 @@
 const crypto = require('node:crypto');
 
 // What the window shows after much has changed on the disk at once: the colours of files, a tab whose folder was away for a while, and a
-// key pressed on a tree that is being read anew. Code OSS missed a part of each.
+// key pressed on a tree that is being read anew. Code OSS missed a part of each. And a file that another program has written is not written
+// over before somebody was asked.
 const readFolderBack = `
 	/** A folder that comes back is told without the files in it. The file may be another one by now, so it is read like one that was added. */
 	private async returnWithFolder(): Promise<void> {
@@ -38,6 +39,13 @@ const files = [
   },
   {
     // The tab of a file whose folder was moved away and back stayed struck through until somebody clicked it.
+    //
+    // Before a save Code OSS looks at the time and the size of the file only, and it takes both for its own after it has written. So another
+    // text of the same size was written over, and so was whatever came while a save was running. beforeWrite is asked at the last moment, after
+    // everything that changes the text for the save and also where that is left out. rocketbrainFileConflict.ts answers.
+    //
+    // Undo while a save runs can go back to the text of the save before, which was taken for saved although the file has the newer one. Who
+    // throws the changes away meanwhile (Revert) has nothing unsaved after it, as before.
     sourcePath: 'src/vs/workbench/services/textfile/common/textFileEditorModel.ts',
     sourceSha256: 'a842b4305f07da7939ab3a633079a5f19f954bca205ff654eeb101f41cdafdea',
     edits: [
@@ -45,6 +53,14 @@ const files = [
       ['\t\t\t\tnewInOrphanModeGuess = false;\n\t\t\t\tfileEventImpactsModel = true;\n\t\t\t}\n',
         '\t\t\t\tnewInOrphanModeGuess = false;\n\t\t\t\tfileEventImpactsModel = true;\n\t\t\t} else if (e.rawAdded.some(folder => extUriBiasedIgnorePathCase.isEqualOrParent(this.resource, folder))) {\n\t\t\t\treturn this.returnWithFolder();\n\t\t\t}\n'],
       ['\n\tprivate setOrphaned(orphaned: boolean): void {\n', readFolderBack + '\n\tprivate setOrphaned(orphaned: boolean): void {\n'],
+      ['\n\tprivate readonly saveSequentializer = new TaskSequentializer();\n',
+        '\n\t/** Whether the file may be written now. It is told when somebody has chosen to write over it. */\n' +
+        '\tbeforeWrite: ((isForced: boolean) => Promise<boolean>) | undefined;\n\n\tprivate readonly saveSequentializer = new TaskSequentializer();\n'],
+      ['\n\t\t\t// We have to protect against being disposed at this point. It could be that the save() operation\n',
+        '\n\t\t\tif (this.beforeWrite && this.isResolved() && !await this.beforeWrite(options.ignoreModifiedSince === true)) {\n\t\t\t\treturn;\n\t\t\t}\n' +
+        '\n\t\t\t// We have to protect against being disposed at this point. It could be that the save() operation\n'],
+      ['\t\t\tif (model.getAlternativeVersionId() === this.bufferSavedVersionId) {\n', '\t\t\tif (model.getAlternativeVersionId() === this.bufferSavedVersionId && !this.saveSequentializer.isRunning()) {\n'],
+      [' - not setting dirty to false because versionId did change meanwhile`);\n', ' - not setting dirty to false because versionId did change meanwhile`);\n\t\t\tthis.bufferSavedVersionId = undefined;\n'],
     ],
   },
   {

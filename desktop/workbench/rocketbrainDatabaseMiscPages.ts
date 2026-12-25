@@ -174,7 +174,7 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 	value?: (key: string) => unknown; stage?: (key: string, value: unknown) => void; saved?: (key: string) => unknown; openPage?: (path: string) => void }) {
 	const element = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string): HTMLElementTagNameMap[K] =>
 		host.element(tag, className);
-	const place = (item: HTMLElement, top: number, left?: number, width?: number) => {
+	const place = <T extends HTMLElement>(item: T, top: number, left?: number, width?: number): T => {
 		item.style.top = `${top}px`;
 		if (left !== undefined) item.style.left = `${left}px`;
 		if (width !== undefined) item.style.width = `${width}px`;
@@ -639,7 +639,7 @@ export function createCsvFormatsPage(host: any, ctx: { content: HTMLElement; tit
 	const element = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string): HTMLElementTagNameMap[K] =>
 		host.element(tag, className);
 	const text = (className: string, value: string) => { const item = element('span', className); item.textContent = value; return item; };
-	const place = (item: HTMLElement, top: number, left: number, width?: number, height?: number) => {
+	const place = <T extends HTMLElement>(item: T, top: number, left: number, width?: number, height?: number): T => {
 		item.style.top = `${top}px`; item.style.left = `${left}px`;
 		if (width !== undefined) item.style.width = `${width}px`;
 		if (height !== undefined) item.style.height = `${height}px`;

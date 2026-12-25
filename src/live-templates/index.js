@@ -20,7 +20,8 @@ const surrounds = template => piecesOf(template.text).some(piece => piece.name =
 function registerLiveTemplates(vscode, { isDesktop = false, releaseOf = () => 25, dialectOf = () => undefined, now = () => new Date() } = {}) {
   const drops = [], running = new Map(); let count = 0, known;
   const settings = section => vscode.workspace.getConfiguration(section);
-  const catalogWith = setting => catalogOf(setting, { liveTemplates: settings('rocketbrain.java').get('liveTemplates', []), liveTemplatesDisabled: settings('rocketbrain.java').get('liveTemplatesDisabled', []) });
+  const javaSettings = () => vscode.workspace.getConfiguration('rocketbrain.java', null);
+  const catalogWith = setting => catalogOf(setting, { liveTemplates: javaSettings().get('liveTemplates', []), liveTemplatesDisabled: javaSettings().get('liveTemplatesDisabled', []) });
   const catalog = () => known ??= catalogWith(settings('rocketbrain').get('liveTemplates', {}));
   const keyFor = template => template.expandWith === 'default' ? catalog().expandWith : template.expandWith;
 

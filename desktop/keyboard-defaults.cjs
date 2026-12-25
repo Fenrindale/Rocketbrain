@@ -880,7 +880,7 @@ function expression(registry, parser, conditions) {
       'rocketbrain.desktop.previousProjectWindow', 'rocketbrain.desktop.dataSourcesDialog',
       'rocketbrain.desktop.importDataSourceFromClipboard', 'rocketbrain.db.explorer.copyDataSource']);
     const completionAlias = ${parser}('ctrl+i');
-    const nativeKeyExclusions = ${JSON.stringify(nativeKeyExclusions)}.map(([command, key]) => [command, ${parser}(key)]);
+    const nativeKeyExclusions = ${JSON.stringify(nativeKeyExclusions)}.map(([command, key]) => ({ excluded: command, key: ${parser}(key) }));
     const desktopBindings = ${registry}.filter(item => {
       const command = item.command;
       if (!command) return false;
@@ -890,10 +890,11 @@ function expression(registry, parser, conditions) {
       }
       if ((command === 'editor.action.triggerSuggest' || command === 'toggleSuggestionDetails') &&
           item.keybinding?.equals(completionAlias)) return false;
-      if (nativeKeyExclusions.some(([excluded, key]) => excluded === command && key && item.keybinding?.equals(key))) return false;
+      if (nativeKeyExclusions.some(({ excluded, key }) => excluded === command && key && item.keybinding?.equals(key))) return false;
       return nativeCommands.has(command) || nativeInputPatterns.some(pattern => pattern.test(command));
     });
-    for (const [key, command, when, commandArgs] of ${JSON.stringify(newBindings)}) {
+    // Rows with names, not lists: the names keep the arguments of a command apart from its texts for the type check of the source build.
+    for (const { key, command, when, commandArgs } of ${JSON.stringify(newBindings.map(([key, command, when, commandArgs]) => ({ key, command, when, commandArgs })))}) {
       const keybinding = ${parser}(key);
       if (keybinding) desktopBindings.push({
         keybinding, command, when: ${conditions}(when), commandArgs,

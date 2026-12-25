@@ -1,4 +1,4 @@
-import { speedSearchRanges, type SwitcherRow } from './rocketbrainToolWindowLayouts.js';
+import { endWithFocus, speedSearchRanges, type SwitcherRow } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN RECENT FILES
 // Recent Files (Ctrl+E) and Recently Changed Files of IntelliJ IDEA and DataGrip: the tool windows on the left, the files on the
@@ -60,15 +60,17 @@ export function showRecentFiles(root: HTMLElement, request: RecentFilesRequest):
 	lists.files.setAttribute('role', 'listbox'); lists.files.setAttribute('aria-label', 'Files');
 	body.append(lists.tools, lists.files);
 
-	const close = () => {
+	const end = (isBack: boolean) => {
 		if (closed) return;
 		closed = true;
 		popup.remove();
 		document.removeEventListener('pointerdown', outside, true);
 		view.removeEventListener('keydown', keydown, true);
-		view.removeEventListener('blur', close);
-		previous?.focus?.();
-	};
+		view.removeEventListener('blur', left);
+		if (isBack) previous?.focus?.();
+	}, close = () => end(true);
+	// A page inside a tool window that a key opened keeps the focus. After another window the focus goes back.
+	const left = () => end(!document.hasFocus?.());
 	const run = (action: (() => unknown) | undefined) => { if (!action) return; close(); void Promise.resolve(action()).catch(() => undefined); };
 	const outside = (event: Event) => { if (!popup.contains(event.target as Node)) close(); };
 	const select = (list: Side, at: number) => {
@@ -156,7 +158,8 @@ export function showRecentFiles(root: HTMLElement, request: RecentFilesRequest):
 	root.append(popup);
 	document.addEventListener('pointerdown', outside, true);
 	view.addEventListener('keydown', keydown, true);
-	view.addEventListener('blur', close);
+	view.addEventListener('blur', left);
+	endWithFocus(popup, () => end(false), () => previous?.focus?.());
 	// The file before the active one is chosen, so Ctrl+E and Enter go back to it.
 	draw(!editedOnly && request.files.length > 1 ? 1 : 0);
 	// The popup is as large as what it shows first, and keeps that size.

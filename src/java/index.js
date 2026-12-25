@@ -29,7 +29,7 @@ const { registerJavaAutostart, shouldRestartJavaAfterSettings,
 const { resolveGradleImportJdk, inspectJdk } = require('./gradle-runtime-compat');
 const { compactJavaDefinitionHover } = require('./definition-hover');
 const { answerConfiguration, askedContext, offeredActions } = require('./engine-actions');
-const { NOT_DONE, NOT_STARTED, addressesFor, createBuildStart, createProjectChanges, openedLinks, plainAnswers, quietClient, reopenWhenBack } = require('./engine-client');
+const { NOT_DONE, NOT_STARTED, addressesFor, createBuildStart, createEngineTexts, createProjectChanges, openedLinks, plainAnswers, quietClient, reopenWhenBack } = require('./engine-client');
 const { inspectLocalDefinition, registerLocalDefinitionHover } = require('./local-definition');
 const { afterAWhile, definitionFeedback, clearsDefinitionFeedback } = require('./definition-feedback');
 const { definitionPoint } = require('./navigation-symbols');
@@ -727,9 +727,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
       const asked = (type, param, token, send) => plain(type, param, token, changes.asked(send));
       projectChanges = changes;
       const readiness = createDefinitionReadiness(), startFiles = (await triggerFiles(vscode)).map(file => addresses ? addressOf(vscode.Uri.parse(file)) : file);
-      const told = changes.told(reopenWhenBack(vscode, javaDocumentSelector, async document => {
-        if (client === next) await next.sendNotification('textDocument/didOpen', next.code2ProtocolConverter.asOpenTextDocumentParams(document));
-      }, document => addressOf(document.uri)));
+      const texts = createEngineTexts(vscode, async (method, params) => { if (client === next) await next.sendNotification(method, params); }, document => addressOf(document.uri));
+      const told = texts.told(changes.told(reopenWhenBack(vscode, javaDocumentSelector, texts.open, document => addressOf(document.uri))));
       const next = new (quietClient(LanguageClient, line => changes.noted(line)))('rocketbrain-java', 'Rocketbrain Java', { command: launch.command, args: launch.args, options: launch.options }, {
         documentSelector: javaDocumentSelector,
         ...(addresses && { uriConverters: addresses.converters }),
@@ -741,6 +740,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
         revealOutputChannelOn: RevealOutputChannelOn.Never,
         initializationFailedHandler: () => false,
         middleware: {
+          ...texts.middleware,
           sendRequest: addresses?.asked(asked) ?? asked,
           sendNotification: addresses?.told(told) ?? told,
           async provideCompletionItem(document, position, how, token, provide) {
@@ -896,7 +896,11 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
         else output.appendLine(`JDT LS ${event.type}: ${event.message}`);
       });
       // 100: a project has another classpath. 200 and 210: projects were imported or deleted, and 'ProjectStatus' follows.
-      next.onNotification('language/eventNotification', event => { if ([100, 200, 210].includes(event?.eventType)) tellProjects('changed'); });
+      next.onNotification('language/eventNotification', event => {
+        // What is opened while the projects are read for the first time is taken in by the engine itself when it is done.
+        if (event?.eventType === 200 && client === next && readiness.isReady) void texts.imported([event.data ?? []].flat()).catch(error => output.appendLine('Java documents: ' + error.message));
+        if ([100, 200, 210].includes(event?.eventType)) tellProjects('changed');
+      });
       next.onNotification('language/progressReport', event => {
         changes.progress(event);
         if (client !== next) return;

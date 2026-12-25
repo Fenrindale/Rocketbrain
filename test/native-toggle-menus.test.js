@@ -20,7 +20,7 @@ const source = {
 test('native menubar patch keeps only checked actions open and refreshes nested check rows', () => {
   const patched = patchNativeToggleSources(source);
   assert.match(patched.menubar, /onWillRun\(e => \{\s*if \(!this\.keepRocketbrainToggleMenuOpen\(e\.action\)\) this\.setUnfocusedState\(\)/);
-  assert.match(patched.menubar, /onDidRun\(e => \{\s*if \(this\.keepRocketbrainToggleMenuOpen\(e\.action\)\) this\.focusedMenu\?\.widget\.refreshCheckedItems\(\)/);
+  assert.match(patched.menubar, /onDidRun\(e => \{\s*if \(this\.keepRocketbrainToggleMenuOpen\(e\.action\)\) this\.focusedMenu\?\.widget\?\.refreshCheckedItems\(\)/);
   assert.match(patched.menu, /item\.refreshCheckedState\(\)/);
   assert.match(patched.menu, /this\.mysubmenu\?\.refreshCheckedItems\(\)/);
   assert.match(patched.actions, /this\.checked = this\.rocketbrainCheckState\(\)/);
@@ -74,6 +74,9 @@ test('native menubar patch keeps only checked actions open and refreshes nested 
   callbacks.will({ action: { checked: false } });
   callbacks.did({ action: { checked: false } });
   assert.deepEqual([state.closed, state.refreshed], [0, 1], 'checked selection stays open and repaints');
+  // A menu that closed while the command ran leaves its title only.
+  const { widget } = state.focusedMenu; state.focusedMenu = { index: 1 };
+  callbacks.did({ action: { checked: true } }); state.focusedMenu = { widget };
   callbacks.will({ action: { checked: undefined } });
   callbacks.did({ action: { checked: undefined } });
   assert.deepEqual([state.closed, state.refreshed], [1, 1], 'normal action closes without repaint');
@@ -94,7 +97,7 @@ test('compiled Code OSS transform carries the same native menu policy and refuse
   ].join('\n');
   const patched = patchNativeToggleCompiled(compiled);
   assert.match(patched, /onWillRun\(e=>\{this\.keepRocketbrainToggleMenuOpen\(e\.action\)\|\|this\.setUnfocusedState\(\)\}\)/);
-  assert.match(patched, /onDidRun\(e=>\{this\.keepRocketbrainToggleMenuOpen\(e\.action\)&&this\.focusedMenu\?\.widget\.refreshCheckedItems\(\)\}\)/);
+  assert.match(patched, /onDidRun\(e=>\{this\.keepRocketbrainToggleMenuOpen\(e\.action\)&&this\.focusedMenu\?\.widget\?\.refreshCheckedItems\(\)\}\)/);
   assert.match(patched, /this\.action\.refreshChecked\?\.\(\),this\.updateChecked\(\)/);
   assert.match(patched, /this\.mysubmenu\?\.refreshCheckedItems\(\)/);
   assert.throws(() => patchNativeToggleCompiled(patched), /insertion point/);

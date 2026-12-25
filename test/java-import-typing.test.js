@@ -61,7 +61,7 @@ test('the import of a completed class comes, however soon Enter is pressed', rea
 
 test('a completed name that is taken back at once leaves no import behind', real, async () => {
   const { frame, list } = await sources(), START = 'class Lamp {\n    Linked\n}\n'; let late = 0;
-  for (const telling of [8, 300, 600]) for (const wait of [0, 60, 200, 800]) for (const goesOn of [false, true]) {
+  for (const telling of [8, 300, 600, 900]) for (const wait of [0, 60, 200, 800]) for (const goesOn of [false, true]) {
     const clock = heldClock(); try {
       const engine = engineProvider({ rows, telling, listing: 40, edits: () => [TextEdit.insert(new Position(0, 0), BRINGS)] }), page = javaEditor(list, frame, 'class Lamp {\n    |\n}\n', [engine], clock.tick); for (const sign of 'Linked') { page.type(sign); await page.pass(100); } await page.pass(100); assert.equal(page.state(), 'open');
       page.accept(); await page.pass(wait); const isLate = !page.text().startsWith(BRINGS); late += Number(isLate); page.undo(); if (!isLate) while (page.text() !== START && page.steps.length) page.undo(); if (goesOn) page.type(' '); await page.pass(2000); assert.equal(page.text(), goesOn ? START.replace('Linked', 'Linked ') : START, `telling ${telling}, Ctrl+Z after ${wait}`);

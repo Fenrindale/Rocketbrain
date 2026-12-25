@@ -153,6 +153,7 @@ final class CoroutineFrameWatch {
                         var found = new FrameEvent(id, sequence, thread.uniqueID(), location.declaringType().name(),
                                 location.sourceName(), location.lineNumber(), parkedLine);
                         context.getThreadCache().addEventThread(thread, "breakpoint");
+                        BreakpointActions.alone(context, thread);
                         context.getProtocolServer().sendEvent(found);
                         context.getProtocolServer().sendEvent(new Events.StoppedEvent("breakpoint", found.threadId, false,
                                 "Kotlin coroutine resumed", "Selected Kotlin continuation"));

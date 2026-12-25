@@ -2,6 +2,7 @@
 
 const path = require('node:path');
 const { analyzeJavaSources } = require('./signature-compiler');
+const { writeStep } = require('../one-step-edit');
 
 const actions = Object.freeze({
   complete: { command: 'rocketbrain.java.completeStatement', title: 'Complete Java Statement' },
@@ -77,14 +78,10 @@ function createJavaStatementCommands(vscode, { java, assertReady, operation, sto
     const patch = safePatch(source, editorStatement);
     if (!patch) return undefined;
     validateClasspath();
-    const range = new vscode.Range(document.positionAt(patch.start), document.positionAt(patch.end));
-    if (!await editor.edit(edit => edit.replace(range, patch.text), { undoStopBefore: true, undoStopAfter: true })) {
+    if (!await writeStep(vscode, editor, [patch], [patch.anchor, patch.active], { text: source, version, within: [active, active] })) {
       return undefined;
     }
-    if (document.getText() === patch.next) {
-      editor.selection = new vscode.Selection(document.positionAt(patch.anchor), document.positionAt(patch.active));
-      editor.revealRange(editor.selection);
-    }
+    editor.revealRange(editor.selection);
     return { state: 'applied' };
   }
 

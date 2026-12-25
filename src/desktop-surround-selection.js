@@ -7,6 +7,7 @@
 
 const { JAVA_LABELS, javaForm, javaPlace, javaRows } = require('./java/surround-forms');
 const { SQL_LABELS, sqlForm, sqlPlace } = require('./db/surround-forms');
+const { writeStep } = require('./one-step-edit');
 
 const LONGEST = 512 * 1024, SIGNS = '1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ', FAMILIES = { java: 'java', sql: 'sql' };
 const LABELS = { ...JAVA_LABELS, ...SQL_LABELS, fold: '<editor-fold...> Comments', region: 'region...endregion Comments' };
@@ -66,22 +67,23 @@ function registerDesktopSurround(vscode, dialectOf = () => undefined) {
     const rows = surroundRows(ids, templates), chosen = await execute('rocketbrain.desktop.chooseUnwrap', { name: 'Surround With', choices: rows.map(({ label, sign, key, head, line }) => ({ label, sign, key, head, line })) });
     const row = rows[chosen]; if (!row || !isSame()) return undefined;
     if (row.isSettings) return execute('rocketbrain.desktop.settingsDialog', { page: 'editor-live-templates' });
-    const point = offset => document.positionAt(offset), select = (from, to = from) => { editor.selection = new vscode.Selection(point(from), point(to)); editor.revealRange?.(new vscode.Range(point(from), point(to))); };
+    const point = offset => document.positionAt(offset);
+    /** Changes the code and chooses something in it. Whoever goes on typing first keeps the code as it was. */
+    const write = async (edits, [from, to]) => { const within = [editor.selection.start, editor.selection.end].map(place => document.offsetAt(place)); if (!await writeStep(vscode, editor, edits.map(([start, end, text]) => ({ start, end, text })), [from, to], { within })) return false; editor.revealRange?.(new vscode.Range(point(from), point(to))); return true; };
     if (row.template) {
       // The workbench writes the template around the code and leads through its variables. It is told which code that is, so the caret stays
       // where Undo is to bring it back. Where the workbench starts nothing, the template is written as the editor writes a snippet, around
       // what is selected.
       if (await execute('rocketbrain.desktop.liveTemplates.expand', { key: row.template, selection: [start, end] }).catch(() => false)) return true;
       if (!isSame()) return undefined;
-      select(end, start); return execute('rocketbrain.liveTemplates.insert', { prefix: row.abbreviation });
+      return await write([], [end, start]) ? execute('rocketbrain.liveTemplates.insert', { prefix: row.abbreviation }) : undefined;
     }
     const size = Number(editor.options.indentSize) || Number(editor.options.tabSize) || 4, step = editor.options.insertSpaces === false ? '\t' : ' '.repeat(Math.max(1, Math.min(8, size)));
     const made = row.id === 'fold' || row.id === 'region' ? foldForm(text, place, row.id, COMMENT[family]) : family === 'java' ? javaForm(text, place, row.id, { step }) : sqlForm(text, place, row.id);
     // One change, which one Undo takes back.
-    if (!await editor.edit(builder => { for (const [from, to, words] of made.edits) builder.replace(new vscode.Range(point(from), point(to)), words); })) return false;
-    select(...made.select);
+    if (!await write(made.edits, made.select)) return false;
     // The new Runnable gets its name where it stands, as it does in command completion.
-    if (made.isNamed) { select(made.select[1]); await execute('rocketbrain.refactoring.rename'); }
+    if (made.isNamed && await write([], [made.select[1], made.select[1]])) await execute('rocketbrain.refactoring.rename');
     return true;
   };
 }

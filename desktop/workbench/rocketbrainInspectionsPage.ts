@@ -1,3 +1,5 @@
+import { inspectionOptionRows } from './rocketbrainInspectionOptions.js';
+import type { InspectionPanel, InspectionValues } from './rocketbrainInspectionOptions.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN INSPECTIONS PAGE
@@ -10,15 +12,15 @@ export interface InspectionRow {
 	readonly cleanup: boolean; readonly language: string;
 }
 export interface InspectionPlace { on: boolean; level: string; highlight: string }
-export interface InspectionTool extends InspectionPlace { rest: boolean; scopes: (InspectionPlace & { name: string })[]; options?: Record<string, boolean> }
+export interface InspectionTool extends InspectionPlace { rest: boolean; scopes: (InspectionPlace & { name: string })[]; options?: InspectionValues }
+// from: the key of the profile a new one was made of, for what the page does not see of it.
 export interface InspectionProfile {
-	readonly key: string; name: string; readonly project: boolean; description: string; order: string[]; tools: Record<string, InspectionTool>;
+	readonly key: string; readonly from?: string; name: string; readonly project: boolean; description: string; order: string[]; tools: Record<string, InspectionTool>;
 }
-type InspectionOption = readonly [label: string, value: boolean | null | { choice?: string; field?: boolean; list?: number }, name?: string];
 export interface InspectionState {
 	readonly mode: 'java' | 'database'; readonly revision: string; readonly hasProject: boolean; readonly current: string;
 	readonly profiles: InspectionProfile[]; readonly rows: readonly InspectionRow[]; readonly checks: Readonly<Record<string, string>>;
-	readonly options: Readonly<Record<string, readonly InspectionOption[]>>; readonly scopes: readonly { readonly name: string; readonly pattern: string }[];
+	readonly options: Readonly<Record<string, InspectionPanel>>; readonly scopes: readonly { readonly name: string; readonly pattern: string }[];
 }
 export interface InspectionsContext {
 	readonly content: HTMLElement;
@@ -27,6 +29,8 @@ export interface InspectionsContext {
 	menu(point: { x: number; y: number }, label: string, entries: RecordedMenuEntry[]): void;
 	// The pages "Edit Scopes…" and "Edit Highlighting…" lead to.
 	open(page: 'scopes' | 'colors'): void;
+	// Any other page of the settings, for the links among the options.
+	openPage?(path: string): void;
 	update(): void;
 	// The inspection to show when the page opens.
 	readonly first?: string;
@@ -101,7 +105,7 @@ export function inspectionTree(rows: readonly InspectionRow[], userGroups = true
 }
 export const inspectionHighlightOf = (row: Pick<InspectionRow, 'level' | 'highlight'>, place: InspectionPlace): string => place.highlight ||
 	(place.level === row.level && row.highlight) || (inspectionSeverities.find(([level]) => level === place.level)?.[3] ?? '');
-const inspectionDefault = (row: InspectionRow): InspectionTool => ({ on: row.on, level: row.level, highlight: '', rest: row.on, scopes: [] });
+const inspectionDefault = (row: InspectionRow): InspectionTool => ({ on: row.on, level: row.level, highlight: '', rest: row.on, scopes: [], options: {} });
 // The state with a severity; the highlighting of a severity goes with it and is only written down when the inspection has its own.
 export function withInspectionLevel<T extends InspectionPlace>(row: InspectionRow, place: T, level: string): T {
 	const usual = inspectionSeverities.find(([name]) => name === level)?.[3] ?? '';
@@ -115,22 +119,22 @@ export const inspectionMark = (tool: InspectionTool): 'on' | 'off' | 'some' => {
 	return marks.every(Boolean) ? 'on' : marks.some(Boolean) ? 'some' : 'off';
 };
 const inspectionEverywhere = (tool: InspectionTool, on: boolean): InspectionTool => ({ ...tool, on, rest: on, scopes: tool.scopes.map(scope => ({ ...scope, on })) });
-export const inspectionIsDefault = (row: InspectionRow, tool: InspectionTool | undefined, options: readonly InspectionOption[] = []): boolean => !tool ||
+export const inspectionIsDefault = (row: InspectionRow, tool: InspectionTool | undefined): boolean => !tool ||
 	tool.on === row.on && tool.level === row.level && !tool.scopes.length && (!tool.highlight || tool.highlight === row.highlight) &&
-	options.every(([, value, name]) => !name || (tool.options?.[name] ?? value) === value);
+	!Object.keys(tool.options ?? {}).length;
 
 export interface InspectionFilter { text: string; state?: 'on' | 'off' | 'changed'; levels: Set<string>; languages: Set<string>; cleanup: boolean }
 export const noInspectionFilter = (): InspectionFilter => ({ text: '', levels: new Set(), languages: new Set(), cleanup: false });
 export const inspectionFiltered = (filter: InspectionFilter): boolean => Boolean(filter.state || filter.levels.size || filter.languages.size || filter.cleanup);
 // The inspections the search and the filters leave. The words of the search are looked for in the name, the group and the description.
-export function filterInspections(state: Pick<InspectionState, 'rows' | 'checks' | 'options'>, profile: Pick<InspectionProfile, 'tools'>, filter: InspectionFilter): InspectionRow[] {
+export function filterInspections(state: Pick<InspectionState, 'rows' | 'checks'>, profile: Pick<InspectionProfile, 'tools'>, filter: InspectionFilter): InspectionRow[] {
 	const words = filter.text.toLowerCase().split(/\s+/u).filter(Boolean);
 	const languages = new Set(inspectionLanguages.filter(([label]) => filter.languages.has(label)).flatMap(([, ...names]) => names));
 	if (filter.languages.has(inspectionNoLanguage)) languages.add('');
 	return state.rows.filter(row => {
 		const tool = profile.tools[row.id] ?? inspectionDefault(row);
 		if (filter.state === 'on' && inspectionMark(tool) === 'off' || filter.state === 'off' && inspectionMark(tool) !== 'off') return false;
-		if (filter.state === 'changed' && inspectionIsDefault(row, profile.tools[row.id], state.options[row.id])) return false;
+		if (filter.state === 'changed' && inspectionIsDefault(row, profile.tools[row.id])) return false;
 		if (filter.levels.size && ![tool, ...tool.scopes].some(place => filter.levels.has(place.level))) return false;
 		if (filter.languages.size && !languages.has(row.language) || filter.cleanup && !row.cleanup) return false;
 		if (!words.length) return true;
@@ -153,12 +157,12 @@ export function createInspectionsPage(host: any, ctx: InspectionsContext) {
 	const profile = () => profiles.find(item => item.key === current) ?? profiles[0];
 	const live = (row: InspectionRow) => Object.hasOwn(state!.checks, row.id);
 	const toolOf = (row: InspectionRow): InspectionTool => profile().tools[row.id] ?? inspectionDefault(row);
-	const changedRow = (row: InspectionRow) => !inspectionIsDefault(row, profile().tools[row.id], state!.options[row.id]);
+	const changedRow = (row: InspectionRow) => !inspectionIsDefault(row, profile().tools[row.id]);
 	const snapshot = () => JSON.stringify([current, profiles]);
 	const setTool = (row: InspectionRow, tool: InspectionTool) => {
 		const next = { ...tool, on: tool.scopes.length ? tool.rest || tool.scopes.some(scope => scope.on) : tool.on, rest: tool.scopes.length ? tool.rest : tool.on };
 		const before = (JSON.parse(saved) as [string, InspectionProfile[]])[1].find(item => item.key === profile().key)?.tools[row.id];
-		if (!before && inspectionIsDefault(row, next, state!.options[row.id])) delete profile().tools[row.id];
+		if (!before && inspectionIsDefault(row, next)) delete profile().tools[row.id];
 		else profile().tools[row.id] = next;
 	};
 	const take = (next: InspectionState) => {
@@ -244,9 +248,9 @@ export function createInspectionsPage(host: any, ctx: InspectionsContext) {
 	// Set by render(): draws the page again after a change of the profile.
 	let touched = (): void => { };
 	const unique = (name: string, project: boolean, but?: InspectionProfile) => !profiles.some(item => item !== but && item.project === project && item.name === name);
-	const addProfile = (name: string, project: boolean, from: Pick<InspectionProfile, 'description' | 'order' | 'tools'>) => {
+	const addProfile = (name: string, project: boolean, from: InspectionProfile) => {
 		let own = name; for (let count = 1; !unique(own, project); count++) own = `${name} (${count})`;
-		const item: InspectionProfile = { key: `new:${++made}`, name: own, project, description: from.description, order: [...from.order], tools: structuredClone(from.tools) };
+		const item: InspectionProfile = { key: `new:${++made}`, from: from.from ?? from.key, name: own, project, description: from.description, order: [...from.order], tools: structuredClone(from.tools) };
 		profiles.push(item); current = item.key;
 	};
 	const gearRows = (): RecordedMenuEntry[] => {
@@ -462,22 +466,12 @@ export function createInspectionsPage(host: any, ctx: InspectionsContext) {
 			grid.append(line, ...rows); table.append(strip, grid); mark();
 			return table;
 		};
+		// The rows keep what was typed into them, so only the tree is drawn again after a step.
 		const optionRows = (row: InspectionRow, usable: boolean) => {
-			const list = at.options[row.id];
-			if (!list?.length) return [];
-			const tool = toolOf(row), lines: HTMLElement[] = [element('div', 'rb-insp-options-title', 'Options')];
-			for (const [label, value, name] of list) {
-				if (typeof value === 'boolean') {
-					const item = element('label', 'rb-insp-option'), box = element('input', 'rb-postfix-box'); box.type = 'checkbox'; box.checked = name ? tool.options?.[name] ?? value : value; box.disabled = !name || !usable;
-					box.addEventListener('change', () => { setTool(row, { ...toolOf(row), options: { ...toolOf(row).options, [name!]: box.checked } }); touched(); });
-					item.append(box, element('span', '', label)); lines.push(item);
-				} else if (value === null) lines.push(element('div', 'rb-insp-option rb-insp-option-label', label));
-				else if (value.choice) {
-					const select = element('select', 'rb-clone-select rb-insp-option-choice'); select.disabled = true; select.append(element('option', '', value.choice)); lines.push(select);
-				} else if (value.field) { const field = element('input', 'rb-settings-input rb-insp-option-field'); field.disabled = true; lines.push(field); }
-				else { const box = element('div', 'rb-insp-option-list'); box.style.height = `${value.list}px`; box.setAttribute('aria-disabled', 'true'); lines.push(box); }
-			}
-			return lines;
+			const panel = at.options[row.id]; if (!panel) return [];
+			const lines = inspectionOptionRows(root.ownerDocument, panel, toolOf(row).options ?? {}, { enabled: usable, openPage: ctx.openPage,
+				change: options => { setTool(row, { ...toolOf(row), options }); draw(); ctx.update(); } });
+			return [element('div', 'rb-insp-options-title', 'Options'), ...lines];
 		};
 		const showSide = () => {
 			const node = visible.find(item => item.id === selected), row = node?.row, own = node?.rows.filter(live) ?? [], tools = node?.rows.map(toolOf) ?? [];

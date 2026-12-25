@@ -6,6 +6,7 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
+const { registerEditorTabNames } = require('../src/db/editor-tab-names');
 const { createWorkbench } = require('./support/desktop-workbench-harness.js');
 
 const template = '$NAME$ [$DATASOURCE$]';
@@ -91,4 +92,26 @@ test('the workbench hands the tab names from the extension to the editor label s
   assert.equal(JSON.stringify(workbench.customEditorLabels.names), JSON.stringify(names), 'a refused list changes nothing');
   assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.editorTabNames', []), true);
   assert.equal(JSON.stringify(workbench.customEditorLabels.names), '[]');
+});
+
+test('Recent Files and Recent Locations call a console by the name on its tab, also when the tab has been closed', async t => {
+  const uri = path => ({ scheme: 'file', path, fsPath: path, toString: () => `file://${path}` }), gone = { dispose() {} };
+  const [one, two, file] = ['/consoles/1/console.sql', '/consoles/2/console.sql', '/project/plain.sql'].map(uri), listeners = new Set();
+  const control = resource => ({ getModel: () => ({ uri: resource }), getPosition: () => ({ lineNumber: 1, column: 1 }), onDidChangeCursorPosition: () => gone });
+  const settings = { workspaceFolders: [{ uri: uri('/project') }], activeEditor: { resource: one }, activeTextEditorControl: control(one), onDidActiveEditorChange(listener) { listeners.add(listener); return gone; },
+    editorHistory: { getHistory: () => [one, two, file].map(resource => ({ resource })) }, isInsideWorkspace: () => true,
+    fileService: { onDidFilesChange: () => gone, exists: async () => true, readFile: async () => ({ value: { toString: () => 'select 1;' } }) } };
+  const workbench = createWorkbench('datagrip', false, 1, [], settings), descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  // The extension names the open tabs. The one of the second console is closed again.
+  const tabs = [one, two].map(resource => ({ input: { uri: resource } })), extension = registerEditorTabNames({ window: { tabGroups: { all: [{ tabs }] } }, workspace: {}, commands: {} },
+    { describe: resource => ({ kind: 'console', fileName: 'console.sql', dataSource: resource.path.includes('/1/') ? 'one.sqlite' : 'two.sqlite' }) });
+  t.after(() => extension.dispose()); const send = () => workbench.commands.executeCommand('rocketbrain.desktop.editorTabNames', extension.names());
+  await send(); tabs.pop(); await send(); assert.deepEqual([...workbench.customEditorLabels.names].map(([, name]) => name), ['console [one.sqlite]']);
+  await workbench.commands.executeCommand('rocketbrain.desktop.homeRecentFiles');
+  const popup = workbench.root.children.find(child => /rb-recent-files/u.test(child.className)), files = popup.children.find(child => child.className === 'rb-switcher-body').children[1];
+  assert.deepEqual(files.children.map(row => row.attributes.get('aria-label')).filter(Boolean), ['console [one.sqlite]', 'console [two.sqlite]', 'plain.sql']);
+  workbench.windowListeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopImmediatePropagation() {} });
+  for (const resource of [two, file]) { settings.activeEditor = { resource }; settings.activeTextEditorControl = control(resource); for (const listener of listeners) listener(); }
+  await workbench.commands.executeCommand('rocketbrain.desktop.homeRecentLocations');
+  assert.deepEqual(descendants(workbench.root.querySelector('.rb-home-popup-backdrop')).filter(element => element.className === 'rb-project-recent-name').map(element => element.textContent), ['console [two.sqlite]', 'console [one.sqlite]']);
 });

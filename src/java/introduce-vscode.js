@@ -5,9 +5,10 @@
 
 const { changed, constantNames, declarationAt, delegateEdit, expressionsAt, fieldEdits, givenName, isName, methodAround, methodEdits, methodNames, moved, movedPlaces, namePlaces, needsOf, replacedPlaces, signatureText, smallChange, splitType, staticNeeds, valueNames } = require('./introduce');
 const { javaFile } = require('./java-syntax');
-const { Hint } = require('./refactoring-flows');
+const { CHANGED, Hint } = require('./refactoring-flows');
 const { tidy } = require('./signature-window');
 const { takenAt } = require('./taken-names');
+const { selectIn } = require('../one-step-edit');
 
 const TITLES = { variable: 'Introduce Variable', constant: 'Introduce Constant', field: 'Introduce Field', parameter: 'Introduce Parameter', method: 'Extract Method' };
 const PLACES = { method: 'Current method', declaration: 'Field declaration', constructor: 'Class constructors' };
@@ -235,14 +236,15 @@ function createIntroduce(tools, shown) {
     }
     if (state.functional && !state.delegate && !await state.functional.agreed(made.conflicts)) return undefined;
     await tools.write(plan, { label: state.functional?.title ?? TITLES[kind] });
-    const { editor } = at, spot = made.used === undefined ? undefined : made.names[made.used][0];
-    if (spot !== undefined && editor.document === tools.vscode.window.activeTextEditor?.document) { const point = editor.document.positionAt(spot); editor.selection = new tools.vscode.Selection(point, point); }
+    const editor = tools.vscode.window.activeTextEditor, spot = made.used === undefined ? undefined : made.names[made.used][0];
+    if (spot !== undefined && editor?.document === at.document) await selectIn(tools.vscode, editor, made.after, [spot, spot]);
     return undefined;
   }
   const remember = (kind, state) => state.functional ? undefined : kind === 'variable' ? keep(kind, { final: state.final, isVar: state.isVar }) : kind === 'parameter' ? keep(kind, { final: state.final }) : keep(kind, { visibility: state.visibility });
 
-  async function run(kind) {
-    const at = tools.place(), range = await expression(at, kind);
+  /** spot: the code it is for, where that is not the selected one: { text, start, end }. */
+  async function run(kind, spot) {
+    const at = tools.place(); if (spot) { if (spot.text !== at.text) throw new Hint(CHANGED); Object.assign(at, { start: spot.start, end: spot.end, caret: spot.end }); } const range = await expression(at, kind);
     if (!range) return;
     const state = startState(kind, at, range);
     if (kind === 'parameter' && !await overridden(at, range, state)) return;
@@ -252,7 +254,7 @@ function createIntroduce(tools, shown) {
   /** Lets the name be written in the editor, with the choices beside it, until it is done. */
   async function named(kind, at, range, state) {
     for (;;) {
-      const made = await make(kind, at, range, state), answer = await tools.inplace(request(kind, at, state, made));
+      const made = await make(kind, at, range, state), answer = await tools.inplace(at, request(kind, at, state, made));
       if (!answer) throw new Hint('Click into the code and try again.');
       if (answer.action === 'cancel') return;
       if (isName(answer.name)) state.name = answer.name;

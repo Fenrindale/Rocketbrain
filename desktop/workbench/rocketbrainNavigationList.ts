@@ -49,7 +49,7 @@ export function showNavigationList(root: HTMLElement, segment: HTMLElement, name
 	} };
 }
 
-const navigationRowName = (row: ITreeItem) => row.label?.label ?? '';
+export const navigationRowName = (row: ITreeItem) => { const name = row.label?.label ?? ''; return typeof name === 'string' ? name : name.value; };
 /** The rows from the top of a tree down to the one with this handle, or to the one these names lead to. Folders above the first name are passed. */
 export function navigationTreePath(rows: readonly ITreeItem[] | undefined, target: string | readonly string[]): ITreeItem[] | undefined {
 	const isHandle = typeof target === 'string';

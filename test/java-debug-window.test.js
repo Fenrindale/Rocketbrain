@@ -10,7 +10,7 @@ const SOURCE = ['package demo;', '', 'public class Steps {', '    private int to
   '    int add(int item) {', '        return total += item;', '    }', '}', ''].join('\n');
 
 function fixture({ trusted = true, files = {}, resolved, state = 'running', policy = {} } = {}) {
-  const commands = new Map(), shown = [], calls = [], started = [], providers = new Map(), updates = [];
+  const commands = new Map(), shown = [], calls = [], started = [], providers = new Map(), updates = [], acts = [];
   const uri = value => ({ fsPath: value.replace(/^file:\/\//u, ''), path: value.replace(/^[a-z-]+:(?:\/\/)?/u, ''), toString: () => value });
   const vscode = {
     Position: class { constructor(line, character) { Object.assign(this, { line, character }); } },
@@ -35,13 +35,13 @@ function fixture({ trusted = true, files = {}, resolved, state = 'running', poli
       }
     }
   };
-  const exceptions = { value: policy, get() { return this.value; }, async update(next) { this.value = next; updates.push(next); } };
+  const exceptions = { value: policy, get() { return this.value; }, async update(next) { this.value = next; updates.push(next); }, async act(actions) { acts.push(actions); } };
   const window = registerJavaDebugWindow(vscode, {
     java: { getState: () => ({ state }), executeWorkspaceCommand: async (...args) => { calls.push(args); return resolved; } },
     workbench: { runConfigurationForSession: session => session.owner, listRunConfigurations: () => [{ id: 'steps', name: 'Steps', secret: 'x' }] },
     debugTools: { exceptions }, output: { appendLine() {} }
   });
-  return { vscode, window, commands, shown, calls, providers, updates, run: (name, value) => commands.get('rocketbrain.java.debugWindow.' + name)(value),
+  return { vscode, window, commands, shown, calls, providers, updates, acts, run: (name, value) => commands.get('rocketbrain.java.debugWindow.' + name)(value),
     start: session => { for (const listener of started) listener(session); } };
 }
 
@@ -86,6 +86,9 @@ test('exception classes and the class filter are written only when they change',
   assert.equal(host.updates.length, 0);
   await host.run('exceptions', { only: [], filter: 'demo.*, -demo.Quiet' });
   assert.deepEqual(host.updates, [{ exceptionTypes: [], allowClasses: ['demo.*'], skipClasses: ['demo.Quiet'] }]);
+  // What a hit does changes without the classes, and the classes without it.
+  const actions = { '': { mode: 'rocketbrain:{"suspend":"thread"}' } }; assert.deepEqual(host.acts, []);
+  await host.run('exceptions', { only: [], filter: 'demo.*, -demo.Quiet', actions }); assert.deepEqual([host.acts, host.updates.length], [[actions], 1]);
   await assert.rejects(host.run('exceptions', { only: ['no class'] }), /exact Java exception class names/);
 });
 

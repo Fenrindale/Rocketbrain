@@ -1,3 +1,5 @@
+import { endWithFocus } from './rocketbrainToolWindowLayouts.js';
+
 // BEGIN ROCKETBRAIN TARGET LIST
 // "Choose Test for Calc (1 found)" and "Choose Implementation of Shape (3 found)" (_local/qa-0336/observed.md): the classes by name, the
 // package beside them and the module at the right, a button that puts them into the Find tool window, and a row that makes a new one.
@@ -43,7 +45,7 @@ export function showTargetList(root: HTMLElement, anchor: { left: number; bottom
 	popup.append(header, list); if (foot !== undefined) popup.append(make('div', 'rb-vision-choose-foot', foot)); root.append(popup);
 	const { offsetWidth: width, offsetHeight: height } = popup, isBelow = anchor.bottom + height <= view.innerHeight - 8;
 	popup.style.left = `${Math.max(8, Math.min(anchor.left, view.innerWidth - width - 8))}px`; popup.style.top = `${isBelow ? anchor.bottom : Math.max(8, anchor.top === undefined ? view.innerHeight - height - 8 : anchor.top - height)}px`;
-	document.addEventListener('pointerdown', outside, true); select(0); list.focus();
+	document.addEventListener('pointerdown', outside, true); endWithFocus(popup, () => finish(undefined, false), () => previous?.focus?.()); select(0); list.focus();
 	return { answer, close: focus => finish(undefined, focus) };
 }
 // END ROCKETBRAIN TARGET LIST

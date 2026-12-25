@@ -4,6 +4,7 @@ import { createGitActions } from './rocketbrainGitMenus.js';
 import type { GitCommit, GitMark, GitPlace, GitRepo, GitWindowHost } from './rocketbrainGitMenus.js';
 import { historySettingRows } from './rocketbrainLocalHistory.js';
 import type { HistoryDiffOptions, HistorySide, HistoryWords } from './rocketbrainLocalHistory.js';
+import { endWithFocus } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN GIT WINDOW
@@ -121,7 +122,7 @@ function showGitPopup(host: GitWindowHost, anchor: HTMLElement, options: { label
 	host.root.append(popup);
 	const view = document.defaultView!;
 	popup.style.left = `${Math.max(8, Math.min(box.left, view.innerWidth - options.width - 12))}px`; popup.style.top = `${Math.min(box.bottom + 4, view.innerHeight - popup.offsetHeight - 8)}px`;
-	document.addEventListener('pointerdown', outside, true); input.focus(); input.select();
+	document.addEventListener('pointerdown', outside, true); endWithFocus(popup, close, () => anchor.focus()); input.focus(); input.select();
 }
 // The line between two panes.
 export function gitSash(document: Document, vertical: boolean, start: () => number, move: (size: number) => void, end: () => void, back = false): HTMLElement {

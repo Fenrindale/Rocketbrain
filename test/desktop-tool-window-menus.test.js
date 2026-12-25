@@ -74,3 +74,23 @@ for (const mode of ['intellij', 'datagrip']) test(`Clear All Notifications in th
   show(); assert.deepEqual(rows().slice(0, 5), ['Find… (disabled)', '-', 'Clear All Notifications', 'Mark All Notifications as Read (disabled)', '-']);
   find('Clear All Notifications').click(); await flush(); assert.deepEqual(last(), ['command', 'rocketbrain.desktop.notificationsClearAll']);
 });
+
+test('a right click anywhere in a header opens the menu of its tool window, not that of Code OSS', async () => {
+  const workbench = createWorkbench('intellij', false, 1, [], { sidebarPaneTitles: ['Project', 'Structure'] }); await flush(); await flush();
+  const under = element => element.children.flatMap(child => [child, ...under(child)]), menu = () => workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
+  const press = async (header, target) => {
+    let isTaken = false; header.listeners.get('contextmenu')({ target, clientX: 80, clientY: 59, preventDefault() { isTaken = true; }, stopImmediatePropagation() {}, stopPropagation() {} });
+    const label = menu()?.attributes.get('aria-label'); workbench.documentListeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} }); await flush(); return [isTaken, label];
+  };
+  const add = (header, className) => { const bar = workbench.root.ownerDocument.createElement('div'), free = workbench.root.ownerDocument.createElement('ul'); bar.className = className; free.className = 'actions-container'; bar.append(free); header.append(bar); return free; };
+  // The word of Project is a list of views, and the bar of its actions reaches over the free place beside it.
+  const title = workbench.toolHeader('sidebar'); add(title, 'actions-of-code-oss title-actions'); const places = [title, ...under(title)];
+  assert.ok(places.some(place => place.className === 'rb-project-view-selector') && places.some(place => place.className === 'actions-container'));
+  for (const place of places) assert.deepEqual(await press(title, place), [true, 'Project tool window'], place.className);
+  // A field, such as the filter of Output, keeps the menu with Paste.
+  const field = workbench.root.ownerDocument.createElement('input'); field.closest = selector => selector.split(', ').includes('input') ? field : null; title.append(field);
+  title.listeners.get('contextmenu')({ target: field, clientX: 80, clientY: 59, preventDefault() { assert.fail('taken'); }, stopImmediatePropagation() {} }); assert.equal(menu(), undefined);
+  // The header of a tool window below another one.
+  const structure = workbench.part('workbench.parts.sidebar').querySelectorAll('.monaco-pane-view .pane-header')[1], free = add(structure, 'actions');
+  for (const place of [structure, free]) assert.deepEqual(await press(structure, place), [true, 'Structure tool window'], place.className);
+});

@@ -14,6 +14,8 @@ const VALUED = new Set(['SuppressWarnings', 'Target', 'Retention', 'Repeatable',
 const STATEMENT = ['abstract class', 'assert', 'class', 'do', 'enum', 'final', 'for', 'if', 'interface', 'new', 'record', 'return', 'super', 'switch', 'synchronized', 'this', 'throw', 'try', 'var', 'while'];
 const PRIMITIVES = ['boolean', 'byte', 'char', 'double', 'float', 'int', 'long', 'short', 'void'];
 const NO_VALUE = new Set(['return', 'throw', 'new', 'case', 'assert', 'else', 'do', 'instanceof', 'extends', 'implements', 'throws', 'yield', 'final']);
+/** Behind these a declaration goes on with a keyword or a type. Behind another word, as behind the type of a field, its name is typed. */
+const MODIFIERS = new Set(['abstract', 'default', 'final', 'native', 'private', 'protected', 'public', 'sealed', 'static', 'strictfp', 'synchronized', 'transient', 'volatile']);
 /** Empty braces behind the brackets of a class. */
 const BRACES = /\s*\{\s*\$\{?0\}?\s*\};?$/u;
 const isWord = char => char !== undefined && /[\p{L}\p{N}_$]/u.test(char);
@@ -25,13 +27,16 @@ const opening = (tokens, at) => { for (let depth = 0; at >= 0; at--) { const { t
  * nothing back, what may follow the block before it, and whether a member of a class begins there.
  */
 function codeBefore(text, start) {
-  const { tokens } = lexJava(text.slice(0, start)), last = tokens.length - 1, before = tokens[last]?.text, facts = { isStatement: false, isMember: false, isVoid: false, isSwitch: false, isValue: false, follows: [] };
+  const { tokens } = lexJava(text.slice(0, start)), last = tokens.length - 1, before = tokens[last]?.text, facts = { isStatement: false, isMember: false, isVoid: false, isSwitch: false, isValue: false, isNamed: false, follows: [] };
   // The brackets that are open at the place, the inmost first.
   const around = []; for (let at = last, depth = 0; at >= 0; at--) { const { text: sign } = tokens[at]; if (sign === ')' || sign === '}') depth++; else if (sign === '(' || sign === '{') { if (depth) depth--; else around.push(at); } }
   const headOf = brace => { let from = brace - 1; while (from >= 0 && ![';', '{', '}'].includes(tokens[from].text)) from--; return tokens.slice(from + 1, brace); };
   const inmost = around[0], head = inmost !== undefined && tokens[inmost].text === '{' ? headOf(inmost) : [], words = head.map(token => token.text);
   const isClass = list => ['class', 'interface', 'enum', 'record'].some(word => { const at = list.indexOf(word); return at >= 0 && list[at - 1] !== '.'; }), isType = isClass(words) || words.includes('new') && words.at(-1) === ')';
   facts.isMember = inmost !== undefined && isType || inmost === undefined && (!tokens.length || before === ';' || before === '}'); facts.isSwitch = words.includes('switch') && !isType;
+  // Behind `List<String>` and `int[]` as well, but not behind the `<T>` of a method nor behind an annotation.
+  let from = last; for (let depth = 0; from >= 0; from--) { const { text: sign } = tokens[from]; if (/^>+$/u.test(sign)) depth += sign.length; else if (sign === '<') depth--; else if (sign !== '[' && sign !== ']' && !depth) break; }
+  const { kind, text: type } = tokens[from] ?? {}; while (tokens[from - 1]?.text === '.') from -= 2; facts.isNamed = facts.isMember && kind === 'id' && !MODIFIERS.has(type) && tokens[from - 1]?.text !== '@';
   for (const brace of around) { if (tokens[brace].text !== '{') continue; const list = headOf(brace).map(token => token.text); if (list.at(-1) === '->' ) break; const open = list.indexOf('('); if (isClass(list)) break; if (open > 0 && !['if', 'for', 'while', 'switch', 'synchronized', 'catch', 'try'].includes(list[0]) && !list.includes('new')) { facts.isVoid = list[open - 2] === 'void' || open === 1 || list.slice(0, open - 1).every(word => ['public', 'private', 'protected'].includes(word)); break; } }
   const isHead = before === ')' && ['if', 'for', 'while'].includes(tokens[opening(tokens, last) - 1]?.text);
   facts.isStatement = !facts.isMember && inmost !== undefined && tokens[inmost].text === '{' && (['{', '}', ';', 'else', 'do', '->'].includes(before) || isHead || before === ':' && facts.isSwitch);
@@ -47,7 +52,7 @@ function codeBefore(text, start) {
 
 /** The keywords the engine leaves out: those of an empty place, else behind an if and catch behind a try. */
 function missingKeywords({ facts, prefix, there }) {
-  const words = [...facts.follows]; if (facts.isValue) words.push('instanceof'); else if (facts.isStatement) words.push(...STATEMENT, ...PRIMITIVES); else if (facts.isMember) words.push('record', 'sealed', 'non-sealed', ...PRIMITIVES); else words.push('new', 'null', 'super', 'switch', 'this', ...PRIMITIVES);
+  const words = [...facts.follows]; if (facts.isValue) words.push('instanceof'); else if (facts.isStatement) words.push(...STATEMENT, ...PRIMITIVES); else if (facts.isMember) { if (!facts.isNamed) words.push('record', 'sealed', 'non-sealed', ...PRIMITIVES); } else words.push('new', 'null', 'super', 'switch', 'this', ...PRIMITIVES);
   return [...new Set(words)].filter(word => word.toLowerCase().startsWith(prefix.toLowerCase()) && !there.has(word));
 }
 

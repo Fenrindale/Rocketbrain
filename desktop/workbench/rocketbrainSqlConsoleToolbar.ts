@@ -1,4 +1,6 @@
 // BEGIN ROCKETBRAIN SQL CONSOLE TOOLBAR
+/** endWithFocus of rocketbrainToolWindowLayouts.ts for the lists of the bar and of the caret. connectAskWindows hands it over: this file is read by itself too, so it has no imports. */
+export const sqlToolbarLists: { endWithFocus?(popup: HTMLElement, ended: () => void, back: () => void, isOwn?: (place: Element) => boolean): void } = {};
 interface SqlConsoleToolbarOptions {
 	root: HTMLElement;
 	window: Window;
@@ -19,7 +21,7 @@ interface SqlConsoleToolbarOptions {
 	paint?(row: HTMLElement | undefined, resource: string | undefined): void;
 	globalExecute(): HTMLButtonElement | undefined;
 	onEditorChange(listener: () => void): { dispose(): void } | undefined;
-	execute<T = unknown>(command: string, ...args: unknown[]): Promise<T>;
+	execute<T = unknown>(command: string, ...args: unknown[]): Promise<T | undefined>;
 	error(error: unknown): void;
 	caretAnchor?(): { x: number; y: number; top: number } | undefined;
 	highlight?(start: number, end: number): { dispose(): void } | undefined;
@@ -90,6 +92,8 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	// A list opened by a press takes the focus once the press is over: the editor group takes it back while the click goes up through it,
 	// which left the File Resolve Mode list of the installed 0.418.0 without a row in focus (docs/desktop-04190-run-waits-for-indexing.md).
 	const focusSoon = (item: HTMLElement | null | undefined) => { window.setTimeout(() => { if (item?.isConnected) item.focus(); }); };
+	// Back to the action that opened a list. The bar may have been drawn anew since then, or hide the action behind ">".
+	const backTo = (opener: HTMLElement) => () => { opener.focus(); if (root.ownerDocument.activeElement !== opener) options.focusEditor?.(); };
 	// A bar too narrow for its left part hides the actions that do not fit behind ">" at the right end of that part. ">" opens the whole
 	// left part in a row of its own, as DataGrip 2026.3 did above intent.sql (docs/desktop-04300-toolbar-overflow.md). The actions move into
 	// that row while it is open, so their lists open under them; it closes on Escape, outside it, or after an action that opens no list.
@@ -106,7 +110,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		let row: HTMLElement | undefined, moved: HTMLElement[] = [];
 		const layout = () => {
 			if (row) return;
-			const items = left();
+			const items = left(), isHeld = root.ownerDocument.activeElement === more;
 			for (const item of items) item.classList.remove(hidden);
 			bar.classList.remove(squeezed); more.hidden = true;
 			if (!tight()) return;
@@ -120,6 +124,8 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 				item.classList.add(hidden);
 			}
 			if (tight()) bar.classList.add(squeezed);
+			// Hidden for the measuring it lost the focus, which it has after Escape in the row.
+			if (isHeld) more.focus();
 		};
 		const close = () => {
 			if (!row) return;
@@ -147,6 +153,8 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 			row.style.left = `${Math.round(Math.max(4, Math.min(box.left, width - row.getBoundingClientRect().width - 4)))}px`;
 			row.style.top = `${Math.round(box.bottom)}px`;
 			more.setAttribute('aria-expanded', 'true');
+			// A list of one of its actions belongs to the row, and so does the editor, which has the focus while nothing in the row was pressed.
+			sqlToolbarLists.endWithFocus?.(row, close, backTo(more), place => !!place.closest('.rb-sql-console-menu') || !!options.editorPart?.contains(place));
 			root.ownerDocument.addEventListener('pointerdown', outside, true);
 			root.ownerDocument.addEventListener('keydown', onKey, true);
 		});
@@ -428,7 +436,6 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		if (transactionButton!.lastElementChild!.textContent !== transactionLabel)
 			transactionButton!.lastElementChild!.textContent = transactionLabel;
 		cancelButton!.disabled = options.context('rocketbrain.sqlToolbarCanCancel') !== true;
-		const resourceKey = options.activeResource()?.toString();
 		const storedResolve = options.context('rocketbrain.sqlToolbarResolveMode');
 		const resolveLabel = storedResolve === 'Script' ? 'Script' : 'Playground';
 		// Script resolution is a console's; a file with a data source shows Playground, which is how its statements resolve here.
@@ -519,6 +526,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		description.textContent = meaning.Script;
 		menu.append(description);
 		root.append(menu); opener.setAttribute('aria-expanded', 'true');
+		sqlToolbarLists.endWithFocus?.(menu, close, backTo(opener));
 		root.ownerDocument.addEventListener('pointerdown', outside, true);
 		root.ownerDocument.addEventListener('keydown', onKey, true);
 		closeMenu = close; focusSoon(items[0]);
@@ -569,6 +577,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 			for (const schema of others) option(schema);
 		}
 		root.append(menu); opener.setAttribute('aria-expanded', 'true');
+		sqlToolbarLists.endWithFocus?.(menu, close, backTo(opener));
 		root.ownerDocument.addEventListener('pointerdown', outside, true);
 		root.ownerDocument.addEventListener('keydown', onKey, true);
 		closeMenu = close; entries[0]?.focus();
@@ -637,13 +646,14 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		header.append(title, close);
 		const list = element('div', 'rb-sql-parameters-list');
 		const changes = new Map<string, string | null>();
-		let activeEdit: { key: string; original: string | null; input: HTMLInputElement; cell: HTMLElement } | undefined;
+		let activeEdit: { key: string; original: string | null; input: HTMLInputElement; cell: HTMLElement; isTyped?: boolean } | undefined;
 		const stopEdit = (save: boolean) => {
 			if (!activeEdit) return;
-			const { key, original, input, cell } = activeEdit;
+			const { key, original, input, cell, isTyped } = activeEdit;
 			activeEdit = undefined;
-			const value = save ? input.value : original;
-			if (save) changes.set(key, value);
+			// A field without a value that was only passed keeps none.
+			const isKept = save && (original !== null || !!isTyped || input.value !== ''), value = isKept ? input.value : original;
+			if (isKept) changes.set(key, value);
 			cell.textContent = value === null ? '<null>' : value;
 			cell.focus(); syncOk();
 		};
@@ -653,6 +663,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		const syncOk = () => { ok.disabled = executeOnConfirm && review.rows.some(row => !valueOf(row)); };
 		const ok = element<HTMLButtonElement>('button', 'rb-sql-parameters-ok');
 		let editFirst: (() => void) | undefined;
+		const edits: (() => void)[] = [];
 		for (const row of review.rows) {
 			const line = element('div', 'rb-sql-parameters-row');
 			const name = element('span', 'rb-sql-parameters-name'); name.textContent = row.name;
@@ -672,12 +683,19 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 				input.addEventListener('keydown', event => {
 					if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); stopEdit(false); }
 					if (event.key === 'Enter') { event.preventDefault(); stopEdit(true); }
+					if (event.key === 'Tab') {
+						// Tab ends the edit and opens the next value. Behind the last one, and before the first, the focus goes on from the value itself.
+						stopEdit(true);
+						const next = edits[edits.indexOf(edit) + (event.shiftKey ? -1 : 1)]; if (next) { event.preventDefault(); next(); }
+					}
 				});
-				input.addEventListener('input', syncOk);
+				input.addEventListener('input', () => { if (activeEdit?.input === input) activeEdit.isTyped = true; syncOk(); });
 				input.focus(); input.select?.();
 			};
 			if (row.displayValue === '<null>') editFirst ??= edit;
-			value.addEventListener('click', edit);
+			value.addEventListener('click', edit); edits.push(edit);
+			// A letter typed on a value goes into its field, in place of what stood there. Space presses the value, as a click does.
+			value.addEventListener('keydown', event => { if (event.target === value && event.key.length === 1 && event.key !== ' ' && !event.ctrlKey && !event.altKey && !event.metaKey) edit(); });
 			line.append(name, kind, value); list.append(line);
 		}
 		const footer = element('div', 'rb-sql-parameters-footer');
@@ -707,9 +725,11 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 				void cancelReview().finally(() => finish(false));
 			};
 			const onKey = (event: KeyboardEvent) => {
-				if (completed || activeEdit) return;
+				// The field has its own keys while the focus is in it. An open one that lost the focus must not keep the window open.
+				if (completed || activeEdit && event.target === activeEdit.input) return;
 				if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancel(); }
-				if (event.key === 'Enter' && event.target !== close) { event.preventDefault(); event.stopPropagation(); ok.click(); }
+				// While a value is missing Enter opens the value it is pressed on. On Close it closes.
+				if (event.key === 'Enter' && event.target !== close && event.target !== dismiss && !(ok.disabled && (event.target as HTMLElement | null)?.classList?.contains('rb-sql-parameters-value'))) { event.preventDefault(); event.stopPropagation(); ok.click(); }
 			};
 			close.addEventListener('click', cancel);
 			dismiss?.addEventListener('click', cancel);
@@ -784,6 +804,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		item('Explain Analyse', 'rocketbrain.sql.measurePlan', options.context('rocketbrain.sqlToolbarAnalysable') !== false);
 		root.append(menu);
 		opener.setAttribute('aria-expanded', 'true');
+		sqlToolbarLists.endWithFocus?.(menu, close, backTo(opener));
 		root.ownerDocument.addEventListener('pointerdown', outside, true);
 		root.ownerDocument.addEventListener('keydown', escape, true);
 		closeMenu = close;
@@ -857,6 +878,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		menu.append(description);
 		root.append(menu);
 		opener.setAttribute('aria-expanded', 'true');
+		sqlToolbarLists.endWithFocus?.(menu, close, backTo(opener));
 		root.ownerDocument.addEventListener('pointerdown', outside, true);
 		root.ownerDocument.addEventListener('keydown', escape, true);
 		closeMenu = close;
@@ -912,14 +934,14 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 			customize.type = 'button';
 			customize.textContent = 'Customize';
 			let selected = first, marked: { dispose(): void } | undefined, done = false;
-			const finish = (index: number | undefined) => {
+			const finish = (index: number | undefined, isBack = true) => {
 				if (done) return;
 				done = true;
 				marked?.dispose();
 				popup.remove();
 				root.ownerDocument.removeEventListener('pointerdown', outside, true);
 				closeStatements = undefined;
-				options.focusEditor?.();
+				if (isBack) options.focusEditor?.();
 				resolve(index);
 			};
 			const outside = (event: Event) => { if (!popup.contains(event.target as Node)) finish(undefined); };
@@ -964,6 +986,8 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 				event.preventDefault();
 				event.stopPropagation();
 			});
+			// The button and the check box below the list leave Escape to the popup.
+			popup.addEventListener('keydown', event => { if (event.key !== 'Escape') return; finish(undefined); event.preventDefault(); event.stopPropagation(); });
 			customize.addEventListener('click', () => {
 				finish(undefined);
 				void options.execute('rocketbrain.desktop.settingsDialog', { page: 'database-query-execute' }).catch(options.error);
@@ -980,6 +1004,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 			popup.style.left = `${Math.max(4, Math.min(anchor?.x ?? 240, (view?.innerWidth ?? 1400) - width - 4))}px`;
 			popup.style.top = `${below + height <= (view?.innerHeight ?? 900) - 4 ? below : Math.max(4, (anchor?.top ?? below) - height)}px`;
 			root.ownerDocument.addEventListener('pointerdown', outside, true);
+			sqlToolbarLists.endWithFocus?.(popup, () => finish(undefined, false), () => options.focusEditor?.());
 			closeStatements = () => finish(undefined);
 			select(selected);
 			list.focus();

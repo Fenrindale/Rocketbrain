@@ -5150,16 +5150,18 @@ function fileConflictFixture({ dirty: startsDirty = false } = {}) {
   let saving;
   const writes = [];
   const model = {
-    resource, isResolved: () => true, isDirty: () => dirty,
+    resource, isResolved: () => true, isDirty: () => dirty, getEncoding: () => 'utf8',
     hasState: state => state === 2 && Boolean(saving), joinState: state => state === 2 && saving ? saving.done : Promise.resolve(),
+    async resolve() { if (dirty || saving) return; buffer = disk; version++; emit('resolve', { model }); },
     textEditorModel: { getValue: () => buffer, getVersionId: () => version },
     createSnapshot() { const value = buffer; return { read() { const chunk = this.done ? null : value; this.done = true; return chunk; } }; },
     async revert() {
       if (!diskExists) throw Error('The disk file is missing');
-      buffer = disk; version++; dirty = false; emit('revert', model); emit('dirty', model);
+      buffer = disk; version++; dirty = false; emit('resolve', { model }); emit('revert', model); emit('dirty', model);
     },
   };
   const textFileService = {
+    async getEncodedReadable(_resource, value) { return { value, equals: other => value === other.value }; },
     files: { models: [model], get: target => target.toString() === resource.toString() ? model : undefined,
       onDidResolve: on('resolve'), onDidChangeDirty: on('dirty'), onDidSave: on('save'),
       onDidRevert: on('revert'), onDidRemove: on('remove'), onDidSaveError: on('save-error') },
@@ -5171,7 +5173,7 @@ function fileConflictFixture({ dirty: startsDirty = false } = {}) {
       writes.push(options);
       if (writeFails) throw Error('Permission denied');
       if (diskExists && (options?.mtime !== mtime || options?.etag !== `etag-${mtime}`)) throw Error('Disk changed during write');
-      if (!diskExists && options) throw Error('File appeared during write');
+      if (!diskExists && options?.etag) throw Error('File appeared during write');
       let value = '', part;
       while ((part = snapshot.read()) !== null) value += part;
       disk = value; diskExists = true; mtime++;
@@ -5189,11 +5191,13 @@ function fileConflictFixture({ dirty: startsDirty = false } = {}) {
     renamed() { emit('files', { contains: (target, kind = 1) => target.toString() === resource.toString() && kind === 1 }); },
     external(value) { disk = value; mtime++; emit('files', { contains: target => target.toString() === resource.toString() }); },
     setDisk(value) { disk = value; mtime++; },
-    // Ctrl+S as the editor does it: the text goes to the disk, and the save is done only when `end` runs. What was typed since keeps the file unsaved.
-    save({ isFailing = false } = {}) {
-      const at = version; let finish; const done = new Promise((resolve, reject) => { finish = isFailing ? () => reject(Error('The disk is full')) : resolve; });
+    // Ctrl+S as the editor does it: the text goes to the disk if nobody objects, and the save is done only when `end` runs. What was typed since
+    // keeps the file unsaved.
+    async save({ isFailing = false, isForced = false } = {}) {
+      let finish; const done = new Promise((resolve, reject) => { finish = isFailing ? () => reject(Error('The disk is full')) : resolve; });
       done.catch(() => {}); saving = { done };
-      if (!isFailing) { disk = buffer; mtime++; }
+      if (!await model.beforeWrite(isForced)) { saving = undefined; finish(); await flush(); return undefined; }
+      const at = version; if (!isFailing) { disk = buffer; mtime++; }
       return { heard() { emit('files', { contains: (target, kind) => target.toString() === resource.toString() && kind !== 1 }); },
         async end() {
           if (isFailing) emit('save-error', model);
@@ -5315,24 +5319,38 @@ test('File Cache Conflict stays away when one types on while a save is written',
   // The disk tells of the save before it is done, or after it.
   for (const isLate of [false, true]) {
     const fixture = fileConflictFixture();
-    fixture.edit('int a;'); const save = fixture.save();
+    fixture.edit('int a;'); const save = await fixture.save();
     fixture.edit('int a; int'); if (!isLate) save.heard(); await flush(); assert.equal(fixture.dialog(), undefined);
     fixture.edit('int a; int b'); await save.end(); if (isLate) save.heard(); await flush();
     assert.deepEqual([fixture.dialog(), fixture.dirty(), fixture.disk(), fixture.buffer()], [undefined, true, 'int a;', 'int a; int b']);
     // The window comes back to the front, and the next save goes the same way.
     fixture.focus(); await flush(); assert.equal(fixture.dialog(), undefined);
-    const next = fixture.save(); fixture.edit('int a; int b;'); next.heard(); await flush(); await next.end(); assert.equal(fixture.dialog(), undefined);
+    const next = await fixture.save(); fixture.edit('int a; int b;'); next.heard(); await flush(); await next.end(); assert.equal(fixture.dialog(), undefined);
     // Somebody else's change is told as before.
     fixture.external('from outside'); await flush(); assert.equal(fixture.dialog()?.attributes.get('aria-label'), 'File Cache Conflict');
     fixture.button('Load FS Changes').click(); await flush(); assert.deepEqual([fixture.buffer(), fixture.dirty()], ['from outside', false]);
   }
   // Another program writes while the save runs, or before anything has been heard of it.
-  const during = fileConflictFixture(); during.edit('one'); const save = during.save(); during.edit('one two'); await save.end();
+  const during = fileConflictFixture(); during.edit('one'); const save = await during.save(); during.edit('one two'); await save.end();
   during.setDisk('from outside'); save.heard(); await flush(); assert.equal(during.dialog()?.attributes.get('aria-label'), 'File Cache Conflict');
   // A save that fails is looked at when it is over.
-  const failing = fileConflictFixture(); failing.edit('memory'); failing.setDisk('from outside'); const failed = failing.save({ isFailing: true });
+  const failing = fileConflictFixture(); failing.edit('memory'); const failed = await failing.save({ isFailing: true }); failing.setDisk('from outside');
   failed.heard(); await flush(); assert.equal(failing.dialog(), undefined); await failed.end(); await flush();
   assert.equal(failing.dialog()?.attributes.get('aria-label'), 'File Cache Conflict');
+});
+
+// The same with the real models of Code OSS: test/disk-news.test.js.
+test('a save asks before it writes over the text of another program, and looks at the file again when it is done', async () => {
+  // Nobody has told of the change yet. Only who has chosen to write over it is not asked.
+  const before = fileConflictFixture(); before.edit('memory'); before.setDisk('outside');
+  for (let round = 0; round < 2; round++) { assert.equal(await before.save(), undefined); assert.ok(before.dialog()); assert.equal(before.disk(), 'outside'); before.button('Cancel').click(); await flush(); }
+  const forced = await before.save({ isForced: true }); await forced.end(); await flush(); assert.deepEqual([before.disk(), before.dirty(), before.dialog()], ['memory', false, undefined]);
+  // Nothing is unsaved: the tab takes the text of the file.
+  before.setDisk('outside again'); assert.equal(await before.save(), undefined); await flush(); assert.deepEqual([before.buffer(), before.disk(), before.dialog()], ['outside again', 'outside again', undefined]);
+  // The other program writes while the save runs. The editor is told of its own save only.
+  const clean = fileConflictFixture(); clean.edit('memory'); const save = await clean.save(); clean.setDisk('outside'); await save.end(); await flush(); assert.deepEqual([clean.buffer(), clean.dirty(), clean.dialog()], ['outside', false, undefined]);
+  const typed = fileConflictFixture(); typed.edit('memory'); const next = await typed.save(); typed.edit('memory, typed'); typed.setDisk('outside'); await next.end(); await flush();
+  assert.ok(typed.dialog()); assert.deepEqual([typed.buffer(), typed.disk()], ['memory, typed', 'outside']);
 });
 
 test('IDEA File Cache Conflict rejects a stale editor buffer before either version is written', async () => {

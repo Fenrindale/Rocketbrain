@@ -3569,11 +3569,18 @@
 	overflow: auto;
 }
 
+/* The words of an empty list stand in its middle and never make it scroll. */
+.monaco-workbench.rb-workbench .rb-datasources-list:has(> .rb-datasources-list-empty) {
+	display: flex;
+	flex-direction: column;
+}
+
 .monaco-workbench.rb-workbench .rb-datasources-list-empty {
 	display: flex;
+	flex: 0 1 350px;
 	align-items: center;
 	justify-content: center;
-	min-height: 350px;
+	min-height: 0;
 	color: var(--vscode-descriptionForeground);
 	font-size: 12px;
 }
@@ -8019,8 +8026,8 @@
 .monaco-workbench.rb-workbench .rb-dbgd-popup .rb-dialog-choice-input[type="radio"]:disabled { flex: none; width: 14px; height: 14px; margin: 0 4px 0 3px; }
 /* The words of Code OSS about the mark stay away while the popup of a breakpoint is open. */
 .monaco-workbench.rb-workbench:has(.rb-dbgd-popup) .monaco-editor .monaco-hover { display: none; }
-/* An empty check box or radio button of Settings is dark in a dark theme. */
-.monaco-workbench.rb-workbench:is(.vs-dark, .hc-black) :is(.rb-settings-dialog, .rb-ps-dialog, .rb-gitd, .rb-live-templates-contexts) input:is([type="checkbox"], [type="radio"]) { color-scheme: dark; }
+/* An empty check box or radio button is dark in a dark theme, wherever it stands: Settings, the dialogs, Recent Files, Find in Files. */
+.monaco-workbench.rb-workbench:is(.vs-dark, .hc-black) input:is([type="checkbox"], [type="radio"]) { color-scheme: dark; }
 .monaco-workbench.rb-workbench:is(.vs-dark, .hc-black) :is(.rb-live-templates-context-tree, .rb-live-templates-functions, .rb-live-templates-area) { color-scheme: dark; }
 /* The scroll bars of all our windows, lists and popups ([class*="rb-"]), and of what stands without a class of ours in the ones named here, are thin
    and dim without arrows, as in the originals (orig-dg/settings-editor-font-typography-0245.png, settings-tree-fresh-0-0248.png). Chromium draws arrows with the standard scrollbar-width, so the
@@ -8842,11 +8849,41 @@
 .monaco-workbench.rb-workbench .rb-insp-combo > .rb-insp-level { margin: 0 4px 0 0; }
 .monaco-workbench.rb-workbench .rb-insp-combo-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .monaco-workbench.rb-workbench .rb-insp-combo > .codicon-triangle-down { flex: none; width: 14px; font-size: 12px; text-align: center; }
-.monaco-workbench.rb-workbench .rb-insp-options-title { margin: 24px 0 8px; }
-.monaco-workbench.rb-workbench .rb-insp-option { display: flex; align-items: center; min-height: 25px; margin: 0 0 4px 16px; white-space: nowrap; }
-.monaco-workbench.rb-workbench .rb-insp-option-choice.rb-clone-select, .monaco-workbench.rb-workbench .rb-insp-option-field.rb-settings-input { display: block; width: 140px; min-width: 140px; height: 28px; min-height: 0; margin: 0 0 4px 40px; }
-.monaco-workbench.rb-workbench .rb-insp-option-field.rb-settings-input { width: 298px; max-width: calc(100% - 44px); box-sizing: border-box; }
-.monaco-workbench.rb-workbench .rb-insp-option-list { max-width: 320px; margin: 0 4px 6px 40px; border: 1px solid var(--vscode-panel-border, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-insp-options-title { display: flex; align-items: center; gap: 8px; margin: 24px 0 8px; white-space: nowrap; }
+.monaco-workbench.rb-workbench .rb-insp-options-title::after { content: ''; flex: 1 1 auto; height: 1px; background: var(--vscode-panel-border, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-insp-option { display: flex; align-items: center; gap: 6px; min-height: 25px; margin: 0 0 4px 16px; white-space: pre; }
+.monaco-workbench.rb-workbench .rb-insp-option > .rb-postfix-box { flex: none; margin: 0 2px 0 0; }
+.monaco-workbench.rb-workbench :is(.rb-insp-option, .rb-insp-option-name, .rb-insp-option-block):has(> :disabled, > [aria-disabled="true"]), .monaco-workbench.rb-workbench .rb-insp-option-choice.rb-clone-select:disabled { color: var(--vscode-disabledForeground); }
+.monaco-workbench.rb-workbench .rb-insp-option-block { margin: 0 4px 6px 16px; }
+.monaco-workbench.rb-workbench .rb-insp-option-label { margin-bottom: 4px; white-space: pre; }
+.monaco-workbench.rb-workbench .rb-insp-option-inner { margin-left: 24px; }
+.monaco-workbench.rb-workbench .rb-insp-option-line { display: flex; align-items: center; }
+.monaco-workbench.rb-workbench .rb-insp-option-line > .rb-insp-option-choice.rb-clone-select { margin: 0 0 4px 6px; }
+.monaco-workbench.rb-workbench .rb-insp-option-group > .rb-insp-option-inner { margin-left: 16px; }
+.monaco-workbench.rb-workbench .rb-insp-option-group > .rb-insp-options-title { margin: 12px 0 8px 16px; }
+.monaco-workbench.rb-workbench .rb-insp-option-choice.rb-clone-select { flex: none; width: auto; min-width: 86px; height: 28px; min-height: 0; margin: 0; }
+.monaco-workbench.rb-workbench .rb-insp-option > .rb-settings-input { flex: none; width: 82px; height: 28px; min-height: 0; box-sizing: border-box; }
+.monaco-workbench.rb-workbench .rb-insp-option-field.rb-settings-input { display: block; width: 298px; max-width: 100%; height: 28px; min-height: 0; box-sizing: border-box; }
+.monaco-workbench.rb-workbench .rb-insp-option-list { display: flex; width: 316px; max-width: 100%; height: 114px; box-sizing: border-box; border: 1px solid var(--vscode-panel-border, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-insp-option-rows { flex: 1 1 auto; min-width: 0; overflow: auto; outline: none; }
+.monaco-workbench.rb-workbench .rb-insp-option-row { display: grid; align-items: center; height: 25px; cursor: default; }
+.monaco-workbench.rb-workbench .rb-insp-option-row > span { min-width: 0; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.monaco-workbench.rb-workbench .rb-insp-option-row > span:has(> input) { padding: 0; }
+.monaco-workbench.rb-workbench .rb-insp-option-row .rb-settings-input { width: 100%; height: 24px; min-height: 0; box-sizing: border-box; padding: 0 3px; }
+.monaco-workbench.rb-workbench .rb-insp-option-row[aria-selected="true"], .monaco-workbench.rb-workbench .rb-insp-option-name[aria-selected="true"] { background: var(--vscode-list-inactiveSelectionBackground); }
+.monaco-workbench.rb-workbench :is(.rb-insp-option-rows, .rb-insp-option-names):focus > [aria-selected="true"] { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
+.monaco-workbench.rb-workbench .rb-insp-option-head { position: sticky; top: 0; z-index: 1; border-bottom: 1px solid var(--vscode-panel-border, var(--rb-border)); background: var(--vscode-editorWidget-background); }
+.monaco-workbench.rb-workbench .rb-insp-option-tabs { display: flex; align-items: center; gap: 4px; height: 40px; }
+.monaco-workbench.rb-workbench .rb-insp-option-tabs > button { height: 28px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; }
+.monaco-workbench.rb-workbench .rb-insp-option-tabs > button[aria-selected="true"] { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
+.monaco-workbench.rb-workbench .rb-insp-option-boxes { display: flex; align-items: flex-start; }
+.monaco-workbench.rb-workbench .rb-insp-option-names { flex: none; min-width: 99px; outline: none; }
+.monaco-workbench.rb-workbench .rb-insp-option-name { display: flex; align-items: center; height: 25px; padding: 0 8px; white-space: nowrap; }
+.monaco-workbench.rb-workbench .rb-insp-option-page { flex: 1 1 auto; min-width: 0; }
+.monaco-workbench.rb-workbench :is(.rb-insp-option-tab, .rb-insp-option-page)[hidden] { display: none; }
+.monaco-workbench.rb-workbench .rb-insp-option-rule { height: 1px; margin: 8px 0 8px 16px; background: var(--vscode-panel-border, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-insp-option > .rb-ir-link { font: inherit; }
+.monaco-workbench.rb-workbench .rb-insp-option > .rb-ir-link:disabled { color: var(--vscode-disabledForeground) !important; text-decoration: none; cursor: default; }
 .monaco-workbench.rb-workbench .rb-insp-scopes { display: flex; min-height: 190px; margin-top: -6px; border: 1px solid var(--vscode-panel-border, var(--rb-border)); }
 .monaco-workbench.rb-workbench .rb-insp-scope-strip { flex: none; display: flex; flex-direction: column; border-right: 1px solid var(--vscode-panel-border, var(--rb-border)); }
 .monaco-workbench.rb-workbench .rb-insp-scope-grid { flex: 1 1 auto; min-width: 0; }
@@ -9789,7 +9826,6 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-dbgd-list { flex: 0 0 260px; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .monaco-workbench.rb-workbench .rb-dbgd-list > .rb-gitw-tree { padding: 5px 12px; border: 1px solid var(--vscode-panel-border, var(--rb-border)); }
 .monaco-workbench.rb-workbench .rb-dbgd-list .rb-gitw-twisty { margin: 0 3px 0 0; }
-.monaco-workbench.rb-workbench .rb-dbgd-list .rb-gitw-row > .rb-gitw-icon { color: var(--vscode-debugIcon-breakpointForeground, #db5c5c); }
 .monaco-workbench.rb-workbench .rb-dbgd-disabled > .rb-gitw-text { color: var(--vscode-disabledForeground); }
 .monaco-workbench.rb-workbench .rb-dbgd-details { flex: 1 1 0; display: flex; flex-direction: column; gap: 5px; min-width: 0; min-height: 0; overflow: hidden auto; padding: 0 8px 0 5px; }
 .monaco-workbench.rb-workbench .rb-dbgd-details > * { flex: none; }
@@ -9812,8 +9848,35 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-dbgd-section > hr { flex: 1 1 0; border: 0; border-top: 1px solid var(--vscode-panel-border, var(--rb-border)); }
 .monaco-workbench.rb-workbench .rb-dbgd-inner { padding-left: 12px; }
 .monaco-workbench.rb-workbench .rb-dbgd-details > .rb-dbgd-preview { flex: 1 0 78px; margin: 4px -8px 0 -5px; border: 1px solid var(--vscode-panel-border, var(--rb-border)); overflow: hidden; }
-.monaco-workbench.rb-workbench .rb-dbgd-line-mark { background: color-mix(in srgb, var(--vscode-debugIcon-breakpointForeground, #db5c5c) 28%, transparent); }
-.monaco-workbench.rb-workbench .rb-dbgd-glyph { color: var(--vscode-debugIcon-breakpointForeground, #db5c5c) !important; }
+/* The mark of a breakpoint (rocketbrainBreakpointLook.ts), recorded in orig-idea/pages-0296, pages-0487 and pages-0493: a disc for a line, a diamond for a
+   method, an eye for a field and a flash for an exception; an outline while it is off, yellow when it does not stop the program, grey while all are muted.
+   The sign at the top tells what the running program knows of it, the one below that it has a condition. */
+.monaco-workbench.rb-workbench .rb-bp { --rb-bp-color: var(--vscode-debugIcon-breakpointForeground, #db5c5c); --rb-bp-top: linear-gradient(transparent, transparent); --rb-bp-top-gap: linear-gradient(transparent, transparent); --rb-bp-low: linear-gradient(transparent, transparent); --rb-bp-low-gap: linear-gradient(transparent, transparent); }
+.monaco-workbench.rb-workbench :is(.rb-bp, .rb-bp-offer) { --rb-bp-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Ccircle cx='6' cy='6' r='6'/%3E%3C/svg%3E"); }
+.monaco-workbench.rb-workbench .rb-bp-off { --rb-bp-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cg fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='6' cy='6' r='5.25'/%3E%3C/g%3E%3C/svg%3E"); }
+.monaco-workbench.rb-workbench .rb-bp-method { --rb-bp-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cg stroke='%23000' stroke-width='1.2' stroke-linejoin='round'%3E%3Cpath d='M6 .9 11.1 6 6 11.1.9 6z'/%3E%3C/g%3E%3C/svg%3E"); }
+.monaco-workbench.rb-workbench .rb-bp-method.rb-bp-off { --rb-bp-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cg fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 .9 11.1 6 6 11.1.9 6z'/%3E%3C/g%3E%3C/svg%3E"); }
+.monaco-workbench.rb-workbench .rb-bp-field { --rb-bp-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath fill-rule='evenodd' d='M0 6C1.8 3.2 3.8 1.9 6 1.9S10.2 3.2 12 6c-1.8 2.8-3.8 4.1-6 4.1S1.8 8.8 0 6zM6 3.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 1 0 0-5z'/%3E%3Ccircle cx='6' cy='6' r='1.3'/%3E%3C/svg%3E"); }
+.monaco-workbench.rb-workbench .rb-bp-field.rb-bp-off { --rb-bp-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cg fill='none' stroke='%23000' stroke-width='1.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M.7 6C2.2 3.7 4 2.6 6 2.6S9.8 3.7 11.3 6C9.8 8.3 8 9.4 6 9.4S2.2 8.3.7 6z'/%3E%3Ccircle cx='6' cy='6' r='1.5'/%3E%3C/g%3E%3C/svg%3E"); }
+.monaco-workbench.rb-workbench .rb-bp-exception { --rb-bp-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cg stroke='%23000' stroke-width='1' stroke-linejoin='round'%3E%3Cpath d='M7.4.8 2.2 7h3.4l-.9 4.2L9.9 5H6.6z'/%3E%3C/g%3E%3C/svg%3E"); }
+.monaco-workbench.rb-workbench .rb-bp-exception.rb-bp-off { --rb-bp-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cg fill='none' stroke='%23000' stroke-width='1.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7.4.8 2.2 7h3.4l-.9 4.2L9.9 5H6.6z'/%3E%3C/g%3E%3C/svg%3E"); }
+.monaco-workbench.rb-workbench .rb-bp-free { --rb-bp-color: #f2c55c; }
+.monaco-workbench.rb-workbench .rb-bp-muted { --rb-bp-color: var(--vscode-icon-foreground, #ced0d6); }
+.monaco-workbench.rb-workbench .rb-bp-sure { --rb-bp-top: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cg fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m10.3 3.9 1.9 1.9 3.1-3.8'/%3E%3C/g%3E%3C/svg%3E"); }
+.monaco-workbench.rb-workbench .rb-bp-bad { --rb-bp-top: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cg fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m10.7 1.6 3.9 3.9m0-3.9-3.9 3.9'/%3E%3C/g%3E%3C/svg%3E"); }
+.monaco-workbench.rb-workbench :is(.rb-bp-sure, .rb-bp-bad) { --rb-bp-top-gap: radial-gradient(circle at 10.6px 1.7px, #000 3.6px, transparent 4.1px); }
+.monaco-workbench.rb-workbench .rb-bp-when { --rb-bp-low: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cg fill='none' stroke='%23000' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.4 10.4a1.9 1.9 0 1 1 2.8 1.7c-.7.4-.9.7-.9 1.4'/%3E%3Cpath d='M12.3 15.3v0'/%3E%3C/g%3E%3C/svg%3E"); --rb-bp-low-gap: radial-gradient(circle at 10.2px 9.4px, #000 3.7px, transparent 4.2px); }
+.monaco-workbench.rb-workbench .codicon-rocketbrain-breakpoint.rb-gitw-icon { position: relative; }
+.monaco-workbench.rb-workbench :is(.codicon-rocketbrain-breakpoint, .line-numbers.rb-bp-number, .line-numbers.rb-bp-offer)::before { content: ''; position: absolute; top: calc(50% - 6px); left: calc(50% - 6px); width: 12px; height: 12px; margin: 0; background: var(--rb-bp-color, var(--vscode-debugIcon-breakpointForeground, #db5c5c));
+	mask: var(--rb-bp-shape) center / 12px 12px no-repeat, var(--rb-bp-top-gap, linear-gradient(transparent, transparent)), var(--rb-bp-low-gap, linear-gradient(transparent, transparent)); mask-composite: subtract, add, add; }
+.monaco-workbench.rb-workbench :is(.codicon-rocketbrain-breakpoint, .line-numbers.rb-bp-number)::after { content: ''; position: absolute; top: calc(50% - 8px); left: calc(50% - 8px); width: 16px; height: 16px; background: var(--vscode-icon-foreground, #ced0d6); mask: var(--rb-bp-top) center / 16px 16px no-repeat, var(--rb-bp-low) center / 16px 16px no-repeat; }
+.monaco-workbench.rb-workbench .monaco-editor .line-numbers:is(.rb-bp-number, .rb-bp-offer) { color: transparent; }
+.monaco-workbench.rb-workbench .line-numbers:is(.rb-bp-number, .rb-bp-offer)::before { right: 2px; left: auto; }
+.monaco-workbench.rb-workbench .line-numbers.rb-bp-number::after { right: 0; left: auto; }
+.monaco-workbench.rb-workbench .line-numbers.rb-bp-offer:not(.rb-bp-number)::before { opacity: .4; }
+.monaco-workbench.rb-workbench .cgmr.rb-bp-away:not(.rocketbrain-fold-carried)::before, .monaco-workbench.rb-workbench .cgmr.rb-bp-away:not(.rocketbrain-fold-carried)::after { display: none; }
+.monaco-workbench.rb-workbench .rb-bp-ground { background: color-mix(in srgb, var(--vscode-debugIcon-breakpointForeground, #db5c5c) 20%, transparent); }
+.monaco-workbench.rb-workbench .view-overlays :has(> :is(.debug-top-stack-frame-line, .debug-focused-stack-frame-line)) > .rb-bp-ground { display: none; }
 /* The popup of one breakpoint below its mark (docs/desktop-04870-breakpoint-popup.md). */
 .monaco-workbench.rb-workbench .rb-dbgd-popup { position: fixed; z-index: 60; display: flex; flex-direction: column; gap: 4px; box-sizing: border-box; width: 426px; padding: 8px 15px 13px 14px; border: 1px solid var(--vscode-editorHoverWidget-border, var(--rb-border)); border-radius: 8px; background: var(--vscode-editorHoverWidget-background, var(--vscode-editor-background)); color: var(--vscode-foreground); font-family: var(--vscode-font-family, sans-serif); font-size: 13px; box-shadow: 0 4px 16px var(--vscode-widget-shadow, transparent); }
 .monaco-workbench.rb-workbench .rb-dbgd-popup::before { content: ''; position: absolute; top: -8px; left: var(--rb-dbgd-arrow, 205px); width: 14px; height: 14px; border: solid var(--vscode-editorHoverWidget-border, var(--rb-border)); border-width: 1px 0 0 1px; background: inherit; transform: rotate(45deg); clip-path: polygon(0 0, 100% 0, 0 100%); }
@@ -10397,6 +10460,7 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-ir-gap { background: radial-gradient(circle at 4px -1px, transparent 4px, var(--vscode-editorLineNumber-foreground, #888) 4px, var(--vscode-editorLineNumber-foreground, #888) 5px, transparent 5.6px) 0 5px / 8px 6px repeat-x; opacity: .7; }
 /* The windows before an inspection. */
 .monaco-workbench.rb-workbench .rb-ir-boxes { display: flex; gap: 26px; }
+.monaco-workbench.rb-workbench .rb-ir-options { max-height: 260px; margin-left: -16px; overflow: auto; }
 .monaco-workbench.rb-workbench .rb-mk-group > .rb-ir-mask { gap: 4px; }
 .monaco-workbench.rb-workbench .rb-gitd .rb-ir-mask > .rb-dialog-input { flex: 1 1 0; min-width: 0; }
 .monaco-workbench.rb-workbench .rb-dv-ask > .rb-ir-profile { gap: 10px; margin-top: 12px; }

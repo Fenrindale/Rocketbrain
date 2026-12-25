@@ -1,16 +1,23 @@
 import { URI } from '../../base/common/uri.js';
 import type { IEditorService } from '../services/editor/common/editorService.js';
 import type { ITextFileService, ITextFileEditorModel } from '../services/textfile/common/textfiles.js';
-import type { IFileService } from '../../platform/files/common/files.js';
+import type { IFileService, IFileStatWithMetadata } from '../../platform/files/common/files.js';
 import type { IHostService } from '../services/host/browser/host.js';
 
 // BEGIN ROCKETBRAIN FILE CONFLICT
+/** What desktop/disk-news.cjs adds to the model of a file, and what Code OSS goes by there when it writes. */
+type RocketbrainWrittenModel = ITextFileEditorModel & { beforeWrite?: (isForced: boolean) => Promise<boolean>; lastResolvedFileStat?: IFileStatWithMetadata };
+type RocketbrainKnownText = { text: string; encoding: string | undefined };
+
 export class RocketbrainFileConflictController {
 	private readonly subscriptions: { dispose(): void }[] = [];
-	// What the disk held when the editor and the file were last the same: the text, or the etag of a save during which typing went on.
-	private readonly fileConflictBaselines = new Map<string, { text?: string; etag?: string }>();
-	private readonly fileConflictChecking = new Set<string>();
-	private readonly fileConflictPending = new Map<string, { model: ITextFileEditorModel; disk?: string;
+	// What the disk held when the editor and the file were last the same, and how it was read.
+	private readonly fileConflictBaselines = new Map<string, RocketbrainKnownText>();
+	// What the save that is running writes. Who types on has another text in the editor by the time it is done.
+	private readonly fileConflictWrites = new Map<string, RocketbrainKnownText>();
+	// The files that are being read, each with the look that has to follow because the disk told of it again.
+	private readonly fileConflictChecking = new Map<string, (() => Promise<void>) | undefined>();
+	private readonly fileConflictPending = new Map<string, { model: ITextFileEditorModel; disk?: string; encoding?: string;
 		mtime?: number; etag?: string; bufferVersion: number; unavailable?: 'missing' | 'error' }>();
 	private closeFileConflictDialog: (() => void) | undefined;
 	private activeFileConflictKey: string | undefined;
@@ -31,22 +38,20 @@ export class RocketbrainFileConflictController {
 	private installFileCacheConflictReview(): void {
 		const files = this.textFiles.files;
 		const remember = (model: ITextFileEditorModel) => {
-			if (model.resource.scheme === 'file' && model.isResolved() && !model.isDirty()) {
-				this.fileConflictBaselines.set(model.resource.toString(), { text: model.textEditorModel.getValue() });
-			}
-		};
-		// Who types on while a save is written has unsaved changes again before it is done. The text of the save is not known then, its etag is.
-		const rememberSave = (model: ITextFileEditorModel, etag: string) => {
-			if (model.resource.scheme === 'file' && model.isDirty()) this.fileConflictBaselines.set(model.resource.toString(), { etag });
-			else remember(model);
+			if (model.resource.scheme !== 'file') return;
+			(model as RocketbrainWrittenModel).beforeWrite = (isForced: boolean) => this.mayWrite(model, isForced);
+			if (!model.isDirty() && model.isResolved()) this.fileConflictBaselines.set(model.resource.toString(), this.textOf(model));
 		};
 		for (const model of files.models) remember(model);
 		this.subscriptions.push(files.onDidResolve(({ model }) => remember(model)));
-		this.subscriptions.push(files.onDidChangeDirty(model => remember(model)));
-		this.subscriptions.push(files.onDidSave(({ model, stat }) => rememberSave(model, stat.etag)));
-		this.subscriptions.push(files.onDidRevert(model => remember(model)));
+		this.subscriptions.push(files.onDidSave(({ model }) => {
+			const key = model.resource.toString(), written = this.fileConflictWrites.get(key);
+			this.fileConflictWrites.delete(key);
+			if (written) void this.reviewSave(model, written);
+		}));
 		this.subscriptions.push(files.onDidRemove(resource => {
 			this.fileConflictBaselines.delete(resource.toString());
+			this.fileConflictWrites.delete(resource.toString());
 			this.fileConflictPending.delete(resource.toString());
 			if (this.activeFileConflictKey === resource.toString()) this.closeFileConflictDialog?.();
 		}));
@@ -73,45 +78,132 @@ export class RocketbrainFileConflictController {
 		this.subscriptions.push({ dispose: () => {
 			this.closeFileConflictDialog?.();
 			this.fileConflictBaselines.clear();
+			this.fileConflictWrites.clear();
 			this.fileConflictPending.clear();
 		} });
+	}
+
+	private textOf(model: ITextFileEditorModel): RocketbrainKnownText {
+		return { text: model.textEditorModel?.getValue() ?? '', encoding: model.getEncoding() };
+	}
+
+	private async saveIsOver(model: ITextFileEditorModel): Promise<void> {
+		while (model.hasState(2 /* TextFileEditorModelState.PENDING_SAVE */)) {
+			await model.joinState(2 /* TextFileEditorModelState.PENDING_SAVE */).catch(() => { /* It tells of its error itself. */ });
+		}
+	}
+
+	/** Whether the file still holds the text, as far as it can. */
+	private async isOnDisk(resource: URI, disk: string, known: RocketbrainKnownText): Promise<boolean> {
+		if (disk === known.text) return true;
+		// The editor gives all lines of a file the same end.
+		const isMixed = /\r(?!\n)/u.test(disk) || /\r\n/u.test(disk) && /(?:^|[^\r])\n/u.test(disk), lines = (text: string) => text.replace(/\r\n?/gu, '\n');
+		if (isMixed && lines(disk) === lines(known.text)) return true;
+		// A character that the encoding lacks is written as another one.
+		const [there, written] = await Promise.all([disk, known.text].map(text => this.textFiles.getEncodedReadable(resource, text, { encoding: known.encoding })));
+		if (!('read' in there)) return !('read' in written) && there.equals(written);
+		if (!('read' in written)) return false;
+		for (;;) {
+			const part = there.read(), other = written.read();
+			if (!part || !other) return part === other;
+			if (!part.equals(other)) return false;
+		}
+	}
+
+	/**
+	 * Code OSS asks this right before it writes a file. A text of another program stays there until somebody has chosen in File Cache Conflict.
+	 * Without unsaved changes there is nothing to choose, and the tab takes the text of the file.
+	 */
+	private async mayWrite(model: RocketbrainWrittenModel, isForced: boolean): Promise<boolean> {
+		if (this.disposed) return true;
+		const resource = model.resource, key = resource.toString();
+		if (!isForced) {
+			if (this.fileConflictPending.has(key)) return false;
+			// A file that is gone is made again, and one that can't be read tells of it when it is written.
+			const baseline = this.fileConflictBaselines.get(key), encoding = baseline ? baseline.encoding : model.getEncoding();
+			const content = await this.textFiles.read(resource, { encoding }).catch(() => undefined);
+			// Of a text that was restored after a restart only the time of its file is known.
+			const known = model.lastResolvedFileStat, isOther = content && (baseline ? !await this.isOnDisk(resource, content.value, baseline) : content.mtime > (known?.mtime ?? Infinity));
+			if (isOther && content.value !== this.textOf(model).text) {
+				if (model.isDirty()) this.askForVersion(model, { disk: content.value, encoding, mtime: content.mtime, etag: content.etag });
+				else void this.loadFromDisk(model);
+				return false;
+			}
+			// This is the file that has been looked at. The write compares its time once more, in case it is another one by then.
+			if (content && known) model.lastResolvedFileStat = { ...known, mtime: content.mtime, etag: content.etag, size: content.size };
+		}
+		// Nothing is typed between this and the write.
+		this.fileConflictWrites.set(key, this.textOf(model));
+		return true;
+	}
+
+	/** Another program may have written while the save was running. Code OSS takes the time of that text for the one of its own. */
+	private async reviewSave(model: ITextFileEditorModel, written: RocketbrainKnownText): Promise<void> {
+		const resource = model.resource, key = resource.toString();
+		this.fileConflictBaselines.set(key, written);
+		await this.saveIsOver(model);
+		const content = await this.textFiles.read(resource, { encoding: written.encoding }).catch(() => undefined);
+		const isWritten = content && await this.isOnDisk(resource, content.value, written);
+		// The next save has a look of its own, and news tells of a file that is gone.
+		if (!content || this.disposed || this.fileConflictBaselines.get(key) !== written || model.hasState(2 /* TextFileEditorModelState.PENDING_SAVE */)) return;
+		if (!isWritten) await (model.isDirty() ? this.checkFileCacheConflict(model, true) : this.loadFromDisk(model));
+	}
+
+	private async loadFromDisk(model: ITextFileEditorModel): Promise<void> {
+		await this.saveIsOver(model);
+		if (this.disposed) return;
+		await model.resolve({ forceReadFromFile: true }).catch(() => { /* The tab shows what became of the file. */ });
+		// Somebody has typed before the text was there.
+		if (model.isDirty()) await this.checkFileCacheConflict(model, true);
+	}
+
+	private askForVersion(model: ITextFileEditorModel, found: { disk?: string; encoding?: string; mtime?: number; etag?: string; unavailable?: 'missing' | 'error' }): void {
+		if (!model.isResolved() || this.fileConflictPending.has(model.resource.toString())) return;
+		this.fileConflictPending.set(model.resource.toString(), { model, ...found, bufferVersion: model.textEditorModel.getVersionId() });
+		this.showNextFileCacheConflict();
 	}
 
 	private async checkFileCacheConflict(model: ITextFileEditorModel, observedChange: boolean, isNew = false): Promise<void> {
 		if (this.disposed || model.resource.scheme !== 'file' || !model.isDirty()) return;
 		const resource = model.resource;
 		const key = resource.toString();
-		if (this.fileConflictChecking.has(key) || this.fileConflictPending.has(key)) return;
+		if (this.fileConflictPending.has(key)) return;
+		if (this.fileConflictChecking.has(key)) {
+			if (observedChange) this.fileConflictChecking.set(key, () => this.checkFileCacheConflict(model, true, isNew));
+			return;
+		}
 		if (!observedChange && !this.fileConflictBaselines.has(key)) return;
-		this.fileConflictChecking.add(key);
+		this.fileConflictChecking.set(key, undefined);
 		try {
 			// The disk tells of a save before the save itself is done. What it wrote is no change of somebody else.
-			while (model.hasState(2 /* TextFileEditorModelState.PENDING_SAVE */)) {
-				await model.joinState(2 /* TextFileEditorModelState.PENDING_SAVE */).catch(() => { /* It tells of its error itself. */ });
-			}
+			await this.saveIsOver(model);
 			if (this.disposed || !model.isDirty()) return;
-			const bufferVersion = model.textEditorModel.getVersionId(), baseline = this.fileConflictBaselines.get(key);
+			const baseline = this.fileConflictBaselines.get(key), encoding = baseline ? baseline.encoding : model.getEncoding();
 			let disk: string | undefined;
 			let mtime: number | undefined;
 			let etag: string | undefined;
 			let unavailable: 'missing' | 'error' | undefined;
 			try {
-				const content = await this.textFiles.read(resource);
+				const content = await this.textFiles.read(resource, { encoding });
 				disk = content.value; mtime = content.mtime; etag = content.etag;
 			} catch {
 				unavailable = await this.fileService.exists(resource).then(
 					(exists): 'missing' | 'error' => exists ? 'error' : 'missing', (): 'error' => 'error');
 			}
-			if (this.disposed || !model.isDirty() || model.textEditorModel.getVersionId() !== bufferVersion) return;
-			// Read before or during a save: its own event brings the next look.
+			const isKnown = disk !== undefined && baseline !== undefined && await this.isOnDisk(resource, disk, baseline);
+			if (this.disposed || !model.isDirty()) return;
+			// Read before or during a save: that one has a look of its own.
 			if (model.hasState(2 /* TextFileEditorModelState.PENDING_SAVE */) || this.fileConflictBaselines.get(key) !== baseline) return;
-			if (disk !== undefined && (isNew || etag && etag === baseline?.etag)) { this.fileConflictBaselines.set(key, { text: disk }); return; }
-			if (!unavailable && (disk === baseline?.text || disk === model.textEditorModel.getValue())) return;
+			if (disk !== undefined && isNew) { this.fileConflictBaselines.set(key, { text: disk, encoding }); return; }
+			if (isKnown) return;
+			// Another program wrote what the editor has. What is typed from here on is a change of that.
+			if (disk !== undefined && disk === model.textEditorModel.getValue()) { this.fileConflictBaselines.set(key, { text: disk, encoding }); return; }
 			if (unavailable === 'error' && !observedChange) return;
-			this.fileConflictPending.set(key, { model, disk, mtime, etag, bufferVersion, unavailable });
-			this.showNextFileCacheConflict();
+			this.askForVersion(model, { disk, encoding, mtime, etag, unavailable });
 		} finally {
+			const next = this.fileConflictChecking.get(key);
 			this.fileConflictChecking.delete(key);
+			if (next) void next();
 		}
 	}
 
@@ -170,7 +262,7 @@ export class RocketbrainFileConflictController {
 					throw new Error('The editor changed while this dialog was open. Close and review the latest versions.');
 				}
 				let latest: { value: string; mtime: number; etag: string } | undefined;
-				try { latest = await this.textFiles.read(model.resource); } catch { /* Check whether it is still missing below. */ }
+				try { latest = await this.textFiles.read(model.resource, { encoding: conflict.encoding }); } catch { /* Check whether it is still missing below. */ }
 				if (!latest && (conflict.unavailable !== 'missing' || await this.fileService.exists(model.resource))) {
 					throw new Error('The disk version could not be verified. Your editor changes remain in memory.');
 				}
@@ -182,7 +274,7 @@ export class RocketbrainFileConflictController {
 					await model.revert({ force: true });
 				} else if (choice === 'keep') {
 					const snapshot = model.createSnapshot();
-					await this.textFiles.write(model.resource, snapshot, latest ? { mtime: latest.mtime, etag: latest.etag } : undefined);
+					await this.textFiles.write(model.resource, snapshot, { encoding: model.getEncoding(), ...(latest && { mtime: latest.mtime, etag: latest.etag }) });
 					if (model.isDirty() && model.textEditorModel.getVersionId() === conflict.bufferVersion) {
 						await model.revert({ force: true });
 					}

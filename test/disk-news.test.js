@@ -119,6 +119,125 @@ test('a tab is no longer struck through when the folder of its file is back', re
   Object.assign(typed.disk, { isThere: true, text: 'two', etag: 'b' }); await typed.change(FileChangeType.ADDED, 'd:/shop/src'); assert.deepEqual([typed.isStruck(), typed.shown.text], [false, 'one']);
 });
 
+/**
+ * The editor of files without its window: the text file service, its models, the file service and a disk in the memory are those of Code OSS with our
+ * changes, and so is the window File Cache Conflict. `write` is another program, `isTold: false` one that nobody has told of yet.
+ */
+async function fileEditors(t) {
+  const conflict = fs.readFileSync(path.join(__dirname, '..', 'desktop', 'workbench', 'rocketbrainFileConflict.ts'), 'utf8').replaceAll("'../../", "'./").replaceAll("'../services/", "'./workbench/services/");
+  const code = await load(`${conflict}
+    export { AbstractTextFileService, EncodingOracle } from './workbench/services/textfile/browser/textFileService.js'; export { TextFileEditorModelManager } from './workbench/services/textfile/common/textFileEditorModelManager.js';
+    export { TextFileEditorModel } from './workbench/services/textfile/common/textFileEditorModel.js'; export { TextFileSaveParticipant } from './workbench/services/textfile/common/textFileSaveParticipant.js';
+    export { FileService } from './platform/files/common/fileService.js'; export { InMemoryFileSystemProvider } from './platform/files/common/inMemoryFilesystemProvider.js'; export { extUri } from './base/common/resources.js'; export { URI }; export { VSBuffer, bufferToStream } from './base/common/buffer.js';`,
+  { own: /^(?:workbench\/services\/textfile\/(?:common|browser)\/\w+|workbench\/common\/editor\/(?:textEditorModel|editorModel)|platform\/files\/common\/(?:files|fileService|inMemoryFilesystemProvider|io))\.ts$/u, given: {
+    'editor/common/model/textModel.ts': `const factory = text => ({ text, getFirstLineText: () => text }), snapshot = snap => { let text = '', part; while ((part = snap.read()) !== null) text += part; return factory(text); };
+      export const createTextBufferFactoryFromStream = stream => new Promise((done, fail) => { let text = ''; stream.on('data', part => { text += part; }); stream.on('error', fail); stream.on('end', () => done(factory(text))); }), createTextBufferFactoryFromSnapshot = snapshot;`,
+    // Two encodings: one with 256 letters, and UTF-8 with a mark at the start.
+    'amdX.ts': `const isWide = name => /^utf-?8/u.test(name), toLatin = text => Uint8Array.from(text, letter => letter.charCodeAt(0) > 255 ? 63 : letter.charCodeAt(0));
+      const library = { encodingExists: () => true, getDecoder: name => { const wide = new TextDecoder(); return { write: bytes => isWide(name) ? wide.decode(bytes, { stream: true }) : String.fromCharCode(...bytes), end: () => undefined }; },
+        getEncoder: (name, { addBOM }) => { let mark = addBOM ? '\\uFEFF' : ''; return { write: text => { const all = mark + text; mark = ''; return isWide(name) ? new TextEncoder().encode(all) : toLatin(all); }, end: () => undefined }; } };
+      export const importAMDNodeModule = async () => library;` } });
+  const loose = (own = {}) => new Proxy(own, { get: (_, key) => key in own ? own[key] : typeof key !== 'string' || key === 'then' ? undefined : /^on[A-Z]/u.test(key) ? () => ({ dispose() {} }) : () => undefined });
+  const event = () => { const list = new Set(); return { on: run => { list.add(run); return { dispose: () => list.delete(run) }; }, fire: value => { for (const run of [...list]) run(value); } }; };
+  /** The text of a tab. All its lines get the end that most of them have. */
+  const pageOf = (uri, first) => {
+    const changed = event(), even = text => { const ends = text.match(/\r\n|\r|\n/gu) ?? []; return text.replace(/\r\n|\r|\n/gu, ends.filter(end => end !== '\n').length > ends.length / 2 ? '\r\n' : '\n'); }, undone = [];
+    let now = { text: even(first), id: 1 }, version = 1; const become = (next, isUndoing = false) => { now = next; version++; changed.fire({ isUndoing, isRedoing: false }); };
+    return { uri, getValue: () => now.text, getVersionId: () => version, getAlternativeVersionId: () => now.id, getLanguageId: () => 'java', isDisposed: () => false, isAttachedToEditor: () => true, dispose() {}, pushStackElement() {}, onWillDispose: () => ({ dispose() {} }), onDidChangeLanguage: () => ({ dispose() {} }), onDidChangeContent: changed.on,
+      createSnapshot() { let text = now.text; return { read() { const part = text; text = null; return part; } }; }, put(text) { if (even(text) === now.text) return; undone.push(now); become({ text: even(text), id: version + 1 }); }, undo() { become(undone.pop(), true); } };
+  };
+  let backup; const pages = new Map(), isMuted = { now: false }, provider = new code.InMemoryFileSystemProvider(), told = provider.onDidChangeFile; t.after(() => provider.dispose());
+  Object.defineProperty(provider, 'onDidChangeFile', { value: run => told(changes => { if (!isMuted.now) run([...changes]); }) });
+  const fileService = new code.FileService(loose()); t.after(() => fileService.dispose()); fileService.registerProvider('file', provider); await provider.mkdir(code.URI.file('/shop'));
+  const known = { fileService, uriIdentityService: { extUri: code.extUri, asCanonicalUri: uri => uri }, progressService: { withProgress: (_, run) => run({ report() {} }) }, filesConfigurationService: loose({ preventSaveConflicts: () => true }),
+    modelService: loose({ getModel: uri => pages.get(uri.toString()) ?? null, createModel({ text }, _, uri) { const page = pageOf(uri, text); pages.set(uri.toString(), page); return page; }, updateModel(page, { text }) { page.put(text); } }),
+    workingCopyService: loose({ registerWorkingCopy: () => ({ dispose() {} }) }), workingCopyBackupService: loose({ resolve: async () => backup }), labelService: loose({ getUriLabel: () => 'Till.java' }), languageService: loose({ createByFilepathOrFirstLine: () => ({ languageId: 'java' }) }), contextService: loose({ getWorkspace: () => ({ folders: [] }) }), environmentService: loose({ userRoamingDataHome: code.URI.file('/user'), untitledWorkspacesHome: code.URI.file('/untitled') }) };
+  // The services in the order of the constructor, as its source names them.
+  const make = (name, folder, ...own) => {
+    const source = fs.readFileSync(path.join(checkout, 'src/vs/workbench/services/textfile', folder, `${name.replace(/^./u, letter => letter.toLowerCase())}.ts`.replace('abstractTextFileService', 'textFileService').replace('encodingOracle', 'textFileService')), 'utf8').replaceAll('\r\n', '\n');
+    const from = source.indexOf('\tconstructor(', source.search(RegExp(`class ${name}\\b`, 'u'))), names = [...source.slice(from, source.indexOf('\n\t) {', from)).matchAll(/^\t\t@I\w+ (?:(?:private|protected) )?(?:readonly )?(\w+):/gmu)].map(match => match[1]);
+    return new code[name](...own, ...names.map(service => known[service] ?? loose()));
+  };
+  known.instantiationService = { createInstance: (Class, ...own) => { const name = Object.keys(code).find(key => code[key] === Class); return make(name, name === 'EncodingOracle' ? 'browser' : 'common', ...own); } };
+  const textFiles = known.textFileService = make('AbstractTextFileService', 'browser'); t.after(() => textFiles.dispose()); const failed = []; textFiles.files.saveErrorHandler = { onSaveError: error => failed.push(error) };
+  /** As much of a page as the window needs. */
+  const element = () => { const item = { children: [], listeners: {}, style: {}, setAttribute() {}, append(...parts) { for (const part of parts) { item.children.push(part); part.parent = item; } }, remove() { const { children } = item.parent; children.splice(children.indexOf(item), 1); }, addEventListener(name, run) { item.listeners[name] = run; }, focus() {}, ownerDocument: { createElement: element } }; return item; };
+  const root = element(), focus = event(), controller = new code.RocketbrainFileConflictController(root, { onDidActiveEditorChange: () => ({ dispose() {} }) }, textFiles, fileService, { onDidChangeFocus: focus.on }); t.after(() => controller.dispose());
+  const bytes = text => Buffer.isBuffer(text) ? text : Buffer.from(text), write = provider.writeFile.bind(provider), pause = (time = 40) => wait(time); let after; const quietly = async run => { isMuted.now = true; await pause(20); await run(); await pause(20); isMuted.now = false; };
+  // The editor writes, and `after` runs before it asks for the time of the file.
+  provider.writeFile = async (...args) => { await write(...args); const run = after; after = undefined; await run?.(); };
+  let count = 0; const how = { create: true, overwrite: true, unlock: false, atomic: false };
+  return { code, textFiles, failed, pause, focus: async () => { focus.fire(true); await pause(); }, isAsked: () => root.children.length > 0, async answer(label) { root.children[0].children[0].children.at(-1).children.find(item => item.textContent === label).listeners.click(); await pause(); },
+    /** A file and its tab. `kept`: unsaved text of the last session, and the time and the size that the file had then. */
+    async open(text, { kept, ...options } = {}) {
+      const uri = code.URI.file(`/shop/Till${++count}.java`); await write(uri, bytes(text), how); await pause(); if (kept) backup = { value: code.bufferToStream(code.VSBuffer.fromString(kept.text)), meta: kept }; const model = await textFiles.files.resolve(uri, options), page = pages.get(uri.toString()); backup = undefined;
+      return { uri, model, page, disk: async () => Buffer.from(await provider.readFile(uri)).toString(), raw: async () => Buffer.from(await provider.readFile(uri)), text: () => page.getValue(), isDirty: () => model.isDirty(), type: next => page.put(next), write: async (next, { isTold = true } = {}) => { await wait(3); return isTold ? write(uri, bytes(next), how) : quietly(() => write(uri, bytes(next), how)); },
+        /** Ctrl+S. `during` runs when the text is on the disk and the editor doesn't know yet. */
+        async save({ during, ...more } = {}) { after = during; await model.save({ force: true, ...more }); await pause(); } };
+    } };
+}
+
+test('what another program writes while a save is running is in the tab, or is asked about', real, async t => {
+  const { open, failed, isAsked, answer } = await fileEditors(t);
+  for (const other of ['int out;', 'int outside, and longer;']) for (const isTold of [true, false]) {
+    const till = await open('int one;'); till.type('int two;'); await till.save({ during: () => till.write(other, { isTold }) });
+    assert.deepEqual([till.text(), till.isDirty(), await till.disk(), isAsked()], [other, false, other, false], 'nothing was unsaved, so the tab has the text of the file');
+    till.type(`${other} more`); await till.save(); assert.deepEqual([await till.disk(), till.isDirty(), isAsked()], [`${other} more`, false, false]);
+    // Somebody types on meanwhile: now there are two versions.
+    const typed = await open('int one;'); typed.type('int two;'); await typed.save({ during: async () => { typed.type('int two; int three;'); await typed.write(other, { isTold }); } });
+    assert.deepEqual([typed.text(), typed.isDirty(), await typed.disk(), isAsked()], ['int two; int three;', true, other, true]); await typed.save(); assert.equal(await typed.disk(), other, 'not written while the question is open');
+    if (isTold) { await answer('Load FS Changes'); assert.deepEqual([typed.text(), typed.isDirty(), await typed.disk()], [other, false, other]); }
+    else { await answer('Keep Memory Changes'); assert.deepEqual([typed.text(), typed.isDirty(), await typed.disk()], ['int two; int three;', false, 'int two; int three;']); }
+    assert.equal(isAsked(), false);
+  }
+  assert.deepEqual(failed, []);
+});
+
+test('no save writes over the text of another program without the question', real, async t => {
+  const { open, failed, isAsked, answer } = await fileEditors(t);
+  for (const other of ['int out;', 'int outside, and longer;']) for (const more of [{}, { reason: 2 }, { skipSaveParticipants: true }]) {
+    const till = await open('int one;'); await till.write(other, { isTold: false }); till.type('int two;');
+    for (let round = 0; round < 2; round++) { await till.save(more); assert.deepEqual([await till.disk(), till.text(), till.isDirty(), isAsked()], [other, 'int two;', true, true], 'asked at each save'); await answer('Cancel'); assert.equal(isAsked(), false); }
+    // Who has chosen to write over it is not asked once more.
+    await till.save({ ...more, ignoreModifiedSince: true }); assert.deepEqual([await till.disk(), till.isDirty(), isAsked()], ['int two;', false, false]);
+    // Ctrl+S in a tab without changes writes the file as well. There is nothing to choose.
+    await till.write(other, { isTold: false }); assert.equal(till.text(), 'int two;'); await till.save(more); assert.deepEqual([await till.disk(), till.text(), till.isDirty(), isAsked()], [other, other, false, false]);
+  }
+  // Unsaved text that was kept over a restart. Its file is another one since, or still the same.
+  for (const mtime of [1, Date.now() + 60_000]) {
+    const till = await open('int out;', { kept: { text: 'int two;', mtime, ctime: 1, size: 8, etag: 'old' } }); assert.deepEqual([till.text(), till.isDirty()], ['int two;', true]); await till.save();
+    assert.deepEqual([await till.disk(), isAsked()], mtime === 1 ? ['int out;', true] : ['int two;', false]); if (isAsked()) { await answer('Load FS Changes'); assert.deepEqual([till.text(), till.isDirty()], ['int out;', false]); }
+  }
+  assert.deepEqual(failed, []);
+});
+
+test('the question stays away where nobody else has written', real, async t => {
+  const { open, failed, isAsked, focus } = await fileEditors(t); const quiet = async (till, text, disk = text) => { await focus(); assert.deepEqual([till.text(), await till.disk(), isAsked()], [text, disk, false]); };
+  // Typing goes on during each of the saves, and they follow each other at once.
+  const till = await open('0'); for (let round = 1; round < 6; round++) { till.type(`${round}`); await till.save({ during: () => till.type(`${round}, typed`) }); assert.deepEqual([till.isDirty(), await till.disk()], [true, `${round}`]); await focus(); assert.equal(isAsked(), false); }
+  const saves = []; for (let round = 0; round < 5; round++) { till.type(`fast ${round}`); saves.push(till.save()); await Promise.resolve(); } await Promise.all(saves); await quiet(till, 'fast 4');
+  // Undo during a save: the file has the newer text, and the older one is unsaved.
+  till.type('newer'); await till.save({ during: () => { till.page.undo(); assert.equal(till.isDirty(), true); } }); assert.deepEqual([till.text(), await till.disk(), till.isDirty()], ['fast 4', 'newer', true]); await focus(); assert.equal(isAsked(), false); await till.save(); await quiet(till, 'fast 4'); assert.equal(till.isDirty(), false);
+  // Who throws the changes away during a save, and closes the tab with that, has nothing unsaved after it. A tab would come back for it.
+  for (const soft of [true, false]) { const left = await open('int one;'); left.type('int two;'); await left.save({ during: async () => { left.type('int two; int three;'); await left.model.revert({ soft }); } }); assert.deepEqual([left.isDirty(), await left.disk()], [false, 'int two;']); }
+  // The other program wrote what the tab has. What comes after that is a change of it.
+  till.type('the same and longer'); await till.write('the same and longer'); await focus(); till.type('the same, typed on'); await focus(); assert.equal(isAsked(), false); await till.save(); await quiet(till, 'the same, typed on');
+  // Lines that end in two ways, a mark at the start, and letters that the encoding lacks.
+  const mixed = await open('int one;\r\nint two;\nint three;\r\n'); mixed.type(`${mixed.text()}int four;`); await focus(); assert.equal(isAsked(), false); await mixed.save(); await quiet(mixed, 'int one;\r\nint two;\r\nint three;\r\nint four;');
+  const marked = await open('\uFEFFint one;'); assert.equal(marked.text(), 'int one;'); marked.type('int two;'); await focus(); assert.equal(isAsked(), false); await marked.save(); await quiet(marked, 'int two;', '\uFEFFint two;');
+  const latin = await open(Buffer.from('caf\u00E9', 'latin1'), { encoding: 'windows1252' }); assert.equal(latin.text(), 'caf\u00E9'); latin.type('caf\u00E9 \uAC00'); await focus(); assert.equal(isAsked(), false); await latin.save(); latin.type('caf\u00E9 \uAC00!'); await focus(); await latin.save();
+  assert.deepEqual([latin.text(), (await latin.raw()).toString('latin1'), isAsked(), latin.isDirty()], ['caf\u00E9 \uAC00!', 'caf\u00E9 ?!', false, false]);
+  // The same text in another encoding, chosen for the file.
+  await latin.model.setEncoding('utf8', 0); await wait(40); assert.deepEqual([await latin.disk(), isAsked(), latin.isDirty()], ['caf\u00E9 \uAC00!', false, false]);
+  assert.deepEqual(failed, []);
+});
+
+test('Keep Memory Changes writes the file in its encoding', real, async t => {
+  const { open, isAsked, answer } = await fileEditors(t), latin = await open(Buffer.from('caf\u00E9', 'latin1'), { encoding: 'windows1252' });
+  latin.type('caf\u00E9, two'); await latin.write(Buffer.from('caf\u00E9, out', 'latin1')); await wait(40); assert.equal(isAsked(), true); await answer('Keep Memory Changes');
+  assert.deepEqual([latin.text(), (await latin.raw()).toString('latin1'), latin.isDirty(), isAsked()], ['caf\u00E9, two', 'caf\u00E9, two', false, false]);
+});
+
 test('Right on a row is not lost while the tree is read anew', { skip: real.skip || runtime.skip || false }, async t => {
   const script = await bundle(`export { AsyncDataTree } from './base/browser/ui/tree/asyncDataTree.js'; import './workbench/browser/actions/listCommands.js'; export { rules } from './platform/keybinding/common/keybindingsRegistry.js';`,
     { own: /^(?:base\/browser\/|workbench\/browser\/actions\/listCommands\.ts$)/u, given: { 'platform/keybinding/common/keybindingsRegistry.ts': 'export const rules = [], KeybindingWeight = {}, KeybindingsRegistry = { registerCommandAndKeybindingRule: rule => { rules.push(rule); } };' }, format: 'iife', globalName: 'code', platform: 'browser' });

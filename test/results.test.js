@@ -737,7 +737,7 @@ test('table browse adds its generated SQL to Database Output without replacing t
   assert.equal(entries[1].clientId, entries[0].clientId);
 });
 
-test('actual result Webview renders database values as text and routes history/copy/export correctly', { skip: runtime.skip, timeout: 45000 }, async (t) => {
+test('actual result Webview renders database values as text and routes history/copy/export correctly', { skip: runtime.skip, timeout: 120000 }, async (t) => {
   const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });

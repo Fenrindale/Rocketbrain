@@ -1738,7 +1738,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (executionSql === undefined) return;
     state.running.add(binding.id); updateStatus();
     const source = session ? `${consoleLabel(binding.id)} · ${binding.id} · ${session.readOnly ? 'read only' : session.autocommit ? 'writes · auto commit' : 'writes · manual commit'}` : 'Offline demo · SQLite · sample data';
-    const outputOpenOption = normalizeDatabaseOutputOption(vscode.workspace.getConfiguration('rocketbrain.database')
+    const outputOpenOption = normalizeDatabaseOutputOption(vscode.workspace.getConfiguration('rocketbrain.database', null)
       .get('openToolWindowAfterQueryExecution', 'allOutput'));
     let id, finished = false, queryAnchor, inlineQuery = false, mark, startedAt;
     const sameConsole = () => {
@@ -2049,7 +2049,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       !sqlDrafts.isRecovered(document) &&
       !require('./db/federated-select').isFederatedDocument(document);
     const live = operational && !dedicated && state.mysql && !state.offlineMetadata && vscode.workspace.isTrusted;
-    const run = operational && (dedicated ? vscode.workspace.isTrusted && (Boolean(route) || consoleOpen || connectable(document)) :
+    // A file keeps the route to its data source after that was removed: nothing runs or is explained there.
+    const run = operational && (dedicated ? vscode.workspace.isTrusted && (Boolean(route) && !lostSource(document) || consoleOpen || connectable(document)) :
       !state.offlineMetadata && (state.mysql || sampleData) && (vscode.workspace.isTrusted || !state.mysql));
     return { run, edit, live, offlineDemo: sampleData && !dedicated && !state.mysql && !state.offlineMetadata,
       epoch: state.epoch, binding: binding?.id, profile: route?.id, profileRevision: route?.key,

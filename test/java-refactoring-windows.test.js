@@ -38,8 +38,8 @@ const shop = `class Shop {
 }
 `;
 
-/** A small editor with two files. engine: what the requests of the language server answer, a whole text standing for the edit. */
-function app({ files = { [TILL]: till, [SHOP]: shop }, language = 'java', engine = {}, answers = {}, places = {} } = {}) {
+/** A small editor with two files. engine: what the requests of the language server answer, a whole text standing for the edit. typing: what is typed as soon as a change is there. */
+function app({ files = { [TILL]: till, [SHOP]: shop }, language = 'java', engine = {}, answers = {}, places = {}, typing } = {}) {
   const log = [], seen = { [WINDOW]: [], [INPLACE]: [], [HINT]: [], [POPUP]: [], [TAB]: [] }, handlers = new Map(), texts = { ...files }, store = new Map();
   const documents = Object.keys(files).map(id => ({ uri: new Uri(id), languageId: language, isClosed: false, isDirty: false, getText: () => texts[id], offsetAt: point => offsetAt(texts[id], point), positionAt: offset => { const { line, character } = pointAt(texts[id], offset); return new Position(line, character); } }));
   const editor = { document: documents[0], options: { tabSize: 4, insertSpaces: true }, selection: undefined };
@@ -49,7 +49,7 @@ function app({ files = { [TILL]: till, [SHOP]: shop }, language = 'java', engine
     workspace: { isTrusted: true, textDocuments: documents, getWorkspaceFolder: uri => /^file:/u.test(String(uri)) ? {} : undefined, openTextDocument: async uri => documents.find(item => String(item.uri) === String(uri)), applyEdit: async change => {
       const all = new Map();
       for (const item of change.items) all.set(item.uri, [...all.get(item.uri) ?? [], { start: offsetAt(texts[item.uri], item.range.start), end: offsetAt(texts[item.uri], item.range.end), text: item.text }]);
-      for (const [uri, edits] of all) texts[uri] = changed(texts[uri], edits);
+      for (const [uri, edits] of all) texts[uri] = changed(texts[uri], edits); if (typing) texts[TILL] = typing(texts[TILL]);
       state.renamed.push(...change.renamed); return true;
     } },
     commands: { registerCommand: (id, run) => { handlers.set(id, run); return { dispose: () => handlers.delete(id) }; },
@@ -120,6 +120,9 @@ test('a constant needs nothing of the object, and its window has the recorded ch
   assert.deepEqual([window.title, window.ok, window.preview ?? false], ['Introduce Constant', 'OK', false]);
   assert.deepEqual([list.value, list.options.map(option => option.label)], ['public', ['Escalate', 'Private', 'Package local', 'Protected', 'Public']]);
   assert.ok(one.texts[TILL].includes('private static final int FOUR = 4;') && one.texts[TILL].includes('total(FOUR)'), one.texts[TILL]);
+  // The caret goes to the new name, unless somebody has typed on by then.
+  const caret = offsetAt(one.texts[TILL], one.editor.selection.start); assert.equal(one.texts[TILL].slice(caret, caret + 5), 'FOUR)');
+  const typed = app({ engine: { extractConstant: { changes: { [TILL]: constant }, named: constant.indexOf('INT = 4'), length: 3 } }, answers: { [INPLACE]: { action: 'more', name: 'FOUR', options: [] }, [WINDOW]: pressing('refactor') }, typing: text => text.replace('total(FOUR);', 'total(FOUR);x') }); typed.select('total(4)', 6, 1); const { selection } = typed.editor; await typed.run('constant'); assert.ok(typed.texts[TILL].includes('total(FOUR);x')); assert.equal(typed.editor.selection, selection);
 });
 
 test('a parameter is written with its callers, or with the old method above it', async () => {

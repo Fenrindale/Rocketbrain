@@ -14,6 +14,7 @@ const DESKTOP = 'rocketbrain.desktop.refactoring.';
 const CHECK = 'rocketbrain.java.refactoring.check', APPLY = 'rocketbrain.java.refactoring.apply';
 /** Something the person can do nothing wrong about: shown at the caret. */
 class Hint extends Error {}
+const CHANGED = 'The code changed in the meantime. Start the refactoring again.';
 
 const overlaps = (a, b) => a.start < b.end && b.start < a.end || a.start === b.start && a.end === b.end;
 
@@ -78,7 +79,7 @@ function createRefactoringTools(vscode, { java, request: send, state, describe }
   const isSame = async file => await read(file.uri) === file.before;
   /** Writes a plan. Its created are new files with their text, its deleted are files that go away. left: places of usages that were excluded in the preview. calls: all of them, when their values change as well, and name: what they call then. */
   async function write(plan, { left = [], calls, name, label = 'Refactoring' } = {}) {
-    for (const file of plan.files) if (!await isSame(file)) throw new Hint('The code changed in the meantime. Start the refactoring again.');
+    for (const file of plan.files) if (!await isSame(file)) throw new Hint(CHANGED);
     for (const { uri } of plan.created ?? []) if (await fs.stat(uri.fsPath).then(() => true, () => false)) throw new Hint(`There is already a file '${uri.path.split('/').at(-1)}' in this folder.`);
     const edit = new vscode.WorkspaceEdit(), metadata = { needsConfirmation: false, label };
     for (const { uri, text } of plan.created ?? []) edit.createFile(uri, { overwrite: false, ignoreIfExists: false, contents: new TextEncoder().encode(text) }, metadata);
@@ -196,7 +197,8 @@ function createRefactoringTools(vscode, { java, request: send, state, describe }
   return { vscode, java, request, execute, place, context, engine, planOf, textAfter, write, ask, preview, offer, pointOf, choose, hint, settings, keep, symbol, references, baseOf, methodLabel, command, read,
     /** The next refactoring starts in this document, which needn't be open in an editor. */
     from(document, offset) { const point = document.positionAt(offset); given = { document, options: {}, selection: { start: point, end: point, active: point } }; },
-    inplace: value => execute(`${DESKTOP}inplace`, value), dispose() { for (const item of subscriptions) item.dispose(); } };
+    /** Lets a name be written in the editor. Its places are those of the text that was read, so they mean nothing in another one. */
+    inplace(at, value) { if (at.document.getText() !== at.text) throw new Hint(CHANGED); return execute(`${DESKTOP}inplace`, { ...value, version: at.document.version }); }, dispose() { for (const item of subscriptions) item.dispose(); } };
 }
 
-module.exports = { APPLY, CHECK, DESKTOP, Hint, createRefactoringTools };
+module.exports = { APPLY, CHANGED, CHECK, DESKTOP, Hint, createRefactoringTools };

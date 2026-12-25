@@ -418,6 +418,7 @@
     document.addEventListener('pointerdown', event => {
       if (!menu.hidden && !header.contains(event.target)) closeMore();
     });
+    window.addEventListener('blur', () => { if (!menu.hidden) closeMore(); });
     document.addEventListener('keydown', event => {
       if (event.key !== 'Escape' || menu.hidden) return;
       closeMore();
@@ -680,6 +681,8 @@
     clear.setAttribute('aria-label', 'Clear All');
     clear.tabIndex = -1;
     outputSide.append(clear);
+    // The title row and the toolbars have no menu, as in DataGrip. The window would open its own there, with Cut, Copy and Paste.
+    for (const bar of [$('database-output-tabs'), outputToolbar, outputControls, outputSide]) bar.addEventListener('contextmenu', event => { if (!event.target.closest('input, textarea')) event.preventDefault(); });
     outputLog.addEventListener('scroll', () => syncOutputPaneTools());
     for (const id of ['add-row', 'revert-selected', 'review', 'submit-changes', 'reload', 'cancel-result-query', 'transaction-mode'])
       new MutationObserver(() => syncOutputToolbar()).observe($(id), { attributes: true, attributeFilter: ['disabled', 'hidden'] });
@@ -786,7 +789,10 @@
       ['%', manual ? 'Changes remain pending until you commit or roll back' : 'Changes submitted to the database are auto-committed']]);
   }
   // WHERE and ORDER BY of a table stand above its rows, half of the width each, with the earlier ones behind the icon.
-  let shownTableQuery;
+  // `keptTexts` is what stood in each field when it was last written or asked with: what was typed since then stays. `askedTableQuery` is
+  // the query on its way to the host, whose record still has the one before, and `nextTableQuery` what was asked for behind it.
+  let shownTableQuery, askedTableQuery, nextTableQuery;
+  const keptTexts = { where: '', order: '' };
   /**
    * Makes a field of the bar a line of SQL: its words have the colours of a console, the bracket at the caret shows its partner, and
    * the columns of the table, functions and keywords are offered as soon as a word begins. The field itself keeps the caret and the
@@ -929,19 +935,29 @@
       toolIcon(clear, '×');
       clear.title = 'Clear';
       clear.setAttribute('aria-label', `Clear ${label}`);
-      clear.onclick = () => { input.value = ''; clear.hidden = true; field.paint(); if (current()?.tableQuery?.[kind]) queryTable(current(), { [kind]: '' }); else input.focus(); };
+      clear.onclick = () => { input.value = ''; clear.hidden = true; field.paint(); if (current()?.tableQuery?.[kind] || askedTableQuery?.[kind]) queryTable(current(), { [kind]: '' }); else input.focus(); };
       half.append(history, caption, field.box, clear);
       bar.append(half);
     }
     outputToolbar.after(bar);
   }
   const tableQueryBlocked = record => Boolean(record.state === 'running' || record.paging || record.editBusy || draft(record).pendingRequestId || editingCell?.id === record.id);
+  const readsTableRows = record => record.state === 'running' || Boolean(record.paging);
   function queryTable(record, change, fromField = false) {
-    if (!record?.tableQuery || tableQueryBlocked(record)) return;
+    if (!record?.tableQuery) return;
+    const isReading = readsTableRows(record);
+    if (tableQueryBlocked(record) && !isReading) return;
     const { where, order } = { ...record.tableQuery, ...change };
-    if (!fromField && where === record.tableQuery.where && order === record.tableQuery.order) return;
-    shownTableQuery = undefined;
-    vscode.postMessage({ type: 'queryTable', id: record.id, where, order });
+    if (!fromField && !isReading && !askedTableQuery && where === record.tableQuery.where && order === record.tableQuery.order) return;
+    for (const kind of Object.keys(change)) keptTexts[kind] = $('table-' + kind).value;
+    // The host reads one query at a time and leaves out a second one: it is asked for when the rows are there.
+    if (isReading || askedTableQuery) nextTableQuery = { ...nextTableQuery, ...change };
+    if (!isReading) askTableQuery(record, change);
+  }
+  function askTableQuery(record, change) {
+    const { where, order } = { ...record.tableQuery, ...askedTableQuery && { where: askedTableQuery.where, order: askedTableQuery.order }, ...change };
+    askedTableQuery = { where, order, requestId: `${record.id}:query:${++requestSequence}`, before: JSON.stringify([record.tableQuery.where, record.tableQuery.order]) };
+    vscode.postMessage({ type: 'queryTable', id: record.id, where, order, requestId: askedTableQuery.requestId });
   }
   function renderTableQueryBar(record) {
     const query = record.tableQuery ?? { where: '', order: '' }, shown = JSON.stringify([query.where, query.order]);
@@ -950,8 +966,23 @@
       if (query[kind] && known[0] !== query[kind]) rememberFilterBar(record, kind, query[kind]);
     }
     // The names of the columns come with the first rows: the fields are drawn again whenever the rows are.
-    if (shown !== shownTableQuery) for (const kind of ['where', 'order']) { $('table-' + kind).value = query[kind]; $(`table-${kind}-clear`).hidden = !query[kind]; }
-    shownTableQuery = shown;
+    // A record that was already on its way when Enter was pressed says nothing about the query: the fields wait for its answer.
+    if (askedTableQuery && !readsTableRows(record) && (shown !== askedTableQuery.before || record.editResponseId === askedTableQuery.requestId)) askedTableQuery = shownTableQuery = undefined;
+    if (!askedTableQuery && nextTableQuery && !tableQueryBlocked(record)) {
+      const next = nextTableQuery;
+      nextTableQuery = undefined;
+      // Changes of the grid that were not given up a moment ago are not asked about again.
+      if (!record.hasDraft && Object.entries(next).some(([kind, text]) => text.trim() !== query[kind])) askTableQuery(record, next);
+    }
+    if (!askedTableQuery && !nextTableQuery && shown !== shownTableQuery) {
+      for (const kind of ['where', 'order']) {
+        const input = $('table-' + kind);
+        // The query without its outer spaces is the same one, and the next word may be typed behind such a space.
+        if (input.value.trim() === query[kind]) keptTexts[kind] = input.value;
+        else if (input.value === keptTexts[kind]) input.value = keptTexts[kind] = query[kind];
+      }
+      shownTableQuery = shown;
+    }
     for (const kind of ['where', 'order']) tableFields[kind]?.paint();
   }
   const columnSql = (record, name) => record.result?.edit?.columns?.find(column => column.name === name)?.sqlName ?? (/^[A-Za-z_]\w*$/u.test(name) ? name : '"' + name.replaceAll('"', '""') + '"');
@@ -1625,6 +1656,7 @@
         if (!positionMenu.hidden) closePositionMenu();
       }
     });
+    window.addEventListener('blur', () => { if (!rowCountMenu.hidden) closeRowCountMenu(); if (!positionMenu.hidden) closePositionMenu(); });
     document.addEventListener('keydown', event => {
       if (event.key === 'Escape' && !customDialog.hidden) {
         closeCustomDialog();
@@ -8002,6 +8034,11 @@
     const popup = document.getElementById('result-extractor-popup');
     if (popup && !popup.contains(event.target)) closeDataExtractors();
   }, true);
+  // A press or a key beside this page is not told to it: the menus go with the focus, which stays where it went.
+  window.addEventListener('blur', () => {
+    closeHeaderMenu(); closeColumnMenu(); closeCellMenu(); closeLocalFilterPopup(); closeDataExtractors(); closeToolbarMenu(); closeValueDoc();
+    if (querySqlPopupResultId !== undefined) closeQuerySqlPopup();
+  });
   $('result-header-menu').addEventListener('keydown', event => {
     if (event.ctrlKey || event.altKey || event.metaKey) return;
     if (event.key === 'Escape') {

@@ -78,6 +78,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Pinned URI contract test failed.' }
           node --test test/command-completion-list.test.js test/java-postfix-typing.test.js test/code-folds-editor.test.js test/edit-keys.test.js test/disk-news.test.js test/java-gutter-breakpoints.test.js
           if ($LASTEXITCODE -ne 0) { throw 'Pinned completion list, fold or edit key test failed.' }
+          node --test --test-concurrency=2 test/java-argument-typing.test.js test/java-import-typing.test.js test/java-anonymous-class-typing.test.js test/java-command-introduce.test.js test/one-step-edit.test.js test/writers-typing.test.js test/sql-list-typing.test.js test/sql-completion-middle.test.js
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned typing test failed.' }
+          node --test --test-concurrency=2 test/context-menu-focus.test.js test/desktop-panel-title-layout.test.js test/desktop-bulb-place.test.js test/editor-tab-side-placement.test.js test/webview-frame.test.js test/debug-breakpoint-mode.test.js
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned window, tab, frame or breakpoint test failed.' }
 
       - name: Install Code OSS dependencies and compile Windows app
         shell: pwsh
@@ -106,6 +110,9 @@ jobs:
           $env:PATH = "$sdk;$env:PATH"
           Push-Location $source
           try {
+            # The Windows build does not stop at a wrong type or a name that a module never imports, so the types are asked for by themselves.
+            & { $PSNativeCommandUseErrorActionPreference = $false; npm run typecheck-client }
+            if ($LASTEXITCODE -ne 0) { Write-Host '::warning::The patched Code OSS source has type errors; see the lines above.' }
             npm run gulp -- vscode-win32-x64
             if ($LASTEXITCODE -ne 0) { throw 'Code OSS Windows source build failed.' }
           } finally {

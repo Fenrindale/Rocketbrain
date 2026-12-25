@@ -1,5 +1,6 @@
 import { showStructurePopup } from './rocketbrainProjectStructure.js';
 import type { StructureRow } from './rocketbrainProjectStructure.js';
+import { endWithFocus } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN RUN CONFIGURATIONS DIALOG
 // Run | Edit Configurations… and Edit configuration templates…: the Run/Debug Configurations dialog laid out as IntelliJ IDEA 2026.3
@@ -328,11 +329,11 @@ function runcOptionsPopup(host: RunConfigurationsHost, groups: [string, RuncOpti
 		}
 		state.toggle(item.option); draw();
 	};
-	const finish = () => {
+	const finish = (isBack = true) => {
 		if (closed) return;
 		closed = true;
 		document.removeEventListener('pointerdown', outside, true);
-		popup.remove(); previous?.focus?.();
+		popup.remove(); if (isBack) previous?.focus?.();
 	};
 	const outside = (event: Event) => { const target = event.target as Element | null; if (!popup.contains(target) && !target?.closest?.('.rb-ps-popup')) finish(); };
 	list.addEventListener('keydown', event => {
@@ -356,8 +357,9 @@ function runcOptionsPopup(host: RunConfigurationsHost, groups: [string, RuncOpti
 	popup.style.top = `${Math.max(4, Math.min(Math.round(anchor.y), view.innerHeight - size.height - 4))}px`;
 	select(Math.max(0, items.findIndex(({ option }) => state.live(option))));
 	document.addEventListener('pointerdown', outside, true);
+	endWithFocus(popup, () => finish(false), () => previous?.focus?.(), place => !!place.closest('.rb-ps-popup'));
 	list.focus();
-	return finish;
+	return () => finish();
 }
 
 export async function openRunConfigurationsDialog(host: RunConfigurationsHost, actions: RunConfigurationsActions, options: RunConfigurationsOptions = {}): Promise<void> {
@@ -1184,14 +1186,15 @@ export async function openRunConfigurationsDialog(host: RunConfigurationsHost, a
 		const area = el('textarea', 'rb-ps-input rb-runc-expanded'), box = input.getBoundingClientRect();
 		area.value = input.value.split(/ (?=-)/).join('\n'); area.spellcheck = false; area.setAttribute('aria-label', input.getAttribute('aria-label') ?? 'Text');
 		area.style.left = `${box.left}px`; area.style.top = `${box.top}px`; area.style.width = `${box.width}px`;
-		const finish = (keep: boolean) => {
+		const finish = (keep: boolean, isBack = true) => {
 			document.removeEventListener('pointerdown', outside, true);
 			if (keep) { input.value = area.value.split(/\r?\n/).map(line => line.trim()).filter(Boolean).join(' '); input.dispatchEvent(new view.Event('input')); }
-			area.remove(); input.focus();
+			area.remove(); if (isBack) input.focus();
 		};
 		const outside = (event: Event) => { if (event.target !== area) finish(true); };
 		area.addEventListener('keydown', event => { if (event.key === 'Escape') finish(false); else if (event.key === 'Enter' && event.shiftKey) finish(true); else { event.stopPropagation(); return; } event.preventDefault(); event.stopPropagation(); });
-		host.root.append(area); document.addEventListener('pointerdown', outside, true); area.focus();
+		// Going elsewhere keeps the text, as a press beside it does.
+		host.root.append(area); document.addEventListener('pointerdown', outside, true); endWithFocus(area, () => finish(true, false), () => input.focus()); area.focus();
 	};
 	// Macros: the macros with what they stand for, and a preview of the chosen one.
 	const macros = (draft: RuncDraft) => runcChild<string>(host, { title: 'Macros', width: 440, height: 606, ok: 'Insert' }, (inner, ok, finish) => {
@@ -1329,16 +1332,18 @@ export async function openRunConfigurationsDialog(host: RunConfigurationsHost, a
 		const balloon = el('div', 'rb-runc-balloon'), field = el('div', 'rb-runc-field'), input = el('input', 'rb-ps-input'), box = gear.getBoundingClientRect();
 		const folderOf = draft.place || (draft.shared?.includes('/') ? `${model.root}\\${draft.shared.slice(0, draft.shared.lastIndexOf('/')).replace(/\//g, '\\')}` : `${model.root}\\.run`);
 		input.type = 'text'; input.value = folderOf; input.setAttribute('aria-label', 'Store configuration file in'); input.spellcheck = false;
-		const end = el('span', 'rb-runc-field-icons'); end.append(tool('Browse…', 'folder', () => { void actions.pick({ title: 'Store configuration file in', folder: true, path: input.value }).then(path => { if (path) input.value = path; }); }));
+		// The chooser of a folder may stand in this window, and the balloon waits for it.
+		let isPicking = false;
+		const end = el('span', 'rb-runc-field-icons'); end.append(tool('Browse…', 'folder', () => { isPicking = true; void actions.pick({ title: 'Store configuration file in', folder: true, path: input.value }).then(path => { if (path) input.value = path; }).finally(() => { isPicking = false; }); }));
 		field.append(input, end); field.style.setProperty('--rb-runc-icons', '1');
-		const finish = (keep: boolean) => { document.removeEventListener('pointerdown', outside, true); balloon.remove(); if (keep && input.value.trim() !== folderOf) { draft.place = input.value.trim(); draft.changed = true; renderFooter(); } gear.focus(); };
+		const finish = (keep: boolean, isBack = true) => { document.removeEventListener('pointerdown', outside, true); balloon.remove(); if (keep && input.value.trim() !== folderOf) { draft.place = input.value.trim(); draft.changed = true; renderFooter(); } if (isBack) gear.focus(); };
 		const outside = (event: Event) => { if (!balloon.contains(event.target as Node)) finish(false); };
 		balloon.append(el('div', 'rb-runc-balloon-text', 'Store configuration file in:'), field, button('Done', () => finish(true), 'rb-ps-primary'));
 		balloon.addEventListener('keydown', event => { if (event.key === 'Escape') finish(false); else if (event.key === 'Enter') finish(true); else { event.stopPropagation(); return; } event.preventDefault(); event.stopPropagation(); });
 		host.root.append(balloon);
 		const size = balloon.getBoundingClientRect();
 		balloon.style.left = `${Math.max(4, Math.min(box.right - size.width + 14, view.innerWidth - size.width - 4))}px`; balloon.style.top = `${box.bottom + 6}px`;
-		document.addEventListener('pointerdown', outside, true); input.focus(); input.select();
+		document.addEventListener('pointerdown', outside, true); endWithFocus(balloon, () => finish(false, false), () => gear.focus(), () => isPicking); input.focus(); input.select();
 	};
 	const sharedOf = (draft: RuncDraft): string | boolean | null => {
 		if (!draft.store) return null;

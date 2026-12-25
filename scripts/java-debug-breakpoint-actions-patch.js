@@ -1,0 +1,92 @@
+'use strict';
+
+// Lets BreakpointActions see each request and each event of the adapter: what a breakpoint stops and logs is decided there.
+const replace = (source,before,after) => {
+  if (source.split(before).length !== 2) throw Error('Unexpected pinned Java breakpoint action source: ' + before.trim());
+  return source.replace(before,() => after);
+};
+
+function patchBreakpointActions(name,source) {
+  if (name === 'DebugAdapter.java') {
+    source = replace(source,'this.debugContext = new DebugAdapterContext(server, providerContext);',
+      'this.debugContext = BreakpointActions.context(server, providerContext);');
+    return replace(source,'    public CompletableFuture<Messages.Response> dispatchRequest(Messages.Request request) {\n',[
+      '    public CompletableFuture<Messages.Response> dispatchRequest(Messages.Request request) {',
+      '        return BreakpointActions.of(debugContext).around(request, this::handleRequest);',
+      '    }',
+      '',
+      '    private CompletableFuture<Messages.Response> handleRequest(Messages.Request request) {',
+      ''
+    ].join('\n'));
+  }
+  if (name === 'SetBreakpointsRequestHandler.java') {
+    source = replace(source,'import com.microsoft.java.debug.core.adapter.AdapterUtils;',
+      'import com.microsoft.java.debug.core.adapter.AdapterUtils;\nimport com.microsoft.java.debug.core.adapter.BreakpointActions;');
+    source = replace(source,'            // See the VSCode bug https://github.com/Microsoft/vscode/issues/36471.',[
+      '            for (int i = 0; i < toAdds.length; i++) {',
+      '                BreakpointActions.of(context).tell(toAdds[i], i);',
+      '            }',
+      '            // See the VSCode bug https://github.com/Microsoft/vscode/issues/36471.'
+    ].join('\n'));
+    source = replace(source,'                added[i].setAsync(context.asyncJDWP());',
+      '                BreakpointActions.carry(toAdds[i], added[i]);\n                added[i].setAsync(context.asyncJDWP());');
+    // One without a class will never be hit; the others only wait for theirs.
+    return replace(source,'                res.add(this.convertDebuggerBreakpointToClient(added[i], context));',[
+      '                Types.Breakpoint known = this.convertDebuggerBreakpointToClient(added[i], context);',
+      '                if (added[i].className() == null && sourcePath.endsWith(".java")) {',
+      '                    known.message = "No executable code found at this line";',
+      '                }',
+      '                res.add(known);'
+    ].join('\n'));
+  }
+  if (name !== 'EventHub.java') throw Error('Unknown Java breakpoint action site: ' + name);
+  source = replace(source,'import java.util.logging.Logger;','import java.util.ArrayList;\nimport java.util.List;\nimport java.util.logging.Logger;');
+  source = replace(source,'import com.sun.jdi.VMDisconnectedException;',
+    'import com.microsoft.java.debug.core.adapter.BreakpointActions;\nimport com.sun.jdi.VMDisconnectedException;');
+  source = replace(source,'    private boolean isClosed = false;',[
+    '    private boolean isClosed = false;',
+    '    private volatile BreakpointActions actions;',
+    '',
+    '    public void actions(BreakpointActions actions) {',
+    '        this.actions = actions;',
+    '    }',
+    '',
+    '    // Events whose expressions were evaluated first come from another thread than the others.',
+    '    private void tell(EventSet set, List<DebugEvent> events) {',
+    '        boolean shouldResume = true;',
+    '        synchronized (subject) {',
+    '            for (DebugEvent event : events) {',
+    '                if (!ForcedExecution.dispatchOwnedCursor(event)) {',
+    '                    subject.onNext(event);',
+    '                }',
+    '                shouldResume &= event.shouldResume;',
+    '            }',
+    '        }',
+    '        if (shouldResume) {',
+    '            set.resume();',
+    '        }',
+    '    }'
+  ].join('\n'));
+  source = replace(source,'                    boolean shouldResume = true;\n                    boolean muted','                    List<DebugEvent> events = new ArrayList<>();\n                    boolean muted');
+  source = replace(source,[
+    '                        if (!ForcedExecution.dispatchOwnedCursor(dbgEvent)) {',
+    '                            subject.onNext(dbgEvent);',
+    '                        }',
+    '                        shouldResume &= dbgEvent.shouldResume;',
+    ''
+  ].join('\n'),'                        events.add(dbgEvent);\n');
+  return replace(source,[
+    '                    if (shouldResume) {',
+    '                        set.resume();',
+    '                    }',
+    '                } catch (InterruptedException e) {'
+  ].join('\n'),[
+    '                    BreakpointActions taker = actions;',
+    '                    if (taker == null || !taker.take(events, () -> tell(set, events))) {',
+    '                        tell(set, events);',
+    '                    }',
+    '                } catch (InterruptedException e) {'
+  ].join('\n'));
+}
+
+module.exports = { patchBreakpointActions };

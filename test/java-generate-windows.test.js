@@ -110,6 +110,13 @@ test('the window of the accessors is about the field the caret stands in', async
   assert.deepEqual(await chosen(18, 'Getter'), ['* made: int']);
 });
 
+test('whoever types on when the members are there keeps the caret', async t => {
+  for (const typing of [undefined, text => text.replace('private Kind kind;', 'private Kind kind;x')]) {
+    const box = at(t, 'private Kind kind;', 18), { selection } = box.editor; box.seen.typing = typing; const after = await box.run('generate', 'Getter', take(['count'])); assert.ok(after['shop/Box.java'].includes('return count;'));
+    if (typing) assert.equal(box.editor.selection, selection); else assert.deepEqual(caretOf(box, after['shop/Box.java']), ['    public int getCount() {', '']);
+  }
+});
+
 test('getters and setters are written at the caret, for the fields that were chosen', async t => {
   const box = at(t, 'private Kind kind;', 18), after = await box.run('generate', 'Getter and Setter', take(['count', 'names'], { getter: 'records', setter: 'builder' })), [request] = box.seen.windows, text = after['shop/Box.java'];
   assert.deepEqual([request.title, request.width, request.height, request.ok, request.help, request.feet], ['Select Fields to Generate Getters and Setters', 750, 525, 'OK', true, [{ id: 'annotations', label: 'Copy all annotations', off: true }]]);

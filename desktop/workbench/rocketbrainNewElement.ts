@@ -1,3 +1,5 @@
+import { endWithFocus } from './rocketbrainToolWindowLayouts.js';
+
 // BEGIN ROCKETBRAIN NEW ELEMENT
 // The New popup (Alt+Insert), the popup that asks for a new file's name, and the New EditorConfig File and Create Resource Bundle
 // dialogs, laid out as IntelliJ IDEA and DataGrip 2026.3 show them (orig-idea and orig-dg/new-0292).
@@ -103,12 +105,12 @@ export function showNewListPopup(host: NewElementHost, request: NewListRequest):
 	};
 	return new Promise(resolve => {
 		let finished = false;
-		const finish = (id?: string) => {
+		const finish = (id?: string, isBack = true) => {
 			if (finished) return;
 			finished = true;
 			document.removeEventListener('pointerdown', outside, true);
 			if (host.closeDialog === close) host.closeDialog = undefined;
-			inner?.popup.remove(); popup.remove(); previous?.focus?.();
+			inner?.popup.remove(); popup.remove(); if (isBack) previous?.focus?.();
 			resolve(id);
 		};
 		const close = () => finish();
@@ -209,7 +211,7 @@ export function showNewListPopup(host: NewElementHost, request: NewListRequest):
 		field?.addEventListener('input', () => { query = field.value; render(); });
 		host.root.append(popup);
 		host.closeDialog = close;
-		document.addEventListener('pointerdown', outside, true);
+		document.addEventListener('pointerdown', outside, true); endWithFocus(popup, () => finish(undefined, false), () => previous?.focus?.(), place => !!inner?.popup.contains(place));
 		render();
 		if (anchor) {
 			const view = document.defaultView, size = popup.getBoundingClientRect();
@@ -279,13 +281,13 @@ export function showNewNamePopup(host: NewElementHost, request: NewNameRequest,
 	};
 	return new Promise(resolve => {
 		let finished = false, waiting = false, typed = 0;
-		const finish = (made: boolean) => {
+		const finish = (made: boolean, isBack = !made) => {
 			if (finished) return;
 			finished = true;
 			document.removeEventListener('pointerdown', outside, true);
 			if (host.closeDialog === close) host.closeDialog = undefined;
 			popup.remove();
-			if (!made) previous?.focus?.();
+			if (isBack) previous?.focus?.();
 			resolve(made);
 		};
 		const close = () => finish(false);
@@ -331,7 +333,8 @@ export function showNewNamePopup(host: NewElementHost, request: NewNameRequest,
 		});
 		host.root.append(popup);
 		host.closeDialog = close;
-		document.addEventListener('pointerdown', outside, true);
+		// While the name is answered, a message about it or the new file may have the focus.
+		document.addEventListener('pointerdown', outside, true); endWithFocus(popup, () => finish(false, false), () => previous?.focus?.(), () => waiting);
 		if (!names) select(0);
 		centerNewPopup(host, popup);
 		field.focus();

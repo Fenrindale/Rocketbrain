@@ -55,7 +55,8 @@ test('Ctrl+Enter in the console of a removed data source says that it was remove
 test('a SQL file whose data source was removed says so too, and one without a data source keeps its own way', async t => {
   const { folder, api, id, state, show, bar, said, shell } = await open(t), file = path.join(folder, 'intent.sql'), other = path.join(folder, 'other.sql');
   await fs.writeFile(file, 'select 1;\n'); await fs.writeFile(other, 'select 2;\n'); const document = await show(file); assert.equal(bar().Runnable, false);
-  await api.attachSqlFile(document.uri, { id, name: 'one' }); await flush(); assert.equal(bar().Runnable, true);
-  state.sources = []; await shell.vscode.window.showTextDocument(document); await flush(); assert.equal(bar().Runnable, true); assert.deepEqual(await said('rocketbrain.runQuery'), [FILE]);
+  await api.attachSqlFile(document.uri, { id, name: 'one' }); await flush(); assert.deepEqual(bar(), { Runnable: true, Autocommit: true, Explainable: true, Analysable: false }); assert.equal(api.canRunSql(document), true);
+  state.sources = []; await shell.vscode.window.showTextDocument(document); await flush(); assert.deepEqual(await said('rocketbrain.runQuery'), [FILE]);
+  assert.deepEqual(bar(), { Runnable: true, Autocommit: true, Explainable: false, Analysable: false }, 'as in a console: the key works, and nothing can be explained'); assert.equal(api.canRunSql(document), false, 'no action offers to run it');
   await show(other); assert.equal(bar().Runnable, false, 'the toolbar of the file asks for a data source there');
 });

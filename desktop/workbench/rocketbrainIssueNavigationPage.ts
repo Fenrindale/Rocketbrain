@@ -1,3 +1,4 @@
+import { endWithFocus } from './rocketbrainToolWindowLayouts.js';
 // BEGIN ROCKETBRAIN ISSUE NAVIGATION PAGE
 // Version Control > Issue Navigation as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-vcs-issue-navigation-0268.png
 // and .json, orig-dg the same page; the Add… menu in -add-0268.png and .json; its three dialogs in -link-0268, -youtrack-0268 and
@@ -160,7 +161,7 @@ export function createIssueNavigationPage(host: any, ctx: IssueNavigationContext
 		});
 		menu.append(...rows); mark();
 		layer.append(menu);
-		doc?.addEventListener('mousedown', outside, true);
+		doc?.addEventListener('mousedown', outside, true); endWithFocus(menu, close, () => anchor.focus());
 		closeChild = close;
 		menu.focus();
 	};

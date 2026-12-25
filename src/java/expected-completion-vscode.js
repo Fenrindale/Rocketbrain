@@ -5,6 +5,7 @@ const { completionHole,substitute,readCompletion,verifyCompletion } = require('.
 const { proposalHole,readProposalSite,jdtProposalCandidates,proposalExpression,verifyProposal,staticProposalCandidates,
   instanceProposalCandidates } = require('./expected-completion-proposals');
 const { collectionProposalCandidates } = require('./expected-collection-completion');
+const { writeStep } = require('../one-step-edit');
 const { lexJava } = require('../spring/java');
 const { anonymousChoices,writeAnonymous } = require('./anonymous-class');
 const { closeSuggestions } = require('../close-suggestions');
@@ -190,13 +191,9 @@ function createExpectedCompletion(vscode,{
     const desired=substitute(text,editHole,insert);
     reports.delete(report);
     if (desired===text) return {state:'already-complete',choice,expectedType:report.expectedType};
-    const range=new vscode.Range(document.positionAt(editHole.start),document.positionAt(editHole.end));
-    if (!await editor.edit(edit=>edit.replace(range,insert),{undoStopBefore:true,undoStopAfter:true})) {
+    const end=editHole.start+insert.length;
+    if (!await writeStep(vscode,editor,[{start:editHole.start,end:editHole.end,text:insert}],[end,end],{text,within:[editHole.start,editHole.end]})) {
       throw Error('The Java buffer changed while inserting the completed value.');
-    }
-    if (document.getText()===desired) {
-      const end=document.positionAt(editHole.start+insert.length);
-      editor.selection=new vscode.Selection(end,end);
     }
     return {state:'applied',choice,expectedType:report.expectedType};
   }

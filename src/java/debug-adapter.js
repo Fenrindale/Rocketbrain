@@ -15,13 +15,14 @@ function sameSource(raw, file) {
 
 // Own DAP transport: the public Java engine still owns Java/JDI semantics.
 class JavaDebugAdapter {
-  constructor(vscode, port, observe = () => {}, output, observeRequest = () => {}, sourceLines, verifiedFieldPort, sourceLinePort, onTemporaryChange = () => {}, consoleEncoding, consoleOptions) {
+  constructor(vscode, port, observe = () => {}, output, observeRequest = () => {}, sourceLines, verifiedFieldPort, sourceLinePort, onTemporaryChange = () => {}, consoleEncoding, consoleOptions, exceptionActions) {
     this.emitter = new vscode.EventEmitter(); this.onDidSendMessage = this.emitter.event;
     this.buffer = Buffer.alloc(0); this.mutations = new Set(); this.disposed = false; this.observe = observe; this.output = output;
     this.observeRequest = observeRequest;
     this.sourceLines=sourceLines;
     this.sourceLinePort=sourceLinePort;
     this.verifiedFieldPort=verifiedFieldPort;
+    this.exceptionActions=exceptionActions;
     this.vscode=vscode;
     this.temporaryBreakpoints = new TemporarySourceBreakpoints({
       write: message => this.write(message), publish: message => this.send(message), onChange: onTemporaryChange
@@ -33,7 +34,15 @@ class JavaDebugAdapter {
     this.socket.on('error', error => this.fail(error));
     this.socket.on('close', () => { if (!this.disposed && !this.program?.engineClosed()) { if (this.terminated) this.dispose(); else this.fail(new Error('Java debugger connection closed.')); } });
   }
-  send(message) { if (this.disposed) return; this.observe(message); this.emitter.fire(message); }
+  send(message) { this.flush(); this.fire(message); }
+  fire(message) { if (this.disposed) return; this.observe(message); this.emitter.fire(message); }
+  // A breakpoint that logs and does not stop gives a line for each round of a loop: the lines that came together go on together.
+  show(message) {
+    const body = message.type === 'event' && message.event === 'output' ? message.body : undefined;
+    if (body?.category !== 'console' || typeof body.output !== 'string' || Object.keys(body).length !== 2) return this.send(message);
+    if (this.lines) this.lines.body.output += body.output; else this.lines = { ...message, body: { ...body } };
+  }
+  flush() { const { lines } = this; this.lines = undefined; if (lines) this.fire(lines); }
   fail(error) {
     if (this.disposed) return;
     this.output?.appendLine(`Java debug transport: ${error.message}`);
@@ -43,6 +52,10 @@ class JavaDebugAdapter {
   read(chunk) {
     if (this.disposed) return;
     this.buffer = Buffer.concat([this.buffer, chunk]);
+    this.messages();
+    this.flush();
+  }
+  messages() {
     while (true) {
       const end = this.buffer.indexOf('\r\n\r\n');
       if (end < 0) { if (this.buffer.length > 8192) this.fail(new Error('Invalid DAP header.')); return; }
@@ -61,7 +74,7 @@ class JavaDebugAdapter {
       if (message.type === 'event' && message.event === 'terminated') this.terminated = true;
       const visible = this.temporaryBreakpoints.transform(message);
       const shown = visible && this.program ? this.program.fromEngine(visible) : visible;
-      if (shown) { this.send(shown); this.program?.afterEngine(shown); }
+      if (shown) { this.show(shown); this.program?.afterEngine(shown); }
     }
   }
   handleMessage(message) {
@@ -92,6 +105,9 @@ class JavaDebugAdapter {
         document.isDirty && document.uri.scheme==='file' && !document.uri.authority &&
         sameSource(message.arguments?.source?.path,document.uri.fsPath))) {
       outgoing={...message,arguments:{...message.arguments,sourceModified:true}};
+    }
+    if (message.type === 'request' && message.command === 'setExceptionBreakpoints' && this.exceptionActions) {
+      outgoing = { ...message, arguments: { ...message.arguments, rocketbrainActions: this.exceptionActions() } };
     }
     if (message.type === 'request' && message.command === 'setExpression') {
       const args = message.arguments || {};

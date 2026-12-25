@@ -2,8 +2,9 @@
 
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { jdtCommand, isMarked, markJdtCompletions, resolveJdtCompletion,
+const { bracketsLater, jdtCommand, isMarked, markJdtCompletions, resolveJdtCompletion,
   runOriginalCompletionCommand, showParametersLater } = require('../src/java/jdt-completion-acceptance');
+const { bracketsAfter } = require('../src/java/completion-list');
 
 class Range {
   constructor(start, end) { this.start = start; this.end = end; }
@@ -62,6 +63,11 @@ test('non-word and explicit insert/replace JDT edits are not broadened', () => {
   assert.equal(isMarked(result[1]),true);
 });
 
+test('the engine is not asked about a row that is not its own', async () => {
+  const own = { label: 'sealed', isOwn: true }, asked = [], resolve = async item => { asked.push(item.label); return item; }; assert.equal(await resolveJdtCompletion(vscode, own, {}, resolve), own); assert.deepEqual(asked, []);
+  await resolveJdtCompletion(vscode, { label: 'other' }, {}, resolve); assert.deepEqual(asked, ['other']);
+});
+
 test('failed JDT resolve restores its marked command and editor range', async () => {
   const original={command:'java.completion.accept',title:'Accept'};
   const item={label:'foo',range:new Range({line:0,character:0},position),command:original};
@@ -93,6 +99,22 @@ test('JDT resolve without a replacement command retains the original acceptance 
   assert.equal(resolved.command.command,jdtCommand);
   assert.equal(resolved.command.arguments[0],original);
   assert.equal(item.command.command,jdtCommand);
+});
+
+test('the caret goes into the empty brackets of a new object where a constructor takes something', async () => {
+  class Place { constructor(line, character) { Object.assign(this, { line, character }); } }
+  /** answers: how many parameters the constructors have that the engine names, for each question. meanwhile: what happens while it answers. */
+  const run = async ({ text = 'throw new Lamp()', answers = [[0, 1, 2]], meanwhile = () => {}, about = { isNew: true } } = {}) => {
+    const lines = [text], asked = [], select = (line, character) => ({ isEmpty: true, active: new Place(line, character) }), document = { languageId: 'java', isClosed: false, uri: 'Lamp.java', lineAt: line => ({ text: lines[line] }), getText: () => lines.join('\n'), offsetAt: ({ line, character }) => lines.slice(0, line).join('\n').length + Number(line > 0) + character, positionAt: offset => { const before = lines.join('\n').slice(0, offset).split('\n'); return new Place(before.length - 1, before.at(-1).length); } }, editor = { document, selections: [select(0, text.length)], get selection() { return this.selections[0]; }, set selection(value) { this.selections = [value]; } };
+    const host = { Position: Place, Selection: class { constructor(at) { Object.assign(this, select(at.line, at.character)); } }, window: { activeTextEditor: editor }, commands: { async executeCommand(id, uri, { line, character }) { asked.push([id, uri, line, character]); const found = answers[asked.length - 1]; await meanwhile({ host, editor, lines, select, count: asked.length }); return found && { signatures: found.map(count => ({ parameters: Array(count).fill({}) })) }; } } };
+    await bracketsLater(host, about, bracketsAfter, { pause: 1 }); return { caret: [editor.selection.active.line, editor.selection.active.character], asked };
+  };
+  const ask = ['vscode.executeSignatureHelpProvider', 'Lamp.java', 0, 15]; assert.deepEqual(await run(), { caret: [0, 15], asked: [ask] });
+  assert.deepEqual((await run({ answers: [[0]] })).caret, [0, 16], 'no constructor takes anything'); assert.deepEqual(await run({ about: { key: 'Lamp' } }), { caret: [0, 16], asked: [] });
+  // The class has no constructors for the engine until its import has come, which moves the line.
+  assert.deepEqual(await run({ answers: [undefined, [], [0, 1]], meanwhile: ({ editor, lines, select, count }) => { if (count === 2) { lines.unshift('import far.Lamp;'); editor.selection = select(1, 16); } } }), { caret: [1, 15], asked: [ask, ask, [...ask.slice(0, 2), 1, 15]] }); assert.equal((await run({ answers: [] })).asked.length, 15);
+  // Who has gone on by then keeps the caret.
+  assert.deepEqual((await run({ meanwhile: ({ editor, lines, select }) => { lines[0] += ';'; editor.selection = select(0, 17); } })).caret, [0, 17]); assert.deepEqual((await run({ meanwhile: ({ editor, select }) => { editor.selection = select(0, 3); } })).caret, [0, 3]); assert.deepEqual((await run({ meanwhile: ({ host }) => { host.window.activeTextEditor = undefined; } })).caret, [0, 16]);
 });
 
 test('Parameter Info waits a second in the empty brackets of a completed call', () => {

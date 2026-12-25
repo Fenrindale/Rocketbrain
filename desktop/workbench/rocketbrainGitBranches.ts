@@ -12,6 +12,7 @@ import type { GitSelectionRequest, GitSelectionRow } from './rocketbrainGitSelec
 import { createGitShelfPane, gitListTarget, gitPatchName, showGitApplyPatch, showGitShelve } from './rocketbrainGitShelf.js';
 import type { GitPatchRead, GitShelf, GitShelveChanges } from './rocketbrainGitShelf.js';
 import { createGitWindow, gitBranchRows, gitWhen, gitWindowStorageKey } from './rocketbrainGitWindow.js';
+import { endWithFocus } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN GIT BRANCHES
@@ -60,7 +61,8 @@ export async function showGitBranches(host: GitWindowHost, window: GitWindowHand
 		if (query) for (const key of ['local', 'remote', 'tags']) closed.delete(key); if (branches[0] && found.length) branches[0] = { ...branches[0], gap: true };
 		tree.show([...found, ...branches]); if (query) { const first = tree.rows().find(item => !item.rows); if (first) tree.select(first.key); }
 	};
-	const fetch = gitButton(document, 'repo-fetch', 'Fetch', () => void actions.fetch().then(() => window.reload()).then(draw)); fetch.disabled = !window.repo()!.refs.remotes.length;
+	// Fetch may ask for a name and a password in a dialog, and the popup waits for it.
+	let isFetching = false; const fetch = gitButton(document, 'repo-fetch', 'Fetch', () => { isFetching = true; void actions.fetch().finally(() => { isFetching = false; }).then(() => window.reload()).then(draw); }); fetch.disabled = !window.repo()!.refs.remotes.length;
 	const flag = (title: string, name: string) => { const on = option(name); return { title, checked: on, run: () => { window.option(name, !on); draw(); } }; };
 	const gear = gitButton(document, 'gear', 'Settings', button => { const at = button.getBoundingClientRect(); host.menu({ x: at.left, y: at.bottom + 2 }, 'Branches popup settings', [flag('Show Actions in Search Results', 'popupActions'), '-', flag('Group by Directory', 'popupFolders'), flag('Show Recent Branches', 'popupRecent'), flag('Show Tags', 'popupTags'), { title: 'Restore Popup Size' }]); });
 	box.append(gitPart(document, 'span', 'codicon codicon-search'), search); head.append(box, fetch, gear); popup.append(head, tree.node);
@@ -80,7 +82,9 @@ export async function showGitBranches(host: GitWindowHost, window: GitWindowHand
 		// A group opened afterwards makes the popup taller; it is pushed up again (installed 0.436.0, docs/desktop-04370-diagram-label-clear.md).
 		if (view.ResizeObserver) { watch = new view.ResizeObserver(pushUp); watch.observe(popup); }
 	}
-	document.addEventListener('pointerdown', outside, true); search.focus(); return close;
+	document.addEventListener('pointerdown', outside, true);
+	endWithFocus(popup, close, () => anchor.focus(), place => !!place.closest('.rb-tool-window-context-menu') || isFetching && !!place.closest('.rb-dialog-backdrop'));
+	search.focus(); return close;
 }
 
 // Git ▸ Current File ▸ Compare with Revision… and Compare with Branch or Tag…: a popup over the editors, as in IntelliJ IDEA 2026.3
@@ -95,7 +99,7 @@ function gitFilePopup(host: GitWindowHost, label: string, kind: string, { titled
 		// In the middle of the editors (a Rocketbrain decision; the original placed it near the editor), or of the window as observed.
 		host.root.append(popup); const area = (place === 'editor' && host.root.querySelector('.part.editor') || host.root).getBoundingClientRect();
 		popup.style.left = `${Math.max(8, Math.round(area.left + (area.width - popup.offsetWidth) / 2))}px`; popup.style.top = `${Math.max(8, Math.round(area.top + (area.height - popup.offsetHeight) / 2))}px`;
-		document.addEventListener('pointerdown', outside, true); focus.focus();
+		document.addEventListener('pointerdown', outside, true); endWithFocus(popup, () => close(false), () => previous?.focus?.()); focus.focus();
 	};
 	return { document, popup, close, show };
 }
@@ -577,7 +581,7 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 		const close = () => { element.remove(); document.removeEventListener('pointerdown', outside, true); if (closePopup === close) closePopup = undefined; };
 		const outside = (event: Event) => { if (!element.contains(event.target as Node)) close(); };
 		element.addEventListener('keydown', event => { if (event.key !== 'Escape') return; event.preventDefault(); event.stopPropagation(); close(); message.focus(); });
-		document.addEventListener('pointerdown', outside, true); closePopup = close; first.focus(); return close;
+		document.addEventListener('pointerdown', outside, true); endWithFocus(element, close, () => message.focus()); closePopup = close; first.focus(); return close;
 	};
 	// Commit Message History stands on the message box at its left edge. Typing filters the messages; Enter or a click puts one in the box.
 	const showHistory = () => {

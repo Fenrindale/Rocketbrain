@@ -26,7 +26,7 @@ import { Progress } from '../../platform/progress/common/progress.js';
 import { IViewsService } from '../services/views/common/viewsService.js';
 import { intentionTitle } from './rocketbrainIntentionPopup.js';
 import { connectJavaDocumentation, documentationWord, drawDocumentationProblems, headDocumentationPopup, watchDocumentationMouse, windowsAboveDocumentation, type DocumentationPopup, type DocumentationUnderMouse } from './rocketbrainJavaDocumentation.js';
-import { showDocumentationPopup, showSourceDocumentation, sourceDocumentationParts } from './rocketbrainToolWindowLayouts.js';
+import { endWithFocus, showDocumentationPopup, showSourceDocumentation, sourceDocumentationParts } from './rocketbrainToolWindowLayouts.js';
 import type { DocumentationOptions, RecordedMenuEntry, SourceDocumentation } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN DOCUMENTATION
@@ -98,7 +98,7 @@ export function showDocumentationSize(root: HTMLElement, point: { x: number; y: 
 	// Centred on the mouse pointer, inside the window.
 	const { width = 0, height = 0 } = popup.getBoundingClientRect?.() ?? {}, inside = (middle: number, size: number, room: number) => `${Math.max(0, Math.min(middle - size / 2, room - size))}px`;
 	popup.style.left = inside(point.x, width, view.innerWidth); popup.style.top = inside(point.y, height, view.innerHeight);
-	slider.focus();
+	endWithFocus(popup, close, () => previous?.focus?.({ preventScroll: true })); slider.focus();
 	document.addEventListener('pointerdown', outside, true); document.addEventListener('keydown', keydown, true);
 	return close;
 }
@@ -262,7 +262,7 @@ export function connectDocumentation(host: DocumentationHost) {
 		// Up to 0.452.0 the page in Settings turned the hover of Code OSS off, and its problems with it.
 		const before = settings.inspect<string | boolean>('editor.hover.enabled').userValue;
 		if (before === 'off' || before === false) void Promise.resolve(write(documentationOnHoverKey, false)).then(() => write('editor.hover.enabled', undefined));
-		const marks = Object.values(documentationWindows).map(window => ({ window, first: contexts.createKey(window.prefix + 'PopupFirst', true), move: contexts.createKey(window.prefix + 'MouseMove', true) }));
+		const marks = Object.values(documentationWindows).map(window => ({ window, first: contexts.createKey<boolean>(window.prefix + 'PopupFirst', true), move: contexts.createKey<boolean>(window.prefix + 'MouseMove', true) }));
 		refresh = () => {
 			for (const { window, first, move } of marks) { first.set(on(window.settings + 'PopupFirst')); move.set(on(documentationOnHoverKey)); }
 			host.root.style.setProperty('--rb-documentation-font-size', `${sizeOf(own().settings)}px`);

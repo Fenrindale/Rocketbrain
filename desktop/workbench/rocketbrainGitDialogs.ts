@@ -1,4 +1,4 @@
-import { elementDocument, speedSearchRanges } from './rocketbrainToolWindowLayouts.js';
+import { elementDocument, endWithFocus, speedSearchRanges } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN GIT DIALOGS
@@ -340,14 +340,17 @@ export function keepDialogFocus(root: HTMLElement): { dispose(): void } {
 	// The window behind a modal dialog has no keys. One that the dialog leaves alone would go on to the keybindings: Select All and Undo work on the editor
 	// behind it when no field has the focus, and Alt+1 opens a tool window there. A field needs no keybinding to copy or undo; an editor in a dialog does.
 	// Letters, arrows, Enter and Escape go on as before. The messages of Code OSS let Select All through themselves, so they are held to the same.
+	// A list of such a dialog stands beside it in its layer, or in the window after that layer, and has no more keys than the dialog.
+	const modal = '[aria-modal="true"]', layers = '.rb-dialog-backdrop, .rb-clone-backdrop, .monaco-dialog-modal-block';
+	const isOver = (place: HTMLElement) => Array.from(root.querySelectorAll?.(layers) ?? []).some(layer => layer.querySelector(modal) && (layer.contains(place) || layer.compareDocumentPosition(place) & 4));
 	const shortcut = (event: KeyboardEvent) => {
 		const target = event.target as HTMLElement;
-		if ((event.ctrlKey || event.altKey || event.metaKey || /^F\d+$/u.test(event.key)) && target.closest?.('[aria-modal="true"]')?.closest('.rb-dialog-backdrop, .rb-clone-backdrop, .monaco-dialog-modal-block') && !target.closest('.monaco-editor')) event.stopPropagation();
+		if ((event.ctrlKey || event.altKey || event.metaKey || /^F\d+$/u.test(event.key)) && (target.closest?.(modal)?.closest(layers) || isOver(target)) && !target.closest('.monaco-editor, .quick-input-widget')) event.stopPropagation();
 	};
 	document.addEventListener('mousedown', press); document.addEventListener('focusin', focused); document.addEventListener('keydown', escape, true); root.addEventListener('keydown', shortcut);
 	return { dispose: () => { document.removeEventListener('mousedown', press); document.removeEventListener('focusin', focused); document.removeEventListener('keydown', escape, true); root.removeEventListener('keydown', shortcut); } };
 }
-export function gitDialog<T>(host: GitDialogHost, options: { title: string; width: number; height?: number; ok?: string; cancel?: string | null; help?: boolean; mark?: 'question' | 'warning' | 'info'; text?: string; label?: string; free?: boolean },
+export function gitDialog<T>(host: Pick<GitDialogHost, 'root' | 'closeDialog' | 'focusBack'>, options: { title: string; width: number; height?: number; ok?: string; cancel?: string | null; help?: boolean; mark?: 'question' | 'warning' | 'info'; text?: string; label?: string; free?: boolean },
 	build: (body: HTMLElement, frame: GitDialogFrame<T>) => { focus?: HTMLElement; read(): T | undefined; leave?(): Promise<boolean> }): Promise<T | undefined> {
 	// A free dialog leaves the window behind it usable, and others can be opened beside it.
 	const document = host.root.ownerDocument, previous = document.activeElement as HTMLElement | null, outer = host.closeDialog;
@@ -883,7 +886,7 @@ function gitRunOptions(document: Document, frame: GitDialogFrame<unknown>, optio
 		document.removeEventListener('mousedown', away, true);
 		if (focus) link.focus();
 	};
-	const away = (event: MouseEvent) => { if (popup && !popup.contains(event.target as Node) && event.target !== link) shut(false); };
+	const away = (event: MouseEvent) => { if (popup && !popup.contains(event.target as Node) && event.target !== link) shut(); };
 	const open = () => {
 		if (popup) { shut(); return; }
 		popup = gitPart(document, 'div', 'rb-gitd-popup');
@@ -898,7 +901,7 @@ function gitRunOptions(document: Document, frame: GitDialogFrame<unknown>, optio
 			popup.append(row);
 		}
 		popup.addEventListener('keydown', event => {
-			const items = [...popup!.querySelectorAll<HTMLButtonElement>('[role=option]:not(:disabled)')], at = items.indexOf(document.activeElement as HTMLButtonElement);
+			const items = [...(event.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>('[role=option]:not(:disabled)')], at = items.indexOf(document.activeElement as HTMLButtonElement);
 			if (event.key === 'Escape') shut();
 			else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') items[(at + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus();
 			else if (event.key === 'Enter' || event.key === ' ') { if (at >= 0) toggle(items[at].dataset.flag!); }
@@ -909,7 +912,7 @@ function gitRunOptions(document: Document, frame: GitDialogFrame<unknown>, optio
 		const place = link.getBoundingClientRect?.();
 		if (place) { popup.style.left = `${place.left}px`; popup.style.top = `${place.bottom + 2}px`; }
 		(frame.dialog.parentElement ?? frame.dialog).append(popup); link.setAttribute('aria-expanded', 'true');
-		document.addEventListener('mousedown', away, true);
+		document.addEventListener('mousedown', away, true); endWithFocus(popup, () => shut(false), () => link.focus());
 		draw(); popup.querySelector<HTMLButtonElement>('[role=option]:not(:disabled)')?.focus();
 	};
 	link.addEventListener('click', open);

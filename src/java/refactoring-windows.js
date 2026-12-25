@@ -118,7 +118,7 @@ function registerRefactoringWindows(vscode, { java, request, state, usages }) {
     const primary = names.findIndex(isHere);
     let value = name, isWindow = primary < 0;
     if (!isWindow) {
-      const answer = await tools.inplace({ uri: at.uri.toString(), kind: 'rename', edits: [], names, primary, sign: 'rename', back: true, window: true });
+      const answer = await tools.inplace(at, { uri: at.uri.toString(), kind: 'rename', edits: [], names, primary, sign: 'rename', back: true, window: true });
       if (!answer || answer.action === 'cancel') return;
       value = answer.name || name; isWindow = answer.action === 'more';
     }
@@ -164,7 +164,7 @@ function registerRefactoringWindows(vscode, { java, request, state, usages }) {
   }
 
   const run = { signature: tools.command('signature', signature.changeSignature), inline: tools.command('inline', signature.inline), rename: tools.command('rename', rename) };
-  for (const kind of ['variable', 'constant', 'field', 'parameter', 'method']) run[kind] = tools.command(kind, () => introduce.run(kind));
+  for (const kind of ['variable', 'constant', 'field', 'parameter', 'method']) run[kind] = tools.command(kind, spot => introduce.run(kind, spot));
   for (const kind of ['extractInterface', 'extractSuperclass', 'pullUp', 'pushDown', 'encapsulate']) run[kind] = tools.command(kind, classes[kind]);
   for (const kind of ['move', 'safeDelete']) run[kind] = tools.command(kind, moves[kind]);
   for (const kind of Object.keys(OF_METHODS)) run[kind] = tools.command(kind, methods[kind]);
@@ -191,7 +191,8 @@ function registerRefactoringWindows(vscode, { java, request, state, usages }) {
     registrations.push(vscode.commands.registerCommand(id, start));
   }
   registrations.push(createMigrationWindows(tools, shown, classes, { usages }));
-  return { run: kind => run[kind](), runAt: (kind, uri) => atRow[kind](uri), related: row => tests.relatedToRow(row), dispose() { for (const item of registrations) item.dispose(); tools.dispose(); } };
+  /** spot: the code that something is introduced for, as { text, start, end }, where it is not the selected one. */
+  return { run: (kind, spot) => run[kind](spot), runAt: (kind, uri) => atRow[kind](uri), related: row => tests.relatedToRow(row), dispose() { for (const item of registrations) item.dispose(); tools.dispose(); } };
 }
 
 module.exports = { OF_FILES, RENAME, isTaken, offsetEdits, placesOf, registerRefactoringWindows, unusual };

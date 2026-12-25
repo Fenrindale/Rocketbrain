@@ -162,7 +162,8 @@ function applyDesktopExtensionProfile(manifest) {
       'editor.codeLens': false, 'editor.wordBasedSuggestions': 'off', ...typedOver,
     },
     // The originals complete Java and SQL from what they know of the code and the database, never with any word of the text.
-    '[sql]': { ...(contributions.configurationDefaults?.['[sql]'] ?? {}), 'editor.wordBasedSuggestions': 'off', ...typedOver },
+    // DataGrip lists a name also for letters out of its middle, which src/db/sql-suggest.js puts behind those that begin with them.
+    '[sql]': { ...(contributions.configurationDefaults?.['[sql]'] ?? {}), 'editor.wordBasedSuggestions': 'off', 'editor.suggest.matchOnWordStartOnly': false, ...typedOver },
     // Settings > Editor > Code Style, the defaults of the originals that Code OSS does not share: JSON indents by two with tabs of
     // four, shell scripts by two; braces of JavaScript and TypeScript objects without spaces and with double quotes; long HTML tags
     // wrap with their attributes aligned, and two blank lines stay.

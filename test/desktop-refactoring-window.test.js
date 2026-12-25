@@ -88,6 +88,16 @@ test('the popup of Generate has no numbers', options, async t => {
   await page.keyboard.press('2'); assert.equal(await see(() => answer), 'open'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); await r.settle(); assert.equal(await see(() => answer), 1);
 });
 
+test('a numbered popup ends when a key takes the focus away, and does not take it back', options, async t => {
+  const { page, see, settle } = await open(t, text), start = plain => page.evaluate(plain => { window.answer = 'open'; window.ended = 0; editor.focus = () => { ended++; }; document.querySelector('#tool')?.remove(); const root = document.querySelector('.monaco-workbench'), tool = document.createElement('input'); tool.id = 'tool'; root.append(tool);
+    // What the workbench does with the keys that the popup leaves to it.
+    window.onkeydown = event => { if (event.altKey && event.key === '1' || event.ctrlKey && event.key === 'z') tool.focus(); if (event.ctrlKey && event.key === 's') event.preventDefault(); }; call('choose', { title: 'Generate', plain, rows: [{ label: 'Constructor' }, { label: 'Getter' }] }).then(value => { window.answer = value; }); }, plain).then(() => page.locator('.rb-numbered').waitFor());
+  for (const plain of [true, false]) for (const key of ['Alt+1', 'Control+z']) { await start(plain); await page.keyboard.press('ArrowDown'); await page.keyboard.press(key); await settle(); assert.deepEqual(await see(() => [answer === undefined, document.querySelectorAll('.rb-numbered').length, document.activeElement.id, ended]), [true, 0, 'tool', 0], `${key}, ${plain}`); }
+  // A key that leaves the focus there leaves the popup as well, and so does somebody who takes the focus without a key.
+  await start(true); await page.keyboard.press('Control+s'); await settle(); assert.deepEqual(await see(() => [answer, document.querySelectorAll('.rb-numbered').length]), ['open', 1]); await page.keyboard.press('Escape'); await settle(); assert.deepEqual(await see(() => [answer === undefined, ended]), [true, 1]);
+  await start(true); await see(() => document.querySelector('#tool').focus()); await settle(); assert.equal(await see(() => document.querySelectorAll('.rb-numbered').length), 1); await page.locator('.rb-numbered-row').nth(1).click(); await settle(); assert.equal(await see(() => answer), 1);
+});
+
 test('a list of ways to write something shows each in the text while it is chosen', options, async t => {
   const r = await open(t, text), { page, see } = r, now = () => see(() => editor.getModel().getValue()), before = await now(), at = { startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 1 };
   const ask = more => page.evaluate(more => { window.answer = 'open'; call('choose', { title: 'Change Modifier', plain: true, uri: editor.getModel().uri.toString(), now: 1, rows: ['public', 'package-private', 'private'].map((label, index) => ({ label, edits: index === 1 ? [] : [{ range: more.at, text: label + ' ' }] })), ...more.request }).then(value => { window.answer = value; }); }, { at, ...more });
@@ -123,6 +133,11 @@ test('the name is written in the editor: all places follow, Enter keeps it as on
   assert.equal(await page.locator('.rb-inplace-list').count(), 0); assert.deepEqual(await see(() => editor.marks('rb-inplace-name')), []);
   assert.deepEqual(await see(() => structuredClone(editor.getRawOptions())), before, 'lists and hints open by themselves again');
   await see(() => editor.model.undo()); assert.equal(await see(() => editor.text()), text, 'one step back');
+});
+
+test('no name is written into another text than the one its places belong to', options, async t => {
+  const r = await open(t, text), version = await r.see(() => editor.getModel().getVersionId()); await r.begin({ ...variable, version: version + 1 }); await r.done(); assert.equal(await r.see(() => answer === undefined && editor.getModel().getValue()), text);
+  await r.begin({ ...variable, version }); await r.settle(); assert.equal(await r.see(() => editor.getModel().getValue()), body('i')); await r.key('Escape'); await r.done(); assert.equal(await r.see(() => editor.getModel().getValue()), text);
 });
 
 test('names are chosen with the arrows, and Escape takes everything back', options, async t => {

@@ -3,6 +3,7 @@
 const { clipboardHistory } = require('./desktop-clipboard-history');
 const { localGlobalStorageUri } = require('./db/local-storage-uri');
 const { makeScratch, pickScratchLanguage } = require('./scratch-files');
+const { writeStep } = require('./one-step-edit');
 const { sqlBlockDestination } = require('./db/sql-format-script');
 const { registerDesktopSurround } = require('./desktop-surround-selection');
 const { reindentEditorLines } = require('./desktop-reindent-lines');
@@ -218,10 +219,7 @@ function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () =>
     const choice = choices[index];
     if (!choice || document.version !== version || vscode.window.activeTextEditor?.document !== document) return;
     const { start, end, text, caret } = choice;
-    if (!await editor.edit(edit => edit.replace(new vscode.Range(document.positionAt(start), document.positionAt(end)), text))) return;
-    const position = document.positionAt(caret);
-    editor.selection = new vscode.Selection(position, position);
-    editor.revealRange(editor.selection);
+    if (await writeStep(vscode, editor, [{ start, end, text }], [caret, caret], { within: [document.offsetAt(place), document.offsetAt(place)] })) editor.revealRange(editor.selection);
   }
 
   const registrations = [

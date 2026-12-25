@@ -7,6 +7,7 @@ import type { ServicesAccessor } from '../../platform/instantiation/common/insta
 import { datagripMainMenuSpec, intellijMainMenuSpec, type MainMenuSpecRow } from './rocketbrainTitlebarMenu.js';
 import { previewServices } from './rocketbrainPreviewServices.js';
 import type { SettingField, SettingsPage } from './rocketbrainSettingsCatalog.js';
+import { endWithFocus } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN SEARCH EVERYWHERE
 // Search Everywhere of IntelliJ IDEA and DataGrip 2026.3 (docs/desktop-04590-search-everywhere.md, orig-idea/pages-0459 and
@@ -34,6 +35,11 @@ const searchObjectKindsKey = 'rocketbrain.workbench.searchEverywhere.objectKinds
 // waiting: the Java server is still starting or indexing, and classes and symbols may come later.
 interface SeAnswer { revision: number; stale?: boolean; recent?: boolean; waiting?: boolean; partial?: boolean; items: SeFound[] }
 interface SeConfigurations { sessionId: string; rows: { id: string; label: string; kind: string }[] }
+/** A row of the main menu as it stands: a menu, or a command and what it needs to run. */
+export interface SeMenuItem { title?: unknown; submenu?: unknown; when?: SeCondition; group?: string; order?: number; command?: { id: string; title?: unknown; precondition?: SeCondition } }
+interface SeCondition { evaluate(context: never): boolean }
+/** The main menu of the window: its menus, or the rows of one; whether a condition is met now; and whether anything runs a command. */
+export interface SeMenu { items(menu?: unknown): readonly SeMenuItem[]; holds(condition: SeCondition | undefined): boolean; runs(command: string): boolean }
 export interface SeHost {
 	root: HTMLElement;
 	mode(): 'java' | 'database';
@@ -44,8 +50,9 @@ export interface SeHost {
 	/** The window is the open dialog of the title bar until it closes. */
 	hold(close: () => void): void;
 	release(close: () => void): void;
-	/** A main menu row can run now. */
-	enabled(row: { c: string; e?: string }): boolean;
+	/** A command that no menu has can run now. */
+	enabled(command: string): boolean;
+	menu: SeMenu;
 	pages(): readonly SettingsPage[];
 	setting: { has(key: string): boolean; get(key: string): unknown; set(key: string, value: unknown): Promise<void> };
 }
@@ -121,26 +128,41 @@ export function searchMatches<T>(items: readonly T[], query: string, label: (ite
 }
 
 // What the originals do not have, so that no menu of theirs has a row for it, and nothing else in the window runs it.
-const searchOwnRows: Record<'java' | 'database', [MainMenuSpecRow, string[]][]> = { database: [], java: [
-	[{ t: 'Java Tools', c: 'workbench.view.extension.rocketbrain-java-tools' }, ['View', 'Tool Windows']],
-	[{ t: 'Check React Props', c: 'rocketbrain.react.checkProps' }, ['Code']],
-	[{ t: 'Build and Index Mixed JVM Sources', c: 'rocketbrain.java.mixed.build' }, ['Build']],
-	[{ t: 'Restart Java Engine', c: 'rocketbrain.java.restart' }, ['File', 'Cache Recovery']],
+const searchOwnRows: Record<'java' | 'database', readonly (readonly [string, string, readonly string[]])[]> = { database: [], java: [
+	['Java Tools', 'workbench.view.extension.rocketbrain-java-tools', ['View', 'Tool Windows']],
+	['Check React Props', 'rocketbrain.react.checkProps', ['Code']],
+	['Build and Index Mixed JVM Sources', 'rocketbrain.java.mixed.build', ['Build']],
+	['Restart Java Engine', 'rocketbrain.java.restart', ['File']],
 ] };
-/** The rows of the main menu of a mode that run something, with their keys and the menus they are in. */
-export function searchActions(mode: 'java' | 'database', enabled: (row: { c: string; e?: string }) => boolean): Extract<SeRow, { kind: 'action' }>[] {
-	const found = new Map<string, Extract<SeRow, { kind: 'action' }>>();
-	const walk = (rows: readonly MainMenuSpecRow[], path: string[]) => {
-		for (const row of rows) {
-			if (row === '-') continue;
-			if (row.s) { walk(row.s, [...path, row.t]); continue; }
-			if (!row.c) continue;
-			const label = row.t.replace(/&&/gu, ''), group = path.join(' | '), key = `${label}\n${group}`;
-			if (!found.has(key)) found.set(key, { kind: 'action', label, key: row.k, group, enabled: enabled({ c: row.c, e: row.e }), command: row.c, args: row.a === undefined ? [] : [row.a] });
+const searchMenuTitle = (title: unknown) => String((typeof title === 'string' ? title : (title as { value?: unknown } | undefined)?.value) ?? '').replace(/&&/gu, '');
+/**
+ * The rows of the main menu with their keys and the menus they are in. A row that the menu shows runs the command the menu has for it, and
+ * is on when it is on there. A recorded row that the menu does not show now, such as those of Git in a project without it, is off.
+ */
+export function searchActions(mode: 'java' | 'database', menu: SeMenu, enabled: (command: string) => boolean): Extract<SeRow, { kind: 'action' }>[] {
+	const found = new Map<string, Extract<SeRow, { kind: 'action' }>>(), shown = new Set<MainMenuSpecRow>(), spec = mode === 'java' ? intellijMainMenuSpec : datagripMainMenuSpec;
+	const add = (label: string, path: readonly string[], key: string | undefined, command: string, on: boolean) => {
+		const group = path.join(' | '), at = `${label}\n${group}`; if (!found.has(at) || on && !found.get(at)!.enabled) found.set(at, { kind: 'action', label, key, group, enabled: on, command, args: [] });
+	};
+	const walk = (items: readonly SeMenuItem[], recorded: readonly MainMenuSpecRow[], path: readonly string[]) => {
+		for (const item of items) {
+			if (!menu.holds(item.when)) continue;
+			// The menu keeps the place of a recorded row in its order, also where the row has the name of a file or a configuration.
+			const place = item.group?.endsWith('_original') ? recorded[item.order ?? -1] : undefined, row = place === '-' ? undefined : place;
+			const label = searchMenuTitle(item.command ? item.command.title : item.title); if (!label) continue;
+			if (row) shown.add(row);
+			if (item.command) add(label, path, row?.k, item.command.id, menu.runs(item.command.id) && menu.holds(item.command.precondition));
+			else if (path.length < 7) walk(menu.items(item.submenu), row?.s ?? [], [...path, label]);
 		}
 	};
-	for (const menu of mode === 'java' ? intellijMainMenuSpec : datagripMainMenuSpec) walk(menu.items, [menu.title]);
-	for (const [row, path] of searchOwnRows[mode]) walk([row], path);
+	for (const item of [...menu.items()].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))) {
+		const title = searchMenuTitle(item.title); if (title && item.submenu !== undefined && menu.holds(item.when)) walk(menu.items(item.submenu), spec.find(own => own.title === title)?.items ?? [], [title]);
+	}
+	const rest = (rows: readonly MainMenuSpecRow[], path: readonly string[]) => {
+		for (const row of rows) if (row !== '-') { if (row.s) rest(row.s, [...path, row.t]); else if (!shown.has(row)) add(row.t, path, row.k, '', false); }
+	};
+	for (const own of spec) rest(own.items, [own.title]);
+	for (const [label, command, path] of searchOwnRows[mode]) add(label, path, undefined, command, enabled(command));
 	return [...found.values()];
 }
 
@@ -261,6 +283,8 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab; query
 	};
 	const outside = (event: Event) => { const target = event.target as Node; if (popup?.contains(target)) return; if (popup) { closePopup(); if (box.contains(target)) return; } if (!box.contains(target)) close(); };
 	document.addEventListener('pointerdown', outside, true); host.hold(close);
+	// Only the keys of the preview lead out of the window.
+	endWithFocus(box, () => close(false), () => previous?.focus?.(), place => !!popup?.contains(place));
 	// A small list under a button: the scope, the Filter, the searches chosen before.
 	const openPopup = (under: HTMLElement, fill: (popupBox: HTMLElement) => void) => {
 		if (popup) { closePopup(); return; }
@@ -385,15 +409,15 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab; query
 		return line;
 	};
 	const drawFoot = () => {
-		const row = rows[chosen], empty = !field.value.trim() && tab !== 'all', lost = !empty && searched && !rows.length && !!field.value.trim() && !message;
-		// "Nothing found." takes the place of the list and of the preview.
-		box.classList.toggle('rb-se-short', empty); list.hidden = empty || lost; nothing.hidden = !lost; foot.hidden = empty;
+		const row = rows[chosen], empty = !field.value.trim() && tab !== 'all', isBare = !empty && !rows.length && !!field.value.trim() && !message, lost = isBare && searched;
+		// "Nothing found." takes the place of the list and of the preview, but only when the search has ended.
+		box.classList.toggle('rb-se-short', empty); list.hidden = empty || isBare; nothing.hidden = !isBare; nothing.textContent = searched ? 'Nothing found.' : 'Searching…'; foot.hidden = empty;
 		path.textContent = message || (lost && isPartial ? 'Some files are too large, or too many, to be searched here. Find in Files searches all of them.' : row?.kind === 'found' ? row.item.type === 'text' ? row.item.description.replace(/:\d+$/u, '') : row.item.type === 'database' ? [row.item.container, row.item.label].filter(Boolean).join('.') : row.item.description : '');
 		link.hidden = false;
 		// An action row has Assign Shortcut in every tab, as in the originals.
 		if (row?.kind === 'action' || tab === 'actions' && !row) { link.textContent = 'Assign Shortcut Alt+Enter'; link.disabled = true; }
 		else { link.textContent = 'Open In Right Split'; link.disabled = row?.kind !== 'found' || row.item.type === 'database'; }
-		showPreview(empty || lost);
+		showPreview(empty || isBare);
 	};
 	// The preview of the chosen row: its file with the place in the middle, or the words of the originals when the row has no file.
 	const showPreview = (hide: boolean) => {
@@ -415,7 +439,7 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab; query
 
 	// ---- The searches
 	const localRows = (query: string): SeRow[] => {
-		actions ??= searchActions(mode, row => host.enabled(row));
+		actions ??= searchActions(mode, host.menu, host.enabled);
 		const own = searchMatches(actions.filter(action => action.enabled || disabledActions), query, action => action.label);
 		const options = searchMatches([...fieldsNow().entries()].map(([, field]): SeRow => ({ kind: 'option', label: field.label.replace(/:\s*$/u, ''), field })), query, row => (row as { label: string }).label);
 		const pages = searchMatches(host.pages().filter(page => !page.mode || page.mode === mode).map((page): SeRow => ({ kind: 'page', label: page.path.at(-1) ?? page.id, where: 'Settings', page: page.id })), query, row => (row as { label: string }).label);
@@ -466,11 +490,11 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab; query
 			message = '';
 		} catch (error) { if (closed || now !== revision) return; message = `Search failed: ${String(error instanceof Error ? error.message : error)}`; }
 		if (closed || now !== revision) return;
-		rows = found.slice(0, 120); chosen = 0; searched = true; draw();
+		rows = found.slice(0, 120); chosen = 0; searched = waiting !== now; draw();
 		// Asks again while the Java server is not ready, as the list of the originals fills in when indexing ends.
 		if (waiting === now) view.setTimeout(() => { if (!closed && now === revision) search(true); }, 2000);
 	};
-	const search = (now = false) => { if (closed) return; const own = ++revision; if (timer) view.clearTimeout(timer); timer = view.setTimeout(() => { timer = undefined; void run(own); }, now ? 0 : tab === 'text' || tab === 'database' ? 260 : 120); drawFoot(); };
+	const search = (now = false) => { if (closed) return; const own = ++revision; searched = false; if (timer) view.clearTimeout(timer); timer = view.setTimeout(() => { timer = undefined; void run(own); }, now ? 0 : tab === 'text' || tab === 'database' ? 260 : 120); drawFoot(); };
 
 	// ---- Choosing a row
 	// A result that did not open has taken no focus.
