@@ -43,6 +43,8 @@ const SYSTEM_TABLES = /^(?:pg_\w+|sqlite_(?:master|schema|sequence|temp_master|t
 const OF_DICTIONARY = /^(?:audit_actions|cat|clu|cols?|column_privileges|dict|dict_columns|dictionary|global_name|ind|nls_(?:session|database|instance)_parameters|obj|plan_table|product_component_version|recyclebin|resource_cost|role_(?:sys|tab|role)_privs|seq|session_(?:context|privs|roles)|syn|tab|table_privileges|tabs)$/iu;
 // What the consoles are not told of a server: synonyms, more that can be read like a table, and that PostgreSQL goes on in public when the schema of the user does not have a name.
 const HAS_SYNONYMS = new Set(['oracle', 'sqlserver']), HAS_PATH = new Set(['postgresql', 'cockroach']), LEFT_OUT = { postgresql: /_seq$/iu, cockroach: /_seq$/iu, mariadb: /^seq_\d+_to_\d+(?:_step_\d+)?$/iu, sqlite: /^(?:dbstat|sqlite_\w+)$/iu };
+// The lines for the shell of SQLite that read other files.
+const BRINGS = new Set(['read', 'load', 'open', 'restore', 'import']);
 // A sequence can be read like a table there.
 const OF_SEQUENCE = { postgresql: 'last_value log_cnt is_called', mariadb: 'next_not_cached_value minimum_value maximum_value start_value increment cache_size cycle_option cycle_count' }; OF_SEQUENCE.cockroach = OF_SEQUENCE.postgresql;
 const push = (map, key, item) => { if (map.has(key)) map.get(key).push(item); else map.set(key, [item]); };
@@ -86,7 +88,7 @@ function definedColumn(definition, model, table) {
 function isKey(column, model) { column.primaryKey = true; if (model.dialect !== 'sqlite') column.nullable = false; }
 
 class Schema {
-  #model; #tables; #routines; #types; #files; #current; #made; #usual; #used; #halves; #aggregates; #joined = new Map();
+  #model; #tables; #routines; #types; #files; #current; #made; #usual; #used; #halves; #aggregates; #loaded; #packages; #joined = new Map();
   constructor(model) { this.#model = model; this.catalog = model.catalog && readCatalog(model.catalog, model); }
   get #place() { return this.#current ??= new Current(this.#model); }
 
@@ -103,7 +105,7 @@ class Schema {
     // A CREATE or ALTER TABLE with a part that is not known: the table is there, but nobody can tell its columns.
     for (const statement of model.statements) if (!statement.tree) {
       const { from, to } = statement, words = model.tokens.slice(from, Math.min(to, from + 12)), at = words.findIndex(token => token.kind === 'word' && (token.upper === 'TABLE' || token.upper === 'VIEW')); if (at < 1 || !['CREATE', 'ALTER'].includes(words[0].upper)) continue;
-      let next = at + 1; while (words[next]?.kind === 'word' && ['IF', 'NOT', 'EXISTS', 'ONLY'].includes(words[next].upper)) next++; const { parts } = pathOf(words, next); if (!parts.length) continue;
+      let next = at + 1; while (words[next]?.kind === 'word' && ['IF', 'NOT', 'EXISTS', 'ONLY'].includes(words[next].upper)) next++; const { parts, at: behind } = pathOf(words, next); if (!parts.length || words[0].upper === 'ALTER' && behind >= to - from) continue;
       const key = model.key(parts.at(-1)), place = this.#placeOf(parts, statement); found.set(key, [new Table({ name: parts.at(-1).value, key, ...place, kind: 'table', origin: 'file' }), ...(found.get(key) ?? []).filter(table => table.schemaKey !== place.schemaKey)]);
     }
     // One that gets another name is a copy with the columns that it has in the end. The old name stays known.
@@ -178,8 +180,10 @@ class Schema {
     if (given) return given; if (given === false) return undefined;
     if (schemaKey !== undefined ? SYSTEM_SCHEMAS.has(schemaKey.toLowerCase()) || this.#attached.has(schemaKey) : SYSTEM_TABLES.test(name.value) || this.#model.dialect === 'oracle' && OF_DICTIONARY.test(name.value)) return undefined;
     // Another database, or another schema than those that were read.
-    const { catalog } = this; return catalog && (databaseKey !== undefined || !catalog.isWhole || LEFT_OUT[this.#model.dialect]?.test(name.value)) || this.#isElsewhere(schemaKey, from) ? undefined : null;
+    const { catalog } = this; return catalog && (databaseKey !== undefined || !catalog.isWhole || LEFT_OUT[this.#model.dialect]?.test(name.value)) || this.isLoaded || this.#isElsewhere(schemaKey, from) ? undefined : null;
   }
+  /** Whether the text has a line for the shell of SQLite, such as .read, that may bring tables and functions from another file. */
+  get isLoaded() { return this.#loaded ??= this.#model.dialect === 'sqlite' && this.#model.tokens.some(({ command }) => BRINGS.has(command)); }
   /** The names that ATTACH of SQLite gives to other files. */
   get #attached() { const model = this.#model; return this.#files ??= new Set(model.dialect === 'sqlite' ? model.all('other').filter(node => node.word === 'ATTACH').map(node => model.key(model.tokens[model.tokenAt(node.end - 1)])) : []); }
   /** Whether the schema that a path of names begins with is known, or none is given. Without a database the original knows even dbo only where something is made in it. */
@@ -230,6 +234,30 @@ class Schema {
   }
   /** All routines with a name: those of the text first. */
   routinesNamed(token) { const key = this.#model.key(token); return [...this.routines.get(key) ?? [], ...this.catalog?.routines.get(key) ?? []]; }
+  /** The packages of the text with a key: the head and the body of one. */
+  packagesNamed(key) { if (!this.#packages) { this.#packages = new Map(); for (const node of this.#model.all('package')) push(this.#packages, this.#model.key(node.target.parts.at(-1)), node); } return this.#packages.get(key) ?? []; }
+  /** The keys of the schemas in which a call at a place looks for its routine, undefined where nobody told any. */
+  pathAt(node) { return this.#place.pathAt(node); }
+  /** The key of the schema that a routine or a package of the text is made in, undefined where nobody told one. */
+  schemaOf(made) { const { parts } = made.target; return parts.length > 1 ? this.#model.key(parts.at(-2)) : this.pathAt(made)?.[0]; }
+  /** Whether pack.x or shop.pack.x can mean a package of the text with this name. */
+  seesPackage(node, made) {
+    const { parts } = node, told = this.schemaOf(made); if (parts.length > 2) return (told ?? this.defaultSchema) === this.#model.key(parts.at(-3)); if (told === undefined) return true;
+    return this.#model.ancestor(node, 'package') === made || (this.pathAt(node) ?? [this.defaultSchema]).includes(told);
+  }
+  /** Whether a call, or a name of Oracle without parentheses, can mean a routine of the text with the same name. */
+  means(node, made) {
+    const model = this.#model, { parts } = node, before = parts.length > 1 ? model.key(parts.at(-2)) : undefined, { parent } = made, owner = parent?.kind === 'package' || parent?.kind === 'create-type' ? model.key(parent.target.parts.at(-1)) : undefined;
+    if (owner !== undefined) {
+      const around = model.ancestor(node, parent.kind), isInside = Boolean(around) && model.key(around.target.parts.at(-1)) === owner; if (before === undefined) return isInside;
+      // What only the body of a package has is not seen from outside.
+      return parent.kind === 'package' && before === owner && (!parent.isBody || isInside) && this.seesPackage(node, parent);
+    }
+    // Those of a block that stands alone the original finds in the whole text.
+    if (made.isLocal) { const around = parent?.kind === 'with' ? parent.parent : model.ancestor(made, 'create-routine', 'create-trigger'); return before === undefined && (!around || around.start <= node.start && node.end <= around.end); }
+    // One that is made before any USE and without a schema is found from every schema.
+    const usual = this.defaultSchema, told = this.schemaOf(made), own = told ?? usual; return before === undefined ? told === undefined || (this.pathAt(node) ?? [usual]).includes(told) : own === undefined || own === before;
+  }
 }
 const copyOf = (table, props) => new Table({ ...table, ...props }, () => ({ columns: [...table.columns], isOpen: table.isOpen }));
 
@@ -252,4 +280,7 @@ function ofQuery(model, table, query, own, names) {
 /** The columns of a relation under the names behind its alias. names: tokens. */
 function renameColumns(model, columns, names) { return names?.length ? [...names.map((name, at) => columns[at] ? columns[at].as({ name: name.value, key: model.key(name), node: name, isRenamed: true }) : new Column(name.value, model.key(name), { node: name, isExtra: true })), ...columns.slice(names.length)] : columns; }
 
-module.exports = { Column, Rows, Schema, Table, definedColumn, renameColumns };
+/** Whether a part of a package is not understood. */
+const isPartial = node => (node.declarations ?? []).some(({ kind }) => kind === 'unknown');
+
+module.exports = { Column, Rows, Schema, Table, definedColumn, isPartial, renameColumns };

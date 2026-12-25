@@ -5,7 +5,17 @@ const { Token, startsLine } = require('./tokens');
 // What all parts of the SQL reader share: the place in the tokens, the words that cannot be names, and the nodes of the tree.
 
 const LIMITS = { depth: 90, chain: 2000 };
+// What may be read more than once from the same place.
+const PARTS = ['list', 'declaration', 'block', 'statement', 'subquery', 'derived', 'cast'];
 const words = text => new Set(text.split(' '));
+
+// The words that a line may begin a new statement with although no semicolon stands before it, and those after which they go on with the same one: AS SELECT, DO INSTEAD INSERT INTO. JOINS only ask for a query.
+const LINE_STARTS = words('SELECT INSERT UPDATE DELETE CREATE ALTER DROP TRUNCATE MERGE GRANT REVOKE COMMIT ROLLBACK'), LEADS = words('AS FOR ON IS OR DO ALSO INSTEAD'), JOINS = words('UNION ALL DISTINCT EXCEPT INTERSECT MINUS');
+// What stands behind the first word in the same line where it is certainly no name.
+const OBJECTS = 'TABLE VIEW PROCEDURE PROC FUNCTION TRIGGER PACKAGE MATERIALIZED', SECOND = {
+  CREATE: words(`${OBJECTS} OR UNIQUE INDEX TEMP TEMPORARY GLOBAL LOCAL UNLOGGED VIRTUAL PUBLIC EDITIONABLE FULLTEXT SPATIAL BITMAP DEFINER SEQUENCE SCHEMA DATABASE TYPE DOMAIN SYNONYM EXTENSION`), ALTER: words(`${OBJECTS} SESSION`), DROP: words(OBJECTS),
+  TRUNCATE: words('TABLE'), INSERT: words('INTO IGNORE OVERWRITE'), MERGE: words('INTO'), DELETE: words('FROM')
+};
 
 /** A part of a statement: kind, start, end, parent, and what the reader of its kind put in it (nodes, tokens and lists of both). */
 class Node {
@@ -46,7 +56,7 @@ const unknown = new Unknown('This SQL is not known.');
 class Reader {
   /** comments: those the whole text has, for what is read out of quotes. options: { dialect, comments, plpgsql } */
   constructor(text, tokens, options) {
-    const { dialect } = options; this.isLenient = false; this.text = text; this.tokens = tokens; this.options = options; this.dialect = dialect; this.at = 0; this.depth = 0;
+    const { dialect } = options; this.isLenient = false; this.failed = new Set(); this.text = text; this.tokens = tokens; this.options = options; this.dialect = dialect; this.at = 0; this.depth = 0;
     this.mysql = dialect === 'mysql' || dialect === 'mariadb'; this.server = dialect === 'sqlserver'; this.oracle = dialect === 'oracle'; this.sqlite = dialect === 'sqlite';
     this.postgres = dialect === 'postgresql' || dialect === 'cockroach' || dialect === 'duckdb'; this.noAlias = NO_ALIAS_OF[dialect] ?? new Set();
     // Where each parenthesis closes. One that stays open ends with its statement.
@@ -78,16 +88,16 @@ class Reader {
   /** Whether nothing of the statement is left. */
   get isOver() { const token = this.tokens[this.at]; return token === undefined || token.kind === 'end' || token.kind === 'symbol' && token.value === ';'; }
 
-  isName(offset = 0) { const token = this.tokens[this.at + offset]; return token !== undefined && (token.kind === 'name' || token.kind === 'word' && !NEVER.has(token.upper)); }
+  isName(offset = 0) { const token = this.tokens[this.at + offset]; return token !== undefined && (token.kind === 'name' || token.kind === 'word' && !NEVER.has(token.upper) && !this.startsNext(offset)); }
   name() { return this.isName() || this.isEndName() ? this.take() : this.fail(); }
   /** Where a name or a value must stand, END is one in these dialects: tables with the columns start and end are not rare. */
   isEndName() { return this.is('END') && (this.mysql || this.sqlite || this.oracle); }
   /** A name where nothing else can stand. isLenient: the statement could not be read before, so a reserved word is one, too, that only lacks its quotes. */
-  ownName() { return this.isLenient && this.kindAt() === 'word' ? this.take() : this.name(); }
+  ownName() { return this.isLenient && this.kindAt() === 'word' && !this.startsNext() && !(this.is('SELECT') && this.startsLine()) ? this.take() : this.name(); }
   /** A name behind AS or a point: there any word is one. */
   anyName() { const token = this.take(); return token.kind === 'word' || token.kind === 'name' ? token : this.fail(); }
-  /** The name behind a point. In t. FROM u it is still to be typed: a word of a query that stands apart from the point is none. */
-  partName() { return this.kindAt() === 'word' && this.token.start > this.last.end && NO_ALIAS.has(this.token.upper) ? this.fail() : this.anyName(); }
+  /** The name behind a point. In t. FROM u it is still to be typed: a word of a query that stands apart from the point is none, nor is the next statement. */
+  partName() { return this.kindAt() === 'word' && this.token.start > this.last.end && (NO_ALIAS.has(this.token.upper) || this.startsNext()) ? this.fail() : this.anyName(); }
   /** a, a.b, a.b.c: the tokens of the names. SQL Server lets the middle one out: a..c. isOwn: nothing else can stand here. */
   path(isOwn = false) {
     const parts = [this.kindAt() === 'parameter' || this.kindAt() === 'variable' ? this.take() : isOwn ? this.ownName() : this.name()];
@@ -105,9 +115,39 @@ class Reader {
   indexOf(token, low = this.at) { let high = this.tokens.length - 1; while (low < high) { const middle = low + high >> 1; if (this.tokens[middle].start < token.start) low = middle + 1; else high = middle; } return low; }
   /** Reads something, or goes back to where it was when that does not succeed. */
   attempt(read) { const { at, depth } = this; try { return read(); } catch (error) { if (error !== unknown) throw error; this.at = at; this.depth = depth; return undefined; } }
+  /**
+   * Reads something, but fails at once where the same could not be read from here before. A block without its END is read again without its BEGIN, and so is each block in it; ((SELECT may be a query in two
+   * parentheses or a value that begins with one. Without this the time would double with every step of such a nest.
+   */
+  once(what, read) {
+    const { token, failed } = this; if (token === undefined || token.kind === 'end') return read();
+    const key = token.start * 128 + PARTS.indexOf(what) * 16 + (this.isLoose ? 8 : 0) + (this.isAhead ? 4 : 0) + (this.options.isRoutine && !this.server ? 2 : 0) + (this.isLenient ? 1 : 0);
+    if (failed.has(key)) this.fail(); try { return read(); } catch (error) { if (error === unknown) failed.add(key); throw error; }
+  }
   /** What is not read any further: { from, to } are the numbers of its tokens. The names in it may stand for anything. */
   unknownNode(from) { const start = this.tokens[from]?.start ?? this.last?.end ?? 0; return this.node('unknown', start, { hidden: this.tokens.slice(from, this.at) }); }
   startsLine(token = this.token) { return startsLine(this.text, token.start); }
+  /**
+   * Whether a new statement certainly begins here, at the start of a line: INSERT INTO, CREATE TABLE, UPDATE t SET. While somebody types, the statement before it often lacks its end and its
+   * semicolon, and such words are no name in it. In a routine only a semicolon ends a statement, but not in SQL Server.
+   */
+  startsNext(offset = 0) {
+    const at = this.at + offset, token = this.tokens[at]; if (token?.kind !== 'word' || !LINE_STARTS.has(token.upper) && token.upper !== 'WITH' || token.upper === 'SELECT' || this.options.isRoutine && !this.server || !this.startsLine(token) || this.isLed(at) && !this.isLost(at)) return false;
+    const next = this.tokens[at + 1], isWord = next?.kind === 'word' && !this.text.slice(token.end, next.start).includes('\n');
+    const isPlain = place => { const found = this.tokens[place]; return found !== undefined && (found.kind === 'name' || found.kind === 'word' && !NEVER.has(found.upper)); };
+    switch (token.upper) {
+      case 'COMMIT': case 'ROLLBACK': return next === undefined || next.kind === 'end' || next.value === ';' || isWord && ['WORK', 'TRANSACTION', 'TRAN', 'TO'].includes(next.upper); case 'GRANT': case 'REVOKE': { const third = this.tokens[at + 2]; return isWord && (third?.value === ',' || third?.kind === 'word' && ['ON', 'TO', 'FROM'].includes(third.upper)); }
+      // UPDATE t SET, UPDATE ONLY app.t AS a SET
+      case 'UPDATE': { if (!isPlain(at + 1) || this.next(offset + 1, 'SET')) return false; for (let step = 2; step < 8; step++) { if (this.next(offset + step, 'SET')) return true; if (!this.symbol('.', offset + step) && !isPlain(at + step) && !this.next(offset + step, 'AS')) return false; } return false; }
+      // WITH q AS (, WITH RECURSIVE q (a) AS (
+      case 'WITH': { let step = this.next(offset + 1, 'RECURSIVE') ? 2 : 1; if (!isPlain(at + step)) return false; step++; if (this.symbol('(', offset + step)) { const { close } = this.tokens[at + step]; if (!close) return false; step = this.indexOf(close, at + step) - at + 1; } return this.next(offset + step, 'AS') && this.symbol('(', offset + step + 1); }
+      default: return isWord && SECOND[token.upper].has(next.upper);
+    }
+  }
+  /** Whether the word before a token asks for something else than the statement that begins there: ON and IS want no CREATE TABLE. What goes on is CREATE OR ALTER VIEW and CURSOR c IS WITH q AS. */
+  isLost(at) { const before = this.tokens[at - 1].upper, { upper } = this.tokens[at]; return before === 'ON' || before === 'IS' && upper !== 'WITH' || before === 'OR' && upper !== 'ALTER'; }
+  /** Whether the word before a token asks for what stands there. */
+  isLed(at) { const before = this.tokens[at - 1]; return before?.kind === 'word' && (LEADS.has(before.upper) || JOINS.has(before.upper) && ['SELECT', 'WITH'].includes(this.tokens[at].upper)); }
 }
 
-module.exports = { LIMITS, NEVER, NO_ALIAS, Node, Reader, Token, Unknown, childrenOf, unknown, walk, words };
+module.exports = { LIMITS, LINE_STARTS, NEVER, NO_ALIAS, Node, Reader, Token, Unknown, childrenOf, unknown, walk, words };

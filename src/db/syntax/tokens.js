@@ -15,7 +15,7 @@ const dialectOf = name => DIALECTS[String(name ?? '').toLowerCase()] ?? 'generic
 /**
  * kind: 'word' (upper: in capitals), 'name' (in quotes), 'string' (prefix: the letters right before it, quote: its sign), 'number', 'variable' (@x),
  * 'parameter' (?, :x, $1, ${x}), 'symbol', and 'end' for what ends a statement or a batch without being a part of it: the sign of DELIMITER, a
- * line with GO in SQL Server and one with a slash in Oracle. value is a name without its quotes and a text without them. isInner: a semicolon
+ * line with GO in SQL Server and one with a slash in Oracle; command: the word of a line for the shell of SQLite, such as .read x.sql. value is a name without its quotes and a text without them. isInner: a semicolon
  * under another DELIMITER, which does not end the statement for the server.
  */
 class Token {
@@ -36,12 +36,21 @@ const LETTER = /[\p{L}_]/u, PART = /[\p{L}\p{M}\p{N}]/u;
 /** Whether only blanks stand before a place in its line. */
 function startsLine(text, at) { for (let i = at - 1; i >= 0; i--) { const c = text.charCodeAt(i); if (c === 10 || c === 13) return true; if (c !== 32 && c !== 9) return false; } return true; }
 
+/** The commands of the shell of SQLite. */
+const SHELL = new Set(('archive auth backup bail cd changes check clone connection databases dbconfig dbinfo dump echo eqp excel exit expert explain filectrl fullschema headers help import imposter indexes indices intck limit lint load log mode ' +
+  'nonce nullvalue once open output parameter print progress prompt quit read recover restore save scanstats schema separator session sha3sum shell show stats system tables timeout timer trace unmodule version vfsinfo vfslist vfsname width').split(' '));
+
+// What selects a part of a program of Oracle. Where it stands between statements it is passed over like a comment, so that as in the original all the parts are read; within one the statement is not understood.
+const DIRECTIVE = /^\$(if|elsif|else|end|error)(?![\w$#])/iu, TO_THEN = /\$[^;]{0,2000}?\$then(?![\w$#])/iuy, TO_END = /\$error[^;]{0,2000}?\$end(?![\w$#])/iuy, BEFORE_STATEMENT = new Set(['BEGIN', 'IS', 'AS', 'THEN', 'ELSE', 'LOOP', 'DECLARE', 'EXCEPTION']);
+
 /** U&"n\0061me" is the name "name". */
 const unescaped = name => name.replaceAll(/\\(?:\\|\+(0[\da-f]{5}|10[\da-f]{4})|([\da-f]{4}))/giu, (all, long, short) => long || short ? String.fromCodePoint(Number.parseInt(long ?? short, 16)) : '\\');
 
-/** { tokens, comments: [{ start, end }], open }: open when a quoted text or a comment has no end. from and to: only a part of the text. */
+/** { tokens, comments: [{ start, end, isDirective }], open }: open when a quoted text or a comment has no end. from and to: only a part of the text. */
 function tokenize(text, dialect, { from = 0, to = text.length, ansiQuotes = false } = {}) {
   const tokens = [], comments = [], mysql = dialect === 'mysql' || dialect === 'mariadb', server = dialect === 'sqlserver', oracle = dialect === 'oracle', postgres = dialect === 'postgresql' || dialect === 'cockroach' || dialect === 'duckdb';
+  // $IF … $THEN … $ELSE … $END of Oracle: for each that is open, whether its words are passed over.
+  const branches = [], isAlone = () => { const last = tokens.at(-1); return !last || last.kind === 'end' || last.value === ';' || tokens.length === passed || last.kind === 'word' && BEFORE_STATEMENT.has(last.upper); }; let passed = -1;
   const wide = server || oracle, hash = mysql || dialect === 'clickhouse', whole = from === 0 && to === text.length;
   let open = false, delimiter = '', versioned = 0;
   const add = (kind, start, end, value = text.slice(start, end), upper = '') => { const token = new Token(kind, start, end, value, upper); tokens.push(token); return token; };
@@ -81,6 +90,11 @@ function tokenize(text, dialect, { from = 0, to = text.length, ansiQuotes = fals
       if (found?.kind === 'comment') { at = Math.min(found.end, to); if (!found.closed) open = true; comments.push({ start, end: at }); continue; }
       if (found) { at = quoted(start, at, ''); continue; }
     }
+    // A line for the shell of SQLite: .mode box. In a statement that has no semicolon yet it must be one that the shell knows, and nothing may stand before it, for .a may be a column of the t in the line above.
+    if (c === 46 && dialect === 'sqlite' && whole && LETTERS[text.charCodeAt(at + 1)] === 3 && startsLine(text, at)) {
+      const last = tokens.at(-1), command = /^\w+/u.exec(text.slice(at + 1, at + 40))[0].toLowerCase();
+      if (!last || last.kind === 'end' || last.kind === 'symbol' && last.value === ';' || SHELL.has(command) && (at === 0 || /[\r\n]/u.test(text[at - 1]))) { const line = text.indexOf('\n', at); at = line < 0 ? to : line; add('end', start, at).command = command; continue; }
+    }
     if (c === 47 && oracle && startsLine(text, at) && /^\/[ \t]*(?:\r?\n|$)/u.test(text.slice(at, at + 20))) { add('end', start, ++at); continue; }
     if (c >= 48 && c <= 57 || c === 46 && /\d/u.test(text[at + 1] ?? '') && text[at - 1] !== '.' || c === 36 && server && /\d/u.test(text[at + 1] ?? '')) {
       length = c === 36 ? sticky(NUMBER, at + 1) + 1 : sticky(NUMBER, at); if (oracle && /[fFdD]/u.test(text[at + length] ?? '') && !LETTERS[text.charCodeAt(at + length + 1)]) length++;
@@ -93,6 +107,12 @@ function tokenize(text, dialect, { from = 0, to = text.length, ansiQuotes = fals
       length = sticky(mysql ? VARIABLE : AT_WORD, at); if (!length && mysql && /["'`]/u.test(text[at + 1] ?? '')) { const found = lexemeAt(text, at + 1, dialect); length = found.end - at; }
       if (length) { at += length; const value = text.slice(start, at); add('variable', start, at, value, value.toUpperCase()); continue; }
     }
+    if (c === 36 && oracle && LETTERS[text.charCodeAt(at + 1)] === 3) {
+      const word = DIRECTIVE.exec(text.slice(at, at + 8))?.[1].toUpperCase(); if (word === 'IF') branches.push(isAlone() && sticky(TO_THEN, at) > 0); const isPassed = word === 'ERROR' ? isAlone() : branches.at(-1); if (word === 'END') branches.pop();
+      if (isPassed && (length = word === 'IF' || word === 'ELSIF' ? sticky(TO_THEN, at) : word === 'ERROR' ? sticky(TO_END, at) : word === 'ELSE' || word === 'END' ? word.length + 1 : 0)) { at += length; comments.push({ start, end: at, isDirective: true }); passed = tokens.length; continue; }
+    }
+    // $$PLSQL_UNIT and the other values of conditional compilation.
+    if (c === 36 && oracle && text[at + 1] === '$' && LETTERS[text.charCodeAt(at + 2)] === 3) { at += 3; while (at < to && LETTERS[text.charCodeAt(at)]) at++; const value = text.slice(start, at); add('variable', start, at, value, value.toUpperCase()); continue; }
     // $action and $identity of SQL Server, $x of SQLite.
     if (c === 36 && (server || dialect === 'sqlite') && LETTERS[text.charCodeAt(at + 1)] === 3) { at += 2; while (at < to && LETTERS[text.charCodeAt(at)]) at++; const value = text.slice(start, at); add(server ? 'word' : 'parameter', start, at, value, value.toUpperCase()); continue; }
     if ((c === 63 || c === 58 || c === 35 || c === 36) && !(c === 63 && postgres && /[|&]/u.test(text[at + 1] ?? '')) && (length = sticky(PARAMETER, at)) && !(c === 58 && text[at - 1] === ':')) {

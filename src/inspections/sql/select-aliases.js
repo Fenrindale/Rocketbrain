@@ -17,7 +17,7 @@ const initials = text => text.replace(/(\d+)|(\p{Lu})(?:\p{Lu}+(?!\p{Ll})|[\p{Ll
 const statementNames = new WeakMap(), ofVariable = ({ value }) => value.replace(/^@+|[`'"]/gu, '');
 function namesIn(model, node) {
   const { tree } = model.statementOf(node), known = statementNames.get(tree); if (known) return known;
-  const found = new Set(), add = token => { if (token?.value) found.add(token.value.toLowerCase()); };
+  const found = new Set(), add = token => { if (typeof token?.value === 'string') found.add(token.value.toLowerCase()); };
   model.walk(tree, ({ kind, parts, alias, name, columns, hidden, token }) => { if (kind === 'type') return; if (kind === 'string' && isMaybeName(model, token)) add(token); if (kind === 'variable' && model.isMysql) found.add(ofVariable(token).toLowerCase()); for (const list of [parts, columns, hidden]) if (Array.isArray(list)) list.forEach(add); add(alias); add(name); }); statementNames.set(tree, found); return found;
 }
 /** An alias made of these letters that is still free: they themselves, then the first or the last of them, then one with a number. Letters with a number at their end come after the others. */

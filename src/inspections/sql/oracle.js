@@ -23,9 +23,7 @@ function routineLists(model) {
 const isWhole = (model, node) => node.isBody || AFTER_NAME.has(model.tokenAfter(node.target)?.upper) && !node.declarations.some(({ body }) => body);
 const AFTER_NAME = new Set(['ACCESSIBLE', 'AS', 'AUTHID', 'IS']);
 /** Whether $IF stands between a token and the next line with a slash: a routine may be there twice then, or end twice, of which only one counts. */
-function hasBranches({ tokens }, from) {
-  for (let at = from; tokens[at] && tokens[at].kind !== 'end'; at++) if (tokens[at].value === '$' && tokens[at + 1]?.upper === 'IF') return true; return false;
-}
+function hasBranches(model, from) { const { tokens } = model; let at = from; while (tokens[at] && tokens[at].kind !== 'end') at++; return model.hasBranches({ start: tokens[from].start, end: tokens[at]?.start ?? model.text.length }); }
 
 const BEFORE_BODY = new Set(['CREATE', 'REPLACE', 'EDITIONABLE', 'NONEDITIONABLE']);
 /** The names of the packages or types that the text gives a body, half typed ones too. */

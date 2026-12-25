@@ -16,6 +16,8 @@ const SqlUnusedVariableInspection = {
     const isOracle = dialect === 'oracle', isServer = dialect === 'sqlserver', { isPostgres } = model, tell = (name, what) => report(name, `The ${what} ${model.textOf(name)} is declared, but nothing uses it.`, { shown: 'unused' }); let alone, dynamic, loose;
     const isUsed = (definition, name) => {
       if (model.usagesOf(definition).some(node => !isServer || node.start < definition.start || node.end > definition.end) || (loose ??= looseNames(model))(definition, name) || isPostgres && isOfFunction(model, definition)) return true;
+      // $IF … $THEN v number; $ELSE v date; $END
+      if (isOracle && definition.parent?.declarations?.includes(definition) && definition.parent.declarations.some(other => other !== definition && other.name && model.same(other.name, name) && model.usagesOf(other).length)) return true;
       if (isServer) return !model.routineAround(definition) && (alone ??= usesFromAlone(model))(definition, name); return (isOracle || model.isMysql) && (dynamic ??= dynamicUses(model)).has(definition);
     };
     const look = (definition, name, what) => { if (name && !(isServer && what === 'variable' && name.kind !== 'variable') && !isCutShort(model, definition) && !isUsed(definition, name)) tell(name, what); };

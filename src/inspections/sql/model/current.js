@@ -1,7 +1,7 @@
 'use strict';
 
-// Where a statement looks for a name without a schema: what USE, SET search_path, SET SCHEMA and ALTER SESSION SET CURRENT_SCHEMA before it say, and the schema of the routine
-// it stands in. As in the original such a statement counts for all that stands behind it, whatever happens to its transaction.
+// Where a statement looks for a name without a schema: what USE, SET search_path, ALTER DATABASE … SET search_path, SET SCHEMA and ALTER SESSION SET CURRENT_SCHEMA before
+// it say, and the schema of the routine it stands in. As in the original such a statement counts for all that stands behind it, whatever happens to its transaction.
 
 const isName = token => token?.kind === 'word' || token?.kind === 'name' || token?.kind === 'string';
 /** The names of a.b.c from a token on, and the number of the token behind them. */
@@ -19,9 +19,14 @@ class Current {
   /** The schemas a statement sets: their keys, null for the usual ones, undefined where it sets something else. */
   #told(words, kind) {
     const is = (at, ...names) => words[at]?.kind === 'word' && names.includes(words[at].upper), { dialect, isPostgres } = this.#model; let at;
-    if (kind === 'other') { if (dialect !== 'oracle' || !is(1, 'SESSION')) return undefined; at = words.findIndex((token, index) => is(index, 'CURRENT_SCHEMA')); }
+    // ALTER DATABASE shop SET search_path and ALTER SYSTEM SET search_path count for the original, too, but not ALTER ROLE and set_config ('search_path', …).
+    if (kind === 'other') {
+      if (dialect === 'oracle' && is(1, 'SESSION')) at = words.findIndex((token, index) => is(index, 'CURRENT_SCHEMA')); else if (isPostgres && is(1, 'DATABASE', 'SYSTEM')) at = is(1, 'DATABASE') ? 4 : 3; else return undefined; if (isPostgres && !(is(at - 1, 'SET') && is(at, 'SEARCH_PATH'))) return undefined;
+    }
     else { at = is(1, 'LOCAL', 'SESSION') ? 2 : 1; if (!(isPostgres && is(at, 'SEARCH_PATH', 'SCHEMA') || ['h2', 'hsqldb', 'derby'].includes(dialect) && is(at, 'SCHEMA', 'SCHEMA_SEARCH_PATH') || dialect === 'duckdb' && is(at, 'SCHEMA', 'SEARCH_PATH'))) return undefined; }
-    if (at < 1) return undefined; const isPath = /PATH$/u.test(words[at].upper); at++; if (words[at]?.value === '=' || is(at, 'TO')) at++; if (is(at, 'DEFAULT')) return null; const keys = [];
+    if (at < 1) return undefined; const isPath = /PATH$/u.test(words[at].upper); at++; if (words[at]?.value === '=' || is(at, 'TO')) at++; if (is(at, 'DEFAULT')) return null;
+    // SET search_path FROM CURRENT: the one that counts already.
+    if (is(at, 'FROM')) return undefined; const keys = [];
     for (; isName(words[at]); at += 2) { if (words[at].value !== '$user') keys.push(this.#model.key(words[at])); if (!isPath || words[at + 1]?.value !== ',') break; } return keys.length ? keys : undefined;
   }
   #last(list, node) { let low = 0, high = list.length; while (low < high) { const middle = low + high >> 1; if (list[middle].start <= node.start) low = middle + 1; else high = middle; } return list[low - 1]; }
@@ -36,6 +41,13 @@ class Current {
   }
   /** The keys of the schemas a place looks in, the first one first. Undefined where nobody told any. */
   schemasAt(node) { const own = this.#owner(node), told = this.#option(node) ?? this.#last(this.#schemas, node)?.keys; return own === undefined ? told : [own, ...told ?? [this.#model.schema.defaultSchema]]; }
+  /**
+   * The schemas in which a call looks for its routine. A function of PostgreSQL looks where everybody does or where its own SET search_path says, that of the others first in its own schema.
+   */
+  pathAt(node) {
+    if (!this.#model.isPostgres) return this.schemasAt(node); const routine = node.kind === 'create-routine' ? undefined : this.#model.ancestor(node, 'create-routine'); if (!routine) return this.schemasAt({ start: node.start });
+    const all = this.schemasAt(node); return routine.target?.parts.length > 1 ? all?.slice(1) : all;
+  }
   /** SQL Server: the key of the database that the last USE names. */
   databaseAt(node) { return this.#last(this.#databases, node)?.key; }
   /** Whether a USE or the like names a schema. */

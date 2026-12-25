@@ -29,12 +29,13 @@ const SqlUnusedCteInspection = {
   check({ model, dialect, report, text }) {
     for (const clause of model.all('with')) {
       // Only the WITH of a query is looked at, not that of an INSERT, UPDATE or DELETE.
-      const { parent: query, items } = clause; if (query.kind !== 'query' || SKIPPED[dialect]?.includes(placeOfQuery(query))) continue; const names = tableNames(model, query);
+      const { parent: query, items } = clause; if (query.kind !== 'query' || SKIPPED[dialect]?.includes(placeOfQuery(query))) continue; const names = tableNames(model, query), queries = items.filter(item => item.kind === 'cte');
       for (const cte of items) {
         // One that changes rows does its work without being read.
         if (cte.kind !== 'cte' || CHANGES.has(cte.query?.kind) || names.get(model.key(cte.name))?.some(node => meansCte(dialect, node, clause, cte))) continue;
         // With the only one goes the word WITH as well: the original leaves it there, and the statement is broken.
-        const edits = items.length > 1 ? [removeItem(text, items, items.map(item => item.comma).filter(Boolean), cte)] : [remove(text, [clause.token.start, (clause.recursive ?? clause.token).end]), remove(text, cte)];
+        // The functions of Oracle, which stand before the queries without a comma, keep the word.
+        const edits = queries.length > 1 ? [removeItem(text, queries, queries.map(item => item.comma).filter(Boolean), cte)] : items.length > 1 ? [remove(text, cte)] : [remove(text, [clause.token.start, (clause.recursive ?? clause.token).end]), remove(text, cte)];
         report(cte.name, `Nothing uses the query ${model.textOf(cte.name)}.`, { shown: 'unused', fixes: [{ name: 'Delete query definition', edits }] });
       }
     }

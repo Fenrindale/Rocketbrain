@@ -1,11 +1,12 @@
 'use strict';
 
-const { words } = require('./reader');
+const { Node, words } = require('./reader');
 const { COMPARE } = require('./expressions');
 const { Queries } = require('./queries');
 
 // CREATE, ALTER and DROP of tables, views and indexes. The kinds of the nodes:
-//   create-table { token, temporary, ifNotExists, target, columns: [column-definition], constraints, like: [table], inherits: [table], query, columnNames, isPartial }: isPartial where not all its columns stand here
+//   create-table { token, temporary, ifNotExists, target, columns: [column-definition], constraints, like: [table], inherits: [table], query, columnNames, isPartial, partitioning }: isPartial where not all its columns stand here; partitioning: the columns and the bounds of
+//     its partitions, which an index and an action of ALTER TABLE may have, too
 //   column-definition { name, type, constraints: [constraint] }
 //   constraint { word, name, … }: word is NOT NULL, NULL, DEFAULT, PRIMARY KEY, UNIQUE, CHECK, REFERENCES, FOREIGN KEY, GENERATED, IDENTITY, AUTO_INCREMENT, ON UPDATE, COLLATE, COMMENT, INDEX or OTHER.
 //     value: of DEFAULT, CHECK, ON UPDATE and GENERATED; onNull: DEFAULT ON NULL of Oracle; columns: the column nodes it names; table, references: where a foreign key leads
@@ -49,13 +50,26 @@ class Definitions extends Queries {
   /** What follows the columns: options that no inspection reads, and the query whose rows the table gets. */
   tableOptions(props) {
     while (!this.isOver) {
+      // Only MySQL takes a query without AS.
+      if (!this.is('AS') && !(this.mysql && this.startsQuery()) && this.isNext()) return;
       if (this.is('WITH') && this.symbol('(', 1)) { this.take(); this.skipParens(); continue; } if (this.is('WITH') && this.next(1, 'SYSTEM')) { this.at += 2; continue; }
       // Without AS a query of SQL Server is the next statement.
-      if (this.is('AS') && (this.startsQuery(1) || this.next(1, 'TABLE', 'EXECUTE')) || !this.server && this.startsQuery() && (this.mysql || !this.symbol('('))) { this.accept('AS'); if (this.is('EXECUTE')) { this.skipRest(); return; } props.query = this.with(); if (this.is('WITH')) this.skipRest(); continue; }
+      if (this.is('AS') && (this.startsQuery(1) || this.next(1, 'TABLE', 'EXECUTE')) || this.mysql && this.startsQuery()) { this.accept('AS'); if (this.is('EXECUTE')) { this.skipRest(); return; } props.query = this.with(); if (this.is('WITH')) this.skipRest(); continue; }
       if (this.server) { if (this.accept('ON', 'TEXTIMAGE_ON', 'FILESTREAM_ON', 'AS')) { this.anyName(); if (this.symbol('(')) this.skipParens(); continue; } return; }
       if (this.postgres && this.is('INHERITS') && this.symbol('(', 1)) { this.at += 2; props.inherits = this.list(() => { const { start } = this.token ?? this.fail(); return this.node('table', start, { parts: this.path() }); }).items; this.expectSymbol(')'); continue; }
-      if (this.symbol('(')) this.skipParens(); else if (this.symbol(')')) return; else this.take();
+      if (this.symbol(')')) return; this.passOption(props);
     }
+  }
+  /**
+   * Passes over one part of such options. What a partitioning says is read into `partitioning`: the columns behind PARTITION BY, and the bounds of the partitions, VALUES LESS THAN (…), VALUES IN (…),
+   * VALUES (…) and AT (…).
+   */
+  passOption(props) {
+    if (!this.symbol('(')) { if (this.isOver) this.fail(); this.take(); return; } const [older, before] = [this.tokens[this.at - 2]?.upper, this.last?.kind === 'word' ? this.last.upper : ''];
+    if (['RANGE', 'LIST', 'HASH', 'KEY'].includes(before) && ['BY', 'LINEAR'].includes(older) || before === 'COLUMNS' && ['RANGE', 'LIST'].includes(older) || before === 'THAN' && older === 'LESS' || before === 'IN' && older === 'VALUES' || (before === 'VALUES' || before === 'AT') && this.oracle) {
+      const found = this.attempt(() => { this.take(); const { items } = this.list(() => this.accept('MAXVALUE', 'DEFAULT') ?? this.expression()); this.expectSymbol(')'); return items; }); if (found) { (props.partitioning ??= []).push(...found.filter(item => item instanceof Node)); return; }
+    }
+    if (this.token.close && this.next(1, 'PARTITION', 'SUBPARTITION')) { this.deeper(() => { this.take(); while (!this.symbol(')')) this.passOption(props); this.take(); }); return; } this.skipParens();
   }
   isConstraint() {
     const { token } = this; if (token?.kind !== 'word') return false;
@@ -136,17 +150,17 @@ class Definitions extends Queries {
   keyExpression() {
     const isEnclosed = this.symbol('('), key = this.expression(), isCall = !['case', 'binary', 'unary', 'not', 'number', 'string', 'name'].includes(key.kind); if (this.server || this.dialect === 'mariadb' || this.dialect === 'h2' || (this.dialect === 'mysql' || this.postgres) && !(isEnclosed && key.kind === 'paren' || this.postgres && isCall)) this.fail(); return key;
   }
-  /** The columns of a key or an index. MySQL has a length behind them, others an order. */
+  /** The columns of a key or an index. MySQL has a length behind them, others an order. Where an index may take expressions, f(1) is a call. */
   keyColumns() {
     this.expectSymbol('('); const { items } = this.list(() => {
-      const isAlone = this.kindAt(1) !== 'symbol' || this.symbol(',', 1) || this.symbol(')', 1), isColumn = (this.isName() || this.isEndName() || this.isLenient && this.kindAt() === 'word') && isAlone || (this.kindAt() === 'word' || this.kindAt() === 'name') && this.symbol('(', 1) && this.kindAt(2) === 'number', key = isColumn ? this.columnName() : this.keyExpression(); if (isColumn && this.symbol('(')) this.skipParens();
+      const isAlone = this.kindAt(1) !== 'symbol' || this.symbol(',', 1) || this.symbol(')', 1), isColumn = (this.isName() || this.isEndName() || this.isLenient && this.kindAt() === 'word') && isAlone || (this.kindAt() === 'word' || this.kindAt() === 'name') && this.symbol('(', 1) && this.kindAt(2) === 'number' && !(this.postgres || this.oracle || this.sqlite), key = isColumn ? this.columnName() : this.keyExpression(); if (isColumn && this.symbol('(')) this.skipParens();
       // A collation, a class of operators, and the order.
       if (this.accept('COLLATE')) this.path(); if (this.isName() && !this.is('ASC', 'DESC', 'NULLS', 'WITH')) { this.path(); if (this.symbol('(')) this.skipParens(); } this.accept('ASC', 'DESC'); if (this.accept('NULLS')) this.take(); if (this.accept('WITH')) this.take(); return key;
     }); this.expectSymbol(')'); return items;
   }
   tableConstraint() {
     const { start } = this.token, props = {}; if (this.accept('CONSTRAINT')) { if (!this.is('PRIMARY', 'UNIQUE', 'FOREIGN', 'CHECK')) props.name = this.ownName(); }
-    const make = word => { while (this.is('ON', 'WITH', 'USING', 'NOT', 'DEFERRABLE', 'INITIALLY', 'ENABLE', 'DISABLE', 'VALIDATE', 'NOVALIDATE', 'RELY', 'COMMENT', 'NO', 'KEY_BLOCK_SIZE', 'VISIBLE', 'INVISIBLE', 'WHERE', 'INCLUDE', 'NULLS', 'ENFORCED')) { if (this.sqlite && this.is('ON')) { this.onConflict(); continue; } this.take(); while (!this.isOver && !this.symbol(',') && !this.symbol(')') && !(this.server && this.is('CONSTRAINT'))) { if (this.symbol('(')) this.skipParens(); else this.take(); } } return this.node('constraint', start, { word, ...props }); };
+    const make = word => { while (this.is('ON', 'WITH', 'USING', 'NOT', 'DEFERRABLE', 'INITIALLY', 'ENABLE', 'DISABLE', 'VALIDATE', 'NOVALIDATE', 'RELY', 'COMMENT', 'NO', 'KEY_BLOCK_SIZE', 'VISIBLE', 'INVISIBLE', 'WHERE', 'INCLUDE', 'NULLS', 'ENFORCED')) { if (this.sqlite && this.is('ON') && this.next(1, 'CONFLICT')) { this.onConflict(); continue; } this.take(); while (!this.isOver && !this.symbol(',') && !this.symbol(')') && !(this.server && this.is('CONSTRAINT')) && !this.startsNext()) { if (this.symbol('(')) this.skipParens(); else this.take(); } } return this.node('constraint', start, { word, ...props }); };
     const called = () => { if ((this.isName() || this.isLenient && this.kindAt() === 'word') && !this.is('USING', 'CLUSTERED', 'NONCLUSTERED', 'INCLUDE')) { const name = this.take(); props.name ??= name; } if (this.is('USING') && !this.next(1, 'INDEX')) this.at += 2; };
     if (this.accept('PRIMARY')) { this.expect('KEY'); this.accept('CLUSTERED', 'NONCLUSTERED'); this.accept('HASH'); if (!this.symbol('(')) called(); if (!this.is('USING')) props.columns = this.keyColumns(); return make('PRIMARY KEY'); }
     if (this.accept('UNIQUE')) { this.accept('KEY', 'INDEX'); this.accept('CLUSTERED', 'NONCLUSTERED'); if (this.accept('NULLS')) { this.accept('NOT'); this.expect('DISTINCT'); } if (!this.symbol('(')) called(); if (!this.is('USING')) props.columns = this.keyColumns(); return make('UNIQUE'); }
@@ -155,23 +169,23 @@ class Definitions extends Queries {
     if (this.is('KEY', 'INDEX', 'FULLTEXT', 'SPATIAL')) { this.take(); this.accept('KEY', 'INDEX'); if (this.is('IF') && this.next(1, 'NOT')) this.at += 3; if (!this.symbol('(')) called(); this.accept('UNIQUE'); this.accept('CLUSTERED', 'NONCLUSTERED'); const isOfColumns = this.server && this.accept('COLUMNSTORE'); if (!isOfColumns || this.symbol('(')) props.columns = this.keyColumns(); return make('INDEX'); }
     if (this.is('DEFAULT') && this.server) { this.take(); props.value = this.expression(COMPARE + 1); this.expect('FOR'); props.columns = [this.columnName()]; return make('DEFAULT'); }
     // EXCLUDE, PERIOD FOR SYSTEM_TIME and others.
-    const from = this.at; while (!this.isOver && !this.symbol(',') && !this.symbol(')')) { if (this.symbol('(')) this.skipParens(); else this.take(); } if (this.at === from) this.fail(); return this.node('constraint', start, { word: 'OTHER', ...props });
+    const from = this.at; while (!this.isOver && !this.symbol(',') && !this.symbol(')') && !this.startsNext()) { if (this.symbol('(')) this.skipParens(); else this.take(); } if (this.at === from) this.fail(); return this.node('constraint', start, { word: 'OTHER', ...props });
   }
 
   createView(token, props) {
     props.token = token; props.target = this.definitionTarget(props); if (this.symbol('(')) props.columns = this.viewColumns();
-    while (!this.is('AS')) this.pass(); this.take(); props.query = this.with();
+    this.passTo('AS'); this.take(); props.query = this.with();
     if (this.is('WITH')) { this.take(); while (this.is('LOCAL', 'CASCADED', 'CHECK', 'OPTION', 'READ', 'ONLY', 'NO', 'DATA', 'CONSTRAINT') || this.last.upper === 'CONSTRAINT') this.take(); } return this.node('create-view', token.start, props);
   }
   viewColumns() { this.expectSymbol('('); const { items } = this.list(() => { const name = this.ownName(); while (!this.symbol(',') && !this.symbol(')')) { if (this.symbol('(')) this.skipParens(); else this.take(); } return name; }); this.expectSymbol(')'); return items; }
   createIndex(token, props) {
-    props.token = token; this.accept('CONCURRENTLY'); if (this.accept('IF')) { this.expect('NOT'); this.expect('EXISTS'); props.ifNotExists = true; } if (!this.is('ON')) { const { start } = this.token ?? this.fail(); props.name = this.node('table', start, { parts: this.path(true) }); } if (this.accept('USING')) this.take();
-    this.expect('ON'); this.accept('ONLY'); const { start } = this.token ?? this.fail(); props.table = this.node('table', start, { parts: this.path(true) }); if (this.accept('USING')) this.take();
+    props.token = token; this.accept('CONCURRENTLY'); if (this.accept('IF')) { this.expect('NOT'); this.expect('EXISTS'); props.ifNotExists = true; } if (!this.is('ON')) { const { start } = this.token ?? this.fail(); props.name = this.node('table', start, { parts: this.path(true) }); } if (this.accept('USING')) this.name();
+    this.expect('ON'); this.accept('ONLY'); const { start } = this.token ?? this.fail(); props.table = this.node('table', start, { parts: this.path(true) }); if (this.accept('USING')) this.name();
     if (this.server && props.isFullText) { this.fullText(props); return this.node('create-index', token.start, props); }
     if (this.symbol('(')) props.items = this.keyColumns(); if (this.accept('INCLUDE')) props.include = this.columnList(); if (this.postgres && this.accept('WITH')) this.skipParens(); if (!this.mysql && !this.oracle && this.dialect !== 'h2' && this.accept('WHERE')) props.where = this.expression();
     // A second XML index stands on the first one.
     if (this.server && this.is('USING') && this.next(1, 'XML')) { this.at += 2; this.expect('INDEX'); this.name(); if (this.accept('FOR')) this.expect('VALUE', 'PATH', 'PROPERTY'); }
-    if (this.server) { for (;;) { if (this.is('WITH') || this.is('ON', 'FILESTREAM_ON')) { this.take(); if (this.symbol('(')) this.skipParens(); else { this.take(); if (this.symbol('(')) this.skipParens(); } } else break; } } else this.skipRest(); return this.node('create-index', token.start, props);
+    if (this.server) { for (;;) { if (this.is('WITH') || this.is('ON', 'FILESTREAM_ON')) { this.take(); if (this.symbol('(')) this.skipParens(); else { this.take(); if (this.symbol('(')) this.skipParens(); } } else break; } } else while (!this.isOver && !this.isNext() && !this.symbol(')')) this.passOption(props); return this.node('create-index', token.start, props);
   }
   /** CREATE FULLTEXT INDEX ON t (a LANGUAGE 1033) KEY INDEX pk ON catalog WITH … */
   fullText(props) {
@@ -209,9 +223,10 @@ class Definitions extends Queries {
   }
   /** The next change of a table; more than one where a parenthesis holds several. before: the action whose list may go on here. */
   alterAction(before) {
-    const { start } = this.token ?? this.fail(), action = props => this.node('alter-action', start, props), position = props => { if (this.is('FIRST')) props.position = this.take(); else if (this.is('AFTER') || this.dialect === 'h2' && this.is('BEFORE')) { this.take(); props.position = this.columnName(); } return props; };
+    // ALTER TABLE t, still being typed, and the ALTER TABLE u … or DROP VIEW v below it; but a column may have the name view, too.
+    if (this.startsNext() && this.isName(2) && !this.next(2, 'SET', 'DROP', 'TYPE', 'ADD', 'RESTART', 'CASCADE', 'RESTRICT')) this.fail(); const { start } = this.token ?? this.fail(), action = props => this.node('alter-action', start, props), position = props => { if (this.is('FIRST')) props.position = this.take(); else if (this.is('AFTER') || this.dialect === 'h2' && this.is('BEFORE')) { this.take(); props.position = this.columnName(); } return props; };
     const definitions = word => { if (this.symbol('(') && (this.isName(1) || this.isLenient)) { this.take(); const { items } = this.list(() => { const from = this.startHere; return this.node('alter-action', from, this.isConstraint() ? { word, what: 'CONSTRAINT', constraint: this.tableConstraint() } : { word, what: 'COLUMN', column: this.columnDefinition() }); }); this.expectSymbol(')'); return items; } return [action(position({ word, what: 'COLUMN', column: this.columnDefinition() }))]; };
-    const other = () => { const from = this.at; while (!this.isOver && !this.symbol(',') && !(this.server && this.at > from && !this.is('WITH') && this.startsStatement())) { if (this.symbol('(')) this.skipParens(); else this.take(); } if (this.at === from) this.fail(); return [action({ word: 'OTHER', what: '', rest: this.unknownNode(from) })]; };
+    const other = () => { const from = this.at, own = {}; while (!this.isOver && !this.symbol(',') && !(this.server && this.at > from && !this.is('WITH') && this.startsStatement()) && !this.isNext()) this.passOption(own); if (this.at === from) this.fail(); return [action({ word: 'OTHER', what: '', rest: this.unknownNode(from), ...own })]; };
     const ifExists = () => { if (!(this.is('IF') && this.next(1, 'EXISTS'))) return undefined; this.at += 2; return { ifExists: true }; };
     // SQL Server names ADD, DROP and DROP COLUMN once for all that follow.
     if (this.server && before && !this.is('ADD', 'DROP', 'ALTER') && (before.word === 'ADD' || before.word === 'DROP')) {
@@ -262,8 +277,10 @@ class Definitions extends Queries {
   /** CREATE VIRTUAL TABLE of SQLite: the module alone knows the columns. */
   virtualTable(token, props) { props.target = this.definitionTarget(props); this.expect('USING'); const from = this.at; this.skipRest(); return this.node('create-table', token.start, { token, ...props, columns: [], constraints: [], isPartial: true, rest: this.unknownNode(from) }); }
   truncate() { const token = this.take(); this.accept('TABLE'); this.accept('ONLY'); const targets = this.list(() => { const { start } = this.token ?? this.fail(); return this.node('table', start, { parts: this.path(true) }); }).items; if (this.server) { if (this.is('WITH')) { this.take(); this.skipParens(); } } else this.skipRest(); return this.node('truncate', token.start, { token, targets }); }
+  /** Goes to a word of the same statement. */
+  passTo(...names) { while (!this.is(...names)) { if (this.isNext()) this.fail(); this.pass(); } }
   /** Passes over what is left of a statement. */
-  skipRest() { while (!this.isOver) { if (this.symbol('(')) this.skipParens(); else if (this.symbol(')')) return; else this.take(); } }
+  skipRest() { while (!this.isOver && !this.isNext()) { if (this.symbol('(')) this.skipParens(); else if (this.symbol(')')) return; else this.take(); } }
 }
 
 module.exports = { Definitions };

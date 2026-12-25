@@ -17,8 +17,8 @@ Java 파일
 - **늦은 import와 늦은 목록**: 글자를 칠 때마다 고른 줄의 설명을 엔진에 다시 물었고, 엔진은 버린 질문까지 차례로 답했다. 이제 한 번에 하나만 묻는다. `BigInteger`를 치는 동안의 질문이 열 번에서 한 번으로 줄었다. import는 다음 낱말을 이어서 쳐도 들어간다.
 - **목록이 안 뜨던 문제**: `throw new Runt`나 SQL의 테이블 이름을 빠르게 치면 목록이 열리지 않을 때가 있었다. 앞 글자의 답이 늦게 와서 맞는 줄이 없으면 지금 낱말로 다시 묻는다.
 - **익명 클래스 바로 뒤에서 이어서 치기**: 글자가 엉뚱한 자리로 가거나, 커서가 메서드 안으로 돌아가거나, Ctrl+Z 뒤에 코드가 선택된 채로 남았다. 코드와 커서를 두 번에 나누어 쓰던 것이 까닭이다. 이제 한 번에 쓴다. Generate, Surround With, Complete Statement, Move Statement, SQL의 같은 동작도 바꾸었다.
-- **`name.var`와 Enter**: 아래 줄이 이름으로 시작하면 거절하던 것을 고쳤다.
-- **패키지의 점**: import가 아닌 코드에서도 패키지를 고르면 점까지 들어간다. `new RuntimeException`은 커서가 늘 괄호 안에 선다. 생성자가 받는 것이 없으면 괄호 뒤에 선다.
+- **`name.var`와 Enter**: 아래 줄이 이름으로 시작하면 거절하던 것을 고쳤다. 그러려고 잠시 넣는 세미콜론은 변수가 생기지 않으면 다시 지워진다. 변수를 만들었든 이름 칸에서 Escape를 눌렀든 Ctrl+Z 한 번이면 `name.var`로 돌아간다.
+- **패키지의 점**: import가 아닌 코드에서도 패키지를 고르면 점까지 들어간다. `new RuntimeException`은 커서가 늘 괄호 안에 선다. 생성자가 받는 것이 없으면 괄호 뒤에 선다. 엔진이 생성자를 알기 전에 이어서 친 인수는 `"a");`처럼 닫는 괄호와 세미콜론까지 쳤어도 괄호 안에 들어간다. `!= null`처럼 인수가 아닌 것은 괄호 뒤에 남는다.
 - **작은 목록 창**: File Structure나 Generate가 열린 채로 Alt+1 같은 키를 누르면 목록이 화면에 남고 Escape로도 닫히지 않았다. 이제 키로 포커스가 옮겨 가면 닫힌다. Surround With, Show Usages, Recent Files, Switcher, Search Everywhere, Git Branches, SQL 도구 모음의 목록처럼 같은 문제가 있던 창 40여 개를 모두 고쳤다.
 - **결과, TODO, 다이어그램, Compare Data의 메뉴**: 이 페이지들의 메뉴도 Alt+1을 누르거나 편집기를 누르면 닫힌다.
 - **창을 닫은 뒤 듣지 않던 키**: 표나 다이어그램 위에 열린 창을 Escape로 닫으면 포커스가 페이지의 바깥 틀에 남아 화살표와 Escape가 듣지 않았다. 이제 페이지로 돌아간다. 목록 위에 저절로 뜬 대화 상자를 닫은 뒤 다른 목록이 열리지 않던 것도 고쳤다.
@@ -28,7 +28,7 @@ Java 파일
 SQL과 결과
 
 - **WHERE와 ORDER BY 칸에서 글자가 빠지던 문제**: Ctrl+A, Ctrl+Z 같은 키를 창 전체가 늦게 대신 처리하는 동안 이어서 친 글자가 지워졌다. 셀 편집기와 다른 창의 글 칸도 같았다. 이제 글 칸이 이 키들을 직접 처리한다.
-- **Enter 뒤에 친 글이 옛 조건으로 돌아가던 문제**: 줄을 읽는 동안 친 글은 그대로 남는다. 줄을 읽는 동안 누른 두 번째 Enter와 x는 앞의 질의가 끝난 뒤에 실행된다.
+- **Enter 뒤에 친 글이 옛 조건으로 돌아가던 문제**: 줄을 읽는 동안 친 글은 그대로 남는다. 줄을 읽거나 Submit하는 동안 누른 Enter와 x, 그동안 F4로 들어온 조건은 앞의 일이 끝난 뒤에 실행된다. 여럿이면 마지막 것만 실행된다.
 - **이름 가운데의 글자로 찾기**: `eopl`을 치면 people이 나온다. 앞 글자가 맞는 이름이 먼저 나온다. 별칭을 쓸 수 있는 자리에서는 앞 글자가 맞는 것만 나온다.
 - **지운 데이터 소스의 SQL 파일**: Explain Plan이 켜진 채로 있지 않는다. 콘솔 탭 이름 뒤에 폴더의 id가 붙지 않는다.
 - **Database Output**: 제목 줄과 도구 모음을 오른쪽 클릭해도 Cut, Copy, Paste가 나오지 않는다. 스크롤 막대가 얇고 화살표가 없다. 우리 페이지와 Code OSS의 페이지가 모두 같고, 다른 확장의 페이지는 전과 같다.
@@ -121,10 +121,14 @@ DataGrip 2026.3의 SQL 검사는 62개다. 0.495.0에는 11개만 있었고, 이
 - **설정**: Settings ▸ Editor ▸ Inspections에서 켜고 끄고, 심각도와 옵션과 범위를 바꾸면 열린 콘솔이 바로 따른다. `-- noinspection SqlResolve` 같은 주석도 원본처럼 따른다.
 - **모르는 함수와 프로시저**를 빨갛게 표시한다. 서버의 함수, 글 안에서 만든 루틴, 카탈로그의 루틴을 안다. 카탈로그가 루틴을 알려 주지 않는 PostgreSQL, Oracle, H2의 콘솔에서는 말하지 않는다.
 - **Oracle 패키지**: 정의가 없는 앞선 선언, 본문이 없는 패키지와 타입, 겹치는 루틴을 찾는다.
+- **끝내지 않은 문장**이 다음 문장을 삼키지 않는다. 다음 줄이 분명히 새 문장으로 시작하면 거기서 나눈다.
+- **SQLite 셸 명령**(`.mode`, `.read`, `.import` 등)이 섞인 스크립트도 검사한다. 테이블을 들여올 수 있는 명령 뒤에서는 모르는 이름을 표시하지 않는다. `x in t`의 `t`도 테이블로 안다.
+- **Oracle**: 괄호 없이 부르는 패키지 루틴을 알고, `$IF … $END`가 있는 패키지는 두 갈래를 차례로 검사한다. 파티션 경계의 없는 날짜도 찾는다. 날짜는 원본과 대조하지 못했다.
+- **멈추게 하던 글**: 새로 쓴 읽는 부분은 치다 만 SQLite `create table t (a int, unique (a) on x`에서 끝나지 않았고, 끝이 여러 개 빠진 BEGIN과 IF에서는 하나 빠질 때마다 시간이 두 배가 됐다. 둘 다 고쳤다. 500 KB를 0.1~0.2초에 읽는다.
 - **실제 엔진에서 돌려 보았다**: SQLite, PostgreSQL, H2, HSQLDB, Derby, DuckDB, MariaDB에서 되는 문장 1,049개를 검사했다. 그 가운데 9개에 표시가 남는데, 원본도 같은 9개에 표시한다.
 - **Fix all**은 Ctrl+Z 한 번으로 되돌아간다. 고침 뒤의 목록에 Suppress for file, Suppress for statement, Run inspection on…도 있다.
 - **SQL 방언 배너**는 이제 SQL dialect detection 검사를 따른다. 검사를 끄면 배너도 없다. 톱니바퀴 뒤의 여섯 행 가운데 다섯이 움직인다. Suppress for statement는 이 검사에서 효과가 없어서 꺼 둔다.
-- **Inspect Code**가 SQL 파일도 검사한다. Database 모드의 Files 창에서도 파일과 디렉터리에 쓸 수 있고, 콘솔과 스크래치도 검사할 곳으로 고를 수 있다. 결과에서 Suppress for file과 Suppress for statement를 쓸 수 있다.
+- **Inspect Code**가 SQL 파일도 검사한다. Database 모드의 Files 창에서도 파일과 디렉터리에 쓸 수 있고, 콘솔과 스크래치도 검사할 곳으로 고를 수 있다. 결과에서 Suppress for file과 Suppress for statement를 쓸 수 있다. 이름이 `.sql`이 아니어도 Override File Type이나 Settings ▸ Editor ▸ File Types로 SQL이 된 파일은 검사한다.
 
 예전 검사는 이 일곱 방언에서 문법 오류와 미리 보기 안내만 남기고 물러났다. DuckDB, ClickHouse, Derby, HSQLDB, Firebird, CockroachDB, Redshift, Azure SQL은 예전 검사를 그대로 쓴다.
 
@@ -154,6 +158,8 @@ DataGrip 2026.3의 SQL 검사는 62개다. 0.495.0에는 11개만 있었고, 이
 - 확실하지 않은 이름은 모른다고 표시하지 않는다. Oracle과 SQL Server의 콘솔에서는 카탈로그에 없는 테이블이 동의어일 수 있어서 표시하지 않는다. PostgreSQL에서 public이 아닌 스키마를 쓰면 public에 있을 수 있는 테이블도 그렇다.
 - 이름을 아직 읽지 못한 콘솔에서는 이름을 표시하지 않는다. 전에 읽어 둔 이름만 있으면 약하게 표시한다.
 - 하나뿐인 WITH 쿼리를 지우는 고침은 WITH도 함께 지운다. 원본은 WITH를 남겨서 문장이 깨진다.
+- `set_config('search_path', …)`와 ALTER ROLE로 정한 search_path는 원본처럼 세지 않는다. ALTER DATABASE와 ALTER SYSTEM은 센다.
+- 끝내지 않은 문장 뒤의 첫 낱말을 원본은 이름으로 읽고 표시한다. 여기서는 새 문장으로 읽는다.
 - 방언도 데이터 소스도 없는 SQL 파일은 Database 모드에서 배너만 보인다.
 - 서버가 받는 문장이라도 원본이 표시하는 곳은 표시한다. MariaDB의 `CRC32(start, text)`와 H2의 `TRIM(text, letters)`는 서버에서 확인하고 뺐다.
 - 드라이버가 알려 주지 않는 것은 짐작하지 않고 말하지 않는다. 기본값, 자동으로 매기는 번호, 기본 키가 그렇다.
@@ -192,8 +198,9 @@ DataGrip 2026.3의 SQL 검사는 62개다. 0.495.0에는 11개만 있었고, 이
 - Firebird에는 truncate가 없어서 Truncate Table이 거절된다.
 - SQL 검사 가운데 CrossQueryAmbiguousDataSource, SqlCurrentSchema, SqlNoDataSource, SqlStorage, SqlDuplicateColumn은 원본이 언제 말하는지 보지 못해서 만들지 않았다. SqlSingleSessionMode는 읽을 설정이 아직 없다.
 - 모르는 함수를 ALTER, GRANT, COMMENT에서 쓰거나, 모르는 메서드를 부르면 표시하지 않는다. 원본의 "Qualify reference"도 없다.
-- `$IF … $END`가 있는 Oracle 문장은 Oracle 패키지 검사가 보지 않는다.
-- 이름이 `.sql`로 끝나는 파일만 SQL로 검사한다. Override File Type으로 SQL이 된 파일은 빠진다.
+- 식이나 매개변수 목록 안에 `$IF … $END`가 있는 Oracle 문장은 검사하지 않는다. `$IF`가 있는 루틴에서는 닿지 않는 코드와 빠진 RETURN을 말하지 않는다.
+- 원본은 `*.ddl`, `*.pks`, `*.pkb` 같은 이름도 처음부터 SQL로 연다. 여기서는 File Types에서 정해야 한다. 그렇게 정한 파일에는 방언 고르기, 데이터 소스 붙이기, Find Usages가 아직 `.sql`만 받는다.
+- PostgreSQL의 CREATE RULE 안에서 모르는 컬럼을 표시하지 않는다.
 - 모르는 이름에 원본이 내는 "Create table definition", "Add table to data source", "Add column", "Declare PL variable"은 아직 없다.
 
 ## 설치본 결과

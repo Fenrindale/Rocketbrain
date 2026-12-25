@@ -7,7 +7,7 @@ const { LIMITS, NEVER, Node, Reader, words } = require('./reader');
 //   name { parts: tokens }: a column, a variable or anything else that has a name      star { parts }: *, t.*      variable { token }: @x      parameter { token }: ?, :x
 //   system { token }: CURRENT_DATE and others that are called without parentheses      unit { token }: the day in DATEADD(day, …)
 //   binary { operator, left, right }: operator in capitals, AND and OR among them      unary { operator, value }      not { value }      paren { value }      tuple { items }
-//   is { left, not, test: 'NULL', 'TRUE', … or right }      in { left, not, items or query or right }      between { left, not, low, high }      like { operator, not, left, right, escape }
+//   is { left, not, test: 'NULL', 'TRUE', … or right }      in { left, not, items or query or right: x IN t of SQLite has a table there }      between { left, not, low, high }      like { operator, not, left, right, escape }
 //   case { subject, branches: [when { when, then }], elseToken, otherwise, endToken }      cast { value, type, style: 'CAST', '::', 'CONVERT', … }
 //   call { parts, items, star, distinct, order, filter, within, keep, over, opaque, definitions }: opaque where its arguments are not read, definitions: the columns of JSON_TABLE      argument { name, value }: a named one      over { name, partition, order, frame }
 //   subquery { query }      exists { query }      quantified { word: 'ANY', 'ALL', 'SOME', value }      array { items or query }      index { value, items }      field { value, name }
@@ -82,6 +82,11 @@ class Expressions extends Reader {
     }
     return this.binary(left, token, value, floor);
   }
+  /** What stands behind IN without a parenthesis: a table in SQLite, a collection in Oracle, a parameter of the program. Elsewhere a name there is the head of something still to be typed. */
+  setOfIn(high) {
+    const { at } = this, { start } = this.token ?? this.fail(); if (this.sqlite && this.isName()) { const parts = this.path(true); if (!this.symbol('(')) return this.node('table', start, { parts, named: this.last.end }); this.at = at; }
+    const right = this.expression(high); return right.kind === 'name' && right.parts[0].kind !== 'parameter' && (this.mysql || this.server || this.dialect === 'postgresql' || this.dialect === 'h2') ? this.unknownNode(at) : right;
+  }
   joinedByWord(left, token, floor) {
     const not = token.upper === 'NOT' ? token : undefined, head = not ? this.tokens[this.at + 1] : token; if (head?.kind !== 'word') return undefined;
     const { upper } = head, { start } = left, high = COMPARE + 1;
@@ -89,7 +94,7 @@ class Expressions extends Reader {
       if (floor > (this.postgres ? COMPARE + 0.5 : COMPARE)) return undefined; this.at += not ? 2 : 1; const isNot = Boolean(not);
       if (upper === 'BETWEEN') { this.accept('SYMMETRIC', 'ASYMMETRIC'); const low = this.expression(high), and = this.expect('AND'); return this.node('between', start, { left, not: isNot, low, and, high: this.expression(high) }); }
       if (upper === 'IN') {
-        if (!this.symbol('(')) return this.node('in', start, { left, not: isNot, right: this.expression(high) });
+        if (!this.symbol('(')) return this.node('in', start, { left, not: isNot, right: this.setOfIn(high) });
         if (this.startsQuery(1)) { const open = this.take(), query = this.with(); this.expectSymbol(')'); return this.node('in', start, { left, not: isNot, query: this.node('subquery', open.start, { query }) }); }
         this.take(); const items = this.symbol(')') ? [] : this.list(() => this.expression()).items; this.expectSymbol(')'); return this.node('in', start, { left, not: isNot, items });
       }
@@ -150,7 +155,7 @@ class Expressions extends Reader {
     switch (token.value) {
       case '(': {
         if (this.startsQuery(1)) {
-          const found = this.attempt(() => { this.take(); const query = this.with(); this.expectSymbol(')'); return this.node('subquery', start, { query }); }); if (found) return found;
+          const found = this.attempt(() => this.once('subquery', () => { this.take(); const query = this.with(); this.expectSymbol(')'); return this.node('subquery', start, { query }); })); if (found) return found;
         }
         this.take(); const { items } = this.list(() => this.expression()); this.expectSymbol(')'); return items.length === 1 ? this.node('paren', start, { value: items[0] }) : this.node('tuple', start, { items });
       }
@@ -202,7 +207,8 @@ class Expressions extends Reader {
 
   /** A name, a call, or all columns: a, a.b, a.b(…), a.*. */
   named() {
-    if (!this.token) this.fail(); const { start } = this.token, parts = [this.take()];
+    // A sign or a number is none: CALL ; has no name yet.
+    if (!['word', 'name', 'parameter', 'variable'].includes(this.kindAt()) || this.startsNext()) this.fail(); const { start } = this.token, parts = [this.take()];
     while (this.symbol('.') || this.server && this.symbol('..')) {
       this.take(); if (this.symbol('*')) return this.node('star', start, { parts, token: this.take() });
       parts.push(this.partName());
@@ -239,7 +245,7 @@ class Expressions extends Reader {
   call(parts, of) {
     const { start } = of ?? parts[0], open = this.expectSymbol('('), from = this.at, upper = parts.length === 1 && parts[0].kind === 'word' && !of ? parts[0].upper : '';
     if (!open.close) this.fail(); const props = { parts, of, open, items: [], commas: [] };
-    if (CASTS.has(upper) || upper === 'TREAT' || (upper === 'CONVERT' || upper === 'TRY_CONVERT') && (this.server || this.mysql || this.dialect === 'h2')) { const found = this.attempt(() => this.cast(upper, start)); if (found) return found; this.at = from; }
+    if (CASTS.has(upper) || upper === 'TREAT' || (upper === 'CONVERT' || upper === 'TRY_CONVERT') && (this.server || this.mysql || this.dialect === 'h2')) { const found = this.attempt(() => this.once('cast', () => this.cast(upper, start))); if (found) return found; this.at = from; }
     if (!this.symbol(')')) {
       const read = this.attempt(() => {
         this.arguments(upper, props); if (this.token !== open.close) this.fail(); return true;
@@ -361,7 +367,9 @@ class Expressions extends Reader {
         else if (this.is('ARRAY') && !this.mysql) { this.take(); if (this.symbol('[')) { this.take(); if (this.kindAt() === 'number') this.take(); this.expectSymbol(']'); } props.array = (props.array ?? 0) + 1; }
         else break;
       }
-      return this.node('type', start, { name, ...props });
+      const made = this.node('type', start, { name, ...props });
+      // CHARACTER SET ANY_CS or a%CHARSET of Oracle says nothing of the type itself.
+      if (this.oracle && this.is('CHARACTER') && this.next(1, 'SET')) { this.at += 2; this.path(); if (this.acceptSymbol('%')) this.expect('CHARSET'); } return made;
     });
   }
   /** The tokens between the parentheses of a type: varchar(10), varchar2(10 char), decimal(10, 2), enum('a', 'b'). The words of a type in it, as in Array(String), are types. */

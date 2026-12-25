@@ -1,7 +1,7 @@
 'use strict';
 
 const { siblings } = require('./model/scopes');
-const { isMissing, mayBeMade, routineNames, unknownRoutines } = require('./names-functions');
+const { mayBeMade, unknownRoutines } = require('./names-functions');
 const { takes } = require('./types-arguments');
 
 // Names that mean nothing, or more than one thing.
@@ -95,15 +95,15 @@ function namesOfEnd(model, node) {
 // Functions that make a value of a type or measure a figure, and those with one argument that the list of the arguments does not have or has in another way.
 const OF_ROW = /^(?:ABBREV|AREA|BOOL|BOX|BPCHAR|BYTEA|CENTER|CIDR|CIRCLE|(?:DENSE_)?RANK|DIAMETER|FAMILY|FLOAT[48]|HEIGHT|INT[248]|INT4MULTIRANGE|ISCLOSED|ISOPEN|LSEG|MACADDR8?|MONEY|NAME|NPOINTS|NUMERIC|NUMMULTIRANGE|OID|RADIUS|REGCLASS|TEXT|TIMETZ|VARCHAR|WIDTH|XID|XML)$/u;
 const NOT_OF_ROW = /^(?:ANY_VALUE|BIT_XOR|GREATEST|JSON(?:_SERIALIZE)?|LEAST|MAKE_INTERVAL|MODE|NORMALIZE|PARSE_IDENT|RANDOM_NORMAL|RANGE_(?:INTERSECT_)?AGG|SUBSTRING|TRIM)$/u;
+/** Whether a name stands behind that of a package whose head is still being written. */
+function isOfHalfPackage(model, node, { what, part }) { const before = what === 'column' && part > 0 && node.kind === 'name' ? node.parts[part - 1] : undefined; return Boolean(before) && mayBeMade(model, before, 'symbol') && !model.schema.packagesNamed(model.key(before)).some(({ isBody }) => !isBody); }
+
 /** t.name and (t.home).text of PostgreSQL are name (t) and text (t.home): any function with one argument may stand behind the name of a row like a column of it. */
 function isCallOfRow(model, node) {
   if (!model.isPostgres || !(node.kind === 'field' || node.kind === 'name' && node.parts.length > 1)) return false; const token = node.kind === 'field' ? node.name : node.parts.at(-1), key = token && model.key(token); if (!key || key !== key.toLowerCase()) return false;
   if (model.schema.routinesNamed(token).some(({ origin, what, node: made }) => what !== 'PROCEDURE' && (origin !== 'file' || !made.parameters || made.parameters.filter(({ mode }) => mode !== 'OUT').length === 1))) return true;
   const name = key.toUpperCase(); return OF_ROW.test(name) || !NOT_OF_ROW.test(name) && !takes('postgresql', name, -1) && takes('postgresql', name, 1);
 }
-
-/** What x IN t of SQLite takes its values from, a table or a query of a WITH, as if it stood behind FROM. */
-const asSetOfIn = (model, { kind, parent, parts, start, end }, node) => model.dialect === 'sqlite' && kind === 'name' && parent?.kind === 'in' && parent.right === node ? { kind: 'table', parts, parent, start, end } : undefined;
 
 /**
  * A name that nothing has. A column of a table that is not known itself is marked weakly, for the table is marked already. What cannot be told is not marked. Which
@@ -113,7 +113,7 @@ const SqlResolveInspection = {
   options: { suppressForPossibleStringLiterals: false, suppressForLabelBackReferences: false },
   check({ model, dialect, text, option, report }) {
     // "x" is a text for these servers where no column has the name.
-    const mayBeText = token => token.kind === 'name' && (model.isMysql || dialect === 'sqlite'), isQuiet = option('suppressForPossibleStringLiterals'), isRoutine = routineNames(model);
+    const mayBeText = token => token.kind === 'name' && (model.isMysql || dialect === 'sqlite'), isQuiet = option('suppressForPossibleStringLiterals');
     const tell = (token, what, shown = 'unknown') => {
       const isText = mayBeText(token); if (isText && isQuiet) return;
       // Where a quote was never closed, a name can run over lines.
@@ -122,14 +122,14 @@ const SqlResolveInspection = {
     };
     for (const node of model.all('name', 'column', 'table', 'star', 'variable', 'parameter', 'field', 'type', 'alter-action')) {
       // {call p} is for the driver.
-      if (node.parent?.kind === 'call-statement' && (node.parent.token?.value === '{' || isMissing(node)) || node.kind === 'table' && !isLookedFor(node) || node.kind === 'alter-action' && node.ifExists || isOfDropped(model, node) || node.parent?.kind === 'attribute' && node.parts?.[0].upper === 'SQL') continue;
+      if (node.parent?.kind === 'call-statement' && node.parent.token?.value === '{' || node.kind === 'table' && !isLookedFor(node) || node.kind === 'alter-action' && node.ifExists || isOfDropped(model, node) || node.parent?.kind === 'attribute' && node.parts?.[0].upper === 'SQL') continue;
       // DELETE a FROM … of MySQL: a is one of the tables behind FROM.
       const change = node.kind === 'table' && model.isMysql ? model.ancestor(node, 'delete') : undefined;
       if (change?.targets?.items.includes(node)) { const own = model.relationsIn(change.target).find(({ key }) => key === model.key(node.parts.at(-1))); if (own?.alias) continue; if (!own) { tell(node.parts.at(-1), 'table'); continue; } }
-      const set = asSetOfIn(model, node, node), said = model.resolve(set ?? node), { relation } = said; if (set && (said.is !== 'unknown' || model.levels(node).some(({ relations }) => relations.some(({ key }) => key === model.key(node.parts[0]))))) continue;
+      const said = model.resolve(node), { relation } = said;
       const at = part => node.kind === 'field' || node.kind === 'alter-action' ? node.name ?? node.column?.name : node.kind === 'variable' || node.kind === 'parameter' ? node.token : node.parts[part];
       // What ORDER BY takes from the select list is told of there. What has the name may be a package or a function that is still being written.
-      if (said.is === 'unknown') { const token = at(said.part ?? 0); if (!said.isOfResult && !mayBeMade(model, token, said.what) && !(said.what === 'column' && isCallOfRow(model, node)) && !isRoutine(node)) tell(token, said.what in SAID ? said.what : 'symbol'); continue; } const last = at((node.parts?.length ?? 1) - 1); if (!last) continue;
+      if (said.is === 'unknown') { const token = at(said.part ?? 0); if (!said.isOfResult && !mayBeMade(model, token, said.what) && !isOfHalfPackage(model, node, said) && !(said.what === 'column' && isCallOfRow(model, node))) tell(token, said.what in SAID ? said.what : 'symbol'); continue; } const last = at((node.parts?.length ?? 1) - 1); if (!last) continue;
       if (isOfNothing(model, said)) { if (!isCallOfRow(model, node)) tell(last, 'column', 'weak'); continue; } if (!relation || said.is !== 'unsure' && node.kind !== 'star') continue;
       if (isBare(relation, node, model)) { tell(node.parts[0], 'symbol'); continue; } if (node.kind === 'star' || dialect === 'h2' && node.kind === 'column' && node.parent.kind === 'join') continue; const lack = lackOfName(model, node, said); if (lack && !isCallOfRow(model, node)) tell(last, 'column', lack);
     }

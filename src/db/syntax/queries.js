@@ -30,7 +30,7 @@ class Queries extends Expressions {
       if (this.server && this.is('XMLNAMESPACES') && this.symbol('(', 1)) { const from = this.take().start; this.skipParens(); items.push(this.node('namespaces', from, {})); continue; }
       const name = this.ownName(), columns = this.symbol('(') ? this.names() : undefined;
       this.expect('AS'); if (this.accept('NOT')) this.expect('MATERIALIZED'); else this.accept('MATERIALIZED');
-      const open = this.expectSymbol('('), query = this.with(true); this.expectSymbol(')');
+      const open = this.expectSymbol('('), query = this.deeper(() => this.with(true)); this.expectSymbol(')');
       const item = this.node('cte', name.start, { name, columns, open, query });
       // SEARCH … SET a and CYCLE … SET a TO 1 DEFAULT 0 USING b make columns, but not CYCLE a RESTRICT of MariaDB. They belong to the query: whoever takes it away takes them, too.
       while (this.is('SEARCH', 'CYCLE')) {
@@ -160,7 +160,7 @@ class Queries extends Expressions {
   target() { const found = this.kindAt() === 'word' || this.kindAt() === 'name' ? this.named() : this.prefix(); let now = found; while (this.symbol('[') || this.symbol('.')) { const next = this.joinedBySign(now, this.token, 0); if (!next) break; now = next; } return ['name', 'variable', 'parameter', 'call', 'index', 'field'].includes(now.kind) ? now : this.fail(); }
 
   /** Whether the next word can be an alias that has no AS before it. */
-  isAlias(offset = 0) { const token = this.tokens[this.at + offset]; return token !== undefined && !(this.server && !offset && this.isLabel()) && (token.kind === 'name' || token.kind === 'word' && !NO_ALIAS.has(token.upper) && !this.noAlias.has(token.upper)); }
+  isAlias(offset = 0) { const token = this.tokens[this.at + offset]; return token !== undefined && !(this.server && !offset && this.isLabel()) && (token.kind === 'name' || token.kind === 'word' && !NO_ALIAS.has(token.upper) && !this.noAlias.has(token.upper) && !this.startsNext(offset)); }
   item() {
     const { start } = this.token ?? this.fail();
     // SQL Server: alias = expression, and @variable = expression in a query without rows.
@@ -205,7 +205,7 @@ class Queries extends Expressions {
     const lateral = this.is('LATERAL') && (this.symbol('(', 1) || this.isName(1)) ? this.take() : undefined;
     if (this.symbol('(')) {
       if (this.startsQuery(1)) {
-        const found = this.attempt(() => { const open = this.take(), query = this.with(true); this.expectSymbol(')'); const end = this.last.end; if (this.symbol('(')) this.fail(); return this.node('derived', start, { lateral: Boolean(lateral), open, query, queryEnd: end, ...this.alias() }); });
+        const found = this.attempt(() => this.once('derived', () => { const open = this.take(), query = this.with(true); this.expectSymbol(')'); const end = this.last.end; if (this.symbol('(')) this.fail(); return this.node('derived', start, { lateral: Boolean(lateral), open, query, queryEnd: end, ...this.alias() }); }));
         if (found) return this.withHints(found);
       }
       const open = this.expectSymbol('('); let inner = this.table(); while (this.symbol(',') && (this.mysql || this.sqlite)) { const comma = this.take(), right = this.table(); inner = this.node('join', inner.start, { type: 'CROSS', comma, tokens: [comma], left: inner, right }); }

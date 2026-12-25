@@ -13,6 +13,7 @@ const { PANELS, changedOptions, chosenOptions, optionValues, usableOptions, with
 const { shownInspections: catalog } = require('./profile');
 const { statementAround, suppressEdit: suppressSqlEdit } = require('./sql/suppress');
 const { SQL_CHECKS } = require('./sql-checks');
+const { sqlFiles } = require('./sql-files');
 const { levelOf } = require('./sql-live');
 
 // Inspect Code…, Run Inspection by Name…, Code Cleanup…, Silent Code Cleanup and View Offline Inspection Results…
@@ -54,7 +55,7 @@ function registerInspectCode(context, vscode, { java, inspections, output, read 
   function targetOf(item, items) {
     const own = fileAt(item, items); if (own) return own;
     const uri = [item, items?.[0]].find(row => row?.resourceUri)?.resourceUri ?? (typeof item === 'string' ? vscode.Uri.parse(item) : item?.scheme ? item : vscode.window.activeTextEditor?.document.uri);
-    const stat = local(uri) && fs.statSync(uri.fsPath, { throwIfNoEntry: false }); return stat && (stat.isDirectory() || OTHERS.test(uri.fsPath)) ? uri.fsPath : undefined;
+    const stat = local(uri) && fs.statSync(uri.fsPath, { throwIfNoEntry: false }); return stat && (stat.isDirectory() || OTHERS.test(uri.fsPath) || sqlFiles(context, vscode).isSql(uri.fsPath)) ? uri.fsPath : undefined;
   }
   /** What the window shows of the place the command was used at. A folder with a build file is no module in Database mode, but a directory like any other. */
   async function placeOf(file) {
@@ -67,7 +68,7 @@ function registerInspectCode(context, vscode, { java, inspections, output, read 
     const isBeside = scope.kind === 'directory' && !moduleOf(folders(), scope.path), files = isBeside ? [] : await filesOf(scope, tests, modules); if (!isBeside && (scope.kind !== 'scope' || !['scratches', 'open', 'current'].includes(scope.id))) return files;
     const places = isBeside ? { folders: [scope.path] } : await execute('rocketbrain.project.findScope', { id: scope.id }) ?? {}, outside = [...places.files ?? []];
     for (const folder of places.folders ?? []) outside.push(...(await vscode.workspace.findFiles(new vscode.RelativePattern(vscode.Uri.file(folder), '**/*'), null, MOST_OUTSIDE)).filter(local).map(uri => uri.fsPath));
-    return unique([...files, ...outside.filter(file => OTHERS.test(file) && !moduleOf(folders(), file)).sort((a, b) => a.localeCompare(b))]);
+    const { isSql } = sqlFiles(context, vscode); return unique([...files, ...outside.filter(file => (OTHERS.test(file) || isSql(file)) && !moduleOf(folders(), file)).sort((a, b) => a.localeCompare(b))]);
   }
 
   // Java: the sources of every module, so that the uses of a member are known, with the files to report on marked.
@@ -101,7 +102,7 @@ function registerInspectCode(context, vscode, { java, inspections, output, read 
 
   // The other languages are checked when a file is open, so each is opened without being shown, and its problems are taken once they rest.
   async function openProblems(files, signal, progress) {
-    const found = new Map(), chosen = files.filter(file => OTHERS.test(file)).slice(0, MOST_OTHERS);
+    const { isSql } = sqlFiles(context, vscode), found = new Map(), chosen = files.filter(file => OTHERS.test(file) || isSql(file)).slice(0, MOST_OTHERS);
     let done = 0, changed = Date.now();
     const listener = vscode.languages.onDidChangeDiagnostics?.(() => { changed = Date.now(); }), wait = time => new Promise(resolve => { setTimeout(resolve, time); });
     try {
@@ -123,13 +124,15 @@ function registerInspectCode(context, vscode, { java, inspections, output, read 
     return found;
   }
 
-  // An SQL file is read with its own dialect and what is known of its data source, as when it is open, and with the profile that was asked for.
+  // An SQL file is read with its own dialect and what is known of its data source, as when it is open, and with the profile that was asked for. Its name need not end in .sql (sql-files.js).
   async function sqlProblems(files, { tools, order }, scopes, signal, progress) {
-    const found = new Map(), chosen = files.filter(file => /\.sql$/iu.test(file)); let done = 0; if (!Object.keys(SQL_CHECKS).some(id => tools[id])) return found;
+    const { isSql, overridden } = sqlFiles(context, vscode), found = new Map(), chosen = files.filter(isSql); let done = 0; if (!Object.keys(SQL_CHECKS).some(id => tools[id])) return found;
     for (const file of chosen) {
       signal?.throwIfAborted?.();
       try {
-        const document = (await fs.promises.stat(file)).size <= MOST_FILE ? await vscode.workspace.openTextDocument(vscode.Uri.file(file)) : undefined, uri = String(vscode.Uri.file(file));
+        const uri = String(vscode.Uri.file(file)); let document = (await fs.promises.stat(file)).size <= MOST_FILE ? await vscode.workspace.openTextDocument(vscode.Uri.file(file)) : undefined;
+        // An overridden type is given to a file only after it is open.
+        if (document && document.languageId !== 'sql' && overridden(file)) document = await vscode.languages.setTextDocumentLanguage(document, 'sql');
         const problems = document && await inspections.liveOf?.(String(document.uri))?.inspect?.(document, { tools, order }, scopes.get(uri), signal);
         if (problems) found.set(key(file), problems.map(item => ({ ...item, quiet: item.id === 'SqlDialectInspection' ? ['file'] : ['file', 'statement'], ...waysIn(item.fixes.filter(fix => fix.edits).map(({ name, edits }) => ({ fix: name, edits }))) })));
       } catch (error) { if (signal?.aborted) throw error; /* No text. */ }

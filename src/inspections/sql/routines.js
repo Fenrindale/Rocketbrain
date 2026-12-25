@@ -4,8 +4,8 @@ const { CLOSED, FOR, Flow, OPEN, isCutShort, placeWithLabels, visitCursors } = r
 
 // Inspections of routines: procedures, functions, triggers and blocks, their variables, cursors and the way through their statements.
 
-/** The procedures and functions whose statements can be read. A body of PostgreSQL in plain quotes is left alone, as in the original. */
-const routinesOf = model => model.all('create-routine').filter(({ body, what }) => body?.kind === 'block' && what !== 'EVENT' && body.token?.quote !== "'" && !isCutShort(model, body));
+/** The procedures and functions whose statements can be read. A body of PostgreSQL in plain quotes is left alone, as in the original, and one with $IF, of which the way through is not told. */
+const routinesOf = model => model.all('create-routine').filter(({ body, what }) => body?.kind === 'block' && what !== 'EVENT' && body.token?.quote !== "'" && !isCutShort(model, body) && !model.hasBranches(body));
 const flows = new WeakMap();
 /** The flow of a routine. Three inspections ask for it, so it is kept with the tree. */
 function flowOf(model, routine) { let found = flows.get(routine); if (!found) flows.set(routine, found = new Flow(model, routine)); return found; }

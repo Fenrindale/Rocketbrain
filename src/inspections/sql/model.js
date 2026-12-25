@@ -63,6 +63,11 @@ class SqlModel {
   tokenBefore(place) { return this.tokens[this.tokenAt(place.start) - 1]; }
   tokenAfter(place) { const at = this.tokenAt(place.end); return this.tokens[at]?.start < place.end ? this.tokens[at + 1] : this.tokens[at]; }
   commentsIn(from, to) { return this.comments.filter(comment => comment.start >= from && comment.end <= to); }
+  /** Whether $IF of Oracle stands in a part of the text. All that it selects from is read, of which only one part counts. */
+  hasBranches({ start, end }) {
+    if (this.dialect !== 'oracle') return false; if (this.comments.some(comment => comment.isDirective && comment.start >= start && comment.end <= end)) return true;
+    for (let at = this.tokenAt(start); this.tokens[at]?.end <= end; at++) if (this.tokens[at].value === '$' && this.tokens[at + 1]?.upper === 'IF') return true; return false;
+  }
 
   // ---- Names
 

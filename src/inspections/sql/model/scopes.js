@@ -1,6 +1,6 @@
 'use strict';
 
-const { Column, Rows, definedColumn, renameColumns } = require('./schema');
+const { Column, Rows, definedColumn, isPartial, renameColumns } = require('./schema');
 const { Composites } = require('./composites');
 const { FAMILIES, SqlType } = require('./types');
 
@@ -43,7 +43,10 @@ const TYPES = {
   postgresql: ('"char" MONEY INET CIDR MACADDR MACADDR8 POINT LINE LSEG BOX PATH POLYGON CIRCLE TSVECTOR TSQUERY JSONPATH INT4RANGE INT8RANGE NUMRANGE TSRANGE TSTZRANGE DATERANGE INT4MULTIRANGE INT8MULTIRANGE NUMMULTIRANGE TSMULTIRANGE TSTZMULTIRANGE DATEMULTIRANGE REGCLASS REGPROC REGTYPE REGPROCEDURE REGNAMESPACE REGROLE ' +
     'REGCONFIG REGOPER REGCOLLATION REGDICTIONARY REGOPERATOR PG_LSN XID XID8 CID TID TXID_SNAPSHOT PG_SNAPSHOT INT2VECTOR OIDVECTOR PG_NODE_TREE ACLITEM REFCURSOR GEOMETRY GEOGRAPHY ANYELEMENT ANYARRAY ANYNONARRAY ANYENUM ANYRANGE ANYMULTIRANGE ANYCOMPATIBLE ANYCOMPATIBLEARRAY ANYCOMPATIBLENONARRAY ANYCOMPATIBLERANGE ' +
     'ANYCOMPATIBLEMULTIRANGE ANY INTERNAL CSTRING RECORD TRIGGER EVENT_TRIGGER VOID LANGUAGE_HANDLER FDW_HANDLER INDEX_AM_HANDLER TABLE_AM_HANDLER TSM_HANDLER PG_DDL_COMMAND UNKNOWN').split(' '),
-  sqlserver: 'SQL_VARIANT HIERARCHYID GEOGRAPHY GEOMETRY VECTOR CURSOR TABLE'.split(' '), oracle: 'ROWID UROWID VECTOR SELF REF.CURSOR'.split(' ').map(name => name.replace('.', ' '))
+  sqlserver: 'SQL_VARIANT HIERARCHYID GEOGRAPHY GEOMETRY VECTOR CURSOR TABLE'.split(' '),
+  // The last ones are types for parameters, of its package STANDARD.
+  oracle: ('ROWID UROWID VECTOR SELF REF.CURSOR MLSLABEL SIGNTYPE SIMPLE_FLOAT SIMPLE_DOUBLE TIME_UNCONSTRAINED TIME_TZ_UNCONSTRAINED TIMESTAMP_UNCONSTRAINED TIMESTAMP_TZ_UNCONSTRAINED TIMESTAMP_LTZ_UNCONSTRAINED ' +
+    'YMINTERVAL_UNCONSTRAINED DSINTERVAL_UNCONSTRAINED').split(' ').map(name => name.replace('.', ' '))
 };
 const NOT_THERE = { postgresql: /^(?:DATETIME|DATETIME2|NUMBER|STRING|TINYINT|MEDIUMINT|VARCHAR2|NVARCHAR2?|NCLOB|CLOB|BLOB|SYSNAME|CITEXT|YEAR|IMAGE|VARBINARY|FIXED|UNSIGNED|SIGNED)$/u, sqlserver: /^(?:BOOL(?:EAN)?|N?VARCHAR2|NUMBER|STRING|(?:BIG|SMALL)?SERIAL\d?|CLOB|NCLOB|BLOB|BYTEA|JSONB|UUID|INTERVAL|MEDIUMINT|YEAR|OID|RAW|LONG|ENUM|NAME|CITEXT)$/u };
 // Functions whose first arguments are no values: a table with its columns, or a sequence.
@@ -238,7 +241,9 @@ class Scopes {
   /** What a node stands for. See SqlModel.resolve. */
   resolve(node) {
     switch (node.kind) {
-      case 'name': { const found = this.#name(node); return found.is === 'unknown' && (this.#isHalfDeclared(node, this.#model.key(node.parts[0])) || this.#isOfJoin(node)) ? { is: 'unsure' } : found; } case 'column': return this.#column(node); case 'table': case 'derived': case 'table-function': { const relation = this.relationOf(node); if (relation.node && relation.node !== node && (relation.alias || !relation.isUnknown)) return { is: 'relation', relation }; return relation.isVariable ? { is: 'unsure' } : relation.isUnknown ? { ...this.#missing(node.parts, 'table'), relation } : relation.source === 'table' && !relation.table && !relation.definition && relation.isOpen ? { is: 'unsure', relation } : { is: 'relation', relation }; }
+      case 'name': { let found = this.#name(node); if (found.is === 'unknown' && node.parts.length > 1 && this.#model.dialect === 'oracle') found = this.#called(node) ?? found; return found.is === 'unknown' && (this.#isHalfDeclared(node, this.#model.key(node.parts[0])) || this.#isOfJoin(node)) ? { is: 'unsure' } : found; } case 'column': return this.#column(node); case 'table': case 'derived': case 'table-function': { const relation = this.relationOf(node); if (relation.node && relation.node !== node && (relation.alias || !relation.isUnknown)) return { is: 'relation', relation };
+        // x IN t of SQLite: the original takes the alias of a FROM for a table, too.
+        if (relation.isUnknown && node.parent?.kind === 'in') { const other = this.#qualified(node, node.parts); if (other) return { is: 'relation', relation: other }; } return relation.isVariable ? { is: 'unsure' } : relation.isUnknown ? { ...this.#missing(node.parts, 'table'), relation } : relation.source === 'table' && !relation.table && !relation.definition && relation.isOpen ? { is: 'unsure', relation } : { is: 'relation', relation }; }
       case 'star': { if (!node.parts.length) return { is: 'unsure' }; const relation = this.#qualified(node, node.parts) ?? this.#withSchema(node, node.parts); return relation ? { is: 'relation', relation } : this.#isRow(node) || this.#isOfJoin(node) ? { is: 'unsure' } : { is: 'unknown', what: 'table', part: node.parts.length - 1 }; }
       case 'variable': {
         const { value, upper } = node.token; if (value.startsWith('@@')) return { is: 'system' }; const definition = this.variable(node, this.#model.key(node.token)); if (definition) return { is: 'variable', definition }; return this.#model.dialect === 'sqlserver' ? this.#isHalfRead(node) || this.#isHalfDeclared(node, this.#model.key(node.token)) ? { is: 'unsure' } : { is: 'unknown', what: 'variable', part: 0 } : { is: 'variable', isOfSession: true, name: upper };
@@ -377,7 +382,17 @@ class Scopes {
     // The names PIVOT makes, and those of a window.
     if (model.ancestor(node, 'pivot')?.names?.some(item => item.expression === node)) return { is: 'system' };
     if (model.isMysql) { const trigger = model.ancestor(node, 'create-trigger'), column = trigger?.table && this.relationOf(trigger.table).column(key); if (column) return { is: 'column', column, relation: this.relationOf(trigger.table) }; }
-    if (model.dialect === 'oracle') { const [routine] = model.schema.routinesNamed(name); if (routine) return { is: 'routine', routine }; if (model.catalog && this.#isRoutine(node, levels)) return { is: 'unsure' }; } if (this.#isHalf(node) || !name.quoted && WORDS[model.dialect]?.has(name.upper) || model.isMysql && this.#isRow(node)) return { is: 'unsure' }; return { is: 'unknown', what: 'column', part: 0 };
+    if (model.dialect === 'oracle') { const routine = this.#called(node); if (routine) return routine; if (model.catalog && this.#isRoutine(node, levels)) return { is: 'unsure' }; } if (this.#isHalf(node) || !name.quoted && WORDS[model.dialect]?.has(name.upper) || model.isMysql && this.#isRow(node)) return { is: 'unsure' }; return { is: 'unknown', what: 'column', part: 0 };
+  }
+  /** What a name of Oracle without parentheses calls: get_it, pack.do_it, shop.get_it, shop.pack.do_it. Undefined where it has nothing to do with a routine or a package that is known. */
+  #called(node) {
+    const model = this.#model, { schema, catalog } = model, { parts } = node, last = parts.length - 1; if (last > 2) return undefined;
+    const made = schema.routinesNamed(parts[last]).filter(({ origin }) => origin === 'file' || !last), routine = made.find(({ origin, node: own }) => origin !== 'file' || schema.means(node, own)); if (routine) return { is: 'routine', routine };
+    if (!last) return made.length && catalog ? { is: 'unsure' } : undefined; const own = schema.packagesNamed(model.key(parts[last - 1])); if (!own.length) return undefined;
+    // The head of a package may stand only in the database, and then it may have any name.
+    if (own.some(isPartial) || catalog && own.every(({ isBody }) => isBody)) return { is: 'unsure' };
+    if (!own.some(item => schema.seesPackage(node, item))) return catalog ? { is: 'unsure' } : { is: 'unknown', what: 'symbol', part: last > 1 && schema.knowsSchema(parts.slice(0, last)) ? 1 : 0 };
+    const definition = last > 1 ? this.variable(node, model.key(parts[last]), parts.slice(1)) : undefined; return definition ? { is: 'variable', definition } : { is: 'unknown', what: 'column', part: last };
   }
   /** Whether an exception of Oracle is one that nobody declares, or one that may stand in what was not read. Other servers have conditions that nobody lists here. */
   #isException(node) { return this.#model.dialect !== 'oracle' || node.parts.length > 1 || EXCEPTIONS.test(node.parts[0].upper) || this.#isHalf(node); }
