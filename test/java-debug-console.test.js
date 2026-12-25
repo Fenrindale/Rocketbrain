@@ -66,6 +66,15 @@ test('the lines of a breakpoint that came together go on together, before what c
   run.adapter.exceptionActions = () => ({ '': { condition: 'true' } }); run.request('setExceptionBreakpoints', filters); await until(() => sent().length === 2, 'the filters'); assert.deepEqual(sent()[1], { ...filters, rocketbrainActions: { '': { condition: 'true' } } });
 });
 
+test('a request that lets the program go on says how many stops had come before it', async t => {
+  const run = await started(t, "process.stdin.once('data',()=>process.exit(0))"), sent = command => run.received.filter(message => message.command === command).map(message => message.arguments);
+  run.request('continue', { threadId: 1 }); await until(() => sent('continue').length, 'the first request');
+  for (const threadId of [1, 2]) run.server.tell({ type: 'event', event: 'stopped', body: { reason: 'breakpoint', threadId } }); await until(() => run.event('stopped').length === 2, 'the stops');
+  for (const command of ['continue', 'next', 'rocketbrain/forceStepOver', 'pause', 'stackTrace']) await run.answer(run.request(command, { threadId: 2 }));
+  assert.deepEqual(sent('continue'), [{ threadId: 1, rocketbrainStops: 0 }, { threadId: 2, rocketbrainStops: 2 }]); for (const command of ['next', 'rocketbrain/forceStepOver']) assert.deepEqual(sent(command), [{ threadId: 2, rocketbrainStops: 2 }]);
+  for (const command of ['pause', 'stackTrace']) assert.deepEqual(sent(command), [{ threadId: 2 }]);
+});
+
 test('the program of a session runs here, reads typed text and says how it ended', async t => {
   const run = await started(t, "process.stdout.write('ready '+process.env.RB_TEST+' 한글\\n');process.stderr.write('bad\\n');process.stdin.once('data',d=>{process.stdout.write('got '+d);process.exit(7)})");
   await until(() => run.text('stdout').includes('한글') && run.text('stderr'), 'the first text');

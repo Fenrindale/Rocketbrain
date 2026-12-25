@@ -13,11 +13,14 @@ function sameSource(raw, file) {
   } catch {return false;}
 }
 
+// The requests that let a program go on.
+const GOES_ON = /^(?:continue|next|stepIn|stepOut|rocketbrain\/force\w+)$/u;
+
 // Own DAP transport: the public Java engine still owns Java/JDI semantics.
 class JavaDebugAdapter {
   constructor(vscode, port, observe = () => {}, output, observeRequest = () => {}, sourceLines, verifiedFieldPort, sourceLinePort, onTemporaryChange = () => {}, consoleEncoding, consoleOptions, exceptionActions) {
     this.emitter = new vscode.EventEmitter(); this.onDidSendMessage = this.emitter.event;
-    this.buffer = Buffer.alloc(0); this.mutations = new Set(); this.disposed = false; this.observe = observe; this.output = output;
+    this.buffer = Buffer.alloc(0); this.stops = 0; this.mutations = new Set(); this.disposed = false; this.observe = observe; this.output = output;
     this.observeRequest = observeRequest;
     this.sourceLines=sourceLines;
     this.sourceLinePort=sourceLinePort;
@@ -73,6 +76,7 @@ class JavaDebugAdapter {
         message = { ...message, command: 'setExpression', body: message.success ? { value: message.body?.result, type: message.body?.type, variablesReference: message.body?.variablesReference || 0, namedVariables: message.body?.namedVariables, indexedVariables: message.body?.indexedVariables } : message.body };
       }
       if (message.type === 'event' && message.event === 'terminated') this.terminated = true;
+      if (message.type === 'event' && message.event === 'stopped') this.stops++;
       const visible = this.temporaryBreakpoints.transform(message);
       const shown = visible && this.program ? this.program.fromEngine(visible) : visible;
       if (shown) { this.show(shown); this.program?.afterEngine(shown); }
@@ -109,6 +113,10 @@ class JavaDebugAdapter {
     }
     if (message.type === 'request' && message.command === 'setExceptionBreakpoints' && this.exceptionActions) {
       outgoing = { ...message, arguments: { ...message.arguments, rocketbrainActions: this.exceptionActions() } };
+    }
+    // Another thread can stop the program while this request is on its way: the engine then knows that nobody has seen it yet.
+    if (message.type === 'request' && GOES_ON.test(message.command)) {
+      outgoing = { ...message, arguments: { ...message.arguments, rocketbrainStops: this.stops } };
     }
     if (message.type === 'request' && message.command === 'setExpression') {
       const args = message.arguments || {};

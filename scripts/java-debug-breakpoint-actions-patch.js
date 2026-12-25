@@ -45,6 +45,25 @@ function patchBreakpointActions(name,source) {
       'import com.microsoft.java.debug.core.adapter.AdapterUtils;\nimport com.microsoft.java.debug.core.adapter.BreakpointActions;');
     return replace(source,'currentDebugSession.getAllThreads()','BreakpointActions.of(context).replaceable(currentDebugSession.getAllThreads())',3);
   }
+  if (name === 'StepRequestHandler.java') {
+    source = replace(source,'import com.microsoft.java.debug.core.adapter.AdapterUtils;',
+      'import com.microsoft.java.debug.core.adapter.AdapterUtils;\nimport com.microsoft.java.debug.core.adapter.BreakpointActions;');
+    // A step into one of several methods let every thread go on that hit a breakpoint meanwhile, also after its stop was told.
+    source = replace(source,[
+      '            // if we have a pending target step in then ignore and continue.',
+      '            if (threadState.targetStepIn != null) {',
+      '                debugEvent.shouldResume = true;',
+      '                return;',
+      '            }',
+      '',
+      ''
+    ].join('\n'),'');
+    // A step that would go on from here ends when a breakpoint stops the thread at the same place.
+    return replace(source,'            if (isStepFiltersConfigured(threadState.stepFilters) || threadState.targetStepIn != null) {',[
+      '            if (!BreakpointActions.of(context).stopsAt(threadId)',
+      '                    && (isStepFiltersConfigured(threadState.stepFilters) || threadState.targetStepIn != null)) {'
+    ].join('\n'));
+  }
   if (name !== 'EventHub.java') throw Error('Unknown Java breakpoint action site: ' + name);
   source = replace(source,'import java.util.logging.Logger;','import java.util.ArrayList;\nimport java.util.List;\nimport java.util.logging.Logger;');
   source = replace(source,'import com.sun.jdi.VMDisconnectedException;',

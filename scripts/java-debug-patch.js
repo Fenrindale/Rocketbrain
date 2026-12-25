@@ -75,6 +75,7 @@ const PATCH_NOTICE = [
   'Patch 20 source: ' + REPLACE_SOURCE_URL,
   'Original source SHA-256: ' + REPLACE_SOURCE_SHA256,
   'Change: a hot code replacement drops frames of the threads that were hit or stepped, not of those that stand only because the whole program does.',
+  'Change: during a step into one of several methods a breakpoint stops as it does elsewhere, in the thread of the step and in the others.',
   'Patch 19: tell the Debug tool window the threads, thread dump and frame details, and return early from or throw in the method on top.',
   'Patch 18: arm an exact Java source cursor target when its class is prepared later by the debuggee.',
   'Patch 17: Force Step Over and Force Run to Cursor suppress user breakpoint events in their own VM, before conditions, logpoints and adapter hit counters.',
@@ -249,7 +250,7 @@ async function buildPatchedBundle({ target, javaHome, serverPath, upstreamJar, s
       }
     }
     originalStepSource ??= await verifiedText(STEP_SOURCE_URL, STEP_SOURCE_SHA256, path.join(target, 'StepRequestHandler.upstream.java'));
-    const patchedStepSource = patchForceStepOver(patchStepHandler(originalStepSource));
+    const patchedStepSource = patchBreakpointActions('StepRequestHandler.java', patchForceStepOver(patchStepHandler(originalStepSource)));
     const coreJava = path.join(sourceDir, 'AdapterUtils.java'); await fs.promises.writeFile(coreJava, patchedCoreSource);
     const exceptionJava = path.join(sourceDir, 'DebugSession.java'); await fs.promises.writeFile(exceptionJava, patchedExceptionSource);
     const adapterJava = path.join(sourceDir, 'DebugAdapter.java'); await fs.promises.writeFile(adapterJava, patchedInspectionSource);
