@@ -88,7 +88,7 @@ async function page(t) {
   return tab;
 }
 
-test('the banner puts the links after the text and the gear at the right end; the gear lists the options of the inspection, all off', async t => {
+test('the banner puts the links after the text and the gear at the right end; the gear lists the options of the inspection', async t => {
   const tab = await page(t);
   const places = await tab.evaluate(() => {
     const clicks = [];
@@ -103,19 +103,34 @@ test('the banner puts the links after the text and the gear at the right end; th
   assert.ok(places.text.right <= places.change.left && places.change.right <= places.cancel.left && places.cancel.right <= places.gear.left, JSON.stringify(places));
   assert.ok(places.banner.right - places.gear.right <= 20, 'the gear stands at the right end');
   assert.equal(places.label, 'Options');
-  await tab.evaluate(() => { void made.showBannerOptions(host, made.sqlDialectOptionRows, { right: 540, y: 80 }).then(() => results.push('closed')); });
+  await tab.evaluate(() => { void made.showBannerOptions(host, made.sqlDialectOptionRows, { right: 540, y: 80 }).then(row => results.push(row?.act ?? 'closed')); });
   const list = await tab.evaluate(() => {
     const popup = document.querySelector('.rb-banner-options'), rect = popup.getBoundingClientRect();
     return { rows: [...popup.querySelectorAll('[role=option]')].map(row => `${row.textContent}${row.getAttribute('aria-disabled') === 'true' ? ' (off)' : ''}${row.getAttribute('aria-selected') === 'true' ? ' *' : ''}`),
       right: Math.round(rect.right), top: Math.round(rect.top), focused: document.activeElement === popup };
   });
-  assert.deepEqual(list.rows, ['Edit inspection profile setting (off) *', 'Run inspection on… (off)', 'Disable highlighting, keep fix (off)', 'Disable inspection (off)', 'Suppress for file (off)', 'Suppress for statement (off)']);
+  assert.deepEqual(list.rows, ['Edit inspection profile setting *', 'Run inspection on…', 'Disable highlighting, keep fix', 'Disable inspection', 'Suppress for file', 'Suppress for statement (off)']);
   assert.equal(list.right, 540); assert.equal(list.top, 80); assert.equal(list.focused, true);
-  await tab.keyboard.press('ArrowDown'); await tab.keyboard.press('Enter');
-  assert.equal(await tab.evaluate(() => document.querySelector('.rb-banner-options [aria-selected=true]').textContent), 'Run inspection on…');
-  assert.deepEqual(await tab.evaluate(() => results), [], 'Enter on a row that is off does nothing');
+  await tab.keyboard.press('ArrowUp'); await tab.keyboard.press('Enter'); await tab.locator('.rb-banner-option', { hasText: 'statement' }).click({ force: true });
+  assert.equal(await tab.evaluate(() => document.querySelector('.rb-banner-options [aria-selected=true]').textContent), 'Suppress for statement');
+  assert.deepEqual(await tab.evaluate(() => results), [], 'neither Enter nor a click does anything on a row that is off');
   await tab.keyboard.press('Escape');
   assert.deepEqual(await tab.evaluate(() => [results, !!document.querySelector('.rb-banner-options')]), [['closed'], false]);
+  const again = () => tab.evaluate(() => { void made.showBannerOptions(host, made.sqlDialectOptionRows, { right: 540, y: 80 }).then(row => results.push(row?.act ?? 'closed')); });
+  await again(); await tab.keyboard.press('ArrowDown'); await tab.keyboard.press('Enter'); await again(); await tab.locator('.rb-banner-option', { hasText: 'Disable inspection' }).click();
+  assert.deepEqual(await tab.evaluate(() => [results, !!document.querySelector('.rb-banner-options')]), [['closed', 'run', 'disable'], false]);
+  assert.deepEqual(await tab.evaluate(async () => { const ran = [], isAway = await made.runSqlDialectOption('settings', 'file:///w/cte.sql', async (...args) => { ran.push(args); }); return [isAway, ran]; }), [true, [['rocketbrain.desktop.settingsDialog', { page: 'Editor > Inspections', inspection: 'SqlDialectInspection' }]]]);
+});
+
+test('a row behind the gear is about the file of the banner, and the editor has the focus unless a window came', async () => {
+  const controls = [], calls = [], keep = (id, answer) => [id, (...args) => { calls.push([id, ...args]); return answer; }];
+  const workbench = createWorkbench('datagrip', false, 1, [], { visibleTextEditorControls: controls, externalCommands: Object.fromEntries([keep('rocketbrain.java.inspections.live'), keep('rocketbrain.java.runInspection')]) });
+  await flush(); const cte = editorIn(workbench, '/D:/work/cte.sql'); let focused = 0; cte.editor.focus = () => { focused++; }; controls.push(cte.editor); workbench.updateContext(BANNER_KEY, ['/d:/work/cte.sql']);
+  const choose = async label => { calls.length = focused = 0; bannerOf(cte).children[4].click(); await flush(); const list = workbench.root.querySelector('.rb-banner-options'), row = list.children.find(item => item.children[1].textContent === label); row.click(); for (let turn = 0; turn < 5; turn++) await flush(); return JSON.parse(JSON.stringify(calls)); };
+  const live = 'rocketbrain.java.inspections.live', uri = 'file:///D:/work/cte.sql', id = 'SqlDialectInspection';
+  assert.deepEqual(await choose('Disable highlighting, keep fix'), [[live, { do: 'quiet', uri, id }]]); assert.equal(focused, 2); assert.deepEqual(await choose('Disable inspection'), [[live, { do: 'disable', uri, id }]]); assert.deepEqual(await choose('Suppress for file'), [[live, { do: 'suppress', uri, id, start: 0, where: 'file' }]]);
+  assert.deepEqual(await choose('Run inspection on…'), [['rocketbrain.java.runInspection', { inspection: id }]]); assert.equal(focused, 1, 'not again after the window came');
+  workbench.dispose();
 });
 
 test('SQL Dialects shows the two dialects at <None> off, the rows, and gives back only the rows whose dialect was picked again', async t => {

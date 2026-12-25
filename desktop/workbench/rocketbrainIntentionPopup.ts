@@ -112,7 +112,7 @@ export function showIntentionPopup(root: HTMLElement, at: { x: number; y: number
 	function close(cancelled = true): void {
 		if (isClosed) return; isClosed = true; hideAside(); sub?.element.remove(); sub = undefined; box.remove(); document.removeEventListener('mousedown', outside, true); window.removeEventListener('blur', lost); window.removeEventListener('resize', changed); hidden(cancelled);
 	}
-	const lost = () => { if (!document.hasFocus()) close(); }, changed = () => { if (root.clientWidth !== size.width || root.clientHeight !== size.height) close(); }, outside = (event: MouseEvent) => { const target = event.target as Node; if (![box, aside, sub?.element].some(item => item?.contains(target))) close(); };
+	const lost = () => { if (!document.hasFocus()) close(); }, changed = () => { if (root.clientWidth !== size.width || root.clientHeight !== size.height) close(); }, outside = (event: MouseEvent) => { const target = event.target as Node; if ([box, aside, sub?.element].some(item => item?.contains(target))) event.preventDefault(); else close(); }; // The list keeps the keys, wherever in it the mouse is pressed.
 	const run = (action: (() => unknown) | undefined) => { if (!action) return; close(false); void action(); };
 
 	// The chosen row decides what stands beside the list. An answer that comes late is for another row.
@@ -172,7 +172,7 @@ export function showIntentionPopup(root: HTMLElement, at: { x: number; y: number
 		if ([...key].length === 1 && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); if (key !== ' ' || words) type(words + key); }
 	});
 	for (const name of ['keyup', 'keypress'] as const) box.addEventListener(name, event => event.stopPropagation());
-	box.addEventListener('mousedown', event => event.preventDefault()); clear.addEventListener('click', () => type(''));
+	clear.addEventListener('click', () => type(''));
 
 	draw();
 	// Below the line of the caret, or above it where there is more room.
@@ -227,6 +227,8 @@ interface IntentionHost {
 	caret?(): { lineNumber: number; column: number } | undefined;
 	/** VS Code's own list is open. */
 	isOpen(): boolean;
+	/** A window without a folder has no project to inspect. */
+	hasProject?(): boolean;
 	value(key: string): unknown; update(key: string, value: unknown): unknown;
 }
 /** What is known about another part of the line counts only when it is an error. */
@@ -262,12 +264,12 @@ export function connectIntentions(host: IntentionHost) {
 		try { const [old, next] = await Promise.all([groups.flat().some(line => line.pieces.some(piece => piece.from === 'old')) ? color(text) : [], color(after)]); return { groups, files, look: intentionLook(old, next) }; } catch { return { groups, files }; }
 	};
 	const settings = (value: object) => run('rocketbrain.desktop.settingsDialog', value);
-	// What can be done with an inspection; where it can be kept quiet depends on the place.
+	// What can be done with an inspection; where it can be kept quiet depends on the place. The inspections of Java and SQL files are Rocketbrain's own, which knows more about them.
 	function inspectionRows(found: IntentionInspection, marker: IntentionMarker, model: IntentionModel, hasFix: boolean) {
 		return async (): Promise<IntentionSub[]> => {
-			const uri = model.uri.toString(), act = (value: object) => () => run(intentionLive, { uri, id: found.id, ...value }), isJava = model.getLanguageId() === 'java', about = isJava ? await run<IntentionDetails>(intentionLive, { do: 'about', uri, id: found.id, line: marker.startLineNumber - 1, column: marker.startColumn - 1 }) : undefined;
+			const uri = model.uri.toString(), act = (value: object) => () => run(intentionLive, { uri, id: found.id, ...value }), isOurs = ['java', 'sql'].includes(model.getLanguageId()), about = isOurs ? await run<IntentionDetails>(intentionLive, { do: 'about', uri, id: found.id, line: marker.startLineNumber - 1, column: marker.startColumn - 1 }).catch(() => undefined) : undefined;
 			return [{ title: 'Edit inspection profile setting', icon: 'gear', run: () => settings({ page: 'Editor > Inspections', inspection: found.id }) }, ...about?.all ? [{ title: `Fix all '${found.name}' problems in file`, run: act({ do: 'fixAll' }) }] : [],
-				...isJava ? [{ title: 'Run inspection on…', run: () => run('rocketbrain.java.runInspection', { inspection: found.id }) }] : [], ...hasFix ? [{ title: 'Disable highlighting, keep fix', run: act({ do: 'quiet' }) }] : [], { title: 'Disable inspection', icon: 'close', run: act({ do: 'disable' }) },
+				...isOurs ? [{ title: 'Run inspection on…', ...host.hasProject?.() === false ? {} : { run: () => run('rocketbrain.java.runInspection', { inspection: found.id }) } }] : [], ...hasFix ? [{ title: 'Disable highlighting, keep fix', run: act({ do: 'quiet' }) }] : [], { title: 'Disable inspection', icon: 'close', run: act({ do: 'disable' }) },
 				...(about?.places ?? []).map(([where, title]) => ({ title, run: act({ do: 'suppress', start: about!.start, where }) }))];
 		};
 	}

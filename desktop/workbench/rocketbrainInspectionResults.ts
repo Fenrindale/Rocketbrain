@@ -14,7 +14,7 @@ import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
 type InspectedRange = Omit<FindRange, 'uri'>;
 export interface InspectedOwner extends InspectedRange { up?: number; kind: string; access: string; isStatic?: boolean; label: string }
-// isMember: the declaration itself is the problem. quiet: what @SuppressWarnings can be put on, from the inside out.
+// isMember: the declaration itself is the problem. quiet: what @SuppressWarnings can be put on, from the inside out, or "file" and "statement" for the comments of SQL.
 export interface InspectedProblem extends InspectedRange { number: number; id: string; level: string; message: string; owner?: number; fixes?: string[]; isMember?: boolean; quiet?: string[] }
 export interface InspectedFile { uri: string; name: string; path: string; module: string; folder: string; package?: string; owners: InspectedOwner[]; problems: InspectedProblem[] }
 export interface InspectedReport {
@@ -24,7 +24,7 @@ export interface InspectedReport {
 export interface InspectedLook { directory: boolean; severity: boolean; filter: boolean; width: number }
 export interface InspectionHost extends MarkupHost {
 	show(): Promise<unknown>; act<T>(request: { do: string; id: string } & Record<string, unknown>): Promise<T | undefined>;
-	preview(box: HTMLElement): FindPreview; open(place: FindRange, stay: boolean): Promise<unknown>; usages(): Promise<unknown>;
+	preview(box: HTMLElement): FindPreview; open(place: FindRange, stay: boolean): Promise<unknown>; usages(uri: string): Promise<unknown>;
 	// The settings of the inspections, with one of them chosen.
 	settings(inspection?: string): void; changed(): void;
 }
@@ -100,7 +100,7 @@ export function createInspectionResults(host: InspectionHost) {
 	const place = async (number: number) => { const own = known().get(number); if (!own) return undefined; const now = await act<Record<number, InspectedRange>>('places', { problems: [number] }).catch(() => undefined); return { uri: own.file.uri, ...now?.[number] ?? own.problem }; };
 	const openRow = (stay = false) => { const [number] = picked(); if (tree.picked().length && number !== undefined) fail(place(number).then(at => at && host.open(at, stay))); };
 	const single = () => { const rows = tree.picked(); return rows.length === 1 && about(rows[0])!.problems.length >= 1 && (about(rows[0])!.kind === 'problem' || !rows[0].rows) ? about(rows[0])!.problems[0] : undefined; };
-	const usages = () => { const number = single(); if (number !== undefined) fail(place(number).then(async at => { if (!at) return; await host.open(at, false); await host.usages(); })); };
+	const usages = () => { const number = single(); if (number !== undefined) fail(place(number).then(async at => { if (!at) return; await host.open(at, false); await host.usages(at.uri); })); };
 	const exclude = (isExcluded = true) => { for (const number of picked()) if (isExcluded) active!.excluded.add(number); else active!.excluded.delete(number); draw(); };
 	/** Goes to another problem, in the order of the tree, also into rows that are closed. */
 	const go = (step: 1 | -1) => {
@@ -114,9 +114,12 @@ export function createInspectionResults(host: InspectionHost) {
 	const isWide = (row: GitTreeRow) => /root|group|level/u.test(about(row)!.kind);
 	const fixes = (): RecordedMenuEntry[] => { if (tree.picked().some(row => isWide(row))) return []; const list = chosen().filter(item => !isOut(item.problem.number)), titles = new Map<string, number[]>(); for (const { problem } of list) for (const title of new Set(problem.fixes)) titles.set(title, [...titles.get(title) ?? [], problem.number]); return [...titles].map(([title, numbers]) => ({ title: numbers.length === list.length ? title : `${title} (${numbers.length} ${numbers.length === 1 ? 'problem' : 'problems'})`, run: () => fail(tell(act('fix', { problems: numbers, title }))) })); };
 	const quiets = (): [RecordedMenuEntry[], RecordedMenuEntry[]] => {
-		const list = chosen().filter(item => item.problem.quiet?.length && !isOut(item.problem.number)); if (!list.length || tree.picked().some(row => isWide(row))) return [[], []]; const numbers = list.map(item => item.problem.number), quiet = (where: string) => () => fail(tell(act('suppress', { problems: numbers, where })));
-		const members = new Set(list.flatMap(({ problem }) => problem.quiet!.filter(kind => kind !== 'class')).map(kind => kind === 'constructor' ? 'method' : kind === 'constant' ? 'field' : kind)), hasClass = list.some(item => item.problem.quiet!.includes('class'));
-		return [[...members.size ? [{ title: `Suppress for ${members.size === 1 ? [...members][0] : 'member'}`, run: quiet('member') }] : [], ...hasClass ? [{ title: 'Suppress for class', run: quiet('class') }] : []], hasClass ? [{ title: 'Suppress all inspections for class', run: quiet('all') }] : []];
+		const list = chosen().filter(item => item.problem.quiet?.length && !isOut(item.problem.number)); if (!list.length || tree.picked().some(row => isWide(row))) return [[], []]; const quiet = (where: string, of: typeof list) => () => fail(tell(act('suppress', { problems: of.map(item => item.problem.number), where })));
+		// Problems of Java and of SQL can be chosen together: each row is about those that can be kept quiet that way.
+		const allows = (where: string) => list.filter(item => item.problem.quiet!.includes(where)), java = list.filter(item => !item.problem.quiet!.includes('file'));
+		const members = new Set(java.flatMap(({ problem }) => problem.quiet!.filter(kind => kind !== 'class')).map(kind => kind === 'constructor' ? 'method' : kind === 'constant' ? 'field' : kind)), hasClass = allows('class').length > 0;
+		return [[...members.size ? [{ title: `Suppress for ${members.size === 1 ? [...members][0] : 'member'}`, run: quiet('member', java) }] : [], ...hasClass ? [{ title: 'Suppress for class', run: quiet('class', java) }] : [],
+			...['file', 'statement'].filter(where => allows(where).length).map(where => ({ title: `Suppress for ${where}`, run: quiet(where, allows(where)) }))], hasClass ? [{ title: 'Suppress all inspections for class', run: quiet('all', java) }] : []];
 	};
 	const inspection = () => { const ids = new Set(chosen().map(item => item.problem.id)); return ids.size === 1 ? [...ids][0] : undefined; };
 	const hasCheck = (id?: string): id is string => id !== undefined && id !== 'Annotator' && !report().isOffline;

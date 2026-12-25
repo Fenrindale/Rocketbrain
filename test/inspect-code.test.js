@@ -62,7 +62,7 @@ test('every marked place of the samples is found, and every fix leaves code that
     const base = path.basename(name), wanted = text.split('\n').flatMap((line, index) => { const mark = /\/\/ !(\^*) ([\w ]+)/u.exec(line); return mark ? mark[2].trim().split(' ').map(id => `${index + 1 - mark[1].length} ${id}`) : []; }).filter(item => !hidden.has(item.split(' ')[1]));
     assert.deepEqual(found(report, base).filter(item => base === 'Members.java' || !item.endsWith(' unused')).sort(), wanted.sort(), base);
   }
-  const numbers = report.files.flatMap(file => file.problems.filter(item => item.fix).map(item => item.number)); assert.ok(numbers.length > 100, `${numbers.length} fixes`);
+  const numbers = report.files.flatMap(file => file.problems.filter(item => item.fixes).map(item => item.number)); assert.ok(numbers.length > 100, `${numbers.length} fixes`);
   const { done } = await view.act({ do: 'fix', problems: numbers }); assert.ok(done.length > numbers.length * 0.9, `${done.length} of ${numbers.length} fixes`); await view.run('inspect');
   assert.deepEqual(view.last().files.flatMap(file => file.problems.filter(item => item.id === 'Annotator').map(item => `${file.name}:${item.line} ${item.message}`)), [], 'errors in the fixed code');
 });
@@ -147,6 +147,16 @@ test('one inspection runs alone, with a mask, its options, and again from the re
   await view.run('byName', { inspection: 'NoSuchThing' }); assert.match(view.said.at(-1), /^error: Rocketbrain has no check/u);
 });
 
+test('a problem with several fixes takes the one that is chosen, and the places of all follow', async t => {
+  // Every array can lose its brackets as well.
+  const read = async (...args) => { const answer = await stand(...args); for (const problem of [...answer.files.values()].flat()) if (problem.id === 'CStyleArrayDeclaration') problem.more = [{ fix: 'Delete the brackets', edits: [problem.edits[1]] }]; return answer; };
+  const view = world(t, { 'src/shop/Shelf.java': sample }, { read }); await view.run('inspect'); const list = all(view.last()), text = () => view.open(view.at('src/shop/Shelf.java')).getText(), [first, second, third] = list.filter(item => item.id === 'CStyleArrayDeclaration');
+  assert.deepEqual(first.fixes, ['Replace with Java-style declaration', 'Delete the brackets']); assert.deepEqual(list.find(item => item.id === 'UNUSED_IMPORT').fixes, ['Delete unused import']); assert.equal(list.find(item => item.id === 'unused').fixes, undefined);
+  assert.deepEqual(await view.act({ do: 'fix', problems: [first.number], title: 'Delete the brackets' }), { done: [first.number] }); assert.match(text(), /int kept\b(?!\[)/u);
+  assert.deepEqual(await view.act({ do: 'fix', problems: [second.number, third.number], title: 'Delete the brackets' }), { done: [second.number, third.number] }); assert.match(text(), /int left\)/u); assert.match(text(), /int right = left/u);
+  assert.deepEqual(await view.act({ do: 'fix', problems: list.map(item => item.number), title: 'Delete unused import' }), { done: list.filter(item => item.id === 'UNUSED_IMPORT').map(item => item.number) }, 'only what has this fix');
+});
+
 test('"Configure…" asks again with what was chosen before', async t => {
   const answers = [{ scope: { kind: 'module', name: 'shop' }, tests: false, profile: 'ide:Gone', configure: true }, undefined], view = world(t, { 'src/shop/Shelf.java': sample }, { read: stand, answer: () => answers.shift() });
   await view.run('inspect'); assert.deepEqual(view.asked[1].before, { scope: { kind: 'module', name: 'shop' }, tests: false, profile: 'project:Default' }, 'a profile that is gone gives way to the current one'); assert.equal(view.asked[0].before, undefined); assert.equal(view.shown.length, 0);
@@ -164,7 +174,7 @@ test('results are saved as HTML, XML and SARIF, and read again', async t => {
   for (const format of ['html', 'xml', 'sarif']) await view.act({ do: 'export', format, problems: numbers }); const names = fs.readdirSync(view.at('out')).sort(), read = name => fs.readFileSync(view.at(`out/${name}`), 'utf8');
   assert.deepEqual(names, ['.descriptions.xml', 'CStyleArrayDeclaration.xml', 'UNUSED_IMPORT.xml', 'index.html', 'report.sarif.json', 'unused.xml']); assert.match(read('index.html'), /C-style array declaration of &#39;kept&#39;|C-style array declaration of 'kept'/u);
   const sarif = JSON.parse(read('report.sarif.json')), [run] = sarif.runs; assert.equal(sarif.version, '2.1.0'); assert.equal(run.results.length, numbers.length); assert.deepEqual(run.results[0].locations[0].physicalLocation.region.startLine, all(report).find(item => item.id === run.results[0].ruleId).line);
-  await view.run('offline', uri(view.at('out'))); const offline = view.last(); assert.equal(offline.isOffline, true); assert.deepEqual(ids(offline), ids(report)); assert.ok(all(offline).every(item => !item.quiet && !item.fix));
+  await view.run('offline', uri(view.at('out'))); const offline = view.last(); assert.equal(offline.isOffline, true); assert.deepEqual(ids(offline), ids(report)); assert.ok(all(offline).every(item => !item.quiet && !item.fixes));
   assert.deepEqual(all(offline).map(item => [item.id, item.line, item.column, item.message]).sort(), all(report).map(item => [item.id, item.line, item.column, item.message]).sort()); assert.equal(offline.inspections.unused.group, report.inspections.unused.group); assert.equal(await view.act({ do: 'rerun' }), undefined);
   fs.mkdirSync(view.at('empty')); await view.run('offline', uri(view.at('empty'))); assert.match(view.said.at(-1), /^error: There are no inspection results in /u);
 });

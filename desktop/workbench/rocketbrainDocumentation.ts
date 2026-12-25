@@ -64,7 +64,7 @@ const usualDocumentationSize = 13;
 
 // Adjust Font Size…: a label and a slider of seven steps in a small window. A press on the track goes one step towards it, the thumb
 // can be dragged, and every step is applied at once. Escape or a press elsewhere closes it.
-export function showDocumentationSize(root: HTMLElement, point: { x: number; y: number }, start: number, change: (at: number) => void): () => void {
+export function showDocumentationSize(root: HTMLElement, point: { x: number; y: number }, start: number, change: (at: number) => void, ended?: () => void): () => void {
 	const document = root.ownerDocument, view = document.defaultView!, previous = document.activeElement as HTMLElement | null, last = documentationSizes.length - 1;
 	const part = (tag: string, className: string) => { const element = document.createElement(tag); element.className = className; return element; };
 	const popup = part('div', 'rb-doc-size'), label = part('span', 'rb-doc-size-label'), slider = part('div', 'rb-doc-size-slider'), thumb = part('span', 'rb-doc-size-thumb');
@@ -91,6 +91,7 @@ export function showDocumentationSize(root: HTMLElement, point: { x: number; y: 
 		const inside = !!document.activeElement && popup.contains(document.activeElement);
 		popup.remove(); document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', keydown, true);
 		if (inside && previous?.isConnected) previous.focus?.({ preventScroll: true });
+		ended?.();
 	};
 	const outside = (event: Event) => { if (!popup.contains(event.target as Node)) close(); };
 	const keydown = (event: KeyboardEvent) => { if (event.key === 'Escape') { close(); event.preventDefault(); event.stopImmediatePropagation(); } };
@@ -135,13 +136,14 @@ export function connectDocumentation(host: DocumentationHost) {
 		if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y) || frame?.tagName !== 'IFRAME') return pointer;
 		const box = frame.getBoundingClientRect(); return { x: box.left + x, y: box.top + y };
 	};
-	const adjustSize = ({ prefix, settings }: { prefix: string; settings: string }, point: unknown) => {
+	// Answers once the window is gone: a page is not told of a key that leads from it to another place.
+	const adjustSize = ({ prefix, settings }: { prefix: string; settings: string }, point: unknown) => new Promise<void>(ended => {
 		closeSize?.();
 		closeSize = showDocumentationSize(host.root, placeOf(point), documentationSizes.indexOf(sizeOf(settings)), at => {
 			choose(settings + 'FontSize', documentationSizes[at]);
 			void host.run(prefix + 'Size', documentationSizes[at]).catch(() => undefined);
-		});
-	};
+		}, ended);
+	});
 	for (const window of Object.values(documentationWindows)) drops.push(
 		host.command(window.prefix + 'PopupFirst', () => choose(window.settings + 'PopupFirst', !on(window.settings + 'PopupFirst'))),
 		host.command(window.prefix + 'MouseMove', () => choose(documentationOnHoverKey, !on(documentationOnHoverKey))),

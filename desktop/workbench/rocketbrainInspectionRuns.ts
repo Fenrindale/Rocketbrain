@@ -14,7 +14,7 @@ import { inspectionFound } from './rocketbrainInspectionsPage.js';
 // kind: "one" runs a single inspection by name, "again" runs it from the results of another run.
 export interface InspectedAsked {
 	kind: 'inspect' | 'cleanup' | 'one' | 'again'; project: string; module?: string; place?: DependencyScope & { label: string }; changes?: boolean; scopes?: { id: string; label: string; off?: boolean }[];
-	profiles: { key: string; name: string; project: boolean }[]; profile: string; inspection?: { id: string; name: string }; options?: InspectionPanel & { values: InspectionValues }; before?: InspectedChoice;
+	profiles: { key: string; name: string; project: boolean }[]; profile: string; inspection?: { id: string; name: string }; options?: InspectionPanel & { values: InspectionValues }; before?: InspectedChoice; isDatabase?: boolean;
 }
 export interface InspectedChoice { scope: DependencyScope; tests: boolean; profile: string; mask?: string; options?: InspectionValues; configure?: boolean }
 export interface InspectedName { id: string; name: string; group: string; language: string; help?: string }
@@ -42,11 +42,11 @@ export function showInspectionScope(host: GitDialogHost, asked: InspectedAsked, 
 		// The place in front is the usual choice, except where one inspection goes over other code than the one it was chosen at.
 		const { rows, focus, scope } = scopeChoices(document, 'rb-inspection-scope', { ...asked, scope: before?.scope }, kind !== 'again', () => leave('Appearance & Behavior > Scopes'));
 		const tests = gitChoice(document, 'checkbox', 'Include test sources', before?.tests ?? true), inner = gitChoice(document, 'checkbox', 'Inspect injected code', false), boxes = gitPart(document, 'div', 'rb-ir-boxes');
-		// Code inside of strings isn't inspected yet.
-		inner.input.disabled = true; boxes.append(tests.row, ...kind === 'again' ? [] : [inner.row]); body.classList.add('rb-dv-ask'); body.append(dependencyGroup(document, caption, ...rows, boxes));
+		// Code inside of strings isn't inspected yet. A project of Database mode has no sources for tests.
+		inner.input.disabled = true; boxes.append(...asked.isDatabase ? [] : [tests.row], ...kind === 'again' ? [] : [inner.row]); body.classList.add('rb-dv-ask'); body.append(dependencyGroup(document, caption, ...rows, ...boxes.childElementCount ? [boxes] : []));
 		const read = (more: Partial<InspectedChoice> = {}): InspectedChoice => ({ scope: scope(), tests: tests.input.checked, profile: asked.profile, ...more });
 		if (isOne) {
-			const masked = gitChoice(document, 'checkbox', 'File mask(s):', before?.mask !== undefined), mask = gitInput(document, before?.mask ?? findMasks.java[0], 'File masks'), masks = gitButton(document, 'chevron-down', 'Known File Masks', button => { const at = button.getBoundingClientRect(); host.menu({ x: at.left, y: at.bottom + 2 }, 'File masks', findMasks.java.map(text => ({ title: text, run: () => { mask.value = text; } }))); }), row = gitPart(document, 'div', 'rb-mk-line rb-ir-mask'), masking = () => { mask.disabled = masks.disabled = !masked.input.checked; };
+			const usual = findMasks[asked.isDatabase ? 'database' : 'java'], masked = gitChoice(document, 'checkbox', 'File mask(s):', before?.mask !== undefined), mask = gitInput(document, before?.mask ?? usual[0], 'File masks'), masks = gitButton(document, 'chevron-down', 'Known File Masks', button => { const at = button.getBoundingClientRect(); host.menu({ x: at.left, y: at.bottom + 2 }, 'File masks', usual.map(text => ({ title: text, run: () => { mask.value = text; } }))); }), row = gitPart(document, 'div', 'rb-mk-line rb-ir-mask'), masking = () => { mask.disabled = masks.disabled = !masked.input.checked; };
 			row.append(masked.row, mask, masks); masked.input.addEventListener('change', () => { masking(); if (masked.input.checked) mask.focus(); }); masking(); body.append(dependencyGroup(document, 'File Name Filter', row));
 			let options = before?.options ?? asked.options?.values; if (asked.options) { const box = gitPart(document, 'div', 'rb-ir-options'); box.append(...inspectionOptionRows(document, asked.options, options ?? {}, { enabled: true, change: next => { options = next; }, openPage: leave })); body.append(dependencyGroup(document, 'Inspection Options', box)); }
 			return { focus, read: () => read({ ...masked.input.checked && mask.value.trim() ? { mask: mask.value.trim() } : {}, ...options ? { options } : {} }) };

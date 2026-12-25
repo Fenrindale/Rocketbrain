@@ -104,13 +104,32 @@ test('profiles are copied, renamed and deleted, and the choice is kept where the
   assert.deepEqual([...disk.keys()].filter(file => file.startsWith('/ide/inspections/a')), ['/ide/inspections/a_b.xml', '/ide/inspections/a_b_1.xml']);
 });
 
-test('an option is written into the line of its inspection and reaches the engine', async t => {
-  const { run, disk, engine } = await setup(t), state = await run('state');
+test('an option is written into the line of its inspection', async t => {
+  const { run, disk } = await setup(t), state = await run('state');
   const deprecated = { on: true, level: 'WARNING', highlight: '', rest: true, scopes: [], options: { IGNORE_INSIDE_DEPRECATED: false, IGNORE_ABSTRACT_DEPRECATED_OVERRIDES: true, NOT_ONE: true } };
   const next = await run('save', { revision: state.revision, current: state.current, profiles: [{ ...state.profiles[0], tools: { Deprecation: deprecated } }, state.profiles[1]] });
   assert.match(disk.get(`${IDEA}Project_Default.xml`), /<inspection_tool class="Deprecation"[^\n]*>\n      <option name="IGNORE_INSIDE_DEPRECATED" value="false" \/>\n    <\/inspection_tool>/);
-  assert.deepEqual(next.profiles[0].tools.Deprecation.options, { IGNORE_INSIDE_DEPRECATED: false, IGNORE_ABSTRACT_DEPRECATED_OVERRIDES: true });
-  assert.equal((await engine())[`${PREFIX}deprecationInDeprecatedCode`], 'enabled');
+  assert.deepEqual(next.profiles[0].tools.Deprecation.options, { IGNORE_INSIDE_DEPRECATED: false }, 'what is not usual');
+  // The page is told what the panel shows and which of it can be changed.
+  assert.ok(['IGNORE_INSIDE_DEPRECATED', 'IGNORE_ABSTRACT_DEPRECATED_OVERRIDES'].every(name => state.options.Deprecation.usable.includes(name))); assert.equal(state.options.Deprecation.controls.length, 5); assert.equal(state.options.UNUSED_IMPORT, undefined);
+  const back = await run('save', { revision: next.revision, current: next.current, profiles: [{ ...next.profiles[0], tools: { Deprecation: { ...deprecated, options: {} } } }, next.profiles[1]] });
+  assert.deepEqual(back.profiles[0].tools.Deprecation.options, {});
+});
+
+test('a copy, an export and an import keep every option, also those the page does not know', async t => {
+  const own = `<inspection_tool class="Deprecation" enabled="true" level="WARNING" enabled_by_default="true" odd="1">
+      <option name="IGNORE_INSIDE_DEPRECATED" value="false" />
+      <option name="somethingNew" value="a" />
+    </inspection_tool>`;
+  const { run, disk } = await setup(t, { files: { [`${IDEA}Project_Default.xml`]: projectFile('Project Default', own), '/in/Other one.xml': projectFile('Other one', own) } }); let state = await run('state');
+  assert.deepEqual(state.profiles[0].tools.Deprecation.options, { IGNORE_INSIDE_DEPRECATED: false });
+  // As the page copies a profile: without what it does not know, but with the key of the first one.
+  const copy = { ...structuredClone(state.profiles[0]), key: 'new:1', from: state.profiles[0].key, name: 'Copy' }; copy.tools.Deprecation.options = { IGNORE_IMPORT_STATEMENTS: false };
+  const imported = await run('importProfile'); assert.match(imported.key, /^import:/u); assert.deepEqual(imported.tools.Deprecation.options, { IGNORE_INSIDE_DEPRECATED: false });
+  await run('exportProfile', copy); assert.match(disk.get('/out/profile.xml'), /odd="1">\n\s*<option name="IGNORE_INSIDE_DEPRECATED" value="true" \/>\n\s*<option name="somethingNew" value="a" \/>\n\s*<option name="IGNORE_IMPORT_STATEMENTS" value="false" \/>/u);
+  state = await run('save', { revision: state.revision, current: state.current, profiles: [...state.profiles, copy, { ...imported, key: 'new:2', from: imported.key, name: 'Mine', project: false }] });
+  assert.match(disk.get(`${IDEA}Copy.xml`), /name="somethingNew" value="a"/u); assert.match(disk.get('/ide/inspections/Mine.xml'), /odd="1">\n\s*<option name="IGNORE_INSIDE_DEPRECATED" value="false" \/>\n\s*<option name="somethingNew" value="a" \/>/u);
+  assert.deepEqual(state.profiles.find(profile => profile.name === 'Copy').tools.Deprecation.options, { IGNORE_IMPORT_STATEMENTS: false });
 });
 
 test('scopes go to the workbench in the order of the profile, and the workbench asks which scope a file is in', async t => {

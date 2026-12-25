@@ -25,7 +25,20 @@ function typeName(value) {
     text.length <= 64 ? text : 'unknown';
 }
 
-function projectCatalog(source) {
+/**
+ * What INSERT has to know of a column. The text of a default is not kept: null says that there is none, and a column that has one tells nothing of it, as one of which
+ * it is not known. The server tells the other two in one text, a snapshot has them apart. One that an older version kept has none of the three.
+ */
+function insertFacts({ defaultValue, extra, autoIncrement, generated }) {
+  if (typeof extra === 'string') {
+    autoIncrement = /\bauto_increment\b/i.test(extra);
+    generated = /\b(?:virtual|stored|persistent|generated)\b/i.test(extra);
+  } else if (typeof autoIncrement !== 'boolean' || typeof generated !== 'boolean') return {};
+  return { ...(defaultValue === null && { defaultValue }), autoIncrement, generated };
+}
+
+/** `isPlain`: without those facts, to compare it with a snapshot of an older version. */
+function projectCatalog(source, isPlain = false) {
   const { database, dialect, serverVersion, tableNameCaseSensitive, sqlMode, tables, views } = source;
   if (!['mysql', 'mariadb'].includes(dialect) || typeof tableNameCaseSensitive !== 'boolean' ||
       !Array.isArray(sqlMode) || sqlMode.length > 32 || sqlMode.some(mode => typeof mode !== 'string' || !/^[A-Z0-9_]{1,80}$/.test(mode)) ||
@@ -51,7 +64,7 @@ function projectCatalog(source) {
           throw fail('The observed column catalog changed. Refresh it and try again.');
         }
         used.add(key);
-        return { name, type: typeName(column.type), nullable: column.nullable === true, primaryKey: column.primaryKey === true };
+        return { name, type: typeName(column.type), nullable: column.nullable === true, primaryKey: column.primaryKey === true, ...(!isPlain && insertFacts(column)) };
       });
       return { name, kind, columns };
     }).sort(byName);
@@ -60,13 +73,15 @@ function projectCatalog(source) {
     sqlMode: [...new Set(sqlMode)].sort(), tables: objects(tables, 'table'), views: objects(views, 'view') };
 }
 
-function liveCatalog(source) {
+function liveCatalog(source, isPlain) {
   if (source?.scope !== 'database' || source.visibility !== 'current-account' || source.semanticContextObserved !== true ||
       source.coverage?.tables !== 'loaded' || source.coverage.columns !== 'loaded') {
     throw fail('Refresh visible database tables, columns and SQL context before saving offline metadata.');
   }
-  return projectCatalog(source);
+  return projectCatalog(source, isPlain);
 }
+
+const isPlainCatalog = catalog => ![...catalog.tables, ...catalog.views].some(object => object.columns.some(column => column.autoIncrement !== undefined));
 
 async function observeCatalogIdentity(db, catalog) {
   const read = async sql => {
@@ -156,7 +171,7 @@ function createMetadataCache(state, { isTrusted, now = () => new Date().toISOStr
         const entries = read(), item = entries.find(entry => entry.id === id);
         if (!item) return 'absent';
         let fingerprint;
-        try { fingerprint = hash([identity, liveCatalog(source)]); } catch { /* An incomplete or unsupported live catalog cannot rebind this entry. */ }
+        try { fingerprint = hash([identity, liveCatalog(source, isPlainCatalog(item.catalog))]); } catch { /* An incomplete or unsupported live catalog cannot rebind this entry. */ }
         if (!current()) return 'unverified';
         if (!fingerprint || item.identity !== identity || item.fingerprint !== fingerprint) {
           await save(entries.filter(entry => entry !== item));
@@ -178,13 +193,14 @@ function createMetadataCache(state, { isTrusted, now = () => new Date().toISOStr
         if (!item) return 'absent';
         const nameKey = name => item.catalog.tableNameCaseSensitive ? name : name.toLowerCase();
         const savedObjects = new Map([...item.catalog.tables, ...item.catalog.views].map(object => [nameKey(object.name), object]));
+        const isPlain = isPlainCatalog(item.catalog);
         let differs = item.identity !== identity;
         if (!differs) for (const { name, object } of observations) {
           let projection;
           if (object) {
             try {
               const partial = projectCatalog({ ...source, tables: object.kind === 'table' ? [object] : [],
-                views: object.kind === 'view' ? [object] : [] });
+                views: object.kind === 'view' ? [object] : [] }, isPlain);
               projection = partial.tables[0] ?? partial.views[0];
             } catch { continue; }
             if (!projection) continue;

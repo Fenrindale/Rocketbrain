@@ -48,7 +48,7 @@ const list = keep => source => Array.isArray(source) ? source.map(item => keep(i
 const all = (names, keep = plain) => Object.fromEntries(names.split(' ').map(name => [name, keep]));
 const keepCoverage = record(all('tables columns indexes foreignKeys checks routines triggers', word));
 const keepObjects = list(record({ ...all('name kind engine collation comment unread virtual'),
-  columns: list(record(all('name type primaryKey nullable defaultValue extra ordinal comment charset collation'))),
+  columns: list(record(all('name type primaryKey nullable defaultValue autoIncrement generated extra ordinal comment charset collation'))),
   indexes: list(record({ ...all('name unique primaryKey type'), columns: list(record(all('name ordinal prefixLength collation'))) })),
   foreignKeys: list(record({ ...all('name referencedSchema referencedTable onUpdate onDelete'), columns: list(record(all('name referencedColumn ordinal'))) })),
   checks: list(record(all('name expression enforced'))) }));

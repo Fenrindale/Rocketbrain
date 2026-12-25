@@ -184,11 +184,11 @@ function grammarIssues(list, dialect) {
     if (isWord(at, NEEDS) && list[at + 1] && (isWord(at + 1, GOES_ON) || isGroup || list[at + 1].text === ')')) return [unexpected(list[at + 1])];
     if (NO_EMPTY_SELECT.has(dialect) && isWord(at, words('SELECT')) && isWord(at + 1, words('FROM'))) return [unexpected(list[at + 1])];
     if (!ONE_ALIAS.has(dialect) || !isWord(at, words('SELECT FROM JOIN'))) continue;
-    // SELECT name alias, FROM table alias: the word behind the alias has to go on with the statement.
+    // SELECT name alias, FROM table alias: the word behind the alias has to go on with the statement. H2 has SELECT text FORMAT JSON.
     let to = at + 1; if (!isName(to) || list[to].kind === 'word' && (NO_VALUE.has(list[to].upper) || GOES_WITH.has(list[to].upper))) continue;
     while (list[to + 1]?.text === '.' && isName(to + 2)) to += 2;
     const alias = list[to + 1], after = list[to + 2];
-    if (!isName(to + 1) || alias.kind === 'word' && (GOES_WITH.has(alias.upper) || alias.upper === 'BY')) continue;
+    if (!isName(to + 1) || alias.kind === 'word' && (GOES_WITH.has(alias.upper) || alias.upper === 'BY' || alias.upper === 'FORMAT' && after?.upper === 'JSON')) continue;
     if (after && (isName(to + 2) || after.kind === 'number') && !(after.kind === 'word' && GOES_WITH.has(after.upper))) return [unexpected(after)];
   }
   return (UNFINISHED.has(last.kind === 'word' ? last.upper : last.kind === 'sign' ? last.text : '') || last.upper === 'BY' && ['GROUP', 'ORDER'].includes(list.at(-2)?.upper)) && !(last.text === ',' && TRAILING_COMMA.has(dialect)) && list.at(-2)?.text !== '.' && list.at(-2)?.upper !== 'USING' ? [incomplete(last)] : [];

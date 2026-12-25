@@ -18,14 +18,14 @@ const folder = '/work/ps-tests/src/main/java/shop', shelf = `file://${folder}/Sh
 const text = ['package shop;', '', 'import java.util.List;', '', 'public class Shelf {', '    int kept[];', '', '    void put(int left[]) {', '        int right[] = left;', '    }', '', '    int one;', '    int two;', '    int three;', '    int four;', '    int five;', '', '    static class Box {', '        int inner;', '    }', '}', ''].join('\n');
 const at = (line, column, length) => ({ line, column, endLine: line, endColumn: column + length });
 const words = { ERROR: ['error', 'errors'], WARNING: ['warning', 'warnings'], 'WEAK WARNING': ['weak warning', 'weak warnings'] };
-const array = (number, place, name, owner, quiet) => ({ number, id: 'CStyleArrayDeclaration', level: 'WARNING', message: `C-style array declaration of '${name}'`, owner, ...place, fix: 'Replace with Java-style declaration', quiet: [quiet, 'class'] });
+const array = (number, place, name, owner, quiet) => ({ number, id: 'CStyleArrayDeclaration', level: 'WARNING', message: `C-style array declaration of '${name}'`, owner, ...place, fixes: ['Replace with Java-style declaration'], quiet: [quiet, 'class'] });
 const inspections = { Annotator: { name: 'Annotator', group: 'General', help: 'Reports errors.' }, CStyleArrayDeclaration: { name: 'C-style array declaration', group: 'Java > Code style issues', help: 'Reports brackets behind a name.' },
   unused: { name: 'Unused declaration', group: 'Java > Declaration redundancy', help: 'Reports what nothing uses.' }, UNUSED_IMPORT: { name: 'Unused import', group: 'Java > Imports', help: 'Reports imports nothing needs.' } };
 const report = (more = {}) => ({ id: '1', title: "Inspections on Project 'shop'", project: 'shop', profile: 'Project Default', words, inspections,
   files: [{ uri: shelf, name: 'Shelf.java', path: 'D:\\p\\Shelf.java', module: 'app', folder: 'src/main/java/shop', package: 'shop',
     owners: [{ kind: 'class', access: 'public', label: 'Shelf', ...at(5, 14, 5) }, { up: 0, kind: 'field', access: 'package', label: 'kept', ...at(6, 9, 4) }, { up: 0, kind: 'method', access: 'package', label: 'put(int[])', ...at(8, 10, 3) },
       { up: 0, kind: 'class', access: 'package', isStatic: true, label: 'Box', ...at(18, 18, 3) }, { up: 3, kind: 'field', access: 'package', label: 'inner', ...at(19, 13, 5) }],
-    problems: [{ number: 1, id: 'UNUSED_IMPORT', level: 'WARNING', message: 'Unused import statement', ...at(3, 1, 22), fix: 'Delete unused import' }, array(2, at(6, 9, 6), 'kept', 1, 'field'),
+    problems: [{ number: 1, id: 'UNUSED_IMPORT', level: 'WARNING', message: 'Unused import statement', ...at(3, 1, 22), fixes: ['Delete unused import'] }, array(2, at(6, 9, 6), 'kept', 1, 'field'),
       { number: 3, id: 'unused', level: 'WARNING', message: "Field 'kept' is never used", owner: 1, isMember: true, ...at(6, 9, 4), quiet: ['field', 'class'] }, array(4, at(8, 18, 6), 'left', 2, 'method'), array(5, at(9, 13, 7), 'right', 2, 'method'),
       { number: 6, id: 'unused', level: 'WARNING', message: "Parameter 'left' is never used", owner: 2, ...at(8, 18, 4), quiet: ['method', 'class'] }, { number: 7, id: 'unused', level: 'WEAK WARNING', message: "Field 'inner' is never used", owner: 4, isMember: true, ...at(19, 13, 5), quiet: ['field', 'class'] }] },
   { uri: notes, name: 'data.json', path: 'D:\\p\\data.json', module: 'app', folder: 'notes', owners: [], problems: [{ number: 8, id: 'Annotator', level: 'ERROR', message: 'Value expected', ...at(1, 7, 1) }] }], ...more });
@@ -95,7 +95,22 @@ test('the results open as a tab of Problems, and closing it gives the window bac
   await tab(3).click(); assert.equal((await rows())[3], '    + Code style issues 3 warnings', 'each tab keeps its open rows'); assert.ok((await rows())[2].endsWith(' *'));
   await tab(0).click(); assert.deepEqual((await tabs())[0], 'File *'); assert.equal(await page.$('.rb-ir'), null); assert.equal(await behind(), '1');
   await tab(2).click(); await acts(); await page.getByRole('button', { name: 'Close Again' }).click(); assert.deepEqual(await acts(), [{ do: 'close', id: '1' }]); assert.deepEqual(await tabs(), ['File', 'Project Errors', "Inspections on Project 'shop' *"]);
-  await page.evaluate(() => { window.mode = 'database'; }); await act('show', report({ id: '3' })); assert.equal((await tabs()).length, 3, 'Database mode has no such results');
+  await page.evaluate(() => { window.mode = 'database'; }); await act('show', report({ id: '3' })); assert.equal((await tabs()).length, 4, 'Database mode has the same results');
+}));
+
+test('problems of SQL are kept quiet for the file or the statement, also beside those of Java', browser, () => withResults(async ({ page, act, acts, row, rows, button, menu, closeMenu, pick }) => {
+  const script = { uri: 'file:///work/ps-tests/sql/shop.sql', name: 'shop.sql', path: 'D:\\p\\shop.sql', module: 'app', folder: 'sql', owners: [], problems: [
+    { number: 21, id: 'SqlDialectInspection', level: 'WARNING', message: 'No dialect', ...at(1, 1, 6), quiet: ['file'] }, { number: 22, id: 'SqlNoDataSourceInspection', level: 'WARNING', message: 'No source', ...at(1, 1, 6), quiet: ['file', 'statement'] },
+    { number: 23, id: 'unused', level: 'WARNING', message: 'Not used', ...at(1, 1, 6), quiet: ['file', 'statement'] }, { number: 24, id: 'Annotator', level: 'ERROR', message: 'Not closed', ...at(1, 1, 6) }] };
+  const all = report(); all.files.push(script); Object.assign(all.inspections, { SqlDialectInspection: { name: 'SQL dialect detection', group: 'SQL', language: 'SQL', help: 'x' }, SqlNoDataSourceInspection: { name: 'No data sources configured', group: 'SQL', language: 'SQL', help: 'x' } });
+  await page.evaluate(() => { window.answer = { places: {}, suppress: ({ problems }) => ({ done: problems }) }; }); await act('show', all); await button('Expand All').click(); const quiet = async name => { await row(name).click({ button: 'right' }); const list = (await menu()).filter(item => /^Suppress/u.test(item)); await closeMenu(); return list; };
+  assert.deepEqual([await quiet('No dialect'), await quiet('No source'), await quiet('Not closed')], [['Suppress for file'], ['Suppress for file', 'Suppress for statement'], []]);
+  assert.deepEqual(await quiet('Unused declaration'), ['Suppress for member', 'Suppress for class', 'Suppress for file', 'Suppress for statement', 'Suppress all inspections for class']); await acts();
+  for (const [title, where, problems] of [['Suppress for statement', 'statement', [23]], ['Suppress for class', 'class', [3, 6, 7]]]) { await row('Unused declaration').click({ button: 'right' }); await pick(title); await wait(async () => (await acts()).filter(item => item.do === 'suppress'), [{ do: 'suppress', id: '1', problems, where }]); }
+  assert.ok(!(await rows()).some(item => /Unused declaration/u.test(item))); await row('No source').click(); await page.locator('.rb-ir-head button', { hasText: 'Suppress' }).click(); assert.deepEqual(await menu(), ['Suppress for file', 'Suppress for statement']); await pick('Suppress for file');
+  await wait(async () => (await rows()).some(item => item.includes('No source')), false);
+  // Its uses are those of an SQL name.
+  await row('No dialect').click(); await acts(); await page.keyboard.press('Alt+F7'); await wait(async () => (await acts()).filter(item => item[0] === 'run'), [['run', 'rocketbrain.sql.findUsages']]);
 }));
 
 test('the right side tells about an inspection or shows the code of the problems', browser, () => withResults(async ({ page, act, acts, row, head, words, code, lines, menu, button, pick, rows, closeMenu, shot }) => {
@@ -109,6 +124,15 @@ test('the right side tells about an inspection or shows the code of the problems
   await row('Imports').click({ button: 'right' }); assert.deepEqual(await menu(), ['Exclude', '-', 'Settings…'], 'a group has no fixes'); await closeMenu(); await acts();
   await nth(8).click(); await page.locator('.rb-ir-head button', { hasText: 'Suppress' }).click(); assert.deepEqual(await menu(), ['Suppress for member', 'Suppress for class', '-', 'Suppress all inspections for class']); await pick('Suppress for member');
   await wait(async () => (await rows())[0], "Inspection Results 'Project Default' profile (6 items)"); assert.deepEqual((await acts()).filter(item => item.do === 'suppress'), [{ do: 'suppress', id: '1', problems: [2, 4, 5], where: 'member' }]);
+}));
+
+test('a problem with several fixes has a button and a menu row for each', browser, () => withResults(async ({ page, act, acts, row, button, menu, head, closeMenu, pick }) => {
+  const several = report(), own = several.files[0].problems; own[1].fixes = ['Replace with Java-style declaration', 'Delete the brackets', 'Delete the brackets']; own.find(item => item.number === 4).fixes.push('Delete the brackets');
+  await page.evaluate(() => { window.answer = { places: {}, fix: ({ problems }) => ({ done: problems }) }; }); await act('show', several); await button('Expand All').click(); await row("C-style array declaration of 'kept'").click();
+  assert.deepEqual(await head(), ['Replace with Java-style declaration', 'Delete the brackets', 'Suppress']); await row("C-style array declaration of 'kept'").click({ button: 'right' }); assert.deepEqual((await menu()).filter(item => /brackets|Java-style/u.test(item)), ['Replace with Java-style declaration', 'Delete the brackets']); await closeMenu();
+  await row('C-style array declaration').click(); assert.deepEqual(await head(), ['3 problems:', 'Replace with Java-style declaration', 'Delete the brackets (2 problems)', 'Suppress']);
+  await button('Show Quick Fixes Alt+Enter').click(); assert.deepEqual(await menu(), ['Replace with Java-style declaration', 'Delete the brackets (2 problems)']); await acts(); await pick('Delete the brackets');
+  await wait(async () => (await acts()).filter(item => item.do === 'fix'), [{ do: 'fix', id: '1', problems: [2, 4], title: 'Delete the brackets' }]);
 }));
 
 test('problems are excluded, fixed and opened with the keys of the tree', browser, () => withResults(async ({ page, act, acts, rows, row, button, pick, menu, head }) => {
@@ -131,7 +155,7 @@ test('problems are excluded, fixed and opened with the keys of the tree', browse
 
 const scopes = [{ id: 'all', label: 'All Places' }, { id: 'production', label: 'Project Production Files' }], profiles = [{ key: 'project:Project Default', name: 'Project Default', project: true }, { key: 'ide:Default', name: 'Default', project: false }];
 const asked = (kind, more = {}) => ({ kind, project: 'shop', module: 'app', place: { kind: 'file', path: 'D:\\p\\src\\Shelf.java', label: '…\\src\\Shelf.java' }, changes: true, scopes, profiles, profile: 'project:Project Default', ...more });
-const within = async (page, wanted) => { const seen = await page.$$eval('.rb-gitd :is(.rb-dialog-choice, .rb-gitd-label, .rb-mk-head, button)', list => list.map(item => `${item.querySelector('input')?.checked ? '[x] ' : ''}${item.textContent.trim()}`)); assert.deepEqual(wanted.filter(item => !seen.includes(item)), [], `in ${seen.join(' | ')}`); };
+const within = async (page, wanted) => { const seen = await page.$$eval('.rb-gitd :is(.rb-dialog-choice, .rb-insp-option, .rb-gitd-label, .rb-mk-head, button)', list => list.map(item => `${item.querySelector('input')?.checked ? '[x] ' : ''}${item.textContent.trim()}`)); assert.deepEqual(wanted.filter(item => !seen.includes(item)), [], `in ${seen.join(' | ')}`); };
 
 test('the window before an inspection asks for the scope, the tests and the profile', browser, () => withResults(async ({ page, start, told, acts, shot }) => {
   const dialog = page.locator('.rb-gitd'), profile = dialog.getByLabel('Inspection profile');
@@ -143,6 +167,14 @@ test('the window before an inspection asks for the scope, the tests and the prof
   await page.evaluate(() => { window.ran = command => { if (command.endsWith('settingsDialog')) { dialogs.closeDialog = () => {}; setTimeout(() => { dialogs.closeDialog = undefined; }, 100); } }; }); await page.getByText('Configure…').click(); const answer = await told(); assert.deepEqual([answer.configure, answer.profile], [true, 'ide:Default']);
   assert.deepEqual((await acts()).filter(item => item[0] === 'run'), [['run', 'rocketbrain.desktop.settingsDialog', { page: 'Editor > Inspections' }]]);
   await start('ask', asked('again', { inspection: { id: 'unused', name: 'Unused declaration' } })); await within(page, ['[x] Whole project']); assert.equal(await profile.count(), 0); await page.keyboard.press('Escape'); assert.equal(await told(), undefined);
+}));
+
+test('Database mode asks for the scope without modules and tests, and for the names of SQL files', browser, () => withResults(async ({ page, start, told, menu, closeMenu }) => {
+  await page.evaluate(() => { window.mode = 'database'; }); const place = { kind: 'directory', path: 'D:\\p\\sql', label: '…\\sql' }, more = { place, module: undefined, isDatabase: true };
+  await start('ask', asked('inspect', more)); await page.getByText('Specify Inspection Scope').waitFor(); await within(page, ['Whole project', 'Uncommitted files', "[x] Directory '…\\sql'", 'Custom scope:', 'Inspect injected code']);
+  assert.equal(await page.getByLabel('Include test sources').count(), 0); assert.equal(await page.getByText("Module '").count(), 0); await page.getByRole('button', { name: 'Analyze' }).click(); assert.deepEqual(await told(), { scope: place, tests: true, profile: 'project:Project Default' });
+  await start('ask', asked('one', { ...more, inspection: { id: 'SqlResolveInspection', name: 'Unresolved reference' } })); await page.locator('.rb-ir-mask input[type=checkbox]').check(); assert.equal(await page.locator('.rb-ir-mask > .rb-dialog-input').inputValue(), '*.sql'); await page.getByRole('button', { name: 'Known File Masks' }).click(); const masks = await menu(); assert.ok(masks.includes('*.ddl') && !masks.includes('*.java'), masks.join()); await closeMenu();
+  await page.getByRole('button', { name: 'OK' }).click(); assert.equal((await told()).mask, '*.sql'); await start('ask', asked('again', { ...more, inspection: { id: 'SqlResolveInspection', name: 'Unresolved reference' } })); await within(page, ['[x] Whole project']); assert.equal(await page.locator('.rb-gitd .rb-ir-boxes').count(), 0); await page.keyboard.press('Escape');
 }));
 
 test('Generate JavaDoc asks for the scope, the folder and the options of javadoc', browser, () => withResults(async ({ page, shot }) => {
@@ -169,9 +201,9 @@ test('an inspection is chosen by its name, with a mask and its options', browser
   await start('find', rows); assert.equal(await page.evaluate(() => document.activeElement.closest('.rb-ir-names') !== null), true); assert.equal(await page.locator('.rb-ir-list').isVisible(), false); await page.keyboard.type('unus'); await shot('inspection-names');
   assert.deepEqual(await list(), ['Unused declaration | Java | Declaration redundancy *', '(off) Unused flow | Kotlin | Coroutine inspections']); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); assert.equal(await page.locator('.rb-ir-names').count(), 1, 'what Rocketbrain has no check for cannot run');
   await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); assert.equal(await told(), 'unused'); await start('find', rows); await page.keyboard.press('Escape'); assert.equal(await told(), undefined);
-  await start('ask', asked('one', { inspection: { id: 'empty', name: 'Statement with empty body' }, options: [{ label: 'Report empty blocks', name: 'm_reportEmptyBlocks', value: true }, { label: 'Comments count as content', name: 'commentsAreContent', value: false }] })); await shot('inspection-one');
-  await within(page, ['File Name Filter', 'Inspection Options', '[x] Report empty blocks', 'Comments count as content', 'File mask(s):']); await page.locator('.rb-ir-mask input[type=checkbox]').check(); await page.locator('.rb-ir-mask > .rb-dialog-input').fill('*Test.java'); await page.getByLabel('Comments count as content').check(); await page.getByRole('button', { name: 'OK' }).click();
-  assert.deepEqual(await told(), { scope: { kind: 'file', path: 'D:\\p\\src\\Shelf.java', label: '…\\src\\Shelf.java' }, tests: true, profile: 'project:Project Default', mask: '*Test.java', options: { m_reportEmptyBlocks: true, commentsAreContent: true } });
+  await start('ask', asked('one', { inspection: { id: 'empty', name: 'Statement with empty body' }, options: { usable: ['m_reportEmptyBlocks', 'commentsAreContent', 'most'], values: { most: 5 }, controls: [{ label: 'Report empty blocks', name: 'm_reportEmptyBlocks', usual: true }, { label: 'Comments count as content', name: 'commentsAreContent', usual: false }, { label: 'Not read yet', name: 'other', usual: false }, { kind: 'number', label: 'At most|lines', name: 'most', usual: 3, min: 1, max: 9 }] } })); await shot('inspection-one');
+  await within(page, ['File Name Filter', 'Inspection Options', '[x] Report empty blocks', 'Comments count as content', 'File mask(s):']); assert.equal(await page.getByLabel('Not read yet').isDisabled(), true); assert.equal(await page.getByLabel('At most lines').inputValue(), '5'); await page.locator('.rb-ir-mask input[type=checkbox]').check(); await page.locator('.rb-ir-mask > .rb-dialog-input').fill('*Test.java'); await page.getByLabel('Comments count as content').check(); await page.getByRole('button', { name: 'OK' }).click();
+  assert.deepEqual(await told(), { scope: { kind: 'file', path: 'D:\\p\\src\\Shelf.java', label: '…\\src\\Shelf.java' }, tests: true, profile: 'project:Project Default', mask: '*Test.java', options: { commentsAreContent: true, most: 5 } });
 }));
 
 test('the export asks for a folder, and whether the page is opened', browser, () => withResults(async ({ page, start, told, acts }) => {

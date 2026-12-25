@@ -457,7 +457,8 @@ const newBindings = [
   ['ctrl+alt+shift+c', 'rocketbrain.desktop.copySelectedFileReference',
     databaseWorkspace + ' && filesExplorerFocus && foldersViewVisible && listFocus && !inputFocus'],
   ['ctrl+alt+shift+i', 'rocketbrain.java.runInspection', javaWorkspace + ' && !inQuickInput'],
-  ['ctrl+alt+shift+i', 'rocketbrain.sql.runInspectionByName', databaseWorkspace + ' && !inQuickInput && isWorkspaceTrusted'],
+  ['ctrl+alt+shift+i', 'rocketbrain.java.runInspection', databaseWorkspace + ' && !inQuickInput && isWorkspaceTrusted && workspaceFolderCount != 0'],
+  ['ctrl+alt+shift+i', 'rocketbrain.sql.runInspectionByName', databaseWorkspace + ' && !inQuickInput && isWorkspaceTrusted && workspaceFolderCount == 0'],
   ['alt+f1', 'rocketbrain.editor.selectIn', editor + javaModeFile],
   ['alt+f1', 'rocketbrain.desktop.structure.selectIn', toolTree + ' && focusedView == outline && isWorkspaceTrusted'],
   // A member of Structure: F4 and Ctrl+B go to it in the editor, Alt+F7 and Ctrl+Q act on it there as the editor's keys do.

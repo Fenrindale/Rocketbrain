@@ -135,7 +135,7 @@ import { connectIntentions } from './rocketbrainIntentionPopup.js';
 import { connectImportHint, importPopupsKey, type ImportHintEditor } from './rocketbrainImportHint.js';
 import { createInspectionsPage } from './rocketbrainInspectionsPage.js';
 import { createIntentionsPage } from './rocketbrainIntentionsPage.js';
-import { createEditorBanner, setEditorInset, editorBannerHeight, gitConflictBanner, gitConflictBannerApplies, gitConflictFilesKey, javaSdkBannerApplies, javaSdkBannerKey, javaSdkBannerSpec, showBannerOptions, showDownloadJdkDialog, showSdkPopup, showSqlDialectsDialog, sqlDialectBanner, sqlDialectBannerApplies, sqlDialectBannerKey, sqlDialectOptionRows, validSqlDialects } from './rocketbrainEditorBanner.js';
+import { createEditorBanner, setEditorInset, editorBannerHeight, gitConflictBanner, gitConflictBannerApplies, gitConflictFilesKey, javaSdkBannerApplies, javaSdkBannerKey, javaSdkBannerSpec, runSqlDialectOption, showBannerOptions, showDownloadJdkDialog, showSdkPopup, showSqlDialectsDialog, sqlDialectBanner, sqlDialectBannerApplies, sqlDialectBannerKey, sqlDialectOptionRows, validSqlDialects } from './rocketbrainEditorBanner.js';
 import type { DownloadJdkInfo, EditorBannerSpec, SdkPopupJdk, SqlDialectsRequest } from './rocketbrainEditorBanner.js';
 import { openStructureDialog, showBuildArtifacts } from './rocketbrainProjectStructure.js';
 import type { StructureActions } from './rocketbrainProjectStructure.js';
@@ -3151,7 +3151,7 @@ class RocketbrainWorkbench {
 			show: async () => { const tool = this.javaToolActions.find(action => action.label === 'Problems'); if (!tool?.pressed?.()) await tool?.open?.(); this.updateToolButtons(); this.updateToolWindowHeaders(); setTimeout(() => this.updateToolWindowHeaders(), 300); },
 			open: (place, stay) => this.editors.openEditor({ resource: URI.parse(place.uri), options: { selection: { startLineNumber: place.line, startColumn: place.column }, preserveFocus: stay, pinned: true } }) });
 		this.disposables.add(this.inspecting);
-		this.disposables.add(connectIntentions({ ...shared, widgets: this.actionWidgets, isOpen: () => this.context.getContextKeyValue('codeActionMenuVisible') === true, value: key => this.configuration.getValue(key), update: (key, value) => this.configuration.updateValue(key, value),
+		this.disposables.add(connectIntentions({ ...shared, widgets: this.actionWidgets, isOpen: () => this.context.getContextKeyValue('codeActionMenuVisible') === true, hasProject: () => Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0, value: key => this.configuration.getValue(key), update: (key, value) => this.configuration.updateValue(key, value),
 			caret: () => { const at = (this.editors.activeTextEditorControl as ICodeEditor | undefined)?.getSelection?.(); return at?.isEmpty() ? at.getPosition() : undefined; },
 			model: () => { const control = this.editors.activeTextEditorControl as ICodeEditor | undefined, model = typeof control?.getModel === 'function' ? control.getModel() : undefined; return model && typeof model.getLanguageId === 'function' ? model : undefined; } }));
 		const macroSign = { entry: undefined as { dispose(): void } | undefined };
@@ -7197,24 +7197,27 @@ class RocketbrainWorkbench {
 	}
 
 	private async runEditorBannerLink(spec: EditorBannerSpec, link: HTMLElement, banner: HTMLElement, editor: ICodeEditor, index = 0): Promise<void> {
-		// As in the original, the editor has the focus again once the list or the dialog closes, whatever was chosen.
+		// As in the original, the editor has the focus again once the list or the dialog closes, whatever was chosen. A window opened from the list keeps it.
+		let isAway: unknown;
 		try {
-			if (spec.state === 'dialect') await this.runDialectBannerChoice(link, banner, editor, index);
+			if (spec.state === 'dialect') isAway = await this.runDialectBannerChoice(link, banner, editor, index);
 			else await this.runEditorBannerChoice(spec, link, banner);
 		}
-		finally { if (!this.disposed) editor.focus(); }
+		finally { if (!this.disposed && !isAway) editor.focus(); }
 	}
 
 	// The SQL dialect banner (docs/desktop-04130-sql-dialect-banner.md): Change dialect to… opens SQL Dialects with the file first,
-	// Cancel takes the banner away from the file until the window closes, and the gear lists the options of the inspection, off.
-	private async runDialectBannerChoice(link: HTMLElement, banner: HTMLElement, editor: ICodeEditor, index: number): Promise<void> {
+	// Cancel takes the banner away from the file until the window closes, and the gear lists the options of the inspection.
+	private async runDialectBannerChoice(link: HTMLElement, banner: HTMLElement, editor: ICodeEditor, index: number): Promise<boolean | void> {
 		const uri = editor.getModel()?.uri;
 		if (!uri) return;
 		if (index === 1) { this.cancelledDialectBanners.add(uri.path.toLowerCase()); this.updateEditorBanners(); return; }
 		if (index === -1) {
 			const gear = link.getBoundingClientRect(), box = banner.getBoundingClientRect();
-			await showBannerOptions(this.fileActionsHost(), sqlDialectOptionRows, { right: Math.round(gear.right), y: Math.round(box.bottom + 1) });
-			return;
+			const row = await showBannerOptions(this.fileActionsHost(), sqlDialectOptionRows, { right: Math.round(gear.right), y: Math.round(box.bottom + 1) });
+			if (!row || this.disposed) return;
+			editor.focus();
+			return runSqlDialectOption(row.act, uri.toString(), (command, argument) => this.commands.executeCommand(command, argument));
 		}
 		await this.commands.executeCommand('rocketbrain.db.sqlDialects.dialog', uri.toString());
 	}
@@ -10119,6 +10122,7 @@ class RocketbrainWorkbench {
 				select(selected + direction, direction); return;
 			}
 			if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); execute(selected); return; }
+			if (event.altKey || event.ctrlKey || event.metaKey) return;
 			const index = Number(event.key) - 1;
 			if (Number.isInteger(index) && index >= 0 && index < buttons.length) {
 				event.preventDefault(); event.stopPropagation(); execute(index);
@@ -12340,7 +12344,7 @@ class RocketbrainWorkbench {
 				const waiting = make('div', 'rb-java-usages-empty'); waiting.textContent = 'Searching…';
 				list.append(waiting);
 			}
-			if (focusWasInside && !focusWasOnRow) popup.focus();
+			if (focusWasInside && !popup.contains(document.activeElement)) popup.focus();
 			return true;
 		} };
 		this.javaUsagesPopup = state;
@@ -13809,8 +13813,10 @@ class RocketbrainWorkbench {
 		list.append(label);
 		const rows: { item: HTMLButtonElement; operation: GitOperation }[] = [];
 		const finish = (isBack = true) => {
-			if (this.closeDialog !== finish) return;
-			this.closeDialog = undefined; backdrop.remove(); if (isBack) previous?.focus?.();
+			// A dialog that a key opened over it may be the open one by now.
+			if (this.closeDialog === finish) this.closeDialog = undefined;
+			if (!backdrop.parentElement) return;
+			backdrop.remove(); if (isBack) previous?.focus?.();
 		};
 		const activate = (operation: GitOperation) => {
 			if (!operation.command || this.disposed) return;
@@ -13900,8 +13906,10 @@ class RocketbrainWorkbench {
 		] : projectActions;
 		let visible: HTMLButtonElement[] = [];
 		const finish = (isBack = true) => {
-			if (this.closeDialog !== finish) return;
-			this.closeDialog = undefined; backdrop.remove(); if (isBack) previous?.focus?.();
+			// A dialog that a key opened over it may be the open one by now.
+			if (this.closeDialog === finish) this.closeDialog = undefined;
+			if (!backdrop.parentElement) return;
+			backdrop.remove(); if (isBack) previous?.focus?.();
 		};
 		this.closeDialog = finish; endWithFocus(popup, () => finish(false), () => previous?.focus?.());
 		const activate = (action: VcsAction) => {
@@ -18342,6 +18350,8 @@ class RocketbrainWorkbench {
 			if (tool) tool.focus?.();
 			if (toolPart) keepToolWindowFocus(this.layout.getContainer(window, toolPart)!);
 		};
+		// A menu of a header or a tab belongs to its tool window, which has the focus again; the button of the menu only where nothing takes it.
+		const goBack = () => { if (from !== 'options' && from !== 'stripe') giveFocus(); if (!document.activeElement || document.activeElement === document.body) button.focus(); };
 		// A chosen row runs with the focus back in the tool window: a tab that closes hands it on then, and a dialog returns it there.
 		// Structure and Terminal take the focus a while after they are asked to, which could be after a field the row opens, and Terminal
 		// opens again for it once a row hid it: they have it once the row has run.
@@ -18398,8 +18408,7 @@ class RocketbrainWorkbench {
 					: viewMode && viewModeSubmenu && !viewModeSubmenu.hidden && viewModeSubmenu.contains(focused) ? viewMode
 						: resize && resizeSubmenu && !resizeSubmenu.hidden && resizeSubmenu.contains(focused) ? resize : undefined);
 				if (parent) { closeSubmenus(); parent.focus(); }
-				// A menu of a header or a tab belongs to its tool window, which has the focus again; the button of the menu only where nothing takes it.
-				else { close(); if (from !== 'options' && from !== 'stripe') giveFocus(); if (!document.activeElement || document.activeElement === document.body) button.focus(); }
+				else { close(); goBack(); }
 			} else if (!focused || !menu.contains(focused)) {
 				return;
 			} else if (event.key === 'ArrowRight' &&
@@ -18693,7 +18702,7 @@ class RocketbrainWorkbench {
 		const over = menu.getBoundingClientRect().right - (window.innerWidth - 8);
 		if (over > 0) menu.style.left = `${Math.max(8, x - over)}px`;
 		keepMenuInWindow(menu, window.innerHeight);
-		endWithFocus(menu, close, giveFocus);
+		endWithFocus(menu, close, goBack);
 		document.addEventListener('pointerdown', outside, true);
 		document.addEventListener('focusin', focusOutside, true);
 		document.addEventListener('keydown', keydown, true);

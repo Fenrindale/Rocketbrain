@@ -6,10 +6,11 @@
 // the Java engine only runs on request is switched on through a preferences file of the engine.
 
 const crypto = require('node:crypto');
-const { CHECKS, SILENT_OPTIONS, OPTION_DETAILS, problemTable } = require('./checks');
+const { CHECKS, SILENT_OPTIONS, problemTable } = require('./checks');
 const { emptyBlocks } = require('./java-empty-blocks');
-const SHOWN_OPTIONS = require('./options');
+const { PANELS, changedOptions, chosenOptions, optionValues, usableOptions, withOptions } = require('./options');
 const profiles = require('./profile');
+const { SQL_CHECKS } = require('./sql-checks');
 
 const COMMANDS = Object.freeze({
   state: 'rocketbrain.inspections.state', save: 'rocketbrain.inspections.save', scopes: 'rocketbrain.inspections.scopes',
@@ -25,32 +26,10 @@ const SCOPES = Object.freeze([['Project Files', 'project-files'], ['Scratches an
 const BUILT_IN = new Set(SCOPES.filter(([, , pattern]) => !pattern).map(([name]) => name));
 const OPTION_PREFIX = 'org.eclipse.jdt.core.compiler.problem.';
 
-// The options that really change what a check does, with the value they have when a profile does not name them.
-const OPTIONS = Object.freeze(Object.fromEntries(Object.entries(SHOWN_OPTIONS).map(([id, list]) => [id, Object.fromEntries(list.filter(([, , name]) => name).map(([, value, name]) => [name, value]))])
-  .filter(([, values]) => Object.keys(values).length)));
-const OPTION_ELEMENT = /^<option\s+name="([^"]*)"\s+value="([^"]*)"\s*\/>$/u;
-function optionValues(id, tool) {
-  const values = { ...OPTIONS[id] };
-  for (const source of tool?.kept || []) {
-    const [, name, value] = OPTION_ELEMENT.exec(source) || [];
-    if (name !== undefined && Object.hasOwn(values, name)) values[name] = value === 'true';
-  }
-  return values;
-}
-// Writes the options the page changed into the elements the profile keeps; one that has its usual value and is not in the file stays out.
-function withOptions(id, kept, values) {
-  const next = [...kept];
-  for (const [name, usual] of Object.entries(OPTIONS[id] || {})) {
-    const value = values?.[name];
-    if (typeof value !== 'boolean') continue;
-    const at = next.findIndex(source => OPTION_ELEMENT.exec(source)?.[1] === name), source = `<option name="${name}" value="${value}" />`;
-    if (at >= 0) next[at] = source; else if (value !== usual) next.push(source);
-  }
-  return next;
-}
-
-/** The options that are ticked, as the Java inspector is asked about them: "IdOfTheInspection.nameOfTheOption". */
-const chosenOptions = tools => Object.keys(OPTIONS).filter(id => tools[id]).flatMap(id => Object.entries(optionValues(id, tools[id])).filter(([, value]) => value).map(([name]) => `${id}.${name}`));
+// Some problems of the SQL inspections look the same whatever the profile says of their inspection, as in the originals. Their code is the inspection with one of these words
+// behind it, and the workbench finds a row of its own for each. A problem that the profile shows nowhere stays away.
+const OWN_LEVELS = Object.freeze({ error: { shown: 'error', look: '' }, warning: { shown: 'warning', look: '' }, weak: { shown: 'info', look: '' }, unused: { look: 'NOT_USED_ELEMENT_ATTRIBUTES' } });
+const withOwnLevel = (row, more) => { const own = state => state.shown === 'none' ? state : { ...state, ...more }; return { ...own(row), ...row.scopes && { scopes: row.scopes.map(own) } }; };
 
 const shownIn = tool => tool.on || tool.scopes.some(scope => scope.on);
 // Whether a problem of the inspection can appear anywhere with this profile.
@@ -64,17 +43,14 @@ function engineOptions(active) {
   for (const [id, check] of Object.entries(CHECKS)) {
     for (const option of Object.keys(check.java || {})) {
       const tool = active.tools[id], wanted = Boolean(tool && reports(tool));
-      if (wanted) { result[option] = 'warning'; Object.assign(result, OPTION_DETAILS[option]); } else result[option] ??= 'ignore';
+      if (wanted) result[option] = 'warning'; else result[option] ??= 'ignore';
     }
   }
-  const option = (id, name) => optionValues(id, active.tools[id])[name];
-  result.deprecationInDeprecatedCode = option('Deprecation', 'IGNORE_INSIDE_DEPRECATED') ? 'disabled' : 'enabled';
-  result.deprecationWhenOverridingDeprecatedMethod = option('Deprecation', 'IGNORE_ABSTRACT_DEPRECATED_OVERRIDES') ? 'disabled' : 'enabled';
-  result.missingEnumCaseDespiteDefault = option('EnumSwitchStatementWhichMissesCases', 'ignoreSwitchStatementsWithDefault') ? 'disabled' : 'enabled';
-  result.unavoidableGenericTypeProblems = option('RawUseOfParameterizedType', 'ignoreUncompilable') ? 'disabled' : 'enabled';
-  if (result.invalidJavadoc === 'warning') result.invalidJavadocTagsNotVisibleRef = option('JavadocReference', 'REPORT_INACCESSIBLE') ? 'enabled' : 'disabled';
   return Object.fromEntries(Object.entries(result).sort(([left], [right]) => left < right ? -1 : 1).map(([name, value]) => [OPTION_PREFIX + name, value]));
 }
+
+// What was registered for a window, for those that are not handed it.
+const registered = new WeakMap(), inspectionsOf = vscode => registered.get(vscode);
 
 function registerInspections(context, vscode, { getMode = () => 'intellij', projectFolder = () => vscode.workspace.workspaceFolders?.[0]?.uri,
   report = () => {} } = {}) {
@@ -84,7 +60,7 @@ function registerInspections(context, vscode, { getMode = () => 'intellij', proj
   subscriptions.push(collection);
   const ideFolder = join(context.globalStorageUri, 'inspections');
   const mode = () => getMode() === 'datagrip' ? 'database' : 'java';
-  const problems = problemTable();
+  const problems = { ...problemTable(), ...Object.fromEntries(Object.keys(SQL_CHECKS).flatMap(id => Object.keys(OWN_LEVELS).map(own => [`sql:${id}:${own}`, `${id}:${own}`]))) };
   const trusted = () => vscode.workspace.isTrusted !== false;
   const folder = () => { const root = trusted() ? projectFolder() : undefined; return root && join(root, '.idea', 'inspectionProfiles'); };
   // Until the files have been read every inspection is as the original delivers it, and the workbench is told nothing yet.
@@ -130,7 +106,7 @@ function registerInspections(context, vscode, { getMode = () => 'intellij', proj
   // The profile in use, with the state of every inspection that has a check.
   function active() {
     const { profile } = current(loaded), tools = {};
-    for (const row of profiles.inspections(mode())) if (CHECKS[row.id]) tools[row.id] = profiles.toolState(profile, row);
+    for (const row of profiles.shownInspections(mode())) if (CHECKS[row.id]) tools[row.id] = profiles.toolState(profile, row);
     return { tools, order: profile.order };
   }
   const isOn = (id, at = active()) => Boolean(at.tools[id] && reports(at.tools[id]));
@@ -138,7 +114,7 @@ function registerInspections(context, vscode, { getMode = () => 'intellij', proj
   // What the workbench needs to show the problems: the inspection of each number, and what the profile says about it.
   function table() {
     const at = active(), rows = {};
-    for (const row of profiles.inspections(mode())) {
+    for (const row of profiles.shownInspections(mode())) {
       const tool = at.tools[row.id];
       if (!tool) continue;
       const place = item => ({ on: item.on, shown: profiles.SHOWN_AS[item.level] || 'warning', look: item.highlight || (item.level === row.level ? row.highlight : '') });
@@ -146,6 +122,7 @@ function registerInspections(context, vscode, { getMode = () => 'intellij', proj
       const order = name => { const index = at.order.indexOf(name); return index >= 0 ? index : at.order.length + Number(!BUILT_IN.has(name)); };
       rows[row.id] = { ...place({ ...tool, on: tool.on && (!tool.scopes.length || tool.rest) }), name: row.name,
         ...tool.on && tool.scopes.length && { scopes: [...tool.scopes].sort((left, right) => order(left.name) - order(right.name) || (left.name < right.name ? -1 : 1)).map(scope => ({ name: scope.name, ...place(scope) })) } };
+      if (SQL_CHECKS[row.id]) for (const [own, more] of Object.entries(OWN_LEVELS)) rows[`${row.id}:${own}`] = withOwnLevel(rows[row.id], more);
     }
     return { problems, rows, scoped: Object.values(rows).some(row => row.scopes) };
   }
@@ -190,29 +167,36 @@ function registerInspections(context, vscode, { getMode = () => 'intellij', proj
 
   const forPage = (item, project) => ({ key: `${project ? 'project' : 'ide'}:${item.profile.name}`, name: item.profile.name, project, description: item.profile.description,
     order: item.profile.order, tools: Object.fromEntries(Object.entries(item.profile.tools).map(([id, tool]) => [id, { on: tool.on, level: tool.level, highlight: tool.highlight, rest: tool.rest,
-      scopes: tool.scopes.map(({ name, on, level, highlight }) => ({ name, on, level, highlight })), ...OPTIONS[id] && { options: optionValues(id, tool) } }])) });
+      scopes: tool.scopes.map(({ name, on, level, highlight }) => ({ name, on, level, highlight })), options: changedOptions(id, tool) }])) });
   const scopeNames = () => [...SCOPES.map(([name]) => name), ...(scopeSource?.named?.() || []).map(scope => scope.name)];
   async function state() {
     loaded = await load();
-    const at = current(loaded);
+    const at = current(loaded), rows = profiles.shownInspections(mode()), panels = rows.map(row => row.id).filter(id => Object.hasOwn(PANELS, id));
     return { mode: mode(), revision: loaded.revision, hasProject: loaded.hasProject, current: `${at.project ? 'project' : 'ide'}:${at.profile.name}`,
       profiles: [...loaded.project.map(item => forPage(item, true)), ...loaded.ide.map(item => forPage(item, false))],
-      rows: profiles.inspections(mode()), checks: Object.fromEntries(Object.entries(CHECKS).map(([id, check]) => [id, check.help])), options: SHOWN_OPTIONS,
+      rows, checks: Object.fromEntries(Object.entries(CHECKS).map(([id, check]) => [id, check.help])), options: Object.fromEntries(panels.map(id => [id, { controls: PANELS[id], usable: usableOptions(id) }])),
       scopes: [...SCOPES.map(([name, , pattern]) => ({ name, pattern: pattern || name })), ...(scopeSource?.named?.() || []).map(scope => ({ name: scope.name, pattern: scope.pattern }))] };
   }
 
   const write = async (uri, text) => { await files.writeFile(uri, new TextEncoder().encode(text)); };
+  // A copy and an imported profile say what they came from: the page does not see everything a file holds.
+  const imported = new Map(), keyOf = (item, project) => `${project ? 'project' : 'ide'}:${item.profile.name}`;
+  const byKey = (at, key) => at.project.find(item => keyOf(item, true) === key) ?? at.ide.find(item => keyOf(item, false) === key);
+  function fromPage(value, at) {
+    const profile = profiles.checkedProfile(value, byKey(at, value?.key)?.profile ?? byKey(at, value?.from)?.profile ?? imported.get(value?.from));
+    for (const [id, tool] of Object.entries(profile.tools)) if (value.tools[id].options) profile.tools[id] = withOptions(id, tool, value.tools[id].options);
+    return profile;
+  }
   async function saveNow(request) {
     const before = await load();
     if (request?.revision !== before.revision) throw Error('The inspection profiles were changed outside this window. Open the page again.');
-    const list = Array.isArray(request.profiles) ? request.profiles : [], where = folder(), rows = new Map(profiles.inspections(mode()).map(row => [row.id, row]));
+    const list = Array.isArray(request.profiles) ? request.profiles : [], where = folder(), rows = new Map(profiles.shownInspections(mode()).map(row => [row.id, row]));
     if (!list.length || list.length > 200) throw Error('The inspection profiles cannot be saved.');
     const places = [['project', where, before.project], ['ide', ideFolder, before.ide]];
     const wanted = list.map(value => {
-      const project = value?.project === true, known = (project ? before.project : before.ide).find(item => `${project ? 'project' : 'ide'}:${item.profile.name}` === value.key);
+      const project = value?.project === true, known = (project ? before.project : before.ide).find(item => keyOf(item, project) === value.key);
       if (project && !where) throw Error('Open a trusted project to keep an inspection profile in it.');
-      const profile = profiles.checkedProfile(value, known?.profile);
-      for (const [id, tool] of Object.entries(profile.tools)) tool.kept = withOptions(id, tool.kept, value.tools[id].options);
+      const profile = fromPage(value, before);
       // Only what differs from the defaults is written; a line that stood in the file stays.
       for (const id of Object.keys(profile.tools)) if (!known?.profile.tools[id] && rows.has(id) && profiles.sameAsDefault(rows.get(id), profile.tools[id])) delete profile.tools[id];
       return { project, known, profile };
@@ -260,8 +244,7 @@ function registerInspections(context, vscode, { getMode = () => 'intellij', proj
   const save = request => { const result = writing.then(() => saveNow(request)); writing = result.then(() => {}, () => {}); return result; };
 
   async function exportProfile(value) {
-    const profile = profiles.checkedProfile(value, (value?.project ? loaded.project : loaded.ide).find(item => item.profile.name === value?.name)?.profile);
-    const root = projectFolder();
+    const profile = fromPage(value, loaded), root = projectFolder();
     const uri = await vscode.window.showSaveDialog({ title: 'Export Inspection Profile', filters: { XML: ['xml'] },
       ...root && { defaultUri: join(root, profiles.profileFileName(profile.name)) } });
     if (!uri) return false;
@@ -273,7 +256,8 @@ function registerInspections(context, vscode, { getMode = () => 'intellij', proj
     if (!uri) return undefined;
     const profile = profiles.readProfile(await read(uri));
     if (!profile.name) profile.name = uri.path.split('/').at(-1).replace(/\.xml$/iu, '');
-    return forPage({ profile }, false);
+    const key = `import:${imported.size + 1}`; imported.set(key, profile);
+    return { ...forPage({ profile }, false), key };
   }
 
   // The names of the scopes each file is in; the workbench asks when the profile has scopes.
@@ -315,20 +299,28 @@ function registerInspections(context, vscode, { getMode = () => 'intellij', proj
   }
   const ready = load().then(next => { loaded = next; }, error => { report(`Inspection profiles: ${error.message}`); }).then(() => { started = true; announce(); });
   // Inspect Code… runs a profile over a scope: the profiles to choose from, one of them, and an inspection switched off from its results.
-  const keyOf = (item, project) => `${project ? 'project' : 'ide'}:${item.profile.name}`;
   async function profileList() {
     await ready; const at = current(loaded);
     return { current: keyOf(at, at.project), list: [...loaded.project.map(item => ({ key: keyOf(item, true), name: item.profile.name, project: true })), ...loaded.ide.map(item => ({ key: keyOf(item, false), name: item.profile.name, project: false }))] };
   }
-  const profileOf = key => (loaded.project.find(item => keyOf(item, true) === key) ?? loaded.ide.find(item => keyOf(item, false) === key) ?? current(loaded)).profile;
-  async function change(id, changes) {
-    const now = await state(), row = now.rows.find(item => item.id === id); if (!row) throw Error('There is no such inspection.');
+  const profileOf = key => (byKey(loaded, key) ?? current(loaded)).profile;
+  async function change(name, changes) {
+    const id = String(name).split(':')[0], now = await state(), row = now.rows.find(item => item.id === id); if (!row) throw Error('There is no such inspection.');
     const list = now.profiles.map(item => item.key !== now.current ? item : { ...item, tools: { ...item.tools, [id]: { ...item.tools[id] ?? { on: row.on, level: row.level, highlight: row.highlight }, ...changes, scopes: [] } } });
     return save({ revision: now.revision, current: now.current, profiles: list });
   }
   const turnOff = id => change(id, { on: false, rest: false }), setLevel = (id, level) => change(id, { on: true, rest: true, level });
+  /** Gives one option of an inspection another value. The rest of its state stays. */
+  async function setOption(id, name, value) {
+    const now = await state(), row = now.rows.find(item => item.id === id); if (!row || !usableOptions(id).includes(name)) throw Error('There is no such option.');
+    const list = now.profiles.map(item => { const own = item.tools[id] ?? { on: row.on, level: row.level, highlight: row.highlight, scopes: [], options: {} }; return item.key !== now.current ? item : { ...item, tools: { ...item.tools, [id]: { ...own, options: { ...own.options, [name]: value } } } }; });
+    return save({ revision: now.revision, current: now.current, profiles: list });
+  }
+  // Whoever inspects open files of a language itself tells it here, so that the rows of an inspection beneath a fix find the way (java-live.js).
+  const lives = new Set();
   const api = {
-    mode, active, profileList, profileOf, turnOff, setLevel, filesInScopes: scopesOf,
+    mode, active, profileList, profileOf, turnOff, setLevel, setOption, filesInScopes: scopesOf,
+    addLive(live) { lives.add(live); return { dispose() { lives.delete(live); } }; }, liveOf: uri => [...lives].find(live => live.has(uri)),
     /** Whether the live inspections stand for this problem of the Java engine. */
     stands(document, diagnostic) { return taken.has(document.uri.toString()) && diagnostic.source === 'Java' && problems[`java:${diagnostic.code?.value ?? diagnostic.code}`] !== undefined; },
     // The live Java inspections look at a file themselves.
@@ -348,8 +340,8 @@ function registerInspections(context, vscode, { getMode = () => 'intellij', proj
       for (const item of subscriptions) item.dispose();
     },
   };
-  context.subscriptions.push(api);
+  context.subscriptions.push(api); registered.set(vscode, api);
   return api;
 }
 
-module.exports = { COMMANDS, INTENTIONS_COMMAND, USE_COMMAND, OPTIONS, chosenOptions, engineOptions, optionValues, registerInspections, shownIn };
+module.exports = { COMMANDS, INTENTIONS_COMMAND, OWN_LEVELS, USE_COMMAND, chosenOptions, engineOptions, inspectionsOf, optionValues, registerInspections, shownIn };

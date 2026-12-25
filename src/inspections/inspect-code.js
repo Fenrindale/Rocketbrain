@@ -2,25 +2,28 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { createSourceScopes, key, unique, written } = require('../java/source-scope');
+const { createSourceScopes, key, local, unique, written } = require('../java/source-scope');
 const { bundledEngine } = require('../java/bundled-engine');
 const { CHECKS, problemTable } = require('./checks');
 const { exportHtml, exportSarif, exportXml, readOffline } = require('./inspection-export');
-const { chosenOptions, engineOptions, optionValues } = require('./inspections-vscode');
-const { ANNOTATOR, InspectedFile, LEVEL_WORDS, fixEdits, inspectionOf, stateIn, suppressEdit, suppressPlaces, wantedTools } = require('./inspection-run');
+const { engineOptions } = require('./inspections-vscode');
+const { ANNOTATOR, InspectedFile, LEVEL_WORDS, fixEdits, inspectionOf, stateIn, suppressEdit, suppressPlaces, wantedTools, waysIn, waysOf } = require('./inspection-run');
 const { inspectJava } = require('./java-inspector');
-const SHOWN_OPTIONS = require('./options');
-const { inspections: catalog } = require('./profile');
+const { PANELS, changedOptions, chosenOptions, optionValues, usableOptions, withOptions } = require('./options');
+const { shownInspections: catalog } = require('./profile');
+const { statementAround, suppressEdit: suppressSqlEdit } = require('./sql/suppress');
+const { SQL_CHECKS } = require('./sql-checks');
+const { levelOf } = require('./sql-live');
 
 // Inspect Code…, Run Inspection by Name…, Code Cleanup…, Silent Code Cleanup and View Offline Inspection Results…
 // (docs/desktop-03330-inspect-code.md): asks for the scope, lets the inspections of the profile run over its files and hands the result
-// to the workbench, which draws the tabs in the Problems window. Java goes through the inspector beside the engine, other languages
-// through the checks that an open file gets.
+// to the workbench, which draws the tabs in the Problems window. Java goes through the inspector beside the engine, SQL through its
+// inspections (sql-live.js), other languages through the checks that an open file gets.
 
 const COMMANDS = Object.freeze({ inspect: 'rocketbrain.java.inspectCode', byName: 'rocketbrain.java.runInspection', cleanup: 'rocketbrain.java.codeCleanup', silent: 'rocketbrain.java.silentCodeCleanup',
   offline: 'rocketbrain.java.offlineInspections', act: 'rocketbrain.java.inspections.act' });
 const ASK = 'rocketbrain.desktop.inspections.ask', FIND = 'rocketbrain.desktop.inspections.find', SHOW = 'rocketbrain.desktop.inspections.show', ASK_EXPORT = 'rocketbrain.desktop.inspections.export';
-const MOST_PROBLEMS = 20_000, MOST_TEXTS = 2000, MOST_OTHERS = 400, MOST_FILE = 4 * 1024 * 1024, AT_ONCE = 40, PASSES = 8;
+const MOST_PROBLEMS = 20_000, MOST_TEXTS = 2000, MOST_OTHERS = 400, MOST_OUTSIDE = 2000, MOST_FILE = 4 * 1024 * 1024, AT_ONCE = 40, PASSES = 8;
 const OTHERS = /\.(?:json|jsonc|css|scss|less|jsx?|mjs|cjs|tsx?|mts|cts|md|markdown|sql)$/iu, SCRIPTS = /\.(?:jsx?|mjs|cjs|tsx?|mts|cts)$/iu, NAMING = /\.(?:xml|ya?ml|properties|factories|imports)$/iu;
 const count = (number, one, many = `${one}s`) => `${number} ${number === 1 ? one : many}`;
 
@@ -34,17 +37,38 @@ function maskTest(value) {
 
 /** engine: () => { javaHome, serverPath }; inspections: what registerInspections answers. */
 function registerInspectCode(context, vscode, { java, inspections, output, read = inspectJava, engine = bundledEngine, settle = 900, git }) {
-  const runs = new Map(), subscriptions = [], rows = new Map(catalog('java').map(row => [row.id, row]));
+  const runs = new Map(), subscriptions = [], modeNow = () => inspections.mode?.() ?? 'java', rows = new Map([...catalog('database'), ...catalog('java')].map(row => [row.id, row]));
   const names = Object.entries(problemTable()).filter(([code]) => code.startsWith('java:')).map(([code, id]) => [code.slice(5), id]);
   // The tabs outlive the extension when it starts again, so the numbers go on from the time.
   let last = Date.now(), disposed = false;
   const execute = (...args) => vscode.commands.executeCommand(...args), note = error => output?.appendLine?.(`Inspections: ${error.message}`);
-  const sources = createSourceScopes(vscode, { java, note, ...git ? { git } : {} }), { describe, fileAt, filesOf, folders, inWords, moduleOf, projectName, readModules, rootOf, textOf } = sources;
+  const sources = createSourceScopes(vscode, { java, note, ...git ? { git } : {} }), { describe, fileAt, filesOf, folders, inWords, moduleOf, projectName, readModules, rootOf, shown: shownPath, textOf } = sources;
   const trusted = () => {
     if (!vscode.workspace.isTrusted) throw Error('Trust this project before inspecting its code.');
     if (!folders().length) throw Error('Open a project to inspect its code.');
   };
   const storage = () => path.join(context.globalStorageUri.fsPath, 'java-inspector');
+  // Database mode has neither modules nor the Java engine, so there a file belongs to a folder of the project.
+  const isDatabase = () => modeNow() === 'database', modulesNow = () => isDatabase() ? folders().map(item => ({ ...item, sources: [], uses: [], classpath: [] })) : readModules();
+  /** The file or folder a command was used at. Scratches and consoles stand outside of the project, and can be chosen where the Java engine isn't needed for them. */
+  function targetOf(item, items) {
+    const own = fileAt(item, items); if (own) return own;
+    const uri = [item, items?.[0]].find(row => row?.resourceUri)?.resourceUri ?? (typeof item === 'string' ? vscode.Uri.parse(item) : item?.scheme ? item : vscode.window.activeTextEditor?.document.uri);
+    const stat = local(uri) && fs.statSync(uri.fsPath, { throwIfNoEntry: false }); return stat && (stat.isDirectory() || OTHERS.test(uri.fsPath)) ? uri.fsPath : undefined;
+  }
+  /** What the window shows of the place the command was used at. A folder with a build file is no module in Database mode, but a directory like any other. */
+  async function placeOf(file) {
+    const { module, ...about } = await describe(file); if (!isDatabase()) return { ...about, ...module === undefined ? {} : { module } };
+    const isFolder = file && !about.place && fs.statSync(file, { throwIfNoEntry: false })?.isDirectory();
+    return { ...about, isDatabase: true, ...isFolder ? { place: { kind: 'directory', path: written(file), label: shownPath(file) } } : {} };
+  }
+  // Scopes and folders are looked for in the project. Consoles and scratches stand outside of it, and so may what is open.
+  async function scopeFiles(scope, tests, modules) {
+    const isBeside = scope.kind === 'directory' && !moduleOf(folders(), scope.path), files = isBeside ? [] : await filesOf(scope, tests, modules); if (!isBeside && (scope.kind !== 'scope' || !['scratches', 'open', 'current'].includes(scope.id))) return files;
+    const places = isBeside ? { folders: [scope.path] } : await execute('rocketbrain.project.findScope', { id: scope.id }) ?? {}, outside = [...places.files ?? []];
+    for (const folder of places.folders ?? []) outside.push(...(await vscode.workspace.findFiles(new vscode.RelativePattern(vscode.Uri.file(folder), '**/*'), null, MOST_OUTSIDE)).filter(local).map(uri => uri.fsPath));
+    return unique([...files, ...outside.filter(file => OTHERS.test(file) && !moduleOf(folders(), file)).sort((a, b) => a.localeCompare(b))]);
+  }
 
   // Java: the sources of every module, so that the uses of a member are known, with the files to report on marked.
   async function javaProblems(files, modules, tools, signal, progress) {
@@ -64,7 +88,7 @@ function registerInspectCode(context, vscode, { java, inspections, output, read 
       if (own.length) jobs.push({ level: Number(/\d+$/u.exec(String(module.level ?? ''))?.[0]) || 21, system: module.system,
         sources: unique([...near].flatMap(item => item.sources.filter(root => item === module || !root.test).map(root => root.path))), classpath: module.classpath, files: own });
     }
-    const checks = [...Object.keys(tools), ...chosenOptions(tools)], body = optionValues('EmptyStatementBody', tools.EmptyStatementBody);
+    const checks = [...Object.keys(tools).filter(id => !SQL_CHECKS[id]), ...chosenOptions(tools)], body = optionValues('EmptyStatementBody', tools.EmptyStatementBody);
     if (tools.CatchMayIgnoreException && optionValues('CatchMayIgnoreException', tools.CatchMayIgnoreException).m_ignoreCatchBlocksWithComments) checks.push('CatchMayIgnoreException.comments');
     if (tools.EmptyStatementBody && body.m_reportEmptyBlocks) checks.push('EmptyStatementBody.blocks');
     if (tools.EmptyStatementBody && body.commentsAreContent) checks.push('EmptyStatementBody.comments');
@@ -99,6 +123,21 @@ function registerInspectCode(context, vscode, { java, inspections, output, read 
     return found;
   }
 
+  // An SQL file is read with its own dialect and what is known of its data source, as when it is open, and with the profile that was asked for.
+  async function sqlProblems(files, { tools, order }, scopes, signal, progress) {
+    const found = new Map(), chosen = files.filter(file => /\.sql$/iu.test(file)); let done = 0; if (!Object.keys(SQL_CHECKS).some(id => tools[id])) return found;
+    for (const file of chosen) {
+      signal?.throwIfAborted?.();
+      try {
+        const document = (await fs.promises.stat(file)).size <= MOST_FILE ? await vscode.workspace.openTextDocument(vscode.Uri.file(file)) : undefined, uri = String(vscode.Uri.file(file));
+        const problems = document && await inspections.liveOf?.(String(document.uri))?.inspect?.(document, { tools, order }, scopes.get(uri), signal);
+        if (problems) found.set(key(file), problems.map(item => ({ ...item, quiet: item.id === 'SqlDialectInspection' ? ['file'] : ['file', 'statement'], ...waysIn(item.fixes.filter(fix => fix.edits).map(({ name, edits }) => ({ fix: name, edits }))) })));
+      } catch (error) { if (signal?.aborted) throw error; /* No text. */ }
+      progress?.(++done, chosen.length);
+    }
+    return found;
+  }
+
   // One file of the result: its problems in the order of the text, with the declarations they stand in.
   async function reported(file, modules, problems, owners, state) {
     let text; try { text = await textOf(file); } catch { return undefined; }
@@ -114,13 +153,13 @@ function registerInspectCode(context, vscode, { java, inspections, output, read 
     for (const item of problems) {
       const level = state(item); if (!level || item.isOffered) continue;
       const start = Math.min(text.length, Math.max(0, item.start - mark));
-      report.problems.push({ id: item.id ?? ANNOTATOR, level, message: item.message, start, end: Math.min(text.length, Math.max(start, item.end - mark)), owner: place(item.owner),
-        ...item.edits ? { fix: item.fix, edits: item.edits.map(([from, to, words]) => [from - mark, to - mark, words]) } : {} });
+      report.problems.push({ id: item.id ?? ANNOTATOR, level, message: item.message, start, end: Math.min(text.length, Math.max(start, item.end - mark)), owner: place(item.owner), ...item.quiet ? { quiet: item.quiet } : {},
+        ...waysIn(waysOf(item).map(({ fix, edits }) => ({ fix, edits: edits.map(([from, to, words]) => [from - mark, to - mark, words]) }))) });
     }
     if (!report.problems.length) return undefined;
     report.problems.sort((a, b) => a.start - b.start || a.end - b.end);
-    const module = moduleOf(modules, file), root = rootOf(modules, file);
-    report.module = module?.name ?? projectName(); report.folder = path.relative(module?.folder ?? folders()[0].folder, path.dirname(file)).replaceAll('\\', '/');
+    const module = moduleOf(modules, file), root = rootOf(modules, file), home = module ?? moduleOf(folders(), file);
+    report.module = module?.name ?? projectName(); report.folder = home ? path.relative(home.folder, path.dirname(file)).replaceAll('\\', '/') : written(path.dirname(file));
     if (root && owners) report.package = path.relative(root.path, path.dirname(file)).split(path.sep).join('.');
     return report;
   }
@@ -128,17 +167,20 @@ function registerInspectCode(context, vscode, { java, inspections, output, read 
   // The problems of a scope with one profile. cleanup: only the inspections whose fixes Code Cleanup applies.
   async function inspect(request, { signal, progress, cleanup = false } = {}) {
     await vscode.workspace.saveAll?.(false);
-    const modules = await readModules(), fits = request.mask ? maskTest(request.mask) : undefined; signal?.throwIfAborted?.();
-    const files = (await filesOf(request.scope, request.tests, modules)).filter(file => !fits || fits(path.basename(file)));
-    const { tools, order } = wantedTools(inspections.profileOf(request.profile), 'java', { only: request.only, cleanup });
-    if (tools[request.only] && request.options) tools[request.only].kept = Object.entries(request.options).map(([name, value]) => `<option name="${name}" value="${value === true}" />`);
+    const modules = await modulesNow(), fits = request.mask ? maskTest(request.mask) : undefined; signal?.throwIfAborted?.();
+    const files = (await scopeFiles(request.scope, request.tests, modules)).filter(file => !fits || fits(path.basename(file)));
+    const { tools, order } = wantedTools(inspections.profileOf(request.profile), modeNow(), { only: request.only, cleanup });
+    if (tools[request.only] && request.options) tools[request.only] = withOptions(request.only, tools[request.only], request.options);
     const javaFound = await javaProblems(files, modules, tools, signal, (done, total) => progress?.(`${done} of ${total} Java files`)); signal?.throwIfAborted?.();
-    const others = cleanup || request.only && rows.get(request.only)?.language === 'JAVA' ? new Map() : await openProblems(files, signal, (done, total) => progress?.(`${done} of ${total} other files`));
     const scopes = new Map();
     if (Object.values(tools).some(tool => tool.scopes.length)) {
       const uris = files.map(file => String(vscode.Uri.file(file)));
       for (let at = 0; at < uris.length; at += 500) for (const [uri, own] of Object.entries(await inspections.filesInScopes(uris.slice(at, at + 500), tools))) scopes.set(uri, own);
     }
+    const sqlFound = cleanup ? new Map() : await sqlProblems(files, { tools, order }, scopes, signal, (done, total) => progress?.(`${done} of ${total} SQL files`));
+    const others = cleanup || request.only && rows.get(request.only)?.language === 'JAVA' ? new Map() : await openProblems(files, signal, (done, total) => progress?.(`${done} of ${total} other files`));
+    // The inspections were asked themselves, so of the marks only those that belong to none are left: what cannot be read.
+    for (const [name, problems] of sqlFound) others.set(name, [...problems, ...(others.get(name) ?? []).filter(item => !item.id)]);
     const result = []; let total = 0, more = false;
     for (const file of files) {
       const own = javaFound.get(key(file)), problems = own?.problems.map(item => ({ ...item, isError: Boolean(item.level), id: item.id.startsWith('java:') ? undefined : item.id })) ?? others.get(key(file));
@@ -147,7 +189,7 @@ function registerInspectCode(context, vscode, { java, inspections, output, read 
       const report = await reported(file, modules, problems, own?.owners, item => {
         if (request.only ? item.id !== request.only : !item.id && !item.isError) return undefined;
         if (item.id && !tools[item.id]) return undefined;
-        const { on, level } = stateIn(item.id && tools[item.id], order, within); if (!on || level === 'INFORMATION') return undefined;
+        const { on, level: usual } = stateIn(item.id && tools[item.id], order, within), level = levelOf(item, { level: usual }); if (!on || level === 'INFORMATION') return undefined;
         if (total >= MOST_PROBLEMS) { more = true; return undefined; }
         total++; return level;
       });
@@ -170,9 +212,9 @@ function registerInspectCode(context, vscode, { java, inspections, output, read 
         problems: file.problems.map(item => {
           used[item.id] ??= run.about?.[item.id] ?? aboutOf(item.id); item.number ??= run.next++;
           const owner = file.owners[item.owner], { member, type } = suppressPlaces(file, item);
-          return { number: item.number, id: item.id, level: item.level, message: item.message, owner: item.owner, ...file.place(item, starts), ...item.fix ? { fix: item.fix } : {},
+          return { number: item.number, id: item.id, level: item.level, message: item.message, owner: item.owner, ...file.place(item, starts), ...item.edits ? { fixes: waysOf(item).map(way => way.fix) } : {},
             // A declaration that nothing uses is a row of its own.
-            ...item.id === 'unused' && owner?.start === item.start ? { isMember: true } : {}, ...!run.isOffline && item.id !== ANNOTATOR && (member || type) ? { quiet: [...member ? [member.kind] : [], ...type ? ['class'] : []] } : {} };
+            ...item.id === 'unused' && owner?.start === item.start ? { isMember: true } : {}, ...!run.isOffline && item.id !== ANNOTATOR && (member || type || item.quiet) ? { quiet: item.quiet ?? [...member ? [member.kind] : [], ...type ? ['class'] : []] } : {} };
         }) };
     });
     return { id: run.id, title: run.title, project: projectName(), profile: run.profile, ...run.request?.only ? { only: run.request.only } : {}, ...run.isOffline ? { isOffline: true } : {}, inspections: used, words: LEVEL_WORDS, files, ...run.more ? { more: true } : {} };
@@ -202,26 +244,26 @@ function registerInspectCode(context, vscode, { java, inspections, output, read 
     // "Configure…" changes the profiles first; then the window comes back with what was chosen in it.
     for (let before, was; ;) {
       const { current, list } = await inspections.profileList(); if (before && (was !== current || !list.some(item => item.key === before.profile))) before.profile = current; was = current;
-      const answer = await execute(ASK, { kind, ...await describe(file), profiles: list, profile: current, ...more, ...before ? { before } : {} }); if (!answer?.configure) return answer;
+      const answer = await execute(ASK, { kind, ...await placeOf(file), profiles: list, profile: current, ...more, ...before ? { before } : {} }); if (!answer?.configure) return answer;
       const { configure, ...kept } = answer; before = kept;
     }
   }
   const requestOf = (answer, more = {}) => ({ scope: answer.scope, tests: answer.tests !== false, profile: answer.profile, ...more });
   const started = (request, profile) => run({ id: String(++last), request, title: `Inspections on ${inWords(request.scope)}`, profile });
   async function inspectCode(item, items) {
-    trusted(); const answer = await asked('inspect', fileAt(item, items)); if (!answer?.scope) return undefined;
+    trusted(); const answer = await asked('inspect', targetOf(item, items)); if (!answer?.scope) return undefined;
     return started(requestOf(answer), profileName(answer.profile));
   }
   async function runOne(id, kind, file) {
     const row = rows.get(id); if (!row || !CHECKS[id]) throw Error('Rocketbrain has no check for this inspection.');
-    const list = kind === 'one' ? (SHOWN_OPTIONS[id] ?? []).filter(([, , name]) => name) : [], { current } = await inspections.profileList(), values = optionValues(id, inspections.profileOf(current).tools[id]);
-    const answer = await asked(kind, file, { inspection: { id, name: row.name }, ...list.length ? { options: list.map(([label, , name]) => ({ label, name, value: values[name] })) } : {} }); if (!answer?.scope) return undefined;
+    const { current } = await inspections.profileList(), options = kind === 'one' && PANELS[id] && { controls: PANELS[id], usable: usableOptions(id), values: changedOptions(id, inspections.profileOf(current).tools[id]) };
+    const answer = await asked(kind, file, { inspection: { id, name: row.name }, ...options ? { options } : {} }); if (!answer?.scope) return undefined;
     return started(requestOf(answer, { only: id, ...answer.options ? { options: answer.options } : {}, ...answer.mask ? { mask: answer.mask } : {} }), row.name);
   }
   async function byName(item, items) {
     trusted();
-    const id = typeof item?.inspection === 'string' ? item.inspection : await execute(FIND, catalog('java').map(row => ({ id: row.id, name: row.name, group: row.group, language: row.language, ...CHECKS[row.id] ? { help: CHECKS[row.id].help } : {} })));
-    return id ? runOne(id, 'one', fileAt(item, items)) : undefined;
+    const id = typeof item?.inspection === 'string' ? item.inspection : await execute(FIND, catalog(modeNow()).map(row => ({ id: row.id, name: row.name, group: row.group, language: row.language, ...CHECKS[row.id] ? { help: CHECKS[row.id].help } : {} })));
+    return id ? runOne(id, 'one', targetOf(item, items)) : undefined;
   }
 
   const fresh = async file => { let text; try { text = await textOf(file.path); } catch { return false; } file.follow(text); return true; };
@@ -235,15 +277,15 @@ function registerInspectCode(context, vscode, { java, inspections, output, read 
     if (!await vscode.workspace.applyEdit(edit, { isRefactoring: true })) throw Error('The code could not be changed.');
     for (const { file } of list) await fresh(file);
   }
-  /** Every fix of the wanted problems, in as many turns as their places allow. */
-  async function applyFixes(files, wanted) {
+  /** Fixes the wanted problems, in as many turns as their places allow: with the fix of a title, or with the first of each. */
+  async function applyFixes(files, wanted, title) {
     const done = [];
     for (let turn = 0; turn < PASSES; turn++) {
       const list = [];
       for (const file of files) {
         if (!await fresh(file)) continue;
-        const { edits, done: own } = fixEdits(file, file.problems.filter(item => item.edits && !item.isGone && wanted(item)));
-        if (own.length) { list.push({ file, edits }); for (const item of own) item.isGone = true; done.push(...own); }
+        const ways = file.problems.filter(item => !item.isGone && wanted(item)).map(item => ({ item, ...waysOf(item).find(way => !title || way.fix === title) })).filter(way => way.edits);
+        const { edits, done: own } = fixEdits(file, ways); if (own.length) { list.push({ file, edits }); for (const { item } of own) { item.isGone = true; done.push(item); } }
       }
       if (!list.length) break;
       await change(list);
@@ -312,15 +354,27 @@ function registerInspectCode(context, vscode, { java, inspections, output, read 
     await fs.promises.mkdir(folder, { recursive: true }); for (const [name, text] of files) await fs.promises.writeFile(path.join(folder, name), text);
     return [...files.keys()];
   }
+  // A problem in SQL is kept quiet by a comment at the head of the file or above its statement, which is read in the dialect of the file. Undefined where that statement isn't there any more:
+  // the comment would stand above another one.
+  async function suppressSql(file, problem, where, dialects) {
+    let read = {}, statement = { start: 0, end: Infinity }; const isLost = item => item.isTouched && item.start === item.end;
+    if (where !== 'file') {
+      const document = await vscode.workspace.openTextDocument(vscode.Uri.file(file.path)); if (!dialects.has(file)) dialects.set(file, (await inspections.liveOf?.(String(document.uri))?.stateNow?.(document, 20_000))?.given);
+      read = dialects.get(file); statement = read && !isLost(problem) && statementAround(file.text, read, problem.start, problem.end); if (!statement) return undefined;
+    }
+    const quiet = file.problems.filter(item => !item.isGone && item.id === problem.id && statement.start <= item.start && item.end <= statement.end && (where === 'file' || !isLost(item))), edit = suppressSqlEdit(file.text, read, problem, where);
+    if (edit) await change([{ file, edits: [edit] }]); for (const item of quiet) item.isGone = true; return quiet.map(item => item.number);
+  }
   async function suppress(report, numbers, where) {
-    const done = [];
+    const done = [], dialects = new Map(); let left = 0;
     for (const { file, problem } of problemsOf(report, numbers)) {
-      if (problem.isGone || !await fresh(file)) continue;
+      if (problem.isGone || !await fresh(file)) continue; if (problem.quiet) { const quiet = await suppressSql(file, problem, where, dialects); if (quiet) done.push(...quiet); else left++; continue; }
       const { member, type } = suppressPlaces(file, problem), owner = where === 'member' ? member ?? type : type ?? member; if (!owner) continue;
       const edit = suppressEdit(file, owner, where === 'all' ? 'ALL' : problem.id); if (edit) await change([{ file, edits: [edit] }]);
       const isInside = item => { for (let up = file.owners[item.owner]; up; up = file.owners[up.up]) if (up === owner) return true; return item === problem; };
       for (const item of file.problems) if (!item.isGone && (where === 'all' ? item.id !== ANNOTATOR : item.id === problem.id) && isInside(item)) { item.isGone = true; done.push(item.number); }
     }
+    if (left) void vscode.window.showWarningMessage(`${count(left, 'place')} changed since the inspection. Run it again to suppress ${left === 1 ? 'it' : 'them'}.`);
     return { done };
   }
   // What the window of the results asks for.
@@ -334,7 +388,7 @@ function registerInspectCode(context, vscode, { java, inspections, output, read 
       return found;
     }
     if (what === 'fix') {
-      const wanted = new Set(numbers), done = await applyFixes(report.files, item => wanted.has(item.number) && (!more.title || item.fix === more.title));
+      const wanted = new Set(numbers), done = await applyFixes(report.files, item => wanted.has(item.number), more.title);
       const left = problemsOf(report, numbers).filter(({ problem }) => !problem.isGone && problem.isTouched).length;
       if (left) void vscode.window.showWarningMessage(`${count(left, 'place')} changed since the inspection. Run it again to fix ${left === 1 ? 'it' : 'them'}.`);
       return { done: done.map(item => item.number) };

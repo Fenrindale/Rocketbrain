@@ -8,7 +8,7 @@ const { buildSync } = require('esbuild');
 const { COMMANDS } = require('../../src/inspections/inspections-vscode');
 
 const workbenchDir = path.join(__dirname, '..', '..', 'desktop', 'workbench');
-const bundle = options => buildSync({ stdin: { contents: "export * from './rocketbrainInspectionsPage'; export { showRecordedMenu } from './rocketbrainToolWindowLayouts';", resolveDir: workbenchDir, loader: 'ts' },
+const bundle = options => buildSync({ stdin: { contents: "export * from './rocketbrainInspectionsPage'; export { inspectionOptionRows } from './rocketbrainInspectionOptions'; export { showRecordedMenu } from './rocketbrainToolWindowLayouts';", resolveDir: workbenchDir, loader: 'ts' },
   bundle: true, write: false, ...options }).outputFiles[0].text;
 
 async function openInspectionsPage(page, host, { css = '', width = 595, height = 640 } = {}) {

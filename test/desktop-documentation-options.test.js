@@ -171,7 +171,7 @@ test('a name of a SQL console shows its page under the mouse, and Ctrl+Q then sh
 test('Adjust Font Size… opens a slider of seven steps at the mouse, applies each step and closes with Escape', options, async t => {
   const { page, errors } = await open(t), size = () => page.evaluate(() => [settings['rocketbrain.java.documentationFontSize'], document.querySelector('.monaco-workbench').style.getPropertyValue('--rb-documentation-font-size')]);
   assert.deepEqual(await size(), [undefined, '13px']);
-  await page.mouse.move(600, 300); await page.locator('.monaco-list').focus(); await page.evaluate(() => run('rocketbrain.java.documentationFontSize'));
+  await page.mouse.move(600, 300); await page.locator('.monaco-list').focus(); await page.evaluate(() => { window.gone = 0; void run('rocketbrain.java.documentationFontSize').then(() => { gone++; }); });
   const popup = page.locator('.rb-doc-size'), slider = page.getByRole('slider', { name: 'Font size' }), box = await popup.boundingBox();
   assert.ok(Math.abs(box.x + box.width / 2 - 600) <= 1 && Math.abs(box.y + box.height / 2 - 300) <= 1, 'centred on the mouse'); assert.equal(box.height, 33);
   assert.equal(await popup.innerText(), 'Font size:'); assert.equal(await page.locator('.rb-doc-size-tick').count(), 7); assert.equal(await slider.getAttribute('aria-valuenow'), '3', 'the third one is the usual size');
@@ -180,10 +180,10 @@ test('Adjust Font Size… opens a slider of seven steps at the mouse, applies ea
   await page.keyboard.press('ArrowRight'); assert.deepEqual(await size(), [13, '13px']);
   const thumb = await page.locator('.rb-doc-size-thumb').boundingBox(); await page.mouse.move(thumb.x + 6, thumb.y + 6); await page.mouse.down(); await page.mouse.move(track.x + track.width, track.y + 2); await page.mouse.up(); assert.deepEqual(await size(), [24, '24px'], 'the thumb can be dragged');
   if (process.env.RB_PD_SHOTS) await page.screenshot({ path: path.join(process.env.RB_PD_SHOTS, 'documentation-size.png'), clip: { x: 400, y: 200, width: 420, height: 200 } });
-  await page.keyboard.press('Escape'); assert.equal(await popup.count(), 0); assert.equal(await page.evaluate(() => document.activeElement.className), 'monaco-list', 'the focus goes back');
+  assert.equal(await page.evaluate(() => gone), 0); await page.keyboard.press('Escape'); assert.equal(await popup.count(), 0); assert.deepEqual(await page.evaluate(() => [document.activeElement.className, gone]), ['monaco-list', 1], 'the focus goes back, and the one who asked hears of it');
   // The other mode has a size of its own.
   await page.evaluate(() => { mode = 'database'; told(['rocketbrain.workspaceMode']); }); assert.equal((await size())[1], '13px');
-  await page.mouse.move(1295, 795); await page.evaluate(() => run('rocketbrain.sql.documentationFontSize')); const corner = await popup.boundingBox(); assert.ok(corner.x + corner.width <= 1300 && corner.y + corner.height <= 800, 'inside the window');
+  await page.mouse.move(1295, 795); await page.evaluate(() => void run('rocketbrain.sql.documentationFontSize')); const corner = await popup.boundingBox(); assert.ok(corner.x + corner.width <= 1300 && corner.y + corner.height <= 800, 'inside the window');
   await page.mouse.click(300, 600); assert.equal(await popup.count(), 0); assert.deepEqual(errors, []);
 });
 
@@ -192,13 +192,13 @@ test('a step of the font size and a mark count before the settings are written, 
   await page.evaluate(() => {
     const root = document.querySelector('.monaco-workbench'), frame = document.createElement('iframe'); frame.style.cssText = 'position:absolute;left:300px;top:200px;width:600px;height:400px;border:0'; root.append(frame); frame.focus();
   });
-  await page.mouse.move(20, 20); await page.evaluate(() => run('rocketbrain.sql.documentationFontSize', { x: 100, y: 50 }));
+  await page.mouse.move(20, 20); await page.evaluate(() => void run('rocketbrain.sql.documentationFontSize', { x: 100, y: 50 }));
   const box = await page.locator('.rb-doc-size').boundingBox(); assert.ok(Math.abs(box.x + box.width / 2 - 400) <= 1 && Math.abs(box.y + box.height / 2 - 250) <= 1, JSON.stringify(box));
   await taken(); await page.keyboard.press('ArrowRight');
   assert.deepEqual(await taken(), [['rocketbrain.sql.documentationSize', 14]], 'the page hears of the step at once');
   await page.keyboard.press('Escape');
   // Nothing has the focus in a page: the window opens at the mouse.
-  await page.evaluate(() => document.activeElement.blur()); await page.mouse.move(1000, 700); await page.evaluate(() => run('rocketbrain.sql.documentationFontSize', { x: 100, y: 50 }));
+  await page.evaluate(() => document.activeElement.blur()); await page.mouse.move(1000, 700); await page.evaluate(() => void run('rocketbrain.sql.documentationFontSize', { x: 100, y: 50 }));
   const other = await page.locator('.rb-doc-size').boundingBox(); assert.ok(Math.abs(other.x + other.width / 2 - 1000) <= 1); await page.keyboard.press('Escape');
   assert.deepEqual(await page.evaluate(() => { run('rocketbrain.sql.documentationPopupFirst'); return keys['rocketbrain.sql.documentationPopupFirst']; }), false, 'the mark turns at the press');
   assert.deepEqual(await values(['rocketbrain.java.documentationPopupFirst']), [true]); assert.deepEqual(errors, []);

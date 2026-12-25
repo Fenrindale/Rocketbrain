@@ -47,11 +47,21 @@ export function sqlDialectBannerApplies(path: unknown, files: unknown, mode: str
 	const key = path.toLowerCase();
 	return files.includes(key) && !cancelled.has(key);
 }
-// The rows behind the gear, as DataGrip 2026.3 listed them. They belong to an inspection Rocketbrain does not have, so they stay off.
-export const sqlDialectOptionRows: readonly { readonly label: string; readonly icon?: string }[] = [
-	{ label: 'Edit inspection profile setting', icon: 'gear' }, { label: 'Run inspection on…' }, { label: 'Disable highlighting, keep fix' },
-	{ label: 'Disable inspection', icon: 'close' }, { label: 'Suppress for file' }, { label: 'Suppress for statement' },
+// The rows behind the gear, as DataGrip 2026.3 listed them for its inspection about the dialect. act: what a row does; one without it is off.
+// A comment above a statement does nothing to this inspection, in the original either, since it is about the whole file.
+export interface BannerOption { readonly label: string; readonly icon?: string; readonly act?: 'settings' | 'run' | 'quiet' | 'disable' | 'suppress' }
+export const sqlDialectOptionRows: readonly BannerOption[] = [
+	{ label: 'Edit inspection profile setting', icon: 'gear', act: 'settings' }, { label: 'Run inspection on…', act: 'run' }, { label: 'Disable highlighting, keep fix', act: 'quiet' },
+	{ label: 'Disable inspection', icon: 'close', act: 'disable' }, { label: 'Suppress for file', act: 'suppress' }, { label: 'Suppress for statement' },
 ];
+/** Does what a row says about the file of the banner. True when that opened a window, which has the focus then. */
+export async function runSqlDialectOption(act: BannerOption['act'], uri: string, run: (command: string, argument: object) => Promise<unknown>): Promise<boolean> {
+	const inspection = 'SqlDialectInspection';
+	if (act === 'settings') await run('rocketbrain.desktop.settingsDialog', { page: 'Editor > Inspections', inspection });
+	else if (act === 'run') await run('rocketbrain.java.runInspection', { inspection });
+	else if (act) await run('rocketbrain.java.inspections.live', { do: act, uri, id: inspection, ...act === 'suppress' ? { start: 0, where: 'file' } : {} });
+	return act === 'settings' || act === 'run';
+}
 
 // The originals show it on Java files only, and only in an IntelliJ IDEA window.
 export function javaSdkBannerApplies(path: unknown, mode: string): boolean {
@@ -271,8 +281,8 @@ export function showDownloadJdkDialog(host: EditorBannerHost, info: DownloadJdkI
 		download.focus();
 	});
 }
-// The list under the gear of the SQL dialect banner, its right edge under the gear's, with the first row selected. Every row is off.
-export function showBannerOptions(host: EditorBannerHost, rows: readonly { readonly label: string; readonly icon?: string }[], anchor: { right: number; y: number }): Promise<void> {
+// The list under the gear of the SQL dialect banner, its right edge under the gear's, with the first row selected. Answers the chosen row.
+export function showBannerOptions(host: EditorBannerHost, rows: readonly BannerOption[], anchor: { right: number; y: number }): Promise<BannerOption | undefined> {
 	const document = host.root.ownerDocument, view = document.defaultView, previous = document.activeElement as HTMLElement | null;
 	const popup = host.element('div', 'rb-sdk-popup rb-banner-options');
 	popup.setAttribute('role', 'listbox');
@@ -281,7 +291,7 @@ export function showBannerOptions(host: EditorBannerHost, rows: readonly { reado
 	const items = rows.map((row, index) => {
 		const item = host.element('div', 'rb-sdk-popup-row rb-banner-option');
 		item.setAttribute('role', 'option');
-		item.setAttribute('aria-disabled', 'true');
+		item.setAttribute('aria-disabled', String(!row.act));
 		item.id = `rb-banner-option-${index}`;
 		const icon = host.element('span', row.icon ? `codicon codicon-${row.icon}` : 'rb-banner-option-blank');
 		icon.setAttribute('aria-hidden', 'true');
@@ -304,23 +314,25 @@ export function showBannerOptions(host: EditorBannerHost, rows: readonly { reado
 	select(0);
 	return new Promise(resolve => {
 		let finished = false;
-		const finish = (isBack = true) => {
+		const finish = (isBack = true, row?: BannerOption) => {
 			if (finished) return;
 			finished = true;
 			document.removeEventListener('pointerdown', outside, true);
 			popup.remove();
 			if (isBack) previous?.focus?.();
-			resolve();
+			resolve(row);
 		};
+		const choose = (index: number) => { if (rows[index]?.act) finish(true, rows[index]); };
 		const outside = (event: Event) => { if (!popup.contains(event.target as Node)) finish(); };
 		document.addEventListener('pointerdown', outside, true); endWithFocus(popup, () => finish(false), () => previous?.focus?.());
-		items.forEach((item, index) => item.addEventListener('mousemove', () => { if (selected !== index) select(index); }));
+		items.forEach((item, index) => { item.addEventListener('mousemove', () => { if (selected !== index) select(index); }); item.addEventListener('click', () => choose(index)); });
 		popup.addEventListener('keydown', event => {
 			const move = event.key === 'ArrowDown' ? (selected + 1) % items.length : event.key === 'ArrowUp' ? (selected + items.length - 1) % items.length
 				: event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : undefined;
 			if (move !== undefined) select(move);
 			else if (event.key === 'Escape') finish();
-			else if (event.key !== 'Enter') return;
+			else if (event.key === 'Enter') choose(selected);
+			else return;
 			event.preventDefault(); event.stopPropagation();
 		});
 		popup.focus();

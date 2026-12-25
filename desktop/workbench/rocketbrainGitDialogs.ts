@@ -350,10 +350,16 @@ export function keepDialogFocus(root: HTMLElement): { dispose(): void } {
 	document.addEventListener('mousedown', press); document.addEventListener('focusin', focused); document.addEventListener('keydown', escape, true); root.addEventListener('keydown', shortcut);
 	return { dispose: () => { document.removeEventListener('mousedown', press); document.removeEventListener('focusin', focused); document.removeEventListener('keydown', escape, true); root.removeEventListener('keydown', shortcut); } };
 }
+/** The window or the popup that a place belongs to, as it hangs in the root. What is in it may be drawn again while it stays. */
+export function layerOf(root: HTMLElement, place: HTMLElement | null): HTMLElement | null {
+	let layer = place;
+	while (layer?.parentElement && layer.parentElement !== root) layer = layer.parentElement;
+	return layer;
+}
 export function gitDialog<T>(host: Pick<GitDialogHost, 'root' | 'closeDialog' | 'focusBack'>, options: { title: string; width: number; height?: number; ok?: string; cancel?: string | null; help?: boolean; mark?: 'question' | 'warning' | 'info'; text?: string; label?: string; free?: boolean },
 	build: (body: HTMLElement, frame: GitDialogFrame<T>) => { focus?: HTMLElement; read(): T | undefined; leave?(): Promise<boolean> }): Promise<T | undefined> {
 	// A free dialog leaves the window behind it usable, and others can be opened beside it.
-	const document = host.root.ownerDocument, previous = document.activeElement as HTMLElement | null, outer = host.closeDialog;
+	const document = host.root.ownerDocument, previous = document.activeElement as HTMLElement | null, under = layerOf(host.root, previous), outer = host.closeDialog;
 	const backdrop = gitPart(document, 'div', 'rb-dialog-backdrop rb-gitd-backdrop'), dialog = gitPart(document, 'div', `rb-dialog rb-gitd${options.mark ? ' rb-gitd-message' : ''}`);
 	dialog.setAttribute('role', options.mark ? 'alertdialog' : 'dialog'); dialog.setAttribute('aria-modal', String(!options.free)); dialog.setAttribute('aria-label', options.title);
 	if (options.free) { dialog.classList.add('rb-dbg-free'); backdrop.classList.add('rb-gitd-free'); }
@@ -372,13 +378,16 @@ export function gitDialog<T>(host: Pick<GitDialogHost, 'root' | 'closeDialog' | 
 	}
 	dialog.append(heading); if (options.text) dialog.append(gitPart(document, 'p', 'rb-gitd-text', options.text));
 	dialog.append(body, error, footer); backdrop.append(dialog);
-	let settle!: (value?: T) => void, finished = false;
+	let settle!: (value?: T) => void, finished = false, below: (() => void) | undefined;
 	const finish = (value?: T) => {
 		if (finished) return;
 		finished = true;
-		if (host.closeDialog === close) host.closeDialog = outer;
+		// A press in this dialog may have closed the popup under it. Its closer would keep every later popup from opening.
+		if (host.closeDialog === close) host.closeDialog = under?.isConnected === false ? undefined : below;
 		const inside = previous?.isConnected && previous.closest?.('.rb-dialog-backdrop');
-		backdrop.remove(); if (host.focusBack && !outer && !inside) host.focusBack(previous); else previous?.focus?.(); settle(value);
+		// The window under it may have drawn the control anew that had the focus. The window itself has the keys then, or Escape would not close it.
+		const other = previous?.isConnected === false && under?.isConnected ? under.querySelector<HTMLElement>('[aria-modal="true"][tabindex], [aria-modal="true"] :is(button, input, select, textarea, [tabindex="0"]):not([disabled])') : null;
+		backdrop.remove(); if (other) other.focus(); else if (host.focusBack && !outer && !inside) host.focusBack(previous); else previous?.focus?.(); settle(value);
 	};
 	let asking = false;
 	const close = () => {
@@ -406,8 +415,9 @@ export function gitDialog<T>(host: Pick<GitDialogHost, 'root' | 'closeDialog' | 
 		// The one that was pressed last stands before the others.
 		dialog.addEventListener('mousedown', () => { for (const other of host.root.querySelectorAll<HTMLElement>('.rb-dialog-backdrop.rb-gitd-first')) other.classList.remove('rb-gitd-first'); backdrop.classList.add('rb-gitd-first'); }, true);
 	}
-	host.root.append(backdrop); if (!options.free) host.closeDialog = close;
-	(built.focus ?? accept).focus();
+	host.root.append(backdrop); (built.focus ?? accept).focus();
+	// A popup under it, over which a key opened this dialog, has ended with the focus, and is no window to go back to.
+	below = host.closeDialog; if (!options.free) host.closeDialog = close;
 	if (built.focus instanceof document.defaultView!.HTMLInputElement) built.focus.select();
 	return new Promise(resolve => { settle = resolve; });
 }

@@ -162,7 +162,8 @@ export function createInspectionProblems(markers: ProblemMarkers, ctx: ProblemCo
 		},
 		// Rocketbrain looks after the inspections of an open Java file itself (src/inspections/java-live.js): what the Java engine says about them would stand there twice.
 		take(address: string, isTaken: boolean): void { if (taken.has(address) === isTaken) return; if (isTaken) taken.add(address); else taken.delete(address); for (const item of [...raw.values()]) if (item.resource.toString() === address) show(item); },
-		of: (marker: ProblemMarker, resource: URI): { id: string; name: string } | undefined => { const id = idOf(marker, resource), row = rowOf(marker, resource); return id && row ? { id, name: row.name } : undefined; },
+		// A problem with a look of its own has a word for that behind its inspection, which the profile and the page do not know.
+		of: (marker: ProblemMarker, resource: URI): { id: string; name: string } | undefined => { const id = idOf(marker, resource)?.split(':')[0], row = rowOf(marker, resource); return id && row ? { id, name: row.name } : undefined; },
 		// The inspection of a problem and its name in the list, for the menus that lead to the page.
 		inspection: (marker: ProblemMarker, resource: URI) => rowOf(marker, resource)?.name,
 	};

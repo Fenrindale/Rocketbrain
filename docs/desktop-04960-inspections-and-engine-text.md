@@ -113,15 +113,18 @@ Database Explorer
 
 ## SQL 검사
 
-DataGrip 2026.3의 SQL 검사는 62개다. 0.495.0에는 11개만 있었다. 이제 콘솔과 SQL 파일에서 원본과 같은 자리에 같은 이름의 고침을 낸다. MySQL, MariaDB, SQLite, PostgreSQL, Oracle, SQL Server, H2에서 움직이고, Database 모드와 Java 모드가 같다.
+DataGrip 2026.3의 SQL 검사는 62개다. 0.495.0에는 11개만 있었고, 이제 56개가 있다. 콘솔과 SQL 파일에서 원본과 같은 자리에 같은 이름의 고침을 낸다. MySQL, MariaDB, SQLite, PostgreSQL, Oracle, SQL Server, H2에서 움직이고, Database 모드와 Java 모드가 같다.
 
 - **SQL을 읽는 부분을 새로 썼다**: 쿼리뿐 아니라 테이블 정의, 루틴, 트리거, 패키지, T-SQL 묶음까지 방언마다 읽는다. 파일 안에서 만든 테이블과 데이터 소스에서 읽은 테이블을 함께 본다.
 - **원본과 대조했다**: 방언마다 만든 예문 수천 개를 원본과 우리 검사에 함께 넣고 표시한 자리를 견주었다. 남은 차이는 대부분 깨진 문장이다. 원본은 깨진 문장 안에서도 짐작해서 표시하고, 우리는 말하지 않는다.
 - **치는 동안 느려지지 않는다**: 마지막 글자에서 0.3초 뒤에 나누어 검사하고, 새로 치면 멈춘다. 문장 2,000개짜리 콘솔에서 글자 하나에 0.4 ms가 들고, 표시는 0.3~0.5초 뒤에 나온다. 콘솔이 여럿이면 보이는 콘솔부터 한다.
 - **설정**: Settings ▸ Editor ▸ Inspections에서 켜고 끄고, 심각도와 옵션과 범위를 바꾸면 열린 콘솔이 바로 따른다. `-- noinspection SqlResolve` 같은 주석도 원본처럼 따른다.
-- **Fix all**은 Ctrl+Z 한 번으로 되돌아간다.
-- **SQL 방언 배너**는 이제 SQL dialect detection 검사를 따른다. 검사를 끄면 배너도 없다.
-- **Inspect Code**가 SQL 파일도 검사한다.
+- **모르는 함수와 프로시저**를 빨갛게 표시한다. 서버의 함수, 글 안에서 만든 루틴, 카탈로그의 루틴을 안다. 카탈로그가 루틴을 알려 주지 않는 PostgreSQL, Oracle, H2의 콘솔에서는 말하지 않는다.
+- **Oracle 패키지**: 정의가 없는 앞선 선언, 본문이 없는 패키지와 타입, 겹치는 루틴을 찾는다.
+- **실제 엔진에서 돌려 보았다**: SQLite, PostgreSQL, H2, HSQLDB, Derby, DuckDB, MariaDB에서 되는 문장 1,049개를 검사했다. 그 가운데 9개에 표시가 남는데, 원본도 같은 9개에 표시한다.
+- **Fix all**은 Ctrl+Z 한 번으로 되돌아간다. 고침 뒤의 목록에 Suppress for file, Suppress for statement, Run inspection on…도 있다.
+- **SQL 방언 배너**는 이제 SQL dialect detection 검사를 따른다. 검사를 끄면 배너도 없다. 톱니바퀴 뒤의 여섯 행 가운데 다섯이 움직인다. Suppress for statement는 이 검사에서 효과가 없어서 꺼 둔다.
+- **Inspect Code**가 SQL 파일도 검사한다. Database 모드의 Files 창에서도 파일과 디렉터리에 쓸 수 있고, 콘솔과 스크래치도 검사할 곳으로 고를 수 있다. 결과에서 Suppress for file과 Suppress for statement를 쓸 수 있다.
 
 예전 검사는 이 일곱 방언에서 문법 오류와 미리 보기 안내만 남기고 물러났다. DuckDB, ClickHouse, Derby, HSQLDB, Firebird, CockroachDB, Redshift, Azure SQL은 예전 검사를 그대로 쓴다.
 
@@ -152,6 +155,11 @@ DataGrip 2026.3의 SQL 검사는 62개다. 0.495.0에는 11개만 있었다. 이
 - 이름을 아직 읽지 못한 콘솔에서는 이름을 표시하지 않는다. 전에 읽어 둔 이름만 있으면 약하게 표시한다.
 - 하나뿐인 WITH 쿼리를 지우는 고침은 WITH도 함께 지운다. 원본은 WITH를 남겨서 문장이 깨진다.
 - 방언도 데이터 소스도 없는 SQL 파일은 Database 모드에서 배너만 보인다.
+- 서버가 받는 문장이라도 원본이 표시하는 곳은 표시한다. MariaDB의 `CRC32(start, text)`와 H2의 `TRIM(text, letters)`는 서버에서 확인하고 뺐다.
+- 드라이버가 알려 주지 않는 것은 짐작하지 않고 말하지 않는다. 기본값, 자동으로 매기는 번호, 기본 키가 그렇다.
+- 트랜잭션을 쓰는 콘솔은 그 세션이, 세션이 없는 콘솔과 SQL 파일은 데이터 소스의 설정이 읽기 전용인지를 정한다.
+- 검사한 뒤에 문장이 사라졌으면 Suppress는 그 문장에 주석을 쓰지 않고 다시 검사하라고 말한다.
+- Database 모드의 Inspect Code… 창에는 Module과 Include test sources가 없다. 프로젝트 디렉터리가 없는 창에서는 Inspect Code…가 꺼진다.
 - 한 파일에 표시는 1,000개까지고, 1 MB가 넘는 파일은 검사하지 않는다.
 - 여기 적은 것은 원본의 기록이 없어 스스로 정했다. "Searching…"이라는 글도 그렇다.
 
@@ -181,9 +189,11 @@ DataGrip 2026.3의 SQL 검사는 62개다. 0.495.0에는 11개만 있었다. 이
 - JDBC 엔진에서는 뷰, 인덱스, 키의 이름을 바꾸거나 New와 Modify로 만들고 고칠 수 없다. MySQL, MariaDB, SQLite만 된다.
 - 콘솔이 DuckDB 파일을 열고 있을 때 다른 드라이버로 바꾸어 Test Connection을 하면 실패한다. 같은 드라이버면 된다.
 - Derby의 XML 컬럼은 표에서 고칠 수 없다. H2의 글 배열은 표에 보이는 모양 그대로 복사하거나 고칠 수 없고, 쓰는 방법을 알려 준다.
-- PostgreSQL에서 외래 키로 이어진 테이블 여러 개를 함께 Truncate하면 거절된다. Use DELETE statement instead of TRUNCATE를 켜면 된다.
 - Firebird에는 truncate가 없어서 Truncate Table이 거절된다.
 - SQL 검사 가운데 CrossQueryAmbiguousDataSource, SqlCurrentSchema, SqlNoDataSource, SqlStorage, SqlDuplicateColumn은 원본이 언제 말하는지 보지 못해서 만들지 않았다. SqlSingleSessionMode는 읽을 설정이 아직 없다.
+- 모르는 함수를 ALTER, GRANT, COMMENT에서 쓰거나, 모르는 메서드를 부르면 표시하지 않는다. 원본의 "Qualify reference"도 없다.
+- `$IF … $END`가 있는 Oracle 문장은 Oracle 패키지 검사가 보지 않는다.
+- 이름이 `.sql`로 끝나는 파일만 SQL로 검사한다. Override File Type으로 SQL이 된 파일은 빠진다.
 - 모르는 이름에 원본이 내는 "Create table definition", "Add table to data source", "Add column", "Declare PL variable"은 아직 없다.
 
 ## 설치본 결과

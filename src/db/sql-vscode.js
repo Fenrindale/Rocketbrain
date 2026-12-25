@@ -10,12 +10,14 @@ const { unreadTables, withColumns } = require('./named-columns');
 const overlaySourceScheme='rocketbrain-virtual-schema-source';
 // What the analysis did with a file is nothing the file has wrong. The desktop app marks only problems, as DataGrip does.
 const NOTES=new Set(['sql.script.sessionMode','sql.script.incomplete','sql.script.catalog','sql.virtual.overlay.active','sql.catalog.cached']);
+// Where the inspections look at a text (src/inspections/sql-live.js), the older checks only tell what no inspection does: the syntax, and the notes about what a file is read with.
+const STAYS=/^sql\.(?:syntax$|(?:script|virtual|scope|catalog)\.)/,ABOUT_FILE=/^sql\.(?:virtual|scope)\./;
 // The analysis of a window, for the features that show what it has read already.
 const analyses=new WeakMap();
 
 function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChangeDatabase,output,joinCatalog,joinLogicalRelationships,objectDefinition,managedObjectDefinition,objectColumnOrigin,liveCatalogIdentity,completeRelations,confirmObjectReference,routineArgumentTypes,captureProfileSqlTypeCatalog,captureManagedSqlResolveCatalog,isManagedSql=()=>false,managedResolveMode=()=>undefined,desktop=false,
   openTableData,revealDatabaseObject,isProfileConsole=isVirtualProfileConsole,sourceDefinition,onDidChangeSqlFileProfile,profileCatalog,liveDialect,onDidChangeProfileSessions,
-  isProjectExcluded=()=>false,onProjectExclusionsChanged,knownTable=()=>false,onKnownTablesChanged,inspectionOn=()=>false,onInspectionsChanged}={}) {
+  isProjectExcluded=()=>false,readOnlyOf=()=>false,providerOf=()=>undefined,onProjectExclusionsChanged,knownTable=()=>false,onKnownTablesChanged,inspectionOn=()=>false,onInspectionsChanged}={}) {
   const collection=vscode.languages.createDiagnosticCollection('rocketbrain-sql');
   const events=new vscode.EventEmitter(),subscriptions=[collection,events];
   let metadata=catalogSnapshot?.()||null,epoch=0,request=0,disposed=false;
@@ -42,6 +44,43 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     ddlPreviews.get(document.uri.toString())?.type==='overlay'));
   const virtualActive=document=>analysisOnly(document)||ddlPreviews.has(document.uri.toString())||
     vscode.workspace.isTrusted&&Boolean(configuredScope(document));
+  // The SQL inspections of the profile. Only the desktop app has them. What a text is to them stands in looked: 'inspected', 'foreign' for a dialect that the analysis of MySQL
+  // cannot read, or 'silent' where, as in DataGrip, nothing is told of a file that has neither a dialect nor a data source.
+  const inspections=desktop?require('../inspections/inspections-vscode').inspectionsOf(vscode):undefined,looked=new Map();
+  const sqlLive=inspections&&require('../inspections/sql-live').createSqlLive(vscode,{inspections,isConsole:document=>isProfileConsole(document),knowsTable:(document,name)=>knownTable(document,name),
+    analyze:document=>analyzeDocument(document),lacksDialect:document=>looked.get(document.uri.toString())?.state==='silent'&&/\.sql$/iu.test(document.uri.path),prepareRename:(document,position)=>prepareRename(document,position),log:line=>output?.appendLine(line)});
+  if(sqlLive)subscriptions.push(sqlLive);
+  /** What a text and its data source are to the inspections: { given, state, dialect }. */
+  function inspectionSource(document,preview){
+    const from=(dialect,catalog,more)=>({given:{dialect,catalog,ansiQuotes:Boolean(catalog?.sqlMode?.some?.(mode=>/^ANSI(?:_QUOTES)?$/iu.test(mode))),readOnly:readOnlyOf(document)===true,...more}});
+    const isReadable=catalog=>!catalog?.sqlMode?.includes?.('NO_BACKSLASH_ESCAPES'),{scheme}=document.uri;
+    // Until its catalog is there, the saved data source says whether the server of a console is MariaDB, which has more than MySQL: NEXTVAL (numbers).
+    if(isProfileConsole(document)){const base=consoleCatalog(document);return isReadable(base)?from(liveDialect?.(document)??base?.dialect??providerOf(document)??'mysql',base,{isUnread:!base}):{};}
+    if(preview)return isReadable(preview.model)?from(preview.model.dialect??'mysql',preview.model):{};
+    const isOwn=scheme==='file'&&!isManagedSql(document),known=isReadable(metadata)?metadata:undefined,isCached=Boolean(metadata?.cachedMetadata);
+    const id=isOwn?require('./sql-dialects-vscode').dialectsOf(vscode)?.dialectIdFor(document.uri):undefined,isDatabase=inspections.mode()==='database';
+    if(!id){
+      if(isOwn&&isDatabase)return {state:'silent'};
+      return known&&(scheme==='file'||scheme==='untitled'||isManagedSql(document))?from(known.dialect??'mysql',known,{isCached}):{};
+    }
+    const family=name=>{const own=require('./syntax').dialectOf(name);return own==='mariadb'?'mysql':own;},isFitting=Boolean(known)&&family(known.dialect??'mysql')===family(id);
+    // DataGrip looks for the names of such a file in every data source with its dialect, and here only one of them is known.
+    const source=from(isFitting&&family(id)==='mysql'?known.dialect??'mysql':id,isFitting?known:undefined,{isCached:isFitting&&isCached,isUnread:!isFitting,isPart:isDatabase});
+    return family(id)==='mysql'?source:{...source,state:'foreign',dialect:require('./syntax').dialectOf(id)};
+  }
+  /** Hands a text to the inspections. The answer is what the older checks still have to do for it. */
+  function lookAt(document,preview){
+    if(!sqlLive)return undefined;
+    const key=document.uri.toString(),source=vscode.workspace.isTrusted?inspectionSource(document,preview):{},isInspected=sqlLive.look(document,source.given),state=source.state??(isInspected?'inspected':undefined);
+    if(looked.get(key)?.state!==state){forgetLong(key);consoleReports.delete(key);}
+    if(state)looked.set(key,{state,dialect:source.dialect,isInspected});else looked.delete(key);
+    return looked.get(key);
+  }
+  function unmark(document){collection.delete(document.uri);sqlLive?.forget(document);looked.delete(document.uri.toString());}
+  function mark(document,found){
+    const own=looked.get(document.uri.toString());
+    collection.set(document.uri,(own?found.filter(({code})=>(own.state==='silent'?ABOUT_FILE:own.isInspected?STAYS:/^/).test(code)):found).slice(0,500));
+  }
   function dmlDiagnostics(document, text, parts, sqlMode) {
     return parts.slice(0, 100).flatMap(part => {
       let scope;
@@ -77,12 +116,12 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
       longTimers.delete(key);
       if(disposed||document.isClosed)return;
       if(live){checkLive(document,live,base);return;}
-      const text=document.getText(),opts=catalogOptions(base),known=base&&['mysql','mariadb'].includes(base.dialect);
+      const text=document.getText(),opts=catalogOptions(base),isInspected=looked.get(key)?.isInspected,known=!isInspected&&base&&['mysql','mariadb'].includes(base.dialect),isMysql=base&&['mysql','mariadb'].includes(base.dialect);
       const dialect=['mysql','mariadb'].includes(opts.dialect)?opts.dialect:'mysql';
       const read=(source,changed)=>{
         let scope;
         try{scope=inspectDmlScope(source,opts.sqlMode);}catch{/* A statement that cannot be read yet has nothing to warn about. */}
-        const unfiltered=scope&&!scope.hasWhere?scope:undefined,wrong=known||isProfileConsole(document)?grammarOf(source,opts):[];
+        const unfiltered=scope&&!scope.hasWhere?scope:undefined,wrong=isMysql||isProfileConsole(document)?grammarOf(source,opts):[];
         if(!known)return {report:unfiltered||wrong.length?{scope:unfiltered,diagnostics:wrong}:undefined,changes:false};
         const model=engine().analyzeSql(source,changed?{tables:[],views:[],complete:false}:base,changed?{...opts,catalogComplete:false,sqlMode:undefined}:opts);
         const head=source.replace(/^(?:\s+|--[^\r\n]*(?:\r?\n|$)|#[^\r\n]*(?:\r?\n|$)|\/\*[\s\S]*?\*\/)+/g,'');
@@ -93,8 +132,8 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
       const {reports,pending}=longChecks.pass(key,text,{dialect,noBackslashEscapes:Boolean(opts.sqlMode?.includes('NO_BACKSLASH_ESCAPES'))},base??'',read);
       const found=reports.flatMap(({start,end,report})=>[...(report.scope?[noWhere(document,start,report.scope)]:[]),
         ...statementIssues(document,[{start,end,model:{diagnostics:report.diagnostics,inspections:report.inspections}}],{text})]);
-      if(!pending&&(known||isProfileConsole(document))&&!opts.sqlMode?.includes('NO_BACKSLASH_ESCAPES'))found.push(...openEnd(document,text,{dialect,noBackslashEscapes:false}));
-      collection.set(document.uri,found.slice(0,500));
+      if(!pending&&(isMysql||isProfileConsole(document))&&!opts.sqlMode?.includes('NO_BACKSLASH_ESCAPES'))found.push(...openEnd(document,text,{dialect,noBackslashEscapes:false}));
+      mark(document,found);
       if(pending)checkLong(document,live,base,20);
     },delay));
   }
@@ -119,12 +158,15 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     const found=reports.flatMap(({start,end,report})=>[...(report.scope?[noWhere(document,start,report.scope)]:[]),
       ...statementIssues(document,[{start,end,model:{diagnostics:report.diagnostics.filter(issue=>!own(start,issue))}}],{text})]);
     if(!pending)found.push(...openEnd(document,text,options));
-    collection.set(document.uri,found.slice(0,500));
+    mark(document,found);
     if(pending){unreadIn.set(key,unread);checkLong(document,live,base,20);return;}
     // With the columns of the tables it names the text is checked again.
     unreadIn.delete(key);
     if(unread.size)void readColumns(document,[...unread]);
   }
+  // A file with a dialect of another engine: its syntax is that of this engine. Of one that no check here can read nothing is told.
+  const liveOf=own=>own?.state==='foreign'&&own.dialect!=='generic'?own.dialect:undefined;
+  function checkOwn(document,own){const live=liveOf(own);if(live)checkLong(document,live,undefined);else{forgetLong(document.uri.toString());mark(document,[]);}}
   // MySQL and MariaDB: what no engine takes. A statement that is being typed is not finished, so what is wrong with it is told once the
   // typing pauses; the marks of the other statements stay meanwhile. At a key only the statement that changed is read again.
   const grammars=new Map();
@@ -214,7 +256,8 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
         if(disposed||known.asked!==asked||consoleCatalogs.get(id)!==known||!consolesOf(id).some(own=>profileCatalog.key(own)===id))return;
         known.catalog=withColumns(known.catalog,columns);
         known.named=[...new Set([...known.named,...columns.keys()])].slice(-COLUMNS_AT_ONCE);
-        for(const own of consolesOf(id)){events.fire(own);analyzeDocument(own);}
+        for(const own of consolesOf(id))events.fire(own);
+        analyzeInTurn(consolesOf(id));
       }).catch(()=>{/* They stay unread, and nothing is said about them. */});
       for(const name of fresh)asked.set(name,{reading,at:Date.now()});
     }
@@ -255,11 +298,12 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
         for(const document of open())events.fire(document);
       }
     }
-    for(const document of open())analyzeDocument(document);
+    analyzeInTurn(open());
   }
   // Database Explorer connected or was refreshed. The lists stay until they are read again.
   function renewConsoles(){databaseChanges++;for(const known of consoleCatalogs.values())known.until=0;}
   function inspectConsole(document){
+    lookAt(document);
     const key=document.uri.toString(),base=consoleCatalog(document),seen=consoleReports.get(key),text=document.getText();
     if(seen?.version===document.version&&seen.base===base)return;
     consoleReports.set(key,{version:document.version,base});
@@ -272,21 +316,35 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     const split=engine().statementRanges(text,{...opts,documentSqlModes:Boolean(known)&&ddlModel.scriptCatalogSupported(base)});
     if(split.statements.length>LONG_STATEMENTS||split.unknown.some(issue=>issue.reason==='SQL token limit reached.')){checkLong(document,live,base);return;}
     forgetLong(key);
-    if(!known){collection.set(document.uri,[...dmlDiagnostics(document,text,split.statements,undefined),...grammarDiagnostics(document,text,split.statements,opts)]);return;}
+    if(!known){mark(document,[...dmlDiagnostics(document,text,split.statements,undefined),...grammarDiagnostics(document,text,split.statements,opts)]);return;}
+    // The inspections find what the statements have wrong.
+    if(looked.get(key)?.isInspected){mark(document,grammarDiagnostics(document,text,split.statements,opts));return;}
     const statements=ddlModel.analyzeLiveDdlScript(text,base,split)?.statements??statementModels(document,text,base,opts,split.statements).statements;
-    collection.set(document.uri,[...dmlDiagnostics(document,text,statements.filter(statement=>!statement.contextUncertain),opts.sqlMode),...statementIssues(document,statements),...grammarDiagnostics(document,text,split.statements,opts)].slice(0,500));
+    mark(document,[...dmlDiagnostics(document,text,statements.filter(statement=>!statement.contextUncertain),opts.sqlMode),...statementIssues(document,statements),...grammarDiagnostics(document,text,split.statements,opts)]);
+  }
+  // When something changed for many consoles at once, one of them is analyzed at once, and the others one after the other: those on the screen first. Between two the editor hears of the keys.
+  const waiting=new Set();let isAnalyzing=false;
+  function analyzeInTurn(documents){
+    for(const document of documents)waiting.add(document);
+    if(!isAnalyzing&&waiting.size){isAnalyzing=true;analyzeNext();}
+  }
+  function analyzeNext(){
+    const shown=(vscode.window.visibleTextEditors??[]).map(editor=>editor.document).find(document=>waiting.has(document)),document=shown??waiting.values().next().value;
+    if(!document||disposed){waiting.clear();isAnalyzing=false;return;}
+    waiting.delete(document);setImmediate(analyzeNext);
+    try{if(!document.isClosed)analyzeDocument(document);}catch(error){output?.appendLine(`SQL analysis: ${error.stack??error}`);}
   }
   function analyzeDocument(document){
-    if(disposed||!config().get('enabled',true)||document.languageId!=='sql')return {state:'disabled',statements:[]};
+    if(disposed||!config().get('enabled',true)||document.languageId!=='sql'){sqlLive?.forget(document);return {state:'disabled',statements:[]};}
     if(document.uri.scheme==='file'&&isProjectExcluded(document.uri)){
-      collection.delete(document.uri);
+      unmark(document);
       return {state:'disabled',reason:'project-excluded',statements:[]};
     }
-    if(require('./federated-select').isFederatedDocument(document)){collection.delete(document.uri);return {state:'disabled',statements:[]};}
-    if(isProfileConsole(document)){if(vscode.workspace.isTrusted)inspectConsole(document);else collection.delete(document.uri);return {state:'disabled',statements:[]};}
+    if(require('./federated-select').isFederatedDocument(document)){unmark(document);return {state:'disabled',statements:[]};}
+    if(isProfileConsole(document)){if(vscode.workspace.isTrusted)inspectConsole(document);else unmark(document);return {state:'disabled',statements:[]};}
     const key=document.uri.toString(),previous=cache.get(key),trusted=vscode.workspace.isTrusted;
     if(document.uri.scheme===overlaySourceScheme){
-      collection.delete(document.uri);
+      unmark(document);
       return {state:'unknown',reason:'virtual-schema-source',virtualPreview:true,statements:[],executedSql:false};
     }
     let preview=vscode.workspace.isTrusted?ddlPreviews.get(key):null;
@@ -295,7 +353,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
         'Reapply this saved virtual schema to the editor or exit the preview. The catalog or saved definition changed.',
         vscode.DiagnosticSeverity.Information);
       diagnostic.code='sql.virtual.overlay.stale';diagnostic.source='Rocketbrain SQL (saved virtual schema)';
-      collection.set(document.uri,[diagnostic]);
+      unmark(document);collection.set(document.uri,[diagnostic]);
       return {state:'unknown',reason:'virtual-schema-stale',virtualPreview:true,statements:[],executedSql:false};
     }
     const configured=preview?null:configuredScope(document);
@@ -306,19 +364,20 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
           error.code==='ENOENT'?'The configured DDL catalog could not be opened.':error.message,
           vscode.DiagnosticSeverity.Information);
         diagnostic.code='sql.scope.unavailable';diagnostic.source='Rocketbrain SQL (resolution scope)';
-        collection.set(document.uri,[diagnostic]);
+        unmark(document);collection.set(document.uri,[diagnostic]);
         return {state:'unknown',reason:'configured-catalog-unavailable',virtualPreview:true,statements:[],executedSql:false};
       }
     }
-    const seed=preview?.model??metadata;
+    const own=lookAt(document,preview),seed=preview?.model??metadata;
     if(previous?.version===document.version&&previous.epoch===epoch&&previous.preview===preview&&previous.trusted===trusted)return previous.value;
     const text=document.getText(),opts=options();
     let statements=[];
-    if(isLongText(text)){checkLong(document,undefined,seed);return {state:'unknown',reason:'document-size-limit',statements:[]};}
+    if(isLongText(text)){if(own?.state==='foreign')checkOwn(document,own);else checkLong(document,undefined,seed);return {state:'unknown',reason:'document-size-limit',statements:[]};}
     if (!seed) {
       const parts = engine().statementRanges(text, opts).statements;
-      if (parts.length > LONG_STATEMENTS) checkLong(document, undefined, undefined);
-      else { forgetLong(key); collection.set(document.uri, dmlDiagnostics(document, text, parts, undefined)); }
+      if (own?.state === 'foreign') checkOwn(document, own);
+      else if (parts.length > LONG_STATEMENTS) checkLong(document, undefined, undefined);
+      else { forgetLong(key); mark(document, dmlDiagnostics(document, text, parts, undefined)); }
       return { state:'not-connected', statements:[] };
     }
     const ddlModel=require('./ddl-model');
@@ -327,8 +386,8 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     const virtual=preview?ddlModel.analyzeDdlScript(text,seed):null;
     const automatic=!preview&&vscode.workspace.isTrusted?ddlModel.analyzeLiveDdlScript(text,seed,split):null;
     const parts=split?.statements||[];
-    const own=virtual?.statements||automatic?.statements?{statements:virtual?.statements||automatic.statements,contextChanged:false}:statementModels(document,text,metadata,opts,parts),{contextChanged}=own;
-    statements=own.statements;
+    const read=virtual?.statements||automatic?.statements?{statements:virtual?.statements||automatic.statements,contextChanged:false}:statementModels(document,text,metadata,opts,parts),{contextChanged}=read;
+    statements=read.statements;
     const cached = preview?.type === 'local' ? undefined : metadata?.cachedMetadata;
     const diagnostics=dmlDiagnostics(document, text, statements.filter(statement=>!statement.contextUncertain), opts.sqlMode);
     for(const transition of automatic?.modeTransitions||[]){
@@ -354,7 +413,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
       diagnostics.push(diagnostic);
     }
     diagnostics.push(...statementIssues(document,statements,{cached,virtual}));
-    if(split&&!cached)diagnostics.push(...grammarDiagnostics(document,text,parts,opts));
+    if(split&&!cached&&own?.state!=='foreign')diagnostics.push(...grammarDiagnostics(document,text,parts,opts));
     for(const issue of virtual?.unknown||[]){
       const at=document.positionAt(issue.start||0);
       const item=new vscode.Diagnostic(new vscode.Range(at,at),issue.reason,vscode.DiagnosticSeverity.Information);
@@ -371,9 +430,9 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
         'Supported changes are modeled for later statements in this editor. No DDL was sent to the database.',vscode.DiagnosticSeverity.Information);
       item.source='Rocketbrain SQL (script catalog)';item.code='sql.script.catalog';diagnostics.push(item);
     }
-    collection.set(document.uri,(desktop?diagnostics.filter(item=>!NOTES.has(item.code)):diagnostics).slice(0,500));
+    if(own?.state==='foreign')checkOwn(document,own);else mark(document,desktop?diagnostics.filter(item=>!NOTES.has(item.code)):diagnostics);
     // Behind the hundredth statement of a plain script the checks go on statement by statement.
-    if(!preview&&!virtual&&!automatic&&!cached&&parts.length>LONG_STATEMENTS)checkLong(document,undefined,seed);else forgetLong(key);
+    if(own?.state==='foreign'){/* It is checked by its own dialect. */}else if(!preview&&!virtual&&!automatic&&!cached&&parts.length>LONG_STATEMENTS)checkLong(document,undefined,seed);else forgetLong(key);
     const states=statements.map(s=>s.model.state),value={state:states.includes('invalid')?'invalid':states.includes('unknown')||contextChanged||parts.length>100||split?.unknown.length?'unknown':'known',contextMayChange:contextChanged,unknown:split?.unknown||[],catalogObservedAt:metadata?.loadedAt||null,catalogVisibility:metadata?.visibility||'not-observed',validityVerified:false,executedSql:false,statements};
     if(virtual)Object.assign(value,{state:virtual.state,contextMayChange:virtual.contextMayChange,
       unknown:virtual.unknown,catalogObservedAt:seed.loadedAt||null,catalogVisibility:seed.visibility,
@@ -968,7 +1027,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     return locations;
   }
   const sameDefinition=(a,b)=>Boolean(a&&b&&a.start===b.start&&a.end===b.end);
-  function reanalyze(){cache.clear();consoleReports.clear();for(const doc of vscode.workspace.textDocuments)if(doc.languageId==='sql'&&!doc.isClosed)analyzeDocument(doc);events.fire();}
+  function reanalyze(){cache.clear();consoleReports.clear();analyzeInTurn(vscode.workspace.textDocuments.filter(doc=>doc.languageId==='sql'&&!doc.isClosed));events.fire();}
   async function refreshMetadata(){
     if(disposed)throw new Error('SQL analysis is closed.');if(!vscode.workspace.isTrusted)throw new Error('Trust the workspace before reading SQL metadata.');
     const generation=epoch,sequence=++request,result=await catalog();
@@ -1305,9 +1364,13 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
   if(vscode.workspace.onDidOpenTextDocument)subscriptions.push(vscode.workspace.onDidOpenTextDocument(document=>{
     if(document.languageId==='sql'&&(configuredScope(document)||isProfileConsole(document)))analyzeDocument(document);
   }));
-  subscriptions.push(vscode.workspace.onDidChangeTextDocument(event=>{if(event.document.languageId==='sql')analyzeDocument(event.document);}),vscode.workspace.onDidCloseTextDocument(document=>{cache.delete(document.uri.toString());navigationCache.delete(document.uri.toString());columnOrigins.delete(document.uri.toString());ddlPreviews.delete(document.uri.toString());preparedRenames.delete(document.uri.toString());forgetConsole(document.uri.toString());consoleTypes.forget(document.uri.toString());collection.delete(document.uri);}),vscode.workspace.onDidChangeConfiguration(event=>{if(event.affectsConfiguration('rocketbrain.sql.analysis')){scopeCache.clear();navigationCache.clear();columnOrigins.clear();reanalyze();}}));
+  subscriptions.push(vscode.workspace.onDidChangeTextDocument(event=>{if(event.document.languageId==='sql')analyzeDocument(event.document);}),vscode.workspace.onDidCloseTextDocument(document=>{cache.delete(document.uri.toString());navigationCache.delete(document.uri.toString());columnOrigins.delete(document.uri.toString());ddlPreviews.delete(document.uri.toString());preparedRenames.delete(document.uri.toString());forgetConsole(document.uri.toString());looked.delete(document.uri.toString());consoleTypes.forget(document.uri.toString());collection.delete(document.uri);}),vscode.workspace.onDidChangeConfiguration(event=>{if(event.affectsConfiguration('rocketbrain.sql.analysis')){scopeCache.clear();navigationCache.clear();columnOrigins.clear();reanalyze();}}));
   if(onProjectExclusionsChanged)subscriptions.push(onProjectExclusionsChanged(()=>reanalyze()));
   if(onInspectionsChanged)subscriptions.push(onInspectionsChanged(()=>reanalyze()));
+  const ownDialects=sqlLive&&require('./sql-dialects-vscode').dialectsOf(vscode);
+  if(ownDialects)subscriptions.push(ownDialects.onDidChange(()=>reanalyze()));
+  // A file shows what it has wrong as soon as it is there to be seen, not from the first key on.
+  if(sqlLive&&vscode.window.onDidChangeVisibleTextEditors)subscriptions.push(vscode.window.onDidChangeVisibleTextEditors(()=>{for(const {document} of vscode.window.visibleTextEditors??[])if(document?.languageId==='sql'&&!document.isClosed)analyzeDocument(document);}));
   if(onKnownTablesChanged)subscriptions.push(onKnownTablesChanged(()=>reanalyze()));
   if(onDidChangeDatabase)subscriptions.push(onDidChangeDatabase(value=>{
     for(const [uri,preview] of ddlPreviews)if(preview.type==='observed')ddlPreviews.delete(uri);
@@ -1436,7 +1499,13 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     analyzeDocument(document);
   }));
   subscriptions.push(vscode.workspace.onDidChangeConfiguration(event=>{if(event.affectsConfiguration('rocketbrain.sql.project')){projectGeneration++;projectPlans.clear();lastProjectReport=null;}}));
-  if(onDidChangeProfileSessions)subscriptions.push(onDidChangeProfileSessions(()=>{consoleTypes.sessionsChanged();for(const document of vscode.workspace.textDocuments)if(document.languageId==='sql'&&!document.isClosed&&isProfileConsole(document))analyzeDocument(document);}));
+  if(onDidChangeProfileSessions)subscriptions.push(onDidChangeProfileSessions(()=>{
+    consoleTypes.sessionsChanged();
+    const open=vscode.workspace.textDocuments.filter(document=>document.languageId==='sql'&&!document.isClosed&&isProfileConsole(document));
+    // The tables of another session are asked for now, not when it is the turn of its console.
+    if(vscode.workspace.isTrusted)for(const document of open)consoleCatalog(document);
+    analyzeInTurn(open);
+  }));
   /** Reads the columns of the tables that a text of a console names, for the completion, and waits a moment for them (readColumns). */
   const columnsNamed=async(document,text)=>isProfileConsole(document)?readColumns(document,unreadTables(consoleCatalog(document),text),COLUMNS_WAIT):{isNew:false,isLate:false};
   const api={consoleCatalog,columnsNamed,catalogOf:document=>isProfileConsole(document)?consoleCatalog(document):metadata,analyzeDocument,refreshMetadata,useDdlPreview,clearDdlPreview,virtualActive,analysisOnly,scriptContextAt,virtualSchemas,documentationAt,resolveColumnOrigin,prepareRename,renameDocument,findCatalogReferences,captureCatalogFileUsages,catalogTargetAt,planCatalogRename,validateCatalogRename,catalogRenameEdit,captureExplorerTarget,captureCopyReference,projectSnapshot:()=>lastProjectReport?structuredClone(lastProjectReport):null,invalidate,onDidChange:events.event,snapshot:()=>metadata?{database:metadata.database,dialect:metadata.dialect,loadedAt:metadata.loadedAt,...(Array.isArray(metadata.sqlMode)&&{sqlMode:[...metadata.sqlMode]})}:null,dispose(){disposed=true;if(analyses.get(vscode)===api)analyses.delete(vscode);scopeCache.clear();ddlPreviews.clear();preparedRenames.clear();projectPlans.clear();consoleTypes.clear();invalidate();for(const sub of subscriptions)sub.dispose();}};

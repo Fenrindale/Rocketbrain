@@ -400,6 +400,7 @@ async function activate(context) {
     openTableData:database.openTableData,revealDatabaseObject:database.revealDatabaseObject,
     isProfileConsole:database.isProfileSql,sourceDefinition:(document,target)=>treeObjects?treeObjects.locateDefinition(document.uri,target):undefined,onDidChangeSqlFileProfile:database.onDidChangeSqlFileProfile,
     profileCatalog:database.profileCatalog,liveDialect:database.liveConsoleDialect,onDidChangeProfileSessions:database.onDidChangeProfileSessions,
+    readOnlyOf: require('./db/read-only-consoles').readOnlyConsoles(database, savedProfileOf), providerOf: document => savedProfileOf(database.consoleSourceId(document))?.provider,
     isProjectExcluded: uri => dataGripProjectAnalysis?.isExcluded(uri?.fsPath) === true,
     knownTable: (document, name) => dbConnections.ddlSources?.knows(document, name) === true, onKnownTablesChanged: dbConnections.ddlSources?.onDidChange,
     onProjectExclusionsChanged: dataGripProjectAnalysis?.onDidChangeExclusions,desktop,

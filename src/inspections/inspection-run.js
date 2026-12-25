@@ -1,7 +1,7 @@
 'use strict';
 
 const { CHECKS, problemTable } = require('./checks');
-const { SEVERITIES, inspections, toolState } = require('./profile');
+const { SEVERITIES, shownInspections, toolState } = require('./profile');
 
 // What an inspection of a scope found (Inspect Code…), kept so that its places follow the text: the problems of each file with their
 // fixes, the declarations they stand in, and the edits for a fix or for @SuppressWarnings. No part of this needs VS Code.
@@ -17,6 +17,8 @@ const FAMILIES = [[/^Java$/u, 'java'], [/^(?:ts|js)$/u, 'script'], [/^(?:css|scs
 function inspectionOf({ source, code, line }) {
   const value = typeof code === 'object' && code ? code.value : code ?? '', family = source === undefined ? /^link\./u.test(String(value)) ? 'markdown' : undefined : FAMILIES.find(([test]) => test.test(source))?.[1];
   if (!family) return undefined;
+  // A problem that looks the same whatever the profile says has a word for that behind its inspection (OWN_LEVELS).
+  if (family === 'sql') return NAMES[`sql:${String(value).split(':')[0]}`];
   return family === 'script' && /^\s*import\b(?!\s*\()/u.test(line ?? '') && NAMES[`import:${value}`] || NAMES[`${family}:${value}`];
 }
 
@@ -30,7 +32,7 @@ function stateIn(tool, order, scopes = []) {
 /** The inspections a profile switches on and Rocketbrain has a check for. */
 function wantedTools(profile, mode, { only, cleanup = false } = {}) {
   const tools = {};
-  for (const row of inspections(mode)) {
+  for (const row of shownInspections(mode)) {
     if (!CHECKS[row.id] || only && row.id !== only || cleanup && !row.cleanup) continue;
     const tool = { ...toolState(profile, row) }; if (only) { tool.on = true; tool.rest = true; tool.scopes = []; if (tool.level === 'INFORMATION') tool.level = row.level === 'INFORMATION' ? 'WARNING' : row.level; }
     if (tool.on) tools[row.id] = tool;
@@ -38,8 +40,9 @@ function wantedTools(profile, mode, { only, cleanup = false } = {}) {
   return { tools, order: only ? [] : profile.order ?? [] };
 }
 
-/** The fixes of a problem, each { fix, edits }. */
+/** The fixes of a problem, each { fix, edits }: the first stands with the problem, the others behind it. waysIn puts them there. */
 const waysOf = item => [item, ...item.more ?? []].filter(way => way.edits).map(({ fix, edits }) => ({ fix, edits }));
+const waysIn = ([first, ...more]) => ({ ...first, ...more.length ? { more } : {} });
 
 // A text that changed: the places after the change move, the ones it touches are marked.
 function shifted([start, end], from, to, by) {
@@ -56,8 +59,7 @@ class InspectedFile {
     for (const item of this.problems) {
       const place = shifted([item.start, item.end], from, to, by); if (place) [item.start, item.end] = place; else { [item.start, item.end] = [near(item.start), Math.max(near(item.start), near(item.end))]; item.isTouched = true; }
       const moved = edits => { const now = item.isTouched ? [undefined] : edits.map(([a, b, words]) => { const at = shifted([a, b], from, to, by); return at && [...at, words]; }); return now.includes(undefined) ? undefined : now; };
-      const ways = waysOf(item).map(way => ({ fix: way.fix, edits: moved(way.edits) })).filter(way => way.edits); delete item.fix; delete item.edits; delete item.more;
-      if (ways.length) { Object.assign(item, ways[0]); if (ways.length > 1) item.more = ways.slice(1); }
+      const ways = waysOf(item).map(way => ({ fix: way.fix, edits: moved(way.edits) })).filter(way => way.edits); delete item.fix; delete item.edits; delete item.more; Object.assign(item, waysIn(ways));
     }
     for (const owner of this.owners) { owner.from = near(owner.from); owner.start = near(owner.start); owner.end = near(owner.end); }
   }
@@ -121,4 +123,4 @@ function suppressStatement(file, statement, id, comment = false) {
   return isAlone ? [line, line, `${indent}//noinspection ${id}${end}`] : [statement.start, statement.start, `${end}${indent}//noinspection ${id}${end}${indent}`];
 }
 
-module.exports = { ANNOTATOR, InspectedFile, LEVEL_WORDS, ORDER, fixEdits, inspectionOf, stateIn, suppressEdit, suppressPlaces, suppressStatement, wantedTools, waysOf };
+module.exports = { ANNOTATOR, InspectedFile, LEVEL_WORDS, ORDER, fixEdits, inspectionOf, stateIn, suppressEdit, suppressPlaces, suppressStatement, wantedTools, waysIn, waysOf };

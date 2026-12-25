@@ -21,8 +21,8 @@ DataGrip 2026.3의 격리 프로젝트 grid-observe에서 2026-12-20에 보았�
 
 ## 원본과 다른 점과 내가 정한 것
 
-- 톱니 목록의 여섯 줄은 Rocketbrain에 없는 검사에 딸린 것이라 모두 꺼 두었다. 줄 사이를 옮겨 다닐 수는 있고 Enter는 아무것도 하지 않는다.
-- 원본에서는 Cancel 뒤 편집기의 경고 수도 바뀌었다. Rocketbrain에는 그 검사가 없어 안내 줄만 사라진다. 원본도 파일을 쓰지 않았으므로 Cancel은 창이 열려 있는 동안만 기억한다. 원본을 다시 시작한 뒤에도 기억하는지는 보지 않았다.
+- 톱니 목록의 여섯 줄은 이 검사가 생긴 0.496.0부터 움직인다. 무엇을 하는지는 아래 "톱니 목록의 줄"에 있다. 그 전에는 모두 꺼져 있었다.
+- 원본에서는 Cancel 뒤 편집기의 경고 수도 바뀌었다. Rocketbrain은 이 검사가 찾은 것을 편집기에 표시로 남기지 않고 안내 줄로만 알리므로 안내 줄만 사라진다. 원본도 파일을 쓰지 않았으므로 Cancel은 창이 열려 있는 동안만 기억한다. 원본을 다시 시작한 뒤에도 기억하는지는 보지 않았다.
 - SQL Dialects의 Global SQL Dialect, Project SQL Dialect, Add, Remove는 Rocketbrain에 그 기능이 없어 꺼 두었다. 도움말 단추도 꺼져 있다.
 - 방언은 표의 방언 칸을 누르거나, 줄을 고른 뒤 Edit, Space, F2로 여는 목록에서 고른다. 원본 설명이 드롭다운에서 고른다고 했지만 원본에서 그 목록을 열어 보지는 않았다. 목록은 Change SQL Dialect와 같은 35개 방언이다.
 - OK는 처음과 다른 방언이 된 줄만 쓴다. 안내 줄의 파일을 Generic SQL 그대로 두면 아무것도 쓰지 않는다. 원본 OK는 설정 창이라 누르지 않았다.
@@ -31,9 +31,26 @@ DataGrip 2026.3의 격리 프로젝트 grid-observe에서 2026-12-20에 보았�
 - 안내 줄은 프로젝트 폴더 안의 .sql 파일에만 선다. 프로젝트 밖 파일은 원본에서 보지 않았다.
 - 방언이나 데이터 소스가 없는 SQL 파일의 도구 모음(Generic SQL, <data source> 고르기)은 이번 범위가 아니다.
 
+## 톱니 목록의 줄 (0.496.0)
+
+이 목록은 SqlDialectInspection 검사의 것이다. 줄을 누르거나 Enter로 고르면 목록이 닫히고 그 일을 한다.
+
+| 줄 | 하는 일 |
+| --- | --- |
+| Edit inspection profile setting | 설정의 Editor > Inspections를 이 검사가 골라진 채로 연다. |
+| Run inspection on… | 이 검사 하나를 돌릴 범위를 묻는 창을 연다. 결과는 Problems 창의 탭에 나온다. |
+| Disable highlighting, keep fix | 프로필에서 이 검사의 심각도를 표시 없음으로 바꾼다. 안내 줄이 사라진다. |
+| Disable inspection | 프로필에서 이 검사를 끈다. 모든 파일의 안내 줄이 사라진다. |
+| Suppress for file | 파일 맨 위에 `-- noinspection SqlDialectInspectionForFile`을 넣는다. 안내 줄이 사라진다. |
+| Suppress for statement | 꺼 두었다. 원본에서도 이 검사에는 효과가 없는 줄이다. |
+
+- 꺼진 줄은 Enter와 클릭에 아무것도 하지 않고 목록도 그대로 있다.
+- 설정 창이나 검사 범위 창을 연 줄은 포커스를 그 창에 두고, 나머지 줄 뒤에는 편집기가 포커스를 받는다.
+- Run inspection on…이 여는 창은 원본의 이 목록에서 눌러 보지 않았다. Alt+Enter 목록의 같은 줄과 같은 창으로 정했다.
+
 ## 시험
 
-- test/db-sql-dialect-banner.test.js: 작업대에서 이름이 온 파일에만 안내 줄이 서고 링크 둘과 톱니가 순서대로 있는 것, Change dialect to…가 그 파일로 창을 여는 것, Cancel 뒤 같은 목록이 와도 다시 서지 않는 것, IntelliJ IDEA 모드에는 없는 것. 브라우저에서 링크와 톱니의 자리, 톱니 목록의 여섯 줄과 자리와 키, SQL Dialects의 모양과 고르기와 OK, Cancel. 확장에서 보낼 파일을 고르는 규칙(파일과 폴더와 프로젝트 전체 방언, 데이터 소스, 다른 종류 파일)과 창에서 고른 방언을 쓰는 것, 거절되는 경우.
+- test/db-sql-dialect-banner.test.js: 작업대에서 이름이 온 파일에만 안내 줄이 서고 링크 둘과 톱니가 순서대로 있는 것, Change dialect to…가 그 파일로 창을 여는 것, Cancel 뒤 같은 목록이 와도 다시 서지 않는 것, IntelliJ IDEA 모드에는 없는 것. 브라우저에서 링크와 톱니의 자리, 톱니 목록의 여섯 줄과 자리와 키와 클릭, 각 줄이 안내 줄의 파일로 부르는 명령과 그 뒤의 포커스, SQL Dialects의 모양과 고르기와 OK, Cancel. 확장에서 보낼 파일을 고르는 규칙(파일과 폴더와 프로젝트 전체 방언, 데이터 소스, 다른 종류 파일)과 창에서 고른 방언을 쓰는 것, 거절되는 경우.
 - test/db-change-sql-dialect.test.js: 방언 모듈 등록 줄에 데이터베이스 작업대가 들어간 것.
 
 ## 0.412.0 설치본에서 고친 것

@@ -86,7 +86,7 @@ test('an intention that is off takes its action away in its languages, whoever o
 
 test('the bulb goes out where the list of Alt+Enter would open nothing', async () => {
   // The three members of the bulb of Code OSS that count here.
-  const bulb = class { calls = []; constructor(editor) { this._editor = editor; } update(actions, trigger, at) { this.calls.push(['show', actions.validActions.length, trigger, at]); } hide() { this.calls.push('hide'); } gutterHide() { this.calls.push('gutter'); } };
+  const bulb = class { calls = []; constructor(editor) { this._editor = editor; } update(actions, trigger, at) { this.calls.push(['show', actions.validActions.length, trigger, at]); } hide() { this.calls.push('hide'); } getPosition() { return null; } gutterHide() { this.calls.push('gutter'); } };
   globalThis.rbBulb = bulb; const own = bulb.prototype.update; try { await load(); } finally { delete globalThis.rbBulb; }
   globalThis.rbCommands.get('rocketbrain.desktop.intentions.start')({ get: () => ({ getValue: () => undefined, onDidChangeConfiguration() {}, codeActionProvider: { all: () => [] } }) }); delete globalThis.rbCommands; assert.notEqual(bulb.prototype.update, own);
   const text = 'class A {\n    private int size;\n    Object b = new Object() { int c; };\n}\n', getOffsetAt = ({ lineNumber, column }) => text.split('\n').slice(0, lineNumber - 1).reduce((sum, line) => sum + line.length + 1, 0) + column - 1;

@@ -35,6 +35,43 @@ test('the page opens with every group closed and has the recorded places', { ski
   assert.deepEqual(view.failures, []);
 });
 
+test('the options are those of the original; one that a check reads goes into the file, the others are dim', { skip: runtime.skip }, async t => {
+  const view = await open(t), { page, side, host } = view, option = name => side.getByLabel(name, { exact: true });
+  await view.search('Deprecation'); await view.byId('Deprecation').click();
+  assert.deepEqual(await side.locator('.rb-insp-option').allTextContents(), ['Ignore inside deprecated members', 'Ignore inside non-static imports', 'Ignore overrides of deprecated abstract methods from non-deprecated supers', 'Ignore members of deprecated classes', 'Ignore in the same outermost class']);
+  assert.deepEqual(await side.locator('.rb-insp-option input').evaluateAll(list => list.map(item => [item.checked, item.disabled])), [[true, false], [true, true], [true, false], [true, true], [true, true]]);
+  await option('Ignore inside deprecated members').uncheck(); assert.equal(await view.changed(), true); assert.equal(await view.byId('Deprecation').evaluate(row => row.classList.contains('rb-insp-changed')), true);
+  await option('Ignore inside deprecated members').check(); assert.equal(await view.changed(), false, 'the usual value is no change'); await option('Ignore inside deprecated members').uncheck();
+  assert.equal(await view.apply(), ''); assert.match(host.disk.get(`${IDEA}Project_Default.xml`), /class="Deprecation"[^\n]*>\n\s*<option name="IGNORE_INSIDE_DEPRECATED" value="false" \/>/u); assert.equal(await option('Ignore inside deprecated members').isChecked(), false);
+  // Without its inspection an option has nothing to change.
+  await view.byId('Deprecation').locator('input').click(); assert.equal(await option('Ignore inside deprecated members').isDisabled(), true); assert.deepEqual(view.failures, []);
+});
+
+test('numbers, texts, choices, lists and tables are changed in place', { skip: runtime.skip }, async t => {
+  const { page, side, failures } = await open(t);
+  const panel = { usable: ['most', 'word', 'pick', 'list', 'a', 'b', 'tick', 'inner', 'one', 'deep', 'two'], controls: [
+    { kind: 'number', label: 'At most|lines', name: 'most', usual: 3, min: 1, max: 9 }, { kind: 'text', label: 'Word:', name: 'word', usual: 'x', width: 8 }, { kind: 'wide', label: 'Unread:', name: 'unread', usual: 'u' },
+    { label: 'Tick', name: 'tick', usual: false, children: [{ kind: 'choice', name: 'pick', usual: 'k', choices: [['k', 'Key'], ['l', 'Lock']] }, { label: 'Inner', name: 'inner', usual: false }] },
+    { kind: 'list', label: 'Names:', name: 'list', usual: ['p', 'q'] }, { kind: 'table', label: 'Pairs:', columns: [{ label: 'Class', name: 'a', usual: ['A'] }, { label: 'Method', name: 'b', usual: ['m'] }] },
+    { kind: 'tabs', children: [{ kind: 'tab', label: 'First', children: [{ kind: 'group', label: 'Group', children: [{ label: 'Deep', name: 'deep', usual: true }] }] }, { kind: 'tab', label: 'Second', children: [{ kind: 'link', label: 'Elsewhere', page: 'Editor > Code Style' }] }] },
+    { kind: 'boxes', children: [{ label: 'One', name: 'one', usual: true }, { label: 'Two', name: 'two', usual: false, children: [{ kind: 'number', label: 'Two at most', name: 'other', usual: 1, min: 0, max: 2 }] }] }] };
+  await page.evaluate(panel => { window.places = []; const rows = made.inspectionOptionRows(document, panel, { word: 'y' }, { enabled: true, change: values => { window.values = values; }, openPage: path => places.push(path) }), box = document.createElement('div'); box.className = 'rb-insp-lower'; box.append(...rows); document.querySelector('.rb-insp-side').replaceChildren(box); }, panel);
+  const now = () => page.evaluate(() => window.values), named = name => side.getByLabel(name, { exact: true }), rows = name => named(name).locator('[role=option]').evaluateAll(list => list.map(row => [...row.children].map(cell => cell.textContent).join(' ')));
+  // A number beyond its limits isn't taken, and the field shows again what counts.
+  await named('At most lines').fill('12'); assert.equal(await now(), undefined); await named('At most lines').press('Tab'); assert.equal(await named('At most lines').inputValue(), '3'); await named('At most lines').fill('7'); assert.deepEqual(await now(), { most: 7, word: 'y' });
+  assert.equal(await named('Word:').inputValue(), 'y'); await named('Word:').fill('x'); assert.deepEqual(await now(), { most: 7 }, 'the usual word is no change'); assert.equal(await named('Unread:').isDisabled(), true);
+  // What stands inside of a check box needs its tick.
+  const choice = side.locator('.rb-insp-option-line select'); assert.equal(await choice.isDisabled(), true); assert.equal(await named('Inner').isDisabled(), true); await named('Tick').check(); await choice.selectOption('Lock'); await named('Inner').check(); assert.deepEqual(await now(), { most: 7, tick: true, pick: 'l', inner: true });
+  // A list: Add starts a row, Enter keeps it, Escape or no word leaves it out, a double click changes one, Remove takes the chosen one.
+  const names = side.locator('.rb-insp-option-list').first(), field = names.locator('input'); assert.equal(await names.getByTitle('Remove').isDisabled(), true); await names.getByTitle('Add').click(); await field.fill('r'); await field.press('Enter'); assert.deepEqual(await rows('Names:'), ['p', 'q', 'r']);
+  await names.getByTitle('Add').click(); await field.press('Escape'); assert.deepEqual(await rows('Names:'), ['p', 'q', 'r']); await names.locator('[role=option]').first().dblclick(); await field.fill('pp'); await field.press('Enter'); assert.deepEqual((await now()).list, ['pp', 'q', 'r']);
+  await names.locator('[role=option]').nth(1).click(); await names.getByTitle('Remove').click(); assert.deepEqual((await now()).list, ['pp', 'r']); await named('Names:').press('ArrowDown'); await named('Names:').press('Alt+Delete'); assert.deepEqual((await now()).list, ['pp']);
+  const pairs = side.locator('.rb-insp-option-list').nth(1); await pairs.getByTitle('Add').click(); await pairs.locator('input').fill('B'); await pairs.locator('input').press('Tab'); await pairs.locator('input').fill('n.*'); await pairs.locator('input').press('Enter'); assert.deepEqual(await rows('Pairs:'), ['A m', 'B n.*']); assert.deepEqual([(await now()).a, (await now()).b], [['A', 'B'], ['m', 'n.*']]);
+  assert.equal(await named('Deep').isVisible(), true); await side.getByRole('tab', { name: 'Second' }).click(); assert.equal(await named('Deep').isVisible(), false); await side.getByRole('button', { name: 'Elsewhere' }).click(); assert.deepEqual(await page.evaluate(() => places), ['Editor > Code Style']);
+  const two = named('Two at most'); assert.equal(await two.isVisible(), false); await side.locator('.rb-insp-option-name').nth(1).locator('span').click(); assert.equal(await two.isVisible(), true); assert.equal(await two.isDisabled(), true); await named('Two').check(); assert.equal((await now()).two, true); assert.equal(await two.isDisabled(), true, 'no check reads it');
+  assert.deepEqual(failures, []);
+});
+
 test('the search leaves what it finds open; a row shows its description, its place and its options', { skip: runtime.skip }, async t => {
   const view = await open(t), { page, side } = view;
   await view.search('deprecated api usage');

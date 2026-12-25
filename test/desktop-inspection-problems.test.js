@@ -126,12 +126,14 @@ test('the sources of the tools are known, and the command keeps one filter', () 
 
 test('an open Java file leaves its inspections to the live ones, and a problem tells its inspection', () => {
   const { markers, services } = shared, run = (id, ...args) => commands.get(id)({ get: id => services[id] }, ...args);
-  run('rocketbrain.desktop.inspections.use', { scoped: false, problems: { 'java:1': 'One', 'own:Two': 'Two' }, rows: { One: { name: 'One shown', ...state(true) }, Two: { name: 'Two shown', ...state(true) } } });
+  run('rocketbrain.desktop.inspections.use', { scoped: false, problems: { 'java:1': 'One', 'own:Two': 'Two', 'sql:Three:unused': 'Three:unused' }, rows: { One: { name: 'One shown', ...state(true) }, Two: { name: 'Two shown', ...state(true) }, 'Three:unused': { name: 'Three shown', ...state(true) } } });
   const own = [java('1'), java('7', { severity: 8 })], found = { source: 'Rocketbrain', code: 'Two', severity: 4, startLineNumber: 1 }, list = name => [...markers.list('jdt', name), ...markers.list('live', name)].map(([code]) => code);
   for (const name of ['d:/L.java', 'd:/M.java']) { markers.api.changeOne('jdt', uri(name), own); markers.api.changeOne('live', uri(name), [found]); } assert.deepEqual(list('d:/L.java'), ['1', '7', 'Two']);
   // The address may be written otherwise; errors without an inspection stay, and so does what comes later.
   run('rocketbrain.desktop.inspections.live', 'file:///d%3A/L.java', true); assert.deepEqual([list('d:/L.java'), list('d:/M.java')], [['7', 'Two'], ['1', '7', 'Two']]); markers.api.changeOne('jdt', uri('d:/L.java'), [java('1'), java('8', { severity: 8 })]); assert.deepEqual(list('d:/L.java'), ['8', 'Two']);
   assert.deepEqual([...run('rocketbrain.desktop.inspections.of', 'file:///d%3A/L.java', [java('1'), undefined, java('7'), found])], [{ id: 'One', name: 'One shown' }, undefined, undefined, { id: 'Two', name: 'Two shown' }]);
+  // What keeps its own look is the same inspection to the profile, the settings and Run Inspection.
+  assert.deepEqual([...run('rocketbrain.desktop.inspections.of', 'file:///d%3A/a.sql', [{ source: 'Rocketbrain SQL', code: 'Three:unused', severity: 4, startLineNumber: 1 }])], [{ id: 'Three', name: 'Three shown' }]);
   run('rocketbrain.desktop.inspections.live', 'file:///d%3A/L.java', false); assert.deepEqual(list('d:/L.java'), ['1', '8', 'Two']);
 });
 

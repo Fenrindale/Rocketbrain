@@ -1,8 +1,8 @@
 'use strict';
 
 // An inspection profile in the files IntelliJ IDEA and DataGrip keep in a project (.idea/inspectionProfiles): what differs from the
-// defaults of catalog.json, one inspection_tool element for each inspection. What Rocketbrain does not know, such as the options of an
-// inspection, is kept as it stands in the file.
+// defaults of catalog.json, one inspection_tool element for each inspection. What Rocketbrain does not know is kept as it stands in the file,
+// and so are the options of an inspection, which options.js reads and writes.
 
 const CATALOG = require('./catalog.json');
 
@@ -36,6 +36,16 @@ function inspections(mode) {
     parsed.set(kind, rows);
   }
   return parsed.get(kind);
+}
+const SQL = new Set(['MySQL', 'Oracle', 'PostgreSQL', 'SQL', 'SQL server']);
+let withSql;
+/** Those that a mode looks for and its Inspections page shows. The list of IntelliJ IDEA was recorded without SQL. As Rocketbrain inspects SQL files there too, its groups stand among the others, by name. */
+function shownInspections(mode) {
+  if (mode === 'database') return inspections(mode); if (withSql) return withSql;
+  const groups = Object.entries(Object.groupBy(inspections('database').filter(row => SQL.has(row.group)), row => row.group)); withSql = [...inspections(mode)];
+  const home = row => row.group.split(' > ')[0].toLowerCase();
+  for (const [name, rows] of groups) { const at = withSql.findIndex(row => home(row) > name.toLowerCase()); withSql.splice(at < 0 ? withSql.length : at, 0, ...rows); }
+  return withSql;
 }
 
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
@@ -77,16 +87,20 @@ const option = (element, name) => element?.children.find(item => item.name === '
 
 // A level an older or newer version names is kept; one Rocketbrain does not know shows like a warning.
 const levelOf = value => typeof value === 'string' && value.length <= 80 && value ? value : 'WARNING';
+// Some inspections keep options beside the state, as attributes of the same element.
+const STATE = new Set(['class', 'name', 'level', 'enabled', 'enabled_by_default', 'editorAttributes']);
+const moreOf = ({ attributes }) => { const more = Object.entries(attributes).filter(([name]) => !STATE.has(name)); return more.length ? { more: Object.fromEntries(more) } : {}; };
 const readTool = element => {
   const { attributes } = element;
   return {
+    ...moreOf(element),
     on: attributes.enabled !== 'false',
     level: levelOf(attributes.level),
     highlight: attributes.editorAttributes || '',
     // The state of everything that is in none of the scopes.
     rest: attributes.enabled_by_default === undefined ? attributes.enabled !== 'false' : attributes.enabled_by_default !== 'false',
     scopes: element.children.filter(item => item.name === 'scope' && item.attributes.name).map(scope => ({ name: scope.attributes.name,
-      on: scope.attributes.enabled !== 'false', level: levelOf(scope.attributes.level), highlight: scope.attributes.editorAttributes || '',
+      on: scope.attributes.enabled !== 'false', level: levelOf(scope.attributes.level), highlight: scope.attributes.editorAttributes || '', ...moreOf(scope),
       kept: scope.children.map(item => item.source) })),
     kept: element.children.filter(item => item.name !== 'scope').map(item => item.source),
   };
@@ -117,12 +131,13 @@ const indented = (source, depth) => {
   const own = lines.slice(1).map(line => line.trim() ? '  '.repeat(depth) + line.slice(Number.isFinite(strip) ? strip : 0) : line);
   return '  '.repeat(depth) + [lines[0], ...own].join('\n');
 };
-const attributesOf = (level, on, highlight, more = '') => ` level="${encode(level)}" enabled="${on}"${more}${highlight ? ` editorAttributes="${encode(highlight)}"` : ''}`;
+const written = attributes => Object.entries(attributes || {}).map(([name, value]) => ` ${name}="${encode(value)}"`).join('');
+const attributesOf = ({ level, on, highlight, more }) => ` level="${encode(level)}" enabled="${on}"${highlight ? ` editorAttributes="${encode(highlight)}"` : ''}${written(more)}`;
 
 function writeProfile(profile, { project = true } = {}) {
   const base = project ? 2 : 1, pad = depth => '  '.repeat(depth), lines = [];
   if (project) lines.push('<component name="InspectionProjectProfileManager">');
-  lines.push(`${pad(base - 1)}<profile version="1.0"${Object.entries(profile.attributes || {}).map(([key, value]) => ` ${key}="${encode(value)}"`).join('')}>`);
+  lines.push(`${pad(base - 1)}<profile version="1.0"${written(profile.attributes)}>`);
   lines.push(`${pad(base)}<option name="myName" value="${encode(profile.name)}" />`);
   if (profile.description) lines.push(`${pad(base)}<option name="myDescription" value="${encode(profile.description)}" />`);
   if (profile.order?.length) {
@@ -133,11 +148,11 @@ function writeProfile(profile, { project = true } = {}) {
   for (const id of Object.keys(profile.tools).sort()) {
     const tool = profile.tools[id];
     const head = `${pad(base)}<inspection_tool class="${encode(id)}" enabled="${tool.on}" level="${encode(tool.level)}" enabled_by_default="${tool.scopes.length ? tool.rest : tool.on}"` +
-      (tool.highlight ? ` editorAttributes="${encode(tool.highlight)}"` : '');
+      (tool.highlight ? ` editorAttributes="${encode(tool.highlight)}"` : '') + written(tool.more);
     if (!tool.scopes.length && !tool.kept?.length) { lines.push(`${head} />`); continue; }
     lines.push(`${head}>`);
     for (const scope of tool.scopes) {
-      const start = `${pad(base + 1)}<scope name="${encode(scope.name)}"${attributesOf(scope.level, scope.on, scope.highlight)}`;
+      const start = `${pad(base + 1)}<scope name="${encode(scope.name)}"${attributesOf(scope)}`;
       if (scope.kept?.length) lines.push(`${start}>`, ...scope.kept.map(source => indented(source, base + 2)), `${pad(base + 1)}</scope>`);
       else lines.push(`${start} />`);
     }
@@ -155,7 +170,7 @@ function toolState(profile, row) {
   const own = profile?.tools[row.id];
   return own || { on: row.on, level: row.level, highlight: '', rest: row.on, scopes: [], kept: [] };
 }
-const sameAsDefault = (row, tool) => tool.on === row.on && tool.level === row.level && !tool.scopes.length && !tool.kept?.length && (!tool.highlight || tool.highlight === row.highlight);
+const sameAsDefault = (row, tool) => tool.on === row.on && tool.level === row.level && !tool.scopes.length && !tool.kept?.length && !tool.more && (!tool.highlight || tool.highlight === row.highlight);
 
 const text = (value, limit) => typeof value === 'string' && value.length <= limit && !/[\0-\x08\x0b\x0c\x0e-\x1f]/u.test(value);
 // What the page sends back, checked before anything is written. What the file had and the page does not show comes from before.
@@ -176,9 +191,9 @@ function checkedProfile(value, before) {
     if (!/^[\w.$ -]{1,200}$/u.test(id)) throw Error('An inspection of the profile cannot be saved.');
     const scopes = Array.isArray(tool?.scopes) ? tool.scopes : [];
     if (scopes.length > 200 || scopes.some(scope => !text(scope?.name, 200) || !scope.name)) throw Error('A scope of the profile cannot be saved.');
-    const old = before?.tools[id];
-    tools[id] = { ...state(tool), rest: scopes.length ? tool.rest === true : tool.on === true, kept: old?.kept || [],
-      scopes: scopes.map(scope => ({ name: scope.name, ...state(scope), kept: old?.scopes.find(item => item.name === scope.name)?.kept || [] })) };
+    const old = before?.tools[id], more = item => item?.more ? { more: item.more } : {};
+    tools[id] = { ...state(tool), ...more(old), rest: scopes.length ? tool.rest === true : tool.on === true, kept: old?.kept || [],
+      scopes: scopes.map(scope => { const own = old?.scopes.find(item => item.name === scope.name); return { name: scope.name, ...state(scope), ...more(own), kept: own?.kept || [] }; }) };
   }
   return { name, description: value.description ?? '', order, tools, attributes: before?.attributes || {}, kept: before?.kept || [] };
 }
@@ -198,5 +213,5 @@ function writeProfilesSettings({ name, project, kept = [] }) {
 // The file of a profile, named after it as the original does: what a file name cannot hold becomes an underscore.
 const profileFileName = name => `${name.replace(/[^\p{L}\p{N}.-]+/gu, '_').replace(/^\.+/u, '_').slice(0, 100) || '_'}.xml`;
 
-module.exports = { PROJECT_DEFAULT, IDE_DEFAULT, SEVERITIES, SHOWN_AS, inspections, readProfile, writeProfile, newProfile, toolState, sameAsDefault, checkedProfile,
+module.exports = { PROJECT_DEFAULT, IDE_DEFAULT, SEVERITIES, SHOWN_AS, encode, inspections, shownInspections, readXml, readProfile, writeProfile, newProfile, toolState, sameAsDefault, checkedProfile,
   readProfilesSettings, writeProfilesSettings, profileFileName };
