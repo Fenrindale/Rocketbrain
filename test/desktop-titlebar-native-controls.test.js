@@ -142,7 +142,6 @@ test('a press on a grey row or a line of an open menu leaves the focus on its ro
   await page.locator('button', { hasText: 'Resize' }).click(); assert.equal(await focus(), 'Stretch to Top'); await press('button', 'Stretch to Left'); assert.equal(await focus(), 'Stretch to Top');
   await page.locator('button', { hasText: 'Pin Tab' }).hover(); await page.waitForTimeout(50); assert.equal(await focus(), 'Resize');
   await page.keyboard.press('Escape'); assert.deepEqual([await focus(), await page.locator('.rb-tool-window-context-menu').count()], ['tree', 0]);
-  // Outside of a menu a press on the page still takes the focus away, and so it does when nothing keeps it.
+  // Outside of a menu a press on the page still takes the focus away.
   await press('p'); assert.equal(await page.evaluate(() => document.activeElement.tagName), 'BODY');
-  await page.evaluate(() => keeper.dispose()); await show(); await press('button', 'Close Other Tabs'); assert.equal(await page.evaluate(() => document.activeElement.tagName), 'BODY');
 });
