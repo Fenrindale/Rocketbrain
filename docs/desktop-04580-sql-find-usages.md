@@ -53,6 +53,7 @@ DataGrip 2026.3(grid-observe)에서 2026-12-22에 보았다. 콘솔에 시험용
 - 종의 툴팁은 Code OSS의 것("No Notifications", "N New Notifications")이다. 새 알림 수는 Notifications 창을 열어도 줄지 않는다.
 - Database 모드 왼쪽 아래 막대의 Notifications 버튼은 그대로 두었다. 원본은 이 프로필에서 도구 창 막대를 보여 주지 않아 버튼 자리를 보지 못했다.
 - 데이터 소스가 없는 SQL 파일은 이 앱의 완성과 검사처럼 Database Explorer가 보여 주는 소스로 이름을 읽는다. 원본의 cte.sql(데이터 소스 없음)에서는 이름이 풀리지 않아 빨간 글이 떴다.
+- 0.496.0부터 Database Explorer의 줄에서 찾으면 그 줄의 데이터 소스에서만 찾는다. 연결되지 않았으면 그렇다고 말한다. 연결된 서버의 다른 스키마에 있는 테이블에서는 "Cannot search for usages from this location."이 나온다.
 
 ## 시험
 

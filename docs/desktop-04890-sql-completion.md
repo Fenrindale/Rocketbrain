@@ -18,7 +18,7 @@ DataGrip 2026.3, second.sqlite의 콘솔에서 목록 43곳과 받아들이기 8
 
 - src/db/sql-suggest.js: 커서 자리의 종류를 정하고 그 자리의 목록을 만든다. SQLite와 MySQL, MariaDB의 키워드를 따로 두고, 나머지 엔진은 함께 쓴다.
 - src/db/sql-suggest-vscode.js: 데스크톱 앱의 모든 SQL 편집기가 이 목록 하나를 쓴다. 넷으로 나뉘어 있던 앞의 목록은 쉰다. 고른 것은 다음에 앞에 나온다(300개까지, 이 컴퓨터에만).
-- 한 번 읽은 데이터 소스의 테이블과 열의 이름, 타입을 이 컴퓨터에 남겨 두고, 다시 연결하기 전에도 쓴다(src/db/sql-suggest-vscode.js `keptStructures`).
+- 한 번 읽은 데이터 소스의 테이블과 열의 이름, 타입을 이 컴퓨터에 남겨 두고, 다시 연결하기 전에도 쓴다(src/db/sql-suggest-vscode.js `keptStructures`). 0.496.0부터 MySQL과 MariaDB는 키, 주석, 기본값, check의 글까지 담은 스키마 전체를 src/db/source-contents.js가 남긴다.
 - src/db/sql-type-hint.js: 함수 이름을 SQLite 117개로 늘렸다.
 
 ## 정한 것과 남은 것

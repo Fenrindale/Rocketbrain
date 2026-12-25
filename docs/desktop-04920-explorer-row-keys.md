@@ -51,5 +51,5 @@ DataGrip 2026.3의 Database Explorer에서 줄을 고르고 키를 눌러 봤다
 - SQLite 콘솔의 Ctrl+Shift+I는 테이블의 문장을, 프로젝트 SQL 파일의 별칭에서는 별칭이 나온 자리를 보였다. Alt+F1은 콘솔과 파일에서 같은 목록을 열었다.
 - 컬럼의 정의 창은 열리지 않았다. SQLite에서는 "code is no longer in the file. Refresh Database Explorer."가, MariaDB에서는 "Choose an object type supported by the connected database version."이 나왔다. 테스트가 컬럼의 문장을 대역으로만 만들어서 놓쳤다. 0.493.0에서 고친다.
 - MariaDB 콘솔에서 테이블에 Ctrl+Shift+I를 누르면 URI 오류가 나왔다. 데이터 소스 이름이 비어 있을 때 생긴다. 0.493.0에서 고친다.
-- 연결하지 않은 MariaDB 데이터 소스는 화살표나 두 번 클릭으로 연결되지 않았다. 원본에서 어떤지는 아직 보지 않았다.
+- 연결하지 않은 MariaDB 데이터 소스는 화살표나 두 번 클릭으로 연결되지 않았다. 그 뒤에 원본을 보니 테이블이나 정의를 열 때 스스로 연결한다. 0.496.0에서는 연결하라고 말하고, 스스로 연결하는 일은 그 뒤의 버전에서 한다.
 - 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 253개(꺼짐 68)다. 두 모드를 합친 켜진 행은 674개로, 원본 메뉴 행 841개의 80.1%다.
