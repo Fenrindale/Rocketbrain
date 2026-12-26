@@ -124,7 +124,7 @@ api.postMessage({ kind: 'ready' });
 }
 
 // rowOf, current and title stand in for the Project tree when another window compares its rows (createFilesCompare).
-function createProjectCompare(vscode, { project, projectView, isDisposed, rowOf, current: stillCurrent, title: chooserTitle }) {
+function createProjectCompare(vscode, { project, projectView, isDisposed, rowOf, pairOf = () => undefined, current: stillCurrent, title: chooserTitle }) {
   const panels = new Set();
   function projectItem(item) {
     if (rowOf) return rowOf(item);
@@ -214,6 +214,8 @@ function createProjectCompare(vscode, { project, projectView, isDisposed, rowOf,
     return compare(left.resourceUri, right.resourceUri);
   }
   async function compareWith(item) {
+    // Two chosen rows are compared with each other.
+    const pair = pairOf(item); if (pair) return compare(...pair.map(row => projectItem(row).resourceUri));
     const selected = projectItem(item), selectedKind = await kind(selected.resourceUri);
     if (!['file', 'directory'].includes(selectedKind)) throw Error('Select a file or directory.');
     const chosen = await vscode.window.showOpenDialog({ title: chooserTitle ?? (selectedKind === 'file' ? 'Compare With File' : 'Compare With Directory'),
@@ -258,14 +260,15 @@ const FILES_ROWS = new Set(['rocketbrain.dbFiles.file', 'rocketbrain.dbFiles.fil
 /** Compare With… (Ctrl+D) on a file or directory row of the Files window of the Database mode (docs/desktop-03610-files-compare-with.md). */
 function createFilesCompare(vscode, { filesSelection, isDisposed }) {
   const rowOf = item => {
-    const row = item?.resourceUri ? item : filesSelection();
+    const row = item?.resourceUri ? item : [filesSelection()].flat()[0];
     if (isDisposed() || !FILES_ROWS.has(row?.contextValue) || !localUri(row.resourceUri) || !vscode.workspace.getWorkspaceFolder?.(row.resourceUri)) {
       throw Error('Select a local file or directory of the project in Files.');
     }
     return row;
   };
+  const pairOf = item => { const all = [filesSelection()].flat(); return all.length === 2 && (!item?.resourceUri || all.includes(item)) ? all : undefined; };
   // DataGrip names its chooser "Select File to Compare" for a file and for a directory alike.
-  return createProjectCompare(vscode, { isDisposed, rowOf, current: () => true, title: 'Select File to Compare' });
+  return createProjectCompare(vscode, { isDisposed, rowOf, pairOf, current: () => true, title: 'Select File to Compare' });
 }
 
 module.exports = { directoryCompareHtml, createProjectCompare, createFilesCompare };

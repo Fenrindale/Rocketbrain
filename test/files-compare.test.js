@@ -57,6 +57,14 @@ test('a file row of Files opens the chooser DataGrip shows and compares the chos
   assert.equal(h.calls.length, 1);
 });
 
+test('two chosen rows of Files are compared with each other without a chooser; a menu on a third row asks for its other side', async t => {
+  const h = host(t), pair = [h.row('sql/left.sql'), h.row('sql/right.sql')], files = createFilesCompare(h.vscode, { filesSelection: () => pair, isDisposed: () => false });
+  for (const row of [undefined, pair[1]]) await files.compareWith(row);
+  assert.equal(h.asked.length, 0); assert.deepEqual(h.calls.map(call => call[3]), ['left.sql ↔ right.sql', 'left.sql ↔ right.sql']);
+  h.answers.push(undefined); await files.compareWith(h.row('other/left.sql')); assert.deepEqual([h.asked.length, h.calls.length], [1, 2]);
+  pair[1] = h.row('sql', 'directory'); await assert.rejects(files.compareWith(), /two files or two directories/u);
+});
+
 test('a directory row of Files compares the chosen directory in the Compare Directories window', async t => {
   const h = host(t);
   const files = createFilesCompare(h.vscode, { filesSelection: () => undefined, isDisposed: () => false });

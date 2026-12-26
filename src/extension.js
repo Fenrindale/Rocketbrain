@@ -347,18 +347,18 @@ async function activate(context) {
     { ...database.projectTree(), getMode: () => workspaceMode === 'datagrip' ? 'database' : 'java', filesSelection: dataGripFiles.selectedItem,
       copyrightHeader: javaUtilities.defaultCopyrightHeader, refreshFiles: dataGripFiles.refresh }));
   if (desktop && database.projectTree?.()) context.subscriptions.push(require('./project-files-vscode').registerProjectFiles(context, vscode,
-    { ...database.projectTree(), java, getMode: () => workspaceMode === 'datagrip' ? 'database' : 'java', filesSelection: dataGripFiles.selectedItem,
+    { ...database.projectTree(), java, getMode: () => workspaceMode === 'datagrip' ? 'database' : 'java', filesSelection: dataGripFiles.selectedItems,
       refreshFiles: dataGripFiles.refresh }));
   // The dialect a file has from SQL Dialects, for Extract Routine below.
   let sqlFileDialect = () => undefined;
   // Reformat Code on a file or directory row of the Files window (src/project-reformat-vscode.js).
   if (desktop) {
-    const filesReformat = require('./project-reformat-vscode').createFilesReformat(vscode, { filesSelection: dataGripFiles.selectedItem, isDisposed: () => false });
+    const filesReformat = require('./project-reformat-vscode').createFilesReformat(vscode, { filesSelection: dataGripFiles.selectedItems, isDisposed: () => false });
     context.subscriptions.push(vscode.commands.registerCommand('rocketbrain.db.files.reformatCode', async item => {
       try { return await filesReformat.reformatCode(item); } catch (error) { void vscode.window.showErrorMessage(`Reformat Code: ${error.message}`); }
     }));
     // Compare With… on a file or directory row of the Files window (src/project-compare-vscode.js).
-    const filesCompare = require('./project-compare-vscode').createFilesCompare(vscode, { filesSelection: dataGripFiles.selectedItem, isDisposed: () => false });
+    const filesCompare = require('./project-compare-vscode').createFilesCompare(vscode, { filesSelection: dataGripFiles.selectedItems, isDisposed: () => false });
     context.subscriptions.push(filesCompare, vscode.commands.registerCommand('rocketbrain.db.files.compareWith', async item => {
       try { return await filesCompare.compareWith(item); } catch (error) { void vscode.window.showErrorMessage(`Compare With: ${error.message}`); }
     }), vscode.commands.registerCommand('rocketbrain.db.files.compareFileWithEditor', async item => {
@@ -371,7 +371,7 @@ async function activate(context) {
     dbConnections.attachSqlFileDialect?.(sqlFileDialect);
     // Attach Data Source on an SQL file of the Files window (src/db/attach-data-source-vscode.js).
     context.subscriptions.push(require('./db/attach-data-source-vscode').registerAttachDataSource(vscode, { getMode: () => workspaceMode, database,
-      sources: dataGripFiles.dataSources, fileDialect: uri => sqlDialects.dialectIdFor(uri), filesSelection: dataGripFiles.selectedItem, refresh: dataGripFiles.refresh }));
+      sources: dataGripFiles.dataSources, fileDialect: uri => sqlDialects.dialectIdFor(uri), filesSelection: dataGripFiles.selectedItems, refresh: dataGripFiles.refresh }));
   }
   if (desktop && database.projectTree?.()) require('./find-in-files-vscode').registerFindInFiles(context, vscode,
     { ...database.projectTree(), fileScopes: fileScopes(), specialRoots: dataGripFiles.specialRoots, filesSelection: dataGripFiles.selectedItem,

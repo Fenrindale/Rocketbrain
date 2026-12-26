@@ -57,14 +57,14 @@ function createProjectReformat(vscode, { project, projectView, isDisposed }) {
   return createReformat(vscode, { rows, isDisposed, mask: '*.java', width: 585 });
 }
 
-/** Reformat Code on a row of the Files window: a file or a directory of the project (src/db/datagrip-files-vscode.js). */
+/** Reformat Code on the rows of the Files window: files and directories of the project (src/db/datagrip-files-vscode.js). */
 function createFilesReformat(vscode, { filesSelection, isDisposed }) {
   function rows(item) {
-    const row = item?.resourceUri ? item : filesSelection();
-    if (isDisposed() || !FILES_ROWS.has(row?.contextValue) || !localUri(row.resourceUri) || !vscode.workspace.getWorkspaceFolder?.(row.resourceUri)) {
+    const all = [filesSelection()].flat(), chosen = !item?.resourceUri || all.includes(item) ? all : [item];
+    if (isDisposed() || !chosen.length || chosen.some(row => !FILES_ROWS.has(row?.contextValue) || !localUri(row.resourceUri) || !vscode.workspace.getWorkspaceFolder?.(row.resourceUri))) {
       throw Error('Select a local file or directory of the project in Files.');
     }
-    return [{ uri: row.resourceUri, directory: row.contextValue === 'rocketbrain.dbFiles.directory' }];
+    return chosen.map(row => ({ uri: row.resourceUri, directory: row.contextValue === 'rocketbrain.dbFiles.directory' }));
   }
   // DataGrip offers *.sql as the mask of a directory; its "Reformat Code" was 574 wide there.
   return createReformat(vscode, { rows, isDisposed, mask: '*.sql', width: 574 });

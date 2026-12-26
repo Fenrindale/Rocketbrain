@@ -179,6 +179,11 @@ test('the Files window runs Reformat Code on its file and directory rows with Da
   view.answers.push({ action: 'ok', checks: [] });
   await files.reformatCode({ ...row('sql/typed.sql'), contextValue: 'rocketbrain.dbFiles.file.typed' });
   assert.equal(view.read('sql/typed.sql'), 'select 3\n');
+  // Several chosen rows are asked about together; a menu on another row is for that row alone.
+  for (const name of ['a', 'b', 'c']) view.write(`sql/${name}.sql`, 'select 4   \n');
+  chosen = [row('sql/a.sql'), row('sql/b.sql')]; view.answers.push({ action: 'ok', checks: [] }); await files.reformatCode();
+  assert.equal(view.asked.at(-1).title, 'Reformat Files'); assert.deepEqual(['a', 'b', 'c'].map(name => view.read(`sql/${name}.sql`).endsWith('4\n')), [true, true, false]);
+  view.answers.push({ action: 'ok', checks: [] }); await files.reformatCode(row('sql/c.sql')); assert.equal(view.read('sql/c.sql'), 'select 4\n');
   // A console or a row outside the project is refused.
   await assert.rejects(files.reformatCode({ resourceUri: view.Uri.file(path.join(view.root, 'sql/notes.sql')), contextValue: 'rocketbrain.dbFiles.console' }), /in Files/u);
   await assert.rejects(files.reformatCode({ resourceUri: view.Uri.file(path.join(os.tmpdir(), 'elsewhere.sql')), contextValue: 'rocketbrain.dbFiles.file' }), /in Files/u);

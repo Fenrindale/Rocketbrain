@@ -78,14 +78,14 @@ function registerAttachDataSource(vscode, { getMode, database, sources = () => [
   async function attach(item) {
     if (getMode?.() !== 'datagrip') throw Error('Attach Data Source is a DataGrip mode action.');
     if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before attaching a data source.');
-    const row = item?.resourceUri ? item : filesSelection();
-    const uri = row?.resourceUri;
-    if (!isSqlUri(vscode, uri)) throw Error('Select an SQL file in Files.');
+    const chosenRows = [filesSelection()].flat(), files = (!item?.resourceUri || chosenRows.includes(item) ? chosenRows : [item]).map(row => row?.resourceUri);
+    if (!files.length || !files.every(uri => isSqlUri(vscode, uri))) throw Error('Select an SQL file in Files.');
     const all = sources();
     if (!all.length) throw Error('Add a data source before attaching one to a SQL file.');
-    const rows = attachRows(all, fittingSources(all, enginesOfDialect(dialectOf(uri))));
+    // Several files get one data source. One that fits only some of their dialects stands under All; a file without a dialect takes any.
+    const engines = files.map(uri => enginesOfDialect(dialectOf(uri))).filter(Boolean), rows = attachRows(all, engines.length ? engines.map(own => fittingSources(all, own)).reduce((both, own) => both.filter(source => own.includes(source))) : []);
     const chosen = await vscode.commands.executeCommand('rocketbrain.desktop.newListPopup', { title: 'Data Sources', width: 251, rows });
-    return attachChosen(uri, chosen);
+    let result; for (const uri of files) result = await attachChosen(uri, chosen); return result;
   }
   // Detach Data Source leaves the file without one, as the row says; the database workbench closes the session it had alone.
   async function detach(uri) {

@@ -285,6 +285,8 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
   }
 
   function selected(node) { return node || view?.activeItem; }
+  /** All chosen rows: of a menu, which tells them, or of the window. A menu on a row that is not chosen is for that row alone. */
+  const allSelected = (item, items) => Array.isArray(items) && items.length ? items : item?.resourceUri || item?.kind ? [item] : view?.selection?.length ? [...view.selection] : view?.activeItem ? [view.activeItem] : [];
   // New Query Console does not ask: it belongs to the data source selected in Database Explorer, else to the one of the editor in front.
   function sourceInFocus() {
     const node = database?.selectedDatabaseExplorerItem?.(), source = rowSource(node);
@@ -469,9 +471,12 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
     const document = await vscode.workspace.openTextDocument(item.resourceUri);
     return vscode.window.showTextDocument(document, { viewColumn: vscode.ViewColumn.Beside, preview: false });
   }
-  async function copyItem(target) {
+  async function copyItem(target, items) {
     trusted();
     if (!isDataGripMode()) throw Error('Switch to DataGrip mode before copying a project file.');
+    // Several files and directories go to one directory together.
+    const rows = target?.source === 'files' ? allSelected() : Array.isArray(items) ? items : [];
+    if (rows.length > 1) return vscode.commands.executeCommand('rocketbrain.project.copySelected', undefined, rows);
     const active = vscode.window.activeTextEditor?.document.uri;
     // F5 in Files copies the selected item; F5 or Ctrl+Shift+S in an editor copies the file shown there.
     const fromFiles = target?.source === 'files';
@@ -634,17 +639,20 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
     if (wasOpen) await openConsole({ kind: 'console', resourceUri: vscode.Uri.file(file), profileId: source.profileId });
     return vscode.Uri.file(file);
   }
-  async function deleteConsole(target) {
-    const source = await checkedConsole(target);
-    const accepted = await vscode.window.showWarningMessage(`Delete query console ${path.basename(source.file)}?`,
-      { modal: true, detail: 'This removes the SQL file from application storage.' }, 'Delete Query Console');
-    if (accepted !== 'Delete Query Console') return;
-    trusted();
-    await managed.assertFile(source.uri, source.profileId);
-    await releaseForMutation(source.uri);
-    await managed.deleteConsole(source.uri);
-    refresh();
-    return { state: 'deleted', uri: source.uri.toString() };
+  async function deleteConsole(target, items) {
+    const sources = []; for (const row of allSelected(target, items)) sources.push(await checkedConsole(row));
+    if (!sources.length) sources.push(await checkedConsole(target));
+    const one = sources.length === 1, answer = one ? 'Delete Query Console' : 'Delete Query Consoles';
+    const accepted = await vscode.window.showWarningMessage(one ? `Delete query console ${path.basename(sources[0].file)}?` : `Delete ${sources.length} query consoles?`,
+      { modal: true, detail: one ? 'This removes the SQL file from application storage.' : `This removes the SQL files from application storage: ${sources.map(({ file }) => path.basename(file)).join(', ')}.` }, answer);
+    if (accepted !== answer) return;
+    for (const source of sources) {
+      trusted();
+      await managed.assertFile(source.uri, source.profileId);
+      // One with an open transaction ends it here. Those before it are gone, and the tree shows that.
+      try { await releaseForMutation(source.uri); await managed.deleteConsole(source.uri); } finally { refresh(); }
+    }
+    return { state: 'deleted', uri: sources[0].uri.toString(), ...!one && { uris: sources.map(({ uri }) => uri.toString()) } };
   }
   function managedActive() {
     const uri = vscode.window.activeTextEditor?.document.uri;
@@ -709,11 +717,11 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
   }
   function publishSelection() {
     void vscode.commands.executeCommand('setContext', 'rocketbrain.dbFiles.consoleSelected',
-      view?.visible && view.activeItem?.kind === 'console');
+      Boolean(view?.visible && allSelected().length && allSelected().every(row => row.kind === 'console')));
     // A file or a directory of the project, which the keys of the Project tree work on (src/project-files-vscode.js).
     void vscode.commands.executeCommand('setContext', 'rocketbrain.dbFiles.fileSelected',
-      Boolean(view?.visible && ['file', 'directory'].includes(view.activeItem?.kind) && view.activeItem.parent &&
-        vscode.workspace.getWorkspaceFolder?.(view.activeItem.resourceUri)));
+      Boolean(view?.visible && allSelected().length && allSelected().every(row => ['file', 'directory'].includes(row.kind) && row.parent &&
+        vscode.workspace.getWorkspaceFolder?.(row.resourceUri))));
   }
   function publishOpenedFile() {
     const revision = ++openedFileRevision;
@@ -732,8 +740,8 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
     void vscode.commands.executeCommand('setContext', 'rocketbrain.dbFiles.managedConsoleActive', managedActive());
     publishOpenedFile();
   }
-  view = vscode.window.createTreeView(viewId, { treeDataProvider: provider });
-  subscriptions.push(view, view.onDidChangeActiveItem(publishSelection), view.onDidChangeVisibility(() => { publishSelection(); publishOpenedFile(); }),
+  view = vscode.window.createTreeView(viewId, { treeDataProvider: provider, canSelectMany: true });
+  subscriptions.push(view, view.onDidChangeActiveItem(publishSelection), ...view.onDidChangeSelection ? [view.onDidChangeSelection(publishSelection)] : [], view.onDidChangeVisibility(() => { publishSelection(); publishOpenedFile(); }),
     vscode.window.onDidChangeActiveTextEditor(publishActiveEditor));
   const actions = { selectOpenedFile, newScratch, newConsole, openConsole, openDefaultConsole, pickSourceConsole, newDirectory, renameConsole,
     copyItem, openInRightSplit,
@@ -759,7 +767,7 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
   publishSelection(); publishActiveEditor();
   // Where scratch files and database consoles live, for TODO's All Places and Scratches and Consoles.
   const specialRoots = () => [{ uri: scratchDirectory, label: 'Scratch Files' }, { uri: vscode.Uri.file(managed.root), label: 'Database Consoles' }];
-  return { provider, projectProvider, managed, specialRoots, refresh, selectedItem: () => view?.activeItem, dataSources: sourceRows, sourceInFocus,
+  return { provider, projectProvider, managed, specialRoots, refresh, selectedItem: () => view?.activeItem, selectedItems: () => allSelected(), dataSources: sourceRows, sourceInFocus,
     newScratch, newConsole, openConsole, openDefaultConsole,
     pickSourceConsole, newDirectory,
     renameConsole, copyItem, duplicateConsole, moveConsole, deleteConsole,

@@ -737,6 +737,8 @@ const newBindings = [
   ['ctrl+d', 'rocketbrain.desktop.showSelectedChange', versionControl + ' && focusedView == workbench.scm && listFocus && !inputFocus'],
   ['ctrl+d', 'compareSelected', workspace + ' && explorerViewletFocus && listFocus && listMultiSelection && !inputFocus'],
   ['ctrl+d', 'rocketbrain.project.compareSelected', javaWorkspace + ' && focusedView == rocketbrain.project && listFocus && listMultiSelection && !inputFocus'],
+  // With one file or directory the same key asks what to compare it with: the action is one, Compare With… or Compare Files.
+  ['ctrl+d', 'rocketbrain.project.compareWith', javaWorkspace + ' && focusedView == rocketbrain.project && listFocus && !listMultiSelection && !inputFocus && (rocketbrain.project.directorySelected || rocketbrain.project.fileSelected)'],
   ['ctrl+alt+shift+down', 'workbench.action.editor.nextChange', editor + ' && !isInDiffEditor && quickDiffDecorationCount != 0'],
   ['ctrl+alt+shift+up', 'workbench.action.editor.previousChange', editor + ' && !isInDiffEditor && quickDiffDecorationCount != 0'],
   ['f7', 'workbench.action.compareEditor.nextChange', diffEditor],

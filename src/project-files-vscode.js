@@ -51,7 +51,7 @@ function createProjectDrag(vscode) {
   };
 }
 
-// filesSelection: the row chosen in the Files window of the Database mode, which shows the same files of the project.
+// filesSelection: the rows chosen in the Files window of the Database mode, which shows the same files of the project.
 function registerProjectFiles(context, vscode, { project, projectView, java, getMode, filesSelection = () => undefined, refreshFiles = () => undefined }) {
   const execute = (id, ...args) => vscode.commands.executeCommand(id, ...args), subscriptions = [];
   // isSearching: a Safe Delete looks for usages, which is the only long work here that no window stands in front of.
@@ -74,7 +74,7 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
   // A file or a directory of the Project tree, or of the Files window (src/db/datagrip-files-vscode.js).
   const fileRow = row => [FILE, DIRECTORY].includes(row?.contextValue) || FILES_ROW.test(row?.contextValue ?? '');
   function entriesOf(item, items) {
-    const shown = getMode() === 'database' ? [filesSelection()] : projectView.selection?.length ? projectView.selection : [projectView.activeItem];
+    const shown = getMode() === 'database' ? [filesSelection()].flat() : projectView.selection?.length ? projectView.selection : [projectView.activeItem];
     const rows = Array.isArray(items) && items.length ? items : item?.resourceUri ? [item] : shown;
     return topMost(rows.filter(row => localUri(row?.resourceUri) && fileRow(row) && folderOf(row.resourceUri.fsPath))
       .map(row => ({ file: path.normalize(row.resourceUri.fsPath), directory: row.contextValue === DIRECTORY || /Directory$|\.directory$/u.test(row.contextValue) })));

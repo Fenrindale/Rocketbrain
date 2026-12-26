@@ -35,7 +35,7 @@ test('the table comes from the sources as the project opens, and follows the fil
   const sent = [], watchers = {}, configurationListeners = new Set();
   let configurations = [];
   const vscode = {
-    Uri: { file: target => uriOf(target), parse: text => uriOf(new URL(text).pathname.replace(/^\/([A-Za-z]:)/u, '$1').split('/').join(path.sep)) },
+    Uri: { file: target => uriOf(target), parse: text => uriOf(decodeURIComponent(new URL(text).pathname).replace(/^\/([A-Za-z]:)/u, '$1').split('/').join(path.sep)) },
     workspace: {
       isTrusted: true,
       getWorkspaceFolder: () => ({ uri: uriOf(root) }),
@@ -74,7 +74,7 @@ function launcher({ saved = [], temporaryConfigurations = null, focus = null, ma
   const folder = { uri: uriOf(root) };
   const vscode = {
     SymbolKind: {}, ProgressLocation: { Notification: 1 },
-    Uri: { parse: text => uriOf(new URL(text).pathname.replace(/^\/([A-Za-z]:)/u, '$1').split('/').join(path.sep)) },
+    Uri: { parse: text => uriOf(decodeURIComponent(new URL(text).pathname).replace(/^\/([A-Za-z]:)/u, '$1').split('/').join(path.sep)) },
     CodeLens: class {}, Range: class {}, CancellationTokenSource: class { token = { isCancellationRequested: false }; cancel() {} dispose() {} },
     languages: { registerCodeLensProvider: () => ({ dispose() {} }) },
     workspace: { isTrusted: true, getWorkspaceFolder: uri => uri.fsPath.startsWith(root) ? folder : undefined, saveAll: async () => { saves.push(true); return true; },

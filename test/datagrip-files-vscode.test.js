@@ -767,3 +767,23 @@ test('F5 in Files copies the selected Files item even when an editor shows anoth
     assert.deepEqual(ui.calls.errors, []);
   } finally { await ui.dispose(); }
 });
+
+test('several chosen rows are told together, and the keys work on all of them', async t => {
+  const h = await host(); t.after(() => h.dispose());
+  for (const name of ['one.sql', 'two.sql']) await fs.writeFile(path.join(h.project, name), 'SELECT 1;');
+  const [folder] = await h.api.provider.getChildren(), files = (await h.api.provider.getChildren(folder)).filter(row => row.kind === 'file');
+  assert.equal(files.length, 2); const { view } = h.vscode, sent = [], execute = h.vscode.commands.executeCommand;
+  h.vscode.commands.executeCommand = async (id, ...args) => { sent.push([id, ...args]); return execute(id, ...args); };
+  view.activeItem = files[1]; view.selection = files; assert.deepEqual(h.api.selectedItems(), files); assert.equal(h.api.selectedItem(), files[1]);
+  // F5 copies them together; a menu on a row that is not chosen is for that row.
+  await h.handlers.get(commands.copyItem)({ source: 'files' }); assert.deepEqual(sent.at(-1), ['rocketbrain.project.copySelected', undefined, files]);
+  view.selection = []; assert.deepEqual(h.api.selectedItems(), [files[1]]);
+
+  // Query consoles: one question, and all of them go.
+  const made = []; for (let count = 0; count < 3; count++) made.push(await h.api.newConsole({ kind: 'consoleSource', profileId }));
+  const rows = made.map(file => ({ kind: 'console', resourceUri: file, profileId })); view.activeItem = rows[0]; view.selection = rows.slice(0, 2); h.calls.warnings.length = 0;
+  const { uris } = await h.api.deleteConsole(); assert.deepEqual([uris, h.calls.warnings], [made.slice(0, 2).map(String), ['Delete 2 query consoles?']]);
+  await assert.rejects(fs.access(made[1].fsPath), { code: 'ENOENT' }); await fs.access(made[2].fsPath);
+  // The menu of a third one is for that alone, although two are chosen.
+  assert.deepEqual(await h.api.deleteConsole(rows[2]), { state: 'deleted', uri: made[2].toString() }); assert.deepEqual(h.calls.errors, []);
+});

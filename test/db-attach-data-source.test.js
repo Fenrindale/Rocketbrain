@@ -74,6 +74,19 @@ test('the chosen data source is attached to the SQL file of the row; an empty ch
   assert.deepEqual(errors, ['Attach Data Source: Select an SQL file in Files.', 'Attach Data Source: Attach Data Source is a DataGrip mode action.']);
 });
 
+test('one data source is attached to all chosen SQL files, and only one that fits each of them stands first', async t => {
+  const routes = new Map(), errors = [], asked = [], attached = [], row = name => ({ resourceUri: { scheme: 'file', path: `/d:/work/${name}`, fsPath: `d:\\work\\${name}` } });
+  const vscode = { workspace: { isTrusted: true }, window: { showErrorMessage: async message => { errors.push(message); } },
+    commands: { registerCommand: (id, run) => { routes.set(id, run); return { dispose() {} }; }, executeCommand: async (id, request) => { asked.push(request.rows.map(item => item.label)); return 'source:b'; } } };
+  const rows = [row('lite.sql'), row('any.sql')], made = registerAttachDataSource(vscode, { getMode: () => 'datagrip', sources: () => [{ id: 'b', name: 'second.sqlite', engine: 'sqlite' }, { id: 'a', name: 'maria', engine: 'mariadb' }],
+    fileDialect: uri => ({ 'lite.sql': 'SQLite', 'my.sql': 'MySQL' })[uri.path.split('/').at(-1)], filesSelection: () => rows, database: { attachSqlFile: async uri => { attached.push(uri.path); return { state: 'attached' }; } } });
+  t.after(() => made.dispose());
+  await routes.get(COMMAND)(rows[1]); assert.deepEqual([attached.splice(0), asked.at(-1)], [['/d:/work/lite.sql', '/d:/work/any.sql'], asked.at(-1)]); assert.equal(asked.at(-1)[0], 'second.sqlite');
+  await routes.get(COMMAND)(row('other.sql')); assert.deepEqual(attached.splice(0), ['/d:/work/other.sql'], 'the menu of a row that is not chosen');
+  rows[1] = row('my.sql'); await routes.get(COMMAND)(); assert.deepEqual([attached.splice(0).length, asked.at(-1)], [2, ['All']], 'none fits both');
+  rows[1] = row('notes.txt'); await routes.get(COMMAND)(); assert.deepEqual([attached, errors], [[], ['Attach Data Source: Select an SQL file in Files.']]);
+});
+
 test('an attached SQL file names its data source and opens a session of it as a console does; another data source closes that session', async t => {
   const folder = await fsp.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-attach-'));
   t.after(() => fsp.rm(folder, { recursive: true, force: true }));

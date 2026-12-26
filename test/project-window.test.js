@@ -1295,6 +1295,9 @@ test('Compare entries are placed in Project and editor contexts with Project-onl
   const defaults = require('node:fs').readFileSync(require('node:path').join(__dirname,
     '..', 'desktop', 'keyboard-defaults.cjs'), 'utf8');
   assert.match(defaults, /'ctrl\+d', 'rocketbrain\.project\.compareSelected'.*focusedView == rocketbrain\.project/);
+  // One chosen row: Compare With….
+  assert.match(defaults, /'ctrl\+d', 'rocketbrain\.project\.compareWith'.*focusedView == rocketbrain\.project && listFocus && !listMultiSelection/);
+  assert.match(manifest.contributes.keybindings.find(item => item.command === COMMANDS.compareWith && item.key === 'ctrl+d').when, /!listMultiSelection/);
   const workbench = require('node:fs').readFileSync(require('node:path').join(__dirname,
     '..', 'src', 'database-workbench.js'), 'utf8');
   assert.match(workbench, /createTreeView\('rocketbrain\.project', \{ treeDataProvider: project, canSelectMany: true,\s+showCollapseAll: true, \.\.\.desktop && \{ dragAndDropController: require\('\.\/project-files-vscode'\)\.createProjectDrag\(vscode\) \} \}\)/);
