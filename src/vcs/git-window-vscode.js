@@ -23,6 +23,9 @@ const PREVIEW_LIMIT = 5 * 1024 * 1024;
 // The lists of the Git extension. It makes them anew for each question, so the files in them are compared.
 const CHANGES = ['mergeChanges', 'indexChanges', 'workingTreeChanges', 'untrackedChanges'];
 const isSameChanges = (lists, before) => lists.every((list, at) => list.length === before[at].length && list.every(({ uri, status }, index) => status === before[at][index].status && uri?.path === before[at][index].uri?.path));
+// What changes the files on the disk or takes them as they are there.
+const TAKES_FILES = { ops: new Set(['shelve', 'unshelve', 'createPatch', 'applyPatch', 'patchShelf', 'files']), actions: new Set(['checkout', 'newBranch', 'merge', 'rebase', 'checkoutRebase', 'pull', 'pullWith', 'mergeWith', 'rebaseWith', 'stash', 'unstash', 'add', 'rollback',
+  'commitFiles', 'update', 'updateProject', 'cherryPick', 'revert', 'reset', 'undoCommit', 'reword', 'drop', 'squash', 'rebaseFrom', 'moveBack', 'abort', 'proceed', 'skip']) };
 const pad = (value, size = 2) => String(value).padStart(size, '0');
 const stamp = date => `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.${pad(date.getMilliseconds(), 3)}`;
 
@@ -38,6 +41,13 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
     if (console_.length > CONSOLE_LIMIT) console_.splice(0, console_.length - CONSOLE_LIMIT);
     notify('console');
   } });
+  // The originals write what is typed to the disk before Git works with the files, so that nothing on the screen is missing in a commit, a
+  // stash or a shelf. A file of the commit that cannot be saved stops it.
+  async function save(root, paths = []) {
+    await vscode.workspace.saveAll?.(false); const wanted = new Set(paths.map(file => path.join(root, file).toLowerCase()));
+    const left = (vscode.workspace.textDocuments ?? []).find(document => document.isDirty && document.uri.scheme === 'file' && wanted.has(document.uri.fsPath.toLowerCase()));
+    if (left) throw Error(`${path.basename(left.uri.fsPath)} has text that could not be saved. Save it first.`);
+  }
   const api = gitApi ?? (async () => {
     const extension = vscode.extensions?.getExtension?.('vscode.git');
     if (!extension) return null;
@@ -397,6 +407,7 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
     async action({ key, name, args = {} }) {
       const repo = await repository(key);
       if (!Object.hasOwn(actions, name) || ['git', 'unmerged', 'currentBranch', 'commitOf'].includes(name)) throw Error(`Unknown action ${name}`);
+      if (TAKES_FILES.actions.has(name)) await save(repo.root, name === 'commitFiles' && Array.isArray(args.paths) ? args.paths.filter(file => typeof file === 'string') : []);
       try { return await actions[name](repo.root, args) ?? {}; }
       finally { if (!/^(?:pushInfo|remotes|state|patch|currentRevision|worktrees|conflicts|mergeVersions)$/.test(name)) notify('repository', { key }); if (/^(?:add|ignore|rollback|commitFiles|stash|unstash|acceptConflict|saveMerge|writeMerge|resolveSimple|abort)$/.test(name)) notify('changes', { key }); }
     },
@@ -404,7 +415,7 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
 
   listeners.push(vscode.commands.registerCommand(REQUEST, async request => {
     if (disposed || !request || !Object.hasOwn(handlers, request.op)) return { error: 'The Git window asked for something unknown.' };
-    try { return { value: await handlers[request.op](request) }; }
+    try { if (TAKES_FILES.ops.has(request.op) && trusted()) await save('', []); return { value: await handlers[request.op](request) }; }
     catch (error) { return { error: String(error?.message ?? error) }; }
   }));
   // The files kept on a shelf, read only, for the diffs of the Shelf tab; the files with a patch, for Show Difference of Apply Patch.

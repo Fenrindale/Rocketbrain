@@ -12,6 +12,8 @@ function registerGitToolWindows(context, vscode, { onMappingsChanged = () => {} 
   if (vscode.window.registerTreeDataProvider) for (const view of [VIEW, CHANGES_VIEW]) subscriptions.push(vscode.window.registerTreeDataProvider(view, { getTreeItem: item => item, getChildren: () => [] }));
   // Commit… checks every change. A message becomes the draft: Undo Commit, Fixup and Squash Into of the Git window.
   subscriptions.push(vscode.commands.registerCommand(COMMANDS.showCommit, async ({ message } = {}) => {
+    // As in the originals, what is typed is on the disk before the window lists the changes. A file that cannot be saved is told when it is committed.
+    if (vscode.workspace?.isTrusted) await Promise.resolve(vscode.workspace.saveAll?.(false)).catch(() => false);
     await vscode.commands.executeCommand(VIEW + '.focus');
     await vscode.commands.executeCommand('rocketbrain.desktop.git', 'commitWindow', typeof message === 'string' ? { message: message.slice(0, 10000) } : undefined);
   }));
