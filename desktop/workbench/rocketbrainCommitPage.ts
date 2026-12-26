@@ -1,5 +1,5 @@
 import { inspectionSeverities } from './rocketbrainInspectionsPage.js';
-import type { RecordedMenuEntry } from './rocketbrainTitlebarMenu.js';
+import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN COMMIT PAGE
 // Version Control > Commit as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-vcs-commit-0266.png and .json,

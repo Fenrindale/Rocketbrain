@@ -730,7 +730,7 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 		let found: GitShelveChanges;
 		try { await keep(); found = await listedChanges(); } catch (failure) { host.notify('error', 'The changes could not be read', (failure as Error).message); return undefined; }
 		const module = host.mode() === 'java' ? window.repo()?.name : undefined;
-		const choice = await showGitShelve(host, ask, { changes: found, only, module, messages: messages(), refresh: listedChanges, diff });
+		const choice = await showGitShelve(host, ask, { changes: found, only, module, messages: messages(), refresh: listedChanges, diff: file => diff([file]) });
 		if (!choice) return undefined;
 		try { return (await ask<{ id: string }>('shelve', choice)).id; } catch (failure) { host.notify('error', 'Shelve failed', (failure as Error).message); await reload(); return undefined; }
 	};
@@ -740,7 +740,7 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 		let found: GitShelveChanges;
 		try { await keep(); found = await listedChanges(); } catch (failure) { host.notify('error', 'The changes could not be read', (failure as Error).message); return; }
 		const module = host.mode() === 'java' ? window.repo()?.name : undefined, root = (window.repo()?.root ?? '').replace(/\//g, '\\');
-		const choice = await showGitShelve(host, ask, { changes: found, only, module, messages: messages(), refresh: listedChanges, diff, patch: true });
+		const choice = await showGitShelve(host, ask, { changes: found, only, module, messages: messages(), refresh: listedChanges, diff: file => diff([file]), patch: true });
 		if (!choice) return;
 		const settings = await showGitPatch(host, { file: `${root}\\${gitPatchName(choice.message)}`, base: root });
 		if (!settings) return;

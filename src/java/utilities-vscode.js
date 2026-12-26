@@ -7,6 +7,7 @@ const {
   validIdentifier, checkPackage, copyrightHeader, writeTemplateFile, contained, physicalDirectory
 } = require('./file-templates');
 const { runJavaScratch } = require('./scratch-engine');
+const { tellCreated } = require('../made-files');
 const { SCRATCH_NAME, storagePaths, regularScratch, migratedScratchPath, migrateLegacyScratchFiles } =
   require('./scratch-storage');
 
@@ -182,7 +183,7 @@ function registerJavaUtilities(context, vscode, { java }) {
         }
       }
     });
-    const uri = vscode.Uri.file(result.path);
+    const uri = vscode.Uri.file(result.path); tellCreated(vscode, [uri]);
     await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri));
     return { ...result, uri, projectTool:source.tool,copyrightProfile:profile?.name??null };
   }

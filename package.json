@@ -4202,6 +4202,12 @@
           "default": true,
           "description": "Version Control | Commit: Analyze code and Check TODO run once the commit is made. Otherwise, and for Commit and Push, they run first and the commit waits when they find something."
         },
+        "rocketbrain.vcs.confirm.created": {
+          "type": "string",
+          "enum": ["ask", "none", "silent"],
+          "default": "ask",
+          "description": "Version Control | Confirmation: whether a file that is made in a Git project is added to Git: after a question, never, or without a word."
+        },
         "rocketbrain.vcs.shelf.removeApplied": {
           "type": "boolean",
           "default": false,

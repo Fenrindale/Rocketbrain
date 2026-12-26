@@ -736,16 +736,16 @@ const terminalFields = (): SettingField[] => {
 // Version Control > Confirmation as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-vcs-confirmation-0266.png and
 // .json, orig-dg/settings-vcs-confirmation-0266.png and .json; the three lists in orig-dg/settings-vcs-confirmation-created-,
 // -deleted- and -patch-list-0266.png). The same rows in both, and the first box names the IDE. Only the first two Gutter boxes
-// have Rocketbrain behavior: together they are the editor's scm.diffDecorations (all with both, gutter with the first alone, none
-// without the first). The other rows keep the recorded marks.
+// are the editor's scm.diffDecorations together (all with both, gutter with the first alone, none without the first). The question about
+// new files is src/vcs/file-tracking-vscode.js. The other rows keep the recorded marks.
 const confirmationFields = (mode: 'java' | 'database'): SettingField[] => {
 	const fixed = (key: string, label: string, value: boolean | string, more: Partial<SettingField> = {}): SettingField =>
 		({ key: `fixed:vcsConfirmation.${key}`, label, kind: 'checkbox', description: '', fixed: value, ...more });
 	const choice = (value: string, label = value) => ({ value, label });
 	const confirmation = 'Confirmation', changes = 'Changes', gutter = 'Gutter';
 	return [
-		fixed('created', 'When files are created:', 'ask', { kind: 'select', section: confirmation, width: 115, sectionGap: 13, spaceBefore: 1.6,
-			options: [choice('ask', 'Ask'), choice('none', 'Do not add'), choice('silent', 'Add silently')] }),
+		{ key: 'rocketbrain.vcs.confirm.created', label: 'When files are created:', description: '', kind: 'select', section: confirmation, width: 115, sectionGap: 13, spaceBefore: 1.6,
+			options: [choice('ask', 'Ask'), choice('none', 'Do not add'), choice('silent', 'Add silently')] },
 		fixed('outside', `Apply to files created outside ${mode === 'java' ? 'IntelliJ IDEA' : 'DataGrip'}`, false, { inline: true, section: confirmation }),
 		fixed('deleted', 'When files are deleted:', 'ask', { kind: 'select', section: confirmation, width: 136, spaceBefore: 1,
 			options: [choice('ask', 'Ask'), choice('none', 'Do not remove'), choice('silent', 'Remove silently')] }),

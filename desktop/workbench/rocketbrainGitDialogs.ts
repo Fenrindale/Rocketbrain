@@ -570,6 +570,14 @@ export function showGitConfirm(host: GitDialogHost, request: { title: string; te
 		return { read: () => ({ again: !box?.input.checked }) };
 	});
 }
+// The same where No is an answer to remember as well (Add File to Git, IntelliJ IDEA 2026.3). Escape and the cross answer nothing.
+export function showGitChoice(host: GitDialogHost, request: { title: string; text: string; ok?: string; cancel?: string; width?: number }): Promise<{ isAccepted: boolean; again: boolean } | undefined> {
+	const document = host.root.ownerDocument;
+	return gitDialog(host, { title: request.title, width: request.width ?? 440, ok: request.ok, cancel: request.cancel, mark: 'question', text: request.text }, (body, frame) => {
+		const box = gitChoice(document, 'checkbox', "Don't ask again", false), read = (isAccepted: boolean) => ({ isAccepted, again: !box.input.checked }); body.append(box.row);
+		frame.accept.nextElementSibling?.addEventListener('click', () => frame.finish(read(false))); return { read: () => read(true) };
+	});
+}
 export function showGitMessage(host: GitDialogHost, request: { title: string; caption: string; message: string }): Promise<string | undefined> {
 	const document = host.root.ownerDocument;
 	return gitDialog(host, { title: request.title, width: 560 }, (body, frame) => {

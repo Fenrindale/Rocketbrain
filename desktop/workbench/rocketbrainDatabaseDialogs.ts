@@ -1,4 +1,4 @@
-import { gitChoice, gitDialog, gitField, gitInput, gitPart, showGitConfirm } from './rocketbrainGitDialogs.js';
+import { gitChoice, gitDialog, gitField, gitInput, gitPart, showGitChoice, showGitConfirm } from './rocketbrainGitDialogs.js';
 import type { GitDialogHost } from './rocketbrainGitDialogs.js';
 import { showSqlEvaluate } from './rocketbrainDebugDialogs.js';
 import type { SqlEvaluation } from './rocketbrainDebugDialogs.js';
@@ -338,10 +338,11 @@ export function connectDatabaseDialogs(workbench: DatabaseDialogsWorkbench): voi
 		if (engine) await open({ engine, file }); else { const made = await showSourceInPath(host, { folder: file.replace(/[\\/][^\\/]*$/u, '') }); if (made) await open(made); }
 	});
 	task('newQueryFile', async () => { const made = await showQueryFile(host, { folder: await place() }); if (made) await workbench.run('rocketbrain.db.files.newQueryFile', made); });
-	// A question of the extension in a window of the workbench: true for its first button.
+	// A question of the extension in a window of the workbench: true for its first button. One that need not be asked again says both.
 	workbench.command('rocketbrain.desktop.question', async request => {
-		const { title, message, ok = 'Yes', cancel = 'No' } = (request ?? {}) as Record<string, unknown>;
+		const { title, message, ok = 'Yes', cancel = 'No', again, width } = (request ?? {}) as Record<string, unknown>;
 		if (dialogs.closeDialog || !text(title)) return false;
+		if (again === true) return await showGitChoice(host, { title: text(title)!, text: text(message) ?? '', ok: text(ok), cancel: text(cancel), width: typeof width === 'number' ? width : undefined }) ?? false;
 		return !!await showGitConfirm(host, { title: text(title)!, text: text(message) ?? '', ok: text(ok), cancel: text(cancel) });
 	});
 	const record = (value: unknown) => (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>;
