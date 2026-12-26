@@ -1,6 +1,7 @@
 'use strict';
 
 const { randomBytes } = require('node:crypto');
+const { shown } = require('./postgresql-names');
 
 function escape(value) {
   return String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
@@ -71,14 +72,14 @@ async function openPostgreSqlGrid({ vscode, api, progress, table }) {
       const previous = grid.rows[message.row].values[message.field], field = grid.columns[message.field];
       const action = field.nullable ? await vscode.window.showQuickPick(['Enter value', 'Set SQL NULL'], { title: 'Edit PostgreSQL Cell' }) : 'Enter value';
       if (!action || !open) return;
-      const value = action === 'Set SQL NULL' ? null : await vscode.window.showInputBox({ title: 'New ' + field.name + ' Value',
+      const value = action === 'Set SQL NULL' ? null : await vscode.window.showInputBox({ title: 'New ' + shown(field.name) + ' Value',
         value: previous?.includes('\n') || previous?.includes('\r') ? '' : previous ?? '', ignoreFocusOut: true, prompt: field.type });
       if (value === undefined || !open) return;
       const edit = api.preparePostgreSqlGridEdit(grid.id, message.row, message.field, value);
       const button = 'Commit One Cell';
       const accepted = await vscode.window.showWarningMessage('Commit this exact PostgreSQL cell change?',
-        { modal: true, detail: [edit.database + '.' + edit.schema + '.' + edit.table, edit.identity.column + ' = ' + edit.identity.value,
-          edit.column.name + ' before  ' + cell(edit.original), edit.column.name + ' after  ' + cell(edit.replacement)].join('\n') }, button);
+        { modal: true, detail: [[edit.database, edit.schema, edit.table].map(shown).join('.'), shown(edit.identity.column) + ' = ' + edit.identity.value,
+          shown(edit.column.name) + ' before  ' + cell(edit.original), shown(edit.column.name) + ' after  ' + cell(edit.replacement)].join('\n') }, button);
       if (accepted !== button || !open) return;
       try {
         await progress('Committing PostgreSQL Cell', signal => api.applyPostgreSqlGridEdit(edit.id, true, { signal }));

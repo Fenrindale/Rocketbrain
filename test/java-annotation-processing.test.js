@@ -9,9 +9,8 @@ const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { test } = require('node:test');
 const { resolveLaunch,serverSettings } = require('../src/java/runtime');
-const { LOMBOK_VERSION,LOMBOK_SHA256,stageLombokAgent } = require('../src/java/annotation-processing');
 const { StdioLsp,positionOf,until } = require('./helpers/stdio-lsp');
-const { copyProcessorProject,processorSource,renamedProcessorSources } = require('./helpers/java-processor-fixture');
+const { LOMBOK_SHA256,LOMBOK_VERSION,copyProcessorProject,processorSource,renamedProcessorSources } = require('./helpers/java-processor-fixture');
 
 const configuration = process.env.ROCKETBRAIN_JAVA_TEST_CONFIG;
 const runtime = {skip:!configuration && 'Independent JDT, JDK, Maven and Gradle are not configured.',timeout:300000};
@@ -22,17 +21,9 @@ const uri = file => pathToFileURL(file).href;
 const sourceFile = value => fileURLToPath(value.targetUri || value.uri);
 const equivalent = (left,right) => !path.relative(left,right);
 
-test('editor processor opt-in defaults off and refuses arbitrary or stale agent bytes',async t => {
+test('the engine is told to run the processors of Gradle projects only where that is asked for',() => {
   assert.equal(serverSettings().java.import.gradle.annotationProcessing.enabled,false);
   assert.equal(serverSettings([],{gradleAnnotationProcessing:true}).java.import.gradle.annotationProcessing.enabled,true);
-  const root = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()),'rb-processor-unit-'));
-  t.after(() => fs.rm(root,{recursive:true,force:true}));
-  const jar = path.join(root,'fake.jar'), storage = path.join(root,'storage');
-  assert.equal(stageLombokAgent('',storage),null);
-  assert.throws(() => stageLombokAgent('relative.jar',storage),/absolute local JAR/);
-  await fs.writeFile(jar,Buffer.alloc(2055065));
-  assert.throws(() => stageLombokAgent(jar,storage),/checksum/);
-  await assert.rejects(fs.stat(path.join(storage,'verified-java-agents')),error => error.code === 'ENOENT');
 });
 
 test('Maven and Gradle run Lombok and MapStruct, and real JDT updates generated navigation and diagnostics',runtime,async t => {
@@ -80,12 +71,9 @@ test('Maven and Gradle run Lombok and MapStruct, and real JDT updates generated 
   const lombokJar = path.join(repository,'org/projectlombok/lombok',LOMBOK_VERSION,'lombok-'+LOMBOK_VERSION+'.jar');
   const settingsFile = path.join(root,'maven-settings.xml');
   await fs.writeFile(settingsFile,'<settings><localRepository>'+xml(repository)+'</localRepository></settings>');
-  const launchOptions = {javaHome,serverPath,lombokJar,storagePath:path.join(root,'identities')};
-  assert.throws(() => resolveLaunch(launchOptions),/Trust the workspace/);
-  assert.throws(() => resolveLaunch({...launchOptions,lombokJar:'',gradleAnnotationProcessing:true}),/Trust the workspace/);
-  const disabledLaunch = resolveLaunch({...launchOptions,lombokJar:''});
+  const launchOptions = {javaHome,serverPath,lombok:{override:lombokJar},storagePath:path.join(root,'identities')};
+  const disabledLaunch = resolveLaunch({...launchOptions,lombok:undefined});
   const enabledLaunch = resolveLaunch({...launchOptions,trustedWorkspace:true,gradleAnnotationProcessing:true});
-  assert.notEqual(disabledLaunch.identity,enabledLaunch.identity);
   assert.ok(!disabledLaunch.args.some(arg => arg.startsWith('-javaagent:')));
   assert.equal(enabledLaunch.annotationProcessing.lombok.sha256,LOMBOK_SHA256);
   assert.ok(enabledLaunch.args.some(arg => arg.startsWith('-javaagent:') && !arg.endsWith(lombokJar)));

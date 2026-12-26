@@ -433,7 +433,8 @@ async function activate(context) {
     });
     context.subscriptions.push(sqlInlayHints);
   }
-  if (desktop) context.subscriptions.push(require('./db/sql-structure-vscode').registerSqlStructure(vscode, sqlAnalysis.snapshot));
+  if (desktop) context.subscriptions.push(require('./db/sql-structure-vscode').registerSqlStructure(vscode, sqlAnalysis.snapshot, { globalState: context.globalState, onDidChange: sqlAnalysis.onDidChange,
+    dialectOf: document => database.liveConsoleDialect(document) ?? (database.describeEditorFile(document.uri) ? 'mysql' : sqlFileDialect(document.uri)) }));
   const sqlCollations = require('./db/sql-collation-vscode').registerSqlCollations(vscode, {
     database, virtualActive: sqlAnalysis.virtualActive, onDidChangeAnalysis: sqlAnalysis.onDidChange
   });
@@ -536,6 +537,8 @@ async function activate(context) {
   }
 }
 async function deactivate() {
+  // Code OSS ends this process after six seconds, whatever still waits below.
+  require('./java/process-end').endSoon();
   const sourceAnalysis=activeJavaSourceAnalysis;
   activeJavaSourceAnalysis=undefined;
   if(sourceAnalysis)await sourceAnalysis.dispose();

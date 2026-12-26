@@ -97,8 +97,8 @@ test('Test History keeps runs in files; one opens in a tab that has ended, jumps
 test('Export Test Results writes the chosen form, asks before it replaces a file, and Import Tests from File opens one', async t => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-test-runner-')); t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
   const { vscode, store, testing, processes, commands, executed, opened } = fakes(), runner = registerTestRunner(vscode, { testing, processes }), asked = [], replies = [], looked = [], act = commands.get('rocketbrain.java.testRunner.act');
-  vscode.commands.executeCommand = async (name, value) => { if (name !== EXPORT) { executed.push([name, value]); return undefined; } asked.push(value); return replies.shift(); };
-  vscode.Uri.file = file => ({ fsPath: file, path: file }); vscode.env = { async openExternal(uri) { looked.push(['browser', path.basename(uri.fsPath)]); } }; vscode.window.showTextDocument = async document => { looked.push(['editor', path.basename(document.uri.fsPath)]); };
+  vscode.commands.executeCommand = async (name, value) => { if (name === 'rocketbrain.editor.openInApplication') { looked.push(['browser', path.basename(value.fsPath)]); return undefined; } if (name !== EXPORT) { executed.push([name, value]); return undefined; } asked.push(value); return replies.shift(); };
+  vscode.Uri.file = file => ({ fsPath: file, path: file }); vscode.window.showTextDocument = async document => { looked.push(['editor', path.basename(document.uri.fsPath)]); };
   const questions = []; vscode.window.showWarningMessage = async (text, options, ...choices) => { questions.push([text, choices]); return questions.length > 1 ? 'Replace' : undefined; };
   const id = begin(store), answer = (file, format, open = false) => ({ format, template: '', file, folder: path.join(folder, 'out'), open }); await assert.rejects(act({ id, action: 'export' }), /Wait for the tests/u); finishCalc(store, id);
   assert.equal(await act({ id, action: 'export' }), undefined); assert.deepEqual(asked, [{ name: 'Test Results - CalcTest', folder: '/work' }]);

@@ -15,7 +15,8 @@ const failure = (code, message) => Object.assign(Error(message), { code });
  * the process is stopped because of one request, and `onStop(error)` hears it before that.
  */
 function createLineProcess(child, { read, write, cancel, abort, giveUp, innocent, bye, onStop, onExit, cancelGraceMs = CANCEL_GRACE_MS, abortGraceMs = ABORT_GRACE_MS }) {
-  let rest = '', closed = false, reason, number = 0;
+  let closed = false, reason, number = 0;
+  const parts = [];
   const pending = new Map(), left = new Map();
   const done = new Promise(resolve => {
     const ended = error => {
@@ -38,16 +39,16 @@ function createLineProcess(child, { read, write, cancel, abort, giveUp, innocent
   child.stdin.on('error', () => {});
   child.stdout.setEncoding('utf8');
   child.stdout.on('data', chunk => {
-    rest += chunk;
     let from = 0;
-    for (let at; (at = rest.indexOf('\n', from)) >= 0; from = at + 1) {
-      const line = rest.slice(from, rest[at - 1] === '\r' ? at - 1 : at);
+    for (let at; (at = chunk.indexOf('\n', from)) >= 0; from = at + 1) {
+      // A line with a large result comes in thousands of parts, so they are put together only once.
+      const whole = parts.splice(0).join('') + chunk.slice(from, at), line = whole.endsWith('\r') ? whole.slice(0, -1) : whole;
       try {
         const [id, apply] = read(line), item = pending.get(id) ?? left.get(id);
         if (item && apply(item.answer)) item.finish();
       } catch (error) { stop(error); return; }
     }
-    rest = rest.slice(from);
+    if (from < chunk.length) parts.push(chunk.slice(from));
   });
   /** `graceMs` 0: neither a cancel nor the end of its connection would help. `late(answer)` gets what comes after the request was left to itself. */
   function request(message, { signal, timeoutMs, graceMs = cancelGraceMs, late } = {}) {

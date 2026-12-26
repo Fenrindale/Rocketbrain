@@ -20,7 +20,13 @@ test('registered database workbench opens new tables at 500 rows unless the user
   assert.ok(editor, 'the workbench registered its table editor');
   assert.equal(editor._defaultPageSize(), 500);
   configured = 120;
-  assert.equal(editor._defaultPageSize(), 500, 'unsupported saved sizes use the supported default');
+  assert.equal(editor._defaultPageSize(), 120, 'a chosen size of any kind counts');
+  configured = 20000;
+  assert.equal(editor._defaultPageSize(), 1000, 'this grid takes 1,000 rows at most');
+  configured = 0;
+  assert.equal(editor._defaultPageSize(), 1000, 'All opens with as many rows as this grid takes');
+  configured = -3;
+  assert.equal(editor._defaultPageSize(), 500, 'a size that is none uses the usual one');
   configured = 250;
   assert.equal(editor._defaultPageSize(), 250, 'a supported saved size remains effective');
 });

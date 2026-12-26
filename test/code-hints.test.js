@@ -53,17 +53,17 @@ test('parameter names stand before literals and expressions with an operator, an
 });
 
 /** The parameter names of the editor over an engine that answers a hover when the test says so. */
-function editorHints(text) {
-  const none=()=>({dispose(){}}),sent=[];let provider;
+function editorHints(text,options={}) {
+  const none=()=>({dispose(){}}),sent=[];let provider,told=0;
   const document={languageId:'java',version:1,isClosed:false,getText:()=>text,uri:{scheme:'file',authority:'',query:'',fragment:'',toString:()=>'file:///Spare.java'}};
-  const vscode={EventEmitter:class{event=none;fire(){}dispose(){}},Position:class{constructor(line,character){Object.assign(this,{line,character});}},InlayHintKind:{Type:1,Parameter:2},
+  const vscode={EventEmitter:class{event=none;fire(){told++;}dispose(){}},Position:class{constructor(line,character){Object.assign(this,{line,character});}},InlayHintKind:{Type:1,Parameter:2},
     InlayHint:class{constructor(position,label){Object.assign(this,{position,label});}},commands:{registerCommand:none},
     languages:{registerInlayHintsProvider:(_,value)=>{provider=value;return none();}},
     workspace:{isTrusted:true,textDocuments:[document],getWorkspaceFolder:()=>({}),onDidChangeConfiguration:none,getConfiguration:()=>({get:()=>undefined})}};
-  const hints=registerCodeHints(vscode,{output:{appendLine:line=>assert.fail(line)},readJava:async()=>[],readKotlin:async()=>[],
-    readHover:(_,position,token)=>new Promise((resolve,reject)=>{sent.push({position,token,resolve:()=>resolve({contents:{value:hovers.one}}),reject});})});
+  const hints=registerCodeHints(vscode,{output:{appendLine:line=>assert.fail(line)},readJava:async()=>[],readKotlin:async()=>[],retries:[],
+    readHover:(_,position,token)=>new Promise((resolve,reject)=>{sent.push({position,token,resolve:()=>resolve({contents:{value:hovers.one}}),reject});}),...options});
   const later=()=>new Promise(resolve=>{setImmediate(resolve);});
-  return {document,sent,hints,later,ask:(token={isCancellationRequested:false})=>({token,labels:provider.provideInlayHints(document,whole(text),token).then(list=>list.map(item=>item.label))}),
+  return {document,sent,hints,later,told:()=>told,ask:(token={isCancellationRequested:false})=>({token,labels:provider.provideInlayHints(document,whole(text),token).then(list=>list.map(item=>item.label))}),
     /** Answers what is sent, in turn, until nothing more comes; how many were under way at once. */
     async answer(from=0){let most=0;for(let at=from;at<sent.length;){most=Math.max(most,sent.length-at);sent[at++].resolve();await later();}return most;}};
 }
@@ -91,6 +91,51 @@ test('a hover of a request that was given up is asked for again, and one that fa
   const failed=editorHints(calls(9)),labels=failed.ask().labels;await failed.later();for(const item of failed.sent.slice())item.reject(Error('closed'));await failed.later();await failed.answer(4);assert.equal((await labels).length,5);
   // Nothing more is sent when the hints are gone.
   const gone=editorHints(calls(9)),last=gone.ask().labels;await gone.later();gone.hints.dispose();await gone.answer();assert.equal(gone.sent.length,4);assert.deepEqual(await last,[]);
+});
+
+test('after an engine that did not answer the names are asked for again, later each time, and only for the text they are missing in',async()=>{
+  const pause=time=>new Promise(resolve=>{setTimeout(resolve,time);});
+  const told=async(view,count)=>{for(let left=200;view.told()<count&&left;left--)await pause(5);assert.equal(view.told(),count);};
+  // The engine has stopped for a moment: the list itself fails, then a hover, then everything is there.
+  const lines=[];let isBusy=true;
+  const view=editorHints(calls(2),{retries:[20,40],output:{appendLine:line=>lines.push(line)},readJava:async()=>{if(isBusy)throw Error('The engine is busy.');return [];}});
+  assert.deepEqual(await view.ask().labels,[]);assert.deepEqual(lines,['Code hints: The engine is busy.']);
+  assert.deepEqual(await view.ask().labels,[]);await told(view,1);await pause(60);assert.equal(view.told(),1,'two editors with one text bring one more question');
+  isBusy=false;const second=view.ask();await view.later();view.sent[0].reject(Error('closed'));view.sent[1].resolve();
+  assert.deepEqual(await second.labels,['width:']);await told(view,2);
+  const third=view.ask();await view.later();assert.equal(view.sent.length,3,'the name that was read is kept');view.sent[2].resolve();
+  assert.deepEqual(await third.labels,['width:','width:']);await pause(60);assert.equal(view.told(),2,'nothing is missing');
+  // It does not go on for ever, and a new text starts anew.
+  isBusy=true;await view.ask().labels;await pause(60);assert.equal(view.told(),2,'both turns were used');
+  view.document.version++;await view.ask().labels;await told(view,3);
+  // Nobody is told about a text that has changed, was closed, or whose hints are gone.
+  await view.ask().labels;view.document.version++;await pause(60);assert.equal(view.told(),3);
+  await view.ask().labels;view.document.isClosed=true;await pause(40);assert.equal(view.told(),3);
+  view.document.isClosed=false;await view.ask().labels;view.hints.dispose();await pause(60);assert.equal(view.told(),3);
+});
+
+test('an engine that starts after the turns were used is asked as often as any other, for a text nobody has changed',async()=>{
+  const pause=time=>new Promise(resolve=>{setTimeout(resolve,time);});
+  let answer=()=>undefined;
+  const view=editorHints(calls(1),{retries:[15],readHover:async()=>answer()});
+  await view.ask().labels;await pause(40);assert.equal(view.told(),1);await view.ask().labels;await pause(40);assert.equal(view.told(),1,'the only turn was used while no engine ran');
+  view.hints.refresh();assert.equal(view.told(),2);
+  answer=()=>{throw Error('busy');};assert.deepEqual(await view.ask().labels,[]);await pause(40);assert.equal(view.told(),3,'its first failure is followed by a turn');
+  answer=()=>({contents:hovers.one});assert.deepEqual(await view.ask().labels,['width:']);
+  // The turn that was waiting is not needed any more when everybody has been told.
+  const early=editorHints(calls(1),{retries:[30],readHover:async()=>undefined});
+  await early.ask().labels;early.hints.refresh();assert.equal(early.told(),1);await pause(60);assert.equal(early.told(),1);
+});
+
+test('an engine that does not know the file yet is asked again, one that knows a part of it or was not needed is not',async()=>{
+  const pause=time=>new Promise(resolve=>{setTimeout(resolve,time);});
+  const view=(text,answer)=>editorHints(text,{retries:[5],readHover:async(_,position)=>({contents:answer(position)})});
+  const unknown=view(calls(2),()=>[]);assert.deepEqual(await unknown.ask().labels,[]);await pause(40);assert.equal(unknown.told(),1);
+  const partly=view(calls(2),({line})=>line===2?hovers.one:'');assert.deepEqual(await partly.ask().labels,['width:']);await pause(40);assert.equal(partly.told(),0);
+  const none=view('class Spare { }\n',()=>assert.fail('nothing to ask'));assert.deepEqual(await none.ask().labels,[]);await pause(40);assert.equal(none.told(),0);
+  // A request that was given up says nothing about the engine.
+  const token={isCancellationRequested:false},left=editorHints(calls(1),{retries:[5]}),asked=left.ask(token);await left.later();token.isCancellationRequested=true;left.sent[0].reject(Error('cancelled'));
+  assert.deepEqual(await asked.labels,[]);await pause(40);assert.equal(left.told(),0);
 });
 
 test('the options of the Java page turn the kinds of calls on and off',async()=>{

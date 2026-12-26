@@ -14,15 +14,16 @@ const names = columns => columns.map(name => ({ name }));
 const listReport = rows => ({ columns: names(['database', 'table', 'name', 'type']), rows });
 const definitionReport = rows => ({ columns: names(['database', 'table', 'name', 'query']), rows });
 
-test('projection catalog queries are bounded to one simple observed database and table', () => {
+test('projection catalog queries are bounded to one observed database and table', () => {
   assert.equal(projections.listingSql('fixture', 'events'),
     'SELECT database, table, name, type FROM system.projections' +
     " WHERE database = 'fixture' AND table = 'events' ORDER BY name LIMIT 65");
   assert.match(projections.definitionSql('fixture', 'events'), /name, query FROM system\.projections/);
   for (const [database, table] of [
-    ['fixture', "events' OR 1=1"], ['fixture', 'space name'], ['other-db', 'events'],
-    ['fixture', 'x'.repeat(129)]
-  ]) assert.throws(() => projections.listingSql(database, table), /simple observed/);
+    ['fixture', ''], ['', 'events'], ['fixture', 'two\nlines'], ['fixture', undefined], ['fixture', 'x'.repeat(129)]
+  ]) assert.throws(() => projections.listingSql(database, table), /observed database/);
+  assert.match(projections.listingSql('my shop', '한글-표'), / WHERE database = 'my shop' AND table = '한글-표' ORDER/);
+  assert.match(projections.listingSql('it\'s', 'a\\\' OR 1=1 --'), / WHERE database = 'it''s' AND table = 'a\\\\'' OR 1=1 --' ORDER/);
   assert.deepEqual(projections.list(listReport([['fixture', 'events', 'by_day', 'Normal']]),
     'fixture', 'events'), [{ name: 'by_day', type: 'Normal' }]);
   assert.throws(() => projections.list(listReport([['other', 'events', 'by_day', 'Normal']]),
@@ -36,6 +37,8 @@ test('definition requires the server query column and never reconstructs it from
     ['fixture', 'events', 'by_day', 'SELECT id ORDER BY day']
   ]), 'fixture', 'events', 'by_day');
   assert.match(ddl, /PROJECTION "by_day" \(\nSELECT id ORDER BY day\n\)/);
+  assert.match(projections.definition(definitionReport([['my "shop"', 'a\\b', 'by day', 'SELECT 1']]), 'my "shop"', 'a\\b', 'by day'),
+    /^-- Table: "my ""shop"""\."a\\\\b"$/mu);
   assert.match(ddl, /Read-only projection definition from system\.projections\.query/);
   assert.throws(() => projections.definition({ columns: names(['database', 'table', 'name', 'sorting_key']),
     rows: [['fixture', 'events', 'by_day', 'day']] }, 'fixture', 'events', 'by_day'),

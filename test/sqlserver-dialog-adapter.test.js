@@ -127,6 +127,7 @@ test('SQL Server rejects URL injection, unsupported modes, stale edits and works
   const saved = await f.adapter.save({ profile: { ...f.profile, id: session.snapshot().selectedId,
     connectionType: 'default' } });
   await assert.rejects(f.adapter.save({ profile: saved.profile, expectedRevision: 'stale' }), /changed/);
+  assert.match(sqlServerJdbcUrl({ ...saved.profile, host: 'BUILD_PC' }), /^jdbc:sqlserver:\/\/build_pc/iu);
   assert.throws(() => sqlServerJdbcUrl({ ...saved.profile, database: 'app;password=leak' }), /SQL Server host/);
   f.setTrusted(false);
   await assert.rejects(f.adapter.test({ profile: saved.profile, password: 'secret' }), /Trust the workspace/);

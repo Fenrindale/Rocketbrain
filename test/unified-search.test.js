@@ -220,3 +220,14 @@ test('unified file and database handles reject stale content and keep available 
   assert.deepEqual(local.results.map(item => item.type), ['file-name', 'file-content']);
   assert.match(coverageNarrative(local), /Live database search did not finish/);
 });
+
+test('the files are found by every name that is SQL, and by the type somebody gave them', async t => {
+  const { searchWorkspaceFiles } = require('../src/db/unified-search-vscode'), { keepContext } = require('../src/inspections/sql-files'), { KEY } = require('../src/file-type-overrides-vscode');
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'rb-unified-names-'))); t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const names = ['a.sql', 'b.pks', 'c.trg', 'notes.txt', 'other.txt']; for (const name of names) await fs.writeFile(path.join(root, name), 'select needle from box;\n');
+  const file = fsPath => ({ scheme: 'file', fsPath, toString: () => `file:///${fsPath.replaceAll('\\', '/')}` });
+  const vscode = { Uri: { file }, RelativePattern: class { constructor(base, pattern) { Object.assign(this, { base, pattern }); } }, workspace: { isTrusted: true, textDocuments: [], workspaceFolders: [{ uri: file(root) }], getConfiguration: () => ({ get: () => ({ '*.trg': 'plaintext' }) }),
+    asRelativePath: uri => path.basename(uri.fsPath), findFiles: async ({ pattern }) => { const ends = /\{(.+)\}$/u.exec(pattern)[1].split(','); return names.filter(name => ends.includes(name.split('.').at(-1))).map(name => file(path.join(root, name))); }, openTextDocument: async uri => ({ uri, getText: () => 'select needle from box;\n', version: 1 }) } };
+  keepContext({ workspaceState: { get: key => key === KEY ? [[path.join(root, 'notes.txt'), 'sql']] : undefined } }, vscode);
+  const found = await searchWorkspaceFiles(vscode, [{ input: root, real: root }], normalizeTerm('needle'), () => {}); assert.deepEqual(found.content.map(item => item.label).sort(), ['a.sql', 'b.pks', 'notes.txt']);
+});

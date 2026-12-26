@@ -539,7 +539,8 @@ function registerDatabaseExplorerActions(context, vscode, dependencies) {
   for (const [key, command] of Object.entries(commands)) {
     subscriptions.push(vscode.commands.registerCommand(command, async (item, selectedItems) => {
       try { return await actions[key](item, ...(key === 'generatePojos' ? [selectedItems] : [])); }
-      catch (error) { await vscode.window.showErrorMessage('Database Explorer: ' + error.message); }
+      // Disconnect ended what the action waited for: nothing to tell.
+      catch (error) { if (error.code !== 'ROCKETBRAIN_JDBC_CANCELLED') await vscode.window.showErrorMessage('Database Explorer: ' + error.message); }
     }));
   }
   const disposable = { dispose: () => subscriptions.forEach(item => item.dispose()) };

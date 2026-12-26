@@ -47,7 +47,20 @@ function groupProblems(problems, root) {
   return [...files.values()].sort((a, b) => a.folder.localeCompare(b.folder) || a.name.localeCompare(b.name));
 }
 
-function registerBuilds(vscode, { output, backgroundTasks, quiet = 250, longest = 2000 } = {}) {
+/**
+ * What the engine's answer to a build means for the window. An answer that is no result is thrown as a sentence for people; reason() has a
+ * better one when the engine's log said which module it was.
+ */
+function stateOf(answer, token, reason = () => undefined) {
+  if (token.isCancellationRequested) return 'cancelled';
+  if (answer === 1 || answer === 'SUCCEED') return 'succeeded';
+  if (answer === 2 || answer === 'WITH_ERROR') return 'errors';
+  if (answer === 3 || answer === 'CANCELLED') throw Error('The Java engine does not know this module yet. Wait until the project is imported, or reload it.');
+  throw Object.assign(Error(reason() ?? 'The Java engine could not finish the build. Its message is in the Java output.'), { isInLog: true });
+}
+
+// reason: says for a build that the engine could not finish which module it was, or nothing.
+function registerBuilds(vscode, { output, backgroundTasks, reason, quiet = 250, longest = 2000 } = {}) {
   let number = 0, current, last, changed = true, disposed = false;
   const root = () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   const title = () => vscode.workspace.name || (root() ? path.basename(root()) : 'Project');
@@ -88,10 +101,10 @@ function registerBuilds(vscode, { output, backgroundTasks, quiet = 250, longest 
     if (again) last = { kind, work, inside, engine, console: written, whole };
     const started = Date.now(); let still = whole && kind === 'build' && !written && !changed;
     if (whole) changed = false;
-    let text = '', state = 'failed', problems = [], failure;
+    let text = '', state = 'failed', problems = [], failure, isInLog = false;
     void send({ type: 'start', id: build.id, title: title(), kind, started });
     const lease = backgroundTasks?.track('java', { label: kind === 'rebuild' ? 'Rebuild Project' : 'Build', isCurrent: () => current === build && !source.token.isCancellationRequested, cancel: () => source.cancel() });
-    const line = (value, bold = false) => void send({ type: 'write', id: build.id, lines: [{ text: value, bold }] });
+    const line = build.line = (value, bold = false) => void send({ type: 'write', id: build.id, lines: [{ text: value, bold }] });
     let rest = '';
     const write = piece => {
       const value = String(piece); text = (text + value).slice(-4_000_000);
@@ -110,36 +123,39 @@ function registerBuilds(vscode, { output, backgroundTasks, quiet = 250, longest 
       if (state === 'succeeded' && problems.some(problem => problem.severity === 'error')) state = 'errors';
     } catch (error) {
       state = source.token.isCancellationRequested ? 'cancelled' : 'failed';
-      if (state === 'failed') { failure = error.message; output?.appendLine('Build: ' + error.message); }
+      if (state === 'failed') { failure = error.message; isInLog = error.isInLog === true; output?.appendLine('Build: ' + error.message); }
     } finally {
       lease?.dispose(); source.dispose(); current = undefined; build.end();
       if (whole && state !== 'succeeded') changed = true;
     }
     const files = groupProblems(problems, root());
     const settings = vscode.workspace.getConfiguration('rocketbrain.java.build');
-    await send({ type: 'end', id: build.id, state, ended: Date.now(), files, ...(failure && { failure }), upToDate: still && state === 'succeeded' && !files.length,
+    await send({ type: 'end', id: build.id, state, ended: Date.now(), files, ...(failure && { failure }), ...(isInLog && { log: true }), upToDate: still && state === 'succeeded' && !files.length,
       showError: settings.get('showFirstError', true) !== false, notify: settings.get('notifyOnCompletion', true) !== false });
     return { state, files, ...(failure && { failure }) };
   }
   const rerun = () => last && run(last);
   const stop = () => { if (!current) return false; current.source.cancel(); return true; };
-  for (const [name, action] of [['rerun', rerun], ['stop', stop]]) subscriptions.push(vscode.commands.registerCommand('rocketbrain.java.build.' + name, action));
-  return { run, rerun, stop, get running() { return Boolean(current); },
+  for (const [name, action] of [['rerun', rerun], ['stop', stop], ['log', () => output?.show()]]) subscriptions.push(vscode.commands.registerCommand('rocketbrain.java.build.' + name, action));
+  return { run, rerun, stop, reason, get running() { return Boolean(current); },
+    /** A line in the text of the build that runs now, from what works for it elsewhere. */
+    tell(text) { current?.line?.(text); },
     // Waits for the build that runs now.
     idle: async () => { while (current) await current.done; },
     dispose() { disposed = true; stop(); for (const item of subscriptions.splice(0)) item.dispose(); } };
 }
 
-// The build before a run stands in the same window, which opens when it finds errors.
+// The build before a run stands in the same window, which opens when it finds errors. compile gets the token of the window's Stop button.
 async function buildBefore(builds, compile) {
   // Several programs that start together are built one after the other.
   while (builds.running) await builds.idle();
   const { state } = await builds.run({ again: false, work: async ({ token, line }) => {
     line('Compiling what has changed before the start');
-    const result = await compile();
-    return token.isCancellationRequested ? 'cancelled' : result === 1 || result === 'SUCCEED' ? 'succeeded' : 'errors';
+    // Whoever has to finish something first, as the start of the engine, may hear of the end later than the window.
+    let heard; const stopped = new Promise(resolve => { heard = token.onCancellationRequested?.(resolve); });
+    try { return stateOf(await Promise.race([compile(token), stopped]), token, builds.reason); } finally { heard?.dispose(); }
   } });
   return state === 'succeeded';
 }
 
-module.exports = { registerBuilds, buildBefore, consoleProblems, groupProblems };
+module.exports = { registerBuilds, buildBefore, stateOf, consoleProblems, groupProblems };

@@ -1,6 +1,7 @@
 'use strict';
 
 const path = require('node:path');
+const { serverHost, serverPort } = require('./server-host');
 
 const { connectionValidationError } = require('./connection-test-diagnostics');
 const fail = message => connectionValidationError('ROCKETBRAIN_HSQLDB_ROUTE', message);
@@ -8,9 +9,7 @@ const validId = value => typeof value === 'string' && /^[a-f0-9-]{36}$/iu.test(v
 const validJar = value => typeof value === 'string' && path.isAbsolute(value) &&
   /\.jar$/iu.test(value) && value.length <= 4096 && !/[\x00-\x1f\x7f]/u.test(value) &&
   !/^[\\/]{2}/u.test(value);
-const validDatabase = value => typeof value === 'string' && /^[A-Za-z][A-Za-z0-9_-]{0,63}$/u.test(value);
-const validHost = value => ['127.0.0.1', 'localhost'].includes(String(value || '').toLowerCase());
-const validPort = value => Number.isInteger(Number(value)) && Number(value) >= 1 && Number(value) <= 65535;
+const validDatabase = value => typeof value === 'string' && /^[\p{L}\p{N}_](?:[\p{L}\p{N}_ .-]{0,126}[\p{L}\p{N}_-])?$/u.test(value);
 const validPath = value => typeof value === 'string' && path.isAbsolute(value) &&
   value.length <= 4096 && !/[;\x00-\x1f\x7f]/u.test(value) && !/^[\\/]{2}/u.test(value);
 
@@ -27,8 +26,8 @@ function hsqldbProfile(input) {
     return { ...base, path: path.normalize(input.path), database: input.database };
   }
   if (input.connectionType === 'remote') {
-    if (!validHost(input.host) || !validPort(input.port) || !validDatabase(input.database))
-      throw fail('Enter a loopback HSQLDB server host, port, and database alias.');
+    if (!serverHost(input.host) || !serverPort(input.port) || !validDatabase(input.database))
+      throw fail('Enter the host name or IPv4 address of an HSQLDB server, its port, and the name of a database.');
     return { ...base, host: input.host.toLowerCase(), port: Number(input.port), database: input.database };
   }
   throw fail('This HSQLDB release supports existing Embedded files and Remote default. In-memory and URL only need separate session and URL review.');

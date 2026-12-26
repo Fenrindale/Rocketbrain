@@ -60,8 +60,8 @@ test('the letter that ends a shortcut of two strokes is not written into the cel
   await start(false); await page.keyboard.press('Control+Alt+x'); await page.keyboard.press('f'); await frame.waitForSelector('.inline-cell-input'); assert.deepEqual([await open(), await page.evaluate(() => ran)], ['f', 0]);
   await start(false); await page.keyboard.press('Control+Alt+x'); await page.keyboard.type('fig'); assert.equal(await open(), 'fig');
   await start(false); await page.keyboard.press('Control+Alt+x'); await page.keyboard.press('f'); await page.keyboard.press('Escape'); assert.equal(await open(), undefined); assert.equal(await text(), 'one');
-  // Any other letter opens it at once and stays in the page.
-  await start(true); await page.keyboard.press('f'); assert.deepEqual([await open(), await page.evaluate(() => heard)], ['f', []]);
+  // Any other letter opens it at once and stays in the page. What the frame told of the one before may come late.
+  await page.waitForFunction(() => heard.includes('KeyF')); await start(true); await page.keyboard.press('f'); assert.deepEqual([await open(), await page.evaluate(() => heard)], ['f', []]);
   await start(false); await page.keyboard.press('Control+Alt+x'); await page.keyboard.press('f'); await page.keyboard.press('Enter'); assert.equal(await open(), undefined); assert.equal(await text(), 'f');
   assert.deepEqual(errors, []);
 });

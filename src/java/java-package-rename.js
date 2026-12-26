@@ -167,7 +167,7 @@ function enforceContracts(sources, oldPackage, moved, boot, services, qualifiedM
 }
 
 function compilerClasspath(project) {
-  const validOutputs = ['bin', 'bin/main', 'bin/test', 'target/classes', 'target/test-classes',
+  const validOutputs = ['bin', 'bin/main', 'bin/default', 'bin/test', 'target/classes', 'target/test-classes',
     'build/classes/java/main', 'build/classes/java/test', 'build/resources/main', 'build/resources/test'];
   const outputs = new Set(validOutputs.map(relative => scopeApi.key(path.join(project.root, relative))));
   const eclipse = new Set(validOutputs.map(relative => ('/' + path.basename(project.root) + '/' + relative).toLowerCase()));
@@ -387,4 +387,4 @@ async function preparePackageRename({ vscode, send, trusted, refactoring, runtim
     bindings, ...observed } };
 }
 
-module.exports = { preparePackageRename, kind, siblingTree, reconciledEngineEdits, attributedFiles, verifyBindings, clauses, enforceContracts };
+module.exports = { preparePackageRename, compilerClasspath, kind, siblingTree, reconciledEngineEdits, attributedFiles, verifyBindings, clauses, enforceContracts };

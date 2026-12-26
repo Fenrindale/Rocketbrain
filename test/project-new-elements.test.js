@@ -318,6 +318,37 @@ test('DataGrip: SQL File adds its ending and the list comes from the Files tree'
   assert.deepEqual(h.refusals, [['source in path', h.root.replace(/^[a-z]:/u, drive => drive.toUpperCase())]]);
 });
 
+test('SQL File: a name with an ending of its own stays, folders in the name are made, and a file that is there stays as it is', async t => {
+  const h = await host(t, { mode: 'database', last: 'files' }), there = name => exists(path.join(h.root, ...name.split('/')));
+  const make = async (...names) => { h.steps.push('SQL File', names.map(name => [name])); await h.list(); return h.replies.splice(0); };
+  assert.deepEqual(await make('x.pks'), [{ done: true }]);
+  assert.deepEqual([await there('x.pks'), await there('x.pks.sql'), path.basename(h.opened.at(-1).document.uri.fsPath)], [true, false, 'x.pks'], 'nothing is added to x.pks');
+  for (const [name, file] of [['y.txt', 'y.txt'], ['  월별 재고 ', '월별 재고.sql'], ['재고.pkb', '재고.pkb'], ['1. orders', '1. orders.sql'], ['shop/orders/order_tools.pks', 'shop/orders/order_tools.pks'],
+    ['shop.v2\\week', 'shop.v2/week.sql']]) {
+    assert.deepEqual(await make(name), [{ done: true }]); assert.equal(await there(file), true, name);
+  }
+  // A name that is taken keeps the popup open with the message; the next name is taken.
+  await fs.writeFile(path.join(h.root, 'x.pks'), 'create table a (b int);');
+  assert.deepEqual(await make('x.pks', 'x'), [{ error: "'x.pks' is already there" }, { done: true }]);
+  assert.equal(await h.read('x.pks'), 'create table a (b int);');
+  // A file cannot be a folder, and a name the disk cannot take makes nothing.
+  assert.ok((await make('y.txt/inside'))[0].error);
+  assert.deepEqual(await make('a:b.pks'), [{}]);
+  assert.deepEqual(h.refusals, [['Cannot Create File', "'a:b.pks' cannot be a file name."]]);
+  assert.deepEqual(h.errors, []);
+});
+
+test('SQL File after Database Explorer goes beside the open file, else into the chosen folder of Files', async t => {
+  const h = await host(t, { mode: 'database', last: 'databases' });
+  h.steps.push(['beside.pks']);
+  await h.create('sql');
+  assert.equal(await exists(path.join(h.demo, 'beside.pks')), true);
+  h.vscode.window.activeTextEditor = undefined;
+  h.steps.push(['free.pks']);
+  await h.create('sql');
+  assert.equal(await exists(path.join(h.root, 'free.pks')), true);
+});
+
 test('New makes nothing in an untrusted workspace, for a stale popup or outside the project', async t => {
   const h = await host(t);
   h.vscode.workspace.isTrusted = false;

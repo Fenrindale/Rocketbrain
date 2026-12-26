@@ -46,6 +46,10 @@ test('a save reads the saved file and nothing else', async t => {
   await run('restart')(); assert.equal(told().length, 6, 'Restart reads everything');
 });
 
+test('files of SQL are counted by every name that is SQL', async t => {
+  const { settle } = await setting(t, { files: { 'a.sql': 'SELECT 1;', 'b.pks': 'SELECT 2; SELECT 3;', 'c.VW': 'SELECT 4;', 'd.txt': 'SELECT 5;' } }); assert.deepEqual(await settle(), [3, 4]);
+});
+
 test('files and folders that come, go or move are counted, whoever did it', async t => {
   const { root, view, settle, told } = await setting(t, { files: FILES });
   assert.deepEqual(await settle(), [3, 4]); told();

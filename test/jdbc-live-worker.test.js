@@ -300,11 +300,12 @@ test('values come whole or marked, by whichever way the driver has, and in a for
     const { connection } = await serverOf(t, product), [result] = (await connection.run('VALUES', { maxRows: 10 })).results;
     const [some, large, long, ...others] = result.rows[0];
     assert.equal(some, '0x0102ff', product);
-    assert.deepEqual([large.length, long.length], [2 + 512 * 1024, 512 * 1024], product);
+    assert.deepEqual([large.length, long.length], [2 + 2 * 204800, 204800], product);
     // The year of DuckDB is written as the engine writes it, with no plus before it.
     assert.deepEqual(others, ['0.0000000001', '1500', '1E+999999999', '12:00:00', '12:00:00+00:00', '2026-12-23 12:34:56.789+09:00', '2026-12-23 00:00:00.0', product === 'DuckDB' ? '10000-01-01 00:00:00+00:00' : '+10000-01-01T00:00Z',
       '[1, NULL, [2, 3], 0x0102ff]', '<not readable>'], product);
     assert.deepEqual(result.cut, [[0, 1], [0, 2], [0, 12]], 'the beginnings and what the driver cannot read');
+    assert.deepEqual(result.cutSizes, [300 * 1024, 600000, null], 'and how large the whole ones are, by whichever way the driver says it');
     assert.deepEqual(result.rows[1], Array(13).fill(null), product);
   }
 });

@@ -10,7 +10,8 @@ const bundledEngine = require('../src/java/bundled-engine');
 const { discoverProjectJdks, inspectDesktopRuntime, projectJdk, projectRuntimes } = require('../src/java/desktop-runtime');
 const { resolveLaunch, serverSettings } = require('../src/java/runtime');
 const { testJavaHome, LAUNCHER_RELEASE } = require('../src/java/testing/provision');
-const { gradleWrapper, parseArgs } = require('../scripts/java-engine-bundle');
+const { gradleWrapper, lombok, notice, parseArgs } = require('../scripts/java-engine-bundle');
+const { lombokJar, sha256 } = require('./helpers/lombok-fixture');
 const lock = require('../desktop/java-engine.json');
 
 const exe = name => name + (process.platform === 'win32' ? '.exe' : '');
@@ -154,6 +155,31 @@ test('the Gradle wrapper is pinned, and its batch file gets Windows line ends', 
   assert.equal(fs.readFileSync(path.join(out, 'gradlew.bat'), 'utf8'), '@rem start\r\n@echo off\r\ngoto end\r\n:end\r\n');
   assert.equal(fs.readFileSync(path.join(out, 'gradlew'), 'utf8'), texts.gradlew);
   assert.equal(fs.readFileSync(path.join(out, 'gradle-wrapper.jar'), 'utf8'), texts['gradle-wrapper.jar']);
+});
+
+test('an engine folder names its Lombok only when the jar is there', t => {
+  const file = 'lombok/lombok-1.18.90.jar', sum = 'a'.repeat(64), read = record => {
+    const extension = engine(folder(t), before => ({ ...before, lombok: record })), place = path.join(extension, bundledEngine.FOLDER, 'lombok');
+    fs.mkdirSync(place); fs.writeFileSync(path.join(place, 'lombok-1.18.90.jar'), 'fixture'); return bundledEngine.readBundledEngine(extension);
+  };
+  const found = read({ path: file, version: '1.18.90', sha256: sum }); assert.deepEqual({ ...found.lombok }, { path: path.join(found.root, 'lombok', 'lombok-1.18.90.jar'), version: '1.18.90', sha256: sum });
+  for (const record of [undefined, { path: 'lombok/none.jar', version: '1', sha256: sum }, { path: file, version: '1.18.90', sha256: 'x' }]) { const other = read(record); assert.ok(other.javaHome); assert.equal(other.lombok, undefined); }
+  assert.throws(() => read({ path: '../lombok.jar', version: '1', sha256: sum }), /record is invalid/u);
+});
+
+test('Lombok comes into the folder with its license and its line in the notices, when the lock names it', async t => {
+  const root = folder(t), cache = path.join(root, 'cache'), out = path.join(root, 'lombok'), saved = lock.lombok, bytes = lombokJar('1.18.90'); fs.mkdirSync(cache);
+  t.after(() => { if (saved) lock.lombok = saved; else delete lock.lombok; });
+  const write = () => notice({ debuggerSource: { upstream: {} }, testing: { artifacts: [] } });
+  delete lock.lombok; assert.doesNotMatch(write(), /Lombok/u);
+  // The jar in the cache matches the stand-in lock, so nothing is downloaded.
+  lock.lombok = { name: 'Project Lombok', version: '1.18.90', url: 'https://repo.example.invalid/lombok-1.18.90.jar', sha256: sha256(bytes), license: 'MIT' };
+  fs.writeFileSync(path.join(cache, 'lombok-1.18.90.jar'), bytes);
+  assert.equal(await lombok(cache, out, () => {}), path.join(out, 'lombok-1.18.90.jar'));
+  assert.deepEqual(fs.readdirSync(out).sort(), ['LICENSE', 'lombok-1.18.90.jar']); assert.equal(sha256(fs.readFileSync(path.join(out, 'lombok-1.18.90.jar'))), lock.lombok.sha256);
+  assert.match(write(), /Project Lombok 1\.18\.90: MIT\. The license text is lombok\/LICENSE\./u);
+  const other = lombokJar('1.18.80'); fs.writeFileSync(path.join(cache, 'lombok-1.18.90.jar'), other); lock.lombok.sha256 = sha256(other);
+  await assert.rejects(lombok(cache, out, () => {}), /is not Lombok 1\.18\.90/u);
 });
 
 test('the bundle script takes a new folder named java-engine', () => {

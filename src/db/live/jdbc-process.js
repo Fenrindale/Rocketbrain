@@ -49,10 +49,11 @@ function take(answer, tag, fields) {
       if (!results.length) results.push({ columns: [], rows: [] });
       results.at(-1).rows.push(fields);
       break;
-    // The columns of the last row of which only the beginning came.
+    // The columns of the last row of which only the beginning came, and how large those values are.
     case 'K': {
-      const last = results.at(-1);
-      (last.cut ??= []).push(...(fields[0] ?? '').split(' ').map(column => [last.rows.length - 1, Number(column)]));
+      const last = results.at(-1), sizes = (fields[1] ?? '').split(' ').map(Number), columns = (fields[0] ?? '').split(' ').map(Number);
+      (last.cut ??= []).push(...columns.map(column => [last.rows.length - 1, column]));
+      (last.cutSizes ??= []).push(...columns.map((_column, at) => sizes[at] > 0 ? sizes[at] : null));
       break;
     }
     case 'Z': {

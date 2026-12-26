@@ -12,6 +12,7 @@ const { verifyKmpModel } = require('./kmp-workbench');
 const { snapshotKmpSources } = require('./kmp-sources');
 const { inspectKmpDebugSources } = require('./kmp-debug-sources');
 const { cancelled, fail } = require('./workbench-model');
+const { endWithHost } = require('./process-end');
 
 const execute = promisify(execFile);
 const markerKey = 'rocketbrain.kmp.debug.owner';
@@ -124,6 +125,7 @@ async function startGradleDebugProcess({launch,task,label,marker,resolveDescenda
   try {
     const child=spawn(launch.command,launch.args,{cwd:launch.cwd,env:launch.env,windowsHide:true,
       detached:process.platform!=='win32',stdio:['ignore','pipe','pipe']});
+    endWithHost(child,{isGroup:true});
     record={child,error:undefined,exited:false,tail:'',target:undefined};
     let stopping;
     const stop=()=>stopping??=stopProcess(record).catch(error=>{stopping=undefined;throw error;});

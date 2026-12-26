@@ -14,6 +14,7 @@ const { debugEditorActionsPath, debugEditorActionsSha256, patchDebugEditorAction
 const { sourcePath: breakpointGutterPath, sourceSha256: breakpointGutterSha256,
   patchBreakpointGutter, patchBreakpointHint, patchBreakpointLook } = require('./java-gutter-breakpoints.cjs');
 const { sourcePath: breakpointModePath, patchSource: patchBreakpointModeSource, widgetPath: breakpointWidgetPath, patchWidget: patchBreakpointWidget, servicePath: debugServicePath, patchService: patchDebugService } = require('./debug-breakpoint-mode.cjs');
+const { windowPath: exitWindowPath, patchWindow: patchExitWindow, commandPath: exitCommandPath, patchCommand: patchExitCommand, detachedPath: exitDetachedPath, patchDetached: patchExitDetached, terminalPath: exitTerminalPath, patchTerminal: patchExitTerminal } = require('./exit-question.cjs');
 const { sourcePath: editorTabClosePath, patchSource: patchEditorTabCloseSource,
   patchCompiled: patchEditorTabCloseCompiled } = require('./editor-tab-close-selection.cjs');
 const { sourcePath: editorTabPlacementPath, patchSource: patchEditorTabPlacementSource,
@@ -106,7 +107,7 @@ const gitWindowSource = path.join(__dirname, 'workbench', 'rocketbrainGitWindow.
 const gitBranchesModule = 'browser/rocketbrainGitBranches.ts';
 const gitBranchesSource = path.join(__dirname, 'workbench', 'rocketbrainGitBranches.ts');
 // The Run and Debug tool windows, in the order their parts need each other, and the inspections.
-const debugModules = ['BreakpointLook', 'DebugText', 'DebugConsole', 'DebugTree', 'TestRunner', 'DebugWindow', 'DebugDialogs', 'DebugConnect', 'InspectionProblems', 'InspectionOptions', 'InspectionsPage', 'IntentionsPage', 'IntentionFilter', 'IntentionPopup', 'RunWidget', 'ProjectDialogs', 'DatabaseDialogs', 'TableEditor', 'DataTransfer', 'LocalHistory', 'PreviewServices', 'LocalHistoryConnect', 'GitSelectionHistory', 'GitChanges', 'GitChangelists', 'GitShelf', 'GitConflicts', 'GitMerge', 'IdeWindows', 'PrintWindow', 'MigrationMaps', 'EmptyEditor', 'TypeMigration', 'FindWindow', 'FindConnect', 'DefinitionPopup', 'TargetList', 'BuildWindow', 'HierarchyWindow', 'CoverageWindow', 'CoverageConnect', 'EndpointsWindow', 'DatabaseChangesWindow', 'ServicesWindow', 'HttpResponses', 'HttpViewer', 'HttpToolbar', 'HttpConnect', 'MessagesWindow', 'MarkupWindows', 'MarkupConnect', 'DependencyWindow', 'DependencyConnect', 'InspectionRuns', 'InspectionResults', 'InspectionConnect', 'CodeTools', 'ProjectWizard', 'FullTextSearch', 'Refactoring', 'LiveTemplates', 'Macros', 'StatusWidgets', 'RecentFiles', 'MenuCommands', 'JavaDocumentation', 'Documentation', 'DatabaseExplorer', 'DatabaseTreeMenu', 'InspectionWidget', 'ImportHint', 'UsagesPopup', 'SearchEverywhere', 'SmartKeysJava', 'SmartKeysSql', 'SmartKeys', 'CompletionKeys', 'AskWindows', 'TreeKeys', 'TreeSearch', 'NavigationList', 'CodeFolds', 'EditKeys', 'GutterMarks'].map(name => ({ tag: name.replace(/(?!^)[A-Z]/g, ' $&').toUpperCase(),
+const debugModules = ['BreakpointLook', 'DebugText', 'DebugConsole', 'DebugTree', 'TestRunner', 'DebugWindow', 'DebugDialogs', 'DebugConnect', 'InspectionProblems', 'InspectionOptions', 'InspectionsPage', 'IntentionsPage', 'IntentionFilter', 'IntentionPopup', 'RunWidget', 'ProjectDialogs', 'DatabaseDialogs', 'DataSourceFields', 'TableEditor', 'DataTransfer', 'LocalHistory', 'PreviewServices', 'LocalHistoryConnect', 'GitSelectionHistory', 'GitChanges', 'GitChangelists', 'GitShelf', 'GitConflicts', 'GitMerge', 'IdeWindows', 'PrintWindow', 'MigrationMaps', 'EmptyEditor', 'TypeMigration', 'FindWindow', 'FindConnect', 'DefinitionPopup', 'TargetList', 'BuildWindow', 'HierarchyWindow', 'CoverageWindow', 'CoverageConnect', 'EndpointsWindow', 'DatabaseChangesWindow', 'ServicesWindow', 'HttpResponses', 'HttpViewer', 'HttpToolbar', 'HttpConnect', 'MessagesWindow', 'MarkupWindows', 'MarkupConnect', 'DependencyWindow', 'DependencyConnect', 'InspectionRuns', 'InspectionResults', 'InspectionConnect', 'CodeTools', 'ProjectWizard', 'FullTextSearch', 'Refactoring', 'LiveTemplates', 'Macros', 'StatusWidgets', 'RecentFiles', 'MenuCommands', 'JavaDocumentation', 'Documentation', 'DatabaseExplorer', 'DatabaseTreeMenu', 'InspectionWidget', 'ImportHint', 'UsagesPopup', 'SearchEverywhere', 'SmartKeysJava', 'SmartKeysSql', 'SmartKeys', 'CompletionKeys', 'AskWindows', 'TreeKeys', 'TreeSearch', 'NavigationList', 'CodeFolds', 'EditKeys', 'GutterMarks', 'ExitQuestion'].map(name => ({ tag: name.replace(/(?!^)[A-Z]/g, ' $&').toUpperCase(),
   module: `browser/rocketbrain${name}.ts`, source: path.join(__dirname, 'workbench', `rocketbrain${name}.ts`) }));
 const menusToolbarsModule = 'browser/rocketbrainMenusToolbars.ts';
 const menusToolbarsSource = path.join(__dirname, 'workbench', 'rocketbrainMenusToolbars.ts');
@@ -395,6 +396,7 @@ function installSourcePatch(checkout) {
   const breakpointModeFile = path.join(checkout, breakpointModePath), breakpointModePatched = patchBreakpointModeSource(fs.readFileSync(breakpointModeFile, 'utf8'));
   const breakpointWidgetFile = path.join(checkout, breakpointWidgetPath), breakpointWidgetPatched = patchBreakpointWidget(fs.readFileSync(breakpointWidgetFile, 'utf8'));
   const debugServiceFile = path.join(checkout, debugServicePath), debugServicePatched = patchDebugService(fs.readFileSync(debugServiceFile, 'utf8'));
+  const exitPatched = [[exitWindowPath, patchExitWindow], [exitCommandPath, patchExitCommand], [exitDetachedPath, patchExitDetached], [exitTerminalPath, patchExitTerminal]].map(([name, patch]) => [path.join(checkout, name), patch(fs.readFileSync(path.join(checkout, name), 'utf8'))]);
   const editorTabCloseFile = path.join(checkout, editorTabClosePath);
   const editorTabPlacementFile = path.join(checkout, editorTabPlacementPath);
   const sideTabsFile = path.join(checkout, sideTabsPath);
@@ -567,6 +569,7 @@ function installSourcePatch(checkout) {
   fs.writeFileSync(breakpointModeFile, breakpointModePatched);
   fs.writeFileSync(breakpointWidgetFile, breakpointWidgetPatched);
   fs.writeFileSync(debugServiceFile, debugServicePatched);
+  for (const [file, text] of exitPatched) fs.writeFileSync(file, text);
   fs.writeFileSync(editorTabCloseFile, editorTabClosePatched);
   fs.writeFileSync(editorTabPlacementFile, editorTabPlacementPatched);
   fs.writeFileSync(sideTabsFile, sideTabsPatched);

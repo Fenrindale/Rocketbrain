@@ -6,11 +6,11 @@ const { captureSelectedObject, commandId, registerSqlGenerator } = require('../s
 
 const source = 'CREATE TABLE `people` (`id` int PRIMARY KEY) ENGINE=InnoDB';
 
-function host({ kind = 'table', choices = ['source', 'copy'], definitions = [source, source], replay } = {}) {
+function host({ savedAs = '/review.sql', kind = 'table', choices = ['source', 'copy'], definitions = [source, source], replay } = {}) {
   const table = { name: kind === 'view' ? 'people_view' : 'people', kind, columns: [{ name: 'id', type: 'int' }] };
   const target = { kind: 'table', table, parent: { kind: 'profile', profileId: 'active' } };
   let live = { connection: 'connection-1', epoch: 4, database: 'app' };
-  const calls = { picks: [], source: [], replay: [], documents: [], shown: [], clipboard: [], saved: [], errors: [] };
+  const calls = { picks: [], saves: [], source: [], replay: [], documents: [], shown: [], clipboard: [], saved: [], errors: [] };
   const providers = new Map(), commands = new Map();
   const database = {
     liveCatalogIdentity: () => live,
@@ -52,7 +52,7 @@ function host({ kind = 'table', choices = ['source', 'copy'], definitions = [sou
         return items.find(item => item.mode === next || item.action === next);
       },
       async showTextDocument(document) { calls.shown.push(document); },
-      async showSaveDialog() { return { scheme: 'file', authority: '', path: '/review.sql', toString: () => 'file:///review.sql' }; },
+      async showSaveDialog(options) { calls.saves.push(options); return { scheme: 'file', authority: '', path: savedAs, toString: () => `file://${savedAs}` }; },
       async showErrorMessage(message) { calls.errors.push(message); }
     },
     env: { clipboard: { async writeText(text) { calls.clipboard.push(text); } } },
@@ -98,6 +98,9 @@ test('saving generated SQL writes only the reviewed local script after checking 
   assert.equal(ui.calls.saved.length, 1);
   assert.equal(ui.calls.saved[0].sql, source);
   assert.deepEqual(ui.calls.clipboard, []);
+  // The names the editor opens as SQL are as good, and no other.
+  const view = host({ choices: ['source', 'save'], savedAs: '/review.VW' }); assert.equal((await view.api.generate(view.target)).uri, 'file:///review.VW'); assert.ok(view.calls.saves[0].filters['SQL script'].includes('vw'));
+  const text = host({ choices: ['source', 'save'], savedAs: '/review.txt' }); assert.notEqual((await text.api.generate(text.target).catch(() => undefined))?.state, 'saved'); assert.deepEqual(text.calls.saved, []);
 });
 
 test('dependency-checked replay uses the existing exporter and previews exact reviewed SQL', async () => {

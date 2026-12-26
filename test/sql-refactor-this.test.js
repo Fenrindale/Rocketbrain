@@ -12,7 +12,7 @@ function desktopEditor(text, caretAt, { catalog, end = caretAt, dialect, console
   const selection = { start: caret, end: last, active: last, isEqual: other => other === selection };
   const document = { uri: { scheme: 'file', toString: () => 'file:///shelf.sql' }, languageId: 'sql', isClosed: false, version: 1,
     getText: () => text, offsetAt, positionAt };
-  const calls = [], answers = [], commands = {}, contexts = {};
+  const calls = [], answers = [], commands = {}, contexts = {}, moved = [], shown = [];
   class SnippetString {
     constructor() { this.parts = []; }
     appendText(value) { this.parts.push(value); return this; }
@@ -31,16 +31,17 @@ function desktopEditor(text, caretAt, { catalog, end = caretAt, dialect, console
   const vscode = {
     env: { appName: 'Rocketbrain' }, SnippetString, Range: class { constructor(start, end) { this.start = start; this.end = end; } },
     Selection: class { constructor(anchor, active) { this.anchor = anchor; this.active = active; } }, EndOfLine: { LF: 1, CRLF: 2 },
-    window: { activeTextEditor: editor, onDidChangeTextEditorSelection: () => ({ dispose() {} }), onDidChangeActiveTextEditor: () => ({ dispose() {} }),
+    window: { activeTextEditor: editor, onDidChangeTextEditorSelection: listener => { moved.push(listener); return { dispose() {} }; }, onDidChangeActiveTextEditor: () => ({ dispose() {} }),
       showErrorMessage: message => { throw Error(message); }, showQuickPick: () => { throw Error('The desktop shows its own list.'); } },
     workspace: { isTrusted: true, getConfiguration: () => ({ get: (key, fallback) => fallback }), getWorkspaceFolder: () => undefined },
     commands: { registerCommand: (id, run) => { commands[id] = run; return { dispose() {} }; },
-      executeCommand: async (id, ...args) => { if (id === 'setContext') { contexts[args[0]] = args[1]; return; } calls.push([id, ...args]); if (['rocketbrain.desktop.refactoring.choose', 'rocketbrain.desktop.refactoring.window', 'rocketbrain.desktop.chooseUnwrap'].includes(id)) return answers.shift(); if (id === 'rocketbrain.desktop.refactoring.hint') return true; } },
+      executeCommand: async (id, ...args) => { if (id === 'setContext') { contexts[args[0]] = args[1]; shown.push(args[0]); return; } calls.push([id, ...args]); if (['rocketbrain.desktop.refactoring.choose', 'rocketbrain.desktop.refactoring.window', 'rocketbrain.desktop.chooseUnwrap'].includes(id)) return answers.shift(); if (id === 'rocketbrain.desktop.refactoring.hint') return true; } },
   };
   const sqlAnalysis = { virtualActive: () => false, snapshot: () => ({ dialect: 'sqlite' }), prepareRename: () => undefined, catalogTargetAt: () => catalog,
     consoleCatalog: () => consoleCatalog };
   const registered = registerSqlRefactorings(vscode, { database: { liveCatalogIdentity: () => ({ connection: 'shelf', epoch: 1 }) }, sqlAnalysis, dialectOf: () => dialect });
-  return { calls, answers, commands, contexts, editor, text: () => text, run: () => commands['rocketbrain.sql.refactorThis'](), dispose: () => registered.dispose() };
+  const move = offset => { const place = positionAt(offset); editor.selection = editor.selections[0] = { start: place, end: place, active: place }; for (const listener of moved) listener({ textEditor: editor }); };
+  return { calls, answers, commands, contexts, editor, move, shown, text: () => text, run: () => commands['rocketbrain.sql.refactorThis'](), dispose: () => registered.dispose() };
 }
 
 test('Refactor This shows "Refactor This" with numbered rows: the names, the Extract/Introduce group, a line and Copy File…', async () => {
@@ -300,4 +301,19 @@ test('the caret key of Rename… holds where a name can be changed', async () =>
     } finally { host.dispose(); }
   }
   assert.deepEqual(seen, [true, true, true, true, true, true, false, false, false, false, true, false]);
+});
+
+test('in a long text the place of the caret is looked at once it stops, in a short one at once', async () => {
+  const query = 'select tray.total\nfrom (select 6 * 7 as total) tray;\n', KEY = 'rocketbrain.sql.subqueryAtCaret', inside = query.indexOf('select 6') + 3;
+  const short = desktopEditor(query, 2); try { short.move(inside); assert.equal(short.contexts[KEY], true); } finally { short.dispose(); }
+  const long = desktopEditor(query + '-- a line of a long package\n'.repeat(1500), 2);
+  try {
+    // The first texts were looked at when the editor came to the front; no key held down reads the text again.
+    let reads = 0; const { document } = long.editor, { getText } = document; document.getText = () => { reads++; return getText(); }; long.shown.length = 0;
+    for (let step = 0; step < 20; step++) long.move(step % 2 ? inside : 2);
+    assert.deepEqual([long.shown, long.contexts[KEY]], [[], undefined]); const walked = reads;
+    await new Promise(resolve => setTimeout(resolve, 250)); assert.equal(long.contexts[KEY], true, 'the place where it stopped'); assert.ok(reads - walked <= 6, 'one place is read');
+    long.move(2);
+  } finally { long.dispose(); }
+  long.shown.length = 0; await new Promise(resolve => setTimeout(resolve, 200)); assert.deepEqual(long.shown, [], 'a closed window looks at nothing');
 });

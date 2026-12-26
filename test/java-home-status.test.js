@@ -49,6 +49,8 @@ test('the desktop status bar shows Java only while something is wrong or going o
   const imports = new Map([
     ['node:path', path],
     ['node:worker_threads', { Worker: class {} }],
+    ['node:os', require('node:os')], ['../project-model-changes', require('../src/project-model-changes')],
+    ...['processor-start', 'processor-failure', 'rename-guard', 'open-file-problems'].map(name => ['./' + name, require('../src/java/' + name)]),
     ['../project-files-vscode', require('../src/project-files-vscode')],
     ['./local-storage', { resolveJavaStorage: () => ({ globalPath: 'C:\\fixture-global',
       workspacePath: 'C:\\fixture-workspace' }) }],

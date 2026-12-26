@@ -4,6 +4,9 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const base = path.resolve(__dirname,'../fixtures/java/processors');
 const sourceRoot = 'src/main/java/processors/fixture';
+// The Lombok of the fixture's build files.
+const LOMBOK_VERSION = '1.18.48', LOMBOK_SHA256 = '85477a4655ebb2c074a9099cfb749be454449fee564d4282610df1b85f7c508b';
+const LOMBOK_URL = 'https://repo.maven.apache.org/maven2/org/projectlombok/lombok/'+LOMBOK_VERSION+'/lombok-'+LOMBOK_VERSION+'.jar';
 const NAMES = Object.freeze(['Profile','ProfileDto','ProfileMapper','ProcessorProbe']);
 
 async function copyProcessorProject(root,tool) {
@@ -29,4 +32,4 @@ function renamedProcessorSources(sources) {
   };
 }
 
-module.exports = { copyProcessorProject,processorSource,renamedProcessorSources };
+module.exports = { LOMBOK_SHA256,LOMBOK_URL,LOMBOK_VERSION,copyProcessorProject,processorSource,renamedProcessorSources };

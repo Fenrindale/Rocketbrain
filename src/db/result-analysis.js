@@ -98,8 +98,8 @@ function summarizeGroup(group, operation) {
 }
 
 function analyzeResult(result, options = {}) {
-  if (!result?.columns?.length || !Array.isArray(result.rows) || result.rows.length > 5000) {
-    throw Error('Select a completed result of at most 5,000 captured rows.');
+  if (!result?.columns?.length || !Array.isArray(result.rows) || result.rows.length > 200000) {
+    throw Error('Select a completed result of at most 200,000 captured rows.');
   }
   if (!options || typeof options !== 'object' || Array.isArray(options)) throw Error('Choose captured columns and a supported aggregation.');
   const { operation = 'count', category = null, measure = null } = options;

@@ -251,6 +251,17 @@ test('the Derby connection of Database Explorer comes back after it was ended', 
   assert.equal(made[0].isClosed, true);
 });
 
+test('the Derby connection of Database Explorer that is closed while it comes back ends that connect', async () => {
+  const { made, start } = processes(), sources = createJdbcSources({ getJavaHome: () => 'java', start }), session = await sources.openSession(route('jdbc:derby:C:/data/shop'));
+  let asked;
+  made[0].connect = ({ signal }) => new Promise((_resolve, reject) => { asked = true; signal?.addEventListener('abort', () => reject(failure('ROCKETBRAIN_CANCELLED', 'It was cancelled.')), { once: true }); });
+  made[0].connections[0].isLost = true;
+  const reading = refusal(session.run({ operation: 'describe' }));
+  for (let tries = 0; !asked && tries < 100; tries++) await turn();
+  assert.equal(await Promise.race([session.close().then(() => 'closed'), turn(2000).then(() => 'still waiting')]), 'closed');
+  assert.deepEqual([(await reading).code, made[0].isClosed], ['ROCKETBRAIN_CANCELLED', true]);
+});
+
 // The real worker and its process, with a driver whose statements do not stop. They need JDK 25.
 
 const javaHome = process.env.ROCKETBRAIN_TEST_JAVA_HOME || process.env.ROCKETBRAIN_JDBC_JAVA_HOME, needs = { skip: !javaHome, timeout: 60000 };

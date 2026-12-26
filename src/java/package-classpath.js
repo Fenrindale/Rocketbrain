@@ -62,7 +62,7 @@ async function proveClasspathPaths(classpaths, project, roots, paths) {
   const reserved = new Set([...paths.keys()].map(name => name.toLowerCase()));
   const owned = new Set([
     ...roots,
-    ...['bin/main', 'target/classes', 'build/classes/java/main', 'build/resources/main'].map(relative => path.join(project, relative))
+    ...['bin/main', 'bin/default', 'target/classes', 'build/classes/java/main', 'build/resources/main'].map(relative => path.join(project, relative))
   ].map(key));
   const jars = [];
   const directories = [];

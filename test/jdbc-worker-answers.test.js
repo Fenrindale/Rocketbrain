@@ -22,6 +22,7 @@ const answer = (url, user, password) => {
   const how = url.split(/[:/]/).at(-1).split('?')[0];
   if (how === 'refused') say('RBJDBC1\tE', '28P01', '7', 'FATAL: ' + user + ' with ' + password + ' is refused by db.example.test');
   else if (how === 'stateless') say('RBJDBC1\tE', null, '0', 'IO Error: Could not set lock on file "C:/data/shop.duckdb"');
+  else if (how === 'no-schema') say('RBJDBC1\tE', 'RB005', '0', null);
   else if (how === 'silent') say('RBJDBC1\tE', '08001', '0', null);
   else if (how.startsWith('secret')) say('RBJDBC1\tE', '08001', '0', 'No suitable driver for ' + url);
   else { say('RBJDBC1\tI', /firebird/.test(url) ? 'Firebird 5.0' : 'Lab', '1.0', 'Lab driver', '1.0', url, 'main', 'upper', '"'); say('RBJDBC1\tT', '', 'main', 'orders', 'TABLE'); process.stdout.write('RBJDBC1\tD\tZmFsc2U=\n'); return true; }
@@ -108,6 +109,7 @@ for (const [name, open] of routes) test(`${name}: the window gets the sentence o
   assert.equal(window(stateless), 'IO Error: Could not set lock on file "C:/data/shop.duckdb"');
   assert.equal(window(await fails('jdbc:lab:silent')), 'The JDBC operation failed (SQLSTATE 08001).');
 
+  assert.match(window(await fails('jdbc:lab:no-schema')), /^The server did not open the database and the schema of this data source\. Check that the schema exists/u);
   assert.equal(window(await fails('jdbc:lab:refused', 'a-b.c*(d)')), '[28P01][7] FATAL: reader with *** is refused by db.example.test');
   assert.equal(window(await fails('jdbc:lab:refused', 're')), '[28P01][7] FATAL: reader with *** is refused by db.example.test', 'a short password is not looked for inside words');
   assert.equal(window(await fails('jdbc:lab:refused', '')), '[28P01][7] FATAL: reader with  is refused by db.example.test');
@@ -171,7 +173,7 @@ test('Derby and Firebird say in the window what is wrong, in Test Connection and
   };
   const derby = createDataSourceDialogSession(manager, { engine: 'Apache Derby', derbyAdapter }), firebird = createDataSourceDialogSession(manager, { engine: 'Firebird', firebirdAdapter });
   assert.deepEqual(new Set(await told(derby, { user: 'APP', path: kept, jar })), new Set(['Enter a Derby data source name, user, and the local derbytools.jar.']));
-  assert.deepEqual(new Set(await told(firebird, { database: 'no alias', user: 'reader', jar })), new Set(['Enter a Firebird host, port, database alias or absolute .fdb path, user, and local Jaybird JAR.']));
+  assert.deepEqual(new Set(await told(firebird, { database: 'no;alias', user: 'reader', jar })), new Set(['Enter the Firebird database as an alias or as its full path on the server, without "?" and ";" and without a blank at its beginning or end.']));
   assert.equal((await told(firebird, { database: 'refused', user: 'reader', jar }))[0], '[28P01][7] FATAL: reader with *** is refused by db.example.test');
 });
 

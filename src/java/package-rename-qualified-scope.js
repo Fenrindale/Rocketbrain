@@ -13,7 +13,7 @@ const {snapshotClasspath} = require('./signature-compiler');
 
 const main = path.join('src','main','java');
 const descriptor = path.join(main,'module-info.java');
-const outputPaths = ['bin','bin/main','target/classes','build/classes/java/main'];
+const outputPaths = ['bin','bin/main','bin/default','target/classes','build/classes/java/main'];
 const models = ['.project','.classpath','.settings/org.eclipse.jdt.core.prefs','pom.xml',
   'build.gradle','build.gradle.kts','settings.gradle','settings.gradle.kts','gradle.properties','gradle/libs.versions.toml'];
 const observationError = () => Error('Qualified Package Rename requires exactly two imported closed Java modules with only their reviewed project outputs.');

@@ -46,16 +46,20 @@ function observedOutput(value, projectRoot) {
   return { path: candidate, exists };
 }
 
+// Where the processors of Maven, of Gradle and of the engine for a Gradle project (bin) write their sources.
+const GENERATED = /^(?:target\/(?:generated-sources|generated-test-sources)|build\/generated|bin\/generated-sources)(?:\/|$)/;
+/** Whether a source folder is one that a build fills, as far as its place says it: also of a folder that is not there. */
+const isGeneratedFolder = (projectRoot, source) => GENERATED.test(path.relative(projectRoot, source).split(path.sep).join('/'));
+
 function sourceRole(projectRoot, source, entry) {
   const relative = path.relative(projectRoot, source).split(path.sep).join('/');
   const attributes = Array.isArray(entry?.attributes)
     ? Object.fromEntries(entry.attributes.filter(item =>
       typeof item?.name === 'string' && typeof item?.value === 'string')
       .map(item => [item.name, item.value])) : entry?.attributes;
-  const generated = attributes?.generated === 'true' || attributes?.['m2e.apt.configured'] === 'true' ||
-    /^(?:target\/(?:generated-sources|generated-test-sources)|build\/generated)(?:\/|$)/.test(relative);
+  const generated = attributes?.generated === 'true' || attributes?.['m2e.apt.configured'] === 'true' || GENERATED.test(relative);
   const test = attributes?.test === 'true' || /^(?:src\/test|target\/generated-test-sources)(?:\/|$)/.test(relative);
-  const scope = test ? 'test' : attributes?.test === 'false' || /^src\/main(?:\/|$)/.test(relative) ? 'main' : 'unspecified';
+  const scope = test ? 'test' : attributes?.test === 'false' || /^(?:src\/main|bin\/generated-sources)(?:\/|$)/.test(relative) ? 'main' : 'unspecified';
   return { scope, generated };
 }
 
@@ -196,4 +200,4 @@ function librariesOf({ outputRoots = [], libraries = [] }) {
   return libraries.filter(library => !library.path || !own.has(pathKey(library.path)));
 }
 
-module.exports = { describeSourceLayout, bindProjectOutputs, librariesOf, observedOutput };
+module.exports = { describeSourceLayout, bindProjectOutputs, isGeneratedFolder, librariesOf, observedOutput };

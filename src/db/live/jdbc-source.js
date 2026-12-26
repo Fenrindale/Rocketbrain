@@ -3,7 +3,7 @@
 const { runJdbc, openJdbcSession, reportQuery } = require('../jdbc');
 const { startJdbcProcess } = require('./jdbc-process');
 const { failure } = require('./process-lines');
-const { engineSentenceOf, withEngineSentence } = require('../jdbc-safe-error');
+const { engineSentenceOf, withEngineSentence, withoutPassword } = require('../jdbc-safe-error');
 
 // How each engine names the place a console works in. These switch the database itself, the others a schema in it.
 const SWITCHES = { sqlserver: 'catalog', clickhouse: 'catalog', mysql: 'catalog', mariadb: 'catalog', firebird: null };
@@ -34,9 +34,10 @@ function consoleUrl(url) {
   if (/^jdbc:postgresql:/iu.test(url)) {
     const at = url.indexOf('?');
     if (at < 0) return url;
-    const options = new URLSearchParams(url.slice(at + 1));
-    for (const name of ['readOnlyMode', 'socketTimeout']) options.delete(name);
-    return url.slice(0, at) + (options.size ? '?' + options : '');
+    const options = [...new URLSearchParams(url.slice(at + 1))], reads = options.findIndex(([name]) => name === 'readOnlyMode');
+    // Ten seconds right before it are for what Database Explorer reads as well. A limit that the user wrote stands behind it and holds for the consoles.
+    const left = new URLSearchParams(options.filter(([name, value], index) => index !== reads && !(index === reads - 1 && name === 'socketTimeout' && value === '10')));
+    return url.slice(0, at) + (left.size ? '?' + left : '');
   }
   return url;
 }
@@ -83,8 +84,11 @@ function createJdbcSource({ engine, dialect, profile, credential, getJavaHome, g
       const found = await starting;
       let connection;
       for (let turn = 0; ; turn++) {
-        try { connection = await found.connect({ ...options, credential: options?.credential ?? route }); break; }
+        const credential = options?.credential ?? route;
+        try { connection = await found.connect({ ...options, credential }); break; }
         catch (error) {
+          // A driver may repeat what it was given.
+          if (error.code === 'ROCKETBRAIN_DATABASE') for (const key of ['message', 'stack']) error[key] = withoutPassword(credential.password)(error[key]);
           // Another program, or Database Explorer in another window, may be reading the file.
           if (!embedded(route.url) || !taken(error) || turn >= RETRIES || options?.signal?.aborted) throw error;
           await wait(RETRY_MS);
@@ -175,15 +179,15 @@ function createJdbcSources({ getJavaHome, getMemory, start, wait, read = runJdbc
       if (!embedded(options.credential.url)) return openSession(options);
       // The file belongs to one process, so the explorer connects where the consoles will. It only reads, so when that process had to be ended it
       // connects again without a word.
-      const own = source({ engine: 'derby', profile: options.profile, credential: options.credential }), join = signal => own.connect({ autocommit: true, signal });
-      let connection = await join(options.signal), joining, isLeft = false;
+      const own = source({ engine: 'derby', profile: options.profile, credential: options.credential }), join = signal => own.connect({ autocommit: true, signal }), left = new AbortController();
+      let connection = await join(options.signal), joining;
       const joined = async () => {
-        if (isLeft || !connection.closed()) return connection;
-        joining ??= join().then(made => { connection = made; }).finally(() => { joining = undefined; });
+        if (left.signal.aborted || !connection.closed()) return connection;
+        joining ??= join(left.signal).then(made => { connection = made; }).finally(() => { joining = undefined; });
         await joining;
         return connection;
       };
-      const close = async () => { isLeft = true; await joining?.catch(() => {}); await connection.close(); };
+      const close = async () => { left.abort(); await joining?.catch(() => {}); await connection.close(); };
       try {
         return { catalog: await connection.report({ operation: 'catalog', signal: options.signal }), close,
           run: async request => { if (request.operation === 'query') reportQuery(options.credential.url, request.sql); return (await joined()).report(request); } };

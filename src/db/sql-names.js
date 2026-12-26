@@ -16,11 +16,13 @@ const OF_SQLITE = new Set(('ADD ALL ALTER ANALYZE AND AS ASC AUTOINCREMENT BEFOR
   'JOIN KEY LEFT LIKE LIMIT MATCH NATURAL NOT NOTHING NOTNULL NULL OF OFFSET ON OR ORDER OUTER OVER PARTITION PRIMARY RAISE RANGE RECURSIVE REFERENCES REGEXP RELEASE RENAME REPLACE RESTRICT RETURNING RIGHT ROW ROWS ' +
   'SELECT SET TABLE THEN TO TRANSACTION TRIGGER UNION UNIQUE UPDATE USING VALUES WHEN WHERE WINDOW WITH').split(' '));
 
+// These make capital letters of a name without quotes.
+const CAPITALS = new Set(['oracle', 'db2', 'h2', 'hsqldb', 'derby', 'firebird']);
+
 function plainName(name, dialect) {
   if (!/^[\p{L}_][\p{L}\p{N}_$]*$/u.test(name) || (dialect === 'sqlite' ? OF_SQLITE : RESERVED).has(name.toUpperCase())) return false;
-  if (dialect === 'postgresql' || dialect === 'postgres' || dialect === 'redshift') return name === name.toLowerCase();
-  if (dialect === 'oracle' || dialect === 'db2') return name === name.toUpperCase();
-  return true;
+  if (['postgresql', 'postgres', 'redshift', 'cockroach'].includes(dialect)) return name === name.toLowerCase();
+  return !CAPITALS.has(dialect) || name === name.toUpperCase();
 }
 function quoteName(name, dialect) {
   if (mysqlLike(dialect)) return '`' + name.replaceAll('`', '``') + '`';
@@ -30,4 +32,4 @@ function quoteName(name, dialect) {
 const writeName = (name, dialect) => plainName(name, dialect) ? name : quoteName(name, dialect);
 const sameName = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 
-module.exports = { plainName, quoteName, writeName, sameName };
+module.exports = { CAPITALS, plainName, quoteName, writeName, sameName };

@@ -346,7 +346,7 @@ function branchAt(text, operators, from, to, caret) {
   return null;
 }
 
-// The queries DataGrip's Statements popup lists: the branch and the subquery around the caret, from the innermost
+// The queries of one statement that DataGrip's Statements popup lists: the branch and the subquery around the caret, from the innermost
 // outwards, then the top-level branch, then the whole statement.
 function statementCandidates(text, statement, caret) {
   const candidates = [];
@@ -384,6 +384,16 @@ function topBranch(text, statement, caret) {
   return branchAt(text, statement.operators, statement.firstCode, end, caret);
 }
 
+/** A semicolon with nothing before it is read as a statement of its own, which runs nothing. */
+const isEmptyStatement = (text, statement) => text[statement.firstCode] === ';';
+/** Whether another statement stands before or behind `statement`; `rest` reads on behind it. An open quote there is the beginning of one. */
+function isOneOfSeveral(text, statement, rest, options) {
+  if (isEmptyStatement(text, statement)) return false;
+  for (const item of statementsFrom(text, 0, options)) { if (item.end >= statement.end) break; if (!isEmptyStatement(text, item)) return true; }
+  try { for (const item of rest) if (!isEmptyStatement(text, item)) return true; return false; } catch { return true; }
+}
+
+/** `input.wholeScript`: where the text has more than one statement, all of it is offered behind the one at the caret. */
 function resolveQueryExecution(input, settingsInput = DEFAULTS) {
   const settings = validateSettings(settingsInput);
   if (!input || typeof input !== 'object') throw fail('An SQL editor snapshot is required.');
@@ -396,21 +406,20 @@ function resolveQueryExecution(input, settingsInput = DEFAULTS) {
   }
   const selection = start < end;
   if (selection) {
-    const statements = splitVisibleStatements(text.slice(start, end), { dialect, noBackslashEscapes });
+    const inside = text.slice(start, end), statements = splitVisibleStatements(inside, { dialect, noBackslashEscapes }).filter(item => !isEmptyStatement(inside, item));
     if (!statements.length) return { kind: 'none', reason: 'empty-selection' };
     if (settings.executeSelection === 'Exactly as a single statement') {
       if (statements.length !== 1) throw fail('The selection contains multiple SQL statements. Choose separate statements or select one.');
     } else if (settings.executeSelection !== 'Exactly as separate statements') {
       throw fail('This selection execution policy is not implemented yet. Choose an enabled policy.');
     }
-    const inside = text.slice(start, end);
     return { kind: 'execute', scope: 'selection', statements: statements.map(item => item.sql),
       marks: statements.map(item => ({ start: start + item.firstCode, end: start + codeEnd(inside, item) })),
       ranges: statements.map(item => ({ start: start + item.start, end: start + item.end })) };
   }
   // Only the statement around the caret is looked for: the first one that ends at or behind it.
-  const near = statementsFrom(text, caret, { dialect, noBackslashEscapes }).next().value;
-  const current = near && caret >= near.firstCode && caret <= near.lastCode ? near : undefined;
+  const options = { dialect, noBackslashEscapes }, reader = statementsFrom(text, caret, options), near = reader.next().value;
+  const current = near && !isEmptyStatement(text, near) && caret >= near.firstCode && caret <= near.lastCode ? near : undefined;
   if (!current) {
     if (settings.executeCaretOutside === 'Nothing') return { kind: 'none', reason: 'caret-outside-statement' };
     throw fail('This outside-statement execution policy is not implemented yet. Choose Nothing.');
@@ -418,14 +427,19 @@ function resolveQueryExecution(input, settingsInput = DEFAULTS) {
   if (!SUPPORTED.executeCaretInside.includes(settings.executeCaretInside)) {
     throw fail('This inside-statement execution policy is not implemented yet. Choose an enabled policy.');
   }
-  // Like DataGrip, ask when the caret is inside a subquery or a UNION, INTERSECT or EXCEPT branch; elsewhere the whole
-  // statement runs. A caret at the end of the statement counts from its start, so a UNION offers its first branch.
+  // Like DataGrip, ask when the caret is inside a subquery or a UNION, INTERSECT or EXCEPT branch, and when the text has more than one
+  // statement; else the whole statement runs. A caret at the end of the statement counts from its start, so a UNION offers its first branch.
   const at = caret >= codeEnd(text, current) ? current.firstCode : caret;
   const insideSubquery = current.nestedRanges.some(range => at > range.start && at < range.end);
   const insideBranch = Boolean(topBranch(text, current, at));
-  if ((insideSubquery || insideBranch) && settings.executeCaretInside === 'Ask what to execute') {
-    return { kind: 'reviewRequired', reason: insideSubquery ? 'nested-query-scope' : 'set-operation-branch',
-      statement: current.sql, range: { start: current.start, end: current.end }, candidates: statementCandidates(text, current, at) };
+  if (settings.executeCaretInside === 'Ask what to execute') {
+    const isSeveral = input.wholeScript === true && isOneOfSeveral(text, current, reader, options);
+    if (insideSubquery || insideBranch || isSeveral) {
+      const candidates = statementCandidates(text, current, at), selected = candidates.length - 1;
+      if (isSeveral) { const from = text.search(/\S/u), to = text.trimEnd().length; candidates.push({ sql: text.slice(from, to), start: from, end: to, isScript: true }); }
+      return { kind: 'reviewRequired', reason: insideSubquery ? 'nested-query-scope' : insideBranch ? 'set-operation-branch' : 'several-statements',
+        statement: current.sql, range: { start: current.start, end: current.end }, candidates, selected };
+    }
   }
   return { kind: 'execute', scope: 'statement', statements: [current.sql],
     marks: [{ start: current.firstCode, end: codeEnd(text, current) }],

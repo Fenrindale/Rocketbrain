@@ -92,6 +92,9 @@ if ($javaEngineRecord.schemaVersion -ne 1 -or $javaEngineRecord.platform -cne $l
     $javaEngineRecord.jdk.sha256 -cne $javaEngineLock.jdk.sha256) {
     throw 'The Java engine folder does not match the pinned engine of this checkout.'
 }
+if ($javaEngineRecord.lombok.sha256 -cne $javaEngineLock.lombok.sha256) {
+    throw 'The Lombok of the Java engine folder is not the one that this checkout pins.'
+}
 foreach ($required in @('NOTICE.txt', 'jdk/bin/java.exe', 'jdk/bin/javac.exe', 'jdk/legal', $javaEngineRecord.server.path,
         $javaEngineRecord.debugger.path, $javaEngineRecord.testing.launcherJar, 'gradle-wrapper/gradlew.bat', 'gradle-wrapper/gradle-wrapper.jar')) {
     if (!(Test-Path -LiteralPath (Join-Path $javaEngine $required))) { throw "The Java engine folder is missing $required." }

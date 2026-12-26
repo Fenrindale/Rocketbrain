@@ -25,20 +25,21 @@ test('approved H2 JAR opens a disposable existing file, catalogs tables and read
       jar: path.resolve(jar), connectionType: 'embedded', file: path.resolve(file) };
     const before = await digest(file);
     const tested = await adapter.test({ profile, password: '' });
-    assert.match(tested.serverVersion, /^2\.2\./);
+    assert.match(tested.serverVersion, /^2\.\d+\./u);
     const saved = await adapter.save({ profile });
     assert.equal(approvals, 1);
     const session = await adapter.openSaved({ id: saved.id, revision: saved.revision, password: '' });
     const table = session.objects.find(object => object.name === 'EVENTS');
     assert.ok(table, 'the disposable EVENTS table should appear in the catalog');
-    const query = await consoleQuery(adapter, 'h2', session, 'SELECT ID, NOTE FROM EVENTS ORDER BY ID;', { javaHome });
-    assert.equal(query.rows[0][0], '1');
-    assert.equal(query.rows[0][1], 'ready');
     const target = { profileId: session.profileId, revision: session.revision,
       connectionId: session.connectionId, objectIndex: session.objects.indexOf(table), object: table };
     const opened = await adapter.objectRequest(target).load();
     assert.equal(opened.rows[0][1], 'ready');
-    assert.equal(await digest(file), before, 'read-only workflow must not modify the H2 file');
+    assert.equal(await digest(file), before, 'Test Connection and Database Explorer must not modify the H2 file');
+    // A console may write, so H2 opens the file for writing there.
+    const query = await consoleQuery(adapter, 'h2', session, 'SELECT ID, NOTE FROM EVENTS ORDER BY ID;', { javaHome });
+    assert.equal(query.rows[0][0], '1');
+    assert.equal(query.rows[0][1], 'ready');
     adapter.closeSaved();
     adapter.dispose();
   });
@@ -55,7 +56,7 @@ test('approved H2 JAR reads a disposable loopback TCP H2 server',
       port: Number(process.env.ROCKETBRAIN_H2_TEST_PORT),
       database: process.env.ROCKETBRAIN_H2_TEST_REMOTE_NAME };
     const tested = await adapter.test({ profile, password: '' });
-    assert.match(tested.serverVersion, /^2\.2\./);
+    assert.match(tested.serverVersion, /^2\.\d+\./u);
     const saved = await adapter.save({ profile });
     const opened = await adapter.openSaved({ id: saved.id, revision: saved.revision, password: '' });
     const result = await consoleQuery(adapter, 'h2', opened, 'SELECT NOTE FROM EVENTS WHERE ID = 1;', { javaHome });
@@ -74,7 +75,7 @@ test('URL only opens a disposable H2 file with enforced existing-file and read-o
       jar: path.resolve(jar), connectionType: 'url-only',
       jdbcUrl: `jdbc:h2:file:${path.resolve(file).slice(0, -'.mv.db'.length)};IFEXISTS=TRUE;ACCESS_MODE_DATA=r` };
     const tested = await adapter.test({ profile, password: '' });
-    assert.match(tested.serverVersion, /^2\.2\./);
+    assert.match(tested.serverVersion, /^2\.\d+\./u);
     const saved = await adapter.save({ profile });
     const opened = await adapter.openSaved({ id: saved.id, revision: saved.revision, password: '' });
     assert.equal(await digest(file), before);

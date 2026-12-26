@@ -5,8 +5,7 @@ const { collectProjects, cancelled } = require('./workbench-model');
 
 const command = 'rocketbrain.java.rebuildWorkspaceIndex';
 const settings = ['enabled', 'serverPath', 'javaHome', 'debugBundlePath', 'projectJdks', 'gradleHome', 'gradleImportHome', 'gradleDistribution', 'gradleJavaHome', 'gradleUserHome',
-  'mavenHome', 'maven.userSettings', 'maven.localRepository', 'extractInterface.replaceUsages', 'staticImport.favorites', 'annotationProcessing.gradleEnabled',
-  'annotationProcessing.lombokJar', 'nullChecks'];
+  'mavenHome', 'maven.userSettings', 'maven.localRepository', 'extractInterface.replaceUsages', 'staticImport.favorites', 'nullChecks'];
 
 function indexConfiguration(vscode, folders) {
   const addresses = [undefined, ...folders.map(folder => folder.uri)];

@@ -15,12 +15,12 @@ function uri(file) {
   return { scheme: 'file', authority: '', path: decodeURIComponent(url.pathname), fsPath: file, toString: () => url.href };
 }
 
-function fixture(t) {
+function fixture(t, name = 'report.sql') {
   const rootPath = fs.mkdtempSync(path.join(os.tmpdir(), 'rocketbrain-sql-move-test-'));
   t.after(() => fs.rmSync(rootPath, { recursive: true, force: true }));
   const root = uri(rootPath), directory = uri(path.join(rootPath, 'destination'));
   fs.mkdirSync(directory.fsPath);
-  const from = uri(path.join(rootPath, 'report.sql')), to = uri(path.join(directory.fsPath, 'report.sql'));
+  const from = uri(path.join(rootPath, name)), to = uri(path.join(directory.fsPath, name));
   const sql = 'SELECT 47 AS report;\r\n';
   fs.writeFileSync(from.fsPath, sql);
   const oldDocument = { uri: from, isDirty: false, isClosed: false, version: 1 };
@@ -85,6 +85,16 @@ test('F6 workspace edit physically moves the saved file and retains its exact co
   host.fireRename(host.to, host.from);
   await tick();
   assert.deepEqual(host.getRows()[0].files, [host.from.toString()]);
+});
+
+test('a package that is SQL by its name takes its run configuration along, and one whose type was changed does not', async t => {
+  const host = fixture(t, 'report.PKS');
+  assert.deepEqual(await host.invoke(), { state: 'moved', destination: host.to.toString(), configurations: 1 });
+  assert.deepEqual(host.getRows()[0].files, [host.to.toString()]);
+  fs.renameSync(host.to.fsPath, host.from.fsPath); host.fireRename(host.to, host.from); await tick();
+  assert.deepEqual(host.getRows()[0].files, [host.from.toString()]);
+  const text = fixture(t, 'report.pks'); text.vnode.workspace.getConfiguration = () => ({ get: () => ({ '*.pks': 'plaintext' }) });
+  assert.equal((await text.invoke()).configurations, 0);
 });
 
 test('moving a regular binary file from Files preserves bytes and leaves SQL configuration state alone', async t => {

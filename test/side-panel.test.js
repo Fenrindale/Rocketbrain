@@ -20,7 +20,7 @@ async function panelOf(t, sql, prepare) {
     return { open: !panel.hidden, tab: panel.querySelector('[role="tab"][aria-selected="true"]')?.textContent, place: document.getElementById('result-side-workspace').dataset.place,
       fields: [...panel.querySelectorAll('.side-field')].map(field => [field.querySelector('label').textContent, field.querySelector('input').value, ['modified', 'wrong-value'].filter(name => field.querySelector('input').classList.contains(name)).join(), field.classList.contains('side-field-current')].join('|')),
       value: panel.querySelector('textarea')?.value, note: panel.querySelector('#side-panel-body > p')?.textContent,
-      focus: focus.closest('.side-field') ? 'field ' + focus.closest('.side-field').dataset.column : focus.id === 'side-panel-value' ? 'value' : focus.matches('#grid td') ? 'grid' : focus.id,
+      focus: focus.closest('.side-field') ? 'field ' + focus.closest('.side-field').dataset.column : focus.id === 'side-panel-value' ? 'value' : focus.closest('#grid td') ? 'grid' : focus.id,
       at: selected && [selected.parentElement.sectionRowIndex + 1, selected.cellIndex].join(':') };
   });
   const rows = () => page.evaluate(() => [...document.querySelectorAll('#grid tbody tr')].map(row => [row.className.replace(/result-row-\S+/gu, '').trim(), ...[...row.cells].map(item => item.textContent)].join('|')));
@@ -78,7 +78,9 @@ test('the side panel shows and changes the record and the value of the selected 
   await cell(3, 2).click();
   await keys('Shift+Enter');
   assert.deepEqual(pick(await state(), 'tab', 'value', 'focus'), { tab: 'Value', value: 'figs', focus: 'value' });
-  await keys('a', 'Enter', 'b');
+  // All of the text is selected.
+  assert.deepEqual(await page.evaluate(() => { const { selectionStart, selectionEnd } = document.activeElement; return [selectionStart, selectionEnd]; }), [0, 4]);
+  await keys('Home', 'a', 'Enter', 'b');
   assert.equal((await state()).value, 'a\nbfigs');
   assert.equal(await cell(3, 2).textContent(), 'a⏎bfigs');
   await page.locator('#side-tab-record').click();

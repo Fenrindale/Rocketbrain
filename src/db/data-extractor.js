@@ -4,7 +4,7 @@ const { columnKind } = require('./result-export');
 const { spreadsheetText } = require('../sql');
 
 const limits = Object.freeze({ scriptBytes: 64 * 1024, outputBytes: 32 * 1024 * 1024, rowBytes: 256 * 1024,
-  columns: 256, rows: 5000, instructions: 192, previewBytes: 8192 });
+  columns: 256, rows: 200000, instructions: 192, previewBytes: 8192 });
 const extensions = new Set(['txt', 'csv', 'tsv', 'jsonl', 'ndjson', 'md', 'xml', 'html', 'sql']);
 const formats = new Set(['raw', 'json', 'csv', 'tsv', 'xml', 'base64']);
 const plain = value => value && typeof value === 'object' && !Array.isArray(value);
@@ -13,7 +13,7 @@ const fail = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_DATA_
 
 function describeCapture(result) {
   if (!Array.isArray(result?.columns) || !result.columns.length || result.columns.length > limits.columns ||
-      !Array.isArray(result.rows) || result.rows.length > limits.rows) throw fail('Choose captured result rows and between one and 256 columns.');
+      !Array.isArray(result.rows) || result.rows.length > limits.rows) throw fail('Choose at most 200,000 captured result rows and between one and 256 columns.');
   const columns = result.columns.map((name, index) => {
     const field = result.fields?.[index];
     if (typeof name !== 'string' || Buffer.byteLength(name) > 4096) throw fail('The captured result contains an unsupported column name.');

@@ -2,6 +2,7 @@
 const fs=require('node:fs'),fsp=fs.promises,path=require('node:path'),crypto=require('node:crypto');
 const {spawn}=require('node:child_process');
 const {StringDecoder}=require('node:string_decoder');
+const {endWithHost}=require('../process-end');
 const VERSION='0.9.0',JUNIT_VERSION='6.0.3',JACOCO_VERSION='0.8.16',TESTNG_VERSION='7.11.0';
 const MAVEN='https://repo.maven.apache.org/maven2/';
 const ARTIFACTS=[
@@ -57,7 +58,7 @@ function validateJavaHome(javaHome){
 function execute(program,args,{cwd,env,timeoutMs=120000,onOutput,onStarted,cancellation,maxOutputBytes=2*1024*1024}={}){
   return new Promise((resolve,reject)=>{
     if(cancellation?.isCancellationRequested||cancellation?.aborted){resolve({code:null,cancelled:true,output:'',pid:null});return;}
-    const child=spawn(program,args,{cwd,env:env||process.env,windowsHide:true,stdio:['ignore','pipe','pipe']});let output='',bytes=0,settled=false,cancelled=false,timedOut=false,subscription,closed,hookDone=!onStarted,hookError;
+    const child=spawn(program,args,{cwd,env:env||process.env,windowsHide:true,stdio:['ignore','pipe','pipe']});endWithHost(child);let output='',bytes=0,settled=false,cancelled=false,timedOut=false,subscription,closed,hookDone=!onStarted,hookError;
     const startup=new AbortController();const stop=()=>{cancelled=true;startup.abort();child.kill();};
     if(cancellation?.onCancellationRequested)subscription=cancellation.onCancellationRequested(stop);
     else if(cancellation?.addEventListener)cancellation.addEventListener('abort',stop,{once:true});

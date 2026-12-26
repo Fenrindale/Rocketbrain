@@ -6,7 +6,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const test = require('node:test');
 const { buildSync } = require('esbuild');
-const { KEY, CONTEXT, readOverrides, registerFileTypeOverrides } = require('../src/file-type-overrides-vscode');
+const { KEY, CONTEXT, LANGUAGES, readOverrides, registerFileTypeOverrides } = require('../src/file-type-overrides-vscode');
 const { ProjectTree } = require('../src/project-tree');
 const { createWorkbench } = require('./support/desktop-workbench-harness.js');
 
@@ -55,7 +55,7 @@ test('Override File Type gives the file the chosen type until Revert File Type O
   assert.deepEqual(await override({ resourceUri: uri(notes) }), { status: 'overridden', file: notes, language: 'sql' });
   assert.deepEqual(f.stored.get(KEY), [[notes, 'sql']]);
   assert.deepEqual(f.languages, [['notes.txt', 'sql']]);
-  assert.deepEqual(f.contexts.at(-1), [CONTEXT, [pathToFileURL(notes).href]]);
+  assert.deepEqual(f.contexts.slice(-2), [[LANGUAGES, { [pathToFileURL(notes).href]: 'sql' }], [CONTEXT, [pathToFileURL(notes).href]]]);
   assert.equal(f.overrides.overridden(notes), true);
   assert.equal(f.overrides.overridden(other), false);
   assert.equal(f.changes(), 1);
@@ -71,7 +71,7 @@ test('Override File Type gives the file the chosen type until Revert File Type O
   assert.deepEqual(await revert(uri(notes)), { status: 'reverted', file: notes });
   assert.deepEqual(f.stored.get(KEY), []);
   assert.equal(f.open[0].languageId, 'plaintext');
-  assert.deepEqual(f.contexts.at(-1), [CONTEXT, []]);
+  assert.deepEqual(f.contexts.slice(-2), [[LANGUAGES, {}], [CONTEXT, []]]);
   assert.equal(await revert(uri(notes)), undefined);
   // Escape in Choose File Type changes nothing.
   f.choose(undefined);

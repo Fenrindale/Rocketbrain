@@ -42,11 +42,11 @@ async function consoleOn(t, { dialect, service, preferences = {} }) {
     return results.history.find(record => record.id === made);
   } };
 }
-/** The same on a SQLite file that `schema` fills. */
-const sqliteConsole = (t, schema, preferences) => consoleOn(t, { dialect: 'sqlite', preferences, service: (options, folder) => {
+/** The same on a SQLite file that `schema` fills. `limits` is what one reading takes there. */
+const sqliteConsole = (t, schema, preferences, limits) => consoleOn(t, { dialect: 'sqlite', preferences, service: (options, folder) => {
   const file = path.join(folder, 'one.sqlite'), db = new DatabaseSync(file);
   db.exec(schema); db.close();
-  return new LiveConsoleService(createSqliteSource({ file }), options);
+  return new LiveConsoleService(createSqliteSource({ file }), { ...options, ...limits });
 } });
 
 /** A driver whose server has so many rows for every query that names `log`, each with a text of that `width`. `sent` takes those statements. */

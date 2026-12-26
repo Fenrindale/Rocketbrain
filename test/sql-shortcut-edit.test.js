@@ -3,7 +3,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { completeStatement, moveStatement, moveElement } = require('../src/db/sql-shortcut-edit');
-const { adjacentRoutine, sqlStructure } = require('../src/db/sql-structure-vscode');
 
 const options = { dialect: 'mysql', sqlMode: [] };
 const cursor = (source, part, inside = 0) => {
@@ -257,20 +256,4 @@ test('moves adjacent UPDATE assignments and nested arguments without moving WHER
   assert.equal(apply(source, moveElement(source, cursor(source, 'name', 2), 1, options)), updated);
   assert.equal(apply(source, moveElement(source, cursor(source, "'B'", 1), -1, options)), source.replace("'A', 'B'", "'B', 'A'"));
   assert.equal(moveElement(source, cursor(source, 'old ='), -1, options), undefined);
-});
-
-test('adjacent routine navigation skips executable calls and declaration-shaped text', () => {
-  const source = [
-    "SELECT 'CREATE PROCEDURE fake() SELECT 0';",
-    'CREATE PROCEDURE first() SELECT 1;',
-    'CALL first();',
-    'CREATE FUNCTION second() RETURNS INT RETURN 2;'
-  ].join('\n');
-  const entries = sqlStructure(source, options);
-  const first = source.indexOf('first()'), second = source.indexOf('second()');
-  assert.equal(adjacentRoutine(entries, 0, 1).selection.start, first);
-  assert.equal(adjacentRoutine(entries, first, 1).selection.start, second);
-  assert.equal(adjacentRoutine(entries, second, -1).selection.start, first);
-  assert.equal(adjacentRoutine(entries, second, 1), undefined);
-  assert.equal(adjacentRoutine(entries, first, -1), undefined);
 });

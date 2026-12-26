@@ -1,6 +1,7 @@
 'use strict';
 
 const path = require('node:path');
+const { serverHost, serverPort, serverDatabase } = require('./server-host');
 
 const { connectionValidationError } = require('./connection-test-diagnostics');
 const fail = message => connectionValidationError('ROCKETBRAIN_DERBY_ROUTE', message);
@@ -8,8 +9,6 @@ const validId = value => typeof value === 'string' && /^[a-f0-9-]{36}$/iu.test(v
 const printable = (value, limit) => typeof value === 'string' && value.length <= limit && !/[\x00-\x1f\x7f]/u.test(value);
 const localPath = (value, extension) => printable(value, 4096) && path.isAbsolute(value) &&
   !/^[\\/]{2}/u.test(value) && !value.includes(';') && (!extension || path.extname(value).toLowerCase() === extension);
-const databaseName = value => printable(value, 128) && /^[A-Za-z][A-Za-z0-9_-]{0,127}$/u.test(value);
-const loopback = value => ['127.0.0.1', 'localhost'].includes(String(value || '').toLowerCase());
 
 function derbyProfile(input) {
   if (!validId(input?.id) || !printable(input.name, 120) || !input.name.trim() ||
@@ -24,13 +23,12 @@ function derbyProfile(input) {
     return { ...base, path: path.normalize(input.path) };
   }
   if (input.connectionType === 'remote') {
-    if (!loopback(input.host) || !Number.isInteger(Number(input.port)) ||
-        Number(input.port) < 1 || Number(input.port) > 65535 || !databaseName(input.database)) {
-      throw fail('Enter a loopback Derby server, port, and database alias.');
+    if (!serverHost(input.host) || !serverPort(input.port) || !serverDatabase(input.database)) {
+      throw fail('Enter the host name or IPv4 address of a Derby server, its port, and a database as the server knows it.');
     }
     return { ...base, host: input.host.toLowerCase(), port: Number(input.port), database: input.database };
   }
-  throw fail('This Derby route supports existing Embedded databases and loopback Remote databases.');
+  throw fail('Choose a Derby database directory of this computer, or a Derby server.');
 }
 
 function derbyLibraries(profile) {

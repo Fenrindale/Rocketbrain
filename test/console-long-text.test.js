@@ -27,6 +27,8 @@ test('Execute runs the statement at the caret of 20,000 statements, in well unde
     assert.deepEqual(decision, { kind: 'execute', scope: 'statement', statements: [row(number)],
       marks: [{ start, end: start + row(number).length - 1 }], ranges: [{ start: number ? start - 1 : 0, end: start + row(number).length }] });
     assert.ok(took < 1000, `statement ${number} took ${took} ms`);
+    const offered = elapsed(() => { decision = resolveQueryExecution({ text, caretOffset: caret, wholeScript: true, ...options }); });
+    assert.deepEqual([decision.selected, decision.candidates.map(item => item.sql.length)], [0, [row(number).length, text.length - 1]]); assert.ok(offered < 1000, `the list for statement ${number} took ${offered} ms`);
   }
   // Between two statements nothing runs, and a selection of many statements gives them all.
   assert.deepEqual(resolveQueryExecution({ text: text.replace(row(500) + '\n', row(500) + '\n\n'), caretOffset: text.indexOf(row(501)), ...options }),

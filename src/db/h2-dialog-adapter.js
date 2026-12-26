@@ -3,8 +3,11 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
-const { examineChosenDriver, runJdbc } = require('./jdbc');
-const { h2Profile, h2JdbcUrl, validJar } = require('./h2-jdbc-route');
+const { examineChosenDriver, runJdbc, listedName } = require('./jdbc');
+const { h2Profile, h2JdbcUrl, h2Host, validJar } = require('./h2-jdbc-route');
+const { connectionProtection } = require('./connection-protection');
+const { withSourcePasswords } = require('./source-passwords');
+const { createConnectionAttempts } = require('./connection-attempts');
 
 const storageKey = 'rocketbrain.h2.profiles.v1';
 const driverClass = 'org.h2.Driver';
@@ -16,11 +19,11 @@ const selectedKinds = new Set(['TABLE', 'BASE TABLE']);
 
 function createH2DialogAdapter({ state, isTrusted = () => true, changed = () => {}, getJavaHome,
   approve = async () => false, approveSource = async () => false,
-  inspect = examineChosenDriver, run = runJdbc, fileSystem = fs }) {
+  inspect = examineChosenDriver, run = runJdbc, fileSystem = fs, passwords }) {
   let disposed = false, active;
   let pending = Promise.resolve();
   const approvals = new Map();
-  const sourceApprovals = new Map();
+  const sourceApprovals = new Map(), attempts = createConnectionAttempts('H2');
   const trusted = () => {
     if (disposed || !isTrusted()) throw fail('Trust the workspace before using H2 data sources.');
   };
@@ -79,7 +82,7 @@ function createH2DialogAdapter({ state, isTrusted = () => true, changed = () => 
     if (cached?.endpoint === endpoint && cached.expires > Date.now()) return;
     if (!await approveSource({ name: profile.name, connectionType: profile.connectionType,
       endpoint, file,
-      warning: 'H2 databases can contain Java aliases that execute with server privileges during reads. Connect only to a database you trust.' })) {
+      warning: ['H2 databases can contain Java aliases that execute with server privileges during reads. Connect only to a database you trust.', connectionProtection('h2', { host: h2Host(profile) })?.text].filter(Boolean).join(' ') })) {
       throw fail('The H2 database trust approval was cancelled.');
     }
     trusted();
@@ -133,7 +136,8 @@ function createH2DialogAdapter({ state, isTrusted = () => true, changed = () => 
     }
     return active;
   }
-  async function openSaved({ id, revision, password }) {
+  const openSaved = request => attempts.run(request.id, (signal, turn) => connect(request, signal, turn));
+  async function connect({ id, revision, password }, signal, turn) {
     trusted();
     const saved = stored().find(item => item.id === id && item.revision === revision);
     if (!saved) throw fail('The H2 data source changed. Reopen Database Explorer.');
@@ -142,13 +146,15 @@ function createH2DialogAdapter({ state, isTrusted = () => true, changed = () => 
     await sourceApproval(saved, file);
     const credential = { url: h2JdbcUrl(saved), user: saved.user, password };
     const catalog = await run({ javaHome: getJavaHome(), profile: saved.approved,
-      credential, operation: 'catalog' });
+      credential, operation: 'catalog', signal });
     trusted();
+    signal.throwIfAborted();
     if (!stored().some(item => item.id === id && item.revision === revision)) {
       throw fail('The H2 data source changed while connecting. Reopen Database Explorer.');
     }
     const connection = connectionDetails(catalog);
-    active = { id, revision, connectionId: randomUUID(), connection, credential,
+    if (attempts.overtaken(active, { id, revision }, turn)) return session();
+    active = { id, revision, turn, connectionId: randomUUID(), connection, credential,
       objects: catalog.objects.filter(object => selectedKinds.has(object.kind) &&
         object.schema !== 'INFORMATION_SCHEMA' && typeof object.name === 'string'),
       truncated: catalog.truncated === true };
@@ -172,7 +178,7 @@ function createH2DialogAdapter({ state, isTrusted = () => true, changed = () => 
     return { opened, object };
   }
   const quoted = value => {
-    if (typeof value !== 'string' || !value || value.length > 128 || /[\x00-\x1f\x7f]/u.test(value)) {
+    if (!value || !listedName(value)) {
       throw fail('Choose an observed H2 table.');
     }
     return '"' + value.replaceAll('"', '""') + '"';
@@ -186,8 +192,8 @@ function createH2DialogAdapter({ state, isTrusted = () => true, changed = () => 
       async load() {
         observedObject(target);
         const saved = stored().find(item => item.id === opened.id && item.revision === opened.revision);
-        const report = await run({ javaHome: getJavaHome(), profile: saved.approved,
-          credential: opened.credential, operation: 'query', sql, maxRows: 500 });
+        const report = await attempts.run(opened.id, signal => run({ javaHome: getJavaHome(), profile: saved.approved,
+          credential: opened.credential, operation: 'query', sql, maxRows: 500, signal }));
         observedObject(target);
         return report;
       } };
@@ -195,8 +201,8 @@ function createH2DialogAdapter({ state, isTrusted = () => true, changed = () => 
   async function describeObject(target) {
     const { opened, object } = observedObject(target);
     const saved = stored().find(item => item.id === opened.id && item.revision === opened.revision);
-    const detail = await run({ javaHome: getJavaHome(), profile: saved.approved,
-      credential: opened.credential, operation: 'describe', object });
+    const detail = await attempts.run(opened.id, signal => run({ javaHome: getJavaHome(), profile: saved.approved,
+      credential: opened.credential, operation: 'describe', object, signal }));
     observedObject(target);
     return detail;
   }
@@ -207,7 +213,7 @@ function createH2DialogAdapter({ state, isTrusted = () => true, changed = () => 
     if (!saved || opened.id !== id || opened.revision !== revision) throw fail('Connect to the H2 data source first.');
     return { profile: saved.approved, credential: { ...opened.credential }, database: opened.connection?.schema || opened.connection?.catalog || '' };
   }
-  function closeSaved() { trusted(); if (active) { active = undefined; changed(); } }
+  function closeSaved() { attempts.stop(active?.id); trusted(); if (active) { active = undefined; changed(); } }
   async function save({ profile, expectedRevision, rememberPassword }) {
     trusted();
     if (rememberPassword) throw fail('H2 passwords are not saved by this dialog. Choose Never.');
@@ -226,7 +232,7 @@ function createH2DialogAdapter({ state, isTrusted = () => true, changed = () => 
       }
       const entry = { ...reviewed, revision: randomUUID(), approved };
       await state.update(storageKey, { version: 1, profiles: [...profiles.filter(item => item.id !== reviewed.id), entry] });
-      approvals.delete(reviewed.id);
+      attempts.stop(reviewed.id); approvals.delete(reviewed.id);
       if (active?.id === reviewed.id) active = undefined;
       changed();
       return list().find(item => item.id === reviewed.id);
@@ -238,13 +244,13 @@ function createH2DialogAdapter({ state, isTrusted = () => true, changed = () => 
       const profiles = stored(), previous = profiles.find(item => item.id === id);
       if (!previous || previous.revision !== expectedRevision) throw fail('The H2 data source changed. Reopen the dialog.');
       await state.update(storageKey, { version: 1, profiles: profiles.filter(item => item.id !== id) });
-      approvals.delete(id); if (active?.id === id) active = undefined; changed();
+      attempts.stop(id); approvals.delete(id); if (active?.id === id) active = undefined; changed();
       return { removed: true };
     });
   }
-  return { list, normalize: h2Profile, test, save, remove, openSaved, session, objectRequest,
-    describeObject, consoleRoute, closeSaved, dispose() { disposed = true; active = undefined;
-      approvals.clear(); sourceApprovals.clear(); } };
+  return withSourcePasswords({ list, normalize: h2Profile, test, save, remove, openSaved, session, objectRequest,
+    describeObject, consoleRoute, closeSaved, stopConnecting: attempts.stop, dispose() { disposed = true; attempts.stop(); active = undefined;
+      approvals.clear(); sourceApprovals.clear(); } }, { engine: 'h2', label: 'H2', limit: 20, passwords, isTrusted });
 }
 
 module.exports = { createH2DialogAdapter, storageKey, driverClass };

@@ -47,6 +47,18 @@ test('names are quoted only where they have to be', () => {
   assert.equal(fullTextName('sqlserver', 'odd name'), '[odd name]');
 });
 
+test('a name keeps its letters in an engine that changes the ones without quotes', () => {
+  const names = ['orders', 'Orders', 'ORDERS', 'order', '주문', 'a"b'], written = dialect => names.map(name => fullTextName(dialect, name));
+  for (const dialect of ['postgresql', 'cockroach']) assert.deepEqual(written(dialect), ['orders', '"Orders"', '"ORDERS"', '"order"', '"주문"', '"a""b"']);
+  for (const dialect of ['oracle', 'h2', 'hsqldb', 'derby', 'firebird']) assert.deepEqual(written(dialect), ['"orders"', '"Orders"', 'ORDERS', '"order"', '"주문"', '"a""b"']);
+  // The others find a table by the letters as they stand.
+  for (const dialect of ['sqlite', 'mysql', 'sqlserver', 'clickhouse', 'duckdb']) assert.deepEqual(written(dialect).slice(0, 3), names.slice(0, 3));
+  const table = { name: 'Orders', schema: 'Sales', columns: columns('Id:int4 Memo:text note:text') };
+  assert.equal(fullTextStatements({ dialect: 'postgresql', tables: [table], text: 'ab' })[0].sql, "SELECT t.*\nFROM \"Sales\".\"Orders\" t\nWHERE \"Memo\" LIKE '%ab%'\nOR note LIKE '%ab%'\nLIMIT 10;");
+  // A backslash before the mark would take the mark into the name.
+  assert.equal(fullTextName('clickhouse', 'a\\'), '`a\\\\`');
+});
+
 test('a MariaDB table stands with its schema and a point is read as text', () => {
   const table = { name: 'places', schema: 'shop', columns: columns('id:int name:varchar(40) at:time spot:point made:timestamp tag:enum(\'a\',\'b\') worth:decimal(9,2)') };
   const [one] = fullTextStatements({ dialect: 'mariadb', tables: [table], text: '12' });

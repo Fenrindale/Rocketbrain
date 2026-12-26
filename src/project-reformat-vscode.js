@@ -24,7 +24,7 @@ async function missingFormatter(vscode, document) {
 /** Java is the language with imports in Rocketbrain. The other two have some as well, and nobody puts those in order. */
 const missingImports = document => document.languageId !== 'java' && engineOf(document) && /^\s*import\s/mu.test(document.getText()) ? 'Imports are optimized in Java files only.' : undefined;
 /** Files that hold code whatever their size; other large ones are pictures, archives and the like. */
-const CODE = /\.(?:java|kt|scala|sql)$/iu;
+const CODE = /\.(?:java|kt|scala|sql|dsql|ddl|fnc|pck|pk[bs]|pls|prc|tp[bs]|trg|vw)$/iu;
 const ROWS = new Set(['rocketbrain.project.file', 'rocketbrain.project.directory']);
 // A file row of the Files window says ".typed" when its file type is overridden (docs/desktop-04030-files-override-file-type.md).
 const FILES_ROWS = new Set(['rocketbrain.dbFiles.file', 'rocketbrain.dbFiles.file.typed', 'rocketbrain.dbFiles.directory']);

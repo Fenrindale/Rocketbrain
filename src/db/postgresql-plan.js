@@ -1,15 +1,13 @@
 'use strict';
 
 const { comparePlans, parseExact } = require('./explain-plan');
+const { isName, quoted, shown, oneLine, folded, dependsOnEncoding, isWord, START, PART } = require('./postgresql-names');
 
-const identifier = '[a-z_][a-z0-9_]{0,62}';
-const space = '[ \\t\\r\\n]';
-const columnList = identifier + '(?:' + space + '*,' + space + '*' + identifier + '){0,31}';
-const query = new RegExp('^select' + space + '+(\\*|' + columnList + ')' + space + '+from' + space + '+' +
-  '(?:(' + identifier + ')\\.)?(' + identifier + ')(?:' + space + '+where' + space + '+(' + identifier + ')' +
-  space + '*=' + space + '*(-?[0-9]{1,19}))?' + space + '*;?$', 'i');
+// A blank, a name in quotation marks, a word, a whole number that nothing follows, or a sign.
+const piece = new RegExp(`[ \\t\\r\\n\\f]+|"((?:[^"]|"")*)"|([${START}][${PART}]*)|(-?[0-9]{1,19})(?![.${PART}])|([*,.;=])`, 'yu');
+const most = 32;
 const unsupported = 'Estimate a single PostgreSQL SELECT with a table, projected columns, and an optional integer equality.';
-const quote = value => '"' + value + '"';
+const refuse = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_JDBC_PLAN_QUERY' });
 const timing = ['Actual Startup Time', 'Actual Total Time', 'Actual Rows', 'Actual Loops'];
 const buffers = ['Shared', 'Local', 'Temp'].flatMap(pool => ['Hit', 'Read', 'Dirtied', 'Written'].map(kind => pool + ' ' + kind + ' Blocks'));
 const ioTiming = ['I/O Read Time', 'I/O Write Time', 'Shared I/O Read Time', 'Shared I/O Write Time',
@@ -17,24 +15,74 @@ const ioTiming = ['I/O Read Time', 'I/O Write Time', 'Shared I/O Read Time', 'Sh
 const exactNumber = value => typeof value === 'string' && /^[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/u.test(value);
 const numericMetrics = (record, keys) => keys.filter(key => exactNumber(record?.[key])).map(key => ({ label: key, value: record[key] }));
 
+/** The statement as its pieces: { quoted }, { word }, { number } or { sign }. Undefined where it has something else. */
+function pieces(text) {
+  const found = [];
+  for (piece.lastIndex = 0; piece.lastIndex < text.length;) {
+    const match = piece.exec(text);
+    if (!match) return undefined;
+    const [, quoted, word, number, sign] = match;
+    if (quoted !== undefined) found.push({ quoted });
+    else if (word || number || sign) found.push(word ? { word } : number ? { number } : { sign });
+  }
+  return found;
+}
+
+/** SELECT * or names FROM [name.]name [WHERE name = number] [;], with its names as they are written. */
+function readStatement(text) {
+  const found = pieces(text);
+  let at = 0;
+  const no = () => { throw refuse(unsupported); };
+  const sign = value => found[at]?.sign === value && Boolean(++at);
+  const keyword = value => found[at]?.word !== undefined && folded(found[at].word) === value && Boolean(++at);
+  const name = () => found[at]?.word === undefined && found[at]?.quoted === undefined ? no() : found[at++];
+  if (!found || !keyword('select')) no();
+  const all = sign('*'), names = [];
+  if (!all) do names.push(name()); while (sign(','));
+  if (names.length > most || !keyword('from')) no();
+  let schema, table = name(), column, literal;
+  if (sign('.')) { schema = table; table = name(); }
+  if (keyword('where')) {
+    column = name();
+    literal = sign('=') ? found[at++]?.number : undefined;
+    if (literal === undefined) no();
+  }
+  sign(';');
+  if (at !== found.length) no();
+  return { all, names, schema, table, column, literal };
+}
+
 function parsePostgreSqlPlanQuery(sql, schema) {
-  const text = typeof sql === 'string' ? sql.trim() : '';
-  const match = text.length <= 4096 && query.exec(text);
-  if (!match || !new RegExp('^' + identifier + '$').test(schema) || /^pg_|^information_schema$/.test(schema)) {
-    throw Error(unsupported);
+  if (typeof sql !== 'string' || sql.length > 4096 || !isName(schema) || /^pg_|^information_schema$/.test(schema)) throw refuse(unsupported);
+  const written = readStatement(sql), unsure = [];
+  /** The name that the server takes for one of the statement. Behind a dot it takes every word for one. */
+  function read(item, isBehindDot = false) {
+    const name = item.word === undefined ? item.quoted.replaceAll('""', '"') : folded(item.word);
+    if (item.word !== undefined && !isBehindDot && isWord(name)) throw refuse(`Put ${item.word} in quotation marks. Without them it is a word of PostgreSQL and no name.`);
+    if (!isName(name)) throw refuse('Use names of 1 to 63 characters in the PostgreSQL statement.');
+    if (item.word !== undefined && dependsOnEncoding(item.word)) unsure.push(name);
+    return name;
   }
-  const [, projection, explicitSchema, table, column, literal] = match.map(value => value?.toLowerCase());
-  if (explicitSchema && explicitSchema !== schema) throw Error('Use a table in the approved PostgreSQL schema.');
-  const columns = projection.split(',').map(item => item.trim());
-  if (new Set(columns).size !== columns.length) throw Error('Select each PostgreSQL plan column once.');
-  const filter = column ? BigInt(literal) : undefined;
+  if (written.schema && read(written.schema) !== schema) throw refuse('Use a table in the approved PostgreSQL schema.');
+  const columns = written.all ? ['*'] : written.names.map(item => read(item)), table = read(written.table, Boolean(written.schema)), column = written.column && read(written.column);
+  if (new Set(columns).size !== columns.length) throw refuse('Select each PostgreSQL plan column once.');
+  const filter = column ? BigInt(written.literal) : undefined;
   if (filter !== undefined && (filter < -9223372036854775808n || filter > 9223372036854775807n)) {
-    throw Error('Use an integer equality value within PostgreSQL bigint range.');
+    throw refuse('Use an integer equality value within PostgreSQL bigint range.');
   }
-  const names = projection === '*' ? '*' : columns.map(quote).join(', ');
-  const canonicalSql = 'SELECT ' + names + ' FROM ONLY ' + quote(schema) + '.' + quote(table) +
-    (column ? ' WHERE ' + quote(column) + ' = ' + filter : '');
-  return { schema, table, columns, predicate: column ? column + '=' + filter : '', canonicalSql };
+  const canonicalSql = 'SELECT ' + (written.all ? '*' : columns.map(quoted).join(', ')) + ' FROM ONLY ' + quoted(schema) + '.' + quoted(table) +
+    (column ? ' WHERE ' + quoted(column) + ' = ' + filter : '');
+  return { schema, table, columns, ...(written.all && { all: true }), predicate: column ? shown(column) + '=' + filter : '',
+    ...(column && { filter: { column, value: String(filter) } }), ...(unsure.length && { unsure }), canonicalSql };
+}
+
+/**
+ * What the worker is asked: the columns, none of them for *, and behind the approval of a measurement the comparison and the names of which only
+ * the server knows how it reads them. No name holds the character between them.
+ */
+function wirePostgreSqlPlan(request, { scopeFingerprint = '', relation = '' } = {}) {
+  return { columns: request.all ? '' : request.columns.join('\0'),
+    payload: [scopeFingerprint, relation, request.filter?.column ?? '', request.filter?.value ?? '', ...(request.unsure ?? [])].join('\0') };
 }
 
 function normalizePostgreSqlPlan({ raw, relation, version, database, request, measured = false, scopeFingerprint, executionSql }) {
@@ -50,7 +98,7 @@ function normalizePostgreSqlPlan({ raw, relation, version, database, request, me
     const id = 'node-' + (nodes.length + 1), kind = plan['Node Type'];
     const metrics = keys => keys.flatMap(key => typeof plan[key] === 'string' ? [{ label: key, value: plan[key] }] : []);
     const tags = metrics(['Schema', 'Relation Name', 'Index Name', 'Scan Direction', 'Parent Relationship']);
-    const access = plan['Relation Name'] ? ' · ' + plan['Relation Name'] : '';
+    const access = plan['Relation Name'] ? ' · ' + shown(plan['Relation Name']) : '';
     nodes.push({ id, parentId, depth, kind, name: kind + access, tags,
       costs: metrics(['Startup Cost', 'Total Cost']), rows: metrics(['Plan Rows', 'Plan Width']),
       expressions: metrics(['Filter', 'Index Cond', 'Recheck Cond', 'Sort Key']),
@@ -99,21 +147,21 @@ function comparePostgreSqlPlans(left, right) {
 }
 
 function renderPostgreSqlPlan(plan) {
-  return [plan.measured ? 'PostgreSQL Measured Plan' : 'PostgreSQL Estimated Plan', plan.database + '.' + plan.schema + ' · ' + plan.version,
+  return [plan.measured ? 'PostgreSQL Measured Plan' : 'PostgreSQL Estimated Plan', shown(plan.database) + '.' + shown(plan.schema) + ' · ' + plan.version,
     'Captured ' + plan.capturedAt, '', plan.canonicalSql, '',
     ...(plan.measured ? [...plan.summary.map(item => item.label + ' ' + item.value + ' ms'),
       ...plan.planningBuffers.map(item => 'Planning ' + item.label + ' ' + item.value), ''] : []),
     ...plan.nodes.map(node => {
       const indent = '  '.repeat(node.depth);
       return [indent + node.name, ...[...node.tags, ...node.costs, ...node.rows, ...node.expressions, ...(node.actual || [])]
-        .map(item => indent + '  ' + item.label + '  ' + item.value)].join('\n');
+        .map(item => indent + '  ' + item.label + '  ' + oneLine(item.value))].join('\n');
     }), '', plan.measured ? 'PostgreSQL executed the reviewed SELECT in a read-only transaction and rolled it back. Actual rows and node timing are per-loop averages. Optimizer costs use separate units.' :
       'Optimizer estimates only. PostgreSQL did not execute the SELECT.'].join('\n');
 }
 
 function renderPostgreSqlPlanReview(review) {
   const { estimate } = review;
-  return ['PostgreSQL Read-Only Measurement Review', estimate.database + '.' + estimate.schema + '.' + estimate.table,
+  return ['PostgreSQL Read-Only Measurement Review', [estimate.database, estimate.schema, estimate.table].map(shown).join('.'),
     'Relation OID ' + estimate.relation, 'Reviewed scope SHA-256 ' + estimate.scopeFingerprint, '',
     'EXPLAIN (ANALYZE TRUE, BUFFERS TRUE, TIMING TRUE, SUMMARY TRUE, VERBOSE TRUE, COSTS TRUE, FORMAT JSON)',
     estimate.executionSql, ...(estimate.boundPredicate ? ['Bound integer ' + estimate.boundPredicate] : []), '',
@@ -121,4 +169,4 @@ function renderPostgreSqlPlanReview(review) {
     '', renderPostgreSqlPlan(estimate)].join('\n');
 }
 
-module.exports = { parsePostgreSqlPlanQuery, normalizePostgreSqlPlan, comparePostgreSqlPlans, renderPostgreSqlPlan, renderPostgreSqlPlanReview };
+module.exports = { parsePostgreSqlPlanQuery, wirePostgreSqlPlan, normalizePostgreSqlPlan, comparePostgreSqlPlans, renderPostgreSqlPlan, renderPostgreSqlPlanReview };

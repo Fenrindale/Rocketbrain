@@ -1,15 +1,17 @@
 'use strict';
 
 // https://clickhouse.com/docs/reference/system-tables/projections
-const identifier = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/u;
 const maxProjections = 64;
 const limit = maxProjections + 1;
 const fail = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_CLICKHOUSE_PROJECTION' });
 
+// A backslash escapes the next character in texts and in quoted names.
+const escaped = value => value.replaceAll('\\', '\\\\'), text = value => "'" + escaped(value).replaceAll("'", "''") + "'";
+
 function scope(database, table) {
-  if (!identifier.test(database) || !identifier.test(table))
-    throw fail('Projection lookup requires a simple observed database and table name.');
-  return ` WHERE database = '${database}' AND table = '${table}' ORDER BY name LIMIT ${limit}`;
+  if ([database, table].some(name => typeof name !== 'string' || !name || name.length > 128 || /[\x00-\x1f\x7f]/u.test(name)))
+    throw fail('Projection lookup requires an observed database and table name.');
+  return ` WHERE database = ${text(database)} AND table = ${text(table)} ORDER BY name LIMIT ${limit}`;
 }
 
 const listingSql = (database, table) =>
@@ -53,7 +55,7 @@ function definition(report, database, table, name) {
   if (typeof query !== 'string' || !/^\s*SELECT\b/iu.test(query) ||
       Buffer.byteLength(query, 'utf8') > 32768 || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u.test(query))
     throw fail('ClickHouse did not provide a bounded projection definition query.');
-  const quoted = value => '"' + value.replaceAll('"', '""') + '"';
+  const quoted = value => '"' + escaped(value).replaceAll('"', '""') + '"';
   return '-- Read-only projection definition from system.projections.query\n' +
     '-- Table: ' + quoted(database) + '.' + quoted(table) + '\n' +
     '-- The full CREATE TABLE statement may include additional projection settings.\n' +

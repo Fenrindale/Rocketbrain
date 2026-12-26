@@ -154,8 +154,8 @@ test('reviews Eclipse workspace Java source, test, local library and project ref
   assert.throws(() => verifyEclipseWorkspaceReview(reviewed), /changed/);
 });
 
-test('Maven first-import settings stay staged when the final review is cancelled', async t => {
-  const root = fixture(t), userSettings = path.join(root, 'settings.xml');
+test('Maven first-import settings stay staged when the choice of a window is cancelled', async t => {
+  const root = fixture(t), elsewhere = fixture(t), userSettings = path.join(root, 'settings.xml');
   fs.writeFileSync(userSettings, '<settings/>');
   const selected = fakeVscode(root, { executeCommand: (id, request) => {
     if (id === 'rocketbrain.desktop.projectTrustDialog') return { status: 'trusted', path: root };
@@ -163,18 +163,18 @@ test('Maven first-import settings stay staged when the final review is cancelled
       assert.equal(request.model, 'maven');
       return { status: 'continue', userSettings };
     }
-  }, warning: text => text === 'Review Java project import' ? undefined : 'Continue' });
+  }, quickPick: (_items, options) => { assert.match(options.title, /^Open /); return null; } });
   selected.vscode.workspace.getConfiguration = () => ({ get: (key, fallback) =>
     key === 'maven.showSettingsDialogForNewProjects' ? true : fallback });
   let writes = 0;
   const api = registerProjectImport(selected.vscode, {
     java: { getState: () => ({ state: 'stopped' }),
       configureImportSettings: async () => { writes++; } },
-    workspaceRoots: () => [root], configuredJdks: () => [], autoResume: false
+    workspaceRoots: () => [elsewhere], configuredJdks: () => [], pendingState: pendingState(), autoResume: false
   });
   t.after(() => api.dispose());
   const result = await api.importProject({ uri: root });
-  assert.deepEqual({ status: result.status, step: result.step }, { status: 'cancelled', step: 'review' });
+  assert.deepEqual({ status: result.status, step: result.step }, { status: 'cancelled', step: 'window' });
   assert.equal(writes, 0);
 });
 
@@ -871,7 +871,7 @@ test('Project from Existing Sources imports the selected Gradle model when Maven
   assert.equal(result.status, 'imported', JSON.stringify(result));
   assert.equal(result.branch, 'external');
   assert.equal(result.model, 'gradle');
-  assert.ok(calls.some(call => call[0] === 'warning' && call[1] === 'Review Java project import'));
+  assert.equal(calls.some(call => call[0] === 'warning'), false, 'who trusted the folder is not asked again');
   assert.equal(calls.some(call => call[0] === 'vscode.openFolder'), false);
 });
 
@@ -1218,7 +1218,7 @@ test('Project from Existing Sources invalidates a changed plain Java source befo
   assert.equal(calls.some(call => call[0] === 'vscode.openFolder' || call[0] === 'openTextDocument'), false);
 });
 
-test('Open Project routes a selected Maven descriptor through the reviewed Java import', async t => {
+test('Open Project routes a selected Maven descriptor through the question about trust to the Java import', async t => {
   const root = fixture(t, ['pom.xml']);
   const { vscode, calls, project } = fakeVscode(root);
   let synced = 0;
@@ -1236,8 +1236,8 @@ test('Open Project routes a selected Maven descriptor through the reviewed Java 
   assert.equal(synced, 1);
   assert.ok(calls.some(call => call[0] === 'information' && call.includes('Open as Project')));
   assert.ok(calls.findIndex(call => call[0] === 'information' && call.includes('Open as Project')) <
-    calls.findIndex(call => call[0] === 'warning' && call[1] === 'Review Java project import'));
-  assert.ok(calls.some(call => call[0] === 'warning' && call[1] === 'Review Java project import'));
+    calls.findIndex(call => call[0] === 'rocketbrain.desktop.projectTrustDialog'));
+  assert.equal(calls.some(call => call[0] === 'warning'), false, 'the folder is open and trusted');
   assert.equal(calls.some(call => call[0] === 'vscode.openFolder'), false);
 });
 
@@ -2269,8 +2269,8 @@ test('Gradle module review reconciles a bounded static include with JDT observat
 test('cancellation, untrusted workspaces and unopened folders do not execute import', async t => {
   const root = fixture(t), outside = fixture(t);
   for (const [label, options, workspaceRoots, expected] of [
-    ['cancel', { warning: () => undefined }, () => [root], 'cancelled'],
-    ['trust', { trusted: false, warning: (_text, actions) => actions.includes('Continue') ? 'Continue' : undefined }, () => [root], 'trust-needed'],
+    ['cancel', { executeCommand: id => id === 'rocketbrain.desktop.projectTrustDialog' && { status: 'cancelled', path: root } }, () => [root], 'cancelled'],
+    ['trust', { trusted: false }, () => [root], 'trust-needed'],
     ['outside', {}, () => [outside], 'opened']
   ]) {
     const { vscode, calls, project } = fakeVscode(root, options);

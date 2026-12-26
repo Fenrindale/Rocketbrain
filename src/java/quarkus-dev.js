@@ -10,6 +10,7 @@ const { quarkusProject } = require('./quarkus-model');
 const { cancelled,fail,buildFingerprint } = require('./workbench-model');
 const { independentJavaExecutable } = require('./debug-runtime');
 const { waitForOwnedListener } = require('./testing-debug');
+const { endWithHost } = require('./process-end');
 
 const execute = promisify(execFile);
 const pause = milliseconds => new Promise(resolve => setTimeout(resolve,milliseconds));
@@ -158,6 +159,7 @@ function createQuarkusDev({log=()=>{},startupMs=180000,resolveDescendant} = {}) 
         '-Dquarkus.analytics.disabled=true',...launchOptions];
       const child=spawn(spec.command,args,{cwd:spec.cwd,env:spec.env,windowsHide:true,
         detached:process.platform !== 'win32',stdio:['ignore','pipe','pipe']});
+      endWithHost(child,{isGroup:true});
       const session={child,baseUrl,port,debugPort,liveDebug,exited:false,error:null,tail:'',stopping:null};
       active=session;
       session.done=new Promise(resolve => child.once('close',() => {session.exited=true;resolve();}));

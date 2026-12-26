@@ -54,7 +54,7 @@ test('central PostgreSQL adapter lists and edits an approved profile without sto
   assert.equal(original.profile.jar, path.resolve('postgresql.jar'));
   assert.equal(await commands.get('rocketbrain.jdbc.dialogPickDriverJar')(), path.resolve('selected.jar'));
   const beforeSaveRefreshes = refreshes;
-  assert.throws(() => adapter.normalize({ ...original.profile, host: 'remote.example.com' }), /verified PostgreSQL TLS/);
+  assert.throws(() => adapter.normalize({ ...original.profile, host: 'remote.example.com' }), /another computer.*SSH\/SSL page/);
   assert.throws(() => adapter.normalize({ ...original.profile, jar: 'driver.jar' }), /absolute local driver JAR/);
   const changed = await adapter.save({ profile: { ...original.profile, name: 'Warehouse', database: 'warehouse' },
     expectedRevision: original.revision });
@@ -69,7 +69,7 @@ test('central PostgreSQL adapter lists and edits an approved profile without sto
   assert.equal(refreshes, beforeSaveRefreshes + 1);
   assert.equal(JSON.stringify(saved).includes('password'), false);
   assert.throws(() => adapter.normalize({ ...changed.profile, connectionType: 'url-only',
-    jdbcUrl: 'jdbc:postgresql://127.0.0.1:5432/warehouse?sslmode=disable' }), /without credentials or URL options/);
+    jdbcUrl: 'jdbc:postgresql://127.0.0.1:5432/warehouse?sslmode=disable' }), /options of the PostgreSQL JDBC URL conflict/);
   const urlOnly = await adapter.save({ profile: { ...changed.profile, connectionType: 'url-only',
     jdbcUrl: 'jdbc:postgresql://127.0.0.1:5433/reports', port: 5433, database: 'reports' },
     expectedRevision: changed.revision });

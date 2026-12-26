@@ -819,7 +819,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
 
   async function importProject(argument, pending, { silentUntrusted = false, reviewedModel, origin,
     onBeforeConfiguration, onBeforeJavaStart, skipEclipseLocationReview = false,
-    silentResult = false } = {}) {
+    silentResult = false, staysHere = false } = {}) {
     const selected = argument?.resourceUri || argument?.uri || argument;
     const picked = selected || (await window.showOpenDialog({
       title: 'Open an Existing Java Project', openLabel: 'Review Project',
@@ -888,10 +888,16 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       await window.showWarningMessage('Both Gradle build.gradle and build.gradle.kts are present. The Java engine cannot confirm which script it used. Choose a project with one Gradle build script.');
       return { status: 'descriptor-ambiguous', root: review.root };
     }
+    let isTrustAnswered = false, waiting;
     if (!pending) {
+      waiting = await pendingForWorkspace();
+      // What is imported into the folder that is open runs with the trust of that folder, so the question is about it.
+      const outer = staysHere && argument?.safeMode !== true && workspaceRoots().find(root =>
+        inside(root, openRoot) && !same(root, openRoot) && !vscode.workspace.isTrusted);
       const trust = argument?.safeMode === true
-        ? { status: 'safe-mode', path: openRoot } : await projectTrustChoice(openRoot);
+        ? { status: 'safe-mode', path: openRoot } : await projectTrustChoice(outer || openRoot);
       if (trust?.status === 'cancelled') return { status: 'cancelled', step: 'trust', root: openRoot };
+      if (trust?.status === 'safe-mode' && outer) return { status: 'trust-needed', root: review.root };
       if (trust?.status === 'safe-mode') {
         verifyReviewedProject(review, pending, selectedModel);
         const roots = workspaceRoots();
@@ -929,7 +935,31 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
         }
         return { status: 'opened', root: openRoot, safeMode: true, requiresContinuation: false };
       }
+      isTrustAnswered = trust?.status === 'trusted';
       verifyReviewedProject(review, pending, selectedModel);
+    }
+    // Below a folder that nobody trusts a project that was trusted needs a window of its own.
+    const isInWindow = () => workspaceRoots().some(root => same(root, openRoot) ||
+      inside(root, openRoot) && (staysHere || vscode.workspace.isTrusted));
+    const isOpen = isInWindow();
+    if (isOpen && isTrustAnswered) {
+      // Trust that was given a moment ago has also started the import that waited for it. The same project is not imported twice.
+      const resumed = await resumeInFlight, nested = await nestedResumeInFlight;
+      if (resumed && waiting && waiting.model.model === selectedModel.model &&
+          same(waiting.projectRoot || waiting.root, review.root) &&
+          !['none', 'trust-needed', 'retry-required', 'model-review'].includes(resumed.status)) return resumed;
+      if (nested?.outcomes?.some(item => same(path.dirname(path.join(nested.root, item.file)), review.root))) return nested;
+    }
+    if (isOpen && !vscode.workspace.isTrusted) {
+      if (silentUntrusted) return { status: 'trust-needed', root: review.root };
+      const trust = await window.showWarningMessage(existingSources
+        ? 'Trust the workspace before asking the Java engine to discover existing sources.'
+        : 'Project import runs build configuration. Trust the workspace before importing.',
+        { modal: true, detail: 'The folder can remain open in Restricted Mode without running Java project discovery.' },
+        'Manage Trust', ...(pending ? ['Cancel Import'] : []));
+      if (trust === 'Cancel Import') return { status: 'cancelled', step: 'trust', root: review.root };
+      if (trust === 'Manage Trust') await vscode.commands.executeCommand('workbench.trust.manage');
+      return { status: 'trust-needed', root: review.root };
     }
 
     let buildImportSettings;
@@ -981,39 +1011,42 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       }
     }
 
-    const engineJdk = java.getState().javaHome || null;
-    const jdks = configuredJdks();
-    const candidateSources = selectedModel.model === 'gradle' && selectedModel.moduleReview
-      ? [...review.sourceRoots, ...selectedModel.moduleReview.members.flatMap(member => member.sourceRoots)]
-      : review.sourceRoots;
-    const sourcePreview = candidateSources.length ? candidateSources.slice(0, 8)
-      .map(item => `${item.relative} · ${item.role}`).join('\n') : 'No conventional source directories found';
-    const detail = [
-      `${openRoot === review.root ? review.root : `${openRoot}\nNested project: ${review.root}`}\n${selectedModel.label} · ${selectedModel.file}`,
-      `Language engine JDK: ${engineJdk || 'resolved when the Java engine starts'}`,
-      `Other configured execution JDKs: ${jdks.length}`,
-      `Candidate source roots (${candidateSources.length} reviewed; the imported model decides actual roots):\n${sourcePreview}`,
-      selectedModel.moduleGraph
-        ? `${selectedModel.moduleGraph.members.length} local declared modules passed a bounded static review. The Java engine must still report imported components.`
-        : selectedModel.model === 'gradle' && selectedModel.moduleReview && !selectedModel.moduleReview.complete
-          ? `${selectedModel.moduleReview.members.length} statically reviewed Gradle modules have physical directories and build files. ${selectedModel.moduleReview.missing.length} declarations lack a directory or build file; ${selectedModel.moduleReview.unsupportedCount} settings entries or module paths could not be verified statically. The full module graph remains unverified. Only components actually reported by the Java engine will be available.`
-        : 'Module membership is determined by the Java engine; dynamic build declarations are not inferred here.',
-      existingSources
-        ? review.netBeansAnt
-          ? 'The NetBeans Ant build and .nbproject metadata remain in place. Java source discovery does not execute the Ant build or install its optional integration.'
-          : 'Opening the Java file asks the language engine to discover unmanaged sources. No build file was found in this bounded source review. Starting the engine may also load other open workspace projects and their build configurations.'
-        : 'Maven/Gradle import may execute project build scripts. This review does not run scripts.',
-      buildImportSettings ? `Build import settings staged: ${selectedModel.model === 'gradle'
-        ? `${buildImportSettings.gradleDistribution === 'local' ? 'local Gradle' : 'wrapper'}, ${
-          buildImportSettings.gradleJavaHome ? 'selected Gradle JVM' : 'automatic Gradle JVM'}, ${
-          buildImportSettings.gradleUserHome ? 'selected Gradle user home' : 'default Gradle user home'}`
-        : `${buildImportSettings['maven.userSettings'] ? 'selected Maven user settings' : 'default Maven user settings'}, ${
-          buildImportSettings['maven.localRepository'] ? 'selected local repository' : 'default local repository'}`}.` : '',
-      review.ambiguous && selectedModel.model !== 'eclipse' && !existingSources
-        ? 'If Java already imported this folder through another build model, continuing replaces only its Java engine registration; project files remain on disk.'
-        : ''
-    ].join('\n\n');
-    if (!pending || pending.reason === 'trust') {
+    // The project runs code of its own. Whoever trusted the folder has said yes to that; with the trust of the editor
+    // switched off, or outside the desktop application, nobody was asked yet.
+    const isTrustOff = vscode.workspace?.getConfiguration?.('security.workspace.trust')?.get?.('enabled', true) === false;
+    if ((!pending || pending.reason === 'trust') && (isTrustOff || !isOpen && !isTrustAnswered)) {
+      const engineJdk = java.getState().javaHome || null;
+      const jdks = configuredJdks();
+      const candidateSources = selectedModel.model === 'gradle' && selectedModel.moduleReview
+        ? [...review.sourceRoots, ...selectedModel.moduleReview.members.flatMap(member => member.sourceRoots)]
+        : review.sourceRoots;
+      const sourcePreview = candidateSources.length ? candidateSources.slice(0, 8)
+        .map(item => `${item.relative} · ${item.role}`).join('\n') : 'No conventional source directories found';
+      const detail = [
+        `${openRoot === review.root ? review.root : `${openRoot}\nNested project: ${review.root}`}\n${selectedModel.label} · ${selectedModel.file}`,
+        `Language engine JDK: ${engineJdk || 'resolved when the Java engine starts'}`,
+        `Other configured execution JDKs: ${jdks.length}`,
+        `Candidate source roots (${candidateSources.length} reviewed; the imported model decides actual roots):\n${sourcePreview}`,
+        selectedModel.moduleGraph
+          ? `${selectedModel.moduleGraph.members.length} local declared modules passed a bounded static review. The Java engine must still report imported components.`
+          : selectedModel.model === 'gradle' && selectedModel.moduleReview && !selectedModel.moduleReview.complete
+            ? `${selectedModel.moduleReview.members.length} statically reviewed Gradle modules have physical directories and build files. ${selectedModel.moduleReview.missing.length} declarations lack a directory or build file; ${selectedModel.moduleReview.unsupportedCount} settings entries or module paths could not be verified statically. The full module graph remains unverified. Only components actually reported by the Java engine will be available.`
+          : 'Module membership is determined by the Java engine; dynamic build declarations are not inferred here.',
+        existingSources
+          ? review.netBeansAnt
+            ? 'The NetBeans Ant build and .nbproject metadata remain in place. Java source discovery does not execute the Ant build or install its optional integration.'
+            : 'Opening the Java file asks the language engine to discover unmanaged sources. No build file was found in this bounded source review. Starting the engine may also load other open workspace projects and their build configurations.'
+          : 'Maven/Gradle import may execute project build scripts. Annotation processors of the project run as well. This review does not run scripts.',
+        buildImportSettings ? `Build import settings staged: ${selectedModel.model === 'gradle'
+          ? `${buildImportSettings.gradleDistribution === 'local' ? 'local Gradle' : 'wrapper'}, ${
+            buildImportSettings.gradleJavaHome ? 'selected Gradle JVM' : 'automatic Gradle JVM'}, ${
+            buildImportSettings.gradleUserHome ? 'selected Gradle user home' : 'default Gradle user home'}`
+          : `${buildImportSettings['maven.userSettings'] ? 'selected Maven user settings' : 'default Maven user settings'}, ${
+            buildImportSettings['maven.localRepository'] ? 'selected local repository' : 'default local repository'}`}.` : '',
+        review.ambiguous && selectedModel.model !== 'eclipse' && !existingSources
+          ? 'If Java already imported this folder through another build model, continuing replaces only its Java engine registration; project files remain on disk.'
+          : ''
+      ].join('\n\n');
       const approved = await window.showWarningMessage('Review Java project import',
         { modal: true, detail }, 'Continue');
       if (approved !== 'Continue') return { status: 'cancelled', step: 'review' };
@@ -1037,8 +1070,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       return null;
     };
 
-    const roots = workspaceRoots();
-    if (!roots.some(root => inside(root, openRoot))) {
+    if (!isInWindow()) {
       const windowChoice = await projectWindowChoice(openRoot, argument,
         'Import resumes after the folder opens');
       if (!windowChoice) return { status: 'cancelled', step: 'window' };
@@ -1076,17 +1108,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       return { status: 'opened', root: openRoot,
         ...(!same(openRoot, review.root) && { projectRoot: review.root }), requiresContinuation: true };
     }
-    if (!vscode.workspace.isTrusted) {
-      if (silentUntrusted) return { status: 'trust-needed', root: review.root };
-      const trust = await window.showWarningMessage(existingSources
-        ? 'Trust the workspace before asking the Java engine to discover existing sources.'
-        : 'Project import runs build configuration. Trust the workspace before importing.',
-        { modal: true, detail: 'The folder can remain open in Restricted Mode without running Java project discovery.' },
-        'Manage Trust', ...(pending ? ['Cancel Import'] : []));
-      if (trust === 'Cancel Import') return { status: 'cancelled', step: 'trust', root: review.root };
-      if (trust === 'Manage Trust') await vscode.commands.executeCommand('workbench.trust.manage');
-      return { status: 'trust-needed', root: review.root };
-    }
+    if (!vscode.workspace.isTrusted) return { status: 'trust-needed', root: review.root };
     await applyBuildImportSettings();
     if (onBeforeJavaStart) await onBeforeJavaStart();
     let state = java.getState().state === 'running' ? java.getState() : await java.start();
@@ -1504,12 +1526,12 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       outcomes: record.outcomes, ...(partial && { completeness: 'partial' }) };
   }
 
-  async function resumeNestedBuildImport({ manual = false } = {}) {
+  async function resumeNestedBuildImport({ manual = false, granted = false } = {}) {
     if (nestedResumeInFlight) return nestedResumeInFlight;
     nestedResumeInFlight = (async () => {
       let record = await nestedPendingForWorkspace();
       if (!record) return { status: 'none' };
-      if (record.safeMode && manual && vscode.workspace.isTrusted) {
+      if (record.safeMode && (manual || granted) && vscode.workspace.isTrusted) {
         record = { ...record, safeMode: undefined };
         await pendingState.update(nestedPendingKey(record.root), record);
       }
@@ -2257,7 +2279,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
           if (nestedRecord.reason === 'model') return reviewNestedBuildModel(nestedRecord);
           return resumeNestedBuildImport({ manual: true });
         }
-        return await importProject(argument);
+        return await importProject(argument, undefined, { staysHere: true });
       } catch (error) {
         output?.appendLine('Project import: ' + error.message);
         await window.showErrorMessage('Project import: ' + error.message);
@@ -2302,7 +2324,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       return { status: 'error', message: error.message };
     }))
   ];
-  const autoResumePending = () => {
+  const autoResumePending = ({ granted = false } = {}) => {
     if (disposed) return;
     void resumePendingImport().catch(error => {
       output?.appendLine('Project import continuation: ' + error.message);
@@ -2312,16 +2334,16 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       output?.appendLine('Eclipse workspace import continuation: ' + error.message);
       void window.showErrorMessage('Eclipse workspace import continuation: ' + error.message);
     });
-    void resumeNestedBuildImport().catch(error => {
+    void resumeNestedBuildImport({ granted }).catch(error => {
       output?.appendLine('Nested project import continuation: ' + error.message);
       void window.showErrorMessage('Nested project import continuation: ' + error.message);
     });
   };
   if (vscode.workspace?.onDidGrantWorkspaceTrust) {
-    subscriptions.push(vscode.workspace.onDidGrantWorkspaceTrust(autoResumePending));
+    subscriptions.push(vscode.workspace.onDidGrantWorkspaceTrust(() => autoResumePending({ granted: true })));
   }
   if (vscode.workspace?.onDidChangeWorkspaceFolders) {
-    subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(autoResumePending));
+    subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(() => autoResumePending()));
   }
   const resumeTimer = autoResume ? setTimeout(autoResumePending, 0) : null;
   if (onContinuationState) void pendingForWorkspace().then(async record => {

@@ -4,12 +4,13 @@ const {randomUUID}=require('node:crypto');
 const {normalizeProfile,normalizeProfileComment,normalizeDeclaredServerVersion,onlyDeclaredServerVersionChanged}=require('./connection-profiles');
 const {sessionControl}=require('./session-control');
 const {providers,providerFor,userJdbcEntryAvailable}=require('./data-source-provider-catalog');
-const {postgresJdbcEndpointUrl,parsePostgresJdbcEndpoint}=require('./postgresql-jdbc');
+const {postgresJdbcEndpointUrl,postgresUrlValues,postgresUrlExtras}=require('./postgresql-jdbc');
+const {connectionProtection}=require('./connection-protection');
 const {mysqlJdbcEndpointUrl,parseMysqlJdbcEndpoint}=require('./mysql-jdbc-endpoint');
 const {sqlServerJdbcUrl}=require('./sqlserver-dialog-adapter');
 const {localDbUrlTemplate}=require('./localdb-setup');
 const {oracleJdbcEndpoint}=require('./oracle-jdbc-endpoint');
-const {h2Profile,h2JdbcUrl}=require('./h2-jdbc-route');
+const {h2Profile,h2JdbcUrl,h2Host}=require('./h2-jdbc-route');
 const {hsqldbJdbcUrl}=require('./hsqldb-jdbc-route');
 const {cockroachJdbcUrl}=require('./cockroach-jdbc-route');
 const {firebirdJdbcUrl}=require('./firebird-jdbc-route');
@@ -26,7 +27,7 @@ const postgresEditable=new Set(['name','host','port','user','database','schema',
  'connectionType','jdbcUrl']);
 const sqliteEditable=new Set(['name','file','connectionType']);
 const duckDbEditable=new Set(['name','client','file','connectionType','jdbcUrl']);
-const sqlServerEditable=new Set(['name','host','port','instance','database','user','jar','connectionType']);
+const sqlServerEditable=new Set(['name','host','port','instance','database','user','jar','connectionType','trustServerCertificate']);
 const localDbEditable=new Set(['name','instance','database','user','domain','authMode','connectionType','jdbcUrl']);
 const oracleEditable=new Set(['name','host','port','user','sid','service','jar','connectionType']);
 const h2Editable=new Set(['name','host','port','database','file','user','jar','connectionType','jdbcUrl']);
@@ -40,38 +41,41 @@ const customJdbcEditable=new Set(['name','driverId','jdbcUrl','user']);
 const urlParts=['host','port','instance','database','sid','service','path','file'];
 const passwordPolicies=new Set(['never','forSession','untilRestart','forever']);
 const clone=value=>structuredClone(value);
+const passwordless={sqlite:'SQLite snapshot profiles do not store passwords.',duckdb:'DuckDB file profiles do not store passwords.',
+ localdb:'LocalDB setup drafts do not store passwords.','dynamodb-local':'DynamoDB Local does not store a password.'};
+const engineNames={sqlserver:'SQL Server',oracle:'Oracle',h2:'H2',hsqldb:'HSQLDB',derby:'Derby',cockroach:'CockroachDB',firebird:'Firebird',clickhouse:'ClickHouse','custom-jdbc':'Custom JDBC'};
 const dialogFail=message=>Object.assign(new Error(message),{code:'ROCKETBRAIN_DIALOG'});
 const providerProblem=provider=>({kind:'provider',message:provider.name+
  ' has no central dialog adapter yet. '+(provider.legacyCommand?
  'Open its separate setup to use the existing Rocketbrain backend. Test, Apply, and Cancel are not shared with this dialog.':
  'Its documented DataGrip tier does not imply Rocketbrain support.')});
 const newProfile=(provider,id)=>provider.dialogAdapter==='postgresql'
- ?{id,name:'postgres@localhost',host:'127.0.0.1',port:5432,user:'',database:'postgres',schema:'public',
+ ?{id,name:'postgres@localhost',host:'localhost',port:5432,user:'',database:'postgres',schema:'public',
    postgresqlTls:'loopback',ca:'',jar:'',connectionType:'default'}
- :provider.dialogAdapter==='dynamodb-local'?{id,name:'New DynamoDB Local Data Source',host:'127.0.0.1',port:8000,
+ :provider.dialogAdapter==='dynamodb-local'?{id,name:'New DynamoDB Local Data Source',host:'localhost',port:8000,
    region:'us-east-1',connectionType:'default',authMode:'no-auth'}
  :provider.dialogAdapter==='sqlite'?{id,name:'New SQLite Data Source',file:'',connectionType:'default'}
  :provider.dialogAdapter==='duckdb'?{id,name:'New DuckDB Data Source',client:'',file:'',connectionType:'default'}
  :provider.dialogAdapter==='sqlserver'
-  ?{id,name:'New Microsoft SQL Server Data Source',host:'localhost',port:1433,
+  ?{id,name:'@localhost',host:'localhost',port:1433,
     instance:'',database:'',user:'',jar:'',connectionType:'default'}
  :provider.dialogAdapter==='localdb'
   ?{id,name:'New Microsoft SQL Server LocalDB Data Source',instance:'MSSQLLocalDB',database:'master',
     authMode:'windows',user:'',domain:'',jdbcUrl:'',connectionType:'default'}
- :provider.dialogAdapter==='oracle'?{id,name:'New Oracle Data Source',host:'127.0.0.1',port:1521,
-   user:'',sid:'ORCL',connectionType:'sid',jar:''}
- :provider.dialogAdapter==='h2'?{id,name:'New H2 Data Source',host:'127.0.0.1',port:9092,
-   user:'sa',database:'test',file:'',connectionType:'remote',jar:''}
- :provider.dialogAdapter==='hsqldb'?{id,name:'New HSQLDB Data Source',host:'127.0.0.1',port:9001,
-   user:'SA',database:'test',path:'',connectionType:'remote',jar:''}
-  :provider.dialogAdapter==='derby'?{id,name:'New Derby Data Source',host:'127.0.0.1',port:1527,
+ :provider.dialogAdapter==='oracle'?{id,name:'@localhost',host:'localhost',port:1521,
+   user:'',sid:'XE',connectionType:'sid',jar:''}
+ :provider.dialogAdapter==='h2'?{id,name:'default@localhost',host:'localhost',port:9092,
+   user:'sa',database:'default',file:'',connectionType:'remote',jar:''}
+ :provider.dialogAdapter==='hsqldb'?{id,name:'HSQLDB (Local)',host:'localhost',port:9001,
+   user:'SA',database:'',path:'',connectionType:'embedded',jar:''}
+  :provider.dialogAdapter==='derby'?{id,name:'Apache Derby (Embedded)',host:'localhost',port:1527,
     user:'APP',database:'test',path:'',connectionType:'embedded',jar:''}
- :provider.dialogAdapter==='cockroach'?{id,name:'New CockroachDB Data Source',host:'127.0.0.1',port:26257,
+ :provider.dialogAdapter==='cockroach'?{id,name:'defaultdb@localhost',host:'localhost',port:26257,
    user:'root',database:'defaultdb',schema:'public',jar:'',connectionType:'default',
-   authMode:'no-auth',tlsMode:'loopback'}
- :provider.dialogAdapter==='firebird'?{id,name:'New Firebird Data Source',host:'127.0.0.1',port:3050,
+   authMode:'user-password',tlsMode:'loopback'}
+ :provider.dialogAdapter==='firebird'?{id,name:'New Firebird Data Source',host:'localhost',port:3050,
    user:'SYSDBA',database:'',jar:'',connectionType:'default'}
- :provider.dialogAdapter==='clickhouse'?{id,name:'New ClickHouse Data Source',host:'127.0.0.1',port:8123,
+ :provider.dialogAdapter==='clickhouse'?{id,name:'New ClickHouse Data Source',host:'localhost',port:8123,
    user:'default',authMode:'user-password',database:'default',jar:'',connectionType:'default'}
  :{id,name:'@localhost',group:'',color:'none',host:'localhost',port:3306,user:'',database:'',
    provider:provider.dialogAdapter,connectionType:'default',tls:{mode:'disabled'},ssh:null,
@@ -283,6 +287,13 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     from:saved.profile.sessionControl||'legacy',to:row.profile.sessionControl||'legacy'}];
   });
  }
+ /** Whether something keeps the passwords of an engine, so that its Save box has more to offer than Never. */
+ const storesPasswords=engine=>['mysql','mariadb','mysql-family','postgresql'].includes(engine)||registry.get(engine)?.storesPasswords===true;
+ const newPolicy=engine=>!registry.dedicated(engine)||registry.get(engine).storesPasswords===true?'forever':'never';
+ function assertPolicy(engine,policy){
+  if(policy!=='never'&&!storesPasswords(engine))
+   throw dialogFail((passwordless[engine]||`${engineNames[engine]||engine} passwords are not stored by this dialog.`)+' Choose Never.');
+ }
  function assertOpen(){if(closed)throw Error('The data source dialog is closed.');}
  function assertTrusted(){if(!isTrusted())throw Error('Trust this workspace before managing data sources.');}
  function editableEntry(){
@@ -292,31 +303,38 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   return drafts.get(row.profile.id);
  }
  function chooseNext(){selected=rows()[0]?.profile.id||null;}
+ /** The name of a new data source: the next one with the same name gets a number behind it, and a `copy` always has one. */
+ function freeName(name,copy){
+  const taken=new Set(rows().map(row=>row.profile.name.toLocaleLowerCase()));
+  let free=copy?'':name;
+  for(let number=copy||2;!free||taken.has(free.toLocaleLowerCase());number++){
+   const ending=` [${number}]`;
+   free=name.slice(0,120-ending.length).replace(/[\uD800-\uDBFF]$/u,'').trimEnd()+ending;
+  }
+  return free;
+ }
+ function addNew(provider){
+  const id=randomUUID(),profile=newProfile(provider,id);
+  profile.name=freeName(profile.name);
+  drafts.set(id,{profile,engine:provider.dialogAdapter,created:true,dirty:true,
+   passwordPolicy:newPolicy(provider.dialogAdapter),hasSavedPassword:false,test:null,problems:[]});
+  engineLabels.set(id,provider.dialogAdapter);selected=id;
+ }
  function duplicateCurrent(){
   assertTrusted();
   const source=current();if(!source)throw Error('Select a data source to duplicate.');
   if(rows().length>=32)throw Error('At most 32 data sources are supported.');
   const suffix=/^(.*) \[(\d{1,4})\]$/.exec(source.profile.name);
-  const baseName=suffix?.[1]||source.profile.name;
-  let number=suffix?Math.max(2,Number(suffix[2])+1):2;
-  const taken=new Set(rows().map(row=>row.profile.name.toLocaleLowerCase()));
-  const numberedName=value=>{
-   const ending=` [${value}]`;
-   const stem=baseName.slice(0,120-ending.length).replace(/[\uD800-\uDBFF]$/u,'').trimEnd();
-   return stem+ending;
-  };
-  let name=numberedName(number++);
-  while(taken.has(name.toLocaleLowerCase()))name=numberedName(number++);
-  const id=randomUUID();
+  const name=freeName(suffix?.[1]||source.profile.name,suffix?Math.max(2,Number(suffix[2])+1):2),id=randomUUID();
   const profile={...clone(source.profile),id,name};
   if(['mysql','mariadb','mysql-family'].includes(source.engine)&&!profile.sessionControl)
    profile.sessionControl='single-shared';
   const saved=existing(source.profile.id);
-  const duplicateFrom=['mysql','mariadb','mysql-family'].includes(source.engine)
+  const duplicateFrom=!registry.dedicated(source.engine)||typeof registry.get(source.engine).duplicate==='function'
    ?(saved?{id:saved.id,revision:saved.revision}:source.duplicateFrom):null;
   const row={profile,engine:source.engine,created:true,dirty:true,
    scope:source.scope||'project',
-   passwordPolicy:duplicateFrom?source.passwordPolicy:'never',hasSavedPassword:false,
+   passwordPolicy:duplicateFrom||storesPasswords(source.engine)?source.passwordPolicy:'never',hasSavedPassword:false,
    hasAvailablePassword:duplicateFrom&&source.hasAvailablePassword===true,
    duplicateFrom,test:null,problems:[]};
   drafts.set(id,row);engineLabels.set(id,engineLabels.get(source.profile.id)||source.engine||'mysql-family');
@@ -332,7 +350,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   if(row.engine==='derby'){
    // The page shows the URL before the driver is chosen, which the route itself asks for.
    profile.jdbcUrl=profile.connectionType==='embedded'?(profile.path?'jdbc:derby:'+profile.path.replaceAll('\\','/'):''):
-    `jdbc:derby://${profile.host||'127.0.0.1'}:${profile.port||1527}/${profile.database||''}`;
+    `jdbc:derby://${profile.host||'localhost'}:${profile.port||1527}/${profile.database||''}`;
    return profile;
   }
   if(row.engine==='sqlserver'){
@@ -384,6 +402,16 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   }
   return profile;
  }
+ /** What the page says about a connection to another computer. */
+ function protectionOf(row){
+  const protection=connectionProtection(row.engine,row.engine==='h2'?{host:h2Host(row.profile)}:row.profile);
+  return protection?{protection}:{};
+ }
+ /** The fields that the options of a PostgreSQL URL decide: they are edited there. */
+ function urlFieldsOf(row){
+  if(row.engine!=='postgresql'||row.profile.connectionType!=='url-only')return {};
+  try{return {urlFields:Object.keys(postgresUrlValues(row.profile.jdbcUrl)).filter(key=>['schema','postgresqlTls','ca'].includes(key))};}catch{return {};}
+ }
  // What the fields of the page make of the URL while they are typed. The draft stays as it is; fields that make no URL give none.
  function calculatedUrl(values){
   const row=current(),profile={...row?.profile};
@@ -394,7 +422,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
  }
  function snapshot(){
   assertOpen();
-  const chosen=current();
+  const chosen=current(),keepsPassword=!!chosen&&storesPasswords(chosen.engine)&&!chosen.profile.auth&&chosen.profile.authMode!=='no-auth';
   return {
    section,tab,selectedId:selected,driverId,selectedDriverId,selectedTemplateId,
    canBack:backRoutes.some(routeAvailable),canForward:forwardRoutes.some(routeAvailable),
@@ -410,6 +438,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     scope:row.scope||'project',
     engine:engineLabels.get(row.profile.id)||row.engine||row.profile.provider||'mysql-family',created:row.created,
     dirty:row.dirty,hasSavedPassword:row.hasSavedPassword===true,
+    ...(row.engine==='custom-jdbc'&&storesPasswords(row.engine)&&{keepsPassword:true}),
     pendingRemoval:false,...(row.driverStatus&&{driverStatus:row.driverStatus})})),
    drivers:providers.map(provider=>provider.name==='PostgreSQL'&&!jdbcAdapter||
      provider.name==='SQLite'&&!sqliteAdapter||provider.name==='DuckDB'&&!duckDbAdapter||
@@ -434,9 +463,9 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     test:currentDriver().test?clone(currentDriver().test):null}:null,
    passwordPolicies:[
     {id:'never',enabled:true},
-    {id:'forSession',enabled:!!chosen&&['mysql','mariadb','mysql-family','postgresql'].includes(chosen.engine)&&!chosen.profile.auth},
-    {id:'untilRestart',enabled:!!chosen&&['mysql','mariadb','mysql-family','postgresql'].includes(chosen.engine)&&!chosen.profile.auth},
-    {id:'forever',enabled:!!chosen&&['mysql','mariadb','mysql-family','postgresql'].includes(chosen.engine)&&!chosen.profile.auth}
+    {id:'untilRestart',enabled:keepsPassword},
+    {id:'forSession',enabled:keepsPassword},
+    {id:'forever',enabled:keepsPassword}
    ],
    schemaSelection:schemaSelection(),
    selected:chosen?{profile:displayProfile(chosen),revision:chosen.revision??null,
@@ -444,6 +473,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     engine:engineLabels.get(chosen.profile.id)||chosen.engine||chosen.profile.provider||'mysql-family',
     passwordPolicy:chosen.passwordPolicy,hasSavedPassword:chosen.hasSavedPassword===true,
     hasAvailablePassword:chosen.hasAvailablePassword===true,
+    ...protectionOf(chosen),...urlFieldsOf(chosen),
     ...(chosen.driverStatus&&{driverStatus:chosen.driverStatus}),
     ...(chosen.rebindDriver&&{rebindDriver:true}),
     test:chosen.test?clone(chosen.test):null,problems:clone(chosen.problems)}:null,
@@ -552,13 +582,10 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    if((engine==='mysql'||engine==='mariadb')&&template.profile.transport){
     delete baseline.host;delete baseline.port;
    }
-   const taken=new Set(rows().map(row=>row.profile.name.toLocaleLowerCase()));
-   let name=template.name,number=2;
-   while(taken.has(name.toLocaleLowerCase())){
-    const suffix=` [${number++}]`;name=template.name.slice(0,120-suffix.length).trimEnd()+suffix;
-   }
-   const profile={...baseline,...clone(template.profile),id,name};
+   const profile={...baseline,...clone(template.profile),id,name:freeName(template.name)};
    if(!['sqlite','duckdb'].includes(engine))profile.user='';
+   // The template keeps the URL, and not what the pages show of its options.
+   if(engine==='postgresql'&&profile.connectionType==='url-only')try{Object.assign(profile,postgresUrlValues(profile.jdbcUrl));}catch{}
    const row={profile,engine,created:true,dirty:true,passwordPolicy:'never',
     hasSavedPassword:false,hasAvailablePassword:false,test:null,problems:[]};
    drafts.set(id,row);engineLabels.set(id,engine);selected=id;
@@ -691,9 +718,9 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    const driver=driverAdapter.list().find(row=>row.id===(request.driverId||selectedDriverId));
    if(!driver)throw dialogFail('Save and select an approved custom JDBC driver first.');
    const id=randomUUID();
-   const row={profile:{id,name:'New '+driver.profile.name+' Data Source',driverId:driver.id,
+   const row={profile:{id,name:freeName('New '+driver.profile.name+' Data Source'),driverId:driver.id,
     jdbcUrl:driver.profile.urlTemplate||'',user:driver.profile.user||''},
-    engine:'custom-jdbc',created:true,dirty:true,passwordPolicy:'never',
+    engine:'custom-jdbc',created:true,dirty:true,passwordPolicy:newPolicy('custom-jdbc'),
     hasSavedPassword:false,test:null,problems:[]};
    drafts.set(id,row);engineLabels.set(id,'custom-jdbc');selected=id;
    section='Data Sources';tab='General';return snapshot();
@@ -717,13 +744,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     return snapshot();
    }
    if(rows().length>=32)throw Error('At most 32 data sources are supported.');
-   const id=randomUUID();
-   const profile=newProfile(provider,id);
-   const row={profile,engine:provider.dialogAdapter,created:true,dirty:true,
-     passwordPolicy:registry.dedicated(provider.dialogAdapter)?'never':'forever',
-    hasSavedPassword:false,test:null,problems:[]};
-   drafts.set(id,row);engineLabels.set(id,provider.dialogAdapter);selected=id;
-   section='Data Sources';tab='General';return snapshot();
+   addNew(provider);section='Data Sources';tab='General';return snapshot();
   }
   if(action==='edit'){
    const pendingSchema=schemaDrafts.get(current()?.profile.id);
@@ -772,11 +793,22 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     if(connectionType==='url-only'){
      if(['host','port','database'].some(key=>Object.hasOwn(values,key)))
       throw dialogFail('Edit the PostgreSQL JDBC URL instead of Host, Port or Database in URL only mode.');
-     if(urlEdited)Object.assign(values,parsePostgresJdbcEndpoint(values.jdbcUrl));
-     else if(row.profile.connectionType!=='url-only')values.jdbcUrl=postgresJdbcEndpointUrl(row.profile);
-    }else if(urlEdited)throw dialogFail('The default PostgreSQL JDBC URL is computed from Host, Port and Database.');
+     if(!urlEdited&&row.profile.connectionType!=='url-only')values.jdbcUrl=postgresJdbcEndpointUrl(row.profile);
+     else{
+      const decided=postgresUrlValues(values.jdbcUrl??row.profile.jdbcUrl),other=['schema','postgresqlTls','ca'].find(key=>
+       Object.hasOwn(values,key)&&Object.hasOwn(decided,key)&&values[key]!==decided[key]);
+      if(other)throw dialogFail(`The PostgreSQL JDBC URL has the option ${{schema:'currentSchema',postgresqlTls:'sslmode',ca:'sslrootcert'}[other]}. Edit it there.`);
+      Object.assign(values,decided);
+     }
+    }else{
+     if(urlEdited)throw dialogFail('The default PostgreSQL JDBC URL is computed from Host, Port and Database.');
+     const lost=row.profile.connectionType==='url-only'?postgresUrlExtras(row.profile.jdbcUrl):[];
+     if(lost.length)throw dialogFail(`Only URL only keeps ${lost.join(', ')}. Remove ${lost.length>1?'these options':'this option'} from the URL first.`);
+    }
     values.connectionType=connectionType;
    }
+   if(Object.hasOwn(values,'trustServerCertificate')&&typeof values.trustServerCertificate!=='boolean')
+    throw dialogFail('Choose whether to trust the certificate of the server.');
    if(row.engine==='sqlite'&&Object.hasOwn(values,'connectionType')&&values.connectionType!=='default')
     throw dialogFail('Only an existing SQLite file in default connection mode is supported.');
    if(row.engine==='duckdb'){
@@ -901,19 +933,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    if(pendingSchema)schemaDrafts.delete(pendingSchema.sourceId);
    if(!passwordPolicies.has(request.value))throw Error('Choose a supported password policy.');
    const row=editableEntry();
-   if(row.engine==='sqlite'&&request.value!=='never')throw dialogFail('SQLite snapshot profiles do not store passwords.');
-   if(row.engine==='duckdb'&&request.value!=='never')throw dialogFail('DuckDB file profiles do not store passwords.');
-   if(row.engine==='sqlserver'&&request.value!=='never')throw dialogFail('SQL Server passwords are not stored by this dialog. Choose Never.');
-   if(row.engine==='localdb'&&request.value!=='never')throw dialogFail('LocalDB setup drafts do not store passwords. Choose Never.');
-   if(row.engine==='oracle'&&request.value!=='never')throw dialogFail('Oracle passwords are not stored by this dialog.');
-   if(row.engine==='h2'&&request.value!=='never')throw dialogFail('H2 passwords are not stored by this dialog.');
-   if(row.engine==='hsqldb'&&request.value!=='never')throw dialogFail('HSQLDB passwords are not stored by this dialog.');
-    if(row.engine==='derby'&&request.value!=='never')throw dialogFail('Derby passwords are not stored by this dialog.');
-   if(row.engine==='cockroach'&&request.value!=='never')throw dialogFail('CockroachDB passwords are not stored by this dialog.');
-   if(row.engine==='firebird'&&request.value!=='never')throw dialogFail('Firebird passwords are not stored by this dialog.');
-   if(row.engine==='clickhouse'&&request.value!=='never')throw dialogFail('ClickHouse passwords are not stored by this dialog.');
-   if(row.engine==='custom-jdbc'&&request.value!=='never')
-    throw dialogFail('Custom JDBC passwords are not stored by this dialog. Choose Never.');
+   assertPolicy(row.engine,request.value);
    if(row.profile.auth?.kind==='password-free'&&request.value!=='never')
     throw dialogFail('No auth cannot retain a database password. Choose Never.');
    if(row.profile.auth&&request.value!=='never')
@@ -995,32 +1015,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
       throw dialogFail('Apply the duplicate before removing its original data source.');
      if(row.duplicateFrom&&existing(row.duplicateFrom.id)?.revision!==row.duplicateFrom.revision)
       throw dialogFail('The source data source changed since this dialog opened. Reopen it.');
-     if(row.engine==='sqlite'&&row.passwordPolicy!=='never')
-      throw dialogFail('SQLite snapshot profiles do not store passwords. Choose Never.');
-     if(row.engine==='duckdb'&&row.passwordPolicy!=='never')
-      throw dialogFail('DuckDB file profiles do not store passwords. Choose Never.');
-     if(row.engine==='sqlserver'&&row.passwordPolicy!=='never')
-      throw dialogFail('SQL Server passwords are not stored by this dialog. Choose Never.');
-     if(row.engine==='localdb'&&row.passwordPolicy!=='never')
-      throw dialogFail('LocalDB setup drafts do not store passwords. Choose Never.');
-     if(row.engine==='oracle'&&row.passwordPolicy!=='never')
-      throw dialogFail('Oracle passwords are not stored by this dialog. Choose Never.');
-     if(row.engine==='h2'&&row.passwordPolicy!=='never')
-      throw dialogFail('H2 passwords are not stored by this dialog. Choose Never.');
-     if(row.engine==='hsqldb'&&row.passwordPolicy!=='never')
-      throw dialogFail('HSQLDB passwords are not stored by this dialog. Choose Never.');
-      if(row.engine==='derby'&&row.passwordPolicy!=='never')
-       throw dialogFail('Derby passwords are not stored by this dialog. Choose Never.');
-      if(row.engine==='cockroach'&&row.passwordPolicy!=='never')
-       throw dialogFail('CockroachDB passwords are not stored by this dialog. Choose Never.');
-      if(row.engine==='dynamodb-local'&&row.passwordPolicy!=='never')
-       throw dialogFail('DynamoDB Local does not store a password. Choose Never.');
-      if(row.engine==='firebird'&&row.passwordPolicy!=='never')
-       throw dialogFail('Firebird passwords are not stored by this dialog. Choose Never.');
-      if(row.engine==='clickhouse'&&row.passwordPolicy!=='never')
-       throw dialogFail('ClickHouse passwords are not stored by this dialog. Choose Never.');
-     if(row.engine==='custom-jdbc'&&row.passwordPolicy!=='never')
-      throw dialogFail('Custom JDBC passwords are not stored by this dialog. Choose Never.');
+     assertPolicy(row.engine,row.passwordPolicy);
      if(row.engine==='custom-jdbc'&&row.rebindDriver===true&&
        (!row.test?.ok||typeof row.rebindProof!=='string'))
       throw dialogFail('Test the changed JDBC driver connection before applying this data source.');
@@ -1126,9 +1121,13 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
       pendingConnection=null;
       lastApply.connected=true;
      }catch(error){
-      dialogProblem=problem(error,'connection');
-      lastApply.connectionFailed=true;
-      connectionFailed=true;
+      // Saved without a password: the first connection from Database Explorer asks for it.
+      if(error?.passwordNeeded)pendingConnection=null;
+      else{
+       dialogProblem=problem(error,'connection');
+       lastApply.connectionFailed=true;
+       connectionFailed=true;
+      }
      }
     }
     if(action==='ok'&&!connectionFailed){closed=true;drafts.clear();removed.clear();engineLabels.clear();
@@ -1152,12 +1151,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   if(rows().length>=32)throw dialogFail('At most 32 data sources are supported.');
   if(!['mysql','mariadb'].includes(clipboardProfile.provider))
    throw dialogFail('Only a local MySQL or MariaDB clipboard data source is supported.');
-  const id=randomUUID(),taken=new Set(rows().map(row=>row.profile.name.toLocaleLowerCase()));
-  let name=clipboardProfile.name,number=2;
-  while(taken.has(name.toLocaleLowerCase())){
-   const suffix=` [${number++}]`;name=clipboardProfile.name.slice(0,120-suffix.length).trimEnd()+suffix;
-  }
-  const profile=normalizeProfile({id,name,group:clipboardProfile.group||'',
+  const id=randomUUID(),profile=normalizeProfile({id,name:freeName(clipboardProfile.name),group:clipboardProfile.group||'',
    host:clipboardProfile.host,port:clipboardProfile.port,user:clipboardProfile.user,
    database:clipboardProfile.database,provider:clipboardProfile.provider,
    tls:{mode:'disabled'},sessionControl:'single-shared'},{allowUnconfigured:true});
@@ -1173,12 +1167,8 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
  }
  if(!selectedId&&engine){
   const provider=providerFor(engine);
-   if(provider?.dialogAdapter&&registry.has(provider.dialogAdapter)){
-   const id=randomUUID();
-   drafts.set(id,{profile:newProfile(provider,id),engine:provider.dialogAdapter,
-     created:true,dirty:true,passwordPolicy:registry.dedicated(provider.dialogAdapter)?'never':'forever',
-    hasSavedPassword:false,test:null,problems:[]});
-   engineLabels.set(id,provider.dialogAdapter);selected=id;
+  if(provider?.dialogAdapter&&registry.has(provider.dialogAdapter)){
+   addNew(provider);
   }else if(provider){
    section='Drivers';driverId=provider.id;
    dialogProblem=userJdbcEntryAvailable(provider,driverAdapter,customJdbcAdapter)

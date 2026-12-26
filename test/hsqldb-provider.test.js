@@ -30,8 +30,9 @@ test('HSQLDB is an explicit provider route and rejects memory and arbitrary URL 
   assert.equal(hsqldbJdbcUrl(profile), 'jdbc:hsqldb:hsql://127.0.0.1:9001/test');
   assert.throws(() => hsqldbProfile({ ...profile, connectionType: 'in-memory' }), /In-memory/);
   assert.throws(() => hsqldbProfile({ ...profile, connectionType: 'url-only' }), /URL only/);
-  assert.throws(() => hsqldbProfile({ ...profile, host: 'bad/host' }), /server host/);
-  assert.throws(() => hsqldbProfile({ ...profile, host: 'db.example.org' }), /loopback/);
+  assert.throws(() => hsqldbProfile({ ...profile, host: 'bad/host' }), /host name or IPv4 address of an HSQLDB server/);
+  assert.equal(hsqldbJdbcUrl({ ...profile, host: 'DB.example.org', database: 'Shop.2026' }), 'jdbc:hsqldb:hsql://db.example.org:9001/Shop.2026');
+  for (const database of ['', 'a;shutdown=true', '../x', 'a/b', ' a']) assert.throws(() => hsqldbProfile({ ...profile, database }), /name of a database/);
   const embedded = { ...profile, connectionType: 'embedded', path: path.join(os.tmpdir(), 'hsql-fixture') };
   assert.match(hsqldbJdbcUrl(embedded), /^jdbc:hsqldb:file:.+;ifexists=true;readonly=true$/);
   assert.doesNotMatch(hsqldbJdbcUrl(embedded), /password|user=/i);

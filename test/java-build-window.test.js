@@ -6,21 +6,21 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const test = require('node:test');
 const { pathToFileURL } = require('node:url');
-const { buildBefore, consoleProblems, registerBuilds } = require('../src/java/build-window');
+const { buildBefore, consoleProblems, registerBuilds, stateOf } = require('../src/java/build-window');
 
 const root = path.resolve('D:/shop'), at = name => path.join(root, name);
-function rig(t, settings = {}, folder = root) {
+function rig(t, settings = {}, folder = root, more = {}) {
   const told = [], commands = new Map(), watched = {}, problems = [], noted = [];
   const uri = file => ({ scheme: 'file', fsPath: file, toString: () => pathToFileURL(file).href });
   const vscode = {
-    CancellationTokenSource: class { constructor() { this.token = { isCancellationRequested: false }; } cancel() { this.token.isCancellationRequested = true; } dispose() {} },
+    CancellationTokenSource: class { constructor() { const heard = new Set(); this.token = { isCancellationRequested: false, onCancellationRequested: run => { heard.add(run); return { dispose: () => heard.delete(run) }; } }; this.heard = heard; } cancel() { this.token.isCancellationRequested = true; for (const run of [...this.heard]) run(); } dispose() {} },
     DiagnosticSeverity: { Error: 0, Warning: 1 }, Uri: { file: uri },
     commands: { registerCommand: (id, run) => { commands.set(id, run); return { dispose: () => commands.delete(id) }; }, executeCommand: async (id, event) => { if (id === 'rocketbrain.desktop.buildWindow') told.push(structuredClone(event)); } },
     window: { registerTreeDataProvider: () => ({ dispose() {} }) }, languages: { getDiagnostics: () => problems, onDidChangeDiagnostics: () => ({ dispose() {} }) },
     workspace: { name: 'shop', workspaceFolders: [{ uri: uri(folder) }], saveAll: async () => { noted.push('saved'); }, getConfiguration: () => ({ get: (key, fallback) => settings[key] ?? fallback }),
       createFileSystemWatcher: () => ({ onDidChange: run => { watched.change = run; return { dispose() {} }; }, onDidCreate: () => ({ dispose() {} }), onDidDelete: () => ({ dispose() {} }), dispose() {} }) }
   };
-  const builds = registerBuilds(vscode, { quiet: 1, longest: 20 }); t.after(() => builds.dispose());
+  const builds = registerBuilds(vscode, { quiet: 1, longest: 20, ...more }); t.after(() => builds.dispose());
   const problem = (file, line, severity, message, code, source = 'Java') => problems.push([uri(at(file)), [{ source, severity, message, code, range: { start: { line: line - 1, character: 2 } } }]]);
   return { builds, told, commands, problems, problem, noted, touch: file => watched.change(uri(path.join(folder, file))), end: () => told.at(-1) };
 }
@@ -79,4 +79,26 @@ test('what Gradle writes is shown line by line, and the problems of javac and Ko
 test('a build that could not run says why', async t => {
   const r = rig(t), answer = await r.builds.run({ work: async () => { throw Error('The engine is not ready.'); } });
   assert.deepEqual([answer.state, answer.failure, r.end().failure, r.end().state], ['failed', 'The engine is not ready.', 'The engine is not ready.', 'failed']); assert.equal(r.builds.running, false);
+});
+
+test('a build that the engine could not finish says which module it was, with the way to the log', async t => {
+  let module = 'sea was not compiled. The Java output has the reason.'; const shown = [], r = rig(t, {}, root, { reason: () => module, output: { appendLine() {}, show: () => shown.push('log') } });
+  // Before a run as well: until now the window was red and empty there.
+  for (const answer of [0, 'FAILED', undefined]) { assert.equal(await buildBefore(r.builds, async () => answer), false); assert.deepEqual([r.end().state, r.end().failure, r.end().log], ['failed', module, true]); }
+  module = undefined; await buildBefore(r.builds, async () => 0); assert.equal(r.end().failure, 'The Java engine could not finish the build. Its message is in the Java output.');
+  assert.equal(await buildBefore(r.builds, async () => 3), false); assert.match(r.end().failure, /does not know this module yet/u); assert.equal(r.end().log, undefined);
+  r.commands.get('rocketbrain.java.build.log')(); assert.deepEqual(shown, ['log']);
+  const token = { isCancellationRequested: false }; assert.deepEqual([stateOf(1, token), stateOf('SUCCEED', token), stateOf(2, token), stateOf('WITH_ERROR', token), stateOf(0, { isCancellationRequested: true })], ['succeeded', 'succeeded', 'errors', 'errors', 'cancelled']);
+});
+
+test('Stop frees the window during the build before a run, also when the engine never answers', async t => {
+  const r = rig(t); let given; const run = buildBefore(r.builds, token => { given = token; return new Promise(() => {}); }); while (!given) await new Promise(resolve => setImmediate(resolve));
+  assert.equal(given.isCancellationRequested, false); assert.equal(r.commands.get('rocketbrain.java.build.stop')(), true); assert.equal(await run, false); assert.deepEqual([r.end().state, r.end().failure, r.builds.running, given.isCancellationRequested], ['cancelled', undefined, false, true]);
+  // The answer that comes later as an error is nobody's any more.
+  let fail; const late = buildBefore(r.builds, () => new Promise((_resolve, reject) => { fail = reject; })); while (!fail) await new Promise(resolve => setImmediate(resolve)); r.builds.stop(); assert.equal(await late, false); fail(Error('cancelled')); await new Promise(resolve => setImmediate(resolve));
+});
+
+test('what is done for a build elsewhere stands in its text', async t => {
+  const r = rig(t); r.builds.tell('nobody builds'); await r.builds.run({ work: async ({ line }) => { line('Compiling'); r.builds.tell('Compiling sea again without annotation processors'); return 'succeeded'; } }); r.builds.tell('it is over');
+  assert.deepEqual(r.told.filter(event => event.type === 'write').flatMap(event => event.lines.map(line => line.text)), ['Compiling', 'Compiling sea again without annotation processors']);
 });

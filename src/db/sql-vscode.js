@@ -7,6 +7,7 @@ const { createOverlayStore, overlayScope, buildOverlay } = require('./virtual-sc
 const { callCompletions, callSignature } = require('./sql-call-completion');
 const { sqlEditorForAction } = require('./sql-editor-target');
 const { unreadTables, withColumns } = require('./named-columns');
+const { NAMES, findSqlFiles, keepContext } = require('../inspections/sql-files');
 const overlaySourceScheme='rocketbrain-virtual-schema-source';
 // What the analysis did with a file is nothing the file has wrong. The desktop app marks only problems, as DataGrip does.
 const NOTES=new Set(['sql.script.sessionMode','sql.script.incomplete','sql.script.catalog','sql.virtual.overlay.active','sql.catalog.cached']);
@@ -18,6 +19,7 @@ const analyses=new WeakMap();
 function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChangeDatabase,output,joinCatalog,joinLogicalRelationships,objectDefinition,managedObjectDefinition,objectColumnOrigin,liveCatalogIdentity,completeRelations,confirmObjectReference,routineArgumentTypes,captureProfileSqlTypeCatalog,captureManagedSqlResolveCatalog,isManagedSql=()=>false,managedResolveMode=()=>undefined,desktop=false,
   openTableData,revealDatabaseObject,isProfileConsole=isVirtualProfileConsole,sourceDefinition,onDidChangeSqlFileProfile,profileCatalog,liveDialect,onDidChangeProfileSessions,
   isProjectExcluded=()=>false,readOnlyOf=()=>false,providerOf=()=>undefined,onProjectExclusionsChanged,knownTable=()=>false,onKnownTablesChanged,inspectionOn=()=>false,onInspectionsChanged}={}) {
+  keepContext(context,vscode);
   const collection=vscode.languages.createDiagnosticCollection('rocketbrain-sql');
   const events=new vscode.EventEmitter(),subscriptions=[collection,events];
   let metadata=catalogSnapshot?.()||null,epoch=0,request=0,disposed=false;
@@ -48,7 +50,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
   // cannot read, or 'silent' where, as in DataGrip, nothing is told of a file that has neither a dialect nor a data source.
   const inspections=desktop?require('../inspections/inspections-vscode').inspectionsOf(vscode):undefined,looked=new Map();
   const sqlLive=inspections&&require('../inspections/sql-live').createSqlLive(vscode,{inspections,isConsole:document=>isProfileConsole(document),knowsTable:(document,name)=>knownTable(document,name),
-    analyze:document=>analyzeDocument(document),lacksDialect:document=>looked.get(document.uri.toString())?.state==='silent'&&/\.sql$/iu.test(document.uri.path),prepareRename:(document,position)=>prepareRename(document,position),log:line=>output?.appendLine(line)});
+    analyze:document=>analyzeDocument(document),lacksDialect:document=>looked.get(document.uri.toString())?.state==='silent',prepareRename:(document,position)=>prepareRename(document,position),log:line=>output?.appendLine(line)});
   if(sqlLive)subscriptions.push(sqlLive);
   /** What a text and its data source are to the inspections: { given, state, dialect }. */
   function inspectionSource(document,preview){
@@ -819,12 +821,11 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
   async function projectFiles({roots,javaRoots},token){
     const found=new Map();let limited=false;
     for(const [language,selected] of [['sql',roots],['java',javaRoots]])for(const root of selected){
-      projectTrusted(token);const glob='**/*.{'+language+','+language.toUpperCase()+'}';
-      const pattern=vscode.RelativePattern?new vscode.RelativePattern(root,glob):glob;
-      const files=await vscode.workspace.findFiles(pattern,projectExclude,201,token);projectTrusted(token);
-      if(files.length>200)limited=true;
+      projectTrusted(token);const isSql=language==='sql',search={folder:root,exclude:projectExclude,most:201,token},pattern='**/*.{java,JAVA}';
+      const {uris:files,isFull}=isSql?await findSqlFiles(vscode,search):{uris:await vscode.workspace.findFiles(vscode.RelativePattern?new vscode.RelativePattern(root,pattern):pattern,projectExclude,201,token)};projectTrusted(token);
+      if(isFull||files.length>200)limited=true;
       for(const uri of files){
-        if(uri.scheme!=='file'||!inside(root,uri.fsPath)||path.extname(uri.fsPath).toLowerCase()!=='.'+language)continue;
+        if(uri.scheme!=='file'||!inside(root,uri.fsPath)||!isSql&&path.extname(uri.fsPath).toLowerCase()!=='.java')continue;
         found.set(uri.toString(),uri);if(found.size>200)limited=true;
       }
     }
@@ -1388,7 +1389,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     if(!basis)return;
     let source;
     if(basis==='Local DDL snapshot'){
-      const [file]=await vscode.window.showOpenDialog({canSelectMany:false,filters:{SQL:['sql']}})||[];
+      const [file]=await vscode.window.showOpenDialog({canSelectMany:false,filters:{SQL:[...NAMES]}})||[];
       if(!file)return;
       const database=await vscode.window.showInputBox({title:'Virtual Schema Name',prompt:'Use the schema identifier from the DDL file'});
       if(!database)return;

@@ -108,7 +108,7 @@ test('Change Dialect from the editor asks for the file in front under the caret,
 test('Attach Data Source and Switch Data Source from the editor open Data Sources under the caret', async t => {
   const routes = new Map(), asked = [];
   const folder = { uri: { scheme: 'file', path: '/d:/work' } };
-  const Uri = { parse: text => ({ scheme: text.split(':')[0], path: text.replace(/^[a-z]+:\/\//u, ''), toString: () => text }) };
+  const Uri = { parse: text => ({ scheme: text.split(':')[0], path: text.replace(/^[a-z]+:\/\//u, ''), fsPath: text.replace(/^[a-z]+:\/\/\/?/u, ''), toString: () => text }) };
   const vscode = { Uri, workspace: { isTrusted: true, textDocuments: [], getWorkspaceFolder: uri => uri.path.startsWith('/d:/work/') ? folder : undefined },
     window: { showErrorMessage: async message => { asked.push(['error', message]); } },
     commands: { registerCommand: (id, run) => { routes.set(id, run); return { dispose() {} }; }, executeCommand: async (id, request) => { asked.push([id, request]); return undefined; } } };

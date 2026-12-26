@@ -11,12 +11,14 @@ const { createClassWindows } = require('./class-windows');
 const { createDelegateWindows } = require('./delegate-windows');
 const { createFunctionalWindows } = require('./functional-windows');
 const { createGenerateWindows } = require('./generate-windows');
+const { madeNames, usesMade } = require('./lombok-names');
 const { createMethodWindows } = require('./method-windows');
 const { createMigrationWindows } = require('./migration-windows');
 const { createMoveWindows } = require('./move-windows');
 const { createObjectWindows } = require('./object-windows');
 const { createRefactorThis } = require('./refactor-this');
 const { Hint, createRefactoringTools } = require('./refactoring-flows');
+const { realPlace } = require('./rename-guard');
 const { createSignatureWindows } = require('./signature-window');
 const { createTestWindows } = require('./test-windows');
 const { createTypeWindows } = require('./type-windows');
@@ -24,7 +26,7 @@ const { usageKinds } = require('./usage-kind');
 const { declaredAt, offsetAt, pointAt } = require('./usage-target');
 
 /** How long Rename waits for the engine before it begins with the places that are marked in the file. */
-const SOON = 300;
+const SOON = 300, FIXED = 'This name can\'t be changed here.', LEFT_BY_LOMBOK = 'Names that Lombok makes are not changed everywhere. Build the project to find the rest.';
 const RENAME = 'rocketbrain.refactoring.rename', SUPERCLASS = 'rocketbrain.java.extractSuperclass';
 const lowerFirst = text => text.slice(0, 1).toLowerCase() + text.slice(1);
 const ICONS = { method: 'symbol-method', constructor: 'symbol-method', class: 'symbol-class', interface: 'symbol-interface', field: 'symbol-field' };
@@ -112,7 +114,7 @@ function registerRefactoringWindows(vscode, { java, request, state, usages }) {
     let timer, names = await Promise.race([trial.then(() => undefined), new Promise(resolve => { timer = setTimeout(resolve, SOON, true); })]) ? marks : undefined; clearTimeout(timer);
     if (!names?.some(isHere)) {
       const { files } = await trial, own = files.find(file => file.uri.toString() === at.uri.toString())?.edits ?? [];
-      if (!files.length) throw new Hint('This name can\'t be changed here.');
+      if (!files.length) throw new Hint(FIXED);
       names = placesOf(at.text, own, name, next);
     }
     const primary = names.findIndex(isHere);
@@ -125,6 +127,12 @@ function registerRefactoringWindows(vscode, { java, request, state, usages }) {
     const found = isJava ? await symbol(at).catch(() => undefined) : undefined, chosen = isWindow ? await renameWindow(name, value, isJava, found?.target) : { action: 'refactor', values: { name: value } };
     if (!chosen || chosen.values.name.trim() === name) return;
     await renameTo(at, position, name, chosen, isJava, found);
+  }
+  /** Whether names that Lombok made from the renamed one are still used somewhere. The first argument is the declaration as it was. */
+  async function leftByLombok({ text, offset }, name) {
+    const made = madeNames(text, realPlace(text, offset, name)); if (!made) return false;
+    for (const uri of await vscode.workspace.findFiles('**/*.java', '**/{node_modules,target,build,out,bin,.git,.gradle}/**', 20000)) if (usesMade(await tools.read(uri).catch(() => ''), made)) return true;
+    return false;
   }
   async function renameWindow(name, value, isJava, target) {
     const saved = settings().rename ?? {}, scopes = await usages.scopes().catch(() => undefined) ?? [{ id: 'project', label: 'Project Files' }];
@@ -139,6 +147,8 @@ function registerRefactoringWindows(vscode, { java, request, state, usages }) {
     if (isJava && !isName(next)) throw new Hint(`'${next}' can't be a name in Java.`);
     if (found && isTaken(found.text, found.offset, target.kind, next)) throw new Hint(`There is already a ${target.kind === 'field' ? 'field' : 'variable'} '${next}' here.`);
     const plan = await planFor(at, position, next, isJava), { files } = plan;
+    // The name was typed over the marked places before the engine had an answer.
+    if (!files.length) throw new Hint(FIXED);
     if (values.comments !== undefined) await keep('rename', { comments: values.comments, texts: values.texts });
     const scope = values.scope && values.scope !== 'project' ? await usages.filesOf({ id: values.scope }, at.uri, files.map(file => file.uri)) : undefined;
     const isDeclaration = (file, one) => found && file.uri.toString() === found.uri.toString() && one.start === found.offset;
@@ -156,6 +166,8 @@ function registerRefactoringWindows(vscode, { java, request, state, usages }) {
       // What a provider of another language asks for beside the texts is only kept when nothing was left out.
       if (plan.edit && !left.length && !words.length && !scope) { if (!await vscode.workspace.applyEdit(plan.edit, { isRefactoring: true })) throw new Hint('The new name could not be written.'); return; }
       await write(plan, { left, label: 'Rename' });
+      // Whoever kept a place out knows that the old name is still there.
+      if (isJava && !left.length && !scope && found) void leftByLombok(found, name).then(isLeft => isLeft && tools.hint(LEFT_BY_LOMBOK), () => {});
     };
     // Words that are no code are shown first.
     if (action === 'refactor' && !words.length) return apply();

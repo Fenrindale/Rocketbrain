@@ -182,6 +182,13 @@ test('configured runs reject foreign paths and changed data sources', async t =>
   assert.equal(await app.run(pickRun), undefined); assert.match(app.errors.pop(), /configured data source changed/); assert.deepEqual(app.status, []);
 });
 
+test('a configuration takes every file that is SQL by its name, and the list of files shows them', async t => {
+  const { folder, write } = project(t), app = harness({ folder }), filters = []; t.after(() => app.close());
+  const files = [app.use(write('spec.pks', 'SELECT 1;'), 'SELECT 1;'), app.use(write('BODY.PKB', 'SELECT 2;'), 'SELECT 2;')], made = newConfiguration(app, 'Package', files), { chooseFiles } = app; app.chooseFiles = options => { filters.push(options.filters); return chooseFiles(options); };
+  assert.deepEqual((await made).files, files.map(document => document.uri.toString())); assert.deepEqual(app.errors, []); assert.deepEqual(Object.keys(filters[0]), ['SQL']); assert.ok(['sql', 'ddl', 'pkb', 'pks', 'vw'].every(name => filters[0].SQL.includes(name)));
+  assert.equal(await newConfiguration(app, 'Text', [app.use(write('notes.txt', ''), '')]), undefined); assert.match(app.errors.pop(), /one to sixteen SQL files/);
+});
+
 test('Modify Run Configuration… of a SQL file opens its temporary configuration without running it', async t => {
   const { folder, write } = project(t), app = harness({ folder }), one = write('notes.sql', 'SELECT 3;'), two = write('other.sql', 'SELECT 2;');
   t.after(() => app.close());

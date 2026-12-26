@@ -94,6 +94,12 @@ test('the Statements popup opens under the caret, marks the selected query and r
     assert.equal(seen.open, false);
     assert.equal(seen.result, 'none', 'a click outside closes the popup');
 
+    // With more than one statement in the text, the statement at the caret is chosen and all of the text stands below it.
+    await page.evaluate(() => { window.result = 'pending'; window.calls.length = 0; window.controller.chooseStatement({ selected: 1, statements: [{ label: 'select 2', start: 8, end: 16 }, { label: 'select (select 2) + 1', start: 0, end: 21 }, { label: 'select (select 2) + 1; select 3;', start: 0, end: 32 }] }).then(index => (window.result = index ?? 'none')); });
+    seen = await state();
+    assert.deepEqual([seen.rows, seen.calls], [['select 2', 'select (select 2) + 1 *', 'select (select 2) + 1; select 3;'], [['highlight', 0, 21]]]);
+    await page.keyboard.press('End'); await page.keyboard.press('Enter'); seen = await state(); assert.equal(seen.result, 2); assert.deepEqual(seen.calls.slice(0, 2), [['clear', 0, 21], ['highlight', 0, 32]]);
+
     await open();
     await page.click('.rb-sql-statement-customize');
     seen = await state();

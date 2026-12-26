@@ -229,6 +229,25 @@ export function showCustomHue(host: GitDialogHost, request: CustomHueRequest): P
 	});
 }
 
+// Custom… of the page sizes of a grid (docs/desktop-04970-grid-typing.md). `size` is 0 for a grid without a limit, and `standard` stands in the field then.
+export function showPageSize(host: GitDialogHost, request: { size: number; standard: number }): Promise<{ size: number } | undefined> {
+	const document = host.root.ownerDocument;
+	return gitDialog<{ size: number }>(host, { title: 'Change Page Size', width: 257 }, (body, frame) => {
+		const limit = gitChoice(document, 'checkbox', 'Limit page size to', request.size > 0), field = gitInput(document, String(request.size || request.standard), 'Limit page size to');
+		const row = gitPart(document, 'div', 'rb-dbd-page-size'); row.append(limit.row, field);
+		row.style.cssText = 'display:flex;align-items:center;gap:12px'; limit.row.style.whiteSpace = 'nowrap'; field.style.cssText = 'flex:none;width:78px;min-width:0'; field.inputMode = 'numeric';
+		const read = () => { const size = /^\d{1,10}$/u.test(field.value.trim()) ? Number(field.value) : 0; return size >= 1 && size <= 2147483647 ? size : undefined; };
+		const show = () => {
+			const isWrong = limit.input.checked && read() === undefined;
+			field.disabled = !limit.input.checked; field.setAttribute('aria-invalid', String(isWrong)); frame.accept.disabled = isWrong;
+			field.style.borderColor = field.style.outlineColor = isWrong ? 'var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground))' : '';
+		};
+		field.addEventListener('input', show); limit.input.addEventListener('change', show);
+		show(); body.append(row);
+		return { focus: limit.input.checked ? field : limit.input, read: () => { const size = limit.input.checked ? read() : 0; return size === undefined ? undefined : { size }; } };
+	});
+}
+
 // The page of a DDL data source in Data Sources and Drivers, as DataGrip 2026.3 lays it out: the name, the tabs, the files with their
 // buttons, Auto sync, what is missing, and the dialect (docs/desktop-04820-ddl-data-source.md). New File Layout says how Dump to DDL Data
 // Source writes its files (docs/desktop-04840-dump-to-ddl.md). `act` hands a change to the session of the window.
@@ -371,6 +390,11 @@ export function connectDatabaseDialogs(workbench: DatabaseDialogsWorkbench): voi
 		const chosen = await showCustomHue(host, { hue: typeof hue === 'number' ? hue : 0, apply: async value => { await color(value); last = value; } });
 		if (chosen && chosen.hue !== last) await color(chosen.hue);
 		return chosen;
+	});
+	workbench.command('rocketbrain.desktop.pageSize', async request => {
+		const { size, standard } = record(request), isSize = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+		if (dialogs.closeDialog || !isSize(size)) return undefined;
+		return showPageSize(host, { size, standard: isSize(standard) && standard ? standard : 500 });
 	});
 	task('newDriver', () => open({ section: 'Drivers', addDriver: true }));
 	task('dataSourceTemplates', () => open({ section: 'Data Source Templates' }));

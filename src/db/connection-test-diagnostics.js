@@ -3,7 +3,7 @@
 const { isIP } = require('node:net');
 const { dnsName } = require('./connection-security');
 const { providerFor } = require('./data-source-provider-catalog');
-const { safeJdbcError, engineSentence, engineSentenceOf, withEngineSentence } = require('./jdbc-safe-error');
+const { safeJdbcError, engineSentenceOf, saidBy, withEngineSentence } = require('./jdbc-safe-error');
 
 const validationMessages = new WeakMap();
 
@@ -52,13 +52,7 @@ function driverDetails(error, observedVersion) {
   // MariaDB can advertise a compatibility prefix. Never copy a free-form server build suffix.
   const version = typeof observedVersion === 'string' && /^(?:5\.5\.5-(?=\d+\.\d+\.\d+-MariaDB))?(\d{1,5}(?:\.\d{1,5}){1,4})(?=$|[-+\s])/u.exec(observedVersion);
   if (version) details.serverVersion = version[1];
-  return withEngineSentence(details, sentenceOf(error));
-}
-
-/** The sentence of the engine: the one a worker kept for the window, or the error of a console process, which consists of it. */
-function sentenceOf(error) {
-  return engineSentenceOf(error) ?? (error?.code === 'ROCKETBRAIN_DATABASE' && typeof error.vendorCode === 'number' ?
-    engineSentence(error.sqlState, error.vendorCode, error.message) : undefined);
+  return withEngineSentence(details, saidBy(error));
 }
 
 function networkEndpoint(host, port) {

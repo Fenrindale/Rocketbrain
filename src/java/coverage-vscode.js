@@ -229,7 +229,7 @@ function registerCoverage(vscode, { context, java: engine, tools = ownTools, out
       if (!active.length) throw fail('No coverage is shown.');
       if (typeof place !== 'string' || !path.isAbsolute(place)) throw fail('Choose a folder for the report.');
       await read(active, place);
-      if (open) await vscode.env.openExternal(vscode.Uri.file(path.join(place, 'index.html')));
+      if (open) await vscode.commands.executeCommand('rocketbrain.editor.openInApplication', vscode.Uri.file(path.join(place, 'index.html')));
       return path.join(place, 'index.html');
     }
   };

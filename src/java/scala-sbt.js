@@ -8,6 +8,7 @@ const { promisify } = require('node:util');
 const { setTimeout: delay } = require('node:timers/promises');
 const { independentJavaExecutable } = require('./debug-runtime');
 const { waitForOwnedListener } = require('./testing-debug');
+const { endWithHost } = require('./process-end');
 const { buildLoopbackAgent } = require('./scala-debug-runtime');
 const { cancelled,fail } = require('./workbench-model');
 
@@ -167,6 +168,7 @@ function createSbtRunner({log=()=>{},timeoutMs=240000}={}) {
       const args=record.agent ? ['-javaagent:'+record.agent.jar,...launch.args] : launch.args;
       const child=spawn(launch.command,args,{cwd:root,env:launch.env,windowsHide:true,
         detached:process.platform!=='win32',stdio:[record.agent?'pipe':'ignore','pipe','pipe']});
+      endWithHost(child,{isGroup:true});
       record.child=child;
       child.stdin?.on('error',()=>{});
       const capture=chunk => {record.output=(record.output+chunk).slice(-1_000_000);log(chunk);};

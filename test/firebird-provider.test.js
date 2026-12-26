@@ -29,7 +29,12 @@ test('Firebird is a Basic central provider with a credential-free TCP endpoint',
   assert.equal(firebirdJdbcUrl(profile()), 'jdbc:firebird://127.0.0.1:3050/fixture');
   assert.equal(firebirdJdbcUrl({ ...profile(), database: 'C:/db/sample.fdb' }),
     'jdbc:firebird://127.0.0.1:3050/C:/db/sample.fdb');
-  assert.throws(() => firebirdProfile({ ...profile(), database: 'fixture?user=evil' }), /alias/);
+  // The names the server of Firebird 5.0.4 opened through Jaybird 6.0.7, as they were written.
+  for (const database of ['My Shop', 'SHOP', '상점', '한글 상점', 'D:/data/My Shop 2.fdb', 'D:\\data\\old shop.gdb', '/srv/data/한글 상점', 'shop #1 @ 100%'])
+    assert.equal(firebirdJdbcUrl({ ...profile(), database }), 'jdbc:firebird://127.0.0.1:3050/' + database);
+  for (const database of ['fixture?user=evil', 'fixture;user=evil', ' fixture', 'fixture ', 'other:fixture', 'other/3051:fixture', 'two\nlines', '\ud800'])
+    assert.throws(() => firebirdProfile({ ...profile(), database }), /database as an alias or as its full path/);
+  assert.equal(firebirdProfile({ ...profile(), host: 'BUILD_PC' }).host, 'build_pc');
   assert.throws(() => firebirdProfile({ ...profile(), host: 'host/escape' }), /host/);
   assert.throws(() => firebirdProfile({ ...profile(), connectionType: 'url-only' }), /host/);
 });
@@ -109,9 +114,10 @@ test('a delayed older Connect cannot replace the newest Firebird source or reviv
   arrivals = new Promise(resolve => { arrived = resolve; });
   const reconnectA = adapter.openSaved({ id: savedA.id, revision: savedA.revision, password: 'A' });
   await arrivals;
-  adapter.closeSaved();
+  // As the command that disconnects the engine does. Leaving the open source alone lets the other one connect.
+  adapter.stopConnecting(); adapter.closeSaved();
   requests.get(firebirdJdbcUrl(a))(catalog);
-  await assert.rejects(reconnectA, /newer Firebird connection/);
+  await assert.rejects(reconnectA, { code: 'ROCKETBRAIN_JDBC_CANCELLED' });
   assert.equal(adapter.session(), null);
   adapter.dispose();
 });
@@ -136,7 +142,7 @@ test('Firebird central dialog Test, Apply, Cancel and reopen preserve provider i
   assert.equal(view.selected.engine, 'firebird');
   assert.equal(view.selected.profile.port, 3050);
   view = await dialog.dispatch({ action: 'edit', values: { database: 'fixture', jar } });
-  assert.equal(view.selected.profile.jdbcUrl, 'jdbc:firebird://127.0.0.1:3050/fixture');
+  assert.equal(view.selected.profile.jdbcUrl, 'jdbc:firebird://localhost:3050/fixture');
   view = await dialog.dispatch({ action: 'test', password: 'transient' });
   assert.equal(view.selected.test.ok, true);
   assert.equal(rows.size, 0);

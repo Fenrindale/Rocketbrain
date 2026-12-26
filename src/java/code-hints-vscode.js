@@ -8,10 +8,12 @@ const COMMANDS={inspect:'rocketbrain.editor.inspectSemanticToken',method:'rocket
 // For each hover the engine reads the whole method around the call, and one it has begun goes on after the text was changed. A long method
 // asked about all at once took every processor for many seconds.
 const HOVERS=4;
+// How long after an answer that did not come the names are asked for again.
+const RETRIES=[2000,5000,15000,30000,60000];
 const hoverText=hover=>[hover?.contents??[]].flat().map(item=>typeof item==='string'?item:item?.value??'').join('\n');
 
 // readHover(document,position,token): the hover of the Java language server, which names the parameters of library methods.
-function registerCodeHints(vscode,{readJava,readHover,readKotlin,output}) {
+function registerCodeHints(vscode,{readJava,readHover,readKotlin,output,retries=RETRIES}) {
   const changes=new vscode.EventEmitter(),subscriptions=[changes];
   let disposed=false;
   const available=document=>!disposed&&vscode.workspace.isTrusted&&document&&!document.isClosed&&
@@ -52,6 +54,21 @@ function registerCodeHints(vscode,{readJava,readHover,readKotlin,output}) {
     return read;
   }
 
+  // Code OSS keeps the hints of a text, the missing ones as well, until the text changes, the editor is scrolled or it hears that there are others.
+  let missed=new WeakMap();
+  const timers=new Set();
+  function forgetTries(){for(const timer of timers)clearTimeout(timer);timers.clear();missed=new WeakMap();}
+  function askAgain(document) {
+    const {version}=document,kept=missed.get(document),tries=kept?.version===version?kept.tries:0;
+    if(kept?.version===version&&kept.timer||tries>=retries.length)return;
+    if(kept?.timer){clearTimeout(kept.timer);timers.delete(kept.timer);}
+    const item={version,tries:tries+1,timer:setTimeout(()=>{
+      timers.delete(item.timer);item.timer=undefined;
+      if(!disposed&&!document.isClosed&&document.version===version)changes.fire();
+    },retries[tries])};
+    missed.set(document,item);timers.add(item.timer);item.timer.unref?.();
+  }
+
   async function provide(document,range,token) {
     if(!available(document)||token.isCancellationRequested)return [];
     const java=document.languageId==='java',options=readHintOptions(vscode,document.uri);
@@ -63,9 +80,16 @@ function registerCodeHints(vscode,{readJava,readHover,readKotlin,output}) {
       const raw=await (java?readJava:readKotlin)(document,bounds,token);
       const current=()=>available(document)&&!token.isCancellationRequested&&document.version===version;
       if(!current())return [];
+      const signature=signaturesOf(document,text,token);
+      let asked=0,answered=0,failed=0;
       const shown=java?await javaInlayHints(raw,{text,range:bounds,options,excluded:exclusion(options['params.java.exclude']),
-        signature:signaturesOf(document,text,token)}):kotlinInlayHints(raw,{text,range:bounds,options});
+        signature:async offset=>{
+          asked++;
+          try{const value=await signature(offset);if(value)answered++;return value;}catch(error){failed++;throw error;}
+        }}):kotlinInlayHints(raw,{text,range:bounds,options});
       if(!current())return [];
+      // An engine that does not know the file yet has nothing to say to any of its names.
+      if(failed||asked&&!answered)askAgain(document);
       return shown.map(item=>{
         const hint=new vscode.InlayHint(new vscode.Position(item.position.line,item.position.character),item.label,
           item.kind===1?vscode.InlayHintKind.Type:vscode.InlayHintKind.Parameter);
@@ -74,7 +98,10 @@ function registerCodeHints(vscode,{readJava,readHover,readKotlin,output}) {
         return hint;
       });
     }catch(error){
-      if(!disposed&&!token.isCancellationRequested)output.appendLine('Code hints: '+error.message);
+      if(!disposed&&!token.isCancellationRequested) {
+        output.appendLine('Code hints: '+error.message);
+        if(document.version===version)askAgain(document);
+      }
       return [];
     }
   }
@@ -121,8 +148,10 @@ function registerCodeHints(vscode,{readJava,readHover,readKotlin,output}) {
     return info;
   }));
 
-  return {available,inspect,refresh(){if(!disposed)changes.fire();},
-    dispose(){disposed=true;for(const subscription of subscriptions)subscription.dispose();}};
+  return {available,inspect,
+    // An engine that has just started gets all its turns: what was asked while there was none has used them up.
+    refresh(){if(disposed)return;forgetTries();changes.fire();},
+    dispose(){disposed=true;forgetTries();for(const subscription of subscriptions)subscription.dispose();}};
 }
 
 module.exports={registerCodeHints,COMMANDS};

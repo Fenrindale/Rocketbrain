@@ -13,7 +13,7 @@ export interface NewElementHost {
 export interface NewListRow { id: string; label: string; icon?: string; shortcut?: string; disabled?: boolean; separator?: boolean; rows?: NewListRow[] }
 // height: the most the list shows before it scrolls, for a long list such as Choose File Type.
 // at: the window point of the popup's top left, under the toolbar button that opened it. untitled: no title line; the title names the
-// list for screen readers and typing still shows what was typed (the dialect list of the SQL file toolbar, docs/desktop-04140-sql-file-toolbar.md).
+// list for screen readers and letters do nothing, as in the dialect list of the SQL file toolbar (docs/desktop-04970-sql-structure.md).
 // caret: under the caret of the active editor, as Execute asked for a data source there (docs/desktop-04160-execute-asks-data-source.md).
 export interface NewListRequest {
 	title: string; search?: string; rows: NewListRow[]; width?: number; center?: boolean; scroll?: boolean; height?: number;
@@ -165,6 +165,7 @@ export function showNewListPopup(host: NewElementHost, request: NewListRequest):
 			selectInner(0);
 			sub.focus();
 		};
+		const isTyped = !field && request.untitled !== true;
 		const take = () => { const row = rows[selected]?.row; if (row?.rows) openInner(); else if (row && !row.disabled) finish(row.id); };
 		// Typing narrows the list to the rows with the typed text; without a search field the title gives way to it, as a speed search does.
 		const render = () => {
@@ -190,7 +191,7 @@ export function showNewListPopup(host: NewElementHost, request: NewListRequest):
 				return { row, element };
 			});
 			if (!rows.length) { const empty = host.element('div', 'rb-new-empty'); empty.textContent = 'Nothing found'; list.append(empty); focused.removeAttribute('aria-activedescendant'); }
-			if (!field) { heading.textContent = query ? query : request.title; heading.classList.toggle('rb-new-typed', Boolean(query)); heading.hidden = request.untitled === true && !query; }
+			if (!field) { heading.textContent = query ? query : request.title; heading.classList.toggle('rb-new-typed', Boolean(query)); }
 			selected = 0; select(0);
 		};
 		popup.addEventListener('keydown', event => {
@@ -201,10 +202,10 @@ export function showNewListPopup(host: NewElementHost, request: NewListRequest):
 			if (event.key in move) select(move[event.key], ['ArrowUp', 'PageUp', 'End'].includes(event.key) ? -1 : 1);
 			else if (event.key === 'Enter') take();
 			else if (event.key === 'ArrowRight' && rows[selected]?.row.rows) openInner();
-			else if (event.key === 'Escape') { if (!field && query) { query = ''; render(); } else finish(); }
+			else if (event.key === 'Escape') { if (isTyped && query) { query = ''; render(); } else finish(); }
 			else if (event.key === 'Tab') { /* The popup keeps the focus. */ }
-			else if (!field && event.key === 'Backspace') { query = query.slice(0, -1); render(); }
-			else if (!field && event.key.length === 1) { query += event.key; render(); }
+			else if (isTyped && event.key === 'Backspace') { query = query.slice(0, -1); render(); }
+			else if (isTyped && event.key.length === 1) { query += event.key; render(); }
 			else { event.stopPropagation(); return; }
 			event.preventDefault(); event.stopPropagation();
 		});

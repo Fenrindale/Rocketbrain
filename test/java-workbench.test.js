@@ -215,6 +215,46 @@ test('Build Project asks for no project and takes the outermost ones', async t =
  s.java.buildWorkspace = async () => 0; const failed = await run('build'); assert.equal(failed.state, 'failed'); assert.match(failed.failure, /could not finish the build/u);
 });
 
+test('a build says what was done for annotation processors, and names the module that the engine could not compile', async t => {
+ const f = F.fixture(t), s = F.fakeVscode(f), told = [], said = new Set(); let failure, given = 0;
+ s.java.engineBuilds = { failureText: () => failure, onDidSay(listener) { said.add(listener); return { dispose: () => said.delete(listener) }; }, async given() { given++; } };
+ const workbench = registerJavaWorkbench(s.context, s.vscode, s.java, s.output, { runner: s.runner }); t.after(() => workbench.dispose()); await workbench.refresh(); assert.equal(given, 1);
+ s.commands.set('rocketbrain.desktop.buildWindow', event => { told.push(event); }); const build = () => s.commands.get('rocketbrain.java.workbench.build')();
+ s.java.buildWorkspace = async () => { for (const listener of said) listener('Compiling sea again without annotation processors'); return 1; }; assert.equal((await build()).state, 'succeeded');
+ assert.ok(told.some(event => event.type === 'write' && event.lines[0].text === 'Compiling sea again without annotation processors'));
+ failure = 'sea was not compiled. The Java output has the reason.'; s.java.buildWorkspace = async () => 0; assert.equal((await build()).failure, failure); assert.equal(told.at(-1).log, true);
+ await workbench.dispose(); assert.equal(said.size, 0);
+});
+
+test('a project that is too large to be shown lets the engine build by itself again all the same', async t => {
+ const f = F.fixture(t), s = F.fakeVscode(f), ask = s.java.requestWorkspaceCommand; let given = 0; s.java.engineBuilds = { failureText() {}, onDidSay: () => ({ dispose() {} }), async given() { given++; } };
+ s.java.requestWorkspaceCommand = async (name, args) => name === 'java.project.getAll' ? Array.from({ length: M.LIMITS.projects + 1 }, (_, index) => `${f.uri}/${index}`) : ask(name, args);
+ const workbench = registerJavaWorkbench(s.context, s.vscode, s.java, s.output, { runner: s.runner }); t.after(() => workbench.dispose()); await assert.rejects(workbench.refresh()); assert.equal(given, 1);
+ // Who gave up has read nothing.
+ s.java.requestWorkspaceCommand = () => new Promise(() => {}); const source = new s.vscode.CancellationTokenSource(), read = workbench.refresh({ cancellation: source.token }); await new Promise(resolve => setImmediate(resolve)); source.cancel(); await assert.rejects(read); assert.equal(given, 1);
+});
+
+test('an engine that does not say what it knows of the projects is told to processor-failure.js, by a build as well', async t => {
+ const f = F.fixture(t), s = F.fakeVscode(f), waits = []; let silent = 0; s.java.engineBuilds = { failureText() {}, onDidSay: () => ({ dispose() {} }), async given() {}, unanswered() { silent++; }, wait(work) { waits.push(work); return work; } };
+ let asked = 0; s.java.requestWorkspaceCommand = () => { asked++; return new Promise(() => {}); }; const workbench = registerJavaWorkbench(s.context, s.vscode, s.java, s.output, { runner: s.runner }); t.after(() => workbench.dispose());
+ t.mock.timers.enable({ apis: ['setTimeout'] }); const build = s.commands.get('rocketbrain.java.workbench.build')(); void Promise.resolve(build).catch(() => {}); for (const end = Date.now() + 10_000; !asked && Date.now() < end;) await new Promise(resolve => setImmediate(resolve)); await new Promise(resolve => setImmediate(resolve)); assert.deepEqual([waits.length, asked, silent], [1, 1, 0]);
+ t.mock.timers.tick(M.LIMITS.metadataMs); await assert.rejects(waits[0], /timed out/u); assert.equal(silent, 1);
+});
+
+test('a Gradle build that ends in the static part of an old Lombok says what to choose', async t => {
+ const lines = async (text, jar) => {
+  const f = F.fixture(t, { tool: 'gradle' }), s = F.fakeVscode(f), ask = s.java.requestWorkspaceCommand, execute = s.runner.execute, told = [], library = path.join(f.parent, jar); fs.writeFileSync(library, '');
+  s.java.requestWorkspaceCommand = async (name, args) => { const answer = await ask(name, args); return name === 'java.project.getClasspaths' ? { ...answer, classpaths: [...answer.classpaths, library] } : answer; };
+  const runner = { ...s.runner, async execute(spec, options) { const isList = spec.args.some(item => item.startsWith('-Drocketbrain.workbench.output=')); if (isList) return execute(spec, options); options.onOutput(text); return { code: 1, terminationConfirmed: true }; } };
+  const workbench = registerJavaWorkbench(s.context, s.vscode, s.java, s.output, { runner }); t.after(() => workbench.dispose()); await workbench.refresh(); s.commands.set('rocketbrain.desktop.buildWindow', event => { told.push(event); });
+  assert.equal((await s.commands.get('rocketbrain.java.workbench.build')()).state, 'errors'); return told.filter(event => event.type === 'write').flatMap(event => event.lines.map(line => line.text));
+ };
+ const crash = '* What went wrong:\nExecution failed for task \':compileJava\'.\n> java.lang.ExceptionInInitializerError\n', hint = /^This version of Lombok does not run on (?:Java \d+|this Java)\. Choose another JDK for the build tool, or a newer Lombok\.$/u;
+ assert.equal((await lines(crash, 'lombok-1.18.0.jar')).filter(line => hint.test(line)).length, 1);
+ // Another reason, or no Lombok in the project: the output says it all.
+ for (const [text, jar] of [['> Compilation failed; see the compiler error output for details.\n', 'lombok-1.18.0.jar'], [crash, 'lombok-tools.jar']]) assert.equal((await lines(text, jar)).filter(line => hint.test(line)).length, 0);
+});
+
 test('header run configuration selection persists and expires after edit or removal', async t => {
  const f=F.fixture(t),s=F.fakeVscode(f);
  const api=registerJavaWorkbench(s.context,s.vscode,s.java,s.output,{runner:s.runner});

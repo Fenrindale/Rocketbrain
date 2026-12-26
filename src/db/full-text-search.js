@@ -1,5 +1,7 @@
 'use strict';
 
+const { quoteName } = require('./grid-statements');
+
 // The statements of Full-text Search: one SELECT per table, as DataGrip previews and runs them.
 // Engines that compare loosely (MySQL, MariaDB, SQLite) get the forms DataGrip shows for them.
 // Engines that check types get each column's text form, so a word never breaks the statement.
@@ -39,12 +41,18 @@ const reserved = new Set(('add all alter and any as asc between by case check co
 // MySQL reserves more words than the others.
 const mysqlReserved = new Set('key keys index column interval range read rank row rows div mod regexp rlike xor offset condition groups'.split(' '));
 
+// These change the letters of a name without quotes to small or to capital ones.
+const FOLDS = new Set(['postgresql', 'cockroach', 'oracle', 'h2', 'hsqldb', 'derby', 'firebird']);
+
 // A name is quoted only when it has to be.
 function fullTextName(dialect, name) {
 	const text = String(name);
+	if (FOLDS.has(dialect)) return quoteName(text, dialect);
 	const mysql = dialect === 'mysql' || dialect === 'mariadb';
 	if (/^[A-Za-z_][A-Za-z0-9_$]*$/u.test(text) && !reserved.has(text.toLowerCase()) && !(mysql && mysqlReserved.has(text.toLowerCase()))) return text;
-	if (dialect === 'mysql' || dialect === 'mariadb' || dialect === 'clickhouse') return `\`${text.replaceAll('`', '``')}\``;
+	if (dialect === 'mysql' || dialect === 'mariadb') return `\`${text.replaceAll('`', '``')}\``;
+	// ClickHouse reads a backslash in a name as it does in a text.
+	if (dialect === 'clickhouse') return `\`${text.replaceAll('\\', '\\\\').replaceAll('`', '``')}\``;
 	if (dialect === 'sqlserver') return `[${text.replaceAll(']', ']]')}]`;
 	return `"${text.replaceAll('"', '""')}"`;
 }

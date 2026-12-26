@@ -13,8 +13,20 @@ function engineSentence(state, number, sentence) {
   return state && !said.startsWith('[') ? '[' + state + ']' + (number ? '[' + number + ']' : '') + ' ' + said : said;
 }
 
+/** Takes a password out of a text. A short one is hidden where it stands alone, not inside other words. */
+function withoutPassword(password) {
+  if (!password) return text => text;
+  const edge = password.length > 3 ? ['', ''] : ['(?<![\\p{L}\\p{N}])', '(?![\\p{L}\\p{N}])'];
+  const secret = new RegExp(edge.join(password.replace(/[\\^$.*+?()[\]{}|]/gu, '\\$&')), 'gu');
+  return text => text?.replace(secret, '***');
+}
+
+/** What the engine said: kept aside by a worker of jdbc.js, or the message of the process of the consoles, which consists of it. */
+const saidBy = error => engineSentenceOf(error) ?? (error?.code === 'ROCKETBRAIN_DATABASE' && typeof error.vendorCode === 'number' ?
+  engineSentence(error.sqlState, error.vendorCode, error.message) : undefined);
+
 function safeJdbcError(cause) {
-  const said = engineSentenceOf(cause) ?? engineSentenceOf(cause?.connectionDiagnostic);
+  const said = saidBy(cause) ?? engineSentenceOf(cause?.connectionDiagnostic);
   if (said) return said;
   const code = typeof cause?.code === 'string' ? cause.code : '';
   if (code === 'ROCKETBRAIN_JDBC_JAR') return 'The JDBC driver JAR is unavailable, invalid, or changed after approval.';
@@ -27,13 +39,20 @@ function safeJdbcError(cause) {
   if (code === 'ROCKETBRAIN_JDBC_READ_ONLY') return 'This JDBC operation requires a read-only connection.';
   if (code === 'ROCKETBRAIN_JDBC_LIMIT') return 'The JDBC result exceeds its configured limit.';
   if (code === 'ROCKETBRAIN_JDBC_DRIVER_DIALOG') return 'Review the custom driver fields and JAR approval.';
+  // An own driver that failed without a word of its own, such as one that waited too long: the reason has its own sentence.
+  const reason = cause?.connectionDiagnostic?.code;
+  if (code === 'ROCKETBRAIN_JDBC_SOURCE' && /^ROCKETBRAIN_JDBC_(?:TIMEOUT|JAR|CLASS|JAVA|LIMIT|SERVER|DRIVER)$/u.test(reason ?? '')) return safeJdbcError({ code: reason, sqlState: cause.connectionDiagnostic.sqlState });
   if (code === 'ROCKETBRAIN_JDBC_SOURCE')
-    return 'Review the custom JDBC data source, URL, and approved driver version.';
-  if (code === 'ROCKETBRAIN_JDBC_PROFILE') return 'Review the saved JDBC driver and connection settings.';
+    return 'Review the name, the driver and the URL of the JDBC data source. A user name or a password cannot stand in the URL: enter them in User and Password.';
+  // Every sentence with this code is one of ours (jdbc-profiles.js), and says what to do.
+  if (code === 'ROCKETBRAIN_JDBC_PROFILE') return cause.message;
   if (code === 'ROCKETBRAIN_JDBC_CONNECTION') return 'The JDBC connection failed. Check URL, user, password, and driver properties.';
   if (code === 'ROCKETBRAIN_JDBC_TIMEOUT') return 'The JDBC operation reached its time limit.';
   if (code === 'ROCKETBRAIN_JDBC_SERVER' && /^[A-Z0-9]{5}$/u.test(cause.sqlState ?? '')) return 'The JDBC operation failed (SQLSTATE ' + cause.sqlState + ').';
   return 'The JDBC operation did not complete. Review the driver and connection settings.';
 }
 
-module.exports = { safeJdbcError, engineSentence, engineSentenceOf, withEngineSentence };
+/** An error for a place that shows its message as it is, such as a row of Database Explorer: with what the engine said, where it said something. */
+const tellingError = error => saidBy(error) ? Object.assign(Error(safeJdbcError(error)), { code: error.code, sqlState: error.sqlState }) : error;
+
+module.exports = { safeJdbcError, tellingError, engineSentence, engineSentenceOf, saidBy, withEngineSentence, withoutPassword };

@@ -14,6 +14,7 @@ const SERIES = count => `with recursive c(i) as (select 1 union all select i + 1
 const shownPage = page => [page.button('query-page-size').textContent, page.button('query-row-total').textContent];
 const off = (page, ...ids) => ids.map(id => page.button(id).disabled === true);
 
+const WIDE = { mostBytes: 4 * 1024 * 1024 };
 test('a statement may be run once more when it reads, whatever words it uses for that, and never when it changes something', () => {
   for (const [dialect, sql] of [['mysql', "select replace(path, 'a', 'b') from log"], ['mysql', "select insert(path, 1, 1, 'x') from log"], ['mysql', 'select /*!40001 SQL_NO_CACHE */ * from log'], ['mysql', 'table log'],
     ['mysql', 'select * from log for update'], ['mysql', '(select 1) union (select 2)'], ['postgresql', 'select * from t for no key update'], ['postgresql', 'explain (analyze, buffers) select 1'], ['postgresql', 'explain delete from t'],
@@ -58,8 +59,8 @@ test('a query that starts with WITH turns its pages, is counted and reloaded as 
 });
 
 test('Next Page goes on behind the last row that was read, where large values end a page early, and Previous Page comes back', async t => {
-  // 210 rows of 20,000 letters are what one reading takes.
-  const { run, page } = await sqliteConsole(t, `create table wide(id integer primary key, body text); insert into wide with recursive c(i) as (select 1 union all select i + 1 from c where i < 700) select i, printf('%.*c', 20000, 'x') from c`);
+  // 210 rows of 20,000 letters are what one reading takes here.
+  const { run, page } = await sqliteConsole(t, `create table wide(id integer primary key, body text); insert into wide with recursive c(i) as (select 1 union all select i + 1 from c where i < 700) select i, printf('%.*c', 20000, 'x') from c`, {}, WIDE);
   const record = await run('select * from wide order by id;'), ids = () => [Number(record.result.rows[0][0]), Number(record.result.rows.at(-1)[0])], seen = new Set(), pages = [];
   for (;;) {
     pages.push(ids());
@@ -77,7 +78,7 @@ test('Next Page goes on behind the last row that was read, where large values en
 });
 
 test('the rows behind a page that ended early are reached when all of them were counted as fewer than a page', async t => {
-  const { run, page } = await sqliteConsole(t, `create table wide(id integer primary key, body text); insert into wide with recursive c(i) as (select 1 union all select i + 1 from c where i < 400) select i, printf('%.*c', 20000, 'x') from c`);
+  const { run, page } = await sqliteConsole(t, `create table wide(id integer primary key, body text); insert into wide with recursive c(i) as (select 1 union all select i + 1 from c where i < 400) select i, printf('%.*c', 20000, 'x') from c`, {}, WIDE);
   const record = await run('select * from wide order by id;'), read = record.result.rows.length;
   assert.ok(read < 400);
   await page.press('query-row-total');
@@ -87,8 +88,8 @@ test('the rows behind a page that ended early are reached when all of them were 
 });
 
 test('Last Page shows the last rows, where large values leave no room for a whole page, and Previous Page goes back from there', async t => {
-  for (const [name, open, sql] of [['SQLite', () => sqliteConsole(t, `create table wide(id integer primary key, body text); insert into wide with recursive c(i) as (select 1 union all select i + 1 from c where i < 700) select i, printf('%.*c', 20000, 'x') from c`), 'select * from wide order by id;'],
-    ['MariaDB', () => consoleOn(t, { service: () => mariaService([], { rows: 700, width: 20000 }) }), 'select * from log;']]) {
+  for (const [name, open, sql] of [['SQLite', () => sqliteConsole(t, `create table wide(id integer primary key, body text); insert into wide with recursive c(i) as (select 1 union all select i + 1 from c where i < 700) select i, printf('%.*c', 20000, 'x') from c`, {}, WIDE), 'select * from wide order by id;'],
+    ['MariaDB', () => consoleOn(t, { service: () => mariaService([], { rows: 700, width: 320000 }) }), 'select * from log;']]) {
     const { run, page } = await open(), record = await run(sql), ids = () => [Number(record.result.rows[0][0]), Number(record.result.rows.at(-1)[0])];
     await page.press('query-page-last');
     const pages = [ids()];
@@ -124,13 +125,16 @@ test('smaller pages are turned within the rows on hand', async t => {
 
 test('a local filter hides rows of a page, and Next Page still goes on behind the rows that were read', () => {
   const source = fs.readFileSync(path.join(__dirname, '../src/ui/results.js'), 'utf8'), from = source.indexOf('  function outputPageWindow('), to = source.indexOf('  function goOutputPage(');
-  const windowOf = new Function('localFilterVisible', `'use strict';\n${source.slice(from, to)}\nreturn outputPageWindow;`)((_record, row) => row.shown);
+  const windowOf = new Function('localFilterVisible', 'mostRowsRead', `'use strict';\n${source.slice(from, to)}\nreturn outputPageWindow;`)((_record, row) => row.shown, () => 5000);
   const rows = Array.from({ length: 500 }, (_, at) => ({ shown: at % 2 === 0, inserted: false })), record = { canFetchPages: true, result: { startRow: 1, truncated: true } };
   const view = (pageSize, start = 0) => { const made = windowOf(record, { pageSize, start }, [...rows, { shown: true, inserted: true }]), next = made.after(start); return [next, made.local(next), made.reachable(next)]; };
   // 250 rows are seen: pages of 100 end with one of 50, and behind it row 501 is read.
   assert.deepEqual([view(100), view(100, 100), view(100, 200), view(500)], [[100, true, true], [200, true, true], [500, false, true], [500, false, true]]);
   // A larger page than was read still has to be read, however few of its rows are seen.
   assert.equal(windowOf(record, { pageSize: 1000, start: 0 }, rows).local(0), false);
+  // One reading brings 5,000 rows at most, so a larger page ends there and the next one begins behind it.
+  const most = windowOf(record, { pageSize: 20000, start: 0 }, Array.from({ length: 5000 }, () => ({ shown: true, inserted: false })));
+  assert.deepEqual([most.size, most.local(0), most.after(0), most.reachable(5000)], [5000, true, 5000, true]);
 });
 
 test('a MariaDB console reads another page of every query whose first page it could read', async t => {

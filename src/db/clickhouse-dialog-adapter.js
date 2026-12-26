@@ -1,7 +1,9 @@
 'use strict';
 
 const { randomUUID } = require('node:crypto');
-const { examineChosenDriver, runJdbc } = require('./jdbc');
+const { examineChosenDriver, runJdbc, listedName } = require('./jdbc');
+const { withSourcePasswords } = require('./source-passwords');
+const { createConnectionAttempts } = require('./connection-attempts');
 const { clickhouseProfile, clickhouseJdbcUrl, validJar } = require('./clickhouse-jdbc-route');
 const projections = require('./clickhouse-projection-catalog');
 
@@ -18,9 +20,9 @@ const objectKinds = new Set(['TABLE', 'BASE TABLE', 'VIEW', 'MATERIALIZED VIEW',
 
 function createClickHouseDialogAdapter({ state, isTrusted = () => true, changed = () => {}, getJavaHome,
   approve = async () => false, approveSource = async () => false,
-  inspect = examineChosenDriver, run = runJdbc }) {
-  let disposed = false, active, pending = Promise.resolve(), connectGeneration = 0;
-  const approvals = new Map(), sourceApprovals = new Map();
+  inspect = examineChosenDriver, run = runJdbc, passwords }) {
+  let disposed = false, active, pending = Promise.resolve();
+  const approvals = new Map(), sourceApprovals = new Map(), attempts = createConnectionAttempts('ClickHouse');
   const trusted = () => {
     if (disposed || !isTrusted()) throw fail('Trust the workspace before using ClickHouse data sources.');
   };
@@ -93,10 +95,10 @@ function createClickHouseDialogAdapter({ state, isTrusted = () => true, changed 
     }
     return catalog.connection;
   }
-  async function verifyDatabase(profile, approved, credential, catalog) {
+  async function verifyDatabase(profile, approved, credential, catalog, signal) {
     connectionDetails(catalog);
     const probe = await run({ javaHome: getJavaHome(), profile: approved, credential,
-      operation: 'query', sql: 'SELECT currentDatabase()', maxRows: 1 });
+      operation: 'query', sql: 'SELECT currentDatabase()', maxRows: 1, signal });
     if (probe.rows?.[0]?.[0] !== profile.database) {
       throw fail('The ClickHouse endpoint did not select the requested database. Review the connection.');
     }
@@ -132,27 +134,27 @@ function createClickHouseDialogAdapter({ state, isTrusted = () => true, changed 
     }
     return active;
   }
-  async function openSaved({ id, revision, password }) {
+  const openSaved = request => attempts.run(request.id, (signal, turn) => connect(request, signal, turn));
+  async function connect({ id, revision, password }, signal, turn) {
     trusted();
     const saved = stored().find(item => item.id === id && item.revision === revision);
     if (!saved) throw fail('The ClickHouse data source changed. Reopen Database Explorer.');
     const credential = connectionCredential(saved, password);
-    const generation = ++connectGeneration;
     await sourceApproval(saved);
-    if (generation !== connectGeneration) throw fail('A newer ClickHouse connection was requested. Reopen Database Explorer.');
+    signal.throwIfAborted();
     const catalog = await run({ javaHome: getJavaHome(), profile: saved.approved,
-      credential, operation: 'catalog' });
+      credential, operation: 'catalog', signal });
     trusted();
-    if (generation !== connectGeneration) throw fail('A newer ClickHouse connection was requested. Reopen Database Explorer.');
+    const connection = connectionDetails(catalog);
+    await verifyDatabase(saved, saved.approved, credential, catalog, signal);
+    trusted();
+    signal.throwIfAborted();
     if (!stored().some(item => item.id === id && item.revision === revision))
       throw fail('The ClickHouse data source changed while connecting. Reopen Database Explorer.');
-    const connection = connectionDetails(catalog);
-    await verifyDatabase(saved, saved.approved, credential, catalog);
-    trusted();
-    if (generation !== connectGeneration) throw fail('A newer ClickHouse connection was requested. Reopen Database Explorer.');
-    active = { id, revision, connectionId: randomUUID(), connection, credential,
+    if (attempts.overtaken(active, { id, revision }, turn)) return session();
+    active = { id, revision, turn, connectionId: randomUUID(), connection, credential,
       objects: catalog.objects.filter(object => objectKinds.has(object.kind) &&
-        typeof object.name === 'string' && object.name.length <= 128 &&
+        listedName(object.name) &&
         (object.catalog ? object.catalog === saved.database : object.schema === saved.database)),
       truncated: catalog.truncated === true };
     changed();
@@ -175,9 +177,10 @@ function createClickHouseDialogAdapter({ state, isTrusted = () => true, changed 
     return { opened, object };
   }
   const quoted = value => {
-    if (typeof value !== 'string' || !value || value.length > 128 || /[\x00-\x1f\x7f]/u.test(value))
+    if (!value || !listedName(value))
       throw fail('Choose an observed ClickHouse table or view.');
-    return '"' + value.replaceAll('"', '""') + '"';
+    // A backslash escapes the next character in a quoted name too.
+    return '"' + value.replaceAll('\\', '\\\\').replaceAll('"', '""') + '"';
   };
   function objectRequest(target) {
     const { opened, object } = observedObject(target);
@@ -188,8 +191,8 @@ function createClickHouseDialogAdapter({ state, isTrusted = () => true, changed 
       async load() {
         observedObject(target);
         const saved = stored().find(item => item.id === opened.id && item.revision === opened.revision);
-        const report = await run({ javaHome: getJavaHome(), profile: saved.approved,
-          credential: opened.credential, operation: 'query', sql, maxRows: 500 });
+        const report = await attempts.run(opened.id, signal => run({ javaHome: getJavaHome(), profile: saved.approved,
+          credential: opened.credential, operation: 'query', sql, maxRows: 500, signal }));
         observedObject(target);
         return report;
       } };
@@ -197,8 +200,8 @@ function createClickHouseDialogAdapter({ state, isTrusted = () => true, changed 
   async function describeObject(target) {
     const { opened, object } = observedObject(target);
     const saved = stored().find(item => item.id === opened.id && item.revision === opened.revision);
-    const detail = await run({ javaHome: getJavaHome(), profile: saved.approved,
-      credential: opened.credential, operation: 'describe', object });
+    const detail = await attempts.run(opened.id, signal => run({ javaHome: getJavaHome(), profile: saved.approved,
+      credential: opened.credential, operation: 'describe', object, signal }));
     observedObject(target);
     return detail;
   }
@@ -207,8 +210,8 @@ function createClickHouseDialogAdapter({ state, isTrusted = () => true, changed 
     if (!object.kind.endsWith('TABLE')) return [];
     const saved = stored().find(item => item.id === opened.id && item.revision === opened.revision);
     const sql = projections.listingSql(saved.database, object.name);
-    const report = await run({ javaHome: getJavaHome(), profile: saved.approved,
-      credential: opened.credential, operation: 'query', sql, maxRows: projections.maxProjections + 1 });
+    const report = await attempts.run(opened.id, signal => run({ javaHome: getJavaHome(), profile: saved.approved,
+      credential: opened.credential, operation: 'query', sql, maxRows: projections.maxProjections + 1, signal }));
     observedObject(target);
     return projections.list(report, saved.database, object.name);
   }
@@ -218,8 +221,8 @@ function createClickHouseDialogAdapter({ state, isTrusted = () => true, changed 
     const name = projections.projectionName(target?.projectionName);
     const saved = stored().find(item => item.id === opened.id && item.revision === opened.revision);
     const sql = projections.definitionSql(saved.database, object.name);
-    const report = await run({ javaHome: getJavaHome(), profile: saved.approved,
-      credential: opened.credential, operation: 'query', sql, maxRows: projections.maxProjections + 1 });
+    const report = await attempts.run(opened.id, signal => run({ javaHome: getJavaHome(), profile: saved.approved,
+      credential: opened.credential, operation: 'query', sql, maxRows: projections.maxProjections + 1, signal }));
     observedObject(target);
     return projections.definition(report, saved.database, object.name, name);
   }
@@ -230,7 +233,7 @@ function createClickHouseDialogAdapter({ state, isTrusted = () => true, changed 
     if (!saved || opened.id !== id || opened.revision !== revision) throw fail('Connect to the ClickHouse data source first.');
     return { profile: saved.approved, credential: { ...opened.credential }, database: opened.connection?.schema || opened.connection?.catalog || '' };
   }
-  function closeSaved() { trusted(); connectGeneration++; if (active) { active = undefined; changed(); } }
+  function closeSaved() { attempts.stop(active?.id); trusted(); if (active) { active = undefined; changed(); } }
   async function save({ profile, expectedRevision, rememberPassword }) {
     trusted();
     if (rememberPassword) throw fail('ClickHouse passwords are not saved by this dialog. Choose Never.');
@@ -245,8 +248,7 @@ function createClickHouseDialogAdapter({ state, isTrusted = () => true, changed 
         throw fail('Choose a unique ClickHouse data source name.');
       const entry = { ...reviewed, revision: randomUUID(), approved };
       await state.update(storageKey, { version: 1, profiles: [...profiles.filter(item => item.id !== reviewed.id), entry] });
-      connectGeneration++;
-      approvals.delete(reviewed.id);
+      attempts.stop(reviewed.id); approvals.delete(reviewed.id);
       if (active?.id === reviewed.id) active = undefined;
       changed();
       return list().find(item => item.id === reviewed.id);
@@ -259,16 +261,15 @@ function createClickHouseDialogAdapter({ state, isTrusted = () => true, changed 
       if (!previous || previous.revision !== expectedRevision)
         throw fail('The ClickHouse data source changed. Reopen the dialog.');
       await state.update(storageKey, { version: 1, profiles: profiles.filter(item => item.id !== id) });
-      connectGeneration++;
-      approvals.delete(id); sourceApprovals.delete(id);
+      attempts.stop(id); approvals.delete(id); sourceApprovals.delete(id);
       if (active?.id === id) active = undefined;
       changed();
       return { removed: true };
     });
   }
-  return { list, normalize: clickhouseProfile, test, save, remove, openSaved, session,
-    objectRequest, describeObject, listProjections, projectionDefinition, consoleRoute, closeSaved,
-    dispose() { disposed = true; connectGeneration++; active = undefined; approvals.clear(); sourceApprovals.clear(); } };
+  return withSourcePasswords({ list, normalize: clickhouseProfile, test, save, remove, openSaved, session,
+    objectRequest, describeObject, listProjections, projectionDefinition, consoleRoute, closeSaved, stopConnecting: attempts.stop,
+    dispose() { disposed = true; attempts.stop(); active = undefined; approvals.clear(); sourceApprovals.clear(); } }, { engine: 'clickhouse', label: 'ClickHouse', limit: 20, passwords, isTrusted });
 }
 
 module.exports = { createClickHouseDialogAdapter, storageKey, driverClass };

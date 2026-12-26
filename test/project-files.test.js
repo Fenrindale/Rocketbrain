@@ -6,87 +6,10 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const fs = require('node:fs/promises');
-const os = require('node:os');
 const path = require('node:path');
-const { fileURLToPath, pathToFileURL } = require('node:url');
-const { conflictRow, deleteForm, describeTarget, engineEdits, moveForm, nameProblem, packageEdit, pathRows, renameForm, topMost } = require('../src/project-files');
-const { createMoveGuard, createProjectDrag, registerProjectFiles } = require('../src/project-files-vscode');
-
-const uri = fsPath => ({ scheme: 'file', authority: '', query: '', fragment: '', fsPath, path: fsPath.replaceAll('\\', '/'), toString: () => pathToFileURL(fsPath).href });
-const exists = file => fs.stat(file).then(() => true, () => false);
-const FILE = 'rocketbrain.project.file', DIRECTORY = 'rocketbrain.project.directory';
-const CALC = 'package demo;\n\npublic class Calc {\n  static int add(int a, int b) { return a + b; }\n}\n';
-const TEST = 'package demo;\n\nimport org.junit.jupiter.api.Test;\n\nclass CalcTest {\n  @Test void adds() { Calc.add(1, 2); }\n}\n';
-const MAIN = 'package app;\n\nimport demo.Calc;\n\nclass Main { int x = Calc.add(1, 2); }\n';
-
-const rangeAt = (text, word, from = 0) => {
-  const start = text.indexOf(word, from), line = text.slice(0, start).split('\n').length - 1, character = start - (text.lastIndexOf('\n', start - 1) + 1);
-  return { start: { line, character }, end: { line, character: character + word.length } };
-};
-
-async function host(t, { mode = 'java', trusted = true } = {}) {
-  const parent = await fs.realpath(os.tmpdir()), root = await fs.mkdtemp(path.join(parent, 'rb-project-files-'));
-  t.after(async () => { assert.equal(path.dirname(await fs.realpath(root)), parent); await fs.rm(root, { recursive: true, force: true }); });
-  const at = (...names) => path.join(root, ...names);
-  for (const [file, text] of [['src/demo/Calc.java', CALC], ['src/demo/notes.txt', 'notes\n'], ['src/app/Main.java', MAIN], ['test/demo/CalcTest.java', TEST], ['docs/readme.md', '# Read\n']]) {
-    await fs.mkdir(path.dirname(at(file)), { recursive: true }); await fs.writeFile(at(file), text);
-  }
-  let isKeyboardTaken = false; const made = [], steps = [], asked = [], refusals = [], requests = [], commands = new Map(), opened = [], revealed = [], closed = [], answers = new Map(), ran = [], copied = [], guard = createMoveGuard();
-  let clipboard = { files: [], cut: false }, refreshed = 0, covered, filesRefreshed = 0;
-  const files = { selected: undefined };
-  class Range { constructor(a, b, c, d) { this.start = { line: a, character: b }; this.end = { line: c, character: d }; } }
-  class WorkspaceEdit { constructor() { this.texts = []; this.files = []; }
-    set(file, edits) { this.texts.push([file, edits]); }
-    renameFile(from, to) { this.files.push(['rename', from, to]); }
-    deleteFile(file, options) { this.files.push(['delete', file, options]); } }
-  const vscode = {
-    Range, WorkspaceEdit, TextEdit: class { constructor(range, newText) { Object.assign(this, { range, newText }); } },
-    Uri: { file: uri, from: value => uri(value.fsPath), parse: text => uri(fileURLToPath(text)) },
-    env: { clipboard: { writeText: async text => { copied.push(text); } }, openExternal: async file => { ran.push(['external', path.basename(file.fsPath)]); } },
-    workspace: {
-      workspaceFolders: [{ uri: uri(root), name: 'sample' }], isTrusted: trusted, textDocuments: [], saveAll: async () => true, // No editor shows the changed files.
-      async openTextDocument(file) { return { uri: file }; },
-      async applyEdit(edit, options) {
-        assert.deepEqual(options, { isRefactoring: true });
-        covered = edit.files.filter(([kind]) => kind === 'rename').length ? guard.covers(edit.files.map(([, oldUri, newUri]) => ({ oldUri, newUri }))) : undefined;
-        for (const [file, edits] of edit.texts) {
-          let text = await fs.readFile(file.fsPath, 'utf8');
-          const offset = ({ line, character }) => text.split('\n').slice(0, line).reduce((sum, row) => sum + row.length + 1, 0) + character;
-          for (const { start, end, newText } of edits.map(item => ({ start: offset(item.range.start), end: offset(item.range.end), newText: item.newText })).sort((a, b) => b.start - a.start)) text = text.slice(0, start) + newText + text.slice(end);
-          const document = { uri: file, isDirty: true, async save() { await fs.writeFile(this.uri.fsPath, text); this.isDirty = false; return true; } };
-          vscode.workspace.textDocuments = [...vscode.workspace.textDocuments, document];
-        }
-        for (const [kind, from, to] of edit.files) {
-          if (kind !== 'rename') { await fs.rm(from.fsPath, { recursive: to.recursive }); continue; }
-          await fs.rename(from.fsPath, to.fsPath);
-          for (const document of vscode.workspace.textDocuments) { const inside = path.relative(from.fsPath, document.uri.fsPath); if (!inside.startsWith('..')) document.uri = uri(path.join(to.fsPath, inside)); }
-        }
-        return true;
-      }
-    },
-    window: { async showTextDocument(document) { opened.push(path.basename(document.uri.fsPath)); },
-      tabGroups: { all: [{ tabs: [{ input: { uri: uri(at('src/demo/Calc.java')) } }, { input: { uri: uri(at('docs/readme.md')) } }] }], async close(tabs) { closed.push(...tabs.map(tab => path.basename(tab.input.uri.fsPath))); } } },
-    commands: {
-      registerCommand(id, action) { commands.set(id, action); return { dispose() { commands.delete(id); } }; },
-      async executeCommand(id, ...args) {
-        if (id === 'rocketbrain.desktop.projectItemDialog') { asked.push(args[0]); const step = steps.shift(); return typeof step === 'function' ? step(args[0]) : step; }
-        if (id === 'rocketbrain.desktop.refusalDialog') { refusals.push(args); return undefined; }
-        if (id === 'rocketbrain.desktop.fileClipboard') { const [request] = args; if (request.action === 'read') return clipboard; clipboard = { files: request.files ?? [], cut: request.cut === true }; return undefined; }
-        if (id === 'rocketbrain.project.revealUri') { revealed.push(path.relative(root, args[0].fsPath).split(path.sep).join('/')); isKeyboardTaken ||= args[1]?.focus !== false; return true; }
-        if (id === 'rocketbrain.localHistory.created') { made.push(args[0].map(({ fsPath }) => path.relative(root, fsPath).split(path.sep).join('/'))); return undefined; }
-        ran.push([id, ...args.map(item => item?.fsPath ? path.relative(root, item.fsPath) : item?.cwd ? path.relative(root, item.cwd) : item)]);
-        return undefined;
-      }
-    }
-  };
-  const row = file => ({ resourceUri: uri(at(file)), contextValue: path.extname(file) ? FILE : DIRECTORY }), projectView = { selection: [], activeItem: undefined };
-  const api = registerProjectFiles({ subscriptions: [] }, vscode, { projectView, getMode: () => mode, filesSelection: () => files.selected, refreshFiles() { filesRefreshed++; }, project: { availableSourceRoots: async () => [uri(at('src')), uri(at('test'))], refresh() { refreshed++; } },
-    java: { projectFiles: { guard, async request(method, params) { requests.push([method, params]); return answers.get(method)?.(params); } } } });
-  t.after(() => api.dispose());
-  return { made, files, filesRefreshed: () => filesRefreshed, vscode, root, at, row, steps, asked, refusals, requests, answers, opened, revealed, closed, ran, copied, projectView, refreshed: () => refreshed, isKeyboardTaken: () => isKeyboardTaken, covered: () => covered, clipboard: () => clipboard,
-    run: (name, ...args) => commands.get('rocketbrain.project.' + name)(...args), read: file => fs.readFile(at(file), 'utf8'), link: file => pathToFileURL(at(file)).href };
-}
-const ok = (more = {}) => request => ({ action: 'ok', checks: [], ...request.folder && { folder: request.folder.value }, ...request.package && { package: request.package.value }, ...request.name && { name: request.name.value }, ...more });
+const { conflictRow, deleteForm, describeTarget, engineEdits, moveForm, nameProblem, packageEdit, pathRows, renameForm, safeDeleteForm, topMost } = require('../src/project-files');
+const { createMoveGuard, createProjectDrag } = require('../src/project-files-vscode');
+const { CALC, DIRECTORY, FILE, MAIN, TEST, exists, host, ok, rangeAt, uri } = require('./project-files-fixture');
 
 test('Rename of a class changes its file and every usage the engine names', async t => {
   const view = await host(t);
@@ -157,44 +80,55 @@ test('Delete without a usage search removes the file and closes its tab', async 
   assert.deepEqual([await exists(view.at('src/demo/Calc.java')), view.closed, view.requests], [false, ['Calc.java'], []]);
 });
 
+const SAFE = ok({ checks: ['safe'] }), ANYWAY = { action: 'ok', checks: [] };
+const usage = (view, file, text, word, from) => ({ uri: view.link(file), range: rangeAt(text, word, from) }), inTest = view => usage(view, 'test/demo/CalcTest.java', TEST, 'Calc', TEST.indexOf('adds'));
+
 test('a safe delete shows the usages first and deletes only when told to', async t => {
   const view = await host(t);
-  const usages = () => [{ uri: view.link('test/demo/CalcTest.java'), range: rangeAt(TEST, 'Calc', TEST.indexOf('adds')) }, { uri: view.link('src/demo/Calc.java'), range: rangeAt(CALC, 'Calc') }];
-  view.answers.set('textDocument/references', usages);
-  view.answers.set('textDocument/documentSymbol', () => [{ kind: 5, name: 'CalcTest', range: { start: { line: 4, character: 0 }, end: { line: 6, character: 1 } }, children: [{ kind: 6, name: 'adds()', range: { start: { line: 5, character: 2 }, end: { line: 5, character: 40 } } }] }]);
-  view.steps.push(ok({ checks: ['safe'] }), undefined);
+  view.answers.set('references', () => [inTest(view), usage(view, 'src/demo/Calc.java', CALC, 'Calc'), usage(view, 'src/app/Main.java', MAIN, 'Calc')]);
+  view.steps.push(SAFE, undefined);
   assert.equal(await view.run('delete', view.row('src/demo/Calc.java')), undefined);
-  assert.equal(view.asked[1].conflicts.length, 1, 'usages in the deleted file itself are none');
-  assert.deepEqual(view.asked[1].conflicts[0].at.map(level => level.text), [path.basename(view.root), 'demo', 'CalcTest', 'adds()']);
+  assert.deepEqual(view.requests, [['references', { textDocument: { uri: view.link('src/demo/Calc.java') }, position: rangeAt(CALC, 'Calc').start, context: { includeDeclaration: false } }]]);
+  assert.deepEqual([view.progress[0].title, view.progress[0].cancellable], ['Looking for usages of class "Calc"', true]);
+  const [form, window] = view.asked, own = path.basename(view.root);
+  assert.deepEqual(form.checks.map(item => [item.label, item.checked]), [['Safe delete (with usage search)', true], ['Search in comments and strings', false], ['Search for text occurrences', true]]);
+  assert.deepEqual([window.title, window.ok, window.find], ['Conflicts Detected', 'Refactor Anyway', true]);
+  assert.deepEqual(window.conflicts.map(item => item.at.map(level => level.text)), [['Usage in import', own, 'app', 'Main'], ['Class static member access', own, 'demo', 'CalcTest', 'adds()']], 'usages in the deleted file itself are none');
   assert.equal(await exists(view.at('src/demo/Calc.java')), true);
-  view.steps.push(ok({ checks: ['safe'] }), { action: 'ok', checks: [] });
+  view.steps.push(SAFE, ANYWAY);
   assert.deepEqual(await view.run('delete', view.row('src/demo/Calc.java')), { deleted: 1 });
   assert.equal(await exists(view.at('src/demo/Calc.java')), false);
 });
 
 test('Safe Delete in the Refactor menu of the tree asks once and looks for usages itself', async t => {
   const view = await host(t), row = view.row('src/demo/Calc.java');
-  view.answers.set('textDocument/references', () => [{ uri: view.link('test/demo/CalcTest.java'), range: rangeAt(TEST, 'Calc', TEST.indexOf('adds')) }]);
+  view.answers.set('references', () => [inTest(view)]);
   view.steps.push(undefined); await view.run('safeDeleteSelected', row);
-  assert.deepEqual(view.asked.map(form => form.title), ['Safe Delete']);
+  assert.deepEqual([view.asked[0].title, view.asked[0].label, view.asked[0].width], ['Safe Delete', 'Search for usages and delete class "Calc"?', 449]);
   view.steps.push(ok(), undefined); await view.run('safeDeleteSelected', row);
   assert.deepEqual(view.asked.slice(1).map(form => form.title), ['Safe Delete', 'Conflicts Detected']); assert.equal(await exists(view.at('src/demo/Calc.java')), true);
-  view.answers.set('textDocument/references', () => []); view.steps.push(ok());
+  // The import and the call in Main are shown too: the engine named nothing in that file, and it can be an old index.
+  assert.deepEqual(view.asked.at(-1).conflicts.map(item => [path.basename(item.file), item.line]), [['Main.java', 2], ['Main.java', 4], ['CalcTest.java', 5]]);
+  await fs.rm(view.at('src/app/Main.java')); await fs.rm(view.at('test/demo/CalcTest.java')); view.requests.length = 0; view.steps.push(ok());
   assert.deepEqual(await view.run('safeDeleteSelected', row), { deleted: 1 }); assert.equal(await exists(view.at('src/demo/Calc.java')), false);
+  assert.deepEqual(view.requests, [], 'a name that no Java file has needs no engine');
 });
 
 test('the usages a safe delete found go to the Find tool window, which can go on with the delete', async t => {
-  const view = await host(t), calc = view.row('src/demo/Calc.java');
-  view.answers.set('textDocument/references', () => [{ uri: view.link('test/demo/CalcTest.java'), range: rangeAt(TEST, 'Calc', TEST.indexOf('adds')) }]);
-  const shown = async () => { view.ran.length = 0; view.steps.push(ok({ checks: ['safe'] }), { action: 'find', checks: [] }); await view.run('delete', calc); return view.ran.map(([, usages, newTab]) => { assert.equal(newTab, true); return usages; }); };
+  const view = await host(t), calc = view.row('src/demo/Calc.java'); await fs.rm(view.at('src/app/Main.java'));
+  view.answers.set('references', () => [inTest(view)]);
+  const shown = async () => { view.ran.length = 0; view.steps.push(SAFE, { action: 'find', checks: [] }); await view.run('delete', calc); return view.ran.map(([, usages, newTab]) => { assert.equal(newTab, true); return usages; }); };
   const [conflicts, safe] = await shown();
   assert.deepEqual([conflicts.title, conflicts.caption, conflicts.actions], ['Conflicts', '', [{ label: 'Cancel' }]]);
   assert.deepEqual([safe.title, safe.name, safe.detail, safe.actions.map(action => action.label)], ['Safe Delete Conflicts', 'Calc', 'of demo', ['Rerun Safe Delete', 'Refactor', 'Cancel']]);
-  assert.deepEqual(safe.places, [{ uri: view.link('test/demo/CalcTest.java'), line: 6, column: 23, endLine: 6, endColumn: 27, type: 'Java reference' }]);
+  assert.deepEqual(safe.places, [{ uri: view.link('test/demo/CalcTest.java'), line: 6, column: 23, endLine: 6, endColumn: 27, type: 'Class static member access' }]);
   const press = (usages, label) => { const { args } = usages.actions.find(action => action.label === label); return view.run('safeDelete', ...args); };
   view.steps.push(undefined); assert.equal(await press(safe, 'Rerun Safe Delete'), undefined);
   assert.deepEqual([view.asked.at(-1).title, await exists(view.at('src/demo/Calc.java'))], ['Safe Delete', true]);
   assert.equal(await press(safe, 'Refactor'), undefined, 'a button works once'); assert.equal(await exists(view.at('src/demo/Calc.java')), true);
+  // Refactor looks once more. A usage that came in between is asked about, and those of the window are not.
+  const [, old] = await shown(); await fs.writeFile(view.at('src/app/Main.java'), MAIN); view.steps.push(undefined); assert.equal(await press(old, 'Refactor'), undefined);
+  assert.deepEqual(view.asked.at(-1).conflicts.map(item => path.basename(item.file)), ['Main.java', 'Main.java']); assert.equal(await exists(view.at('src/demo/Calc.java')), true);
   const [, again] = await shown(); assert.deepEqual(await press(again, 'Refactor'), { deleted: 1 }); assert.equal(await exists(view.at('src/demo/Calc.java')), false);
 });
 
@@ -286,7 +220,7 @@ test('Copy Path/Reference writes the chosen form, and Open In hands the file ove
   await view.run('copyPathReference', calc); await view.run('copyPathReference', calc, [calc, view.row('src/demo')]); await view.run('copyPathReference', calc);
   assert.deepEqual(view.copied, ['demo/Calc.java', 'demo'], 'a file inside a selected directory is part of it');
   for (const name of ['openInExplorer', 'openInApplication', 'openPathPopup', 'openInTerminal']) await view.run(name, calc);
-  assert.deepEqual(view.ran, [['revealFileInOS', path.join('src', 'demo', 'Calc.java')], ['external', 'Calc.java'], ['rocketbrain.desktop.showFilePath', path.join('src', 'demo', 'Calc.java')], ['workbench.action.terminal.newWithCwd', path.join('src', 'demo')]]);
+  assert.deepEqual(view.ran, [['revealFileInOS', path.join('src', 'demo', 'Calc.java')], ['rocketbrain.editor.openInApplication', path.join('src', 'demo', 'Calc.java')], ['rocketbrain.desktop.showFilePath', path.join('src', 'demo', 'Calc.java')], ['workbench.action.terminal.newWithCwd', path.join('src', 'demo')]]);
 });
 
 test('the Copy window of the editor knows the line of the caret, the repository and files outside the project', async t => {
@@ -341,6 +275,13 @@ test('the words of the dialogs follow what is selected', () => {
   assert.equal(label([make('notes.txt'), type('enum')]), 'Delete 1 enum and 1 file?');
   assert.equal(label([directory('a'), directory('b')]), 'Delete 2 directories?');
   assert.equal(label([directory('a'), type('enum')]), 'Delete directory "a"?');
+  const boxes = form => [form.width, ...form.checks.map(item => `${item.label}${item.checked ? ' *' : ''}${item.off ? ' (off)' : ''}${item.under ? ` < ${item.under}` : ''}`)], SAFE_BOX = 'Safe delete (with usage search) *', WORDS = 'Search in comments and strings', TEXTS = 'Search for text occurrences';
+  assert.deepEqual(boxes(deleteForm([type('class')])), [449, SAFE_BOX, `${WORDS} < safe`, `${TEXTS} * < safe`]);
+  assert.deepEqual(boxes(deleteForm([type('class'), make('notes.txt')])), [449, SAFE_BOX, `${WORDS} * < safe`, `${TEXTS} * < safe`]);
+  assert.deepEqual(boxes(deleteForm([make('notes.txt')])), [258, SAFE_BOX, `${WORDS} * < safe`]);
+  const own = path.join(source, 'demo', 'deep'), deep = describeTarget({ file: own, directory: true }, { sourceRoot: source }), asked = targets => safeDeleteForm(targets).label.slice('Search for usages and delete '.length);
+  assert.deepEqual([[type('class')], [deep], [directory('docs')], [make('notes.txt'), type('enum'), type('enum'), directory('a')]].map(asked), ['class "Level"?', 'package "demo.deep"?', 'directory "docs"?', '2 enums and 1 directory and 1 file?']);
+  assert.deepEqual([boxes(safeDeleteForm([type('class')])), boxes(safeDeleteForm([type('class')], { comments: true, texts: false })), boxes(safeDeleteForm([directory('docs')]))], [[449, WORDS, `${TEXTS} *`], [449, `${WORDS} *`, TEXTS], [449, `${WORDS} *`]]);
   assert.equal(moveForm([make('notes.txt'), directory('a')], { packages: [], roots: [], folder: source, project: root }).heading, 'Move specified elements');
   assert.deepEqual(pathRows(directory('docs'), { folder: root }).map(item => item.id), ['absolute', 'name', 'content', 'reference']);
   assert.equal(pathRows(make('notes.txt'), { folder: root, sourceRoot: source }).find(item => item.id === 'source').detail, 'demo/notes.txt', 'any file of a source root has a path in it');

@@ -29,6 +29,14 @@ function physicalFile(file, limit) {
   return stat;
 }
 
+// The folders of sources below a module, and whose classes they become. The generated ones are those of Maven, of the engine for a Gradle
+// project and of Gradle itself.
+const SOURCE_FOLDERS = [['src/main/java', 'main'], ['src/test/java', 'test'],
+  ['target/generated-sources/annotations', 'main'], ['target/generated-test-sources/test-annotations', 'test'],
+  ['bin/generated-sources/annotations', 'main'],
+  ['build/generated/sources/annotationProcessor/java/main', 'main'], ['build/generated/sources/annotationProcessor/java/test', 'test']]
+  .map(([folder, sourceSet]) => ({ parts: folder.split('/'), sourceSet }));
+
 function sourceLayout(sourcePath, sourceText, workspaceRoot) {
   if (typeof sourceText !== 'string' || Buffer.byteLength(sourceText) > MAX_SOURCE_BYTES ||
       !path.isAbsolute(sourcePath) || !path.isAbsolute(workspaceRoot) ||
@@ -41,15 +49,16 @@ function sourceLayout(sourcePath, sourceText, workspaceRoot) {
   const source = fs.realpathSync.native(sourcePath);
   if (!within(root, source)) throw Error('The Java source is outside its selected workspace.');
   const relative = path.relative(root, source).split(path.sep);
-  let marker = -1;
-  for (let index = 0; index + 3 < relative.length; index++) {
-    if (relative[index] === 'src' && ['main', 'test'].includes(relative[index + 1]) &&
-        relative[index + 2] === 'java') marker = index;
+  let marker = -1, folder;
+  for (let index = 0; index < relative.length; index++) {
+    const found = SOURCE_FOLDERS.find(({ parts }) => index + parts.length < relative.length &&
+      parts.every((part, offset) => relative[index + offset] === part));
+    if (found) { marker = index; folder = found; }
   }
   if (marker < 0) throw Error('Build a standard Maven or Gradle src/main/java or src/test/java source first.');
-  const sourceSet = relative[marker + 1];
+  const { sourceSet } = folder;
   const name = path.basename(source, '.java');
-  const packageParts = relative.slice(marker + 3, -1);
+  const packageParts = relative.slice(marker + folder.parts.length, -1);
   if (!JAVA_NAME.test(name) || packageParts.some(part => !JAVA_NAME.test(part))) {
     throw Error('Select a Java class with a standard source and package name.');
   }
@@ -68,7 +77,7 @@ function classCandidates(sourcePath, sourceText, workspaceRoot) {
   const layout = sourceLayout(sourcePath, sourceText, workspaceRoot);
   const outputRoots = layout.sourceSet === 'main'
     ? [['Maven target/classes', 'target/classes'], ['Gradle build/classes/java/main', 'build/classes/java/main'],
-      ['Eclipse bin/main', 'bin/main'], ['Eclipse bin', 'bin']]
+      ['Eclipse bin/main', 'bin/main'], ['Eclipse bin/default', 'bin/default'], ['Eclipse bin', 'bin']]
     : [['Maven target/test-classes', 'target/test-classes'],
       ['Gradle build/classes/java/test', 'build/classes/java/test'], ['Eclipse bin/test', 'bin/test'],
       ['Eclipse bin', 'bin']];

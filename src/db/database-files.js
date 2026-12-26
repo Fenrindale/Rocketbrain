@@ -2,6 +2,7 @@
 
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { validResourceName, withSqlEnding } = require('../desktop-new-resource');
 
 // The kind of a database file, from its first bytes; a folder is an Apache Derby database when it has one's files.
 async function kindOfDatabase(file) {
@@ -23,9 +24,9 @@ async function kindOfDatabase(file) {
 // New > Query File…: an empty SQL file. A file that is already there is never replaced.
 async function createQueryFile({ name, folder } = {}) {
   const base = typeof name === 'string' ? name.trim() : '';
-  if (!base || base.length > 255 || /[\\/:*?"<>|\u0000-\u001f]/u.test(base) || /[. ]$/u.test(base)) throw Error('Enter a valid file name.');
+  if (!validResourceName(base)) throw Error('Enter a valid file name.');
   if (typeof folder !== 'string' || !path.isAbsolute(folder) || !(await fs.stat(folder).catch(() => undefined))?.isDirectory()) throw Error('Choose an existing directory.');
-  const file = path.join(folder, /\.[a-z0-9]+$/iu.test(base) ? base : base + '.sql');
+  const file = path.join(folder, withSqlEnding(base));
   await fs.writeFile(file, '', { flag: 'wx' }).catch(error => { throw error.code === 'EEXIST' ? Error(`File '${path.basename(file)}' already exists.`) : error; });
   return file;
 }

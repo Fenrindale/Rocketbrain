@@ -138,7 +138,8 @@ test('a database file that Database Explorer still reads is tried again', async 
 test('a console leaves out the URL options that keep Database Explorer from writing', () => {
   assert.equal(consoleUrl('jdbc:h2:file:C:/data/app;IFEXISTS=TRUE;ACCESS_MODE_DATA=r'), 'jdbc:h2:file:C:/data/app;IFEXISTS=TRUE');
   assert.equal(consoleUrl('jdbc:hsqldb:file:C:/data/app;ifexists=true;readonly=true'), 'jdbc:hsqldb:file:C:/data/app;ifexists=true;shutdown=true');
-  assert.equal(consoleUrl('jdbc:postgresql://h/d?readOnlyMode=always&ssl=true&socketTimeout=20'), 'jdbc:postgresql://h/d?ssl=true');
+  assert.equal(consoleUrl('jdbc:postgresql://h/d?socketTimeout=10&readOnlyMode=always&ssl=true'), 'jdbc:postgresql://h/d?ssl=true');
+  assert.equal(consoleUrl('jdbc:postgresql://h/d?readOnlyMode=always&socketTimeout=20'), 'jdbc:postgresql://h/d?socketTimeout=20');
   assert.equal(consoleUrl('jdbc:oracle:thin:@//h/s'), 'jdbc:oracle:thin:@//h/s');
   assert.deepEqual(['jdbc:ch://h', 'jdbc:firebirdsql://h/d', 'jdbc:other:x'].map(dialectOf), ['clickhouse', 'firebird', 'generic']);
 });
@@ -214,6 +215,13 @@ test('a console without a connection sees what its data source holds, and again 
   await live.run(live.find('lite-1'), ['CREATE TABLE crate(id INTEGER)']); assert.notEqual(live.catalogKey('lite-1'), key); assert.ok((await names()).includes('crate'));
   // A source that isn't connected in Database Explorer is left alone.
   const closed = consoles(); assert.equal(closed.live.catalogKey('ora-1'), undefined); await assert.rejects(closed.live.catalog('ora-1'), /^Error: Orders is not connected in Database Explorer\./u); assert.deepEqual(closed.ran, []); assert.equal(closed.live.catalogKey('nobody'), undefined);
+});
+
+test('Deactivate in the Services window ends a connect that still runs', async () => {
+  const stopped = [], live = createLiveConsoles({ execute: async () => {}, database: {}, sources: {}, adapters: { h2: { list: () => [{ id: 'h2-1', revision: 'r1', profile: { name: 'shop' } }], session: () => null,
+    stopConnecting: id => stopped.push(id), closeSaved: () => stopped.push('closed') } } });
+  await live.close(live.find('h2-1'));
+  assert.deepEqual(stopped, ['h2-1'], 'nothing is open, so nothing is closed');
 });
 
 test('open consoles are told when a window or Database Explorer changes the objects of their data source', async t => {

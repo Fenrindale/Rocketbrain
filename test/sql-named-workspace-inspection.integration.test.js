@@ -75,7 +75,7 @@ test('a named workspace SQL inspection uses the owned server catalog and reveals
             assert.equal(limit, 1025);
             return [uriFor(maskTarget)];
           }
-          assert.equal(pattern.pattern, '**/*.{sql,SQL}');
+          assert.match(pattern.pattern, /^\*\*\/\*\.\{sql,SQL,.*,pks,PKS,/u);
           assert.equal(limit, 129);
           return [regular, unopened].map(uriFor);
         },

@@ -13,6 +13,7 @@ const path = require('node:path');
 const { SQL_DIALECTS, DEFAULT_DIALECT, dialectName, mappingPath, readDialectMappings, writeDialectMapping } = require('./sql-dialect-mappings');
 const { stateIn } = require('../inspections/inspection-run');
 const { inspectionsOf } = require('../inspections/inspections-vscode');
+const { isSqlUri } = require('../inspections/sql-files');
 
 const COMMAND = 'rocketbrain.db.files.changeDialect';
 const DIALOG = 'rocketbrain.db.sqlDialects.dialog';
@@ -154,7 +155,7 @@ function registerSqlDialects(vscode, { getMode, filesSelection = () => undefined
   }
 
   function placeOf(uri) {
-    if (uri?.scheme !== 'file' || typeof uri.fsPath !== 'string' || !/\.sql$/iu.test(uri.fsPath)) throw Error('Select an SQL file of the project in Files.');
+    if (!isSqlUri(vscode, uri)) throw Error('Select an SQL file of the project in Files.');
     const folder = vscode.workspace.getWorkspaceFolder?.(uri);
     const root = folder?.uri.scheme === 'file' ? folder.uri.fsPath : undefined, relative = root && mappingPath(root, uri.fsPath);
     if (!relative) throw Error('Select an SQL file of the project in Files.');
@@ -270,6 +271,9 @@ function registerSqlDialects(vscode, { getMode, filesSelection = () => undefined
   if (shown) subscriptions.push(shown);
   const activeChange = vscode.window.onDidChangeActiveTextEditor?.(() => void publishBanner());
   if (activeChange) subscriptions.push(activeChange);
+  // Override File Type, the File Types page and the language at the bottom of the editor make SQL of a file, or take it away: the editor tells of it as if the file was opened again.
+  const typeChange = vscode.workspace.onDidOpenTextDocument?.(document => { if ((vscode.window.visibleTextEditors ?? []).some(editor => editor.document === document)) void publishBanner(); });
+  if (typeChange) subscriptions.push(typeChange);
   const sourceChange = database?.onDidChangeSqlFileProfile?.(() => void publishBanner());
   if (sourceChange) subscriptions.push(sourceChange);
   for (const subscription of [inspectionsOf(vscode)?.onDidChange?.(() => void publishBanner()), vscode.workspace.onDidCloseTextDocument?.(document => quiet.delete(String(document.uri))),

@@ -29,6 +29,7 @@ const DIALECT_AT_CARET = 'rocketbrain.sql.caretDialect';
 // The Extract Routine window asks this while the name and the parameters change.
 const EXTRACT_ROUTINE_CHECK = 'rocketbrain.sql.extractRoutine.check';
 
+const LONG_TEXT = 30_000;
 function registerSqlRefactorings(vscode, { database, sqlAnalysis, dialectOf = () => undefined }) {
   const workspaceSignature = registerWorkspaceRoutineSignature(vscode, database, sqlAnalysis);
   let disposed = false;
@@ -471,7 +472,9 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis, dialectOf = ()
     await showAt(document, new vscode.Selection(position, position), document.languageId === 'sql');
     return true;
   };
-  const watching = [vscode.window.onDidChangeTextEditorSelection?.(showSubquery), vscode.window.onDidChangeActiveTextEditor?.(showSubquery)];
+  // In a package of 5,000 lines each place costs 40 ms. While a key moves the caret on, only the place where it stops is looked at.
+  let moving; const showStopped = () => { clearTimeout(moving); if ((vscode.window.activeTextEditor?.document.getText().length ?? 0) > LONG_TEXT) moving = setTimeout(showSubquery, 100); else showSubquery(); };
+  const watching = [vscode.window.onDidChangeTextEditorSelection?.(showStopped), vscode.window.onDidChangeActiveTextEditor?.(showSubquery), { dispose: () => clearTimeout(moving) }];
   showSubquery();
   const subscriptions = [
     ['rocketbrain.sql.refactorThis', refactorThis],

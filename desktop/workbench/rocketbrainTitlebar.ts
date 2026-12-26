@@ -66,6 +66,7 @@ import { createFirstRunFrame, mountFirstRun } from './rocketbrainFirstRunFocus.j
 import { openDatabaseFiles, openProblemsSpeedSearch, removeFilesHeader, showProblems, updateFilesHeader, updateProblemsHeader, updateTerminalHeader, updateTodoHeader } from './rocketbrainFilesHeader.js';
 import type { ProblemsViewLike, TerminalViewLike } from './rocketbrainFilesHeader.js';
 import type { DataSourceDialogState, DataSourcesStart } from './rocketbrainDataSourceDialogState.js';
+import { dataSourceFixedCheck, dataSourceOnly, dataSourceRows, dataSourceSaveBox, dataSourceSslPage, dataSourceUrl, dataSourceWarnings, type DataSourcePage } from './rocketbrainDataSourceFields.js';
 import { readHomeRecentGroups } from './rocketbrainHomeRecentGroups.js';
 import type { HomeRecentGroup } from './rocketbrainHomeRecentGroups.js';
 import { homeProjectIconMaxFileBytes, homeProjectIconMaxDataUrlLength, homeProjectIconMaxSaved,
@@ -118,7 +119,8 @@ import { connectRefactoring } from './rocketbrainRefactoring.js';
 import { connectLiveTemplates } from './rocketbrainLiveTemplates.js';
 import { connectMacros } from './rocketbrainMacros.js';
 import { connectStatusWidgets } from './rocketbrainStatusWidgets.js';
-import { connectMenuCommands } from './rocketbrainMenuCommands.js';
+import { backgroundJobs, connectMenuCommands } from './rocketbrainMenuCommands.js';
+import { asksPrograms, connectExitQuestion, exitProgramsKey, keepAsksPrograms } from './rocketbrainExitQuestion.js';
 import { connectDocumentation } from './rocketbrainDocumentation.js';
 import { connectInspectionWidget } from './rocketbrainInspectionWidget.js';
 import type { ActiveTool } from './rocketbrainMenuCommands.js';
@@ -887,7 +889,9 @@ CommandsRegistry.registerCommand('rocketbrain.desktop.sqlDialects', (_, value?: 
 	sqlDialects.rows = new Map(rows.map(([uri, name]) => [projectTestKey(uri), name]));
 	return true;
 });
-const watchSqlDialectRow = (contexts: IContextKeyService): DisposableStore => {
+// SQL and the languages of DuckDB, SQLite and the JDBC consoles: such a file can have a dialect and a data source, whatever its name is (src/inspections/sql-files.js).
+const isSqlLanguage = (language: string | null | undefined): boolean => ['sql', 'duckdb-sql', 'rocketbrain-sqlite', 'rocketbrain-jdbc'].includes(language ?? '');
+const watchSqlDialectRow = (contexts: IContextKeyService, languageOf: (file: URI) => string | null | undefined): DisposableStore => {
 	const key = contexts.createKey<boolean>('rocketbrain.files.sqlFile', false), store = new DisposableStore();
 	let watched: ITreeView | undefined;
 	const views = Registry.as<IViewsRegistry>('workbench.registry.view');
@@ -897,7 +901,7 @@ const watchSqlDialectRow = (contexts: IContextKeyService): DisposableStore => {
 		watched = tree;
 		store.add(tree.onDidChangeSelectionAndFocus(({ focus }) => {
 			const uri = focus?.resourceUri ? URI.revive(focus.resourceUri) : undefined;
-			const file = !!uri && /^rocketbrain\.dbFiles\.file(?:\.|$)/u.test(focus?.contextValue ?? '') && /\.sql$/iu.test(uri.path);
+			const file = !!uri && /^rocketbrain\.dbFiles\.file(?:\.|$)/u.test(focus?.contextValue ?? '') && isSqlLanguage(languageOf(uri));
 			sqlDialects.focus = file ? uri!.toString() : undefined;
 			sqlDialects.name = file ? uri!.path.slice(uri!.path.lastIndexOf('/') + 1) : undefined;
 			key.set(file);
@@ -970,7 +974,7 @@ const homeFileMenuItems: DesktopMenuItem[] = ([
 		title: 'Print…', precondition: ContextKeyExpr.false() } },
 	{ group: '08_power', order: 0, command: { id: 'rocketbrain.desktop.homePowerSaveMode',
 		title: 'Power Save Mode', precondition: ContextKeyExpr.false() } },
-	{ group: '09_exit', order: 0, command: { id: 'workbench.action.quit', title: 'Exit' } },
+	{ group: '09_exit', order: 0, command: { id: 'rocketbrain.desktop.exit', title: 'Exit' } },
 ] as DesktopMenuItem[]).map(item => ({ ...item, rocketbrainHomeOnly: true }));
 // The original empty IntelliJ Home View menu has its own order and entry
 // points. Editor-only routes remain visible but disabled without a document.
@@ -1217,8 +1221,7 @@ Registry.as<{ registerDefaultConfigurations(defaults: { overrides: Record<string
 		// (Editor > General > Appearance > Show hard wrap and visual guides is on).
 		'editor.wordWrapColumn': 120, 'editor.rulers': [120],
 		// Settings > System Settings: the originals ask before the IDE exits. Code OSS desktop defaults to never, and an
-		// extension cannot set an application setting's default. keyboardOnly asks when the window is closed with the keyboard
-		// and leaves Close All Projects and update restarts alone.
+		// extension cannot set an application setting's default. Every value but never asks (rocketbrainExitQuestion.ts).
 		'window.confirmBeforeClose': 'keyboardOnly' } }]);
 
 // File quick search remains available, including ordinary editor navigation providers.
@@ -1830,6 +1833,7 @@ class RocketbrainWorkbench {
 		@IThemeService private readonly themes: IThemeService,
 		@ILifecycleService lifecycle: ILifecycleService,
 		@ICustomEditorLabelService private readonly editorNames: ICustomEditorLabelService,
+		@ILanguageService private readonly languages: ILanguageService,
 	) {
 		this.root = layout.mainContainer;
 		const collectWidgets = () => this.statusBarWidgetMenuItems();
@@ -2415,7 +2419,7 @@ class RocketbrainWorkbench {
 		menuEditorState();
 		const menuEditorChange = this.editors.onDidActiveEditorChange?.(menuEditorState);
 		if (menuEditorChange) this.disposables.add(menuEditorChange);
-		this.disposables.add(watchSqlDialectRow(this.context));
+		this.disposables.add(watchSqlDialectRow(this.context, file => this.languageOfFile(file)));
 		// The editor's Change Dialect row names the dialect of the SQL file in front, which the SQL file toolbar has too.
 		nameEditorSqlDialectRow(() => {
 			const resource = this.editors.activeEditor?.resource, files = this.context.getContextKeyValue<Record<string, string>>('rocketbrain.db.sqlFileToolbar');
@@ -2836,6 +2840,14 @@ class RocketbrainWorkbench {
 			say: (severity, message) => void this.notifications.notify({ severity, message: balloonMessage(message) }), fail: error => void this.notifications.error(error instanceof Error ? error : String(error)), copy: text => void this.nativeHost.writeClipboardText(text),
 			reveal: path => this.nativeHost.showItemInFolder(path), reload: () => this.hostService.reload(), restart: () => this.hostService.restart(), renamed: () => notifyMainMenuChanged([mainMenuId(MenuId.MenubarHelpMenu)]), read: storedText, write: storeText,
 			command: (id, run) => this.disposables.add(CommandsRegistry.registerCommand(id, run)) });
+		this.disposables.add(connectExitQuestion({ root: this.root, id: this.nativeHost.windowId, focusBack: previous => this.focusBack(previous),
+			asks: () => this.configuration.getValue('window.confirmBeforeClose') !== 'never', dontAsk: () => this.configuration.updateValue('window.confirmBeforeClose', 'never', ConfigurationTarget.USER),
+			hasProject: () => this.currentMode() === 'database' || Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0,
+			isBusy: () => this.context.getContextKeyValue('rocketbrain.sqlRunning') === true || [...backgroundJobs].some(job => job.cancel && (job.title || job.message)),
+			// A program that was only attached to goes on.
+			programs: () => (this.debugging?.windows?.running ?? []).filter(run => run.session.configuration.request !== 'attach').map(run => run.name),
+			read: storedText, write: storeText, windowCount: () => this.nativeHost.getWindowCount(), bringToFront: () => this.nativeHost.focusWindow({ mode: 2 /* Force */ }), quit: () => this.nativeHost.quit(),
+			command: (id, run) => this.disposables.add(CommandsRegistry.registerCommand(id, run)) }));
 		connectMigrationMaps({ dialogs: windows.dialogs, command: (id, run) => this.disposables.add(CommandsRegistry.registerCommand(id, (_, request: unknown) => run(request))) });
 		this.disposables.add(connectEmptyEditor({ groups: this.editorGroups, command: (id, run) => this.disposables.add(CommandsRegistry.registerCommand(id, run)) })); void this.commands.executeCommand('rocketbrain.desktop.emptyEditor.connect');
 		this.disposables.add(ideWindows); nameProfilingRow(ideWindows.profiling); nameMigrationRows(() => ownMigrationNames(this.configuration.getValue('rocketbrain.java.migrationMaps'))); void this.commands.executeCommand('rocketbrain.desktop.debugLogs.apply');
@@ -2895,6 +2907,8 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.coverSelected', () => this.launchSelected('coverage')));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.dataSourcesDialog', (_, options?: DataSourcesStart) =>
 			this.openDataSourcesAndDrivers(options ?? { place: this.lastPlace })));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.pickFile', async (accessor, title: string) =>
+			(await accessor.get(IFileDialogService).showOpenDialog({ title, canSelectFiles: true, canSelectFolders: false, canSelectMany: false }))?.[0]?.fsPath));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.importDataSourceFromClipboard', () =>
 			this.openDataSourcesAndDrivers({ importFromClipboard: true })));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newDataSourceDialog', () =>
@@ -2915,7 +2929,7 @@ class RocketbrainWorkbench {
 			(_, request?: URI | { resource: URI; sql?: string; purpose?: 'execute' }) =>
 				this.sqlConsoleToolbarController?.showParameters(request) ?? Promise.resolve(false)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.chooseSqlStatement',
-			(_, request?: { statements?: { label?: unknown; start?: unknown; end?: unknown }[] }) =>
+			(_, request?: { statements?: { label?: unknown; start?: unknown; end?: unknown }[]; selected?: unknown }) =>
 				this.sqlConsoleToolbarController?.chooseStatement(request) ?? Promise.resolve(undefined)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.chooseUnwrap',
 			(_, request?: { choices?: { label?: unknown; keep?: [number, number][]; gone?: [number, number][] }[] }) =>
@@ -4053,8 +4067,8 @@ class RocketbrainWorkbench {
 			const credentialsById: Record<string, { password: string }> = {};
 			if (action === 'apply' || action === 'ok') {
 				for (const [id, password] of passwords) {
-					if (state?.dataSources.find(row => row.id === id)?.engine !== 'custom-jdbc')
-						credentialsById[id] = { password };
+					const row = state?.dataSources.find(item => item.id === id);
+					if (row?.engine !== 'custom-jdbc' || row.keepsPassword) credentialsById[id] = { password };
 				}
 			}
 			try {
@@ -4535,6 +4549,10 @@ class RocketbrainWorkbench {
 							if (type === 'password') passwords.set(state!.selectedId || '', value);
 							else pendingPatch[key] = type === 'number' ? Number(value) : value;
 						}, type);
+				const change = (values: Record<string, unknown>) => { Object.assign(pendingPatch, values); void flush(); };
+				const page: DataSourcePage = { document: content.ownerDocument, state, field: makeField, own: profileField, button: makeButton, edit: change,
+					policy: preserveDrafts && pendingPolicy !== undefined ? pendingPolicy : state.selected.passwordPolicy, keep: value => { pendingPolicy = value; },
+					pickFile: title => this.commands.executeCommand<string>('rocketbrain.desktop.pickFile', title) };
 				const top = this.element('div', 'rb-datasources-top');
 				const name = profileField('Name', 'name'); name.classList.add('rb-datasources-top-name');
 				top.append(name);
@@ -4578,12 +4596,7 @@ class RocketbrainWorkbench {
 					fields.append(profileField(name, key, type));
 				if (state.tab === 'General') {
 					if (customJdbc) {
-						const general = this.element('div', 'rb-datasources-general');
-						const row = (first: HTMLElement, second?: HTMLElement) => {
-							const line = this.element('div', 'rb-datasources-general-row');
-							line.append(first); if (second) { line.append(second); line.classList.add('rb-datasources-general-pair'); }
-							general.append(line); return line;
-						};
+						const { general, row } = dataSourceRows(page.document);
 						const driverChoices = (state.customDrivers || []).filter(item => !item.created)
 							.map(item => ({ value: item.id, label: item.name }));
 						const selectedDriverId = String(profile.driverId || '');
@@ -4601,10 +4614,7 @@ class RocketbrainWorkbench {
 						connectionRow.append(connectionLabel, makeButton('URL only', () => {}));
 						general.append(connectionRow);
 						row(profileField('User', 'user'));
-						const save = makeField('Save', 'never', () => {}, 'text', [{ value: 'never', label: 'Never' }]);
-						const saveSelect = save.children[1] as HTMLSelectElement | undefined;
-						if (saveSelect) saveSelect.disabled = true;
-						row(profileField('Password', 'password', 'password'), save);
+						row(profileField('Password', 'password', 'password'), dataSourceSaveBox(page));
 						row(profileField('URL', 'jdbcUrl'));
 						const note = this.element('p', 'rb-datasources-note');
 						note.textContent = 'The JDBC URL is saved as plain text. Enter credentials in the Password field.';
@@ -4632,17 +4642,9 @@ class RocketbrainWorkbench {
 							}
 						})(); }, false, busy || saved.driverStatus !== 'ready'));
 					} else if (sqlite || duckdb) {
-						const general = this.element('div', 'rb-datasources-general');
-						const row = (first: HTMLElement, second?: HTMLElement) => {
-							const line = this.element('div', 'rb-datasources-general-row');
-							line.append(first); if (second) { line.append(second); line.classList.add('rb-datasources-general-pair'); }
-							general.append(line); return line;
-						};
+						const { general, row } = dataSourceRows(page.document);
 						const driverName = duckdb ? 'DuckDB' : 'SQLite';
-						const driver = makeField('Driver', driverName, () => {}, 'text', [{ value: driverName, label: driverName }]);
-						const driverSelect = driver.children[1] as HTMLSelectElement | undefined;
-						if (driverSelect) driverSelect.disabled = true;
-						row(driver);
+						row(dataSourceOnly(page, 'Driver', driverName));
 						const connectionRow = this.element('div', 'rb-datasources-general-row rb-datasources-connection-row');
 						const connectionLabel = this.element('span', 'rb-datasources-field-label');
 						connectionLabel.textContent = 'Connection type';
@@ -4714,17 +4716,8 @@ class RocketbrainWorkbench {
 						}
 					} else if (localDb) {
 						const connectionType = profile.connectionType === 'url-only' ? 'url-only' : 'default';
-						const general = this.element('div', 'rb-datasources-general');
-						const row = (first: HTMLElement, second?: HTMLElement) => {
-							const line = this.element('div', 'rb-datasources-general-row');
-							line.append(first); if (second) { line.append(second); line.classList.add('rb-datasources-general-pair'); }
-							general.append(line); return line;
-						};
-						const driver = makeField('Driver', 'jTDS (setup pending)', () => {}, 'text',
-							[{ value: 'jTDS (setup pending)', label: 'jTDS (setup pending)' }]);
-						const driverSelect = driver.children[1] as HTMLSelectElement | undefined;
-						if (driverSelect) driverSelect.disabled = true;
-						row(driver);
+						const { general, row } = dataSourceRows(page.document);
+						row(dataSourceOnly(page, 'Driver', 'jTDS (setup pending)'));
 						const connectionRow = this.element('div', 'rb-datasources-general-row rb-datasources-connection-row');
 						const connectionLabel = this.element('span', 'rb-datasources-field-label');
 						connectionLabel.textContent = 'Connection type';
@@ -4793,18 +4786,9 @@ class RocketbrainWorkbench {
 						general.append(note); fields.append(general);
 					} else if (sqlServer || oracle) {
 						const connectionType = oracle && profile.connectionType === 'service' ? 'service' : 'sid';
-						const general = this.element('div', 'rb-datasources-general');
-						const row = (first: HTMLElement, second?: HTMLElement) => {
-							const line = this.element('div', 'rb-datasources-general-row');
-							line.append(first); if (second) { line.append(second); line.classList.add('rb-datasources-general-pair'); }
-							general.append(line); return line;
-						};
+						const { general, row } = dataSourceRows(page.document);
 						const driverName = sqlServer ? 'Microsoft SQL Server' : 'Oracle';
-						const driver = makeField('Driver', driverName, () => {}, 'text',
-							[{ value: driverName, label: driverName }]);
-						const driverSelect = driver.children[1] as HTMLSelectElement | undefined;
-						if (driverSelect) driverSelect.disabled = true;
-						row(driver);
+						row(dataSourceOnly(page, 'Driver', driverName));
 						const connectionRow = this.element('div', 'rb-datasources-general-row rb-datasources-connection-row');
 						const connectionLabel = this.element('span', 'rb-datasources-field-label');
 						connectionLabel.textContent = 'Connection type';
@@ -4832,38 +4816,20 @@ class RocketbrainWorkbench {
 						row(profileField('Host', 'host'), profileField('Port', 'port', 'number'));
 						if (sqlServer) row(profileField('Instance', 'instance'));
 						if (oracle) row(profileField(connectionType === 'sid' ? 'SID' : 'Service', connectionType));
-						const authentication = makeField('Authentication', 'user-password', () => {}, 'text',
-							[{ value: 'user-password', label: 'User & Password' }]);
-						const authSelect = authentication.children[1] as HTMLSelectElement | undefined;
-						if (authSelect) authSelect.disabled = true;
-						row(authentication);
+						row(dataSourceOnly(page, 'Authentication', 'user-password', 'User & Password'));
 						row(profileField('User', 'user'));
-						const save = makeField('Save', 'never', () => {}, 'text', [{ value: 'never', label: 'Never' }]);
-						const saveSelect = save.children[1] as HTMLSelectElement | undefined;
-						if (saveSelect) saveSelect.disabled = true;
-						row(profileField('Password', 'password', 'password'), save);
+						row(profileField('Password', 'password', 'password'), dataSourceSaveBox(page));
 						if (sqlServer) row(profileField('Database', 'database'));
-						const url = makeField('URL', String(profile.jdbcUrl || ''), () => {});
-						const urlInput = url.children[1] as HTMLInputElement | undefined;
-						if (urlInput) urlInput.readOnly = true;
-						row(url);
+						row(dataSourceUrl(page));
 						const note = this.element('p', 'rb-datasources-note');
 						note.textContent = sqlServer ?
-							'Default TCP connection with Microsoft JDBC driver. A named instance uses instance discovery with Port left at 1433; clear Instance to connect by port. TLS certificate verification is required. URL only and other authentication modes are unavailable.' :
+							'Default TCP connection with Microsoft JDBC driver. A named instance uses instance discovery with Port left at 1433; clear Instance to connect by port. The connection is encrypted; SSH/SSL says whether the certificate of the server is checked. URL only and other authentication modes are unavailable.' :
 							'Oracle Thin with SID or Service name and User & Password is available. TNS, Long, URL only, OCI, SYSDBA, SYSOPER, Kerberos, No auth, and SSL are unavailable.';
 						general.append(note); fields.append(general);
 					} else if (h2) {
 						const connectionType = String(profile.connectionType || 'remote');
-						const general = this.element('div', 'rb-datasources-general');
-						const row = (first: HTMLElement, second?: HTMLElement) => {
-							const line = this.element('div', 'rb-datasources-general-row');
-							line.append(first); if (second) { line.append(second); line.classList.add('rb-datasources-general-pair'); }
-							general.append(line); return line;
-						};
-						const driver = makeField('Driver', 'H2', () => {}, 'text', [{ value: 'H2', label: 'H2' }]);
-						const driverSelect = driver.children[1] as HTMLSelectElement | undefined;
-						if (driverSelect) driverSelect.disabled = true;
-						row(driver);
+						const { general, row } = dataSourceRows(page.document);
+						row(dataSourceOnly(page, 'Driver', 'H2'));
 						const connectionRow = this.element('div', 'rb-datasources-general-row rb-datasources-connection-row');
 						const connectionLabel = this.element('span', 'rb-datasources-field-label');
 						connectionLabel.textContent = 'Connection type';
@@ -4893,33 +4859,20 @@ class RocketbrainWorkbench {
 							})(); });
 							row(profileField('H2 .mv.db file', 'file'), browse);
 						}
-						const authentication = makeField('Authentication', 'user-password', () => {}, 'text',
-							[{ value: 'user-password', label: 'User & Password' }]);
-						const authSelect = authentication.children[1] as HTMLSelectElement | undefined;
-						if (authSelect) authSelect.disabled = true;
-						row(authentication);
+						row(dataSourceOnly(page, 'Authentication', 'user-password', 'User & Password'));
 						row(profileField('User', 'user'));
-						const save = makeField('Save', 'never', () => {}, 'text', [{ value: 'never', label: 'Never' }]);
-						const saveSelect = save.children[1] as HTMLSelectElement | undefined;
-						if (saveSelect) saveSelect.disabled = true;
-						row(profileField('Password', 'password', 'password'), save);
+						row(profileField('Password', 'password', 'password'), dataSourceSaveBox(page));
 						const url = profileField('URL', 'jdbcUrl');
 						const urlInput = url.children[1] as HTMLInputElement | undefined;
 						if (urlInput) urlInput.readOnly = connectionType !== 'url-only';
 						row(url);
 						const note = this.element('p', 'rb-datasources-note');
-						note.textContent = 'Remote currently supports loopback TCP only. Embedded and URL only accept existing local files in read-only mode. In-memory needs a persistent JDBC worker. Test and Apply review the exact local driver JAR.';
+						note.textContent = 'Remote opens an existing database of an H2 server over TCP. Embedded opens an existing local file in read-only mode, and URL only takes either. In-memory needs a persistent JDBC worker. Test and Apply review the exact local driver JAR.';
 						general.append(note); fields.append(general);
 					} else if (hsqldb || derby) {
 						const connectionType = String(profile.connectionType || (derby ? 'embedded' : 'remote'));
-						const general = this.element('div', 'rb-datasources-general');
-						const row = (first: HTMLElement, second?: HTMLElement) => {
-							const line = this.element('div', 'rb-datasources-general-row');
-							line.append(first); if (second) { line.append(second); line.classList.add('rb-datasources-general-pair'); }
-							general.append(line); return line;
-						};
-						const engineName = derby ? 'Derby' : 'HSQLDB';
-						const localDriver = engineName + ' (Local)', remoteDriver = engineName + (derby ? ' (Remote · unavailable)' : ' (Remote)');
+						const { general, row } = dataSourceRows(page.document);
+						const localDriver = derby ? 'Apache Derby (Embedded)' : 'HSQLDB (Local)', remoteDriver = derby ? 'Apache Derby (Remote)' : 'HSQLDB (Remote)';
 						const driver = makeField('Driver', connectionType === 'embedded' ? localDriver : remoteDriver, value => {
 							void (async () => { if (await flush()) await command('edit', {
 								values: { connectionType: value === localDriver ? 'embedded' : 'remote' }
@@ -4931,13 +4884,13 @@ class RocketbrainWorkbench {
 						const label = this.element('span', 'rb-datasources-field-label'); label.textContent = 'Connection type';
 						const choices = this.element('div', 'rb-datasources-connection-choices');
 						const available = connectionType === 'embedded' ?
-							[{ name: 'Embedded', active: true }, { name: 'In-memory', active: false }, { name: 'URL only', active: false }] :
+							[{ name: derby ? 'default' : 'Embedded', active: true }, { name: derby ? 'In-Memory' : 'In-memory', active: false }, { name: 'URL only', active: false }] :
 							[{ name: 'default', active: true }, { name: 'URL only', active: false }];
 						for (const choice of available) {
 							const button = makeButton(choice.name, () => {}, false, !choice.active);
 							button.setAttribute('aria-pressed', String(choice.active));
 							button.classList.toggle('rb-datasources-selected', choice.active);
-							if (!choice.active) button.title = choice.name === 'In-memory' ?
+							if (!choice.active) button.title = choice.name !== 'URL only' ?
 								'In-memory is not available in this connection route.' : 'URL only requires separate URL validation.';
 							choices.append(button);
 						}
@@ -4950,53 +4903,24 @@ class RocketbrainWorkbench {
 								if (picked) { pendingPatch.path = picked; await flush(); }
 							})(); });
 							row(profileField('Path', 'path'), browse);
-							if (!derby) row(profileField('Database', 'database'));
-							const ifExists = makeField(derby ? 'Create Database' : 'If Exists', derby ? 'false' : 'true',
-								() => {}, 'text', derby ? [{ value: 'false', label: 'Off' }] : [{ value: 'true', label: 'On' }]);
-							const select = ifExists.children[1] as HTMLSelectElement | undefined;
-							if (select) select.disabled = true;
-							row(ifExists);
-						} else {
-							row(profileField('Host', 'host'), profileField('Port', 'port', 'number'));
-							row(profileField('Database', 'database'));
-						}
-						const auth = makeField('Authentication', 'user-password', () => {}, 'text',
-							[{ value: 'user-password', label: 'User & Password' }]);
-						const authSelect = auth.children[1] as HTMLSelectElement | undefined;
-						if (authSelect) authSelect.disabled = true;
-						row(auth); row(profileField('User', 'user'));
-						const save = makeField('Save', 'never', () => {}, 'text', [{ value: 'never', label: 'Never' }]);
-						const saveSelect = save.children[1] as HTMLSelectElement | undefined;
-						if (saveSelect) saveSelect.disabled = true;
-						row(profileField('Password', 'password', 'password'), save);
-						const url = makeField('URL', String(profile.jdbcUrl || ''), () => {});
-						const urlInput = url.children[1] as HTMLInputElement | undefined;
-						if (urlInput) urlInput.readOnly = true;
-						row(url);
+						} else row(profileField('Host', 'host'), profileField('Port', 'port', 'number'));
+						row(dataSourceOnly(page, 'Authentication', 'user-password', 'User & Password')); row(profileField('User', 'user'));
+						row(profileField('Password', 'password', 'password'), dataSourceSaveBox(page));
+						const exists = connectionType === 'embedded' ? dataSourceFixedCheck(page, derby ? 'Create Database' : 'If Exists', !derby,
+							'Only a database that exists is opened.') : undefined;
+						if (derby && exists) row(exists); else row(profileField('Database', 'database'), exists);
+						row(dataSourceUrl(page));
 						const note = this.element('p', 'rb-datasources-note');
 						note.textContent = derby ?
-							'Embedded opens an existing Derby database directory with one read-only JDBC session. Remote, In-memory, and URL only are unavailable.' :
-							'Embedded opens an existing database without creating files. Remote uses loopback HSQL protocol. In-memory and URL only are unavailable in this read-only route.';
+							'Embedded opens an existing Derby database directory with one read-only JDBC session. Remote opens an existing database of a Derby network server. In-memory and URL only are unavailable.' :
+							'Embedded opens an existing database without creating files. Remote opens a database of an HSQLDB server over TCP. In-memory and URL only are unavailable in this read-only route.';
 						general.append(note); fields.append(general);
 					} else if (dynamoDbLocal) {
-						const general = this.element('div', 'rb-datasources-general');
-						const row = (first: HTMLElement, second?: HTMLElement) => {
-							const line = this.element('div', 'rb-datasources-general-row');
-							line.append(first); if (second) { line.append(second); line.classList.add('rb-datasources-general-pair'); }
-							general.append(line);
-						};
-						const driver = makeField('Driver', 'Amazon DynamoDB Local', () => {}, 'text',
-							[{ value: 'Amazon DynamoDB Local', label: 'Amazon DynamoDB Local' }]);
-						const driverSelect = driver.children[1] as HTMLSelectElement | undefined;
-						if (driverSelect) driverSelect.disabled = true;
-						row(driver);
+						const { general, row } = dataSourceRows(page.document);
+						row(dataSourceOnly(page, 'Driver', 'Amazon DynamoDB Local'));
 						row(profileField('Host', 'host'), profileField('Port', 'port', 'number'));
 						row(profileField('Region', 'region'));
-						const auth = makeField('Authentication', 'no-auth', () => {}, 'text',
-							[{ value: 'no-auth', label: 'Local dummy credentials' }]);
-						const authSelect = auth.children[1] as HTMLSelectElement | undefined;
-						if (authSelect) authSelect.disabled = true;
-						row(auth);
+						row(dataSourceOnly(page, 'Authentication', 'no-auth', 'Local dummy credentials'));
 						const endpoint = makeField('Endpoint', String(profile.jdbcUrl || ''), () => {});
 						const endpointInput = endpoint.children[1] as HTMLInputElement | undefined;
 						if (endpointInput) endpointInput.readOnly = true;
@@ -5005,18 +4929,9 @@ class RocketbrainWorkbench {
 						note.textContent = 'DynamoDB Local on this computer. Test and Apply use the local endpoint. AWS Profile and cloud endpoints are not available. The console supports read-only PartiQL SELECT of observed tables.';
 						general.append(note); fields.append(general);
 					} else if (firebird || clickhouse) {
-						const general = this.element('div', 'rb-datasources-general');
-						const row = (first: HTMLElement, second?: HTMLElement) => {
-							const line = this.element('div', 'rb-datasources-general-row');
-							line.append(first); if (second) { line.append(second); line.classList.add('rb-datasources-general-pair'); }
-							general.append(line); return line;
-						};
+						const { general, row } = dataSourceRows(page.document);
 						const driverName = clickhouse ? 'ClickHouse' : 'Firebird (Basic)';
-						const driver = makeField('Driver', driverName, () => {}, 'text',
-							[{ value: driverName, label: driverName }]);
-						const driverSelect = driver.children[1] as HTMLSelectElement | undefined;
-						if (driverSelect) driverSelect.disabled = true;
-						row(driver);
+						row(dataSourceOnly(page, 'Driver', driverName));
 						const connectionRow = this.element('div', 'rb-datasources-general-row rb-datasources-connection-row');
 						const connectionLabel = this.element('span', 'rb-datasources-field-label');
 						connectionLabel.textContent = 'Connection type';
@@ -5047,33 +4962,18 @@ class RocketbrainWorkbench {
 						const userField = profileField('User', 'user');
 						if (clickhouse && authMode === 'no-auth') (userField.children[1] as HTMLInputElement).disabled = true;
 						row(userField);
-						const save = makeField('Save', 'never', () => {}, 'text', [{ value: 'never', label: 'Never' }]);
-						const saveSelect = save.children[1] as HTMLSelectElement | undefined;
-						if (saveSelect) saveSelect.disabled = true;
 						const passwordField = profileField('Password', 'password', 'password');
 						if (clickhouse && authMode === 'no-auth') (passwordField.children[1] as HTMLInputElement).disabled = true;
-						row(passwordField, save);
-						const url = makeField('URL', String(profile.jdbcUrl || ''), () => {});
-						const urlInput = url.children[1] as HTMLInputElement | undefined;
-						if (urlInput) urlInput.readOnly = true;
-						row(url);
+						row(passwordField, dataSourceSaveBox(page));
+						row(dataSourceUrl(page));
 						const note = this.element('p', 'rb-datasources-note');
 						note.textContent = clickhouse ?
 							'The HTTP JDBC connection uses a local JAR you approve. The console accepts simple SELECT of observed tables and views. Use a least-privilege database account.' :
-							'Jaybird TCP connection. Database accepts a Firebird alias or absolute .fdb server path. The console accepts simple SELECT of observed tables and views. SELECT can invoke server-side code with effects; use a least-privilege database account.';
+							'Jaybird TCP connection. Database is an alias or the path of the file on the server. The console accepts simple SELECT of observed tables and views. SELECT can invoke server-side code with effects; use a least-privilege database account.';
 						general.append(note); fields.append(general);
 					} else if (cockroach) {
-						const general = this.element('div', 'rb-datasources-general');
-						const row = (first: HTMLElement, second?: HTMLElement) => {
-							const line = this.element('div', 'rb-datasources-general-row');
-							line.append(first); if (second) { line.append(second); line.classList.add('rb-datasources-general-pair'); }
-							general.append(line); return line;
-						};
-						const driver = makeField('Driver', 'CockroachDB', () => {}, 'text',
-							[{ value: 'CockroachDB', label: 'CockroachDB' }]);
-						const driverSelect = driver.children[1] as HTMLSelectElement | undefined;
-						if (driverSelect) driverSelect.disabled = true;
-						row(driver);
+						const { general, row } = dataSourceRows(page.document);
+						row(dataSourceOnly(page, 'Driver', 'CockroachDB'));
 						const connectionRow = this.element('div', 'rb-datasources-general-row rb-datasources-connection-row');
 						const connectionLabel = this.element('span', 'rb-datasources-field-label');
 						connectionLabel.textContent = 'Connection type';
@@ -5098,30 +4998,16 @@ class RocketbrainWorkbench {
 							const input = password.children[1] as HTMLInputElement | undefined;
 							if (input) input.disabled = true;
 						}
-						const save = makeField('Save', 'never', () => {}, 'text', [{ value: 'never', label: 'Never' }]);
-						const saveSelect = save.children[1] as HTMLSelectElement | undefined;
-						if (saveSelect) saveSelect.disabled = true;
-						row(password, save);
+						row(password, dataSourceSaveBox(page));
 						row(profileField('Database', 'database'));
-						const url = makeField('URL', String(profile.jdbcUrl || ''), () => {});
-						const urlInput = url.children[1] as HTMLInputElement | undefined;
-						if (urlInput) urlInput.readOnly = true;
-						row(url);
+						row(dataSourceUrl(page));
 						const note = this.element('p', 'rb-datasources-note');
-						note.textContent = 'The JDBC URL is computed from Host, Port, Database and the verified TLS setting. Serverless cluster options are unavailable.';
+						note.textContent = 'The JDBC URL is computed from Host, Port, Database and the choices of SSH/SSL. Serverless cluster options are unavailable.';
 						general.append(note); fields.append(general);
 					} else if (postgreSql) {
 						const connectionType = profile.connectionType === 'url-only' ? 'url-only' : 'default';
-						const general = this.element('div', 'rb-datasources-general');
-						const row = (first: HTMLElement, second?: HTMLElement) => {
-							const line = this.element('div', 'rb-datasources-general-row');
-							line.append(first); if (second) { line.append(second); line.classList.add('rb-datasources-general-pair'); }
-							general.append(line); return line;
-						};
-						const driver = makeField('Driver', 'PostgreSQL', () => {}, 'text', [{ value: 'PostgreSQL', label: 'PostgreSQL' }]);
-						const driverSelect = driver.children[1] as HTMLSelectElement | undefined;
-						if (driverSelect) { driverSelect.disabled = true; driverSelect.setAttribute('title', 'Change the approved driver in Driver Versions'); }
-						row(driver);
+						const { general, row } = dataSourceRows(page.document);
+						row(dataSourceOnly(page, 'Driver', 'PostgreSQL'));
 						const connectionRow = this.element('div', 'rb-datasources-general-row rb-datasources-connection-row');
 						const connectionLabel = this.element('span', 'rb-datasources-field-label');
 						connectionLabel.textContent = 'Connection type';
@@ -5141,20 +5027,9 @@ class RocketbrainWorkbench {
 							for (const control of [host.children[1], port.children[1]] as HTMLInputElement[]) control.disabled = true;
 						}
 						row(host, port);
-						const authentication = makeField('Authentication', 'user-password', () => {}, 'text',
-							[{ value: 'user-password', label: 'User & Password' }]);
-						const authSelect = authentication.children[1] as HTMLSelectElement | undefined;
-						if (authSelect) { authSelect.disabled = true; authSelect.setAttribute('title', 'Other PostgreSQL authentication modes are unavailable'); }
-						row(authentication);
+						row(dataSourceOnly(page, 'Authentication', 'user-password', 'User & Password'));
 						row(profileField('User', 'user'));
-						const save = makeField('Save password', preserveDrafts && pendingPolicy !== undefined ? pendingPolicy :
-							state.selected.passwordPolicy, value => { pendingPolicy = value; }, 'text',
-							state.passwordPolicies.map(policy => ({ value: policy.id,
-								label: policy.id === 'forSession' ? 'For session' :
-									policy.id === 'untilRestart' ? 'Until restart' :
-										policy.id === 'forever' ? 'Forever' : 'Never', disabled: !policy.enabled })));
-						save.children[0].textContent = 'Save';
-						row(profileField('Password', 'password', 'password'), save);
+						row(profileField('Password', 'password', 'password'), dataSourceSaveBox(page));
 						const database = profileField('Database', 'database');
 						if (connectionType === 'url-only') {
 							const control = database.children[1] as HTMLInputElement | undefined; if (control) control.disabled = true;
@@ -5165,8 +5040,8 @@ class RocketbrainWorkbench {
 						if (urlInput) urlInput.readOnly = connectionType !== 'url-only';
 						row(url);
 						const note = this.element('p', 'rb-datasources-note');
-							note.textContent = connectionType === 'url-only' ?
-							'URL only accepts one PostgreSQL host, an explicit port, and a database. TLS and schema settings remain separate.' :
+						note.textContent = connectionType === 'url-only' ?
+							'One PostgreSQL host and database, with options after ?, such as sslmode, currentSchema, connectTimeout or ApplicationName. User and password have their own fields.' :
 							'URL preview only. Connection security and schema settings are applied when connecting.';
 						general.append(note); fields.append(general);
 					} else {
@@ -5175,13 +5050,8 @@ class RocketbrainWorkbench {
 						const provider = providerId === 'mariadb' ? 'MariaDB' :
 							providerId === 'mysql' ? 'MySQL' : 'MySQL / MariaDB';
 						const connectionType = String(profile.connectionType || 'default');
-						const general = this.element('div', 'rb-datasources-general');
+						const { general, row } = dataSourceRows(page.document);
 						if (connectionType === 'default') general.classList.add('rb-datasources-mysql-tcp');
-						const row = (first: HTMLElement, second?: HTMLElement) => {
-							const line = this.element('div', 'rb-datasources-general-row');
-							line.append(first); if (second) { line.append(second); line.classList.add('rb-datasources-general-pair'); }
-							general.append(line); return line;
-						};
 						const driver = makeField('Driver', providerId, value => { pendingPatch.provider = value; void flush(); },
 							'text', providerId === 'mysql-family' ? [
 								{ value: 'mysql-family', label: 'MySQL / MariaDB' },
@@ -5229,13 +5099,7 @@ class RocketbrainWorkbench {
 						row(authentication).classList.add('rb-datasources-auth-row');
 						row(profileField('User', 'user'));
 						if (authMode !== 'no-auth') {
-							const save = makeField('Save', preserveDrafts && pendingPolicy !== undefined ? pendingPolicy :
-								state.selected.passwordPolicy, value => { pendingPolicy = value; }, 'text',
-								state.passwordPolicies.map(policy => ({ value: policy.id,
-									label: policy.id === 'forSession' ? 'For session' :
-										policy.id === 'untilRestart' ? 'Until restart' :
-										policy.id === 'forever' ? 'Forever' : 'Never', disabled: !policy.enabled })));
-							row(profileField('Password', 'password', 'password'), save);
+							row(profileField('Password', 'password', 'password'), dataSourceSaveBox(page));
 						}
 						if (connectionType !== 'url-only') row(profileField('Database', 'database')).classList.add('rb-datasources-database-row');
 						if (connectionType !== 'unix-socket') {
@@ -5258,6 +5122,7 @@ class RocketbrainWorkbench {
 						}
 						fields.append(general);
 					}
+					fields.append(...dataSourceWarnings(page));
 				} else if (state.tab === 'Options') {
 					if (sqlite || duckdb) {
 						const note = this.element('p', 'rb-datasources-note');
@@ -5299,43 +5164,8 @@ class RocketbrainWorkbench {
 							['none', 'red', 'orange', 'yellow', 'green', 'blue', 'purple'].map(value => ({ value, label: value }))));
 					}
 				} else if (state.tab === 'SSH/SSL') {
-					if (sqlite || duckdb) {
-						const note = this.element('p', 'rb-datasources-note');
-						note.textContent = duckdb ? 'This local DuckDB file does not use a network tunnel or TLS.' :
-							'This local SQLite file does not use a network tunnel or TLS.';
-						fields.append(note);
-					} else if (sqlServer || localDb || oracle || h2 || hsqldb || derby || firebird || clickhouse || dynamoDbLocal || customJdbc) {
-						const note = this.element('p', 'rb-datasources-note');
-						note.textContent = dynamoDbLocal ? 'DynamoDB Local is restricted to this computer. SSH and TLS are unavailable in this route.' :
-						localDb ? 'LocalDB uses a Windows local named pipe. SSH and remote TLS do not apply to this setup preview.' :
-							customJdbc ? 'SSH and TLS settings for this JDBC source are unavailable here.' :
-								h2 ? 'H2 remote connections are currently limited to loopback TCP. SSH and TLS configuration are unavailable.' :
-								hsqldb ? 'HSQLDB SSH and TLS settings are unavailable in this connection route.' : derby ?
-								'Apache Derby SSH and TLS settings are unavailable in this connection route.' : sqlServer ?
-							'Microsoft JDBC encryption and server certificate verification are required. Custom trust stores and SSH tunnels are unavailable here.' :
-								firebird ? 'Firebird SSH and TLS settings are unavailable in this connection route.' :
-								clickhouse ? 'ClickHouse SSH and TLS settings are unavailable in this connection route.' :
-								'Oracle SSH and SSL connection settings are unavailable.';
-						fields.append(note);
-						} else if (cockroach) {
-							fields.append(makeField('TLS', String(profile.tlsMode || 'loopback'), value => {
-								pendingPatch.tlsMode = value; void flush();
-							}, 'text', [{ value: 'loopback', label: 'Loopback only, no TLS' },
-							{ value: 'verify-full', label: 'Verify certificate and hostname' }]));
-						if (profile.tlsMode === 'verify-full') field('Root CA file', 'ca');
-						const note = this.element('p', 'rb-datasources-note');
-							note.textContent = 'External CockroachDB clusters require verified TLS and a local root CA. SSH tunnels, client certificates and Serverless cluster options are unavailable.';
-						fields.append(note);
-						} else if (postgreSql) {
-						fields.append(makeField('TLS', String(profile.postgresqlTls || 'loopback'), value => {
-							pendingPatch.postgresqlTls = value; void flush();
-						}, 'text', [{ value: 'loopback', label: 'Loopback only, no TLS' },
-							{ value: 'verify-full', label: 'Verify certificate and hostname' }]));
-						if (profile.postgresqlTls === 'verify-full') field('Root CA file', 'ca');
-						const note = this.element('p', 'rb-datasources-note');
-							note.textContent = 'Non-loopback PostgreSQL connections require a local CA file and verified TLS. SSH tunnel settings are unavailable here.';
-						fields.append(note);
-					} else {
+					const own = dataSourceSslPage(page);
+					if (own) fields.append(...own); else {
 					const tls = profile.tls as Record<string, unknown> | undefined;
 					fields.append(makeField('TLS', String(tls?.mode || 'disabled'), value => {
 						pendingPatch.tls = value === 'verify' ? { mode: 'verify', serverName: String(tls?.serverName || '') } : { mode: 'disabled' };
@@ -5349,7 +5179,10 @@ class RocketbrainWorkbench {
 				} else if (state.tab === 'Schemas') {
 					const mysqlSchema = state.selected.engine === 'mysql' || state.selected.engine === 'mariadb';
 					if (!sqlite && !duckdb && !sqlServer && !localDb && !oracle && !h2 && !hsqldb && !derby && !cockroach && !firebird && !clickhouse && !dynamoDbLocal && !customJdbc && !mysqlSchema) field('Database', 'database');
-						if (postgreSql || cockroach) field('Schema', 'schema');
+					if (postgreSql || cockroach) {
+						const schema = profileField('Schema', 'schema');
+						(schema.children[1] as HTMLInputElement).disabled = state.selected.urlFields?.includes('schema') === true; fields.append(schema);
+					}
 					if (mysqlSchema) {
 						const schema = state.schemaSelection;
 						if (schema?.available && schema.sourceId === state.selectedId) {
@@ -9240,6 +9073,12 @@ class RocketbrainWorkbench {
 		return { run: buttons?.get('Run Java'), debug: buttons?.get('Debug Java'), stop: buttons?.get('Stop') };
 	}
 
+	/** The language of a file: the one Override File Type gave it, else that of its open text, else what its name and files.associations say. */
+	private languageOfFile(file: URI): string | null {
+		const given = this.context.getContextKeyValue<Record<string, string>>('rocketbrain.fileTypeOverrides.languages')?.[file.toString()];
+		return given ?? this.textFiles.files.get(file)?.textEditorModel?.getLanguageId() ?? this.languages.guessLanguageIdByFilepathOrFirstLine(file);
+	}
+
 	private runWidgetHost(): RunWidgetHost {
 		return { root: this.root, dialogs: this.fileActionsHost(), widget: this.runConfigurationWidget, buttons: () => this.runButtons(),
 			run: <T>(command: string, argument?: unknown) => this.commands.executeCommand<T>(command, argument),
@@ -9247,7 +9086,7 @@ class RocketbrainWorkbench {
 			file: () => this.editors.activeEditor?.resource?.path ?? '', caret: () => { const line = (this.editors.activeTextEditorControl as ICodeEditor | undefined)?.getPosition?.()?.lineNumber; return line === undefined ? undefined : line - 1; },
 			ready: () => !this.disposed && this.currentMode() === 'java' && this.context.getContextKeyValue('isWorkspaceTrusted') === true &&
 				Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0,
-			script: () => { const path = this.currentMode() === 'database' ? this.editors.activeEditor?.resource?.path : undefined; return path && /\.sql$/iu.test(path) ? path.slice(path.lastIndexOf('/') + 1) : undefined; },
+			script: () => { const file = this.currentMode() === 'database' ? this.editors.activeEditor?.resource : undefined; return file && isSqlLanguage(this.languageOfFile(file)) ? file.path.slice(file.path.lastIndexOf('/') + 1) : undefined; },
 			edit: id => { void this.commands.executeCommand('rocketbrain.desktop.runConfigurationsDialog', id ? { selectedId: id } : undefined); }, show: item => this.debugging?.reveal(item),
 			read: key => this.layoutStorage?.getItem(key) ?? null, write: (key, value) => this.layoutStorage?.setItem(key, value),
 			named: names => { nameMainMenuRunRows(names); this.runnableFileContext?.set(names?.context !== undefined); this.runnableTestsContext?.set(names?.tests === true); notifyMainMenuChanged([mainMenuId(MenuId.MenubarDebugMenu)]); } };
@@ -14407,6 +14246,7 @@ class RocketbrainWorkbench {
 			if (key === hideToolWindowsOnEditorTabDoubleClickStorageKey) return this.hideToolWindowsOnEditorTabDoubleClick;
 			if (key === 'rocketbrain.workbench.toolWindowBarsVisible') return this.layout.isVisible(Parts.ACTIVITYBAR_PART);
 			if (key === 'rocketbrain.workbench.toolWindowNames') return this.showToolWindowNames;
+			if (key === exitProgramsKey) return asksPrograms(this.layoutStorage?.getItem(key) ?? null) ? 'ask' : 'terminate';
 			throw new Error(`Unknown layout setting: ${key}`);
 		};
 		const applyLayoutValue = (key: string, value: boolean): void => {
@@ -17243,6 +17083,10 @@ class RocketbrainWorkbench {
 					message = 'Filter history size must be a whole number between 0 and 100.';
 					updateFooter(); return false;
 				}
+				if (draft.field.key === 'rocketbrain.database.dataEditor.pageSize' && !Number.isInteger(number)) {
+					message = 'Page size must be a whole number between 1 and 2147483647.';
+					updateFooter(); return false;
+				}
 				if (draft.field.key === 'rocketbrain.workbench.findPreviewMaxResults' && !Number.isInteger(number)) {
 					message = 'Search preview maximum must be a whole number between 1 and 10000.';
 					updateFooter(); return false;
@@ -17362,6 +17206,7 @@ class RocketbrainWorkbench {
 					}
 				} else if (draft.field.source === 'layout') {
 						if (draft.field.key === mainMenuPlacementStorageKey) await this.saveMainMenuPlacement(String(value));
+						else if (draft.field.key === exitProgramsKey) this.layoutStorage?.setItem(exitProgramsKey, keepAsksPrograms(this.layoutStorage.getItem(exitProgramsKey), value !== 'terminate'));
 						else applyLayoutValue(draft.field.key, Boolean(value));
 					}
 					else {

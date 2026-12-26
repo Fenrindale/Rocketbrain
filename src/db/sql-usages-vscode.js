@@ -9,6 +9,7 @@ const { parseSql, LIMITS } = require('./sql-tree');
 const { treePlace, upwards } = require('./tree-place');
 const { connectedProfile, rowSource } = require('./row-source');
 const { unreadTables, withColumns } = require('./named-columns');
+const { findSqlFiles } = require('../inspections/sql-files');
 
 const SAVED = 'rocketbrain.sql.findUsagesOptions', PROJECT = Object.freeze({ id: 'project', label: 'Project Files' }), ALL = 'All Places';
 const EXCLUDE = '**/{.git,.idea,.gradle,node_modules,target,build,out,dist,.vscode-test}/**', MAX_FILES = 2000, KEPT = 20;
@@ -105,7 +106,7 @@ function registerSqlUsages(vscode, { context, database, live }) {
     if (source.id) {
       for (const path of await database.consoleFilesOf?.(source.id).catch(() => []) ?? []) add(vscode.Uri.file(path), true);
       for (const [uri, id] of attached) if (id === source.id) add(vscode.Uri.parse(uri), false);
-    } else for (const uri of await vscode.workspace.findFiles('**/*.sql', EXCLUDE, MAX_FILES)) if (!attached.has(uri.toString()) && !consoleOf(uri)) add(uri, false);
+    } else for (const uri of (await findSqlFiles(vscode, { exclude: EXCLUDE, most: MAX_FILES })).uris) if (!attached.has(uri.toString()) && !consoleOf(uri)) add(uri, false);
     return [...files.values()];
   }
   async function textOf(uri) {

@@ -64,6 +64,6 @@ test('HSQLDB central dialog rejects unsupported modes before backend Test or App
     /URL only/);
   await assert.rejects(dialog.dispatch({ action: 'edit', values: { jdbcUrl: 'jdbc:hsqldb:mem:fake' } }),
     /unsupported/);
-  assert.equal(dialog.snapshot().selected.profile.connectionType, 'remote');
+  assert.equal(dialog.snapshot().selected.profile.connectionType, 'embedded');
   dialog.dispose();
 });

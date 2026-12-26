@@ -110,6 +110,20 @@ test('a top-level UNION asks for its branch like DataGrip, and a caret at the en
   const cte = 'WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM c WHERE x<1200) SELECT x FROM c';
   assert.equal(resolveQueryExecution({ text: cte, caretOffset: cte.length }).kind, 'execute');
 });
+test('all of the text is offered behind the statement when there is more than one, only to who asks for it', () => {
+  const ask = (text, caretOffset, settings) => { const { kind, reason, candidates = [], selected } = resolveQueryExecution({ text, caretOffset, noBackslashEscapes: false, wholeScript: true }, settings); return [kind, reason, selected, ...candidates.map(item => (item.isScript ? 'all: ' : '') + item.sql)]; };
+  const three = '\n-- numbers\nSELECT 1;\nSELECT 2;\nSELECT 3;\n', whole = `all: ${three.trim()}`;
+  // The first, one between two others and the last one.
+  for (const number of [1, 2, 3]) assert.deepEqual(ask(three, three.indexOf(`SELECT ${number}`) + 2).slice(0, 3), ['reviewRequired', 'several-statements', 0], String(number));
+  assert.deepEqual(ask(three, three.indexOf('SELECT 2')).slice(3), ['SELECT 2;', whole]);
+  const nested = 'SELECT (SELECT 2) + 1; SELECT 3;';
+  assert.deepEqual(ask(nested, 10), ['reviewRequired', 'nested-query-scope', 1, 'SELECT 2', 'SELECT (SELECT 2) + 1;', `all: ${nested}`]);
+  assert.deepEqual(ask('SELECT 1; -- the end\n', 3), ['execute', undefined, undefined], 'a comment is no statement'); assert.equal(ask(';SELECT 1;;\n;', 3)[0], 'execute', 'a semicolon alone is none either'); assert.equal(ask(';;SELECT 1;; SELECT 2;', 4)[1], 'several-statements');
+  for (const at of [0, 1, 2]) assert.equal(ask(';;', at)[0], 'none', 'and it is not sent');
+  assert.deepEqual(ask(three, 3), ['none', 'caret-outside-statement', undefined]);
+  assert.deepEqual(ask(three, three.indexOf('SELECT 2'), { ...DEFAULTS, executeCaretInside: 'Smallest statement' }), ['execute', undefined, undefined]);
+  assert.equal(resolveQueryExecution({ text: three, caretOffset: three.indexOf('SELECT 2') }).kind, 'execute', 'Explain Plan and Execute to File work on one statement');
+});
 test('unimplemented policies stop execution rather than silently falling back', () => {
   const text = 'SELECT 1;';
   assert.throws(() => resolveQueryExecution({ text, caretOffset: 2 },

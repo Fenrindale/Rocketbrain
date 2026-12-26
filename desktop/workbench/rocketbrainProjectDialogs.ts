@@ -15,7 +15,8 @@ export interface ProjectDialogHost {
 }
 // wide: alone in its line.
 // hint: gray words below the label.
-export interface ProjectCheck { id: string; label: string; checked?: boolean; off?: boolean; wide?: boolean; hint?: string }
+// under: the box that has to be ticked for this one to be there.
+export interface ProjectCheck { id: string; label: string; checked?: boolean; off?: boolean; wide?: boolean; hint?: string; under?: string }
 // at: the module, package, class and method a usage stands in.
 export interface ProjectConflict { at: { text: string; icon?: string }[]; detail?: string; file: string; text: string; line: number; from: number; to: number; source: string[]; first: number }
 export interface ProjectDialogRequest {
@@ -193,6 +194,11 @@ function projectForm(host: GitDialogHost, request: ProjectDialogRequest): Promis
 		const checks = (request.checks ?? []).map(item => {
 			const made = gitChoice(document, 'checkbox', item.label, item.checked === true, '', item.hint ?? ''); made.input.disabled = item.off === true; if (item.wide) made.row.classList.add('rb-pd-wide'); return { ...made, id: item.id };
 		});
+		for (const [index, { off, under }] of (request.checks ?? []).entries()) {
+			const above = under === undefined ? undefined : checks.find(item => item.id === under)?.input; if (!above) continue;
+			const follow = () => { checks[index].input.disabled = off === true || !above.checked; };
+			above.addEventListener('change', follow); follow();
+		}
 		const grid = gitPart(document, 'div', `rb-pd-checks${request.columns === 2 ? ' rb-pd-two' : ''}`);
 		grid.append(...checks.map(item => item.row));
 		const folder = () => {

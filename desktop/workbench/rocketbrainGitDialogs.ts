@@ -59,6 +59,7 @@ export function gitFoldBar(document: Document, bar: HTMLElement, menu: (point: {
 // are, and the language of the file. The themes draw many files by their language only, Java files among them; without a language
 // service here the language comes from the extension or the name, as Code OSS's languages register them.
 const gitFileLanguages: Record<string, string> = { java: 'java', kt: 'kotlin', kts: 'kotlin', groovy: 'groovy', gradle: 'groovy', scala: 'scala', sql: 'sql',
+	dsql: 'sql', ddl: 'sql', fnc: 'sql', pck: 'sql', pkb: 'sql', pks: 'sql', pls: 'sql', prc: 'sql', tpb: 'sql', tps: 'sql', trg: 'sql', vw: 'sql',
 	xml: 'xml', xsd: 'xml', xsl: 'xml', svg: 'xml', json: 'json', jsonc: 'jsonc', md: 'markdown', js: 'javascript', mjs: 'javascript', cjs: 'javascript',
 	ts: 'typescript', mts: 'typescript', cts: 'typescript', jsx: 'javascriptreact', tsx: 'typescriptreact', html: 'html', htm: 'html', css: 'css', scss: 'scss',
 	less: 'less', properties: 'properties', yml: 'yaml', yaml: 'yaml', py: 'python', sh: 'shellscript', bash: 'shellscript', bat: 'bat', cmd: 'bat',

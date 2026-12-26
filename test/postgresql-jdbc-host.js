@@ -58,7 +58,7 @@ async function verifyPostgreSql(api, { fixture, jar, onOpen }) {
     const denied = await api.prepare({ name: 'Unavailable schema ' + suffix, jar, driverClass,
       postgresql: { ...fixture.route, schema: 'nonexistent' } });
     wrongProfile = await api.save(denied.id, true);
-    await assert.rejects(api.open(wrongProfile.id, fixture.auth), /does not match the approved profile/);
+    await assert.rejects(api.open(wrongProfile.id, fixture.auth), /did not open the database and the schema/);
     return { server: fixture.version, driver: catalog.connection.driverVersion, scopedCatalog: true,
       typedValues: true, postgresSql: true, verifiedServerReadOnly: true, writeRejectedByServer: true,
       cancelledLiveStatement: true, wrongSchemaRejected: true, nativeEditor: Boolean(onOpen) };

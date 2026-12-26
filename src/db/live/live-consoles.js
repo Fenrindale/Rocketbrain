@@ -119,6 +119,7 @@ function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdap
   }
   /** Runs statements that change the objects of a data source, then reads it again for Database Explorer. */
   async function run(item, statements, options) {
+    database.assertNoOpenWork?.(item.id, statements);
     const connect = await connector(item);
     if (!connect) throw Error(`Connect ${item.name} in Database Explorer first.`);
     const service = new LiveConsoleService(connect());
@@ -137,7 +138,7 @@ function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdap
   /** The data source of a console file. */
   const ofFile = uri => find(database.describeEditorFile?.(uri)?.profileId);
   /** Ends the connection of Database Explorer. The consoles end theirs in the workbench. */
-  const close = async item => { if (item.active()) await item.close(); };
+  const close = async item => { item.adapter?.stopConnecting?.(item.id); if (item.active()) await item.close(); };
   return { rows, find, ofNode, ofFile, namingOf, catalogKey, catalog, columnsOf, openConsole, openTable, lend, run, refresh, remove, close, kinds: new Set(['sqlite-profile', 'jdbc-profile', ...Object.values(ENGINES).map(item => item.kind)]) };
 }
 

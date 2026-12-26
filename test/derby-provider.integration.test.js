@@ -7,10 +7,12 @@ const path = require('node:path');
 const os = require('node:os');
 const { spawn } = require('node:child_process');
 const { createDerbyDialogAdapter } = require('../src/db/derby-dialog-adapter');
-const { consoleQuery } = require('./support/live-console');
+const { createJdbcSources } = require('../src/db/live/jdbc-source');
+const { LiveConsoleService } = require('../src/db/live/console-service');
 const { createDataSourceDialogSession } = require('../src/db/data-source-dialog-session');
 const { derbyProfile, derbyJdbcUrl, derbyLibraries } = require('../src/db/derby-jdbc-route');
 const { providerFor } = require('../src/db/data-source-provider-catalog');
+const { safeJdbcError } = require('../src/db/jdbc-safe-error');
 const { randomUUID } = require('node:crypto');
 
 const fixtureJars = process.env.ROCKETBRAIN_DERBY_JARS_DIR;
@@ -27,12 +29,20 @@ test('Derby named provider, URL and artifact route', () => {
   const remote = derbyProfile({ ...base, connectionType: 'remote', host: '127.0.0.1', port: 1527, database: 'owned' });
   assert.equal(derbyJdbcUrl(remote), 'jdbc:derby://127.0.0.1:1527/owned');
   assert.deepEqual(derbyLibraries(remote).map(file => path.basename(file)), ['derbyclient.jar', 'derbyshared.jar']);
-  assert.throws(() => derbyProfile({ ...remote, host: 'example.com' }), /loopback/);
+  assert.equal(derbyJdbcUrl({ ...remote, host: 'DB.example.com', database: 'shop/Orders' }), 'jdbc:derby://db.example.com:1527/shop/Orders');
+  assert.throws(() => derbyProfile({ ...remote, host: 'example.com/x' }), /Derby server/);
+  for (const database of ['', 'owned;create=true', '../owned', 'a/../b']) assert.throws(() => derbyProfile({ ...remote, database }), /as the server knows it/);
 });
 
 test('central dialog and persistent Embedded Derby session', { skip: !enabled, timeout: 90000 }, async t => {
   const root = await fs.realpath(os.tmpdir());
   const directory = await fs.mkdtemp(path.join(root, 'rocketbrain-derby-owned-'));
+  // The file belongs to one process: Database Explorer and the consoles share it, as in the program.
+  const sources = createJdbcSources({ getJavaHome: () => javaHome });
+  async function consoleQuery(opened, sql) {
+    const service = new LiveConsoleService(sources.source({ engine: 'derby', dialect: 'derby', ...adapter.consoleRoute({ id: opened.profileId, revision: opened.revision }) }));
+    try { await service.openSession('console', { readOnly: false }); return await service.query(sql, { sessionId: 'console' }); } finally { await service.dispose(); }
+  }
   let adapter, dialog;
   assert.equal(path.dirname(directory), root);
   assert.ok(path.basename(directory).startsWith('rocketbrain-derby-owned-'));
@@ -40,6 +50,7 @@ test('central dialog and persistent Embedded Derby session', { skip: !enabled, t
     dialog?.dispose();
     if (adapter) await adapter.closeSaved().catch(() => {});
     adapter?.dispose();
+    await sources.dispose();
     const actual = await fs.realpath(directory).catch(() => directory);
     assert.equal(actual, directory);
     await fs.rm(directory, { recursive: true, force: true });
@@ -58,7 +69,7 @@ test('central dialog and persistent Embedded Derby session', { skip: !enabled, t
   }), 0);
   const stateValues = new Map();
   const state = { get: key => stateValues.get(key), update: async (key, value) => stateValues.set(key, value) };
-  adapter = createDerbyDialogAdapter({ state, getJavaHome: () => javaHome,
+  adapter = createDerbyDialogAdapter({ state, getJavaHome: () => javaHome, open: sources.openSession,
     approve: async () => true, approveSource: async () => true });
   const manager = { list: () => [], test: async () => {}, save: async () => {}, remove: async () => {} };
   dialog = createDataSourceDialogSession(manager, { engine: 'Apache Derby', derbyAdapter: adapter });
@@ -72,19 +83,21 @@ test('central dialog and persistent Embedded Derby session', { skip: !enabled, t
   assert.ok(saved);
   const opened = await adapter.openSaved({ id: saved.id, revision: saved.revision, password: '' });
   assert.ok(opened.objects.some(object => object.name === 'SAMPLE'));
-  const result = await consoleQuery(adapter, 'derby', opened, 'SELECT ID, LABEL FROM APP.SAMPLE ORDER BY ID', { javaHome });
+  const result = await consoleQuery(opened, 'SELECT ID, LABEL FROM APP.SAMPLE ORDER BY ID');
   assert.deepEqual(result.rows, [['1', 'alpha'], ['2', 'beta']]);
-  await assert.rejects(consoleQuery(adapter, 'derby', opened, 'SELECT MISSING FROM APP.SAMPLE', { javaHome }));
-  assert.deepEqual((await consoleQuery(adapter, 'derby', opened, 'SELECT ID, LABEL FROM APP.SAMPLE ORDER BY ID', { javaHome })).rows, result.rows);
+  await assert.rejects(consoleQuery(opened, 'SELECT MISSING FROM APP.SAMPLE'));
+  assert.deepEqual((await consoleQuery(opened, 'SELECT ID, LABEL FROM APP.SAMPLE ORDER BY ID')).rows, result.rows);
   await adapter.closeSaved();
   assert.throws(() => adapter.consoleRoute({ id: opened.profileId, revision: opened.revision }), /Connect to the/);
   const reopened = await adapter.openSaved({ id: saved.id, revision: saved.revision, password: '' });
   assert.notEqual(reopened.connectionId, opened.connectionId);
-  assert.deepEqual((await consoleQuery(adapter, 'derby', reopened, 'SELECT ID, LABEL FROM APP.SAMPLE ORDER BY ID', { javaHome })).rows, result.rows);
+  assert.deepEqual((await consoleQuery(reopened, 'SELECT ID, LABEL FROM APP.SAMPLE ORDER BY ID')).rows, result.rows);
   await adapter.closeSaved();
   const remoteProfile = { id: randomUUID(), name: 'Owned Derby Remote', user: 'APP',
     jar: path.join(directory, 'derbytools.jar'), connectionType: 'remote',
-    host: '127.0.0.1', port: 1527, database: 'owned-db' };
-  await assert.rejects(adapter.test({ profile: remoteProfile, password: '' }), /read-only session/);
-  await assert.rejects(adapter.save({ profile: remoteProfile }), /read-only session/);
+    host: '127.0.0.1', port: 1, database: 'owned-db' };
+  await fs.copyFile(path.join(fixtureJars, 'derbyclient.jar'), path.join(directory, 'derbyclient.jar'));
+  // No server listens there: the network client says so, and the source can be saved for later.
+  await assert.rejects(adapter.test({ profile: remoteProfile, password: '' }), error => error.sqlState === '08001' && /Error connecting to server 127\.0\.0\.1/u.test(safeJdbcError(error)));
+  assert.equal((await adapter.save({ profile: remoteProfile })).profile.host, '127.0.0.1');
 });

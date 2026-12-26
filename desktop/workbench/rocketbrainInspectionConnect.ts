@@ -18,9 +18,12 @@ export interface InspectionConnectHost extends Omit<MarkupHost, 'editor'> {
 export function connectInspections(host: InspectionConnectHost) {
 	const drops: { dispose(): void }[] = [], dialogs: GitDialogHost = Object.assign(host.dialogs, { menu: host.menu, pickFile: () => Promise.resolve(undefined), pickFolder: () => Promise.resolve(undefined) });
 	const settings = (more: object) => host.run('rocketbrain.desktop.settingsDialog', more), browse = (folder: string) => host.run<string>('rocketbrain.desktop.pickPath', { folder: true, title: 'Select Output Directory', open: folder });
+	// Many names are SQL, and a file type can be chosen by hand: the language of the file that was just opened says whose usages are meant.
+	let pane: { getControl?(): { getModel?(): { getLanguageId?(): string } | null } | undefined } | undefined;
+	const languageOf = async (uri: string) => pane?.getControl?.()?.getModel?.()?.getLanguageId?.() ?? await host.run<string>('rocketbrain.desktop.usualFileType', uri);
 	const results = createInspectionResults({
-		root: host.root, run: host.run, menu: host.menu, say: host.say, copy: host.copy, read: host.read, write: host.write, editor: host.editor, show: host.show, changed: host.changed, preview: host.preview, open: host.open,
-		act: request => host.run('rocketbrain.java.inspections.act', request), usages: uri => host.run(/\.sql$/iu.test(uri) ? 'rocketbrain.sql.findUsages' : 'rocketbrain.java.findUsages'), settings: inspection => void settings({ page: 'Editor > Inspections', ...inspection ? { inspection } : {} }).catch(host.say),
+		root: host.root, run: host.run, menu: host.menu, say: host.say, copy: host.copy, read: host.read, write: host.write, editor: host.editor, show: host.show, changed: host.changed, preview: host.preview, open: async (place, stay) => { pane = await host.open(place, stay) as typeof pane; },
+		act: request => host.run('rocketbrain.java.inspections.act', request), usages: async uri => host.run(await languageOf(uri) === 'sql' ? 'rocketbrain.sql.findUsages' : 'rocketbrain.java.findUsages'), settings: inspection => void settings({ page: 'Editor > Inspections', ...inspection ? { inspection } : {} }).catch(host.say),
 	});
 	const closed = () => new Promise<void>(resolve => { const view = host.root.ownerDocument.defaultView!, look = () => { if (dialogs.closeDialog) view.setTimeout(look, 200); else resolve(); }; view.setTimeout(look, 200); });
 	const isAsked = (value: unknown): value is InspectedAsked => ['inspect', 'cleanup', 'one', 'again'].includes((value as InspectedAsked | undefined)?.kind!) && Array.isArray((value as InspectedAsked).profiles);

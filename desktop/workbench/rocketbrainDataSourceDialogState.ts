@@ -24,7 +24,7 @@ export interface DataSourceDialogState {
 		connected?: boolean; connectionFailed?: boolean } | null;
 	pendingConnection?: { id: string; revision: string | number; engine: string; draftId: string } | null;
 	dataSources: { id: string; name: string; engine: string; dirty: boolean; created: boolean;
-		hasSavedPassword: boolean; driverStatus?: 'ready' | 'missing' | 'changed' }[];
+		hasSavedPassword: boolean; keepsPassword?: boolean; driverStatus?: 'ready' | 'missing' | 'changed' }[];
 	ddlSources?: { id: string; name: string; dirty: boolean }[]; selectedDdl?: DdlSourceState;
 	pendingRemovals?: string[];
 	pendingSessionModeChanges?: { id: string; name: string; from: string; to: string }[];
@@ -44,7 +44,9 @@ export interface DataSourceDialogState {
 			diagnostics?: ConnectionTestDiagnostics; problem?: { kind: string; message: string } } | null } | null;
 	selected: { profile: Record<string, unknown>; revision: string | null; engine: string; passwordPolicy: string;
 		hasSavedPassword: boolean; test: { ok: boolean; database?: string; serverVersion?: string; diagnostics?: ConnectionTestDiagnostics } | null;
-		problems: { kind: string; message: string }[]; driverStatus?: 'ready' | 'missing' | 'changed' } | null;
+		problems: { kind: string; message: string }[]; driverStatus?: 'ready' | 'missing' | 'changed';
+		// What others can see of a connection to another computer, and the fields that the options of a URL decide.
+		protection?: { level: 'choose' | 'open' | 'unchecked' | 'checked'; text: string }; urlFields?: string[] } | null;
 	schemaSelection?: { available: boolean; sourceId: string; names: string[]; selected: string[];
 		truncated: boolean; dirty: boolean; note?: string } | null;
 	passwordPolicies: { id: string; enabled: boolean }[];

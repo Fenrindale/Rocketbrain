@@ -74,8 +74,12 @@ test('an SQL file lists the DataGrip View Options', async () => {
   const { rows, open } = await structureHeader('sql', { fields: false });
   open();
   assert.deepEqual(rows(), ['[Sort]', 'Alphabetically', '-',
-    '[Show]', '✓ DDL statements (off)', '✓ DML statements (off)', '✓ Other (off)', '✓ Select statements (off)', '-',
+    '[Show]', '✓ DDL statements', '✓ DML statements', '✓ Other', '✓ Select statements', '-',
     '[Group]', 'Group by type (off)']);
+  const asked = [], more = await structureHeader('rocketbrain-sqlite', { settings: { externalCommands: { 'rocketbrain.sql.structure.show': shown => { asked.push(shown); return shown; } } } });
+  more.open(); more.row('Other').click(); await settle();
+  assert.deepEqual(asked.map(shown => ({ ...shown })), [{ ddl: true, dml: true, other: false, select: true }]);
+  more.open(); assert.deepEqual(more.rows().slice(3, 8), ['[Show]', '✓ DDL statements', '✓ DML statements', 'Other', '✓ Select statements'], 'the other languages of SQL have the same, and the mark follows');
 });
 
 test('the chosen sort is remembered across a restart', async () => {

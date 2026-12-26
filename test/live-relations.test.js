@@ -129,7 +129,7 @@ test('F4 opens the list of targets below the cell', { skip: runtime.skip, timeou
   assert.ok(Math.abs(below.x - above.x) < 2 && Math.abs(below.y - above.y - above.height) < 2, 'the list stands below the cell');
   if (process.env.ROCKETBRAIN_SHOT) await page.screenshot({ path: process.env.ROCKETBRAIN_SHOT });
   await page.keyboard.press('Escape');
-  assert.deepEqual([await popup.count(), await cell.evaluate(item => item === document.activeElement)], [0, true]);
+  assert.deepEqual([await popup.count(), await cell.evaluate(item => item === document.activeElement.closest('td'))], [0, true]);
 
   await page.keyboard.press('F4');
   await settled();

@@ -123,8 +123,8 @@ test('the comment that keeps an inspection quiet stands right above the statemen
   assert.equal(quieted(`${table}select nope from t;\n`.replaceAll('\n', '\r\n'), 'file').slice(0, 40), '-- noinspection SqlResolveForFile\r\n\r\ncre'); for (const text of [inner, `${table}select a from t; select nope from t;\n`]) assert.deepEqual(inspectSql(quieted(text), read).filter(item => item.id === id), []);
 });
 
-test('a file without a data source can get one from Alt+Enter, and the page of the scopes opens', async t => {
-  const desk = await sqlDesk(t, { mode: 'datagrip', dialects: mappings(['a.sql', 'PostgreSQL']) }), document = desk.open('/project/a.sql', 'create table t (a int);\nselect x.a from t;\n'); desk.show(document); await desk.settled(document);
+for (const name of ['a.sql', 'a.pkb']) test(`${name} without a data source can get one from Alt+Enter, and the page of the scopes opens`, async t => {
+  const desk = await sqlDesk(t, { mode: 'datagrip', dialects: mappings([name, 'PostgreSQL']) }), document = desk.open(`/project/${name}`, 'create table t (a int);\nselect x.a from t;\n'); desk.show(document); await desk.settled(document);
   const actions = await desk.actions(document, 'x.a'); assert.deepEqual(actions.map(item => item.title), ['Go to SQL Resolution Scopes', 'Attach data source']); desk.answers.set('rocketbrain.db.files.attachDataSource', () => {}); desk.answers.set('rocketbrain.desktop.settingsDialog', () => {}); for (const action of actions) await desk.take(document, action);
   assert.deepEqual(desk.ran.filter(([id]) => /attachDataSource|settingsDialog/u.test(id)), [['rocketbrain.desktop.settingsDialog', { page: 'database-sql-resolution-scopes' }], ['rocketbrain.db.files.attachDataSource', { resourceUri: document.uri }]]); assert.deepEqual(desk.said, []);
 });
@@ -145,6 +145,12 @@ test('a file without a data source is read by its own dialect, and one without a
   for (const name of ['pg', 'my', 'snow', 'duck', 'none']) { const document = desk.open(`/project/${name}.sql`, text); desk.sql.analyzeDocument(document); await wait(900); marks[name] = desk.marks(document); }
   assert.deepEqual(marks.pg.filter(mark => !mark.includes('sql.syntax')), ['1:37 SqlRedundantOrderingDirectionInspection 4'], 'other names may be those of another data source'); assert.equal(marks.pg.filter(mark => mark.includes('sql.syntax')).length, 1, 'only the parenthesis'); assert.ok(marks.pg.at(-1).startsWith('3:'));
   assert.deepEqual(marks.my.map(mark => mark.split(' ')[1]), ['SqlRedundantOrderingDirectionInspection', 'sql.syntax'], 'each once, and no missing table'); assert.deepEqual(marks.snow, []); assert.deepEqual(marks.none, []); assert.ok(marks.duck.every(mark => mark.startsWith('3:') && mark.includes('sql.syntax')), marks.duck.join('\n'));
+});
+
+test('the language makes a file SQL, not the end of its name', async t => {
+  const desk = await sqlDesk(t, { mode: 'datagrip', dialects: mappings(['shop.pkb', 'Oracle'], ['notes', 'PostgreSQL'], ['old.sql', 'PostgreSQL']) }), text = 'delete from invoice;\n', marks = {};
+  for (const [name, language] of [['shop.pkb', 'sql'], ['notes', 'sql'], ['none.pks', 'sql'], ['old.sql', 'plaintext']]) { const document = desk.open(`/project/${name}`, text); document.languageId = language; desk.sql.analyzeDocument(document); await wait(900); marks[name] = desk.marks(document); }
+  assert.deepEqual(marks, { 'shop.pkb': ['1:1 SqlWithoutWhereInspection 4'], notes: ['1:1 SqlWithoutWhereInspection 4'], 'none.pks': [], 'old.sql': [] });
 });
 
 test('a table of a DDL data source is not missing, and its columns are not judged', async t => {
@@ -191,6 +197,7 @@ test('Inspect Code finds the same in the SQL files of a scope, with its own prof
 test('Inspect Code tells of a file without a dialect', async t => {
   const desk = await sqlDesk(t, { mode: 'datagrip' }), at = desk.api.active(), said = async text => { const document = desk.open(`/project/${desk.vscode.workspace.textDocuments.length}.sql`, text); return (await desk.api.liveOf(document.uri.toString()).inspect(document, at)).map(item => [item.id, item.start, item.end, item.level]); };
   assert.deepEqual(await said('delete from invoice;\n'), [['SqlDialectInspection', 0, 21, 'WARNING']]); assert.deepEqual(await said('-- noinspection SqlDialectInspectionForFile\n\ndelete from invoice;\n'), []); assert.deepEqual(await said('delete from invoice;\n-- noinspection SqlDialectInspectionForFile\n'), [['SqlDialectInspection', 0, 65, 'WARNING']]);
+  const spec = desk.open('/project/shop.pks', 'delete from invoice;\n'); assert.deepEqual((await desk.api.liveOf(spec.uri.toString()).inspect(spec, at)).map(item => item.id), ['SqlDialectInspection'], 'a package is an SQL file, too');
 });
 
 test('every inspection has its row in both modes, with a sentence that says what it finds', async t => {

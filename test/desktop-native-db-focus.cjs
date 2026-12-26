@@ -61,9 +61,12 @@ async function exerciseSqlStructureAndBookmarks(page, step) {
   };
   await placeCursor(page, word, 0);
   await page.keyboard.press('Control+F12');
-  await picker.getByText('SQL File Structure', { exact: true }).waitFor({ timeout: 10000 });
-  await picker.getByText('SQL statement · Line 2', { exact: true }).first().click({ timeout: 10000 });
-  await picker.waitFor({ state: 'hidden', timeout: 10000 });
+  const popup = page.locator('.rb-file-structure'), statements = popup.getByRole('treeitem');
+  await popup.getByText('declaration-shortcut.sql', { exact: true }).waitFor({ timeout: 10000 });
+  // At first the popup has definitions alone; Ctrl+S brings the queries.
+  if (!await popup.getByRole('checkbox').nth(2).isChecked()) await page.keyboard.press('Control+s');
+  await statements.nth(1).dblclick({ timeout: 10000 });
+  await popup.waitFor({ state: 'hidden', timeout: 10000 });
   await marker(2);
   step('SQL editor → Ctrl+F12', 'Opened the structure popup and moved to the second real SQL statement.');
 

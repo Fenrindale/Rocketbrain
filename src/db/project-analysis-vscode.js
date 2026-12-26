@@ -8,17 +8,16 @@ const { createProjectAnalysisMonitor } = require('./project-analysis-core');
 const { statementRanges } = require('./sql-analysis');
 const { isSkipped } = require('../disk-events');
 const { contained } = require('../project-files');
+const { isSqlName: isSource } = require('../inspections/sql-files');
 const { folderLook, keepReads, takingTurns } = require('./kept-reads');
 
 const stateKey = 'rocketbrain.datagripProjectAnalysis.exclusions.v1';
 const skippedDirectories = new Set(['.git', '.gradle', '.vscode-test', 'node_modules',
   'build', 'target', 'dist', 'out', 'bin']);
-const sourceExtensions = new Set(['.sql', '.ddl']);
 const maximumFiles = 5000;
 const maximumDirectories = 30000;
 const maximumFileBytes = 128 * 1024;
 const maximumTotalBytes = 16 * 1024 * 1024;
-const isSource = file => sourceExtensions.has(path.extname(file).toLowerCase());
 
 function keyOf(value) {
   let absolute = path.resolve(value);

@@ -4,6 +4,7 @@
 // installed 0.494.0 kept the first URL until OK, and refused OK when the URL was then corrected by hand.
 
 const assert = require('node:assert/strict');
+const path = require('node:path');
 const { setImmediate: flush } = require('node:timers/promises');
 const test = require('node:test');
 const { registerConnectionProfiles } = require('../src/db/connection-profiles-vscode');
@@ -103,17 +104,19 @@ test('Rename still says in the main window why a name was refused', async () => 
 
 test('each engine makes its own URL of the typed fields, and the draft waits for the edit', async () => {
   const adapter = { list: () => [], normalize: value => value, async test() {}, async save() {}, async remove() {} }, manager = { ...adapter };
-  const jars = ['h2', 'hsqldb', 'cockroach', 'clickhouse', 'firebird'], url = async (engine, values) => {
+  const jars = ['h2', 'hsqldb', 'cockroach', 'clickhouse', 'firebird'], url = async (engine, values, edited) => {
     // Some engines ask for the driver before they make a URL.
     const session = createDataSourceDialogSession(manager, { engine, jdbcAdapter: adapter, sqliteAdapter: adapter, sqlServerAdapter: adapter, oracleAdapter: adapter, h2Adapter: adapter, hsqldbAdapter: adapter, derbyAdapter: adapter, cockroachAdapter: adapter, firebirdAdapter: adapter, clickhouseAdapter: adapter });
-    if (jars.includes(engine)) await session.dispatch({ action: 'edit', values: { jar: 'C:/drivers/own.jar' } });
+    if (jars.includes(engine)) await session.dispatch({ action: 'edit', values: { jar: 'C:/drivers/own.jar', ...edited } });
     const before = structuredClone(session.snapshot().selected.profile), answer = await session.dispatch({ action: 'calculateUrl', values });
     assert.deepEqual(session.snapshot().selected.profile, before, engine);
     return answer.jdbcUrl;
   };
   const typed = { host: '127.0.0.1', port: 7777, database: 'shop' };
-  for (const engine of ['postgresql', ...jars]) { const made = await url(engine, typed); assert.match(made, /^jdbc:[^\s]+127\.0\.0\.1:7777[^\s]*shop/u, engine); }
+  for (const engine of ['postgresql', ...jars]) { const made = await url(engine, typed, engine === 'hsqldb' ? { connectionType: 'remote' } : {}); assert.match(made, /^jdbc:[^\s]+127\.0\.0\.1:7777[^\s]*shop/u, engine); }
   assert.match(await url('sqlserver', typed), /^jdbc:sqlserver:.*7777/u); assert.match(await url('oracle', { host: '127.0.0.1', port: 7777, sid: 'SHOP' }), /7777.*SHOP/u);
+  // A new source of HSQLDB is a folder of this computer.
+  assert.equal(await url('hsqldb', { path: path.resolve('data'), database: 'shop' }), `jdbc:hsqldb:file:${path.resolve('data', 'shop').replaceAll('\\', '/')};ifexists=true;readonly=true`);
   assert.equal(await url('derby', { path: 'C:\\data\\shop' }), 'jdbc:derby:C:/data/shop');
   // SQLite shows the same as after File was chosen in the window of files.
   assert.equal(await url('sqlite', { file: 'C:\\data\\shop.sqlite' }), 'jdbc:sqlite:C:\\data\\shop.sqlite'); assert.equal(await url('sqlite', { file: '' }), 'jdbc:sqlite:');

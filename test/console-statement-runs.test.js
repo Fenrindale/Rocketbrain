@@ -33,6 +33,12 @@ async function consoleOf(t, { dialect = 'sqlite', settings = {} } = {}) {
   const api = await registerDatabaseWorkbench(shell.context, vscode, Tree, Tree, undefined, undefined, { desktop: true, sampleData: false });
   t.after(async () => { await api.dispose(); await fs.rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
   const ran = [], sent = () => ran;
+  // The Statements popup of the workbench: Enter takes the row that is chosen when it opens, and a test takes another one or closes it.
+  const lists = [], popup = { take: undefined };
+  vscode.commands.registerCommand('rocketbrain.desktop.chooseSqlStatement', async ({ statements, selected }) => {
+    lists.push(statements.map((row, at) => row.label + (at === selected ? ' *' : ''))); popup.marks = statements.map(row => [row.start, row.end]); await popup.during?.();
+    return popup.take === 'none' ? undefined : popup.take ?? selected;
+  });
   const id = randomUUID(), file = await createManagedConsoleFiles({ scheme: 'file', fsPath: path.join(folder, 'global-storage') }).createConsole(id);
   await fs.writeFile(file, 'select 1;\n');
   const uri = vscode.Uri.file(file), source = { ...createSqliteSource({ file: path.join(folder, 'runs.sqlite') }), dialect };
@@ -52,18 +58,68 @@ async function consoleOf(t, { dialect = 'sqlite', settings = {} } = {}) {
     return shell.run('rocketbrain.runQuery');
   };
   const read = async sql => (await api.evaluateInConsole(document, sql)).rows.map(row => row.map(String).join('|'));
-  return { ...shell, api, uri, execute, sent, read };
+  return { ...shell, api, uri, document, execute, sent, read, lists, popup };
 }
 
 test('a column named event keeps no second statement with the first, and DELETE without WHERE is asked about', async t => {
-  const { execute, sent, read, warnings, errors } = await consoleOf(t, { dialect: 'sqlserver' });
+  const { execute, sent, read, warnings, errors, lists } = await consoleOf(t, { dialect: 'sqlserver' });
   await execute("create table event (id integer);\ninsert into event values (1), (2);");
   const text = 'create index ix_event on event (id);\ndelete from event;';
   await execute(text, 'create index');
   assert.deepEqual([sent().at(-1), await read('select count(*) from event'), warnings], ['create index ix_event on event (id);', ['2'], []]);
   await execute(text, 'delete');
   assert.deepEqual([sent().at(-1), warnings.map(item => item.message), await read('select count(*) from event')], ['delete from event;', ['DELETE has no outer WHERE clause.'], ['0']]);
-  assert.deepEqual(errors, []);
+  assert.deepEqual([errors, lists.length], [[], 2]);
+});
+
+// DataGrip 2026.3 on 2026-12-26: which rows its Statements popup has, and which of them is chosen when it opens (docs/desktop-04970-trust-menus-execute.md).
+test('with more than one statement Execute asks, and the last row runs all of them', async t => {
+  const { execute, sent, read, lists, popup, errors, document } = await consoleOf(t), text = 'select 1;\nselect 2;\nselect 3;', taken = () => lists.splice(0);
+  await execute(text, 'select 2');
+  assert.deepEqual([taken(), popup.marks, sent().splice(0)], [[['select 2 *', 'select 1; select 2; select 3;']], [[10, 18], [0, 29]], ['select 2;']]);
+  popup.take = 1; await execute(text, 'select 2'); assert.deepEqual([taken().length, sent().splice(0)], [1, ['select 1;', 'select 2;', 'select 3;']]);
+  popup.take = 'none'; await execute(text, 'select 2'); assert.deepEqual([taken().length, sent().splice(0)], [1, []], 'closed without a choice');
+  popup.take = undefined;
+  // One statement, a selection of several, and a caret in no statement ask nothing.
+  await execute('select 4; -- the only one', 'select'); await execute('select 5;\nselect 6;'); await execute('select 7;\n\n\nselect 8;', '7;\n'); await execute('select 9;;', ';;');
+  assert.deepEqual([taken(), sent().splice(0)], [[], ['select 4;', 'select 5;', 'select 6;']]);
+  // The statement around the caret is the chosen row, between the query inside it and the whole text.
+  const inner = 'select (select 2) + 1;\nselect 3;';
+  await execute(inner, 'select 2'); popup.take = 0; await execute(inner, 'select 2'); popup.take = undefined;
+  assert.deepEqual([taken()[0], sent().splice(0)], [['select 2', 'select (select 2) + 1 *', 'select (select 2) + 1; select 3;'], ['select (select 2) + 1;', 'select 2']]);
+  await execute('select 1 union all select 2; select 3;', 'select 1'); assert.deepEqual(taken(), [['select 1', 'select 1 union all select 2 *', 'select 1 union all select 2; select 3;']]); sent().splice(0);
+  // A semicolon too many is no statement: nothing is sent for it, and the statements behind it run.
+  popup.take = 1; await execute('select 1;;\n;select 2;', 'select 1'); assert.deepEqual([taken(), sent().splice(0), errors], [[['select 1 *', 'select 1;; ;select 2;']], ['select 1;', 'select 2;'], []]);
+  // Long texts are cut before they go to the window; what runs is whole.
+  popup.take = 1; await execute(`create table long_one (note text);\ninsert into long_one values ('${'x'.repeat(5000)}');`, 'create');
+  assert.deepEqual([taken()[0].map(label => label.length <= 401), await read('select length(note) from long_one'), errors], [[true, true], ['5000'], []]); sent().splice(0);
+  // A statement that is still being written does not keep the one before it from running, and is told about when all of it is asked for.
+  popup.take = undefined; await execute("select 1;\nselect 'open", 'select 1'); assert.deepEqual(sent().splice(0), ['select 1;']);
+  popup.take = 1; await execute("select 1;\nselect 'open", 'select 1'); assert.match(errors.splice(0).join(), /not closed/u); assert.deepEqual(sent().splice(0), []);
+  // What was typed while the list was open is not run.
+  popup.during = () => { document.version++; }; await execute(text, 'select 2'); assert.match(errors.splice(0).join(), /editor changed/u); assert.deepEqual(sent().splice(0), []);
+});
+
+test('the marks of the last run stay while the list is open, and when it is closed without a choice', async t => {
+  const { vscode, execute, popup, document, errors } = await consoleOf(t), [editor] = vscode.window.visibleTextEditors, drawn = new Map(), seen = [];
+  Object.assign(vscode, { Range: class { constructor(start, end) { Object.assign(this, { start, end }); } }, ThemeColor: class {} });
+  vscode.window.createTextEditorDecorationType = options => ({ kind: Object.keys(options)[0], dispose() {} });
+  editor.setDecorations = ({ kind }, list) => drawn.set(kind, list.map(range => (range.range ?? range).start.line));
+  document.lineAt = line => { const text = document.text.split('\n')[line]; return { text, range: { end: { line, character: text.length } } }; };
+  const text = 'select 1;\nselect 2;', marks = () => [drawn.get('gutterIconPath'), drawn.get('after')], run = at => execute(text, at);
+  popup.during = () => { seen.push(marks()); };
+  await run('select 2'); assert.deepEqual(marks(), [[1], [1]]);
+  // The text of this console is given anew for each run and not typed, which alone would take the marks away.
+  popup.take = 'none'; await run('select 1'); assert.deepEqual(marks(), [[1], [1]]);
+  popup.take = undefined; await run('select 1'); assert.deepEqual(marks(), [[0], [0]]);
+  assert.deepEqual([seen.slice(1), errors], [[[[1], [1]], [[1], [1]]], []]);
+});
+
+test('a failed statement ends the run of the whole text, and Smallest statement asks nothing', async t => {
+  const { execute, sent, popup } = await consoleOf(t); popup.take = 1;
+  await execute('select 1;\nselect * from missing;\nselect 3;', 'select 1').catch(() => {}); assert.deepEqual(sent(), ['select 1;', 'select * from missing;']);
+  const other = await consoleOf(t, { settings: { executeCaretInside: 'Smallest statement' } });
+  await other.execute('select 1;\nselect 2;', 'select 2'); assert.deepEqual([other.lists, other.sent()], [[], ['select 2;']]);
 });
 
 test('without the review a `?` is asked for in each statement, and a name only once', async t => {

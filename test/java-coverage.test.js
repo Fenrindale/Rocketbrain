@@ -57,7 +57,7 @@ function world(t, { settings = {}, answer, stored, name = 'storage' } = {}) {
     workspace: { isTrusted: true, workspaceFolders: [{ uri: uri(project) }], getConfiguration: () => ({ get: (key, usual) => settings[key] ?? usual }), onDidChangeConfiguration: listen('settings') },
     window: { showErrorMessage: message => { said.push(message); }, registerTreeDataProvider: () => ({ dispose() {} }) }, debug: { onDidStartDebugSession: listen('start'), onDidTerminateDebugSession: listen('end') },
     commands: { registerCommand: (id, run) => { commands.set(id, run); return { dispose: () => commands.delete(id) }; },
-      executeCommand: async (id, value) => { if (id === ASK) { asked.push(value); return answer; } assert.equal(id, UPDATE); sent.push(value); } }, env: { openExternal: async value => { sent.push(['browser', value.fsPath]); } } };
+      executeCommand: async (id, value) => { if (id === ASK) { asked.push(value); return answer; } if (id === 'rocketbrain.editor.openInApplication') { sent.push(['browser', value.fsPath]); return; } assert.equal(id, UPDATE); sent.push(value); } } };
   const context = { storageUri: uri(path.join(base, name)), workspaceState: { get: key => state.get(key), update: async (key, value) => { state.set(key, structuredClone(value)); } } };
   const run = (file, args, options, done) => {
     assert.deepEqual([path.basename(file).replace('.exe', ''), args[3], path.basename(args[4])], ['java', '-cp' === args[2] ? args[3] : '', 'CoverageReader.java']); assert.ok(fs.existsSync(args[4]));

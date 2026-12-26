@@ -77,7 +77,7 @@ test('central Test is transient and Apply stores a local profile; explorer and g
   const adapter = createDynamoDbLocalDialogAdapter({ state: storage, request });
   const manager = { list: () => [], test: async () => {}, save: async () => {}, remove: async () => {} };
   const dialog = createDataSourceDialogSession(manager, { engine: 'dynamodb-local', dynamoDbLocalAdapter: adapter });
-  assert.equal(dialog.snapshot().selected.profile.host, '127.0.0.1');
+  assert.equal(dialog.snapshot().selected.profile.host, 'localhost');
   await dialog.dispatch({ action: 'edit', values: { name: 'Orders local', port: 18347 } });
   const tested = await dialog.dispatch({ action: 'test' });
   assert.equal(tested.selected.test.ok, true);

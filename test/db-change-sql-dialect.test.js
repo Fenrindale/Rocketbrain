@@ -179,6 +179,11 @@ test('the workbench shows the row on an SQL file of Files and names the dialect 
   focus('notes.txt');
   assert.equal(workbench.contextValue('rocketbrain.files.sqlFile'), false);
   assert.ok(!rows('rocketbrain.dbFiles.file').some(name => name.startsWith('Change Dialect')));
+  focus('orders.pks'); assert.equal(workbench.contextValue('rocketbrain.files.sqlFile'), true, 'a package of Oracle is an SQL file, too');
+  // Override File Type counts for a file that is not open, too.
+  workbench.updateContext('rocketbrain.fileTypeOverrides.languages', { 'file:///d%3A/work/shop/orders.pks': 'plaintext', 'file:///d%3A/work/shop/notes.txt': 'sql' });
+  for (const [name, isSql] of [['orders.pks', false], ['notes.txt', true], ['notes.sql', true]]) { focus(name); assert.equal(workbench.contextValue('rocketbrain.files.sqlFile'), isSql, name); }
+  workbench.updateContext('rocketbrain.fileTypeOverrides.languages', undefined); focus('orders.pks'); assert.equal(workbench.contextValue('rocketbrain.files.sqlFile'), true, 'after Revert File Type Override');
   focus('sql', 'rocketbrain.dbFiles.directory');
   assert.equal(workbench.contextValue('rocketbrain.files.sqlFile'), false);
 });

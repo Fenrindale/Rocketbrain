@@ -100,7 +100,7 @@ test('the list of a data source row opens Use Default Schema, with Choose Schema
 function extension(t, { mode = 'datagrip', trusted = true, active = 'file:///d:/work/notes.sql' } = {}) {
   const routes = new Map(), errors = [], asked = [], attached = [], ran = [];
   const folder = { uri: { scheme: 'file', path: '/d:/work' } };
-  const Uri = { parse: text => ({ scheme: text.split(':')[0], path: text.replace(/^[a-z]+:\/\//u, ''), toString: () => text }) };
+  const Uri = { parse: text => ({ scheme: text.split(':')[0], path: text.replace(/^[a-z]+:\/\//u, ''), fsPath: text.replace(/^[a-z]+:\/\/\/?/u, ''), toString: () => text }) };
   const window = { activeTextEditor: active && { document: { uri: Uri.parse(active) } }, showErrorMessage: async message => { errors.push(message); } };
   const state = { answer: undefined };
   const vscode = { Uri, window, workspace: { isTrusted: trusted, textDocuments: [], getWorkspaceFolder: uri => uri.path.startsWith('/d:/work/') ? folder : undefined },

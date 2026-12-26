@@ -57,7 +57,7 @@ test('Data Editor settings are validated and sent to active results when Apply c
   values.set('dataEditor.submitChangesImmediately', 'true');
   values.set('dataEditor.paginationPosition', 'not-a-position');
   values.set('dataEditor.inEditorPagingByDefault', 'true');
-  values.set('dataEditor.pageSize', 123);
+  values.set('dataEditor.pageSize', -1);
   values.set('dataEditor.customFont', 'true');
   values.set('dataEditor.fontFamily', 42);
   values.set('dataEditor.fontSize', 200);

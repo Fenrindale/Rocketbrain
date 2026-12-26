@@ -63,12 +63,13 @@ async function withResults(work) {
       const commands = {}, run = async (command, ...args) => {
         if (commands[command]) return commands[command](...args);
         if (command === 'rocketbrain.java.inspections.act') { acts.push(args[0]); const answer = window.answer?.[args[0].do]; return typeof answer === 'function' ? answer(args[0]) : answer; }
+        if (command === 'rocketbrain.desktop.usualFileType') return /\.(?:sql|pks)$/u.test(args[0]) ? 'sql' : 'plaintext';
         acts.push(['run', command, ...args]); return window.ran?.(command, ...args);
       };
       let made; const refresh = window.refresh = () => finding.updateProblemsHeader(part.querySelector('.rb-tool-header-options'), view, { run, ...window.late ? {} : { extra: made.extra } });
       made = finding.connectInspections({ root, mode: () => window.mode, run, say: error => acts.push(['say', String(error?.message ?? error)]), copy() {}, read: key => store.get(key) ?? null, write: (key, value) => store.set(key, value),
         menu(point, label, entries) { window.closeMenu?.(); window.closeMenu = finding.showRecordedMenu(root, point, label, entries); }, command: (id, action) => { commands[id] = action; return { dispose() { delete commands[id]; } }; }, changed: refresh, show: async () => { acts.push(['show']); refresh(); },
-        preview: box => window.find.preview(box), open: async (place, stay) => acts.push(['open', place.uri.split('/').at(-1), place.line, place.column, stay]), editor: () => acts.push(['editor']),
+        preview: box => window.find.preview(box), open: async (place, stay) => { acts.push(['open', place.uri.split('/').at(-1), place.line, place.column, stay]); return window.pane; }, editor: () => acts.push(['editor']),
         dialogs: { root, get closeDialog() { return dialogs.closeDialog; }, set closeDialog(value) { dialogs.closeDialog = value; }, focusBack: previous => previous?.focus() } });
       window.act = (name, ...args) => run(`rocketbrain.desktop.inspections.${name}`, ...args); refresh();
     });
@@ -99,7 +100,7 @@ test('the results open as a tab of Problems, and closing it gives the window bac
 }));
 
 test('problems of SQL are kept quiet for the file or the statement, also beside those of Java', browser, () => withResults(async ({ page, act, acts, row, rows, button, menu, closeMenu, pick }) => {
-  const script = { uri: 'file:///work/ps-tests/sql/shop.sql', name: 'shop.sql', path: 'D:\\p\\shop.sql', module: 'app', folder: 'sql', owners: [], problems: [
+  const script = { uri: 'file:///work/ps-tests/sql/shop.pks', name: 'shop.pks', path: 'D:\\p\\shop.pks', module: 'app', folder: 'sql', owners: [], problems: [
     { number: 21, id: 'SqlDialectInspection', level: 'WARNING', message: 'No dialect', ...at(1, 1, 6), quiet: ['file'] }, { number: 22, id: 'SqlNoDataSourceInspection', level: 'WARNING', message: 'No source', ...at(1, 1, 6), quiet: ['file', 'statement'] },
     { number: 23, id: 'unused', level: 'WARNING', message: 'Not used', ...at(1, 1, 6), quiet: ['file', 'statement'] }, { number: 24, id: 'Annotator', level: 'ERROR', message: 'Not closed', ...at(1, 1, 6) }] };
   const all = report(); all.files.push(script); Object.assign(all.inspections, { SqlDialectInspection: { name: 'SQL dialect detection', group: 'SQL', language: 'SQL', help: 'x' }, SqlNoDataSourceInspection: { name: 'No data sources configured', group: 'SQL', language: 'SQL', help: 'x' } });
@@ -109,8 +110,9 @@ test('problems of SQL are kept quiet for the file or the statement, also beside 
   for (const [title, where, problems] of [['Suppress for statement', 'statement', [23]], ['Suppress for class', 'class', [3, 6, 7]]]) { await row('Unused declaration').click({ button: 'right' }); await pick(title); await wait(async () => (await acts()).filter(item => item.do === 'suppress'), [{ do: 'suppress', id: '1', problems, where }]); }
   assert.ok(!(await rows()).some(item => /Unused declaration/u.test(item))); await row('No source').click(); await page.locator('.rb-ir-head button', { hasText: 'Suppress' }).click(); assert.deepEqual(await menu(), ['Suppress for file', 'Suppress for statement']); await pick('Suppress for file');
   await wait(async () => (await rows()).some(item => item.includes('No source')), false);
-  // Its uses are those of an SQL name.
+  // Its uses are those of an SQL name, unless its editor says that it is another text.
   await row('No dialect').click(); await acts(); await page.keyboard.press('Alt+F7'); await wait(async () => (await acts()).filter(item => item[0] === 'run'), [['run', 'rocketbrain.sql.findUsages']]);
+  await page.evaluate(() => { window.pane = { getControl: () => ({ getModel: () => ({ getLanguageId: () => 'plaintext' }) }) }; }); await page.keyboard.press('Alt+F7'); await wait(async () => (await acts()).filter(item => item[0] === 'run'), [['run', 'rocketbrain.java.findUsages']]);
 }));
 
 test('the right side tells about an inspection or shows the code of the problems', browser, () => withResults(async ({ page, act, acts, row, head, words, code, lines, menu, button, pick, rows, closeMenu, shot }) => {

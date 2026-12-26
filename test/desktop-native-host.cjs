@@ -712,6 +712,8 @@ async function databaseOutputByKey(page) {
   await page.keyboard.press('End');
   await page.keyboard.insertText('\nSELECT rocketbrain_missing_output_column;');
   await page.keyboard.press('Control+Enter');
+  await page.locator('.rb-sql-statement-chooser').waitFor({ timeout: 10000 });
+  await page.keyboard.press('Enter');
   const missingColumn = /A column used by the query could not be found/i;
   await frame.locator('#message').filter({ hasText: missingColumn }).waitFor({ timeout: 10000 });
   await page.keyboard.press('Alt+8');
@@ -742,6 +744,8 @@ async function exerciseSqlCompletionRouting(page) {
   await completion.waitFor({ state: 'hidden', timeout: 10000 });
   await page.keyboard.press('End');
   await page.keyboard.press('Control+Enter');
+  await page.locator('.rb-sql-statement-chooser').waitFor({ timeout: 10000 });
+  await page.keyboard.press('Enter');
   await gridFor(page, '601318');
   step('SQL completion → Ctrl+Enter', 'Left the result tabs untouched during completion and executed the same SQL after closing the completion list');
 }

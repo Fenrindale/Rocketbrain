@@ -67,8 +67,9 @@ class TableEditor {
     this.contexts = new Map();
   }
   _defaultPageSize() {
-    const value = Number(this.pageSize());
-    return [10, 25, 50, 100, 200, 250, 500, 1000].includes(value) ? value : 500;
+    const value = this.pageSize();
+    // A page of this grid holds 1,000 rows at most. 0 is All, and opens with as many as that.
+    return value === 0 ? 1000 : Number.isInteger(value) && value >= 1 ? Math.min(value, 1000) : 500;
   }
   _context(id) {
     const context = this.contexts.get(id), current = context?.connection ? context.connection() : this.connection();

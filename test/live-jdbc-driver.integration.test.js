@@ -29,8 +29,8 @@ async function consoleOf(t, { jars, driverClass, credential, dialect }) {
 /** `long` writes a text of so many characters. */
 async function longValues(t, run, long) {
   await t.test('a value that is longer than a grid takes is named, and all of it is read for an export', async () => {
-    const { service, ...result } = await run(`SELECT 1, ${long(524288)}, ${long(524289)}, 'a'`);
-    assert.deepEqual([result.rows.map(row => row.map(value => String(value).length)), result.cut], [[[1, 524288, 524288, 1]], [[0, 2]]]);
+    const { service, ...result } = await run(`SELECT 1, ${long(204800)}, ${long(204801)}, 'a'`);
+    assert.deepEqual([result.rows.map(row => row.map(value => String(value).length)), result.cut], [[[1, 204800, 204800, 1]], [[0, 2]]]);
     const lengths = [];
     await service.readRows(`SELECT ${long(600000)}`, { sessionId: 'a' }, ({ rows }) => { lengths.push(rows[0][0].length); });
     assert.deepEqual(lengths, [600000]);

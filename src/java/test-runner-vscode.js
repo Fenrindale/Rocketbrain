@@ -101,7 +101,7 @@ function registerTestRunner(vscode, { testing, processes, folder: kept, report }
           try { const source = path.join(work, 'tests.xml'); await fs.promises.writeFile(source, writeTestRun(run)); await transformMarkup(source, template, target, { home: javaHome(vscode) }); } finally { await fs.promises.rm(work, { recursive: true, force: true }).catch(() => undefined); }
         } else await fs.promises.writeFile(target, format === 'xml' ? writeTestRun(run) : require('./test-result-page').testRunPage(run));
       } catch (error) { await vscode.window.showErrorMessage(`The test results were not written. ${error.message}`, { modal: true }); continue; }
-      const uri = vscode.Uri.file(target); if (look && format === 'xml') await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri)); else if (look) await vscode.env.openExternal(uri);
+      const uri = vscode.Uri.file(target); if (look && format === 'xml') await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri)); else if (look) await vscode.commands.executeCommand('rocketbrain.editor.openInApplication', uri);
       return target;
     }
   }

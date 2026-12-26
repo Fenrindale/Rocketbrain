@@ -38,6 +38,8 @@ const { sessionLifecycle, initializationStatements } = require('./session-lifecy
 const { MODES, sessionControl, sessionOwner, sessionModeChange } = require('./session-control');
 const { observeServerTls, reviewedTls, guardBeforeAuthentication, changedPeer } = require('./server-tls-trust');
 const MAX_RESULT_BYTES = 4 * 1024 * 1024, HANDED_BYTES = 1024 * 1024;
+// What one reading of a console or of the tab of a table takes, the same as in live/console-service.js. Every other question stays with less.
+const GRID_ROWS = 200000, GRID_BYTES = 64 * 1024 * 1024;
 /** One question about a whole schema, such as the one for its columns, may take this much and this long. Its rows come in parts. */
 const SCHEMA_BYTES = 64 * 1024 * 1024, SCHEMA_MS = 120000;
 // Rows past the page are read and dropped so the console connection and its transaction stay open, as in DataGrip.
@@ -55,12 +57,12 @@ const quoteIdentifier = name => {
 };
 function fail(code, message, extra = {}) { return Object.assign(new Error(message), { code, ...extra }); }
 function limits(options = {}) {
-  const maxRows = options.maxRows ?? 500, timeoutMs = options.timeoutMs ?? 5000, skipRows = options.skipRows ?? 0;
-  if (!Number.isInteger(maxRows) || maxRows < 1 || maxRows > 5000) throw new Error('maxRows must be an integer from 1 to 5000.');
+  const maxRows = options.maxRows ?? 500, timeoutMs = options.timeoutMs ?? 5000, skipRows = options.skipRows ?? 0, mostRows = options.direct === true ? GRID_ROWS : 5000;
+  if (!Number.isInteger(maxRows) || maxRows < 1 || maxRows > mostRows) throw new Error('maxRows must be an integer from 1 to ' + mostRows + '.');
   if (!Number.isInteger(timeoutMs) || timeoutMs < 10 || timeoutMs > MAX_TIMEOUT_MS) throw new Error('timeoutMs must be an integer from 10 to ' + MAX_TIMEOUT_MS + '.');
   // -maxRows asks for the last rows.
   if (!Number.isSafeInteger(skipRows) || skipRows < 0 && skipRows !== -maxRows) throw new Error('skipRows must be a non-negative integer.');
-  return { maxRows, timeoutMs, skipRows };
+  return { maxRows, timeoutMs, skipRows, ...(options.direct === true && { mostBytes: GRID_BYTES }) };
 }
 function connectionOptions(config) {
   if (!config || typeof config !== 'object') throw new Error('A MySQL connection is required.');
@@ -503,6 +505,7 @@ class MysqlService {
   // Console statements read DataGrip's 500-row page and run until they end or Cancel Running Statements stops them,
   // as DataGrip sets no query timeout. Another page runs the statement again with skipRows.
   get consoleQueryLimits() { return { maxRows: 500, timeoutMs: MAX_TIMEOUT_MS }; }
+  get mostRows() { return GRID_ROWS; }
   async query(sql, options = {}) {
     const bounded = limits(options), values = parameters(options.values);
     const reviewedContext = options.expectedSqlMode !== undefined || options.expectedConnectionId !== undefined;
@@ -553,6 +556,7 @@ class MysqlService {
         } catch { /* The statement ran. The next one observes the session again. */ }
       }
       if (queryError) { queryError.state = this._state(session); throw queryError; }
+      if (options.direct === true) result.mostRows = GRID_ROWS;
       result.state = this._state(session); return result;
     });
   }
@@ -1393,17 +1397,17 @@ class MysqlService {
       throw error;
     }
   }
-  async _stream(session, sql, values, { maxRows, timeoutMs, skipRows, onRows }, mayWrite, activity) {
+  async _stream(session, sql, values, { maxRows, timeoutMs, skipRows, onRows, mostBytes }, mayWrite, activity) {
     const userSql = activity?.category === 'query' || activity?.category === 'script';
     const target = requireStatementScope(this._writeProtection, sql, session.database,
       { mayWrite, readOnly: session.readOnly, userSql, sqlMode: activity?.sqlMode });
     // A temporary table hides the table of its name, so results and completion of this session can no longer rely on the
     // catalog. A routine or a prepared statement may make one too.
     if (userSql && !session.readOnly && mayWrite && (/\btemporary\b/iu.test(sql) || ['CALL', 'PREPARE', 'EXECUTE'].includes(describeStatement(sql, 'mysql').first))) session.temporaryNames = true;
-    const execute = left => this._executeStream(session, sql, values, { maxRows, skipRows, onRows, timeoutMs: left }, mayWrite, activity);
+    const execute = left => this._executeStream(session, sql, values, { maxRows, skipRows, onRows, mostBytes, timeoutMs: left }, mayWrite, activity);
     return target ? this._pinnedProtectedWrite(session, target, timeoutMs, execute) : execute(timeoutMs);
   }
-  _executeStream(session, sql, values, { maxRows, timeoutMs, skipRows = 0, onRows }, mayWrite, activity) {
+  _executeStream(session, sql, values, { maxRows, timeoutMs, skipRows = 0, onRows, mostBytes = MAX_RESULT_BYTES }, mayWrite, activity) {
     if (changesTransactionIsolation(sql)) session.transactionIsolationSelection = 'unknown';
     const started = performance.now();
     return new Promise((resolve, reject) => {
@@ -1522,11 +1526,11 @@ class MysqlService {
           }
           bytes += rowBytes; target.rows.push(normalized);
         };
-        const tooLarge = () => this._lose(session, fail('ROCKETBRAIN_RESULT_LIMIT', 'One result row exceeds the 4 MiB preview limit.'), mayWrite);
+        const tooLarge = () => this._lose(session, fail('ROCKETBRAIN_RESULT_LIMIT', 'One result row exceeds the ' + mostBytes / 1048576 + ' MiB preview limit.'), mayWrite);
         const take = row => {
           const shaped = shape(row);
           if (!shaped) return;
-          if (bytes + shaped.rowBytes > MAX_RESULT_BYTES) {
+          if (bytes + shaped.rowBytes > mostBytes) {
             if (!target.rows.length) tooLarge(); else skip();
             return;
           }
@@ -1549,14 +1553,14 @@ class MysqlService {
             target = result;
             // Where large values leave no room for a whole page, the last row stays and the first of them are left out.
             const kept = [];
-            for (let at = leading - 1, room = MAX_RESULT_BYTES - bytes; at >= Math.max(0, leading - maxRows); at--) {
+            for (let at = leading - 1, room = mostBytes - bytes; at >= Math.max(0, leading - maxRows); at--) {
               const shaped = shape(end[at % maxRows]);
               if (!shaped) return;
               room -= shaped.rowBytes;
               if (room < 0) { if (!kept.length) { tooLarge(); return; } break; }
-              kept.unshift(shaped);
+              kept.push(shaped);
             }
-            for (const shaped of kept) add(shaped);
+            for (const shaped of kept.reverse()) add(shaped);
             if (kept.length < leading) result.startRow = leading - kept.length + 1;
             if (!more.length) result.totalRowCount = leading;
           } else if (!more.length && (skipped || leading)) result.totalRowCount = leading + result.rows.length + skipped;

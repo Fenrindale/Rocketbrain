@@ -265,25 +265,20 @@ async function main() {
       };
       fs.writeFileSync(path.join(evidence, 'after-trust-dom.json'), JSON.stringify(diagnostics, null, 2));
       await capture(page, 'after-trust');
-      const review = await waitFor(() => {
-        const state = inspectNativeDialog(child.pid);
-        return state.found && state;
-      }, 15000, 'The native Review Java project import dialog did not appear.');
-      fs.writeFileSync(path.join(evidence, 'native-review.json'), JSON.stringify(review, null, 2));
       const after = await waitFor(() => {
         const state = readJson(monitor);
-        return state?.at > initial.at && state.isTrusted && state;
-      }, 15000, 'Trust action did not make the window trusted.');
-      assert.deepEqual(after.folders, [], 'Review phase should precede folder opening.');
-      const cancelled = inspectNativeDialog(child.pid, 'cancel');
-      assert.equal(cancelled.clicked, true, 'Could not cancel the native import review dialog.');
-      const done = await waitFor(() => readJson(resultFile), 15000,
-        'Import command did not return after review cancellation.');
-      assert.equal(done.result?.step, 'review');
+        return state?.folders?.some(folder => path.resolve(folder).toLowerCase() === project.toLowerCase()) && state;
+      }, 60000, 'Trust Project did not open the fixture folder.');
+      assert.equal(after.isTrusted, true, 'The folder is open without the trust that was given.');
+      // Nothing else is asked, also not a moment later when the import has begun.
+      for (let turn = 0; turn < 8; turn++) {
+        const native = inspectNativeDialog(child.pid);
+        assert.equal(native.found, false, 'A second question followed Trust Project: ' + JSON.stringify(native.dialogs));
+        await delay(1000);
+      }
       fs.writeFileSync(path.join(evidence, 'assertions.json'), JSON.stringify({
-        mode, before, after, review, cancelled, done
-      }, null, 2));
-      console.log('PASS trust: review shown after Trust Project, folder not yet opened');
+        mode, before, after, done: readJson(resultFile) }, null, 2));
+      console.log('PASS trust: the folder opened trusted, and no second question came');
     }
   } catch (error) {
     fs.writeFileSync(path.join(evidence, 'failure.json'), JSON.stringify({

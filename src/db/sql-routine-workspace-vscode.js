@@ -3,6 +3,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
+const { findSqlFiles } = require('../inspections/sql-files');
 const { prepareWorkspaceRoutineSignature, prepareWorkspaceRoutineSignatureFromInvocation,
   prepareWorkspaceRoutineParameter } = require('./sql-routine-refactoring');
 
@@ -44,15 +45,14 @@ function registerWorkspaceRoutineSignature(vscode, database, sqlAnalysis) {
         revision: context?.profileRevision, session: context?.session?.connection, editable }) };
     };
     const offset = document.offsetAt(selection.active);
-    const pattern = new vscode.RelativePattern(folder, '**/*.{sql,SQL}');
     async function inventory() {
       source.assertSource();
       if (folderFor(document)?.uri.toString() !== folder.uri.toString()) {
         throw Error('The declaration workspace folder changed. Review the signature again.');
       }
-      const listed = await vscode.workspace.findFiles(pattern, exclude, 201);
+      const { uris: listed, isFull } = await findSqlFiles(vscode, { folder, exclude, most: 201 });
       source.assertSource();
-      if (listed.length > 200) throw Error('Narrow the workspace folder to at most 200 SQL source files.');
+      if (isFull || listed.length > 200) throw Error('Narrow the workspace folder to at most 200 SQL source files.');
       const found = new Map([[document.uri.toString(), document.uri]]);
       for (const uri of listed) {
         if (uri.scheme === 'file' && vscode.workspace.getWorkspaceFolder(uri)?.uri.toString() === folder.uri.toString()) {

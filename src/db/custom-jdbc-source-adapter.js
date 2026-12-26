@@ -3,6 +3,7 @@
 const { randomUUID, createHash } = require('node:crypto');
 const { credentialFreeJdbcUrl } = require('./jdbc-url-credentials');
 const { driverDetails } = require('./connection-test-diagnostics');
+const { createConnectionAttempts } = require('./connection-attempts');
 
 const storageKey = 'rocketbrain.jdbc.sources.v1';
 const maxSources = 32;
@@ -202,7 +203,10 @@ function createCustomJdbcSourceAdapter({ state, isTrusted = () => true, driverAp
       product: result.connection.product, objects: result.objects.length,
       ...(rebinding && { rebindProof: issueRebindProof(normalized, source.revision, after) }) };
   };
-  const open = async ({ id, password, signal, logLevel, onDriverLog } = {}) => {
+  // Two sources can use the same driver: Disconnect ends the connect of its own one only.
+  const attempts = createConnectionAttempts('the JDBC data source');
+  const open = ({ signal, ...request } = {}) => attempts.run(request.id, left => connect({ ...request, signal: signal ? AbortSignal.any([signal, left]) : left }));
+  const connect = async ({ id, password, signal, logLevel, onDriverLog }) => {
     trusted();
     const row = stored().find(item => item.id === id);
     if (!row) throw fail('Choose a saved custom JDBC data source.');
@@ -250,7 +254,7 @@ function createCustomJdbcSourceAdapter({ state, isTrusted = () => true, driverAp
     opened = undefined;
     changed();
   }
-  return { list, normalize: normalizeCustomJdbcSource, test, save, remove, open, openSaved, active, close,
+  return { list, normalize: normalizeCustomJdbcSource, test, save, remove, open, openSaved, active, close, stopConnecting: attempts.stop,
     dispose() { close(); rebindProofs.clear(); disposed = true; } };
 }
 

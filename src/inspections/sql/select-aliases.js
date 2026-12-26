@@ -1,6 +1,6 @@
 'use strict';
 
-const { plainName, quoteName } = require('../../db/sql-names');
+const { CAPITALS, plainName, quoteName } = require('../../db/sql-names');
 const { insert, remove } = require('./report');
 
 // Inspections of aliases: those that say nothing new, and columns and subqueries that have none.
@@ -10,7 +10,7 @@ const { insert, remove } = require('./report');
 // Short words that the original does not take for an alias, and reserved ones that plainName does not know.
 const AVOIDED = { sqlite: /^(?:any|int|no|off)$/iu, mysql: /^(?:at|dec|int\d|lag|lead|no|off|old|ssl)$/iu, mariadb: /^(?:at|dec|int\d|no|off|old|ssl)$/iu, postgresql: /^(?:at|cast|new|no|off|old|only)$/iu, h2: /^(?:[gkptz]|cast|day|dec|hour|max|no|off|year)$/iu,
   oracle: /^(?:[ac]|at|date|dec|file|max|min|mode|new|off|old|raw|size|uid|view)$/iu, sqlserver: /^(?:r|at|avg|dbcc|dec|deny|disk|dump|exec|file|goto|max|min|no|off|open|plan|proc|rule|save|sum|top|tran|try|view)$/iu };
-const canStand = (name, dialect) => plainName(dialect === 'oracle' ? name.toUpperCase() : name.toLowerCase(), dialect) && !AVOIDED[dialect]?.test(name);
+const canStand = (name, dialect) => plainName(CAPITALS.has(dialect) ? name.toUpperCase() : name.toLowerCase(), dialect) && !AVOIDED[dialect]?.test(name);
 /** The first letters of the words in a name, with the numbers in it: order_total gives ot, orderTotal2 gives oT2. */
 const initials = text => text.replace(/(\d+)|(\p{Lu})(?:\p{Lu}+(?!\p{Ll})|[\p{Ll}\p{Lo}]*)|([\p{Ll}\p{Lo}])[\p{Ll}\p{Lo}]*|_/gu, (all, digits, big, small) => digits ?? big ?? small ?? '');
 /** The names a statement uses, in small letters. */

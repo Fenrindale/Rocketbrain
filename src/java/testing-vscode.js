@@ -31,6 +31,8 @@ function registerJavaTesting(context,vscode,{java,backend,backgroundTasks}={}) {
   const discovered=vscode.EventEmitter?new vscode.EventEmitter():null;if(discovered)subscriptions.push(discovered);
   // The list of tests is an old one (dirty) once a source is another one on the disk. Typing only counts: the lines of a coverage are of one text.
   let generation=0,edits=0,dirty=true,owed=false,disposed=false,busy=false,activeCancellation,lastReport=null;
+  // A restart of the engine for Lombok waits until the tests are through.
+  if(java)java.isTesting=()=>busy;
   const engine=()=>backend||require('./testing');
   const trusted=()=>{if(disposed)throw new Error('Java testing is closed.');if(!vscode.workspace.isTrusted)throw new Error('Trust the workspace before loading or executing Java tests.');};
   const history=createTestHistory(context.workspaceState),historyView=registerTestHistoryView(vscode,{history,trusted,replay:replayHistory});

@@ -17,7 +17,23 @@ const { compareDatasets: compareCaptures, selectDatasetChanges } = require('./db
 const { createDatabaseOutput } = require('./db/database-output');
 const { flameSegments, planDiagramHtml } = require('./db/explain-plan-graphics');
 const { validateQuery } = require('./db/sql-policy');
+// Results of so many cells and characters go to a page with every state; larger ones only once.
+const WHOLE_EACH_TIME = 20000, TEXT_EACH_TIME = 1000000, largeRows = new WeakMap();
+function isLarge(rows) {
+  if (!largeRows.has(rows)) {
+    let characters = 0;
+    const isMany = rows.length * (rows[0]?.length ?? 0) > WHOLE_EACH_TIME;
+    if (!isMany) for (const row of rows) for (const value of row) if (typeof value === 'string') characters += value.length;
+    largeRows.set(rows, isMany || characters > TEXT_EACH_TIME);
+  }
+  return largeRows.get(rows);
+}
 const tabActions = new Set(['closeResult', 'renameResult', 'setResultPin']);
+const isPageSize = size => Number.isInteger(size) && size >= 1 && size <= 2147483647;
+/** The most rows one reading of a result brings, as the service that read it tells. The one of MySQL and MariaDB does not. */
+const mostRowsOf = result => result?.mostRows ?? 5000;
+/** What the setting may hold: 0 is All. */
+const isDefaultPageSize = size => size === 0 || isPageSize(size);
 const tsvField = value => spreadsheetText(value).replace(/[\t\r\n]/gu, ' ');
 function sqlClientId(uri, sessionId) {
   const key = sessionId ? sessionId + '\0' + uri : uri;
@@ -80,6 +96,8 @@ class ResultsView {
     this.queryCancellations = new WeakMap();
     this.pageFetchers = new WeakMap();
     this.idleWaiters = [];
+    this.givenRows = new WeakMap();
+    this.rowsGiven = 0;
     this.objectCatalogs = new WeakMap();
     this.revealObject = revealObject;
     this.openObjectDefinition = openObjectDefinition;
@@ -188,7 +206,7 @@ class ResultsView {
       lineHeight: Number.isFinite(requestedLineHeight) && requestedLineHeight >= 0.6 && requestedLineHeight <= 3 ? requestedLineHeight : 1.2,
       alternateRowColors: config?.get?.('dataEditor.alternateRowColors', false) === true,
       booleanDisplay: config?.get?.('dataEditor.booleanDisplay', 'text') === 'checkboxes' ? 'checkboxes' : 'text',
-      pageSize: [10, 25, 50, 100, 200, 250, 500, 1000].includes(requestedPageSize) ? requestedPageSize : 500,
+      pageSize: isDefaultPageSize(requestedPageSize) ? requestedPageSize : 500,
       filterHistorySize: Number.isInteger(requestedHistory) && requestedHistory >= 0 && requestedHistory <= 100
         ? requestedHistory : 10,
       localFilterByDefault: config?.get?.('dataEditor.localFilterByDefault', true) !== false,
@@ -517,9 +535,16 @@ class ResultsView {
       view === this.panelView && this.panelViewReady && view.visible);
     const messageSubscription = view.webview.onDidReceiveMessage(async msg => {
       try {
-      if (!msg || typeof msg.type !== 'string' || Buffer.byteLength(JSON.stringify(msg), 'utf8') > 1100000) return;
+      if (!msg || typeof msg.type !== 'string' || Buffer.byteLength(JSON.stringify(msg), 'utf8') > (msg.type === 'copySelection' ? 4400000 : 1100000)) return;
       const inlineSurface = this.inlineViews.get(view.inlineResultId) === view;
       if (inlineSurface && Number.isSafeInteger(msg.id) && msg.id !== view.inlineResultId) return;
+      if (msg.type === 'ready' || msg.type === 'rowsMissing') this.givenRows.delete(view.webview);
+      if (msg.type === 'rowsMissing') {
+        if (isTable) { if (tableEntry()?.panel === view) this.sendTablePanel(tableEntry()); }
+        else if (isDetached) { if (this.queryPanels.get(detachedId)?.panel === view) this.sendQueryPanel(this.queryPanels.get(detachedId)); }
+        else this.send();
+        return;
+      }
       if (msg.type === 'ready') {
         if (isTable) {
           const entry = tableEntry();
@@ -738,9 +763,17 @@ class ResultsView {
         if (typeof value === 'string') await v.env.clipboard.writeText(value);
         return;
       }
+      if (msg.type === 'askPageSize') {
+        // Custom… of the page size popup. 0 stands for "All".
+        if (isTable && !record.live || !liveSurface() || activeRecord() !== record || !isDefaultPageSize(msg.size)) return;
+        const size = await this.askPageSize(msg.size);
+        // The result may be closed by the time the window has its answer.
+        if (size !== undefined && liveSurface() && activeRecord() === record) await view.webview.postMessage({ type: 'pageSize', id: record.id, size });
+        return;
+      }
       if (msg.type === 'setDefaultPageSize') {
         // The page size popup's Set as Default, from a Database Output query result.
-        if (isTable && !record.live || !liveSurface() || activeRecord() !== record || ![10, 25, 50, 100, 200, 250, 500, 1000].includes(msg.pageSize)) return;
+        if (isTable && !record.live || !liveSurface() || activeRecord() !== record || !isDefaultPageSize(msg.pageSize)) return;
         const configuration = v.workspace?.getConfiguration?.('rocketbrain.database');
         if (typeof configuration?.update !== 'function') throw Error('Page size settings cannot be saved.');
         await configuration.update('dataEditor.pageSize', msg.pageSize, v.ConfigurationTarget?.Global ?? true);
@@ -1297,15 +1330,29 @@ class ResultsView {
       this.forceOutputClient = false;
     }
   }
+  /** The window "Change Page Size" of Desktop, or a field at the top elsewhere. Answers 0 for no limit, and nothing for Cancel. */
+  async askPageSize(size) {
+    const { commands, window } = this.vscode, standard = this.dataEditorPreferences().pageSize, ask = 'rocketbrain.desktop.pageSize';
+    if ((await commands.getCommands(true)).includes(ask)) {
+      const answer = await commands.executeCommand(ask, { size, standard });
+      return isDefaultPageSize(answer?.size) ? answer.size : undefined;
+    }
+    const text = await window.showInputBox({ title: 'Change Page Size', prompt: 'Limit page size to. An empty field means no limit.', value: String(size || standard || 500),
+      validateInput: value => !value.trim() || /^\d+$/u.test(value.trim()) && isPageSize(Number(value)) ? undefined : 'Enter a whole number from 1 to 2147483647.' });
+    return text === undefined ? undefined : Number(text.trim());
+  }
   // DataGrip's First, Previous, Next and Last Page run the statement again and read that page from the server,
   // writing it to Output as "500 rows retrieved starting from 501 in 343 ms (execution: 23 ms, fetching: 320 ms)".
   async fetchResultPage(record, skipRows, maxRows, { again = false } = {}) {
     const pager = this.pageFetchers.get(record);
     if (!pager?.fetch || record.closing || record.state !== 'done' || record.paging || !again && (record.editBusy || record.hasDraft || record.review) ||
-        !record.result?.columns?.length || !Number.isInteger(maxRows) || maxRows < 1 || maxRows > 5000 ||
-        !Number.isSafeInteger(skipRows) || skipRows < 0 && skipRows !== -maxRows) {
+        !record.result?.columns?.length || !isPageSize(maxRows) || !Number.isSafeInteger(skipRows) || skipRows < 0 && skipRows !== -maxRows) {
       throw Error('This result cannot read another page. Run the statement again.');
     }
+    // A longer page is as long as one reading can be, and the next one goes on behind it.
+    const most = Math.min(maxRows, mostRowsOf(record.result));
+    if (skipRows < 0) skipRows = -most;
+    maxRows = most;
     // Other rows take the place of these, and a cell that is changed meanwhile would go with them: no cell opens until they are there.
     record.awaitsRows = true;
     // Last Page: a table counts its rows and reads the last of them, a console reads its statement to the end.
@@ -1633,7 +1680,8 @@ class ResultsView {
       if (!chosen(rows, result.rows.length) || !chosen(columns, result.columns.length)) throw Error('Choose rows and columns from the captured result.');
       await this.vscode.env.clipboard.writeText(createResultExtract({ columns: columns.map(index => result.columns[index]), rows: rows.map(index => columns.map(at => result.rows[index][at])),
         fields: result.fields && columns.map(index => result.fields[index]), edit: result.edit }, this.dataExtractor(), this.statementTarget(record)));
-      this.warnOfCut(record, (index, at) => rows.includes(index) && columns.includes(at));
+      const copied = new Set(rows);
+      this.warnOfCut(record, (index, at) => copied.has(index) && columns.includes(at));
       return;
     }
     // A selected column copies its values one per line, in the order the grid shows them.
@@ -1644,7 +1692,8 @@ class ResultsView {
         throw Error('Choose a column from the captured result.');
       }
       await this.vscode.env.clipboard.writeText(rows.map(index => spreadsheetText(record.result.rows[index][column])).join('\n'));
-      this.warnOfCut(record, (index, at) => at === column && rows.includes(index));
+      const copied = new Set(rows);
+      this.warnOfCut(record, (index, at) => at === column && copied.has(index));
       return;
     }
     if (!Number.isSafeInteger(row) || row < 0 || row >= record.result.rows.length ||
@@ -2157,10 +2206,29 @@ class ResultsView {
       ...(record.result.browse && { filterPresets: this.filters.list(key, record.result.edit.columns) }),
       ...(record.result.browse?.sortOptions && { sortPresets: this.sorts.list(key, record.result.edit.columns, record.result.browse.sortOptions) }) } : record;
   }
+  /**
+   * Posts the state of results. Of a large one a page gets the rows once, with a number: later states name the number, and the page goes on with what
+   * it has. A page that does not show a result, as the one in the editor of another statement, gets none of its rows.
+   */
+  postHistory(webview, message) {
+    const given = this.givenRows.get(webview), sent = new Map(), shown = message.visibleResultIds;
+    const history = message.history.map(record => {
+      const { result } = record;
+      if (!Array.isArray(result?.rows) || !isLarge(result.rows)) return record;
+      if (shown && !shown.includes(record.id)) return { ...record, result: { ...result, rows: [], cut: undefined, cutSizes: undefined } };
+      const model = result.edit?.rowIds ? 'edit' : 'relatedRows', { rows, cut, cutSizes } = result, rowIds = result[model]?.rowIds, had = given?.get(record.id);
+      const isSame = had?.rows === rows && had.rowIds === rowIds && had.cut === cut && had.cutSizes === cutSizes, number = isSame ? had.number : ++this.rowsGiven;
+      sent.set(record.id, { rows, cut, cutSizes, rowIds, number });
+      if (!isSame) return { ...record, result: { ...result, rowsNumber: number } };
+      return { ...record, result: { ...result, rows: undefined, cut: undefined, cutSizes: undefined, sameRows: number, ...(rowIds && { [model]: { ...result[model], rowIds: undefined } }) } };
+    });
+    this.givenRows.set(webview, sent);
+    return webview.postMessage({ ...message, history });
+  }
   sendTablePanel(entry) {
     if (!entry.ready) return;
     const record = this.history.find(item => item.id === entry.id && item.surface === 'table' && !item.closing);
-    if (record) entry.panel.webview.postMessage({ type: 'results', history: [this.webviewRecord(record)],
+    if (record) this.postHistory(entry.panel.webview, { type: 'results', history: [this.webviewRecord(record)],
       selectedResultId: record.id, activeClientId: record.clientId, showResults: true,
       workspaceTrusted: this.vscode.workspace?.isTrusted === true,
       dataEditorPreferences: this.dataEditorPreferences() });
@@ -2168,7 +2236,7 @@ class ResultsView {
   sendQueryPanel(entry) {
     if (!entry.ready) return;
     const record = this.history.find(item => item.id === entry.id && item.surface !== 'table' && !item.closing);
-    if (record) entry.panel.webview.postMessage({ type: 'results',
+    if (record) this.postHistory(entry.panel.webview, { type: 'results',
       history: this.history.filter(item => item.surface !== 'table' && !item.closing).map(item => this.webviewRecord(item)),
       visibleResultIds: [record.id], selectedResultId: record.id, activeClientId: record.clientId,
       showResults: true, workspaceTrusted: this.vscode.workspace?.isTrusted === true,
@@ -2186,20 +2254,20 @@ class ResultsView {
     }).map(record => record.id) : undefined;
     for (const inlineView of this.inlineViews.values()) {
       if (!inlineView.inlineReady) continue;
-      inlineView.webview.postMessage({ type: 'results', history, visibleResultIds: [inlineView.inlineResultId],
+      this.postHistory(inlineView.webview, { type: 'results', history, visibleResultIds: [inlineView.inlineResultId],
         selectedResultId: inlineView.inlineResultId, activeClientId: this.activeClientId,
         dataEditorPreferences, workspaceTrusted,
         ...(showResults && inlineView === this.view && { showResults: true }) });
     }
     const groupTabs = this.outputGroupTabs();
-    if (this.panelView) this.panelView.webview.postMessage({ type: 'results', history,
+    if (this.panelView) this.postHistory(this.panelView.webview, { type: 'results', history,
       selectedResultId: this.activeResult()?.id, activeClientId: this.activeClientId,
       dataEditorPreferences, workspaceTrusted, groupTabs,
       ...(panelVisibleResultIds && { visibleResultIds: panelVisibleResultIds }),
       outputOnly: this.resultsLocation() === 'editor' && this.inlineViews.size > 0 ||
         this.view === this.windowView,
       ...(showResults && this.panelView === this.view && { showResults: true }) });
-    if (this.windowView) this.windowView.webview.postMessage({ type: 'results', history,
+    if (this.windowView) this.postHistory(this.windowView.webview, { type: 'results', history,
       selectedResultId: this.activeResult()?.id, activeClientId: this.activeClientId,
       dataEditorPreferences, workspaceTrusted, groupTabs,
       ...(panelVisibleResultIds && { visibleResultIds: panelVisibleResultIds }),

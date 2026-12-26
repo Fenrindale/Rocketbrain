@@ -7,6 +7,7 @@ const { createDeclarationOrUsages } = require('./declaration-or-usages');
 const { createTextMatcher, textSearchOptions } = require('./navigation-text-search');
 const { ignoredPatterns, excludeGlob } = require('./ignored-files');
 const { keepFiles } = require('./kept-project-files');
+const { sqlFilesOf } = require('./inspections/sql-files');
 
 const HISTORY_KEY = 'rocketbrain.recentFiles';
 const MAX_RECENT_FILES = 30;
@@ -16,7 +17,7 @@ const MAX_RESULTS = 120;
 const LIVE_PREVIEW = 'rocketbrain-search-live';
 const MAX_POPUP_SESSIONS = 4;
 // The files a text is looked for in. What a build made of them is left out by its kind, and by the folder it stands in.
-const TEXT_FILE = /\.(?:java|kt|kts|sql|xml|json|ya?ml|properties|gradle|md|txt|js|jsx|ts|tsx|html|css|scss|py|sh)$/iu;
+const TEXT_FILE = /\.(?:java|kt|kts|sql|dsql|ddl|fnc|pck|pk[bs]|pls|prc|tp[bs]|trg|vw|xml|json|ya?ml|properties|gradle|md|txt|js|jsx|ts|tsx|html|css|scss|py|sh)$/iu;
 const NO_TEXT = ['class', 'jar', 'war', 'ear', 'zip', 'gz', 'exe', 'dll', 'so', 'png', 'jpg', 'gif', 'ico', 'pdf', 'woff', 'woff2', 'ttf'].map(kind => `**/*.${kind}`);
 const OUTPUT = /\/(?:target|build|out|dist|bin(?=\/(?:main|test|default)\/))(?=\/)/gu, MODULE_FILE = /^(?:pom\.xml|build\.gradle(?:\.kts)?|package\.json|.+\.iml)$/iu;
 // So long All waits for the texts. The next key goes on where this one stopped.
@@ -118,7 +119,7 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
 
   /** Answers { items, isPartial, isLate }: what was found, whether a limit left files out, and whether time ran out before all were read. */
   async function textResults(term, token, options, acceptedFileTypes, files, time = Infinity) {
-    const none = { items: [] }, end = Date.now() + time;
+    const none = { items: [] }, end = Date.now() + time, familyOf = fileFamilies();
     if (term.length < 2 || token.isCancellationRequested) return none;
     if (acceptedFileTypes?.size === 0) return none;
     const { uris, look, ...list } = await files.texts();
@@ -131,7 +132,7 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
       while (!token.isCancellationRequested && next < uris.length && count < MAX_RESULTS) {
         if (Date.now() >= end) { isLate = true; return; }
         const at = next++, uri = uris[at];
-        if (acceptedFileTypes && !acceptedFileTypes.has(fileFamily(uri))) continue;
+        if (acceptedFileTypes && !acceptedFileTypes.has(familyOf(uri))) continue;
         let text;
         try {
           const file = await look(uri);
@@ -271,7 +272,7 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
           const uri = vscode.Uri.file(term);
           const stat = await vscode.workspace.fs.stat(uri);
           if (!token?.isCancellationRequested && (stat.type & vscode.FileType.File) !== 0) {
-            if (filters.fileTypes && !filters.fileTypes.has(fileFamily(uri))) return [];
+            if (filters.fileTypes && !filters.fileTypes.has(fileFamilies()(uri))) return [];
             return [{ ...fileItem(uri), description: uri.fsPath || term,
               external: !isWorkspaceFile(uri) }];
           }
@@ -337,8 +338,8 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
       if (!mode && term.length >= 2 && getMode() === 'datagrip') sources.push(databaseItems());
       const resolved = await Promise.allSettled(sources);
       if (token?.isCancellationRequested) return [];
-      const items = resolved.flatMap(result => result.status === 'fulfilled' ? result.value : [])
-        .filter(item => item.type !== 'file' || !filters.fileTypes || filters.fileTypes.has(fileFamily(item.uri)));
+      const familyOf = fileFamilies(), items = resolved.flatMap(result => result.status === 'fulfilled' ? result.value : [])
+        .filter(item => item.type !== 'file' || !filters.fileTypes || filters.fileTypes.has(familyOf(item.uri)));
       return (mode === '#' ? items : rankItems(items, term)).slice(0, MAX_RESULTS);
     };
   }
@@ -375,12 +376,16 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
     return 'other';
   }
 
-  function fileFamily(uri) {
-    const path = String(uri?.path || '').toLocaleLowerCase();
-    if (/\.java$/.test(path)) return 'java';
-    if (/\.(?:kt|kts)$/.test(path)) return 'kotlin';
-    if (/\.sql$/.test(path)) return 'sql';
-    return 'other';
+  // SQL has many names, and the settings can say it of any file. The settings are read once for all files of a search.
+  function fileFamilies() {
+    const { isSqlFile } = sqlFilesOf(vscode);
+    return uri => {
+      const path = String(uri?.path || '').toLocaleLowerCase();
+      if (uri?.scheme === 'file' && uri.fsPath && isSqlFile(uri.fsPath)) return 'sql';
+      if (/\.java$/.test(path)) return 'java';
+      if (/\.(?:kt|kts)$/.test(path)) return 'kotlin';
+      return 'other';
+    };
   }
 
   // The endpoints of the project, for the /url command. Every word has to be in the address or the name of its method.
@@ -452,7 +457,8 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
         items = [...items, ...texts.items].slice(0, MAX_RESULTS);
       }
       if (scope !== 'all') items = items.filter(item => item.type !== 'symbol' || !item.external);
-      if (filterFiles) items = items.filter(item => !['file', 'text'].includes(item.type) || acceptedFileTypes.has(fileFamily(item.uri)));
+      const familyOf = fileFamilies();
+      if (filterFiles) items = items.filter(item => !['file', 'text'].includes(item.type) || acceptedFileTypes.has(familyOf(item.uri)));
       if (filterSymbols) items = items.filter(item => item.type !== 'symbol' || acceptedSymbolKinds.has(symbolFamily(item.symbolKind)));
       if (active.token.isCancellationRequested || session.revision !== revision || !popupSessions.has(sessionId)) {
         return { revision, stale: true, items: [] };
@@ -461,7 +467,7 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
         const id = `${revision}:${index}`;
         session.results.set(id, item);
         return { id, type: item.type, label: item.label, description: item.description || '',
-          preview: item.preview || '', external: Boolean(item.external), ...rowParts(item) };
+          preview: item.preview || '', external: Boolean(item.external), ...rowParts(item), ...item.type === 'file' ? { kind: familyOf(item.uri) } : {} };
       });
       const liveScope = tab === 'database' && vscode.workspace.isTrusted && hasLiveDatabase()
         ? databaseSearch?.currentScope?.() : null;

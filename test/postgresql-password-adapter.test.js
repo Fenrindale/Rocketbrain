@@ -100,14 +100,16 @@ test('a JDBC user override gets a fresh password without reading or replacing th
   const secrets = new Map([[secretKey, 'reader-secret']]);
   const commands = new Map(), opens = [], passwordPrompts = [];
   let selectedUser = 'other';
+  // Another user can be entered from the list of the approved drivers.
+  const pick = async items => items.find(item => item.item) ?? items[0];
   const disposable = { dispose() {} };
   const vscode = { workspace: { isTrusted: true, getConfiguration: () => ({ get: () => null }),
     registerTextDocumentContentProvider: () => disposable },
   commands: { registerCommand(name, handler) { commands.set(name, handler); return disposable; },
     executeCommand: async () => undefined },
-  window: { async showInputBox({ title }) {
+  window: { showQuickPick: pick, async showInputBox({ title }) {
     if (title === 'JDBC User Name') return selectedUser;
-    if (title === 'JDBC Password') { passwordPrompts.push(selectedUser); return 'override-secret'; }
+    if (title === 'JDBC Password · Postgres') { passwordPrompts.push(selectedUser); return 'override-secret'; }
     assert.fail(`Unexpected prompt: ${title}`);
   }, async showInformationMessage() {}, async showErrorMessage(message) { assert.fail(message); },
     withProgress(_options, action) { return action({}, { isCancellationRequested: false,
@@ -121,7 +123,7 @@ test('a JDBC user override gets a fresh password without reading or replacing th
     async delete(key) { secrets.delete(key); } }, subscriptions: [] };
   const api = registerJdbc(vscode, context, { attachJdbcSource() {}, refreshDatabaseExplorer() {} });
   api.open = async (_id, credential) => { opens.push(credential); return { connection: { product: 'PostgreSQL' } }; };
-  await commands.get('rocketbrain.jdbc.openProfile')(id);
+  await commands.get('rocketbrain.jdbc.profiles')();
   assert.deepEqual(opens[0], { url: '', user: 'other', password: 'override-secret' });
   assert.deepEqual(passwordPrompts, ['other']);
   assert.equal(secrets.get(secretKey), 'reader-secret');

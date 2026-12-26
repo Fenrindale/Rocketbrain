@@ -8,12 +8,15 @@ const path = require('node:path');
 const { javaPackageName, javaPackages } = require('./java/copy-class');
 const { copyProjectFile } = require('./db/project-file-copy');
 const { tellCreated } = require('./made-files');
-const { conflictRow, contained, copyForm, deleteForm, describeTarget, engineEdits, moveForm, moveQuestion, nameProblem, packageEdit, packageQuestion, pathRows, renameFileForm, renameForm, safeDeleteForm, same, shownPath, topMost } = require('./project-files');
+const { contained, copyForm, deleteForm, describeTarget, engineEdits, moveForm, moveQuestion, nameProblem, packageEdit, packageQuestion, pathRows, renameFileForm, renameForm, safeDeleteForm, same, shownPath, topMost } = require('./project-files');
+const { Stopped, createSafeDeleteSearch } = require('./safe-delete-vscode');
 
 const DIALOG = 'rocketbrain.desktop.projectItemDialog', REFUSE = 'rocketbrain.desktop.refusalDialog', CLIPBOARD = 'rocketbrain.desktop.fileClipboard';
 const FILE = 'rocketbrain.project.file', DIRECTORY = 'rocketbrain.project.directory';
 const FILES_ROW = /^rocketbrain\.dbFiles\.(?:file|directory|excludedFile|excludedDirectory)$/u;
-const MAX_SOURCES = 5000, MAX_CONFLICTS = 500;
+const MAX_SOURCES = 5000;
+// The searches that were chosen: one class shares them with Safe Delete of the editor (src/java/refactoring-flows.js).
+const EDITOR_SEARCHES = 'rocketbrain.java.refactoring', SEARCHES = 'rocketbrain.project.safeDelete';
 const localUri = uri => uri?.scheme === 'file' && !uri.authority && !uri.query && !uri.fragment && path.isAbsolute(uri.fsPath);
 
 /** The moves the Java engine has already given its edits for: the editor asks it again on every rename, and must not. */
@@ -50,7 +53,8 @@ function createProjectDrag(vscode) {
 // filesSelection: the row chosen in the Files window of the Database mode, which shows the same files of the project.
 function registerProjectFiles(context, vscode, { project, projectView, java, getMode, filesSelection = () => undefined, refreshFiles = () => undefined }) {
   const execute = (id, ...args) => vscode.commands.executeCommand(id, ...args), subscriptions = [];
-  let disposed = false, busy = false;
+  // isSearching: a Safe Delete looks for usages, which is the only long work here that no window stands in front of.
+  let disposed = false, busy = false, isSearching = false;
   const ask = request => execute(DIALOG, request), refuse = (title, detail) => execute(REFUSE, title, detail);
   const exists = file => fs.lstat(file).then(() => true, error => { if (error.code === 'ENOENT') return false; throw error; });
   const folderOf = file => (vscode.workspace.workspaceFolders || []).filter(folder => localUri(folder.uri) && contained(folder.uri.fsPath, file))
@@ -59,7 +63,8 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
     const open = (vscode.workspace.textDocuments || []).find(document => !document.isClosed && localUri(document.uri) && same(document.uri.fsPath, file));
     return open ? open.getText() : fs.readFile(file, 'utf8');
   };
-  const sourceRoots = async () => (await project.availableSourceRoots({ includeFallback: false })).map(uri => uri.fsPath).filter(root => path.basename(root).toLowerCase() !== 'resources');
+  const allRoots = async () => (await project.availableSourceRoots({ includeFallback: false })).map(uri => uri.fsPath);
+  const sourceRoots = async () => (await allRoots()).filter(root => path.basename(root).toLowerCase() !== 'resources');
   const request = (method, params) => java.projectFiles.request(method, params);
 
   // ---- The selected rows ----
@@ -194,66 +199,103 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
   }
 
   // ---- Delete ----
-  // The files of the safe deletes whose usages stand in the Find tool window.
+  const usages = createSafeDeleteSearch(vscode, { java, localUri, folderOf });
+  // The safe deletes whose usages stand in the Find tool window: { entries, options, seen }.
   const waiting = new Map();
   let lastDelete = 0;
-  async function usagesOf(targets, folder) {
-    const rows = [], places = [], symbols = new Map();
-    for (const target of targets.filter(item => item.kind === 'type')) {
-      const before = target.text.slice(0, target.at), uri = vscode.Uri.file(target.file).toString();
-      const found = await request('textDocument/references', { textDocument: { uri }, position: { line: before.split('\n').length - 1, character: target.at - (before.lastIndexOf('\n') + 1) }, context: { includeDeclaration: false } });
-      for (const place of found ?? []) {
-        const at = vscode.Uri.parse(place.uri);
-        if (!localUri(at) || rows.length >= MAX_CONFLICTS || targets.some(other => contained(other.file, at.fsPath))) continue;
-        if (!symbols.has(place.uri)) symbols.set(place.uri, await Promise.resolve(request('textDocument/documentSymbol', { textDocument: { uri: place.uri } })).catch(() => undefined));
-        rows.push(conflictRow(await textOf(at.fsPath), { file: at.fsPath, range: place.range, project: folderOf(at.fsPath) ?? folder, symbols: symbols.get(place.uri) }));
-        const { start, end } = place.range;
-        places.push({ uri: place.uri, line: start.line + 1, column: start.character + 1, endLine: end.line + 1, endColumn: end.character + 1, type: 'Java reference' });
-      }
-    }
-    return { rows, places };
+  const isOneType = targets => targets.length === 1 && targets[0].kind === 'type';
+  function keptSearches(targets) {
+    const kept = isOneType(targets) ? context.globalState?.get(EDITOR_SEARCHES)?.safeDelete : context.globalState?.get(SEARCHES);
+    return { ...typeof kept?.comments === 'boolean' && { comments: kept.comments }, ...typeof kept?.texts === 'boolean' && { texts: kept.texts } };
+  }
+  /** The searches of an answer. A box the window did not have keeps what was chosen for it before. */
+  async function searchesOf(targets, form, checks = []) {
+    const has = id => form.checks.some(item => item.id === id), options = { comments: checks.includes('comments'), texts: checks.includes('occurrences') };
+    const next = { ...keptSearches(targets), comments: options.comments, ...has('occurrences') && { texts: options.texts } };
+    if (isOneType(targets)) { const all = context.globalState?.get(EDITOR_SEARCHES) ?? {}; await context.globalState?.update(EDITOR_SEARCHES, { ...all, safeDelete: { ...all.safeDelete, ...next } }); }
+    else await context.globalState?.update(SEARCHES, next);
+    return options;
   }
   async function remove(item, items) {
     const { targets, project: folder } = await chosen('Delete', item, items) ?? {};
     if (!targets) return;
-    const answer = await ask(deleteForm(targets));
-    if (answer) return answer.checks?.includes('safe') ? removeUnused(targets, folder) : removeNow(targets);
+    const form = deleteForm(targets, keptSearches(targets)), answer = await ask(form);
+    if (answer) return answer.checks?.includes('safe') ? removeUnused(targets, folder, await searchesOf(targets, form, answer.checks)) : removeNow(targets);
   }
   async function removeSafely(item, items) {
     const { targets, project: folder } = await chosen('Safe Delete', item, items) ?? {};
-    if (targets && await ask(safeDeleteForm(targets))) return removeUnused(targets, folder);
+    if (targets) return askSafely(targets, folder);
   }
-  async function removeUnused(targets, folder) {
-    const { rows: conflicts, places } = await usagesOf(targets, folder);
-    const answer = conflicts.length ? await ask({ kind: 'conflicts', title: 'Conflicts Detected', ok: 'Refactor Anyway', conflicts, find: true }) : { action: 'ok' };
-    if (answer?.action === 'find') return showConflicts(targets, places);
-    if (answer?.action === 'ok') return removeNow(targets);
+  async function askSafely(targets, folder) {
+    const form = safeDeleteForm(targets, keptSearches(targets)), answer = await ask(form);
+    if (answer) return removeUnused(targets, folder, await searchesOf(targets, form, answer.checks));
+  }
+  /** What a search gives; nothing, once that is said, when it did not come to its end. */
+  async function finished(work) {
+    isSearching = true;
+    try { return await work(); } catch (error) {
+      isSearching = false;
+      await refuse('Safe Delete', error instanceof Stopped ? 'The usage search was stopped, so nothing was deleted.' : `The usage search failed, so nothing was deleted.\n${error?.message ?? error}\nDelete without Safe delete doesn't look for usages.`);
+      return undefined;
+    } finally { isSearching = false; }
+  }
+  /** Undo gives back what stands on the disk, so what was typed into the files that go away is saved. */
+  async function saveGone(targets) {
+    for (const document of [...vscode.workspace.textDocuments || []]) if (document.isDirty && !document.isClosed && localUri(document.uri) && targets.some(target => contained(target.file, document.uri.fsPath)) && !await document.save()) throw Error(`'${path.basename(document.uri.fsPath)}' could not be saved, so nothing was deleted.`);
+  }
+  async function removeSearched(targets) {
+    await saveGone(targets);
+    if (disposed || !vscode.workspace.isTrusted || targets.some(target => !folderOf(target.file))) throw Error('The project was closed in the meantime, so nothing was deleted.');
+    return removeNow(targets);
+  }
+  /**
+   * Looks for usages and deletes when there are none, or when the user goes on with those that are shown. Nothing goes away after a
+   * search that did not come to its end. Files that changed during the search, or while a window was open, are searched once more, and
+   * only new usages are asked about then.
+   */
+  async function removeUnused(targets, folder, options, seen = { usages: new Map(), notes: new Set() }) {
+    for (let isAgain = false; ; isAgain = true) {
+      await saveGone(targets);
+      const isJava = getMode() !== 'database', roots = isJava ? await allRoots() : [], found = await finished(() => usages.run(targets, options, { roots, isJava })); if (!found) return undefined;
+      const fresh = usages.newOf(found.usages, seen.usages), notes = found.notes.filter(note => !seen.notes.has(note));
+      if (!fresh.length && !notes.length) { if (found.isStill || isAgain) return removeSearched(targets); continue; }
+      if (fresh.length) {
+        const answer = await ask({ kind: 'conflicts', title: 'Conflicts Detected', ok: 'Refactor Anyway', conflicts: usages.rowsOf(fresh, folder), find: true });
+        if (answer?.action === 'find') return showConflicts(targets, options, found, seen);
+        if (answer?.action !== 'ok') return undefined;
+      }
+      if (notes.length && (await ask({ kind: 'question', title: 'Safe Delete', width: 449, buttons: [{ id: 'ok', label: 'Delete Anyway' }], text: `Usages may be missing, because not everything was searched:\n\n${notes.join('\n')}` }))?.action !== 'ok') return undefined;
+      const isSame = await finished(() => found.isSame()); if (isSame === undefined) return undefined;
+      if (isSame) return removeSearched(targets);
+      seen = { usages: usages.seenOf(found.usages), notes: new Set([...seen.notes, ...notes]) };
+    }
   }
   // Open in Find Window gives the usages two tabs, as the original does. The second one can go on with the delete.
-  async function showConflicts(targets, places) {
-    const id = String(++lastDelete), [first] = targets, step = action => ({ command: 'rocketbrain.project.safeDelete', args: [{ id, action }] });
-    waiting.set(id, targets.map(target => target.file));
+  async function showConflicts(targets, options, found, { notes }) {
+    const id = String(++lastDelete), [first] = targets, places = usages.placesOf(found.usages), step = action => ({ command: 'rocketbrain.project.safeDelete', args: [{ id, action }] });
+    waiting.set(id, { entries: targets.map(({ file, directory }) => ({ file, directory })), options, seen: { usages: usages.seenOf(found.usages), notes } });
     if (waiting.size > 20) waiting.delete(waiting.keys().next().value);
-    const shown = { where: 'Project Files', name: first.name, detail: targets.length > 1 ? `and ${targets.length - 1} more` : first.packageName ? `of ${first.packageName}` : undefined, places };
+    const shown = { where: 'Project Files', name: first.kind === 'package' ? first.packageName : first.name, detail: targets.length > 1 ? `and ${targets.length - 1} more` : first.kind === 'type' && first.packageName ? `of ${first.packageName}` : undefined, places };
     await execute('rocketbrain.desktop.findUsagesWindow', { ...shown, id: `conflicts-${id}`, title: 'Conflicts', caption: '', heading: 'Conflicts', actions: [{ label: 'Cancel' }] }, true);
     await execute('rocketbrain.desktop.findUsagesWindow', { ...shown, id: `safe-delete-${id}`, title: 'Safe Delete Conflicts', caption: 'To be deleted', heading: 'Code that still uses it',
       actions: [{ label: 'Rerun Safe Delete', again: true, ...step('rerun') }, { label: 'Refactor', ...step('refactor') }, { label: 'Cancel' }] }, true);
   }
   async function goOn({ id, action } = {}) {
-    const files = waiting.get(id);
+    const held = waiting.get(id);
     waiting.delete(id);
-    if (!files) return;
+    if (!held) return;
     // The files as they are now: they may have changed since the usages were found.
-    const rows = files.map(file => ({ resourceUri: vscode.Uri.file(file), contextValue: FILE }));
-    for (const file of files) if (!await fs.stat(file).catch(() => undefined)) throw Error(`'${path.basename(file)}' is not there any more.`);
+    const rows = held.entries.map(({ file, directory }) => ({ resourceUri: vscode.Uri.file(file), contextValue: directory ? DIRECTORY : FILE }));
+    for (const { file } of held.entries) if (!await exists(file)) throw Error(`'${path.basename(file)}' is not there any more.`);
     const { targets, project: folder } = await chosen('Safe Delete', rows[0], rows) ?? {};
     if (!targets) return;
-    if (action === 'refactor') return removeNow(targets);
-    if (action === 'rerun' && await ask(safeDeleteForm(targets))) return removeUnused(targets, folder);
+    if (action === 'refactor') return removeUnused(targets, folder, held.options, held.seen);
+    if (action === 'rerun') return askSafely(targets, folder);
   }
   async function removeNow(targets) {
+    // folder: without it, Undo of the editor makes an empty file in the place of a folder.
     const edit = new vscode.WorkspaceEdit();
-    for (const target of targets) edit.deleteFile(vscode.Uri.file(target.file), { recursive: target.directory, ignoreIfNotExists: false });
+    for (const target of targets) edit.deleteFile(vscode.Uri.file(target.file), { recursive: target.directory, ignoreIfNotExists: false, ...target.directory && { folder: true } });
     if (!await vscode.workspace.applyEdit(edit, { isRefactoring: true })) throw Error('The editor could not delete the files.');
     // Their tabs go with the files.
     const gone = (vscode.window.tabGroups?.all || []).flatMap(group => group.tabs).filter(tab => localUri(tab.input?.uri) && targets.some(target => contained(target.file, tab.input.uri.fsPath)));
@@ -417,11 +459,15 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
 
   const command = (id, action) => subscriptions.push(vscode.commands.registerCommand(id, async (...args) => {
     // One dialog and one change at a time.
-    if (busy) return;
+    if (busy) { if (isSearching) void vscode.window.showInformationMessage('Safe Delete is still looking for usages. Wait for it, or stop it in its notification.'); return; }
     busy = true;
     try { return await action(...args); } catch (error) { await refuse('Project', error?.message ?? String(error)); return undefined; } finally { busy = false; }
   }));
-  command('rocketbrain.project.sourceRoots', sourceRoots);
+  // What neither asks nor changes a file goes on beside a dialog or a search.
+  const freeCommand = (id, action) => subscriptions.push(vscode.commands.registerCommand(id, async (...args) => {
+    try { return await action(...args); } catch (error) { await refuse('Project', error?.message ?? String(error)); return undefined; }
+  }));
+  freeCommand('rocketbrain.project.sourceRoots', sourceRoots);
   command('rocketbrain.project.rename', rename);
   command('rocketbrain.project.renameFile', renameFile);
   command('rocketbrain.project.delete', remove);
@@ -429,17 +475,18 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
   command('rocketbrain.project.safeDeleteSelected', removeSafely);
   command('rocketbrain.project.moveSelected', (item, items, to) => move(item, items, typeof to === 'string' ? to : undefined));
   command('rocketbrain.project.copySelected', (item, items) => copy(item, items));
-  command('rocketbrain.project.cutFiles', take(true));
-  command('rocketbrain.project.copyFiles', take(false));
+  freeCommand('rocketbrain.project.cutFiles', take(true));
+  freeCommand('rocketbrain.project.copyFiles', take(false));
   command('rocketbrain.project.pasteFiles', paste);
   command('rocketbrain.project.copyPathReference', copyPath);
   command('rocketbrain.project.copyEditorPath', copyEditorPath);
   const first = run => async (item, items) => { const [entry] = entriesOf(item, items); if (entry) return run(entry); };
-  command('rocketbrain.project.openInExplorer', first(entry => execute('revealFileInOS', vscode.Uri.file(entry.file))));
-  command('rocketbrain.project.openInApplication', first(entry => vscode.env.openExternal(vscode.Uri.file(entry.file))));
-  command('rocketbrain.project.openPathPopup', first(entry => execute('rocketbrain.desktop.showFilePath', vscode.Uri.file(entry.file))));
-  command('rocketbrain.project.openInTerminal', first(entry => execute('workbench.action.terminal.newWithCwd', { cwd: entry.directory ? entry.file : path.dirname(entry.file) })));
-  command('rocketbrain.project.reloadFromDisk', () => { project.refresh(); refreshFiles(); });
+  freeCommand('rocketbrain.project.openInExplorer', first(entry => execute('revealFileInOS', vscode.Uri.file(entry.file))));
+  // The command of the editor menu: it opens files by any name, and none of a project that nobody trusts.
+  freeCommand('rocketbrain.project.openInApplication', first(entry => execute('rocketbrain.editor.openInApplication', vscode.Uri.file(entry.file))));
+  freeCommand('rocketbrain.project.openPathPopup', first(entry => execute('rocketbrain.desktop.showFilePath', vscode.Uri.file(entry.file))));
+  freeCommand('rocketbrain.project.openInTerminal', first(entry => execute('workbench.action.terminal.newWithCwd', { cwd: entry.directory ? entry.file : path.dirname(entry.file) })));
+  freeCommand('rocketbrain.project.reloadFromDisk', () => { project.refresh(); refreshFiles(); });
   const disposable = { dispose() { disposed = true; subscriptions.forEach(item => item.dispose()); } };
   context.subscriptions.push(disposable);
   return disposable;

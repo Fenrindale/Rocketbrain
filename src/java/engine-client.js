@@ -5,6 +5,7 @@ const path = require('node:path');
 const { fileURLToPath } = require('node:url');
 const { hearDisk, isWithin: isInFolder } = require('../disk-events');
 const { contained } = require('../project-files');
+const { isGeneratedFolder } = require('./workbench-source-layout');
 
 // What the clients of the language engines do beside handing messages on: a request that the engine cannot answer ends in a plain sentence,
 // a command that asked through the editor can hear of it, a document whose file went away and came back is opened for the Java engine again, and
@@ -283,9 +284,9 @@ const patienceFor = uris => isGradle(uris) ? 600_000 : 120_000;
  * gives it, no change goes out any more and onSilence is called: with true when somebody still waits, who is told by the error. It is called
  * again whenever another change is asked for.
  * `settle` asks the engine for something small; when that is answered, all that it said before is here. `unfinished`: how long an update that
- * says nothing holds the next change up.
+ * says nothing holds the next change up. `before`: what has to be done before a change goes out; it can answer what to call when that is over.
  */
-function createProjectChanges({ settle, onSilence, patience = patienceFor, unfinished = 20_000 }) {
+function createProjectChanges({ settle, onSilence, before = () => {}, patience = patienceFor, unfinished = 20_000 }) {
   const checks = new Set();
   let last = Promise.resolve(), current, updates = 0, waiting = 0, heard = 0, isReporting = false, hasSettings = false, isStuck = false, end;
   const hear = () => { heard = Date.now(); for (const check of [...checks]) check(); };
@@ -322,7 +323,7 @@ function createProjectChanges({ settle, onSilence, patience = patienceFor, unfin
     /** Goes around the way of a request to the engine. What went out can't be taken back: who gives up only waits no longer. */
     asked: next => (type, param, token) => {
       if ((type.method ?? type) !== COMMAND || param?.command !== IMPORT) return next(type, param, token);
-      const run = last.then(() => change(() => next(type, param), (param.arguments ?? []).flat(), token)); let given;
+      const run = last.then(() => end || before()).catch(() => {}).then(over => change(() => next(type, param), (param.arguments ?? []).flat(), token).finally(() => { if (typeof over === 'function') over(); })); let given;
       last = run.catch(() => {}); waiting++;
       return Promise.race([run, new Promise((_resolve, reject) => { given = token?.onCancellationRequested(() => reject(givenUp())); })]).finally(() => { waiting--; given?.dispose(); });
     },
@@ -352,14 +353,20 @@ function createProjectChanges({ settle, onSilence, patience = patienceFor, unfin
 const JAVA_FILE = /\.(?:java|kts?|groovy|gradle|jar)$|[\\/](?:pom\.xml|gradle\.properties|\.project|\.classpath|[^\\/.]+)$/iu;
 // The folders that a build or a tool fills. Below src a package may have such a name.
 const WRITTEN = ['target', 'build', 'out', 'bin', '.git', '.gradle', '.idea', 'node_modules'];
+// The sources that annotation processors wrote are kept in mind for this project, by their folders.
+const GENERATED = 'rocketbrain.java.generatedSources.v1', MOST_GENERATED = 200;
+const hasSources = folder => { try { return fs.readdirSync(folder, { withFileTypes: true }).some(item => item.isDirectory() ? hasSources(path.join(folder, item.name)) : /\.java$/iu.test(item.name)); } catch { return false; } };
 /**
  * What a build has to look at before the engine gets it. The library holds the news of the disk back until a quarter of a second went by
  * without more, and the engine does not build again for a file that it hears of just after a build. And the engine compares sources only:
- * where the compiled classes were deleted it finds nothing to do and writes none, or only those of a file that was saved since then.
- * projects: the projects as they were read last. `noticed`: when the editor has seen what was written just before the build was asked for;
+ * where the compiled classes were deleted it finds nothing to do and writes none, or only those of a file that was saved since then. The same
+ * goes for the sources that annotation processors wrote: once they are deleted only a build of everything writes them again.
+ * projects: the projects as they were read last. `memory`: where the folders of such sources are kept, for one that is emptied while the
+ * project is closed. `configured`: told the projects below a lombok.config that has changed, which counts only when all is compiled again.
+ * `noticed`: when the editor has seen what was written just before the build was asked for;
  * `passedOn`: when the engine has heard of the last file; `longest`: files that keep coming hold no build up for longer.
  */
-function createBuildStart(vscode, projects, { noticed = 150, passedOn = 350, longest = 3000 } = {}) {
+function createBuildStart(vscode, projects, { noticed = 150, passedOn = 350, longest = 3000, memory, configured, calm = 1000 } = {}) {
   // The folders that were deleted, and the projects that were compiled as a whole since then. For the others the classes below such a folder
   // are looked at one by one. Not each time: a file that never becomes a class of its name would always ask for a build of everything, and so
   // would a project that the engine cannot compile. `absent`: the output folders that such a build did not bring.
@@ -370,7 +377,13 @@ function createBuildStart(vscode, projects, { noticed = 150, passedOn = 350, lon
   const disk = hearDisk(vscode, (file, what) => {
     if (JAVA_FILE.test(file) && !isOwn(file, what) && (!isInFolder(vscode.workspace, file, WRITTEN) || isInFolder(vscode.workspace, file, ['src']))) heard = Date.now();
     if (what === 'gone' && !path.extname(file) && !isInFolder(vscode.workspace, file, ['.git', 'node_modules'])) gone.set(file, new Set());
+    if (configured && path.basename(file) === 'lombok.config' && !isInFolder(vscode.workspace, file, WRITTEN)) { configs.add(path.dirname(file)); clearTimeout(later); later = setTimeout(tellConfigured, calm); later.unref?.(); }
   });
+  const configs = new Set(); let later;
+  function tellConfigured() {
+    const folders = [...configs]; configs.clear();
+    const found = projects().filter(one => !one.buildOnly && folders.some(folder => contained(folder, one.root) || contained(one.root, folder))); if (found.length) configured(found);
+  }
   const namesIn = folder => { try { return fs.readdirSync(folder); } catch { return []; } };
   const lacksClasses = (folder, packages) => packages.some(({ name, unresolved, files }) => {
     if (unresolved) return false;
@@ -384,6 +397,12 @@ function createBuildStart(vscode, projects, { noticed = 150, passedOn = 350, lon
     if (!fs.existsSync(folder)) return !absent.has(folder);
     absent.delete(folder); return [...gone].some(([place, compiled]) => !compiled.has(project.id) && contained(place, folder)) && lacksClasses(folder, packages);
   });
+  /** The folders of generated sources that had files: they are looked at before each build, and a build of everything that does not fill one again ends that. */
+  const filled = new Set(Array.isArray(memory?.get?.(GENERATED)) ? memory.get(GENERATED) : []);
+  const keepFilled = change => { const was = JSON.stringify([...filled]); change(); if (JSON.stringify([...filled]) !== was) void Promise.resolve(memory?.update?.(GENERATED, [...filled].slice(-MOST_GENERATED))).catch(() => {}); };
+  const generatedOf = ({ root, sourceRoots = [] }) => sourceRoots.filter(one => one.generated || root && isGeneratedFolder(root, one.path)).map(one => one.path);
+  /** Asked for all of them, as each answer also keeps in mind what is there now. */
+  const lacksGenerated = project => { let isLost = false; keepFilled(() => { for (const folder of generatedOf(project)) if (hasSources(folder)) filled.add(folder); else if (filled.has(folder)) isLost = true; }); return isLost; };
   const wantedOf = uris => {
     const all = projects(), keyOf = uri => { try { return fs.realpathSync(vscode.Uri.parse(uri).fsPath).toLowerCase(); } catch { return uri; } }, asked = uris && new Map(uris.map(uri => [keyOf(uri), uri]));
     // With the address that was asked for, as one that is written otherwise would name a second project.
@@ -398,17 +417,18 @@ function createBuildStart(vscode, projects, { noticed = 150, passedOn = 350, lon
         await new Promise(resolve => setTimeout(resolve, rest));
       }
     },
-    /** The projects whose classes are gone. With `uris` only these and those that they need. */
-    uncompiled: uris => wantedOf(uris).filter(isUncompiled),
+    /** The projects whose classes or generated sources are gone. With `uris` only these and those that they need. */
+    uncompiled: uris => wantedOf(uris).filter(project => { const isLost = lacksGenerated(project); return isUncompiled(project) || isLost; }),
     /** Told after a build of everything, of the whole project or of these: 1 and 2 are the engine's answers for one that went through. */
     built(result, uris) {
       if ([1, 2, 'SUCCEED', 'WITH_ERROR'].includes(result)) for (const project of wantedOf(uris)) {
         for (const compiled of gone.values()) compiled.add(project.id);
         for (const [folder] of compiledRoots(project)) if (!fs.existsSync(folder)) absent.add(folder);
+        keepFilled(() => { for (const folder of generatedOf(project)) if (hasSources(folder)) filled.add(folder); else filled.delete(folder); });
       }
       return result;
     },
-    dispose() { disk.dispose(); saves?.dispose(); }
+    dispose() { clearTimeout(later); disk.dispose(); saves?.dispose(); }
   };
 }
 

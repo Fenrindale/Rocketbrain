@@ -17,12 +17,12 @@ const SCHEMA = `CREATE TABLE crate(id INTEGER PRIMARY KEY, label TEXT, weight RE
   CREATE TABLE strict_one(id INTEGER PRIMARY KEY, name TEXT NOT NULL); INSERT INTO strict_one VALUES (1,'a')`;
 
 /** A console on a real SQLite file with its results, as the workbench puts them together. */
-async function consoleOf(t, answers = []) {
+async function consoleOf(t, answers = [], options) {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-live-grid-')), file = path.join(folder, 'grid.sqlite');
   const db = new DatabaseSync(file);
   db.exec(SCHEMA);
   db.close();
-  const service = new LiveConsoleService(createSqliteSource({ file }));
+  const service = new LiveConsoleService(createSqliteSource({ file }), options);
   t.after(async () => { await service.dispose(); fs.rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
   await service.openSession('a', { readOnly: false });
   const vscode = { Uri: { joinPath: (base, ...parts) => path.posix.join(base, ...parts), file: value => value }, env: { clipboard: { writeText: async () => {} } },
@@ -34,11 +34,11 @@ async function consoleOf(t, answers = []) {
     editAction: (id, message) => grid.handle(id, message), resultPaged: id => grid.rebind(id), leaveGridChanges: id => grid.leaveChanges(id),
     canOpenDefinition: record => grid.canOpenDefinition(record.id), openDefinition: record => grid.openDefinition(record.id) });
   grid = new LiveGrid({ results: host, withSession: (id, action) => action(id, service), ask: async () => { asked.push(1); return answers.shift() ?? false; } });
-  const run = async sql => {
+  const run = async (sql, maxRows = 500) => {
     const console = { service, sessionId: 'a', dialect: 'sqlite', sql, current() {}, openDefinition: object => { opened.push(object); } };
-    const id = host.begin(sql, 'grid.sqlite', { readOnly: false, outputSchema: 'main', queryEditor: { uri: 'file:///console.sql', profileSessionId: 'a' },
+    const id = host.begin(sql, 'grid.sqlite', { readOnly: false, pageLimit: maxRows, outputSchema: 'main', queryEditor: { uri: 'file:///console.sql', profileSessionId: 'a' },
       fetchPage: async (skipRows, maxRows) => { const page = await service.query(sql, { sessionId: 'a', skipRows, maxRows }); await grid.describe(console, page); return page; } });
-    const result = await service.query(sql, { sessionId: 'a', maxRows: 500 });
+    const result = await service.query(sql, { sessionId: 'a', maxRows });
     await grid.describe(console, result);
     host.finish(id, result);
     grid.bind(id, console);

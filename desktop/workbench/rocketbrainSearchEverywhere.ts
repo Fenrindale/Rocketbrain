@@ -221,12 +221,14 @@ export function searchOptionValue(field: SettingField, on: boolean): unknown {
 	return field.toggleValues ? on ? field.toggleValues.enabled : field.toggleValues.disabled : on;
 }
 
+// The names the editor opens as SQL (src/inspections/sql-files.js). The extension may say it better: files.associations and Override File Type come before a name.
+const searchSqlName = /\.(?:sql|dsql|ddl|fnc|pck|pkb|pks|pls|prc|tpb|tps|trg|vw)$/iu;
 /** The label a found row shows, the grey words after it, and what stands at its right. */
 export function searchFoundParts(item: SeFound): { icon: string; label: string; after: string; right: string; module: boolean } {
 	const path = item.description.replace(/\\/gu, '/'), file = path.split('/').pop() ?? item.label;
 	const folder = item.folder ?? (path.includes('/') ? path.split('/').slice(0, -1).join('/') : '.');
 	switch (item.type) {
-		case 'file': return { icon: /\.(?:java|kt|kts)$/iu.test(item.label) ? 'symbol-class' : /\.sql$/iu.test(item.label) ? 'database' : 'file', label: item.label, after: folder, right: item.module ?? '', module: !!item.module };
+		case 'file': return { icon: /\.(?:java|kt|kts)$/iu.test(item.label) ? 'symbol-class' : (item.kind ? item.kind === 'sql' : searchSqlName.test(item.label)) ? 'database' : 'file', label: item.label, after: folder, right: item.module ?? '', module: !!item.module };
 		case 'symbol': {
 			const icon = item.kind === 'class' ? 'symbol-class' : item.kind === 'method' ? 'symbol-method' : item.kind === 'field' ? 'symbol-field' : 'symbol-misc';
 			return { icon, label: item.label, after: item.container ? `of ${item.container}` : '', right: item.module ?? '', module: !!item.module };

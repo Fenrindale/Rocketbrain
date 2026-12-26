@@ -176,11 +176,11 @@ test('System Settings has the rows and groups of the original page in both modes
     ['Project', 'Files']);
   assert.equal(control('Settings scope'), undefined, 'application settings only');
   assert.equal(all().some(element => element.className === 'rb-settings-note'), false);
-  // Radio buttons sit on the line of their name; the running-process choice keeps the recorded Ask.
+  // Radio buttons sit on the line of their name. A program goes on without its tab only where the question itself offers it.
   const closing = row('When closing a tool window with a running process:');
   assert.ok(closing.classList.contains('rb-settings-horizontal-radio'));
   assert.deepEqual(['Terminate process', 'Disconnect', 'Ask'].map(label => [control(label).checked, control(label).disabled]),
-    [[false, true], [false, true], [true, true]]);
+    [[false, false], [false, true], [true, false]]);
   assert.equal(control('New window').disabled, false);
   assert.equal(control('Ask').checked, true);
   assert.equal(control('Confirm before exiting the IDE').checked, true);
@@ -482,7 +482,7 @@ test('Data Editor and Viewer has the groups and rows of the original DataGrip pa
     'Standard links (HTTP)', 'Local file links', 'If no protocol is specified, assume HTTP for URLs'].slice(-6));
   assert.equal(all().some(element => element.className === 'rb-settings-note'), false);
   assert.deepEqual([control('Limit page size to:').checked, control('Limit page size to:').disabled, control('Page size').value,
-    control('Page size').disabled], [true, true, '500', false]);
+    control('Page size').disabled, control('Page size').type], [true, false, '500', false, 'number']);
   assert.deepEqual(['Result set prefetch size', 'Maximum number of bytes loaded per value', 'Rows in preview', 'Size', 'Line height']
     .map(label => control(label).value), ['100', '204800', '10', '13.0', '1.2']);
   assert.equal(control('Filter history size').value, '10');
@@ -494,6 +494,35 @@ test('Data Editor and Viewer has the groups and rows of the original DataGrip pa
   assert.deepEqual([control('Datetime/timestamp pattern').value, control('Date pattern').value], ['yyyy-MM-dd HH:mm:ss', 'yyyy-MM-dd']);
   assert.equal(control('Add columns to sorting with').value, 'altClick');
   assert.equal(control('Enable customization of the quick actions popup toolbar').disabled, false);
+});
+
+test('Limit page size to: is a box with a number, and a clear box is no limit', async () => {
+  const key = 'rocketbrain.database.dataEditor.pageSize', flush = () => new Promise(resolve => setImmediate(resolve));
+  const open = async stored => {
+    let value = stored;
+    const writes = [], workbench = createWorkbench('datagrip', false, 1, [], { configurationService: { keys: () => ({ default: [key] }), inspect: () => ({ defaultValue: 500, ...(value !== undefined && { userValue: value }) }),
+      async updateValue(_key, next) { writes.push(next); value = next; } } });
+    await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'data-editor-viewer' });
+    const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]), all = () => descendants(workbench.root.querySelector('.rb-settings-backdrop').children[0]);
+    const control = label => all().find(element => element.attributes.get('aria-label') === label);
+    return { writes, box: () => control('Limit page size to:'), size: () => control('Page size'),
+      turn(on) { this.box().checked = on; this.box().listeners.get('change')(); }, type(text) { this.size().value = text; this.size().listeners.get('input')(); },
+      async apply() { all().find(element => element.tag === 'button' && element.textContent === 'Apply').click(); await flush(); await flush(); } };
+  };
+  const page = await open();
+  page.type('37'); await page.apply();
+  assert.deepEqual(page.writes, [37]);
+  page.turn(false);
+  assert.equal(page.size().disabled, true);
+  await page.apply();
+  assert.deepEqual(page.writes, [37, 0]);
+  const all = await open(0);
+  assert.deepEqual([all.box().checked, all.size().disabled, all.size().value], [false, true, '500']);
+  all.turn(true); all.type('1200'); await all.apply();
+  assert.deepEqual(all.writes, [1200]);
+  for (const wrong of ['-1', '', '2147483648']) { all.type(wrong); await all.apply(); assert.deepEqual(all.writes, [1200], wrong); }
+  const { minimum, maximum } = require('../package.json').contributes.configuration.properties[key];
+  assert.deepEqual([minimum, maximum], [0, 2147483647]);
 });
 
 test('Query Execution is one page with the Execute list and the options of the chosen entry', async () => {

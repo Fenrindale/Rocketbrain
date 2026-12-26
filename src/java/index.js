@@ -1,6 +1,7 @@
 'use strict';
 const path = require('node:path');
 const fs = require('node:fs');
+const os = require('node:os');
 const { resolveJavaStorage } = require('./local-storage');
 const { Worker } = require('node:worker_threads');
 const { dropOldIndexes, resolveLaunch, serverSettings, inspectServerPath } = require('./runtime');
@@ -35,6 +36,10 @@ const { afterAWhile, definitionFeedback, clearsDefinitionFeedback } = require('.
 const { definitionPoint } = require('./navigation-symbols');
 const { importedMembers } = require('./static-import-members');
 const { innerUsages, isForgotten, readAgain } = require('./forgotten-usages');
+const { createProcessorStart } = require('./processor-start');
+const { createEngineBuilds, endProcess } = require('./processor-failure');
+const { guardRenames } = require('./rename-guard');
+const { onDidChangeModel } = require('../project-model-changes');
 const { pointAt } = require('./usage-target');
 const { createDefinitionTransportTrace } = require('./definition-transport-trace');
 const { formatJavaNavigationTrace } = require('./navigation-diagnostics');
@@ -254,7 +259,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     const { javaHome, serverPath } = enginePaths();
     return { vscode, record, output, javaHome, serverPath,
       storagePath: path.join(sourceFallbackStorage, 'jdt', path.basename(record.shadowRoot)),
-      projectJdks: projectJdks() };
+      projectJdks: projectJdks(), lombok: processors.lombok(), onLombokFailure: processors.refuse };
   }
   async function startSourceFallback(record) {
     if (!validGradleSourceShadow(record, sourceFallbackStorage, workspacePaths())) {
@@ -343,6 +348,37 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     sdkBanner?.refresh();
   }
   const serial = action => { const run = pending.then(() => action(), () => action()); pending = run.catch(() => {}); return run; };
+  /** Whether something runs that a restart of the engine would end or disturb. */
+  const isEngineBusy = () => Boolean(debuggerController?.hasActiveSessions() || api.workbench?.hasActiveRunsOrTasks() || api.builds?.running || api.isTesting?.());
+  const processors = createProcessorStart({ vscode, output, memory: context.workspaceState, config, bundled: () => bundledEngine()?.lombok,
+    // The folder of the desktop app in the home folder is there already and has a short path.
+    places: desktop ? [path.join(os.homedir(), '.rocketbrain-desktop')] : [],
+    engine: { isBusy: isEngineBusy, useGradleProcessors, buildAll: buildEverything,
+      restart: begins => serial(async () => {
+        if (disposed || !client || !javaModeActive() || isEngineBusy()) return false;
+        begins(); await stopNow(true); await startNow(); return true;
+      }) } });
+  // Two parts of the settings may change at once: what is told counts at once, so that the next one goes on from it and does not take it back.
+  function tellSettings(settings) { lastSettings = settings; return client.sendNotification('workspace/didChangeConfiguration', { settings }); }
+  // The engine reads the class paths of the Gradle projects anew before it answers anything else.
+  async function useGradleProcessors(isOn, hasGradle) {
+    if (!client?.isRunning() || !lastSettings || disposed || !vscode.workspace.isTrusted) return;
+    const server = client, { gradle } = lastSettings.java.import;
+    await tellSettings({ java: { ...lastSettings.java, import: { ...lastSettings.java.import, gradle: { ...gradle, annotationProcessing: { enabled: isOn } } } } });
+    if (client !== server) return;
+    state = { ...state, annotationProcessing: { ...state.annotationProcessing, gradle: isOn } };
+    if (hasGradle) await server.sendRequest('workspace/executeCommand', { command: 'java.project.getAll', arguments: [] });
+  }
+  // Every build goes to the engine through here, because of the annotation processors that fail in it or never end.
+  const engineBuilds = createEngineBuilds(vscode, { server: () => client, memory: context.workspaceState, output, restart: () => javaModeActive() ? api.restart() : api.stop(),
+    programsRun: () => debuggerController?.hasActiveSessions() || api.workbench?.hasActiveRunsOrTasks(),
+    built: (answer, uris) => { buildStart?.built(answer, uris); if (!uris && client) processors.built(client, answer); },
+    async ownBuilding(enabled) {
+      if (!client?.isRunning() || !lastSettings || disposed || lastSettings.java.autobuild?.enabled === enabled) return;
+      await tellSettings({ java: { ...lastSettings.java, autobuild: { ...lastSettings.java.autobuild, enabled } } });
+    } });
+  /** Compiles everything in the background, for a reason that isn't the user's. */
+  function buildEverything(server) { return engineBuilds.run(server, { full: true }); }
   // The engine finds src/main/java by itself; the tests beside it are added once, before the first model is read.
   const refreshWithTests = async target => {
     if (vscode.workspace.isTrusted && !sourceFallbackRecord) {
@@ -379,9 +415,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     const server=client,{profile,...nullAnalysis}=readNullChecks(vscode.workspace.getConfiguration('rocketbrain.java'));
     const next={java:{...lastSettings.java,compile:{...lastSettings.java.compile,nullAnalysis}}};
     for(const settings of nullCheckUpdates(lastSettings,next)) {
-      await server.sendNotification('workspace/didChangeConfiguration',{settings});
+      await tellSettings({java:{...lastSettings.java,compile:settings.java.compile}});
       if(client!==server)return;
-      lastSettings=settings;
     }
     state={...state,nullChecks:profile};
   }
@@ -394,11 +429,9 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
   // A module file or a project library changed: the engine gets the JAR files again (docs/desktop-03950-iml-libraries.md).
   async function syncImlLibraries() {
     if(!client?.isRunning()||!lastSettings||disposed||!vscode.workspace.isTrusted)return;
-    const server=client,references=imlReferences()??(lastSettings.java.project?.referencedLibraries?['lib/**/*.jar']:undefined);
+    const references=imlReferences()??(lastSettings.java.project?.referencedLibraries?['lib/**/*.jar']:undefined);
     if(references===undefined||JSON.stringify(lastSettings.java.project?.referencedLibraries)===JSON.stringify(references))return;
-    const settings={java:{...lastSettings.java,project:{...lastSettings.java.project,referencedLibraries:references}}};
-    await server.sendNotification('workspace/didChangeConfiguration',{settings});
-    if(client===server)lastSettings=settings;
+    await tellSettings({java:{...lastSettings.java,project:{...lastSettings.java.project,referencedLibraries:references}}});
   }
   // Settings › Inspections: which problems the engine looks for stands in a preferences file. Its address changes with its content, and
   // the engine then reads it and checks the project again.
@@ -406,9 +439,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     if(!inspections||!client?.isRunning()||!lastSettings||disposed||!vscode.workspace.isTrusted)return;
     const server=client,url=await inspections.engineSettingsUrl();
     if(client!==server||!lastSettings||lastSettings.java.settings?.url===url)return;
-    const settings={java:{...lastSettings.java,settings:{...lastSettings.java.settings,url}}};
-    await server.sendNotification('workspace/didChangeConfiguration',{settings});
-    if(client===server)lastSettings=settings;
+    await tellSettings({java:{...lastSettings.java,settings:{...lastSettings.java.settings,url}}});
   }
   // Until the engine has ended the state is still 'running'.
   let isStopping = false;
@@ -447,8 +478,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
       await api.workbench?.stop();
       await debuggerController?.stopSessions();
     }
-    const previous = client;
-    client = undefined; lastSettings = undefined;
+    const previous = client, child = previous?._serverProcess;
+    client = undefined; lastSettings = undefined; processors.ended();
     const previousEclipse = eclipseClient; eclipseClient = undefined;
     if (previousEclipse) {
       await previousEclipse.stop();
@@ -466,13 +497,17 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     }
     definitionReadiness?.stop();
     definitionReadiness = undefined;
-    if (previous) await previous.stop(5000).catch(error => {
+    if (previous) await previous.stop(5000).catch(async error => {
       output.appendLine(`Java shutdown: ${error.message}`);
-      if (strict) {
+      // An engine that is still saving is late with its answer. Its files are free when its process is gone.
+      await endProcess(child);
+      if (strict && (child?.exitCode ?? child?.signalCode ?? null) === null) {
         update('error', 'Could not confirm the Java engine stopped. Its active index files were retained.');
         throw Error(state.message);
       }
     });
+    // An engine with a processor that never ends stays there, and the next one could not open the same data folder.
+    await endProcess(child);
     if (previous) await managedJdtWrite;
     if (previous && jdtReadyAtStop) { completePendingJdtMetadata(); await managedJdtWrite; }
     managedJdtReady = false;
@@ -576,6 +611,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
         eclipseInspection.reason + '.');
       return { ...state };
     }
+    const processing = processors.choose(eclipseInspection);
     const eclipsePresent = eclipseInspection.present && !generatedVerified;
     if (eclipsePresent && roots.length !== 1) {
       update('eclipse-review-required', 'Open one Eclipse workspace at a time in Project from Existing Sources. ' +
@@ -610,7 +646,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
       if (!eclipseStarting) eclipseStarting = (async () => {
         const service = createGradleSourceFallbackClient({ vscode, record, output, javaHome, serverPath,
           storagePath: path.join(eclipseStorage, 'jdt', path.basename(record.shadowRoot)),
-          projectJdks: projectJdks(), allowLibraryDefinitions: true,
+          projectJdks: projectJdks(), allowLibraryDefinitions: true, lombok: processors.lombok(), onLombokFailure: processors.refuse,
           onExit() { if (eclipseClient === service) { eclipseClient = undefined; update('error', ENGINE_EXITED); } } });
         try {
           await service.start();
@@ -656,7 +692,6 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     managedJdtReady = false;
     try {
       const index = override || storedIndex();
-      const gradleAnnotationProcessing = config.get('annotationProcessing.gradleEnabled',false) === true;
       const bundle = desktop ? await updateManagedDebugger(managedEngine, { javaHome, serverPath, debugBundlePath },
         message => output.appendLine(message)) : debugBundlePath;
       const gradleImport = resolveGradleImportJdk({ workspaceFolders: config.get('gradleDistribution','wrapper') === 'local'
@@ -675,8 +710,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
       const launch = resolveLaunch({
         serverPath,javaHome:importer?.javaHome ?? javaHome,vmOptions:importer?.vmOptions,debugBundlePath:bundle,
         storagePath:index.storage,trustedWorkspace:vscode.workspace.isTrusted,
-        lombokJar:config.get('annotationProcessing.lombokJar',''),gradleAnnotationProcessing,
-        gradleUserHome:config.get('gradleUserHome',''),
+        ...processing,gradleUserHome:config.get('gradleUserHome',''),
         cacheContext:{projectJdks:runtimes,
           gradleHome:config.get('gradleDistribution','wrapper') === 'local'
             ? config.get('gradleImportHome','') || config.get('gradleHome','') : config.get('gradleHome',''),
@@ -692,7 +726,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
         gradleImportHome:config.get('gradleImportHome',''),
         gradleDistribution:config.get('gradleDistribution','wrapper'),gradleJavaHome,
         gradleUserHome:config.get('gradleUserHome',''),
-        mavenUserSettings:importer?.userSettings,extractInterfaceReplaceUsages,gradleAnnotationProcessing,
+        mavenUserSettings:importer?.userSettings,extractInterfaceReplaceUsages,gradleAnnotationProcessing:launch.annotationProcessing.gradle,
         favoriteStaticMembers:config.get('staticImport.favorites'),includeSourceMethodDeclarations:desktop });
       // The libraries of IntelliJ IDEA module files, for folders of sources (docs/desktop-03950-iml-libraries.md).
       const references = imlReferences();
@@ -705,6 +739,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
       const {profile:nullChecks,...nullAnalysis}=readNullChecks(config);
       settings.java.compile.nullAnalysis=nullAnalysis;
       if (inspections) settings.java.settings = { url: await inspections.engineSettingsUrl() };
+      engineBuilds.starting(settings);
       const { LanguageClient, ErrorAction, CloseAction, RevealOutputChannelOn, State, Trace } = require('vscode-languageclient/node');
       if (generatedBefore && context.globalState?.update) {
         await context.globalState.update(generatedKey, generatedBefore);
@@ -718,18 +753,25 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
         if (created) subscriptions.push(created);
         subscriptions.push(fileWatcher);
       }
-      if (!buildStart) subscriptions.push(buildStart = createBuildStart(vscode, () => api.workbench?.getSnapshot?.().projects ?? []));
+      if (!buildStart) subscriptions.push(buildStart = createBuildStart(vscode, () => api.workbench?.getSnapshot?.().projects ?? [], { memory: context.workspaceState,
+        // What a lombok.config says counts only when the classes below it are compiled again.
+        configured(projects) {
+          if (disposed || !client || state.state !== 'running' || !definitionReadiness?.isReady) return;
+          output.appendLine(`lombok.config has changed: compiling ${projects.map(project => project.name).join(', ')} again.`);
+          void engineBuilds.run(client, { full: true, uris: projects.map(project => project.uri) }).catch(error => output.appendLine('Java build: ' + error.message));
+        } }));
       const addresses = addressesFor(vscode), addressOf = addresses?.converters.code2Protocol ?? (uri => uri.toString()), plain = plainAnswers(output);
       const changes = createProjectChanges({
         settle: () => next.sendRequest('workspace/executeCommand', { command: 'java.project.getAll', arguments: [] }),
-        onSilence: isTold => { void leaveStuck(next, isTold).catch(reportSetupError); }
+        onSilence: isTold => { void leaveStuck(next, isTold).catch(reportSetupError); },
+        before: () => client === next && engineBuilds.beforeImport()
       });
-      const asked = (type, param, token, send) => plain(type, param, token, changes.asked(send));
+      const asked = (type, param, token, send) => plain(type, param, token, changes.asked(send)), toEngine = addresses?.asked(asked) ?? asked;
       projectChanges = changes;
       const readiness = createDefinitionReadiness(), startFiles = (await triggerFiles(vscode)).map(file => addresses ? addressOf(vscode.Uri.parse(file)) : file);
       const texts = createEngineTexts(vscode, async (method, params) => { if (client === next) await next.sendNotification(method, params); }, document => addressOf(document.uri));
       const told = texts.told(changes.told(reopenWhenBack(vscode, javaDocumentSelector, texts.open, document => addressOf(document.uri))));
-      const next = new (quietClient(LanguageClient, line => changes.noted(line)))('rocketbrain-java', 'Rocketbrain Java', { command: launch.command, args: launch.args, options: launch.options }, {
+      const next = new (quietClient(LanguageClient, line => { changes.noted(line); if (client === next) engineBuilds.noted(line); }))('rocketbrain-java', 'Rocketbrain Java', { command: launch.command, args: launch.args, options: launch.options }, {
         documentSelector: javaDocumentSelector,
         ...(addresses && { uriConverters: addresses.converters }),
         outputChannel: output,
@@ -741,7 +783,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
         initializationFailedHandler: () => false,
         middleware: {
           ...texts.middleware,
-          sendRequest: addresses?.asked(asked) ?? asked,
+          sendRequest: launch.annotationProcessing.lombok ? guardRenames(toEngine, id => javaText(id)) : toEngine,
           sendNotification: addresses?.told(told) ?? told,
           async provideCompletionItem(document, position, how, token, provide) {
             // Two dots ask for what can be done with the code before them (command-completion-vscode.js).
@@ -849,13 +891,22 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
             }
           }
         },
-        errorHandler: { error: () => ({ action: ErrorAction.Continue }), closed: () => { if (!disposed && client === next) { client = undefined; lastSettings = undefined; managedJdtReady = false; readiness.stop(); if (definitionReadiness === readiness) definitionReadiness = undefined; update('error', ENGINE_EXITED); } return { action: CloseAction.DoNotRestart }; } },
+        errorHandler: { error: () => ({ action: ErrorAction.Continue }), closed: () => {
+          if (!disposed && client === next) {
+            const isStarting = state.state === 'starting';
+            client = undefined; lastSettings = undefined; managedJdtReady = false; readiness.stop(); if (definitionReadiness === readiness) definitionReadiness = undefined;
+            // While it starts, start() fails as well, and there it is decided what follows.
+            if (isStarting && launch.annotationProcessing.lombok) return { action: CloseAction.DoNotRestart };
+            if (processors.blame()) { update('stopped', 'Java server is stopped.'); void serial(startNow).catch(error => output.appendLine(error.message)); }
+            else { processors.ended(); update('error', ENGINE_EXITED); }
+          }
+          return { action: CloseAction.DoNotRestart }; } },
         markdown: { isTrusted: false }
       });
       state = { ...state, serverPath: launch.serverPath, javaHome: launch.javaHome, debugBundlePath: launch.bundles[0], debugBuild: launch.debugBuild, runtimeIdentity: launch.identity,
         workspaceData: launch.data,indexGeneration:index.generation,extractInterfaceReplaceUsages,annotationProcessing:launch.annotationProcessing,nullChecks,
         gradleJavaHome,gradleImportIssue:gradleImport.issue };
-      client = next;
+      client = next; processors.begin(launch);
       mavenLaunchActive = useMaven;
       definitionReadiness = readiness;
       if (vscode.workspace.workspaceFolders?.length) projectAnalysis.begin();
@@ -889,6 +940,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
           }
           if (client === next && state.state === 'running') {
             showStatus();
+            processors.ready(next);
             refreshWithTests(next);
           }
         }
@@ -904,13 +956,15 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
       next.onNotification('language/progressReport', event => {
         changes.progress(event);
         if (client !== next) return;
+        engineBuilds.progress(event);
         projectAnalysis.progress(event);
       });
       try { await next.start(); } catch (cause) { throw Object.assign(Error(NOT_STARTED), { cause }); }
       if (definitionTrace) await next.setTrace(Trace.Messages).catch(() => {
         output.appendLine('definition diagnostic protocol trace unavailable');
       });
-      await next.sendNotification('workspace/didChangeConfiguration', { settings });
+      await next.sendNotification('workspace/didChangeConfiguration', { settings }).catch(cause => { throw client === next ? cause : Object.assign(Error(NOT_STARTED), { cause }); });
+      if (client !== next) throw Error(NOT_STARTED);
       lastSettings=settings;
       if (restoreSavedFallback && usableSourceFallback && sourceFallbackRecord && !sourceFallbackClient &&
           canRestoreSourceFallback(sourceFallbackRecord)) {
@@ -930,14 +984,14 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
       }
       showSourceFallback();
       epoch++;
-      const processing = launch.annotationProcessing;
+      const { gradle: hasGradleProcessors, lombok } = launch.annotationProcessing;
       output.appendLine('Java editor annotation processing: Maven follows the POM, Gradle processor sync '+
-        (processing.gradle ? 'enabled' : 'disabled')+', Lombok editor agent '+(processing.lombok?.version || 'disabled')+'.');
+        (hasGradleProcessors ? 'enabled' : 'disabled')+', Lombok editor agent '+(lombok?.version || 'disabled')+'.');
       update('running', 'Eclipse JDT LS is connected. Java completion, diagnostics, navigation and rename use this engine. Spring endpoints/settings currently use Rocketbrain source analysis, not Spring LS.' +
         (gradleImport.issue ? ` Gradle project import needs attention: ${gradleImport.issue}` : ''));
       // A minute later the disk is quiet: indexes of engines that are gone make room.
       if (desktop) setTimeout(() => { void dropOldIndexes(index.storage, launch.identity).then(dropped => { if (dropped.length) output.appendLine(`Unused Java indexes were deleted: ${dropped.length}.`); }).catch(() => {}); }, 60000).unref?.();
-      if (readiness.isReady) refreshWithTests(next);
+      if (readiness.isReady) { processors.ready(next); refreshWithTests(next); }
       api.codeHints?.refresh();
     } catch (error) {
       refreshProjectModel.cancelAll();
@@ -946,18 +1000,24 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
       definitionReadiness?.stop();
       definitionReadiness = undefined;
       if (failed) await failed.stop(1000).catch(() => {});
+      if (error.message === NOT_STARTED && !disposed && processors.blame(true)) return startNow(override, restoreSavedFallback, reviewedMavenRoot);
+      processors.ended();
       update('error', error.message); throw error;
     }
     return { ...state };
   }
-  // Every build goes this way first. Answers the projects whose compiled classes are gone, which only a build of everything writes again.
+  // Every build goes this way first. Answers the projects whose compiled classes are gone, which only a build of everything writes again, and
+  // whether all classes have to be written again because Lombok or the processors were not there when they were made.
   async function readyToBuild(cancellation, uris) {
     await buildStart?.filesAreKnown(cancellation);
-    return buildStart?.uncompiled(uris) ?? [];
+    await engineBuilds.wait(processors.settled(cancellation), cancellation);
+    return { uncompiled: buildStart?.uncompiled(uris) ?? [], isStale: processors.isStale() };
   }
   const api = {
     /** The log of the Java part, for what counts and asks from outside of it. */
     output,
+    /** The builds of the engine: what they say beside their answer, and the processors that cannot run in it (processor-failure.js). */
+    engineBuilds,
     /**
      * The engine has changed what it knows of the projects: 'changed' for a classpath, 'done' when it is through with an import or a reload.
      */
@@ -1206,12 +1266,16 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
       springMode: 'local-semantic-index', springLimit: 'Local source/configuration model; runtime and custom Conditions remain unknown. This is not the full Spring Language Server.' }),
     executeWorkspaceCommand: async (command, ...args) => {
       await api.start();
-      const isBuild = command === 'vscode.java.buildWorkspace', uncompiled = isBuild ? await readyToBuild() : [], server = client;
+      const isBuild = command === 'vscode.java.buildWorkspace';
+      // A build can be stopped: its token stands behind the arguments of the command.
+      const cancellation = isBuild && typeof args.at(-1)?.isCancellationRequested === 'boolean' ? args.pop() : undefined;
+      const { uncompiled, isStale } = isBuild ? await readyToBuild(cancellation) : { uncompiled: [] }, server = client;
       if (!server || state.state !== 'running') throw new Error(state.message);
-      if (isBuild) buildStarted?.();
+      const request = { command, arguments: args };
+      if (!isBuild) return server.sendRequest('workspace/executeCommand', request);
+      buildStarted?.();
       // The command of the debugger compiles only what has changed.
-      if (uncompiled.length) buildStart?.built(await server.sendRequest('java/buildWorkspace', true));
-      return server.sendRequest('workspace/executeCommand', { command, arguments: args });
+      return engineBuilds.run(server, { full: uncompiled.length > 0 || isStale, debug: request, cancellation });
     },
     requestWorkspaceCommand: async(command,args,cancellation)=>{await api.start();if(!client||state.state!=='running')throw new Error(state.message);return client.sendRequest('workspace/executeCommand',{command,arguments:args},...(cancellation?[cancellation]:[]));},
     requestOverrideMethods: async (method, params, cancellation) => {
@@ -1233,28 +1297,26 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
         for(const uri of sources){if(cancellation?.isCancellationRequested)throw new Error('Java test preparation cancelled.');if(!vscode.workspace.isTrusted)throw new Error('Trust the workspace before loading test sources.');await vscode.workspace.openTextDocument(uri);}
       }
       if(!vscode.workspace.isTrusted)throw new Error('Trust the workspace before building Java tests.');
-      const uncompiled=await readyToBuild(cancellation);if(!client||state.state!=='running')throw new Error(state.message);
-      if(uncompiled.length&&!full){full=true;onUncompiled?.();}
+      const {uncompiled,isStale}=await readyToBuild(cancellation);if(!client||state.state!=='running')throw new Error(state.message);
+      if(uncompiled.length&&!full)onUncompiled?.();
+      full||=uncompiled.length>0||isStale;
       buildStarted?.();
-      const answer=await client.sendRequest('java/buildWorkspace',full,...(cancellation?[cancellation]:[]));
-      if(full)buildStart?.built(answer);
-      return answer;
+      return engineBuilds.run(client,{full,cancellation,onEverything:onUncompiled});
     },
     // Builds the modules that hold these folders or files, and what they need.
     buildProjects: async (uris, { full = false, cancellation, onUncompiled } = {}) => {
       await api.start(); if (!client || state.state !== 'running') throw new Error(state.message);
       if (!vscode.workspace.isTrusted) throw new Error('Trust the workspace before building Java modules.');
-      const uncompiled = await readyToBuild(cancellation, uris); if (!client || state.state !== 'running') throw new Error(state.message);
+      const { uncompiled, isStale } = await readyToBuild(cancellation, uris); if (!client || state.state !== 'running') throw new Error(state.message);
+      full ||= isStale;
       if (uncompiled.length && !full) { full = true; uris = [...new Set([...uris, ...uncompiled.map(project => project.uri)])]; onUncompiled?.(); }
       buildStarted?.();
-      const answer = await client.sendRequest('java/buildProjects', { identifiers: uris.map(uri => ({ uri })), isFullBuild: full }, ...(cancellation ? [cancellation] : []));
-      if (full) buildStart?.built(answer, uris);
-      return answer;
+      return engineBuilds.run(client, { full, uris, cancellation, onEverything: onUncompiled });
     },
     spring,
     dispose() {
       if (!disposing) {
-        disposed = true;
+        disposed = true; processors.dispose();
         disposing = serial(async()=>{await api.workbench?.dispose();await api.groovy?.dispose();await api.quarkus?.dispose();await api.jakarta?.dispose();await api.micronaut?.dispose();await api.scalaEditor?.dispose();await api.scala?.dispose();await api.kotlinMultiplatform?.dispose();await api.androidDebug?.dispose();await api.kotlinEditor?.dispose();await api.coroutines?.dispose();await api.typeRename?.dispose();await api.move?.dispose();await api.memberMove?.dispose();await api.changeSignature?.dispose();await api.safeDelete?.dispose();await api.refactoring?.dispose();await stopNow();await sourceFallbackStarting?.catch(()=>{});await sourceFallbackClient?.stop();sourceFallbackClient=undefined;}).finally(() => { for (const item of subscriptions) item.dispose(); });
       }
       return disposing;
@@ -1324,7 +1386,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
   const javaText=async id=>{
     const uri=vscode.Uri.parse(id??'');if(uri.scheme!=='file'||!/\.java$/iu.test(uri.path))return undefined;
     const opened=vscode.workspace.textDocuments?.find(item=>!item.isClosed&&item.uri.toString()===uri.toString());
-    return opened?.getText?.()??await require('node:fs/promises').readFile(uri.fsPath,'utf8').catch(()=>undefined);
+    return opened?.getText?.()??await require('node:fs/promises').readFile(uri.fsPath,'utf8').then(text=>text.replace(/^\uFEFF/u,''),()=>undefined);
   };
   // The places of a name that only code around it can use. Nothing for other names, and when the engine can't say.
   const innerOf=async(parameters,ask)=>{
@@ -1481,6 +1543,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
       if(ok && client && definitionReadiness?.isReady)refreshProjectModel(client);
     }});
   subscriptions.push(api.workbench);
+  if (api.workbench.onDidChange) subscriptions.push(onDidChangeModel(api.workbench, projects => projects.map(({ uri, usesLombok }) => [uri, usesLombok === true]),
+    () => processors.modulesRead(api.workbench.getSnapshot().projects)));
   subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(() => {
     workspaceResetting=true;
     checkAddedMavenProject();
@@ -1903,6 +1967,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
   }
   subscriptions.push(vscode.workspace.onDidChangeConfiguration(event=>{
     if(event.affectsConfiguration('rocketbrain.java.nullChecks'))void serial(syncNullChecks).catch(error=>output.appendLine(error.message));
+    if(event.affectsConfiguration('rocketbrain.java.annotationProcessing.gradleEnabled'))void processors.gradleChanged();
   }));
   const imlFiles = vscode.workspace.createFileSystemWatcher?.('**/{*.iml,.idea/libraries/*.xml,.idea/modules.xml}');
   if (['onDidCreate', 'onDidChange', 'onDidDelete'].every(name => typeof imlFiles?.[name] === 'function')) {
@@ -1912,8 +1977,9 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
   }
   subscriptions.push(vscode.workspace.onDidChangeConfiguration(event => {
     const restartSettings = ['enabled', 'serverPath', 'javaHome', 'debugBundlePath', 'projectJdks', 'gradleHome', 'gradleImportHome', 'gradleDistribution', 'gradleJavaHome', 'gradleUserHome', 'maven.userSettings', 'maven.localRepository', 'maven.importerJdkSource', 'maven.importerJavaHome', 'maven.importerVmOptions',
-      'extractInterface.replaceUsages', 'staticImport.favorites', 'annotationProcessing.gradleEnabled', 'annotationProcessing.lombokJar'];
+      'extractInterface.replaceUsages', 'staticImport.favorites', 'annotationProcessing.lombok', 'annotationProcessing.lombokJar'];
     const changed = restartSettings.filter(key => event.affectsConfiguration(`rocketbrain.java.${key}`));
+    if (changed.some(key => key.startsWith('annotationProcessing.'))) processors.settingsChanged();
     if (configuring || !changed.length) return;
     sdkBanner?.refresh();
     void Promise.resolve(reloadSetup(changed.every(key => key.startsWith('maven.')))).catch(error => output.appendLine(error.message));

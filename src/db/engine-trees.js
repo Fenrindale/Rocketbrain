@@ -1,7 +1,7 @@
 'use strict';
 
 const { createEngineTree } = require('./engine-tree');
-const { validateOracleSelect } = require('./oracle-read-query');
+const { validateOracleSelect, oracleTableSelect } = require('./oracle-read-query');
 
 const place = profile => profile.host ? `${profile.host}:${profile.port}` : '';
 const lines = (...items) => items.filter(Boolean).join('\n');
@@ -26,6 +26,6 @@ const createClickHouseProfileTree = (vscode, { adapter, options }) => createEngi
 const createOracleProfileTree = (vscode, { adapter, options }) => createEngineTree(vscode, { name: 'oracle', adapter, options,
   tooltip: profile => lines(place(profile), profile.connectionType === 'sid' ? 'SID ' + profile.sid : 'Service ' + profile.service),
   opened: row => { const now = adapter.active(); return now?.id === row.id && now.revision === row.revision ? { ...now, connection: now.catalog?.connection, objects: now.catalog?.objects ?? [] } : undefined; },
-  openable: (object, now) => { try { validateOracleSelect(`SELECT * FROM ${object.schema}.${object.name}`, now.objects); return true; } catch { return false; } } });
+  openable: (object, now) => { try { validateOracleSelect(oracleTableSelect(object), now.objects); return true; } catch { return false; } } });
 
 module.exports = { createH2ProfileTree, createHSQLDBProfileTree, createDerbyProfileTree, createCockroachProfileTree, createFirebirdProfileTree, createSqlServerProfileTree, createClickHouseProfileTree, createOracleProfileTree };

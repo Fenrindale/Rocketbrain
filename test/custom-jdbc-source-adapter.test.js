@@ -218,6 +218,17 @@ test('an opened JDBC connection closes if workspace trust disappears after the d
   assert.equal(adapter.active(), null);
 });
 
+test('two sources of one driver: Disconnect ends the connect of its own source only', async () => {
+  const f = fixture(), rows = [];
+  for (const name of ['One', 'Two']) rows.push(await f.adapter.save({ profile: { name, driverId, jdbcUrl: 'jdbc:fixture:' + name, user: 'reader' } }));
+  f.driverApi.open = (_id, _credentials, { signal }) => new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(Error('stopped')), { once: true }));
+  const over = [], [one, two] = rows.map(({ id, revision, profile }) => f.adapter.openSaved({ id, revision, password: 'secret' }).catch(error => { over.push([profile.name, error.code]); }));
+  f.adapter.stopConnecting(rows[0].id); await one; await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(over, [['One', 'ROCKETBRAIN_JDBC_CANCELLED']]);
+  f.adapter.stopConnecting(rows[1].id); await two;
+  assert.deepEqual(over[1], ['Two', 'ROCKETBRAIN_JDBC_CANCELLED']);
+});
+
 test('a cancelled JDBC attempt stays a cancellation without exposing driver errors', async () => {
   const sample = fixture(), { adapter, driverApi } = sample;
   const saved = await adapter.save({ profile: draft });

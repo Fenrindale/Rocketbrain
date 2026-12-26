@@ -877,10 +877,10 @@ test('PostgreSQL stays in the central draft, tests without persistence, and surv
  const id=state.selectedId;
  await dialog.dispatch({action:'edit',values:{host:'127.0.0.2'}});
  await dialog.dispatch({action:'cancel'});
- assert.equal(saved.get(id).profile.host,'127.0.0.1');
+ assert.equal(saved.get(id).profile.host,'localhost');
  const reopened=createDataSourceDialogSession(mysql,{jdbcAdapter:jdbc,selectedId:id});
  assert.equal(reopened.snapshot().selected.profile.name,'Local PostgreSQL');
- assert.equal(reopened.snapshot().selected.profile.host,'127.0.0.1');
+ assert.equal(reopened.snapshot().selected.profile.host,'localhost');
  assert.deepEqual(calls.map(row=>row[0]),['test','save']);
 });
 
@@ -920,18 +920,18 @@ test('PostgreSQL URL only synchronizes the endpoint across Test, Apply, reopen, 
  let state=dialog.snapshot();
  assert.equal(state.selected.profile.connectionType,'default');
  assert.equal(state.selected.profile.name,'postgres@localhost');
- assert.equal(state.selected.profile.host,'127.0.0.1');
- assert.equal(state.selected.profile.jdbcUrl,'jdbc:postgresql://127.0.0.1:5432/postgres');
+ assert.equal(state.selected.profile.host,'localhost');
+ assert.equal(state.selected.profile.jdbcUrl,'jdbc:postgresql://localhost:5432/postgres');
  await dialog.dispatch({action:'edit',values:{name:'Reports',user:'reader',jar:'C:\\driver.jar'}});
  state=await dialog.dispatch({action:'edit',values:{connectionType:'url-only'}});
- assert.equal(state.selected.profile.jdbcUrl,'jdbc:postgresql://127.0.0.1:5432/postgres');
+ assert.equal(state.selected.profile.jdbcUrl,'jdbc:postgresql://localhost:5432/postgres');
  state=await dialog.dispatch({action:'edit',values:{jdbcUrl:'jdbc:postgresql://127.0.0.1:5433/reports'}});
  assert.equal(state.selected.profile.host,'127.0.0.1');
  assert.equal(state.selected.profile.port,5433);
  assert.equal(state.selected.profile.database,'reports');
  await assert.rejects(dialog.dispatch({action:'edit',values:{port:5434}}),/Edit the PostgreSQL JDBC URL/);
  await assert.rejects(dialog.dispatch({action:'edit',values:{jdbcUrl:
-  'jdbc:postgresql://127.0.0.1:5433/reports?password=secret'}}),/without credentials or URL options/);
+  'jdbc:postgresql://127.0.0.1:5433/reports?password=secret'}}),error=>/Remove the option password/.test(error.message)&&!error.message.includes('secret'));
  state=await dialog.dispatch({action:'test',password:'temporary-secret'});
  assert.equal(state.selected.test.ok,true);
  assert.equal(saved.size,0);

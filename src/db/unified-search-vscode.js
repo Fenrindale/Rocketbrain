@@ -3,6 +3,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
+const { findSqlFiles, sqlFilesOf } = require('../inspections/sql-files');
 const { normalizeTerm, limits, matches, textHash, pushLimited, qualified } = require('./unified-search');
 
 const excluded = '**/{node_modules,.git,.vscode-test,test-output,build,target,bin,out,.gradle,dist}/**';
@@ -21,9 +22,9 @@ function scopedPath(root, candidate) {
   return !path.isAbsolute(relative) && !relative.split(path.sep).some(part => part === '..' || excludedNames.has(part));
 }
 
-async function localFile(file, boundaries) {
+async function localFile(vscode, file, boundaries) {
   const root = boundaries.find(item => scopedPath(item.input, file));
-  if (!root || !/\.sql$/i.test(file)) throw Error('The SQL file is outside the selected workspace roots.');
+  if (!root || !sqlFilesOf(vscode).isSqlFile(file)) throw Error('The SQL file is outside the selected workspace roots.');
   const real = await fs.realpath(file);
   const stat = await fs.lstat(file);
   if (!stat.isFile() || stat.isSymbolicLink() || !scopedPath(root.real, real)) {
@@ -70,10 +71,9 @@ async function searchWorkspaceFiles(vscode, roots, term, guard, token) {
     guard();
     if (inventory.size > limits.files) { coverage.fileCountLimited = true; break; }
     try {
-      const pattern = new vscode.RelativePattern(vscode.Uri.file(root.input), '**/*.{sql,SQL}');
-      const files = await vscode.workspace.findFiles(pattern, excluded, limits.files + 1, token);
+      const { uris: files, isFull } = await findSqlFiles(vscode, { folder: vscode.Uri.file(root.input), exclude: excluded, most: limits.files + 1, token });
       for (const uri of files) if (uri.scheme === 'file' && scopedPath(root.input, uri.fsPath)) inventory.set(uri.toString(), uri);
-      if (files.length > limits.files || inventory.size > limits.files) coverage.fileCountLimited = true;
+      if (isFull || files.length > limits.files || inventory.size > limits.files) coverage.fileCountLimited = true;
     } catch { guard(); coverage.inventoryFailures++; }
   }
   const names = [], content = [], extra = { count: 0 };
@@ -81,7 +81,7 @@ async function searchWorkspaceFiles(vscode, roots, term, guard, token) {
   for (const uri of files.slice(0, limits.files)) {
     guard();
     try {
-      const file = await localFile(uri.fsPath, roots);
+      const file = await localFile(vscode, uri.fsPath, roots);
       const relative = vscode.workspace.asRelativePath(uri, true);
       const identity = { uri: uri.toString(), label: path.basename(uri.fsPath), relative, real: file.real };
       if (matches(relative, term, 1).found.length) pushLimited(names, extra, { type: 'file-name', ...identity });
@@ -277,7 +277,7 @@ function registerUnifiedSearch(context, vscode, { database, objectSources, schem
     }
     guard();
     const uri = vscode.Uri.parse(result.uri, true);
-    const file = await localFile(uri.fsPath, await rootsFor(observed.roots.map(root => root.input)));
+    const file = await localFile(vscode, uri.fsPath, await rootsFor(observed.roots.map(root => root.input)));
     if (file.real !== result.real) throw Error('The SQL file path changed. Search again.');
     const document = await vscode.workspace.openTextDocument(uri);
     const text = normalizeText(document.getText());

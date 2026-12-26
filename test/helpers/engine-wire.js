@@ -68,6 +68,8 @@ function createEditor() {
   const offsetAt = (text, { line, character }) => text.split('\n').slice(0, line).reduce((sum, item) => sum + item.length + 1, 0) + character;
   return {
     vscode, shown, status, lines, providers, commands,
+    /** Other values in the settings of the Java part. */
+    configure(values) { Object.assign(settings, values); event('onDidChangeConfiguration').fire({ affectsConfiguration: name => Object.keys(values).some(key => `rocketbrain.java.${key}` === name) }); },
     /** The editor makes a document known, with or without a tab for it. */
     open(file, text, languageId = 'java') {
       const document = { uri: Uri.file(file), languageId, version: 1, isClosed: false, isDirty: false, text, getText() { return this.text; } };
@@ -100,27 +102,34 @@ function loadLibrary(vscode) {
   try { return require(main); } finally { Module._load = load; }
 }
 
-/** The library with a client that talks to a peer in memory, whatever program it is told to start. */
+/** The library with a client that talks to a peer in memory, whatever program it is told to start. Each client after the first gets a new one. */
 function connectEngine(vscode, { answer = () => null, initialize } = {}) {
   const library = loadLibrary(vscode), wire = [];
-  const toEngine = new PassThrough(), toClient = new PassThrough();
-  const engine = protocol.createProtocolConnection(new protocol.StreamMessageReader(toEngine), new protocol.StreamMessageWriter(toClient));
-  engine.onRequest('initialize', initialize ?? (() => ({ capabilities: { textDocumentSync: { openClose: true, change: 2 }, codeActionProvider: { resolveProvider: true }, renameProvider: { prepareProvider: true }, executeCommandProvider: { commands: ['engine.command'] } } })));
-  engine.onRequest('shutdown', () => null);
-  engine.onRequest((method, params) => answer(method, params));
-  engine.onNotification((method, params) => {
-    wire.push({ method, params });
-    // The Java engine asks for watchers of its own beside the one that the app hands over: Java files and whole source folders.
-    if (method === 'initialized') engine.sendRequest('client/registerCapability', { registrations: [{ id: 'watch', method: 'workspace/didChangeWatchedFiles', registerOptions: { watchers: [{ globPattern: '**' }] } }] }).catch(() => {}); // The client may be gone before it answers.
-  });
-  engine.listen();
-  let client;
+  let peer = createPeer(), client;
+  function createPeer() {
+    const toEngine = new PassThrough(), toClient = new PassThrough();
+    const engine = protocol.createProtocolConnection(new protocol.StreamMessageReader(toEngine), new protocol.StreamMessageWriter(toClient));
+    engine.onRequest('initialize', initialize ?? (() => ({ capabilities: { textDocumentSync: { openClose: true, change: 2 }, codeActionProvider: { resolveProvider: true }, renameProvider: { prepareProvider: true }, executeCommandProvider: { commands: ['engine.command'] } } })));
+    engine.onRequest('shutdown', () => null);
+    engine.onRequest((method, params) => answer(method, params));
+    engine.onNotification((method, params) => {
+      wire.push({ method, params });
+      // The Java engine asks for watchers of its own beside the one that the app hands over: Java files and whole source folders.
+      if (method === 'initialized') engine.sendRequest('client/registerCapability', { registrations: [{ id: 'watch', method: 'workspace/didChangeWatchedFiles', registerOptions: { watchers: [{ globPattern: '**' }] } }] }).catch(() => {}); // The client may be gone before it answers.
+    });
+    engine.listen();
+    return { engine, toClient, toEngine, end() { engine.dispose(); toEngine.destroy(); toClient.destroy(); } };
+  }
+  const engine = new Proxy({}, { get: (_target, name) => typeof peer.engine[name] === 'function' ? peer.engine[name].bind(peer.engine) : peer.engine[name] });
   class InMemory extends library.LanguageClient {
-    constructor(id, name, _program, options) { super(id, name, () => Promise.resolve({ reader: toClient, writer: toEngine }), options); client = this; }
+    constructor(id, name, _program, options) {
+      if (client) { peer.end(); peer = createPeer(); }
+      const { toClient, toEngine } = peer; super(id, name, () => Promise.resolve({ reader: toClient, writer: toEngine }), options); client = this;
+    }
   }
   // Messages keep their order, so an answer means that all before it arrived; what those set off is there with the second.
   const settle = async () => { for (let count = 0; count < 2; count++) await client.sendRequest('test/settle'); };
-  return { library: { ...library, LanguageClient: InMemory }, engine, wire, settle, client: () => client, end() { engine.dispose(); toEngine.destroy(); toClient.destroy(); } };
+  return { library: { ...library, LanguageClient: InMemory }, engine, wire, settle, client: () => client, end() { peer.end(); } };
 }
 
 /** A module of src with the editor and the library of a test, and with other parts in place of those that would start a program. */
@@ -134,15 +143,17 @@ function loadModule(file, vscode, library, parts = {}) {
 
 /**
  * `answer(method, params)` gives the engine's answers, `initialize` replaces that of the start. `parts` names modules of src/java that take part
- * as they are beside those that always do, `prepare(editor)` runs before everything, and `context` is that of the extension.
+ * as they are beside those that always do, and `stands` others by what takes their place. `prepare(editor)` runs before everything, and
+ * `context` is that of the extension.
  */
-async function startEngine({ start = true, parts = [], prepare, context = { workspaceState: {} }, ...options } = {}) {
+async function startEngine({ start = true, parts = [], stands = {}, prepare, context = { workspaceState: {} }, ...options } = {}) {
   const editor = createEditor(); prepare?.(editor);
   const { library, engine, wire, settle, client, end } = connectEngine(editor.vscode, options), given = {};
   const disposable = () => ({ dispose() {}, refresh() {}, async stop() {}, async stopSessions() {}, hasActiveSessions: () => false, hasActiveRunsOrTasks: () => false });
-  const own = file => require(`../../src/java/${file}`), real = ['engine-client', 'engine-actions', 'startup', 'project-analysis-core', 'definition-feedback', 'navigation-symbols', 'static-import-members', 'forgotten-usages', 'usage-target', 'extraction-actions'];
-  const imports = new Map([['node:path', path], ['node:fs', fs], ['node:crypto', require('node:crypto')], ['node:worker_threads', {}], ...real.map(name => [`./${name}`, own(name)]),
+  const own = file => require(`../../src/java/${file}`), real = ['engine-client', 'engine-actions', 'startup', 'project-analysis-core', 'definition-feedback', 'navigation-symbols', 'static-import-members', 'forgotten-usages', 'usage-target', 'extraction-actions', 'processor-start', 'rename-guard', 'open-file-problems', 'processor-failure'];
+  const imports = new Map([['node:path', path], ['node:fs', fs], ['node:fs/promises', fs.promises], ['node:crypto', require('node:crypto')], ['node:worker_threads', {}], ...real.map(name => [`./${name}`, own(name)]),
     ['../project-files-vscode', require('../../src/project-files-vscode')], ['../workspace-mode', { isRocketbrainDesktop: () => false }],
+    ['../project-model-changes', require('../../src/project-model-changes')], ['./bundled-engine', { bundledEngine: () => undefined }],
     ['./project-sdks', { createSdkTable: () => ({ list: () => [], update() {} }) }], ['./source-root-start', { triggerFiles: async () => [], addTestFolders: async () => {} }],
     ['./local-storage', { resolveJavaStorage: () => ({ globalPath: 'C:\\global', workspacePath: 'C:\\workspace' }) }],
     ['./runtime', { serverSettings: () => ({ java: { compile: {}, import: { maven: {} } } }), resolveLaunch: () => ({ command: 'java', args: [], options: {}, bundles: [], serverPath: 'C:\\jdtls', javaHome: 'C:\\jdk', identity: 'test', data: 'test', annotationProcessing: { gradle: false } }) }],
@@ -151,7 +162,7 @@ async function startEngine({ start = true, parts = [], prepare, context = { work
     // What the refactorings are handed: the way to the engine, and the one to tell it about files.
     ['./move', { registerJavaMove: (_context, _vscode, options) => { Object.assign(given, options); return disposable(); } }],
     ['./eclipse-isolated-model', { hasEclipseMetadata: () => false, inspectEclipseMetadata: () => ({ present: false, incomplete: false }) }], ['./gradle-runtime-compat', { resolveGradleImportJdk: () => ({ javaHome: 'C:\\jdk', selectedAutomatically: false }) }],
-    ['vscode-languageclient/node', library], ...parts.map(name => [`./${name}`, own(name)])]);
+    ['vscode-languageclient/node', library], ...parts.map(name => [`./${name}`, own(name)]), ...Object.entries(stands).map(([name, stand]) => [`./${name}`, stand])]);
   const other = new Proxy({}, { get: (_target, name) => String(name).startsWith('register') ? () => disposable() : undefined }), loaded = { exports: {} };
   const source = path.join(__dirname, '../../src/java/index.js');
   vm.runInThisContext(`(function(require,module,exports){${fs.readFileSync(source, 'utf8')}\n})`, { filename: source })(name => imports.get(name) || other, loaded, loaded.exports);

@@ -561,6 +561,9 @@ export function treeRowPlace(root: HTMLElement): TreeRowPlace | undefined {
 	return { left: icon?.width ? icon.left : box.left, top: box.top, bottom: box.bottom, back: () => list.focus({ preventScroll: true }) };
 }
 export type StructureSort = 'position' | 'name' | 'kind';
+/** The statements of an SQL file that Structure shows. ask gives a changed choice to the extension, which tells the outline its rows (src/db/sql-structure-vscode.js); without it the rows of View Options are marks alone. */
+export interface SqlStructureShown { ddl: boolean; dml: boolean; other: boolean; select: boolean }
+export const sqlStructureShown: { shown: SqlStructureShown; ask?: (shown: SqlStructureShown) => void } = { shown: { ddl: true, dml: true, other: true, select: true } };
 // Structure's View Options in IntelliJ IDEA 2026.3 (a Java file) and DataGrip 2026.3 (an SQL file), with their marks as
 // recorded. A row runs the Code OSS outline option that does the same; the others keep their mark and are disabled. Other
 // languages were not recorded and show Alphabetically alone.
@@ -568,8 +571,9 @@ export function structureViewOptions(language: string | undefined, state: { sort
 	sortBy: (sort: StructureSort) => void, showFields: (show: boolean) => void): RecordedMenuEntry[] {
 	const toggle = (sort: StructureSort) => ({ checked: state.sort === sort, run: () => sortBy(state.sort === sort ? 'position' : sort) });
 	const fixed = (title: string, checked = false) => ({ title, checked });
-	if (language === 'sql') return [{ caption: 'Sort' }, { title: 'Alphabetically', ...toggle('name') }, '-',
-		{ caption: 'Show' }, fixed('DDL statements', true), fixed('DML statements', true), fixed('Other', true), fixed('Select statements', true),
+	const statements = (title: string, group: keyof SqlStructureShown) => { const { shown, ask } = sqlStructureShown; return { ...fixed(title, shown[group]), ...ask && { run: () => ask({ ...shown, [group]: !shown[group] }) } }; };
+	if (language && ['sql', 'rocketbrain-sqlite', 'duckdb-sql', 'rocketbrain-jdbc'].includes(language)) return [{ caption: 'Sort' }, { title: 'Alphabetically', ...toggle('name') }, '-',
+		{ caption: 'Show' }, statements('DDL statements', 'ddl'), statements('DML statements', 'dml'), statements('Other', 'other'), statements('Select statements', 'select'),
 		'-', { caption: 'Group' }, fixed('Group by type')];
 	if (language === 'java') return [{ caption: 'Sort' }, { title: 'Alphabetically', ...toggle('name') },
 		{ title: 'By Kind', ...toggle('kind') }, fixed('By Visibility'), '-',

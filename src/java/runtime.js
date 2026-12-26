@@ -4,7 +4,7 @@ const path = require('node:path');
 const {resolveNullChecks}=require('./null-checks');
 const crypto = require('node:crypto');
 const { resolveDebugBundle } = require('./debug-runtime');
-const { stageLombokAgent } = require('./annotation-processing');
+const { lombokAgent } = require('./annotation-processing');
 
 const JDT_VERSION = '1.63.0';
 
@@ -70,6 +70,30 @@ async function dropOldIndexes(storagePath, identity, { now = Date.now(), days = 
   return dropped;
 }
 
+// The engine writes this file each time that it saves its projects.
+const BUILD_MARK = '.rocketbrain-build', SAVED = path.join('.metadata', '.plugins', 'org.eclipse.core.resources', '.safetable', 'org.eclipse.core.resources');
+/** When the engine saved last what it knows of the projects, or undefined. */
+const savedAt = data => fs.statSync(path.join(data, SAVED), { throwIfNoEntry: false })?.mtimeMs;
+/**
+ * What the classes and the projects in a data folder were made with: { agent, gradle }, the checksum of the Lombok that ran as an agent or
+ * 'none', and whether the processors of Gradle projects ran. The engine doesn't see either of them change: classes that were compiled without
+ * Lombok stay as they are, and a Gradle project keeps the class path that it was imported with. A folder from before this file had neither.
+ * isRebuilt: everything was compiled anew in data that was made another way. An engine that ended before it could save has forgotten that build
+ * and finds the problems of the one before it. Then the agent is 'unsaved'.
+ */
+function readBuildMark(data) {
+  try {
+    const file = path.join(data, BUILD_MARK), { agent, gradle, isRebuilt } = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return { agent: isRebuilt && savedAt(data) < fs.statSync(file).mtimeMs ? 'unsaved' : String(agent), gradle: gradle === true };
+  } catch { return { agent: 'none', gradle: false }; }
+}
+/** The date counts, so a mark that says the same already stays as it is. */
+function writeBuildMark(data, mark) {
+  const file = path.join(data, BUILD_MARK), text = JSON.stringify(mark) + '\n';
+  try { if (fs.readFileSync(file, 'utf8') === text) return; } catch { /* There is none. */ }
+  try { fs.writeFileSync(file, text); } catch { /* The next start builds once more. */ }
+}
+
 function inspectJavaHome(value, platform = process.platform) {
   const javaHome = absoluteDirectory(value, 'Java engine JDK');
   const release = fs.readFileSync(path.join(javaHome, 'release'), 'utf8');
@@ -92,6 +116,12 @@ function inspectServerPath(value, platform = process.platform, arch = process.ar
   return {serverPath, plugins, launcher: launchers[0], configName, template};
 }
 
+/**
+ * `lombok`: { override, bundled, places } where the project uses it (lombokAgent). A jar that can't be loaded doesn't keep the engine from
+ * starting: annotationProcessing.lombokProblem says why then. `hasGradle`: false when no build file of Gradle was found.
+ * `made` in the answer: what the data will be made with, see readBuildMark, whether it was made another way and needs a build of everything
+ * (isStale), and whether an engine with this agent has compiled everything in it before (isProven).
+ */
 function resolveLaunch(options) {
   const platform = options.platform || process.platform;
   const arch = options.arch || process.arch;
@@ -101,10 +131,12 @@ function resolveLaunch(options) {
   const gradleAnnotationProcessing = options.gradleAnnotationProcessing === true;
   const configuredGradleUserHome = options.gradleUserHome
     ? absoluteDirectory(options.gradleUserHome, 'rocketbrain.java.gradleUserHome') : '';
-  if ((options.lombokJar || gradleAnnotationProcessing) && options.trustedWorkspace !== true) {
+  if ((options.lombok || gradleAnnotationProcessing) && options.trustedWorkspace !== true) {
     throw new Error('Trust the workspace before enabling Java editor annotation processing.');
   }
-  const lombok = stageLombokAgent(options.lombokJar,options.storagePath);
+  let lombok, lombokProblem;
+  try { lombok = options.lombok && lombokAgent({ ...options.lombok, places: [...options.lombok.places ?? [], path.join(options.storagePath, 'verified-java-agents')] }); }
+  catch (error) { lombokProblem = error.message; }
   const debugBundle = resolveDebugBundle(options.debugBundlePath, serverPath);
   const bundles = debugBundle ? [debugBundle.path] : [];
   const fileHash = file => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
@@ -120,7 +152,8 @@ function resolveLaunch(options) {
     bundles: debugBundle ? [{ path: debugBundle.path, sha256: debugBundle.sha256 }] : [],
     gradleUserHome: configuredGradleUserHome || process.env.GRADLE_USER_HOME || '',
     importRuntime: options.cacheContext || null,
-    processors: {gradle:gradleAnnotationProcessing,lombok:lombok?.sha256 || null}
+    // Always the same, though both can change: another folder would cost a whole import, and the mark in the folder says what is to be done.
+    processors: {gradle:false,lombok:null}
   })).digest('hex').slice(0, 20);
   const configuration = path.join(options.storagePath, 'configuration', identity);
   const data = path.join(options.storagePath, 'workspaces', identity);
@@ -128,6 +161,10 @@ function resolveLaunch(options) {
   fs.cpSync(template, configuration, { recursive: true, force: false, errorOnExist: false });
   fs.mkdirSync(data, { recursive: true });
   doubtOldIndexes(data);
+  // Where nothing was saved the engine reads and compiles everything as it is wanted now.
+  const agent = lombok?.sha256 ?? 'none', isOld = savedAt(data) !== undefined, before = isOld ? readBuildMark(data) : { agent, gradle: gradleAnnotationProcessing };
+  // Gradle's switch reaches the projects that are there already only when it changes while the engine runs.
+  const gradle = options.hasGradle === false ? gradleAnnotationProcessing : before.gradle;
   const env = { ...process.env, JAVA_HOME: javaHome };
   if (configuredGradleUserHome) env.GRADLE_USER_HOME = configuredGradleUserHome;
   // JDT LS interprets these variables as requests to use a socket or named pipe.
@@ -138,7 +175,8 @@ function resolveLaunch(options) {
       javaAgent: lombok?.file, vmOptions: options.vmOptions }),
     options: { cwd: serverPath, env, windowsHide: true },
     javaHome, serverPath, configuration, data, identity, bundles, debugBuild: debugBundle?.build,
-    annotationProcessing: {gradle:gradleAnnotationProcessing,maven:'project',lombok:lombok && {version:lombok.version,sha256:lombok.sha256}}
+    annotationProcessing: {gradle,maven:'project',lombok:lombok ? {version:lombok.version,sha256:lombok.sha256} : null,...(lombokProblem && {lombokProblem})},
+    made: { agent, gradle: gradleAnnotationProcessing, isStale: before.agent !== agent || gradle !== gradleAnnotationProcessing, isProven: isOld && before.agent === agent }
   };
 }
 
@@ -200,4 +238,4 @@ function serverSettings(projectJdks = [], options = {}) {
   };
 }
 
-module.exports = { JDT_VERSION, doubtOldIndexes, dropOldIndexes, inspectJavaHome, inspectServerPath, resolveLaunch, serverSettings, jdtLaunchArguments };
+module.exports = { JDT_VERSION, doubtOldIndexes, dropOldIndexes, readBuildMark, writeBuildMark, inspectJavaHome, inspectServerPath, resolveLaunch, serverSettings, jdtLaunchArguments };

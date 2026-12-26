@@ -1,6 +1,7 @@
 'use strict';
 
 const { webviewHtml, MODES, QUALIFY, PLACES } = require('./sql-generator-webview');
+const { NAMES } = require('../inspections/sql-files');
 
 const VIEW_ID = 'rocketbrain.db.sqlGeneratorView';
 const MEMORY_KEY = 'rocketbrain.db.sqlGenerator.options.v1';
@@ -74,7 +75,7 @@ function registerSqlGeneratorWindow(context, vscode, { memory = context.globalSt
       case 'copy': if (text) await vscode.env.clipboard.writeText(text); return undefined;
       case 'save': {
         if (!text) return undefined;
-        const uri = await vscode.window.showSaveDialog({ title: 'Save into File', filters: { 'SQL script': ['sql'] }, saveLabel: 'Save' });
+        const uri = await vscode.window.showSaveDialog({ title: 'Save into File', filters: { 'SQL script': [...NAMES] }, saveLabel: 'Save' });
         if (uri) await vscode.workspace.fs.writeFile(uri, Buffer.from(text, 'utf8'));
         return uri;
       }

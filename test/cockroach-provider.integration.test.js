@@ -24,10 +24,19 @@ test('CockroachDB named provider uses a separate bounded JDBC contract', () => {
     authMode: 'no-auth', tlsMode: 'loopback' };
   const profile = cockroachProfile(base);
   assert.match(cockroachJdbcUrl(profile), /^jdbc:postgresql:\/\/127\.0\.0\.1:26757\/rb_owned_102\?/u);
-  assert.throws(() => cockroachProfile({ ...base, host: 'example.com' }), /loopback/);
+  assert.throws(() => cockroachProfile({ ...base, host: 'example.com' }), /example\.com is another computer.*SSH\/SSL page/);
   assert.throws(() => cockroachProfile({ ...base, connectionType: 'url-only' }), /Only default/);
   assert.throws(() => cockroachProfile({ ...base, authMode: 'pgpass' }), /local PostgreSQL/);
-  assert.throws(() => cockroachProfile({ ...base, tlsMode: 'verify-full', ca: '' }), /root CA/);
+  const far = { ...base, host: 'crdb.example.com', database: 'My-Shop', schema: 'Sales' }, ca = path.resolve('fixtures', 'ca.crt');
+  assert.match(cockroachJdbcUrl({ ...far, tlsMode: 'disable' }), /^jdbc:postgresql:\/\/crdb\.example\.com:26757\/My-Shop\?currentSchema=%22Sales%22&sslmode=disable&/u);
+  assert.match(cockroachJdbcUrl({ ...far, tlsMode: 'require' }), /sslmode=require&(?!.*sslfactory)/u);
+  assert.match(cockroachJdbcUrl({ ...far, tlsMode: 'verify-full' }), /sslmode=verify-full&.*sslfactory=org\.postgresql\.ssl\.DefaultJavaSSLFactory/u);
+  assert.match(cockroachJdbcUrl({ ...far, tlsMode: 'verify-ca', ca }), /sslmode=verify-ca&(?!.*sslfactory).*sslrootcert=/u);
+  assert.match(cockroachJdbcUrl({ ...far, tlsMode: 'require', ca }), /sslmode=require&(?!.*ssl(?:factory|rootcert))/u);
+  assert.equal(cockroachProfile({ ...far, tlsMode: 'require', ca }).ca, ca);
+  for (const share of ['\\\\files\\ca.crt', '//files/ca.crt']) assert.throws(() => cockroachProfile({ ...far, tlsMode: 'verify-full', ca: share }), /whole path/);
+  assert.throws(() => cockroachProfile({ ...far, tlsMode: 'verify-full', ca: 'ca.crt' }), /whole path/);
+  assert.throws(() => cockroachProfile({ ...far, tlsMode: 'none' }), /SSH\/SSL page/);
 });
 
 test('a PostgreSQL wire endpoint must identify as CockroachDB before Test succeeds', async () => {
@@ -62,12 +71,12 @@ test('verified TLS source approval is tied to the root CA bytes, including chang
   const profile = { id: randomUUID(), name: 'Owned TLS fixture', host: 'localhost',
     port: 26257, database: 'defaultdb', schema: 'public', user: 'root', jar,
     connectionType: 'default', authMode: 'no-auth', tlsMode: 'verify-full', ca };
-  let approvals = 0, opens = 0, changeDuringApproval = false;
+  let approvals = 0, opens = 0, changeDuringApproval = false, source;
   const adapter = createCockroachDialogAdapter({
     state: { get: () => undefined, update: async () => {} },
     getJavaHome: () => path.resolve('test', 'jdk'), approve: async () => true,
-    approveSource: async () => {
-      approvals++;
+    approveSource: async asked => {
+      approvals++; source = asked;
       if (changeDuringApproval) fs.writeFileSync(ca, 'changed while approval was open');
       return true;
     },
@@ -92,6 +101,13 @@ test('verified TLS source approval is tied to the root CA bytes, including chang
   await assert.rejects(adapter.test({ profile }), /changed during approval/);
   assert.equal(approvals, 3);
   assert.equal(opens, 2, 'a CA changed during approval cannot reach the JDBC connector');
+  changeDuringApproval = false;
+  fs.rmSync(ca);
+  await assert.rejects(adapter.test({ profile }));
+  assert.equal(opens, 2);
+  await adapter.test({ profile: { ...profile, tlsMode: 'require' } });
+  assert.equal(opens, 3, 'Require does not read the CA file that stays in its field');
+  assert.equal(source.ca, undefined, 'and does not say that it checks with it');
 });
 
 test('concurrent CockroachDB opens, close and disposal retain exactly one owned JDBC session', async () => {
@@ -163,7 +179,7 @@ test('disposal waits for a CockroachDB connection in flight and closes it once',
   await entered;
   const disposal = adapter.dispose();
   release();
-  await assert.rejects(opening, /Trust the workspace/);
+  await assert.rejects(opening, { code: 'ROCKETBRAIN_JDBC_CANCELLED' });
   await disposal;
   assert.deepEqual(closed, [1]);
 });

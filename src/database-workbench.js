@@ -14,6 +14,7 @@ const { LiveGrid } = require('./live-grid');
 const { LiveTables } = require('./live-table');
 const { relatedRowsFromObservation } = require('./db/related-rows');
 const { runStatements } = require('./db/run-statements');
+const { makesOnlyNew } = require('./db/new-objects');
 const { crossLogicalKey } = require('./db/cross-schema-logical');
 const { keyParameters } = require('./db/sql-related-source');
 const { randomUUID } = require('node:crypto');
@@ -23,6 +24,7 @@ const { tableLayoutConnectionKey } = require('./db/result-layouts');
 const { createMetadataCache, observeCatalogIdentity } = require('./db/metadata-cache');
 const { runCatalogOperation } = require('./db/catalog-refresh');
 const { sqlEditorForAction } = require('./db/sql-editor-target');
+const { isSqlUri } = require('./inspections/sql-files');
 const { scanSqlConsoleParameters, createSqlConsoleParameterReview } = require('./db/sql-console-parameters');
 const { createConsoleRunMarks } = require('./db/console-run-marks');
 const { createDataCompare } = require('./data-compare-vscode');
@@ -203,7 +205,9 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   context.subscriptions.push(sourcePlaces.onDidChange(() => schemaTree.refresh()));
   const mysqlTables = new (require('./db/live/mysql-tables').MysqlTables)();
   const tableQueries = 'rocketbrain.database.tableQueries';
-  const pageSize = () => { const size = vscode.workspace.getConfiguration('rocketbrain.database').get('dataEditor.pageSize', 500); return Number.isInteger(size) && size >= 1 && size <= 5000 ? size : 500; };
+  // 0 is All: as many as one reading brings.
+  const { MOST_ROWS } = require('./db/live/console-service');
+  const pageSize = () => { const size = vscode.workspace.getConfiguration('rocketbrain.database').get('dataEditor.pageSize', 500); return size === 0 ? MOST_ROWS : Number.isInteger(size) && size >= 1 ? Math.min(size, MOST_ROWS) : 500; };
   liveTables = new LiveTables({ results, grid: liveGrid, trusted: () => vscode.workspace.isTrusted && !state.disposed,
     pageSize,
     memory: { read: key => context.workspaceState.get(tableQueries, {})[key],
@@ -708,11 +712,24 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     return results.history.some(record => tableEditor.contexts.get(record.id)?.db === state.db &&
       (record.hasDraft || record.review || record.bulkDraft || record.editBusy));
   }
-  /** Changing objects commits on MySQL and MariaDB, so it waits for the transactions of the consoles. */
-  function assertNoOpenWork(db) {
-    for (const binding of bindings.values()) {
-      const session = binding.db === db && db.getSessionState(binding.id);
-      if (session?.inTransaction || session?.outcomeUnknown || session?.needsReconnect) throw Error('Resolve active or uncertain console transactions before changing database objects.');
+  /**
+   * Objects are changed over a connection of its own. The server keeps such a statement waiting for as long as a transaction that used the object
+   * is open, so it waits here for the consoles of the data source: those on `db`, and those with a connection of their own to `sourceId`. What
+   * only makes new tables, views or schemas waits for nobody, except in SQLite, where a transaction locks the whole file. A console that lost its
+   * connection counts while nobody knows how its transaction ended.
+   */
+  function assertNoOpenWork(db, sourceId, statements) {
+    const isNew = makesOnlyNew(statements);
+    const consoles = db === state.db || sourceId && state.profile?.id === sourceId ? [...bindings.values()].filter(binding => binding.epoch === state.epoch).map(binding => [binding.id, state.db]) : [];
+    for (const [id, record] of profileSessions) if (record.db === db || sourceId && record.profile?.id === sourceId) consoles.push([id, record.db]);
+    for (const [id, service] of consoles) {
+      if (isNew && service?.engine !== 'sqlite') continue;
+      let session;
+      try { session = service.getSessionState(id); } catch { continue; /* The session is not open. */ }
+      if (!session.inTransaction && !session.outcomeUnknown) continue;
+      const editor = linkedEditors(id)[0], name = editor && consoleName(editor) || consoleLabel(id);
+      throw Error(session.inTransaction ? `Commit or roll back the transaction of ${name} before changing database objects.`
+        : `It is not known how the transaction of ${name} ended. Reconnect or close it before changing database objects.`);
     }
   }
   async function switchDatabase(next, label, mysql, schema, expectedEpoch = state.epoch,metadata=null,profile=null,tableLayoutConnection,selectedSource) {
@@ -1069,7 +1086,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   }
   function requireSqlFile(document) {
     if (!vscode.workspace.isTrusted || state.disposed || state.switching || !document || document.isClosed ||
-        document.languageId !== 'sql' || document.uri.scheme !== 'file' || !/\.sql$/i.test(document.uri.path) ||
+        document.languageId !== 'sql' || document.uri.scheme !== 'file' ||
         !vscode.workspace.getWorkspaceFolder(document.uri) || analysisOnlySql(document)) {
       throw Error('Open a saved SQL file in the trusted workspace before changing its profile.');
     }
@@ -1154,7 +1171,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   // its next statement on. A session the file had on another data source closes, unless another editor shares it.
   async function attachSqlFile(uri, source) {
     if (!vscode.workspace.isTrusted || state.disposed || state.switching) throw Error('Trust this workspace before attaching a data source.');
-    if (uri?.scheme !== 'file' || !/\.sql$/i.test(uri.path)) throw Error('Choose a SQL file in Files.');
+    if (!isSqlUri(vscode, uri)) throw Error('Choose a SQL file in Files.');
     if (isManagedConsole({ uri })) throw Error('A query console keeps the data source it was made for.');
     const id = typeof source?.id === 'string' ? source.id : '';
     if (!/^[a-f\d-]{36}$/i.test(id) || !consoleConnector?.available(id)) throw Error('Choose a saved data source.');
@@ -1606,6 +1623,21 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       profile:state.profile?{id:state.profile.id,database:state.profile.database}:null };
   }
   /**
+   * DataGrip's Statements popup under the caret: the query around the caret first, the whole statement after it, and all of the text last where it
+   * has more than one statement. The statement is chosen at first. Gives the row that was taken, nothing when the popup was closed.
+   */
+  async function chooseCandidate({ candidates, selected }, document) {
+    const text = document.getText(), { version } = document, rows = candidates.map(item => {
+      // A row and its mark in the text go without the semicolon that ends the statement.
+      const end = item.end - Number(!item.isScript && text[item.end - 1] === ';'), label = text.slice(item.start, Math.min(end, item.start + 400)).trim().replace(/\s+/g, ' ');
+      return { label: end - item.start > 400 ? label + '…' : label, start: item.start, end };
+    });
+    const index = await vscode.commands.executeCommand('rocketbrain.desktop.chooseSqlStatement', { statements: rows, selected });
+    if (!Number.isInteger(index) || !candidates[index]) return undefined;
+    if (document.isClosed || document.version !== version) throw Error('The SQL editor changed. Choose the statement again.');
+    return { ...candidates[index], end: rows[index].end };
+  }
+  /**
    * Explain Plan asks like Execute which query to explain when the caret stands in a subquery or a branch of a UNION, as DataGrip does.
    * The answer is the selection of the chosen query, undefined to take the editor as it stands, null when the popup was cancelled.
    */
@@ -1613,19 +1645,17 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (!desktop || !isQueryFile(document) || !selection?.isEmpty) return undefined;
     const configuration = vscode.workspace.getConfiguration('rocketbrain.database', document.uri);
     const { readQueryExecutionSettings, resolveQueryExecution } = require('./db/query-execution-settings');
-    const caret = document.offsetAt(selection.active), version = document.version;
+    const caret = document.offsetAt(selection.active);
     let decision;
     try {
       decision = resolveQueryExecution({ text: document.getText(), caretOffset: caret, selectionStart: caret, selectionEnd: caret,
         dialect: consoleDialect(document), noBackslashEscapes: false }, readQueryExecutionSettings((key, fallback) => configuration.get(key, fallback)));
     } catch { return undefined; }
     if (decision.kind !== 'reviewRequired') return undefined;
-    const index = await vscode.commands.executeCommand('rocketbrain.desktop.chooseSqlStatement', {
-      statements: decision.candidates.map(item => ({ label: item.sql.replace(/\s+/g, ' '), start: item.start, end: item.end })) });
-    if (!Number.isInteger(index) || !decision.candidates[index]) return null;
-    if (document.isClosed || document.version !== version) throw Error('The SQL editor changed. Choose the statement again.');
-    const chosen = decision.candidates[index], end = chosen.end - Number(document.getText()[chosen.end - 1] === ';');
-    return { start: document.positionAt(chosen.start), end: document.positionAt(end), active: document.positionAt(end), anchor: document.positionAt(chosen.start), isEmpty: false };
+    const chosen = await chooseCandidate(decision, document);
+    if (!chosen) return null;
+    const start = document.positionAt(chosen.start), end = document.positionAt(chosen.end);
+    return { start, end, active: end, anchor: start, isEmpty: false };
   }
   function captureExplainTarget(document) {
     if (!document || document.isClosed || document.languageId !== 'sql') throw Error('Open a SQL editor to explain a query.');
@@ -1842,7 +1872,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         cancel: () => cancelBoundQuery(binding, db) ?? false
       });
       // MySQL and MariaDB consoles run without a practical timeout; the other engines keep their own bounds.
-      const consoleLimits = db.consoleQueryLimits ? { ...db.consoleQueryLimits, maxRows: pageLimit } : { maxRows: 500, timeoutMs: 5000 };
+      const consoleLimits = db.consoleQueryLimits ? { ...db.consoleQueryLimits, maxRows: Math.min(pageLimit, db.mostRows ?? 5000) } : { maxRows: 500, timeoutMs: 5000 };
       if (range) mark = runMarks.begin(document, range);
       startedAt = performance.now();
       try {
@@ -2157,27 +2187,28 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       const { readQueryExecutionSettings, resolveQueryExecution } = require('./db/query-execution-settings');
       const settings = readQueryExecutionSettings((key, fallback) => configuration.get(key, fallback));
       const selection = editor.selection, start = document.offsetAt(selection.start), end = document.offsetAt(selection.end);
-      const decision = asOne && document.getText(selection).trim() ? { statements: [document.getText(selection)], marks: [{ start, end }] } : resolveQueryExecution({ text: document.getText(),
-        caretOffset: document.offsetAt(selection.active),
-        selectionStart: start, selectionEnd: end,
-        dialect: observed.dialect, noBackslashEscapes: observed.sqlMode.includes('NO_BACKSLASH_ESCAPES') }, settings);
+      const request = { text: document.getText(), caretOffset: document.offsetAt(selection.active), selectionStart: start, selectionEnd: end,
+        dialect: observed.dialect, noBackslashEscapes: observed.sqlMode.includes('NO_BACKSLASH_ESCAPES'),
+        // The rows of one statement go to a file.
+        wholeScript: desktop && !toFile };
+      let decision = asOne && document.getText(selection).trim() ? { statements: [document.getText(selection)], marks: [{ start, end }] } : resolveQueryExecution(request, settings);
       if (decision.kind === 'none') return;
-      let chosen;
-      runMarks.clear(document);
       if (decision.kind === 'reviewRequired') {
-        // DataGrip's Statements popup under the caret: the query around the caret first, the whole statement last.
-        const index = await vscode.commands.executeCommand('rocketbrain.desktop.chooseSqlStatement', {
-          statements: decision.candidates.map(item => ({ label: item.sql.replace(/\s+/g, ' '), start: item.start, end: item.end })) });
-        if (!Number.isInteger(index) || !decision.candidates[index]) return;
-        if (document.isClosed || document.version !== version) throw Error('The SQL editor changed. Choose the statement again.');
-        chosen = decision.candidates[index];
+        const chosen = await chooseCandidate(decision, document);
+        if (!chosen) return;
+        // The whole text runs as if all of it were selected: one statement after the other, each with a result of its own.
+        decision = chosen.isScript ? resolveQueryExecution({ ...request, selectionStart: chosen.start, selectionEnd: chosen.end }, { ...settings, executeSelection: 'Exactly as separate statements' })
+          : { statements: [chosen.sql], marks: [{ start: chosen.start, end: chosen.end }] };
+        if (decision.kind === 'none') return;
       }
-      const statements = chosen ? [chosen.sql] : decision.statements;
+      // The marks of the last run stay while the list is open, and where nothing is chosen in it.
+      runMarks.clear(document);
+      const { statements } = decision;
       if (toFile) {
         if (statements.length > 1) throw Error('Select one statement to write its rows to a file.');
         return exportStatement(statements[0], document);
       }
-      const marks = chosen ? [{ start: chosen.start, end: chosen.end - Number(document.getText()[chosen.end - 1] === ';') }] : [...decision.marks];
+      const marks = [...decision.marks];
       // What is typed while the statements run moves those that are still to come. One that was changed itself gets no mark.
       const following = vscode.workspace.onDidChangeTextDocument?.(event => {
         if (event.document !== document) return;
@@ -2685,6 +2716,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         .registerProjectWindow(context, vscode, { project, projectView, getJavaWorkbench, fileScopes: getFileScopes?.() });
       context.subscriptions.push(projectWindow);
       projectTree = { project, projectView, newModule: projectWindow.newModule };
+      require('./editor-menu-rows-vscode').registerEditorMenuRows(context, vscode);
     }
     project.onDidReadFolder = folder => projectDisk.add(folder);
     command(SELECT_IN, selectInProject(vscode, project, projectView));
@@ -3038,6 +3070,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     liveCatalogSnapshot:()=>state.mysql&&!state.offlineMetadata&&state.metadata?structuredClone(state.metadata):null,
     liveCatalogIdentity, revealDatabaseObject, routineArgumentTypes,
     openMysqlObjectData,
+    /** Throws while a console of a data source has an open transaction that `statements`, which change objects of it, would wait for. */
+    assertNoOpenWork: (sourceId, statements) => assertNoOpenWork(undefined, sourceId, statements),
     /** Runs statements that change objects of the connected source and reads its schema again. `assertSource` throws when the source is gone. */
     async runCatalogStatements({ statements, assertSource, signal }) {
       assertExclusiveReady();
@@ -3045,7 +3079,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       if (state.profile?.writeProtection?.connectionReadOnly) throw Error('The selected data source is read only.');
       assertSource();
       const { db, epoch } = state;
-      assertNoOpenWork(db);
+      assertNoOpenWork(db, state.profile?.id, statements);
       const guard = () => { assertSource(); if (!vscode.workspace.isTrusted || db !== state.db || epoch !== state.epoch) throw Error('The selected connection changed.'); };
       state.running.add('schema-migration'); updateStatus();
       let outcome;
@@ -3088,6 +3122,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
           assertCurrent();
           const { inTransaction, outcomeUnknown } = db.getSessionState(id);
           if (inTransaction || outcomeUnknown) throw Error('Commit or roll back the transaction of this console before changing database objects.');
+          assertNoOpenWork(db, record.profile.id, statements);
           const outcome = await runStatements(db, statements, { guard: assertCurrent, signal });
           if (outcome.attempted) consoleSchemaChanges++;
           return outcome;
@@ -3105,7 +3140,6 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       assertExclusiveReady();
       if (pendingTableDraft()) throw Error('Apply or discard pending table drafts before changing database objects.');
       if (state.profile?.writeProtection?.connectionReadOnly) throw Error('The selected data source is read only.');
-      assertNoOpenWork(db);
       state.running.add('data-transfer'); updateStatus();
       try { return await work(db); }
       finally { state.running.delete('data-transfer'); updateStatus(); await refreshAfterSchemaAttempt(db, epoch, {}); }
@@ -3125,7 +3159,6 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         throw Error('The selected data source changed or is read only. Select it again.');
       }
       const db = state.db, epoch = state.epoch;
-      assertNoOpenWork(db);
       const check = () => {
         request.assertSource();
         const current = liveCatalogIdentity();

@@ -113,16 +113,16 @@ test('SQL Generator writes a view, a folder and a schema with their triggers las
 });
 
 function fakeVscode() {
-  const ran = [], posted = [], clipboard = [], written = [], errors = [];
+  const ran = [], posted = [], clipboard = [], written = [], errors = [], saves = [];
   let provider, receive;
   const webview = { options: {}, html: '', cspSource: 'csp', postMessage: async message => { posted.push(message); return true; }, onDidReceiveMessage: listener => { receive = listener; return { dispose() {} }; } };
   const vscode = {
-    window: { registerWebviewViewProvider: (id, given) => { provider = [id, given]; return { dispose() {} }; }, showSaveDialog: async () => ({ fsPath: 'saved.sql' }), showErrorMessage: async text => { errors.push(text); } },
+    window: { registerWebviewViewProvider: (id, given) => { provider = [id, given]; return { dispose() {} }; }, showSaveDialog: async options => { saves.push(options); return { fsPath: 'saved.sql' }; }, showErrorMessage: async text => { errors.push(text); } },
     workspace: { fs: { writeFile: async (uri, bytes) => { written.push([uri.fsPath, Buffer.from(bytes).toString('utf8')]); } } },
     env: { clipboard: { writeText: async text => { clipboard.push(text); } } },
     commands: { executeCommand: async (...values) => { ran.push(values); if (values[0] === `${VIEW_ID}.focus` && provider) provider[1].resolveWebviewView({ webview, onDidDispose: () => ({ dispose() {} }) }); } }
   };
-  return { vscode, ran, posted, clipboard, written, errors, webview, provider: () => provider, receive: message => receive(message) };
+  return { vscode, ran, posted, clipboard, written, errors, saves, webview, provider: () => provider, receive: message => receive(message) };
 }
 
 test('the SQL Generator window shows the text of the chosen object and remembers its options', async () => {
@@ -147,6 +147,7 @@ test('the SQL Generator window shows the text of the chosen object and remembers
 
   await window.handle({ type: 'copy' });
   assert.deepEqual(await window.handle({ type: 'save' }), { fsPath: 'saved.sql' });
+  assert.deepEqual([fake.saves[0].filters['SQL script'][0], fake.saves[0].filters['SQL script'].includes('vw')], ['sql', true], 'a view can be saved as .vw, too');
   assert.equal(await window.handle({ type: 'console' }), 'console');
   assert.deepEqual([fake.clipboard, fake.written, consoles], [['-- drop always\n'], [['saved.sql', '-- drop always\n']], ['-- drop always\n']]);
 

@@ -197,7 +197,8 @@ function registerJavaDebugger(vscode, api, output, request, workspaceState, { de
     // A run configuration has its own list of things to do first, so its launch builds nothing.
     if (config.rocketbrainBuild !== 'none') {
       if (unsaved()) throw new Error('Save the modified Java source files before debugging so breakpoints and compiled classes agree.');
-      const compile = () => run('vscode.java.buildWorkspace', JSON.stringify({ mainClass: config.mainClass, projectName: config.projectName || '', isFullBuild: false }));
+      // The Java part takes the token of a build off again; an engine without it (engineBuilds) would get it as an argument.
+      const compile = stopped => run('vscode.java.buildWorkspace', JSON.stringify({ mainClass: config.mainClass, projectName: config.projectName || '', isFullBuild: false }), ...stopped && api.engineBuilds ? [stopped] : []);
       // The Build tool window shows the errors and opens with them.
       const shown = desktop && api.builds, build = shown ? await buildBefore(api.builds, compile) : await compile();
       if (token?.isCancellationRequested || shown && !build) return undefined;

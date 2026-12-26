@@ -10,12 +10,13 @@ const { verifyPostgreSqlPlans } = require('./postgresql-plan-host');
 test('PostgreSQL estimate parses only a bounded projection and an exact integer equality', () => {
   const request = parsePostgreSqlPlanQuery('SELECT ID, amount FROM pilot.events\n WHERE ID = -9223372036854775808;', 'pilot');
   assert.deepEqual(request, { schema: 'pilot', table: 'events', columns: ['id', 'amount'], predicate: 'id=-9223372036854775808',
+    filter: { column: 'id', value: '-9223372036854775808' },
     canonicalSql: 'SELECT "id", "amount" FROM ONLY "pilot"."events" WHERE "id" = -9223372036854775808' });
   assert.deepEqual(parsePostgreSqlPlanQuery('select * from events', 'pilot').columns, ['*']);
   assert.throws(() => parsePostgreSqlPlanQuery('select id from absent.events', 'pilot'), /approved PostgreSQL schema/);
   assert.throws(() => parsePostgreSqlPlanQuery('select id from events where id=9223372036854775808', 'pilot'), /bigint range/);
   assert.throws(() => parsePostgreSqlPlanQuery('select id, ID from events', 'pilot'), /each PostgreSQL plan column once/);
-  for (const sql of ['select f() from events', 'select * from events e', 'select * from "events"',
+  for (const sql of ['select f() from events', 'select * from events e',
     'select * from events;select 1', 'select * from events where id=1 OR true', 'select * from events for update',
     'select * from events where id=1::int', 'explAIN analyze select * from events', 'select * from events -- query']) {
     assert.throws(() => parsePostgreSqlPlanQuery(sql, 'pilot'), /single PostgreSQL SELECT/);

@@ -94,8 +94,8 @@ test('typing, Tab, the arrows and a press elsewhere edit the cells as DataGrip d
   await run('select id, weight, label from crate order by id');
   await settled();
   const cell = (row, column) => page.locator(`#grid tbody tr:nth-child(${row}) td:nth-child(${column + 1})`), input = page.locator('.inline-cell-input');
-  const rows = () => page.evaluate(() => [...document.querySelectorAll('#grid tbody tr')].map(row => [...row.cells].slice(1).map(item => item.querySelector('input')?.value ?? item.textContent).join('|')));
-  const at = () => page.evaluate(() => { const cell = document.activeElement.closest('td'); return cell && [cell.parentElement.sectionRowIndex + 1, cell.cellIndex, Boolean(document.activeElement.matches('input'))].join(':'); });
+  const rows = () => page.evaluate(() => [...document.querySelectorAll('#grid tbody tr')].map(row => [...row.cells].slice(1).map(item => item.querySelector('.inline-cell-input')?.value ?? item.textContent).join('|')));
+  const at = () => page.evaluate(() => { const cell = document.activeElement.closest('td'); return cell && [cell.parentElement.sectionRowIndex + 1, cell.cellIndex, document.activeElement.matches('.inline-cell-input')].join(':'); });
   const keys = async (...list) => { for (const key of list) await page.keyboard.press(key); };
   const steps = async list => { for (const [what, place, shown] of list) { if (typeof what === 'function') await what(); else await keys(...what); assert.deepEqual([await at(), await rows()], [place, shown], String(what)); } };
 
@@ -135,6 +135,9 @@ test('typing, Tab, the arrows and a press elsewhere edit the cells as DataGrip d
   assert.equal(await page.locator('#grid .result-cell-range-selected').count(), 4);
   await cell(1, 2).click(); await keys('w', 'Enter');
   assert.deepEqual([await input.getAttribute('aria-invalid'), await input.getAttribute('title')], ['true', 'Enter a number.']);
+  // A press on another cell leaves the field where it is, and its cell the chosen one.
+  await cell(3, 3).click();
+  assert.deepEqual([await input.inputValue(), await page.locator('#grid .result-cell-selected').evaluateAll(cells => cells.map(one => one.cellIndex + ':' + one.parentElement.rowIndex))], ['w', ['2:1']]);
   await keys('Escape');
   // The focus going to another part of the page or of the window keeps the value, another program in front does not.
   await keys('7'); await page.locator('#status').dispatchEvent('pointerdown');
@@ -189,10 +192,10 @@ test('the grid of a console result takes changes as DataGrip does', { skip: runt
   assert.equal(await button('Submit').isEnabled(), false);
   await page.keyboard.type('apples');
   await page.keyboard.press('Enter');
-  assert.equal(await page.locator(':focus').textContent(), 'plums');
+  assert.equal(await page.locator('#grid td:focus-within').textContent(), 'plums');
   await page.keyboard.press('Enter');
   await page.keyboard.press('Enter');
-  assert.equal(await page.locator(':focus').textContent(), 'figs');
+  assert.equal(await page.locator('#grid td:focus-within').textContent(), 'figs');
   assert.deepEqual(await rows(), ['updated||1|apples|2.0', '|2|2|plums|3.0', '|3|3|figs|4.0']);
   await page.keyboard.press('Control+y');
   await page.keyboard.press('Alt+Insert');

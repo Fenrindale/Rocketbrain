@@ -5,7 +5,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
-const { newInDirectory, validResourceName } = require('../src/desktop-new-resource');
+const { newInDirectory, validResourceName, withSqlEnding } = require('../src/desktop-new-resource');
 
 const uri = fsPath => ({ scheme: 'file', fsPath, toString: () => fsPath });
 
@@ -65,10 +65,15 @@ test('Project New selection passes a concrete resource kind without a second typ
   }
 });
 
-test('query file creation enforces the SQL suffix and never replaces an owned existing file', async () => {
+test('a name with an ending of its own stays, one without gets .sql', () => {
+  for (const [name, file] of [['report', 'report.sql'], ['report.sql', 'report.sql'], ['REPORT.SQL', 'REPORT.SQL'], ['x.pks', 'x.pks'], ['y.txt', 'y.txt'], ['재고.pkb', '재고.pkb'],
+    ['월별 재고', '월별 재고.sql'], ['1. orders', '1. orders.sql'], ['orders.표', 'orders.표']]) assert.equal(withSqlEnding(name), file);
+});
+
+test('a query file is named by the same rule and never replaces an existing file', async () => {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-query-resource-')));
   const file = path.join(root, 'readings.sql');
-  let opened, duplicate = false;
+  let opened, duplicate = false, asked = 'readings';
   const vscode = {
     Uri: { file: uri, joinPath: (target, name) => uri(path.join(target.fsPath, name)) },
     WorkspaceEdit: class {
@@ -84,9 +89,9 @@ test('query file creation enforces the SQL suffix and never replaces an owned ex
     window: {
       async showInputBox(options) {
         assert.equal(options.value, 'query.sql');
-        for (const rejected of ['readings.txt', '../wrong.sql', 'COM1.sql']) assert.match(options.validateInput(rejected), /\.sql/);
-        assert.equal(options.validateInput('readings.sql'), undefined);
-        return 'readings.sql';
+        for (const rejected of ['', '../wrong.sql', 'COM1.sql', 'readings.']) assert.match(options.validateInput(rejected), /valid name/);
+        for (const fine of ['readings', 'readings.sql', 'readings.pks']) assert.equal(options.validateInput(fine), undefined);
+        return asked;
       },
       async showTextDocument(target) { opened = target.fsPath; }
     }
@@ -99,8 +104,10 @@ test('query file creation enforces the SQL suffix and never replaces an owned ex
     assert.equal(await create(), undefined);
     assert(duplicate);
     assert.equal(await fs.readFile(file, 'utf8'), 'SELECT 1;');
+    asked = 'readings.pks';
+    assert.equal(path.basename((await create()).fsPath), 'readings.pks');
   } finally {
-    await fs.unlink(file).catch(error => { if (error.code !== 'ENOENT') throw error; });
+    for (const made of [file, path.join(root, 'readings.pks')]) await fs.unlink(made).catch(error => { if (error.code !== 'ENOENT') throw error; });
     await fs.rmdir(root);
   }
 });

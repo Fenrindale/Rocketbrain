@@ -2194,12 +2194,15 @@ test('actual result Webview renders database values as text and routes history/c
     assert.equal(await button('Switch to Table').getAttribute('aria-pressed'), 'true');
     assert.equal(await page.locator('#result-toolbar').isVisible(), false);
 
-    // View as: Transpose, then Table, Tree and Text, with the focus on the checked row.
+    // View as: Transpose, then Table, Tree and Text, with the focus on the first row.
     await button('View as').click();
     const viewAs = page.getByRole('menu', { name: 'View as' });
     assert.deepEqual(await menuRows(viewAs), ['Transpose', '-', 'Table ✓', 'Tree', 'Text']);
-    assert.equal(await focusedName(), 'Table');
-    await page.keyboard.press('ArrowDown');
+    assert.equal(await focusedName(), 'Transpose');
+    // T is Transpose, T and E are Text; the row behind Table is Tree.
+    await page.keyboard.type('te');
+    assert.equal(await focusedName(), 'Text');
+    await page.keyboard.press('ArrowUp');
     await page.keyboard.press('Enter');
     assert.equal(await page.locator('#result-view').inputValue(), 'tree');
     assert.equal(await viewAs.count(), 0);
@@ -2334,7 +2337,7 @@ test('actual result Webview renders database values as text and routes history/c
     assert.equal(await visibleRows(), 500);
     await size.click();
     const sizes = page.getByRole('menu', { name: 'Page Size' });
-    assert.deepEqual(await rowsOf(sizes), ['Page Size', '10', '100', '250', '500 Default ✓', '1,000', 'All', 'Custom… (disabled)', '-', 'Set as Default (disabled)']);
+    assert.deepEqual(await rowsOf(sizes), ['Page Size', '10', '100', '250', '500 Default ✓', '1,000', 'All', 'Custom…', '-', 'Set as Default']);
     await sizes.getByRole('menuitemradio', { name: '100', exact: true }).click();
     assert.equal(await size.textContent(), '1-100 ▾');
     assert.equal(await visibleRows(), 100);

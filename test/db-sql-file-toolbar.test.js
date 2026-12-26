@@ -10,7 +10,7 @@ const { setImmediate: flush } = require('node:timers/promises');
 const test = require('node:test');
 const { buildSync } = require('esbuild');
 const { browserRuntime } = require('./helpers/browser-runtime');
-const { registerSqlDialects, toolbarDialectRows, shownPath, SETTINGS_ROW, TOOLBAR_KEY, TOOLBAR_DIALECT } = require('../src/db/sql-dialects-vscode');
+const { registerSqlDialects, toolbarDialectRows, shownPath, SETTINGS_ROW, BANNER_KEY, TOOLBAR_KEY, TOOLBAR_DIALECT } = require('../src/db/sql-dialects-vscode');
 const { registerAttachDataSource, TOOLBAR_COMMAND } = require('../src/db/attach-data-source-vscode');
 
 const workbenchDir = path.join(__dirname, '..', 'desktop', 'workbench');
@@ -136,10 +136,15 @@ test('the dialect list opens untitled at the point it is given, with a line afte
   assert.deepEqual(shown.order.slice(0, 3), ['Amazon DynamoDB', '-', 'Amazon Redshift']);
   assert.deepEqual(shown.order.slice(-3), ['Vertica', '-', 'SQL Dialects…']);
   assert.equal(shown.order.filter(item => item !== '-').length, 36);
-  await tab.keyboard.type('mysq');
-  assert.deepEqual(await tab.evaluate(() => { const title = document.querySelector('.rb-new-title'); return [title.hidden, title.textContent]; }), [false, 'mysq'], 'what is typed shows above the list');
+  await tab.keyboard.press('ArrowDown'); await tab.keyboard.press('ArrowDown');
+  await tab.keyboard.type('mysq'); await tab.keyboard.press('Backspace');
+  assert.deepEqual(await tab.evaluate(() => [document.querySelector('.rb-new-title').hidden, document.querySelectorAll('.rb-new-row').length,
+    document.querySelector('.rb-new-row[aria-selected=true]').textContent]), [true, 36, 'Apache Cassandra'], 'letters neither narrow the list nor move the choice');
   await tab.keyboard.press('Enter');
-  assert.deepEqual(await tab.evaluate(() => results), ['MySQL']);
+  assert.deepEqual(await tab.evaluate(() => results), ['CassandraQL'], 'Enter takes the chosen row');
+  await tab.evaluate(() => { void made.showNewListPopup(host, request).then(answer => results.push(answer ?? null)); });
+  await tab.keyboard.type('m'); await tab.keyboard.press('Escape');
+  assert.deepEqual(await tab.evaluate(() => [results.at(-1), document.querySelector('.rb-new-popup')]), [null, null], 'one Escape closes it');
   assert.equal(await tab.evaluate(() => made.validNewList({ ...request, at: { x: 'left', y: 1 } })), false, 'a point is two numbers');
 });
 
@@ -148,19 +153,21 @@ function host(t, { mode = 'datagrip', trusted = true, sources = [] } = {}) {
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.mkdirSync(path.join(root, 'reports'));
   for (const name of ['cte.sql', 'notes.sql', 'attached.sql', 'notes.txt', path.join('reports', 'week.sql')]) fs.writeFileSync(path.join(root, name), 'select 1;\n');
-  const toolbars = [], errors = [], state = { list: undefined, dialog: undefined, popups: [], dialogs: [] }, handlers = new Map(), shown = [];
+  const toolbars = [], banners = [], openers = [], errors = [], state = { list: undefined, dialog: undefined, popups: [], dialogs: [] }, handlers = new Map(), shown = [];
   class Uri { constructor(fsPath) { this.scheme = 'file'; this.fsPath = fsPath; this.path = `/${fsPath.replace(/\\/g, '/')}`.replace(/^\/\//, '/'); }
     static file(fsPath) { return new Uri(fsPath); } static parse(text) { return new Uri(decodeURIComponent(text.replace(/^file:\/\/\/?/u, '')).replace(/\//g, path.sep)); }
     toString() { return `file://${this.path}`; } }
   const folder = { uri: Uri.file(root) }, editors = [];
   const vscode = {
     Uri,
-    workspace: { isTrusted: trusted, workspaceFolders: [folder], getWorkspaceFolder: uri => path.relative(root, uri.fsPath).startsWith('..') ? undefined : folder },
+    workspace: { isTrusted: trusted, workspaceFolders: [folder], getWorkspaceFolder: uri => path.relative(root, uri.fsPath).startsWith('..') ? undefined : folder,
+      get textDocuments() { return editors.map(editor => editor.document).filter(document => document.languageId); }, onDidOpenTextDocument: listener => { openers.push(listener); return { dispose() {} }; } },
     window: { visibleTextEditors: editors, onDidChangeVisibleTextEditors: listener => { shown.push(listener); return { dispose() {} }; }, showErrorMessage: async message => { errors.push(message); } },
     commands: {
       registerCommand: (id, handler) => { handlers.set(id, handler); return { dispose() {} }; },
       executeCommand: async (id, ...args) => {
         if (id === 'setContext' && args[0] === TOOLBAR_KEY) toolbars.push(args[1]);
+        if (id === 'setContext' && args[0] === BANNER_KEY) banners.push(args[1]);
         if (id === 'rocketbrain.desktop.newListPopup') { state.popups.push(args[0]); return state.list; }
         if (id === 'rocketbrain.desktop.sqlDialectsDialog') { state.dialogs.push(args[0]); return state.dialog; }
         return undefined;
@@ -177,7 +184,9 @@ function host(t, { mode = 'datagrip', trusted = true, sources = [] } = {}) {
   const write = lines => { fs.mkdirSync(path.join(root, '.idea'), { recursive: true });
     fs.writeFileSync(path.join(root, '.idea', 'sqldialects.xml'), ['<?xml version="1.0" encoding="UTF-8"?>', '<project version="4">', '  <component name="SqlDialectMappings">',
       ...lines, '  </component>', '</project>', ''].join('\n')); };
-  return { root, uri, open, write, toolbars, errors, state, dialects, sources, profileChanged: async () => { for (const listener of profileListeners) await listener(); await flush(); },
+  // The editor closes and opens a document whose language changes.
+  const retype = async (name, languageId) => { const { document } = editors.find(editor => path.basename(editor.document.uri.fsPath) === name); document.languageId = languageId; for (const listener of openers) await listener(document); await flush(); };
+  return { root, uri, open, retype, write, banners, toolbars, errors, state, dialects, sources, profileChanged: async () => { for (const listener of profileListeners) await listener(); await flush(); },
     choose: request => handlers.get(TOOLBAR_DIALECT)(request), lower: name => uri(name).path.toLowerCase(), mappings: () => fs.readFileSync(path.join(root, '.idea', 'sqldialects.xml'), 'utf8') };
 }
 
@@ -200,6 +209,15 @@ test('the toolbar is asked for the open SQL files of the project without a data 
   await h.open('cte.sql', 'notes.sql', path.join('reports', 'week.sql'));
   assert.equal(h.toolbars.length, count, 'the same files are not sent again');
   assert.deepEqual(h.errors, []);
+});
+
+test('a file is an SQL file by its language: the packages and views of DataGrip have the toolbar and the banner, and a changed type takes them away or brings them', async t => {
+  const h = host(t); await h.dialects.reload(); await h.open('orders.pks', 'Orders.PKB', 'week.vw', 'notes.txt');
+  const own = name => ({ [h.lower(name)]: 'Generic SQL' }), three = { ...own('orders.pks'), ...own('orders.pkb'), ...own('week.vw') };
+  assert.deepEqual(h.toolbars.at(-1), three); assert.deepEqual(h.banners.at(-1), Object.keys(three).sort());
+  await h.retype('notes.txt', 'sql'); assert.deepEqual(h.toolbars.at(-1), { ...three, ...own('notes.txt') }); assert.ok(h.banners.at(-1).includes(h.lower('notes.txt')));
+  await h.retype('week.vw', 'plaintext'); await h.retype('notes.txt', 'markdown'); assert.deepEqual(h.toolbars.at(-1), { ...own('orders.pks'), ...own('orders.pkb') }); assert.deepEqual(h.banners.at(-1), Object.keys(h.toolbars.at(-1)).sort());
+  h.state.list = 'Oracle'; assert.equal(await h.choose({ resource: h.uri('orders.pks').toString() }), 'Oracle'); assert.match(h.mappings(), /orders\.pks" dialect="Oracle" \/>/u); assert.equal(h.dialects.dialectIdFor(h.uri('orders.pks')), 'Oracle'); assert.deepEqual(h.errors, []);
 });
 
 test('the dialect list writes the chosen dialect for the file and SQL Dialects… opens SQL Dialects with the file first', async t => {
@@ -249,7 +267,7 @@ test('the data source button lists the data sources under it and attaches the ch
   const routes = new Map(), errors = [], asked = [], attached = [];
   let answer, mode = 'datagrip', refreshed = 0;
   const folder = { uri: { scheme: 'file', path: '/d:/work' } };
-  const Uri = { parse: text => ({ scheme: text.split(':')[0], path: text.replace(/^[a-z]+:\/\//u, ''), toString: () => text }) };
+  const Uri = { parse: text => { const path = text.replace(/^[a-z]+:\/\//u, ''); return { scheme: text.split(':')[0], path, fsPath: path, toString: () => text }; } };
   const vscode = { Uri, workspace: { isTrusted: true, getWorkspaceFolder: uri => uri.path.startsWith('/d:/work/') ? folder : undefined },
     window: { showErrorMessage: async message => { errors.push(message); } },
     commands: { registerCommand: (id, run) => { routes.set(id, run); return { dispose() {} }; }, executeCommand: async (id, request) => { asked.push([id, request]); return answer; } } };

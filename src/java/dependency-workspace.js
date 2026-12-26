@@ -48,9 +48,11 @@ function builtSet(projectRoot, directory) {
   if (local[0] === 'build' && local[1] === 'classes' && local[2] === 'java' && local.length === 4) return local[3];
   if (local.join('/') === 'target/classes') return 'main';
   if (local.join('/') === 'target/test-classes') return 'test';
-  if (local[0] === 'bin' && local.length === 2) return local[1];
+  // The engine keeps the classes of generated sources of a Gradle project beside those of its other sources.
+  if (local[0] === 'bin' && local.length === 2) return local[1] === 'default' ? 'main' : local[1];
   return null;
 }
+const ofGenerated = (project, directory) => !path.relative(path.join(project.root, 'bin', 'default'), directory);
 
 async function boundedDocuments(vscode, matcher, folders, limit, maxBytes, cancellation, scope) {
   const pattern=scope?new vscode.RelativePattern(scope,matcher):matcher;
@@ -166,17 +168,19 @@ async function compiledOutputs(projects, cancellation) {
       .map(item => item.path);
     const candidates = [
       ...observed.map(directory => ({ directory, observed: true })),
-      ...['build/classes/java/main', 'build/classes/java/test', 'target/classes', 'target/test-classes', 'bin/main', 'bin/test', 'bin']
+      ...['build/classes/java/main', 'build/classes/java/test', 'target/classes', 'target/test-classes', 'bin/main', 'bin/default', 'bin/test', 'bin']
         .map(name => ({ directory: path.join(project.root, name), observed: false }))
     ];
     for (const candidate of candidates) {
       const { directory } = candidate;
       const set = builtSet(project.root, directory);
-      if (!set && !candidate.observed && path.relative(directory, path.join(project.root, 'bin'))) continue;
+      // A bin with a folder for each source set is not one of classes itself.
+      if (!set && !candidate.observed && (path.relative(directory, path.join(project.root, 'bin')) ||
+          await Promise.any(['main', 'default', 'test'].map(name => fs.access(path.join(directory, name)))).then(() => true, () => false))) continue;
       if (path.extname(directory).toLowerCase() === '.jar' || output.has(fileKey(directory)) ||
           projects.find(candidate => below(candidate.root, directory)) !== project) continue;
       if (directory.includes(path.delimiter)) continue;
-      const slot = set && JSON.stringify([project.id, set]);
+      const slot = set && JSON.stringify([project.id, ofGenerated(project, directory) ? 'generated' : set]);
       if (slot && availableSlots.has(slot)) continue;
       if (!await validateOutput(directory, count, cancellation)) continue;
       if (slot) availableSlots.add(slot);
@@ -187,6 +191,11 @@ async function compiledOutputs(projects, cancellation) {
       output.set(fileKey(directory), { directory, projectId: project.id, sourceSet: set, named });
       if (output.size > 32) throw Error('Select a workspace with at most 32 compiled Java output directories.');
     }
+  }
+  // Another tool has the classes of generated sources in the same folder as the others.
+  for (const project of projects) {
+    const main = [...output.values()].filter(item => item.projectId === project.id && item.sourceSet === 'main' && !ofGenerated(project, item.directory));
+    if (main.length && !main.some(item => !path.relative(path.join(project.root, 'bin', 'main'), item.directory))) output.delete(fileKey(path.join(project.root, 'bin', 'default')));
   }
   // An observed parent output may contain conventional main/test descendants.
   // Analyze the specific roots so the same class is never counted twice.

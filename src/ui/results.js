@@ -18,7 +18,7 @@
   // Whether the rows on screen take changes now; renderTools decides it.
   let gridWritable = false;
   let quickCell;
-  let selectedGridRange = [];
+  const paintedRows = new Set();
   let menuCell, cellSubmenuParent, extractorCell;
   // BEGIN toolbar icons. What the toolbar buttons show: a few strokes on a square of 16, and for some a filled part, in the colour of
   // the button. The signs are the names the buttons were made with. Nothing of the page is used up to END, so that a test can run it.
@@ -164,6 +164,11 @@
   const maps = new Map();
   const statementChoices = new Map();
   const statementKey = entry => entry.resultSet===undefined?String(entry.index):entry.index+'|'+entry.resultSet;
+  const isPageSize = size => Number.isInteger(size) && size >= 1 && size <= 2147483647;
+  /** The most rows one reading brings, as the host tells with the rows it read. */
+  const mostRowsRead = record => record.result.mostRows ?? 5000;
+  /** What the page size may be when a result opens: 0 is All. */
+  const isDefaultPageSize = size => size === 0 || isPageSize(size);
   const viewModes = ['grid', 'record', 'tree', 'text', 'transpose', 'chart', 'map'];
   const editableModes = new Set(['grid', 'record']);
   let chartObserver;
@@ -338,7 +343,7 @@
     middleButton('table-toolbar-find').onclick = () => {
       const record = current();
       if (record?.result && !$('table-toolbar-find').disabled)
-        openGridFind(record, gridTabCell || $('grid').querySelector('tbody tr:not([hidden]) td:not(.row-number)'));
+        openGridFind(record, gridTabCell || gridLines[0]?.cells[1]);
     };
     middleButton('table-toolbar-local-filter').onclick = () => {
       if (!$('table-toolbar-local-filter').disabled) $('result-local-filter-toggle').click();
@@ -437,7 +442,7 @@
       }
       const record = current(), selector = $('result-view');
       const ready = Boolean(record?.state === 'done' && record.result?.columns.length && !selector.disabled);
-      $('table-toolbar-find').disabled = !ready || selector.value !== 'grid' || !$('grid').querySelector('tbody tr:not([hidden]) td:not(.row-number)');
+      $('table-toolbar-find').disabled = !ready || selector.value !== 'grid' || !gridLines.length;
       const localFilter = $('result-local-filter-toggle'), localButton = $('table-toolbar-local-filter');
       localButton.disabled = !ready || selector.value !== 'grid' || localFilter.hidden || localFilter.disabled;
       localButton.setAttribute('aria-pressed', localFilter.getAttribute('aria-pressed') || 'false');
@@ -558,7 +563,7 @@
     move(grid, 'pin-result', 'Pin Tab', '⊤');
     tool(grid, 'output-find', 'Find on Current Page', '⌕', () => {
       const record = current();
-      if (record?.result) openGridFind(record, gridTabCell || $('grid').querySelector('tbody tr:not([hidden]) td:not(.row-number)'));
+      if (record?.result) openGridFind(record, gridTabCell || gridLines[0]?.cells[1]);
     });
     move(grid, 'result-local-filter-toggle', 'Table Result Local Filter', '▽');
     tool(grid, 'output-record', 'Record View', '▣', () => {
@@ -696,13 +701,9 @@
   const holdsCells = record => Boolean(record.editBusy || record.awaitsRows);
   /** The rows of the selection, or the one of the focused cell. */
   function selectedGridRows(record) {
-    if (!record?.result) return [];
-    const cells = selectedGridCells(), rows = new Map();
-    for (const cell of cells) {
-      const position = cellPositions.get(cell);
-      if (position?.result === record.id && position.rowId !== undefined) rows.set(position.rowId, position);
-    }
-    return [...rows.values()];
+    const { lines, columns } = gridChoice();
+    if (!record?.result || lines[0]?.record.id !== record.id) return [];
+    return lines.filter(({ row }) => row.id !== undefined).map(line => line.place(columns.at(-1)));
   }
   function deletableRows(record) {
     if (!directEditing(record) || !gridWritable) return [];
@@ -934,7 +935,7 @@
         if (event.isComposing || field.key(event) || event.ctrlKey || event.metaKey) return;
         if (event.key === 'Enter' && !event.altKey && !event.shiftKey) { event.preventDefault(); event.stopPropagation(); queryTable(current(), { [kind]: input.value }, true); }
         else if (event.key === 'ArrowDown' && event.altKey) { event.preventDefault(); event.stopPropagation(); history.click(); }
-        else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); keepPagingFocus(); }
+        else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); focusChosenCell(); }
       };
       input.oninput = () => { clear.hidden = !input.value; };
       clear.id = `table-${kind}-clear`;
@@ -947,12 +948,18 @@
     }
     outputToolbar.after(bar);
   }
+  /** The row with WHERE and ORDER BY can be put away. What it asks for goes on, and whatever writes into it brings it back. */
+  function showTableFilter(isShown) {
+    $('table-query-bar').hidden = !isShown;
+    if (isShown) for (const kind of ['where', 'order']) tableFields[kind].paint();
+  }
   const tableQueryBlocked = record => Boolean(record.state === 'running' || record.paging || record.editBusy || draft(record).pendingRequestId || editingCell?.id === record.id);
   const readsTableRows = record => record.state === 'running' || Boolean(record.paging);
   function queryTable(record, change, fromField = false) {
     if (!record?.tableQuery) return;
     const waits = Boolean(askedTableQuery) || tableQueryBlocked(record), { where, order } = { ...record.tableQuery, ...change };
     if (!fromField && !waits && where === record.tableQuery.where && order === record.tableQuery.order) return;
+    if (change.where) showTableFilter(true);
     for (const kind of Object.keys(change)) keptTexts[kind] = $('table-' + kind).value;
     // One query is asked for at a time. The next one waits for its answer, for the rows that are read, and for a Submit or an open cell editor.
     if (waits) nextTableQuery = { ...nextTableQuery, ...change }; else askTableQuery(record, change);
@@ -1015,6 +1022,7 @@
         const input = $('table-where'), text = joined(`${sql} ${operator} ` + (numeric ? '' : "''")), caret = numeric ? text.length : text.length - 1;
         input.value = text;
         $('table-where-clear').hidden = false;
+        showTableFilter(true);
         input.focus();
         input.setSelectionRange(caret, caret);
       }, '', parent);
@@ -1083,7 +1091,7 @@
     $('output-transaction').textContent = 'Tx: ' + ($('transaction-mode').value === 'manual' ? 'Manual' : 'Auto');
     if (liveTable) syncTableTransaction(record);
     set('output-ddl', Boolean(record?.canOpenTableDdl && record.state === 'done' && !record.editBusy));
-    set('output-find', ready && mode === 'grid' && Boolean($('grid').querySelector('tbody tr:not([hidden]) td:not(.row-number)')));
+    set('output-find', ready && mode === 'grid' && gridLines.length > 0);
     set('output-record', ready, sideOpen(record));
     set('output-coloring', ready);
     set('output-geo', available('map'), mode === 'map');
@@ -1144,7 +1152,7 @@
   }
   // A popup under a toolbar button. rows: [label, { enabled, checked, role, shortcut, action }] or '-' for a separator
   // or ['#', label] for a group heading.
-  function openToolbarMenu(anchor, name, rows, at) {
+  function openToolbarMenu(anchor, name, rows, at, opensOnChosen = false) {
     if (toolbarMenu && toolbarMenuAnchor === anchor && !at) { closeToolbarMenu(true); return; }
     closeToolbarMenu();
     const menu = document.createElement('div');
@@ -1177,7 +1185,7 @@
         continue;
       }
       const [label, { enabled = true, checked, role = checked === undefined ? 'menuitem' : 'menuitemradio', shortcut = '', submenu = false,
-        action = () => {} } = {}] = row;
+        note = '', action = () => {} } = {}] = row;
       const button = document.createElement('button'), check = document.createElement('span'), text = document.createElement('span');
       button.type = 'button';
       button.tabIndex = -1;
@@ -1190,6 +1198,12 @@
       check.textContent = checked ? '✓' : '';
       text.className = 'result-toolbar-menu-label';
       text.textContent = label;
+      if (note) {
+        const grey = document.createElement('span');
+        grey.style.color = 'var(--vscode-descriptionForeground)';
+        grey.textContent = ' ' + note;
+        text.append(grey);
+      }
       button.append(check, text);
       if (shortcut || submenu) {
         const key = document.createElement('span');
@@ -1207,6 +1221,7 @@
       };
       menu.append(button);
     }
+    let typed = '', typedAt = 0;
     menu.addEventListener('keydown', event => {
       const items = [...menu.querySelectorAll('button:not(:disabled)')], at = items.indexOf(document.activeElement);
       if (event.key === 'Escape') closeToolbarMenu(true);
@@ -1216,7 +1231,17 @@
         items[(at + step + items.length) % items.length]?.focus();
       } else if (event.key === 'Home') items[0]?.focus();
       else if (event.key === 'End') items.at(-1)?.focus();
-      else return;
+      else if (event.key.length === 1 && event.key !== ' ' && !event.ctrlKey && !event.altKey && !event.metaKey) {
+        // Letters typed one behind the other go to the row that begins with all of them, as T and E to Text. One alone, or one that leads no
+        // further, goes to the next row that begins with it.
+        const letter = event.key.toLowerCase(), rowFrom = (start, text) => [...items.slice(start), ...items.slice(0, start)]
+          .find(item => item.querySelector('.result-toolbar-menu-label').textContent.toLowerCase().startsWith(text));
+        typed = event.timeStamp - typedAt < 1000 ? typed + letter : letter;
+        typedAt = event.timeStamp;
+        const found = typed.length > 1 && rowFrom(Math.max(at, 0), typed);
+        if (!found) typed = letter;
+        (found || rowFrom(at + 1, letter))?.focus();
+      } else return;
       if (event.key !== 'Tab') event.preventDefault();
       event.stopPropagation();
     });
@@ -1229,8 +1254,7 @@
     menu.style.left = Math.max(4, Math.min(rect.left, innerWidth - menu.offsetWidth - 4)) + 'px';
     const below = rect.bottom + 2, above = rect.top - menu.offsetHeight - 2;
     menu.style.top = (below + menu.offsetHeight <= innerHeight - 4 || above < 4 ? Math.max(4, Math.min(below, innerHeight - menu.offsetHeight - 4)) : above) + 'px';
-    // A list of choices opens on the chosen one. Rows that are switched on and off are no choice: the first row has the focus.
-    (menu.querySelector('button[role="menuitemradio"][aria-checked="true"]:not(:disabled)') || menu.querySelector('button:not(:disabled)'))?.focus({ preventScroll: true });
+    (opensOnChosen && menu.querySelector('button[role="menuitemradio"][aria-checked="true"]:not(:disabled)') || menu.querySelector('button:not(:disabled)'))?.focus({ preventScroll: true });
   }
   function openViewAsMenu(anchor) {
     const record = current();
@@ -1251,14 +1275,18 @@
     const record = current();
     if (!record) return;
     const cell = gridTabCell?.isConnected ? gridTabCell : undefined;
-    const sql = Boolean(record.state === 'done' && record.sql?.trim());
+    const sql = Boolean(record.state === 'done' && record.sql?.trim()), isOrderBy = sortThroughOrderBy(record);
     openToolbarMenu(anchor, 'Options', [
-      ['Show Value Editor', { shortcut: 'Shift+Enter', enabled: Boolean(cell && (sideTakes(record) || gridExpressionTarget(cell))), action: () => openCellValueEditor(cell) }],
-      ['Show Aggregate View', { enabled: Boolean(cell), action: () => showAggregateView(record) }],
+      ...sideOpen(record) ? [['Hide Value Editor', { shortcut: 'Shift+Escape', action: () => closeSidePanel() }]] : [
+        ['Show Value Editor', { shortcut: 'Shift+Enter', enabled: Boolean(cell && (sideTakes(record) || gridExpressionTarget(cell))), action: () => openCellValueEditor(cell) }],
+        ['Show Aggregate View', { enabled: Boolean(cell), action: () => showAggregateView(record) }]],
       '-',
+      // The tab of a table has two choices more. Without ORDER BY a head sorts the rows on hand.
+      ...record.tableQuery ? [['Sort via ORDER BY', { role: 'menuitemcheckbox', checked: isOrderBy, enabled: Boolean(record.result) && !sortBlocked(record), action: () => { localFilterState(record).sortViaOrderBy = !isOrderBy; render(); } }],
+        ['Show Filter', { role: 'menuitemcheckbox', checked: !$('table-query-bar').hidden, action: () => showTableFilter($('table-query-bar').hidden) }]] : [],
       ['Paste Format', { enabled: false, submenu: true }],
       '-',
-      ['Reset View', { enabled: false }],
+      ['Reset View', { enabled: canResetView(record), action: () => resetView(record) }],
       '-',
       ['View Query', { enabled: sql && !$('show-result-sql').disabled, action: () => $('show-result-sql').click() }],
       ['Copy Query to Console', { enabled: false }],
@@ -1316,34 +1344,55 @@
       ['Color Boolean Columns', { role: 'menuitemcheckbox', checked: false, enabled: false }]
     ]);
   }
+  let coloring;
+  const numbersRead = new WeakMap(), colorValue = value => { const shown = value === null || value === undefined ? '' : text(value).trim(); return shown === '' ? NaN : Number(shown); };
+  /** The numbers of a column by its rows. Those of the rows as they were read are kept, because every change asks for the range of all of them again. */
+  function colorNumbers(record, index) {
+    const { rows } = record.result, kept = numbersRead.get(rows) ?? new Map();
+    numbersRead.set(rows, kept);
+    if (!kept.has(index)) kept.set(index, Float64Array.from(rows, values => colorValue(values[index])));
+    const read = kept.get(index);
+    return row => row.inserted || row.pending || row.wrong ? colorValue(localRowValue(record, row, index)) : read[row.index];
+  }
   function applyTableColoring(record) {
-    const grid = $('grid'), { mode, scope } = record?.result ? tableColoring(record) : { mode: 'off' };
-    const cells = [...grid.querySelectorAll('tbody td[data-result-column]')];
-    for (const cell of cells) if (cell.dataset.coloring) { cell.style.removeProperty('background-color'); delete cell.dataset.coloring; }
+    const { mode, scope } = record?.result ? tableColoring(record) : { mode: 'off' }, before = coloring;
     $('output-coloring')?.setAttribute('aria-pressed', String(mode !== 'off'));
-    if (mode === 'off' || resultLayout(record).mode !== 'grid') return;
-    const numeric = new Set((record.chart?.numeric || []).map(String));
-    // NULL and empty cells, and values shown in another form (a timestamp display type), are left uncolored.
-    const values = cells.filter(cell => numeric.has(cell.dataset.resultColumn) && cell.textContent.trim() !== '')
-      .map(cell => ({ cell, value: Number(cell.textContent.trim()) })).filter(item => Number.isFinite(item.value));
-    const ranges = new Map();
-    for (const { cell, value } of values) {
-      const key = scope === 'table' ? 'table' : cell.dataset.resultColumn, range = ranges.get(key) || { min: value, max: value };
-      range.min = Math.min(range.min, value); range.max = Math.max(range.max, value);
-      ranges.set(key, range);
+    coloring = undefined;
+    if (mode !== 'off' && resultLayout(record).mode === 'grid' && gridSheet) {
+      // NULL and empty cells, and values shown in another form (a timestamp display type), are left uncolored.
+      const numbers = new Map(gridColumns.filter(index => record.chart?.numeric?.includes(index) && columnDisplayType(record, index) === 'number').map(index => [index, colorNumbers(record, index)])), ranges = new Map();
+      for (const [index, numberOf] of numbers) {
+        const place = scope === 'table' ? 'table' : index;
+        let { min, max } = ranges.get(place) ?? { min: Infinity, max: -Infinity };
+        for (const { row } of gridSheet.every) {
+          const value = numberOf(row);
+          if (!Number.isFinite(value)) continue;
+          if (value < min) min = value;
+          if (value > max) max = value;
+        }
+        ranges.set(place, { min, max });
+      }
+      coloring = { numbers, ranges, mode, scope };
     }
-    for (const { cell, value } of values) {
-      const { min, max } = ranges.get(scope === 'table' ? 'table' : cell.dataset.resultColumn);
-      if (max === min) continue;
+    if (before || coloring) for (const line of gridSheet?.isWhole ? gridSheet.every : gridSheet?.drawn ?? []) colorLine(line);
+  }
+  function colorLine({ row, tr }) {
+    for (let at = 1; at < tr.cells.length; at++) {
+      const cell = tr.cells[at], index = gridColumnOf(cell);
+      if (cell.dataset.coloring) { cell.style.removeProperty('background-color'); delete cell.dataset.coloring; }
+      const numberOf = coloring?.numbers.get(index);
+      if (!numberOf) continue;
+      const value = numberOf(row), { min, max } = coloring.ranges.get(coloring.scope === 'table' ? 'table' : index);
+      if (!Number.isFinite(value) || max === min) continue;
       let color, share;
-      if (mode === 'sequential') { color = 'var(--vscode-charts-blue)'; share = (value - min) / (max - min); }
+      if (coloring.mode === 'sequential') { color = 'var(--vscode-charts-blue)'; share = (value - min) / (max - min); }
       else {
         const middle = (min + max) / 2, offset = (value - middle) / ((max - min) / 2);
         color = offset < 0 ? 'var(--vscode-charts-blue)' : 'var(--vscode-charts-red)';
         share = Math.abs(offset);
       }
       cell.style.backgroundColor = `color-mix(in srgb, ${color} ${Math.round(share * 45)}%, transparent)`;
-      cell.dataset.coloring = mode;
+      cell.dataset.coloring = coloring.mode;
     }
   }
   // The result tabs of Database Output: a close button on each tab and DataGrip's tab menu.
@@ -1378,7 +1427,7 @@
     tabs[(at + step + tabs.length) % tabs.length].show(fromGrid);
   }
   function openResultTabList(anchor) {
-    openToolbarMenu(anchor, 'Tabs', contentTabs().map(tab => [tab.label, { checked: tab.selected, action: () => tab.show(true) }]));
+    openToolbarMenu(anchor, 'Tabs', contentTabs().map(tab => [tab.label, { checked: tab.selected, action: () => tab.show(true) }]), undefined, true);
   }
   // Group Tabs (the tool window's Options menu) shows the tabs as one button with the selected tab's title. The button
   // lists Output and the result tabs, as DataGrip's grouped content tabs do.
@@ -1429,7 +1478,7 @@
     }, true);
     document.addEventListener('keydown', event => {
       if (event.defaultPrevented || event.isComposing || editingCell || toolbarMenu) return;
-      if (event.target?.closest?.('input, textarea, select, [contenteditable="true"], dialog, [role="dialog"], [role="menu"]')) return;
+      if (cellOf(event.target)?.closest?.('input, textarea, select, [contenteditable="true"], dialog, [role="dialog"], [role="menu"]')) return;
       const key = event.key, plainAlt = event.altKey && !event.ctrlKey && !event.shiftKey && !event.metaKey;
       const showingResult = !$('result-content').hidden, selected = contentTabs().find(tab => tab.selected);
       // Output cannot be closed, as in DataGrip.
@@ -1797,7 +1846,7 @@
     }
     if (!rows.length) rows.push(['No clients', { enabled: false }]);
     rows.push('-', ['Manage sessions…', { action: () => vscode.postMessage({ type: 'manageDatabaseSessions' }) }]);
-    openToolbarMenu(anchor, 'Choose Output Client', rows);
+    openToolbarMenu(anchor, 'Choose Output Client', rows, undefined, true);
   }
   function chooseOutputClient(id) {
     const selector = $('database-output-client');
@@ -2391,7 +2440,7 @@
   function paintInlineOthers() {
     if (!editingCell?.touched) return;
     for (const other of editingCell.others) {
-      const cell = findDataCell(other.position);
+      const line = lineAt(other.position), cell = line?.tr && line.cell(other.position.column);
       if (cell) cell.textContent = editingCell.inline.value;
     }
   }
@@ -2406,7 +2455,8 @@
     // Enter on an unchanged value leaves the cell alone and goes on to the row below.
     const unchanged = directEditing(active) && input.value === editing.source && !(editing.others.length && editing.touched);
     try {
-      if (!unchanged) for (const cell of [...editing.others, editing]) stageCell(active, cell, typedCellValue(active, input.value, cell.column));
+      const value = editing.breaks ? input.value.replaceAll('\n', editing.breaks) : input.value;
+      if (!unchanged) stageCells(active, [...editing.others, editing].map(cell => [cell, typedCellValue(active, value, cell.column)]));
     } catch (error) {
       Object.assign(prior, { updates, inserts });
       input.setAttribute('aria-invalid', 'true');
@@ -2414,47 +2464,179 @@
       else { input.setCustomValidity(error.message); input.reportValidity(); }
       return;
     }
-    const several = gridSelections.has(active.id) && selectedGridCells().length > 1, edited = closeCellEditor();
+    const several = gridSelections.has(active.id) && gridChoice().size > 1, edited = closeCellEditor();
     if (unchanged) render(focus ? edited : undefined); else changed(active, focus ? edited : undefined);
     return { active, edited, several, previousCount, previousRevision };
   }
   // Tab goes from cell to cell over the ends of the rows, and from the last cell to the first.
   function gridCellBeside(cell, back) {
-    const rows = shownGridRows(), from = rows.indexOf(cell.parentElement), wide = cell.parentElement.cells.length - 1;
+    const from = lineOf(cell)?.at ?? -1, wide = gridColumns.length;
     const column = cell.cellIndex + (back ? -1 : 1), over = column < 1 || column > wide;
-    const row = rows[(from + (over ? back ? -1 : 1 : 0) + rows.length) % rows.length];
+    const row = gridLines[(from + (over ? back ? -1 : 1 : 0) + gridLines.length) % gridLines.length];
     return row?.cells[over ? back ? wide : 1 : column];
+  }
+  // The field fills its cell, however narrow that is, with a line two pixels wide around it.
+  const fillsCell = field => Object.assign(field.style, { minWidth: '0', borderWidth: '2px', padding: '2px 3px' });
+  // A value of several lines or a long one stands in a field that wraps it and is as high as its lines, up to 12. The row grows with it. It lies
+  // over the cells beside it, and below the heads and the pinned columns when the grid scrolls.
+  function makeCellField(text) {
+    const isLong = text.length > 2048 || /[\r\n\t]/u.test(text), field = document.createElement(isLong ? 'textarea' : 'input');
+    if (!isLong) field.type = 'text';
+    else Object.assign(field.style, { position: 'relative', zIndex: '0', resize: 'none', overflowX: 'hidden', overflowY: 'auto', overflowWrap: 'anywhere' });
+    field.className = 'inline-cell-input';
+    fillsCell(field);
+    field.spellcheck = false;
+    field.value = text;
+    return field;
+  }
+  const isLongField = field => field.tagName === 'TEXTAREA';
+  /** Rows are one line high, whatever letters stand in them. Beside an open field of several lines the other cells of the row stay at its top. */
+  const LINE = '0';
+  function raiseRow(row, isHigh) {
+    row.style.verticalAlign = isHigh ? 'top' : '';
+    if (row.style.height) for (let at = 1; at < row.cells.length; at++) row.cells[at].style.lineHeight = isHigh ? '' : LINE;
+  }
+  function putCellField(cell, field, top = 0) {
+    cell.classList.add('inline-editing');
+    if (cell.firstChild !== field) cell.replaceChildren(field);
+    if (!isLongField(field)) return;
+    // With a line that is wider than the column the field reaches to the end of the table.
+    Object.assign(field.style, { width: '100%', whiteSpace: 'pre' });
+    const end = cell.closest('table').getBoundingClientRect().right - cell.getBoundingClientRect().left;
+    if (field.scrollWidth > field.clientWidth && end > field.offsetWidth) field.style.width = Math.floor(end) + 'px';
+    field.style.whiteSpace = 'pre-wrap';
+    raiseRow(cell.parentElement, true);
+    sizeCellField(field);
+    field.scrollTop = top;
+  }
+  function sizeCellField(field) {
+    if (!isLongField(field)) return;
+    const top = field.scrollTop, heightOf = rows => { field.rows = rows; return field.clientHeight; }, line = heightOf(2) - heightOf(1);
+    field.rows = Math.min(12, 1 + Math.max(0, Math.round((field.scrollHeight - field.clientHeight) / (line || 19))));
+    field.scrollTop = top;
   }
   function attachInlineCell(focus = false) {
     if (!editingCell?.inline || current()?.id !== editingCell.id) return;
     const cell = findDataCell(editingCell.position);
     if (!cell || !cell.classList.contains('editable')) return;
-    cell.classList.add('inline-editing');
-    if (cell.firstChild !== editingCell.inline) cell.replaceChildren(editingCell.inline);
+    putCellField(cell, editingCell.inline, editingCell.top);
     paintInlineOthers();
     if (focus) editingCell.inline.focus({ preventScroll: true });
   }
-  function openInlineCell(record, rowId, column, source, inserted, position, typed) {
+  // A cell that cannot be changed opens as well: its value can be read and copied from the field. What is typed there changes nothing, and a hint
+  // above the cell says why.
+  let shownCell;
+  function openShownCell(cell, value, why) {
+    closeShownCell();
+    closeCellQuickToolbar();
+    const position = cellPositions.get(cell), field = makeCellField(value === null || value === undefined ? '' : String(value)), text = field.value;
+    const shown = shownCell = { position, field, why, top: 0 };
+    field.setAttribute('aria-label', `Row ${position.number} column ${current().result.columns[position.column]}, read-only`);
+    field.setAttribute('aria-readonly', 'true');
+    const refuse = () => {
+      if (shownCell !== shown) return;
+      if (field.value !== text) { const at = Math.min(shown.at ?? 0, text.length); field.value = text; field.setSelectionRange(at, at); }
+      showCellHint(shown);
+    };
+    field.addEventListener('beforeinput', event => { shown.at = field.selectionStart; if (event.cancelable) event.preventDefault(); refuse(); });
+    // An input method writes all the same.
+    field.addEventListener('compositionstart', () => { shown.at = field.selectionStart; });
+    field.addEventListener('compositionend', refuse);
+    field.addEventListener('input', event => { if (!event.isComposing) refuse(); });
+    field.onscroll = () => { if (field.isConnected) shown.top = field.scrollTop; };
+    field.onkeydown = event => {
+      shown.hint?.remove();
+      if (event.isComposing || event.defaultPrevented) return;
+      const back = event.key === 'Tab' && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey;
+      if (!back && !(plainKey(event) && ['Escape', 'Enter', 'Tab', ...isLongField(field) ? [] : ['ArrowUp', 'ArrowDown']].includes(event.key))) return;
+      event.preventDefault(); event.stopPropagation();
+      if (event.repeat) return;
+      closeShownCell(true);
+      const cell = findDataCell(position);
+      if (event.key !== 'Escape' && cell) goFromCell(cell, event.key, back);
+    };
+    // The keyboard going elsewhere in the page closes it, and the cell shows its value again.
+    field.addEventListener('blur', () => { if (shownCell === shown && field.isConnected && document.hasFocus()) queueMicrotask(() => { if (shownCell === shown && document.activeElement !== field) closeShownCell(); }); });
+    putCellField(cell, field);
+    field.focus({ preventScroll: true });
+    // Nothing is chosen in it, other than in a field that takes a new value.
+    field.setSelectionRange(0, 0); field.scrollTop = 0;
+    cell.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  function closeShownCell(focus = false) {
+    const shown = shownCell;
+    if (!shown) return;
+    shownCell = undefined;
+    shown.hint?.remove();
+    const cell = shown.field.isConnected && shown.field.parentElement, record = current();
+    if (cell && record?.id === shown.position.result) {
+      const row = localSortedRows(record, resultRows(record))[Number(cell.parentElement.dataset.resultRowIndex)];
+      cell.replaceChildren();
+      if (row) fillGridCell(cell, record, row, shown.position.column, gridWritable);
+      cell.classList.remove('inline-editing');
+      raiseRow(cell.parentElement, false);
+    }
+    if (focus) findDataCell(shown.position)?.focus({ preventScroll: true });
+  }
+  /** The grid was drawn anew: the field goes on in the cell that is there now. */
+  function attachShownCell(focus) {
+    const cell = current()?.id === shownCell?.position.result && findDataCell(shownCell.position);
+    if (!cell || cellPositions.get(cell).column !== shownCell.position.column) { closeShownCell(); return; }
+    putCellField(cell, shownCell.field, shownCell.top);
+    if (focus) shownCell.field.focus({ preventScroll: true });
+  }
+  function showCellHint(shown) {
+    shown.hint?.remove();
+    const hint = shown.hint = document.createElement('div');
+    hint.setAttribute('role', 'alert');
+    Object.assign(hint.style, { position: 'fixed', zIndex: '30', padding: '8px 12px', textAlign: 'center', borderRadius: '6px', pointerEvents: 'none', maxWidth: 'calc(100vw - 8px)',
+      color: 'var(--vscode-editorHoverWidget-foreground, var(--vscode-foreground))', background: 'var(--vscode-editorHoverWidget-background, var(--vscode-editorWidget-background))',
+      border: '1px solid var(--vscode-editorHoverWidget-border, var(--vscode-panel-border))' });
+    for (const line of shown.why) { const text = document.createElement('div'); text.textContent = line; hint.append(text); }
+    document.body.append(hint);
+    const cell = shown.field.parentElement.getBoundingClientRect(), above = cell.top - hint.offsetHeight - 6;
+    hint.style.left = Math.max(4, Math.min(cell.left - 16, innerWidth - hint.offsetWidth - 4)) + 'px';
+    hint.style.top = (above >= 4 ? above : cell.bottom + 6) + 'px';
+  }
+  /** Why the cells of a result cannot be changed, in the lines of the hint. */
+  function refusalOf(record, index) {
+    const { edit } = record.result;
+    if (edit?.canEdit && edit.columns[index] && !record.readOnly) return [`The database calculates ${edit.columns[index].name} itself.`];
+    // Without a type the grid does not know the table of a column.
+    return ['Result set is read-only.', ...!edit || edit.columns.every(column => !column.type) ? ['One or more columns are not associated with any table'] : []];
+  }
+  /** Enter goes to the row below, Tab to the next cell, and an arrow where it points. */
+  function goFromCell(cell, key, back) {
+    const next = key === 'Tab' ? gridCellBeside(cell, back) : gridLines[(lineOf(cell)?.at ?? -1) + (key === 'ArrowUp' ? -1 : 1)]?.cells[cell.cellIndex];
+    if (next) { clearGridRange(); focusGridCell(next); }
+  }
+  /** `field` is the typing field of the chosen cell with what was written into it: it becomes the editor where it stands. */
+  function openInlineCell(record, rowId, column, source, inserted, position, typed, field) {
     const own = findDataCell(position), columns = record.result.edit.columns;
     // Several selected cells of one type take the value together.
-    const others = !directEditing(record) || !own ? [] : selectedExpressionCells(own).filter(cell => cell !== own).map(cell => {
-      const place = cellPositions.get(cell);
-      return { position: place, inserted: place.inserted, rowId: place.rowId, column: columns[place.column] };
-    });
-    const input = document.createElement('input');
-    input.type = 'text';
+    const others = !directEditing(record) || !own ? [] : selectedExpressionPlaces(own).filter(place => !(place.column === position.column && place.rowId === rowId && place.inserted === position.inserted))
+      .map(place => ({ position: place, inserted: place.inserted, rowId: place.rowId, column: columns[place.column] }));
+    const input = field ?? makeCellField(typed ?? source), isLong = isLongField(input);
     input.className = 'inline-cell-input';
-    input.value = typed ?? source;
     input.setAttribute('aria-label', `Edit row ${rowId} column ${column.name}`);
-    editingCell = { id: record.id, rowId, column, inserted, modelId: record.result.edit.modelId,
-      mode: 'raw', position, inline: input, source, others, touched: typed !== undefined };
+    const editing = editingCell = { id: record.id, rowId, column, inserted, modelId: record.result.edit.modelId,
+      mode: 'raw', position, inline: input, source: isLong ? input.value : source, breaks: isLong ? /\r\n|\r/u.exec(source)?.[0] : undefined, others, touched: typed !== undefined, composing: Boolean(field?.composes) };
+    input.addEventListener('compositionstart', () => { editing.composing = true; });
+    // Hangul ends one syllable and begins the next with the same key, so the grid is drawn a moment later.
+    input.addEventListener('compositionend', () => {
+      editing.composing = false;
+      setTimeout(() => { if (editingCell === editing && editing.drawsLater && !editing.composing) render(); }, 200);
+    });
     input.oninput = () => {
       input.setCustomValidity(''); input.removeAttribute('aria-invalid'); input.title = '';
+      sizeCellField(input);
       if (editingCell?.inline === input) { editingCell.touched = true; paintInlineOthers(); }
     };
+    if (isLong) input.onscroll = () => { if (input.isConnected) editing.top = input.scrollTop; };
     input.onkeydown = event => {
       const submit = submitShortcut(event), back = event.key === 'Tab' && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey;
-      const leaves = directEditing(current()) && (back || plainKey(event) && ['Tab', 'ArrowUp', 'ArrowDown'].includes(event.key));
+      // In a field of several lines the arrows go through them, and Shift+Enter begins another one.
+      const leaves = directEditing(current()) && (back || plainKey(event) && ['Tab', ...isLong ? [] : ['ArrowUp', 'ArrowDown']].includes(event.key));
       if (event.isComposing || event.defaultPrevented ||
           !(event.key === 'Escape' && plainKey(event) || leaves ||
             event.key === 'Enter' && (plainKey(event) || submit))) return;
@@ -2468,9 +2650,7 @@
         const cell = findDataCell(edited), moves = event.key.startsWith('Arrow');
         // Several selected cells stay selected, unless an arrow leads on.
         if (!cell || several && !moves) return;
-        const rows = shownGridRows();
-        const next = event.key === 'Tab' ? gridCellBeside(cell, back) : rows[rows.indexOf(cell.parentElement) + (event.key === 'ArrowUp' ? -1 : 1)]?.cells[cell.cellIndex];
-        if (next) { clearGridRange(); focusGridCell(next); }
+        goFromCell(cell, event.key, back);
         return;
       }
       if (submit) {
@@ -2478,9 +2658,11 @@
         if (!button.hidden && !button.disabled) button.click();
       } else submitCompletedCellImmediately(active, previousCount, previousRevision);
     };
+    if (field) { openWhereItStands(record, field); return; }
     render();
     attachInlineCell(true);
-    if (typed === undefined) input.select(); else input.setSelectionRange(typed.length, typed.length);
+    if (typed !== undefined) input.setSelectionRange(typed.length, typed.length);
+    else if (isLong) { input.setSelectionRange(0, 0); input.scrollTop = 0; } else input.select();
   }
   function canBeginImplicitCell(record) {
     const session = record.sessionState || record.result?.state;
@@ -2491,7 +2673,7 @@
       !session.inTransaction && !session.outcomeUnknown && !session.needsReconnect &&
       session.transactionState !== 'unknown' && session.connectionId === record.result.state?.connectionId;
   }
-  function openCell(record, rowId, column, value, inserted, position, separate = false, expressionText, autoStage = false, typed) {
+  function openCell(record, rowId, column, value, inserted, position, separate = false, expressionText, autoStage = false, typed, field) {
     if (editingCell) { focusCellEditor(); return; }
     if (centralTable && record.readOnly && !inserted && position?.mode === 'grid') {
       const model = record.result?.edit, rowIndex = model?.rowIds.indexOf(rowId);
@@ -2513,8 +2695,8 @@
         : pending?.kind === 'default' ? '' : value === null || value === undefined ? '' : String(value);
     if ((centralTable && value !== null && value !== undefined || directEditing(record)) && position?.mode === 'grid' && !separate && !expression &&
         !['binary', 'json', 'unsupported'].includes(column.kind) &&
-        (typed !== undefined || source.length <= 2048 && !/[\r\n\x00-\x1f]/.test(source))) {
-      openInlineCell(record, rowId, column, source, inserted, position, typed);
+        (typed !== undefined || (directEditing(record) ? preferredTextMode(source) !== 'escaped' : source.length <= 2048 && !/[\r\n\x00-\x1f]/.test(source)))) {
+      openInlineCell(record, rowId, column, source, inserted, position, typed, field);
       return;
     }
     const modes = column.kind === 'binary' ? ['hex', 'base64'] :
@@ -2542,8 +2724,27 @@
   // and the same with Alt.
   let strokeAt = -Infinity, heldLetter;
   window.addEventListener('keydown', event => {
-    if (!['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) strokeAt = event.ctrlKey || event.altKey || event.metaKey ? event.timeStamp : -Infinity;
+    if (['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) return;
+    strokeAt = event.ctrlKey || event.altKey || event.metaKey ? event.timeStamp : -Infinity;
+    if (firstStrokes.has(strokeOf(event)) && cellPositions.get(focusedElement())?.mode === 'grid') awaitSecondStroke(5000); else if (secondStroke) awaitSecondStroke(300);
   });
+  // An input method would keep the letter of the second stroke for itself, and Code OSS passes over a key that belongs to one. It turns the input
+  // method off for its own editors as long as it waits. Here the field for the letters is away instead, behind the keys that begin such a shortcut
+  // in package.json and desktop/keyboard-defaults.cjs. Behind every other key the first letter must not get lost.
+  const firstStrokes = new Set(['ctrl+k', 'ctrl+alt+x', 'ctrl+shift+f8', 'ctrl+shift+f9', 'ctrl+shift+f10', 'ctrl+shift+f11']);
+  const strokeOf = event => [event.ctrlKey && 'ctrl', event.altKey && 'alt', event.shiftKey && 'shift', event.metaKey && 'meta', (event.code ?? '').replace(/^Key/u, '').toLowerCase()].filter(Boolean).join('+');
+  let secondStroke;
+  function awaitSecondStroke(time) {
+    clearTimeout(secondStroke);
+    secondStroke = time ? setTimeout(awaitSecondStroke, time) : undefined;
+    if (!secondStroke) { awaitLetters(document.activeElement); return; }
+    const cell = focusedElement();
+    if (cell === document.activeElement) return;
+    typingField.remove();
+    cell.focus({ preventScroll: true });
+  }
+  // The command of the shortcut has taken the focus: the next letter is one for a cell again.
+  window.addEventListener('blur', () => { clearTimeout(secondStroke); secondStroke = undefined; });
   function holdLetter(event, cell, write) {
     if (!(event.timeStamp - strokeAt < 5000)) return false;
     strokeAt = -Infinity; event.preventDefault();
@@ -2553,19 +2754,77 @@
   }
   function writeHeldLetter() {
     const held = heldLetter; heldLetter = undefined;
-    if (!held || !document.hasFocus() || document.activeElement !== held.cell) return false;
+    if (!held || !document.hasFocus() || focusedElement() !== held.cell) return false;
     held.write(); return true;
   }
+  // An input method writes only into a field that has the focus when its first key comes, and what it has begun goes on in that field alone.
+  // So the chosen cell of a grid that takes letters holds an empty field which nobody sees and which has the focus for it. What is written into
+  // it, by an input method or the panel of signs, makes it the editor of the cell. Nothing is drawn anew then, as that would end the composition.
+  let typingField;
+  const typeStarts = new WeakMap();
+  const cellOf = element => element && element === typingField ? element.parentElement ?? element : element;
+  const focusedElement = () => cellOf(document.activeElement);
+  function takesLetters(cell) {
+    const record = current(), position = cellPositions.get(cell);
+    return Boolean(gridWritable && !editingCell && position?.mode === 'grid' && position.result === record?.id && directEditing(record) && cell.classList.contains('editable') && typeStarts.has(cell) &&
+      !['binary', 'json', 'unsupported'].includes(record.result.edit.columns[position.column]?.kind));
+  }
+  function makeTypingField() {
+    const field = document.createElement('input');
+    Object.assign(field, { type: 'text', className: 'cell-typing-field', tabIndex: -1, autocomplete: 'off', spellcheck: false });
+    // It takes no place from the value. The cell stays unpositioned: a positioned one would lie over the row numbers that stand still at the left.
+    Object.assign(field.style, { float: 'left', width: '1px', height: '1px', margin: '0 -1px -1px 0', padding: '0', border: '0', outline: 'none', opacity: '0', pointerEvents: 'none' });
+    const begin = composes => { if (field === typingField) { field.composes = composes; beginTyping(field); } };
+    field.addEventListener('compositionstart', () => begin(true));
+    field.addEventListener('input', () => begin(false));
+    // What is pasted is for the cells, and a cell that takes none gets none. The open editor takes it itself.
+    field.addEventListener('paste', event => { if (field === typingField) event.preventDefault(); });
+    return field;
+  }
+  function placeTypingField(cell) {
+    const field = typingField ??= makeTypingField();
+    if (field.parentElement !== cell) cell.prepend(field);
+    field.value = '';
+    const { result } = current(), { column } = cellPositions.get(cell);
+    // The number of a changed row is not written in it.
+    field.setAttribute('aria-label', `Row ${rowNumber(result, Number(cell.parentElement.dataset.resultRowIndex))}, column ${result.columns[column]}: ${cell.textContent.slice(0, 1000)}`);
+    field.focus({ preventScroll: true });
+  }
+  function beginTyping(field) {
+    const cell = field.parentElement;
+    if (cell && takesLetters(cell)) typeStarts.get(cell)(field);
+    // A cell that did not open keeps nothing of it.
+    if (field === typingField) field.value = '';
+  }
+  /** What drawing the grid would do for a cell that opens, without touching the field that has the focus. */
+  function openWhereItStands(record, field) {
+    const cell = field.parentElement;
+    typingField = undefined;
+    field.removeAttribute('style');
+    fillsCell(field);
+    field.removeAttribute('tabindex');
+    closeCellQuickToolbar();
+    for (const part of [...cell.childNodes]) if (part !== field) part.remove();
+    cell.classList.add('inline-editing');
+    paintInlineOthers();
+    renderTools(record, record.result);
+    if (outputToolbar) queueMicrotask(syncOutputToolbar);
+    updateCellTools(cell);
+  }
+  // Enter, F2 and Alt+Enter edit the cell; Shift+Enter opens its value.
+  const isEditKey = event => event.key === 'Enter' ? !(event.altKey && event.shiftKey) : event.key === 'F2' && !event.altKey && !event.shiftKey;
   function editableCell(td, record, rowId, column, value, inserted) {
     if (td.tagName !== 'TD') td.tabIndex = 0;
     td.classList.add('editable'); td.setAttribute('role', 'button');
     td.setAttribute('aria-label', `Edit ${inserted ? 'new row' : 'row'} ${rowId} column ${column.name}`);
-    const edit = (separate = false, typed) => openCell(record, rowId, column, value, inserted, cellPositions.get(td), separate, undefined, false, typed);
+    const edit = (separate = false, typed, field) => openCell(record, rowId, column, value, inserted, cellPositions.get(td), separate, undefined, false, typed, field);
+    typeStarts.set(td, field => edit(false, field.value, field));
     td.ondblclick = () => edit();
     td.onkeydown = event => {
       // The editor that a letter opened late takes the key.
-      if (event.target === td && writeHeldLetter()) { editingCell?.inline?.onkeydown(event); return; }
-      if (event.target !== td || event.isComposing || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return;
+      const own = cellOf(event.target) === td;
+      if (own && writeHeldLetter()) { editingCell?.inline?.onkeydown(event); return; }
+      if (!own || event.isComposing || event.defaultPrevented || event.ctrlKey || event.altKey && !isEditKey(event) || event.metaKey) return;
       // A character opens the editor with itself in place of the old value.
       if (event.key.length === 1 && !(event.key === ' ' && event.shiftKey) && directEditing(record) && column.kind !== 'binary' && cellPositions.get(td)?.mode === 'grid') {
         if (holdLetter(event, td, () => edit(false, event.key))) return;
@@ -2573,7 +2832,7 @@
         edit(false, event.key);
         return;
       }
-      if (event.key !== 'Enter' && (event.key !== 'F2' || event.shiftKey)) return;
+      if (!isEditKey(event)) return;
       event.preventDefault();
       event.stopPropagation();
       if (event.repeat) return;
@@ -2582,7 +2841,7 @@
     if (!inserted) {
       td.onfocus = () => { const form = bulkForm(record); form.anchorRowId = rowId; form.anchorColumn = column.name; };
       td.onpaste = event => {
-        if (event.target !== td || record.readOnly || holdsCells(record) || draft(record).pendingRequestId || record.review) return;
+        if (focusedElement() !== td || record.readOnly || holdsCells(record) || draft(record).pendingRequestId || record.review) return;
         const value = event.clipboardData?.getData('text/plain');
         if (typeof value !== 'string') return;
         event.preventDefault();
@@ -2595,19 +2854,20 @@
   // Cells from the clipboard fill the grid from the focused cell on, as far as it has rows and columns.
   function pasteIntoGrid(record, position, value) {
     const lines = value.replace(/\r?\n$/, '').split(/\r?\n/).map(line => line.split('\t'));
-    const rows = [...$('grid').querySelectorAll('tbody tr:not([hidden])')], from = rows.indexOf(findDataCell(position)?.parentElement);
+    const from = lineAt(position)?.at ?? -1;
     const columns = columnOrder(resultLayout(record)).filter(index => !resultLayout(record).hidden.has(index)), first = columns.indexOf(position.column);
-    const item = draft(record), { updates, inserts } = item;
+    const item = draft(record), { updates, inserts } = item, values = [];
     try {
       for (const [down, cells] of lines.entries()) {
-        const row = cellPositions.get(rows[from + down]?.cells[1]);
+        const row = gridLines[from + down]?.place(columns[0]);
         if (!row || draft(record).deletes.has(row.rowId)) continue;
         for (const [right, text] of cells.entries()) {
           const column = record.result.edit.columns[columns[first + right]];
           if (column?.editable && !row.inserted && isCut(record, record.result.edit.rowIds.indexOf(row.rowId), columns[first + right])) throw Error(cutMessage(column.name));
-          if (column?.editable) stageCell(record, { ...row, column }, validateCellText(text, column));
+          if (column?.editable) values.push([{ ...row, column }, validateCellText(text, column)]);
         }
       }
+      stageCells(record, values);
       changed(record, position);
     } catch (error) {
       // All of it goes in or nothing.
@@ -2951,28 +3211,18 @@
     outputPaging.size.onclick = () => {
       const record = current(), state = record && queryPages.get(record.id);
       if (!state) return;
-      // A new page size starts again from the first row, read from the server when the rows on hand do not hold it.
-      const choose = size => () => {
-        state.pageSize = size; state.start = 0;
-        if (current() !== record || record.paging) return;
-        const view = outputPageWindow(record, state, resultRows(record));
-        if (!view.local(0) && view.reachable(0)) {
-          vscode.postMessage({ type: 'fetchResultPage', id: record.id, skipRows: 0, maxRows: size || 5000 });
-          return;
-        }
-        render();
-      };
-      const sizes = [10, 100, 250, 500, 1000];
-      if (!sizes.includes(dataEditorPreferences.pageSize)) sizes.push(dataEditorPreferences.pageSize);
+      const standard = dataEditorPreferences.pageSize, choose = size => () => choosePageSize(record, size);
       openToolbarMenu(outputPaging.size, 'Page Size', [
+        // Beside a page of several stands the button that counts. Without one the list has its row.
+        ...document.body.dataset.pagedQuery === 'false' ? [['Count Rows', { enabled: !record.paging && record.canCountRows === true, action: () => outputPaging.total.onclick() }], '-'] : [],
         ['#', 'Page Size'],
-        ...sizes.sort((a, b) => a - b).map(size => [size.toLocaleString('en-US') + (size === dataEditorPreferences.pageSize ? ' Default' : ''),
-          { checked: state.pageSize === size, action: choose(size) }]),
-        ['All', { checked: state.pageSize === 0, action: choose(0) }],
-        ['Custom…', { enabled: false }],
+        ...pageSizes(state.pageSize, standard).map(size => [size.toLocaleString('en-US'), { note: size === standard ? 'Default' : '', checked: state.pageSize === size, action: choose(size) }]),
+        ['All', { note: standard === 0 ? 'Default' : '', checked: state.pageSize === 0, action: choose(0) }],
+        // The window of the workbench asks for another size and answers with pageSize.
+        ['Custom…', { action: () => vscode.postMessage({ type: 'askPageSize', id: record.id, size: state.pageSize }) }],
         '-',
-        ['Set as Default', { enabled: state.pageSize > 0 && state.pageSize !== dataEditorPreferences.pageSize && [10, 25, 50, 100, 200, 250, 500, 1000].includes(state.pageSize),
-          action: () => { dataEditorPreferences.pageSize = state.pageSize; vscode.postMessage({ type: 'setDefaultPageSize', id: record.id, pageSize: state.pageSize }); render(); } }]
+        // The setting comes back with the next state, and stays as it was when it cannot be saved.
+        ['Set as Default', { action: () => vscode.postMessage({ type: 'setDefaultPageSize', id: record.id, pageSize: state.pageSize }) }]
       ]);
     };
     outputPaging.more.onclick = () => {
@@ -2988,12 +3238,34 @@
       } }]));
     };
   }
+  // Beside the sizes that are always there stand the default and the present one with its half and its double. All has neither.
+  function pageSizes(present, standard) {
+    return [...new Set([10, 100, 500, 1000, standard, Math.floor(present / 2), present, present * 2])].filter(isPageSize).sort((a, b) => a - b);
+  }
+  // A new page size starts again from the first row, read from the server when the rows on hand do not hold it.
+  function choosePageSize(record, size) {
+    const state = queryPages.get(record.id);
+    if (!state) return;
+    state.pageSize = size; state.start = 0;
+    if (current() !== record || record.paging) return;
+    const view = outputPageWindow(record, state, resultRows(record));
+    if (!view.local(0) && view.reachable(0)) {
+      vscode.postMessage({ type: 'fetchResultPage', id: record.id, skipRows: 0, maxRows: Math.min(size || Infinity, mostRowsRead(record)) });
+      return;
+    }
+    render();
+  }
   // A paging button that turns disabled under the pointer (Last Page on the last page) hands focus back to the grid, not the page body.
   function keepPagingFocus() {
     const active = document.activeElement;
     if (active && active !== document.body && !active.disabled) return;
-    const cell = $('grid').querySelector('tbody td[tabindex="0"]') || $('grid').querySelector('tbody td:not(.row-number)');
-    if (cell) focusGridCell(cell); else $('result-content').focus({ preventScroll: true });
+    focusChosenCell();
+  }
+  function focusChosenCell() {
+    const cell = gridTabCell?.isConnected && gridTabCell.matches('#grid td') ? gridTabCell : $('grid').querySelector('tbody td[tabindex="0"]') || (gridLines[0]?.cells[1] ?? $('grid').querySelector('tbody td:not(.row-number)'));
+    if (cell) focusGridCell(cell);
+    // The cells of transposed rows take no focus.
+    if (!$('grid').contains(document.activeElement)) $('result-content').focus({ preventScroll: true });
   }
   // The rows on hand are one window of the result from result.startRow. A page outside it is read from the server
   // when the host can run the statement again (DataGrip's page buttons do); otherwise only the window's pages are reachable.
@@ -3006,12 +3278,13 @@
     const counted = Number.isSafeInteger(record.countedRows) ? record.countedRows : undefined;
     const known = more ? counted ?? (Number.isSafeInteger(result.totalRowCount) ? result.totalRowCount : undefined) : windowEnd;
     const canFetch = record.canFetchPages === true && !record.paging;
-    const all = !(state.pageSize > 0), size = all ? Math.max(1, loaded.length) : state.pageSize;
+    // A larger page is as long as one reading can be, and the next one goes on behind it. All is one page as long as one reading holds it.
+    const all = !(state.pageSize > 0) && !more && !offset, size = all ? Math.max(1, loaded.length) : Math.min(state.pageSize || Infinity, mostRowsRead(record));
     // Pages are named by the row they begin with. The last one holds the last rows, wherever the pages before it ended.
-    const last = all ? offset : Math.max(0, (canFetch ? known ?? Infinity : windowEnd) - size);
+    const last = all ? 0 : Math.max(0, (canFetch ? known ?? Infinity : windowEnd) - size);
     // Where a local filter hides rows, the pages divide what is seen of the rows on hand, and only the first of them asks whether enough was read.
     const whole = start => loaded.length < read.length ? start > offset || Math.min(start + size, known ?? Infinity) <= readEnd : Math.min(start + size, known ?? Infinity) <= windowEnd;
-    const local = start => start >= offset && start < Math.max(windowEnd, offset + 1) && (!canFetch || (all ? !more : whole(start)));
+    const local = start => start >= offset && start < Math.max(windowEnd, offset + 1) && (!canFetch || all || whole(start));
     const reachable = start => start >= 0 && (start === 0 || start < (canFetch ? known ?? Infinity : windowEnd)) && (local(start) || canFetch);
     // The page after one goes on behind the last row that was read, so that none is passed over.
     const after = start => start + size < windowEnd ? start + size : readEnd;
@@ -3044,7 +3317,7 @@
     state.offset = offset;
     // While another page is read the rows of the first one are still there.
     if (!state.start && !record.paging) state.before = state.fromEnd = undefined;
-    const start = view.all ? offset : state.start, end = Math.min(windowEnd, view.all ? windowEnd : start + size);
+    const start = view.all ? 0 : state.start, end = Math.min(windowEnd, view.all ? windowEnd : start + size);
     const paged = more || offset > 0 || !view.all && windowEnd > size;
     $('browse-pagination').hidden = false;
     document.body.dataset.paginationVisible = 'true';
@@ -3389,8 +3662,7 @@
   function focusFailedGridRow() {
     const record = current(), error = record?.gridError?.rows?.[0], row = error && failedGridRow(record, error);
     if (!row) return;
-    const cell = [...$('grid').querySelectorAll('tbody tr')].find(item => cellPositions.get(item.cells[1])?.rowId === row.id)?.cells[1];
-    if (cell) focusGridCell(cell);
+    focusGridCell(gridLines.find(line => line.row.id === row.id)?.cells[1]);
   }
   function closeGridError() {
     const record = current();
@@ -3523,18 +3795,15 @@
       cellPositions.get(cell), true);
   }
 
-  // The selected cells of the grid, in the order it shows them.
-  function selectedGridCells() {
-    if (gridSelections.has(current()?.id)) return selectedGridRange.filter(cell => cell.isConnected);
-    return gridTabCell?.isConnected ? [gridTabCell] : [];
-  }
-
   // The numbers of cells are added up exactly, as in the original: whole digits and how many of them are decimal places.
   function decimalOf(value) {
     const match = /^([+-]?)(?=\.?\d)(\d*)\.?(\d*)(?:e([+-]?\d{1,3}))?$/i.exec(typeof value === 'string' ? value.trim() : typeof value === 'number' ? String(value) : '');
     if (!match) return undefined;
-    const places = match[3].length - Number(match[4] ?? 0), digits = BigInt(match[2] + match[3]) * 10n ** BigInt(Math.max(0, -places));
-    return { digits: match[1] === '-' ? -digits : digits, places: Math.max(0, places) };
+    // Up to 15 digits an ordinary number is exact as well, and much faster.
+    const digits = match[2] + match[3], places = match[3].length - Number(match[4] ?? 0);
+    if (digits.length < 16 && match[4] === undefined) return { digits: match[1] === '-' ? -Number(digits) : Number(digits), places };
+    const whole = BigInt(digits) * 10n ** BigInt(Math.max(0, -places));
+    return { digits: match[1] === '-' ? -whole : whole, places: Math.max(0, places) };
   }
   function decimalText({ digits, places }) {
     const text = (digits < 0n ? -digits : digits).toString().padStart(places + 1, '0'), cut = text.length - places;
@@ -3548,31 +3817,68 @@
     return { digits: (scaled + (scaled < 0n ? -half : half)) / BigInt(count), places: places + more };
   }
 
-  // The aggregates of the selected cells, as the Aggregates tab, the status bar and Copy Aggregation Result use them.
-  function gridAggregates(record, rows = localSortedRows(record, resultRows(record))) {
-    const rowSet = new Set(), columnSet = new Set(), numbers = [];
-    let countValues = 0;
-    for (const cell of selectedGridCells()) {
-      const position = cellPositions.get(cell), index = Number(cell.closest('[data-result-row-index]')?.dataset.resultRowIndex);
-      const currentRow = rows[index];
-      if (!position || !currentRow) continue;
-      rowSet.add(index); columnSet.add(position.column);
-      const value = localRowValue(record, currentRow, position.column);
-      if (value !== null && value !== undefined) countValues++;
-      const number = decimalOf(value);
-      if (number) numbers.push(number);
+  // The aggregates of the selected cells, as the Aggregates tab, the status bar and Copy Aggregation Result use them. Those of very many cells are
+  // counted in parts, so that the page goes on: then nothing comes back yet, and `whenDone` is called when they are there.
+  const AT_ONCE = 50000, COUNTING = '…';
+  let counted;
+  function gridAggregates(record, rows = localSortedRows(record, resultRows(record)), whenDone) {
+    const choice = gridChoice(), { size } = choice;
+    if (size <= AT_ONCE) { const counter = countCells(record, choice, rows); counter.next(Infinity); return aggregatesOf(counter.found, choice); }
+    if (counted?.choice !== choice || counted.rows !== rows) {
+      const own = counted = { choice, rows, values: undefined, waiting: new Set() }, counter = countCells(record, choice, rows);
+      const step = () => {
+        if (counted !== own || gridChoice() !== choice) return;
+        if (!counter.next(AT_ONCE)) { setTimeout(step); return; }
+        own.values = aggregatesOf(counter.found, choice);
+        for (const tell of own.waiting) tell();
+      };
+      setTimeout(step);
     }
-    const places = numbers.reduce((most, number) => Math.max(most, number.places), 0), count = numbers.length;
-    const digits = numbers.map(number => number.digits * 10n ** BigInt(places - number.places)).sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
-    const sum = digits.reduce((total, value) => total + value, 0n), middle = Math.floor(count / 2);
+    if (!counted.values && whenDone) counted.waiting.add(whenDone);
+    return counted.values;
+  }
+  function countCells(record, { lines, columns }, rows) {
+    const found = { digits: [], places: [], values: 0, rows: 0 };
+    let at = 0;
+    /** Counts so many cells more; true at the end. */
+    const next = cells => {
+      for (let end = Math.min(lines.length, at + Math.ceil(cells / columns.length)); at < end; at++) {
+        const row = rows[lines[at].index];
+        if (!row) continue;
+        found.rows++;
+        for (const index of columns) {
+          const value = localRowValue(record, row, index), number = decimalOf(value);
+          if (value !== null && value !== undefined) found.values++;
+          if (number) { found.digits.push(number.digits); found.places.push(number.places); }
+        }
+      }
+      return at >= lines.length;
+    };
+    return { found, next };
+  }
+  function aggregatesOf(found, { columns }) {
+    const count = found.digits.length, places = found.places.reduce((most, value) => Math.max(most, value), 0), middle = Math.floor(count / 2);
+    // Whole numbers of the last decimal place. As long as all of them are exact as ordinary numbers those are used.
+    let digits = Float64Array.from(found.digits, (value, at) => typeof value === 'bigint' ? NaN : value * 10 ** (places - found.places[at]));
+    if (digits.every(value => Math.abs(value) <= Number.MAX_SAFE_INTEGER)) digits.sort();
+    else digits = found.digits.map((value, at) => BigInt(value) * 10n ** BigInt(places - found.places[at])).sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
+    let sum = 0n, part = 0;
+    for (const value of digits) {
+      if (typeof value === 'bigint') { sum += value; continue; }
+      if (!Number.isSafeInteger(part + value)) { sum += BigInt(part); part = 0; }
+      part += value;
+    }
+    sum += BigInt(part);
+    const at = place => BigInt(digits[place] ?? 0);
     const one = (value, parts = 1) => count ? decimalText(parts === 1 ? { digits: value, places } : decimalShare({ digits: value, places }, parts)) : null;
-    const plain = digits.map(value => Number(decimalText({ digits: value, places }))), average = plain.reduce((total, value) => total + value, 0) / count;
+    const plain = typeof digits[0] === 'number' && places < 23 ? Array.from(digits, value => value / 10 ** places) : Array.from(digits, value => Number(decimalText({ digits: BigInt(value), places })));
+    const average = plain.reduce((total, value) => total + value, 0) / count;
     const spread = average ? 100 * Math.sqrt(plain.reduce((total, value) => total + (value - average) ** 2, 0) / count) / Math.abs(average) : NaN;
     return [
       ['AVG', one(sum, count)], ['COEFFICIENT_OF_VARIATION', Number.isFinite(spread) ? spread.toFixed(2) + '%' : null],
-      ['COLS', String(columnSet.size)], ['COUNT', String(countValues)], ['COUNT_NUMS', String(count)],
-      ['MAX', one(digits.at(-1))], ['MEDIAN', count % 2 ? one(digits[middle]) : one((digits[middle - 1] ?? 0n) + (digits[middle] ?? 0n), 2)],
-      ['MIN', one(digits[0])], ['ROWS', String(rowSet.size)], ['SUM', rowSet.size ? decimalText({ digits: sum, places }) : null]
+      ['COLS', String(found.rows ? columns.length : 0)], ['COUNT', String(found.values)], ['COUNT_NUMS', String(count)],
+      ['MAX', one(at(count - 1))], ['MEDIAN', count % 2 ? one(at(middle)) : one(at(middle - 1) + at(middle), 2)],
+      ['MIN', one(at(0))], ['ROWS', String(found.rows)], ['SUM', found.rows ? decimalText({ digits: sum, places }) : null]
     ];
   }
   const missingAggregate = 'Not enough values', aggregatorNames = ['AVG', 'COEFFICIENT_OF_VARIATION', 'COLS', 'COUNT', 'COUNT_NUMS', 'MAX', 'MEDIAN', 'MIN', 'ROWS', 'SUM'];
@@ -3584,12 +3890,12 @@
     gridStatusTimer = setTimeout(() => {
       const record = current(), shown = document.hasFocus() && record?.result && resultLayout(record).mode === 'grid' && gridTabCell?.isConnected;
       // The place is the one of the first selected cell. With nothing selected there is none.
-      const cells = shown ? selectedGridCells() : [], start = cells[0] ?? (shown ? gridTabCell : undefined), position = start && cellPositions.get(start);
+      const { lines, columns, size } = shown ? gridChoice() : NOTHING, position = shown && cellPositions.get(gridTabCell);
       let status = null;
-      if (position?.result === record?.id && position?.mode === 'grid') {
-        const visible = columnOrder(resultLayout(record)).filter(index => !resultLayout(record).hidden.has(index));
-        status = { row: cells.length ? rowNumber(record.result, Number(start.closest('[data-result-row-index]')?.dataset.resultRowIndex)) : 0, column: cells.length ? visible.indexOf(position.column) + 1 : 0,
-          cells: cells.length, rows: new Set(cells.map(cell => cell.closest('tr'))).size, aggregator, value: gridAggregates(record).find(([name]) => name === aggregator)[1] ?? missingAggregate,
+      if (position && position.result === record?.id && position.mode === 'grid') {
+        const visible = columnOrder(resultLayout(record)).filter(index => !resultLayout(record).hidden.has(index)), values = gridAggregates(record, undefined, reportGridStatus);
+        status = { row: size ? rowNumber(record.result, lines[0].index) : 0, column: size ? visible.indexOf(columns[0]) + 1 : 0,
+          cells: size, rows: size ? lines.length : 0, aggregator, value: values ? values.find(([name]) => name === aggregator)[1] ?? missingAggregate : COUNTING,
           all: centralTable || sideMode, copy: record.chart?.revision !== undefined && !record.hasDraft };
       }
       const text = JSON.stringify(status);
@@ -3687,6 +3993,12 @@
     });
   }
 
+  // From the grid as from the panel.
+  if (sideMode) gridWorkspace.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !event.shiftKey || event.ctrlKey || event.altKey || event.metaKey || event.defaultPrevented || event.isComposing || editingCell || !sideOpen(current())) return;
+    event.preventDefault(); event.stopPropagation();
+    closeSidePanel();
+  });
   function focusGridAgain() {
     if (gridTabCell?.isConnected) focusGridCell(gridTabCell); else $('grid').focus({ preventScroll: true });
   }
@@ -3736,7 +4048,7 @@
       : tab === 'record' ? sideBody.querySelector(`[data-column="${column}"] input`) : undefined;
     if (!field) return;
     field.focus({ preventScroll: true });
-    field.setSelectionRange(0, 0);
+    if (tab === 'value') { field.select(); field.scrollTop = 0; } else field.setSelectionRange(0, 0);
     field.scrollIntoView({ block: 'nearest' });
   }
   function keepSideSettings() {
@@ -3776,16 +4088,16 @@
     sidePanel.hidden = !shown;
     document.body.dataset.sidePanelOpen = shown ? sideSettings.place : 'none';
     if (!shown) { sideDrawn = undefined; sideBody.replaceChildren(); return; }
-    const state = sideFor(record), cells = selectedGridCells();
+    const state = sideFor(record), { lines, columns, size } = gridChoice();
     // The first selected row is the one of Record; Value is about the cell that was pressed last.
-    const cell = state.tab === 'value' && cells.includes(gridTabCell) ? gridTabCell : cells[0];
+    const cell = !size ? undefined : state.tab === 'value' && lines.includes(lineOf(gridTabCell)) && columns.includes(gridColumnOf(gridTabCell)) ? gridTabCell : lines[0].cell(columns[0]);
     for (const tab of ['record', 'value', 'aggregates']) {
       sideHead[tab].setAttribute('aria-selected', String(tab === state.tab));
       sideHead[tab].tabIndex = tab === state.tab ? 0 : -1;
     }
     sideBody.setAttribute('aria-labelledby', 'side-tab-' + state.tab);
     sideHead.expression.hidden = sideHead.wrap.hidden = sideHead.line.hidden = state.tab !== 'value' || !cell;
-    if (state.tab === 'aggregates') drawSideAggregates(record, cells);
+    if (state.tab === 'aggregates') drawSideAggregates(record, size);
     else if (!cell) {
       if (sideDrawn !== state.tab) sideBody.replaceChildren(Object.assign(document.createElement('p'), { textContent: state.tab === 'record' ? 'Nothing to show' : 'No cell selected' }));
       sideDrawn = state.tab;
@@ -3872,8 +4184,11 @@
   /** A character in the panel draws the one cell and its row again, not the whole grid. */
   function drawChangedCell(record, position) {
     const cell = findDataCell(position), state = localFilterState(record);
-    if (!cell || !directEditing(record) || resultLayout(record).mode !== 'grid' || state.sort.length && !(record.result.browse && state.sortViaOrderBy)) { render(); return; }
-    const enabled = renderTools(record, record.result), row = sideRowOf(record, cell);
+    if (!cell || !directEditing(record) || resultLayout(record).mode !== 'grid' || state.sort.length && !sortThroughOrderBy(record)) { render(); return; }
+    const enabled = renderTools(record, record.result), row = sideRowOf(record, cell), line = lineOf(cell);
+    if (line) line.row = row;
+    if (gridSheet) gridSheet.isEnabled = enabled;
+    if (resultFind) resultFind.lines = undefined;
     fillGridCell(cell, record, row, position.column, enabled);
     markGridRow(cell.parentElement, record, row, failedGridRows(record));
     syncOutputToolbar();
@@ -3965,10 +4280,10 @@
     sideHead.expression.disabled = editor.readOnly;
   }
 
-  function drawSideAggregates(record, cells) {
+  function drawSideAggregates(record, size) {
     const table = document.createElement('table');
     table.id = 'side-panel-aggregates';
-    if (cells.length) for (const [name, value] of gridAggregates(record)) {
+    if (size) for (const [name, value] of gridAggregates(record, undefined, askForSidePanel) ?? aggregatorNames.map(name => [name, COUNTING])) {
       if (sideSettings.off.has(name)) continue;
       const row = table.insertRow(), label = row.insertCell(), result = row.insertCell();
       label.textContent = label.title = name;
@@ -4030,10 +4345,9 @@
     rows ||= localSortedRows(record, resultRows(record));
     columns ||= columnOrder(layout).filter(index => !layout.hidden.has(index));
     const selected = gridTabCell?.isConnected ? cellPositions.get(gridTabCell) : undefined;
-    const visibleRow = $('grid').querySelector('tbody tr:not([hidden])');
     const rowIndex = selected && selected.result === record.id
       ? Number(gridTabCell.closest('[data-result-row-index]')?.dataset.resultRowIndex)
-      : visibleRow ? Number(visibleRow.dataset.resultRowIndex) : -1;
+      : gridLines[0]?.index ?? -1;
     const row = rows[rowIndex];
     const columnIndex = selected?.column ?? columns[0];
     for (const tab of recordPanel.querySelectorAll('[data-record-tab]')) {
@@ -4089,7 +4403,7 @@
         content.append(edit);
       }
     } else {
-      const stats = gridAggregates(record, rows);
+      const stats = gridAggregates(record, rows) ?? [];
       const list = document.createElement('dl');
       list.className = 'docked-record-aggregates';
       for (const [name, value] of stats) {
@@ -4298,27 +4612,55 @@
     cell.classList.remove('numeric'); cell.classList.add('result-boolean');
   }
   function presentValue(cell, value) {
-    cell.textContent = value === null ? '<null>' : text(value);
+    const shown = value === null ? '<null>' : text(value), most = cellPositions.get(cell)?.mode === 'grid' ? gridSheet.characters : Infinity;
+    cell.textContent = shown.length > most ? shown.slice(0, most) + '…' : shown;
     cell.title = cell.textContent;
     if (value === null) cell.classList.add('null');
     else if (typeof value === 'number') cell.classList.add('numeric');
   }
 
+  /** Puts the rows back into the results that came without them, because this page has them. False when it doesn't. */
+  function rowsBack(records) {
+    for (const { id, result } of records) {
+      if (!result?.sameRows) continue;
+      const had = history.find(record => record.id === id)?.result;
+      if (had?.rowsNumber !== result.sameRows) return false;
+      for (const name of ['rowsNumber', 'rows', 'cut', 'cutSizes']) if (had[name]) result[name] = had[name];
+      const model = result.edit || result.relatedRows, ids = (had.edit || had.relatedRows)?.rowIds;
+      if (model && !model.rowIds && ids) model.rowIds = ids;
+    }
+    return true;
+  }
+  const readRows = new WeakMap();
+  /** The rows as they were read, and the places of their names. */
+  function rowsAsRead(result) {
+    let read = readRows.get(result);
+    if (read) return read;
+    const ids = (result.edit || result.relatedRows)?.rowIds;
+    read = { rows: result.rows.map((values, index) => ({ id: ids?.[index], values, index, number: rowNumber(result, index), deleted: false, pending: undefined, inserted: false, wrong: undefined })),
+      get places() { return this.found ??= new Map(this.rows.map((row, at) => [row.id, at])); } };
+    readRows.set(result, read);
+    return read;
+  }
   function resultRows(record) {
-    const model = record.result.edit, draftItem = draft(record);
-    const rows = record.result.rows.map((values, index) => {
-      const id = (model || record.result.relatedRows)?.rowIds[index];
-      return { id, values, index, number: rowNumber(record.result, index), deleted: draftItem.deletes.has(id),
-        pending: draftItem.updates.get(id), inserted: false, wrong: model && wrongRow(record, id, false) };
-    });
+    const model = record.result.edit, draftItem = draft(record), read = rowsAsRead(record.result), wrong = model && wrongCells(record);
+    // Most results have no changes, and then every caller gets the same rows.
+    if (!wrong && !draftItem.updates.size && !draftItem.deletes.size && !(model && draftItem.inserts.length)) return read.rows;
+    const rows = read.rows.slice();
+    for (const id of new Set([...draftItem.updates.keys(), ...draftItem.deletes, ...[...wrong?.values() ?? []].map(item => item.rowId)])) {
+      const at = read.places.get(id);
+      if (at !== undefined) rows[at] = { ...rows[at], deleted: draftItem.deletes.has(id), pending: draftItem.updates.get(id), wrong: model && wrongRow(record, id, false) };
+    }
     if (model) for (const [index, row] of draftItem.inserts.entries()) {
       rows.push({ id: row.id, values: [], number: index + 1, pending: row.values, inserted: true, deleted: false, wrong: wrongRow(record, row.id, true) });
     }
     return rows;
   }
 
+  const signatures = new WeakMap();
   function localFilterState(record) {
-    const signature = JSON.stringify(record.result.columns);
+    if (!signatures.has(record.result.columns)) signatures.set(record.result.columns, JSON.stringify(record.result.columns));
+    const signature = signatures.get(record.result.columns);
     let state = localFilters.get(record.id);
     if (!state || state.signature !== signature) {
       state = { signature, enabled: dataEditorPreferences.localFilterByDefault, rules: new Map(),
@@ -4336,12 +4678,15 @@
     if (pending?.kind === 'default' || row.inserted && !pending) return 'DEFAULT';
     return pending ? pending.kind === 'null' ? null : pending.text : row.values[index];
   }
+  const sortedRows = new WeakMap();
   function localSortedRows(record, rows) {
     const state = localFilterState(record);
-    if ((record.result.browse && state.sortViaOrderBy) || !state.sort.length) return rows;
+    if (sortThroughOrderBy(record) || !state.sort.length) return rows;
+    const rules = JSON.stringify(state.sort), kept = sortedRows.get(rows);
+    if (kept?.rules === rules) return kept.sorted;
     const collator = new Intl.Collator(undefined, { numeric: true });
     const columns = record.result.columns;
-    return rows.map((row, index) => ({ row, index })).sort((left, right) => {
+    const sorted = rows.map((row, index) => ({ row, index })).sort((left, right) => {
       if (left.row.inserted !== right.row.inserted) return left.row.inserted ? 1 : -1;
       for (const rule of state.sort) {
         const index = sortRuleIndex(record, rule);
@@ -4353,6 +4698,8 @@
       }
       return left.index - right.index;
     }).map(item => item.row);
+    sortedRows.set(rows, { rules, sorted });
+    return sorted;
   }
 
   const localValueKey = value => JSON.stringify([value === null ? 'null' : typeof value, text(value)]);
@@ -4382,6 +4729,8 @@
     if (restoreFocus && previous?.anchor?.isConnected) previous.anchor.focus({ preventScroll: true });
   }
 
+  // The search and the box for all of them reach the others as well.
+  const LISTED = 1000;
   function openLocalFilterPopup(record, index, anchor) {
     if (localFilterBlocked(record)) return;
     closeLocalFilterPopup();
@@ -4413,10 +4762,7 @@
       anchor.setAttribute('aria-pressed', String(selected.size > 0));
       const rows = localSortedRows(record, resultRows(record));
       if (current()?.id === record.id) {
-        for (const element of $('grid').querySelectorAll('tbody tr[data-result-row-index]')) {
-          const row = rows[Number(element.dataset.resultRowIndex)];
-          if (row) element.hidden = !localFilterVisible(record, row);
-        }
+        refilterGrid(record, rows);
         renderLocalFilterToolbar(record, rows, resultLayout(record));
       }
       const matches = rows.filter(row => localFilterVisible(record, row)).length;
@@ -4425,8 +4771,8 @@
       updateSelectAll();
     };
     const renderValues = () => {
-      const fragment = document.createDocumentFragment();
-      for (const [key, entry] of visibleValues()) {
+      const fragment = document.createDocumentFragment(), found = visibleValues();
+      for (const [key, entry] of found.slice(0, LISTED)) {
         const item = document.createElement('label'), checkbox = document.createElement('input');
         checkbox.type = 'checkbox'; checkbox.checked = selected.has(key);
         checkbox.setAttribute('aria-label', 'Include ' + entry.label);
@@ -4442,6 +4788,13 @@
         count.className = 'result-local-filter-count';
         count.textContent = String(entry.count);
         item.append(checkbox, value, count); fragment.append(item);
+      }
+      if (found.length > LISTED) {
+        const rest = document.createElement('p');
+        rest.className = 'result-local-filter-rest';
+        rest.textContent = `${(found.length - LISTED).toLocaleString('en-US')} more values. Type a part of one to find it.`;
+        Object.assign(rest.style, { margin: '4px 6px', color: 'var(--vscode-descriptionForeground)' });
+        fragment.append(rest);
       }
       list.replaceChildren(fragment);
       updateSelectAll();
@@ -4489,8 +4842,24 @@
     return pending || column?.defaultValue !== null && column?.defaultValue !== undefined ? '<default>' : '<null>';
   }
   /** Whether only the beginning of a value was read: it is not written back, copied into another row or compared with in SQL. */
-  const isCut = (record, row, column) => Boolean(record.result.cut?.some(place => place[0] === row && place[1] === column));
+  const cutOf = new WeakMap(), noSizes = new Map();
+  /** The values of a result that are cut, by their places, with their whole sizes where those are known. */
+  function cutSizes({ cut, cutSizes: sizes }) {
+    if (!cut?.length) return noSizes;
+    if (!cutOf.has(cut)) cutOf.set(cut, new Map(cut.map((place, at) => [place.join(), sizes?.[at]])));
+    return cutOf.get(cut);
+  }
+  const isCut = (record, row, column) => cutSizes(record.result).has(row + ',' + column);
   const cutMessage = name => `Only the beginning of ${name} was read, so it cannot be changed here.`;
+  /** The words that a cell of the grid shows, whether it is drawn or not. */
+  function shownText(record, row, index) {
+    const column = record.result.edit?.columns[index], pending = column && row.pending && Object.hasOwn(row.pending, column.name) ? row.pending[column.name] : undefined;
+    if (!row.wrong?.has(index) && (pending?.kind === 'default' || row.inserted && !pending)) return untouchedValue(column, pending);
+    const value = localRowValue(record, row, index);
+    if (value === null) return '<null>';
+    const type = !pending && !row.wrong?.has(index) && !row.inserted ? columnDisplayType(record, index) : 'number', shown = type !== 'number' && timestampText(value, type) || text(value);
+    return centralTable ? shown : shown.replace(/\r\n|\r|\n/gu, '⏎');
+  }
   function presentDataCell(cell, record, row, index, enabled) {
     const column = record.result.edit?.columns[index];
     const pending = column && row.pending && Object.hasOwn(row.pending, column.name) ? row.pending[column.name] : undefined;
@@ -4519,8 +4888,9 @@
     // A row of the grid is one line high, so a line break is a character of its own there.
     if (!centralTable && cellPositions.get(cell)?.mode === 'grid' && /[\r\n]/u.test(cell.textContent)) cell.textContent = cell.textContent.replace(/\r\n|\r|\n/gu, '⏎');
     if (isCut(record, row.index, index)) {
+      if (cellPositions.get(cell)?.mode === 'grid') cell.prepend(cutLabel(value, cutSizes(record.result).get(row.index + ',' + index)));
       cell.title = 'Only the beginning of this value was read.';
-      if (enabled && column?.editable && !row.deleted) refuseCutCell(cell, record, column);
+      if (!row.deleted) shownCellOf(cell, value, () => enabled && column?.editable ? [cutMessage(column.name)] : refusalOf(record, index));
       return;
     }
     if ((enabled || canBeginImplicitCell(record)) &&
@@ -4530,17 +4900,28 @@
         const edits = [column.nullable && 'Control+Alt+N', !column.required && !column.autoIncrement && 'Control+Alt+D'].filter(Boolean);
         if (edits.length) cell.setAttribute('aria-keyshortcuts', [cell.getAttribute('aria-keyshortcuts'), ...edits].join(' '));
       }
-    }
+    } else if (!row.deleted && !(column?.editable && record.result.edit.canEdit)) shownCellOf(cell, value, () => refusalOf(record, index));
   }
 
-  /** The keys that open a cell say why this one stays closed. */
-  function refuseCutCell(cell, record, column) {
-    const refuse = () => { record.gridError = { message: cutMessage(column.name) }; render(cellPositions.get(cell)); };
-    cell.ondblclick = refuse;
+  const inBytes = size => { const step = size < 1000 ? 0 : size < 1e6 ? 1 : size < 1e9 ? 2 : 3; return Math.round(size / 1000 ** step * 100) / 100 + ['B', 'kB', 'MB', 'GB'][step]; };
+  /** How much of a value was read, in front of it. */
+  function cutLabel(value, size) {
+    const label = document.createElement('span'), shown = String(value), part = inBytes(/^0x(?:[\da-f]{2})*$/iu.test(shown) ? (shown.length - 2) / 2 : shown.length);
+    label.className = 'cut-size';
+    label.textContent = size ? `${part} of ${inBytes(size)}` : 'first ' + part;
+    Object.assign(label.style, { padding: '0 4px', marginInlineEnd: '3px', borderRadius: '4px', color: 'var(--vscode-descriptionForeground)', background: 'color-mix(in srgb, var(--vscode-foreground) 12%, transparent)' });
+    return label;
+  }
+
+  /** The keys that open a cell open this one to be read. */
+  function shownCellOf(cell, value, why) {
+    if (centralTable || cellPositions.get(cell)?.mode !== 'grid') return;
+    const open = () => { if (!editingCell) openShownCell(cell, value, why()); };
+    cell.ondblclick = event => { if (!event?.target.closest('.inline-cell-input')) open(); };
     cell.onkeydown = event => {
-      if (event.target !== cell || event.isComposing || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey || !['Enter', 'F2'].includes(event.key)) return;
+      if (event.target !== cell || event.isComposing || event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || !isEditKey(event)) return;
       event.preventDefault(); event.stopPropagation();
-      if (!event.repeat) refuse();
+      if (!event.repeat) open();
     };
   }
 
@@ -4549,7 +4930,10 @@
   function fillGridCell(cell, record, row, index, enabled) {
     cell.className = ['result-pinned', 'result-pinned-end', 'result-cell-selected', 'result-cell-range-selected'].filter(name => cell.classList.contains(name)).join(' ');
     cell.setAttribute('aria-keyshortcuts', gridCellKeys);
+    const focused = focusedElement() === cell;
     presentDataCell(cell, record, row, index, enabled);
+    // The value took the place of the field that had the focus.
+    if (focused && focusedElement() !== cell) cell.focus({ preventScroll: true });
   }
   /** The number and the color of a row with changes. */
   function markGridRow(line, record, row, failed) {
@@ -4561,11 +4945,11 @@
     line.classList.toggle('failed', failed.has(row.id));
   }
 
-  function registerDataCell(cell, record, row, column, mode) {
+  function cellPlace(record, row, column, mode) {
     const { edit, relatedRows, browse } = record.result;
-    cellPositions.set(cell, { result: record.id, model: (edit || relatedRows)?.modelId,
-      window: browse?.window?.id, mode, rowId: row.id, number: row.number, inserted: row.inserted, column });
+    return { result: record.id, model: (edit || relatedRows)?.modelId, window: browse?.window?.id, mode, rowId: row.id, number: row.number, inserted: row.inserted, column };
   }
+  const registerDataCell = (cell, record, row, column, mode) => { cellPositions.set(cell, cellPlace(record, row, column, mode)); };
 
   function sameCellRow(candidate, position) {
     if (!candidate || !position || candidate.result !== position.result || candidate.mode !== position.mode ||
@@ -4681,7 +5065,7 @@
     cell.tabIndex = 0;
     cell.classList.add('result-cell-selected');
     const position = cellPositions.get(cell);
-    position.place = cell.closest('tr')?.sectionRowIndex;
+    position.place = lineOf(cell)?.index;
     selectedCells.set(position.result, position);
     // The keyboard going to a cell outside of what is selected selects that cell alone.
     if (!gridSelectionHeld && position.result === current()?.id && gridSelections.has(position.result) && !cell.classList.contains('result-cell-range-selected')) clearGridRange();
@@ -4697,11 +5081,22 @@
   function focusGridCell(cell) {
     if (!cell?.isConnected) return;
     cell.focus({ preventScroll: true });
+    showGridCell(cell);
+  }
+  /** Brings a cell into sight, from under the head and the pinned columns too, which stand over the others. */
+  function showGridCell(cell) {
     cell.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const line = lineOf(cell), grid = $('grid'), head = grid.querySelector('thead th');
+    if (!line || !head) return;
+    const own = cell.getBoundingClientRect(), under = head.getBoundingClientRect().bottom - own.top;
+    if (under > 0) grid.scrollTop -= under;
+    if (cell.classList.contains('result-pinned')) return;
+    const beside = ([...line.cells].findLast(item => item.classList.contains('result-pinned')) ?? line.cells[0]).getBoundingClientRect().right - own.left;
+    if (beside > 0) grid.scrollLeft -= beside;
   }
 
   function selectGridRow(cell, lead = cell.parentElement.cells[1]) {
-    selectGridCells(new Set([cell.parentElement]), 'all', cell.parentElement.cells[cell.parentElement.cells.length - 1], lead);
+    selectGridCells(new Set([lineOf(cell)]), 'all', cell.parentElement.cells[cell.parentElement.cells.length - 1], lead);
   }
 
   function removeGridDraftChange(item, record, position, wholeRow) {
@@ -4741,27 +5136,25 @@
     if (!reverted) return;
     if (!wholeGridRows(gridSelections.get(record.id))) clearGridRange();
     // A reverted new row disappears; the focus moves to the same column of the row now in its place, as in DataGrip.
-    const visibleRows = [...$('grid').querySelectorAll('tbody tr:not([hidden])')];
-    const rowIndex = visibleRows.findIndex(row => [...row.querySelectorAll('[data-result-cell]')]
-      .some(candidate => sameCellRow(cellPositions.get(candidate), position)));
+    const rowIndex = lineAt(position)?.at ?? 0;
     changed(record, position);
-    const focused = document.activeElement;
+    const focused = focusedElement();
     if (focused?.isConnected && focused.hasAttribute?.('data-result-cell')) return;
-    const rows = [...$('grid').querySelectorAll('tbody tr:not([hidden])')];
-    const row = rows[Math.min(Math.max(rowIndex, 0), rows.length - 1)];
-    const cells = [...(row?.querySelectorAll('[data-result-cell]') || [])];
-    const target = cells.find(candidate => cellPositions.get(candidate)?.column === position.column) || cells[0];
-    if (target) focusGridCell(target);
+    focusLineCell(gridLines[Math.min(rowIndex, gridLines.length - 1)], position.column);
   }
 
-  function stageCell(record, { inserted, rowId, column }, cell) {
+  const stageCell = (record, place, cell) => stageCells(record, [[place, cell]]);
+  /** Puts values into cells, all of them or none. */
+  function stageCells(record, values) {
     const item = draft(record);
     const candidate = { ...item, updates: new Map(item.updates), inserts: item.inserts.map(row => ({ ...row, values: { ...row.values } })) };
-    if (inserted) {
-      const row = candidate.inserts.find(row => row.id === rowId);
-      if (!row) throw Error('This draft row is no longer available. Select a row again.');
-      row.values = { ...row.values, [column.name]: cell };
-    } else candidate.updates.set(rowId, { ...candidate.updates.get(rowId), [column.name]: cell });
+    for (const [{ inserted, rowId, column }, cell] of values) {
+      if (inserted) {
+        const row = candidate.inserts.find(row => row.id === rowId);
+        if (!row) throw Error('This draft row is no longer available. Select a row again.');
+        row.values = { ...row.values, [column.name]: cell };
+      } else candidate.updates.set(rowId, { ...candidate.updates.get(rowId), [column.name]: cell });
+    }
     if (new TextEncoder().encode(JSON.stringify(changes(candidate))).length > 1024 * 1024) {
       throw Error('The local change set must be at most 1 MiB. Apply the current batch first.');
     }
@@ -4769,7 +5162,7 @@
       throw Error('This change would exceed the table tab recovery limit. Submit a smaller batch first.');
     }
     item.updates = candidate.updates; item.inserts = candidate.inserts;
-    dropWrongValues(record, rowId, inserted, record.result.edit.columns.findIndex(item => item.name === column.name));
+    if (wrongCells(record)) for (const [{ inserted, rowId, column }] of values) dropWrongValues(record, rowId, inserted, record.result.edit.columns.findIndex(item => item.name === column.name));
   }
 
   function stageGridValue(record, cell, position, kind) {
@@ -4863,7 +5256,13 @@
     };
     handle.ondblclick = event => {
       event.preventDefault(); event.stopPropagation();
-      const cells = [th, ...$('grid').querySelectorAll(`tbody tr:not([hidden]) td[data-result-column="${index}"]`)];
+      // Of many rows those are measured that stand there and the one with the most characters.
+      if (gridSheet?.isWhole === false && gridLines.length) {
+        let longest = gridLines[0], most = 0;
+        for (const line of gridLines) { const length = shownText(record, line.row, index).length; if (length > most) { most = length; longest = line; } }
+        drawLines([longest]);
+      }
+      const cells = [th, ...gridLines.filter(line => line.tr).map(line => line.cell(index)).filter(Boolean)];
       // A fixed-layout cell is never narrower than its column, so measure what it holds instead of the cell.
       const content = cell => {
         const style = getComputedStyle(cell);
@@ -5098,17 +5497,15 @@
     if (!match || !match[1] && !match[2] || !visible.length) return closeRowPicker();
     const column = match[2] ? visible[Math.min(Math.max(Number(match[2]), 1), visible.length) - 1] : rowPicker.position?.column ?? visible[0];
     const number = Math.min(Math.max(match[1] ? Number(match[1]) : rowPicker.position?.number ?? first, first), last), index = number - first;
-    const row = $('grid').querySelector(`[data-result-row-index="${index}"]`), target = row?.cells[visible.indexOf(column) + 1];
-    if (!target || !cellPositions.has(target)) return closeRowPicker();
-    const state = queryPages.get(record.id), loaded = resultRows(record).filter(item => localFilterVisible(record, item)).findIndex(item => item.number === number);
-    if (!row.hidden || record.result.browse || !state?.enabled || loaded < 0) return closeRowPicker(row.hidden ? undefined : target);
+    const line = lineWith(index), state = queryPages.get(record.id), loaded = resultRows(record).filter(item => localFilterVisible(record, item)).findIndex(item => item.number === number);
+    if (line || record.result.browse || !state?.enabled || loaded < 0) return closeRowPicker(line?.cell(column));
     state.page = Math.floor(loaded / state.pageSize);
     state.start = (state.offset ?? 0) + state.page * state.pageSize;
     rowPicker = undefined;
     $('result-row-picker').close();
     clearGridRange();
     render();
-    focusGridCell($('grid').querySelector(`[data-result-row-index="${index}"]`)?.cells[visible.indexOf(column) + 1]);
+    focusGridCell(lineWith(index)?.cell(column));
   }
 
   function openGridFind(record, cell) {
@@ -5117,7 +5514,7 @@
       const browse = record.result.browse;
       resultFind = { id: record.id, window: browse?.window?.id, model: record.result.edit?.modelId,
         position: cellPositions.get(cell), pageStart: browse?.window && browse.pageSize
-          ? Math.floor((cell?.parentElement?.sectionRowIndex || 0) / browse.pageSize) * browse.pageSize : 0 };
+          ? Math.floor((lineOf(cell)?.index || 0) / browse.pageSize) * browse.pageSize : 0 };
       input.value = '';
     }
     $('result-find').hidden = false;
@@ -5144,11 +5541,12 @@
     }
     const grid = $('grid');
     grid.querySelector('.result-find-match')?.classList.remove('result-find-match');
-    const needle = $('result-find-input').value.toLowerCase();
-    let rows = Array.from(grid.querySelector('tbody')?.rows || []);
-    if (resultFind.window) rows = rows.slice(resultFind.pageStart, resultFind.pageStart + result.browse.pageSize);
-    rows = rows.filter(row => !row.hidden);
-    const matches = needle ? rows.flatMap(row => [...row.cells].slice(1)).filter(cell => cell.textContent.toLowerCase().includes(needle)) : [];
+    const needle = $('result-find-input').value.toLowerCase(), wide = gridColumns.length;
+    const lines = !resultFind.window ? gridLines : gridLines.filter(line => line.index >= resultFind.pageStart && line.index < resultFind.pageStart + result.browse.pageSize);
+    // The cells by their numbers, row after row. Going from one to the next asks for the same ones again.
+    const isSame = resultFind.lines === gridLines && resultFind.needle === needle, matches = isSame ? resultFind.matches : [];
+    if (!isSame) Object.assign(resultFind, { lines: gridLines, needle, matches });
+    if (needle && !isSame) for (const line of lines) for (let at = 0; at < wide; at++) if (shownText(record, line.row, gridColumns[at]).toLowerCase().includes(needle)) matches.push(line.at * wide + at);
     const status = $('result-find-status');
     $('result-find-previous').disabled = $('result-find-next').disabled = matches.length < 2;
     if (!matches.length) {
@@ -5156,14 +5554,13 @@
       status.textContent = needle ? 'No matches on this page' : '';
       return;
     }
-    const previous = matches.findIndex(cell => sameCellRow(cellPositions.get(cell), resultFind.match) &&
-      cellPositions.get(cell).column === resultFind.match.column);
+    const found = resultFind.match && lineAt(resultFind.match), previous = found ? matches.indexOf(found.at * wide + gridColumns.indexOf(resultFind.match.column)) : -1;
     const index = previous < 0 ? (step < 0 ? matches.length - 1 : 0) : (previous + step + matches.length) % matches.length;
-    const cell = matches[index];
-    resultFind.match = cellPositions.get(cell);
+    const line = gridLines[Math.floor(matches[index] / wide)], column = gridColumns[matches[index] % wide], cell = line.cell(column);
+    resultFind.match = { ...cellPositions.get(cell), line };
     cell.classList.add('result-find-match');
     status.textContent = `${index + 1} of ${matches.length} matches`;
-    if (scroll) cell.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (scroll) showGridCell(cell);
   }
 
   function updateCellTools(cell) {
@@ -5179,7 +5576,7 @@
   // The row of the captured result that a grid cell shows. Local sorting changes the order on screen, not the result.
   function sourceRowIndex(cell) {
     const value = cell?.parentElement?.dataset.sourceRow;
-    return value === undefined ? cell.parentElement.sectionRowIndex : Number(value);
+    return value === undefined ? Number(cell.parentElement.dataset.resultRowIndex) : Number(value);
   }
 
   // Quick Documentation of the selected cells, as DataGrip 2026.3 shows it below them: one value as a block, more as a table under the
@@ -5231,24 +5628,27 @@
     valueDocMenu = menu;
     menu.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
   }
+  const DOCUMENTED = 500;
   function showValueDoc(record, cell, position) {
     if (!cell?.isConnected || !position || position.inserted) return;
-    const chosen = selectedGridCells().filter(item => cellPositions.get(item)?.result === record.id && item.parentElement?.dataset.sourceRow !== undefined);
-    const cells = chosen.includes(cell) ? chosen : [cell], key = cells.map(item => cellPositions.get(item).rowId + ':' + cellPositions.get(item).column).join(',');
-    const rows = [...new Set(cells.map(item => item.parentElement))], columns = [...new Set(cells.map(item => cellPositions.get(item).column))];
-    const valueOf = (row, column) => [...row.children].find(item => cellPositions.get(item)?.column === column)?.textContent ?? '';
-    const every = [...rows[0].children].map(item => cellPositions.get(item)?.column).filter(column => column !== undefined);
-    const regular = { head: columns.map(column => record.result.columns[column]), rows: rows.map(row => columns.map(column => valueOf(row, column))) };
-    const transposed = { head: ['Column', ...rows.map((row, at) => `Value (${at + 1})`)],
-      rows: every.map(column => [record.result.columns[column], ...rows.map(row => valueOf(row, column))]) };
+    const own = lineOf(cell), choice = gridChoice(), isChosen = choice.lines.includes(own) && choice.columns.includes(position.column);
+    const lines = isChosen ? choice.lines.filter(({ row }) => !row.inserted) : [own], columns = isChosen ? choice.columns : [position.column], isOne = lines.length * columns.length === 1;
+    // It shows so many rows and says how many more there are.
+    const rows = lines.slice(0, DOCUMENTED), more = lines.length - rows.length, rest = more ? `${more.toLocaleString('en-US')} more rows` : '';
+    const key = JSON.stringify([record.id, lines.length, columns, rows.map(line => line.key), lines.at(-1).key]), valueOf = (line, column) => shownText(record, line.row, column);
+    const regular = { head: columns.map(column => record.result.columns[column]), rows: rows.map(line => columns.map(column => valueOf(line, column))) };
+    const transposed = { head: ['Column', ...rows.map((line, at) => `Value (${at + 1})`)],
+      rows: gridColumns.map(column => [record.result.columns[column], ...rows.map(line => valueOf(line, column))]) };
+    if (rest) { regular.rows.push(columns.map((column, at) => at ? '' : rest)); transposed.head.push(rest); for (const row of transposed.rows) row.push(''); }
     if (valueDoc && valueDocKey === key || !documentationOptions.popupFirst) {
       // The Documentation tool window shows the same cells under the range of their rows and columns, as DataGrip 2026.3 names its tab.
-      const numbers = cells.map(item => cellPositions.get(item).number), places = cells.map(item => cellPositions.get(item).column + 1);
-      const from = `${Math.min(...numbers)}x${Math.min(...places)}`, to = `${Math.max(...numbers)}x${Math.max(...places)}`;
+      let [low, high] = [Infinity, 0];
+      for (const { row } of lines) { low = Math.min(low, row.number); high = Math.max(high, row.number); }
+      const from = `${low}x${Math.min(...columns) + 1}`, to = `${high}x${Math.max(...columns) + 1}`;
       closeValueDoc();
       send('documentResultCell', { revision: record.chart?.revision, rowNumber: position.number, column: position.column,
         modelId: position.model, rowId: position.rowId, windowId: position.window,
-        view: { range: from === to ? `[${from}]` : `[${from}..${to}]`, ...(cells.length === 1 && { single: cell.textContent }), regular, transposed,
+        view: { range: from === to ? `[${from}]` : `[${from}..${to}]`, ...(isOne && { single: valueOf(own, position.column) }), regular, transposed,
           mode: valueDocTransposed ? 'transposed' : 'regular' } });
       return;
     }
@@ -5266,16 +5666,16 @@
     const fill = () => {
       link.textContent = valueDocTransposed ? 'Regular mode' : 'Transposed mode';
       if (valueDocTransposed) body.replaceChildren(table(transposed.head, transposed.rows));
-      else if (cells.length === 1) body.replaceChildren(Object.assign(document.createElement('pre'), { textContent: cell.textContent }));
+      else if (isOne) body.replaceChildren(Object.assign(document.createElement('pre'), { textContent: valueOf(own, position.column) }));
       else body.replaceChildren(table(regular.head, regular.rows));
     };
     link.addEventListener('click', event => { event.preventDefault(); valueDocTransposed = !valueDocTransposed; fill(); });
     popup.addEventListener('pointerdown', event => event.stopPropagation());
-    const more = Object.assign(document.createElement('button'), { type: 'button', className: 'result-value-doc-more', title: 'More', textContent: '⋮' });
-    more.setAttribute('aria-label', 'More'); more.setAttribute('aria-haspopup', 'menu');
-    more.addEventListener('click', () => { if (valueDocMenu) closeValueDocMenu(); else openValueDocMenu(more); });
-    fill(); popup.append(link, body, more); document.body.appendChild(popup);
-    const boxes = cells.map(item => item.getBoundingClientRect()), left = Math.min(...boxes.map(box => box.left));
+    const button = Object.assign(document.createElement('button'), { type: 'button', className: 'result-value-doc-more', title: 'More', textContent: '⋮' });
+    button.setAttribute('aria-label', 'More'); button.setAttribute('aria-haspopup', 'menu');
+    button.addEventListener('click', () => { if (valueDocMenu) closeValueDocMenu(); else openValueDocMenu(button); });
+    fill(); popup.append(link, body, button); document.body.appendChild(popup);
+    const boxes = lines.filter(line => line.tr).flatMap(line => columns.map(column => line.cell(column).getBoundingClientRect())), left = Math.min(...boxes.map(box => box.left));
     const top = Math.min(...boxes.map(box => box.top)), bottom = Math.max(...boxes.map(box => box.bottom)), height = popup.offsetHeight;
     popup.style.left = Math.max(0, Math.min(left, window.innerWidth - popup.offsetWidth)) + 'px';
     popup.style.top = (bottom + height > window.innerHeight && top - height >= 0 ? top - height : bottom) + 'px';
@@ -5316,9 +5716,8 @@
     const position = cellPositions.get(cell), record = current();
     if (record?.id !== position.result) return;
     // Ctrl+C with several cells selected: the values of one column one per line, more columns with the chosen data extractor.
-    const chosen = single ? selectedGridCells().filter(item => item.parentElement.dataset.sourceRow !== undefined) : [];
-    if (chosen.length > 1) {
-      const rows = [...new Set(chosen.map(sourceRowIndex))], columns = [...new Set(chosen.map(item => cellPositions.get(item).column))];
+    const { lines, columns } = single ? gridChoice() : NOTHING, rows = lines.filter(({ row }) => !row.inserted).map(({ row }) => row.index);
+    if (rows.length * columns.length > 1) {
       vscode.postMessage({ type: 'copySelection', id: record.id, revision: record.chart?.revision,
         row: rows[0], rows, ...(columns.length === 1 ? { column: columns[0] } : { columns }) });
       return;
@@ -5344,7 +5743,7 @@
       return;
     }
     updateResultLayout(layout => {
-      layout.row = cell.parentElement.sectionRowIndex;
+      layout.row = Number(cell.parentElement.dataset.resultRowIndex);
       layout.mode = 'record';
     });
     $('result-view').focus({ preventScroll: true });
@@ -5360,26 +5759,161 @@
     if (restoreFocus && cell.isConnected) cell.focus({ preventScroll: true });
   }
 
-  const shownGridRows = () => [...$('grid').querySelectorAll('table.result-grid-sized > tbody > tr:not([hidden])')].filter(row => row.cells.length > 1);
-  const gridRowKey = row => { const { inserted, window, rowId, number } = cellPositions.get(row.cells[1]); return (inserted ? '+' : '') + (window || rowId === undefined ? number : 'id ' + rowId); };
-  const gridRowScope = row => { const { window, model } = cellPositions.get(row.cells[1]); return window ?? model; };
+  // The rows that the grid shows, in their order: `gridLines`, without those that a filter or a page hides. A grid with more cells than WHOLE is
+  // drawn only around the place that is seen, with empty space of the same height for the rows between. What works with the rows goes through the
+  // lines; the elements of a row that is not drawn are made when somebody asks for its `cells`.
+  const WHOLE = 20000, SPARE = 24;
+  let gridLines = [], gridColumns = [], gridSheet, lineByKey, seenHeight = 26, sheetObserver, gridChosen;
+  const lineOfRow = new WeakMap(), lineOf = cell => lineOfRow.get(cell?.parentElement), gridRowKey = ({ inserted, window, rowId, number }) => (inserted ? '+' : '') + (window || rowId === undefined ? number : 'id ' + rowId);
   const gridColumnOf = cell => Number(cell.dataset.resultColumn);
   const wholeGridRows = selection => selection?.columns === 'all';
+  class GridLine {
+    constructor(record, row, index) { this.record = record; this.row = row; this.index = index; this.at = index; this.isHidden = false; this.tr = undefined; this.name = undefined; }
+    get key() { return this.name ??= gridRowKey({ inserted: this.row.inserted, window: this.record.result.browse?.window?.id, rowId: this.row.id, number: this.row.number }); }
+    get cells() { if (!this.tr) drawLines([this]); return this.tr.cells; }
+    cell(index) { const at = gridColumns.indexOf(index); return at < 0 ? undefined : this.cells[at + 1]; }
+    place(index) { return cellPlace(this.record, this.row, index, 'grid'); }
+  }
+  const lineWith = index => gridLines[0]?.index === 0 && gridLines[index]?.index === index ? gridLines[index] : gridLines.find(line => line.index === index);
+  /** The line of a cell's place, drawn or not. */
+  function lineAt(position) {
+    if (!gridLines.length || position?.mode !== 'grid' || position.result !== gridLines[0].record.id) return undefined;
+    const { model, window } = gridLines[0].place();
+    if (window !== position.window || !window && model !== position.model) return undefined;
+    // Nearly always it is where it was, and then the names of the other rows are not needed.
+    const key = gridRowKey(position), same = lineWith(position.place ?? position.number - rowNumber(gridLines[0].record.result, 0));
+    if (same?.key === key) return same;
+    lineByKey ??= new Map(gridLines.map(line => [line.key, line]));
+    return lineByKey.get(key);
+  }
+  /** Takes the lines that are shown now. */
+  function useLines(lines) {
+    gridLines = lines;
+    lineByKey = undefined;
+    for (const [at, line] of lines.entries()) line.at = at;
+  }
+  function forgetLines() { gridLines = []; gridColumns = []; gridSheet = lineByKey = gridChosen = undefined; }
+
+  /** The rows a hidden part of a sheet stands for keep their place as empty space. */
+  function gapRow(from, to) {
+    const row = document.createElement('tr'), cell = row.insertCell();
+    row.className = 'result-rows-gap';
+    row.setAttribute('aria-hidden', 'true');
+    cell.colSpan = gridColumns.length + 1;
+    Object.assign(cell.style, { height: (to - from) * seenHeight + 'px', padding: '0', border: '0', background: 'none' });
+    gridSheet.gaps.set(row, from);
+    return row;
+  }
+  /** Leaves these lines drawn and no others. An element that stays is not moved, because it would lose the focus. */
+  function putLines(drawn) {
+    const { body, make, gaps } = gridSheet, next = [], fresh = [];
+    let at = 0;
+    for (const line of [...drawn].sort((a, b) => a.at - b.at)) {
+      if (line.at > at) next.push(gapRow(at, line.at));
+      if (!line.tr) { make(line); fresh.push(line); }
+      next.push(line.tr);
+      at = line.at + 1;
+    }
+    if (at < gridLines.length) next.push(gapRow(at, gridLines.length));
+    const stays = new Set(next);
+    for (const row of [...body.children]) {
+      if (stays.has(row)) continue;
+      const line = lineOfRow.get(row);
+      if (line?.tr === row) line.tr = undefined;
+      gaps.delete(row);
+      row.remove();
+    }
+    let child = body.firstElementChild;
+    for (const row of next) if (child === row) child = child.nextElementSibling; else body.insertBefore(row, child);
+    gridSheet.drawn = drawn;
+    const selection = gridSelections.get(current()?.id);
+    for (const line of fresh) {
+      if (selection) paintLine(line, selection);
+      colorLine(line);
+      if (resultFind?.match && resultFind.match.line === line) line.cell(resultFind.match.column)?.classList.add('result-find-match');
+    }
+    if (fresh.length) paintInlineOthers();
+  }
+  const drawLines = lines => { if (gridSheet && !gridSheet.isWhole) putLines(new Set([...gridSheet.drawn, ...lines])); };
+  /** Draws what is seen now and some rows around it. The rows with the focus, an open editor or a menu stay as well. */
+  function drawSheet(isMeasured = false) {
+    const sheet = gridSheet, grid = $('grid');
+    if (!sheet || sheet.isWhole || !sheet.body.isConnected) return;
+    const box = grid.getBoundingClientRect(), seen = Math.ceil(box.height / seenHeight) || 0, spare = Math.max(SPARE, seen);
+    let first = 0;
+    for (const row of sheet.body.children) {
+      const { top, bottom } = row.getBoundingClientRect();
+      if (bottom <= box.top) continue;
+      first = lineOfRow.get(row)?.at ?? sheet.gaps.get(row) + Math.max(0, Math.floor((box.top - top) / seenHeight));
+      break;
+    }
+    if (sheet.from <= Math.max(0, first - spare / 2) && sheet.to >= Math.min(gridLines.length, first + seen + spare / 2)) return;
+    sheet.from = Math.max(0, first - spare);
+    sheet.to = Math.min(gridLines.length, first + seen + spare);
+    const drawn = new Set(gridLines.slice(sheet.from, sheet.to));
+    for (const node of [gridTabCell, editingCell?.inline, shownCell?.field, menuCell, quickCell, valueDocAt?.cell, gridDrag?.cell, gridDrag?.row, document.activeElement]) {
+      const line = lineOfRow.get(node?.closest?.('#grid tbody > tr'));
+      if (line && gridLines[line.at] === line) drawn.add(line);
+    }
+    putLines(drawn);
+    // The height that the empty places are counted with stays as long as some row has it: with another one all rows below would move.
+    const heights = isMeasured ? [] : [...drawn].filter(line => line.tr.isConnected && !line.tr.querySelector('.inline-editing')).map(line => line.tr.getBoundingClientRect().height), [height] = heights;
+    if (height > 0 && !heights.some(one => Math.abs(one - seenHeight) <= 0.01)) { seenHeight = height; putLines(drawn); sheet.from = sheet.to; drawSheet(true); }
+  }
+  /** Shows the rows that a changed filter lets through, without drawing the others anew. */
+  function refilterGrid(record, rows) {
+    if (!gridSheet) return;
+    const { every, isWhole } = gridSheet;
+    // The pages divide the rows that the filter leaves.
+    const pageRows = gridSheet.pageRows &&= renderQueryPaging(record, record.result, resultLayout(record), rows);
+    for (const line of every) {
+      const row = rows[line.index];
+      if (!row) continue;
+      line.isHidden = !localFilterVisible(record, row) || Boolean(pageRows && !pageRows.has(row));
+      if (isWhole) line.tr.hidden = line.isHidden;
+    }
+    const drawn = gridSheet.drawn;
+    useLines(every.filter(line => !line.isHidden));
+    for (const line of isWhole ? gridLines : drawn) {
+      line.tr.classList.toggle('result-row-alternate', !line.isHidden && line.at % 2 === 1);
+      if (!isWhole) line.tr.setAttribute('aria-rowindex', line.at + 2);
+    }
+    if (!isWhole) {
+      gridSheet.body.parentElement.setAttribute('aria-rowcount', gridLines.length + 1);
+      gridSheet.from = gridSheet.to = 0;
+      putLines(new Set([...drawn].filter(line => !line.isHidden)));
+      drawSheet();
+    }
+    // Of a selection other rows are there now, and other sums.
+    paintGridSelection();
+    // The chosen cell comes back with its row. While it is away Tab goes to the first one.
+    const place = selectedCells.get(record.id), chosen = place && lineAt(place)?.cell(place.column);
+    if (chosen) {
+      if (gridTabCell === chosen) return;
+      gridSelectionHeld = true;
+      try { setGridTabCell(chosen); } finally { gridSelectionHeld = false; }
+    } else if (gridLines.length) {
+      for (const cell of gridSheet.body.querySelectorAll('td[tabindex="0"]')) if (cell !== gridTabCell) cell.tabIndex = -1;
+      gridLines[0].cells[1].tabIndex = 0;
+    }
+  }
+  /** Brings a cell to the place that is seen and gives it the focus. */
+  const focusLineCell = (line, index) => focusGridCell(line?.cell(index) ?? line?.cells[1]);
 
   function clearGridRange() {
     const id = current()?.id;
-    if (!gridSelections.delete(id) && !selectedGridRange.length) return;
+    if (!gridSelections.delete(id) && !paintedRows.size) return;
     paintGridSelection();
   }
 
-  // Selects rows of the table times columns of the result; 'all' stays everything when the grid is drawn again.
+  // Selects lines of the table times columns of the result; 'all' stays everything when the grid is drawn again.
   // The anchor is the corner from which Shift goes on; the lead is the cell that gets the keyboard.
   function selectGridCells(rows, columns, anchor, lead = gridTabCell, show = true) {
-    const record = current(), list = shownGridRows();
-    if (!record?.result || !list.length) return;
-    const everyColumn = columns === 'all' || columns.size === list[0].cells.length - 1 && rows.size !== 0;
-    gridSelections.set(record.id, { rows: rows === 'all' ? rows : new Set([...rows].map(gridRowKey)), columns: everyColumn ? 'all' : columns,
-      scope: gridRowScope(list[0]), anchor: anchor && cellPositions.get(anchor) });
+    const record = current();
+    if (!record?.result || !gridLines.length) return;
+    const everyColumn = columns === 'all' || columns.size === gridColumns.length && rows.size !== 0;
+    gridSelections.set(record.id, { rows: rows === 'all' ? rows : new Set([...rows].map(line => line.key)), columns: everyColumn ? 'all' : columns,
+      scope: gridScope(), anchor: anchor && cellPositions.get(anchor) });
     paintGridSelection();
     if (!lead) return;
     gridSelectionHeld = true;
@@ -5390,22 +5924,20 @@
     } finally { gridSelectionHeld = false; }
   }
 
+  const gridScope = () => { const { window, model } = gridLines[0].place(); return window ?? model; };
+  const isChosenLine = (line, selection) => Boolean(selection) && !line.isHidden && (selection.rows === 'all' || selection.rows.has(line.key));
+  function paintLine(line, selection) {
+    const { tr } = line, isChosen = isChosenLine(line, selection), isWhole = isChosen && wholeGridRows(selection);
+    for (let at = 1; at < tr.cells.length; at++) tr.cells[at].classList.toggle('result-cell-range-selected', isChosen && (selection.columns === 'all' || selection.columns.has(gridColumnOf(tr.cells[at]))));
+    tr.classList.toggle('result-row-selected', isWhole);
+    if (isWhole) tr.setAttribute('aria-selected', 'true'); else tr.removeAttribute('aria-selected');
+    if (isChosen) paintedRows.add(line); else paintedRows.delete(line);
+  }
   function paintGridSelection() {
-    const record = current(), selection = gridSelections.get(record?.id), list = selection ? shownGridRows() : [];
-    for (const cell of selectedGridRange) cell.classList.remove('result-cell-range-selected');
-    for (const row of $('grid').querySelectorAll('tr.result-row-selected')) { row.classList.remove('result-row-selected'); row.removeAttribute('aria-selected'); }
-    selectedGridRange = [];
+    const record = current(), selection = gridSelections.get(record?.id);
     $('grid').querySelector('table.result-grid-sized')?.classList.toggle('result-grid-ranged', Boolean(selection));
-    for (const row of list) {
-      if (selection.rows !== 'all' && !selection.rows.has(gridRowKey(row))) continue;
-      for (let at = 1; at < row.cells.length; at++) {
-        const cell = row.cells[at];
-        if (selection.columns !== 'all' && !selection.columns.has(gridColumnOf(cell))) continue;
-        cell.classList.add('result-cell-range-selected');
-        selectedGridRange.push(cell);
-      }
-      if (wholeGridRows(selection)) { row.classList.add('result-row-selected'); row.setAttribute('aria-selected', 'true'); }
-    }
+    for (const line of [...paintedRows]) if (!line.tr) paintedRows.delete(line); else if (!isChosenLine(line, selection)) paintLine(line, selection);
+    if (selection) for (const line of gridSheet?.isWhole === false ? gridSheet.drawn : gridLines) if (isChosenLine(line, selection)) paintLine(line, selection);
     reportGridStatus();
     if (centralTable && record?.result && dockedFor(record).recordOpen &&
         dockedFor(record).recordTab === 'aggregates') renderDockedRecord(record);
@@ -5414,33 +5946,43 @@
 
   // Other rows than before (another page, the table read again) keep a selection only of all rows.
   function restoreGridSelection(record) {
-    const selection = gridSelections.get(record.id), [first] = shownGridRows();
-    if (selection && selection.rows !== 'all' && first && selection.scope !== gridRowScope(first)) gridSelections.delete(record.id);
-    selectedGridRange = [];
+    const selection = gridSelections.get(record.id);
+    if (selection && selection.rows !== 'all' && gridLines.length && selection.scope !== gridScope()) gridSelections.delete(record.id);
+    paintedRows.clear();
     paintGridSelection();
   }
 
   // Where Shift starts from: the anchor of the selection, else the cell with the keyboard.
   function gridAnchor() {
     const { anchor } = gridSelections.get(current()?.id) ?? {}, cell = anchor && findDataCell(anchor);
-    return cell && !cell.parentElement.hidden ? cell : gridTabCell?.isConnected ? gridTabCell : undefined;
+    return cell ? cell : gridTabCell?.isConnected && !lineOf(gridTabCell)?.isHidden ? gridTabCell : undefined;
   }
   const gridSpan = (list, one, other) => list.slice(Math.min(one, other), Math.max(one, other) + 1);
-  const rowsBetween = (one, other) => { const list = shownGridRows(); return new Set(gridSpan(list, list.indexOf(one.parentElement), list.indexOf(other.parentElement))); };
-  const columnsBetween = (one, other) => new Set(gridSpan([...other.parentElement.cells], one.cellIndex, other.cellIndex).map(gridColumnOf));
+  const rowsBetween = (one, other) => new Set(gridSpan(gridLines, lineOf(one).at, lineOf(other).at));
+  const columnsBetween = (one, other) => new Set(gridSpan(gridColumns, one.cellIndex - 1, other.cellIndex - 1));
+
+  // What is selected: rows times columns. Without a selection it is the cell with the keyboard alone.
+  const NOTHING = { lines: [], columns: [], size: 0 };
+  function gridChoice() {
+    const selection = gridSelections.get(current()?.id), line = lineOf(gridTabCell);
+    if (!selection) return line && !line.isHidden && gridTabCell.isConnected ? { lines: [line], columns: [gridColumnOf(gridTabCell)], size: 1 } : NOTHING;
+    if (gridChosen?.selection !== selection || gridChosen.from !== gridLines) {
+      const lines = selection.rows === 'all' ? gridLines : gridLines.filter(line => selection.rows.has(line.key)), columns = selection.columns === 'all' ? gridColumns : gridColumns.filter(index => selection.columns.has(index));
+      gridChosen = { selection, from: gridLines, lines, columns, size: lines.length * columns.length };
+    }
+    return gridChosen;
+  }
 
   // The selection as sets, which Ctrl+click adds to and takes away from.
   function chosenGridCells() {
-    const selection = gridSelections.get(current()?.id), list = shownGridRows();
-    if (!selection) return gridTabCell?.isConnected ? { rows: new Set([gridTabCell.parentElement]), columns: new Set([gridColumnOf(gridTabCell)]) } : { rows: new Set(), columns: new Set() };
-    return { rows: new Set(selection.rows === 'all' ? list : list.filter(row => selection.rows.has(gridRowKey(row)))),
-      columns: selection.columns === 'all' ? new Set([...list[0]?.cells ?? []].slice(1).map(gridColumnOf)) : new Set(selection.columns) };
+    const { lines, columns } = gridChoice(), selection = gridSelections.get(current()?.id);
+    return { rows: new Set(lines), columns: new Set(selection && selection.columns !== 'all' ? selection.columns : columns) };
   }
 
   function pressGridCell(cell, { shift, ctrl }) {
     const anchor = gridAnchor();
     if (shift && anchor) { selectGridCells(rowsBetween(anchor, cell), columnsBetween(anchor, cell), anchor, cell); return; }
-    const { rows, columns } = chosenGridCells(), row = cell.parentElement, column = gridColumnOf(cell);
+    const { rows, columns } = chosenGridCells(), row = lineOf(cell), column = gridColumnOf(cell);
     if (!ctrl || !rows.size) { clearGridRange(); focusGridCell(cell); return; }
     if (rows.has(row) && columns.has(column)) { rows.delete(row); columns.delete(column); } else { rows.add(row); columns.add(column); }
     selectGridCells(rows.size && columns.size ? rows : new Set(), rows.size && columns.size ? columns : new Set(), cell, cell);
@@ -5448,18 +5990,19 @@
   function pressGridRow(row, { shift, ctrl }) {
     const anchor = gridAnchor(), first = row.cells[1], last = cells => cells[cells.length - 1];
     if (shift && anchor) { selectGridCells(rowsBetween(anchor, first), 'all', last(anchor.parentElement.cells), first); return; }
-    let rows = new Set([row]);
+    const line = lineOf(first);
+    let rows = new Set([line]);
     if (ctrl && gridTabCell?.isConnected) {
       const chosen = chosenGridCells(), whole = chosen.columns.size === row.cells.length - 1;
       rows = chosen.rows;
-      if (whole && rows.has(row)) rows.delete(row); else rows.add(row);
+      if (whole && rows.has(line)) rows.delete(line); else rows.add(line);
     }
     selectGridCells(rows, rows.size ? 'all' : new Set(), last(row.cells), first);
   }
   function pressGridColumn(index, { shift, ctrl }) {
-    const list = shownGridRows(), at = list[0] && [...list[0].cells].findIndex((cell, place) => place && gridColumnOf(cell) === index);
-    if (!(at > 0)) return;
-    const anchor = gridAnchor(), first = list[0].cells[at], end = list[list.length - 1];
+    const at = gridColumns.indexOf(index) + 1;
+    if (!at || !gridLines.length) return;
+    const anchor = gridAnchor(), first = gridLines[0].cells[at], end = gridLines[gridLines.length - 1];
     if (shift && anchor) { selectGridCells('all', columnsBetween(anchor, first), end.cells[anchor.cellIndex], first, false); return; }
     let columns = new Set([index]);
     if (ctrl && gridTabCell?.isConnected) {
@@ -5468,22 +6011,22 @@
     }
     selectGridCells(columns.size ? 'all' : new Set(), columns, end.cells[at], first, false);
   }
-  const everyGridCell = () => { const { rows, columns } = chosenGridCells(), list = shownGridRows(); return rows.size === list.length && columns.size === list[0]?.cells.length - 1; };
+  const everyGridCell = () => { const { lines, columns } = gridChoice(); return lines.length > 0 && lines.length === gridLines.length && columns.length === gridColumns.length; };
   // The corner selects everything, or nothing when everything is selected.
   function pressGridCorner() {
-    const list = shownGridRows(), end = list[list.length - 1];
+    const end = gridLines[gridLines.length - 1];
     if (!end) return;
     const nothing = everyGridCell();
-    selectGridCells(nothing ? new Set() : 'all', nothing ? new Set() : 'all', list[0].cells[1], end.cells[end.cells.length - 1], false);
+    selectGridCells(nothing ? new Set() : 'all', nothing ? new Set() : 'all', gridLines[0].cells[1], end.cells[gridColumns.length], false);
   }
 
   // Ctrl+W goes from the cell to its column, its row and everything; Ctrl+Shift+W goes back.
   function growGridSelection(cell, shrink) {
-    const list = shownGridRows(), { rows, columns } = chosenGridCells(), row = cell.parentElement, wide = row.cells.length - 1;
-    const step = rows.size === list.length && columns.size === wide ? 3 : columns.size === wide ? 2 : rows.size === list.length ? 1 : 0;
+    const { lines, columns } = gridChoice(), wide = gridColumns.length;
+    const step = lines.length === gridLines.length && columns.length === wide ? 3 : columns.length === wide ? 2 : lines.length === gridLines.length ? 1 : 0;
     const next = step + (shrink ? -1 : 1);
     if (next < 1) clearGridRange();
-    else if (next === 1) selectGridCells('all', new Set([gridColumnOf(cell)]), list[list.length - 1].cells[cell.cellIndex], cell);
+    else if (next === 1) selectGridCells('all', new Set([gridColumnOf(cell)]), gridLines[gridLines.length - 1].cells[cell.cellIndex], cell);
     else if (next === 2) selectGridRow(cell, cell);
     else if (next === 3) selectGridCells('all', 'all', cell, cell);
   }
@@ -5500,23 +6043,33 @@
   function gridRevertTargets(record, position, modelId) {
     const selection = gridSelections.get(record.id);
     if (!selection) return [[position, false]];
-    const cells = selectedGridCells().filter(cell => { const own = cellPositions.get(cell); return own.result === record.id && own.model === modelId; });
-    return wholeGridRows(selection) ? [...new Set(cells.map(cell => cell.parentElement))].map(row => [cellPositions.get(row.cells[1]), true])
-      : cells.map(cell => [cellPositions.get(cell), false]);
+    const { lines, columns } = gridChoice(), changed = lines[0]?.place().model === modelId ? lines.filter(({ row }) => row.inserted || row.deleted || row.pending || row.wrong) : [];
+    return wholeGridRows(selection) ? changed.map(line => [line.place(columns[0]), true])
+      : changed.flatMap(line => columns.map(index => [line.place(index), false]));
   }
 
-  function selectedExpressionCells(cell) {
-    const live = selectedGridRange.filter(item => item.isConnected && item.classList.contains('editable'));
-    const columns = current()?.result?.edit?.columns;
-    const type = columns?.[cellPositions.get(cell)?.column]?.type;
-    return type && live.includes(cell) && live.every(item =>
-      columns[cellPositions.get(item)?.column]?.type === type) ? live : [cell];
+  /** The places of the selected cells that take a value together with this one: those that can be changed, when all of them have its type. */
+  function selectedExpressionPlaces(cell) {
+    const record = current(), own = cellPositions.get(cell), types = record?.result?.edit?.columns, { lines, columns } = gridSelections.has(record?.id) ? gridChoice() : NOTHING;
+    const type = types?.[own?.column]?.type;
+    if (!type || !columns.includes(own.column) || !lines.includes(lineOf(cell)) || !isEditablePlace(record, lineOf(cell).row, own.column)) return [own];
+    const places = [];
+    for (const line of lines) for (const index of columns) {
+      if (!isEditablePlace(record, line.row, index)) continue;
+      if (types[index].type !== type) return [own];
+      places.push(line.place(index));
+    }
+    return places;
   }
+  const isEditablePlace = (record, row, index) => {
+    const column = record.result.edit?.columns[index];
+    return Boolean(column && !row.deleted && gridSheet?.isEnabled && (row.inserted ? column.insertable ?? column.editable : column.editable) && !isCut(record, row.index, index));
+  };
 
-  function gridExpressionTarget(cell) {
-    const record = current(), position = cellPositions.get(cell);
+  function gridExpressionTarget(cell, position = cellPositions.get(cell)) {
+    const record = current();
     const column = record?.result?.edit?.columns?.[position?.column];
-    if (!record || !position || !column || !cell.classList.contains('editable')) return;
+    if (!record || !position || !column || cell && !cell.classList.contains('editable')) return;
     const row = draft(record).inserts.find(item => item.id === position.rowId);
     const pending = position.inserted ? row?.values?.[column.name]
       : draft(record).updates.get(position.rowId)?.[column.name];
@@ -5525,8 +6078,8 @@
       value: position.inserted ? pending?.text : record.result.rows[rowIndex]?.[position.column] };
   }
 
-  function stageSqlExpressionCells(cells, expression) {
-    const targets = cells.map(gridExpressionTarget);
+  function stageSqlExpressionCells(places, expression) {
+    const targets = places.map(place => gridExpressionTarget(undefined, place));
     if (targets.some(target => !target) || !targets.length ||
         targets.some(target => target.record !== targets[0].record || target.column.type !== targets[0].column.type)) return;
     const { record } = targets[0];
@@ -5543,7 +6096,7 @@
     const item = draft(record), before = { updates: item.updates, inserts: item.inserts };
     const previousCount = count(item), previousRevision = item.revision;
     try {
-      for (const { position, column } of targets) stageCell(record, { ...position, column }, { kind: 'expression', text: expression });
+      stageCells(record, targets.map(({ position, column }) => [{ ...position, column }, { kind: 'expression', text: expression }]));
       clearGridRange();
       changed(record, targets[0].position);
       if (targets.length === 1) submitCompletedCellImmediately(record, previousCount, previousRevision);
@@ -5705,7 +6258,7 @@
       for (const [, expression] of choices) {
         const keys = expression === 'NULL' ? 'Ctrl+Alt+N' : expression === 'DEFAULT' ? 'Ctrl+Alt+D' : '';
         add(expression, true, () => {
-          const selected = selectedExpressionCells(cell);
+          const selected = selectedExpressionPlaces(cell);
           closeCellMenu(true);
           stageSqlExpressionCells(selected, expression);
         }, keys, parent);
@@ -5885,8 +6438,8 @@
   function addGridRow() {
     if ($('edit-tools').hidden || $('add-row').disabled) return;
     $('add-row').click();
-    const inserted = $('grid').querySelector('tbody tr.inserted:last-child');
-    focusGridCell(inserted?.querySelector('[data-result-cell].editable') || inserted?.querySelector('[data-result-cell]'));
+    const cells = gridLines.at(-1)?.row.inserted ? [...gridLines.at(-1).cells].slice(1) : [];
+    focusGridCell(cells.find(cell => cell.classList.contains('editable')) || cells[0]);
   }
 
   // Clone Row adds a new row at the end with the row's values. As in the original, a generated key is left for the
@@ -5914,14 +6467,13 @@
     }
     item.inserts.push({ id: `new-${++item.next}`, values });
     changed(record);
-    const inserted = $('grid').querySelector('tbody tr.inserted:last-child');
-    focusGridCell([...(inserted?.querySelectorAll('[data-result-cell]') || [])].find(candidate =>
-        cellPositions.get(candidate)?.column === position.column) || inserted?.querySelector('[data-result-cell]'));
+    if (gridLines.at(-1)?.row.inserted) focusLineCell(gridLines.at(-1), position.column);
   }
 
   function copyAggregationResult(record) {
     if (current()?.id !== record.id || record.hasDraft || record.chart?.revision === undefined) return;
-    send('copyAggregate', { revision: record.chart.revision, text: gridAggregates(record).find(([name]) => name === aggregator)[1] ?? missingAggregate });
+    const values = gridAggregates(record, undefined, () => { if (current() === record) copyAggregationResult(record); });
+    if (values) send('copyAggregate', { revision: record.chart.revision, text: values.find(([name]) => name === aggregator)[1] ?? missingAggregate });
   }
 
   // Local Filter By Cell Value keeps only the loaded rows whose value in this column equals the cell's value.
@@ -5933,10 +6485,7 @@
     const state = localFilterState(record);
     state.enabled = true;
     state.rules.set(position.column, { selected: new Set([localValueKey(localRowValue(record, row, position.column))]) });
-    for (const element of $('grid').querySelectorAll('tbody tr[data-result-row-index]')) {
-      const candidate = rows[Number(element.dataset.resultRowIndex)];
-      if (candidate) element.hidden = !localFilterVisible(record, candidate);
-    }
+    refilterGrid(record, rows);
     $('grid').querySelector(`th[data-result-column="${position.column}"] .result-local-filter-icon`)?.setAttribute('aria-pressed', 'true');
     renderLocalFilterToolbar(record, rows, resultLayout(record));
   }
@@ -6094,8 +6643,8 @@
       (!result.browse.sortOptions?.columns || result.browse.sortOptions.columns.some(option => option.name === info.name)));
   }
 
-  const sortThroughOrderBy = record => Boolean(record.tableQuery || record.result.browse && localFilterState(record).sortViaOrderBy);
-  const appliedSort = record => record.tableQuery ? record.tableQuery.sort : sortThroughOrderBy(record) ? record.result.browse.sort || [] : localFilterState(record).sort;
+  const sortThroughOrderBy = record => Boolean((record.tableQuery || record.result?.browse) && record.result && localFilterState(record).sortViaOrderBy);
+  const appliedSort = record => !sortThroughOrderBy(record) ? localFilterState(record).sort : record.tableQuery ? record.tableQuery.sort : record.result.browse.sort || [];
   // ORDER BY names a table's columns. Sorting the loaded rows keeps the column's index too, because a query result can
   // have two columns of the same name.
   const sortRuleIndex = (record, rule) => Number.isInteger(rule.index) ? rule.index : record.result.columns.indexOf(rule.column);
@@ -6104,7 +6653,7 @@
   const columnSortRule = (record, index) => appliedSort(record)[columnSortRuleAt(record, index)];
 
   function sortBlocked(record) {
-    if (record.tableQuery) return tableQueryBlocked(record);
+    if (record.tableQuery && sortThroughOrderBy(record)) return tableQueryBlocked(record);
     if (record.result.browse && $('browse-tools').hidden) return true;
     if (sortThroughOrderBy(record)) return $('apply-browse').disabled;
     return Boolean(record.editBusy || draft(record).pendingRequestId || editingCell?.id === record.id);
@@ -6121,7 +6670,7 @@
       return;
     }
     if (!direction && !previous) return;
-    if (record.tableQuery) {
+    if (record.tableQuery && sortThroughOrderBy(record)) {
       queryTable(record, { order: [...other, ...(direction ? [{ column, direction }] : [])].map(rule => columnSql(record, rule.column) + (rule.direction === 'desc' ? ' DESC' : '')).join(', ') });
       return;
     }
@@ -6135,6 +6684,32 @@
     render();
   }
 
+  // A text of ORDER BY counts when a column has its mark from it. One that names expressions alone is left as it is.
+  const isSorted = record => appliedSort(record).length > 0;
+  const isMoved = layout => layout.order.some((index, place) => index !== place);
+  /** Whether Reset View has something to put back: a hidden, sorted, moved or resized column. A pinned one keeps it on as well, though it stays pinned. */
+  function canResetView(record) {
+    if (record.state !== 'done' || !record.result?.columns.length) return false;
+    const layout = resultLayout(record);
+    if (layout.mode === 'tree') return false;
+    // A sorting that is still being read would come back behind the reset.
+    if (record.tableQuery && [askedTableQuery, nextTableQuery].some(query => query?.order) || isSorted(record) && sortBlocked(record)) return false;
+    return isSorted(record) || layout.hidden.size > 0 || layout.pinned.size > 0 || isMoved(layout) || Object.keys(layout.widths).length > 0;
+  }
+  // Reset View: every column is there again at its place with its first width, and no column is sorted. Pinned columns, the local filter, the
+  // chosen cell and the way the rows are shown stay.
+  function resetView(record) {
+    if (current() !== record || !canResetView(record)) return;
+    if (isSorted(record)) {
+      if (!sortThroughOrderBy(record)) localFilterState(record).sort = [];
+      else if (record.tableQuery) queryTable(record, { order: '' });
+      else send('browseTable', { query: { page: 0, pageSize: normalPageSize(record.result.browse), sort: [], filters: record.result.browse.filters || [] } });
+    }
+    updateResultLayout((layout, shown) => {
+      layout.hidden.clear(); layout.widths = {}; layout.order = shown.result.columns.map((_, index) => index);
+      saveColumnLayout(shown, layout);
+    });
+  }
   // Clicking a header's sort mark cycles ascending, descending and unsorted. Alt+click keeps the other sorted columns.
   function sortTableColumn(record, index, stacked) {
     const previous = columnSortRule(record, index);
@@ -6143,8 +6718,7 @@
 
   // Select Column: every loaded cell of the column, as the original's header menu row and Ctrl+W do.
   function selectGridColumn(record, index) {
-    const cells = [...$('grid').querySelectorAll(`tbody tr:not([hidden]) td[data-result-column="${index}"]`)];
-    if (cells.length) selectGridCells('all', new Set([index]), cells[cells.length - 1], cells[0], false);
+    if (gridLines.length && gridColumns.includes(index)) selectGridCells('all', new Set([index]), gridLines.at(-1).cell(index), gridLines[0].cell(index), false);
   }
 
   function findDataCell(position) {
@@ -6155,15 +6729,13 @@
         return sameCellRow(candidate, position) && candidate.column === position.column;
       });
     }
-    const rows = grid.querySelector('table')?.tBodies[0]?.rows;
-    const row = rows && Array.from(rows).find(item => sameCellRow(cellPositions.get(item.cells[1]), position));
-    return row && !row.hidden && ([...row.cells].find(cell => cellPositions.get(cell)?.column === position.column) || row.cells[1]);
+    const line = lineAt(position);
+    return line && (line.cell(position.column) || line.cells[1]);
   }
 
   /** The cell that stands where the selected one stood. Rows that were read again, sorted or paged keep the selection at its place. */
   function cellAtPlace(position) {
-    const row = position.mode === 'grid' && !position.window && $('grid').querySelector('table')?.tBodies[0]?.rows[position.place];
-    return row && !row.hidden ? [...row.cells].find(cell => cellPositions.get(cell)?.column === position.column) : undefined;
+    return position.mode === 'grid' && !position.window && Number.isInteger(position.place) ? lineWith(position.place)?.cell(position.column) : undefined;
   }
 
   const loadsRows = record => Boolean(draft(record).pendingRequestId || record.paging);
@@ -6186,8 +6758,7 @@
     if (cell) cell.focus({ preventScroll: true });
     else if (loading) return;
     else if (waited && gridTabCell?.isConnected) {
-      const sameColumn = cellAtPlace(position) || Number.isInteger(position.column) &&
-        $('grid').querySelector(`tbody tr:not([hidden]) td[data-result-column="${position.column}"]`);
+      const sameColumn = cellAtPlace(position) || Number.isInteger(position.column) && gridLines[0]?.cell(position.column);
       (sameColumn || gridTabCell).focus({ preventScroll: true });
     }
     else if (renderedWindow && current()?.id === position.result) $('grid').focus({ preventScroll: true });
@@ -6266,11 +6837,33 @@
     return fields;
   }
 
-  function renderSnapshot(result, layout, columns) {
-    const grid = $('grid');
+  // So many cells each of them shows within about a second. A row is a column of Transpose, and many columns take far longer than many rows.
+  const SEEN_CELLS = { transpose: 20000, tree: 100000, text: 200000 }, SEEN_ACROSS = 1000, SEEN_TEXT = 4000000;
+  function rowsSeen({ rows }, { mode }, columns) {
+    const most = Math.min(rows.length, mode === 'transpose' ? SEEN_ACROSS : Infinity, Math.max(1, Math.floor(SEEN_CELLS[mode] / Math.max(1, columns.length))));
+    // The tree makes the values of a row when it is opened.
+    for (let at = 0, characters = 0; mode !== 'tree' && at < most; at++) {
+      for (const index of columns) characters += typeof rows[at][index] === 'string' ? rows[at][index].length : 0;
+      if (characters > SEEN_TEXT) return at + 1;
+    }
+    return most;
+  }
+  function renderSnapshot(result, layout) {
+    // A pinned column goes to the front of the table only.
+    const grid = $('grid'), columns = layout.order.filter(index => !layout.hidden.has(index));
+    // These views have an element for everything they show, so they take only so many rows, and say so.
+    const taken = rowsSeen(result, layout, columns), rows = result.rows.slice(0, taken);
+    if (result.rows.length > taken) {
+      const note = document.createElement('p');
+      note.className = 'result-rows-note';
+      note.setAttribute('role', 'note');
+      note.textContent = `Only the first ${taken.toLocaleString('en-US')} of ${result.rows.length.toLocaleString('en-US')} rows are shown here. The table shows all of them.`;
+      Object.assign(note.style, { margin: '0', padding: '4px 8px', position: 'sticky', left: '0', color: 'var(--vscode-descriptionForeground)' });
+      grid.append(note);
+    }
     if (layout.mode === 'tree') {
       const fragment = document.createDocumentFragment();
-      for (const [index, row] of result.rows.entries()) {
+      for (const [index, row] of rows.entries()) {
         const item = document.createElement('details'), label = document.createElement('summary');
         label.textContent = 'Row ' + rowNumber(result, index);
         item.className = 'result-tree-row';
@@ -6285,7 +6878,7 @@
       const output = document.createElement('pre');
       output.className = 'result-plain-text';
       const line = row => columns.map(index => typeof row[index] === 'number' ? text(row[index]) : JSON.stringify(row[index])).join('\t');
-      output.textContent = [line(result.columns), ...result.rows.map(line)].join('\n');
+      output.textContent = [line(result.columns), ...rows.map(line)].join('\n');
       grid.append(output);
     } else {
       const table = document.createElement('table'), head = table.createTHead().insertRow(), body = table.createTBody();
@@ -6293,7 +6886,7 @@
       const label = document.createElement('th');
       label.textContent = 'Column';
       head.append(label);
-      for (const [index] of result.rows.entries()) {
+      for (const [index] of rows.entries()) {
         const number = document.createElement('th');
         number.scope = 'col';
         number.textContent = 'Row ' + rowNumber(result, index);
@@ -6304,7 +6897,7 @@
         name.scope = 'row';
         name.textContent = result.columns[index];
         row.append(name);
-        for (const values of result.rows) presentValue(row.insertCell(), values[index]);
+        for (const values of rows) presentValue(row.insertCell(), values[index]);
       }
       grid.append(table);
     }
@@ -6800,7 +7393,7 @@
     return visible;
   }
 
-  function renderGrid(active, result, rows, enabled, layout, columns, pageRows) {
+  function renderGrid(active, result, rows, enabled, layout, columns, pageRows, scrolled) {
     const table = document.createElement('table'), head = table.createTHead().insertRow();
     const corner = document.createElement('th');
     corner.className = 'row-number';
@@ -6821,7 +7414,11 @@
     const pin = (cell, index) => {
       if (pins.has(index)) {
         cell.classList.add('result-pinned');
-        if (index === lastPinned) cell.classList.add('result-pinned-end');
+        if (index === lastPinned) {
+          cell.classList.add('result-pinned-end');
+          // One gray line, with the keyboard in the grid or not.
+          cell.style.boxShadow = 'inset -1px 0 color-mix(in srgb, var(--vscode-foreground) 45%, var(--vscode-editor-background))';
+        }
         cell.style.left = pins.get(index) + 'px';
       }
     };
@@ -6868,21 +7465,26 @@
       pin(th, index);
       head.append(th);
     }
-    const body = table.createTBody();
-    // Every second shown row is marked for Alternate row colors; rows a filter or page hides do not count.
-    let shownRows = 0;
-    for (const [rowIndex, row] of rows.entries()) {
-      const tr = body.insertRow();
+    const body = table.createTBody(), isWhole = rows.length * columns.length <= WHOLE || Boolean(result.browse);
+    const make = (line, tr = document.createElement('tr')) => {
+      const { row, index: rowIndex } = line;
+      line.tr = tr;
+      lineOfRow.set(tr, line);
       tr.dataset.resultRowIndex = rowIndex;
       if (!row.inserted) tr.dataset.sourceRow = String(row.index);
-      tr.hidden = !localFilterVisible(active, row) || Boolean(pageRows && !pageRows.has(row));
-      if (!tr.hidden && shownRows++ % 2 === 1) tr.classList.add('result-row-alternate');
+      tr.hidden = line.isHidden;
+      if (!isWhole) tr.setAttribute('aria-rowindex', line.at + 2);
+      // Every second shown row is marked for Alternate row colors; rows a filter or page hides do not count.
+      if (!line.isHidden && line.at % 2 === 1) tr.classList.add('result-row-alternate');
       if (result.browse?.window) tr.dataset.snapshotRow = row.number;
       tr.onpointerdown = () => { layout.row = rowIndex; };
-      if (row.deleted) tr.className = 'deleted';
+      if (row.deleted) tr.classList.add('deleted');
       if (row.inserted) tr.classList.add('inserted');
       const number = tr.insertCell();
       number.className = 'row-number';
+      // Letters of another font, as Korean ones or the ⏎, and a check box do not make a row higher than its neighbours. It is as high as a line
+      // with the space and the border of a cell, also without a number.
+      if (!result.browse) tr.style.height = 'calc(1lh + 7px)';
       markGridRow(tr, active, row, failed);
       if (enabled && !direct) addRowEditActions(number, active, row);
       addRelatedRowAction(number, active, row, true);
@@ -6891,19 +7493,37 @@
         td.tabIndex = -1;
         td.dataset.resultCell = '';
         td.dataset.resultColumn = String(index);
+        if (!result.browse) td.style.lineHeight = LINE;
         registerDataCell(td, active, row, index, 'grid');
-        fillGridCell(td, active, row, index, enabled);
+        fillGridCell(td, active, row, index, gridSheet.isEnabled);
         pin(td, index);
       }
-    }
+    };
+    const every = rows.map((row, index) => new GridLine(active, row, index));
+    for (const line of every) line.isHidden = !localFilterVisible(active, line.row) || Boolean(pageRows && !pageRows.has(line.row));
+    gridColumns = columns;
+    gridSheet = { body, make, every, pageRows, isWhole, isEnabled: enabled, gaps: new WeakMap(),
+      // A column is never so wide that 2,048 characters could be seen, and many cells with all of a long value would fill the memory.
+      characters: Math.max(2048, Math.floor(4000000 / Math.max(1, rows.length * columns.length))), drawn: new Set(), from: 0, to: 0 };
+    useLines(every.filter(line => !line.isHidden));
+    // The empty space changes with the drawn rows, and the browser is not to scroll for that.
+    $('grid').style.overflowAnchor = isWhole ? '' : 'none';
+    if (isWhole) for (const line of every) make(line, body.insertRow()); else putLines(gridSheet.drawn);
     $('grid').append(table);
+    if (!isWhole) {
+      table.setAttribute('aria-rowcount', gridLines.length + 1);
+      $('grid').scrollTop = scrolled;
+      drawSheet();
+      sheetObserver ??= new ResizeObserver(() => drawSheet());
+      sheetObserver.observe($('grid'));
+    }
     restoreGridSelection(active);
     const selected = selectedCells.get(active.id);
     const preferred = selected && (findDataCell(selected) || cellAtPlace(selected));
-    const first = [...body.rows].find(row => !row.hidden)?.cells[1];
+    const first = gridLines[0]?.cells[1];
     // Rows open without a selected cell. Tab still reaches the first one.
     if (!selected && first) first.tabIndex = 0;
-    else setGridTabCell((preferred && !preferred.closest('tr')?.hidden && preferred) || first);
+    else setGridTabCell(preferred || first);
     if (!gridTabCell) $('grid').tabIndex = 0;
     chooseAskedColumn(active, result, first);
   }
@@ -6911,7 +7531,7 @@
   function chooseAskedColumn(active, result, first) {
     const asked = active.chosenColumn, index = asked ? result.columns.indexOf(asked.name) : -1;
     if (!asked || chosenColumns.get(active.id) === asked.at || index < 0 || !first) return;
-    const cell = first.closest('tr').querySelector(`td[data-result-column="${index}"]`);
+    const cell = lineOf(first)?.cell(index);
     if (!cell) return;
     chosenColumns.set(active.id, asked.at);
     setGridTabCell(cell);
@@ -7105,13 +7725,17 @@
   }
 
   function render(requestedFocus) {
-    const active = current(), reopenPopups = popupsOverGrid(active);
+    const active = current();
+    // Taking the field out of the page would end what an input method is writing into it. The drawing comes when the word is there.
+    if (editingCell?.composing && active?.id === editingCell.id && active.state === 'done' && active.result?.edit?.modelId === editingCell.modelId && document.activeElement === editingCell.inline) { editingCell.drawsLater = true; return; }
+    const reopenPopups = popupsOverGrid(active);
     // An update for the same result keeps a popup from a toolbar, paging or Output pane button open, as IntelliJ does.
     if (!(toolbarMenu && toolbarMenuRecordId === active?.id && toolbarMenuAnchor?.closest?.('#output-toolbar, #browse-pagination, #database-output, #result-side-panel, #table-query-bar'))) closeToolbarMenu();
     if (outputToolbar) queueMicrotask(syncOutputToolbar);
     const grid = $('grid'), windowId = active?.result?.browse?.window?.id;
-    const inlineFocused = editingCell?.inline && document.activeElement === editingCell.inline;
-    const returnFocus = requestedFocus || cellPositions.get(menuCell || document.activeElement) ||
+    if (shownCell && (requestedFocus || active?.id !== shownCell.position.result || !active.result || resultLayout(active).mode !== 'grid')) closeShownCell();
+    const inlineFocused = editingCell?.inline && document.activeElement === editingCell.inline, shownFocused = shownCell && document.activeElement === shownCell.field;
+    const returnFocus = requestedFocus || cellPositions.get(menuCell || focusedElement()) ||
       (pendingCellFocus && (!document.activeElement || document.activeElement === document.body) ? pendingCellFocus : undefined);
     const pressed = outputSurface && document.activeElement?.matches('button, #grid') ? document.activeElement : undefined;
     if (resultFind && (!active?.result || active.id !== resultFind.id)) closeGridFind();
@@ -7139,7 +7763,10 @@
     chartObserver = undefined;
     mapObserver?.disconnect();
     mapObserver = undefined;
+    // The place that is seen of many rows. Asked for before they are taken away.
+    const scrolled = gridSheet?.isWhole === false && gridLines[0]?.record.id === active?.id ? grid.scrollTop : 0;
     gridTabCell = undefined;
+    forgetLines();
     reportGridStatus();
     grid.replaceChildren();
     $('chart-tools').hidden = true;
@@ -7221,7 +7848,7 @@
     const queryPageRows = renderQueryPaging(active, result, layout, rows);
     renderBulk(active);
     if (layout.mode === 'grid') {
-      renderGrid(active, result, rows, enabled, layout, columns, queryPageRows);
+      renderGrid(active, result, rows, enabled, layout, columns, queryPageRows, scrolled);
       renderGridFind();
       if (centralTable) {
         renderDockedRecord(active, rows, columns, enabled);
@@ -7242,7 +7869,7 @@
         $('edit-tools').hidden = $('edit-status').hidden = $('review-panel').hidden = $('bulk-panel').hidden = true;
         if (layout.mode === 'chart') renderChart(active, busy);
         else if (layout.mode === 'map') renderMap(active, layout, busy);
-        else renderSnapshot(result, layout, columns);
+        else renderSnapshot(result, layout);
       }
     }
     const mode = active.readOnly ? 'read only' : result.state?.autocommit ? 'writes · auto commit' : 'writes · manual commit';
@@ -7253,6 +7880,7 @@
     if (result.state?.needsReconnect) $('message').textContent += ' Session closed; reconnect explicitly before running another statement.';
     renderSidePanel(active);
     if (editingCell?.inline) attachInlineCell(inlineFocused);
+    else if (shownCell) attachShownCell(shownFocused);
     else if (!editingCell) restoreCellFocus(returnFocus);
     drawnLoading = loadsRows(active) ? active.id : undefined;
     drawnColumns = result.columns;
@@ -7285,6 +7913,11 @@
   }
   window.addEventListener('message', event => {
     if (event.data?.type === 'relatedTargets') { chooseRelatedTarget(event.data); return; }
+    if (event.data?.type === 'pageSize') {
+      const record = current(), { id, size } = event.data;
+      if (outputPaging && record?.id === id && isDefaultPageSize(size)) choosePageSize(record, size);
+      return;
+    }
     if (event.data?.type === 'gridStatusAction') { gridStatusAction(event.data); return; }
     if (event.data?.type === 'keepCell') { if (editingCell?.inline && editingCell.id === event.data.id && !document.hasFocus()) finishInlineCell(false); return; }
     if (event.data?.type === 'clientSessions') {
@@ -7381,7 +8014,7 @@
         }
         currentId = id;
         render();
-        if (row >= 0) $('grid').querySelector('[data-result-row-index="' + row + '"]')?.scrollIntoView?.({ block: 'nearest' });
+        if (row >= 0) lineWith(row)?.cells[1].scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
       } else if (editingCell && editingCell.id !== id) {
         vscode.postMessage({ type: 'selectResult', id: editingCell.id });
       }
@@ -7411,6 +8044,7 @@
       return;
     }
     if (event.data?.type !== 'results' || !Array.isArray(event.data.history)) return;
+    if (!rowsBack(event.data.history)) { vscode.postMessage({ type: 'rowsMissing' }); return; }
     workspaceTrusted = event.data.workspaceTrusted === true;
     groupTabs = event.data.groupTabs === true;
     const requestedPreferences = event.data.dataEditorPreferences;
@@ -7422,7 +8056,7 @@
           ? requestedSize : 10,
         localFilterByDefault: requestedPreferences.localFilterByDefault !== false,
         sortViaOrderBy: requestedPreferences.sortViaOrderBy !== false,
-        pageSize: [10, 25, 50, 100, 200, 250, 500, 1000].includes(requestedPreferences.pageSize) ? requestedPreferences.pageSize : 500,
+        pageSize: isDefaultPageSize(requestedPreferences.pageSize) ? requestedPreferences.pageSize : 500,
         submitChangesImmediately: requestedPreferences.submitChangesImmediately === true,
         inEditorPagingByDefault: requestedPreferences.inEditorPagingByDefault === true,
         showQuickActionsPopupToolbar: requestedPreferences.showQuickActionsPopupToolbar !== false,
@@ -8020,6 +8654,7 @@
   });
   $('grid').addEventListener('scroll', () => {
     if (!quickToolbar.hidden) closeCellQuickToolbar();
+    drawSheet();
     const top = $('grid').scrollTop, direction = top > scrollTop ? 'next' : 'previous';
     const moved = top !== scrollTop;
     scrollTop = top;
@@ -8067,13 +8702,22 @@
     const row = event.target.closest('[data-result-row-index]'), record = current();
     if (row && record) resultLayout(record).row = Number(row.dataset.resultRowIndex);
     if (cellPositions.get(event.target)?.mode === 'grid') setGridTabCell(event.target, true);
+    awaitLetters(event.target);
   });
+  function awaitLetters(cell) {
+    // The focus in a field would take away what is chosen in a text of the page, as in the documentation of a value, before Ctrl+C copies it.
+    if (!secondStroke && document.getSelection()?.isCollapsed !== false && takesLetters(cell)) placeTypingField(cell);
+  }
+  document.addEventListener('selectionchange', () => awaitLetters(document.activeElement));
+  // The caret would stay in a field that has lost the focus to a cell without one, and what is written or pasted there would go to the cell before.
+  document.addEventListener('focusin', ({ target }) => { if (typingField?.isConnected && target !== typingField && target !== typingField.parentElement) typingField.remove(); });
   // Pressing a cell, a row number, a column head or the corner selects, as in DataGrip; what stands on them (sort mark, filter, buttons, an open editor) keeps its own press.
   // An open cell editor keeps its value first; one whose value does not fit keeps the keyboard.
   $('grid').addEventListener('mousedown', event => {
     const record = current(), edits = Boolean(editingCell?.inline) && directEditing(record);
     let target = event.target;
     gridDrag = undefined;
+    dropHead();
     if (event.button || !record?.result || resultLayout(record).mode !== 'grid' || edits && editingCell.inline.contains(target)) return;
     if (edits) {
       event.preventDefault();
@@ -8085,7 +8729,7 @@
     }
     if (!target.closest('table.result-grid-sized')) {
       // The empty place below the rows stands for the last row.
-      const last = shownGridRows().at(-1), box = $('grid').getBoundingClientRect(), inside = event.clientX < box.left + $('grid').clientWidth && event.clientY < box.top + $('grid').clientHeight;
+      const last = gridLines.at(-1)?.tr, box = $('grid').getBoundingClientRect(), inside = event.clientX < box.left + $('grid').clientWidth && event.clientY < box.top + $('grid').clientHeight;
       const under = target === $('grid') && inside && last && event.clientY > last.getBoundingClientRect().bottom && [...last.cells].slice(1).find(item => {
         const { left, right } = item.getBoundingClientRect();
         return event.clientX >= left && event.clientX < right;
@@ -8103,32 +8747,69 @@
     if (cell) {
       if (plain && !edits) clearGridRange(); else pressGridCell(cell, keys);
     } else if (head?.classList.contains('row-number')) pressGridCorner();
-    else if (head) pressGridColumn(Number(head.dataset.resultColumn), keys);
-    else if (row && target.closest('td.row-number')) pressGridRow(row, keys);
+    else if (head) {
+      pressGridColumn(Number(head.dataset.resultColumn), keys);
+      if (plain) headDrag = { index: Number(head.dataset.resultColumn), from: event.clientX };
+    } else if (row && target.closest('td.row-number')) pressGridRow(row, keys);
     else return;
     if (!cell || !plain) event.preventDefault();
     if (!head) gridDrag = { cell, row };
   });
+  // A head that is dragged over another one takes its column there. Pinned columns stay among each other. A line shows the place until the button is let go.
+  let headDrag;
+  const dropHead = () => { if (headDrag?.over) headDrag.over.style.boxShadow = headDrag.shadow; headDrag = undefined; };
+  function dragHead({ clientX, buttons }) {
+    const record = current(), layout = record?.result && resultLayout(record), own = $('grid').querySelector(`thead th[data-result-column="${headDrag.index}"]`);
+    if (!(buttons & 1) || editingCell || layout?.mode !== 'grid' || !own) { dropHead(); return; }
+    if (headDrag.over) { headDrag.over.style.boxShadow = headDrag.shadow; headDrag.over = undefined; }
+    if (Math.abs(clientX - headDrag.from) < 5) return;
+    const over = [...$('grid').querySelectorAll('thead th[data-result-column]')].filter(head => layout.pinned.has(Number(head.dataset.resultColumn)) === layout.pinned.has(headDrag.index))
+      .find(head => { const { left, right } = head.getBoundingClientRect(); return clientX >= left && clientX < right; });
+    if (!over || over === own) return;
+    Object.assign(headDrag, { over, shadow: over.style.boxShadow });
+    over.style.boxShadow = `inset ${over.cellIndex > own.cellIndex ? -2 : 2}px 0 var(--vscode-focusBorder)`;
+    over.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  document.addEventListener('mouseup', () => {
+    const { index, over } = headDrag ?? {}, record = current();
+    dropHead();
+    if (!over?.isConnected || !record) return;
+    updateResultLayout(layout => {
+      const place = layout.order.indexOf(Number(over.dataset.resultColumn));
+      layout.order.splice(layout.order.indexOf(index), 1);
+      layout.order.splice(place, 0, index);
+      saveColumnLayout(record, layout);
+    });
+  });
   // Dragging goes on from where the button was pressed, over cells or over row numbers.
   document.addEventListener('mousemove', event => {
+    if (headDrag) dragHead(event);
     if (!gridDrag) return;
     if (!(event.buttons & 1) || editingCell) { gridDrag = undefined; return; }
     const box = $('grid').getBoundingClientRect(), within = (value, low, high) => Math.min(Math.max(value, low), high);
     const under = document.elementFromPoint(within(event.clientX, box.left + 2, box.right - 18), within(event.clientY, box.top + 2, box.bottom - 18));
-    const row = under?.closest('#grid table.result-grid-sized > tbody > tr'), cell = under?.closest('[data-result-cell]');
+    const row = under?.closest('#grid table.result-grid-sized > tbody > tr[data-result-row-index]'), cell = under?.closest('[data-result-cell]');
     if (gridDrag.cell ? !cell || cell === gridTabCell : !row || row === gridTabCell?.parentElement) return;
     if (gridDrag.cell) pressGridCell(cell, { shift: true }); else pressGridRow(row, { shift: true });
   });
   document.addEventListener('mouseup', () => { gridDrag = undefined; });
   $('grid').addEventListener('keydown', event => {
     if (event.target !== $('grid') || gridTabCell || !event.key.startsWith('Arrow') || event.ctrlKey || event.altKey || event.metaKey) return;
-    const first = $('grid').querySelector('tbody tr:not([hidden]) [data-result-cell]');
+    const first = gridLines[0]?.cells[1];
     if (first) { event.preventDefault(); event.stopPropagation(); focusGridCell(first); }
   });
   $('grid').addEventListener('click', event => {
     const cell = event.target.closest('[data-result-cell]');
-    if (cell && cellPositions.get(cell)?.mode === 'grid' && !event.shiftKey && !event.ctrlKey && !event.metaKey) setGridTabCell(cell, true);
+    // The field of a value that does not fit stays open, and its cell the chosen one.
+    if (cell && cellPositions.get(cell)?.mode === 'grid' && !event.shiftKey && !event.ctrlKey && !event.metaKey && !(editingCell?.inline && directEditing(current()))) setGridTabCell(cell, true);
   });
+  // The browser hands what is pasted to the place of the caret. A chosen cell without a field, as one of JSON, has none: it stands in another cell then, or nowhere.
+  document.addEventListener('paste', event => {
+    const cell = focusedElement();
+    if (cellPositions.get(cell)?.mode !== 'grid' || cell.contains(event.target)) return;
+    event.preventDefault(); event.stopImmediatePropagation();
+    cell.onpaste?.(event);
+  }, true);
   $('grid').addEventListener('contextmenu', event => {
     closeCellQuickToolbar();
     const header = event.target.closest('th[data-result-column]'), record = current();
@@ -8305,8 +8986,8 @@
       if (key === 'enter' && position && !$('view-cell-record').disabled) action = () => viewCellRecord(cell);
       else if (key === 'c' && position && !record.hasDraft) action = () => copyAggregationResult(record);
       else if (key === 'w' && position) action = () => growGridSelection(cell, true);
-    } else if (event.shiftKey && !event.ctrlKey && !event.altKey && key === 'enter') {
-      // Open in Value Editor.
+    } else if (event.shiftKey && !event.ctrlKey && key === 'enter') {
+      // Open in Value Editor, with Alt too.
       if (position && sideTakes(record) || gridExpressionTarget(cell)) action = () => openCellValueEditor(cell);
     } else if (event.ctrlKey && !event.shiftKey) {
       if (event.altKey) {
@@ -8346,6 +9027,7 @@
       else if (key === 'insert') action = addGridRow;
     } else if (!event.ctrlKey && !event.altKey) {
       if (key === ' ' && event.shiftKey && position) action = () => selectGridRow(cell);
+      else if (key === 'delete' && !event.shiftKey && directEditing(record)) action = () => deleteGridRows(record);
       else if (key === 'f4' && !event.shiftKey) action = () => {
         const linkKind = position && selectedCellLinkKind(record, position, false);
         if (linkKind) openCellQuickLink(record, position, linkKind, 'f4');
@@ -8359,8 +9041,10 @@
     return true;
   }
   $('grid').addEventListener('keydown', event => {
-    const cell = event.target;
+    const cell = cellOf(event.target);
     const position = cellPositions.get(cell);
+    // The browser would take back what was written into some field before.
+    if (cell !== event.target && event.ctrlKey && !event.altKey && event.key.toLowerCase() === 'z') event.preventDefault();
     if (event.key === 'Escape' && plainKey(event) && !event.isComposing && !quickToolbar.hidden) {
       event.preventDefault(); event.stopPropagation();
       closeCellQuickToolbar();
@@ -8387,8 +9071,8 @@
       if (openCellMenu(cell, rect.left, rect.bottom)) { event.preventDefault(); event.stopPropagation(); }
       return;
     }
-    if (event.altKey || event.metaKey || event.ctrlKey && event.key !== 'Home' && event.key !== 'End') return;
-    const row = cell.parentElement, rows = shownGridRows(), from = rows.indexOf(row), end = rows.length - 1;
+    if (event.altKey || event.metaKey || event.ctrlKey && !['Home', 'End', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+    const row = cell.parentElement, rows = gridLines, from = lineOf(cell)?.at ?? -1, end = rows.length - 1;
     let rowIndex = from, column = cell.cellIndex;
     const page = Math.max(1, Math.floor(($('grid').clientHeight - row.offsetHeight) / Math.max(1, row.offsetHeight)) - 1);
     switch (event.key) {
@@ -8397,10 +9081,11 @@
         clearGridRange(); focusGridCell(gridCellBeside(cell, event.shiftKey));
         return;
       }
-      case 'ArrowLeft': column--; break;
-      case 'ArrowRight': column++; break;
-      case 'ArrowUp': rowIndex--; break;
-      case 'ArrowDown': rowIndex++; break;
+      // With Ctrl an arrow goes as far as the rows and columns go.
+      case 'ArrowLeft': column = event.ctrlKey ? 1 : column - 1; break;
+      case 'ArrowRight': column = event.ctrlKey ? row.cells.length - 1 : column + 1; break;
+      case 'ArrowUp': rowIndex = event.ctrlKey ? 0 : rowIndex - 1; break;
+      case 'ArrowDown': rowIndex = event.ctrlKey ? end : rowIndex + 1; break;
       case 'PageUp': rowIndex = from === 0 ? -1 : Math.max(0, from - page); break;
       case 'PageDown': rowIndex = from === end ? end + 1 : Math.min(end, from + page); break;
       case 'Home': if (event.ctrlKey) rowIndex = 0; else column = 1; break;
@@ -8408,13 +9093,23 @@
       default: return;
     }
     event.preventDefault(); event.stopPropagation();
-    const destination = column > 0 && rows[rowIndex]?.cells[column];
+    const destination = column > 0 && column <= gridColumns.length && rows[rowIndex]?.cells[column];
     if (event.shiftKey) { if (destination) extendGridSelection(cell, destination); return; }
     clearGridRange();
     if (destination && destination !== cell) focusGridCell(destination);
     else if (rowIndex < 0 || rowIndex > end) {
       moveScroll(rowIndex < 0 ? 'previous' : 'next', true);
     }
+  });
+  // Edit Filter Criteria, however the rows are shown. The result of a query has no such field, and the key does nothing there. From a field,
+  // as that of Find, it goes on to the window as every other key does.
+  $('result-content').addEventListener('keydown', event => {
+    const record = current();
+    if (!(event.ctrlKey && event.altKey && event.shiftKey) || event.metaKey || event.key.toLowerCase() !== 'f' || editingCell || event.defaultPrevented || event.isComposing || event.getModifierState('AltGraph') ||
+        event.target !== typingField && event.target.closest('input, textarea, select') || !record?.result?.columns.length) return;
+    event.preventDefault(); event.stopPropagation();
+    if (event.repeat) return;
+    if (record.tableQuery) { showTableFilter(true); $('table-where').focus(); } else if (!browseQueryBar.hidden) $('browse-where').focus();
   });
   document.addEventListener('keydown', event => {
     // The focused result owns submit chords even when the current control cannot submit.
@@ -8481,7 +9176,7 @@
         event.preventDefault(); event.stopPropagation(); applyBrowseQueryBar();
       } else if (event.altKey && event.key === 'ArrowDown') {
         event.preventDefault(); event.stopPropagation(); history.focus();
-      }
+      } else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); focusChosenCell(); }
     };
     history.onchange = () => {
       const form = browseForms.get(current()?.id);

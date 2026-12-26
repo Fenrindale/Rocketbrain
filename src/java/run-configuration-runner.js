@@ -18,7 +18,8 @@ const { buildBefore } = require('./build-window');
 const COVERED = ['application', 'spring-boot', 'junit', 'testng'];
 const fail = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_RUN_CONFIGURATION' });
 const java = process.platform === 'win32' ? 'java.exe' : 'java';
-const build = (java, request) => java.executeWorkspaceCommand('vscode.java.buildWorkspace', JSON.stringify(request));
+// The Java part takes the token of a build off again; an engine without it (engineBuilds) would get it as an argument.
+const build = (java, request, stopped) => java.executeWorkspaceCommand('vscode.java.buildWorkspace', JSON.stringify(request), ...stopped && java.engineBuilds ? [stopped] : []);
 
 function createRunConfigurationRunner(vscode, { store, java: engine, workbench, processes, testing = () => null, temporaryStart = null, artifacts = null, output = null, databaseScripts = () => null, coverage = () => null, requests = () => null }) {
   const active = new Map(), endings = new Map();
@@ -91,7 +92,7 @@ function createRunConfigurationRunner(vscode, { store, java: engine, workbench, 
     if (['build', 'buildNoCheck', 'buildProject'].includes(step.kind)) {
       await engine.start();
       const own = step.kind !== 'buildProject' && { mainClass: row.values.mainClass || '', projectName: row.values.projectName || row.values.module || '' };
-      const compile = () => build(engine, { mainClass: '', projectName: '', ...own, isFullBuild: false });
+      const compile = stopped => build(engine, { mainClass: '', projectName: '', ...own, isFullBuild: false }, stopped);
       const good = engine.builds ? await buildBefore(engine.builds, compile) : [1, 'SUCCEED'].includes(await compile());
       if (step.kind === 'buildNoCheck' || good) return true;
       // The Build tool window has opened with the errors.

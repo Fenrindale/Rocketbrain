@@ -12,7 +12,7 @@ const {reviewProjectSelection,descriptionDigest}=require('./project-import');
 const {registerSourceTarget}=require('./source-target-vscode');
 const {resolveGradleImportJdk,inspectJdk}=require('./gradle-runtime-compat');
 const { createRunAnything } = require('./run-anything');
-const { registerBuilds } = require('./build-window');
+const { registerBuilds, stateOf } = require('./build-window');
 const { registerProjectImport, IMPORT_COMMAND, REVIEW_PENDING_MODEL_COMMAND,
  CANCEL_PENDING_COMMAND } = require('./project-import-vscode');
 const { registerProjectStructure, chosenLevels } = require('./project-structure-vscode');
@@ -29,7 +29,7 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
  const trusted=()=>{if(disposed||!vscode.workspace.isTrusted)throw M.fail('Trust the local workspace before using Java project tools.');};
  const track=fn=>{const p=Promise.resolve().then(fn);operations.add(p);void p.finally(()=>operations.delete(p)).catch(()=>{});return p;};
  const config=()=>vscode.workspace.getConfiguration('rocketbrain.java'),roots=()=>M.workspaceRoots(vscode.workspace.workspaceFolders||[]),storage=path.join((context.storageUri||context.globalStorageUri).fsPath,'java-workbench');
- const tasks=new BuildTasks({runner:runner||nativeTaskRunner(vscode,{output,backgroundTasks}),storagePath:storage,roots,tools:p=>{
+ const toolsOf=p=>{
   const engineJavaHome=java.getState().javaHome;
   const gradle=p.tool==='gradle' ? resolveGradleImportJdk({workspaceFolders:config().get('gradleDistribution','wrapper')==='local'?[]:roots(),engineJavaHome,
    configuredGradleJavaHome:config().get('gradleJavaHome')}) : undefined;
@@ -39,10 +39,12 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
    gradleHome:config().get('gradleHome'),mavenHome:config().get('mavenHome'),
    mavenDistribution:config().get('mavenDistribution','local'),
    mavenRunnerJavaHome:config().get('mavenRunnerJavaHome','')};
- }});
+ };
+ const tasks=new BuildTasks({runner:runner||nativeTaskRunner(vscode,{output,backgroundTasks}),storagePath:storage,roots,tools:toolsOf});
  // Builds started by runs and tests use the same window.
- const builds=java.builds=registerBuilds(vscode,{output,backgroundTasks});subscriptions.push(builds);
- async function requestOnce(name,args,cancellation,operation){if(disposed)throw M.fail('Java project operation cancelled.');trusted();if(!ALLOWED.has(name))throw M.fail('Unsupported Java project command.');if(M.cancelled(cancellation))throw M.fail('Java project operation cancelled.');const explicit=operation?.kind==='explicit-project-configuration',timeout=operation?.isWatched?Infinity:explicit?Math.min(IMPORT_BUDGET_MS,operation.deadline-Date.now()):M.LIMITS.metadataMs,timeoutError=()=>M.fail(explicit?'Java project configuration exceeded its 180-second limit. Its job may still be running. Check Java output, then refresh project metadata instead of replaying import.':'Java project metadata timed out. Wait for import to finish and refresh again.');if(timeout<=0)throw timeoutError();const source=new vscode.CancellationTokenSource();let sub,timer,rejectCancelled;const interrupted=new Promise((_,reject)=>{rejectCancelled=reject;}),cancel=()=>{source.cancel();rejectCancelled(M.fail(explicit?'Java project configuration wait cancelled. Its job may still be running; inspect Java output and refresh metadata instead of replaying import.':'Java project operation cancelled.'));};if(cancellation?.onCancellationRequested)sub=cancellation.onCancellationRequested(cancel);else if(cancellation?.addEventListener){cancellation.addEventListener('abort',cancel,{once:true});sub={dispose:()=>cancellation.removeEventListener('abort',cancel)};}waits.add(cancel);try{return await Promise.race([java.requestWorkspaceCommand?java.requestWorkspaceCommand(name,args,source.token):java.executeWorkspaceCommand(name,...args),interrupted,new Promise((_,reject)=>{if(timeout!==Infinity)timer=setTimeout(()=>{source.cancel();reject(timeoutError());},timeout);})]);}finally{clearTimeout(timer);waits.delete(cancel);sub?.dispose();source.dispose();}}
+ const builds=java.builds=registerBuilds(vscode,{output,backgroundTasks,reason:()=>java.engineBuilds?.failureText()});subscriptions.push(builds);
+ if(java.engineBuilds)subscriptions.push(java.engineBuilds.onDidSay(text=>builds.tell(text)));
+ async function requestOnce(name,args,cancellation,operation){if(disposed)throw M.fail('Java project operation cancelled.');trusted();if(!ALLOWED.has(name))throw M.fail('Unsupported Java project command.');if(M.cancelled(cancellation))throw M.fail('Java project operation cancelled.');const explicit=operation?.kind==='explicit-project-configuration',timeout=operation?.isWatched?Infinity:explicit?Math.min(IMPORT_BUDGET_MS,operation.deadline-Date.now()):M.LIMITS.metadataMs,timeoutError=()=>M.fail(explicit?'Java project configuration exceeded its 180-second limit. Its job may still be running. Check Java output, then refresh project metadata instead of replaying import.':'Java project metadata timed out. Wait for import to finish and refresh again.');if(timeout<=0)throw timeoutError();const source=new vscode.CancellationTokenSource();let sub,timer,rejectCancelled;const interrupted=new Promise((_,reject)=>{rejectCancelled=reject;}),cancel=()=>{source.cancel();rejectCancelled(M.fail(explicit?'Java project configuration wait cancelled. Its job may still be running; inspect Java output and refresh metadata instead of replaying import.':'Java project operation cancelled.'));};if(cancellation?.onCancellationRequested)sub=cancellation.onCancellationRequested(cancel);else if(cancellation?.addEventListener){cancellation.addEventListener('abort',cancel,{once:true});sub={dispose:()=>cancellation.removeEventListener('abort',cancel)};}waits.add(cancel);try{return await Promise.race([java.requestWorkspaceCommand?java.requestWorkspaceCommand(name,args,source.token):java.executeWorkspaceCommand(name,...args),interrupted,new Promise((_,reject)=>{if(timeout!==Infinity)timer=setTimeout(()=>{source.cancel();if(!explicit)java.engineBuilds?.unanswered();reject(timeoutError());},timeout);})]);}finally{clearTimeout(timer);waits.delete(cancel);sub?.dispose();source.dispose();}}
 
  async function request(name,args,cancellation,operation){for(;;){try{return await requestOnce(name,args,cancellation,operation);}catch(error){if(operation?.kind!=='explicit-project-configuration'||name!=='java.project.getSettings'||error?.code!==-32001||!/^Path must include project and resource name: \/[^/\r\n]{1,255}$/.test(error.message||''))throw error;await new Promise(resolve=>setTimeout(resolve,200));}}}
  const configurations=()=>{const values=context.workspaceState.get(CONFIG_KEY,[]);if(!Array.isArray(values)||values.length>M.LIMITS.configurations)throw M.fail('Saved Java run configurations exceed their supported bound.');return values.filter(v=>v?.format==='RocketbrainJavaRunConfiguration'&&v.formatVersion===1&&typeof v.id==='string');};
@@ -269,6 +271,8 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
    stillHere();
    if(operation)levels.clear();
    await giveLevels(next.projects);stillHere();
+   // The annotation processors that cannot run in the engine (processor-failure.js). The modules are compiled for it, which no reading waits for.
+   void java.engineBuilds?.given();
    if(operation||isNews)buildReadings++;
    if(order<latest){if(operation||isNews)refreshTree();return getSnapshot();} // A reading that began later was faster.
    latest=order;
@@ -277,7 +281,12 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
    if(!isSame||operation||isNews||engine!==toldEngine){toldEngine=engine;refreshTree();}
    await M.nextTurn();stillHere();
    return getSnapshot();
-  })().catch(error=>{hasNews||=isNews;throw error;}).finally(()=>{if(refreshing.get(key)===reading)refreshing.delete(key);});
+  })().catch(error=>{
+   hasNews||=isNews;
+   // A project that is too large to be shown is built all the same, and the engine is through with it.
+   if(!M.cancelled(options.cancellation)&&!isEngineGone()&&!/timed out/u.test(error?.message||''))void java.engineBuilds?.given();
+   throw error;
+  }).finally(()=>{if(refreshing.get(key)===reading)refreshing.delete(key);});
   refreshing.set(key,reading);
   return reading.answer;
  }
@@ -772,25 +781,27 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
  async function chooseProject(arg){if(arg?.projectUri||arg?.projectId)return project(arg.projectUri||arg.projectId);const nodeValue=typeof arg==='string'?nodes.get(arg):arg?.id&&nodes.get(arg.id);if(nodeValue)return project(nodeValue.projectId||nodeValue.id);if(!snapshot.projects.length)await refresh();if(snapshot.projects.length===1)return snapshot.projects[0];const chosen=await vscode.window.showQuickPick(snapshot.projects.map(p=>({label:p.name,description:p.tool,project:p})),{title:'Java Projects · Select project'});return chosen?.project;}
  // The builds of the Build menu ask nothing and are shown in the Build tool window. As in IntelliJ IDEA, Maven and plain projects are
  // compiled by the engine itself, and a Gradle project is left to Gradle.
- async function compiled(answer,token){
-  const result=await answer;
-  if(token.isCancellationRequested)return'cancelled';
-  if(result===1||result==='SUCCEED')return'succeeded';
-  if(result===2||result==='WITH_ERROR')return'errors';
-  throw M.fail(result===3||result==='CANCELLED'?'The Java engine does not know this module yet. Wait until the project is imported, or reload it.':'The Java engine could not finish the build. Its message is in the Java output.');
+ const compiled=async(answer,token)=>stateOf(await answer,token,builds.reason);
+ // An old Lombok breaks off in the compiler of a new JDK, and the build tool says no more than the name of the exception.
+ function sayOldLombok(p,text,line){
+  if(!/\bjava\.lang\.ExceptionInInitializerError\b/u.test(text)||!snapshot.projects.some(one=>(one.root===p.root||M.inside(p.root,one.root))&&(one.libraries||[]).some(library=>/(?:^|[\\/])lombok-\d[^\\/]*\.jar$/iu.test(library.path||''))))return;
+  const version=inspectJdk(toolsOf(p).javaHome)?.major;
+  line(`This version of Lombok does not run on ${version?'Java '+version:'this Java'}. Choose another JDK for the build tool, or a newer Lombok.`);
  }
- async function gradleBuild(p,kind,{token,write}){
-  const options={projectUri:p.uri,allowProjectExecution:true,cancellation:token,onOutput:write};
+ async function gradleBuild(p,kind,{token,write,line}){
+  let text='';
+  const options={projectUri:p.uri,allowProjectExecution:true,cancellation:token,onOutput:piece=>{text=(text+piece).slice(-262144);write(piece);}};
   let list=tasks.list(p);if(!list.length)list=await discoverTasks(options);
   if(token.isCancellationRequested)return'cancelled';
   const named=name=>list.find(task=>task.name===name||task.name===':'+name),target=named('testClasses')||named('classes');
   if(!target)throw M.fail('This Gradle project has no task that compiles its classes.');
   const result=kind==='rebuild'?await tasks.rebuild(p,options):await runTask({...options,taskId:target.id});
-  return result.state==='succeeded'?'succeeded':result.state==='cancelled'?'cancelled':'errors';
+  if(result.state==='succeeded'||result.state==='cancelled')return result.state;
+  sayOldLombok(p,text,line);return'errors';
  }
- const uncompiled=build=>{build.isAnew();build.line('Compiled classes are missing: compiling everything again');};
+ const uncompiled=build=>{build.isAnew();build.line('Compiled classes or generated sources are missing: compiling everything again');};
  async function buildAll(kind){
-  if(!snapshot.projects.length)await refresh();
+  if(!snapshot.projects.length)await(java.engineBuilds?.wait(refresh())??refresh());
   // The builds of the outermost projects reach their modules.
   const built=snapshot.projects.filter(one=>!snapshot.projects.some(other=>other.root!==one.root&&M.inside(other.root,one.root)));
   if(!built.length)throw M.fail('There is no Java project to build.');

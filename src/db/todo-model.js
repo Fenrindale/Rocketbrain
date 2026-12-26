@@ -1,5 +1,7 @@
 'use strict';
 
+const { NAMES } = require('../inspections/sql-files');
+
 const DEFAULT_PATTERNS = Object.freeze([
   Object.freeze({ id: 'todo', pattern: '\\bTODO\\b.*', icon: 'tasklist', caseSensitive: false }),
   Object.freeze({ id: 'fixme', pattern: '\\bFIXME\\b.*', icon: 'warning', caseSensitive: false }),
@@ -8,7 +10,7 @@ const MAX_PATTERNS = 64;
 const MAX_FILTERS = 32;
 const MAX_LINE = 512;
 const extensions = new Map([
-  ['.sql', 'sql'], ['.java', 'c'], ['.kt', 'c'], ['.js', 'c'], ['.ts', 'c'],
+  ...NAMES.map(name => [`.${name}`, 'sql']), ['.java', 'c'], ['.kt', 'c'], ['.js', 'c'], ['.ts', 'c'],
   ['.md', 'html'], ['.xml', 'html'],
 ]);
 

@@ -12,6 +12,7 @@ const { createLiveConsoles } = require('./live/live-consoles');
 const { createJdbcSources } = require('./live/jdbc-source');
 const { createDataSourceDialogSession } = require('./data-source-dialog-session');
 const { readSourceFile, readSourceUrl } = require('./data-source-url');
+const { openSavedSource } = require('./source-password-prompt');
 const { parseDataSourceSnippet } = require('./datagrip-project-files');
 const { createDataSourceTemplates } = require('./data-source-templates');
 const { safeJdbcError } = require('./jdbc-safe-error');
@@ -280,6 +281,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  getJavaHome=()=>vscode.workspace.getConfiguration?.('rocketbrain.java')?.get('javaHome'),
  sources=createJdbcSources({getJavaHome,getMemory:()=>vscode.workspace.getConfiguration('rocketbrain.database').get('jdbcMemory')}),
  createService=config=>new MysqlService(config,{reportActivity:database.activityLog?.createReporter()})}){
+ // What the Save boxes say stands in the state of the workspace: the profiles can go to a file of the project, and take no other fields.
+ const passwords={state:context.workspaceState,secrets:context.secrets,sessionId:vscode.env?.sessionId};
  const managerOptions={secrets:context.secrets,connect:database.connectMysql,disconnect:database.disconnectMysql,getActiveProfile:database.activeConnectionProfile,isTrusted:()=>vscode.workspace.isTrusted,createService,openProfileConsole:database.openProfileConsole,hasProfileConsole:database.hasProfileConsole,applySessionMode:database.applySessionMode,getJavaHome,sessionId:vscode.env?.sessionId};
  const projectManager=createConnectionProfiles({state:profileState,...managerOptions});
  const globalManager=desktop&&globalProfileState
@@ -305,7 +308,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
     row.profile.file===session.profileFile&&row.profile.name===session.name))duckdb.close?.();
    events.fire();database.refreshDatabaseExplorer?.();
   }});
- const sqlServerAdapter=createSqlServerDialogAdapter({state:profileState,run:sources.run,
+ const sqlServerAdapter=createSqlServerDialogAdapter({state:profileState,passwords,run:sources.run,
   isTrusted:()=>vscode.workspace.isTrusted,
   getJavaHome,
   changed:()=>{events.fire();database.refreshDatabaseExplorer?.();},
@@ -318,7 +321,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  const dynamoDbLocalAdapter=createDynamoDbLocalDialogAdapter({state:profileState,
   isTrusted:()=>vscode.workspace.isTrusted,
   changed:()=>{events.fire();database.refreshDatabaseExplorer?.();publishConsoleAvailability();}});
- const oracleAdapter=createOracleDialogAdapter({state:profileState,run:sources.run,
+ const oracleAdapter=createOracleDialogAdapter({state:profileState,passwords,run:sources.run,
   isTrusted:()=>vscode.workspace.isTrusted,
   getJavaHome,
   changed:()=>{events.fire();database.refreshDatabaseExplorer?.();publishConsoleAvailability();},
@@ -328,7 +331,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
     'Classpath SHA-256 '+plan.classpathFingerprint,
     'Use only a driver JAR you trust. The JVM uses your account permissions.'].join('\n\n')},
    'Approve Exact JAR')==='Approve Exact JAR'});
- const h2Adapter=createH2DialogAdapter({state:profileState,run:sources.run,
+ const h2Adapter=createH2DialogAdapter({state:profileState,passwords,run:sources.run,
   isTrusted:()=>vscode.workspace.isTrusted,
   getJavaHome,
   changed:()=>{events.fire();database.refreshDatabaseExplorer?.();publishConsoleAvailability();},
@@ -343,7 +346,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
     ...(source.sha256?['Database file SHA-256 '+source.sha256]:[]),source.warning,
     'H2 Java aliases may access host files with the database server account.'].join('\n\n')},
    'Trust H2 Database')==='Trust H2 Database'});
- const hsqldbAdapter=createHSQLDBDialogAdapter({state:profileState,run:sources.run,
+ const hsqldbAdapter=createHSQLDBDialogAdapter({state:profileState,passwords,run:sources.run,
   isTrusted:()=>vscode.workspace.isTrusted,getJavaHome,
   changed:()=>{events.fire();database.refreshDatabaseExplorer?.();publishConsoleAvailability();},
   approve:async plan=>await vscode.window.showWarningMessage(
@@ -356,7 +359,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    {modal:true,detail:[source.name,source.file||source.endpoint,
     ...(source.sha256?['Database files SHA-256 '+source.sha256]:[]),source.warning].join('\n\n')},
    'Trust HSQLDB Database')==='Trust HSQLDB Database'});
- const derbyAdapter=createDerbyDialogAdapter({state:profileState,open:sources.openSession,
+ const derbyAdapter=createDerbyDialogAdapter({state:profileState,passwords,open:sources.openSession,
   isTrusted:()=>vscode.workspace.isTrusted,getJavaHome,
   changed:()=>{events.fire();database.refreshDatabaseExplorer?.();publishConsoleAvailability();},
   approve:async plan=>await vscode.window.showWarningMessage(
@@ -371,7 +374,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    {modal:true,detail:[source.name,source.file||source.endpoint,
     ...(source.sha256?['Database service SHA-256 '+source.sha256]:[]),source.warning].join('\n\n')},
    'Trust Derby Database')==='Trust Derby Database'});
- const cockroachAdapter=createCockroachDialogAdapter({state:profileState,open:sources.openSession,
+ const cockroachAdapter=createCockroachDialogAdapter({state:profileState,passwords,open:sources.openSession,
   isTrusted:()=>vscode.workspace.isTrusted,getJavaHome,
   changed:()=>{events.fire();database.refreshDatabaseExplorer?.();publishConsoleAvailability();},
   approve:async plan=>await vscode.window.showWarningMessage(
@@ -382,9 +385,9 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   approveSource:async source=>await vscode.window.showWarningMessage(
    'Trust this CockroachDB cluster before connecting?',
    {modal:true,detail:[source.name,source.endpoint,
-    source.tlsMode==='verify-full'?'Verified TLS with root CA '+source.ca:'Unencrypted numeric loopback only',
+    source.security,...(source.ca?['CA file '+source.ca]:[]),
     source.warning].join('\n\n')},'Trust CockroachDB Cluster')==='Trust CockroachDB Cluster'});
- const firebirdAdapter=createFirebirdDialogAdapter({state:profileState,run:sources.run,
+ const firebirdAdapter=createFirebirdDialogAdapter({state:profileState,passwords,run:sources.run,
   isTrusted:()=>vscode.workspace.isTrusted,getJavaHome,
   changed:()=>{events.fire();database.refreshDatabaseExplorer?.();publishConsoleAvailability();},
   approve:async plan=>await vscode.window.showWarningMessage(
@@ -396,7 +399,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    'Trust this Firebird database before connecting?',
    {modal:true,detail:[source.name,source.endpoint,source.warning].join('\n\n')},
    'Trust Firebird Database')==='Trust Firebird Database'});
- const clickhouseAdapter=createClickHouseDialogAdapter({state:profileState,run:sources.run,
+ const clickhouseAdapter=createClickHouseDialogAdapter({state:profileState,passwords,run:sources.run,
   isTrusted:()=>vscode.workspace.isTrusted,getJavaHome,
   changed:()=>{events.fire();database.refreshDatabaseExplorer?.();publishConsoleAvailability();},
   approve:async plan=>await vscode.window.showWarningMessage(
@@ -571,9 +574,12 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   try{if(!message.profile||typeof message.profile!=='object'||Object.hasOwn(message.profile,'id'))throw Error('Reopen the connection editor.');const draft={...structuredClone(message.profile),id:record.profile.id};const reviewed=await reviewAzureMysqlProfile(vscode,draft,record.profile);if(!reviewed)throw Error('The Azure CLI account was not approved.');const profile=await reviewOpenBaoProfile(vscode,reviewed,record.profile);if(!profile)throw Error('The OpenBao reference was not approved.');const sessionModeApply=message.type==='test'?undefined:await reviewSessionModeChange(vscode,database,record.profile,profile);if(sessionModeApply===null)throw Error('Session mode change was cancelled.');if(sessionModeApply==='keep'&&message.type==='connect')throw Error('Use Verify and save to retain the connected sessions.');const openBaoToken=usesOpenBao(profile)?await promptOpenBaoToken(vscode,profile):undefined;if(usesOpenBao(profile)&&openBaoToken===undefined)throw Error('The OpenBao token entry was cancelled.');let result;if(message.type==='test')result=await manager.test({profile,password:message.password,openBaoToken,clientIdentityPassphrase:message.clientIdentityPassphrase,trustStorePassphrase:message.trustStorePassphrase,sshCredential:message.sshCredential});else{result=await manager.save({profile,password:message.password,openBaoToken,sessionModeApply,clientIdentityPassphrase:message.clientIdentityPassphrase,trustStorePassphrase:message.trustStorePassphrase,sshCredential:message.sshCredential,rememberPassword:message.rememberPassword===true,expectedRevision:record.revision,connectAfterSave:message.type==='connect' });record.profile=result.profile;record.revision=result.revision;record.hasSavedPassword=result.hasSavedPassword;if(sessionModeApply==='keep')void vscode.window.showInformationMessage('Existing sessions keep their current session mode. Reconnect this data source to use the new mode.');}await record.panel.webview.postMessage({type:'result',result});return result;}catch(error){const persisted=persistedProfileOnFailure(error),saved=persisted&&persisted.id===record.profile.id?manager.list().find(row=>row.id===persisted.id&&row.revision===persisted.revision):null,changed=Boolean(saved);if(saved){record.profile=saved.profile;record.revision=saved.revision;record.hasSavedPassword=saved.hasSavedPassword;}await record.panel.webview.postMessage({type:'result',error:(changed?'Profile saved. Connection setup did not finish: ':'')+error.message});throw error;}finally{record.busy=false;}}
  async function openEditor(value,draft){trusted();const saved=value?await choose(value):null;if(value&&!saved)throw Error('This connection profile no longer exists.');const id=randomUUID(),profile=saved?.profile||{id:randomUUID(),name:'My database',group:'',color:'none',host:'127.0.0.1',port:3306,user:'',database:'',tls:{mode:'disabled'},ssh:null,sessionControl:'single-shared',...draft};const panel=vscode.window.createWebviewPanel('rocketbrain.connectionEditor',saved?'Edit '+profile.name:'New database connection',vscode.ViewColumn.Active,{enableScripts:true,retainContextWhenHidden:true,localResourceRoots:[]});panel.webview.html=connectionHtml(randomBytes(24).toString('hex'));editors.set(id,{panel,profile,revision:saved?.revision,hasSavedPassword:saved?.hasSavedPassword,busy:false});subscriptions.push(panel.onDidDispose(()=>editors.delete(id)),panel.webview.onDidReceiveMessage(message=>handle(id,message).catch(()=>{})));return{editorId:id,profile:structuredClone(profile)};}
  const command=(id,action)=>subscriptions.push(vscode.commands.registerCommand(id,async(...args)=>{try{return await action(...args);}catch(error){
+  // The user stopped it.
+  if(error?.code==='ROCKETBRAIN_JDBC_CANCELLED')return;
   const message=/^ROCKETBRAIN_JDBC(?:_|$)/u.test(error?.code||'')
    ?safeJdbcError(error) : error.message;
-  await vscode.window.showErrorMessage('Rocketbrain: '+message);}}));
+  // The command is over: a console that waits for its connection does not wait until the notice is closed.
+  void vscode.window.showErrorMessage('Rocketbrain: '+message);}}));
  // Quick Documentation of a SQLite data source; the window shows it below the row (docs/desktop-04380-data-source-documentation.md).
  command('rocketbrain.db.sourceDocumentation',async()=>{const item=database.selectedDatabaseExplorerItem?.();
   // A SQLite data source and its schema, tables, views, columns, keys and indexes (docs/desktop-04380-data-source-documentation.md,
@@ -893,16 +899,10 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   const report=await request.load();
   return database.publishJdbcResult?.({sql:request.sql,source:request.source,report});
  };
- command('rocketbrain.sqlServer.openSaved',async target=>{
-  trusted();
-  const row=sqlServerAdapter.list().find(item=>item.id===target?.profileId&&item.revision===target.revision);
-  if(!row)throw Error('The SQL Server data source changed. Reopen Database Explorer.');
-  const password=await vscode.window.showInputBox({title:'SQL Server Password · '+row.profile.name,
-   password:true,ignoreFocusOut:true,prompt:'Enter the password for this connection. It is not saved.'});
-  if(password===undefined)return;
-  return sqlServerAdapter.openSaved({id:row.id,revision:row.revision,password});
- });
- command('rocketbrain.sqlServer.disconnect',()=>{trusted();sqlServerAdapter.closeSaved();});
+ // Of an engine as a whole: its connection and all that are still being made.
+ const disconnect=adapter=>{trusted();adapter.stopConnecting?.();return adapter.closeSaved();};
+ command('rocketbrain.sqlServer.openSaved',target=>{trusted();return openSavedSource({vscode,adapter:sqlServerAdapter,label:'SQL Server',target});});
+ command('rocketbrain.sqlServer.disconnect',()=>disconnect(sqlServerAdapter));
  command('rocketbrain.sqlServer.openObject',tableOf(sqlServerAdapter));
  command('rocketbrain.sqlServer.newQuery',consoleOf('SQL Server',sqlServerAdapter));
  command('rocketbrain.connections.oraclePickDriverJar',async()=>{
@@ -914,68 +914,23 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   if(file.scheme!=='file'||file.authority)throw Error('Choose a local Oracle JDBC JAR on this extension host.');
   return file.fsPath;
  });
- command('rocketbrain.oracle.openSaved',async target=>{
-  trusted();
-  const row=oracleAdapter.list().find(item=>item.id===target?.profileId&&item.revision===target.revision);
-  if(!row)throw Error('The Oracle data source changed. Reopen Database Explorer.');
-  const password=await vscode.window.showInputBox({title:'Oracle Password · '+row.profile.name,
-   password:true,ignoreFocusOut:true,prompt:'Enter the password for this connection. It is not saved.'});
-  if(password===undefined)return;
-  return oracleAdapter.openSaved({id:row.id,revision:row.revision,password});
- });
- command('rocketbrain.oracle.disconnect',()=>{trusted();oracleAdapter.closeSaved();});
+ command('rocketbrain.oracle.openSaved',target=>{trusted();return openSavedSource({vscode,adapter:oracleAdapter,label:'Oracle',target});});
+ command('rocketbrain.oracle.disconnect',()=>disconnect(oracleAdapter));
  command('rocketbrain.oracle.newQuery',consoleOf('Oracle',oracleAdapter));
- command('rocketbrain.h2.openSaved',async target=>{
-  trusted();
-  const row=h2Adapter.list().find(item=>item.id===target?.profileId&&
-   item.revision===(target.revision||target.profileRevision));
-  if(!row)throw Error('The H2 data source changed. Reopen Database Explorer.');
-  const password=await vscode.window.showInputBox({title:'H2 Password · '+row.profile.name,
-   password:true,ignoreFocusOut:true,prompt:'Enter the password or leave it empty. It is not saved.'});
-  if(password===undefined)return;
-  return h2Adapter.openSaved({id:row.id,revision:row.revision,password});
- });
- command('rocketbrain.h2.disconnect',()=>{trusted();h2Adapter.closeSaved();});
+ command('rocketbrain.h2.openSaved',target=>{trusted();return openSavedSource({vscode,adapter:h2Adapter,label:'H2',target});});
+ command('rocketbrain.h2.disconnect',()=>disconnect(h2Adapter));
  command('rocketbrain.h2.newQuery',consoleOf('H2',h2Adapter));
  command('rocketbrain.h2.openObject',tableOf(h2Adapter));
- command('rocketbrain.hsqldb.openSaved',async target=>{
-  trusted();
-  const row=hsqldbAdapter.list().find(item=>item.id===target?.profileId&&
-   item.revision===(target.revision||target.profileRevision));
-  if(!row)throw Error('The HSQLDB data source changed. Reopen Database Explorer.');
-  const password=await vscode.window.showInputBox({title:'HSQLDB Password · '+row.profile.name,
-   password:true,ignoreFocusOut:true,prompt:'Enter the password or leave it empty. It is not saved.'});
-  if(password===undefined)return;
-  return hsqldbAdapter.openSaved({id:row.id,revision:row.revision,password});
- });
- command('rocketbrain.hsqldb.disconnect',()=>{trusted();hsqldbAdapter.closeSaved();});
+ command('rocketbrain.hsqldb.openSaved',target=>{trusted();return openSavedSource({vscode,adapter:hsqldbAdapter,label:'HSQLDB',target});});
+ command('rocketbrain.hsqldb.disconnect',()=>disconnect(hsqldbAdapter));
  command('rocketbrain.hsqldb.newQuery',consoleOf('HSQLDB',hsqldbAdapter));
  command('rocketbrain.hsqldb.openObject',tableOf(hsqldbAdapter));
- command('rocketbrain.derby.openSaved',async target=>{
-  trusted();
-  const row=derbyAdapter.list().find(item=>item.id===target?.profileId&&
-   item.revision===(target.revision||target.profileRevision));
-  if(!row)throw Error('The Derby data source changed. Reopen Database Explorer.');
-  const password=await vscode.window.showInputBox({title:'Derby Password · '+row.profile.name,
-   password:true,ignoreFocusOut:true,prompt:'Enter the password or leave it empty. It is not saved.'});
-  if(password===undefined)return;
-  return derbyAdapter.openSaved({id:row.id,revision:row.revision,password});
- });
- command('rocketbrain.derby.disconnect',()=>{trusted();return derbyAdapter.closeSaved();});
+ command('rocketbrain.derby.openSaved',target=>{trusted();return openSavedSource({vscode,adapter:derbyAdapter,label:'Derby',target});});
+ command('rocketbrain.derby.disconnect',()=>disconnect(derbyAdapter));
  command('rocketbrain.derby.newQuery',consoleOf('Apache Derby',derbyAdapter));
  command('rocketbrain.derby.openObject',tableOf(derbyAdapter));
- command('rocketbrain.cockroach.openSaved',async target=>{
-  trusted();
-  const row=cockroachAdapter.list().find(item=>item.id===target?.profileId&&
-   item.revision===(target.revision||target.profileRevision));
-  if(!row)throw Error('The CockroachDB data source changed. Reopen Database Explorer.');
-  const password=row.profile.authMode==='no-auth'?'':await vscode.window.showInputBox({
-   title:'CockroachDB Password · '+row.profile.name,password:true,ignoreFocusOut:true,
-   prompt:'Enter the password or leave it empty. It is not saved.'});
-  if(password===undefined)return;
-  return cockroachAdapter.openSaved({id:row.id,revision:row.revision,password});
- });
- command('rocketbrain.cockroach.disconnect',()=>{trusted();return cockroachAdapter.closeSaved();});
+ command('rocketbrain.cockroach.openSaved',target=>{trusted();return openSavedSource({vscode,adapter:cockroachAdapter,label:'CockroachDB',target});});
+ command('rocketbrain.cockroach.disconnect',()=>disconnect(cockroachAdapter));
  command('rocketbrain.cockroach.newQuery',consoleOf('CockroachDB',cockroachAdapter));
  command('rocketbrain.cockroach.openObject',tableOf(cockroachAdapter));
  command('rocketbrain.dynamodbLocal.openSaved',async target=>{
@@ -1025,31 +980,12 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   const report=await request.load();
   return database.publishJdbcResult?.({sql:request.sql,source:request.source,report});
  });
- command('rocketbrain.firebird.openSaved',async target=>{
-  trusted();
-  const row=firebirdAdapter.list().find(item=>item.id===target?.profileId&&
-   item.revision===(target.revision||target.profileRevision));
-  if(!row)throw Error('The Firebird data source changed. Reopen Database Explorer.');
-  const password=await vscode.window.showInputBox({title:'Firebird Password · '+row.profile.name,
-   password:true,ignoreFocusOut:true,prompt:'Enter the password for this connection. It is not saved.'});
-  if(password===undefined)return;
-  return firebirdAdapter.openSaved({id:row.id,revision:row.revision,password});
- });
- command('rocketbrain.firebird.disconnect',()=>{trusted();return firebirdAdapter.closeSaved();});
+ command('rocketbrain.firebird.openSaved',target=>{trusted();return openSavedSource({vscode,adapter:firebirdAdapter,label:'Firebird',target});});
+ command('rocketbrain.firebird.disconnect',()=>disconnect(firebirdAdapter));
  command('rocketbrain.firebird.newQuery',consoleOf('Firebird',firebirdAdapter));
  command('rocketbrain.firebird.openObject',tableOf(firebirdAdapter));
- command('rocketbrain.clickhouse.openSaved',async target=>{
-  trusted();
-  const row=clickhouseAdapter.list().find(item=>item.id===target?.profileId&&
-   item.revision===(target.revision||target.profileRevision));
-  if(!row)throw Error('The ClickHouse data source changed. Reopen Database Explorer.');
-  const password=row.profile.authMode==='no-auth'?'':await vscode.window.showInputBox({
-    title:'ClickHouse Password · '+row.profile.name,
-    password:true,ignoreFocusOut:true,prompt:'Enter the password for this connection. It is not saved; leave empty for no password.'});
-  if(password===undefined)return;
-  return clickhouseAdapter.openSaved({id:row.id,revision:row.revision,password});
- });
- command('rocketbrain.clickhouse.disconnect',()=>{trusted();return clickhouseAdapter.closeSaved();});
+ command('rocketbrain.clickhouse.openSaved',target=>{trusted();return openSavedSource({vscode,adapter:clickhouseAdapter,label:'ClickHouse',target});});
+ command('rocketbrain.clickhouse.disconnect',()=>disconnect(clickhouseAdapter));
  command('rocketbrain.clickhouse.newQuery',consoleOf('ClickHouse',clickhouseAdapter));
  command('rocketbrain.clickhouse.openObject',tableOf(clickhouseAdapter));
  command('rocketbrain.oracle.openObject',tableOf(oracleAdapter));
@@ -1562,7 +1498,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    const liveRow=live.ofNode(focused);
    if(liveRow)return (async()=>{
     const result=await database.disconnectProfileSource?.(liveRow.id,risk=>askDisconnect(liveRow.name,risk));
-    if(result?.state!=='retained')await live.close(liveRow);
+    // One that is still being connected has nothing to close yet.
+    if(result?.state!=='retained'){liveRow.adapter?.stopConnecting?.(liveRow.id);await live.close(liveRow);}
     return result;
    })();
    const other=vscode.workspace.isTrusted&&otherSourceOf(focused);

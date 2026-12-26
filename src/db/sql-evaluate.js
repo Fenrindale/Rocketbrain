@@ -1,6 +1,7 @@
 'use strict';
 
 const { parseSql } = require('./sql-tree');
+const { quoteName } = require('./grid-statements');
 
 // Evaluate Expression… (Alt+F8) of a console in DataGrip 2026.3 (docs/desktop-04780-evaluate-expression.md): what its Expression field
 // starts with at the caret, and the Result tree of an answer.
@@ -28,8 +29,6 @@ function pathAt(node, caret, path = []) {
   return best;
 }
 
-const quoted = (name, dialect) => /^[A-Za-z_][A-Za-z0-9_$]*$/u.test(name) ? name
-  : ['mysql', 'mariadb'].includes(dialect) ? `\`${String(name).replaceAll('`', '``')}\`` : `"${String(name).replaceAll('"', '""')}"`;
 
 /**
  * What Evaluate Expression… takes at the caret or from the selection, with its place in the text: the selected text (a query as it is,
@@ -44,9 +43,9 @@ function evaluationAt(text, start, end = start, { dialect, objectAt, current } =
   if (chosen) return { expression: /^(?:select|with|values)\b/iu.test(chosen) ? chosen : `SELECT ${chosen}`, start: from, end: to };
   const caret = from, same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
   const rowsOf = object => {
-    const table = `${object.schema && !(current && same(object.schema, current)) ? `${quoted(object.schema, dialect)}.` : ''}${quoted(object.table, dialect)}`;
+    const table = `${object.schema && !(current && same(object.schema, current)) ? `${quoteName(object.schema, dialect)}.` : ''}${quoteName(object.table, dialect)}`;
     const limit = NO_LIMIT.has(String(dialect ?? '').toLowerCase()) ? '' : ' LIMIT 51';
-    return `SELECT t.${object.kind === 'column' ? quoted(object.column, dialect) : '*'} FROM ${table} t${limit}`;
+    return `SELECT t.${object.kind === 'column' ? quoteName(object.column, dialect) : '*'} FROM ${table} t${limit}`;
   };
   const word = () => ({ start: caret - /[\p{L}\p{N}_$]*$/u.exec(text.slice(0, caret))[0].length, end: caret + /^[\p{L}\p{N}_$]*/u.exec(text.slice(caret))[0].length });
   const object = objectAt?.(caret);

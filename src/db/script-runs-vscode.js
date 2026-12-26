@@ -4,6 +4,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { NAMES } = require('../inspections/sql-files');
 const { runScripts, teller, textOf } = require('./script-run');
 
 const LARGEST = 256 * 1024 * 1024;
@@ -59,7 +60,7 @@ function createScriptRuns(vscode, { places, connect = async () => {}, runTask })
     return chosen && { id: chosen.id, namespace: chosen.schema };
   }
   async function pickFiles() {
-    const uris = await vscode.window.showOpenDialog({ title: 'Run SQL Script', canSelectMany: true, canSelectFiles: true, canSelectFolders: false, filters: { 'SQL scripts': ['sql', 'ddl'], 'All files': ['*'] }, openLabel: 'Run' });
+    const uris = await vscode.window.showOpenDialog({ title: 'Run SQL Script', canSelectMany: true, canSelectFiles: true, canSelectFolders: false, filters: { 'SQL scripts': [...NAMES], 'All files': ['*'] }, openLabel: 'Run' });
     return uris?.filter(({ scheme }) => scheme === 'file').map(({ fsPath }) => fsPath) ?? [];
   }
   /** Run SQL Script… of a row in Database Explorer: the files are asked, the data source is the one of the row. */

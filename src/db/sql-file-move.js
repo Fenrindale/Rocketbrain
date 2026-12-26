@@ -2,10 +2,11 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { isSqlUri } = require('../inspections/sql-files');
 
 const moveSqlFileCommand = 'rocketbrain.sql.moveFile';
 const localFile = uri => uri?.scheme === 'file' && !uri.authority && typeof uri.fsPath === 'string' && path.isAbsolute(uri.fsPath);
-const isSqlFile = uri => localFile(uri) && /\.sql$/i.test(uri.path);
+const isSqlFile = (vscode, uri) => localFile(uri) && isSqlUri(vscode, uri);
 
 function stat(file) {
   try { return fs.lstatSync(file, { bigint: true }); }
@@ -61,7 +62,7 @@ function registerSqlFileMove(vscode, { database, configurations, getMode }) {
     const activeEditor = vscode.window.activeTextEditor;
     const source = resource ?? activeEditor?.document.uri;
     if (!localFile(source)) throw Error('Select one saved file in the editor or Files tool window.');
-    const movingSql = isSqlFile(source);
+    const movingSql = isSqlFile(vscode, source);
     const title = movingSql ? 'Move SQL File' : 'Move File';
     const root = rootFor(source), before = physical(source.fsPath, root, false);
     const original = vscode.workspace.textDocuments.find(doc => doc.uri.toString() === source.toString());

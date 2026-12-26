@@ -1,6 +1,6 @@
 'use strict';
 
-// A grid takes 512 Ki characters of a value. Whatever is longer is shown by its beginning, and that beginning must not go back into the
+// A grid takes 204,800 characters of a value, or as many bytes. Whatever is longer is shown by its beginning, and that beginning must not go back into the
 // table, find a row or pass for the whole value in a copy.
 
 const test = require('node:test');
@@ -20,14 +20,14 @@ const { registerDataExtractors } = require('../src/db/data-extractor-vscode');
 const { registerResultSnapshots } = require('../src/db/result-snapshots');
 const { createDataCompare } = require('../src/data-compare-vscode');
 
-const MOST = 512 * 1024, PART = 'Only the beginning of this value was read.';
+const MOST = 204800, PART = 'Only the beginning of this value was read.';
 const DOC = `create table doc(id integer primary key, body text, raw blob);
-  insert into doc values (1, printf('%.*c', ${MOST}, 'a'), zeroblob(${MOST / 2})), (2, printf('%.*c', ${MOST + 1}, 'b') || 'END', x'0102'), (3, 'short', zeroblob(${MOST / 2 + 1}))`;
+  insert into doc values (1, printf('%.*c', ${MOST}, 'a'), zeroblob(${MOST})), (2, printf('%.*c', ${MOST + 1}, 'b') || 'END', x'0102'), (3, 'short', zeroblob(${MOST + 1}))`;
 
 test('a result names the values of which it has only the beginning, on every page', async t => {
   const { service, sessionId } = await sqliteConsole(t, DOC), ask = (sql, options) => service.query(sql, { sessionId, maxRows: 500, maxBytes: 64 * 1024 * 1024, ...options });
   const all = await ask('select * from doc order by id');
-  assert.deepEqual([all.cut, all.rows[0][1].length, all.rows[1][1].length], [[[1, 1], [2, 2]], MOST, MOST]);
+  assert.deepEqual([all.cut, all.cutSizes, all.rows[0][1].length, all.rows[1][1].length], [[[1, 1], [2, 2]], [MOST + 4, MOST + 1], MOST, MOST]);
   // The last rows of a query are found from its end.
   assert.deepEqual((await ask('select * from doc order by id', { skipRows: -2, maxRows: 2 })).cut, [[0, 1], [1, 2]]);
   assert.equal((await ask('select * from doc where id = 1')).cut, undefined, 'a value that just fits is whole');
@@ -38,22 +38,18 @@ test('a result names the values of which it has only the beginning, on every pag
 
 test('the process of a JDBC driver names them behind the row', () => {
   const answer = {}, say = (tag, ...fields) => { const [, fill] = read(['RBLIVE1', 4, tag, ...fields.map(field => Buffer.from(field).toString('base64'))].join('\t')); fill(answer); };
-  for (const [tag, ...fields] of [['C', 'a', '12'], ['C', 'b', '12'], ['R', 'one', 'two'], ['R', 'x', 'y'], ['K', '0 1'], ['R', 'z', 'z'], ['K', '1'], ['Z', 'false']]) say(tag, ...fields);
-  assert.deepEqual([answer.results.length, answer.results[0].rows.length, answer.results[0].cut], [1, 3, [[1, 0], [1, 1], [2, 1]]]);
+  for (const [tag, ...fields] of [['C', 'a', '12'], ['C', 'b', '12'], ['R', 'one', 'two'], ['R', 'x', 'y'], ['K', '0 1', '-1 7000000'], ['R', 'z', 'z'], ['K', '1', '204801'], ['Z', 'false']]) say(tag, ...fields);
+  assert.deepEqual([answer.results.length, answer.results[0].rows.length, answer.results[0].cut, answer.results[0].cutSizes], [1, 3, [[1, 0], [1, 1], [2, 1]], [null, 7000000, 204801]]);
 });
 
-test('the grid keeps such a cell closed and says why, and leaves the others open', async t => {
+test('the grid keeps such a cell closed and leaves the others open', async t => {
   const { run, page } = await sqliteConsole(t, DOC), record = await run('select * from doc order by id;');
   // Three rows with a number and three values, as they were drawn last.
-  const drawn = () => page.made.filter(node => node.tagName === 'TD').slice(-12), closed = () => drawn().filter(cell => cell.title === PART), message = page.button('grid-error-text');
+  const drawn = () => page.made.filter(node => node.tagName === 'TD').slice(-12), closed = () => drawn().filter(cell => cell.title === PART);
   assert.equal(record.result.edit.canEdit, true);
   assert.deepEqual(drawn().map(cell => cell.title === PART ? 'cut' : cell.classList.contains('editable')), [false, true, true, true, false, true, 'cut', true, false, true, true, 'cut']);
+  // What Enter opens there instead stands in grid-cell-fields.test.js.
   assert.ok(!closed().some(cell => cell.classList.contains('editable')));
-  closed()[0].ondblclick();
-  assert.equal(message.textContent, 'Only the beginning of body was read, so it cannot be changed here.');
-  const raw = closed()[1];
-  raw.onkeydown({ key: 'Enter', target: raw, preventDefault() {}, stopPropagation() {} });
-  assert.equal(message.textContent, 'Only the beginning of raw was read, so it cannot be changed here.');
 });
 
 test('Submit refuses to write the beginning of a value back or to find a row by it', async t => {
@@ -66,14 +62,14 @@ test('Submit refuses to write the beginning of a value back or to find a row by 
     for (const type of ['reviewChanges', 'submitChanges']) { await send(record, type, changes); assert.match(record.gridError?.message ?? '', message); assert.equal(record.review, undefined); }
     assert.deepEqual(await kept(), before);
   };
-  await refused(doc, { updates: [{ rowId: two, values: { body: { kind: 'value', text: 'B' + part.slice(1, 400000) } } }] }, /^Only the beginning of body was read, so it cannot be changed here\./u);
+  await refused(doc, { updates: [{ rowId: two, values: { body: { kind: 'value', text: 'B' + part.slice(1, 200000) } } }] }, /^Only the beginning of body was read, so it cannot be changed here\./u);
   // Clone Row and a copied cell bring the beginning into another place.
   await refused(doc, { inserts: [{ values: { body: { kind: 'value', text: part } } }] }, /^The value for body was copied from a cell of which only the beginning was read\./u);
   await refused(doc, { updates: [{ rowId: three, values: { body: { kind: 'value', text: part } } }] }, /^The value for body was copied/u);
   // The other cells of the row, and its deletion, need nothing of the long value.
   await send(doc, 'submitChanges', { updates: [{ rowId: two, values: { raw: { kind: 'value', text: '0x03' } } }], deletes: [one] });
   assert.equal(doc.gridError, undefined);
-  assert.deepEqual(await rows('select id, length(body), substr(body, -3), length(raw) from doc order by id'), [`2|${MOST + 4}|END|1`, `3|5|ort|${MOST / 2 + 1}`]);
+  assert.deepEqual(await rows('select id, length(body), substr(body, -3), length(raw) from doc order by id'), [`2|${MOST + 4}|END|1`, `3|5|ort|${MOST + 1}`]);
   assert.deepEqual(doc.result.cut, [[0, 1], [1, 2]], 'the rows that are read again name their own');
   // Without a key a row is found by all of its values.
   const bare = await run('select * from bare order by n');
@@ -94,19 +90,18 @@ test('Related Rows does not look for the beginning of a key', async () => {
 /** Functions of the page by their names, with what they use from around them. */
 const source = fs.readFileSync(path.join(__dirname, '../src/ui/results.js'), 'utf8');
 const fromPage = (name, end, around) => {
-  const from = source.indexOf(`  function ${name}(`), shared = source.indexOf('  const isCut = ');
+  const from = source.indexOf(`  function ${name}(`), shared = source.indexOf('  const cutOf = ');
   assert.ok(from > 0 && shared > 0);
-  return new Function(...Object.keys(around), `'use strict';\n${source.slice(shared, source.indexOf('\n  function', shared))}\n${source.slice(from, source.indexOf(end, from))}\nreturn ${name};`)(...Object.values(around));
+  return new Function(...Object.keys(around), `'use strict';\n${source.slice(shared, source.indexOf('\n  function presentDataCell(', shared))}\n${source.slice(from, source.indexOf(end, from))}\nreturn ${name};`)(...Object.values(around));
 };
 
 test('pasting over such a cell and cloning its row change nothing, and Filter by offers no condition with it', () => {
   const columns = ['id', 'body', 'note'].map(name => ({ name, kind: 'text', editable: true, insertable: true })), item = { updates: new Map(), inserts: [], deletes: new Set(), next: 0 }, shown = [];
   const record = { id: 1, tableQuery: { where: '' }, result: { columns: columns.map(({ name }) => name), rows: [['1', 'whole', 'n'], ['2', 'part', 'n']], cut: [[1, 1]], edit: { columns, rowIds: ['a', 'b'] } } };
-  const cells = ['a', 'b'].map(rowId => ({ cells: [{}, { rowId }], hidden: false })), cellPositions = new Map(cells.map(row => [row.cells[1], { rowId: row.cells[1].rowId, result: 1, column: 0 }]));
-  for (const row of cells) row.cells[1].parentElement = row;
-  const around = { $: () => ({ hidden: false, disabled: false, querySelectorAll: () => cells, querySelector: () => undefined }), draft: () => item, render: () => shown.push(record.gridError.message), changed: () => shown.push('changed'), cellPositions,
-    findDataCell: () => cells[0].cells[1], columnOrder: () => [0, 1, 2], resultLayout: () => ({ hidden: new Set() }), validateCellText: text => ({ kind: 'value', text }), focusGridCell() {},
-    stageCell: (_record, { rowId, column }, cell) => { item.updates = new Map(item.updates).set(rowId, { ...item.updates.get(rowId), [column.name]: cell }); } };
+  const cells = ['a', 'b'].map((rowId, at) => ({ at, row: {}, cells: [{}, { rowId }], place: () => ({ rowId, result: 1, column: 0 }) })), cellPositions = new Map(cells.map(row => [row.cells[1], { rowId: row.cells[1].rowId, result: 1, column: 0 }]));
+  const around = { $: () => ({ hidden: false, disabled: false, querySelectorAll: () => cells, querySelector: () => undefined }), draft: () => item, render: () => shown.push(record.gridError.message), changed: () => shown.push('changed'), cellPositions, gridLines: cells,
+    lineAt: () => cells[0], columnOrder: () => [0, 1, 2], resultLayout: () => ({ hidden: new Set() }), validateCellText: text => ({ kind: 'value', text }), focusGridCell() {},
+    stageCells: (_record, values) => { for (const [{ rowId, column }, cell] of values) item.updates = new Map(item.updates).set(rowId, { ...item.updates.get(rowId), [column.name]: cell }); } };
   const paste = fromPage('pasteIntoGrid', '\n  function pasteDraft(', around), clone = fromPage('cloneGridRow', '\n  function copyAggregationResult(', around);
   paste(record, { rowId: 'a', column: 0 }, '7\tseven\n8\teight');
   assert.deepEqual([item.updates.size, shown], [0, ['Only the beginning of body was read, so it cannot be changed here.']], 'not even the row above it');

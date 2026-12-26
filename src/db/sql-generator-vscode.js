@@ -1,6 +1,7 @@
 'use strict';
 
 const { randomUUID } = require('node:crypto');
+const { NAMES, isSqlName } = require('../inspections/sql-files');
 
 const commandId = 'rocketbrain.db.sqlGenerator';
 
@@ -106,10 +107,10 @@ function registerSqlGenerator(context, vscode, { database, objectSources, ddlExp
       ], { title: 'SQL Generator · Review', placeHolder: 'Inspect the read-only SQL preview, then choose an action' });
       if (!action || action.action === 'cancel') return;
       const destination = action.action === 'save' && await vscode.window.showSaveDialog({
-        title: 'Save Generated SQL', filters: { 'SQL script': ['sql'] }, saveLabel: 'Save' });
+        title: 'Save Generated SQL', filters: { 'SQL script': [...NAMES] }, saveLabel: 'Save' });
       if (action.action === 'save' && !destination) return;
-      if (destination && (destination.scheme !== 'file' || destination.authority || !/\.sql$/i.test(destination.path))) {
-        throw Error('Choose a local .sql file for the generated SQL.');
+      if (destination && (destination.scheme !== 'file' || destination.authority || !isSqlName(destination.path))) {
+        throw Error('Choose a local SQL file for the generated SQL.');
       }
       assertCurrent();
       const second = await prepare();

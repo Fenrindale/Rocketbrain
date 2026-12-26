@@ -404,7 +404,7 @@ function registerInspectCode(context, vscode, { java, inspections, output, read 
     if (what === 'export') {
       const answer = await execute(ASK_EXPORT, { format: more.format, title: report.title, folder: folders().length ? written(folders()[0].folder) : '' }); if (!answer?.folder) return undefined;
       const files = await exported(report, numbers, more.format, answer.folder); void vscode.window.showInformationMessage(`The inspection results were saved to ${written(answer.folder)}.`);
-      if (answer.open && more.format === 'html') await vscode.env.openExternal(vscode.Uri.file(path.join(answer.folder, files[0]))); return files;
+      if (answer.open && more.format === 'html') await vscode.commands.executeCommand('rocketbrain.editor.openInApplication', vscode.Uri.file(path.join(answer.folder, files[0]))); return files;
     }
     throw Error('This action of the inspection results is not known.');
   }

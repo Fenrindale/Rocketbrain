@@ -15,13 +15,15 @@ if (!oneShot.slice(0, boundary).includes(reader)) throw Error('The JDBC worker o
 
 module.exports = oneShot.slice(0, boundary).replace(reader, () => reader + '        if (REPORT.get() != null) { say(REPORT.get(), "=", tag, fields); return; }\n') + String.raw`
     private static final String LIVE = "RBLIVE1";
-    private static final int CLIP = 512 * 1024;
+    // What a grid takes of one value, as Settings says it: characters of a text, bytes of a binary value. A cell without characters costs memory too.
+    private static final int MOST = 204800, HEX = 2 + 2 * MOST, CELL = 16;
     private static final int RESULTS = 100;
     private static final Object OUT = new Object();
     private static final ThreadLocal<String> REPORT = new ThreadLocal<>();
     // A transaction as the server sees it.
     private static final String IDLE = "IDLE", OPEN = "OPEN", FAILED = "FAILED";
     private static final String BROKEN = "Nothing was committed: a statement of this transaction failed, so the database takes back all of its changes. Roll back and make them again.";
+    private static final String FULL = "The rows need more memory than the database process has. Read fewer of them at once, or give it more memory in Help > Change Memory Settings.";
     private static final String ENDED = "The database closed this connection. The next statement connects again.";
     private static final String OPEN_TO_CHANGES = "This database cannot refuse changes for one connection only.";
     // What a grid shows of a value that the driver cannot read, and the type of a column of which it is only known whether there is a value.
@@ -83,7 +85,7 @@ module.exports = oneShot.slice(0, boundary).replace(reader, () => reader + '    
         Throwable shown = error;
         while (!(shown instanceof SQLException) && shown.getCause() != null && shown.getCause() != shown) shown = shown.getCause();
         if (!(shown instanceof SQLException)) shown = error;
-        var text = new StringBuilder(shown.getMessage() == null ? shown.getClass().getSimpleName() : shown.getMessage());
+        var text = new StringBuilder(shown instanceof OutOfMemoryError ? FULL : shown.getMessage() == null ? shown.getClass().getSimpleName() : shown.getMessage());
         String state = null, code = "0";
         if (shown instanceof SQLException failed) {
             state = failed.getSQLState(); code = String.valueOf(failed.getErrorCode());
@@ -282,24 +284,51 @@ module.exports = oneShot.slice(0, boundary).replace(reader, () => reader + '    
         }
     }
 
-    private static String clipped(String value) { return clipped(value, CLIP); }
-
     private static String clipped(String value, int most) { return value != null && value.length() > most ? value.substring(0, most) : value; }
 
-    // One more than a grid takes, so that a value that is longer is told from one that just fits.
-    private static String shown(Live live, ResultSet row, int at, int type, String typeName) throws Exception { return shown(live, row, at, type, typeName, CLIP + 2); }
+    private static boolean isBinary(int type) { return switch (type) { case Types.BINARY, Types.VARBINARY, Types.LONGVARBINARY, Types.BLOB -> true; default -> false; }; }
 
-    /** Says a row of a grid, and behind it the places of the values of which it has only the beginning, or that could not be read. */
-    private static void row(String id, String[] values, int[] types) {
-        var cut = new StringBuilder();
+    // A little more than a grid takes, so that a value that is longer is told from one that just fits.
+    private static String shown(Live live, ResultSet row, int at, int type, String typeName) throws Exception { return shown(live, row, at, type, typeName, isBinary(type) ? HEX + 2 : MOST + 1); }
+
+    /** The values of a row of a grid. Behind them stand how large those are of which it takes only the beginning, or -1 where the driver does not say it. */
+    private record Cells(String[] values, long[] sizes) { }
+
+    private static Cells cells(Live live, ResultSet row, int[] types, String[] names) throws Exception {
+        String[] values = new String[types.length];
+        long[] sizes = null;
         for (int i = 0; i < values.length; i++) {
-            int most = switch (types[i]) { case Types.BINARY, Types.VARBINARY, Types.LONGVARBINARY, Types.BLOB -> CLIP + 2; default -> CLIP; };
+            values[i] = shown(live, row, i + 1, types[i], names[i]);
+            int most = isBinary(types[i]) ? HEX : MOST, at = i + 1;
             if (values[i] == null || values[i].length() <= most && values[i] != UNREAD) continue;
-            if (values[i].length() > most) values[i] = values[i].substring(0, most);
-            cut.append(cut.isEmpty() ? "" : " ").append(i);
+            if (sizes == null) sizes = new long[values.length];
+            sizes[i] = -1;
+            if (values[i] == UNREAD) continue;
+            values[i] = values[i].substring(0, most);
+            // Some drivers read a value only once.
+            sizes[i] = maybe(() -> switch (types[at - 1]) {
+                // A driver without streams gave the whole value already, and some of them have no BLOB to ask.
+                case Types.BLOB -> whole ? row.getBytes(at).length : row.getBlob(at).length();
+                case Types.CLOB, Types.NCLOB -> row.getClob(at).length();
+                case Types.BINARY, Types.VARBINARY, Types.LONGVARBINARY -> (long) row.getBytes(at).length;
+                default -> (long) row.getString(at).length();
+            }, -1L);
         }
-        say(id, "R", values);
-        if (!cut.isEmpty()) say(id, "K", cut.toString());
+        return new Cells(values, sizes);
+    }
+
+    /** Says a row of a grid, and behind it the places of the values of which it has only the beginning, or that could not be read, with their sizes. */
+    private static void row(String id, Cells cells) {
+        say(id, "R", cells.values());
+        if (cells.sizes() == null) return;
+        var cut = new StringBuilder();
+        var sizes = new StringBuilder();
+        for (int i = 0; i < cells.sizes().length; i++) {
+            if (cells.sizes()[i] == 0) continue;
+            cut.append(cut.isEmpty() ? "" : " ").append(i);
+            sizes.append(sizes.isEmpty() ? "" : " ").append(cells.sizes()[i]);
+        }
+        say(id, "K", cut.toString(), sizes.toString());
     }
 
     private static String shown(Live live, ResultSet row, int at, int type, String typeName, int most) throws Exception {
@@ -476,25 +505,25 @@ module.exports = oneShot.slice(0, boundary).replace(reader, () => reader + '    
         boolean more = false;
         if (skip < 0) {
             // The last rows: everything is read, and only the end is kept.
-            java.util.ArrayDeque<String[]> kept = new java.util.ArrayDeque<>();
+            java.util.ArrayDeque<Cells> kept = new java.util.ArrayDeque<>();
             for (; !live.stopped && result.next(); count++) {
-                String[] values = new String[width];
-                for (int i = 0; i < width; i++) { values[i] = shown(live, result, i + 1, types[i], names[i]); bytes += size(values[i]); }
-                kept.add(values);
-                while (kept.size() > maxRows || kept.size() > 1 && bytes > maxBytes) for (String value : kept.remove()) bytes -= size(value);
+                Cells cells = cells(live, result, types, names);
+                kept.add(cells);
+                bytes += size(cells);
+                while (kept.size() > maxRows || kept.size() > 1 && bytes > maxBytes) bytes -= size(kept.remove());
             }
             // The rows that were read until then are not the last ones.
             if (live.stopped) throw new SQLException("The statement was cancelled.", "57014");
-            for (String[] values : kept) row(id, values, types);
+            for (Cells cells : kept) row(id, cells);
             say(id, "Z", "false", String.valueOf(count - kept.size()));
             return;
         }
         while (!live.stopped && result.next()) {
             if (count++ < skip) continue;
             if (count - skip > maxRows || bytes > maxBytes) { more = true; break; }
-            String[] values = new String[width];
-            for (int i = 0; i < width; i++) { values[i] = shown(live, result, i + 1, types[i], names[i]); bytes += size(values[i]); }
-            row(id, values, types);
+            Cells cells = cells(live, result, types, names);
+            bytes += size(cells);
+            row(id, cells);
         }
         if (live.stopped) throw new SQLException("The statement was cancelled.", "57014");
         say(id, "Z", Boolean.toString(more));
@@ -571,12 +600,24 @@ module.exports = oneShot.slice(0, boundary).replace(reader, () => reader + '    
         live.lent = false;
     }
 
-    private static int size(String value) { return value == null ? 4 : value.length(); }
+    /** The bytes that a value has on its way to the grid. */
+    private static int size(String value) {
+        if (value == null) return 4;
+        int bytes = value.length();
+        for (int at = 0; at < value.length(); at++) { char one = value.charAt(at); if (one > 0x7f) bytes += one > 0x7ff && !Character.isSurrogate(one) ? 2 : 1; }
+        return bytes;
+    }
+
+    private static long size(Cells cells) {
+        long size = 0;
+        for (String value : cells.values()) size += CELL + (value == null ? 0 : size(value));
+        return size;
+    }
 
     private static void warnings(String id, java.sql.SQLWarning first) {
         int count = 0;
         for (java.sql.SQLWarning next = first; next != null && count < 200; next = next.getNextWarning(), count++)
-            say(id, "W", next.getSQLState(), String.valueOf(next.getErrorCode()), clipped(String.valueOf(next.getMessage())));
+            say(id, "W", next.getSQLState(), String.valueOf(next.getErrorCode()), clipped(String.valueOf(next.getMessage()), MOST));
     }
 
     // The statements that a transaction takes back at every engine.
@@ -770,7 +811,7 @@ module.exports = oneShot.slice(0, boundary).replace(reader, () => reader + '    
             properties.setProperty("user", fields[1]);
             properties.setProperty("password", fields[2]);
         }
-        Connection connection = driver.connect(fields[0], properties);
+        Connection connection = connectTo(driver, fields[0], properties);
         if (connection == null) throw new SQLException("The driver does not accept this URL.", "08001");
         try {
             DatabaseMetaData about = connection.getMetaData();

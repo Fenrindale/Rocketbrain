@@ -2,6 +2,7 @@
 
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { findSqlFiles, sqlFilesOf } = require('../inspections/sql-files');
 
 const SQL_INSPECTION = 'rocketbrain.sql.runInspectionByName';
 const fileLimit = 128;
@@ -66,23 +67,24 @@ function registerSqlInspectionShortcut(vscode, capture) {
   };
 
   async function workspaceDocuments(folders, masks, token) {
-    const checked = new Map(), documents = [], skipped = [], fileStamps = new Map();
+    const checked = new Map(), documents = [], skipped = [], fileStamps = new Map(), rule = sqlFilesOf(vscode);
     for (const folder of folders) {
       assertReady(token);
       if (!(vscode.workspace.workspaceFolders || []).some(current => current.uri.toString() === folder.uri.toString())) {
         throw Error('The inspection workspace changed. Run the inspection again.');
       }
       const limit = masks ? maskCandidateLimit : fileLimit;
-      for (const pattern of masks || ['**/*.{sql,SQL}']) {
-        const matches = await vscode.workspace.findFiles(new vscode.RelativePattern(folder, pattern), exclude, limit + 1, token);
+      for (const pattern of masks || [undefined]) {
+        const { uris: matches, isFull } = pattern === undefined ? await findSqlFiles(vscode, { folder, exclude, most: limit + 1, token })
+          : { uris: await vscode.workspace.findFiles(new vscode.RelativePattern(folder, pattern), exclude, limit + 1, token) };
         assertReady(token);
         if (masks && matches.length > limit) throw Error('The file mask matches too many files. Use a narrower mask.');
         for (const uri of matches) {
-          if (local(uri) && /\.sql$/i.test(uri.fsPath) && inside(folder.uri.fsPath, uri.fsPath)) {
+          if (local(uri) && rule.isSqlFile(uri.fsPath) && inside(folder.uri.fsPath, uri.fsPath)) {
             checked.set(identity(uri), { uri, folder });
           }
         }
-        if ((!masks && matches.length > fileLimit) || checked.size > fileLimit) {
+        if ((!masks && (isFull || matches.length > fileLimit)) || checked.size > fileLimit) {
           throw Error('Choose a SQL scope with at most 128 files.');
         }
       }

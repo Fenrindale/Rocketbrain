@@ -193,11 +193,14 @@ function inspectEclipseMetadata(workspaceRoots) {
   const roots = canonicalJdtRoots(workspaceRoots);
   if (!roots) return { present: false, incomplete: true, unsafe: true,
     reason: 'The folder is not there or cannot be read' };
-  let reason, unsafe = false, present = false, mavenProject = false, metadataFiles = 0,
+  let reason, unsafe = false, present = false, mavenProject = false, gradleProject = false, metadataFiles = 0,
     projectFiles = 0, projectDescriptors = 0;
+  const buildFiles = [], sources = [];
   for (const root of roots) {
     const scan = walkJdtDirectories(root.path, false);
     mavenProject ||= scan.mavenProject === true;
+    gradleProject ||= scan.gradleProject === true;
+    buildFiles.push(...scan.buildFiles ?? [], ...ideaLibraries(root.path)); sources.push(...scan.sources ?? []);
     for (const directory of scan.directories) {
       for (const name of ['.project', '.classpath', '.settings']) {
         if (fs.existsSync(path.join(directory, name))) {
@@ -212,7 +215,13 @@ function inspectEclipseMetadata(workspaceRoots) {
     if (!scan.complete) reason ||= scan.reason;
     unsafe ||= scan.unsafe;
   }
-  return { present, projectFiles, projectDescriptors, mavenProject, incomplete: Boolean(reason), unsafe, reason };
+  return { present, projectFiles, projectDescriptors, mavenProject, gradleProject, buildFiles, sources, incomplete: Boolean(reason), unsafe, reason };
+}
+
+/** The walk leaves .idea out. The project libraries of a folder without a build tool are there. */
+function ideaLibraries(root) {
+  const folder = path.join(root, '.idea', 'libraries');
+  try { return fs.readdirSync(folder, { withFileTypes: true }).filter(item => item.isFile() && /\.xml$/iu.test(item.name)).map(item => path.join(folder, item.name)); } catch { return []; }
 }
 
 // JDT's Maven importer writes Eclipse metadata into an otherwise plain Maven
@@ -252,8 +261,13 @@ function canonicalJdtRoots(roots) {
   } catch { return null; }
 }
 
+const BUILD_FILE = /^(?:pom\.xml|gradle\.properties|\.classpath|.+\.iml|.+\.versions\.toml)$/iu, GRADLE_FILE = /\.gradle(?:\.kts)?$/iu;
+// `buildFiles` and `sources` are for whoever has to know before the engine starts what the project uses (lombok-sign.js): the files that
+// describe its build, and of each folder the first two Java files. They are named here, as every start makes this walk, and read there.
 function walkJdtDirectories(root, strict) {
   try {
+    const buildFiles = [], sources = [];
+    let gradleProject = false;
     const found = [], links = [], stack = [{ directory: root, depth: 0 }];
     const visited = new Set();
     let entriesSeen = 0, reason, mavenProject = false;
@@ -273,10 +287,19 @@ function walkJdtDirectories(root, strict) {
       const entries = fs.readdirSync(directory, { withFileTypes: true });
       // Like Import Project, ignore build output, src resources and external links.
       // The Eclipse safety scan can visit linked directories outside this workspace.
-      if (!strict && !mavenProject && entries.some(entry => entry.name === 'pom.xml' && entry.isFile())) {
-        const relative = path.relative(root, directory);
-        mavenProject = (relative === '' || inside(root, directory)) &&
-          !relative.split(path.sep).some(part => part === 'src' || part === '.metadata' || JDT_SCAN_SKIP.has(part));
+      const relative = path.relative(root, directory);
+      if (!strict && (relative === '' || inside(root, directory))) {
+        const isResource = relative.split(path.sep).some(part => part === 'src' || part === '.metadata' || JDT_SCAN_SKIP.has(part));
+        let java = 0;
+        for (const entry of entries) {
+          if (!entry.isFile()) continue;
+          const isGradle = GRADLE_FILE.test(entry.name);
+          // The scripts that a build shares among its modules stand below src.
+          if (isGradle || !isResource && BUILD_FILE.test(entry.name)) buildFiles.push(path.join(directory, entry.name));
+          else if (java < 2 && /\.java$/iu.test(entry.name)) { java++; sources.push(path.join(directory, entry.name)); }
+          mavenProject ||= !isResource && entry.name === 'pom.xml';
+          gradleProject ||= !isResource && isGradle;
+        }
       }
       entriesSeen += entries.length;
       if (entriesSeen > JDT_SCAN_ENTRIES) return { directories: found, complete: false,
@@ -312,7 +335,7 @@ function walkJdtDirectories(root, strict) {
       }
     }
     links.sort((a, b) => a.path.localeCompare(b.path));
-    return { directories: found, links, entriesSeen, mavenProject, complete: strict || !reason, unsafe: false, reason };
+    return { directories: found, links, entriesSeen, mavenProject, gradleProject, buildFiles, sources, complete: strict || !reason, unsafe: false, reason };
   } catch { return { directories: [], complete: false, unsafe: true,
     reason: 'Directory scan could not finish' }; }
 }

@@ -4,6 +4,7 @@ const { randomUUID } = require('node:crypto');
 const path = require('node:path');
 const { createScriptRuns } = require('./script-runs-vscode');
 const { tableLayoutConnectionKey } = require('./result-layouts');
+const { NAMES, sqlFilesOf } = require('../inspections/sql-files');
 const { isSqlFile } = require('./sql-file-move');
 
 const storageKey = 'rocketbrain.databaseScriptConfigurations.v1';
@@ -106,9 +107,9 @@ function registerSqlRunConfigurations(context, vscode, { database, dbConnections
   }
 
   function validateFiles(uris) {
-    const files = [...new Set(uris.map(uri => uri.toString()))];
-    if (!files.length || files.length > 16 || uris.some(uri => uri.scheme !== 'file' || !/\.sql$/i.test(uri.path) ||
-        !vscode.workspace.getWorkspaceFolder(uri))) throw Error('Choose one to sixteen .sql files in this workspace.');
+    const files = [...new Set(uris.map(uri => uri.toString()))], { isSqlFile: isSql } = sqlFilesOf(vscode);
+    if (!files.length || files.length > 16 || uris.some(uri => uri.scheme !== 'file' || !isSql(uri.fsPath) ||
+        !vscode.workspace.getWorkspaceFolder(uri))) throw Error('Choose one to sixteen SQL files in this workspace.');
     return files;
   }
 
@@ -143,7 +144,7 @@ function registerSqlRunConfigurations(context, vscode, { database, dbConnections
     if (!filesAction) return;
     let files = filesAction.files;
     if (!files) {
-      const uris = await vscode.window.showOpenDialog({ title: 'Choose SQL Script Files', canSelectMany: true, filters: { SQL: ['sql'] } });
+      const uris = await vscode.window.showOpenDialog({ title: 'Choose SQL Script Files', canSelectMany: true, filters: { SQL: [...NAMES] } });
       if (!uris?.length) return;
       files = validateFiles(uris);
     } else validateFiles(files.map(uri => vscode.Uri.parse(uri)));
@@ -269,7 +270,7 @@ function registerSqlRunConfigurations(context, vscode, { database, dbConnections
   if (vscode.workspace.onDidRenameFiles) subscriptions.push(vscode.workspace.onDidRenameFiles(event => {
     if (!vscode.workspace.isTrusted) return;
     for (const file of event.files) {
-      if (isSqlFile(file.oldUri) && isSqlFile(file.newUri) && vscode.workspace.getWorkspaceFolder(file.newUri) &&
+      if (isSqlFile(vscode, file.oldUri) && isSqlFile(vscode, file.newUri) && vscode.workspace.getWorkspaceFolder(file.newUri) &&
           !(moving?.from === file.oldUri.toString() && moving?.to === file.newUri.toString())) renames.push(file);
     }
     void updateRenamedFiles();

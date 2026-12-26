@@ -56,7 +56,7 @@ async function moveScope(vscode,send,sourceUri,targetUri,cancellation,{allowPack
   if(!Array.isArray(project.classpaths?.classpaths))throw Error('Build and import both Java projects before Move semantic validation.');
   if(namedPackageModule){
    const paths=[...project.classpaths.classpaths,...(project.classpaths.modulepaths||[])];
-   const outputs=new Set(['bin/main','build/classes/java/main','build/resources/main','target/classes'].map(relative=>key(path.join(project.root,relative))));
+   const outputs=new Set(['bin/main','bin/default','build/classes/java/main','build/resources/main','target/classes'].map(relative=>key(path.join(project.root,relative))));
    if(!paths.length||paths.length>8||paths.some(file=>typeof file!=='string'||!path.isAbsolute(file)||!outputs.has(key(file))||
     !fs.statSync(file,{throwIfNoEntry:false})?.isDirectory()||key(fs.realpathSync(file))!==key(file))){
     throw Error('Module service declarations require only observed owned main output directories and no external classpath or module path dependencies.');

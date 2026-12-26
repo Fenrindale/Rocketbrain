@@ -9,6 +9,8 @@
 // The chosen data source becomes the one the file runs on; the database workbench keeps it.
 // Execute on such a file (the toolbar button and Ctrl+Enter) asks first, under the caret, with "Data Sources" whose rows open
 // Use Default Schema and Choose Schema (docs/desktop-04160-execute-asks-data-source.md).
+const { isSqlUri } = require('../inspections/sql-files');
+
 const COMMAND = 'rocketbrain.db.files.attachDataSource';
 const TOOLBAR_COMMAND = 'rocketbrain.db.sqlFileToolbar.dataSource';
 const EXECUTE_COMMAND = 'rocketbrain.db.sqlFileToolbar.execute';
@@ -78,7 +80,7 @@ function registerAttachDataSource(vscode, { getMode, database, sources = () => [
     if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before attaching a data source.');
     const row = item?.resourceUri ? item : filesSelection();
     const uri = row?.resourceUri;
-    if (uri?.scheme !== 'file' || !/\.sql$/iu.test(uri.path)) throw Error('Select an SQL file in Files.');
+    if (!isSqlUri(vscode, uri)) throw Error('Select an SQL file in Files.');
     const all = sources();
     if (!all.length) throw Error('Add a data source before attaching one to a SQL file.');
     const rows = attachRows(all, fittingSources(all, enginesOfDialect(dialectOf(uri))));
@@ -100,7 +102,7 @@ function registerAttachDataSource(vscode, { getMode, database, sources = () => [
     if (getMode?.() !== 'datagrip') throw Error('The SQL file toolbar is a DataGrip mode toolbar.');
     if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before attaching a data source.');
     const uri = typeof resource === 'string' ? vscode.Uri.parse(resource, true) : resource;
-    if (uri?.scheme !== 'file' || !/\.sql$/iu.test(uri.path) || !vscode.workspace.getWorkspaceFolder?.(uri)) throw Error('Open an SQL file of the project.');
+    if (!isSqlUri(vscode, uri) || !vscode.workspace.getWorkspaceFolder?.(uri)) throw Error('Open an SQL file of the project.');
     const all = sources();
     let described;
     try { described = database.describeEditorFile?.(uri); } catch { described = undefined; }
@@ -122,7 +124,7 @@ function registerAttachDataSource(vscode, { getMode, database, sources = () => [
     if (getMode?.() !== 'datagrip') throw Error('The SQL file toolbar is a DataGrip mode toolbar.');
     if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before running SQL.');
     const uri = typeof resource === 'string' ? vscode.Uri.parse(resource, true) : resource ?? vscode.window.activeTextEditor?.document?.uri;
-    if (uri?.scheme !== 'file' || !/\.sql$/iu.test(uri.path) || !vscode.workspace.getWorkspaceFolder?.(uri)) throw Error('Open an SQL file of the project.');
+    if (!isSqlUri(vscode, uri) || !vscode.workspace.getWorkspaceFolder?.(uri)) throw Error('Open an SQL file of the project.');
     if (vscode.window.activeTextEditor?.document?.uri.toString() !== uri.toString()) throw Error('Activate this SQL editor before running it.');
     let described;
     try { described = database.describeEditorFile?.(uri); } catch { described = undefined; }

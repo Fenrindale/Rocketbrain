@@ -9,7 +9,7 @@ const path = require('node:path');
 const test = require('node:test');
 const { buildSync } = require('esbuild');
 const { browserRuntime } = require('./helpers/browser-runtime');
-const { conflictRow, copyClassForm, copyForm, deleteForm, describeTarget, moveForm, moveQuestion, packageQuestion, pathRows, renameForm } = require('../src/project-files');
+const { conflictRow, copyClassForm, copyForm, deleteForm, describeTarget, moveForm, moveQuestion, packageQuestion, pathRows, renameForm, safeDeleteForm } = require('../src/project-files');
 
 const workbenchDir = path.join(__dirname, '..', 'desktop', 'workbench');
 const runtime = browserRuntime();
@@ -78,7 +78,11 @@ test('Delete asks about types with a usage search and about directories with a q
   await view.shot('delete-enum');
   assert.deepEqual(await view.labels(), ['Safe delete (with usage search)', 'Search in comments and strings', 'Search for text occurrences']);
   assert.ok(Math.max(...await page.locator('.rb-gitd .rb-dialog-choice-label').evaluateAll(list => list.map(item => item.getBoundingClientRect().height))) < 24, 'each option stays on one line');
-  await page.keyboard.press('Enter');
+  assert.deepEqual([await dialog.locator('input').evaluateAll(list => list.map(item => [item.checked, item.disabled])), await page.evaluate(() => document.activeElement.textContent)], [[[true, false], [false, false], [true, false]], 'OK']);
+  const off = () => dialog.locator('input').evaluateAll(list => list.map(item => item.disabled));
+  await dialog.getByText('Safe delete').click(); assert.deepEqual(await off(), [false, true, true]);
+  await dialog.getByText('Safe delete').click(); assert.deepEqual(await off(), [false, false, false]);
+  await dialog.getByRole('button', { name: 'OK' }).click();
   await view.ask(deleteForm([target(source + path.sep + 'demo')]));
   await view.shot('delete-directory');
   assert.match(await dialog.locator('.rb-gitd-text').textContent(), /^Delete directory "demo"\?/u);
@@ -88,7 +92,21 @@ test('Delete asks about types with a usage search and about directories with a q
   await view.shot('rename-package');
   assert.deepEqual(await view.buttons(), ['All Directories', 'Selected Directory Only', 'Cancel']);
   await dialog.getByRole('button', { name: 'Selected Directory Only' }).click();
-  assert.deepEqual((await view.results()).map(answer => [answer.action, answer.checks]), [['ok', ['safe']], ['ok', []], ['one', []]]);
+  assert.deepEqual((await view.results()).map(answer => [answer.action, answer.checks]), [['ok', ['safe', 'occurrences']], ['ok', []], ['one', []]]);
+});
+
+test('Safe Delete is the window of the editor, for files, packages and folders too', { skip: runtime.skip }, async t => {
+  const view = await open(t), { page, dialog } = view;
+  await view.ask(safeDeleteForm([target(at('Level.java'), classText('class'))]));
+  await view.shot('safe-delete-class'); const box = await dialog.boundingBox();
+  assert.deepEqual([box.width, await dialog.locator('.rb-dialog-title, h2').first().textContent(), await view.labels(), await view.buttons()], [449, 'Safe Delete', ['Search in comments and strings', 'Search for text occurrences'], ['? (off)', 'OK', 'Cancel']]);
+  assert.match(await dialog.textContent(), /Search for usages and delete class "Level"\?/u);
+  await page.keyboard.press('Enter');
+  await view.ask(safeDeleteForm([target(source + path.sep + 'demo')])); await view.shot('safe-delete-package');
+  assert.match(await dialog.textContent(), /Search for usages and delete package "demo"\?Undo may not bring all of it back\./u); await page.keyboard.press('Enter');
+  await view.ask(safeDeleteForm([target(at('notes.txt'))], { comments: false })); await view.shot('safe-delete-file');
+  assert.deepEqual(await view.labels(), ['Search in comments and strings']); await page.keyboard.press('Enter');
+  assert.deepEqual((await view.results()).map(answer => answer.checks), [['occurrences'], ['comments', 'occurrences'], []]);
 });
 
 test('Move of a type has a package and a destination, of a file a directory', { skip: runtime.skip }, async t => {
@@ -168,13 +186,12 @@ test('Copy of one file from the editor or DataGrip uses the same dialog, and Shi
 test('Conflicts Detected shows each usage in its class with the source below', { skip: runtime.skip }, async t => {
   const view = await open(t), { page, dialog } = view, file = path.join(project, 'test', 'demo', 'CalcTest.java');
   const text = 'package demo;\n\nclass CalcTest {\n  void adds() {\n    Calc.add(1, 2);\n  }\n  void doubles() {\n    Calc.twice(2);\n  }\n}\n';
-  const symbols = [{ kind: 5, name: 'CalcTest', range: { start: { line: 2, character: 0 }, end: { line: 9, character: 1 } }, children: [[3, 'adds()'], [6, 'doubles()']].map(([line, name]) => ({ kind: 6, name, range: { start: { line, character: 2 }, end: { line: line + 2, character: 3 } } })) }];
-  const row = line => conflictRow(text, { file, project, symbols, range: { start: { line, character: 4 }, end: { line, character: 8 } } });
+  const row = line => conflictRow(text, { file, project, type: 'Class static member access', range: { start: { line, character: 4 }, end: { line, character: 8 } } });
   await view.ask({ kind: 'conflicts', title: 'Conflicts Detected', ok: 'Refactor Anyway', conflicts: [row(4), row(7)], find: true });
   await view.shot('conflicts');
   const box = await dialog.boundingBox();
   assert.deepEqual([box.width, box.height], [800, 600]);
-  assert.deepEqual(await dialog.locator('.rb-gitw-text').allTextContents(), ['ps-tests', 'demo', 'CalcTest', 'adds()', 'Calc.add(1, 2);', 'doubles()', 'Calc.twice(2);']);
+  assert.deepEqual(await dialog.locator('.rb-gitw-text').allTextContents(), ['Class static member access', 'ps-tests', 'demo', 'CalcTest', 'adds()', 'Calc.add(1, 2);', 'doubles()', 'Calc.twice(2);']);
   assert.equal(await dialog.locator('.rb-pd-count').textContent(), '2 conflicts');
   assert.equal(await dialog.evaluate(node => node.scrollWidth - node.clientWidth), 0, 'nothing to scroll sideways');
   assert.equal(await dialog.locator('.rb-pd-here').textContent(), '5    Calc.add(1, 2);');

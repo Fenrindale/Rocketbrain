@@ -4,6 +4,7 @@ const {lexJava}=require('../spring/java');
 const {describeSourceLayout,bindProjectOutputs}=require('./workbench-source-layout');
 const {applyImlLayout}=require('./iml-layout');
 const {pomFacts}=require('./dependency-builds');
+const {hasLombok}=require('./annotation-processing');
 const LIMITS=Object.freeze({projects:64,sourceRoots:100,files:8192,entries:20000,directoryDepth:64,libraries:2000,fileBytes:1024*1024,sourceBytes:32*1024*1024,tasks:200,configurations:200,arguments:64,argumentBytes:8192,environment:64,environmentBytes:65536,metadataMs:30000,buildMs:600000});
 const fail=message=>Object.assign(new Error(message),{code:'ROCKETBRAIN_JAVA_WORKBENCH'}),hash=value=>crypto.createHash('sha256').update(typeof value==='string'?value:JSON.stringify(value)).digest('hex'),inside=(root,file)=>{const rel=path.relative(root,file);return rel===''||rel!=='..'&&!rel.startsWith('..'+path.sep)&&!path.isAbsolute(rel);};
 const id=(kind,value)=>kind+':'+hash(value).slice(0,24),cancelled=c=>c?.isCancellationRequested||c?.aborted;
@@ -436,7 +437,8 @@ async function collectProjects({request,folders,cancellation,openText,onRead}={}
   const cp=await request('java.project.getClasspaths',[uri,{scope:'runtime'}],cancellation);
   if(!cp||!Array.isArray(cp.classpaths)||!Array.isArray(cp.modulepaths)||cp.classpaths.length+cp.modulepaths.length>LIMITS.libraries)throw fail('The Java engine returned an unsupported classpath.');
   await pause();
-  const project={id:id('project',root),uri,root,name:path.basename(root),jdk:typeof settings[keys[1]]==='string'?settings[keys[1]]:null,compliance:settings[keys[5]]||null,natures:Array.isArray(settings[keys[3]])?settings[keys[3]]:[],tool:projectToolFromDescriptor(settings[keys[3]],root),buildFingerprint:await readFingerprint(root,used,pause),sourceRoots:[],libraries:[],languages:[]};
+  const entries=settings[keys[4]],hasEntryOfLombok=Array.isArray(entries)&&hasLombok(entries.map(entry=>entry?.path));
+  const project={id:id('project',root),uri,root,name:path.basename(root),jdk:typeof settings[keys[1]]==='string'?settings[keys[1]]:null,compliance:settings[keys[5]]||null,natures:Array.isArray(settings[keys[3]])?settings[keys[3]]:[],tool:projectToolFromDescriptor(settings[keys[3]],root),buildFingerprint:await readFingerprint(root,used,pause),sourceRoots:[],libraries:[],languages:[],...hasEntryOfLombok&&{usesLombok:true}};
   const conventional=[];
   for(const folder of project.tool==='java'?[]:['src/main/kotlin','src/test/kotlin','src/main/groovy','src/test/groovy'].map(folder=>path.join(root,folder)))if(await isFolder(folder))conventional.push(folder);
   const seenRoots=new Set(),languages=new Set();

@@ -67,6 +67,8 @@ function eclipseWindow(t, { isDesktop = false } = {}) {
   const imports = new Map([
     ['node:path', path], ['node:crypto', require('node:crypto')],
     ['node:worker_threads', { Worker: class {} }],
+    ['node:os', require('node:os')], ['../project-model-changes', require('../src/project-model-changes')],
+    ...['processor-start', 'processor-failure', 'rename-guard', 'open-file-problems'].map(name => ['./' + name, require('../src/java/' + name)]),
     ['../project-files-vscode', require('../src/project-files-vscode')],
     ['./bundled-engine', { bundledEngine: () => undefined, useBundledEngine() {}, setProjectSdk() {} }],
     ['./desktop-runtime', { discoverDesktopJdk() {}, updateManagedDebugger() {}, inspectDesktopRuntime: () => ({ jdk: { path: 'C:\\fixture-jdk' }, serverPath: 'C:\\fixture-jdt', problems: [] }) }],

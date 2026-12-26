@@ -103,7 +103,7 @@ test('the list above a file with a data source starts with Detach, then the othe
   const routes = new Map(), errors = [], asked = [], attached = [], changed = [];
   let answer, refreshed = 0;
   const folder = { uri: { scheme: 'file', path: '/d:/work' } };
-  const Uri = { parse: text => ({ scheme: text.split(':')[0], path: text.replace(/^[a-z]+:\/\//u, ''), toString: () => text }) };
+  const Uri = { parse: text => { const path = text.replace(/^[a-z]+:\/\//u, ''); return { scheme: text.split(':')[0], path, fsPath: path, toString: () => text }; } };
   const documents = [{ uri: Uri.parse('file:///d:/work/intent.sql') }];
   const vscode = { Uri, workspace: { isTrusted: true, textDocuments: documents, getWorkspaceFolder: uri => uri.path.startsWith('/d:/work/') ? folder : undefined },
     window: { showErrorMessage: async message => { errors.push(message); } },
@@ -145,10 +145,10 @@ test('the list above a file with a data source starts with Detach, then the othe
   assert.deepEqual(toolbarRows(sources, [], true).map(row => row.id), [DETACH, ALL]);
 });
 
-test('the database workbench names the data source of the SQL file in front for the toolbar, and nothing once it is detached', async t => {
+for (const name of ['intent.sql', '장바구니 v2.PKB']) test(`the database workbench names the data source of ${name} in front for the toolbar, and nothing once it is detached`, async t => {
   const folder = await fsp.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-attached-bar-'));
   t.after(() => fsp.rm(folder, { recursive: true, force: true }));
-  const file = path.join(folder, 'intent.sql');
+  const file = path.join(folder, name);
   await fsp.writeFile(file, 'select 1;\n');
   const shell = workstation(folder, new Map()), contexts = new Map();
   shell.vscode.commands.registerCommand('setContext', (key, value) => { contexts.set(key, value); });
@@ -162,6 +162,7 @@ test('the database workbench names the data source of the SQL file in front for 
   await shell.vscode.window.showTextDocument(document);
   await flush();
   assert.equal(contexts.get('rocketbrain.sqlToolbarDataSource'), undefined);
+  await assert.rejects(api.attachSqlFile(shell.vscode.Uri.file(path.join(folder, 'notes.txt')), { id, name: 'observe.sqlite' }), /Choose a SQL file/u);
   await api.attachSqlFile(uri, { id, name: 'observe.sqlite' });
   await flush();
   assert.equal(contexts.get('rocketbrain.sqlToolbarDataSource'), 'observe.sqlite');

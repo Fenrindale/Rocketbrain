@@ -29,6 +29,10 @@ test('ClickHouse central source creates a bounded HTTP JDBC URL without credenti
   assert.equal(clickhouseJdbcUrl(profile()), 'jdbc:clickhouse://127.0.0.1:8123/fixture');
   assert.equal(clickhouseProfile(profile()).authMode, 'user-password');
   assert.equal(clickhouseProfile({ ...profile(), user: '', authMode: 'no-auth' }).user, '');
+  assert.equal(clickhouseJdbcUrl({ ...profile(), host: 'build_pc', database: 'my-shop' }), 'jdbc:clickhouse://build_pc:8123/my-shop');
+  assert.equal(clickhouseJdbcUrl({ ...profile(), database: '한글 "상점"' }), 'jdbc:clickhouse://127.0.0.1:8123/' + encodeURIComponent('한글 "상점"'));
+  for (const database of ['a?b', 'a#b', 'a;b', 'a&b', 'a=b', 'a%20b', 'a/b', 'a\\b', ' a', 'a ', '..', 'two\nlines', '\ud800'])
+    assert.throws(() => clickhouseProfile({ ...profile(), database }), /database by its name/);
   for (const change of [
     { database: 'fixture?password=leak' }, { host: 'host/escape' },
     { connectionType: 'url-only' }, { port: 70000 },
@@ -140,7 +144,7 @@ test('central Test, Apply, Cancel, and reopen preserve ClickHouse source identit
   const dialog = createDataSourceDialogSession(mysql, { engine: 'ClickHouse', clickhouseAdapter: adapter });
   assert.equal(dialog.snapshot().selected.profile.port, 8123);
   let view = await dialog.dispatch({ action: 'edit', values: { database: 'fixture', jar } });
-  assert.equal(view.selected.profile.jdbcUrl, 'jdbc:clickhouse://127.0.0.1:8123/fixture');
+  assert.equal(view.selected.profile.jdbcUrl, 'jdbc:clickhouse://localhost:8123/fixture');
   view = await dialog.dispatch({ action: 'test', password: '' });
   assert.equal(view.selected.test.ok, true);
   assert.equal(rows.size, 0);

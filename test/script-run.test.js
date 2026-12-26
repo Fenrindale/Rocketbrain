@@ -22,7 +22,7 @@ async function setting(t) {
   const put = (name, text) => { const file = path.join(folder, name); fs.writeFileSync(file, text); return file; };
   const known = [{ id: 'shop', name: 'shop.sqlite', schema: 'main' }], picks = { files: [], source: 0 }, told = [];
   const vscode = { Uri: { file: fsPath => ({ scheme: 'file', fsPath }) }, workspace: { isTrusted: true, workspaceFolders: [{ uri: 'folder' }], async saveAll() { told.push('saved'); } },
-    window: { showOpenDialog: async options => { told.push(options.title); return picks.files?.map(fsPath => ({ scheme: 'file', fsPath })); }, showQuickPick: async (items, { title }) => { told.push(title); return items[picks.source]; } } };
+    window: { showOpenDialog: async options => { told.push(options.title); picks.filters = options.filters; return picks.files?.map(fsPath => ({ scheme: 'file', fsPath })); }, showQuickPick: async (items, { title }) => { told.push(title); return items[picks.source]; } } };
   const write = (text, category = 'stdout') => {
     // The time of each line goes to the millisecond, as in DataGrip.
     assert.match(text, /^\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d:\d{3}\] /u); lines.push((category === 'stdout' ? '' : 'error: ') + text.slice(26).trimEnd().replace(/\d+ ms/u, 'N ms'));
@@ -78,7 +78,7 @@ test('a stop ends the script and takes its open transaction back', async t => {
 test('a row of Database Explorer asks for the files, a file asks for the data source', async t => {
   const { scripts, put, picks, told, known, rows, lines } = await setting(t), one = put('one.sql', 'create table one (id int);'), two = put('two.sql', 'create table two (id int);');
   picks.files = [one, two]; assert.equal(await (await scripts.runOn({ id: 'shop', namespace: 'main' })).finished, 0);
-  assert.deepEqual(told, ['Run SQL Script', ['one.sql and 1 more', 'database'], 'saved']); assert.deepEqual(rows('select name from sqlite_master order by name'), [['one'], ['two']]);
+  assert.deepEqual(['sql', 'ddl', 'pkb'].map(name => picks.filters['SQL scripts'].includes(name)), [true, true, true]); assert.deepEqual(told, ['Run SQL Script', ['one.sql and 1 more', 'database'], 'saved']); assert.deepEqual(rows('select name from sqlite_master order by name'), [['one'], ['two']]);
   told.length = 0; picks.files = undefined; assert.equal(await scripts.runOn({ id: 'shop' }), undefined); assert.deepEqual(told, ['Run SQL Script']);
   // One data source needs no question.
   told.length = 0; const three = put('three.sql', 'create table three (id int);'); assert.equal(await (await scripts.runPicked({ scheme: 'file', fsPath: three })).finished, 0); assert.deepEqual(told, [['three.sql', 'database'], 'saved']);

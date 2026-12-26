@@ -386,6 +386,13 @@ test('Search Everywhere says that nothing was found only when the search has end
   w.type('cratsx'); assert.equal(says(), 'Searching…'); w.key('Escape');
 });
 
+test('a file of Search Everywhere has the sign of SQL by all its names, and by what the extension knows of it', async () => {
+  const files = [['a.sql'], ['B.PKB'], ['c.vw'], ['notes.txt'], ['Shelf.java'], ['tables', 'sql'], ['d.pks', 'other']], externalCommands = {
+    'rocketbrain.searchEverywhere.collect': request => ({ revision: request.revision, items: files.map(([label, kind], index) => ({ id: String(index), type: 'file', label, description: label, preview: '', external: false, kind })) }), 'rocketbrain.searchEverywhere.closeSession': () => undefined };
+  const workbench = createWorkbench('datagrip', false, 1, [], { externalCommands }), w = searchWindowParts(workbench); await workbench.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog', { tab: 'files' }); await w.wait(); w.type('a'); await w.wait();
+  assert.deepEqual(w.rows().map(row => /codicon-(\S+)/u.exec(row.children[0].className)[1]), ['database', 'database', 'database', 'file', 'symbol-class', 'database', 'file']); w.key('Escape');
+});
+
 test('Search Everywhere asks again while the Java server is not ready', async () => {
   let workbench, asked = 0;
   const externalCommands = {

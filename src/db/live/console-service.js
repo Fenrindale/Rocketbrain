@@ -15,6 +15,9 @@ const fail = failure;
 // the other tables are read when a statement names the table (named-columns.js). With more tables than TABLES_AHEAD all columns wait for that:
 // a driver may gather those of every table before it gives the first.
 const MOST_TABLES = 500000, TABLES_AHEAD = 10000, COLUMNS_AHEAD = 50000, MOST_COLUMNS = 1000000;
+// So much of a result is read at once for a grid. Behind the last row or beyond so many bytes the reading ends, the result says that there is
+// more, and Next Page goes on from there: the window has to hold all of it (docs/desktop-04970-grid-watched.md has the measurements).
+const MOST_ROWS = 200000, MOST_BYTES = 64 * 1024 * 1024;
 let connectionNumber = 0;
 const READ_ONLY = 'This console is read-only. Enable read/write mode explicitly before changing data.';
 const LOST = 'The changes that were not committed are gone.', UNSURE = 'Read the data again to see whether the changes were committed.';
@@ -66,8 +69,8 @@ async function synonymsOf(connection, schema) {
  * `source`: { engine, dialect, label, switches: 'schema' | 'catalog' | null, connect({ autocommit, readOnly, signal }) -> connection, close() }
  */
 class LiveConsoleService {
-  constructor(source, { reportActivity = () => {}, reportSession = () => {}, readOnly = false } = {}) {
-    this._source = source; this._reportActivity = reportActivity; this._reportSession = reportSession;
+  constructor(source, { reportActivity = () => {}, reportSession = () => {}, readOnly = false, mostRows = MOST_ROWS, mostBytes = MOST_BYTES } = {}) {
+    this._source = source; this._reportActivity = reportActivity; this._reportSession = reportSession; this._mostRows = mostRows; this._mostBytes = mostBytes;
     this._defaultReadOnly = readOnly; this._sessions = new Map(); this._disposed = false; this._revision = 0;
     this._metadataConnection = undefined;
   }
@@ -76,6 +79,8 @@ class LiveConsoleService {
   /** How the last connection takes names (quoteName in src/db/grid-statements.js). */
   get naming() { return this._naming; }
   get consoleQueryLimits() { return { maxRows: 500, timeoutMs: 0 }; }
+  /** The most rows a query answers with, however many are asked for. Its results tell it as well. */
+  get mostRows() { return this._mostRows; }
   getSessionControl() { return 'dedicated'; }
   getPendingSessionControl() { return null; }
   clientSessionId(_kind, clientId) { return clientId; }
@@ -219,13 +224,16 @@ class LiveConsoleService {
     const controller = session.controller = new AbortController(), text = driverText(sql, this.dialect);
     const timer = timeoutMs ? setTimeout(() => controller.abort(), timeoutMs) : undefined;
     const started = performance.now();
+    const most = Math.min(maxRows, this._mostRows);
+    // As many rows below 0 as a page has ask for the last page.
+    if (skipRows < 0) skipRows = -most;
     let answer;
     try {
       const connection = await this._connect(session, controller.signal);
       this._assertPlace(session);
       this._assertAllowed(session, sql);
       if (session.isPart && ['COMMIT', 'END'].includes(words(sql, this.dialect)[0]?.word)) this._assertWhole(session);
-      answer = await connection.run(text, { skipRows, maxRows, signal: controller.signal });
+      answer = await connection.run(text, { skipRows, maxRows: most, maxBytes: this._mostBytes, signal: controller.signal });
       if (connection.state().inTransaction && mayWrite(sql, this.dialect)) session.changed = true;
     } catch (error) {
       const cancelled = controller.signal.aborted && error.code !== 'ROCKETBRAIN_CANCELLED' ? fail('ROCKETBRAIN_CANCELLED', error.message) : error;
@@ -275,8 +283,8 @@ class LiveConsoleService {
     const messages = (answer.messages ?? []).map(item => item.text).filter(Boolean);
     const executedAt = answer.executedAt ?? ended;
     const before = item => item.start ?? Math.max(0, skipRows);
-    // `cut` has the places [row, column] of the values of which only the beginning was read.
-    const grid = item => ({ ...gridHead(item, this.dialect), rows: item.rows, rowCount: item.rows.length, truncated: Boolean(item.truncated), ...(item.cut?.length && { cut: item.cut }),
+    // `cut` has the places [row, column] of the values of which only the beginning was read, `cutSizes` how large each of them is where that is known.
+    const grid = item => ({ ...gridHead(item, this.dialect), rows: item.rows, rowCount: item.rows.length, truncated: Boolean(item.truncated), mostRows: this._mostRows, ...(item.cut?.length && { cut: item.cut, ...(item.cutSizes && { cutSizes: item.cutSizes }) }),
       durationMs: Math.round((ended - started) * 100) / 100, affectedRows: 0, warningCount: messages.length,
       executionMs: Math.round(executedAt - started), fetchingMs: Math.round(ended - executedAt), ...(before(item) > 0 && { startRow: before(item) + 1 }) });
     const affectedRows = updated.reduce((sum, item) => sum + Math.max(0, item.updated), 0);
@@ -579,4 +587,4 @@ LiveConsoleService.prototype.explainQueryPlan = async function explainQueryPlan(
   return sqlitePlanReport({ word, steps: steps.rows, program });
 };
 
-module.exports = { LiveConsoleService };
+module.exports = { LiveConsoleService, MOST_ROWS };

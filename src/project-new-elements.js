@@ -6,7 +6,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { contained, physicalDirectory, validIdentifier } = require('./java/file-templates');
-const { validResourceName } = require('./desktop-new-resource');
+const { validResourceName, withSqlEnding } = require('./desktop-new-resource');
 const { tellCreated } = require('./made-files');
 const { BUILTIN, listTemplates, predefinedVariables, renderTemplate, unknownVariables } = require('./file-code-templates');
 
@@ -228,10 +228,10 @@ function registerNewElements(context, vscode, { project, projectView, getMode, f
   const exists = file => fs.lstat(file).then(() => true, error => { if (error.code === 'ENOENT') return false; throw error; });
 
   // ---- What a name typed into the popup comes to. ----
-  async function answerPlain(state, name, { extension } = {}) {
-    let parts = pathParts(name);
+  async function answerPlain(state, name, { sql = false } = {}) {
+    const parts = pathParts(name);
     if (!parts) { await refuse('Cannot Create File', `'${name}' cannot be a file name.`); return {}; }
-    if (extension && !unused(`.${extension}`).test(parts.at(-1))) parts = [...parts.slice(0, -1), `${parts.at(-1)}.${extension}`];
+    if (sql) parts.push(withSqlEnding(parts.pop()));
     const file = path.join(state.place.directory, ...parts);
     if (await exists(file)) return { error: `'${parts.at(-1)}' is already there` };
     await make(state.place, state.place.directory, parts, { text: '' });
@@ -364,7 +364,7 @@ function registerNewElements(context, vscode, { project, projectView, getMode, f
     if (item === ELEMENTS.package) return answerPackage(state, name, request.typing === true);
     if (request.typing) return {};
     if (item === ELEMENTS.directory) return answerDirectory(state, name);
-    if (item.plain || item.sql) return answerPlain(state, name, item.sql ? { extension: 'sql' } : {});
+    if (item.plain || item.sql) return answerPlain(state, name, { sql: item.sql === true });
     const wanted = (item.kinds ?? [])[Number.isSafeInteger(request.kind) ? request.kind : 0];
     if (!wanted) return { error: 'Open New again.' };
     if (wanted.files) {

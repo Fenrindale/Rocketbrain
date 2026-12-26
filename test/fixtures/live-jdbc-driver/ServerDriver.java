@@ -264,6 +264,10 @@ public final class ServerDriver implements Driver {
                 case "getBinaryStream" -> { if (line.is("DuckDB")) throw new SQLFeatureNotSupportedException("getBinaryStream"); yield value == null ? null : new ByteArrayInputStream((byte[]) value); }
                 case "getCharacterStream" -> { if (line.is("DuckDB")) throw new SQLFeatureNotSupportedException("getCharacterStream"); yield value == null ? null : new StringReader(value.toString()); }
                 case "getBytes" -> { if (!line.is("DuckDB")) throw new SQLFeatureNotSupportedException("getBytes"); yield value; }
+                case "getBlob" -> {
+                    if (line.is("DuckDB")) throw new SQLFeatureNotSupportedException("getBlob");
+                    yield value == null ? null : proxy((blob, asked, given) -> asked.getName().equals("length") ? (long) ((byte[]) value).length : nothing(asked.getReturnType()), java.sql.Blob.class);
+                }
                 default -> nothing(method.getReturnType());
             };
         }, ResultSet.class);

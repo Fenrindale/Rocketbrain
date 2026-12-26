@@ -229,7 +229,9 @@ class DriverWorker {
         if (product.equals("clickhouse")) return;
         // SQLServerConnection.setReadOnly is unsupported by the Microsoft driver, that of DuckDB throws and
         // that of H2 does nothing. The host accepts one bounded SELECT and rolls this transaction back.
-        if (product.equals("microsoft sql server") || product.equals("duckdb") || product.equals("h2")) {
+        // The network client of Derby only gives a warning.
+        if (product.equals("microsoft sql server") || product.equals("duckdb") || product.equals("h2") ||
+                product.equals("apache derby") && String.valueOf(metadata.getDriverName()).toLowerCase(Locale.ROOT).contains("network client")) {
             connection.setAutoCommit(false);
             return;
         }
@@ -294,7 +296,7 @@ class DriverWorker {
                 "REMOTE TABLE", "DICTIONARY", "SYSTEM TABLE", "TEMPORARY TABLE"}
             : new String[]{"TABLE", "BASE TABLE", "VIEW"};
         // The name of the schema is a pattern here: in one with an underscore a driver looks into the schemas with another letter in that place as well.
-        try (ResultSet tables = metadata.getTables(catalog, schema == null || schema.isEmpty() ? schema : exactPattern(metadata.getSearchStringEscape(), schema), "%", types)) {
+        try (ResultSet tables = metadata.getTables(catalog, schema == null || schema.isEmpty() ? schema : exactPattern(metadata, schema), "%", types)) {
             while (tables.next()) {
                 if (postgres && !nullText(schema).equals(nullText(tables.getString("TABLE_SCHEM")))) continue;
                 if (++rows > TABLES) break;
@@ -304,10 +306,28 @@ class DriverWorker {
         emit("D", Boolean.toString(rows > TABLES));
     }
 
+    // The driver of PostgreSQL sends the schema of its URL before it learns the encoding of the database, which takes the bytes of letters outside
+    // of ASCII for other ones then, or refuses them. A name in quotation marks with such letters is set once the connection stands.
+    static Connection connectTo(Driver driver, String url, Properties properties) throws SQLException {
+        var option = java.util.regex.Pattern.compile("([?&])currentSchema=(%22[^&]*%22)(?:&|$)").matcher(url);
+        String schema = url.startsWith("jdbc:postgresql:") && option.find() ? java.net.URLDecoder.decode(option.group(2), StandardCharsets.UTF_8) : "";
+        if (schema.chars().allMatch(letter -> letter < 128) || !schema.matches("\"(?:[^\"]|\"\")+\"")) return driver.connect(url, properties);
+        Connection connection = driver.connect(option.replaceFirst("$1"), properties);
+        if (connection == null) return null;
+        try { connection.setSchema(schema.substring(1, schema.length() - 1).replace("\"\"", "\"")); return connection; }
+        catch (SQLException error) { connection.close(); throw error; }
+    }
+
     static String exactPattern(String escape, String text) {
         if (text.isEmpty()) return null;
         if (escape == null || escape.isEmpty()) return text;
         return text.replace(escape, escape + escape).replace("%", escape + "%").replace("_", escape + "_");
+    }
+
+    // HSQLDB compares a name without % and _ as it stands, so nothing in it is an escape there.
+    static String exactPattern(DatabaseMetaData metadata, String text) throws SQLException {
+        return text.matches("[^%_]+") && metadata.getDatabaseProductName().toLowerCase(Locale.ROOT).startsWith("hsql") ? text :
+            exactPattern(metadata.getSearchStringEscape(), text);
     }
 
     static String nullText(String text) { return text == null ? "" : text; }
@@ -381,9 +401,8 @@ class DriverWorker {
 
     static void describe(DatabaseMetaData metadata, String catalog, String schema, String object) throws Exception {
         int rows = 0;
-        String escape = metadata.getSearchStringEscape();
         try (ResultSet columns = metadata.getColumns(catalog.isEmpty() ? null : catalog,
-                exactPattern(escape, schema), exactPattern(escape, object), "%")) {
+                exactPattern(metadata, schema), exactPattern(metadata, object), "%")) {
             while (columns.next()) {
                 if (!object.equals(columns.getString("TABLE_NAME")) || !catalog.equals(nullText(columns.getString("TABLE_CAT"))) ||
                         !schema.equals(nullText(columns.getString("TABLE_SCHEM")))) continue;
@@ -403,8 +422,7 @@ class DriverWorker {
     }
 
     static boolean isThere(DatabaseMetaData metadata, String catalog, String schema, String object) throws SQLException {
-        String escape = metadata.getSearchStringEscape();
-        try (ResultSet tables = metadata.getTables(catalog.isEmpty() ? null : catalog, exactPattern(escape, schema), exactPattern(escape, object), null)) {
+        try (ResultSet tables = metadata.getTables(catalog.isEmpty() ? null : catalog, exactPattern(metadata, schema), exactPattern(metadata, object), null)) {
             while (tables.next()) if (object.equals(tables.getString("TABLE_NAME"))) return true;
         }
         return false;
@@ -489,17 +507,30 @@ class DriverWorker {
         return new SQLException("Unsupported PostgreSQL plan scope", "RB006");
     }
 
-    private static String planIdentifier(String value) throws SQLException {
-        if (!value.matches("[a-z_][a-z0-9_]{0,62}")) throw planScope();
-        return "\"" + value + "\"";
+    // Every name of PostgreSQL reaches a statement through here. The server keeps 63 bytes of one, which are no more than 63 characters.
+    private static String quotedName(String value) throws SQLException {
+        if (value.isEmpty() || value.indexOf('\0') >= 0 || value.codePointCount(0, value.length()) > 63) throw planScope();
+        return "\"" + value.replace("\"", "\"\"") + "\"";
     }
 
+    // A database with one byte for each letter makes small ones also of the capital letters outside of A to Z in a name without quotation marks.
+    private static void sameWithoutQuotes(Connection connection, String name) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement("SELECT (pg_catalog.parse_ident(?))[1]")) {
+            statement.setQueryTimeout(5);
+            statement.setString(1, name);
+            try (ResultSet result = statement.executeQuery()) {
+                if (!result.next() || !name.equals(result.getString(1))) throw new SQLException("The database reads this name differently", "RB013");
+            }
+        }
+    }
+
+    // The names are asked for as texts. To compare them with a name, some options of a URL let the server make one of them first, which cuts a long one.
     private static String planRelation(Connection connection, String schema, String table) throws Exception {
         String sql = """
             SELECT c.oid::text
             FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
             JOIN pg_catalog.pg_am am ON am.oid=c.relam
-            WHERE n.nspname=? AND c.relname=? AND c.relkind='r' AND c.relpersistence='p'
+            WHERE n.nspname=?::pg_catalog.text AND c.relname=?::pg_catalog.text AND c.relkind='r' AND c.relpersistence='p'
               AND am.amname='heap' AND NOT c.relrowsecurity AND NOT c.relhasrules AND NOT c.relispartition
               AND pg_catalog.has_table_privilege(c.oid,'SELECT')
               AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_inherits i WHERE c.oid IN (i.inhrelid,i.inhparent))
@@ -584,20 +615,20 @@ class DriverWorker {
         boolean reviewed = !"plan".equals(operation), measured = "plan-measure".equals(operation);
         if (!isPostgres(metadata) || metadata.getDatabaseMajorVersion() < (reviewed ? 17 : 14) || !schema.equals(expectedSchema) ||
                 schema.startsWith("pg_") || schema.equals("information_schema")) throw planScope();
-        String[] approval = measured ? payload.split("\\t", -1) : new String[0];
-        if (measured && (approval.length != 3 || !approval[0].matches("[a-f0-9]{64}") || !approval[1].matches("[0-9]{1,10}"))) {
+        // The approved fingerprint and relation, the compared column and its value, and the names of the statement that only the server can read.
+        String[] asked = payload.split("\\x00", -1);
+        if (asked.length < 4) throw planScope();
+        if (measured && (!asked[0].matches("[a-f0-9]{64}") || !asked[1].matches("[0-9]{1,10}"))) {
             throw new SQLException("Invalid PostgreSQL plan review", "RB009");
         }
-        String predicate = measured ? approval[2] : payload;
-        String qualified = planIdentifier(schema) + "." + planIdentifier(table);
-        var names = List.of(project.split(",", -1));
-        boolean all = names.equals(List.of("*"));
+        String filterColumn = asked[2], filterValue = asked[3], qualified = quotedName(schema) + "." + quotedName(table);
+        boolean all = project.isEmpty(), filtered = !filterColumn.isEmpty();
+        List<String> names = all ? List.of() : List.of(project.split("\\x00", -1));
         if (names.size() > 32 || new HashSet<>(names).size() != names.size()) throw planScope();
         var projections = new ArrayList<String>();
-        if (!all) for (String name : names) projections.add(planIdentifier(name));
-        String[] filter = predicate.isEmpty() ? new String[0] : predicate.split("=", -1);
-        if (filter.length != 0 && (filter.length != 2 || !filter[1].matches("-?[0-9]{1,19}"))) throw planScope();
-        String filterName = filter.length == 2 ? planIdentifier(filter[0]) : "";
+        for (String name : names) projections.add(quotedName(name));
+        if (filtered ? !filterValue.matches("-?[0-9]{1,19}") : !filterValue.isEmpty()) throw planScope();
+        String filterName = filtered ? quotedName(filterColumn) : "", predicate = filtered ? filterColumn + "=" + filterValue : "";
 
         readOnly(connection, metadata);
         try (Statement setup = connection.createStatement()) {
@@ -611,9 +642,10 @@ class DriverWorker {
                 setup.execute("SET LOCAL idle_in_transaction_session_timeout='10s'");
                 setup.execute("SET LOCAL application_name='Rocketbrain PostgreSQL Plan'");
             }
+            for (int i = 4; i < asked.length; i++) sameWithoutQuotes(connection, asked[i]);
             String relation = planRelation(connection, schema, table);
             lockPlanRelation(setup, qualified, reviewed);
-            if (!relation.equals(planRelation(connection, schema, table)) || measured && !relation.equals(approval[1])) {
+            if (!relation.equals(planRelation(connection, schema, table)) || measured && !relation.equals(asked[1])) {
                 if (measured) throw new SQLException("PostgreSQL plan relation changed", "RB009");
                 throw planScope();
             }
@@ -622,24 +654,24 @@ class DriverWorker {
                 throw planScope();
             }
             if (reviewed && (columns.size() > 128 || columns.containsValue(null))) throw planScope();
-            String type = filter.length == 2 ? columns.get(filter[0]) : "";
-            if (filter.length == 2 && (type == null || !List.of("int2", "int4", "int8").contains(type))) throw planScope();
+            String type = filtered ? columns.get(filterColumn) : "";
+            if (filtered && (type == null || !List.of("int2", "int4", "int8").contains(type))) throw planScope();
             String query = "SELECT " +
                 (all ? "*" : String.join(", ", projections)) + " FROM ONLY " + qualified +
-                (filter.length == 2 ? " WHERE " + filterName + " OPERATOR(pg_catalog.=) ?::pg_catalog." + type : "");
+                (filtered ? " WHERE " + filterName + " OPERATOR(pg_catalog.=) ?::pg_catalog." + type : "");
             String fingerprint = reviewed ? planFingerprint(connection, relation, query, predicate) : "";
-            if (measured && !fingerprint.equals(approval[0])) throw new SQLException("PostgreSQL plan evidence changed", "RB009");
+            if (measured && !fingerprint.equals(asked[0])) throw new SQLException("PostgreSQL plan evidence changed", "RB009");
             String sql = (measured ? "EXPLAIN (ANALYZE TRUE, BUFFERS TRUE, TIMING TRUE, SUMMARY TRUE, VERBOSE TRUE, COSTS TRUE, FORMAT JSON) " :
                 "EXPLAIN (ANALYZE FALSE, VERBOSE TRUE, COSTS TRUE, FORMAT JSON) ") + query;
             String document;
             try (PreparedStatement statement = connection.prepareStatement(sql)) {
                 statement.setQueryTimeout(8);
-                if (filter.length == 2) {
+                if (filtered) {
                     try {
                         switch (type) {
-                            case "int2" -> statement.setShort(1, Short.parseShort(filter[1]));
-                            case "int4" -> statement.setInt(1, Integer.parseInt(filter[1]));
-                            case "int8" -> statement.setLong(1, Long.parseLong(filter[1]));
+                            case "int2" -> statement.setShort(1, Short.parseShort(filterValue));
+                            case "int4" -> statement.setInt(1, Integer.parseInt(filterValue));
+                            case "int8" -> statement.setLong(1, Long.parseLong(filterValue));
                         }
                     } catch (NumberFormatException invalid) { throw planScope(); }
                 }
@@ -721,14 +753,13 @@ class DriverWorker {
                 try (ResultSet result = columns.executeQuery()) {
                     while (result.next()) {
                         String name = result.getString(1), type = result.getString(2);
-                        if (!name.matches("[a-z_][a-z0-9_]{0,62}")) continue;
                         var field = new Field(name, type, result.getBoolean(3), result.getInt(5), result.getInt(6));
                         if (name.equals(primary) && INTEGERS.contains(type)) identity = field;
                         else if (!name.equals(primary) && result.getString(4).isEmpty()) fields.add(field);
                     }
                 }
             }
-            if (identity == null || fields.isEmpty() || fields.size() > 31) throw scope();
+            if (identity == null || fields.isEmpty() || fields.size() >= MAX_COLUMNS) throw scope();
             fields.addFirst(identity);
             return new Grid(relation, fields);
         }
@@ -757,7 +788,7 @@ class DriverWorker {
                 Grid grid = inspect(connection, schema, table);
                 if (!before.equals(grid)) throw stale();
                 var projection = new ArrayList<String>();
-                for (Field field : grid.fields()) projection.add(planIdentifier(field.name()));
+                for (Field field : grid.fields()) projection.add(quotedName(field.name()));
                 emit("G", grid.relation());
                 for (Field field : grid.fields()) emit("F", field.name(), field.type(), Boolean.toString(field.nullable()),
                     Integer.toString(field.number()), Integer.toString(field.typeModifier()));
@@ -807,7 +838,7 @@ class DriverWorker {
                 if (!field.type().equals(review[5]) || !Boolean.toString(field.nullable()).equals(review[6]) ||
                         !Integer.toString(field.number()).equals(review[12]) || !Integer.toString(field.typeModifier()).equals(review[13]) ||
                         (!field.nullable() && (original == null || replacement == null))) throw stale();
-                String quoted = planIdentifier(fieldName), primary = planIdentifier(identity.name());
+                String quoted = quotedName(fieldName), primary = quotedName(identity.name());
                 String sql = "UPDATE ONLY " + qualified + " SET " + quoted + "=?::pg_catalog." + field.type() +
                     " WHERE " + primary + " OPERATOR(pg_catalog.=) ?::pg_catalog." + identity.type() +
                     " AND xmin::pg_catalog.text=? AND " + quoted +
@@ -840,7 +871,7 @@ class DriverWorker {
                 String field, String encoded, boolean writing) throws Exception {
             if (!isPostgres(metadata) || metadata.getDatabaseMajorVersion() < 14 || !schema.equals(expectedSchema) ||
                     schema.startsWith("pg_") || schema.equals("information_schema")) throw scope();
-            String qualified = planIdentifier(schema) + "." + planIdentifier(table);
+            String qualified = quotedName(schema) + "." + quotedName(table);
             if (writing) update(connection, schema, table, qualified, field, encoded);
             else read(connection, metadata, schema, table, qualified);
         }
@@ -914,7 +945,7 @@ class DriverWorker {
                     properties.setProperty("profileSQL", "true");
                     if (logLevel.equals("FINEST")) properties.setProperty("traceProtocol", "true");
                 }
-                try (Connection connection = driver.connect(url, properties)) {
+                try (Connection connection = connectTo(driver, url, properties)) {
                     if (connection == null) throw new SQLException("Driver rejected this URL", "08001");
                     DatabaseMetaData metadata = connection.getMetaData();
                     if (!expectedDatabase.isEmpty() && (!isPostgres(metadata) || !expectedDatabase.equals(connection.getCatalog()) ||

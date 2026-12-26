@@ -2,6 +2,14 @@
 
 // New Data Source from URL and from a file: the fields a new draft starts with. Only the connection fields are read; a
 // password or another secret in the address is left out, and the caller is told so.
+const { basename, dirname } = require('node:path');
+const { readPostgresOptions } = require('./postgresql-url-options');
+const { urlHost } = require('./server-host');
+
+// Both keep a database in files with its name: H2 in shop.mv.db, HSQLDB in shop.script and others beside it.
+const h2File = file => /\.(?:mv|h2)\.db$/iu.test(file) ? file : file + '.mv.db';
+const hsqldbFiles = file => ({ path: dirname(file), database: basename(file) });
+
 const DEFAULT_PORTS = { postgresql: 5432, mysql: 3306, mariadb: 3306, sqlserver: 1433, oracle: 1521, h2: 9092, hsqldb: 9001,
   derby: 1527, cockroach: 26257, firebird: 3050, clickhouse: 8123 };
 const fail = message => Object.assign(new Error(message), { code: 'ROCKETBRAIN_DIALOG' });
@@ -22,6 +30,38 @@ function server(rest, port, separator = '/') {
     secret: Boolean(secret) || [...options.keys()].some(key => SECRET.test(key)) };
 }
 
+/**
+ * The options of a PostgreSQL address. The two that say who connects have fields of their own. One that is not known, or not allowed, is an
+ * error that names it.
+ */
+function options(rest) {
+  const query = new URLSearchParams(rest.split('?').slice(1).join('?'));
+  for (const name of [...query.keys()]) if (/^(?:user|password)$/iu.test(name)) query.delete(name);
+  return { query: String(query), ...readPostgresOptions(String(query)) };
+}
+function postgresAddress(rest) {
+  const found = server(rest, DEFAULT_PORTS.postgresql), { query } = options(rest);
+  if (!query) return pick(found);
+  // With URL only the window reads host, port and database from the URL.
+  return { secret: found.secret, name: sourceName('postgresql', found), values: { connectionType: 'url-only', ...found.user && { user: found.user },
+    jdbcUrl: `jdbc:postgresql://${urlHost(found.host)}:${found.port}/${encodeURIComponent(found.database)}?${query}` } };
+}
+// CockroachDB has fields for how the server is checked and for the schema, and no URL that could keep more.
+function cockroachAddress(rest) {
+  const { tls, ca, schema, driver } = options(rest);
+  if (driver.length) throw fail(`CockroachDB does not keep the option ${driver[0][0]} of the URL. Remove it.`);
+  return pick(server(rest, DEFAULT_PORTS.cockroach), { ...tls && { tlsMode: tls }, ...ca && { ca }, ...schema && { schema } });
+}
+
+// Firebird takes what stands between the slash and "?" as it is: a path may hold blanks, letters of any language and a percent sign.
+function firebirdAddress(rest) {
+  const at = rest.indexOf('?'), address = at < 0 ? rest : rest.slice(0, at), query = at < 0 ? '' : rest.slice(at + 1), slash = address.indexOf('/');
+  // The user has a field, a secret is told by server(), and texts are always sent as UTF-8. No field keeps another option.
+  const lost = [...new URLSearchParams(query)].find(([key, value]) => !/^(?:user(?:_?name)?|password)$/iu.test(key) && !SECRET.test(key) && !(/^(?:encoding|lc_ctype)$/iu.test(key) && /^utf-?8$/iu.test(value)));
+  if (lost) throw fail(`A Firebird data source does not keep the option ${lost[0].slice(0, 60)} of the URL. Remove it.`);
+  return pick({ ...server((slash < 0 ? address : address.slice(0, slash)) + (query && '?' + query), DEFAULT_PORTS.firebird), database: slash < 0 ? '' : address.slice(slash + 1) });
+}
+
 // The options SQL Server and Derby write after semicolons.
 function properties(text) {
   return new Map(text.split(';').filter(Boolean).map(item => { const at = item.indexOf('='); return at < 0 ? [item.toLowerCase(), ''] : [item.slice(0, at).trim().toLowerCase(), item.slice(at + 1)]; }));
@@ -29,12 +69,12 @@ function properties(text) {
 const pick = ({ host, port, database, user, secret }, more = {}) => ({ values: { host, port, ...database ? { database } : {}, ...user ? { user } : {}, ...more }, secret });
 
 const readers = {
-  postgresql: rest => pick(server(rest, DEFAULT_PORTS.postgresql)),
-  cockroach: rest => pick(server(rest, DEFAULT_PORTS.cockroach)),
+  postgresql: postgresAddress,
+  cockroach: cockroachAddress,
   mysql: rest => pick(server(rest, DEFAULT_PORTS.mysql)),
   mariadb: rest => pick(server(rest, DEFAULT_PORTS.mariadb)),
   clickhouse: rest => pick(server(rest, DEFAULT_PORTS.clickhouse)),
-  firebird: rest => pick(server(rest, DEFAULT_PORTS.firebird)),
+  firebird: firebirdAddress,
   sqlite: rest => ({ values: { file: rest.split('?', 1)[0] } }),
   duckdb: rest => ({ values: { file: rest.split('?', 1)[0] } }),
   sqlserver(rest) {
@@ -54,13 +94,14 @@ const readers = {
     const remote = /^tcp:\/\/(.+)$/iu.exec(address);
     if (remote) return { ...pick(server(remote[1], DEFAULT_PORTS.h2), { connectionType: 'remote' }), secret };
     if (/^(?:mem|ssl|zip):/iu.test(address)) throw fail('Only H2 servers and H2 files can be opened.');
-    return { values: { connectionType: 'embedded', file: address.replace(/^file:/iu, '') }, secret };
+    const file = address.replace(/^file:/iu, '');
+    return { values: { connectionType: 'embedded', file: h2File(file) }, secret, name: fileName(file) };
   },
   hsqldb(rest) {
     const [address] = rest.split(';'), remote = /^hsql:\/\/(.+)$/iu.exec(address);
     if (remote) return pick(server(remote[1], DEFAULT_PORTS.hsqldb), { connectionType: 'remote' });
     if (!/^file:/iu.test(address)) throw fail('Only HSQLDB servers and HSQLDB files can be opened.');
-    return { values: { connectionType: 'embedded', path: address.slice(5) } };
+    return { values: { connectionType: 'embedded', ...hsqldbFiles(address.slice(5)) }, name: fileName(address.slice(5)) };
   },
   derby(rest) {
     const [address, ...more] = rest.split(';'), options = properties(more.join(';')), secret = [...options.keys()].some(key => SECRET.test(key));
@@ -82,18 +123,17 @@ function readSourceUrl(engine, url) {
   // CockroachDB speaks the PostgreSQL protocol, so its address may carry that name.
   if (!found || found[1] !== engine && !(engine === 'cockroach' && found[1] === 'postgresql') && !(new Set([engine, found[1]]).size === 2 && ['mysql', 'mariadb'].includes(engine) && ['mysql', 'mariadb'].includes(found[1])))
     throw fail('This URL does not belong to the chosen driver.');
-  const { values, secret = false } = readers[engine](text.slice(found[0].length));
-  return { values, secret, name: sourceName(engine, values) };
+  const { values, secret = false, name } = readers[engine](text.slice(found[0].length));
+  return { values, secret, name: name ?? sourceName(engine, values) };
 }
 
 const fileName = path => path.replace(/[\\/]+$/u, '').split(/[\\/]/u).at(-1);
 function readSourceFile(engine, path) {
   const file = typeof path === 'string' ? path.trim() : '';
   if (!file || file.length > 4096 || /[\u0000-\u001f]/u.test(file)) throw fail('Enter the path of a database file.');
-  const key = ['hsqldb', 'derby'].includes(engine) ? 'path' : 'file';
   if (!['sqlite', 'duckdb', 'h2', 'hsqldb', 'derby'].includes(engine)) throw fail('This driver does not open files.');
-  const plain = engine === 'h2' ? file.replace(/\.(?:mv|h2)\.db$/iu, '') : engine === 'hsqldb' ? file.replace(/\.(?:script|properties|data)$/iu, '') : file;
-  return { values: { ...['h2', 'hsqldb', 'derby'].includes(engine) ? { connectionType: 'embedded' } : {}, [key]: plain }, secret: false, name: fileName(file) };
+  const embedded = engine === 'h2' ? { file: h2File(file) } : engine === 'hsqldb' ? hsqldbFiles(file.replace(/\.(?:script|properties|data)$/iu, '')) : engine === 'derby' ? { path: file } : undefined;
+  return { values: embedded ? { connectionType: 'embedded', ...embedded } : { file }, secret: false, name: fileName(file) };
 }
 
 // database@host, or the name of the file, as the originals name a new source.

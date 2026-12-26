@@ -303,14 +303,14 @@ test('Text file-type filter keeps a later SQL hit after more than 120 Java hits'
   const f = fixture();
   f.vscode.workspace.findFiles = async () => [
     ...Array.from({ length: 120 }, (_, index) => f.vscode.Uri.file(`/work/src/Java${index}.java`)),
-    f.vscode.Uri.file('/work/sql/Target.sql')
+    f.vscode.Uri.file('/work/sql/Target.sql'), f.vscode.Uri.file('/work/sql/Target.pks')
   ];
   const navigation = registerNavigation(f.vscode, f.context, { desktop: true });
   try {
     const result = await f.handlers.get('rocketbrain.searchEverywhere.collect')({
       sessionId: 'popup:filtered-text', revision: 0, query: 'needle', tab: 'text',
       scope: 'project', fileTypes: ['sql'] });
-    assert.deepEqual(result.items.map(item => item.label), ['Target.sql']);
+    assert.deepEqual(result.items.map(item => item.label).sort(), ['Target.pks', 'Target.sql']);
   } finally { navigation.dispose(); }
 });
 

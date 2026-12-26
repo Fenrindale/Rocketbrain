@@ -78,7 +78,7 @@ function registerJavadocReference(vscode, { context, java }) {
     let run; try { run = await java.runTask({ name: 'Javadoc', args: [path.join(home, 'bin', program), ...direct, `@${list}`], cwd: root, encoding: 'UTF-8', folder: vscode.workspace.workspaceFolders?.[0], window: { icon: 'run' },
       again: () => write(made) }); } catch (error) { await drop(); throw error; }
     const code = await run.finished; await drop(); const first = path.join(target, 'index.html');
-    if (code === 0 && options.open && !disposed && fs.existsSync(first)) await vscode.env.openExternal(vscode.Uri.file(first));
+    if (code === 0 && options.open && !disposed && fs.existsSync(first)) await vscode.commands.executeCommand('rocketbrain.editor.openInApplication', vscode.Uri.file(first));
     return code;
   }
   async function generate(item, items) {

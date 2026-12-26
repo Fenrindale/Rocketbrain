@@ -718,10 +718,10 @@ test('Project tree context item opens its Java import review from resourceUri', 
   }
 });
 
-test('single-model Maven Open and Import ask project trust before review or Java execution', async t => {
+test('single-model Maven Open and Import ask project trust before Java execution, and nothing after it', async t => {
   const root = cleanImportFixture(t, 'java', 'maven');
   for (const status of ['cancelled', 'safe-mode', 'trusted']) {
-    const events = [];
+    const events = [], stored = new Map();
     const vscode = {
       Uri: { file: fsPath => ({ fsPath }) },
       workspace: { isTrusted: false },
@@ -744,7 +744,8 @@ test('single-model Maven Open and Import ask project trust before review or Java
     const importer = registerProjectImport(vscode, {
       java: { getState: () => ({ javaHome: 'test JDK' }),
         async start() { throw Error('Trust decision must precede Java engine startup.'); } },
-      workspaceRoots: () => [], configuredJdks: () => [],
+      workspaceRoots: () => [], configuredJdks: () => [], autoResume: false,
+      pendingState: { get: key => stored.get(key), async update(key, value) { if (value) stored.set(key, value); else stored.delete(key); } },
       resyncProject() { throw Error('Trust decision must precede project import.'); },
     });
     try {
@@ -762,11 +763,12 @@ test('single-model Maven Open and Import ask project trust before review or Java
           'rocketbrain.desktop.projectTrustDialog', 'vscode.openFolder'
         ]);
       } else {
-        assert.deepEqual(result, { status: 'cancelled', step: 'review' });
+        // The new window imports it, and nothing else is asked.
+        assert.deepEqual(result, { status: 'opened', root, requiresContinuation: true });
         assert.deepEqual(events.map(item => item[0]), [
-          'rocketbrain.desktop.projectTrustDialog', 'warning'
+          'rocketbrain.desktop.projectTrustDialog', 'vscode.openFolder'
         ]);
-        assert.equal(events[1][1], 'Review Java project import');
+        assert.equal(stored.size, 1);
       }
     } finally {
       importer.dispose();
@@ -869,7 +871,7 @@ test('Safe Mode preview retains Maven and Gradle import until the workspace is t
     assert.equal(pending.size, 0);
     assert.equal(events.filter(item => item[1] === 'rocketbrain.desktop.projectTrustDialog').length,
       tool === 'gradle' ? 0 : 2);
-    assert.equal(events.filter(item => item[1] === 'Review Java project import').length, 1);
+    assert.equal(events.some(item => item[0] === 'warning'), false, 'the trust that was granted is the answer');
   });
 });
 
@@ -1146,7 +1148,7 @@ test('opened clone keeps a changed model pending until a fresh model review impo
           const model = request.models.find(item => item.model === 'gradle');
           return { status: 'selected', file: model.file, model: model.model };
         }
-        if (name === 'rocketbrain.desktop.projectTrustDialog') return { status: 'trusted', path: root };
+        if (name === 'rocketbrain.desktop.projectTrustDialog') { events.push('trust'); return { status: 'trusted', path: root }; }
         throw Error('Unexpected command ' + name);
       },
     },
@@ -1176,7 +1178,7 @@ test('opened clone keeps a changed model pending until a fresh model review impo
   assert.equal(result.tool, 'gradle');
   assert.equal(resyncs.length, 1);
   assert.equal(path.basename(resyncs[0].configurationFile), 'build.gradle');
-  assert.ok(events.indexOf('model-choice') < events.indexOf('Review Java project import'));
+  assert.deepEqual(events, ['model-choice', 'trust'], 'the new model is chosen, and the folder is known as trusted');
   assert.equal(pending.size, 0);
   assert.equal(states.at(-1), null);
 });

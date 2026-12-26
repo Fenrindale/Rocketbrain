@@ -4,8 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
-const { LOMBOK_URL,LOMBOK_VERSION,LOMBOK_SHA256 } = require('../src/java/annotation-processing');
-const { copyProcessorProject,processorSource,renamedProcessorSources } = require('./helpers/java-processor-fixture');
+const { LOMBOK_SHA256,LOMBOK_URL,LOMBOK_VERSION,copyProcessorProject,processorSource,renamedProcessorSources } = require('./helpers/java-processor-fixture');
 const { importedSpring,jdbcReadback } = require('./java-source-analysis-host');
 const { until } = require('./helpers/stdio-lsp');
 
@@ -36,20 +35,22 @@ async function runJavaAnnotationProcessorChecks(api,vscode,checks) {
     changedSettings=true;
     await configuration.update(setting.lombok,agent,target);
     await configuration.update(setting.gradle,true,target);
+    // The engine loads Lombok at a start, for projects that use it.
+    for (const tool of ['maven','gradle']) {
+      const root = await copyProcessorProject(path.join(scratch,tool),tool);
+      projects.push({root,projectUri:vscode.Uri.file(root).toString(),tool});
+    }
     let runtime = await api.java.start();
     if (!runtime.annotationProcessing?.gradle || runtime.annotationProcessing?.lombok?.version !== LOMBOK_VERSION) {
       runtime = await api.java.restart();
     }
     assert.equal(runtime.state,'running');
+    // The processors of Gradle projects are switched on when the engine has read the projects.
+    runtime = await until(() => { const now = api.java.getState(); return now.annotationProcessing?.gradle && now; },120000);
     assert.deepEqual(runtime.annotationProcessing,{
       gradle:true,maven:'project',lombok:{version:LOMBOK_VERSION,sha256:LOMBOK_SHA256}
     });
-    for (const tool of ['maven','gradle']) {
-      const root = await copyProcessorProject(path.join(scratch,tool),tool);
-      const projectUri = vscode.Uri.file(root).toString();
-      projects.push({root,projectUri,tool});
-      await api.java.workbench.resyncProject({projectUri,allowProjectExecution:true});
-    }
+    for (const {projectUri} of projects) await api.java.workbench.resyncProject({projectUri,allowProjectExecution:true});
 
     async function verify({root,tool}) {
       const documents = {};

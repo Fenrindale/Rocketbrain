@@ -236,7 +236,8 @@ function createProjectCompare(vscode, { project, projectView, isDisposed, rowOf,
   }
   async function compareWithClipboard() {
     const editor = vscode.window.activeTextEditor;
-    if (isDisposed() || !editor?.document || !localUri(editor.document.uri)) {
+    // An editor that has no file yet is compared as well; Code OSS does nothing for the other kinds of text.
+    if (isDisposed() || !editor?.document || !(localUri(editor.document.uri) || editor.document.uri?.scheme === 'untitled')) {
       throw Error('Open a local file in the editor before comparing the clipboard.');
     }
     if (!await vscode.env.clipboard.readText()) {

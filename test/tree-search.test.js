@@ -81,10 +81,11 @@ function workbench() {
     return !!before;
   } };
   dom.window.addEventListener('keydown', event => { if (keys.dispatchEvent(new StandardKeyboardEvent(event), event.target)) event.preventDefault(); });
-  const module = load({ StandardKeyboardEvent, CommandsRegistry: { registerCommand: (id, run) => { registered.set(id, (...args) => run({ get: service => service }, ...args)); return { dispose: () => registered.delete(id) }; } }, ICodeEditorService: code, IKeybindingService: keys });
+  const sqlStructureShown = { shown: { ddl: true, dml: true, other: true, select: true } };
+  const module = load({ StandardKeyboardEvent, CommandsRegistry: { registerCommand: (id, run) => { registered.set(id, (...args) => run({ get: service => service }, ...args)); return { dispose: () => registered.delete(id) }; } }, ICodeEditorService: code, IKeybindingService: keys, sqlStructureShown });
   const connected = module.connectTreeSearch({ root, run: async (id, ...args) => registered.has(id) ? registered.get(id)(...args) : void ran.push([id, ...args]), say: error => { throw error; }, list: () => state.tree, parts: () => [side, undefined], editor: () => { state.editor++; },
     command: (id, run) => { registered.set(id, run); return { dispose: () => registered.delete(id) }; } });
-  return { ...dom, root, side, editor, list, ran, registered, state, module, connected, box: () => root.querySelector('.rb-tree-speed-search') };
+  return { ...dom, root, side, editor, list, ran, registered, state, module, connected, sqlStructureShown, box: () => root.querySelector('.rb-tree-speed-search') };
 }
 
 test('the search of a tree finds a row by its letters, by camel humps and by the first letters of its words', () => {
@@ -291,6 +292,17 @@ test('the File Structure popup shows the rows as a tree and answers with the cho
   assert.deepEqual(labels(), []);
   key('Escape');
   assert.deepEqual([await answer, w.state.editor, popup()], [undefined, 1, null]);
+});
+
+test('the rows Show in View Options of an SQL file ask the extension, and the marks follow what it answers', async () => {
+  const w = workbench(), all = { ddl: true, dml: true, other: true, select: true }, asked = [];
+  w.registered.set('rocketbrain.sql.structure.show', shown => { asked.push(shown); return { ...all, dml: false }; });
+  w.sqlStructureShown.ask({ ...all, other: false }); await new Promise(setImmediate);
+  assert.deepEqual([asked, w.sqlStructureShown.shown], [[{ ...all, other: false }], { ...all, dml: false }]);
+  w.registered.get('rocketbrain.desktop.sqlStructureShown')({ ...all, select: false }); assert.deepEqual(w.sqlStructureShown.shown, { ...all, select: false });
+  for (const wrong of [undefined, {}, { ...all, ddl: 1 }]) w.registered.get('rocketbrain.desktop.sqlStructureShown')(wrong);
+  assert.deepEqual(w.sqlStructureShown.shown, { ...all, select: false }, 'nothing else is taken');
+  w.connected.dispose(); assert.equal(w.sqlStructureShown.ask, undefined);
 });
 
 // The row of the tool window puts the focus into the changes and ticks nothing; Commit… is the one that ticks them and goes to the message.

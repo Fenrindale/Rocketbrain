@@ -2,9 +2,14 @@
 
 const { createHash, randomUUID } = require('node:crypto');
 const fs = require('node:fs/promises');
-const { examineChosenDriver, openJdbcSession } = require('./jdbc');
+const { examineChosenDriver, openJdbcSession, listedName } = require('./jdbc');
+const { connectionProtection } = require('./connection-protection');
+const { withSourcePasswords } = require('./source-passwords');
+const { createConnectionAttempts } = require('./connection-attempts');
+const { keepSession } = require('./kept-session');
 const { validatePostgreSqlQuery } = require('./postgresql-jdbc');
 const { cockroachProfile, cockroachJdbcUrl } = require('./cockroach-jdbc-route');
+const { checksServer } = require('./postgresql-url-options');
 
 const storageKey = 'rocketbrain.cockroach.profiles.v1';
 const driverClass = 'org.postgresql.Driver';
@@ -16,9 +21,9 @@ const tableKinds = new Set(['TABLE', 'BASE TABLE', 'VIEW']);
 
 function createCockroachDialogAdapter({ state, getJavaHome, isTrusted = () => true,
   changed = () => {}, approve = async () => false, approveSource = async () => false,
-  inspect = examineChosenDriver, open = openJdbcSession }) {
+  inspect = examineChosenDriver, open = openJdbcSession, passwords }) {
   let disposed = false, active, pending = Promise.resolve();
-  const driverApprovals = new Map(), sourceApprovals = new Map();
+  const driverApprovals = new Map(), sourceApprovals = new Map(), attempts = createConnectionAttempts('CockroachDB');
   const trusted = () => {
     if (disposed || !isTrusted()) throw fail('Trust the workspace before using CockroachDB data sources.');
   };
@@ -73,7 +78,8 @@ function createCockroachDialogAdapter({ state, getJavaHome, isTrusted = () => tr
     if (cached?.endpoint === endpoint && cached.tlsMode === profile.tlsMode &&
         cached.ca === profile.ca && cached.caSha256 === caSha256 && cached.expires > Date.now()) return;
     if (!await approveSource({ name: profile.name, endpoint, tlsMode: profile.tlsMode,
-      ca: profile.ca, caSha256, warning: 'Connect only to a CockroachDB cluster you trust.' }))
+      security: connectionProtection('cockroach', profile)?.text ?? 'The cluster runs on this computer. The connection to it is not encrypted.',
+      ca: caSha256 && profile.ca, caSha256, warning: 'Connect only to a CockroachDB cluster you trust.' }))
       throw fail('CockroachDB source approval was cancelled.');
     trusted();
     if (await caFingerprint(profile) !== caSha256)
@@ -82,7 +88,7 @@ function createCockroachDialogAdapter({ state, getJavaHome, isTrusted = () => tr
       expires: Date.now() + 5 * 60 * 1000 });
   }
   async function caFingerprint(profile) {
-    if (profile.tlsMode !== 'verify-full') return undefined;
+    if (!profile.ca || !checksServer(profile.tlsMode)) return undefined;
     try {
       const details = await fs.stat(profile.ca);
       if (!details.isFile() || details.size < 1 || details.size > 1024 * 1024) throw Error();
@@ -101,21 +107,21 @@ function createCockroachDialogAdapter({ state, getJavaHome, isTrusted = () => tr
       throw fail('The approved JDBC driver did not open the selected CockroachDB database and schema.');
     return connection;
   }
-  async function connect(profile, approved, password) {
+  async function connect(profile, approved, password, signal) {
     trusted();
     if (profile.authMode === 'no-auth' && password) throw fail('No auth does not accept a password.');
     if (typeof password !== 'string') throw fail('Enter a CockroachDB password or leave it empty.');
     const caSha256 = sourceApprovals.get(profile.id)?.caSha256;
-    if (profile.tlsMode === 'verify-full' && await caFingerprint(profile) !== caSha256)
+    if (profile.ca && await caFingerprint(profile) !== caSha256)
       throw fail('The CockroachDB root CA file changed. Review the source again.');
     trusted();
     const jdbc = await open({ javaHome: getJavaHome(), profile: approved,
-      credential: { url: cockroachJdbcUrl(profile), user: profile.user, password } });
+      credential: { url: cockroachJdbcUrl(profile), user: profile.user, password }, signal });
     try {
-      if (profile.tlsMode === 'verify-full' && await caFingerprint(profile) !== caSha256)
+      if (profile.ca && await caFingerprint(profile) !== caSha256)
         throw fail('The CockroachDB root CA file changed while connecting.');
       details(jdbc.catalog, profile);
-      const identity = await jdbc.run({ operation: 'query', sql: 'SELECT version()', maxRows: 1 });
+      const identity = await jdbc.run({ operation: 'query', sql: 'SELECT version()', maxRows: 1, signal });
       if (typeof identity.rows?.[0]?.[0] !== 'string' ||
           !/^CockroachDB\s/u.test(identity.rows[0][0]))
         throw fail('The selected endpoint did not identify itself as CockroachDB.');
@@ -141,8 +147,11 @@ function createCockroachDialogAdapter({ state, getJavaHome, isTrusted = () => tr
     }
   }
   function closeSaved() {
+    const opened = active;
+    attempts.stop(opened?.id);
     trusted();
-    return mutate(async () => { trusted(); await closeActive(); });
+    // A connect that waits for its turn may have made another one by then.
+    return mutate(async () => { trusted(); if (active === opened) await closeActive(); });
   }
   function current() {
     trusted();
@@ -158,15 +167,20 @@ function createCockroachDialogAdapter({ state, getJavaHome, isTrusted = () => tr
   }
   function openSaved({ id, revision, password = '' }) {
     trusted();
-    return mutate(async () => {
+    // One connection is made after the other, and this one would close that of another source again.
+    attempts.stopOthers(id);
+    return attempts.run(id, signal => mutate(async () => {
       trusted();
+      signal.throwIfAborted();
       const saved = stored().find(item => item.id === id && item.revision === revision);
       if (!saved) throw fail('The CockroachDB data source changed. Reopen Database Explorer.');
       await sourceApproval(saved);
+      signal.throwIfAborted();
       await closeActive();
-      const jdbc = await connect(saved, saved.approved, password);
+      const jdbc = await keepSession(ended => connect(saved, saved.approved, password, ended), signal);
       try {
         trusted();
+        signal.throwIfAborted();
         if (!stored().some(item => item.id === id && item.revision === revision))
           throw fail('The CockroachDB data source changed while connecting.');
         active = { id, revision, connectionId: randomUUID(), jdbc, credential: { url: cockroachJdbcUrl(saved), user: saved.user, password },
@@ -180,7 +194,7 @@ function createCockroachDialogAdapter({ state, getJavaHome, isTrusted = () => tr
         if (active?.jdbc === jdbc) active = undefined;
         await jdbc.close(); throw cause;
       }
-    });
+    }));
   }
   function session() {
     const opened = current();
@@ -199,7 +213,7 @@ function createCockroachDialogAdapter({ state, getJavaHome, isTrusted = () => tr
     return { opened, object };
   }
   const quoted = value => {
-    if (typeof value !== 'string' || !value || value.length > 128 || /[\x00-\x1f\x7f]/u.test(value))
+    if (!value || !listedName(value))
       throw fail('Choose an observed CockroachDB object.');
     return '"' + value.replaceAll('"', '""') + '"';
   };
@@ -229,7 +243,7 @@ function createCockroachDialogAdapter({ state, getJavaHome, isTrusted = () => tr
     trusted();
     if (rememberPassword) throw fail('CockroachDB passwords are not saved by this dialog. Choose Never.');
     const reviewed = cockroachProfile(profile), approved = await driver(reviewed);
-    return mutate(async () => {
+    const checked = () => {
       trusted();
       const profiles = stored(), previous = profiles.find(item => item.id === reviewed.id);
       if (previous?.revision !== (expectedRevision ?? undefined) || !previous && expectedRevision != null)
@@ -237,6 +251,13 @@ function createCockroachDialogAdapter({ state, getJavaHome, isTrusted = () => tr
       if (!previous && profiles.length >= 20) throw fail('At most 20 CockroachDB data sources are supported.');
       if (profiles.some(item => item.id !== reviewed.id && item.name.toLowerCase() === reviewed.name.toLowerCase()))
         throw fail('Choose a unique CockroachDB data source name.');
+      return profiles;
+    };
+    checked();
+    // A connect with the old settings would be waited for.
+    attempts.stop(reviewed.id);
+    return mutate(async () => {
+      const profiles = checked();
       const entry = { ...reviewed, revision: randomUUID(), approved };
       await state.update(storageKey, { version: 1,
         profiles: [...profiles.filter(item => item.id !== reviewed.id), entry] });
@@ -247,6 +268,8 @@ function createCockroachDialogAdapter({ state, getJavaHome, isTrusted = () => tr
     });
   }
   async function remove({ id, expectedRevision }) {
+    trusted();
+    attempts.stop(id);
     return mutate(async () => {
       trusted();
       const profiles = stored(), previous = profiles.find(item => item.id === id);
@@ -260,10 +283,10 @@ function createCockroachDialogAdapter({ state, getJavaHome, isTrusted = () => tr
       return { removed: true };
     });
   }
-  return { list, normalize: cockroachProfile, test, save, remove, openSaved, session,
-    objectRequest, describeObject, consoleRoute, closeSaved,
-    async dispose() { disposed = true; await pending; await closeActive();
-      driverApprovals.clear(); sourceApprovals.clear(); } };
+  return withSourcePasswords({ list, normalize: cockroachProfile, test, save, remove, openSaved, session,
+    objectRequest, describeObject, consoleRoute, closeSaved, stopConnecting: attempts.stop,
+    async dispose() { disposed = true; attempts.stop(); await pending; await closeActive();
+      driverApprovals.clear(); sourceApprovals.clear(); } }, { engine: 'cockroach', label: 'CockroachDB', limit: 20, passwords, isTrusted });
 }
 
 module.exports = { createCockroachDialogAdapter, storageKey };

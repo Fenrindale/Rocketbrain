@@ -1,5 +1,6 @@
 'use strict';
 const childProcess = require('node:child_process');
+const { endWithHost } = require('./process-end');
 
 // The program of a run or debug session, started here instead of in a terminal: the console of the Run and Debug tool windows
 // shows what it writes, gives it what is typed and says how it ended.
@@ -70,6 +71,7 @@ class ProgramProcess {
     this.finished = false;
     this.child = spawn(args[0], args.slice(1), { cwd: cwd || undefined, env: programEnvironment(env, inherit ? process.env : {}), windowsHide: true,
       stdio: ['pipe', 'pipe', 'pipe'], ...(whole && { windowsVerbatimArguments: true }) });
+    this.leave = endWithHost(this.child);
     for (const [category, stream] of [['stdout', this.child.stdout], ['stderr', this.child.stderr]]) {
       const read = decoder(encoding);
       stream.on('data', chunk => { const text = read.decode(chunk, { stream: true }); if (text) output(category, text); });

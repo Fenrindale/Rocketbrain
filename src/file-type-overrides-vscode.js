@@ -9,6 +9,8 @@ const path = require('node:path');
 const KEY = 'rocketbrain.fileTypeOverrides.v1';
 // The files with an override, as resources, for the rows of the editor tab menu.
 const CONTEXT = 'rocketbrain.fileTypeOverrides';
+// The same files with their languages, for what the window has to know of a file that is not open.
+const LANGUAGES = 'rocketbrain.fileTypeOverrides.languages';
 const OVERRIDE = 'rocketbrain.project.overrideFileType';
 const REVERT = 'rocketbrain.project.revertFileTypeOverride';
 const MAX = 2000;
@@ -34,8 +36,10 @@ function fileOf(target) {
 
 function registerFileTypeOverrides(vscode, { state, changed = () => {} }) {
   let overrides = readOverrides(state.get(KEY, [])), disposed = false;
-  const publish = () => Promise.resolve(vscode.commands.executeCommand('setContext', CONTEXT,
-    [...overrides.values()].map(entry => vscode.Uri.file(entry.file).toString()))).catch(() => {});
+  const publish = () => {
+    const files = [...overrides.values()].map(entry => [vscode.Uri.file(entry.file).toString(), entry.language]);
+    return Promise.all([[LANGUAGES, Object.fromEntries(files)], [CONTEXT, files.map(([uri]) => uri)]].map(([key, value]) => vscode.commands.executeCommand('setContext', key, value))).catch(() => {});
+  };
   const save = async () => {
     await state.update(KEY, [...overrides.values()].map(entry => [entry.file, entry.language]));
     void publish(); changed();
@@ -89,4 +93,4 @@ function registerFileTypeOverrides(vscode, { state, changed = () => {} }) {
   };
 }
 
-module.exports = { KEY, CONTEXT, OVERRIDE, REVERT, readOverrides, registerFileTypeOverrides };
+module.exports = { KEY, CONTEXT, LANGUAGES, OVERRIDE, REVERT, readOverrides, registerFileTypeOverrides };

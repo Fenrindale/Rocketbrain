@@ -96,4 +96,8 @@ test('menus, filters, pinned tabs and what stays for the next time', { skip: run
   assert.match((await rows())[0], /^shop: build finished\|UP-TO-DATE at 2026-12-16/u); assert.deepEqual((await seen('notes')).at(-1), [1, 'Build completed successfully in 4 ms']);
   await page.evaluate(([started]) => commands['rocketbrain.desktop.buildWindow']({ type: 'start', id: 4, title: 'shop', kind: 'build', started }), [noon - 4]); await tell({ type: 'end', id: 4, state: 'failed', ended: noon, files: [], failure: 'The engine is not ready.' });
   assert.deepEqual((await rows()).slice(1), ['The engine is not ready.']); assert.deepEqual(await text(), ['The engine is not ready.']);
+  // The reason stands in the log of the Java part only where the event says so: there is a link, and the row leads there as well.
+  const link = page.locator('.rb-bw-text button'), opened = async () => (await seen('ran')).filter(([id]) => id === 'rocketbrain.java.build.log').length; assert.equal(await link.count(), 0); await page.locator('.rb-gitw-row').last().dblclick(); assert.equal(await opened(), 0);
+  await page.evaluate(([started]) => commands['rocketbrain.desktop.buildWindow']({ type: 'start', id: 5, title: 'shop', kind: 'build', started }), [noon - 4]); await tell({ type: 'end', id: 5, state: 'failed', ended: noon, files: [], failure: 'sea was not compiled. The Java output has the reason.', log: true });
+  assert.deepEqual([await text(), await link.allTextContents()], [['sea was not compiled. The Java output has the reason.'], ['Open Log']]); await r.shot('build-failed-log'); await link.click(); assert.equal(await opened(), 1); await page.locator('.rb-gitw-row').last().dblclick(); assert.equal(await opened(), 2);
 });

@@ -5,6 +5,8 @@
 const path = require('node:path');
 const { describeJavaSource, javaIdentifier } = require('./java/copy-class');
 const { validateCopyName } = require('./db/project-file-copy');
+const { offsetAt } = require('./java/usage-target');
+const { usageOwners } = require('./java/usage-owners');
 
 const same = (a, b) => !path.relative(a, b);
 const contained = (root, file) => { const relative = path.relative(root, file); return relative === '' || relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative); };
@@ -51,24 +53,32 @@ function nameProblem(target, name) {
   try { validateCopyName(name); return undefined; } catch { return `'${name}' cannot be a file name.`; }
 }
 
-const counted = (count, word, plural = word === 'class' ? 'classes' : word + 's') => `${count} ${count === 1 ? word : plural}`;
-function deleteForm(targets) {
+const counted = (count, word, plural = word === 'class' ? 'classes' : word === 'directory' ? 'directories' : word + 's') => `${count} ${count === 1 ? word : plural}`;
+/** What is asked about: one row by its name, more by their number, files last. */
+function namedTargets(targets) {
+  const [first] = targets, words = [...new Set(targets.map(target => target.word))].sort((a, b) => (a === 'file') - (b === 'file'));
+  return targets.length === 1 ? `${first.word} "${first.kind === 'package' ? first.packageName : first.name}"` : words.map(word => counted(targets.filter(target => target.word === word).length, word)).join(' and ');
+}
+/** One class alone starts without its comments and strings, as in the editor; everything else starts with both searches (orig-idea/pages-0306). */
+const isOneType = targets => targets.length === 1 && targets[0].kind === 'type';
+const searches = (targets, isText, kept = {}) => [{ id: 'comments', label: COMMENTS.label, checked: kept.comments ?? !isOneType(targets) }, ...isText ? [{ id: 'occurrences', label: OCCURRENCES.label, checked: kept.texts ?? true }] : []];
+/** kept: the searches that were chosen the last time. */
+function deleteForm(targets, kept) {
   const folders = targets.filter(target => target.directory);
   // A selection with a directory asks about the directories only, as the original does.
   if (folders.length) {
     const one = folders.length === 1 ? folders[0] : undefined;
     return { kind: 'question', title: 'Delete', width: 440, buttons: [{ id: 'ok', label: 'Delete' }],
-      text: `${one ? `Delete directory "${one.name}"?` : `Delete ${counted(folders.length, 'directory', 'directories')}?`}\n${one ? `Everything in "${one.name}" is deleted with it.` : 'Everything in them is deleted too.'}\nUndo may not bring all of it back.` };
+      text: `${one ? `Delete directory "${one.name}"?` : `Delete ${counted(folders.length, 'directory')}?`}\n${one ? `Everything in "${one.name}" is deleted with it.` : 'Everything in them is deleted too.'}\nUndo may not bring all of it back.` };
   }
-  const words = [...new Set(targets.map(target => target.word))].sort((a, b) => (a === 'file') - (b === 'file')), types = targets.some(target => target.kind === 'type');
-  const label = targets.length === 1 ? `Delete ${targets[0].word} "${targets[0].name}"?` : `Delete ${words.map(word => counted(targets.filter(target => target.word === word).length, word)).join(' and ')}?`;
-  // A usage search needs the Java engine, which knows types and not other files.
-  return { kind: 'form', title: 'Delete', width: 400, ok: 'OK', label, checks: [{ id: 'safe', label: 'Safe delete (with usage search)', checked: types, off: !types, wide: true }, COMMENTS, ...types ? [OCCURRENCES] : []], columns: 2 };
+  const types = targets.some(target => target.kind === 'type'), safe = { id: 'safe', label: 'Safe delete (with usage search)', checked: true, wide: true };
+  return { kind: 'form', title: 'Delete', width: types ? 449 : 258, ok: 'OK', label: `Delete ${namedTargets(targets)}?`, checks: [safe, ...searches(targets, types, kept).map(item => ({ ...item, under: 'safe' }))], columns: 2 };
 }
 
-/** Asked when the Find tool window runs a safe delete once more. */
-function safeDeleteForm(targets) {
-  return { ...deleteForm(targets), title: 'Safe Delete', label: deleteForm(targets).label.replace(/\?$/u, ' if nothing uses it?'), checks: [COMMENTS, OCCURRENCES] };
+/** Asked by Alt+Delete, and when the Find tool window runs a safe delete once more. It is the window of the editor. */
+function safeDeleteForm(targets, kept) {
+  const isText = targets.some(target => ['type', 'package'].includes(target.kind));
+  return { kind: 'form', title: 'Safe Delete', width: 449, ok: 'OK', label: `Search for usages and delete ${namedTargets(targets)}?`, ...targets.some(target => target.directory) && { caption: 'Undo may not bring all of it back.' }, checks: searches(targets, isText, kept), columns: 2 };
 }
 
 function moveForm(targets, { packages, roots, folder, project }) {
@@ -137,24 +147,18 @@ function packageEdit(text, name, newPackage, edits = []) {
   return { range: { start, end }, newText: newPackage };
 }
 
-/** The method a position stands in, of the symbols of its file. */
-function methodAt(symbols, position) {
-  const inside = range => range && (range.start.line < position.line || range.start.line === position.line && range.start.character <= position.character) &&
-    (position.line < range.end.line || position.line === range.end.line && position.character <= range.end.character);
-  for (const symbol of symbols ?? []) {
-    if (!inside(symbol.range)) continue;
-    // 6 and 9: a method and a constructor.
-    return methodAt(symbol.children, position) ?? ([6, 9].includes(symbol.kind) ? symbol.name.replace(/\(.*$/u, '') + '()' : undefined);
-  }
-  return undefined;
+const OWNER_ICONS = { interface: 'symbol-interface', annotation: 'symbol-interface', enum: 'symbol-enum', method: 'symbol-method', constructor: 'symbol-method' };
+/** What all rows of one file share: its lines, its package and the class and method around a place. */
+function sourceOf(text, file) {
+  const isJava = /\.java$/iu.test(file);
+  return { lines: text.split(/\r\n|\r|\n/u), packageName: isJava ? describeJavaSource(text, path.parse(file).name).packageName ?? '' : undefined, ownersAt: isJava ? usageOwners(text) : () => [] };
 }
-
-/** One usage as a row of Conflicts Detected: where it stands, its line and the lines around it. */
-function conflictRow(text, { file, range, project, symbols }) {
-  const lines = text.split(/\r\n|\r|\n/u), { line } = range.start, first = Math.max(0, line - 40), code = lines[line] ?? '', method = methodAt(symbols, range.start);
-  const name = path.parse(file).name, { packageName } = describeJavaSource(text, name);
-  return { at: [{ text: path.basename(project), icon: 'root-folder' }, ...packageName ? [{ text: packageName, icon: 'package' }] : [], { text: name, icon: 'symbol-class' }, ...method ? [{ text: method, icon: 'symbol-method' }] : []],
+/** One usage as a row of Conflicts Detected: how it is used, where it stands, its line and the lines around it. */
+function conflictRow(text, { file, range, project, type, source = sourceOf(text, file) }) {
+  const { lines, packageName } = source, { line } = range.start, first = Math.max(0, line - 40), code = lines[line] ?? '', owners = source.ownersAt(offsetAt(text, range.start)), folder = path.relative(project, path.dirname(file));
+  const above = packageName === undefined ? folder && { text: folder.split(path.sep).join('/'), icon: 'folder' } : packageName && { text: packageName, icon: 'package' };
+  return { at: [...type ? [{ text: type }] : [], { text: path.basename(project), icon: 'root-folder' }, ...above ? [above] : [], ...owners.length ? owners.map(({ name, kind }) => ({ text: name, icon: OWNER_ICONS[kind] ?? 'symbol-class' })) : [{ text: path.basename(file), icon: 'file' }]],
     detail: String(line + 1), file: shownPath(file), text: code.trim().slice(0, 300), line, from: range.start.character, to: range.end.line === line ? range.end.character : code.length, source: lines.slice(first, line + 41).map(row => row.slice(0, 2000)), first };
 }
 
-module.exports = { conflictRow, methodAt, contained, copyClassForm, copyForm, deleteForm, describeTarget, engineEdits, moveForm, moveQuestion, nameProblem, packageEdit, packageQuestion, pathRows, renameFileForm, renameForm, safeDeleteForm, same, shownPath, topMost };
+module.exports = { conflictRow, contained, copyClassForm, copyForm, deleteForm, describeTarget, engineEdits, moveForm, moveQuestion, nameProblem, namedTargets, packageEdit, packageQuestion, pathRows, renameFileForm, renameForm, safeDeleteForm, same, shownPath, sourceOf, topMost };

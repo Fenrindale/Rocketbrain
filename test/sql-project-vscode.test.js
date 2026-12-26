@@ -1,8 +1,8 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),{pathToFileURL,fileURLToPath}=require('node:url');
-const {registerSQLAnalysis}=require('../src/db/sql-vscode');
+const {registerSQLAnalysis}=require('../src/db/sql-vscode'),{KEY}=require('../src/file-type-overrides-vscode');
 const catalog={database:'app',dialect:'mysql',sqlMode:[],tableNameCaseSensitive:false,loadedAt:'now',coverage:{tables:'loaded',columns:'loaded'},tables:[{name:'people',columns:[{name:'id',type:'bigint',nullable:false},{name:'name',type:'varchar(100)',nullable:false}]}],views:[]};
-function host(files){
+function host(files,overrides={}){
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'rb-sql-project-')),docs=new Map(),providers={},events={},commands=new Map();let roots=[],javaRoots=[],enabled=true,currentCatalog=structuredClone(catalog),onOpen;
  for(const [name,text]of Object.entries(files)){fs.mkdirSync(path.dirname(path.join(root,name)),{recursive:true});fs.writeFileSync(path.join(root,name),text);}
  const uri=file=>({scheme:'file',fsPath:file,toString:()=>pathToFileURL(file).href});
@@ -10,10 +10,12 @@ function host(files){
  class Range{constructor(start,end){this.start=start;this.end=end;}}
  class WorkspaceEdit{changes=[];replace(uri,range,newText,metadata){this.changes.push({uri,range,newText,metadata});}}
  const document=async value=>{const key=value.toString();if(!docs.has(key)){const d={uri:value,languageId:/\.java$/i.test(value.fsPath)?'java':'sql',version:1,isClosed:false,text:fs.readFileSync(value.fsPath,'utf8'),getText(){return this.text;},positionAt(offset){const lines=this.text.slice(0,offset).split('\n');return {line:lines.length-1,character:lines.at(-1).length};},offsetAt(p){return this.text.split('\n').slice(0,p.line).reduce((sum,l)=>sum+l.length+1,0)+p.character;}};docs.set(key,d);}if(onOpen)await onOpen(value);return docs.get(key);};
- const vscode={EventEmitter:Event,Range,WorkspaceEdit,RelativePattern:class{constructor(base,pattern){Object.assign(this,{base,pattern});}},Uri:{file:uri,parse:value=>uri(fileURLToPath(value))},Location:class{constructor(uri,range){Object.assign(this,{uri,range});}},DiagnosticSeverity:{Error:0,Warning:1,Information:2},Diagnostic:class{constructor(range,message,severity){Object.assign(this,{range,message,severity});}},languages:{createDiagnosticCollection:()=>({clear(){},set(){},delete(){},dispose(){}})},window:{showErrorMessage:async()=>{}},commands:{registerCommand:(name,fn)=>{commands.set(name,fn);return{dispose(){}};}},workspace:{isTrusted:true,workspaceFolders:[{uri:uri(root)}],get textDocuments(){return [...docs.values()];},getConfiguration:()=>({get:(key,fallback)=>key==='roots'?roots:key==='javaRoots'?javaRoots:key==='enabled'?enabled:fallback}),openTextDocument:document,findFiles:async pattern=>{const all=[];function walk(dir){for(const e of fs.readdirSync(dir,{withFileTypes:true})){const file=path.join(dir,e.name);if(e.isDirectory())walk(file);else if(/\.(?:sql|java)$/i.test(e.name))all.push(uri(file));}}walk(pattern.base||root);return all;}}};
+ const vscode={EventEmitter:Event,Range,WorkspaceEdit,RelativePattern:class{constructor(base,pattern){Object.assign(this,{base,pattern});}},Uri:{file:uri,parse:value=>uri(fileURLToPath(value))},Location:class{constructor(uri,range){Object.assign(this,{uri,range});}},DiagnosticSeverity:{Error:0,Warning:1,Information:2},Diagnostic:class{constructor(range,message,severity){Object.assign(this,{range,message,severity});}},languages:{createDiagnosticCollection:()=>({clear(){},set(){},delete(){},dispose(){}})},window:{showErrorMessage:async()=>{}},commands:{registerCommand:(name,fn)=>{commands.set(name,fn);return{dispose(){}};}},workspace:{isTrusted:true,workspaceFolders:[{uri:uri(root)}],get textDocuments(){return [...docs.values()];},getConfiguration:()=>({get:(key,fallback)=>key==='roots'?roots:key==='javaRoots'?javaRoots:key==='enabled'?enabled:fallback}),openTextDocument:document,findFiles:async pattern=>{const all=[];function walk(dir){for(const e of fs.readdirSync(dir,{withFileTypes:true})){const file=path.join(dir,e.name);if(e.isDirectory())walk(file);else if(/\.(?:sql|java|vw|pks|txt)$/i.test(e.name))all.push(uri(file));}}walk(pattern.base||root);return all;}}};
  for(const name of ['onDidChangeTextDocument','onDidCloseTextDocument','onDidChangeConfiguration','onDidChangeWorkspaceFolders']){events[name]=new Event();vscode.workspace[name]=events[name].event;}
  for(const [name,key]of [['registerCompletionItemProvider','completion'],['registerHoverProvider','hover'],['registerDefinitionProvider','definition'],['registerRenameProvider','rename'],['registerReferenceProvider','references']])vscode.languages[name]=(selector,provider)=>{providers[key]=provider;return{dispose(){}};};
- const connection=new Event(),api=registerSQLAnalysis({},vscode,{catalog:async()=>currentCatalog,catalogSnapshot:()=>currentCatalog,onDidChangeDatabase:connection.event});
+ const connection=new Event(),context={},api=registerSQLAnalysis(context,vscode,{catalog:async()=>currentCatalog,catalogSnapshot:()=>currentCatalog,onDidChangeDatabase:connection.event});
+ // The state comes afterwards: with it at the start the virtual schemas are on, too.
+ context.workspaceState={get:key=>key===KEY?Object.entries(overrides).map(([name,language])=>[path.join(root,name),language]):undefined};
  return {api,vscode,root,providers,events,connection,commands,uri:relative=>uri(path.join(root,relative)),doc:name=>document(uri(path.join(root,name))),set roots(value){roots=value;},set javaRoots(value){javaRoots=value;},set enabled(value){enabled=value;},set onOpen(value){onOpen=value;},set catalog(value){currentCatalog=value;},async dispose(){api.dispose();assert.equal(path.dirname(root),path.resolve(os.tmpdir()));assert.ok(path.basename(root).startsWith('rb-sql-project-'));fs.rmSync(root,{recursive:true,force:true});}};
 }
 const target={kind:'column',database:'app',table:'people',column:'name'};
@@ -24,6 +26,15 @@ test('workspace references and source rename cover two files, preserve aliases a
  }finally{await h.dispose();}
 });
 
+test('a rename reaches the files whose names are SQL without .sql, and no other text',async()=>{
+ const h=host({'a.sql':'SELECT name FROM people','b.vw':'SELECT name FROM people','old/C.PKS':'SELECT id, name FROM people','d.txt':'SELECT name FROM people'});
+ try{const plan=await h.api.planCatalogRename(target,'title');assert.deepEqual(plan.edit.changes.map(change=>path.basename(change.uri.fsPath)).sort(),['C.PKS','a.sql','b.vw']);
+ }finally{await h.dispose();}
+ // Override File Type counts for files that are not open.
+ const own=host({'a.sql':'SELECT name FROM people','나의 메모.txt':'SELECT name\r\nFROM people','b.vw':'SELECT name FROM people','d.txt':'SELECT name FROM people'},{'나의 메모.txt':'sql','b.vw':'plaintext'});
+ try{const plan=await own.api.planCatalogRename(target,'title');assert.deepEqual(plan.edit.changes.map(change=>path.basename(change.uri.fsPath)).sort(),['a.sql','나의 메모.txt']);
+ }finally{await own.dispose();}
+});
 test('retained routine capture uses configured SQL roots, excludes other routine kinds and refuses routine rename',async()=>{
  const h=host({'sql/calls.sql':'CALL calc(1);\nSELECT app.calc(2);','excluded/call.sql':'CALL calc(3);','src/Probe.java':'class Probe {}'});
  try {

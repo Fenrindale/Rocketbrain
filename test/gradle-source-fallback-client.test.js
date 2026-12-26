@@ -157,6 +157,21 @@ test('source client initializes JDT only with the cache shadow and manually sync
   assert.equal(fs.existsSync(path.join(f.root, '.project')), false);
 });
 
+test('the source index loads Lombok for a project that uses it, and starts without it when that fails', async t => {
+  const setup = fixture(t), launches = [], failures = [], lombok = { bundled: { path: 'lombok.jar', version: '1', sha256: 'f' }, places: [] }; let refuses = 1;
+  const { LanguageClient, ...rest } = setup.options.protocol();
+  class Refusing extends LanguageClient { async start() { if (refuses-- > 0) throw Error('The agent could not be loaded.'); } }
+  const client = createGradleSourceFallbackClient({ ...setup.options, lombok, onLombokFailure: error => failures.push(error.message),
+    launchFactory: options => { launches.push(options); return { command: 'java', args: [], options: {} }; }, protocol: () => ({ ...rest, LanguageClient: Refusing }) });
+  t.after(() => client.stop());
+  assert.equal((await client.start()).status, 'ready');
+  assert.deepEqual(launches.map(({ lombok: given, trustedWorkspace }) => [given, trustedWorkspace]), [[lombok, true], [undefined, undefined]]); assert.equal(failures.length, 1);
+  refuses = 2; const plain = createGradleSourceFallbackClient({ ...setup.options, onLombokFailure: () => assert.fail('there was no Lombok'), protocol: () => ({ ...rest, LanguageClient: Refusing }) });
+  await assert.rejects(plain.start()); assert.equal(refuses, 1, 'without Lombok it is not tried a second time');
+  refuses = 2; const broken = createGradleSourceFallbackClient({ ...setup.options, lombok, onLombokFailure: () => assert.fail('it does not work without Lombok either'), protocol: () => ({ ...rest, LanguageClient: Refusing }) });
+  await assert.rejects(broken.start()); assert.equal(refuses, 0);
+});
+
 test('source client rejects engine storage inside the original project', t => {
   const f = fixture(t);
   assert.throws(() => createGradleSourceFallbackClient({ ...f.options,

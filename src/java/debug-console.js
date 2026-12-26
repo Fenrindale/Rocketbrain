@@ -133,7 +133,7 @@ class ProgramConsole {
     if (message.type !== 'request') return false;
     if (message.command === REQUEST) { void this.request(message); return true; }
     // The program goes on by itself, and nothing of it is told any more.
-    if (message.command === 'disconnect' && this.running && message.arguments?.terminateDebuggee === false) { this.detached = this.left = true; return false; }
+    if (message.command === 'disconnect' && this.running && message.arguments?.terminateDebuggee === false) { this.detached = this.left = true; this.program.leave?.(); return false; }
     if (message.command === 'disconnect' && this.program && message.arguments?.terminateDebuggee !== false) {
       if (!this.running) {
         if (!this.engineGone && !this.detached) return false;

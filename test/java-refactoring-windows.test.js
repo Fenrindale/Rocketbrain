@@ -46,7 +46,7 @@ function app({ files = { [TILL]: till, [SHOP]: shop }, language = 'java', engine
   const edit = changes => ({ documentChanges: Object.entries(changes).map(([uri, after]) => Array.isArray(after) ? { kind: 'rename', oldUri: uri, newUri: after[0] }
     : { textDocument: { uri }, edits: [{ range: { start: { line: 0, character: 0 }, end: pointAt(texts[uri], texts[uri].length) }, newText: after }] }) });
   const vscode = { Uri, Position, Range, WorkspaceEdit, Selection: Range, languages: { registerCodeActionsProvider: () => ({ dispose() {} }) }, CodeActionKind: {}, window: { activeTextEditor: editor, showErrorMessage: async message => { log.push(message); }, showInformationMessage: async message => { log.push(message); } },
-    workspace: { isTrusted: true, textDocuments: documents, getWorkspaceFolder: uri => /^file:/u.test(String(uri)) ? {} : undefined, openTextDocument: async uri => documents.find(item => String(item.uri) === String(uri)), applyEdit: async change => {
+    workspace: { isTrusted: true, textDocuments: documents, getWorkspaceFolder: uri => /^file:/u.test(String(uri)) ? {} : undefined, openTextDocument: async uri => documents.find(item => String(item.uri) === String(uri)), findFiles: async () => documents.map(item => item.uri), applyEdit: async change => {
       const all = new Map();
       for (const item of change.items) all.set(item.uri, [...all.get(item.uri) ?? [], { start: offsetAt(texts[item.uri], item.range.start), end: offsetAt(texts[item.uri], item.range.end), text: item.text }]);
       for (const [uri, edits] of all) texts[uri] = changed(texts[uri], edits); if (typing) texts[TILL] = typing(texts[TILL]);
@@ -266,6 +266,23 @@ test('Inline with a call left out asks for the others one by one, and the method
   assert.equal(all.texts[TILL], ['3', 'count', '5'].reduce(single, gone));
 });
 
+test('Rename says that names which Lombok makes are left', async () => {
+  const boat = 'import lombok.Builder;\n\n@Builder\nclass Till {\n    int seats;\n}\n', use = 'class Shop {\n    int all(Till till) {\n        return Till.builder().seats(1).build().seats;\n    }\n}\n';
+  const run = async (files, answer = { action: 'done', name: 'places', options: [] }) => {
+    const changes = next => ({ changes: { [TILL]: files[TILL].replace('int seats', `int ${next}`), [SHOP]: files[SHOP].replace('build().seats', `build().${next}`) } });
+    const one = app({ files, engine: { 'textDocument/rename': params => changes(params.newName) }, answers: { 'vscode.prepareRename': { placeholder: 'seats' }, [INPLACE]: answer } });
+    one.caret('int seats', 5); await one.run('rename'); return one;
+  };
+  const told = await run({ [TILL]: boat, [SHOP]: use }); assert.match(told.texts[SHOP], /seats\(1\)\.build\(\)\.places/u);
+  await new Promise(resolve => setImmediate(resolve)); assert.deepEqual(told.seen[HINT].map(item => item.message), ['Names that Lombok makes are not changed everywhere. Build the project to find the rest.']);
+  // Most often the file with the builder is one that the engine does not change at all.
+  const far = await run({ [TILL]: boat, [SHOP]: use.replace('.build().seats', '.build().hashCode()') }); await new Promise(resolve => setImmediate(resolve)); assert.match(far.texts[SHOP], /seats\(1\)\.build\(\)\.hashCode/u); assert.equal(far.seen[HINT].length, 1);
+  for (const files of [{ [TILL]: boat.replace('@Builder\n', ''), [SHOP]: use }, { [TILL]: boat, [SHOP]: use.replace('.seats(1)', '') }, { [TILL]: boat, [SHOP]: use.replace('.seats(1)', '.wait(list.seats())') }]) {
+    const quiet = await run(files); await new Promise(resolve => setImmediate(resolve)); assert.deepEqual(quiet.seen[HINT], []);
+  }
+  assert.deepEqual((await run({ [TILL]: boat, [SHOP]: use }, { action: 'cancel' })).seen[HINT], []);
+});
+
 const renamed = next => ({ [TILL]: till.replaceAll('total', next), [SHOP]: shop.replace('till.total', `till.${next}`) });
 const naming = { 'textDocument/rename': params => ({ changes: renamed(params.newName) }) }, prepared = { 'vscode.prepareRename': { placeholder: 'total' } };
 
@@ -319,6 +336,8 @@ test('a slow engine doesn\'t keep Rename waiting', async () => {
   assert.deepEqual(request.names.map(([from, to]) => till.slice(from, to)), ['total', 'total']); assert.equal(request.primary, 1);
   assert.ok(one.texts[TILL].includes('sumOf(4)') && one.texts[SHOP].includes('till.sumOf(1)'));
   // Without marks at the caret the engine's own places are waited for.
+  // A getter that Lombok makes is marked where it is used, and the engine has nothing to change there. That comes after the name was typed.
+  const none = app({ engine: { 'textDocument/rename': () => new Promise(resolve => { setTimeout(resolve, 900, { changes: {} }); }) }, answers }); none.caret('total(4)', 2); await none.run('rename'); assert.deepEqual(none.seen[HINT].map(item => item.message), ['This name can\'t be changed here.']);
   const two = app({ engine: slow, answers: { ...answers, 'vscode.executeDocumentHighlights': () => { throw Error('none'); } } }); two.caret('total(4)', 2); await two.run('rename');
   assert.equal(two.seen[INPLACE][0].names.length, 2); assert.ok(two.texts[SHOP].includes('till.sumOf(1)'));
 });

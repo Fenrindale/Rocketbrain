@@ -1,6 +1,7 @@
 'use strict';
 
-const identifier = /^[a-z_][a-z0-9_]{0,62}$/;
+const { isName } = require('./postgresql-names');
+
 const bounds = {
   int2: [-32768n, 32767n],
   int4: [-2147483648n, 2147483647n],
@@ -11,8 +12,8 @@ const fail = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_POSTG
 
 function gridNames(profile, table) {
   const schema = profile?.postgresql?.schema;
-  if (profile?.postgresqlGridEditing !== true || !schema || !identifier.test(schema) ||
-      /^pg_|^information_schema$/.test(schema) || typeof table !== 'string' || !identifier.test(table)) {
+  if (profile?.postgresqlGridEditing !== true || !isName(schema) ||
+      /^pg_|^information_schema$/.test(schema) || !isName(table)) {
     throw fail('Open a PostgreSQL profile approved for reviewed cell edits and choose an ordinary table in its schema.');
   }
   return { schema, table };
@@ -35,8 +36,8 @@ function gridCell(value, column) {
 }
 
 function wireGridEdit(edit) {
-  if (!identifier.test(edit.column.name) || !/^\d{1,10}$/.test(edit.relation) ||
-      !/^\d{1,10}$/.test(edit.rowVersion) || !identifier.test(edit.identity.column) ||
+  if (!isName(edit.column.name) || !/^\d{1,10}$/.test(edit.relation) ||
+      !/^\d{1,10}$/.test(edit.rowVersion) || !isName(edit.identity.column) ||
       !Object.hasOwn(bounds, edit.identity.type) || !Number.isInteger(edit.identity.number) ||
       !Number.isInteger(edit.column.number) || !Number.isInteger(edit.column.typeModifier) || typeof edit.column.nullable !== 'boolean') {
     throw fail('Reload the observed PostgreSQL row before editing.');

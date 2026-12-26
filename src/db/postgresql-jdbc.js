@@ -1,13 +1,18 @@
 'use strict';
 
-const path = require('node:path');
 const net = require('node:net');
 const { dnsName } = require('./connection-security');
+const { thisComputer } = require('./server-host');
+const { readPostgresOptions, driverTls, certificateFile, tlsModes } = require('./postgresql-url-options');
+const { isName, quoted: quotedName } = require('./postgresql-names');
 
 const maxSql = 128 * 1024;
 const { connectionValidationError } = require('./connection-test-diagnostics');
 const fail = message => connectionValidationError('ROCKETBRAIN_POSTGRESQL', message);
-const identifier = value => typeof value === 'string' && /^[a-z_][a-z0-9_]{0,62}$/.test(value);
+/** The name of a database, which stands in the path of the URL. Capital letters, blanks, dots and dashes are part of it. */
+const identifier = value => typeof value === 'string' && /^[^\s"\\,;/](?:[^"\\,;/\x00-\x1f\x7f]*[^\s"\\,;/])?$/u.test(value) &&
+  !/[\x00-\x1f\x7f]/u.test(value) && value.isWellFormed() && Buffer.byteLength(value) <= 63;
+const validPort = port => Number.isInteger(port) && port >= 1 && port <= 65535;
 const denied = new Set(['INSERT', 'UPDATE', 'DELETE', 'MERGE', 'INTO', 'CREATE', 'ALTER', 'DROP', 'TRUNCATE', 'SET',
   'RESET', 'COPY', 'GRANT', 'REVOKE', 'CALL', 'DO', 'LOCK', 'VACUUM', 'REINDEX', 'CLUSTER', 'DISCARD', 'PREPARE',
   'EXECUTE', 'ANALYZE', 'NOTIFY', 'LISTEN', 'UNLISTEN', 'REFRESH', 'BEGIN', 'COMMIT', 'ROLLBACK']);
@@ -15,65 +20,86 @@ const functions = new Set(['NEXTVAL', 'SETVAL', 'SET_CONFIG', 'LO_IMPORT', 'LO_E
 const serverControl = /^(?:PG_(?:ADVISORY_|TRY_ADVISORY_|READ_|WRITE_|LS_|STAT_FILE|RELOAD_CONF|ROTATE_LOGFILE|TERMINATE_BACKEND|CANCEL_BACKEND|CREATE_REPLICATION_SLOT|DROP_REPLICATION_SLOT)|DBLINK_)/;
 const words = new Set(['SELECT', 'WITH', 'SHOW', 'VALUES', 'EXPLAIN', 'TABLE']);
 
+const encoded = name => name.replace(/[^\p{L}\p{N}_$.-]/gu, encodeURIComponent);
+
 function postgresJdbcEndpointUrl(value) {
   const { host, port, database } = value ?? {};
-  if (typeof host !== 'string' || !net.isIP(host) && !dnsName(host) ||
-      !Number.isInteger(port) || port < 1 || port > 65535 || !identifier(database)) {
+  if (typeof host !== 'string' || !net.isIP(host) && !dnsName(host) || !validPort(port) || !identifier(database)) {
     throw fail('Enter a PostgreSQL host, TCP port and database name for the JDBC URL.');
   }
-  return `jdbc:postgresql://${net.isIP(host) === 6 ? '[' + host + ']' : host}:${port}/${database}`;
+  return `jdbc:postgresql://${net.isIP(host) === 6 ? '[' + host + ']' : host}:${port}/${encoded(database)}`;
 }
 
-function parsePostgresJdbcEndpoint(value) {
-  if (typeof value !== 'string' || value.length > 512) {
-    throw fail('Enter a PostgreSQL JDBC URL with a host, port and database only.');
-  }
-  const match = /^jdbc:postgresql:\/\/(\[[^\[\]]+\]|[^:[\]\/\s?#@,%]+):([1-9][0-9]{0,4})\/([a-z_][a-z0-9_]{0,62})$/.exec(value);
-  if (!match) throw fail('Use jdbc:postgresql://host:port/database without credentials or URL options.');
-  const host = match[1].startsWith('[') ? match[1].slice(1, -1) : match[1];
-  const endpoint = { host, port: Number(match[2]), database: match[3] };
-  if (postgresJdbcEndpointUrl(endpoint) !== value) {
-    throw fail('Use a canonical PostgreSQL JDBC URL with a host, port and database only.');
-  }
-  return endpoint;
+/** The server of a PostgreSQL URL, the `query` behind it as it is written, and what the options in it mean. */
+function readPostgresJdbcUrl(value) {
+  if (typeof value !== 'string' || value.length > 2048) throw fail('Enter a PostgreSQL JDBC URL of at most 2048 characters.');
+  const match = /^jdbc:postgresql:\/\/(\[[^[\]]+\]|[^:[\]/\s?#@,%]+)(?::([1-9][0-9]{0,4}))?\/([^/?#@,\s]+)(?:\?(.*))?$/su.exec(value);
+  if (!match) throw fail('Use jdbc:postgresql://host:port/database with one host, options after ? and no user name or password.');
+  let database;
+  try { database = decodeURIComponent(match[3].replaceAll('+', ' ')); }
+  catch { throw fail('Complete the percent signs in the database name of the PostgreSQL URL.'); }
+  const endpoint = { host: match[1].replace(/^\[|\]$/gu, ''), port: Number(match[2] ?? 5432), database };
+  postgresJdbcEndpointUrl(endpoint);
+  return { endpoint, query: match[4] || '', options: readPostgresOptions(match[4]) };
 }
+
+const parsePostgresJdbcEndpoint = value => readPostgresJdbcUrl(value).endpoint;
+
+/** What the data source window takes from a URL: the server, and those of its fields that the options of the URL decide. */
+function postgresUrlValues(value) {
+  const { endpoint, options: { schema, tls, ca } } = readPostgresJdbcUrl(value);
+  return { ...endpoint, ...(schema !== undefined && { schema }), ...(tls !== undefined && { postgresqlTls: tls }), ...(ca !== undefined && { ca }) };
+}
+
+/** The options of a URL that the window has no field for. Another connection type would lose them. */
+const postgresUrlExtras = value => readPostgresJdbcUrl(value).options.driver.map(([name]) => name);
 
 function postgresqlRoute(value) {
   const connectionType = value?.connectionType ?? 'default';
   if (!['default', 'url-only'].includes(connectionType)) throw fail('Choose default or URL only PostgreSQL connection type.');
-  let { host, port, database } = value ?? {};
+  let { host, port, database } = value ?? {}, query = '';
   const { schema, tls, ca } = value ?? {};
   if (connectionType === 'url-only') {
-    const parsed = parsePostgresJdbcEndpoint(value?.jdbcUrl);
+    const parsed = readPostgresJdbcUrl(value?.jdbcUrl), { options } = parsed;
     for (const key of ['host', 'port', 'database']) {
-      if (value[key] !== undefined && value[key] !== parsed[key]) {
+      if (value[key] !== undefined && value[key] !== parsed.endpoint[key]) {
         throw fail('The PostgreSQL JDBC URL conflicts with its host, port or database fields.');
       }
     }
-    ({ host, port, database } = parsed);
+    if (options.schema !== undefined && schema !== options.schema || options.tls !== undefined && tls !== options.tls || options.ca !== undefined && ca !== options.ca) {
+      throw fail('The options of the PostgreSQL JDBC URL conflict with the schema or the SSL settings of the data source.');
+    }
+    ({ host, port, database } = parsed.endpoint);
+    ({ query } = parsed);
   } else if (value?.jdbcUrl !== undefined && value.jdbcUrl !== postgresJdbcEndpointUrl({ host, port, database })) {
     throw fail('The computed PostgreSQL JDBC URL cannot override the connection fields.');
   }
-  if (typeof host !== 'string' || !net.isIP(host) && !dnsName(host) ||
-      !Number.isInteger(port) || port < 1 || port > 65535 || !identifier(database) || !identifier(schema)) {
+  if (typeof host !== 'string' || !net.isIP(host) && !dnsName(host) || !validPort(port) || !identifier(database) || !isName(schema)) {
     throw fail('Enter a PostgreSQL host, TCP port, database name and schema name.');
   }
-  const endpoint = { host, port, database, schema, tls,
-    ...(connectionType === 'url-only' && { connectionType, jdbcUrl: postgresJdbcEndpointUrl({ host, port, database }) }) };
-  if (tls === 'loopback' && ['127.0.0.1', '::1'].includes(host) && !ca) return endpoint;
-  if (tls === 'verify-full' && typeof ca === 'string' && path.isAbsolute(ca) && ca.length <= 4096 && !/^\\\\/.test(ca) && !/[\0\r\n]/.test(ca)) {
-    return { ...endpoint, ca };
+  if (!tlsModes.includes(tls)) throw fail('Choose on the SSH/SSL page how to connect to the PostgreSQL server.');
+  if (tls === 'loopback' && !thisComputer(host)) {
+    throw fail(`${host} is another computer. Choose on the SSH/SSL page whether the connection to it uses SSL.`);
   }
-  throw fail('Use verified PostgreSQL TLS with a local CA file, or choose an exact numeric loopback endpoint.');
+  const route = { host, port, database, schema, tls,
+    ...(connectionType === 'url-only' && { connectionType, jdbcUrl: postgresJdbcEndpointUrl({ host, port, database }) + (query && '?' + query) }) };
+  if (!ca) return route;
+  if (!certificateFile(ca)) throw fail('Enter the whole path of the CA file of the PostgreSQL server on this computer.');
+  return { ...route, ca };
 }
+
+/** The server reads this one like a name in a statement: without quotation marks it would make small letters of it. */
+const searchPath = schema => /^[a-z_][a-z0-9_]*$/u.test(schema) ? schema : quotedName(schema);
 
 function postgresJdbcUrl(value) {
   const route = postgresqlRoute(value);
-  const host = net.isIP(route.host) === 6 ? '[' + route.host + ']' : route.host;
-  const options = new URLSearchParams({ currentSchema: route.schema, sslmode: route.tls === 'loopback' ? 'disable' : 'verify-full',
-    gssEncMode: 'disable', connectTimeout: '5', socketTimeout: '10', readOnlyMode: 'transaction' });
-  if (route.ca) options.set('sslrootcert', route.ca);
-  return `jdbc:postgresql://${host}:${route.port}/${route.database}?${options}`;
+  const { sslmode, ...tls } = driverTls(route);
+  const options = new URLSearchParams({ currentSchema: searchPath(route.schema), sslmode,
+    gssEncMode: 'disable', connectTimeout: '5', socketTimeout: '10', readOnlyMode: 'transaction', ...tls });
+  if (route.connectionType === 'url-only') {
+    for (const [name, text] of readPostgresJdbcUrl(route.jdbcUrl).options.driver) { options.delete(name); options.append(name, text); }
+  }
+  return `${postgresJdbcEndpointUrl(route)}?${options}`;
 }
 
 const startsIdentifier = character => Boolean(character && /[A-Za-z_\u0080-\uffff]/.test(character));
@@ -164,5 +190,5 @@ function validatePostgreSqlQuery(sql) {
   return sql;
 }
 
-module.exports = { postgresqlRoute, postgresJdbcUrl, postgresJdbcEndpointUrl, parsePostgresJdbcEndpoint,
-  validatePostgreSqlQuery };
+module.exports = { postgresqlRoute, postgresJdbcUrl, postgresJdbcEndpointUrl, parsePostgresJdbcEndpoint, postgresUrlValues, postgresUrlExtras,
+  postgresName: identifier, searchPath, validatePostgreSqlQuery };

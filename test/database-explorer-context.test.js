@@ -1042,6 +1042,9 @@ test('Explorer registers explicit commands and reports incorrect target without 
   await f.registered.get(commands.rename)(f.schema);
   assert.match(f.errors[0], /correct Database Explorer node/);
   assert.equal(f.calls.length, 0);
+  f.database.refreshCatalogSubtree = () => {}; f.dbConnections.liveConsoles = { ofNode: () => { throw Object.assign(Error('It was cancelled.'), { code: 'ROCKETBRAIN_JDBC_CANCELLED' }); } };
+  await f.registered.get(commands.refresh)(f.schema);
+  assert.equal(f.errors.length, 1, 'nothing is told of what the user stopped');
   disposable.dispose();
   assert.equal(f.registered.size, 0);
 });

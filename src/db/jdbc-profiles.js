@@ -377,6 +377,7 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome, read = runJdbc, isS
     },
     open(id, input, { signal, logLevel, onDriverLog } = {}) {
       return run(async cancellation => {
+        operation.connects = true;
         const item = profiles().find(candidate => candidate.id === id);
         if (!item) throw fail('Select a current approved JDBC profile.');
         const profile = view(item);
@@ -517,8 +518,9 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome, read = runJdbc, isS
         throw fail(cause.message + ' Reload the row to confirm the result of this edit before submitting another.');
       });
     },
-    close() { operation?.abort(); for (const controller of describing) controller.abort(); active = undefined; clearSessionWork(); },
-    dispose() { this.close(); disposed = true; approvals.clear(); }
+    /** Ends the open connection and what is done with it. A connect that runs meanwhile may be that of another source, and has a signal of its own. */
+    close() { if (!operation?.connects) operation?.abort(); for (const controller of describing) controller.abort(); active = undefined; clearSessionWork(); },
+    dispose() { operation?.abort(); this.close(); disposed = true; approvals.clear(); }
   };
 }
 

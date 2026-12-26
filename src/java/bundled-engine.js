@@ -36,6 +36,9 @@ function readBundledEngine(extensionPath) {
   // Older engine folders have no Gradle wrapper: new Gradle projects then come without one.
   const wrapper = record.gradleWrapper?.path && inside(root, record.gradleWrapper.path);
   if (wrapper && ['gradlew', 'gradlew.bat', 'gradle-wrapper.jar'].every(name => fs.existsSync(path.join(wrapper, name)))) engine.gradleWrapper = wrapper;
+  // Nor do they have the Lombok that the engine loads for projects that use it.
+  const { lombok } = record, agent = lombok?.path && inside(root, lombok.path);
+  if (agent && /^[\da-f]{64}$/u.test(lombok.sha256) && fs.existsSync(agent)) engine.lombok = Object.freeze({ path: agent, version: String(lombok.version), sha256: lombok.sha256 });
   for (const needed of [path.join(engine.javaHome, 'release'), engine.serverPath, engine.debugBundlePath]) {
     if (!fs.existsSync(needed)) return undefined;
   }

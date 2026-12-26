@@ -1,6 +1,7 @@
 'use strict';
 // Builds the Java engine folder that the desktop installer carries: the pinned Temurin JDK, Eclipse JDT LS, the Rocketbrain
-// debugger, the test runner and the Gradle wrapper that new Gradle projects get. Every download is checked against a SHA-256 that is in this repository.
+// debugger, the test runner, the Gradle wrapper that new Gradle projects get and, where the lock names it, the Lombok that the engine loads for
+// projects that use it. Every download is checked against a SHA-256 that is in this repository.
 const fs = require('node:fs');
 const fsp = fs.promises;
 const path = require('node:path');
@@ -10,6 +11,7 @@ const { COMPLETE_FILE, JDT_FILE, JDT_SHA256, download, extract } = require('./ja
 const { JDT_VERSION, inspectJavaHome, inspectServerPath, resolveLaunch } = require('../src/java/runtime');
 const { MANIFEST, TESTING_FILES, FOLDER, readBundledEngine } = require('../src/java/bundled-engine');
 const { INSPECTOR_FOLDER, prepareInspector } = require('../src/inspections/java-inspector');
+const { entryOf, lombokVersion } = require('../src/java/annotation-processing');
 
 const hash = file => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const slash = value => value.split(path.sep).join('/');
@@ -78,7 +80,9 @@ function notice({ debuggerSource, testing }) {
     `${lock.gradleWrapper.name} ${lock.gradleWrapper.version}: ${lock.gradleWrapper.license}. The license text is gradle-wrapper/LICENSE.`,
     '  New Gradle projects and modules get a copy of gradlew, gradlew.bat and gradle-wrapper.jar. gradlew.bat got Windows line ends; nothing else was changed.',
     `  Source: ${lock.gradleWrapper.source}`, '',
-    "The Java inspections in java-inspections are Rocketbrain's own code: runtime/java-inspections of https://github.com/Fenrindale/Rocketbrain.", ''].join('\r\n');
+    "The Java inspections in java-inspections are Rocketbrain's own code: runtime/java-inspections of https://github.com/Fenrindale/Rocketbrain.", '',
+    ...lock.lombok ? [`${lock.lombok.name} ${lock.lombok.version}: ${lock.lombok.license}. The license text is lombok/LICENSE.`,
+      '  The Java engine loads it for projects that use Lombok. Nothing in it was changed.', `  Binary: ${lock.lombok.url}`, ''] : []].join('\r\n');
 }
 
 // The files as they are in Gradle's repository at that version; the batch file gets the line ends that cmd.exe needs.
@@ -91,6 +95,18 @@ async function gradleWrapper(cache, folder, progress) {
     const bytes = await fsp.readFile(from);
     await fsp.writeFile(path.join(folder, file.name), file.lineEnd === 'crlf' ? Buffer.from(bytes.toString('utf8').replace(/\r?\n/gu, '\r\n'), 'utf8') : bytes);
   }
+}
+
+/** The jar as it was published, with the license text that lies in it beside it. */
+async function lombok(cache, folder, progress) {
+  progress(`Downloading Lombok ${lock.lombok.version}`);
+  const name = `lombok-${lock.lombok.version}.jar`, kept = path.join(cache, name), file = path.join(folder, name);
+  await download(lock.lombok.url, kept, lock.lombok.sha256);
+  const bytes = await fsp.readFile(kept), license = entryOf(bytes, 'LICENSE');
+  if (lombokVersion(bytes) !== lock.lombok.version || !license) throw Error(`The file from ${lock.lombok.url} is not Lombok ${lock.lombok.version}.`);
+  await fsp.mkdir(folder, { recursive: true });
+  await fsp.writeFile(file, bytes); await fsp.writeFile(path.join(folder, 'LICENSE'), license);
+  return file;
 }
 
 async function bundle({ output, cache, 'java-home': unpackedJdk, progress = console.log, provisionDebugger, provisionTestingRuntime } = {}) {
@@ -112,6 +128,7 @@ async function bundle({ output, cache, 'java-home': unpackedJdk, progress = cons
   const testing = await provisionTestingRuntime({ target: testFolder, javaHome: jdk, onProgress: progress });
   const wrapper = path.join(output, 'gradle-wrapper');
   await gradleWrapper(cache, wrapper, progress);
+  const agent = lock.lombok && await lombok(cache, path.join(output, 'lombok'), progress);
   await fsp.writeFile(path.join(output, 'NOTICE.txt'), notice({ debuggerSource: debugging.source, testing }));
   // The runner's own notes describe a folder that also holds the sources, and two license texts lie beside its jars.
   const notices = path.join(testFolder, 'notices');
@@ -132,7 +149,8 @@ async function bundle({ output, cache, 'java-home': unpackedJdk, progress = cons
     testing: { version: testing.version, junitVersion: testing.junitVersion, jacocoVersion: testing.jacocoVersion,
       testngVersion: testing.testngVersion, launcherSha256: testing.launcherSha256,
       ...Object.fromEntries(TESTING_FILES.map(name => [name, relative(testing[name])])) },
-    gradleWrapper: { path: relative(wrapper), version: lock.gradleWrapper.version, sha256: hash(path.join(wrapper, 'gradle-wrapper.jar')) } }, null, 2) + '\n');
+    gradleWrapper: { path: relative(wrapper), version: lock.gradleWrapper.version, sha256: hash(path.join(wrapper, 'gradle-wrapper.jar')) },
+    ...agent && { lombok: { path: relative(agent), version: lock.lombok.version, sha256: lock.lombok.sha256 } } }, null, 2) + '\n');
   const engine = readBundledEngine(path.dirname(output));
   if (!engine) throw Error('The finished Java engine folder could not be read back.');
   inspectServerPath(engine.serverPath);
@@ -146,4 +164,4 @@ if (require.main === module) {
     .then(engine => console.log(JSON.stringify(engine, null, 2)))
     .catch(error => { console.error(error.stack || error.message); process.exitCode = 1; });
 }
-module.exports = { bundle, gradleWrapper, parseArgs };
+module.exports = { bundle, gradleWrapper, lombok, notice, parseArgs };

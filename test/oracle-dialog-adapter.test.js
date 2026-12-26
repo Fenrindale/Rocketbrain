@@ -55,7 +55,7 @@ test('central Oracle Test uses a reviewed exact JAR and password only in memory;
   const f = fixture(), dialog = createDataSourceDialogSession(manager(), { oracleAdapter: f.adapter, engine: 'Oracle' });
   let view = dialog.snapshot();
   assert.equal(view.selected.engine, 'oracle');
-  assert.equal(view.selected.profile.jdbcUrl, 'jdbc:oracle:thin:@127.0.0.1:1521:ORCL');
+  assert.equal(view.selected.profile.jdbcUrl, 'jdbc:oracle:thin:@localhost:1521:XE');
   const { id, ...values } = profile(view.selected.profile.id);
   view = await dialog.dispatch({ action: 'edit', values });
   assert.equal(view.selected.profile.name, 'Owned Oracle');
@@ -173,10 +173,10 @@ test('Oracle service type edit keeps computed URL and strips the old SID', async
   let view = await dialog.dispatch({ action: 'edit', values: { connectionType: 'service', service: 'app.example.test',
     user: 'developer', jar } });
   assert.equal(view.selected.profile.sid, undefined);
-  assert.equal(view.selected.profile.jdbcUrl, 'jdbc:oracle:thin:@//127.0.0.1:1521/app.example.test');
+  assert.equal(view.selected.profile.jdbcUrl, 'jdbc:oracle:thin:@//localhost:1521/app.example.test');
   view = await dialog.dispatch({ action: 'test', password: 'ephemeral' });
   assert.equal(view.selected.test.ok, true);
-  assert.equal(f.calls.run[0].credential.url, 'jdbc:oracle:thin:@//127.0.0.1:1521/app.example.test');
+  assert.equal(f.calls.run[0].credential.url, 'jdbc:oracle:thin:@//localhost:1521/app.example.test');
   await assert.rejects(dialog.dispatch({ action: 'edit', values: { jdbcUrl: 'jdbc:oracle:thin:@evil' } }), /unsupported/);
   await dialog.dispatch({ action: 'cancel' });
 });

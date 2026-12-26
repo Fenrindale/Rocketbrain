@@ -52,6 +52,8 @@ test('names are quoted only where the engine needs it', () => {
   assert.equal(quoteName('crate', 'sqlite'), 'crate');
   assert.equal(quoteName('order', 'mysql'), '`order`');
   assert.equal(quoteName('a`b', 'mariadb'), '`a``b`');
+  // Only there a backslash would take the closing mark into the name.
+  assert.deepEqual(['clickhouse', 'postgresql', 'sqlserver'].map(dialect => quoteName('a"\\', dialect)), ['"a""\\\\"', '"a""\\"', '[a"\\]']);
   assert.equal(quoteName('Crate', 'postgresql'), '"Crate"');
   assert.equal(quoteName('CRATE', 'oracle'), 'CRATE');
   assert.equal(quoteName('crate', 'h2'), '"crate"');

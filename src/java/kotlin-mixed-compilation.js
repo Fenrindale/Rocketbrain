@@ -10,7 +10,7 @@ const { inspectCompilerJar, sanitizeCompilerJar, snapshotClasspath, visitJar } =
 const { execute } = require('./testing/provision');
 
 const outputs = ['build/classes/java/main', 'build/classes/kotlin/main', 'build/resources/main',
-  'build/classes/java/test', 'build/classes/kotlin/test', 'build/resources/test', 'bin', 'bin/main', 'bin/test'];
+  'build/classes/java/test', 'build/classes/kotlin/test', 'build/resources/test', 'bin', 'bin/main', 'bin/default', 'bin/test'];
 const isMain = (root, file) => /^src[\\/]main[\\/](?:java|kotlin)[\\/]/u.test(path.relative(root, file));
 const pathKey = file => process.platform === 'win32' ? path.resolve(file).toLowerCase() : path.resolve(file);
 

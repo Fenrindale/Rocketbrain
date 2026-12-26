@@ -4,6 +4,9 @@
 // as DataGrip 2026.3 listed them for a console of a SQLite file.
 
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const test = require('node:test');
 const { catalogLookup, usageTarget, usagesIn, statementTitle } = require('../src/db/sql-usages');
 const { parseSql } = require('../src/db/sql-tree');
@@ -104,7 +107,7 @@ test('a statement is called by the view or table it makes, or by its text, which
 });
 
 // The extension side (src/db/sql-usages-vscode.js) with stand-ins: a console and a file of one data source, and one file of nobody.
-function usagesHost({ caretText, caretAt, answers = {} }) {
+function usagesHost({ caretText, caretAt, answers = {}, files = [], isLoose = false }) {
   const { registerSqlUsages } = require('../src/db/sql-usages-vscode');
   const uriOf = path => ({ scheme: 'file', fsPath: path, path, toString: () => `file://${path}` });
   const texts = { '/c/console_1.sql': caretText, '/w/report.sql': 'select label from crate;\n-- crate in a comment\n', '/w/loose.sql': 'select * from crate;\n' };
@@ -113,18 +116,18 @@ function usagesHost({ caretText, caretAt, answers = {} }) {
     return { uri, languageId: 'sql', isClosed: false, version: 1, getText: () => text, offsetAt };
   });
   const lines = caretText.slice(0, caretAt).split('\n'), caret = { line: lines.length - 1, character: lines.at(-1).length };
-  const calls = [], commands = {}, state = new Map();
+  const calls = [], commands = {}, state = new Map(), ends = pattern => /\{(.+)\}$/u.exec(pattern)[1].split(',').map(end => `.${end}`);
   const vscode = {
     Uri: { parse: value => uriOf(value.replace(/^file:\/\//u, '')), file: uriOf }, Range: class { constructor(...values) { this.values = values; } }, ProgressLocation: { Window: 10 },
     window: { activeTextEditor: { document: documents[0], selection: { active: caret } }, withProgress: (_, run) => run(), showTextDocument: async (uri, options) => { calls.push(['show', uri.toString(), options.selection.values]); },
       showErrorMessage: async message => { calls.push(['error', message]); } },
-    workspace: { isTrusted: true, textDocuments: documents, findFiles: async () => [] },
+    workspace: { isTrusted: true, textDocuments: documents, findFiles: async pattern => files.filter(file => ends(pattern).some(end => file.endsWith(end))).map(uriOf) },
     commands: { registerCommand: (id, run) => { commands[id] = run; return { dispose() {} }; }, executeCommand: async (id, ...values) => { calls.push([id, ...values]); return answers[id]?.(...values); } },
   };
   const database = {
-    describeEditorFile: uri => ({ '/c/console_1.sql': { profileId: 'p1', label: 'second.sqlite' }, '/w/report.sql': { profileId: 'p1', label: 'second.sqlite' } })[uri.path],
-    consoleSourceOf: uri => uri.path.startsWith('/c/') ? 'p1' : undefined, attachedSqlFiles: () => [['file:///w/report.sql', 'p1']],
-    profileCatalog: { key: () => 'k1', read: async () => catalog }, consoleFilesOf: async () => ['/c/console_1.sql'], activeConnectionProfile: () => ({ id: 'p1', name: 'second.sqlite' }),
+    describeEditorFile: uri => isLoose ? undefined : ({ '/c/console_1.sql': { profileId: 'p1', label: 'second.sqlite' }, '/w/report.sql': { profileId: 'p1', label: 'second.sqlite' } })[uri.path],
+    consoleSourceOf: uri => !isLoose && uri.path.startsWith('/c/') ? 'p1' : undefined, attachedSqlFiles: () => [['file:///w/report.sql', 'p1']],
+    catalogSnapshot: () => isLoose ? catalog : undefined, profileCatalog: { key: () => 'k1', read: async () => catalog }, consoleFilesOf: async () => ['/c/console_1.sql'], activeConnectionProfile: () => ({ id: 'p1', name: 'second.sqlite' }),
   };
   registerSqlUsages(vscode, { context: { globalState: { get: key => state.get(key), update: async (key, value) => { state.set(key, value); } } }, database, live: () => undefined });
   return { calls, commands, state };
@@ -152,6 +155,13 @@ test('Find Usages from the caret reads the consoles and the files of the data so
   const found = other.calls.find(call => call[0] === 'rocketbrain.desktop.findUsagesWindow')[1];
   assert.deepEqual(found.places.filter(place => place.nonCode).map(place => `${place.line}:${place.column} ${place.type}`), ['2:4 Usage in comments']);
   assert.deepEqual(other.state.get('rocketbrain.sql.findUsagesOptions'), { single: true, within: undefined });
+});
+
+test('without a data source Find Usages reads the files of the project that the editor opens as SQL', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-sql-usages-')), names = ['a.pks', 'B.PKB', 'c.vw', 'd.txt', 'e.sql'], text = 'select id from crate;\n'; t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (const name of names) fs.writeFileSync(path.join(root, name), text);
+  const host = usagesHost({ caretText: text, caretAt: text.indexOf('crate') + 1, isLoose: true, files: names.map(name => path.join(root, name)) }); await host.commands['rocketbrain.sql.findUsages']();
+  const { places } = host.calls.find(call => call[0] === 'rocketbrain.desktop.findUsagesWindow')[1]; assert.deepEqual(places.map(place => path.basename(place.uri)).sort(), ['B.PKB', 'a.pks', 'c.vw', 'console_1.sql', 'e.sql', 'loose.sql']);
 });
 
 test('Show Usages answers open, the window and the settings, and a place without a name gives the red hint', async () => {

@@ -939,6 +939,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     { getColorTheme: () => settings.colorTheme ?? { settingsId: 'Rocketbrain Dark', themeTokenColors: [], colorMap: {}, getDefault: () => undefined } },
     { onWillShutdown(fn) { shutdownListeners.add(fn); return { dispose() { shutdownListeners.delete(fn); } }; } },
     customEditorLabels,
+    settings.languageService ?? { guessLanguageIdByFilepathOrFirstLine: file => /\.(?:sql|ddl|fnc|pck|pk[bs]|pls|prc|tp[bs]|trg|vw)$/iu.test(file.path) ? 'sql' : 'plaintext' },
   );
 
   const header = title.querySelector('.rb-workbench-header');

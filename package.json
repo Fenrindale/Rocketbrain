@@ -201,6 +201,7 @@
       { "id": "rocketbrain-answer-json" },
       { "id": "rocketbrain-answer-xml" },
       { "id": "rocketbrain-answer-html" },
+      { "id": "sql", "extensions": [".ddl", ".fnc", ".pck", ".pkb", ".pks", ".pls", ".prc", ".tpb", ".tps", ".trg", ".vw"] },
       { "id": "duckdb-sql", "aliases": ["DuckDB SQL"], "extensions": [".duckdb.sql"] },
       { "id": "rocketbrain-sqlite", "aliases": ["SQLite SQL"], "extensions": [".sqlite.sql"] },
       { "id": "rocketbrain-jdbc", "aliases": ["Rocketbrain JDBC SQL"], "extensions": [".jdbc.sql"] },
@@ -2803,7 +2804,7 @@
         { "command": "rocketbrain.db.editAsTable", "when": "rocketbrain.workspaceMode == datagrip && resourceScheme == file && (resourceExtname == .csv || resourceExtname == .tsv || resourceExtname == .xlsx) && isWorkspaceTrusted", "group": "navigation@1" },
         { "command": "rocketbrain.java.importProject", "when": "rocketbrain.workspaceMode == intellij && resourceScheme == file", "group": "project@1" },
         { "command": "rocketbrain.java.gradle.relinkProject", "when": "rocketbrain.workspaceMode == intellij && resourceScheme == file && (resourceFilename == build.gradle || resourceFilename == build.gradle.kts) && isWorkspaceTrusted", "group": "project@2" },
-        { "command": "rocketbrain.sql.runPickedFile", "when": "rocketbrain.workspaceMode == datagrip && resourceScheme == file && resourceExtname == .sql && isWorkspaceTrusted", "group": "run@1" },
+        { "command": "rocketbrain.sql.runPickedFile", "when": "rocketbrain.workspaceMode == datagrip && resourceScheme == file && resourceLangId == sql && isWorkspaceTrusted", "group": "run@1" },
         { "command": "rocketbrain.bookmarks.toggleResource", "when": "rocketbrain.bookmarks.available && resourceScheme == file", "group": "bookmarks@1" },
         { "command": "rocketbrain.bookmarks.assignResource", "when": "rocketbrain.bookmarks.available && resourceScheme == file", "group": "bookmarks@2" },
         {
@@ -4120,9 +4121,10 @@
         "rocketbrain.database.dataEditor.pageSize": {
           "type": "number",
           "default": 500,
-          "enum": [10, 25, 50, 100, 200, 250, 500, 1000],
+          "minimum": 0,
+          "maximum": 2147483647,
           "scope": "window",
-          "description": "Database | Data Editor and Viewer: rows loaded when opening a MySQL or MariaDB table. Applies to newly opened tables."
+          "description": "Database | Data Editor and Viewer: rows of a page when a table or a query result opens. 0 is no limit: all rows are read. Applies to the ones that open next."
         },
         "rocketbrain.database.dataEditor.paginationPosition": {
           "type": "string",
@@ -4919,9 +4921,23 @@
         },
         "rocketbrain.java.annotationProcessing.gradleEnabled": {
           "type": "boolean",
-          "default": false,
+          "default": true,
           "scope": "machine",
-          "description": "Enable JDT editor annotation processing for Gradle projects in trusted workspaces. Gradle build tasks use the project's build configuration."
+          "description": "Run the annotation processors of Gradle projects in the Java engine, in trusted projects. Those of Maven projects run as the POM says, and Gradle's own tasks follow the build script."
+        },
+        "rocketbrain.java.annotationProcessing.lombok": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "off"
+          ],
+          "enumDescriptions": [
+            "The Java engine loads Lombok for projects that use it, if it comes with one or lombokJar names one.",
+            "The Java engine always starts without Lombok."
+          ],
+          "default": "auto",
+          "scope": "machine",
+          "description": "Whether the Java engine loads Lombok, so that the editor knows the getters and builders that Lombok makes."
         },
         "rocketbrain.java.nullChecks": {
           "type": "object",
@@ -4940,7 +4956,7 @@
           "type": "string",
           "default": "",
           "scope": "machine",
-          "description": "Optional absolute path to the verified official Lombok 1.18.48 Java agent JAR for editor-generated symbols in trusted workspaces."
+          "description": "Optional absolute path to a Lombok JAR that the Java engine loads for projects that use Lombok. It is used in place of one that comes with the engine."
         },
         "rocketbrain.java.debugBundlePath": {
           "type": "string",

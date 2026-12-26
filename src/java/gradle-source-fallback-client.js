@@ -61,7 +61,7 @@ function jdtClassUri(uri, libraryAliases) {
 function createGradleSourceFallbackClient({ vscode, record, output, javaHome, serverPath,
   storagePath, projectJdks = [], protocol = () => require('vscode-languageclient/node'),
   launchFactory = resolveLaunch, readyTimeoutMs = 90000, definitionTimeoutMs = 45000,
-  allowLibraryDefinitions = false, onExit = () => {} }) {
+  allowLibraryDefinitions = false, lombok, onLombokFailure = () => {}, onExit = () => {} }) {
   if (!vscode?.Uri?.file || !vscode?.workspace || !record?.root || !record?.shadowRoot ||
       !record?.projectRoot || !Array.isArray(record.sourceRoots) || !record.sourceRoots.length) {
     throw Error('A reviewed Java source index is required.');
@@ -188,10 +188,17 @@ function createGradleSourceFallbackClient({ vscode, record, output, javaHome, se
     for (const listener of listeners.splice(0)) listener.dispose();
   };
 
+  // Lombok finds the declaration of a getter. An engine that doesn't come up with it finds the others.
   async function startNow() {
+    try { return await startEngine(); } catch (error) {
+      if (!lombok || error.message !== NOT_STARTED) throw error;
+      lombok = undefined; const plain = await startEngine(); onLombokFailure(error); return plain;
+    }
+  }
+  async function startEngine() {
     if (!vscode.workspace.isTrusted) throw Error('Trust the workspace before indexing Java sources.');
     const launch = launchFactory({ javaHome, serverPath, storagePath,
-      cacheContext: { sourceOnly: true, sourceIndex: record.projectName } });
+      ...lombok && { lombok, trustedWorkspace: true }, cacheContext: { sourceOnly: true, sourceIndex: record.projectName } });
     const { LanguageClient, ErrorAction, CloseAction, RevealOutputChannelOn } = protocol();
     const active = new (quietClient(LanguageClient))('rocketbrain-java-source-index', 'Rocketbrain Java Source Index',
       { command: launch.command, args: launch.args, options: launch.options }, {

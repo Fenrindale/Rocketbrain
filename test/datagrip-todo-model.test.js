@@ -11,6 +11,7 @@ test('TODO scans SQL comments and ignores quoted SQL text and ordinary code', ()
   assert.deepEqual(rows.map(row => [row.line, row.patternId, row.text]), [
     [1, 'todo', 'TODO real'], [2, 'fixme', 'FIXME join order']
   ]);
+  assert.deepEqual(['a.pks', 'B.TRG', 'c.vw', 'd.pkbx'].map(name => scanTodoText('SELECT 1 -- TODO real', name, DEFAULT_PATTERNS).length), [1, 1, 1, 0]);
 });
 
 test('TODO does not mistake a line inside a multiline SQL string for a comment', () => {

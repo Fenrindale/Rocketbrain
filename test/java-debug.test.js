@@ -8,15 +8,15 @@ const net = require('node:net');
 const { changeClasspath, registerJavaDebugger } = require('../src/java/debug');
 const { independentJavaExecutable, resolveDebugBundles } = require('../src/java/debug-runtime');
 
-function setup(trusted = true, port = 40001) {
+function setup(trusted = true, port = 40001, more = {}, options) {
   const handlers = {}, calls = [], errors = []; const disposable = { dispose() {} };
   class Emitter { constructor() { this.listeners = new Set(); this.event = callback => { this.listeners.add(callback); return { dispose: () => this.listeners.delete(callback) }; }; } fire(value) { for (const callback of this.listeners) callback(value); } dispose() { this.listeners.clear(); } }
   const vscode = { workspace: { isTrusted: trusted, textDocuments: [] }, window: { showErrorMessage: message => errors.push(message) }, commands: { registerCommand: () => disposable }, debug: { registerDebugConfigurationProvider(type, provider) { handlers.provider = provider; return disposable; }, registerDebugAdapterDescriptorFactory(type, factory) { handlers.factory = factory; return disposable; }, onDidStartDebugSession: () => disposable, onDidTerminateDebugSession: () => disposable, stopDebugging: async () => {}, startDebugging: async (scope, configuration, options) => { calls.push({ scope, configuration, options }); return true; } }, EventEmitter: Emitter, DebugAdapterInlineImplementation: class { constructor(implementation) { this.implementation = implementation; } } };
   vscode.ThemeColor = class ThemeColor {};
   Object.assign(vscode.window, { visibleTextEditors: [], createTextEditorDecorationType: () => disposable, onDidChangeVisibleTextEditors: () => disposable });
   vscode.workspace.onDidChangeTextDocument = () => disposable;
-  const api = { start: async () => calls.push('start'), getState: () => ({ debugBundlePath: '/independent/pinned.jar' }), executeWorkspaceCommand: async (command, ...args) => { calls.push({ command, args }); return command === 'vscode.java.startDebugSession' ? port : {}; } };
-  const controller = registerJavaDebugger(vscode, api, { appendLine() {} });
+  const api = { start: async () => calls.push('start'), getState: () => ({ debugBundlePath: '/independent/pinned.jar' }), executeWorkspaceCommand: async (command, ...args) => { calls.push({ command, args }); return command === 'vscode.java.startDebugSession' ? port : {}; }, ...more };
+  const controller = registerJavaDebugger(vscode, api, { appendLine() {} }, undefined, undefined, options);
   return { ...handlers, controller, calls, errors };
 }
 
@@ -28,6 +28,15 @@ test('Java debugger blocks untrusted attach and cancellation before engine execu
   const cancelled = setup();
   assert.equal(await cancelled.provider.resolveDebugConfigurationWithSubstitutedVariables(undefined, { request: 'launch', mainClass: 'example.Main' }, { isCancellationRequested: true }), undefined);
   assert.equal(cancelled.calls.length, 0); cancelled.controller.dispose();
+});
+
+test('Stop in the Build window reaches the build before a debug session, but only where the engine part takes the token off again', async () => {
+  for (const engineBuilds of [undefined, {}]) {
+    const asked = [], token = { isCancellationRequested: false }, builds = { running: false, async run({ work }) { return { state: await work({ token, line() {} }) }; } };
+    const { provider, controller } = setup(true, 1, { engineBuilds, builds, executeWorkspaceCommand: async (command, ...args) => { asked.push([command, ...args]); token.isCancellationRequested = true; return 1; } }, { desktop: true });
+    assert.equal(await provider.resolveDebugConfigurationWithSubstitutedVariables(undefined, { request: 'launch', mainClass: 'demo.Main', projectName: 'demo' }), undefined);
+    assert.deepEqual(asked, [['vscode.java.buildWorkspace', JSON.stringify({ mainClass: 'demo.Main', projectName: 'demo', isFullBuild: false }), ...engineBuilds ? [token] : []]]); controller.dispose();
+  }
 });
 
 test('Attaching to an already running local JVM bypasses the editor save dialog and retains the reviewed identity', async () => {

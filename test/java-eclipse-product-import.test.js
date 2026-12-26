@@ -152,7 +152,7 @@ test('unsupported Eclipse builder stops before creating the shadow or opening th
   assert.match(actions[0], /Custom Eclipse builders/);
 });
 
-test('Eclipse original location does not persist before final review or in Safe Mode', async t => {
+test('Eclipse original location does not persist before the window is chosen or in Safe Mode', async t => {
   for (const trustStatus of ['trusted', 'safe-mode']) {
     const f = fixture(t);
     const opened = [];
@@ -163,13 +163,11 @@ test('Eclipse original location does not persist before final review or in Safe 
         getConfiguration: () => ({ get: (_key, fallback) => fallback }) },
       window: {
         async showQuickPick(items, options) {
-          return options.title === 'Eclipse Project Files'
-            ? items.find(item => item.kind === 'original') : items[0];
+          if (options.title === 'Eclipse Project Files') return items.find(item => item.kind === 'original');
+          assert.match(options.title, /^Open /);
+          return trustStatus === 'trusted' ? undefined : items[0];
         },
-        async showWarningMessage(message) {
-          if (message === 'Review Java project import') return undefined;
-          throw Error('Unexpected warning: ' + message);
-        }
+        async showWarningMessage(message) { throw Error('Unexpected warning: ' + message); }
       },
       commands: {
         registerCommand() { return { dispose() {} }; },
@@ -188,8 +186,8 @@ test('Eclipse original location does not persist before final review or in Safe 
     const importer = registerProjectImport(vscode, {
       java: { getState: () => ({ state: 'stopped', javaHome: null }),
         async prepareOriginalEclipseModel() { prepared++; return { status: 'prepared' }; },
-        async start() { throw Error('Java must not start before final approval.'); } },
-      workspaceRoots: () => [], configuredJdks: () => [], autoResume: false,
+        async start() { throw Error('Java must not start before the project is open.'); } },
+      workspaceRoots: () => [path.dirname(__dirname)], configuredJdks: () => [], autoResume: false,
       async resyncProject() { throw Error('Java import must not run.'); }
     });
     t.after(() => importer.dispose());

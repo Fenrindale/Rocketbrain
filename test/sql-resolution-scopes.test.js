@@ -32,5 +32,10 @@ test('a configured catalog is parsed by dialect, refreshes after a saved edit, a
     fs.writeFileSync(file,'CREATE TABLE observed (other VARCHAR(42));');
     assert.equal(loadScope(dir,rule,cache).model.tables[0].columns[0].name,'other');
     assert.throws(()=>loadScope(dir,{...rule,ddl:'../base.sql'},cache),/workspace-relative/);
-  }finally{fs.unlinkSync(file);fs.rmdirSync(dir);}
+    // Any file that is SQL by its name can be the catalog.
+    fs.renameSync(file,path.join(dir,'base.DDL'));
+    assert.equal(loadScope(dir,{...rule,ddl:'base.DDL'},cache).model.tables[0].columns[0].name,'other');
+    fs.renameSync(path.join(dir,'base.DDL'),path.join(dir,'base.txt'));
+    assert.throws(()=>loadScope(dir,{...rule,ddl:'base.txt'},cache),/local SQL file/);
+  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });

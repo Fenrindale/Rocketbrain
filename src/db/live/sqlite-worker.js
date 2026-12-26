@@ -7,7 +7,8 @@ const readline = require('node:readline');
 
 const { sqliteDefinition, sqliteScript, sqliteTable, sqliteColumn } = require('./sqlite-definition');
 const { sqliteOutline } = require('./sqlite-outline');
-const CLIP = 512 * 1024;
+// What a grid takes of one value, as Settings says it: characters of a text, bytes of a binary value. A cell without characters costs memory too.
+const MOST = 204800, CELL = 16;
 const SYSTEM = /^sqlite_/iu;
 // The result codes of sqlite3.h in their order.
 const CODES = ['OK', 'ERROR', 'INTERNAL', 'PERM', 'ABORT', 'BUSY', 'LOCKED', 'NOMEM', 'READONLY', 'INTERRUPT', 'IOERR', 'CORRUPT', 'NOTFOUND', 'FULL', 'CANTOPEN', 'PROTOCOL', 'EMPTY', 'SCHEMA',
@@ -28,12 +29,13 @@ function database() {
   const state = () => ({ open: Boolean(db?.isOpen), autocommit: !manual, inTransaction: Boolean(db?.isOpen && db.isTransaction), readOnly: queryOnly, isolation: 'SERIALIZABLE', catalog: null, schema: 'main' });
   const shown = value => {
     if (value === null || value === undefined) return null;
-    if (value instanceof Uint8Array) return '0x' + Buffer.from(value.buffer, value.byteOffset, Math.min(value.byteLength, CLIP / 2)).toString('hex');
+    if (value instanceof Uint8Array) return '0x' + Buffer.from(value.buffer, value.byteOffset, Math.min(value.byteLength, MOST)).toString('hex');
     const text = typeof value === 'number' && Number.isInteger(value) && Math.abs(value) < 1e15 ? value.toFixed(1) : String(value);
-    return text.length > CLIP ? text.slice(0, CLIP) : text;
+    return text.length > MOST ? text.slice(0, MOST) : text;
   };
+  const sizeOf = value => value instanceof Uint8Array ? value.byteLength : typeof value === 'string' ? value.length : 0;
   /** Whether a grid gets only the beginning of the value. */
-  const tooLong = value => value instanceof Uint8Array ? value.byteLength > CLIP / 2 : typeof value === 'string' && value.length > CLIP;
+  const tooLong = value => sizeOf(value) > MOST;
   // The whole value for another table or a file. Bytes keep telling that they are bytes, whatever the type of their column.
   const whole = value => value instanceof Uint8Array ? { hex: Buffer.from(value.buffer, value.byteOffset, value.byteLength).toString('hex') } : value === null || value === undefined ? null
     : typeof value === 'number' && Number.isInteger(value) && Math.abs(value) < 1e15 ? value.toFixed(1) : String(value);
@@ -75,8 +77,8 @@ function database() {
       const take = row => {
         typed(result.columns, row);
         const cells = row.map(shown);
-        for (const cell of cells) bytes += cell === null ? 4 : cell.length;
-        if (row.some(tooLong)) cut.set(cells, [...row.keys()].filter(at => tooLong(row[at])));
+        for (const cell of cells) bytes += CELL + (cell === null ? 0 : Buffer.byteLength(cell));
+        if (row.some(tooLong)) cut.set(cells, [...row.keys()].filter(at => tooLong(row[at])).map(at => [at, sizeOf(row[at])]));
         return cells;
       };
       // A negative skip asks for the last rows: everything is read, and only the end is kept.
@@ -93,8 +95,11 @@ function database() {
         rows.reverse();
         result.start = count - rows.length;
       }
-      // The places of the values that were cut, so that none of them is taken for the whole one.
-      if (cut.size) result.cut = rows.flatMap((cells, at) => (cut.get(cells) ?? []).map(column => [at, column]));
+      // The places of the values that were cut, so that none of them is taken for the whole one, and how large the whole ones are.
+      if (cut.size) {
+        result.cut = rows.flatMap((cells, at) => (cut.get(cells) ?? []).map(([column]) => [at, column]));
+        result.cutSizes = rows.flatMap(cells => (cut.get(cells) ?? []).map(([, size]) => size));
+      }
       return { results: [result], executedAt: true };
     },
     // A statement that stays open while its rows are fetched in parts.

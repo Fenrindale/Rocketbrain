@@ -3,6 +3,7 @@
 const fs=require('node:fs');
 const path=require('node:path');
 const {parseSchema}=require('./ddl-model');
+const {isSqlName}=require('../inspections/sql-files');
 const limit=128*1024;
 const slash=value=>value.replaceAll('\\','/');
 const comparable=value=>process.platform==='win32'?value.toLowerCase():value;
@@ -36,7 +37,7 @@ function loadScope(folder,rule,cache){
   if(rule.error)throw Error(rule.error);
   const root=fs.realpathSync(folder);
   const local=relativeName(rule.ddl);
-  if(!/\.sql$/i.test(local))throw Error('Use a local .sql catalog file.');
+  if(!isSqlName(local))throw Error('Use a local SQL file as the catalog.');
   const absolute=path.resolve(root,local),real=fs.realpathSync(absolute);
   if(comparable(real)!==comparable(absolute))throw Error('Use a catalog file physically inside the workspace.');
   const stat=fs.lstatSync(real,{bigint:true});

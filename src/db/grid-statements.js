@@ -31,8 +31,8 @@ function quoteName(name, dialect, naming) {
   const text = String(name), isAsked = Object.hasOwn(ASKED, dialect ?? '');
   if (PLAIN[isAsked ? naming?.fold ?? ASKED[dialect] : FOLD[dialect] ?? 'any'].test(text) && !KEYWORDS.has(text.toUpperCase()) && !isReserved(text, dialect)) return text;
   const mark = dialect === 'mysql' || dialect === 'mariadb' ? '`' : dialect === 'sqlserver' ? '[' : dialect === 'generic' ? naming?.mark ?? '"' : '"', end = CLOSING[mark] ?? mark;
-  // A driver without a mark says that its engine takes no quotes.
-  return mark ? mark + text.replaceAll(end, end + end) + end : text;
+  // A driver without a mark says that its engine takes no quotes. ClickHouse reads a backslash in a name as it does in a text.
+  return mark ? mark + (dialect === 'clickhouse' ? text.replaceAll('\\', '\\\\') : text).replaceAll(end, end + end) + end : text;
 }
 
 /** integer, decimal, float, boolean, binary, json, datetime, text: what a value of this column type is. */

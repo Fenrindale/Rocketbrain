@@ -6,7 +6,7 @@ const path = require('node:path');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const { randomUUID } = require('node:crypto');
-const { h2Profile, h2JdbcUrl } = require('../src/db/h2-jdbc-route');
+const { h2Profile, h2JdbcUrl, h2Host } = require('../src/db/h2-jdbc-route');
 const { createH2DialogAdapter, storageKey, driverClass } = require('../src/db/h2-dialog-adapter');
 const { consoleUrl } = require('../src/db/live/jdbc-source');
 const { createH2ProfileTree } = require('../src/db/engine-trees');
@@ -16,6 +16,37 @@ const { rowsBelow } = require('./helpers/tree-rows');
 const jar = path.resolve('test', 'fixtures', 'approved-h2.jar');
 const makeProfile = () => ({ id: randomUUID(), name: 'H2 local', user: 'sa', jar,
   connectionType: 'remote', host: '127.0.0.1', port: 9092, database: 'fixture' });
+test('an H2 server on another computer is reached by name or address, and its database is not opened as read-only for the others', () => {
+  const remote = { ...makeProfile(), host: 'DB.example.org', database: '~/shop/Orders 2026' };
+  assert.equal(h2JdbcUrl(remote), 'jdbc:h2:tcp://db.example.org:9092/~/shop/Orders 2026;IFEXISTS=TRUE');
+  assert.equal(h2JdbcUrl({ ...remote, host: '2001:db8::7', database: 'mem:books' }), 'jdbc:h2:tcp://[2001:db8::7]:9092/mem:books;IFEXISTS=TRUE');
+  const only = { ...remote, connectionType: 'url-only', jdbcUrl: 'jdbc:h2:tcp://db.example.org:9092/~/books;IFEXISTS=TRUE' };
+  assert.equal(h2JdbcUrl(only), only.jdbcUrl);
+  assert.equal(h2Host(only), 'db.example.org');
+  assert.equal(h2Host(remote), 'DB.example.org');
+  // A server on this computer keeps the option that it always had.
+  assert.throws(() => h2Profile({ ...only, jdbcUrl: 'jdbc:h2:tcp://localhost:9092/books;IFEXISTS=TRUE' }), /ACCESS_MODE_DATA=r/);
+  for (const host of ['', 'db.example.org/x', 'db:1', 'a b', 'user@db', 'db;INIT=RUNSCRIPT', 'fe80::1%eth0']) assert.throws(() => h2Profile({ ...remote, host }), /host and port of an H2 server/, host);
+  for (const database of ['', 'a;INIT=RUNSCRIPT FROM \'x\'', '../secret', 'a/../b', '~', 'a\\b', 'a?b', 'a:b', 'books ']) {
+    assert.throws(() => h2Profile({ ...remote, database }), /as the server knows it/, database);
+  }
+  for (const url of ['jdbc:h2:tcp://db.example.org:9092/books;IFEXISTS=TRUE;INIT=RUNSCRIPT FROM \'http://x\'', 'jdbc:h2:tcp://db.example.org:9092/books',
+    'jdbc:h2:tcp://db.example.org:9092/books;IFEXISTS=TRUE;PASSWORD=x', 'jdbc:h2:tcp://db.example.org:9092/books;IFEXISTS=TRUE;TRACE_LEVEL_FILE=3',
+    'jdbc:h2:tcp://db.example.org:99999/books;IFEXISTS=TRUE']) assert.throws(() => h2Profile({ ...only, jdbcUrl: url }), { code: 'ROCKETBRAIN_H2_ROUTE' }, url);
+});
+
+test('connecting to an H2 server on another computer says first that others can read the connection', async () => {
+  const asked = [], make = () => { const { values } = fixture(); return createH2DialogAdapter({ state: { get: key => values.get(key), async update(key, value) { values.set(key, value); } },
+    getJavaHome: () => path.resolve('test', 'fixtures', 'jdk'), approve: async () => true, approveSource: async source => { asked.push(source.warning); return false; },
+    inspect: async file => ({ jar: file, driverClass, sha256: 'a'.repeat(64), size: 1000, libraries: [], classpathFingerprint: 'b'.repeat(64) }),
+    run: async () => assert.fail('connected without the approval') }); };
+  const only = { ...makeProfile(), connectionType: 'url-only', jdbcUrl: 'jdbc:h2:tcp://db.example.org:9092/books;IFEXISTS=TRUE' };
+  for (const profile of [{ ...makeProfile(), host: 'db.example.org' }, only, makeProfile()]) await assert.rejects(make().test({ profile, password: '' }), /cancelled/);
+  assert.match(asked[0], /Java aliases.*not encrypted: others in the network can read what goes to db\.example\.org/u);
+  assert.equal(asked[1], asked[0]);
+  assert.doesNotMatch(asked[2], /encrypted/u);
+});
+
 function fixture() {
   const values = new Map(), calls = [];
   const state = { get: key => values.get(key), async update(key, value) { values.set(key, structuredClone(value)); } };
@@ -54,7 +85,6 @@ test('H2 route keeps three supported modes bounded and refuses ephemeral in-memo
   assert.equal(h2JdbcUrl({ ...base, connectionType: 'embedded', file }),
     'jdbc:h2:file:' + file.slice(0, -'.mv.db'.length) + ';IFEXISTS=TRUE;ACCESS_MODE_DATA=r');
   assert.throws(() => h2Profile({ ...base, connectionType: 'in-memory' }), /persistent JDBC worker/);
-  assert.throws(() => h2Profile({ ...base, connectionType: 'remote', host: 'db.example.org' }), /loopback/);
   assert.throws(() => h2Profile({ ...base, connectionType: 'url-only',
     jdbcUrl: 'jdbc:h2:mem:fixture' }), /URL only/);
   assert.throws(() => h2Profile({ ...base, connectionType: 'url-only',

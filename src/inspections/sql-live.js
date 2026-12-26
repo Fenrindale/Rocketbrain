@@ -144,7 +144,7 @@ function createSqlLive(vscode, { inspections = inspectionsOf(vscode), analyze = 
   }
 
   const editOf = (document, edits) => { const edit = new vscode.WorkspaceEdit(); for (const [start, end, text] of edits) edit.replace(document.uri, new vscode.Range(document.positionAt(start), document.positionAt(end)), text); return edit; };
-  const isOwnFile = document => document.uri.scheme === 'file' && /\.sql$/iu.test(document.uri.path) && !isConsole(document) && Boolean(vscode.workspace.getWorkspaceFolder?.(document.uri));
+  const isOwnFile = document => document.uri.scheme === 'file' && document.languageId === 'sql' && !isConsole(document) && Boolean(vscode.workspace.getWorkspaceFolder?.(document.uri));
   // Each says whether it can be done at a place, and does it. A fix that leads nowhere is not offered.
   const ways = {
     rename: { can(document, { start }) { try { return Boolean(prepareRename?.(document, document.positionAt(start))); } catch { return false; } },

@@ -30,7 +30,7 @@ interface SqlConsoleToolbarOptions {
 }
 
 type CaretChoiceRange = [number, number];
-interface SqlConsoleStatementRequest { statements?: { label?: unknown; start?: unknown; end?: unknown }[] }
+interface SqlConsoleStatementRequest { statements?: { label?: unknown; start?: unknown; end?: unknown }[]; selected?: unknown }
 interface CaretChoiceRequest { name?: string; isWide?: boolean; foot?: { label?: unknown; on?: boolean; off?: boolean }; choices?: { label?: unknown; keep?: CaretChoiceRange[]; gone?: CaretChoiceRange[]; sign?: unknown; key?: unknown; head?: unknown; line?: unknown }[] }
 /** What a row of the popup at the caret can have besides its label: a sign in front, the key that takes the row at once, a head above it, and a line above that. */
 interface CaretChoiceSign { sign?: string; key?: string; head?: string; line: boolean }
@@ -891,13 +891,15 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		observer.observe(options.editorPart, { childList: true, subtree: true });
 	}
 	window.setTimeout(refresh, 0);
-	// DataGrip's Statements popup under the caret, smallest query first and the whole statement last. Up and Down
-	// move, Enter or a click runs the row, Escape cancels, and the editor marks the statement of the selected row.
+	// DataGrip's Statements popup under the caret: the smallest query first, then the whole statement, and all of the text last where it has
+	// more than one statement. The statement is the row that is `selected` at first. Up and Down move, Enter or a click runs the row, Escape
+	// cancels, and the editor marks the statement of the selected row.
 	let closeStatements: (() => void) | undefined;
 	const chooseStatement = (request?: SqlConsoleStatementRequest): Promise<number | undefined> => {
 		const rows = (Array.isArray(request?.statements) ? request!.statements : []).filter(item =>
-			typeof item?.label === 'string' && Number.isInteger(item.start) && Number.isInteger(item.end)).slice(0, 12);
-		return chooseAtCaret({ name: 'Statements', labels: rows.map(row => String(row.label)), first: rows.length - 1, customize: true,
+			typeof item?.label === 'string' && Number.isInteger(item.start) && Number.isInteger(item.end)).slice(0, 100);
+		const selected = Number(request?.selected ?? rows.length - 1);
+		return chooseAtCaret({ name: 'Statements', labels: rows.map(row => String(row.label)), first: rows[selected] ? selected : rows.length - 1, customize: true,
 			mark: index => options.highlight?.(Number(rows[index].start), Number(rows[index].end)) });
 	};
 	// What can be taken away around the caret, the closest part first. The editor shows what goes and what stays.

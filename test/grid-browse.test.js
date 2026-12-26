@@ -61,7 +61,10 @@ test('new table previews use the configured Data Editor page size while existing
  assert.equal(editor.contexts.get(1).query.pageSize,50,'an existing table retains its query size');
  configured=999;
  await editor.open({table:'three',sessionId:'console',sql:'SELECT * FROM three'});
- assert.equal(calls.at(-1).pageSize,500,'invalid external configuration falls back to the documented default');
+ assert.equal(calls.at(-1).pageSize,999,'a size of any kind counts');
+ configured=-3;
+ await editor.open({table:'four',sessionId:'console',sql:'SELECT * FROM four'});
+ assert.equal(calls.at(-1).pageSize,500,'a setting that is no size falls back to the usual one');
 });
 function fakeHost(){
  const state={readOnly:true,inTransaction:false,transactionState:'idle',connected:true};let calls=0;const browseLog=[];

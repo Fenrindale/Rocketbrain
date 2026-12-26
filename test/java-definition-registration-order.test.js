@@ -63,6 +63,9 @@ test('a failed Quick Definition command leaves Java activated and native definit
   const imports = new Map([
     ['node:path', path],
     ['node:worker_threads', { Worker: class {} }],
+    ['node:os', require('node:os')], ['../project-model-changes', require('../src/project-model-changes')],
+    ...['processor-start', 'processor-failure', 'rename-guard', 'open-file-problems'].map(name => ['./' + name, require('../src/java/' + name)]),
+    ['./bundled-engine', { bundledEngine: () => undefined }],
     ['../project-files-vscode', require('../src/project-files-vscode')],
     ['./project-sdks', { createSdkTable: () => ({ list: () => [], update() {} }) }],
     ['./source-root-start', { triggerFiles: async () => [], addTestFolders: async () => {} }],

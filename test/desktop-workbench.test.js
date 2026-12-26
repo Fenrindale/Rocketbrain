@@ -4336,7 +4336,7 @@ test('Database Data Editor and Viewer stages page, placement, history and new-gr
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'data-editor-viewer' });
   assert.equal(field('Page size').value, '200');
   assert.equal(field('Enable paging in in-editor results by default').checked, false);
-  field('Page size').value = '50'; field('Page size').listeners.get('change')();
+  field('Page size').value = '50'; field('Page size').listeners.get('input')();
   field('Enable paging in in-editor results by default').checked = true;
   field('Enable paging in in-editor results by default').listeners.get('change')();
   field('Position of the grid pagination control').value = 'toolbar';
@@ -4349,7 +4349,7 @@ test('Database Data Editor and Viewer stages page, placement, history and new-gr
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'data-editor-viewer' });
   field('Filter history size').value = '1.5'; field('Filter history size').listeners.get('input')();
   button('Apply').click(); await flush(); assert.deepEqual(writes, []);
-  field('Page size').value = '50'; field('Page size').listeners.get('change')();
+  field('Page size').value = '50'; field('Page size').listeners.get('input')();
   field('Enable paging in in-editor results by default').checked = true;
   field('Enable paging in in-editor results by default').listeners.get('change')();
   field('Position of the grid pagination control').value = 'toolbar';
@@ -13280,10 +13280,10 @@ test('PostgreSQL with a JDBC adapter stays in Data Sources and exposes driver se
   assert.equal(button('Save as Template').disabled, true);
   assert.equal(input('Driver').disabled, true);
   assert.equal(input('Authentication').disabled, true);
-  assert.equal(input('Save password').disabled, undefined);
-  assert.deepEqual(input('Save password').children.map(child => child.attributes.get('value')),
-    ['never', 'forSession', 'untilRestart', 'forever']);
-  assert.equal(input('Save password').children.every(child => child.disabled === false), true);
+  assert.equal(input('Save').disabled, undefined);
+  assert.deepEqual(input('Save').children.map(child => child.attributes.get('value')),
+    ['never', 'untilRestart', 'forSession', 'forever']);
+  assert.equal(input('Save').children.every(child => child.disabled === false), true);
   assert.equal(input('URL').readOnly, true);
   assert.equal(button('Test Connection').parentElement.className, 'rb-datasources-test-action');
   assert.deepEqual(descendants(dialog()).find(child => child.className === 'rb-clone-actions').children.map(child => child.textContent),
@@ -13308,7 +13308,7 @@ test('PostgreSQL with a JDBC adapter stays in Data Sources and exposes driver se
   button('General').click(); await flush();
   input('User').value = 'reader'; input('User').listeners.get('input')();
   input('Password').value = 'temporary'; input('Password').listeners.get('input')();
-  input('Save password').value = 'forever'; input('Save password').listeners.get('change')();
+  input('Save').value = 'forever'; input('Save').listeners.get('change')();
   button('Test Connection').click(); await flush(); await flush();
   assert.equal(session.snapshot().selected.test.ok, true);
   assert.equal(stored.size, 0);
@@ -13420,7 +13420,8 @@ test('HSQLDB central dialog exposes Local and Remote, tests a server and discard
   await workbench.commands.executeCommand('rocketbrain.desktop.newDataSourceDialog');
   button('HSQLDB').click(); await flush();
   assert.equal(session.snapshot().selected.engine, 'hsqldb');
-  assert.equal(input('Driver').value, 'HSQLDB (Remote)');
+  const pick = async value => { const driver = input('Driver'); driver.value = value; driver.listeners.get('change')(); await flush(); await flush(); };
+  await pick('HSQLDB (Remote)');
   assert.equal(input('Port').value, '9001');
   assert.equal(button('URL only').disabled, true);
   assert.equal(input('URL').readOnly, true);
@@ -13437,8 +13438,7 @@ test('HSQLDB central dialog exposes Local and Remote, tests a server and discard
   button('Apply').click(); await flush(); await flush();
   assert.equal(stored.size, 1);
   assert.equal(JSON.stringify([...stored.values()]).includes('transient'), false);
-  const driver = input('Driver'); driver.value = 'HSQLDB (Local)'; driver.listeners.get('change')();
-  await flush(); await flush();
+  await pick('HSQLDB (Local)');
   assert.equal(input('Driver').value, 'HSQLDB (Local)');
   assert.equal(button('In-memory').disabled, true);
   button('Choose directory…').click(); await flush(); await flush();
@@ -13473,7 +13473,7 @@ test('Oracle central dialog switches SID and Service name fields, tests, applies
   await workbench.commands.executeCommand('rocketbrain.desktop.newDataSourceDialog');
   button('Oracle').click(); await flush();
   assert.equal(session.snapshot().selected.engine, 'oracle');
-  assert.equal(input('SID').value, 'ORCL');
+  assert.equal(input('SID').value, 'XE');
   assert.equal(input('Service'), undefined);
   assert.equal(input('Port').value, '1521');
   assert.equal(button('TNS').disabled, true);
@@ -13489,7 +13489,7 @@ test('Oracle central dialog switches SID and Service name fields, tests, applies
   button('Choose local JAR...').click(); await flush(); await flush();
   assert.equal(input('Driver JAR').value, 'C:\\drivers\\ojdbc.jar');
   button('General').click(); await flush();
-  assert.equal(input('URL').value, 'jdbc:oracle:thin:@//127.0.0.1:1521/app.example.test');
+  assert.equal(input('URL').value, 'jdbc:oracle:thin:@//localhost:1521/app.example.test');
   button('Test Connection').click(); await flush(); await flush();
   assert.deepEqual(passwords, ['temporary']);
   assert.equal(stored.size, 0);
@@ -14049,7 +14049,7 @@ test('Data Sources and Drivers keeps provider, settings, problems, and commit co
   mariadbComment.value = 'Staging source'; mariadbComment.listeners.get('input')();
   assert.equal(descendants(dialog()).some(child => String(child.textContent || '').includes('bundled MySQL-compatible driver')), true);
   assert.deepEqual(input('Save').children.map(child => child.attributes.get('value')),
-    ['never', 'forSession', 'untilRestart', 'forever']);
+    ['never', 'untilRestart', 'forSession', 'forever']);
   assert.equal(input('Save').children.every(child => child.disabled === false), true);
   for (const [label, value] of [['Name', 'Unapplied source'], ['User', 'dev'],
     ['Database', 'sample'], ['Password', 'ephemeral-078']]) {
@@ -16005,7 +16005,7 @@ test('central Firebird and ClickHouse General forms and CockroachDB TLS fields r
   assert.equal(session.snapshot().selected.engine, 'firebird');
   assert.equal(button('General').classList.contains('rb-datasources-selected'), true);
   assert.equal(input('Driver').value, 'Firebird (Basic)');
-  assert.equal(input('Host').value, '127.0.0.1');
+  assert.equal(input('Host').value, 'localhost');
   assert.equal(input('Port').value, '3050');
   assert.equal(input('Database').value, '');
   assert.equal(input('User').value, 'SYSDBA');
@@ -16020,7 +16020,7 @@ test('central Firebird and ClickHouse General forms and CockroachDB TLS fields r
   await flush();
   assert.equal(session.snapshot().selected.engine, 'clickhouse');
   assert.equal(input('Driver').value, 'ClickHouse');
-  assert.equal(input('Host').value, '127.0.0.1');
+  assert.equal(input('Host').value, 'localhost');
   assert.equal(input('Port').value, '8123');
   assert.equal(input('Database').value, 'default');
   assert.equal(input('User').value, 'default');
@@ -16033,12 +16033,12 @@ test('central Firebird and ClickHouse General forms and CockroachDB TLS fields r
   await flush();
   assert.equal(session.snapshot().selected.engine, 'cockroach');
   button('SSH/SSL').click(); await flush();
-  const tls = input('TLS');
-  assert.ok(tls, 'CockroachDB TLS selector must be reachable');
-  assert.equal(tls.value, 'loopback');
-  tls.value = 'verify-full'; tls.listeners.get('change')(); await flush(); await flush();
-  assert.equal(session.snapshot().selected.profile.tlsMode, 'verify-full');
-  assert.ok(input('Root CA file'), 'verified TLS must reveal its root CA field');
+  const ssl = input('Use SSL');
+  assert.equal(ssl.checked, false);
+  assert.equal(input('CA file').disabled, true);
+  ssl.checked = true; ssl.listeners.get('change')(); await flush(); await flush();
+  assert.equal(session.snapshot().selected.profile.tlsMode, 'require');
+  assert.equal(input('CA file').disabled, false);
   button('Cancel').click(); await flush();
 });
 

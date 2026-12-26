@@ -31,7 +31,7 @@ class MysqlTables {
         const state = await db.openSession(id, { readOnly: before?.readOnly ?? readOnly });
         return state.readOnly === readOnly || state.inTransaction ? state : db.setReadOnly(readOnly, own());
       },
-      async query(sql, options) { await ready(); return db.query(sql, own({ ...options, ...db.consoleQueryLimits, maxRows: options.maxRows, direct: true })); },
+      async query(sql, options) { await ready(); return db.query(sql, own({ ...options, ...db.consoleQueryLimits, maxRows: Math.min(options.maxRows, db.mostRows ?? 5000), direct: true })); },
       async readRows(sql, options, each) { await ready(); return db.readRows(sql, own(options), each); },
       gridTable: source => db.gridTable(source, id),
       gridLinks: source => db.gridLinks(source),

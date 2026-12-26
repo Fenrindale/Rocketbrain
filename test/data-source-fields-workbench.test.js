@@ -1,0 +1,142 @@
+'use strict';
+
+// SSH/SSL and the Save box of Data Sources and Drivers, in the window, over the real session.
+
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { randomUUID } = require('node:crypto');
+const { setImmediate: flush } = require('node:timers/promises');
+const { test } = require('node:test');
+const { createDataSourceDialogSession } = require('../src/db/data-source-dialog-session');
+const { postgresqlRoute } = require('../src/db/postgresql-jdbc');
+const { createWorkbench } = require('./support/desktop-workbench-harness.js');
+
+const jar = path.resolve('approved.jar'), ca = path.resolve('company-ca.pem');
+const manager = { list: () => [], async test() { assert.fail('MySQL was used'); }, async save() { assert.fail('MySQL was used'); }, async remove() {} };
+
+function adapter(engine, { normalize = profile => profile, storesPasswords } = {}) {
+  const saved = new Map(), calls = [];
+  return { calls, saved, normalize, storesPasswords, list: () => [...saved.values()].map(row => structuredClone(row)), async open() { return { close() {} }; },
+    async test(request) { calls.push(['test', request]); return { database: 'app', serverVersion: '1' }; },
+    async save({ profile, expectedRevision: _revision, ...request }) {
+      calls.push(['save', { profile, ...request }]);
+      const row = { id: profile.id, profile: structuredClone(profile), revision: randomUUID(), engine, driverStatus: 'ready', hasSavedPassword: Boolean(request.password && request.rememberPassword) };
+      saved.set(row.id, row); return structuredClone(row);
+    }, async remove({ id }) { saved.delete(id); return { removed: true }; } };
+}
+
+async function openWindow(options, { file, add = true } = {}) {
+  let session;
+  const asked = [], inside = element => element.children.flatMap(child => [child, ...inside(child)]);
+  const workbench = createWorkbench('datagrip', false, 0, [], { externalCommands: {
+    'rocketbrain.connections.dialogOpen': () => { session = createDataSourceDialogSession(manager, options); return { sessionId: 'fields', ...session.snapshot() }; },
+    'rocketbrain.connections.dialogAction': request => session.dispatch(request) },
+  fileDialogService: { async showOpenDialog(request) { asked.push(request); return file ? [{ fsPath: file }] : undefined; } } });
+  const window = () => workbench.auxiliaryWindows.flatMap(item => item.container.children).find(child => child.className?.includes('rb-datasources-backdrop'))?.children[0];
+  const settle = async () => { for (let turn = 0; turn < 8; turn++) await flush(); };
+  const all = () => inside(window()), field = label => all().find(child => child.attributes.get('aria-label') === label), button = label => all().find(child => child.tag === 'button' && child.textContent === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.' + (add ? 'newDataSourceDialog' : 'dataSourcesDialog')); await settle();
+  return { asked, field, button, settle, state: () => session.snapshot(), text: () => all().filter(child => child.className?.includes('rb-datasources-note')).map(child => child.textContent).join('\n'),
+    // The rows of General, from the driver on.
+    fields: () => { const names = all().map(child => child.attributes.get('aria-label')).filter(Boolean); return names.slice(names.indexOf('Driver')); },
+    labels: label => field(label).children.map(child => child.textContent),
+    async press(label) { button(label).click(); await settle(); },
+    async type(label, value) { field(label).value = value; field(label).listeners.get('input')(); await settle(); },
+    async choose(label, value) { field(label).value = value; field(label).listeners.get('change')(); await settle(); },
+    async tick(label, on) { field(label).checked = on; field(label).listeners.get('change')(); await settle(); } };
+}
+const postgres = () => adapter('postgresql', { normalize: profile => postgresqlRoute({ ...profile, tls: profile.postgresqlTls, jdbcUrl: profile.connectionType === 'url-only' ? profile.jdbcUrl : undefined }) });
+
+test('SSH/SSL of PostgreSQL has Use SSL, the CA file and the mode, and says what others can see', async () => {
+  const jdbcAdapter = postgres(), item = await openWindow({ engine: 'PostgreSQL', jdbcAdapter }, { file: ca }), ssl = () => item.field('Use SSL');
+  assert.equal(item.field('Host').value, 'localhost');
+  await item.press('SSH/SSL');
+  assert.deepEqual([ssl().checked, item.field('CA file').disabled, item.field('Mode').disabled, item.button('Choose File…').disabled], [false, true, true, true]);
+  assert.deepEqual(item.labels('Mode'), ['Require', 'Verify CA', 'Full Verification']);
+  assert.match(item.text(), /on this computer/);
+  assert.equal(item.button('Connect Without SSL'), undefined, 'there is nothing to choose for this computer');
+  await item.press('General'); await item.type('Host', 'db.example.org'); await item.press('SSH/SSL');
+  assert.equal(ssl().checked, false);
+  await item.press('General');
+  assert.match(item.text(), /db\.example\.org is another computer/, 'General says it too');
+  await item.press('SSH/SSL'); await item.press('Connect Without SSL');
+  assert.equal(item.state().selected.profile.postgresqlTls, 'disable');
+  assert.match(item.text(), /not encrypted.*db\.example\.org/);
+  await item.press('General'); assert.match(item.text(), /not encrypted.*db\.example\.org/);
+  await item.press('SSH/SSL'); await item.tick('Use SSL', true);
+  // SSL starts without a check of the certificate, which the page says, and takes a CA file at once.
+  assert.deepEqual([item.field('Mode').value, item.field('Mode').disabled, item.field('CA file').disabled], ['require', false, false]);
+  assert.match(item.text(), /not checked\. Another computer can answer/);
+  await item.press('Choose File…');
+  assert.deepEqual(item.asked.map(({ title, canSelectFiles, canSelectFolders, canSelectMany }) => [title, canSelectFiles, canSelectFolders, canSelectMany]), [['Select CA File', true, false, false]]);
+  assert.equal(item.field('CA file').value, ca);
+  assert.match(item.text(), /also not with the CA file/);
+  await item.choose('Mode', 'verify-full');
+  await item.press('General'); assert.doesNotMatch(item.text(), /db\.example\.org/, 'a checked server needs no warning');
+  await item.press('SSH/SSL');
+  await item.tick('Use SSL', false);
+  assert.deepEqual([item.state().selected.profile.postgresqlTls, item.field('CA file').disabled, item.field('CA file').value, item.field('Mode').value], ['disable', true, ca, 'require']);
+  // What was chosen for one computer is no permission for the next one.
+  await item.press('General'); await item.type('Host', 'localhost'); await item.press('SSH/SSL'); await item.tick('Use SSL', true); await item.tick('Use SSL', false);
+  assert.equal(item.state().selected.profile.postgresqlTls, 'loopback');
+});
+
+test('what the options of a PostgreSQL URL decide cannot be changed on the other pages', async () => {
+  const item = await openWindow({ engine: 'PostgreSQL', jdbcAdapter: postgres() });
+  await item.press('URL only'); await item.type('URL', 'jdbc:postgresql://db.example.org/Shop?sslmode=prefer&currentSchema=Sales'); await item.press('SSH/SSL');
+  assert.deepEqual([item.field('Use SSL').checked, item.field('Use SSL').disabled, item.field('Mode').value, item.field('Mode').disabled], [true, true, 'prefer', true]);
+  assert.match(item.text(), /JDBC URL on General/);
+  await item.press('Schemas');
+  assert.deepEqual([item.field('Schema').value, item.field('Schema').disabled], ['Sales', true]);
+});
+
+test('SSH/SSL of SQL Server lets the user trust the certificate of the server', async () => {
+  const item = await openWindow({ engine: 'Microsoft SQL Server', sqlServerAdapter: adapter('sqlserver') });
+  await item.type('Host', 'db.example.org'); await item.press('SSH/SSL');
+  assert.equal(item.field('Trust server certificate').checked, false);
+  await item.tick('Trust server certificate', true);
+  assert.equal(item.state().selected.profile.trustServerCertificate, true);
+  assert.match(item.text(), /db\.example\.org/);
+  await item.press('General'); assert.match(item.text(), /not checked/);
+});
+
+test('the Save box offers its four choices where the passwords of the engine are kept, and only Never elsewhere', async () => {
+  for (const [engine, key] of [['H2', 'h2Adapter'], ['HSQLDB', 'hsqldbAdapter'], ['Apache Derby', 'derbyAdapter'], ['Firebird', 'firebirdAdapter'], ['ClickHouse', 'clickhouseAdapter'], ['Oracle', 'oracleAdapter'], ['Microsoft SQL Server', 'sqlServerAdapter']]) {
+    const plain = await openWindow({ engine, [key]: adapter(engine) });
+    assert.deepEqual([plain.field('Save').disabled, plain.labels('Save')], [true, ['Never']], engine);
+    const item = await openWindow({ engine, [key]: adapter(engine, { storesPasswords: true }) });
+    assert.deepEqual([item.field('Save').disabled === true, item.field('Save').value, item.labels('Save')], [false, 'forever', ['Never', 'Until restart', 'For session', 'Forever']], engine);
+    assert.equal(item.field('Save').children.some(child => child.disabled), false, engine);
+    await item.choose('Save', 'untilRestart'); await item.type('User', 'reader');
+    assert.equal(item.field('Save').value, 'untilRestart', engine);
+  }
+});
+
+test('the drivers of HSQLDB and Derby are those for files and those for servers, with their fields in the order of the original', async () => {
+  for (const [engine, key, drivers, types, exists] of [['HSQLDB', 'hsqldbAdapter', ['HSQLDB (Local)', 'HSQLDB (Remote)'], ['Embedded', 'In-memory', 'URL only'], ['If Exists', true]],
+    ['Apache Derby', 'derbyAdapter', ['Apache Derby (Embedded)', 'Apache Derby (Remote)'], ['default', 'In-Memory', 'URL only'], ['Create Database', false]]]) {
+    const item = await openWindow({ engine, [key]: adapter(engine) });
+    assert.deepEqual([item.labels('Driver'), item.field('Driver').value], [drivers, drivers[0]], engine);
+    assert.deepEqual(types.map(label => item.button(label).disabled), [false, true, true], engine);
+    assert.deepEqual([item.field(exists[0]).checked, item.field(exists[0]).disabled], [exists[1], true], engine);
+    assert.deepEqual(item.fields().slice(0, 7), ['Driver', 'Path', 'Authentication', 'User', 'Password', 'Save', ...engine === 'HSQLDB' ? ['Database'] : ['Create Database']], engine);
+    await item.choose('Driver', drivers[1]);
+    assert.deepEqual(item.fields().slice(0, 8), ['Driver', 'Host', 'Port', 'Authentication', 'User', 'Password', 'Save', 'Database'], engine);
+    assert.deepEqual([item.field('Host').value, item.field(exists[0])], ['localhost', undefined], engine);
+  }
+});
+
+test('the password of a source of an own driver goes with Apply only where it can be kept', async () => {
+  const id = '55555555-5555-4555-8555-555555555555', driverId = '33333333-3333-4333-8333-333333333333';
+  const driver = { id: driverId, revision: 'd1', profile: { id: driverId, name: 'Fixture JDBC', driverClass: 'fixture.sql.Driver', jar, libraries: [], urlTemplate: '', user: '' } };
+  for (const storesPasswords of [false, true]) {
+    const customJdbcAdapter = adapter('custom-jdbc', { storesPasswords });
+    customJdbcAdapter.saved.set(id, { id, revision: 's1', engine: 'custom-jdbc', driverStatus: 'ready', hasSavedPassword: false, profile: { id, name: 'Reports', driverId, jdbcUrl: 'jdbc:fixture:reports', user: '' } });
+    const item = await openWindow({ selectedId: id, customJdbcAdapter, driverAdapter: { list: () => [structuredClone(driver)], async test() {}, async save() {}, async remove() {} } }, { add: false });
+    await item.type('Password', 'typed'); await item.type('User', 'reader');
+    assert.equal(item.state().dataSources[0].keepsPassword, storesPasswords || undefined);
+    await item.press('Apply');
+    assert.equal(item.state().problem, null);
+    assert.deepEqual(customJdbcAdapter.calls.map(([name, request]) => [name, request.password]), [['save', storesPasswords ? 'typed' : undefined]]);
+  }
+});

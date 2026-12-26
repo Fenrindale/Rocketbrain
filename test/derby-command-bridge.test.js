@@ -21,7 +21,7 @@ test('central Derby tree actions route Connect, Edit, Duplicate, consoles and ta
       classpathFingerprint: 'b'.repeat(64) } };
   assert.equal(derbyDriverClass(saved), saved.approved.driverClass);
   const values = new Map([[storageKey, { version: 1, profiles: [saved] }]]);
-  const commands = new Map(), dialogs = [], newConsoles = [], consoles = [];
+  const commands = new Map(), dialogs = [], newConsoles = [], consoles = [], said = [];
   const noop = () => ({ dispose() {} });
   let tree, focused, opened, tableRequest, disconnected = false;
   const vscode = {
@@ -38,7 +38,7 @@ test('central Derby tree actions route Connect, Edit, Duplicate, consoles and ta
       } },
     window: { registerTreeDataProvider: noop, createTreeView: () => ({ visible: true,
       onDidChangeActiveItem: noop, onDidChangeVisibility: noop, dispose() {} }),
-      async showInputBox() { return ''; } }
+      async showInputBox() { return ''; }, showErrorMessage(text) { said.push(text); return new Promise(() => {}); } }
   };
   const context = { subscriptions: [], workspaceState: {
     get: (key, fallback) => values.get(key) ?? fallback,
@@ -54,6 +54,11 @@ test('central Derby tree actions route Connect, Edit, Duplicate, consoles and ta
   const api = registerConnectionProfiles(context, vscode, { database, desktop: true });
   try {
     const adapter = api.derbyDialogAdapter;
+    adapter.openSaved = async () => { throw Error('The server is away.'); };
+    focused = tree.getChildren()[0];
+    // The notice stands until somebody closes it. A console that waits for the connection goes on.
+    assert.equal(await Promise.race([vscode.commands.executeCommand('rocketbrain.derby.openSaved', focused), new Promise(resolve => setTimeout(resolve, 2000, 'still waiting').unref())]), undefined);
+    assert.deepEqual(said, ['Rocketbrain: The server is away.']);
     adapter.openSaved = async input => {
       assert.equal(input.password, '');
       opened = { profileId: id, revision, connectionId: randomUUID(),

@@ -16,6 +16,9 @@ test('a name is quoted for SQLite only where SQLite needs it', () => {
   assert.equal(writeName('load', 'mysql'), '`load`');
   assert.equal(writeName('load', 'postgresql'), '"load"');
   assert.equal(plainName('load'), false);
+  // These engines change the letters of a name without quotes.
+  assert.deepEqual(['cockroach', 'h2', 'hsqldb', 'derby', 'firebird'].map(dialect => writeName('Orders', dialect)), Array(5).fill('"Orders"'));
+  assert.deepEqual([writeName('orders', 'cockroach'), writeName('ORDERS', 'h2'), writeName('orders', 'h2')], ['orders', 'ORDERS', '"orders"']);
 });
 
 test('what is written without quotes for SQLite is a name to SQLite', () => {

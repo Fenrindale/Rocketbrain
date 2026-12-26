@@ -70,6 +70,7 @@ test('my own choices for what was not seen: quoted names, another schema, MySQL 
   assert.equal(at('sqlite', { kind: 'column', schema: 'aux', table: 'odd name', column: 'x' }, 'main'), 'SELECT t.x FROM aux."odd name" t LIMIT 51');
   assert.equal(at('mysql', { kind: 'view', table: 'a-b' }), 'SELECT t.* FROM `a-b` t LIMIT 51');
   assert.equal(at('oracle', { kind: 'table', table: 'T' }), 'SELECT t.* FROM T t');
+  assert.equal(at('postgresql', { kind: 'table', schema: 'Sales', table: 'Orders' }), 'SELECT t.* FROM "Sales"."Orders" t LIMIT 51');
 });
 
 test('the text that is evaluated is marked: what DataGrip shaded under its popup', () => {

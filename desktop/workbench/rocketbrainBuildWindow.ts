@@ -14,8 +14,8 @@ type BuildState = 'running' | 'succeeded' | 'errors' | 'failed' | 'cancelled';
 export type BuildEvent =
 	{ type: 'start'; id: number; title: string; kind: 'build' | 'rebuild'; started: number } |
 	{ type: 'write'; id: number; lines: BuildLine[] } |
-	{ type: 'end'; id: number; state: Exclude<BuildState, 'running'>; ended: number; files: BuildFile[]; failure?: string; upToDate?: boolean; showError?: boolean; notify?: boolean };
-interface Build { id: number; title: string; kind: 'build' | 'rebuild'; state: BuildState; started: number; ended: number; lines: BuildLine[]; files: BuildFile[]; failure?: string; upToDate: boolean }
+	{ type: 'end'; id: number; state: Exclude<BuildState, 'running'>; ended: number; files: BuildFile[]; failure?: string; log?: boolean; upToDate?: boolean; showError?: boolean; notify?: boolean };
+interface Build { id: number; title: string; kind: 'build' | 'rebuild'; state: BuildState; started: number; ended: number; lines: BuildLine[]; files: BuildFile[]; failure?: string; log?: boolean; upToDate: boolean }
 export interface BuildWorkbench {
 	readonly root: HTMLElement;
 	run<T>(command: string, ...args: unknown[]): Promise<T | undefined>;
@@ -69,7 +69,7 @@ export function buildRows(build: Build, view: { warnings: boolean }, now: number
 			.filter((_, index) => view.warnings || file.problems[index].severity === 'error');
 		return rows.length ? [{ key: `file\0${file.uri}`, text: file.name, file: file.name, detail: [file.folder, buildCounts([{ ...file, problems: file.problems.filter(problem => view.warnings || problem.severity === 'error') }])].filter(Boolean).join(' '), rows, data: { file } }] : [];
 	});
-	if (build.failure) files.unshift({ key: 'failure', text: firstLine(build.failure), icon: 'error', color: 'var(--vscode-editorError-foreground)', data: { failure: build.failure } });
+	if (build.failure) files.unshift({ key: 'failure', text: firstLine(build.failure), icon: 'error', color: 'var(--vscode-editorError-foreground)', data: { failure: build.failure, log: build.log === true } });
 	return [{ key: 'root', text: build.title, pieces: [{ text: `${build.title}:`, className: 'rb-bw-title' }, { text: ` ${word}` }], icon, color, rows: files.length ? files : undefined,
 		detail: state === 'running' ? undefined : `${build.upToDate ? 'UP-TO-DATE at' : 'At'} ${buildMoment(build.ended, locale)}${counts ? ` with ${counts}` : ''}`,
 		right: state === 'running' ? runningTime(now - build.started) : buildTime(build.ended - build.started) }];
@@ -86,7 +86,9 @@ export function createBuildWindow(host: BuildWorkbench) {
 
 	const problems = () => (rows[0]?.rows ?? []).flatMap(row => row.rows ?? []);
 	const place = (row: GitTreeRow | undefined) => { const data = row?.data as { file?: BuildFile; problem?: BuildProblem } | undefined, problem = data?.problem ?? data?.file?.problems[0]; return data?.file && problem ? { uri: data.file.uri, line: problem.line, column: problem.column } : undefined; };
-	const jump = (keep = false) => { const at = place(tree.picked()[0]); if (at) void host.open(at, keep).catch(host.say); };
+	// The reason of a build that the engine could not finish stands in the log of the Java part.
+	const openLog = () => void host.run('rocketbrain.java.build.log').catch(host.say), hasLog = (row: GitTreeRow | undefined) => (row?.data as { log?: boolean } | undefined)?.log === true;
+	const jump = (keep = false) => { const [row] = tree.picked(), at = place(row); if (at) void host.open(at, keep).catch(host.say); else if (hasLog(row)) openLog(); };
 	const pick = (key: string) => { const parent = rows[0]?.rows?.find(row => row.rows?.some(item => item.key === key)); if (parent) { active?.closed.delete(parent.key); closed.delete(parent.key); } closed.delete('root'); tree.show(rows); tree.select(key); };
 	const step = (by: 1 | -1) => {
 		const all = problems(); if (!all.length) return; const [row] = tree.picked(), at = all.findIndex(item => item.key === row?.key), inside = row?.rows && row.key !== 'root' ? all.findIndex(item => item.key === row.rows![0].key) : -1;
@@ -126,10 +128,10 @@ export function createBuildWindow(host: BuildWorkbench) {
 	};
 	const row = (item: BuildLine, error = false) => gitPart(document, 'div', `rb-bw-line${item.bold ? ' rb-bw-bold' : ''}${error ? ' rb-bw-error' : ''}`, item.text || '​');
 	const drawText = () => {
-		if (!active) return; const { build } = active, data = tree.picked()[0]?.data as { file?: BuildFile; problem?: BuildProblem; failure?: string } | undefined;
+		if (!active) return; const { build } = active, data = tree.picked()[0]?.data as { file?: BuildFile; problem?: BuildProblem; failure?: string; log?: boolean } | undefined;
 		const own = data?.failure ?? (data?.problem ? `java: ${data.problem.text}` : data?.file?.problems.filter(problem => options.warnings || problem.severity === 'error').map(problem => `java: ${problem.text}`).join('\n'));
 		const key = own === undefined ? `log ${build.id}` : own;
-		if (own !== undefined) { if (key !== shownText) { text.replaceChildren(...own.split('\n').map(item => row({ text: item }, true))); text.scrollTop = 0; } }
+		if (own !== undefined) { if (key !== shownText) { text.replaceChildren(...own.split('\n').map(item => row({ text: item }, true))); if (data?.log) { const link = gitPart(document, 'button', 'rb-se-link', 'Open Log'); link.type = 'button'; link.addEventListener('click', openLog); text.append(link); } text.scrollTop = 0; } }
 		else { const from = key === shownText ? text.childElementCount : 0; if (!from) text.replaceChildren(); text.append(...build.lines.slice(from).map(item => row(item))); if (options.end) text.scrollTop = text.scrollHeight; }
 		shownText = key;
 	};
@@ -161,7 +163,7 @@ export function createBuildWindow(host: BuildWorkbench) {
 		const tab = tabs.find(item => item.build.id === event.id), build = tab?.build;
 		if (event.type === 'write') { if (!build) return; build.lines.push(...event.lines); if (build.lines.length > mostLines) { build.lines.splice(0, build.lines.length - mostLines); shownText = ''; } if (tab === active) drawText(); return; }
 		const over = build ?? { id: event.id, title: '', kind: 'build' as const, started: event.ended, lines: [], upToDate: false, files: [], state: event.state, ended: event.ended };
-		Object.assign(over, { state: event.state, ended: event.ended, files: event.files, failure: event.failure, upToDate: event.upToDate === true });
+		Object.assign(over, { state: event.state, ended: event.ended, files: event.files, failure: event.failure, log: event.log, upToDate: event.upToDate === true });
 		const summary = buildSummary(over); if (event.failure) over.lines.push({ text: event.failure }); over.lines.push({ text: `${buildMoment(event.ended)} - ${summary}`, bold: true });
 		const errors = event.files.flatMap(file => file.problems.map((problem, index) => ({ file, problem, key: problemKey(file, index) }))).filter(item => item.problem.severity === 'error'), [first] = errors;
 		if (tab) {

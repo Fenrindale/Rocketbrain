@@ -55,15 +55,16 @@ test('the chosen data source is attached to the SQL file of the row; an empty ch
       executeCommand: async (id, request) => { asked.push([id, request]); return answer; } } };
   const sources = [{ id: 'b', name: 'second.sqlite', engine: 'sqlite' }, { id: 'a', name: 'maria', engine: 'mariadb' }];
   let mode = 'datagrip', refreshed = 0;
-  const made = registerAttachDataSource(vscode, { getMode: () => mode, sources: () => sources, fileDialect: uri => uri.path.endsWith('/notes.sql') ? 'MySQL' : undefined,
+  const made = registerAttachDataSource(vscode, { getMode: () => mode, sources: () => sources, fileDialect: uri => /\/notes\.(?:sql|pks)$/u.test(uri.path) ? 'MySQL' : undefined,
     database: { attachSqlFile: async (uri, source) => { attached.push([uri.path, source]); return { state: 'attached' }; } }, refresh: () => refreshed++ });
   t.after(() => made.dispose());
-  const row = name => ({ resourceUri: { scheme: 'file', path: `/d:/work/${name}` } });
+  const row = name => ({ resourceUri: { scheme: 'file', path: `/d:/work/${name}`, fsPath: `d:\\work\\${name}` } });
   answer = 'source:b';
   assert.deepEqual(await routes.get(COMMAND)(row('notes.sql')), { state: 'attached' });
   assert.deepEqual(asked[0], ['rocketbrain.desktop.newListPopup', { title: 'Data Sources', width: 251, rows: attachRows(sources, [sources[1]]) }]);
   assert.deepEqual(attached, [['/d:/work/notes.sql', { id: 'b', name: 'second.sqlite' }]]);
   assert.equal(refreshed, 1);
+  assert.deepEqual(await routes.get(COMMAND)(row('notes.pks')), { state: 'attached' }, 'a package of Oracle is an SQL file as well'); assert.deepEqual(attached.pop(), ['/d:/work/notes.pks', { id: 'b', name: 'second.sqlite' }]);
   answer = undefined;
   assert.equal(await routes.get(COMMAND)(row('notes.sql')), undefined);
   await routes.get(COMMAND)(row('.gitignore'));

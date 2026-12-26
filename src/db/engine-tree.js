@@ -2,6 +2,7 @@
 
 const { createTreeRows, kindOf } = require('./source-tree');
 const { typeText } = require('./column-type');
+const { tellingError } = require('./jdbc-safe-error');
 
 /** What the worker of a driver reads of a data source at most (runtime/jdbc/DriverWorker.java, TABLES). */
 const CUT = 'Only the first 5,000 tables and views of this data source are shown.';
@@ -50,7 +51,7 @@ function createEngineTree(vscode, { name, context = name, adapter, options, tool
           ...(data && { command: { command: `rocketbrain.${context}.openObject`, title: 'Open Data', arguments: [target] } }) },
         details: async () => {
           if (!current()) return unread();
-          const [detail, extra] = await Promise.all([describe(target), more?.(target)]);
+          const [detail, extra] = await Promise.all([describe(target), more?.(target)]).catch(error => { throw tellingError(error); });
           return current() ? { ...driverDetail(detail, name), ...extra } : unread();
         } };
     });

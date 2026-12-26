@@ -7,6 +7,10 @@ const validResourceName = name => typeof name === 'string' && name.length > 0 &&
   !/[<>:"/\\|?*\x00-\x1f]|[ .]$/u.test(name) &&
   !/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(name);
 
+// A new SQL file keeps an ending of its own, as DataGrip 2026.3 makes x.pks and y.txt from those names; a name without one gets .sql
+// (docs/desktop-04970-sql-structure.md). A dot before a blank or at the end is no ending.
+const withSqlEnding = name => /\.[^\s.\\/]+$/u.test(name) ? name : `${name}.sql`;
+
 async function newInDirectory(vscode, folder, isCurrent, refresh, { queryFile = false, kind } = {}) {
   const workspace = folder?.scheme === 'file' && !folder.authority && vscode.workspace.getWorkspaceFolder(folder);
   const current = () => workspace && vscode.workspace.isTrusted && isCurrent() &&
@@ -29,16 +33,14 @@ async function newInDirectory(vscode, folder, isCurrent, refresh, { queryFile = 
       return await vscode.commands.executeCommand('rocketbrain.java.newFileFromTemplate',
         { resourceUri: folder, contextValue: 'rocketbrain.project.directory' });
     }
-    const validName = value => validResourceName(value) && (!queryFile || /\.sql$/iu.test(value));
-    const name = await vscode.window.showInputBox({
+    const asked = await vscode.window.showInputBox({
       title: queryFile ? 'New SQL Query File' : type.kind === 'file' ? 'New File' : 'New Directory',
       ...(queryFile && { value: 'query.sql' }),
       prompt: 'Enter a name in the selected directory',
-      validateInput: value => validName(value) ? undefined : queryFile ? 'Enter a valid file name ending in .sql.' :
-        'Enter a valid name for this directory.'
+      validateInput: value => validResourceName(value) ? undefined : 'Enter a valid name for this directory.'
     });
-    if (!validName(name) || !current() || await fs.realpath(folder.fsPath) !== directory || !current()) return;
-    const parent = vscode.Uri.file(directory);
+    if (!validResourceName(asked) || !current() || await fs.realpath(folder.fsPath) !== directory || !current()) return;
+    const parent = vscode.Uri.file(directory), name = queryFile ? withSqlEnding(asked) : asked;
     const uri = vscode.Uri.joinPath(parent, name);
     if (type.kind === 'directory') {
       await fs.mkdir(uri.fsPath);
@@ -57,4 +59,4 @@ async function newInDirectory(vscode, folder, isCurrent, refresh, { queryFile = 
   }
 }
 
-module.exports = { newInDirectory, validResourceName };
+module.exports = { newInDirectory, validResourceName, withSqlEnding };

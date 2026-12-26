@@ -10,10 +10,11 @@ const { pipeline } = require('node:stream/promises');
 const { visitJar } = require('../java/signature-compiler');
 const { validateQuery } = require('./sql-policy');
 const { postgresJdbcUrl, validatePostgreSqlQuery } = require('./postgresql-jdbc');
-const { parsePostgreSqlPlanQuery, normalizePostgreSqlPlan } = require('./postgresql-plan');
+const { parsePostgreSqlPlanQuery, wirePostgreSqlPlan, normalizePostgreSqlPlan } = require('./postgresql-plan');
 const { gridNames, wireGridEdit } = require('./postgresql-grid');
+const { isName } = require('./postgresql-names');
 const { driverDetails } = require('./connection-test-diagnostics');
-const { engineSentence, withEngineSentence } = require('./jdbc-safe-error');
+const { engineSentence, withEngineSentence, withoutPassword } = require('./jdbc-safe-error');
 const { credentialFreeJdbcUrl } = require('./jdbc-url-credentials');
 const { firebirdUrlWithCharacterSet } = require('./firebird-jdbc-route');
 const source = require('./jdbc-worker-source.json');
@@ -27,6 +28,8 @@ const protocol = 'RBJDBC1';
 const planOperations = new Set(['plan', 'plan-review', 'plan-measure']);
 const fail = (code, message) => Object.assign(Error(message), { code: 'ROCKETBRAIN_JDBC_' + code });
 const text = (value, maximum) => typeof value === 'string' && Buffer.byteLength(value) <= maximum && !/[\x00-\x1f\x7f]/.test(value);
+/** A name as a driver listed it, or nothing where an engine has none. It goes to the worker encoded, so it may hold every other character. */
+const listedName = value => typeof value === 'string' && Buffer.byteLength(value) <= 1024 && !value.includes('\0');
 const isHash = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 const classPattern = /^(?:[A-Za-z_$][A-Za-z0-9_$]*\.)+[A-Za-z_$][A-Za-z0-9_$]*$/;
 const localPath = value => text(value, 4096) && path.isAbsolute(value) && !/^\\\\/.test(value);
@@ -172,10 +175,8 @@ function credentials(value) {
 /** What the driver said, for the window. A driver may repeat what it was given, so nothing is taken from it where the URL holds a secret. */
 function tellerOf({ url, password }) {
   if (!credentialFreeJdbcUrl(url)) return () => undefined;
-  // A short password is hidden where it stands alone, not inside other words.
-  const edge = password.length > 3 ? ['', ''] : ['(?<![\\p{L}\\p{N}])', '(?![\\p{L}\\p{N}])'];
-  const secret = password && new RegExp(edge.join(password.replace(/[\\^$.*+?()[\]{}|]/gu, '\\$&')), 'gu');
-  return (state, number, sentence) => engineSentence(state, number, secret ? sentence?.replace(secret, '***') : sentence);
+  const hide = withoutPassword(password);
+  return (state, number, sentence) => engineSentence(state, number, hide(sentence));
 }
 
 function wire(value) { return Buffer.from(String(value), 'utf8').toString('base64'); }
@@ -199,13 +200,17 @@ function response(output, operation, onDriverLog, tell = () => undefined) {
       if (fields[0] === 'RB002') throw fail('JAR', 'The JDBC driver bytes changed after approval.');
       if (fields[0] === 'RB003') throw fail('READ_ONLY', 'The JDBC driver did not accept a read-only connection.');
       if (fields[0] === 'RB004') throw fail('CLASS', 'The approved JDBC driver class must be loaded from its primary JAR.');
-      if (fields[0] === 'RB005') throw fail('CONNECTION', 'The connected PostgreSQL database or schema does not match the approved profile.');
+      if (fields[0] === 'RB005') {
+        const problem = fail('CONNECTION', 'The server did not open the database and the schema of this data source. Check that the schema exists, that its name is written as the server keeps it, and that the user may use it.');
+        throw withEngineSentence(problem, problem.message);
+      }
       if (fields[0] === 'RB006') throw fail('PLAN_SCOPE', 'Estimate a visible ordinary PostgreSQL table with built-in columns and an in-range integer filter. Table policies, inheritance and custom planner expressions are outside this workflow.');
       if (fields[0] === 'RB007') throw fail('GRID_SCOPE', 'Choose an ordinary PostgreSQL table with one integer primary key and supported text or integer cells. Triggers, generated columns, and custom planner expressions are outside this workflow.');
       if (fields[0] === 'RB008') throw fail('GRID_STALE', 'The PostgreSQL row or table changed since review. Reload the grid and review a new edit.');
       if (fields[0] === 'RB009') throw fail('PLAN_STALE', 'The reviewed PostgreSQL relation, query identity or server changed. Prepare a new measurement review.');
       if (fields[0] === 'RB010') throw fail('PLAN_LOCK', 'Measured PostgreSQL plans require scoped MAINTAIN permission, table ownership or equivalent lock privileges.');
       if (fields[0] === 'RB011') throw fail('PLAN_BUSY', 'The PostgreSQL table has a conflicting schema or maintenance lock. Prepare another review when the table is available.');
+      if (fields[0] === 'RB013') throw fail('PLAN_NAME', 'Put the names with capital letters outside of A to Z in quotation marks. This database makes small letters of them.');
       if (fields[0] === 'RB012') throw fail('LOG_UNSUPPORTED', 'This JDBC driver logging configuration is unavailable.');
       const [state, number, sentence] = fields;
       if (state === 'JDBC0') {
@@ -220,15 +225,15 @@ function response(output, operation, onDriverLog, tell = () => undefined) {
       const raw = fields.at(-1);
       const reviewed = operation !== 'plan';
       if (!version || !/^\d{1,10}$/u.test(relation || '') || !raw || fields.length !== (reviewed ? 5 : 3) ||
-          reviewed && (!isHash(fields[2]) || !fields[3]?.startsWith('SELECT ') || fields[3].length > 4096)) {
+          reviewed && (!isHash(fields[2]) || !fields[3]?.startsWith('SELECT ') || fields[3].length > 8192)) {
         throw fail('PROTOCOL', 'The JDBC driver returned an invalid reviewed plan response.');
       }
       plan = { version, relation, raw, ...(reviewed && { scopeFingerprint: fields[2], executionSql: fields[3] }) };
     } else if (type === 'G' && operation === 'grid-read' && relation === undefined && fields.length === 1 && /^\d{1,10}$/.test(fields[0])) {
       [relation] = fields;
-    } else if (type === 'F' && operation === 'grid-read' && relation && columns.length < 32 && !rows.length && fields.length === 5) {
+    } else if (type === 'F' && operation === 'grid-read' && relation && columns.length < 128 && !rows.length && fields.length === 5) {
       const [name, type, nullable, number, typeModifier] = fields;
-      if (!/^[a-z_][a-z0-9_]{0,62}$/.test(name) || !['int2', 'int4', 'int8', 'text', 'varchar'].includes(type) ||
+      if (!isName(name) || !['int2', 'int4', 'int8', 'text', 'varchar'].includes(type) ||
           !['true', 'false'].includes(nullable) || !/^\d{1,4}$/.test(number) || !/^-?\d{1,9}$/.test(typeModifier)) {
         throw fail('PROTOCOL', 'The PostgreSQL grid metadata is invalid.');
       }
@@ -364,8 +369,17 @@ async function awaitSessionExit(child, termination, graceMs = 5000) {
   } finally { clearTimeout(killTimer); clearTimeout(limitTimer); }
 }
 
+// What a row of the tree asks: all of one table, by names in the quotation marks of its engine. Nothing in them ends them, while the check of a
+// statement would find functions, words that write and escapes in a name. In MySQL and ClickHouse a backslash is an escape there as well. The
+// statement for Oracle has marks only where it needs them (oracle-read-query.js).
+const wholeTable = name => new RegExp(`^SELECT \\* FROM (?:${name}\\.)?${name}(?: LIMIT \\d{1,6})?$`, 'u');
+const wholeTables = [[/^jdbc:(?:h2|hsqldb|derby|firebird(?:sql)?|postgresql):/iu, wholeTable('"(?:[^"\\0]|"")+"')], [/^jdbc:sqlserver:/iu, wholeTable('\\[(?:[^\\]\\0]|\\]\\])+\\]')],
+  [/^jdbc:oracle:/iu, wholeTable('(?:"[^"\\0]+"|[A-Z][A-Z0-9_]*)')]];
+const readsWholeTable = (url, sql) => typeof sql === 'string' && Buffer.byteLength(sql) <= 8192 && wholeTables.some(([engine, statement]) => engine.test(url) && statement.test(sql));
+
 /** Database Explorer sends reading statements only. */
 function reportQuery(url, sql) {
+  if (readsWholeTable(url, sql)) return;
   if (/^jdbc:postgresql:/iu.test(url)) validatePostgreSqlQuery(sql);
   else validateQuery(sql, { readOnly: true, allowOptimizerHints: false });
 }
@@ -400,13 +414,13 @@ async function runJdbc({ javaHome, profile, credential, operation, sql = '', obj
   if (measured && (!isHash(planApproval?.scopeFingerprint) || !/^\d{1,10}$/u.test(planApproval?.relation || '') ||
       planApproval.canonicalSql !== request.canonicalSql)) throw fail('PLAN_STALE', 'Review the exact PostgreSQL SELECT before measurement.');
   const gridRoute = ['grid-read', 'grid-update'].includes(operation) ? gridNames(profile, grid?.table) : null;
-  const names = request ? [request.schema, request.table, request.columns.join(',')] : gridRoute ? [gridRoute.schema, gridRoute.table, grid.column?.name || ''] :
+  const asked = request && wirePostgreSqlPlan(request, measured ? planApproval : undefined);
+  const names = request ? [request.schema, request.table, asked.columns] : gridRoute ? [gridRoute.schema, gridRoute.table, grid.column?.name || ''] :
     [object.catalog ?? '', object.schema ?? '', object.name ?? ''];
-  if (!request && (names.some(name => !text(name, 1024)) || operation === 'describe' && !names[2])) {
+  if (!request && (names.some(name => !listedName(name)) || operation === 'describe' && !names[2])) {
     throw fail('OBJECT', 'Choose an observed JDBC table or view.');
   }
-  const payload = measured ? [planApproval.scopeFingerprint, planApproval.relation, request.predicate].join('\t') :
-    request ? request.predicate : operation === 'grid-update' ? wireGridEdit(grid) : sql;
+  const payload = request ? asked.payload : operation === 'grid-update' ? wireGridEdit(grid) : sql;
   const java = await javaExecutable(javaHome);
   const approved = [profile, ...(Array.isArray(profile.libraries) ? profile.libraries : [])];
   return scratch(async paths => {
@@ -514,16 +528,18 @@ async function openJdbcSession({ javaHome, profile, credential, signal }) {
     let closing = false, closingPromise;
     const session = {
       catalog,
+      /** Whether nothing answers here any more, since the process or its connection ended. */
+      ended: () => stopped || Boolean(failure),
       run({ operation, sql = '', object = {}, maxRows = 200, signal: requestSignal } = {}) {
         if (closing) return Promise.reject(fail('DRIVER', 'The JDBC session is closed.'));
         if (!['catalog', 'describe', 'query'].includes(operation)) return Promise.reject(fail('OPERATION', 'Select a supported JDBC operation.'));
         if (!Number.isInteger(maxRows) || maxRows < 1 || maxRows > 500) return Promise.reject(fail('LIMIT', 'Choose a JDBC result size between one and 500 rows.'));
         if (operation === 'query') {
-          try { validateQuery(sql, { readOnly: true, allowOptimizerHints: false }); }
+          try { if (!readsWholeTable(auth.url, sql)) validateQuery(sql, { readOnly: true, allowOptimizerHints: false }); }
           catch (cause) { return Promise.reject(cause); }
         }
         if (operation === 'describe' &&
-            [object.catalog ?? '', object.schema ?? '', object.name ?? ''].some(value => !text(value, 1024))) {
+            [object.catalog ?? '', object.schema ?? '', object.name ?? ''].some(value => !listedName(value))) {
           return Promise.reject(fail('OBJECT', 'Choose an observed JDBC table or view.'));
         }
         const fields = operation === 'query' ? [sql, maxRows] : operation === 'describe' ?
@@ -556,5 +572,5 @@ async function openJdbcSession({ javaHome, profile, credential, signal }) {
   }
 }
 
-module.exports = { examineChosenDriver, examineJdbcDriver, runJdbc, openJdbcSession, namesFrom, readReport, reportQuery, inspectClasspath, credentials, classpathFingerprint, maxLibraries, javaExecutable,
+module.exports = { listedName, examineChosenDriver, examineJdbcDriver, runJdbc, openJdbcSession, namesFrom, readReport, reportQuery, inspectClasspath, credentials, classpathFingerprint, maxLibraries, javaExecutable,
   jvmLanguage, removeWorkerFolder, copyJdbcDriverArtifact: driverCopy };
