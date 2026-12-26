@@ -511,6 +511,11 @@ class LiveConsoleService {
     const missing = hasUnread ? named.filter(table => objects.get(table)?.unread) : [];
     return missing.length ? withColumns(catalog, await this.columnsOf(missing, name)) : catalog;
   }
+  /** The schemas whose names can stand before that of a table. None where the engine has no schemas, or where the name before the dot is another one. */
+  async schemaNames() {
+    this._open(); if (this._source.switches !== 'schema') return [];
+    return [...new Set((await (await this._reader()).schemas()).map(item => item.name).filter(Boolean))];
+  }
   /** The columns of some tables of the database that metadata read: a Map of the tables with their columns. */
   async columnsOf(names, database) {
     this._open();

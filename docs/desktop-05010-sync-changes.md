@@ -21,11 +21,23 @@ Settings의 Build, Execution, Deployment > Build Tools에 있는 "Sync project a
 
 빌드나 다른 읽기가 돌고 있으면 끝난 뒤에 읽는다.
 
+## SQL 완성
+
+- **다른 스키마의 이름.** 데이터 소스에 스키마가 여럿이면 테이블 자리와 값 자리의 목록에 그 이름들도 나온다. `다른스키마.`까지 치면 그 스키마의 테이블과 뷰가 나오고, 그 테이블의 별칭 뒤에서는 그 테이블의 컬럼이 나온다. 이름이 같은 테이블이 지금 스키마에 있어도 섞이지 않는다.
+- **두 번째 `Ctrl+Space`.** 목록이 열린 채로 한 번 더 누르면 다른 스키마의 테이블까지 넓어진다. 고르면 `스키마.테이블`로 쓴다.
+- **내가 만든 함수와 프로시저.** MySQL과 MariaDB에서는 값 자리에 함수가, `CALL` 뒤에 프로시저가 나온다.
+- **SQLite의 함수.** 인자 수마다 한 줄씩 나온다. `sqlite_master`와 그 컬럼, 가상 테이블 모듈(`fts5`, `rtree` 같은 것)도 나온다.
+
+MySQL과 MariaDB는 Database Explorer가 이미 읽어 둔 것으로 답하므로 서버에 묻지 않는다. Explorer에 보이는 스키마만 나온다. PostgreSQL 같은 다른 엔진은 콘솔이 스키마 이름을 한 번, 문장에 나온 스키마의 내용을 한 번 읽어 두고 쓴다. 1.5초 안에 답이 없으면 기다리지 않고, 다음 목록에 넣는다.
+
 ## 원본에서 확인한 것
 
 - 막대에 있는 두 줄과 그 순서, 이름, 키는 IntelliJ IDEA 2026.3에서 읽었다.
 - 막대가 고친 파일만이 아니라 프로젝트의 모든 편집기에 뜨는 것, 단추의 이름에 도구의 이름이 들어가는 것은 공개된 IntelliJ Community 소스에서 읽었다. 설정 두 가지의 뜻은 JetBrains 도움말에서 읽었다.
 - 막대의 자리와 모양, 숨긴 막대가 언제 돌아오는지, 저절로 읽기까지의 시간은 원본에서 보지 못했다.
+
+- SQLite 함수의 줄 모양, 모듈과 `sqlite_master`의 자리는 DataGrip 2026.3의 SQLite 콘솔에서 적어 둔 목록과 맞췄다. 우리 함수 이름 가운데 그 목록에 없는 것은 `json_array_insert`와 `jsonb_array_insert`뿐이다. 우리 SQLite가 더 새것이라 있다.
+- 두 번째 `Ctrl+Space`가 목록을 넓힌다는 것은 JetBrains 도움말에서 읽었다. 넓어진 목록의 모양과 순서는 원본에서 보지 못했다.
 
 ## 스스로 정한 것
 
@@ -33,14 +45,23 @@ Settings의 Build, Execution, Deployment > Build Tools에 있는 "Sync project a
 - 단추를 누른 것이 허락이다. Maven 창의 Reload처럼 다시 묻지 않는다. 신뢰하지 않은 폴더에서는 막대가 뜨지 않는다.
 - Gradle은 고친 모듈이 아니라 그 빌드 전체를 읽는다.
 
+- 넓어진 목록에서 다른 스키마의 테이블은 맨 뒤에 선다. 서버가 자기 일에 쓰는 스키마(`information_schema`, `pg_catalog` 같은 것)는 이름을 직접 쳤을 때만 내용을 보여 준다. 한 번에 읽는 스키마는 12개까지다.
+- SQLite의 `percentile` 함수들과 `geopoly`는 우리 엔진에 있지만 목록에서 뺐다. 원본 목록에 없고, `pid`나 `x` 같은 이름을 치고 Enter를 누르면 그 함수로 바뀌었다.
+- 원본의 드라이버에만 있는 함수(`charindex`, `padl` 등)는 넣지 않았다. 우리 콘솔에서 실행되지 않는다.
+
 ## 아직 아닌 것
 
 - Database 모드에는 막대가 없다. 그 모드는 Maven과 Gradle 프로젝트를 읽지 않는다.
 - `buildSrc`, `.mvn` 폴더, `apply from`으로 부른 다른 스크립트가 바뀐 것은 알리지 않는다.
 
+- SQL Server에서는 다른 스키마의 이름이 나오지 않는다. 데이터 소스가 없는 SQL 파일에서도 넓어지지 않는다.
+- MySQL을 비롯한 다른 엔진의 내장 함수는 인자 목록 없이 `(…)`로 나온다.
+- 다른 엔진에서 만든 함수, 시퀀스, 동의어는 나오지 않는다.
+
 ## 검증
 
 - `test/sync-changes.test.js`: 막대가 뜨고 사라지는 때, 저절로 읽는 때와 기다리는 때. `test/java-build-tool-windows.test.js`: 묻지 않고 읽는 것과 실패. `test/sync-changes-bar.test.js`: 편집기 위의 막대.
+- `test/other-schemas.test.js`: 다른 스키마의 이름과 컬럼, 넓은 목록, 함수와 프로시저, 늦게 온 답. `test/sql-suggest.test.js`, `test/sql-completion-middle.test.js`: SQLite의 함수.
 
 ## 0.500.0 설치본에서 고친 것
 

@@ -4,11 +4,12 @@ const { statementAround, suggestFrom, suggestSql } = require('./sql-suggest');
 const { analysisOf } = require('./sql-vscode');
 const { targetOf } = require('./source-contents');
 const { createHash } = require('node:crypto');
+const { closeSuggestions } = require('../close-suggestions');
 
 // The completion of every SQL editor of the desktop app: query consoles, attached files and SQL files (docs/desktop-04890-sql-completion.md).
 // What was chosen lately stands first, as in DataGrip.
 
-const CHOSEN = 'rocketbrain.db.sqlSuggestion.chosen', RECENT = 'rocketbrain.sql.recentCompletions', KEPT = 300, MOST = 4 * 1024 * 1024;
+const WIDER = 'rocketbrain.sql.widerCompletion', CHOSEN = 'rocketbrain.db.sqlSuggestion.chosen', RECENT = 'rocketbrain.sql.recentCompletions', KEPT = 300, MOST = 4 * 1024 * 1024;
 const KINDS = { column: 'Field', columns: 'Field', table: 'Struct', view: 'Interface', alias: 'Reference', keyword: 'Keyword', function: 'Function', schema: 'Module', module: 'Struct', join: 'Reference' };
 const keyOf = item => `${item.kind} ${item.label.toLowerCase()}`;
 
@@ -44,13 +45,18 @@ function keptStructures(vscode, folder, { contents, profileOf = () => undefined 
 /**
  * `dialectOf`, `sourceOf` and `idOf` tell the dialect of a document, the name and the id of its data source, `catalogOf` what that holds, and
  * `contents` with `profileOf` what it held (keptStructures). `knownOf(document, structures)` is for a file that belongs to no data source: the names of
- * all that speak its dialect, as { dialect, known } (known-names.js), or undefined where the file is not one of those.
+ * all that speak its dialect, as { dialect, known } (known-names.js), or undefined where the file is not one of those. `otherSchemas` tells the
+ * schemas of the data source beside its own (other-schemas.js).
  */
-function registerSqlSuggestions(vscode, { dialectOf, sourceOf = () => '', idOf = () => undefined, catalogOf, globalState, folder, contents, profileOf, knownOf = () => undefined }) {
+function registerSqlSuggestions(vscode, { dialectOf, sourceOf = () => '', idOf = () => undefined, catalogOf, globalState, folder, contents, profileOf, knownOf = () => undefined, otherSchemas }) {
   const recent = () => globalState?.get(RECENT, []) ?? [], structures = folder && keptStructures(vscode, folder, { contents, profileOf });
   // The catalog of a very large data source is another one each time a statement names a table whose columns were not read, so it is not written at a key.
   const writing = new Map(), keepLater = (id, catalog) => { clearTimeout(writing.get(id)); const timer = setTimeout(() => { writing.delete(id); void structures.keep(id, catalog); }, 2000); timer.unref?.(); writing.set(id, timer); };
-  async function provideCompletionItems(document, position) {
+  // The place where Ctrl+Space was pressed in the open list. Its list has the tables of every schema until another one is asked for.
+  let wide; const wordStart = (document, position) => document.offsetAt(position) - /[\p{L}\p{N}_$]*$/u.exec(document.lineAt(position.line).text.slice(0, position.character))[0].length;
+  async function provideCompletionItems(document, position, _token, context) {
+    // 2: the same list goes on with another letter.
+    if (context?.triggerKind !== 2) { if (wide?.isFresh) wide.isFresh = false; else wide = undefined; }
     let catalog, source = ''; try { catalog = catalogOf(document); source = sourceOf(document) ?? ''; } catch { /* Without a data source the keywords stay. */ }
     // The text as it is now, also for an answer that takes a moment: the editor fits the list to what was typed meanwhile. Without a list it would show none.
     const whole = document.getText(), text = whole.replace(/\r\n/gu, '\n'), before = whole.slice(0, document.offsetAt(position)).replace(/\r\n/gu, '\n').length; let isLate = false;
@@ -61,7 +67,12 @@ function registerSqlSuggestions(vscode, { dialectOf, sourceOf = () => '', idOf =
       const own = statementAround(text, before, dialect), columns = await analysisOf(vscode)?.columnsNamed(document, text.slice(own.start, own.end));
       isLate = columns?.isLate === true; if (columns?.isNew) catalog = catalogOf(document) ?? catalog;
     }
-    const lately = new Set(recent().filter(key => /^(?:table|view|column) /u.test(key)).map(key => key.slice(key.indexOf(' ') + 1))), found = others ? suggestFrom(others.known, text, before, { dialect, lately }) : suggestSql(text, before, { dialect, catalog, source, lately });
+    let beside = {}; if (!others && otherSchemas && catalog) {
+      const own = statementAround(text, before, dialect), isWide = wide?.uri === document.uri.toString() && wide.start === wordStart(document, position);
+      try { beside = { ...await otherSchemas.of(document, { id: idOf(document), current: catalog.database, sql: text.slice(own.start, own.end), isWide }), isWide }; } catch { /* The own schema stays. */ }
+      isLate ||= beside.isLate === true;
+    }
+    const lately = new Set(recent().filter(key => /^(?:table|view|column) /u.test(key)).map(key => key.slice(key.indexOf(' ') + 1))), found = others ? suggestFrom(others.known, text, before, { dialect, lately }) : suggestSql(text, before, { dialect, catalog, source, lately, schemas: beside.schemas, others: beside.others, isWide: beside.isWide });
     const start = position.translate(0, found.start - before), end = position.translate(0, found.end - before), order = new Map(recent().map((key, index) => [key, index]));
     const items = found.items.map((value, index) => {
       const item = new vscode.CompletionItem({ label: value.label, ...value.tail ? { detail: value.tail } : {}, ...value.type ? { description: value.type } : {} }, vscode.CompletionItemKind[KINDS[value.kind]]), swallow = value.swallow ?? 0, late = order.get(keyOf(value));
@@ -74,9 +85,15 @@ function registerSqlSuggestions(vscode, { dialectOf, sourceOf = () => '', idOf =
     // At an empty place the first letter asks again: keywords follow its case. Columns that are still to come are there at the next letter.
     return new vscode.CompletionList(items, !found.isWhole || isLate);
   }
-  const subscriptions = [vscode.languages.registerCompletionItemProvider({ language: 'sql' }, { provideCompletionItems }, '.'),
+  /** The second Ctrl+Space: the list opens again at the same place, and wider. */
+  async function widen() {
+    const editor = vscode.window.activeTextEditor; if (editor?.document.languageId !== 'sql') return;
+    wide = { uri: editor.document.uri.toString(), start: wordStart(editor.document, editor.selection.active), isFresh: true };
+    await closeSuggestions(vscode); await vscode.commands.executeCommand('editor.action.triggerSuggest');
+  }
+  const subscriptions = [vscode.commands.registerCommand(WIDER, widen), vscode.languages.registerCompletionItemProvider({ language: 'sql' }, { provideCompletionItems }, '.'),
     vscode.commands.registerCommand(CHOSEN, key => typeof key === 'string' ? globalState?.update(RECENT, [key, ...recent().filter(other => other !== key)].slice(0, KEPT)) : undefined)];
   return { provideCompletionItems, dispose() { for (const timer of writing.values()) clearTimeout(timer); for (const item of subscriptions.splice(0)) item.dispose(); } };
 }
 
-module.exports = { keptStructures, registerSqlSuggestions };
+module.exports = { WIDER, keptStructures, registerSqlSuggestions };

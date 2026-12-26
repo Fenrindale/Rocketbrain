@@ -908,6 +908,8 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   const secondSqlCompletion = source.find(row => row[1] === 'rocketbrain.sql.secondBasicCompletion')[2];
   assert.match(secondSqlCompletion, /editorTextFocus.*editorLangId == sql.*rocketbrain.workspaceMode == datagrip.*!editorHasSelection/);
   assert.doesNotMatch(secondSqlCompletion, /!suggestWidgetVisible/);
+  // The second press in an open list of SQL makes it wider; the row for the details of a suggestion stands before it.
+  assert.deepEqual(keys('rocketbrain.sql.widerCompletion'), ['ctrl+space']); assert.match(source.find(row => row[1] === 'rocketbrain.sql.widerCompletion')[2], /editorLangId == sql.*rocketbrain.workspaceMode == datagrip.*&& suggestWidgetVisible$/);
   assert.deepEqual(keys('toggleSuggestionDetails'), ['ctrl+space','ctrl+q']);
   assert.deepEqual(keys('rocketbrain.java.thirdBasicCompletion'), [],
     'the third Ctrl+Space press stays in the editor cycle instead of switching to Quick Pick');

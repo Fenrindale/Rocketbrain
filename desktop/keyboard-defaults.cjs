@@ -442,6 +442,8 @@ const newBindings = [
   ['ctrl+shift+space', 'rocketbrain.java.expandExpectedValue', 'inQuickInput && rocketbrain.java.expectedCompletionPicker && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted'],
   ['ctrl+shift+space', 'rocketbrain.sql.completeMatchingType', sqlCompletion],
   ['ctrl+alt+space', 'rocketbrain.java.secondBasicCompletion', javaTypeCompletion],
+  // The second press in the open list, as in DataGrip. In the editor below it opens the details of a row.
+  ['ctrl+space', 'rocketbrain.sql.widerCompletion', sqlCompletion + ' && suggestWidgetVisible'],
   ['ctrl+alt+space', 'rocketbrain.sql.secondBasicCompletion', sqlCompletion],
   ['ctrl+shift+enter', 'rocketbrain.java.completeStatement', javaStatement],
   // The chosen suggestion is written first (docs/desktop-04890-sql-completion.md).

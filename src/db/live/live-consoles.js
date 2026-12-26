@@ -105,6 +105,8 @@ function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdap
   const catalog = async (id, named) => lend(connected(id), service => service.metadata(undefined, { named }));
   /** The columns of tables that the catalog came without: a Map of the tables with their columns. */
   const columnsOf = async (id, names) => lend(connected(id), service => service.columnsOf(names));
+  /** The names of its schemas, and what one of them holds. */
+  const schemaNames = async id => lend(connected(id), service => service.schemaNames()), schemaOf = async (id, name) => lend(connected(id), service => service.metadata(name));
   // Database Explorer shows a SQLite file as it was when it was read.
   function changed(item, change) {
     if (change.schema) { changes++; database.consoleObjectsChanged?.(); }
@@ -144,7 +146,7 @@ function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdap
   const ofFile = uri => find(database.describeEditorFile?.(uri)?.profileId);
   /** Ends the connection of Database Explorer. The consoles end theirs in the workbench. */
   const close = async item => { item.adapter?.stopConnecting?.(item.id); if (item.active()) await item.close(); };
-  return { rows, find, ofNode, ofFile, namingOf, catalogKey, catalog, columnsOf, openConsole, openTable, lend, run, refresh, remove, close, kinds: new Set(['sqlite-profile', 'jdbc-profile', ...Object.values(ENGINES).map(item => item.kind)]) };
+  return { rows, find, ofNode, ofFile, namingOf, catalogKey, catalog, columnsOf, schemaNames, schemaOf, openConsole, openTable, lend, run, refresh, remove, close, kinds: new Set(['sqlite-profile', 'jdbc-profile', ...Object.values(ENGINES).map(item => item.kind)]) };
 }
 
 module.exports = { createLiveConsoles, ENGINES };

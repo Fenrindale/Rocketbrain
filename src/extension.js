@@ -422,6 +422,7 @@ async function activate(context) {
     consoleCatalog: sqlAnalysis.consoleCatalog, sqliteCatalog: () => sqlite.intentionCatalog(), readOnly: sqlAnalysis.analysisOnly,
     consoleDialect: uri => dbConnections?.liveConsoles?.ofFile(uri)?.dialect }));
   if (desktop) context.subscriptions.push(require('./db/sql-suggest-vscode').registerSqlSuggestions(vscode, { globalState: context.globalState, folder: vscode.Uri.joinPath(context.globalStorageUri, 'sql-structures'), catalogOf: sqlAnalysis.catalogOf, idOf: document => database.consoleSourceId?.(document), contents: activeSourceContents, profileOf: savedProfileOf,
+    otherSchemas: require('./db/other-schemas').createOtherSchemas({ sources: database.sources, reader: database.profileCatalog }),
     knownOf: require('./db/known-names').knownOfFiles({ dataSources: dataGripFiles.dataSources, sources: database.sources, live: () => dbConnections?.liveConsoles, dialectIdFor: uri => sqlFileDialect(uri),
       hasSource: document => Boolean(database.consoleSourceId?.(document) || database.describeEditorFile(document.uri) || database.liveConsoleDialect(document) || database.isManagedSql?.(document)), isDatabaseMode: () => workspaceMode === 'datagrip' }),
     dialectOf: document => database.liveConsoleDialect(document) ?? (database.describeEditorFile(document.uri) ? 'mysql' : sqlFileDialect(document.uri)),

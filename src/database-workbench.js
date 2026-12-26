@@ -3175,7 +3175,10 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       async columnsOf(document, names) {
         const { db, database } = catalogSession(document) ?? {};
         return db ? db.columnsOf(names, database) : consoleConnector.columnsOf(consoleSourceId(document), names);
-      }
+      },
+      /** The names of the schemas of a console's data source, and what one of them holds. */
+      async schemas(document) { const { db } = catalogSession(document) ?? {}; return (db ? await db.schemaNames?.() : await consoleConnector.schemaNames?.(consoleSourceId(document))) ?? []; },
+      async schemaOf(document, name) { const { db } = catalogSession(document) ?? {}; return db ? db.metadata(name) : consoleConnector.schemaOf(consoleSourceId(document), name); }
     },
     captureProfileSqlCopyCatalog: document => captureProfileSqlCatalog(document),
     captureProfileSqlTypeCatalog: document => captureProfileSqlCatalog(document, { typeCompletion: true }),
