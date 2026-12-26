@@ -12,7 +12,9 @@ const { tellCreated } = require('./made-files');
 const { contained, copyForm, deleteForm, describeTarget, engineEdits, moveForm, moveQuestion, nameProblem, packageEdit, packageQuestion, pathRows, qualified, renameFileForm, renameForm, renameKind, safeDeleteForm, same, shownPath, topMost } = require('./project-files');
 const { overlaps, placeOfName, without } = require('./project-rename');
 const { Stopped, createSafeDeleteSearch } = require('./safe-delete-vscode');
-const { offsetAt } = require('./java/usage-target');
+const { changed, smallChange } = require('./java/introduce');
+const { wordsOf } = require('./java/rename-guard');
+const { offsetAt, pointAt } = require('./java/usage-target');
 
 const DIALOG = 'rocketbrain.desktop.projectItemDialog', REFUSE = 'rocketbrain.desktop.refusalDialog', CLIPBOARD = 'rocketbrain.desktop.fileClipboard';
 const FILE = 'rocketbrain.project.file', DIRECTORY = 'rocketbrain.project.directory';
@@ -189,6 +191,18 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
     }
     return out;
   }
+  /** The engine gives one large piece from the first change of a file to the last. Word by word, a comment between them can change too, and the preview shows every place. */
+  async function inWords(texts) {
+    const out = new Map();
+    for (const [uri, edits] of texts) {
+      const text = (await textOf(vscode.Uri.parse(uri).fsPath)).replace(/^\ufeff/u, ''), eol = text.includes('\r\n') ? '\r\n' : '\n';
+      out.set(uri, edits.flatMap(edit => {
+        const one = { start: offsetAt(text, edit.range.start), end: offsetAt(text, edit.range.end), text: edit.newText.replace(/\r\n|\r|\n/gu, eol) }; if (!/\s/u.test(text.slice(one.start, one.end))) return [edit];
+        return (wordsOf(text, one) ?? smallChange(text, changed(text, [one])).edits).map(part => ({ range: { start: pointAt(text, part.start), end: pointAt(text, part.end) }, newText: part.text }));
+      }));
+    }
+    return out;
+  }
   async function rename(item, items) {
     const { targets: [target, ...more] = [], roots, project: folder } = await chosen('Rename', item, items) ?? {};
     if (!target || more.length) return;
@@ -224,6 +238,7 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
       texts = engineEdits(answer).texts;
       if (!texts.size) throw Error(`The Java engine cannot rename ${target.name} now. Wait until it has read the project.`);
     } else if (target.directory) texts = await movedTexts(moves, roots);
+    texts = await inWords(texts);
     const { files } = java.refactoringWindows ?? {}, found = files ? await namedPlaces(target, name, checks, folder) : []; if (!found) return;
     const idOf = uri => vscode.Uri.parse(uri).toString(), own = vscode.Uri.file(target.file).toString(), byId = new Map([...texts].map(([uri, edits]) => [idOf(uri), edits]));
     const inScope = files && within && within !== 'project' ? await files.filesOf({ id: within }, vscode.Uri.file(target.file), [...byId.keys(), ...found.map(item => item.uri.toString())].map(uri => vscode.Uri.parse(uri))) : () => true;

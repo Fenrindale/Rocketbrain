@@ -42,6 +42,10 @@ Settings의 Build, Execution, Deployment > Build Tools에 있는 "Sync project a
 
 - `test/sync-changes.test.js`: 막대가 뜨고 사라지는 때, 저절로 읽는 때와 기다리는 때. `test/java-build-tool-windows.test.js`: 묻지 않고 읽는 것과 실패. `test/sync-changes-bar.test.js`: 편집기 위의 막대.
 
+## 0.500.0 설치본에서 고친 것
+
+- **Project 창의 Rename이 사용처 사이에 낀 주석을 빠뜨렸다.** Java 엔진은 한 파일의 변경을 첫 자리부터 마지막 자리까지 한 덩어리로 주기도 한다. 그러면 "Search in comments and strings"를 켜도 그 사이의 주석과 문자열은 그대로 남았고, 미리 보기도 그 파일을 한 줄로만 보여 줬다. 이제 덩어리를 낱말로 나눈다. 미리 보기에서 한 자리만 뺄 수도 있다. 편집기에서 하는 Rename은 전부터 그랬다.
+
 ## 설치본 결과
 
 설치본 확인 전.

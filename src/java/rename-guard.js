@@ -171,4 +171,4 @@ const guardRenames = (next, textOf, { files, wayTo, configText } = {}) => async 
   return withoutDamage(answer, namesAt(text, offset), textOf, { old, next: param.newName, uri, position: param.position, declared }, engineOnly || !old ? undefined : rest);
 };
 
-module.exports = { MADE, TOO_MUCH, guardRenames, namesAt, namesOf, realPlace, withoutDamage };
+module.exports = { MADE, TOO_MUCH, guardRenames, namesAt, namesOf, realPlace, withoutDamage, wordsOf };

@@ -83,6 +83,18 @@ test('Rename of a class looks for its whole name in other files, keeps to the sc
   await look.shown[1].apply(); assert.deepEqual(view.refusals, [['Cannot Rename', "'More.java' is already there."]]);
 });
 
+test('a comment between two usages changes too when the engine answers with one piece for the file', async t => {
+  const view = await host(t), look = searches(view); view.java.refactoringWindows = look.windows;
+  const main = 'package app;\r\n\r\nimport demo.Calc;\r\n\r\n// uses one Calc\r\nclass Main { int x = Calc.add(1, 2); }\r\n'; await fs.writeFile(view.at('src/app/Main.java'), main);
+  // From the import to the last usage, with the line ends of the engine.
+  const from = { line: 2, character: 12 }, to = { line: 5, character: 25 }, piece = 'Sums;\n\n// uses one Calc\nclass Main { int x = Sums';
+  view.answers.set('textDocument/rename', () => ({ documentChanges: [{ textDocument: { uri: view.link('src/demo/Calc.java') }, edits: [{ range: rangeAt(CALC, 'Calc'), newText: 'Sums' }] }, { textDocument: { uri: view.link('src/app/Main.java') }, edits: [{ range: { start: from, end: to }, newText: piece }] }] }));
+  view.steps.push(ok({ name: 'Sums', checks: ['comments'] })); await view.run('rename', view.row('src/demo/Calc.java'));
+  const [{ code, words, apply }] = look.shown; assert.deepEqual([code.map(({ range }) => [range.start.line, range.start.character, range.end.character]), words.map(({ range }) => [range.start.line, range.start.character])], [[[2, 12, 16], [5, 21, 25]], [[4, 12]]]);
+  // One place alone can stay as it is.
+  await apply([pointOf(code[1])]); assert.equal(await view.read('src/app/Main.java'), main.replace('demo.Calc', 'demo.Sums').replace('one Calc', 'one Sums'));
+});
+
 test('a search that is stopped changes nothing', async t => {
   const view = await host(t); view.java.refactoringWindows = { files: { ...searches(view).windows.files, words: async () => undefined } };
   view.steps.push(ok({ name: 'plan.txt', checks: ['references'] })); assert.equal(await view.run('renameFile', view.row('src/demo/notes.txt')), undefined); assert.equal(await view.read('src/demo/notes.txt'), 'notes\n');
