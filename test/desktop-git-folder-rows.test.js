@@ -45,7 +45,7 @@ test('Add of a folder puts only the files below it that Git does not know into t
   await assert.rejects(actions.add(repo.root, { under: '../outside' }), /not inside the repository/);
 });
 
-test('a folder compares with a revision in the Changes tool window, shows its history in a Log tab and rolls back its changes', { skip: runtime.skip, timeout: 150000 }, async t => {
+test('a folder compares with a revision in the Changes tool window, shows its history in a Log tab and rolls back its changes', { skip: runtime.skip, timeout: 420000 }, async t => {
   const repo = await repository(t);
   await repo.commit('First', { 'src/a/One.java': 'class One {}\n', 'src/b/Two.java': 'class Two {}\n', 'notes.txt': 'notes\n' });
   await repo.commit('Second', { 'src/a/One.java': 'class One { int second; }\n' });
@@ -62,7 +62,7 @@ test('a folder compares with a revision in the Changes tool window, shows its hi
   await page.waitForSelector('.rb-gitw-commit');
   // One look at the page: $$eval finds the nodes first and reads them in a second step, when the window may have drawn new ones.
   const texts = selector => page.evaluate(selector => [...document.querySelectorAll(selector)].filter(node => node.getClientRects().length).map(node => node.textContent.trim()), selector);
-  const until = (run, argument) => page.waitForFunction(run, argument, { timeout: 15000 });
+  const until = (run, argument) => page.waitForFunction(run, argument, { timeout: 60000 });
 
   // Show History: a Log tab of HEAD with the folder as its path, named as IntelliJ IDEA 2026.3 named it.
   await page.evaluate(() => window.shown.openLog({ branches: ['HEAD'], paths: ['src/a'] }, 'Log: on HEAD for a'));

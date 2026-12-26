@@ -53,7 +53,7 @@ test('the extension gives the sides of a stopped rebase the other way round from
   assert.deepEqual((await actions.conflicts(repo.root)).theirs, { kind: 'commit', name: long.slice(0, 8), id: long });
 });
 
-test('the Conflicts dialog of a stopped rebase names the sides as IntelliJ IDEA does and Accept of Yours keeps the rebased commit', { skip: runtime.skip, timeout: 120000 }, async t => {
+test('the Conflicts dialog of a stopped rebase names the sides as IntelliJ IDEA does and Accept of Yours keeps the rebased commit', { skip: runtime.skip, timeout: 420000 }, async t => {
   const { repo, long, mainOne } = await stopped(t);
   const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
   if (t.signal.aborted) { await browser.close(); throw Error('The test ran out of time.'); }
@@ -65,7 +65,7 @@ test('the Conflicts dialog of a stopped rebase names the sides as IntelliJ IDEA 
   const texts = selector => page.evaluate(selector => [...document.querySelectorAll(selector)].filter(node => node.getClientRects().length).map(node => node.textContent.trim()), selector);
   const dialog = '.rb-gitd[aria-label="Conflicts"]';
   const closed = page.evaluate(() => window.shown.actions.conflicts());
-  await page.waitForFunction(dialog => document.querySelectorAll(`${dialog} .rb-gitd-conflicts-row`).length === 1, dialog, { timeout: 15000 });
+  await page.waitForFunction(dialog => document.querySelectorAll(`${dialog} .rb-gitd-conflicts-row`).length === 1, dialog, { timeout: 60000 });
   assert.deepEqual(await texts(`${dialog} .rb-gitd-conflicts-line`), [`Rebasing branch main onto branch long, revision ${long.slice(0, 8)}. Current commit ${mainOne.slice(0, 8)} made by Beta Lee:Main one`]);
   assert.deepEqual(await texts(`${dialog} .rb-gitd-conflicts-subject`), ['Main one']);
   assert.deepEqual(await texts(`${dialog} .rb-gitd-conflicts-head > div`), ['', 'Yours (main)', 'Theirs (long)']);

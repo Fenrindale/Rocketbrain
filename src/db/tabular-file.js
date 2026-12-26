@@ -5,6 +5,7 @@ const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
 const { parseDelimited, LIMITS: dsvLimits } = require('./grid-bulk');
 const { inspectXlsx, sheetToImport, LIMITS: xlsxLimits } = require('./grid-xlsx');
+const { renameOver } = require('../replace-file');
 
 const fail = message => Object.assign(new Error(message), { code: 'ROCKETBRAIN_TABULAR_FILE' });
 const hash = buffer => createHash('sha256').update(buffer).digest('hex');
@@ -130,11 +131,14 @@ async function saveDelimited(model) {
     const handle = await model.fileSystem.open(temporary, 'wx', model.source.mode & 0o777);
     try { await handle.writeFile(next); await handle.sync(); writtenFileId = fileId(await handle.stat()); }
     finally { await handle.close(); }
-    const latest = await readBounded(model.file, dsvLimits.bytes, model.fileSystem);
-    if (latest.sha256 !== model.source.sha256 || latest.identity !== model.source.identity) {
-      throw fail('The CSV/TSV file changed before saving. Reopen it to keep the external edits.');
-    }
-    await model.fileSystem.rename(temporary, model.file);
+    const unchanged = async () => {
+      const latest = await readBounded(model.file, dsvLimits.bytes, model.fileSystem);
+      if (latest.sha256 !== model.source.sha256 || latest.identity !== model.source.identity) {
+        throw fail('The CSV/TSV file changed before saving. Reopen it to keep the external edits.');
+      }
+    };
+    await unchanged();
+    await renameOver(temporary, model.file, { rename: (from, to) => model.fileSystem.rename(from, to), before: unchanged });
     renamed = true;
     const saved = await readBounded(model.file, dsvLimits.bytes, model.fileSystem);
     if (saved.fileId !== writtenFileId || saved.sha256 !== hash(next))

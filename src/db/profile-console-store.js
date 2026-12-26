@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {randomUUID,createHash} = require('node:crypto');
+const {renameOverSync} = require('../replace-file');
 
 const format = 'RocketbrainProfileSqlConsole-v1';
 const profileIdPattern = /^[a-f\d-]{36}$/i;
@@ -98,7 +99,7 @@ function createProfileConsoleStore(storageUri,vscode) {
     const temp = path.join(folder,record.id+'.json.tmp-'+randomUUID());
     try {
       fs.writeFileSync(temp,payload,{flag:'wx',mode:0o600});
-      fs.renameSync(temp,file);
+      renameOverSync(temp,file);
     } finally { if (fs.existsSync(temp)) fs.unlinkSync(temp); }
   }
   function list(profileId) {

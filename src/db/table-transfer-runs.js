@@ -3,6 +3,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
+const { renameOver } = require('../replace-file');
 
 const limits = Object.freeze({ entries: 64, days: 7, bytes: 512, checkpointMs: 1000 });
 const ageMs = limits.days * 86400000;
@@ -103,7 +104,7 @@ function createTransferRuns({ storagePath, isTrusted }) {
         await fs.writeFile(staged, JSON.stringify({ version: 1, runId, captureId, startedAt,
           checkpointAt: now, state, ...progress }) + '\n', { flag: 'wx', mode: 0o600, flush: true });
         trusted();
-        await fs.rename(staged, file);
+        await renameOver(staged, file, { rename: fs.rename, before: trusted });
         checkpointAt = now;
         savedPages = progress.pages;
       } finally {

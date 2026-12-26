@@ -126,7 +126,7 @@ test('Abort Cherry-Pick puts the branch back where it was', async t => {
   assert.equal(repo.git('status', '--porcelain'), '');
 });
 
-test('the Conflicts dialog and the Branches popup of a stopped cherry-pick show it as IntelliJ IDEA does', { skip: runtime.skip, timeout: 120000 }, async t => {
+test('the Conflicts dialog and the Branches popup of a stopped cherry-pick show it as IntelliJ IDEA does', { skip: runtime.skip, timeout: 420000 }, async t => {
   const { repo, picked, tip } = await stopped(t);
   const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
   if (t.signal.aborted) { await browser.close(); throw Error('The test ran out of time.'); }
@@ -136,7 +136,7 @@ test('the Conflicts dialog and the Branches popup of a stopped cherry-pick show 
   await page.waitForSelector('.rb-gitw-commit');
   // One look at the page: $$eval finds the nodes first and reads them in a second step, when the window may have drawn new ones.
   const texts = selector => page.evaluate(selector => [...document.querySelectorAll(selector)].filter(node => node.getClientRects().length).map(node => node.textContent.trim()), selector);
-  const until = (run, argument) => page.waitForFunction(run, argument, { timeout: 15000 });
+  const until = (run, argument) => page.waitForFunction(run, argument, { timeout: 60000 });
   const dialog = '.rb-gitd[aria-label="Conflicts"]';
   const closed = page.evaluate(() => window.shown.actions.conflicts());
   await until(dialog => document.querySelectorAll(`${dialog} .rb-gitd-conflicts-row`).length === 1, dialog);

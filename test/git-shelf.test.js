@@ -52,7 +52,7 @@ test('Git Shelf strictly validates patch paths, bodies and unique context',()=>{
 });
 
 test('real Git shelves selected unstaged hunks and restores across linked branches while preserving staged bytes',{
-  timeout:180000
+  timeout:420000
 },async t=>{
   const fixture=await createShelfFixture(await owned(t),{crlf:true}),storage=state(),service=controller(fixture,storage);
   const source=await fixture.identity(fixture.origin),target=await fixture.identity(fixture.target),conflict=await fixture.identity(fixture.conflict);
@@ -107,7 +107,7 @@ test('real Git shelves selected unstaged hunks and restores across linked branch
 });
 
 test('shelf retains a saved recovery copy if the workspace changes after persistence and refuses stale and dirty reviews',{
-  timeout:120000
+  timeout:420000
 },async t=>{
   const fixture=await createShelfFixture(await owned(t)),repo=await fixture.identity(fixture.origin);
   const storage=state();

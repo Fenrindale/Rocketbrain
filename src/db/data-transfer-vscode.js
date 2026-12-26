@@ -12,6 +12,7 @@ const { createExtractor, extractors, fieldKind, isNumber, keptColumns, resultCol
 const { workbookWriter } = require('./result-xlsx');
 const { FORMATS, createStatement, delimitedReader, detectFormat, familyOf, fileColumns, newType, transferRows } = require('./data-transfer');
 const { selectList } = require('../live-table');
+const { renameOver } = require('../replace-file');
 
 const XLSX = { label: 'Excel (xlsx)', extension: 'xlsx', options: ['transpose', 'separateSheet'] };
 const PREVIEW = 100, SAMPLE = 256 * 1024;
@@ -190,7 +191,7 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
       if (book) await book.end();
       else if (writer) await handle.writeFile(writer.end());
       await handle.close();
-      await fs.promises.rename(part, file);
+      await renameOver(part, file);
     } catch (error) { book?.stop(); await handle.close().catch(() => {}); await fs.promises.unlink(part).catch(() => {}); throw error; }
     return done;
   }

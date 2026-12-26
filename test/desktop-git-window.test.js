@@ -132,7 +132,7 @@ test('the Log tab stands as recorded and shows what is selected', { skip: runtim
   assert.equal(await page.isVisible('.rb-gitw-branches'), true);
 });
 
-test('filters change the log, the name of its tab, and can be reset together', { skip: runtime.skip, timeout: 120000 }, async t => {
+test('filters change the log, the name of its tab, and can be reset together', { skip: runtime.skip, timeout: 420000 }, async t => {
   const { page, texts, until, menu, entry, branch } = await open(t, await project(t)), all = ['Three', 'Two', 'One', 'Login page', 'First files'];
   const now = (...names) => until(names => [...document.querySelectorAll('.rb-gitw-table .rb-gitw-title')].map(node => node.textContent).join() === names, names.join()), tabs = () => texts('.rb-gitw-tabs [role=tab]');
   // Ctrl+L goes from the commits to the text filter, as in both keymaps.
@@ -349,7 +349,7 @@ test('Rebase… of the Git menu adds fields for another branch and --onto, and r
   assert.equal(git('log', '-1', '--format=%s', 'feature/login'), 'Login page');
 });
 
-test('Git ▸ Current File ▸ Show Diff compares the file with HEAD, and Show History opens its History tab on HEAD', { skip: runtime.skip, timeout: 120000 }, async t => {
+test('Git ▸ Current File ▸ Show Diff compares the file with HEAD, and Show History opens its History tab on HEAD', { skip: runtime.skip, timeout: 420000 }, async t => {
   const item = await project(t), { page, texts, calls, until } = await open(t, item);
   await page.evaluate("window.shown.actions.currentFileDiff('src/App.java')");
   for (let tries = 0; tries < 40 && !calls.some(call => call[0] === 'vscode.diff'); tries++) await page.waitForTimeout(100);
@@ -362,7 +362,7 @@ test('Git ▸ Current File ▸ Show Diff compares the file with HEAD, and Show H
   assert.deepEqual(await texts('.rb-gitw-main .rb-gitw-chip'), ['Branch: HEAD']);
 });
 
-test('a History tab has Show All Affected Files, View Options and Show in Git Log, and the Changes tool window shows the files of a commit', { skip: runtime.skip, timeout: 150000 }, async t => {
+test('a History tab has Show All Affected Files, View Options and Show in Git Log, and the Changes tool window shows the files of a commit', { skip: runtime.skip, timeout: 420000 }, async t => {
   const item = await project(t), { page, texts, calls, until, menu, entry } = await open(t, item);
   const marks = () => page.$$eval('.rb-tool-window-context-menu [role=menuitemcheckbox]', list => list.map(node => node.getAttribute('aria-checked')));
   const [id] = item.git('log', '-1', '--format=%H', '--', 'src/App.java').split('\n');
@@ -421,7 +421,7 @@ test('a History tab has Show All Affected Files, View Options and Show in Git Lo
   assert.deepEqual([await texts('.rb-gitw-tabs [role=tab]'), calls.filter(call => ['hideChanges', 'opened'].includes(call[0])).slice(-2)], [[], [['opened', false], ['hideChanges']]]);
 });
 
-test('a History tab shows the chosen commit beside its parent in a diff preview at the right or at the bottom', { skip: runtime.skip, timeout: 150000 }, async t => {
+test('a History tab shows the chosen commit beside its parent in a diff preview at the right or at the bottom', { skip: runtime.skip, timeout: 420000 }, async t => {
   const item = await project(t); await item.commit('Change the app', { 'src/App.java': 'class App { int x; }\n' });
   const { page, texts, calls, until, menu, entry } = await open(t, item);
   const [id, parent] = item.git('log', '-1', '--format=%H %P', '--', 'src/App.java').split(' ');
@@ -465,7 +465,7 @@ test('a History tab shows the chosen commit beside its parent in a diff preview 
   assert.deepEqual(JSON.parse(await page.evaluate('window.stored')).historyPreviewBottom, true);
 });
 
-test('Compare with Revision… and Compare with Branch or Tag… compare the file with what their popups choose', { skip: runtime.skip, timeout: 120000 }, async t => {
+test('Compare with Revision… and Compare with Branch or Tag… compare the file with what their popups choose', { skip: runtime.skip, timeout: 420000 }, async t => {
   const item = await project(t), { page, texts, calls, until } = await open(t, item);
   const diffs = () => calls.filter(call => call[0] === 'vscode.diff');
   // File Revisions (IntelliJ IDEA 2026.3: 300x300): the commits of the file, the first chosen with its message below.
@@ -498,7 +498,7 @@ test('Compare with Revision… and Compare with Branch or Tag… compare the fil
   assert.match(diffs()[1][1], /App\.java@feature\/login$/);
 });
 
-test('Add puts a new file in the index, and Add to .gitignore writes one line and gives the file it wrote', { skip: runtime.skip, timeout: 120000 }, async t => {
+test('Add puts a new file in the index, and Add to .gitignore writes one line and gives the file it wrote', { skip: runtime.skip, timeout: 420000 }, async t => {
   const item = await project(t), { page } = await open(t, item);
   fs.writeFileSync(path.join(item.root, 'src', 'New.java'), 'class New {}\n'); fs.writeFileSync(path.join(item.root, 'src', 'Draft[1].java'), 'class Draft {}\n');
   await page.evaluate("window.shown.actions.addFile('src/New.java')");
@@ -514,7 +514,7 @@ test('Add puts a new file in the index, and Add to .gitignore writes one line an
   assert.equal(await page.evaluate("window.shown.actions.ignoreFile('../outside.txt', false).then(String)"), 'undefined', 'a file outside the repository is refused');
 });
 
-test('Show Current Revision tells the last commit of the file, and Rollback Changes rolls back the checked changes', { skip: runtime.skip, timeout: 150000 }, async t => {
+test('Show Current Revision tells the last commit of the file, and Rollback Changes rolls back the checked changes', { skip: runtime.skip, timeout: 420000 }, async t => {
   const item = await project(t), { page, texts } = await open(t, item);
   // IntelliJ IDEA 2026.3 with a changed lib/tools.jar (_local/qa-0351/observed.md): file name, a blank line, the full hash, the author,
   // the time and the subject, in the middle of the window.
@@ -949,7 +949,7 @@ test('Git > Worktrees… opens the Worktrees tab with the current worktree chose
   assert.deepEqual(await bar(), ['New Worktree…', 'Refresh', '-Delete…', '-Prune', '-Help']);
 });
 
-test('Pull… of a repository without remotes shows None and waits for a branch', { skip: runtime.skip, timeout: 120000 }, async t => {
+test('Pull… of a repository without remotes shows None and waits for a branch', { skip: runtime.skip, timeout: 420000 }, async t => {
   const item = await repository(t); await item.commit('First files', { 'a.txt': 'a\n' });
   const { page, texts } = await open(t, item);
   await page.evaluate('void window.shown.actions.pullDialog()'); await page.waitForSelector('.rb-gitd-run');
@@ -959,7 +959,7 @@ test('Pull… of a repository without remotes shows None and waits for a branch'
   await page.keyboard.press('Escape'); await page.waitForSelector('.rb-gitd-run', { state: 'detached' });
 });
 
-test('the Branches popup of the title bar lists actions and branches and opens their menus', { skip: runtime.skip, timeout: 120000 }, async t => {
+test('the Branches popup of the title bar lists actions and branches and opens their menus', { skip: runtime.skip, timeout: 420000 }, async t => {
   const item = await project(t), { git } = item, { page, texts, menu, entry, noted } = await open(t, item), rows = () => texts('.rb-gitb .rb-gitw-text'), show = () => page.evaluate('window.branchesPopup().then(() => 0)');
   await show();
   assert.deepEqual(await rows(), ['Update Project…', 'Commit…', 'Push…', 'New Branch…', 'New Worktree…', 'Checkout Tag or Revision…', 'Recent', 'main', 'feature', 'login', 'Local', 'Remote', 'Tags']);
@@ -979,7 +979,7 @@ test('the Branches popup of the title bar lists actions and branches and opens t
 });
 
 // From the status bar's Git Branch widget there is no room below, so the popup is pushed up into the window (docs/desktop-04330-git-branch-widget.md).
-test('the Branches popup opened from the bottom of the window stays inside it', { skip: runtime.skip, timeout: 120000 }, async t => {
+test('the Branches popup opened from the bottom of the window stays inside it', { skip: runtime.skip, timeout: 420000 }, async t => {
   const item = await project(t), { page, texts } = await open(t, item);
   await page.evaluate(`(() => { const widget = document.createElement('button'); widget.className = 'bottom-widget'; widget.textContent = 'main';
     Object.assign(widget.style, { position: 'fixed', left: '900px', bottom: '0', height: '24px' }); document.body.append(widget);

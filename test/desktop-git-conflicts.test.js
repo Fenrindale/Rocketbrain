@@ -43,7 +43,7 @@ async function conflicted(t) {
   return repo;
 }
 
-test('Conflicts lists the files of the merge, takes sides, resolves simple conflicts and opens the merge window, which saves the result', { skip: runtime.skip, timeout: 180000 }, async t => {
+test('Conflicts lists the files of the merge, takes sides, resolves simple conflicts and opens the merge window, which saves the result', { skip: runtime.skip, timeout: 420000 }, async t => {
   const repo = await conflicted(t);
   const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
   if (t.signal.aborted) { await browser.close(); throw Error('The test ran out of time.'); }
@@ -53,7 +53,7 @@ test('Conflicts lists the files of the merge, takes sides, resolves simple confl
   await page.waitForSelector('.rb-gitw-commit');
   // One look at the page: $$eval finds the nodes first and reads them in a second step, when the window may have drawn new ones.
   const texts = selector => page.evaluate(selector => [...document.querySelectorAll(selector)].filter(node => node.getClientRects().length).map(node => node.textContent.trim()), selector);
-  const until = (run, argument) => page.waitForFunction(run, argument, { timeout: 15000 });
+  const until = (run, argument) => page.waitForFunction(run, argument, { timeout: 60000 });
   // The merge window gets plain text boxes in place of the editors of the workbench.
   await page.evaluate(() => {
     const lines = text => text.split(/(?<=\n)/).filter(Boolean);

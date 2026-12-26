@@ -3,6 +3,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
+const { renameOver } = require('../replace-file');
 
 const idPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const entryPattern = /^(\d{13})-[0-9a-f-]{36}\.json$/;
@@ -167,7 +168,7 @@ function createTransferHistory({ storagePath, isTrusted }) {
       const temporary = file + '.tmp';
       try {
         await fs.writeFile(temporary, JSON.stringify(record) + '\n', { flag: 'wx', mode: 0o600, flush: true });
-        await fs.rename(temporary, file);
+        await renameOver(temporary, file, { rename: fs.rename });
       } finally {
         await fs.unlink(temporary).catch(() => {});
       }

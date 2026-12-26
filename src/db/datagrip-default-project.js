@@ -3,6 +3,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
+const { renameOver } = require('../replace-file');
 
 const fileName = 'datagrip-default-project.json';
 const maximumBytes = 64 * 1024;
@@ -111,7 +112,7 @@ function createDefaultProject(storageDirectory, { fileSystem = fs } = {}) {
     try {
       const current = await fileSystem.lstat(recordPath);
       if (!current.isFile() || current.isSymbolicLink()) throw Error('The default project record changed type.');
-      await fileSystem.rename(temp, recordPath);
+      await renameOver(temp, recordPath, { rename: (from, to) => fileSystem.rename(from, to) });
     } finally { await fileSystem.unlink(temp).catch(error => { if (error.code !== 'ENOENT') throw error; }); }
   }
 

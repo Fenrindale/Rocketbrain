@@ -6,6 +6,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
+const { replaceFile } = require('../replace-file');
 
 const FILE = 'rocketbrain-changelists.json', FIRST = 'default', LIST_LIMIT = 200, NAME_LIMIT = 200, COMMENT_LIMIT = 10000;
 const plain = () => ({ version: 1, active: FIRST, lists: [{ id: FIRST, name: 'Changes', comment: '', paths: [] }] });
@@ -45,8 +46,7 @@ const stored = state => state.lists.length > 1 ? state : { ...state, lists: stat
 async function save(file, state) {
   const [first] = state.lists;
   if (state.lists.length === 1 && first.id === FIRST && first.name === 'Changes' && !first.comment) { await fs.rm(file, { force: true }); return; }
-  const next = `${file}.${process.pid}.tmp`;
-  await fs.writeFile(next, JSON.stringify(stored(state), null, 1)); await fs.rename(next, file);
+  await replaceFile(file, JSON.stringify(stored(state), null, 1));
 }
 // One change at a time for a repository: the window reads and writes the lists while the working tree changes.
 function change(git, root, work) {

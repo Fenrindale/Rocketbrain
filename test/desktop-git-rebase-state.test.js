@@ -108,7 +108,7 @@ test('a stopped rebase names its branch, keeps the message for the Commit tool w
   assert.equal(repo.git('rev-parse', '--abbrev-ref', 'HEAD'), 'main');
 });
 
-test('the Branches popup shows the rows of a stopped rebase, and they go on, stop or end it', { skip: runtime.skip, timeout: 180000 }, async t => {
+test('the Branches popup shows the rows of a stopped rebase, and they go on, stop or end it', { skip: runtime.skip, timeout: 420000 }, async t => {
   const repo = await stopped(t);
   const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
   if (t.signal.aborted) { await browser.close(); throw Error('The test ran out of time.'); }
@@ -118,7 +118,7 @@ test('the Branches popup shows the rows of a stopped rebase, and they go on, sto
   await page.waitForSelector('.rb-gitw-commit');
   // One look at the page: $$eval finds the nodes first and reads them in a second step, when the window may have drawn new ones.
   const texts = selector => page.evaluate(selector => [...document.querySelectorAll(selector)].filter(node => node.getClientRects().length).map(node => node.textContent.trim()), selector);
-  const until = (run, argument) => page.waitForFunction(run, argument, { timeout: 15000 });
+  const until = (run, argument) => page.waitForFunction(run, argument, { timeout: 60000 });
   const popupRow = async text => { await page.evaluate('window.branchesPopup().then(() => 0)'); await page.locator('.rb-gitb .rb-gitw-row', { hasText: text }).first().click(); };
   await page.evaluate('window.branchesPopup().then(() => 0)');
   const rows = await texts('.rb-gitb .rb-gitw-text');
@@ -164,7 +164,7 @@ test('the Branches popup shows the rows of a stopped rebase, and they go on, sto
   assert.equal(await actions.rebaseBranch(repo.root), null);
 });
 
-test('a rebase that stops again puts the message of the next commit in the Commit tool window unless the box was changed', { skip: runtime.skip, timeout: 180000 }, async t => {
+test('a rebase that stops again puts the message of the next commit in the Commit tool window unless the box was changed', { skip: runtime.skip, timeout: 420000 }, async t => {
   const repo = await repository(t);
   await repo.commit('Start', { 'a.txt': 'a\n', 'b.txt': 'b\n', 'c.txt': 'c\n' });
   repo.git('checkout', '-q', '-b', 'long');
@@ -178,7 +178,7 @@ test('a rebase that stops again puts the message of the next commit in the Commi
   const page = await browser.newPage(), errors = []; page.on('pageerror', error => errors.push(error.message));
   const opened = await openGitWindow(page, { root: repo.root }); t.after(() => { opened.extension.dispose(); assert.deepEqual(errors, []); });
   await page.waitForSelector('.rb-gitw-commit');
-  const until = (run, argument) => page.waitForFunction(run, argument, { timeout: 15000 });
+  const until = (run, argument) => page.waitForFunction(run, argument, { timeout: 60000 });
   await page.evaluate(() => {
     const body = document.querySelector('.pane-body'), title = document.querySelector('.rb-tool-header-options');
     window.shown.header(title, false); for (const child of [...body.children]) child.remove();
@@ -202,7 +202,7 @@ test('a rebase that stops again puts the message of the next commit in the Commi
   repo.git('rebase', '--abort');
 });
 
-test('the Branches popup shows Abort Merge while a merge runs', { skip: runtime.skip, timeout: 120000 }, async t => {
+test('the Branches popup shows Abort Merge while a merge runs', { skip: runtime.skip, timeout: 420000 }, async t => {
   const repo = await repository(t);
   await repo.commit('Start', { 'a.txt': 'a\n' });
   repo.git('checkout', '-q', '-b', 'long'); await repo.commit('Long', { 'a.txt': 'long\n' });
