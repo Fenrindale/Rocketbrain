@@ -6,7 +6,7 @@
 //
 // The expectations hold what the app does now. Where the next step of the work on several data sources is to change one, the line begins its
 // comment with 4, so that the step changes that line and nothing else: several connected sources. "Since 0.496" marks what the first step
-// changed, and "since 0.498" the third one: rows that stay in the tree and actions that connect by themselves.
+// changed, "since 0.498" the third one: rows that stay in the tree and actions that connect by themselves, and "since 0.500" the fourth.
 const assert = require('node:assert/strict'), fs = require('node:fs/promises'), path = require('node:path'), { test } = require('node:test'), { setTimeout: delay } = require('node:timers/promises');
 const { SCHEMAS, createPlace, startServers } = require('./several-sources-host');
 
@@ -42,13 +42,13 @@ test('Several data sources in one window', { skip: process.env.ROCKETBRAIN_SEVER
     await mark();
     await connect(window, 'B');
     assert.deepEqual([await window.source('B'), await window.drawn('B')], [SOURCE.connected, ROWS]);
-    assert.deepEqual([await window.source('A'), isConnected('A')], [SOURCE.kept, false]); // 4: connected still
+    assert.deepEqual([await window.source('A'), isConnected('A')], [SOURCE.connected, true], 'since 0.500 connected still');
     assert.deepEqual(await window.drawn('A'), ROWS, 'since 0.498 its rows stay');
-    assert.deepEqual(await connections(), { A: 0, B: 1 }); // 4: { A: 1, B: 1 }
+    assert.deepEqual(await connections(), { A: 1, B: 1 });
     assert.deepEqual(await A.sent(), [], 'B is read from its own server');
 
     assert.deepEqual(await window.deactivate('B'), []);
-    assert.deepEqual([await window.source('B'), isConnected('B'), await connections()], [SOURCE.kept, false, { A: 0, B: 0 }]);
+    assert.deepEqual([await window.source('B'), isConnected('B'), isConnected('A'), await connections()], [SOURCE.kept, false, true, { A: 1, B: 0 }]);
     assert.deepEqual(await window.drawn('B'), ROWS, 'since 0.498 also after Deactivate');
     // One that is fired before the tree has drawn anything stands in `lost` too, and is the row it draws then.
     const now = await window.view.children(); assert.deepEqual(window.view.lost.filter(row => !now.includes(row)), [], 'every row that was fired is one the tree draws');
@@ -60,7 +60,7 @@ test('Several data sources in one window', { skip: process.env.ROCKETBRAIN_SEVER
     const consoles = { A: await window.console('A', 'select label from orders;\n'), B: await window.console('B', 'select id, label from orders;\n') };
     assert.deepEqual([await window.execute(consoles.A), await window.execute(consoles.B)], [{ rows: [['A shop']] }, { rows: [[1, 'B shop']] }]);
     assert.deepEqual(await sent(/from orders/u), { A: ['select label from orders'], B: ['select id, label from orders'] });
-    assert.deepEqual([await window.source('A'), await window.source('B')], [SOURCE.connected, SOURCE.plain]); // 4: a console connects its source in the tree too
+    assert.deepEqual([await window.source('A'), await window.source('B')], [SOURCE.connected, SOURCE.plain], 'a console reads nothing for the tree, as in the original');
 
     // A transaction of a console outlives the way of the tree to another source.
     const { vscode, database } = window; await vscode.window.showTextDocument(consoles.A);
@@ -251,6 +251,11 @@ test('Several data sources in one window', { skip: process.env.ROCKETBRAIN_SEVER
       assert.deepEqual([arrived.said, await A.sent(about), (await inB('tables', 'arrivals')).label], [['information: 1 row was copied to arrivals.'], [], 'arrivals'], command);
       assert.deepEqual((await own('SELECT * FROM shop_test.arrivals')).map(row => row.map(String)), rows.map(row => row.map(String)), command); await atB(tree + 'drop', () => inB('tables', 'arrivals'));
     }
+    // Since 0.500 the rows go from one server to the other one, and both stay connected.
+    const within = answers.get('rocketbrain.desktop.importData'); answers.set('rocketbrain.desktop.importData', request => within({ ...request, to: { source: window.idOf('B'), schema: 'shop_test' } }));
+    const across = await window.watch(async () => window.onRow(tree + 'copyTable', await window.row('A', 'shop', 'tables', 'orders'))); answers.set('rocketbrain.desktop.importData', within);
+    assert.deepEqual([across.said, await own('SELECT * FROM shop_test.arrivals'), ['A', 'B'].map(name => window.database.sources.isConnected(window.idOf(name)))], [['information: 1 row was copied to arrivals.'], [[1, 'A shop', 1]], [true, true]]);
+    await atB(tree + 'drop', () => inB('tables', 'arrivals'));
     assert.deepEqual([await own('SELECT * FROM shop_test.customers ORDER BY id'), await own('SELECT * FROM shop.customers')], [[[1, 'first'], [2, 'second']], [[1, 'first']]]);
     pick('0'); await atB(tree + 'truncate', () => inB('tables', 'orders')); assert.deepEqual([await own('SELECT COUNT(*) FROM shop_test.orders'), await own('SELECT label FROM shop.orders')], [[[0]], [['B shop']]]);
     pick('auto.0.0'); await atB(tree + 'dropPrimaryKey', () => inB('tables', 'made')); pick('never.0.0'); await atB(tree + 'drop', () => inB('tables', 'made')); pick('auto.0.0'); await atB(tree + 'drop', () => inB('views', 'made_view'));
