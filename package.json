@@ -1390,6 +1390,8 @@
       { "command": "rocketbrain.java.thirdBasicCompletion", "title": "Complete Project Java Types", "category": "Code", "enablement": "editorLangId == java && resourceScheme == file && isWorkspaceTrusted" },
       { "command": "rocketbrain.java.maven.refresh", "title": "Refresh Maven Projects", "category": "Maven", "icon": "$(refresh)" },
       { "command": "rocketbrain.java.maven.reload", "title": "Reload Maven Project", "category": "Maven", "icon": "$(sync)" },
+      { "command": "rocketbrain.java.syncChanges", "title": "Sync Changes", "category": "Java", "icon": "$(sync)", "enablement": "rocketbrain.java.syncChanges" },
+      { "command": "rocketbrain.java.hideSyncChanges", "title": "Hide This Notification", "category": "Java" },
       { "command": "rocketbrain.java.maven.reloadAll", "title": "Reload All Maven Projects", "category": "Maven", "icon": "$(sync)" },
       { "command": "rocketbrain.java.maven.discoverTasks", "title": "Load Maven Goals", "category": "Maven" },
       { "command": "rocketbrain.java.maven.runTask", "title": "Run Maven Goal", "category": "Maven", "icon": "$(play)" },
@@ -2519,6 +2521,7 @@
     ],
     "menus": {
       "commandPalette": [
+        { "command": "rocketbrain.java.hideSyncChanges", "when": "rocketbrain.java.syncChanges" },
         { "command": "rocketbrain.project.newFileOrDirectory", "when": "false" },
         { "command": "rocketbrain.project.selectOpenedFile", "when": "false" },
         { "command": "rocketbrain.project.expandSelected", "when": "false" },
@@ -5694,6 +5697,13 @@
           "type": "boolean",
           "default": true,
           "description": "Open the place of the first error in the editor when a build finds errors."
+        },
+        "rocketbrain.java.build.syncAfterChanges": {
+          "type": "string",
+          "enum": ["external", "any", "never"],
+          "enumDescriptions": ["After changes that Git or another program made.", "After every change, also what is typed.", "Only with Sync Changes."],
+          "default": "external",
+          "description": "When the Maven and Gradle projects are loaded again after a build file changed."
         },
         "rocketbrain.java.build.notifyOnCompletion": {
           "type": "boolean",

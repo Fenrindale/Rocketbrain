@@ -1565,6 +1565,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
   api.buildToolWindows=require('./build-tool-windows-vscode').registerBuildToolWindows(vscode,api.workbench,output,context);
   subscriptions.push(api.buildToolWindows);
   if (desktop) {
+    subscriptions.push(require('./sync-changes-vscode').registerSyncChanges(vscode,api.workbench,files=>api.buildToolWindows.loadChanged(files),
+      {note:error=>output.appendLine('Sync Changes: '+error.message)}));
     const completionRequest = async (method, parameters, token) => {
       const server = client;
       const available = () => server && server === client && state.state === 'running' &&

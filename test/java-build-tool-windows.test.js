@@ -198,6 +198,22 @@ test('Gradle reload reviews edited build files and rejects a second edit during 
   f.service.dispose();
 });
 
+test('Sync Changes loads the projects of changed build files without a question, a Gradle build as a whole',async t => {
+  const {f,second}=twoMavenFixture(t), core=path.join(f.gradle,'core');
+  fs.mkdirSync(core); fs.writeFileSync(path.join(core,'build.gradle'),"plugins { id 'java-library' }");
+  f.projects.push({id:'gradle-core',uri:pathToFileURL(core).href,root:core,name:'core',tool:'gradle',buildFingerprint:M.buildFingerprint(core),libraries:[]});
+  f.service.refreshView();
+  fs.appendFileSync(path.join(second,'pom.xml'),'\n<!-- edited -->'); fs.appendFileSync(path.join(core,'build.gradle'),'\n// edited');
+  assert.equal(await f.service.loadChanged([{tool:'maven',root:second},{tool:'gradle',root:core}]),true);
+  assert.deepEqual(f.calls.reload.map(item=>[item.projectUri,item.allowProjectExecution]),[[f.projects[2].uri,true],[f.projects[1].uri,true]]);
+  assert.equal(f.calls.reload[0].expectedFingerprint,M.buildFingerprint(second)); assert.deepEqual(f.calls.warnings,[]); assert.deepEqual(f.calls.errors,[]);
+  // One that can't be loaded says why, and the others are loaded all the same.
+  const resync=f.workbench.resyncProject; f.workbench.resyncProject=async options=>{if(options.projectUri===f.projects[2].uri)throw Error('Not today.');return resync.call(f.workbench,options);};
+  assert.equal(await f.service.loadChanged([{tool:'maven',root:second},{tool:'gradle',root:f.gradle}]),false);
+  assert.equal(f.calls.reload.length,3); assert.deepEqual(f.calls.errors,['Maven: Not today.']);
+  f.service.dispose();
+});
+
 test('Reload All continues across two edited Maven projects after the first project refreshes the tree',async t => {
   const {f,second}=twoMavenFixture(t);
   for (const root of [f.maven,second]) fs.appendFileSync(path.join(root,'pom.xml'),'\n<!-- edited -->');

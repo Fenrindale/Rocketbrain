@@ -124,6 +124,7 @@ import { backgroundJobs, connectMenuCommands } from './rocketbrainMenuCommands.j
 import { asksPrograms, connectExitQuestion, exitProgramsKey, keepAsksPrograms } from './rocketbrainExitQuestion.js';
 import { connectDocumentation } from './rocketbrainDocumentation.js';
 import { connectInspectionWidget } from './rocketbrainInspectionWidget.js';
+import { connectSyncChanges, syncChangesKey } from './rocketbrainSyncChanges.js';
 import type { ActiveTool } from './rocketbrainMenuCommands.js';
 import { lettersBeforeRecentFiles, recentToolNames, showRecentFiles } from './rocketbrainRecentFiles.js';
 import { connectSearchPreview, showSearchEverywhere } from './rocketbrainSearchEverywhere.js';
@@ -669,7 +670,7 @@ const stateKeys = new Set(['rocketbrain.dbFiles.canSelectOpenedFile', 'rocketbra
 	'rocketbrain.databaseQuickStart', 'rocketbrain.db.sqlFileToolbar', 'rocketbrain.sqlToolbarDataSource', 'rocketbrain.mysqlConnected',
 ]);
 const modeStateKeys = new Set([modeKey]);
-const editorBannerStateKeys = new Set([modeKey, javaSdkBannerKey, gitConflictFilesKey, sqlDialectBannerKey]);
+const editorBannerStateKeys = new Set([modeKey, javaSdkBannerKey, gitConflictFilesKey, sqlDialectBannerKey, syncChangesKey]);
 // While a merge runs the branch widget says so and two buttons stand after it (docs/desktop-03830-git-merge-state.md).
 // A rebase stopped on its way does the same with its own two buttons (docs/desktop-03850-git-rebase-state.md).
 const gitMergingKey = 'rocketbrain.git.merging', gitRebasingKey = 'rocketbrain.git.rebasing', gitRebasingBranchKey = 'rocketbrain.git.rebasingBranch', gitCherryPickingKey = 'rocketbrain.git.cherryPicking';
@@ -3201,6 +3202,8 @@ class RocketbrainWorkbench {
 		this.inspectionWidget = connectInspectionWidget({ ...shared, editors: () => this.plainEditors(), active: () => { const all = this.plainEditors(); return all.find(editor => editor === (this.editors as { activeTextEditorControl?: unknown }).activeTextEditorControl) ?? all[0]; }, list: shared.menu,
 			problems: () => void this.toggleProblems().catch(error => this.notifications.error(error)) });
 		this.disposables.add(this.inspectionWidget);
+		this.syncBar = connectSyncChanges({ ...shared, editors: () => this.plainEditors(), tools: () => this.currentMode() === 'java' && this.context.getContextKeyValue(syncChangesKey) });
+		this.disposables.add(this.syncBar);
 		nameZoomRow(() => this.menuCommands?.zoom() ?? 100);
 		this.debugging = connectDebug({ ...shared, dialogs: this.fileActionsHost(),
 			menu: (point, label, entries) => { const own = this.runDetachedHost?.auxiliary; this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(own?.window.document.hasFocus() ? own.container : this.root, point, label, entries); },
@@ -6907,6 +6910,7 @@ class RocketbrainWorkbench {
 			if (visible) this.disposables.add(visible);
 		}
 		this.inspectionWidget?.update();
+		this.syncBar?.update();
 		const spec = javaSdkBannerSpec(this.context.getContextKeyValue(javaSdkBannerKey)), conflicts = this.context.getContextKeyValue(gitConflictFilesKey);
 		const undialected = this.context.getContextKeyValue(sqlDialectBannerKey);
 		const mode = this.currentMode();
@@ -6983,6 +6987,7 @@ class RocketbrainWorkbench {
 	private menuCommands: ReturnType<typeof connectMenuCommands> | undefined; // rocketbrainMenuCommands.ts
 	private statusWidgets: ReturnType<typeof connectStatusWidgets> | undefined;
 	private inspectionWidget: ReturnType<typeof connectInspectionWidget> | undefined; // rocketbrainInspectionWidget.ts
+	private syncBar: ReturnType<typeof connectSyncChanges> | undefined; // rocketbrainSyncChanges.ts
 	// A click on the count of problems opens the Problems window on its File tab, and the next one closes it.
 	private async toggleProblems(): Promise<void> {
 		const action = this.javaToolActions.find(item => item.label === 'Problems'), opened = action?.pressed?.() !== true; await action?.run?.();

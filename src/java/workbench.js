@@ -357,11 +357,15 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
  async function ensureProject(value){if(!snapshot.projects.length)await refresh();return project(value);}
  // What a build file is compared by: a .project by what it says, because the engine writes into it, and by its bytes for a caller that wrote it.
  const descriptorDigests=file=>{const text=fs.readFileSync(file,'utf8');return[...path.basename(file)==='.project'?[descriptionDigest(text)]:[],M.hash(text)];};
+ // Who keeps what a project was last loaded from hears of each reload: { roots, tool } when it starts, and the answer is called when it is through.
+ const reloadListeners=new Set();
+ const onReload=listener=>{reloadListeners.add(listener);return{dispose(){reloadListeners.delete(listener);}};};
  async function resyncProject(options){
-  reloads++;
-  try{return await reloadProject(options);}finally{reloads--;}
+  reloads++;let endings=[];
+  const starts=(roots,tool)=>{endings=[...reloadListeners].map(listener=>listener({roots,tool}));};
+  try{const result=await reloadProject(options,starts);for(const end of endings)await end?.();return result;}finally{reloads--;}
  }
- async function reloadProject(options){
+ async function reloadProject(options,starts){
   trusted();
   if (java.getSourceFallback?.()) {
    throw M.fail('Detach the source-only Java index before importing another project model.');
@@ -485,7 +489,7 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
   const absent=graph&&expectedModel!=='gradle'&&!replaceModel&&updates.includes(uri)?requiredMembers.filter(member=>!listed.has(member)):[];
   const around=absent.length?[...listed].filter(other=>M.inside(root,other)&&absent.some(member=>M.inside(other,member))):[];
   const urls=files=>files.map(file=>pathToFileURL(file).href);
-  renewal.importStarts();
+  renewal.importStarts();starts([root,...members??[],...partialMembers??[]],expectedModel||(descriptor&&path.basename(descriptor)==='pom.xml'||packaging?'maven':'gradle'));
   // A build can load for a long time what a changed file asks for. The answer comes when the engine is through with it, and an engine that gets
   // stuck there is noticed (createProjectChanges), so the time for the reading begins after it.
   operation.isWatched=known&&Boolean(settled);
@@ -998,7 +1002,7 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
  const mixed=registerMixedJvmWorkbench(vscode,{trusted,java,ensureProject,getProjects:()=>snapshot.projects,
    refreshProjects:()=>refresh(),discoverTasks,runTask,track});
  subscriptions.push(mixed);
- refreshTree();let disposing;return{onDidChange:changed.event,projectSdk:()=>java.projectSdks?.current?.()||'',
+ refreshTree();let disposing;return{onDidChange:changed.event,onReload,placeOf,canReload:()=>!busy&&!tasks.running&&!reloads&&java.getState?.().state==='running'&&!java.getState().indexingPending,projectSdk:()=>java.projectSdks?.current?.()||'',
   sourceFallbackDetached:()=>importer.sourceFallbackDetached(),awaitWorkspaceReset:()=>workspaceReset,
   storeRunConfiguration,readRunConfiguration,buildTools:()=>({mavenHome:config().get('mavenHome'),gradleHome:config().get('gradleHome'),
    mavenRunnerJavaHome:config().get('mavenRunnerJavaHome',''),jdks:(config().get('projectJdks',[])||[]).filter(item=>item?.path)}),

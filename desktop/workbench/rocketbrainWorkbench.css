@@ -10636,6 +10636,34 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 	color: var(--vscode-editor-foreground);
 }
 .monaco-workbench.rb-workbench .monaco-editor .rb-inspections[hidden], .monaco-workbench.rb-workbench .rb-inspections-steps[hidden] { display: none; }
+/* The bar of changed build files stands below the count of the problems (rocketbrainSyncChanges.ts). */
+.monaco-workbench.rb-workbench .monaco-editor .rb-sync-changes {
+	display: flex;
+	gap: 2px;
+	margin: 30px 0 0;
+	padding: 2px;
+	border: 1px solid var(--vscode-widget-border, rgba(128, 128, 128, .35));
+	border-radius: 6px;
+	background: var(--vscode-editorWidget-background);
+	color: var(--vscode-editorWidget-foreground);
+	box-shadow: 0 2px 6px var(--vscode-widget-shadow, rgba(0, 0, 0, .2));
+}
+.monaco-workbench.rb-workbench .rb-sync-changes .rb-sync-button.codicon {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	padding: 0;
+	border: 0;
+	border-radius: 4px;
+	background: transparent;
+	color: inherit;
+	cursor: pointer;
+}
+.monaco-workbench.rb-workbench .rb-sync-changes .rb-sync-button:hover { background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, .25)); }
+.monaco-workbench.rb-workbench .monaco-editor .overlayWidgets:has(> .find-widget.visible) > .rb-sync-changes { margin-top: 66px; }
+.monaco-workbench.rb-workbench .monaco-editor .overlayWidgets:has(> .find-widget.visible.replaceToggled) > .rb-sync-changes { margin-top: 96px; }
 /* The find bar lies over the same corner. */
 .monaco-workbench.rb-workbench .monaco-editor .overlayWidgets:has(> .find-widget.visible) > .rb-inspections { margin-top: 38px; }
 .monaco-workbench.rb-workbench .monaco-editor .overlayWidgets:has(> .find-widget.visible.replaceToggled) > .rb-inspections { margin-top: 68px; }

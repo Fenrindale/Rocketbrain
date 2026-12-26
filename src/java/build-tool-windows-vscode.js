@@ -184,23 +184,30 @@ function registerBuildToolWindows(vscode, workbench, output, context) {
     if (missing.length) void vscode.window.showWarningMessage(`Maven: ${project.name} names ${missing.length > 1 ? 'modules' : 'a module'} without a pom.xml: ${missing.join(', ')}`);
     return result;
   }
+  // The build files as they are now, for a reload that is refused when they change before it starts.
+  function review(tool,nodes) {
+    return nodes.map(node => {
+      const project = currentProject(tool,node,{allowChangedBuildFiles:true});
+      const file = descriptor(project,roots()), graph = M.verifiedModuleGraph(project.root,tool,roots());
+      return {node,project,file,fingerprint:M.buildFingerprint(project.root),
+        digest:M.hash(fs.readFileSync(file,'utf8')),moduleFingerprint:graph?.fingerprint,members:graph?.members || []};
+    });
+  }
   async function reloadAll(tool) {
     check();
     if (!models[tool].roots.length) return null;
     await saveFiles();
     const nodes = [...models[tool].roots];
     if (!nodes.length) return null;
-    const reviewed = nodes.map(node => {
-      const project = currentProject(tool,node,{allowChangedBuildFiles:true});
-      const file = descriptor(project,roots()), graph = M.verifiedModuleGraph(project.root,tool,roots());
-      return {node,project,file,fingerprint:M.buildFingerprint(project.root),
-        digest:M.hash(fs.readFileSync(file,'utf8')),moduleFingerprint:graph?.fingerprint,members:graph?.members || []};
-    });
+    const reviewed = review(tool,nodes);
     const choice = await vscode.window.showWarningMessage(
       (nodes.length === 1 ? `Reload the ${WINDOWS[tool].title} project ${nodes[0].label}? ` :
         `Reload all ${nodes.length} ${WINDOWS[tool].title} projects? `) + 'Build configuration may run during import.',
       {modal:true},'Reload All');
     if (choice !== 'Reload All') return null;
+    return reloadReviewed(tool,reviewed);
+  }
+  async function reloadReviewed(tool,reviewed) {
     for (const item of reviewed) {
       // A module whose folder was away for a moment may leave the list while the question stands. The reload of its build brings it back.
       if (nodeNow(tool,item.node) || !reviewed.some(one => one.members.includes(item.project.root))) currentProject(tool,item.node,{allowChangedBuildFiles:true});
@@ -224,6 +231,23 @@ function registerBuildToolWindows(vscode, workbench, output, context) {
       for (const member of item.members) reloaded.set(member,result);
     }
     return results;
+  }
+  // The projects of changed build files, for Sync Changes: { tool, root } each. The press of its button is the word for it, so nothing is asked.
+  // Gradle loads the whole build that a project belongs to. True when all of them were loaded.
+  async function loadChanged(files) {
+    check();
+    await saveFiles();
+    refreshView();
+    let isWhole = true;
+    for (const tool of TOOLS) {
+      const projects = snapshot().projects.filter(project => project.tool === tool);
+      const wanted = new Set(files.filter(file => file.tool === tool).map(({root}) => tool === 'maven' ? root :
+        projects.map(project => project.root).filter(other => M.inside(other,root)).sort((a,b) => a.length-b.length)[0] ?? root));
+      if (!wanted.size) continue;
+      const nodes = [...models[tool].nodes.values()].filter(node => node.kind === 'project' && wanted.has(node.root));
+      isWhole = nodes.length > 0 && await attempt(tool,true,async () => (await reloadReviewed(tool,review(tool,nodes))).length > 0) === true && isWhole;
+    }
+    return isWhole;
   }
   async function discover(tool,arg) {
     const node = await chooseProject(tool,arg);
@@ -494,6 +518,20 @@ function registerBuildToolWindows(vscode, workbench, output, context) {
     })),{title:'Relink Gradle Project'});
     return selected ? linkProject('gradle',{fsPath:selected.file}) : null;
   }
+  // One change of the projects at a time.
+  function attempt(tool,isChange,run) {
+    if (isChange && busy.has(tool)) {
+      void vscode.window.showInformationMessage(`${WINDOWS[tool].title}: The projects are being read. Try again when that is done.`);
+      return Promise.resolve(null);
+    }
+    if (isChange) busy.add(tool);
+    return Promise.resolve().then(run).catch(problem => {
+      output?.appendLine?.(`${WINDOWS[tool].title} tool window: ${problem.message}`);
+      // Not waited for: the buttons work again while the message stands there. Who pressed Cancel knows that it ended.
+      if (!problem.isCancelled) void vscode.window.showErrorMessage(`${WINDOWS[tool].title}: ${problem.message}`);
+      return null;
+    }).finally(() => { if (isChange) busy.delete(tool); });
+  }
   const action = {refresh:refreshProjects,reload:reloadOne,reloadAll,discoverTasks:discover,
     runTask,dependencies,openBuildFile,linkProject,unlinkProject,relinkProject};
   for (const tool of TOOLS) {
@@ -530,21 +568,9 @@ function registerBuildToolWindows(vscode, workbench, output, context) {
     if (view.onDidChangeVisibility) subscriptions.push(view.onDidChangeVisibility(event => {
       if (event.visible) refreshView();
     }));
-    for (const name of tool === 'gradle' ? [...ACTIONS,...GRADLE_ACTIONS] : ACTIONS) subscriptions.push(vscode.commands.registerCommand(command(tool,name),arg => {
-      // One change of the projects at a time. What only runs or opens something does not wait for it.
-      const isChange = !['runTask','dependencies','openBuildFile'].includes(name);
-      if (isChange && busy.has(tool)) {
-        void vscode.window.showInformationMessage(`${WINDOWS[tool].title}: The projects are being read. Try again when that is done.`);
-        return Promise.resolve(null);
-      }
-      if (isChange) busy.add(tool);
-      return Promise.resolve().then(() => action[name](tool,arg)).catch(problem => {
-        output?.appendLine?.(`${WINDOWS[tool].title} tool window: ${problem.message}`);
-        // Not waited for: the buttons work again while the message stands there. Who pressed Cancel knows that it ended.
-        if (!problem.isCancelled) void vscode.window.showErrorMessage(`${WINDOWS[tool].title}: ${problem.message}`);
-        return null;
-      }).finally(() => { if (isChange) busy.delete(tool); });
-    }));
+    for (const name of tool === 'gradle' ? [...ACTIONS,...GRADLE_ACTIONS] : ACTIONS) subscriptions.push(vscode.commands.registerCommand(command(tool,name),
+      // What only runs or opens something does not wait for a change of the projects.
+      arg => attempt(tool,!['runTask','dependencies','openBuildFile'].includes(name),() => action[name](tool,arg))));
   }
   if (vscode.workspace.onDidChangeWorkspaceFolders) subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(refreshView));
   if (vscode.workspace.onDidSaveTextDocument) subscriptions.push(vscode.workspace.onDidSaveTextDocument(document => {
@@ -554,7 +580,7 @@ function registerBuildToolWindows(vscode, workbench, output, context) {
   if (workbench.onDidChange) subscriptions.push(onDidChangeModel(workbench,projects => projects.filter(project => TOOLS.includes(project.tool))
     .map(({sourceRoots,...project}) => [project,existingTasks(workbench,project).map(task => task.name)]),refreshView));
   refreshView();
-  return {WINDOWS,command,refreshView,refreshProjects,reloadOne,reloadAll,discover,runTask,dependencies,openBuildFile,
+  return {WINDOWS,command,refreshView,refreshProjects,reloadOne,reloadAll,loadChanged,discover,runTask,dependencies,openBuildFile,
     linkProject,unlinkProject,relinkProject,
     getModel:tool=>models[tool],dispose(){if (disposed) return; disposed=true;for(const item of subscriptions)item.dispose();}};
 }

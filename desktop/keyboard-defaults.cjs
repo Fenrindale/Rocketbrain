@@ -430,6 +430,8 @@ const newBindings = [
   // Every other file has the popup too: what a JSON, XML, HTML or HTTP request file holds, and an empty tree for plain text.
   // So have the languages of the two rows above in the other mode, and a Java source that comes from a library.
   ['ctrl+f12', 'rocketbrain.files.fileStructure', editor + ` && !(${javaStructure}) && !(${sqlStructure})`],
+  // Loads the projects again while a build file says something else than they were loaded from.
+  ['ctrl+shift+o', 'rocketbrain.java.syncChanges', 'rocketbrain.java.syncChanges && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted'],
   ['alt+down', 'rocketbrain.java.nextMethod', editorJava + ' && editorLangId == java && isWorkspaceTrusted && workspaceFolderCount > 0'],
   ['alt+up', 'rocketbrain.java.previousMethod', editorJava + ' && editorLangId == java && isWorkspaceTrusted && workspaceFolderCount > 0'],
   ['alt+down', 'rocketbrain.sql.nextRoutine', databaseSqlEditor],

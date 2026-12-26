@@ -28,6 +28,9 @@ export const mergeSetting = (base: unknown, own: unknown): unknown => {
 const showFirstError: MiscSetting = { key: 'rocketbrain.java.build.showFirstError', test: value => value !== false, change: (_, checked) => checked }, notifyBuild: MiscSetting = { key: 'rocketbrain.java.build.notifyOnCompletion', test: value => value !== false, change: (_, checked) => checked };
 const showDebugWindow: MiscSetting = { key: 'debug.openDebug', test: value => value !== 'neverOpen', change: (_, checked) => checked ? 'openOnDebugBreak' : 'neverOpen' };
 const coverageGathered = (on: string) => ({ key: 'rocketbrain.java.coverage.whenGathered', on });
+// Build Tools: when changed build files are loaded without a press of their button (src/java/sync-changes-vscode.js).
+const syncsAfter = (on: string) => ({ key: 'rocketbrain.java.build.syncAfterChanges', on });
+const syncsAlone: MiscSetting = { key: 'rocketbrain.java.build.syncAfterChanges', redraws: true, test: value => value !== 'never', change: (_, checked) => checked ? 'external' : 'never' };
 const focusOnBreakpoint: MiscSetting = { key: 'debug.focusWindowOnBreak' };
 const inlineValues: MiscSetting = { key: 'debug.inlineValues', test: value => value !== 'off', change: (_, checked) => checked ? 'auto' : 'off' };
 // Context lines: how many unchanged lines a comparison keeps around a change when it folds the rest. The last mark, Disable, turns the
@@ -195,9 +198,9 @@ export const recordedSettingsPages: readonly RecordedPage[] = [
 		{ kind: 'heading', text: 'Custom Server OAuth Applications', top: 502, left: -3, width: w + 3, folded: true },
 	] },
 	{ path: 'Build, Execution, Deployment > Build Tools', mode: 'java', height: 200, rows: w => [
-		{ kind: 'box', text: 'Sync project after changes in the build scripts:', top: -2, left: -4, checked: true },
-		{ kind: 'radio', text: 'Any changes', top: 27, left: 20, checked: false },
-		{ kind: 'radio', text: 'External changes', top: 56, left: 20, checked: true },
+		{ kind: 'box', text: 'Sync project after changes in the build scripts:', top: -2, left: -4, checked: true, setting: syncsAlone },
+		{ kind: 'radio', text: 'Any changes', top: 27, left: 20, checked: false, setting: syncsAfter('any') },
+		{ kind: 'radio', text: 'External changes', top: 56, left: 20, checked: true, setting: syncsAfter('external') },
 		{ kind: 'comment', text: 'Edits made by version control or by another program.', top: 83, left: 48, width: w - 48 },
 	] },
 	{ path: 'Build, Execution, Deployment > Build Tools > Maven > Archetype Catalogs', mode: 'java', height: 549, rows: w => [
