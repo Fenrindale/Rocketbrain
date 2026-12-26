@@ -51,11 +51,8 @@ const jdbcCodes = new Set(['JAR', 'CLASS', 'JAVA', 'LOG_UNSUPPORTED', 'READ_ONLY
   'DRIVER_DIALOG', 'SOURCE', 'PROFILE', 'CONNECTION', 'CANCELLED', 'TIMEOUT', 'DRIVER', 'SERVER']
   .map(name => 'ROCKETBRAIN_JDBC_' + name));
 
-// The driver has one table of numbers, that of MySQL. This one means a locked account where MariaDB ends a login with it.
-const codeOfDriver = error => error?.errno === 4151 && error.fatal ? 'ER_ACCOUNT_HAS_BEEN_LOCKED' : error?.code;
-
 function driverDetails(error, observedVersion) {
-  const details = {}, code = codeOfDriver(error);
+  const details = {}, code = error?.code;
   if (driverMessages.has(code) || jdbcCodes.has(code)) details.code = code;
   // The engines have classes of their own: S1000 (HSQLDB), XJ040 (Derby), F0000 (PostgreSQL).
   if (typeof error?.sqlState === 'string' && /^[A-Z0-9]{5}$/u.test(error.sqlState)) details.sqlState = error.sqlState;
@@ -92,4 +89,4 @@ function connectionTestDiagnostics(error, engine, profile, driverUrl) {
   return { dbms, ...(endpoint && { endpoint }), ...details, message: message || generic };
 }
 
-module.exports = { codeOfDriver, connectionTestDiagnostics, connectionValidationError, driverDetails };
+module.exports = { connectionTestDiagnostics, connectionValidationError, driverDetails };

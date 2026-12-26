@@ -90,6 +90,8 @@ function connectionOptions(config) {
     flags: '-LOCAL_FILES', decimalNumbers: false,
   };
 }
+/** An error that ends a login. The driver has one table of numbers, that of MySQL, and this one means a locked account when MariaDB says it there. */
+const atLogin = error => error?.errno === 4151 ? Object.assign(Error(error.message), error, { code: 'ER_ACCOUNT_HAS_BEEN_LOCKED' }) : error;
 function safeError(error, serverVersion = error?.serverVersion, direct = false) {
   const code = typeof error?.code === 'string' ? error.code : '';
   if (code.startsWith('ROCKETBRAIN_')) return error;
@@ -97,6 +99,7 @@ function safeError(error, serverVersion = error?.serverVersion, direct = false) 
     ER_ACCESS_DENIED_ERROR: 'MySQL rejected the user name or password.',
     ER_DBACCESS_DENIED_ERROR: 'This MySQL user cannot access the selected database.',
     ER_BAD_DB_ERROR: 'The selected MySQL database does not exist.',
+    ER_ACCOUNT_HAS_BEEN_LOCKED: 'The account of this user is locked on the database server.',
     ECONNREFUSED: 'The MySQL server refused the connection. Check its address and port.',
     ENOENT: 'The database socket or named pipe is unavailable. Check that the local server is listening.',
     EACCES: 'The database transport was denied by the operating system. Check the socket or pipe permissions.',
@@ -391,7 +394,7 @@ class MysqlService {
     let connection, tlsGate;
     const azure = this._azureEntra?.();
     const tokenAuth = azure || this._rdsIam?.();
-    const connectionError = error => tlsGate?.error ?? tokenAuth?.error() ?? safeError(error,
+    const connectionError = error => tlsGate?.error ?? tokenAuth?.error() ?? safeError(session.connected ? error : atLogin(error),
       connection?._handshakePacket?.serverVersion ?? connection?._command?.handshake?.serverVersion);
     // An exact TLS review or token authentication needs current peer evidence on each physical connection.
     const options = tokenAuth || this._expectedTls

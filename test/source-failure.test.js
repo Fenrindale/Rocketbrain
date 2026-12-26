@@ -52,9 +52,10 @@ test('no account, address or password of an error of the driver gets into what i
 });
 
 test('a locked account is told as one by MySQL and by MariaDB, whose number the driver takes for another one', async () => {
-  for (const error of [driverError('ER_ACCOUNT_HAS_BEEN_LOCKED', { errno: 3118, sqlState: 'HY000', fatal: true }), driverError('ER_BULK_PARSER_INCOMPLETE_ESCAPE_SEQUENCE', { errno: 4151, sqlState: 'HY000', fatal: true })])
-    for (const seen of [error, ...await bothWays(error)]) assert.deepEqual([failureOf(seen).kind, failureOf(seen).detail], ['login', '[HY000] The account of this user is locked on the database server.']);
-  assert.equal(failureOf(driverError('ER_BULK_PARSER_INCOMPLETE_ESCAPE_SEQUENCE', { errno: 4151, sqlState: 'HY000', fatal: false })).kind, 'other', 'a statement that fails with this number is no login');
+  // The driver does not call its error fatal then: it is known by where it comes (MariaDB 11.4.8, mysql2 3).
+  for (const error of [driverError('ER_ACCOUNT_HAS_BEEN_LOCKED', { errno: 3118, sqlState: 'HY000' }), driverError('ER_BULK_PARSER_INCOMPLETE_ESCAPE_SEQUENCE', { errno: 4151, sqlState: 'HY000', fatal: undefined })])
+    for (const seen of await bothWays(error)) assert.deepEqual([failureOf(seen).kind, failureOf(seen).detail], ['login', '[HY000] The account of this user is locked on the database server.']);
+  assert.equal(failureOf(driverError('ER_BULK_PARSER_INCOMPLETE_ESCAPE_SEQUENCE', { errno: 4151, sqlState: 'HY000' })).kind, 'other', 'a statement that fails with this number is no login');
 });
 
 test('a refused login is told apart from everything where another password does not help', () => {
