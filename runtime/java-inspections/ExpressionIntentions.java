@@ -16,7 +16,7 @@ final class ExpressionIntentions {
   }
 
   private void arithmetic(InfixExpression n) {
-    Operator o = n.getOperator(); if (Intentions.opposite(o) != null || o == Operator.CONDITIONAL_AND || o == Operator.CONDITIONAL_OR) return; List<Expression> all = Intentions.operands(n);
+    Operator o = n.getOperator(); if (Intentions.opposite(o) != null || o == Operator.CONDITIONAL_AND || o == Operator.CONDITIONAL_OR) return; List<Expression> all = Common.operands(n);
     int at = all.size() - 1; for (int k = 1; k < all.size(); k++) if (i.at <= all.get(k).getStartPosition()) { at = k; break; } if (i.at < Code.end(all.get(at - 1)) || i.at > all.get(at).getStartPosition()) return; Expression a = all.get(at - 1), b = all.get(at); boolean text = Code.isString(n);
     boolean free = !text && (o == Operator.PLUS || o == Operator.TIMES || o == Operator.AND || o == Operator.OR || o == Operator.XOR); int rank = Intentions.rank(o);
     // The operand on the right may need the parentheses the one on the left does without.
@@ -38,7 +38,7 @@ final class ExpressionIntentions {
 
   /** (a + b) * c → a * c + b * c, and a + (b - c) without the parentheses. */
   private void spread(ParenthesizedExpression n, InfixExpression up) {
-    if (!(Code.bare(n) instanceof InfixExpression in) || in.getOperator() != Operator.PLUS && in.getOperator() != Operator.MINUS || !Code.isNumber(Code.type(up)) || !Code.isNumber(Code.type(in)) || up.hasExtendedOperands()) return; String title = "Eliminate parentheses"; Operator o = up.getOperator(); List<Expression> inner = Intentions.operands(in); String sign = in.getOperator().toString();
+    if (!(Code.bare(n) instanceof InfixExpression in) || in.getOperator() != Operator.PLUS && in.getOperator() != Operator.MINUS || !Code.isNumber(Code.type(up)) || !Code.isNumber(Code.type(in)) || up.hasExtendedOperands()) return; String title = "Eliminate parentheses"; Operator o = up.getOperator(); List<Expression> inner = Common.operands(in); String sign = in.getOperator().toString();
     boolean left = up.getLeftOperand() == n; Expression other = left ? up.getRightOperand() : up.getLeftOperand();
     if (o == Operator.TIMES || o == Operator.DIVIDE && left) { if (o == Operator.DIVIDE && Code.isWhole(Code.type(up)) || !Code.isEffectFree(other)) return; List<String> parts = new ArrayList<>(); for (Expression item : inner) parts.add(left ? i.in(item, 13) + " " + o + " " + i.in(other, 14) : i.in(other, 13) + " " + o + " " + i.in(item, 14)); i.offer(title, up, i.wrapped(String.join(" " + sign + " ", parts), 12, up)); }
     else if (o == Operator.PLUS || o == Operator.MINUS) {
@@ -47,7 +47,7 @@ final class ExpressionIntentions {
   }
 
   private void constant() {
-    Expression n = null; for (ASTNode up = i.node; up instanceof Expression e; up = up.getParent()) if (up instanceof InfixExpression && e.resolveConstantExpressionValue() != null && Intentions.operands((InfixExpression) up).stream().allMatch(item -> Code.bare(item) instanceof NumberLiteral || Code.bare(item) instanceof StringLiteral || Code.bare(item) instanceof CharacterLiteral || Code.bare(item) instanceof InfixExpression || Code.bare(item) instanceof PrefixExpression || Code.bare(item) instanceof BooleanLiteral)) n = e; else if (!(up instanceof InfixExpression) && !(up instanceof ParenthesizedExpression) && !Code.bare(e).getClass().getSimpleName().endsWith("Literal")) break;
+    Expression n = null; for (ASTNode up = i.node; up instanceof Expression e; up = up.getParent()) if (up instanceof InfixExpression && e.resolveConstantExpressionValue() != null && Common.operands((InfixExpression) up).stream().allMatch(item -> Code.bare(item) instanceof NumberLiteral || Code.bare(item) instanceof StringLiteral || Code.bare(item) instanceof CharacterLiteral || Code.bare(item) instanceof InfixExpression || Code.bare(item) instanceof PrefixExpression || Code.bare(item) instanceof BooleanLiteral)) n = e; else if (!(up instanceof InfixExpression) && !(up instanceof ParenthesizedExpression) && !Code.bare(e).getClass().getSimpleName().endsWith("Literal")) break;
     if (n == null) return; Object value = n.resolveConstantExpressionValue(); String code = value instanceof String s ? TextIntentions.quoted(s) : value instanceof Character c ? TextIntentions.quoted(c) : value instanceof Long l ? l + "L" : value instanceof Float f ? f + "f" : String.valueOf(value); i.offer("Compute constant value of '" + i.text(n) + "'", n, code);
   }
   private void number() {
@@ -76,7 +76,7 @@ final class ExpressionIntentions {
       if (Code.isWholeValue(value, 1) && (o == Operator.PLUS || o == Operator.MINUS) && Code.isNumber(t)) i.offer("Replace '" + n.getOperator() + "' with '" + (o == Operator.PLUS ? "++" : "--") + "'", n, name + (o == Operator.PLUS ? "++" : "--"));
       return;
     }
-    if (!(Code.bare(value) instanceof InfixExpression e) || Intentions.opposite(e.getOperator()) != null || !Code.same(to, e.getLeftOperand()) || !Code.isEffectFree(to)) return; List<Expression> all = Intentions.operands(e); Operator own = e.getOperator(); if (own == Operator.CONDITIONAL_AND || own == Operator.CONDITIONAL_OR) return;
+    if (!(Code.bare(value) instanceof InfixExpression e) || Intentions.opposite(e.getOperator()) != null || !Code.same(to, e.getLeftOperand()) || !Code.isEffectFree(to)) return; List<Expression> all = Common.operands(e); Operator own = e.getOperator(); if (own == Operator.CONDITIONAL_AND || own == Operator.CONDITIONAL_OR) return;
     String rest = all.size() == 2 ? i.bare(all.get(1)) : own == Operator.PLUS || own == Operator.TIMES ? i.r.text(all.get(1).getStartPosition(), Code.end(value)) : null; if (rest == null || all.size() > 2 && Code.isString(e)) return;
     if (all.size() == 2 && Code.isWholeValue(all.get(1), 1) && (own == Operator.PLUS || own == Operator.MINUS) && Code.isNumber(t)) i.offer("Replace '=' with '" + (own == Operator.PLUS ? "++" : "--") + "'", n, name + (own == Operator.PLUS ? "++" : "--"));
     i.offer("Replace '=' with '" + own + "='", n, name + " " + own + "= " + rest);

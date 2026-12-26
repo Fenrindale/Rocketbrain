@@ -62,8 +62,10 @@ test('every marked place of the samples is found, and every fix leaves code that
     const base = path.basename(name), wanted = text.split('\n').flatMap((line, index) => { const mark = /\/\/ !(\^*) ([\w ]+)/u.exec(line); return mark ? mark[2].trim().split(' ').map(id => `${index + 1 - mark[1].length} ${id}`) : []; }).filter(item => !hidden.has(item.split(' ')[1]));
     assert.deepEqual(found(report, base).filter(item => base === 'Members.java' || !item.endsWith(' unused')).sort(), wanted.sort(), base);
   }
-  const numbers = report.files.flatMap(file => file.problems.filter(item => item.fixes).map(item => item.number)); assert.ok(numbers.length > 100, `${numbers.length} fixes`);
-  const { done } = await view.act({ do: 'fix', problems: numbers }); assert.ok(done.length > numbers.length * 0.9, `${done.length} of ${numbers.length} fixes`); await view.run('inspect');
+  const fixable = report.files.flatMap(file => file.problems.filter(item => item.fixes).map(item => ({ number: item.number, line: `${file.name}:${item.line}`, id: item.id }))); assert.ok(fixable.length > 100, `${fixable.length} fixes`);
+  // Two fixes of the same code can not both be made: only the second one is left.
+  const made = new Set((await view.act({ do: 'fix', problems: fixable.map(item => item.number) })).done), changed = new Set(fixable.filter(item => made.has(item.number)).map(item => item.line)); assert.ok(made.size > 100, `${made.size} fixes made`);
+  assert.deepEqual(fixable.filter(item => !made.has(item.number) && !changed.has(item.line)), []); await view.run('inspect');
   assert.deepEqual(view.last().files.flatMap(file => file.problems.filter(item => item.id === 'Annotator').map(item => `${file.name}:${item.line} ${item.message}`)), [], 'errors in the fixed code');
 });
 
@@ -142,7 +144,7 @@ test('one inspection runs alone, with a mask, its options, and again from the re
   assert.deepEqual(view.reads[0].checks, ['CStyleArrayDeclaration']); answer = { scope: { kind: 'project' } };
   await view.act({ do: 'runOn', inspection: 'CStyleArrayDeclaration', problems: [1] }); assert.equal(view.asked[1].kind, 'again'); assert.match(view.asked[1].place.label ?? view.asked[1].place.path, /ShelfTest\.java/u); assert.equal(view.last().files.length, 3);
   const { id } = view.last(); fs.writeFileSync(view.at('src/shop/Shelf.java'), 'package shop;\nclass Shelf {}\n'); for (const document of view.vscode.workspace.textDocuments) document.apply([]); await view.act({ do: 'rerun' }); assert.equal(view.last().id, id); assert.equal(view.last().files.length, 2, 'the tab is the same');
-  answer = { scope: { kind: 'project' }, options: { m_reportEmptyBlocks: true, commentsAreContent: false } }; await view.run('byName', { inspection: 'EmptyStatementBody' }); assert.ok(view.reads.at(-1).checks.includes('EmptyStatementBody.blocks')); assert.ok(!view.reads.at(-1).checks.includes('EmptyStatementBody.comments'));
+  answer = { scope: { kind: 'project' }, options: { m_reportEmptyBlocks: true, commentsAreContent: false } }; await view.run('byName', { inspection: 'EmptyStatementBody' }); assert.ok(view.reads.at(-1).checks.includes('EmptyStatementBody.m_reportEmptyBlocks')); assert.ok(!view.reads.at(-1).checks.includes('EmptyStatementBody.commentsAreContent'));
   assert.match(view.said.at(-1), /^'Statement with empty body' found nothing\. 3 files inspected in Project 'shop'\.$/u); await view.act({ do: 'close' }); await assert.rejects(view.act({ do: 'rerun' }), /not there any more/u);
   await view.run('byName', { inspection: 'NoSuchThing' }); assert.match(view.said.at(-1), /^error: Rocketbrain has no check/u);
 });
@@ -189,9 +191,11 @@ test('the parts without VS Code: masks, scopes of a profile, places that follow 
   const owner = { kind: 'class', label: 'A', from: 0, start: 37, end: 38 }, quiet = new InspectedFile('x', '@SuppressWarnings({"a", "b"}) class A {}'); quiet.owners.push(owner); assert.deepEqual(suppressPlaces(quiet, { owner: 0 }), { member: undefined, type: owner }); assert.deepEqual(suppressEdit(quiet, owner, 'c'), [27, 27, ', "c"']); assert.equal(suppressEdit(quiet, owner, 'a'), undefined);
 });
 
-test('the sources of the inspector in the extension are the files of the folder', () => {
-  const folder = path.join(__dirname, '..', 'runtime', 'java-inspections'), texts = Object.fromEntries(fs.readdirSync(folder).filter(name => name.endsWith('.java')).sort().map(name => [name, fs.readFileSync(path.join(folder, name), 'utf8').replaceAll('\r\n', '\n')]));
-  const kept = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'src', 'inspections', 'java-inspector-sources.json'), 'utf8')); assert.deepEqual(Object.keys(kept), Object.keys(texts)); for (const name of Object.keys(texts)) assert.equal(kept[name].replaceAll('\r\n', '\n'), texts[name], name);
+test('the inspector is made of the files of the folder, and the options they read are kept beside it', () => {
+  const { inspectorSources, readSources } = require('../src/inspections/inspector-sources'), texts = inspectorSources();
+  assert.deepEqual(Object.keys(texts), fs.readdirSync(path.join(__dirname, '..', 'runtime', 'java-inspections')).filter(name => name.endsWith('.java')).sort()); assert.ok(Object.values(texts).every(text => text && !text.includes('\r\n')));
+  assert.deepEqual(require('../src/inspections/java-inspector-options.json'), require('../src/inspections/options').optionsIn(texts), 'scripts/build.js writes the list');
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-inspector-sources-')); try { fs.writeFileSync(path.join(work, 'B.java'), 'class B {\r\n}\r\n'); fs.writeFileSync(path.join(work, 'A.java'), 'class A {}\n'); fs.writeFileSync(path.join(work, 'notes.txt'), ''); assert.deepEqual(readSources(work), { 'A.java': 'class A {}\n', 'B.java': 'class B {\n}\n' }); } finally { fs.rmSync(work, { recursive: true, force: true }); }
 });
 
 test('the answer of the inspector is read line by line', () => {

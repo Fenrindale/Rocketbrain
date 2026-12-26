@@ -143,13 +143,13 @@ test('what try opens and catches is written over', withEngine, async t => {
 test('a variable that is only another name can go', withEngine, async t => {
   const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'rb-offers-'))), live = new LiveInspector({ engine, storage: path.join(os.tmpdir(), 'rb-inspector-of-tests'), onError: error => { throw error; } }), file = path.join(root, 'shop', 'Box.java');
   t.after(async () => { live.dispose(); await new Promise(resolve => { setTimeout(resolve, 200); }); fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
-  const fixed = async (code, given, isMeant = item => item.id === 'UnnecessaryLocalVariable') => { const text = inMethod(code, given); let all = []; await live.inspect({ path: file, text, checks: ['UnnecessaryLocalVariable'], names: [], options: {}, modules: [{ level: 21, system: engine.javaHome, sources: [root], classpath: [], roots: [root] }], texts: [] }, part => { all = (part.files.get(0) ?? []).filter(isMeant); }); return all.length ? all.map(item => [item.fix, squeezed(apply(text, item.edits)).replace(/^.*void run\([^)]*\) \{ | \} void open.*$/gu, '')]) : undefined; };
+  const fixed = async (code, given, isMeant = item => item.id === 'UnnecessaryLocalVariable') => { const text = inMethod(code, given); let all = []; await live.inspect({ path: file, text, checks: ['UnnecessaryLocalVariable', 'unused'], names: [], options: {}, modules: [{ level: 21, system: engine.javaHome, sources: [root], classpath: [], roots: [root] }], texts: [] }, part => { all = (part.files.get(0) ?? []).filter(isMeant); }); return all.length ? all.map(item => [item.fix, squeezed(apply(text, item.edits)).replace(/^.*void run\([^)]*\) \{ | \} void open.*$/gu, '')]) : undefined; };
   assert.deepEqual(await fixed('String same = name;\nopen();\nSystem.out.println(same + same);', 'String name'), [['Inline variable', 'open(); System.out.println(name + name);']]);
   for (const code of ['String same = name;\nname = "b";\nSystem.out.println(same);', 'String same = name;\nsame += "b";\nSystem.out.println(same);', 'Object same = name;\nSystem.out.println(same);', 'int same = total;\nopen();\nSystem.out.println(same);']) assert.equal(await fixed(code, 'String name'), undefined, code);
   // A variable that is only counted up is never read.
-  const spare = item => /^Remove (?:local variable 'spare'|field 'total')$/u.test(item.fix ?? '');
-  assert.deepEqual(await fixed('int spare = 1;\nspare++;\n--spare;\nspare += 2;\nopen();\nSystem.out.println(total);', '', spare), [["Remove local variable 'spare'", 'open(); System.out.println(total);']]); assert.equal(await fixed('int spare = 1;\nSystem.out.println(spare++ + total);', '', spare), undefined);
-  assert.equal((await fixed('total++;\nthis.total--;', '', spare))?.[0][0], "Remove field 'total'");
+  const spare = item => item.id === 'unused' && item.fix === 'Remove unused variable' && /'(?:spare|total)'/u.test(item.message);
+  assert.deepEqual(await fixed('int spare = 1;\nspare++;\n--spare;\nspare += 2;\nopen();\nSystem.out.println(total);', '', spare), [['Remove unused variable', 'open(); System.out.println(total);']]); assert.equal(await fixed('int spare = 1;\nSystem.out.println(spare++ + total);', '', spare), undefined);
+  assert.deepEqual(await fixed('total++;\nthis.total--;\nopen();', '', spare), [['Remove unused variable', 'open();']]);
 });
 
 test('loops, streams and fields are written over whole', withEngine, async t => {

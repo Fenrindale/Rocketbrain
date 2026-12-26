@@ -15,7 +15,7 @@ final class Intentions {
   interface Change { void to(Report.Problem p); }
   interface Choice { void to(Report.Problem p, String way); }
 
-  final Report r; final CompilationUnit unit; final String text, end; final int at; final ASTNode node; final List<Offer> offers = new ArrayList<>(); private String step;
+  final Report r; final CompilationUnit unit; final String text, end; final int at; final ASTNode node; final List<Offer> offers = new ArrayList<>();
 
   private Intentions(Report r, int at) { this.r = r; this.at = at; unit = r.unit; text = r.text; end = text.contains("\r\n") ? "\r\n" : "\n"; ASTNode found = NodeFinder.perform(unit, at, 0); node = found == null ? unit : found; }
 
@@ -67,17 +67,9 @@ final class Intentions {
   // Text.
   String text(ASTNode n) { return r.text(n); }
   String bare(Expression e) { return r.text(Code.bare(e)); }
-  /** The blanks before the first word of a line. */
-  String indent(int place) { int from = text.lastIndexOf('\n', place - 1) + 1, to = from; while (to < text.length() && (text.charAt(to) == ' ' || text.charAt(to) == '\t')) to++; return text.substring(from, to); }
+  String indent(int place) { return Common.indent(r, place); }
   String indent(ASTNode n) { return indent(n.getStartPosition()); }
-  /** One more level, as this file does it. */
-  String step() {
-    if (step != null) return step; String[] found = { null };
-    unit.accept(new ASTVisitor() { @Override public void preVisit(ASTNode n) {
-      if (found[0] != null || !(n instanceof BodyDeclaration) || !(n.getParent() instanceof AbstractTypeDeclaration)) return; String own = indent(n), outer = indent(n.getParent()); if (own.length() > outer.length() && own.startsWith(outer)) found[0] = own.substring(outer.length());
-    } });
-    return step = found[0] == null ? "    " : found[0];
-  }
+  String step() { return Common.step(r); }
   /** Lines that stood at one indentation, moved to another. The first one has none in front of it. */
   static String moved(String code, String from, String to) {
     String[] lines = code.split("(?<=\n)", -1); StringBuilder out = new StringBuilder(lines[0]);
@@ -89,8 +81,7 @@ final class Intentions {
     if (!(s instanceof Block b)) return moved(text(s), indent(s), to);
     String all = r.text(b.getStartPosition() + 1, Code.end(b) - 1), code = all.strip(); if (code.isEmpty()) return ""; return moved(code, indent(b.getStartPosition() + 1 + all.indexOf(code)), to);
   }
-  /** Statements in braces. */
-  String block(String code, String indent) { return code.isEmpty() ? "{" + end + indent + "}" : "{" + end + indent + step() + code + end + indent + "}"; }
+  String block(String code, String indent) { return Common.block(r, code, indent); }
   String block(Statement s, String indent) { return block(inside(s, indent + step()), indent); }
   boolean hasComment(int from, int to) { for (Object item : unit.getCommentList()) { ASTNode c = (ASTNode) item; if (c.getStartPosition() >= from && Code.end(c) <= to) return true; } return false; }
 
@@ -116,14 +107,9 @@ final class Intentions {
   }
   /** Whether code needs such a variable of a condition. */
   static boolean leans(ASTNode code, ASTNode on) { for (IVariableBinding v : binds(on)) if (code != null && !Code.uses(code, v).isEmpty()) return true; return false; }
-  static boolean isBoolean(Expression e) { return Code.isPrimitive(Code.type(e), "boolean") || Code.is(Code.type(e), "java.lang.Boolean"); }
   static Operator opposite(Operator o) {
     return o == Operator.EQUALS ? Operator.NOT_EQUALS : o == Operator.NOT_EQUALS ? Operator.EQUALS : o == Operator.LESS ? Operator.GREATER_EQUALS : o == Operator.GREATER_EQUALS ? Operator.LESS : o == Operator.GREATER ? Operator.LESS_EQUALS
       : o == Operator.LESS_EQUALS ? Operator.GREATER : null;
-  }
-  /** The parts of a || b || c; the parser keeps the first two in an expression of their own when a holds another sign. */
-  @SuppressWarnings("unchecked") static List<Expression> operands(InfixExpression n) {
-    List<Expression> all = new ArrayList<>(); if (n.getLeftOperand() instanceof InfixExpression first && first.getOperator() == n.getOperator()) all.addAll(operands(first)); else all.add(n.getLeftOperand()); all.add(n.getRightOperand()); all.addAll(n.extendedOperands()); return all;
   }
   /** The outermost a || b || c around a part of it. */
   static InfixExpression chain(InfixExpression n) { while (n.getParent() instanceof InfixExpression up && up.getOperator() == n.getOperator() && up.getLeftOperand() == n) n = up; return n; }
@@ -135,7 +121,7 @@ final class Intentions {
     else if (e instanceof BooleanLiteral b) { code = String.valueOf(!b.booleanValue()); rank = 16; }
     else if (e instanceof InfixExpression i && !i.hasExtendedOperands() && opposite(i.getOperator()) != null) { code = text(i.getLeftOperand()) + " " + opposite(i.getOperator()) + " " + text(i.getRightOperand()); rank = rank(opposite(i.getOperator())); }
     else if (e instanceof InfixExpression i && (i.getOperator() == Operator.CONDITIONAL_AND || i.getOperator() == Operator.CONDITIONAL_OR)) {
-      Operator other = i.getOperator() == Operator.CONDITIONAL_AND ? Operator.CONDITIONAL_OR : Operator.CONDITIONAL_AND; rank = rank(other); List<String> all = new ArrayList<>(); for (Expression item : operands(i)) all.add(not(item, rank)); code = String.join(" " + other + " ", all);
+      Operator other = i.getOperator() == Operator.CONDITIONAL_AND ? Operator.CONDITIONAL_OR : Operator.CONDITIONAL_AND; rank = rank(other); List<String> all = new ArrayList<>(); for (Expression item : Common.operands(i)) all.add(not(item, rank)); code = String.join(" " + other + " ", all);
     }
     else { code = "!" + in(e, 14); rank = 14; }
     return rank < least ? "(" + code + ")" : code;

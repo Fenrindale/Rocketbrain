@@ -11,8 +11,8 @@ final class ConditionIntentions {
   void offer() {
     InfixExpression n = i.expression(InfixExpression.class); if (n != null) { n = Intentions.chain(n); operator(n); chain(n); }
     ConditionalExpression c = i.expression(ConditionalExpression.class); if (c != null) conditional(c);
-    InfixExpression mixed = i.expression(InfixExpression.class, item -> Intentions.operands(item).stream().anyMatch(part -> isMixed(item, part)));
-    if (mixed != null) i.offer("Add clarifying parentheses", p -> { for (Expression part : Intentions.operands(mixed)) if (isMixed(mixed, part)) p.fix("", part, "(" + i.text(part) + ")"); });
+    InfixExpression mixed = i.expression(InfixExpression.class, item -> Common.operands(item).stream().anyMatch(part -> isMixed(item, part)));
+    if (mixed != null) i.offer("Add clarifying parentheses", p -> { for (Expression part : Common.operands(mixed)) if (isMixed(mixed, part)) p.fix("", part, "(" + i.text(part) + ")"); });
     else if (c != null && (c.getExpression() instanceof InfixExpression || c.getExpression() instanceof InstanceofExpression)) { Expression test = c.getExpression(); i.offer("Add clarifying parentheses", test, "(" + i.text(test) + ")"); }
     expand();
   }
@@ -23,7 +23,7 @@ final class ConditionIntentions {
   private int nearest(List<Expression> all) { for (int k = 1; k < all.size(); k++) if (i.at <= all.get(k).getStartPosition()) return k; return all.size() - 1; }
 
   private void operator(InfixExpression n) {
-    Operator o = n.getOperator(); List<Expression> all = Intentions.operands(n); int at = nearest(all), rank = Intentions.rank(o);
+    Operator o = n.getOperator(); List<Expression> all = Common.operands(n); int at = nearest(all), rank = Intentions.rank(o);
     if (Intentions.opposite(o) != null && all.size() == 2) {
       Operator other = turned(o); i.offer(other == o ? "Flip '" + o + "'" : "Flip '" + o + "' to '" + other + "'", n, i.in(all.get(1), rank) + " " + other + " " + i.in(all.get(0), rank + 1));
       ASTNode up = n.getParent(); while (up instanceof ParenthesizedExpression) up = up.getParent(); Operator not = Intentions.opposite(o); String code = i.text(all.get(0)) + " " + not + " " + i.text(all.get(1));
@@ -42,7 +42,7 @@ final class ConditionIntentions {
   private String asked(Expression e) { return Code.bare(e) instanceof MethodInvocation m && Code.calls(m, "java.lang.String", "equals") && m.getExpression() != null && Code.isEffectFree(m.getExpression()) && ((Expression) m.arguments().get(0)).resolveConstantExpressionValue() instanceof String ? i.bare(m.getExpression()) : null; }
   /** name.equals("a") || name.equals("b") → NAMES.contains(name) */
   private void chain(InfixExpression n) {
-    if (i.r.level < 9 || n.getOperator() != Operator.CONDITIONAL_OR) return; List<Expression> all = Intentions.operands(n); int at = 0; while (at < all.size() - 1 && i.at > Code.end(all.get(at))) at++; String one = asked(all.get(at)); if (one == null) return;
+    if (i.r.level < 9 || n.getOperator() != Operator.CONDITIONAL_OR) return; List<Expression> all = Common.operands(n); int at = 0; while (at < all.size() - 1 && i.at > Code.end(all.get(at))) at++; String one = asked(all.get(at)); if (one == null) return;
     int from = at, to = at; while (from > 0 && one.equals(asked(all.get(from - 1)))) from--; while (to < all.size() - 1 && one.equals(asked(all.get(to + 1)))) to++; if (from == to) return;
     List<String> given = new ArrayList<>(); List<Object> values = new ArrayList<>(); Expression name = null; for (Expression item : all.subList(from, to + 1)) { MethodInvocation m = (MethodInvocation) Code.bare(item); Expression value = (Expression) m.arguments().get(0); name = Code.bare(m.getExpression()); given.add(i.text(value)); if (values.contains(value.resolveConstantExpressionValue())) return; values.add(value.resolveConstantExpressionValue()); }
     int start = all.get(from).getStartPosition(), stop = Code.end(all.get(to)); if (i.hasComment(start, stop)) return; String list = "(" + String.join(", ", given) + ")", last = ".contains(" + one + ")"; if (given.size() > 2) i.offer("Fold expression into Stream chain", p -> p.fix("", start, stop, "~java.util.List.of" + list + last));
@@ -68,7 +68,7 @@ final class ConditionIntentions {
   private void conditional(ConditionalExpression n) {
     Expression test = n.getExpression(), yes = n.getThenExpression(), no = n.getElseExpression(); if (Code.bare(yes) == null || Code.bare(no) == null) return; absent(n);
     i.offer("Flip '?:'", n, i.not(test, 4) + " ? " + i.in(no, 3) + " : " + i.in(yes, 3));
-    if (Intentions.isBoolean(n) && !Code.isNull(yes) && !Code.isNull(no)) {
+    if (Common.isTruth(n) && !Code.isNull(yes) && !Code.isNull(no)) {
       i.offer("Negate '?:'", n, "!(" + i.in(test, 4) + " ? " + i.not(yes, 3) + " : " + i.not(no, 3) + ")");
       i.offer("Replace '?:' with boolean expression", n, i.wrapped(joined(test, yes, no), 4, n));
     }

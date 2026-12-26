@@ -82,17 +82,16 @@ test('the engine reports what the profile turns on, and looks again after a chan
     lsp.notify('initialized', {});
     lsp.notify('workspace/didChangeConfiguration', { settings: first });
     lsp.notify('textDocument/didOpen', { textDocument: { uri, languageId: 'java', version: 1, text: source } });
-    // 268435844: the import is never used; 536870973: the value of the local variable is not used.
-    await until(() => problems()?.length >= 2, 120000);
-    assert.deepEqual(problems(), ['268435844', '536870973']);
+    // 268435844: the import is never used. The variable that nothing reads is left to the inspector of Rocketbrain.
+    await until(() => problems()?.length >= 1, 120000);
+    assert.deepEqual(problems(), ['268435844']);
     const tool = (id, on) => `<inspection_tool class="${id}" enabled="${on}" level="WARNING" enabled_by_default="${on}" />`;
     host.disk.set(`${IDEA}Project_Default.xml`, `<component name="InspectionProjectProfileManager"><profile version="1.0"><option name="myName" value="Project Default" />${tool('UNUSED_IMPORT', false)}</profile></component>`);
     await host.api.refresh();
     const url = await preferences();
     assert.notEqual(url, first.java.settings.url);
     lsp.notify('workspace/didChangeConfiguration', { settings: settings(url) });
-    await until(() => problems()?.length === 1, 60000);
-    assert.deepEqual(problems(), ['536870973']);
+    await until(() => problems()?.length === 0, 60000);
 
     // Reformat Code lays the text out as the same file tells.
     const crate = pathToFileURL(path.join(path.dirname(file), 'Crate.java')).href; lsp.notify('textDocument/didOpen', { textDocument: { uri: crate, languageId: 'java', version: 1, text: braces } });

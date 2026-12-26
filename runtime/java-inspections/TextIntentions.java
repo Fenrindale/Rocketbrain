@@ -34,7 +34,7 @@ final class TextIntentions {
   void offer() {
     Expression literal = i.node instanceof StringLiteral || i.node instanceof TextBlock ? (Expression) i.node : null; if (literal instanceof StringLiteral s) literal(s); if (literal instanceof TextBlock t) i.offer("Replace with regular string literal", t, quoted(t.getLiteralValue()).replaceAll("(?<!\\\\)((?:\\\\\\\\)*)\\\\n(?=.)", "$1\\\\n\" +" + java.util.regex.Matcher.quoteReplacement(end + i.indent(t) + i.step() + i.step()) + "\""));
     InfixExpression sum = i.expression(InfixExpression.class, n -> n.getOperator() == Operator.PLUS && Code.isString(n)); if (sum != null) { while (sum.getParent() instanceof InfixExpression up && up.getOperator() == Operator.PLUS && Code.isString(up)) sum = up; concatenation(sum); }
-    if (i.node instanceof CharacterLiteral c && Code.outmost(c).getParent() instanceof InfixExpression up && Code.isString(up)) i.offer("Replace character literal with string", c, quoted(String.valueOf(c.charValue())));
+    if (i.node instanceof CharacterLiteral c && Code.outmost(c).getParent() instanceof InfixExpression up && Code.isString(up)) i.offer("Replace character literal with string", c, quoted(LanguageTexts.value(c)));
     MethodInvocation format = i.expression(MethodInvocation.class, m -> Code.calls(m, "java.lang.String", "format")); if (format != null && (i.on(format.getName()) || literal != null)) formatted(format);
     lines(); wrapped();
   }
@@ -61,7 +61,7 @@ final class TextIntentions {
   }
 
   private void concatenation(InfixExpression n) {
-    List<Expression> all = Intentions.operands(n); boolean constant = n.resolveConstantExpressionValue() != null, plain = all.stream().allMatch(item -> Code.bare(item) instanceof StringLiteral); if (all.stream().noneMatch(item -> Code.bare(item) instanceof StringLiteral || Code.bare(item) instanceof CharacterLiteral || Code.bare(item) instanceof NumberLiteral)) return;
+    List<Expression> all = Common.operands(n); boolean constant = n.resolveConstantExpressionValue() != null, plain = all.stream().allMatch(item -> Code.bare(item) instanceof StringLiteral); if (all.stream().noneMatch(item -> Code.bare(item) instanceof StringLiteral || Code.bare(item) instanceof CharacterLiteral || Code.bare(item) instanceof NumberLiteral)) return;
     i.copy("Copy string concatenation text to the clipboard", all.stream().map(item -> Code.bare(item) instanceof StringLiteral s ? s.getLiteralValue() : item.resolveConstantExpressionValue() != null ? String.valueOf(item.resolveConstantExpressionValue()) : "?").reduce("", String::concat));
     // Two literals around the sign at the caret become one.
     for (int k = 1; k < all.size(); k++) if (i.at >= Code.end(all.get(k - 1)) && i.at <= all.get(k).getStartPosition() && all.get(k - 1) instanceof StringLiteral a && all.get(k) instanceof StringLiteral b) i.offer("Join concatenated string literals", p -> p.fix("", a.getStartPosition(), Code.end(b), i.text(a).substring(0, a.getLength() - 1) + i.text(b).substring(1)));
@@ -69,7 +69,7 @@ final class TextIntentions {
     StringBuilder out = new StringBuilder("new StringBuilder()"); for (Piece item : pieces(all)) out.append(".append(").append(item.code).append(")"); i.offer("Replace '+' with 'StringBuilder.append()'", n, out.append(".toString()").toString());
     StringBuilder format = new StringBuilder(), message = new StringBuilder(); List<String> values = new ArrayList<>();
     for (Piece item : pieces(all)) {
-      if (item.own instanceof StringLiteral s) { String own = i.text(s), text = own.substring(1, own.length() - 1); format.append(text.replace("%", "%%")); message.append(text.replace("'", "''").replace("{", "'{'")); continue; } if (item.own instanceof CharacterLiteral c) { String text = quoted(String.valueOf(c.charValue())); text = text.substring(1, text.length() - 1); format.append(text.replace("%", "%%")); message.append(text.replace("'", "''").replace("{", "'{'")); continue; }
+      if (item.own instanceof StringLiteral s) { String own = i.text(s), text = own.substring(1, own.length() - 1); format.append(text.replace("%", "%%")); message.append(text.replace("'", "''").replace("{", "'{'")); continue; } if (item.own instanceof CharacterLiteral c) { String text = quoted(LanguageTexts.value(c)); text = text.substring(1, text.length() - 1); format.append(text.replace("%", "%%")); message.append(text.replace("'", "''").replace("{", "'{'")); continue; }
       ITypeBinding t = item.type; format.append(t != null && Code.isWhole(t) && !t.getName().equals("char") || Code.is(t, "java.lang.Integer", "java.lang.Long", "java.lang.Short", "java.lang.Byte") ? "%d" : Code.isPrimitive(t, "char") ? "%c" : "%s"); message.append('{').append(values.size()).append('}'); values.add(item.code);
     }
     String with = String.join(", ", values); if (i.r.level >= 15) i.offer("Replace '+' with 'formatted()'", n, "\"" + format + "\".formatted(" + with + ")"); else if (!constant) i.offer("Replace '+' with 'String.format()'", n, "String.format(\"" + format + "\", " + with + ")");

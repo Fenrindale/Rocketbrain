@@ -19,7 +19,7 @@ const expected = new Set(['[Content_Types].xml', 'extension.vsixmanifest', ...[
   'package.json', 'readme.md', 'NOTICE.txt', 'THIRD-PARTY-LICENSES.txt',
   'dist/java-quality-gate.js', 'dist/ide-mcp-server.js',
   'dist/extension.js', 'dist/engine-install-worker.js', 'dist/worker.js', 'dist/sqlite-edit-worker.js', 'dist/sqlite-console-worker.js', 'dist/http-script-worker.js', 'dist/sql-wasm.wasm', 'dist/results.js', 'dist/results.css', 'dist/data-compare.js', 'dist/data-compare.css',
-  'dist/java-async/TaskTrace.java', 'dist/java-async/ReactorTaskTrace.java',
+  'dist/java-inspections.json', 'dist/java-async/TaskTrace.java', 'dist/java-async/ReactorTaskTrace.java',
   'dist/spring-registration/RegistrationTrace.java', 'dist/spring-registration/BootServletRegistrationTrace.java',
   'dist/java-debug/LocalValueInspection.java', 'dist/java-debug/CoroutineFrameWatch.java',
   'dist/java-debug/KotlinWatchEvaluation.java',

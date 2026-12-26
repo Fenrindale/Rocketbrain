@@ -38,7 +38,7 @@ final class FunctionIntentions {
   private void anonymous(LambdaExpression n) {
     ITypeBinding t = n.resolveTypeBinding(); IMethodBinding m = Code.single(t); List<ITypeBinding> own = parameters(n); if (own.contains(null) || t.isIntersectionType()) return; String in = i.indent(n), one = in + i.step(), two = one + i.step(); List<String> parts = new ArrayList<>(); for (int k = 0; k < own.size(); k++) parts.add(i.type(own.get(k)) + " " + name(n.parameters().get(k)));
     String result = isVoid(m) ? "void" : i.type(n.resolveMethodBinding() == null ? m.getReturnType() : n.resolveMethodBinding().getReturnType()), thrown = m.getExceptionTypes().length == 0 ? "" : " throws " + java.util.Arrays.stream(m.getExceptionTypes()).map(i::type).collect(Collectors.joining(", "));
-    ITypeBinding outer = around(n); List<ThisExpression> selves = new ArrayList<>(); n.getBody().accept(new ASTVisitor() { @Override public boolean visit(ThisExpression x) { if (x.getQualifier() == null) selves.add(x); return false; } @Override public boolean visit(AnonymousClassDeclaration x) { return false; } @Override public boolean visit(TypeDeclaration x) { return false; } }); if (!selves.isEmpty() && (outer == null || outer.isAnonymous())) return;
+    ITypeBinding outer = LayoutLambdas.around(n); List<ThisExpression> selves = new ArrayList<>(); n.getBody().accept(new ASTVisitor() { @Override public boolean visit(ThisExpression x) { if (x.getQualifier() == null) selves.add(x); return false; } @Override public boolean visit(AnonymousClassDeclaration x) { return false; } @Override public boolean visit(TypeDeclaration x) { return false; } }); if (!selves.isEmpty() && (outer == null || outer.isAnonymous())) return;
     String code; if (n.getBody() instanceof Expression e) code = (isVoid(m) ? "" : "return ") + Intentions.moved(i.with(Code.bare(e), selves, x -> outer.getName() + ".this"), in, two) + ";";
     else { String all = i.with(n.getBody(), selves, x -> outer.getName() + ".this").strip(); all = all.substring(1, all.length() - 1); String inner = all.strip(); int first = n.getBody().getStartPosition() + 1; while (first < i.text.length() && Character.isWhitespace(i.text.charAt(first))) first++; code = inner.isEmpty() ? "" : Intentions.moved(inner, i.indent(first), two); }
     i.offer("Replace lambda with anonymous class", n, "new " + made(t) + "() {" + end + one + "@Override" + end + one + "public " + result + " " + m.getName() + "(" + String.join(", ", parts) + ")" + thrown + " " + i.block(code, one) + end + in + "}");
@@ -48,7 +48,6 @@ final class FunctionIntentions {
     if (!t.isParameterizedType()) return i.type(t); StringBuilder out = new StringBuilder(i.type(t.getErasure())).append('<');
     for (ITypeBinding item : t.getTypeArguments()) out.append(out.charAt(out.length() - 1) == '<' ? "" : ", ").append(i.type(item.isWildcardType() ? item.getBound() : item)); return out.append('>').toString();
   }
-  private static ITypeBinding around(ASTNode n) { for (ASTNode up = n.getParent(); up != null; up = up.getParent()) if (up instanceof AbstractTypeDeclaration d) return d.resolveBinding(); else if (up instanceof AnonymousClassDeclaration a) return a.resolveBinding(); return null; }
 
   /** The code of a lambda becomes a method of the class. */
   private void extract(LambdaExpression n) {
@@ -109,7 +108,7 @@ final class FunctionIntentions {
   private static boolean isFilter(ASTNode n) { return Code.calls(n, "java.util.stream.BaseStream", "filter") && ((MethodInvocation) n).arguments().size() == 1 && ((MethodInvocation) n).arguments().get(0) instanceof LambdaExpression l && l.getBody() instanceof Expression && l.parameters().size() == 1; }
   private void filters(LambdaExpression n, MethodInvocation call) {
     if (n != null && isFilter(n.getParent()) && Code.bare((Expression) (n.getBody() instanceof Expression e ? e : null)) instanceof InfixExpression e && e.getOperator() == Operator.CONDITIONAL_AND && i.node == e) {
-      List<Expression> all = Intentions.operands(e); int cut = 1; while (cut < all.size() - 1 && i.at > all.get(cut).getStartPosition()) cut++; String head = i.r.text(n.getStartPosition(), n.getBody().getStartPosition()), first = cut == 1 ? i.bare(all.get(0)) : i.r.text(all.get(0).getStartPosition(), Code.end(all.get(cut - 1))), second = cut == all.size() - 1 ? i.bare(all.get(cut)) : i.r.text(all.get(cut).getStartPosition(), Code.end(all.get(all.size() - 1)));
+      List<Expression> all = Common.operands(e); int cut = 1; while (cut < all.size() - 1 && i.at > all.get(cut).getStartPosition()) cut++; String head = i.r.text(n.getStartPosition(), n.getBody().getStartPosition()), first = cut == 1 ? i.bare(all.get(0)) : i.r.text(all.get(0).getStartPosition(), Code.end(all.get(cut - 1))), second = cut == all.size() - 1 ? i.bare(all.get(cut)) : i.r.text(all.get(cut).getStartPosition(), Code.end(all.get(all.size() - 1)));
       for (Expression x : all.subList(0, cut)) for (Expression y : all.subList(cut, all.size())) if (Intentions.leans(y, x)) return;
       i.offer("Split into filter chain", n, head + first + ").filter(" + head + second);
     }

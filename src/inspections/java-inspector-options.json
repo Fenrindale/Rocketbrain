@@ -1,0 +1,558 @@
+{
+ "Anonymous2MethodRef": [
+  "reportNotAnnotatedInterfaces"
+ ],
+ "AssignmentToMethodParameter": [
+  "ignoreTransformationOfOriginalParameter"
+ ],
+ "AutoBoxing": [
+  "ignoreAddedToCollection"
+ ],
+ "AutoCloseableResource": [
+  "ignoredTypes",
+  "ignoreFromMethodCall",
+  "ignoreGettersReturningResource"
+ ],
+ "CStyleArrayDeclaration": [
+  "ignoreVariables"
+ ],
+ "CachedNumberConstructorCall": [
+  "ignoreStringArguments",
+  "reportOnlyWhenDeprecated"
+ ],
+ "CatchMayIgnoreException": [
+  "m_ignoreCatchBlocksWithComments"
+ ],
+ "ClassCanBeRecord": [
+  "noHighlightingFixAvailable",
+  "myIgnoredAnnotations"
+ ],
+ "ClassEscapesItsScope": [
+  "checkPublicApi",
+  "checkPackageLocal"
+ ],
+ "CloneDeclaresCloneNotSupported": [
+  "onlyWarnOnProtectedClone"
+ ],
+ "CloneableImplementsClone": [
+  "m_ignoreCloneableDueToInheritance",
+  "ignoreWhenCloneCalled"
+ ],
+ "CollectionAddAllCanBeReplacedWithConstructor": [
+  "myCollectionClassesRequiringCapacity"
+ ],
+ "CommentedOutCode": [
+  "minLines"
+ ],
+ "ConditionalBreakInInfiniteLoop": [
+  "noConversionToDoWhile",
+  "allowConditionFusion",
+  "suggestConversionWhenIfIsASingleStmtInLoop"
+ ],
+ "ConditionalCanBePushedInsideExpression": [
+  "ignoreSingleArgument"
+ ],
+ "ConditionalExpression": [
+  "ignoreSimpleAssignmentsAndReturns",
+  "ignoreExpressionContext"
+ ],
+ "ConfusingElse": [
+  "reportWhenNoStatementFollow"
+ ],
+ "ConstantExpression": [
+  "skipIfContainsReferenceExpression",
+  "reportOnlyCompileTimeConstants"
+ ],
+ "ConstantValue": [
+  "DONT_REPORT_TRUE_ASSERT_STATEMENTS",
+  "IGNORE_ASSERT_STATEMENTS",
+  "REPORT_CONSTANT_REFERENCE_VALUES"
+ ],
+ "Convert2Lambda": [
+  "reportNotAnnotatedInterfaces"
+ ],
+ "DanglingJavadoc": [
+  "ignoreCopyright"
+ ],
+ "DataFlowIssue": [
+  "REPORT_NULLS_PASSED_TO_NOT_NULL_PARAMETER",
+  "REPORT_NULLABLE_METHODS_RETURNING_NOT_NULL",
+  "IGNORE_ASSERT_STATEMENTS"
+ ],
+ "Deprecation": [
+  "IGNORE_INSIDE_DEPRECATED",
+  "IGNORE_IMPORT_STATEMENTS",
+  "IGNORE_ABSTRACT_DEPRECATED_OVERRIDES",
+  "IGNORE_METHODS_OF_DEPRECATED",
+  "IGNORE_IN_SAME_OUTERMOST_CLASS"
+ ],
+ "DivideByZero": [
+  "reportMayBeZero"
+ ],
+ "DuplicateCondition": [
+  "ignoreSideEffectConditions"
+ ],
+ "DuplicateExpressions": [
+  "complexityThreshold"
+ ],
+ "DuplicateThrows": [
+  "ignoreSubclassing"
+ ],
+ "EmptyStatementBody": [
+  "m_reportEmptyBlocks",
+  "commentsAreContent"
+ ],
+ "EnhancedSwitchMigration": [
+  "myWarnOnlyOnExpressionConversion",
+  "myMaxNumberStatementsForBranch"
+ ],
+ "EnumSwitchStatementWhichMissesCases": [
+  "ignoreSwitchStatementsWithDefault"
+ ],
+ "EqualsBetweenInconvertibleTypes": [
+  "WARN_IF_NO_MUTUAL_SUBCLASS_FOUND"
+ ],
+ "EqualsReplaceableByObjectsCall": [
+  "checkNotNull"
+ ],
+ "ExplicitArrayFilling": [
+  "mySuggestSetAll"
+ ],
+ "ExplicitToImplicitClassMigration": [
+  "convertToIo"
+ ],
+ "ExpressionComparedToItself": [
+  "ignoreSideEffectConditions"
+ ],
+ "FieldCanBeLocal": [
+  "IGNORE_FIELDS_USED_IN_MULTIPLE_METHODS"
+ ],
+ "FieldHidesSuperclassField": [
+  "m_ignoreInvisibleFields",
+  "ignoreStaticFields"
+ ],
+ "ForCanBeForeach": [
+  "REPORT_INDEXED_LOOP",
+  "ignoreUntypedCollections"
+ ],
+ "ForLoopReplaceableByWhile": [
+  "m_ignoreLoopsWithoutConditions"
+ ],
+ "FuseStreamOperations": [
+  "myStrictMode"
+ ],
+ "HardCodedStringLiteral": [
+  "nonNlsCommentPattern",
+  "ignoreForAssertStatements",
+  "ignoreForJUnitAsserts",
+  "ignoreAssignedToConstants",
+  "ignoreToString",
+  "ignoreForEnumConstants",
+  "ignoreForExceptionConstructors",
+  "ignoreForSpecifiedExceptionConstructors",
+  "ignoreForClassReferences",
+  "ignoreForPropertyKeyReferences",
+  "ignoreForNonAlpha",
+  "nonNlsLiteralPattern"
+ ],
+ "IfCanBeSwitch": [
+  "minimumBranches",
+  "suggestIntSwitches",
+  "suggestEnumSwitches",
+  "onlySuggestNullSafe"
+ ],
+ "IfStatementWithIdenticalBranches": [
+  "myHighlightWhenLastStatementIsCall",
+  "myHighlightElseIf"
+ ],
+ "IgnoreResultOfCall": [
+  "m_reportAllNonLibraryCalls"
+ ],
+ "InfiniteLoopStatement": [
+  "myIgnoreInThreadTopLevel"
+ ],
+ "InnerClassMayBeStatic": [
+  "ignorableAnnotations"
+ ],
+ "IntegerMultiplicationImplicitCastToLong": [
+  "ignoreNonOverflowingCompileTimeConstants"
+ ],
+ "Java8MapApi": [
+  "mySuggestMapComputeIfAbsent",
+  "mySuggestMapGetOrDefault",
+  "mySuggestMapPutIfAbsent",
+  "mySuggestMapMerge",
+  "mySuggestMapReplaceAll",
+  "myTreatGetNullAsContainsKey",
+  "mySideEffects"
+ ],
+ "Java9CollectionFactory": [
+  "IGNORE_NON_CONSTANT",
+  "SUGGEST_MAP_OF_ENTRIES"
+ ],
+ "JavaReflectionMemberAccess": [
+  "ignoredClassNames",
+  "checkMemberExistsInNonFinalClasses"
+ ],
+ "JavadocDeclaration": [
+  "ADDITIONAL_TAGS",
+  "IGNORE_THROWS_DUPLICATE",
+  "IGNORE_SELF_REFS",
+  "IGNORE_DEPRECATED_ELEMENTS"
+ ],
+ "JavadocReference": [
+  "REPORT_INACCESSIBLE"
+ ],
+ "LocalVariableHidingMemberVariable": [
+  "m_ignoreInvisibleFields",
+  "m_ignoreStaticMethods"
+ ],
+ "LoggerInitializedWithForeignClass": [
+  "loggerFactoryClassNames",
+  "loggerFactoryMethodNames",
+  "ignoreSuperClass",
+  "ignoreNonPublicClasses",
+  "ignoreNotFinalField"
+ ],
+ "LoggingSimilarMessage": [
+  "myMinTextLength"
+ ],
+ "LoopConditionNotUpdatedInsideLoop": [
+  "ignorePossibleNonLocalChanges"
+ ],
+ "LoopStatementsThatDontLoop": [
+  "ignoreForeach"
+ ],
+ "MalformedFormatString": [
+  "classNames",
+  "methodNames"
+ ],
+ "ManualMinMaxCalculation": [
+  "disableForNonIntegralTypes"
+ ],
+ "MarkedForRemoval": [
+  "IGNORE_IN_SAME_OUTERMOST_CLASS"
+ ],
+ "MathClampMigration": [
+  "braveMode"
+ ],
+ "MethodCanBeVariableArityMethod": [
+  "ignoreByteAndShortArrayParameters",
+  "ignoreAllPrimitiveArrayParameters",
+  "ignoreOverridingMethods",
+  "onlyReportPublicMethods",
+  "ignoreMultipleArrayParameters",
+  "ignoreMultiDimensionalArrayParameters"
+ ],
+ "MethodMayBeStatic": [
+  "m_onlyPrivateOrFinal",
+  "m_ignoreEmptyMethods",
+  "m_ignoreDefaultMethods"
+ ],
+ "MigrateToJavaLangIo": [
+  "processOrdinaryClasses",
+  "processImplicitClasses"
+ ],
+ "MismatchedCollectionQueryUpdate": [
+  "queryNames",
+  "updateNames",
+  "ignoredClasses"
+ ],
+ "MissingJavadoc": [
+  "IGNORE_DEPRECATED_ELEMENTS",
+  "IGNORE_ACCESSORS",
+  "PACKAGE_SETTINGS.ENABLED",
+  "PACKAGE_SETTINGS.REQUIRED_TAGS.@author",
+  "PACKAGE_SETTINGS.REQUIRED_TAGS.@version",
+  "PACKAGE_SETTINGS.REQUIRED_TAGS.@since",
+  "TOP_LEVEL_CLASS_SETTINGS.ENABLED",
+  "TOP_LEVEL_CLASS_SETTINGS.MINIMAL_VISIBILITY",
+  "TOP_LEVEL_CLASS_SETTINGS.REQUIRED_TAGS.@author",
+  "TOP_LEVEL_CLASS_SETTINGS.REQUIRED_TAGS.@version",
+  "TOP_LEVEL_CLASS_SETTINGS.REQUIRED_TAGS.@since",
+  "TOP_LEVEL_CLASS_SETTINGS.REQUIRED_TAGS.@param",
+  "METHOD_SETTINGS.ENABLED",
+  "METHOD_SETTINGS.MINIMAL_VISIBILITY",
+  "METHOD_SETTINGS.REQUIRED_TAGS.@return",
+  "METHOD_SETTINGS.REQUIRED_TAGS.@param",
+  "METHOD_SETTINGS.REQUIRED_TAGS.@throws or @exception",
+  "FIELD_SETTINGS.ENABLED",
+  "FIELD_SETTINGS.MINIMAL_VISIBILITY",
+  "INNER_CLASS_SETTINGS.ENABLED",
+  "INNER_CLASS_SETTINGS.MINIMAL_VISIBILITY",
+  "INNER_CLASS_SETTINGS.REQUIRED_TAGS.@param"
+ ],
+ "MissingOverrideAnnotation": [
+  "ignoreObjectMethods",
+  "ignoreAnonymousClassMethods",
+  "warnInSuper"
+ ],
+ "MissortedModifiers": [
+  "m_requireAnnotationsFirst"
+ ],
+ "MultipleVariablesInDeclaration": [
+  "ignoreForLoopDeclarations",
+  "onlyWarnArrayDimensions"
+ ],
+ "NewClassNamingConvention": [
+  "JUnitTestClassNamingConvention",
+  "JUnitTestClassNamingConvention.m_regex",
+  "JUnitTestClassNamingConvention.m_minLength",
+  "JUnitTestClassNamingConvention.m_maxLength"
+ ],
+ "NonFinalFieldInEnum": [
+  "onlyWarnWhenQuickFix"
+ ],
+ "NotNullFieldNotInitialized": [
+  "IGNORE_IMPLICITLY_WRITTEN_FIELDS",
+  "IGNORE_FIELDS_WRITTEN_IN_SETUP"
+ ],
+ "NullableProblems": [
+  "REPORT_NULLABLE_RETURN_OVERRIDES_NOTNULL",
+  "REPORT_NOTNULL_PARAMETER_OVERRIDES_NULLABLE",
+  "REPORT_NOT_ANNOTATED_METHOD_OVERRIDES_NOTNULL",
+  "IGNORE_EXTERNAL_SUPER_NOTNULL",
+  "REPORT_NOT_ANNOTATED_GETTER",
+  "REPORT_NULLABILITY_ANNOTATION_ON_LOCALS",
+  "REPORT_REDUNDANT_NULLABILITY_ANNOTATION_IN_THE_SCOPE_OF_ANNOTATED_CONTAINER"
+ ],
+ "NumericOverflow": [
+  "ignoreLeftShiftWithNegativeResult"
+ ],
+ "OptionalAssignedToNull": [
+  "WARN_ON_COMPARISON"
+ ],
+ "ParameterHidingMemberVariable": [
+  "m_ignoreForPropertySetters",
+  "m_ignoreInvisibleFields",
+  "m_ignoreForConstructors",
+  "m_ignoreForAbstractMethods",
+  "m_ignoreStaticMethodParametersHidingInstanceFields"
+ ],
+ "PatternVariableCanBeUsed": [
+  "reportAlsoCastWithIntroducingNewVariable"
+ ],
+ "PatternVariablesCanBeReplacedWithCast": [
+  "tryToPreserveUnusedVariables"
+ ],
+ "PointlessArithmeticExpression": [
+  "m_ignoreExpressionsContainingConstants"
+ ],
+ "PointlessBitwiseExpression": [
+  "m_ignoreExpressionsContainingConstants"
+ ],
+ "PointlessBooleanExpression": [
+  "m_ignoreExpressionsContainingConstants"
+ ],
+ "PublicField": [
+  "ignorableAnnotations",
+  "ignoreEnums"
+ ],
+ "RawUseOfParameterizedType": [
+  "ignoreObjectConstruction",
+  "ignoreTypeCasts",
+  "ignoreUncompilable",
+  "ignoreParametersOfOverridingMethods"
+ ],
+ "RedundantExplicitVariableType": [
+  "suggestForLiteralsAndNewExpressions"
+ ],
+ "RedundantImplements": [
+  "ignoreSerializable",
+  "ignoreCloneable"
+ ],
+ "RedundantStreamOptionalCall": [
+  "USELESS_BOXING_IN_STREAM_MAP"
+ ],
+ "RefusedBequest": [
+  "annotations",
+  "ignoreDefaultSuperMethods"
+ ],
+ "ReplaceAssignmentWithOperatorAssignment": [
+  "ignoreLazyOperators",
+  "ignoreObscureOperators"
+ ],
+ "ReplaceNullCheck": [
+  "noWarningReplacementBigger"
+ ],
+ "ResultOfObjectAllocationIgnored": [
+  "ignoredClasses"
+ ],
+ "SameParameterValue": [
+  "highestModifier",
+  "minimalUsageCount"
+ ],
+ "SequencedCollectionMethodCanBeUsed": [
+  "m_ignoreExpressionsContainingConstants"
+ ],
+ "SerializableHasSerialVersionUIDField": [
+  "superClassList",
+  "ignoreAnonymousInnerClasses"
+ ],
+ "SimplifiableIfStatement": [
+  "DONT_WARN_ON_TERNARY",
+  "DONT_WARN_ON_CHAINED_ID"
+ ],
+ "SizeReplaceableByIsEmpty": [
+  "ignoredTypes",
+  "ignoreNegations"
+ ],
+ "SortedCollectionWithNonComparableKeys": [
+  "IGNORE_TYPE_PARAMETERS"
+ ],
+ "StringConcatenationArgumentToLogCall": [
+  "warnLevel"
+ ],
+ "StringEqualsEmptyString": [
+  "SUPPRESS_FOR_VALUES_WHICH_COULD_BE_NULL"
+ ],
+ "StringOperationCanBeSimplified": [
+  "ignoreStringConstructor",
+  "ignoreSingleArgSubstring"
+ ],
+ "StringRepeatCanBeUsed": [
+  "ADD_MATH_MAX"
+ ],
+ "SuspiciousIntegerDivAssignment": [
+  "myReportPossiblyExactDivision"
+ ],
+ "SuspiciousMethodCalls": [
+  "REPORT_CONVERTIBLE_METHOD_CALLS"
+ ],
+ "SwitchStatementWithTooFewBranches": [
+  "m_limit",
+  "ignorePatternSwitch"
+ ],
+ "SwitchStatementsWithoutDefault": [
+  "m_ignoreFullyCoveredEnums"
+ ],
+ "SystemOutErr": [
+  "myErrLogLevel",
+  "myOutLogLevel"
+ ],
+ "TextBlockMigration": [
+  "mySuggestLiteralReplacement"
+ ],
+ "ToArrayCallWithZeroLengthArrayArgument": [
+  "myMode"
+ ],
+ "TooBroadScope": [
+  "m_onlyLookAtBlocks",
+  "m_allowConstructorAsInitializer"
+ ],
+ "TrivialIf": [
+  "ignoreChainedIf",
+  "ignoreAssertStatements"
+ ],
+ "TrivialStringConcatenation": [
+  "skipIfNecessary"
+ ],
+ "TryWithIdenticalCatches": [
+  "ignoreBlocksWithDifferentComments"
+ ],
+ "TypeParameterExtendsObject": [
+  "ignoreAnnotatedObject"
+ ],
+ "UNCHECKED_WARNING": [
+  "IGNORE_UNCHECKED_ASSIGNMENT",
+  "IGNORE_UNCHECKED_GENERICS_ARRAY_CREATION",
+  "IGNORE_UNCHECKED_CALL",
+  "IGNORE_UNCHECKED_CAST",
+  "IGNORE_UNCHECKED_OVERRIDING"
+ ],
+ "UnaryPlus": [
+  "onlyReportInsideBinaryExpression"
+ ],
+ "UnnecessarilyQualifiedInnerClassAccess": [
+  "ignoreReferencesNeedingImport"
+ ],
+ "UnnecessaryBlockStatement": [
+  "ignoreSwitchBranches"
+ ],
+ "UnnecessaryBoxing": [
+  "onlyReportSuperfluouslyBoxed"
+ ],
+ "UnnecessaryCallToStringValueOf": [
+  "reportWithEmptyString"
+ ],
+ "UnnecessaryContinue": [
+  "ignoreInThenBranch"
+ ],
+ "UnnecessaryDefault": [
+  "onlyReportSwitchExpressions"
+ ],
+ "UnnecessaryLocalVariable": [
+  "m_ignoreImmediatelyReturnedVariables",
+  "m_ignoreAnnotatedVariablesNew"
+ ],
+ "UnnecessaryParentheses": [
+  "ignoreClarifyingParentheses",
+  "ignoreParenthesesOnConditionals",
+  "ignoreParenthesesOnLambdaParameter"
+ ],
+ "UnnecessaryReturn": [
+  "ignoreInThenBranch"
+ ],
+ "UnnecessarySemicolon": [
+  "ignoreAfterEnumConstants"
+ ],
+ "UnnecessaryStringEscape": [
+  "reportChars"
+ ],
+ "UnnecessaryToStringCall": [
+  "notNullQualifierOnly"
+ ],
+ "UnnecessaryUnboxing": [
+  "onlyReportSuperfluouslyUnboxed"
+ ],
+ "UnpredictableBigDecimalConstructorCall": [
+  "ignoreReferences",
+  "ignoreComplexLiterals"
+ ],
+ "UnreachableCode": [
+  "ignoreTrivialReturns"
+ ],
+ "UnusedAssignment": [
+  "REPORT_REDUNDANT_INITIALIZER",
+  "REPORT_PREFIX_EXPRESSIONS",
+  "REPORT_POSTFIX_EXPRESSIONS",
+  "REPORT_PATTERN_VARIABLE",
+  "REPORT_FOR_EACH_PARAMETER"
+ ],
+ "UnusedReturnValue": [
+  "IGNORE_BUILDER_PATTERN",
+  "highestModifier"
+ ],
+ "UseBulkOperation": [
+  "USE_ARRAYS_AS_LIST"
+ ],
+ "UseCompareMethod": [
+  "suggestFloatingCompare"
+ ],
+ "WhileLoopSpinsOnField": [
+  "ignoreNonEmtpyLoops"
+ ],
+ "WriteOnlyObject": [
+  "ignoreImpureConstructors"
+ ],
+ "groupsTestNG": [
+  "groups"
+ ],
+ "unused": [
+  "members.CLASS",
+  "members.myClassVisibility",
+  "members.INNER_CLASS",
+  "members.myInnerClassVisibility",
+  "members.FIELD",
+  "members.myFieldVisibility",
+  "members.METHOD",
+  "members.myMethodVisibility",
+  "members.myIgnoreAccessors",
+  "members.PARAMETER",
+  "members.myParameterVisibility",
+  "members.LOCAL_VARIABLE",
+  "ADD_MAINS_TO_ENTRIES",
+  "ext.1",
+  "ADD_NONJAVA_TO_ENTRIES"
+ ]
+}

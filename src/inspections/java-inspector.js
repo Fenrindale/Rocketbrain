@@ -5,7 +5,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const SOURCES = require('./java-inspector-sources.json');
+const { inspectorSources } = require('./inspector-sources');
 
 // Runs the Java inspector (runtime/java-inspections) beside the Java engine: it uses the engine's JDK and its compiler, and is compiled
 // itself once for each of their versions.
@@ -13,6 +13,8 @@ const SOURCES = require('./java-inspector-sources.json');
 // The plugins of the engine that its parser needs without the rest of Eclipse.
 const PLUGINS = ['org.eclipse.jdt.core_', 'org.eclipse.jdt.core.compiler.batch_', 'org.eclipse.core.resources_', 'org.eclipse.core.runtime_', 'org.eclipse.equinox.common_', 'org.eclipse.osgi_',
   'org.eclipse.core.jobs_', 'org.eclipse.core.contenttype_', 'org.eclipse.equinox.preferences_', 'org.eclipse.text_', 'org.osgi.service.prefs_'];
+// Where the compiled inspector stands in the engine's folder of the desktop app.
+const INSPECTOR_FOLDER = 'java-inspections';
 const program = name => process.platform === 'win32' ? `${name}.exe` : name, spoken = /^(?:_JAVA_OPTIONS|JAVA_TOOL_OPTIONS|JDK_JAVA_OPTIONS|CLASSPATH)$/iu;
 // VS Code writes the letter of a drive small, the Java engine writes it big: the compiler would take one file for two.
 const plain = value => { const text = String(value).replace(/^[a-z](?=:[\\/])/u, letter => letter.toUpperCase()); if (/[\t\r\n]/u.test(text)) throw Error('A path of the project holds a line break or a tab.'); return text; };
@@ -20,25 +22,28 @@ const clean = () => Object.fromEntries(Object.entries(process.env).filter(([name
 const escaped = text => text.replaceAll('\\', '\\\\').replaceAll('\t', '\\t').replaceAll('\r', '\\r').replaceAll('\n', '\\n');
 const unescaped = text => text.replace(/\\([\\tnr])/gu, (_, letter) => ({ '\\': '\\', t: '\t', n: '\n', r: '\r' })[letter]);
 
-const preparing = new Map();
-/** engine: { javaHome, serverPath }. Answers the classpath of the inspector, which is compiled into the folder when it isn't there. */
+const preparing = new Map(), prepared = 'Inspector.class';
+/** engine: { javaHome, serverPath, root }. Answers the classpath of the inspector. The desktop app has it compiled in the folder of its engine
+ * (scripts/java-engine-bundle.js); where it isn't there for this engine and these sources, it is compiled into the folder. */
 function prepareInspector(engine, folder) {
   const plugins = path.join(engine.serverPath, 'plugins'), names = fs.readdirSync(plugins), jars = PLUGINS.map(start => names.filter(name => name.startsWith(start) && name.endsWith('.jar')).sort().at(-1)).filter(Boolean).map(name => path.join(plugins, name));
   if (!jars.length) throw Error('The Java engine has no compiler that can inspect code.');
-  const id = crypto.createHash('sha256').update(JSON.stringify([SOURCES, jars.map(file => path.basename(file)), fs.readFileSync(path.join(engine.javaHome, 'release'), 'utf8')])).digest('hex').slice(0, 20), classes = path.join(folder, id);
+  const sources = inspectorSources();
+  const id = crypto.createHash('sha256').update(JSON.stringify([sources, jars.map(file => path.basename(file)), fs.readFileSync(path.join(engine.javaHome, 'release'), 'utf8')])).digest('hex').slice(0, 20), classes = path.join(folder, id);
+  const carried = engine.root && path.join(engine.root, INSPECTOR_FOLDER, id); if (carried && fs.existsSync(path.join(carried, prepared))) return Promise.resolve([...jars, carried]);
   const classpath = [...jars, classes];
-  if (fs.existsSync(path.join(classes, 'Inspector.class'))) return Promise.resolve(classpath);
+  if (fs.existsSync(path.join(classes, prepared))) return Promise.resolve(classpath);
   if (!preparing.has(classes)) preparing.set(classes, (async () => {
     await fs.promises.mkdir(folder, { recursive: true }); const work = await fs.promises.mkdtemp(path.join(folder, 'new-'));
     try {
-      const made = path.join(work, 'classes'), files = []; await fs.promises.mkdir(made);
-      for (const [name, text] of Object.entries(SOURCES)) { files.push(path.join(work, name)); await fs.promises.writeFile(files.at(-1), text); }
-      await new Promise((resolve, reject) => execFile(path.join(engine.javaHome, 'bin', program('javac')), ['-J-Duser.language=en', '-nowarn', '-proc:none', '-encoding', 'UTF-8', '-cp', jars.join(path.delimiter), '-d', made, ...files],
+      const made = path.join(work, 'classes'); await fs.promises.mkdir(made); for (const [name, text] of Object.entries(sources)) await fs.promises.writeFile(path.join(work, name), text);
+      // Only the names, from the folder they are in: Windows takes no command line with some hundred whole paths.
+      await new Promise((resolve, reject) => execFile(path.join(engine.javaHome, 'bin', program('javac')), ['-J-Duser.language=en', '-nowarn', '-proc:none', '-encoding', 'UTF-8', '-cp', jars.join(path.delimiter), '-d', made, ...Object.keys(sources)],
         { cwd: work, env: clean(), windowsHide: true, encoding: 'utf8', timeout: 300_000, maxBuffer: 16 * 1024 * 1024 }, (error, _out, stderr) => error ? reject(Error(`The Java inspector could not be prepared. ${String(stderr || error.message).trim().split(/\r?\n/u)[0]}`)) : resolve()));
       // A virus scanner can hold the new files for a moment, and another window may have been faster.
       for (let turn = 0; ; turn++) {
         try { await fs.promises.rename(made, classes); break; }
-        catch (error) { if (fs.existsSync(path.join(classes, 'Inspector.class'))) break; if (turn > 40 || !/^(?:EPERM|EACCES|EBUSY)$/u.test(error.code)) throw error; await new Promise(resolve => { setTimeout(resolve, 250); }); }
+        catch (error) { if (fs.existsSync(path.join(classes, prepared))) break; if (turn > 40 || !/^(?:EPERM|EACCES|EBUSY)$/u.test(error.code)) throw error; await new Promise(resolve => { setTimeout(resolve, 250); }); }
       }
       return classpath;
     } finally { await fs.promises.rm(work, { recursive: true, force: true }).catch(() => {}); }
@@ -51,7 +56,7 @@ const FLAGS = ['-Dfile.encoding=UTF-8', '-Duser.language=en', '--enable-native-a
 const keep = () => { const kept = new WeakMap(); return (item, make) => { if (!kept.has(item)) kept.set(item, make(item)); return kept.get(item); }; }, lomboks = keep(), written = keep();
 // The agent of Lombok lets the compiler see what its annotations make.
 const lombokOf = modules => modules.flatMap(item => lomboks(item, ({ classpath }) => classpath.filter(file => /^lombok-\d[\w.-]*\.jar$/iu.test(path.basename(file))))).find(file => fs.existsSync(file)), agent = lombok => lombok ? [`-javaagent:${lombok}=ECJ`] : [];
-const settings = ({ level, system, sources, classpath }) => ['module', `level\t${level}`, ...system ? [`system\t${plain(system)}`] : [], ...sources.map(item => `sources\t${plain(item)}`), ...classpath.map(item => `classpath\t${plain(item)}`)];
+const settings = ({ level, preview, system, sources, classpath }) => ['module', `level\t${level}`, ...preview ? ['preview'] : [], ...system ? [`system\t${plain(system)}`] : [], ...sources.map(item => `sources\t${plain(item)}`), ...classpath.map(item => `classpath\t${plain(item)}`)];
 const settingsOf = module => written(module, item => [...settings(item), ...item.roots?.map(root => `root\t${plain(root)}`) ?? []].join('\n'));
 
 const asked = ({ checks, names, options, texts }) => [...Object.entries(options).map(([name, value]) => `option\t${name}\t${value}`), ...checks.map(id => `check\t${id}`), ...names.map(([number, id]) => `name\t${number}\t${id}`), ...texts.map(file => `text\t${plain(file)}`)];
@@ -76,8 +81,15 @@ function readInspection(text) {
   return { files, owners };
 }
 
+const PREVIEW = 'org.eclipse.jdt.core.compiler.problem.enablePreviewFeatures';
+/** What a module is compiled with: { level, preview }. Only the engine knows whether the preview features are on. */
+async function compiledWith(java, module) {
+  const found = module.uri ? await Promise.resolve(java.requestWorkspaceCommand('java.project.getSettings', [module.uri, [PREVIEW]])).catch(() => undefined) : undefined;
+  return { level: Number(/\d+$/u.exec(String(module.level ?? ''))?.[0]) || 21, ...found?.[PREVIEW] === 'enabled' ? { preview: true } : {} };
+}
+
 /**
- * checks: names of inspections; names: [a problem number of the compiler, its inspection]; options: of the compiler; texts: files that may name classes; modules: { level, system?: the JDK,
+ * checks: names of inspections; names: [a problem number of the compiler, its inspection]; options: of the compiler; texts: files that may name classes; modules: { level, preview?, system?: the JDK,
  * sources: folders, classpath: files, files: [{ number, path, wanted }] }.
  */
 async function inspectJava({ checks, names = [], options, texts = [], modules }, { engine, storage, signal, progress, folder = os.tmpdir() }) {
@@ -130,7 +142,7 @@ class LiveInspector {
   #forget() { this.block = undefined; for (const answer of this.asked.values()) answer([]); this.asked.clear(); }
   #stop() { this.#forget(); const child = this.child; this.child = this.starting = undefined; child?.kill(); }
   /**
-   * checks, names, options and texts as for inspectJava; modules: { level, system?, sources, classpath, roots }, of which the file is in the first. A file that waits is asked for once. onPart gets what the file
+   * checks, names, options and texts as for inspectJava; modules: { level, preview?, system?, sources, classpath, roots }, of which the file is in the first. A file that waits is asked for once. onPart gets what the file
    * shows by itself; the answer holds what its uses in other files show.
    */
   inspect({ path: file, text, checks, names = [], options = {}, modules, texts = [] }, onPart = () => {}) {
@@ -161,4 +173,4 @@ function readOffers(lines) {
 /** A newer text of the same file is waiting. */
 class Superseded extends Error { constructor() { super('A newer text is inspected instead.'); } }
 
-module.exports = { LiveInspector, Superseded, inspectJava, prepareInspector, readInspection };
+module.exports = { INSPECTOR_FOLDER, LiveInspector, Superseded, compiledWith, inspectJava, prepareInspector, readInspection };

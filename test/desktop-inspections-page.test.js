@@ -5,6 +5,7 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
+const { optionsOf, usableOptions } = require('../src/inspections/options');
 const { browserRuntime } = require('./helpers/browser-runtime');
 const { IDEA, inspectionsHost } = require('./helpers/inspections-host');
 const { openInspectionsPage } = require('./helpers/inspections-page');
@@ -39,12 +40,15 @@ test('the options are those of the original; one that a check reads goes into th
   const view = await open(t), { page, side, host } = view, option = name => side.getByLabel(name, { exact: true });
   await view.search('Deprecation'); await view.byId('Deprecation').click();
   assert.deepEqual(await side.locator('.rb-insp-option').allTextContents(), ['Ignore inside deprecated members', 'Ignore inside non-static imports', 'Ignore overrides of deprecated abstract methods from non-deprecated supers', 'Ignore members of deprecated classes', 'Ignore in the same outermost class']);
-  assert.deepEqual(await side.locator('.rb-insp-option input').evaluateAll(list => list.map(item => [item.checked, item.disabled])), [[true, false], [true, true], [true, false], [true, true], [true, true]]);
+  assert.deepEqual(await side.locator('.rb-insp-option input').evaluateAll(list => list.map(item => [item.checked, item.disabled])), [[true, false], [true, false], [true, false], [true, false], [true, false]]);
   await option('Ignore inside deprecated members').uncheck(); assert.equal(await view.changed(), true); assert.equal(await view.byId('Deprecation').evaluate(row => row.classList.contains('rb-insp-changed')), true);
   await option('Ignore inside deprecated members').check(); assert.equal(await view.changed(), false, 'the usual value is no change'); await option('Ignore inside deprecated members').uncheck();
   assert.equal(await view.apply(), ''); assert.match(host.disk.get(`${IDEA}Project_Default.xml`), /class="Deprecation"[^\n]*>\n\s*<option name="IGNORE_INSIDE_DEPRECATED" value="false" \/>/u); assert.equal(await option('Ignore inside deprecated members').isChecked(), false);
   // Without its inspection an option has nothing to change.
-  await view.byId('Deprecation').locator('input').click(); assert.equal(await option('Ignore inside deprecated members').isDisabled(), true); assert.deepEqual(view.failures, []);
+  await view.byId('Deprecation').locator('input').click(); assert.equal(await option('Ignore inside deprecated members').isDisabled(), true);
+  const read = new Set(usableOptions('RawUseOfParameterizedType')), all = [...optionsOf('RawUseOfParameterizedType').keys()]; assert.ok(read.size && read.size < all.length, 'some are read and some are not');
+  await view.search('RawUseOfParameterizedType'); await view.byId('RawUseOfParameterizedType').click(); assert.equal(await view.byId('RawUseOfParameterizedType').locator('input').isChecked(), true);
+  assert.deepEqual(await side.locator('.rb-insp-option input').evaluateAll(list => list.map(item => item.disabled)), all.map(name => !read.has(name))); assert.deepEqual(view.failures, []);
 });
 
 test('numbers, texts, choices, lists and tables are changed in place', { skip: runtime.skip }, async t => {

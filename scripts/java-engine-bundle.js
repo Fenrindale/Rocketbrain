@@ -9,6 +9,7 @@ const lock = require('../desktop/java-engine.json');
 const { COMPLETE_FILE, JDT_FILE, JDT_SHA256, download, extract } = require('./java-provision');
 const { JDT_VERSION, inspectJavaHome, inspectServerPath, resolveLaunch } = require('../src/java/runtime');
 const { MANIFEST, TESTING_FILES, FOLDER, readBundledEngine } = require('../src/java/bundled-engine');
+const { INSPECTOR_FOLDER, prepareInspector } = require('../src/inspections/java-inspector');
 
 const hash = file => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const slash = value => value.split(path.sep).join('/');
@@ -76,7 +77,8 @@ function notice({ debuggerSource, testing }) {
     ...sources.filter(item => !/LICENSE/.test(item.file)).map(item => `  Source: ${item.url}`), '',
     `${lock.gradleWrapper.name} ${lock.gradleWrapper.version}: ${lock.gradleWrapper.license}. The license text is gradle-wrapper/LICENSE.`,
     '  New Gradle projects and modules get a copy of gradlew, gradlew.bat and gradle-wrapper.jar. gradlew.bat got Windows line ends; nothing else was changed.',
-    `  Source: ${lock.gradleWrapper.source}`, ''].join('\r\n');
+    `  Source: ${lock.gradleWrapper.source}`, '',
+    "The Java inspections in java-inspections are Rocketbrain's own code: runtime/java-inspections of https://github.com/Fenrindale/Rocketbrain.", ''].join('\r\n');
 }
 
 // The files as they are in Gradle's repository at that version; the batch file gets the line ends that cmd.exe needs.
@@ -118,6 +120,9 @@ async function bundle({ output, cache, 'java-home': unpackedJdk, progress = cons
   await keepOnly(debugFolder, [path.basename(debugging.debugBundlePath)]);
   await keepOnly(testFolder, ['notices', ...TESTING_FILES.map(name => path.basename(testing[name]))]);
   await trim(jdk, server);
+  // The Java inspections, compiled for this engine: the app would need a minute for it at its first start on a slow computer.
+  progress('Compiling the Java inspections');
+  await prepareInspector({ javaHome: jdk, serverPath: server }, path.join(output, INSPECTOR_FOLDER));
 
   const relative = file => slash(path.relative(output, file));
   await fsp.writeFile(path.join(output, MANIFEST), JSON.stringify({ schemaVersion: 1, platform: lock.platform,

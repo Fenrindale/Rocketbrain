@@ -1,0 +1,1876 @@
+{
+  "JvmCoverageInspection": [
+    {"kind":"number","label":"Class coverage threshold","name":"classThreshold","usual":50,"min":1,"max":100},
+    {"kind":"number","label":"Method coverage threshold","name":"methodThreshold","usual":50,"min":1,"max":100},
+    {"label":"Warn about missing coverage","name":"warnMissingCoverage","usual":false}
+  ],
+  "Stylelint": [
+    {"kind":"link","label":"Languages & Frameworks / Style Sheets / Stylelint","page":"Languages & Frameworks > Style Sheets > Stylelint"}
+  ],
+  "CssUnknownProperty": [
+    {"label":"Ignore vendor specific CSS properties","name":"myIgnoreVendorSpecificProperties","usual":false},
+    {"label":"Custom CSS properties:","name":"myCustomPropertiesEnabled","usual":false,"children":[{"kind":"wide","name":"myCustomPropertiesList","usual":""}]}
+  ],
+  "CssBrowserCompatibilityForProperties": [
+    {"label":"Chrome","name":"myCheckChrome","usual":true,"children":[{"kind":"number","label":"Version:","name":"myChromeVersion","usual":71,"min":1,"max":10000}]},
+    {"label":"Edge","name":"myCheckEdge","usual":true,"children":[{"kind":"number","label":"Version:","name":"myEdgeVersion","usual":18,"min":1,"max":10000}]},
+    {"label":"Firefox","name":"myCheckFirefox","usual":true,"children":[{"kind":"number","label":"Version:","name":"myFirefoxVersion","usual":64,"min":1,"max":10000}]},
+    {"label":"Internet Explorer","name":"myCheckIE","usual":true,"children":[{"kind":"number","label":"Version:","name":"myIEVersion","usual":11,"min":1,"max":10000}]},
+    {"label":"Opera","name":"myCheckOpera","usual":true,"children":[{"kind":"number","label":"Version:","name":"myOperaVersion","usual":57,"min":1,"max":10000}]},
+    {"label":"Safari","name":"myCheckSafari","usual":true,"children":[{"kind":"number","label":"Version:","name":"mySafariVersion","usual":12,"min":1,"max":10000}]}
+  ],
+  "Annotator": [
+    {"label":"Report syntax errors","name":"highlightErrorElements","usual":true},
+    {"label":"Report issues from language-specific annotators","name":"runAnnotators","usual":true},
+    {"label":"Report other highlighting problems","name":"runVisitors","usual":false}
+  ],
+  "EmptyDirectory": [
+    {"label":"Only report empty directories located under a source folder","name":"onlyReportDirectoriesUnderSourceRoots","usual":false}
+  ],
+  "IncorrectFormatting": [
+    {"label":"Report once per file","name":"reportPerFile","usual":false},
+    {"label":"Kotlin only","name":"kotlinOnly","usual":false}
+  ],
+  "LongLine": [
+    {"kind":"link","label":"Edit Code Style settings","page":"Editor > Code Style"}
+  ],
+  "RedundantSuppression": [
+    {"label":"Ignore '@SuppressWarning(\"ALL\")'","name":"IGNORE_ALL","usual":false}
+  ],
+  "TodoComment": [
+    {"label":"Only warn on TODO comments without any details","name":"onlyWarnOnEmpty","usual":true}
+  ],
+  "GroovyAssignmentCanBeOperatorAssignment": [
+    {"label":"Ignore conditional operators","name":"ignoreLazyOperators","usual":true},
+    {"label":"Ignore obscure operators","name":"ignoreObscureOperators","usual":false}
+  ],
+  "GroovyResultOfAssignmentUsed": [
+    {"label":"Inspect anonymous closures","name":"inspectClosures","usual":false}
+  ],
+  "GroovyIfStatementWithTooManyBranches": [
+    {"kind":"number","label":"Maximum number of branches:","name":"m_limit","usual":3,"min":2,"max":100}
+  ],
+  "GroovyVariableNotAssigned": [
+    {"label":"Ignore unassigned variables in boolean checks","name":"myIgnoreBooleanExpressions","usual":true}
+  ],
+  "GroovyEmptyCatchBlock": [
+    {"label":"Comments count as content","name":"myCountCommentsAsContent","usual":true},
+    {"label":"Ignore when catch parameter is named ignore or ignored","name":"myIgnore","usual":true}
+  ],
+  "GroovyMultipleReturnPointsPerMethod": [
+    {"kind":"number","label":"Return point limit:","name":"m_limit","usual":1,"min":1,"max":100}
+  ],
+  "GroovyMethodParameterCount": [
+    {"kind":"number","label":"Maximum number of parameters:","name":"m_limit","usual":5,"min":1,"max":255}
+  ],
+  "GroovyOverlyComplexMethod": [
+    {"kind":"number","label":"Method complexity limit:","name":"m_limit","usual":10,"min":1,"max":1000}
+  ],
+  "GroovyOverlyLongMethod": [
+    {"kind":"number","label":"Maximum statements per method:","name":"m_limit","usual":30,"min":2,"max":1000}
+  ],
+  "GroovyOverlyNestedMethod": [
+    {"kind":"number","label":"Maximum nesting depth:","name":"m_limit","usual":5,"min":1,"max":100}
+  ],
+  "NewGroovyClassNamingConvention": [
+    {"kind":"boxes","children":[{"label":"Class","name":"GroovyClassNamingConvention","usual":false,"children":[{"kind":"text","label":"Pattern:","name":"GroovyClassNamingConvention.m_regex","usual":"[A-Z][A-Za-z\\d]*","width":20},{"kind":"number","label":"Min length:","name":"GroovyClassNamingConvention.m_minLength","usual":8,"min":0,"max":999},{"kind":"number","label":"Max length:","name":"GroovyClassNamingConvention.m_maxLength","usual":64,"min":0,"max":999}]},{"label":"Abstract class","name":"GroovyAbstractClassNamingConvention","usual":false,"children":[{"label":"Use custom settings","name":"GroovyAbstractClassNamingConvention.inheritDefaultSettings","usual":true,"children":[{"kind":"text","label":"Pattern:","name":"GroovyAbstractClassNamingConvention.m_regex","usual":"[A-Z][A-Za-z\\d]*","width":20},{"kind":"number","label":"Min length:","name":"GroovyAbstractClassNamingConvention.m_minLength","usual":8,"min":0,"max":999},{"kind":"number","label":"Max length:","name":"GroovyAbstractClassNamingConvention.m_maxLength","usual":64,"min":0,"max":999}]}]},{"label":"Interface","name":"GroovyInterfaceNamingConvention","usual":false,"children":[{"label":"Use custom settings","name":"GroovyInterfaceNamingConvention.inheritDefaultSettings","usual":true,"children":[{"kind":"text","label":"Pattern:","name":"GroovyInterfaceNamingConvention.m_regex","usual":"[A-Z][A-Za-z\\d]*","width":20},{"kind":"number","label":"Min length:","name":"GroovyInterfaceNamingConvention.m_minLength","usual":8,"min":0,"max":999},{"kind":"number","label":"Max length:","name":"GroovyInterfaceNamingConvention.m_maxLength","usual":64,"min":0,"max":999}]}]},{"label":"Enum class","name":"GroovyEnumerationNamingConvention","usual":false,"children":[{"label":"Use custom settings","name":"GroovyEnumerationNamingConvention.inheritDefaultSettings","usual":true,"children":[{"kind":"text","label":"Pattern:","name":"GroovyEnumerationNamingConvention.m_regex","usual":"[A-Z][A-Za-z\\d]*","width":20},{"kind":"number","label":"Min length:","name":"GroovyEnumerationNamingConvention.m_minLength","usual":8,"min":0,"max":999},{"kind":"number","label":"Max length:","name":"GroovyEnumerationNamingConvention.m_maxLength","usual":64,"min":0,"max":999}]}]},{"label":"Annotation interface","name":"GroovyAnnotationNamingConvention","usual":false,"children":[{"label":"Use custom settings","name":"GroovyAnnotationNamingConvention.inheritDefaultSettings","usual":true,"children":[{"kind":"text","label":"Pattern:","name":"GroovyAnnotationNamingConvention.m_regex","usual":"[A-Z][A-Za-z\\d]*","width":20},{"kind":"number","label":"Min length:","name":"GroovyAnnotationNamingConvention.m_minLength","usual":8,"min":0,"max":999},{"kind":"number","label":"Max length:","name":"GroovyAnnotationNamingConvention.m_maxLength","usual":64,"min":0,"max":999}]}]},{"label":"Type parameter","name":"GroovyTypeParameterNamingConvention","usual":false,"children":[{"kind":"text","label":"Pattern:","name":"GroovyTypeParameterNamingConvention.m_regex","usual":"[A-Z][A-Za-z\\d]*","width":20},{"kind":"number","label":"Min length:","name":"GroovyTypeParameterNamingConvention.m_minLength","usual":1,"min":0,"max":999},{"kind":"number","label":"Max length:","name":"GroovyTypeParameterNamingConvention.m_maxLength","usual":1,"min":0,"max":999}]},{"label":"Test class","name":"JUnitTestClassNamingConvention","usual":false,"children":[{"kind":"text","label":"Pattern:","name":"JUnitTestClassNamingConvention.m_regex","usual":"[A-Z][A-Za-z\\d]*Test(s|Case)?|Test[A-Z][A-Za-z\\d]*|IT(.*)|(.*)IT(Case)?","width":20},{"kind":"number","label":"Min length:","name":"JUnitTestClassNamingConvention.m_minLength","usual":5,"min":0,"max":999},{"kind":"number","label":"Max length:","name":"JUnitTestClassNamingConvention.m_maxLength","usual":255,"min":0,"max":999}]},{"label":"Test suite","name":"GroovyTestSuiteNamingConvention","usual":false,"children":[{"kind":"text","label":"Pattern:","name":"GroovyTestSuiteNamingConvention.m_regex","usual":"[A-Z][A-Za-z\\d]*Suite","width":20},{"kind":"number","label":"Min length:","name":"GroovyTestSuiteNamingConvention.m_minLength","usual":8,"min":0,"max":999},{"kind":"number","label":"Max length:","name":"GroovyTestSuiteNamingConvention.m_maxLength","usual":64,"min":0,"max":999}]},{"label":"Abstract test class","name":"JUnitAbstractTestClassNamingConvention","usual":false,"children":[{"kind":"text","label":"Pattern:","name":"JUnitAbstractTestClassNamingConvention.m_regex","usual":"[A-Z][A-Za-z\\d]*TestCase","width":20},{"kind":"number","label":"Min length:","name":"JUnitAbstractTestClassNamingConvention.m_minLength","usual":12,"min":0,"max":999},{"kind":"number","label":"Max length:","name":"JUnitAbstractTestClassNamingConvention.m_maxLength","usual":64,"min":0,"max":999}]}]}
+  ],
+  "GroovyConstantNamingConvention": [
+    {"kind":"text","label":"Pattern:","name":"m_regex","usual":"[A-Z\\d]*","width":20},
+    {"kind":"number","label":"Min length:","name":"m_minLength","usual":4,"min":0,"max":999},
+    {"kind":"number","label":"Max length:","name":"m_maxLength","usual":32,"min":0,"max":999}
+  ],
+  "GroovyInstanceMethodNamingConvention": [
+    {"kind":"text","label":"Pattern:","name":"m_regex","usual":"[a-z][A-Za-z\\d]*","width":20},
+    {"kind":"number","label":"Min length:","name":"m_minLength","usual":4,"min":0,"max":999},
+    {"kind":"number","label":"Max length:","name":"m_maxLength","usual":32,"min":0,"max":999}
+  ],
+  "GroovyInstanceVariableNamingConvention": [
+    {"kind":"text","label":"Pattern:","name":"m_regex","usual":"m_[a-z][A-Za-z\\d]*","width":20},
+    {"kind":"number","label":"Min length:","name":"m_minLength","usual":1,"min":0,"max":999},
+    {"kind":"number","label":"Max length:","name":"m_maxLength","usual":32,"min":0,"max":999}
+  ],
+  "GroovyLocalVariableNamingConvention": [
+    {"kind":"text","label":"Pattern:","name":"m_regex","usual":"[a-z][A-Za-z\\d]*","width":20},
+    {"kind":"number","label":"Min length:","name":"m_minLength","usual":4,"min":0,"max":999},
+    {"kind":"number","label":"Max length:","name":"m_maxLength","usual":32,"min":0,"max":999}
+  ],
+  "GroovyParameterNamingConvention": [
+    {"kind":"text","label":"Pattern:","name":"m_regex","usual":"[a-z][A-Za-z\\d]*","width":20},
+    {"kind":"number","label":"Min length:","name":"m_minLength","usual":4,"min":0,"max":999},
+    {"kind":"number","label":"Max length:","name":"m_maxLength","usual":32,"min":0,"max":999}
+  ],
+  "GroovyStaticMethodNamingConvention": [
+    {"kind":"text","label":"Pattern:","name":"m_regex","usual":"[a-z][A-Za-z\\d]*","width":20},
+    {"kind":"number","label":"Min length:","name":"m_minLength","usual":4,"min":0,"max":999},
+    {"kind":"number","label":"Max length:","name":"m_maxLength","usual":32,"min":0,"max":999}
+  ],
+  "GroovyStaticVariableNamingConvention": [
+    {"kind":"text","label":"Pattern:","name":"m_regex","usual":"s_[a-z][A-Za-z\\d]*","width":20},
+    {"kind":"number","label":"Min length:","name":"m_minLength","usual":4,"min":0,"max":999},
+    {"kind":"number","label":"Max length:","name":"m_maxLength","usual":32,"min":0,"max":999}
+  ],
+  "GrMethodMayBeStatic": [
+    {"label":"Ignore trait methods","name":"myIgnoreTraitMethods","usual":true},
+    {"label":"Only check final or private methods","name":"myOnlyPrivateOrFinal","usual":false},
+    {"label":"Ignore empty methods","name":"myIgnoreEmptyMethods","usual":true}
+  ],
+  "GroovyOverlyComplexArithmeticExpression": [
+    {"kind":"number","label":"Maximum number of terms:","name":"m_limit","usual":3,"min":2,"max":100}
+  ],
+  "GroovyOverlyComplexBooleanExpression": [
+    {"kind":"number","label":"Maximum number of terms:","name":"m_limit","usual":3,"min":2,"max":100}
+  ],
+  "GrPackage": [
+    {"label":"Check scripts","name":"myCheckScripts","usual":true}
+  ],
+  "GrSwitchExhaustivenessCheck": [
+    {"label":"Report unmatched 'null'","name":"shouldReportNulls","usual":false}
+  ],
+  "GrUnresolvedAccess": [
+    {"label":"Highlight references from class overriding invokeMethod(), getProperty(), or setProperty()","name":"myHighlightIfGroovyObjectOverridden","usual":true},
+    {"label":"Highlight references from class declaring missingMethod() or missingProperty()","name":"myHighlightIfMissingMethodsDeclared","usual":true}
+  ],
+  "ChangeToOperator": [
+    {"label":"Use double negation (i.e. !!)","name":"useDoubleNegation","usual":true},
+    {"label":"Replace 'compareTo' equality to equals (i.e. ==)","name":"shouldChangeCompareToEqualityToEquals","usual":true},
+    {"label":"Do not suggest replace with operator if it entails additional parentheses","name":"withoutAdditionalParentheses","usual":false}
+  ],
+  "GrStringStyleViolation": [
+    {"kind":"group","label":"Preferable Kind","children":[{"kind":"choice","label":"Default","name":"plainStringQuotation","choices":[["DOUBLE_QUOTED","Double-quoted string"],["SINGLE_QUOTED","Single-quoted string"],["SLASHY","Slashy string"],["TRIPLE_QUOTED","Triple-quoted string"],["TRIPLE_DOUBLE_QUOTED","Triple-double-quoted string"],["DOLLAR_SLASHY_QUOTED","Dollar-slashy string"]],"usual":"SINGLE_QUOTED"},{"kind":"choice","label":"Strings with escaping","name":"escapedStringQuotation","choices":[["UNDEFINED","Do not handle specifically"],["DOUBLE_QUOTED","Double-quoted string"],["SINGLE_QUOTED","Single-quoted string"],["SLASHY","Slashy string"],["TRIPLE_QUOTED","Triple-quoted string"],["TRIPLE_DOUBLE_QUOTED","Triple-double-quoted string"],["DOLLAR_SLASHY_QUOTED","Dollar-slashy string"]],"usual":"UNDEFINED"},{"kind":"choice","label":"Strings with interpolation","name":"interpolatedStringQuotation","choices":[["UNDEFINED","Do not handle specifically"],["DOUBLE_QUOTED","Double-quoted string"],["SLASHY","Slashy string"],["TRIPLE_DOUBLE_QUOTED","Triple-double-quoted string"],["DOLLAR_SLASHY_QUOTED","Dollar-slashy string"]],"usual":"UNDEFINED"},{"kind":"choice","label":"Multiline string","name":"multilineStringQuotation","choices":[["UNDEFINED","Do not handle specifically"],["TRIPLE_QUOTED","Triple-quoted string"],["SLASHY","Slashy string"],["TRIPLE_DOUBLE_QUOTED","Triple-double-quoted string"],["DOLLAR_SLASHY_QUOTED","Dollar-slashy string"]],"usual":"TRIPLE_QUOTED"}]},
+    {"kind":"group","label":"Domain of Usage","children":[{"label":"Inspect Gradle files","name":"inspectGradle","usual":true}]}
+  ],
+  "GrUnnecessaryDefModifier": [
+    {"label":"Only report in explicitly typed declarations","name":"reportExplicitTypeOnly","usual":true}
+  ],
+  "GroovyDoubleCheckedLocking": [
+    {"label":"Ignore double-checked locking on volatile fields","name":"ignoreOnVolatileVariables","usual":false}
+  ],
+  "GroovyWhileLoopSpinsOnField": [
+    {"label":"Only warn if loop is empty","name":"ignoreNonEmtpyLoops","usual":false}
+  ],
+  "HtmlUnknownBooleanAttribute": [
+    {"label":"Custom HTML boolean tag attributes:","name":"myCustomValuesEnabled","usual":true,"children":[{"kind":"list","name":"myValues","usual":[]}]}
+  ],
+  "RequiredAttributes": [
+    {"kind":"wide","label":"Additional not required html attributes:","name":"myAdditionalRequiredHtmlAttributes","usual":""}
+  ],
+  "HtmlUnknownAttribute": [
+    {"label":"Custom HTML tag attributes:","name":"myCustomValuesEnabled","usual":true,"children":[{"kind":"list","name":"myValues","usual":[]}]}
+  ],
+  "HtmlUnknownTag": [
+    {"label":"Custom HTML tags:","name":"myCustomValuesEnabled","usual":true,"children":[{"kind":"list","name":"myValues","usual":["nobr","noembed","comment","noscript","embed","script"]}]}
+  ],
+  "IncorrectHttpHeaderInspection": [
+    {"label":"Use custom HTTP headers","name":"customHeadersEnabled","usual":true,"children":[{"kind":"list","name":"customHeaders","usual":[]}]}
+  ],
+  "NonAsciiCharacters": [
+    {"label":"Report files starting with a BOM","name":"CHECK_FOR_FILES_CONTAINING_BOM","usual":false},
+    {"kind":"group","label":"Report non-ASCII characters in:","children":[{"label":"Identifiers","name":"CHECK_FOR_NOT_ASCII_IDENTIFIER_NAME","usual":true},{"label":"Strings","name":"CHECK_FOR_NOT_ASCII_STRING_LITERAL","usual":false},{"label":"Comments","name":"CHECK_FOR_NOT_ASCII_COMMENT","usual":false},{"label":"Any other word","name":"CHECK_FOR_NOT_ASCII_IN_ANY_OTHER_WORD","usual":false}]},
+    {"kind":"group","label":"Report mixed ASCII/non-ASCII characters in:","children":[{"label":"Identifiers","name":"CHECK_FOR_DIFFERENT_LANGUAGES_IN_IDENTIFIER_NAME","usual":true},{"label":"Strings","name":"CHECK_FOR_DIFFERENT_LANGUAGES_IN_STRING","usual":false},{"label":"Comments","name":"CHECK_FOR_DIFFERENT_LANGUAGES_IN_COMMENTS","usual":false},{"label":"Any other word","name":"CHECK_FOR_DIFFERENT_LANGUAGES_IN_ANY_OTHER_WORD","usual":false}]}
+  ],
+  "InstanceofChain": [
+    {"label":"Ignore instanceof on library classes","name":"ignoreInstanceofOnLibraryClasses","usual":false}
+  ],
+  "DeclareCollectionAsInterface": [
+    {"label":"Ignore local variables","name":"ignoreLocalVariables","usual":false},
+    {"label":"Ignore 'private' fields and methods","name":"ignorePrivateMethodsAndFields","usual":false}
+  ],
+  "MagicNumber": [
+    {"label":"Ignore constants in 'hashCode()' methods","name":"ignoreInHashCode","usual":true},
+    {"label":"Ignore in annotations","name":"ignoreInAnnotations","usual":true},
+    {"label":"Ignore initial capacity for StringBuilders and Collections","name":"ignoreInitialCapacity","usual":false}
+  ],
+  "OverlyStrongTypeCast": [
+    {"label":"Ignore casts with a matching instanceof expression","name":"ignoreInMatchingInstanceof","usual":false}
+  ],
+  "MethodOnlyUsedFromInnerClass": [
+    {"label":"Ignore methods called from an anonymous or local class","name":"ignoreMethodsAccessedFromAnonymousClass","usual":false},
+    {"label":"Only report 'static' methods","name":"onlyReportStaticMethods","usual":false}
+  ],
+  "PublicMethodNotExposedInInterface": [
+    {"kind":"list","label":"Ignore if annotated by:","name":"ignorableAnnotations","usual":[]},
+    {"label":"Ignore if the containing class does not implement a non-library interface","name":"onlyWarnIfContainingClassImplementsAnInterface","usual":false}
+  ],
+  "BooleanParameter": [
+    {"label":"Only report methods with multiple boolean parameters","name":"onlyReportMultiple","usual":false}
+  ],
+  "StaticMethodOnlyUsedInOneClass": [
+    {"label":"Ignore when only used from a test class","name":"ignoreTestClasses","usual":false},
+    {"label":"Ignore when only used from an anonymous class","name":"ignoreAnonymousClasses","usual":true},
+    {"label":"Ignore when the method cannot be moved without conflicts","name":"ignoreOnConflicts","usual":true},
+    {"label":"Ignore members located in utility classes","name":"ignoreUtilityClasses","usual":true}
+  ],
+  "TypeMayBeWeakened": [
+    {"label":"Only weaken to an interface","name":"onlyWeakentoInterface","usual":true},
+    {"label":"Do not suggest weakening variable declared as 'var'","name":"doNotWeakenInferredVariableType","usual":false},
+    {"kind":"list","label":"Stop classes:","name":"myStopClassSet","usual":[]}
+  ],
+  "UseOfConcreteClass": [
+    {"label":"Ignore abstract class type","name":"ignoreAbstractClasses","usual":false},
+    {"label":"Ignore Java records","name":"ignoreRecords","usual":true},
+    {"label":"Report method return type","name":"reportMethodReturns","usual":true},
+    {"label":"Report method parameter type","name":"reportMethodParameters","usual":true},
+    {"label":"Report local variable type","name":"reportLocalVariables","usual":true},
+    {"label":"Report static field type","name":"reportStaticFields","usual":true},
+    {"label":"Report instance field type","name":"reportInstanceFields","usual":true},
+    {"label":"Report type used in instanceof, patterns, or getClass() comparison","name":"reportInstanceOf","usual":true},
+    {"label":"Report type used in cast expression","name":"reportCast","usual":true}
+  ],
+  "ReplaceAssignmentWithOperatorAssignment": [
+    {"label":"Ignore conditional operators","name":"ignoreLazyOperators","usual":true},
+    {"label":"Ignore the obscure ^ and % operators","name":"ignoreObscureOperators","usual":false}
+  ],
+  "AssignmentToForLoopParameter": [
+    {"label":"Check enhanced 'for' loop parameters","name":"m_checkForeachParameters","usual":true}
+  ],
+  "AssignmentToLambdaParameter": [
+    {"label":"Ignore if assignment is a transformation of the original parameter","name":"ignoreTransformationOfOriginalParameter","usual":false}
+  ],
+  "AssignmentToMethodParameter": [
+    {"label":"Ignore if assignment is a transformation of the original parameter","name":"ignoreTransformationOfOriginalParameter","usual":false}
+  ],
+  "AssignmentToNull": [
+    {"label":"Ignore assignments to fields","name":"ignoreAssignmentsToFields","usual":false}
+  ],
+  "PointlessBitwiseExpression": [
+    {"label":"Ignore named constants in determining pointless expressions","name":"m_ignoreExpressionsContainingConstants","usual":true}
+  ],
+  "AnonymousClassMethodCount": [
+    {"kind":"number","label":"Method count limit:","name":"m_limit","usual":1,"min":0,"max":2147483647}
+  ],
+  "ClassInheritanceDepth": [
+    {"kind":"number","label":"Inheritance depth limit:","name":"m_limit","usual":2,"min":0,"max":2147483647}
+  ],
+  "ConstructorCount": [
+    {"kind":"number","label":"Constructor count limit:","name":"m_limit","usual":5,"min":0,"max":2147483647},
+    {"label":"Ignore deprecated constructors","name":"ignoreDeprecatedConstructors","usual":false}
+  ],
+  "FieldCount": [
+    {"kind":"number","label":"Field count limit:","name":"m_limit","usual":10,"min":1,"max":1000},
+    {"label":"Include constant fields in count","name":"m_countConstantFields","usual":false},
+    {"label":"'static final' fields count as constant","name":"m_considerStaticFinalFieldsConstant","usual":false},
+    {"label":"Include enum constants in count","name":"myCountEnumConstants","usual":false}
+  ],
+  "MethodCount": [
+    {"kind":"number","label":"Method count limit:","name":"m_limit","usual":20,"min":1,"max":1000},
+    {"label":"Ignore simple getter and setter methods","name":"ignoreGettersAndSetters","usual":false},
+    {"label":"Ignore methods overriding/implementing a super method","name":"ignoreOverridingMethods","usual":false}
+  ],
+  "ClassNestingDepth": [
+    {"kind":"number","label":"Nesting limit:","name":"m_limit","usual":1,"min":0,"max":2147483647}
+  ],
+  "AnonymousClassComplexity": [
+    {"kind":"number","label":"Cyclomatic complexity limit:","name":"m_limit","usual":3,"min":0,"max":2147483647}
+  ],
+  "ClassComplexity": [
+    {"kind":"number","label":"Cyclomatic complexity limit:","name":"m_limit","usual":80,"min":0,"max":2147483647}
+  ],
+  "ClassCoupling": [
+    {"kind":"number","label":"Class coupling limit:","name":"m_limit","usual":15,"min":1,"max":1000},
+    {"label":"Include couplings to java system classes","name":"m_includeJavaClasses","usual":false},
+    {"label":"Include couplings to library classes","name":"m_includeLibraryClasses","usual":false}
+  ],
+  "ClassMayBeInterface": [
+    {"label":"Report classes containing non-abstract methods when using Java 8","name":"reportClassesWithNonAbstractMethods","usual":false}
+  ],
+  "ListenerMayUseAdapter": [
+    {"label":"Only warn when empty implementing methods are found","name":"checkForEmptyMethods","usual":true}
+  ],
+  "EmptyClass": [
+    {"kind":"list","label":"Ignore if annotated by:","name":"ignorableAnnotations","usual":[]},
+    {"label":"Ignore class if it is a parameterization of a super type","name":"ignoreClassWithParameterization","usual":false},
+    {"label":"Ignore subclasses of java.lang.Throwable","name":"ignoreThrowables","usual":true},
+    {"label":"Comments count as content","name":"commentsAreContent","usual":true}
+  ],
+  "FieldCanBeLocal": [
+    {"kind":"list","label":"Additional special annotations:","name":"EXCLUDE_ANNOS","usual":[]},
+    {"label":"Ignore fields used in multiple methods","name":"IGNORE_FIELDS_USED_IN_MULTIPLE_METHODS","usual":true}
+  ],
+  "InnerClassOnInterface": [
+    {"label":"Ignore inner interfaces of interfaces","name":"m_ignoreInnerInterfaces","usual":false}
+  ],
+  "ClassInitializer": [
+    {"label":"Only warn when the class has one or more constructors","name":"onlyWarnWhenConstructor","usual":false}
+  ],
+  "NonFinalFieldInEnum": [
+    {"label":"Ignore fields that cannot be made 'final'","name":"onlyWarnWhenQuickFix","usual":true}
+  ],
+  "StaticNonFinalField": [
+    {"label":"Only report 'public' fields","name":"ignoreNonPublicFields","usual":true}
+  ],
+  "UtilityClass": [
+    {"kind":"list","label":"Ignore if annotated by:","name":"ignorableAnnotations","usual":[]}
+  ],
+  "UtilityClassWithoutPrivateConstructor": [
+    {"kind":"list","label":"Ignore if annotated by:","name":"ignorableAnnotations","usual":[]},
+    {"label":"Ignore classes with only a main method","name":"ignoreClassesWithOnlyMain","usual":false}
+  ],
+  "CloneDeclaresCloneNotSupported": [
+    {"label":"Only warn on 'protected' clone methods","name":"onlyWarnOnProtectedClone","usual":true}
+  ],
+  "CloneInNonCloneableClass": [
+    {"label":"Only warn on 'public' clone methods","name":"onlyWarnOnPublicClone","usual":true}
+  ],
+  "CloneableImplementsClone": [
+    {"label":"Ignore classes cloneable due to inheritance","name":"m_ignoreCloneableDueToInheritance","usual":true},
+    {"label":"Ignore if Cloneable is necessary to call the clone() method of a superclass","name":"ignoreWhenCloneCalled","usual":true}
+  ],
+  "CommentedOutCode": [
+    {"kind":"number","label":"Minimum lines of code","name":"minLines","usual":2,"min":1,"max":1000}
+  ],
+  "Deprecation": [
+    {"label":"Ignore inside deprecated members","name":"IGNORE_INSIDE_DEPRECATED","usual":true},
+    {"label":"Ignore inside non-static imports","name":"IGNORE_IMPORT_STATEMENTS","usual":true},
+    {"label":"Ignore overrides of deprecated abstract methods from non-deprecated supers","name":"IGNORE_ABSTRACT_DEPRECATED_OVERRIDES","usual":true},
+    {"label":"Ignore members of deprecated classes","name":"IGNORE_METHODS_OF_DEPRECATED","usual":true},
+    {"label":"Ignore in the same outermost class","name":"IGNORE_IN_SAME_OUTERMOST_CLASS","usual":true}
+  ],
+  "ExtractMethodRecommender": [
+    {"kind":"number","label":"Minimum length of code to extract:|symbols","name":"minLength","usual":500,"min":10,"max":10000},
+    {"kind":"number","label":"Maximum number of parameters:","name":"maxParameters","usual":3,"min":1,"max":10}
+  ],
+  "OptionalAssignedToNull": [
+    {"label":"Report comparison of Optional with null","name":"WARN_ON_COMPARISON","usual":true}
+  ],
+  "ThrowablePrintedToSystemOut": [
+    {"kind":"choice","label":"Log method for fix:","name":"myLogLevel","choices":[["TRACE","trace"],["DEBUG","debug"],["INFO","info"],["WARN","warn"],["ERROR","error"]],"usual":"ERROR"}
+  ],
+  "MarkedForRemoval": [
+    {"label":"Ignore in the same outermost class","name":"IGNORE_IN_SAME_OUTERMOST_CLASS","usual":true}
+  ],
+  "SystemOutErr": [
+    {"kind":"choice","label":"Log method for 'System.err':","name":"myErrLogLevel","choices":[["TRACE","trace"],["DEBUG","debug"],["INFO","info"],["WARN","warn"],["ERROR","error"]],"usual":"ERROR"},
+    {"kind":"choice","label":"Log method for 'System.out':","name":"myOutLogLevel","choices":[["TRACE","trace"],["DEBUG","debug"],["INFO","info"],["WARN","warn"],["ERROR","error"]],"usual":"INFO"}
+  ],
+  "ObsoleteCollection": [
+    {"label":"Ignore obsolete collection types where they are required","name":"ignoreRequiredObsoleteCollectionTypes","usual":true}
+  ],
+  "AssertMessageNotString": [
+    {"label":"Only warn when 'assert' message is 'boolean' or 'java.lang.Boolean'","name":"onlyWarnOnBoolean","usual":true}
+  ],
+  "CStyleArrayDeclaration": [
+    {"label":"Ignore C-style declarations in variables","name":"ignoreVariables","usual":false}
+  ],
+  "BoundedWildcard": [
+    {"label":"Report invariant classes","name":"REPORT_INVARIANT_CLASSES","usual":true},
+    {"label":"Report private methods","name":"REPORT_PRIVATE_METHODS","usual":true},
+    {"label":"Report instance methods","name":"REPORT_INSTANCE_METHODS","usual":true}
+  ],
+  "ChainedMethodCall": [
+    {"label":"Ignore chained method calls in field initializers","name":"m_ignoreFieldInitializations","usual":true},
+    {"label":"Ignore calls to methods returning the same type as their enclosing class","name":"ignoreSelfTypes","usual":true}
+  ],
+  "ConstantExpression": [
+    {"label":"Don't report expressions containing references to defined constants","name":"skipIfContainsReferenceExpression","usual":false},
+    {"label":"Report only compile-time constants","name":"reportOnlyCompileTimeConstants","usual":false}
+  ],
+  "ConstantOnWrongSideOfComparison": [
+    {"kind":"choice","label":"Constant should be on the|side of a comparison","name":"myConstantShouldGoLeft","choices":[["true","left"],["false","right"]],"usual":"true"},
+    {"label":"Ignore 'null' on the wrong side","name":"myIgnoreNull","usual":false}
+  ],
+  "SimplifiableIfStatement": [
+    {"label":"Don't suggest '?:' operator","name":"DONT_WARN_ON_TERNARY","usual":true},
+    {"label":"Ignore chained 'if' statements","name":"DONT_WARN_ON_CHAINED_ID","usual":true}
+  ],
+  "ImplicitCallToSuper": [
+    {"label":"Ignore for direct subclasses of 'java.lang.Object'","name":"m_ignoreForObjectSubclasses","usual":false}
+  ],
+  "LocalCanBeFinal": [
+    {"label":"Report local variables","name":"REPORT_VARIABLES","usual":true},
+    {"label":"Report pattern variables","name":"REPORT_PATTERN_VARIABLES","usual":true},
+    {"label":"Report method parameters","name":"REPORT_PARAMETERS","usual":true},
+    {"label":"Report catch parameters","name":"REPORT_CATCH_PARAMETERS","usual":true},
+    {"label":"Report foreach parameters","name":"REPORT_FOREACH_PARAMETERS","usual":true},
+    {"label":"Report variables which are implicitly final\n(multi-catch or try-with-resources parameters)","name":"REPORT_IMPLICIT_FINALS","usual":true}
+  ],
+  "MissortedModifiers": [
+    {"label":"Check annotation order","name":"m_requireAnnotationsFirst","usual":true,"children":[{"label":"TYPE_USE annotations follow generation options","name":"typeUseWithType","usual":false}]}
+  ],
+  "MultipleVariablesInDeclaration": [
+    {"label":"Ignore 'for' loop declarations","name":"ignoreForLoopDeclarations","usual":true},
+    {"label":"Only warn on different array dimensions in a single declaration","name":"onlyWarnArrayDimensions","usual":false}
+  ],
+  "NestedMethodCall": [
+    {"label":"Ignore nested method calls in field initializers","name":"m_ignoreFieldInitializations","usual":true},
+    {"label":"Ignore calls to static methods","name":"ignoreStaticMethods","usual":false},
+    {"label":"Ignore calls to property getters","name":"ignoreGetterCalls","usual":false}
+  ],
+  "RedundantFieldInitialization": [
+    {"label":"Only warn on initialization to null","name":"onlyWarnOnNull","usual":false}
+  ],
+  "UnnecessaryConstructor": [
+    {"label":"Ignore constructors with an annotation","name":"ignoreAnnotations","usual":false}
+  ],
+  "SizeReplaceableByIsEmpty": [
+    {"kind":"list","label":"Ignored classes:","name":"ignoredTypes","usual":[]},
+    {"label":"Ignore expressions which would be replaced with '!isEmpty()'","name":"ignoreNegations","usual":false}
+  ],
+  "StreamToLoop": [
+    {"label":"Iterate unknown Stream sources via Stream.iterator()","name":"SUPPORT_UNKNOWN_SOURCES","usual":false}
+  ],
+  "FuseStreamOperations": [
+    {"label":"Do not suggest 'toList()' or 'toSet()' collectors","name":"myStrictMode","usual":false}
+  ],
+  "TypeParameterExtendsObject": [
+    {"label":"Ignore when java.lang.Object is annotated","name":"ignoreAnnotatedObject","usual":true}
+  ],
+  "UnnecessarilyQualifiedInnerClassAccess": [
+    {"label":"Ignore references for which an import is needed","name":"ignoreReferencesNeedingImport","usual":false}
+  ],
+  "UnnecessarilyQualifiedStaticUsage": [
+    {"label":"Ignore unnecessarily qualified field accesses","name":"m_ignoreStaticFieldAccesses","usual":false},
+    {"label":"Ignore unnecessarily qualified method calls","name":"m_ignoreStaticMethodCalls","usual":false},
+    {"label":"Only report qualified static access from a static context","name":"m_ignoreStaticAccessFromStaticContext","usual":false}
+  ],
+  "UnnecessaryFinalOnLocalVariableOrParameter": [
+    {"label":"Report local variables","name":"reportLocalVariables","usual":true},
+    {"label":"Report pattern variables","name":"reportPatternVariables","usual":true},
+    {"label":"Report method parameters","name":"reportParameters","usual":true,"children":[{"label":"Only warn on abstract or interface methods","name":"onlyWarnOnAbstractMethods","usual":false}]},
+    {"label":"Report catch parameters","name":"reportCatchParameters","usual":true},
+    {"label":"Report foreach parameter","name":"reportForeachParameters","usual":true}
+  ],
+  "SimplifiableEqualsExpression": [
+    {"label":"Report equals with non-constant non-null argument","name":"REPORT_NON_CONSTANT","usual":true}
+  ],
+  "UnnecessarySuperQualifier": [
+    {"label":"Ignore clarification 'super' qualifier","name":"ignoreClarification","usual":false}
+  ],
+  "UnnecessaryThis": [
+    {"label":"Ignore field assignments","name":"ignoreAssignments","usual":false}
+  ],
+  "UnnecessaryToStringCall": [
+    {"label":"Report only when qualifier is known to be non-null","name":"notNullQualifierOnly","usual":true}
+  ],
+  "UnnecessaryBlockStatement": [
+    {"label":"Ignore branches of 'switch' statements","name":"ignoreSwitchBranches","usual":false}
+  ],
+  "UnnecessaryCallToStringValueOf": [
+    {"label":"Report calls that can be replaced with a concatenation with the empty string","name":"reportWithEmptyString","usual":false}
+  ],
+  "UnnecessaryFullyQualifiedName": [
+    {"label":"Ignore in Java 9 module statements","name":"ignoreInModuleStatements","usual":true}
+  ],
+  "UnnecessaryParentheses": [
+    {"label":"Ignore clarifying parentheses","name":"ignoreClarifyingParentheses","usual":false},
+    {"label":"Ignore parentheses around the condition of conditional expressions","name":"ignoreParenthesesOnConditionals","usual":false},
+    {"label":"Ignore parentheses around single no formal type lambda parameter","name":"ignoreParenthesesOnLambdaParameter","usual":false}
+  ],
+  "UnnecessarySemicolon": [
+    {"label":"Ignore unnecessary semicolons after enum constants","name":"ignoreAfterEnumConstants","usual":false}
+  ],
+  "UnqualifiedInnerClassAccess": [
+    {"label":"Ignore references to local inner classes","name":"ignoreReferencesToLocalInnerClasses","usual":true}
+  ],
+  "UnqualifiedStaticUsage": [
+    {"label":"Ignore unqualified field accesses","name":"m_ignoreStaticFieldAccesses","usual":false},
+    {"label":"Ignore unqualified method calls","name":"m_ignoreStaticMethodCalls","usual":false},
+    {"label":"Only report static access from a non-static context","name":"m_ignoreStaticAccessFromStaticContext","usual":false}
+  ],
+  "PatternVariablesCanBeReplacedWithCast": [
+    {"label":"Try to preserve unused variables from patterns during quickfix","name":"tryToPreserveUnusedVariables","usual":true}
+  ],
+  "UNCHECKED_WARNING": [
+    {"label":"Ignore unchecked assignment","name":"IGNORE_UNCHECKED_ASSIGNMENT","usual":false},
+    {"label":"Ignore unchecked generics array creation for vararg parameter","name":"IGNORE_UNCHECKED_GENERICS_ARRAY_CREATION","usual":false},
+    {"label":"Ignore unchecked call as member of raw type","name":"IGNORE_UNCHECKED_CALL","usual":false},
+    {"label":"Ignore unchecked cast","name":"IGNORE_UNCHECKED_CAST","usual":false},
+    {"label":"Ignore unchecked overriding","name":"IGNORE_UNCHECKED_OVERRIDING","usual":false}
+  ],
+  "ConditionalBreakInInfiniteLoop": [
+    {"label":"Don't suggest to replace with 'do while'","name":"noConversionToDoWhile","usual":false},
+    {"label":"Allow merging with existing loop condition","name":"allowConditionFusion","usual":false},
+    {"label":"Suggest conversion when 'if' is a single statement in loop","name":"suggestConversionWhenIfIsASingleStmtInLoop","usual":false}
+  ],
+  "ConditionalCanBePushedInsideExpression": [
+    {"label":"Ignore when conditional will be only argument of a method call","name":"ignoreSingleArgument","usual":true}
+  ],
+  "ConditionalExpression": [
+    {"label":"Ignore for simple assignments and returns","name":"ignoreSimpleAssignmentsAndReturns","usual":false},
+    {"label":"Ignore places where an if statement is not possible","name":"ignoreExpressionContext","usual":true}
+  ],
+  "NegatedConditional": [
+    {"label":"Ignore '!= null' comparisons","name":"m_ignoreNegatedNullComparison","usual":true},
+    {"label":"Ignore '!= 0' comparisons","name":"m_ignoreNegatedZeroComparison","usual":true}
+  ],
+  "DuplicateCondition": [
+    {"label":"Ignore conditions with possible side effects","name":"ignoreSideEffectConditions","usual":true}
+  ],
+  "EnumSwitchStatementWhichMissesCases": [
+    {"label":"Ignore switch statements with a default branch","name":"ignoreSwitchStatementsWithDefault","usual":true}
+  ],
+  "ForLoopReplaceableByWhile": [
+    {"label":"Ignore 'infinite' for loops without conditions","name":"m_ignoreLoopsWithoutConditions","usual":true}
+  ],
+  "ForLoopWithMissingComponent": [
+    {"label":"Ignore collection iterations","name":"ignoreCollectionLoops","usual":false}
+  ],
+  "IfStatementWithIdenticalBranches": [
+    {"label":"Highlight when the last common statement is a call","name":"myHighlightWhenLastStatementIsCall","usual":false},
+    {"label":"Highlight else-if chains that can be simplified","name":"myHighlightElseIf","usual":false}
+  ],
+  "NegatedIfElse": [
+    {"label":"Ignore '!= null' comparisons","name":"m_ignoreNegatedNullComparison","usual":true},
+    {"label":"Ignore '!= 0' comparisons","name":"m_ignoreNegatedZeroComparison","usual":false}
+  ],
+  "IfStatementWithTooManyBranches": [
+    {"kind":"number","label":"Maximum number of branches:","name":"m_limit","usual":3,"min":1,"max":1000}
+  ],
+  "InfiniteLoopStatement": [
+    {"label":"Ignore when placed in Thread.run","name":"myIgnoreInThreadTopLevel","usual":true}
+  ],
+  "LoopStatementsThatDontLoop": [
+    {"label":"Ignore enhanced for loops","name":"ignoreForeach","usual":true}
+  ],
+  "LoopConditionNotUpdatedInsideLoop": [
+    {"label":"Ignore possible non-local changes","name":"ignorePossibleNonLocalChanges","usual":true}
+  ],
+  "SwitchStatementWithTooManyBranches": [
+    {"kind":"number","label":"Maximum number of branches:","name":"m_limit","usual":10,"min":0,"max":1000}
+  ],
+  "SwitchStatementWithTooFewBranches": [
+    {"kind":"number","label":"Minimum number of branches:","name":"m_limit","usual":2,"min":1,"max":1000},
+    {"label":"Do not report pattern switch statements","name":"ignorePatternSwitch","usual":false}
+  ],
+  "OverlyComplexBooleanExpression": [
+    {"kind":"number","label":"Maximum number of terms:","name":"m_limit","usual":3,"min":2,"max":100},
+    {"label":"Ignore pure conjunctions and disjunctions","name":"m_ignorePureConjunctionsDisjunctions","usual":true}
+  ],
+  "PointlessBooleanExpression": [
+    {"label":"Ignore named constants in determining pointless expressions","name":"m_ignoreExpressionsContainingConstants","usual":true}
+  ],
+  "ConfusingElse": [
+    {"label":"Report when there are no more statements after the 'if' statement","name":"reportWhenNoStatementFollow","usual":true}
+  ],
+  "TrivialIf": [
+    {"label":"Ignore chained 'if' statements","name":"ignoreChainedIf","usual":false},
+    {"label":"Ignore 'if' statements with trivial 'assert'","name":"ignoreAssertStatements","usual":false}
+  ],
+  "SwitchStatementDensity": [
+    {"kind":"number","label":"Minimum density of branches: %","name":"m_limit","usual":20,"min":1,"max":10000}
+  ],
+  "SwitchStatementsWithoutDefault": [
+    {"label":"Ignore exhaustive switch statements","name":"m_ignoreFullyCoveredEnums","usual":true}
+  ],
+  "LawOfDemeter": [
+    {"label":"Ignore calls to library methods and access to library fields","name":"ignoreLibraryCalls","usual":true}
+  ],
+  "UnnecessaryLocalVariable": [
+    {"label":"Ignore immediately returned or thrown variables","name":"m_ignoreImmediatelyReturnedVariables","usual":false},
+    {"label":"Ignore variables which have an annotation","name":"m_ignoreAnnotatedVariablesNew","usual":true}
+  ],
+  "TooBroadScope": [
+    {"label":"Only report variables that can be moved into inner blocks","name":"m_onlyLookAtBlocks","usual":false},
+    {"label":"Report variables with a new expression as initializer\n(potentially unsafe)","name":"m_allowConstructorAsInitializer","usual":false}
+  ],
+  "WeakerAccess": [
+    {"label":"Suggest package-private visibility level for class members","name":"SUGGEST_PACKAGE_LOCAL_FOR_MEMBERS","usual":true},
+    {"label":"Suggest package-private visibility level for top-level classes","name":"SUGGEST_PACKAGE_LOCAL_FOR_TOP_CLASSES","usual":true},
+    {"label":"Suggest 'private' for inner class members when referenced from outer class only","name":"SUGGEST_PRIVATE_FOR_INNERS","usual":false},
+    {"label":"Suggest weaker visibility for constants","name":"SUGGEST_FOR_CONSTANTS","usual":true},
+    {"label":"Suggest package-private visibility level for classes in exported packages (Java 9+)","name":"ep.moduleInfo","usual":true},
+    {"label":"Suggest package-private visibility level for junit 5 tests","name":"ep.junit","usual":true}
+  ],
+  "CanBeFinal": [
+    {"label":"Report classes","name":"REPORT_CLASSES","usual":false},
+    {"label":"Report methods","name":"REPORT_METHODS","usual":false},
+    {"label":"Report fields","name":"REPORT_FIELDS","usual":true}
+  ],
+  "DuplicateThrows": [
+    {"label":"Ignore exceptions subclassing others","name":"ignoreSubclassing","usual":false}
+  ],
+  "UnusedReturnValue": [
+    {"label":"Ignore chainable methods","name":"IGNORE_BUILDER_PATTERN","usual":false},
+    {"kind":"choice","label":"Maximal method visibility:","name":"highestModifier","choices":[["public","public"],["protected","protected"],["packageLocal","package-private"],["private","private"]],"usual":"public"}
+  ],
+  "SameParameterValue": [
+    {"label":"Ignore when a quick-fix cannot be provided","name":"ignoreWhenRefactoringIsComplicated","usual":true},
+    {"kind":"choice","label":"Maximal method visibility:","name":"highestModifier","choices":[["public","public"],["protected","protected"],["packageLocal","package-private"],["private","private"]],"usual":"protected"},
+    {"kind":"number","label":"Minimal method usage count to report parameter:","name":"minimalUsageCount","usual":1,"min":1,"max":100}
+  ],
+  "RedundantThrows": [
+    {"label":"Ignore exceptions thrown by entry point methods","name":"IGNORE_ENTRY_POINTS","usual":false}
+  ],
+  "unused": [
+    {"kind":"tabs","children":[{"kind":"tab","label":"Members to report","children":[{"label":"Classes:","name":"members.CLASS","usual":true,"saved":"CLASS","children":[{"kind":"choice","name":"members.myClassVisibility","choices":[["public","public"],["protected","protected"],["packageLocal","package-private"],["private","private"]],"usual":"public","attribute":"klass"}]},{"label":"Inner classes:","name":"members.INNER_CLASS","usual":true,"saved":"INNER_CLASS","children":[{"kind":"choice","name":"members.myInnerClassVisibility","choices":[["public","public"],["protected","protected"],["packageLocal","package-private"],["private","private"]],"usual":"public","attribute":"inner_class"}]},{"label":"Fields:","name":"members.FIELD","usual":true,"saved":"FIELD","children":[{"kind":"choice","name":"members.myFieldVisibility","choices":[["public","public"],["protected","protected"],["packageLocal","package-private"],["private","private"]],"usual":"public","attribute":"field"}]},{"label":"Methods:","name":"members.METHOD","usual":true,"saved":"METHOD","children":[{"kind":"choice","name":"members.myMethodVisibility","choices":[["public","public"],["protected","protected"],["packageLocal","package-private"],["private","private"]],"usual":"public","attribute":"method"},{"label":"Getters/setters","name":"members.myIgnoreAccessors","usual":false,"attribute":"ignoreAccessors"}]},{"label":"Parameters in","name":"members.PARAMETER","usual":true,"saved":"PARAMETER","children":[{"kind":"choice","name":"members.myParameterVisibility","choices":[["public","public"],["protected","protected"],["packageLocal","package-private"],["private","private"]],"usual":"public","attribute":"parameter"},{"label":"Excluding hierarchy","name":"members.myCheckParameterExcludingHierarchy","usual":false,"attribute":"checkParameterExcludingHierarchy"}]},{"label":"Local variables","name":"members.LOCAL_VARIABLE","usual":true,"saved":"LOCAL_VARIABLE"}]},{"kind":"tab","label":"Entry points","children":[{"kind":"choice","label":"When entry points are in test sources, mark callees as:","name":"TEST_ENTRY_POINTS","choices":[["true","used"],["false","unused"]],"usual":"true"},{"label":"void main(String args[]) methods","name":"ADD_MAINS_TO_ENTRIES","usual":true},{"label":"Applets","name":"ADD_APPLET_TO_ENTRIES","usual":true},{"label":"Servlets","name":"ADD_SERVLET_TO_ENTRIES","usual":true},{"label":"Classes exposed with module-info","name":"ext.0","usual":true},{"label":"Deprecated members","name":"ext.1","usual":true},{"label":"JavaFX Applications","name":"ext.2","usual":true},{"label":"JUnit static methods","name":"ext.3","usual":true},{"label":"JUnit test cases","name":"ext.4","usual":true},{"label":"TestNG test cases","name":"ext.5","usual":true},{"label":"Classes with usages in non-Java files","name":"ADD_NONJAVA_TO_ENTRIES","usual":true}]}]}
+  ],
+  "UnusedLibrary": [
+    {"label":"Don't report unused jars inside used library","name":"IGNORE_LIBRARY_PARTS","usual":true}
+  ],
+  "ClassWithTooManyDependencies": [
+    {"kind":"number","label":"Maximum number of dependencies","name":"limit","usual":10,"min":1,"max":1000}
+  ],
+  "ClassWithTooManyDependents": [
+    {"kind":"number","label":"Maximum number of dependents","name":"limit","usual":10,"min":1,"max":1000}
+  ],
+  "ClassWithTooManyTransitiveDependencies": [
+    {"kind":"number","label":"Maximum number of transitive dependencies","name":"limit","usual":35,"min":1,"max":10000}
+  ],
+  "ClassWithTooManyTransitiveDependents": [
+    {"kind":"number","label":"Maximum number of transitive dependents","name":"limit","usual":35,"min":1,"max":10000}
+  ],
+  "CyclicClassDependency": [
+    {"label":"Ignore cycles between classes located in the same file","name":"ignoreInSameFile","usual":false}
+  ],
+  "UseOfAnotherObjectsPrivateField": [
+    {"label":"Ignore accesses from the same class","name":"ignoreSameClass","usual":false,"children":[{"label":"Ignore accesses from inner classes","name":"ignoreInnerClasses","usual":false}]},
+    {"label":"Ignore accesses from 'equals()' method","name":"ignoreEquals","usual":false}
+  ],
+  "AssignmentOrReturnOfFieldWithMutableType": [
+    {"label":"Ignore assignments in and returns from private methods","name":"ignorePrivateMethods","usual":true}
+  ],
+  "PackageVisibleInnerClass": [
+    {"label":"Ignore package-visible inner enums","name":"ignoreEnums","usual":false},
+    {"label":"Ignore package-visible inner interfaces","name":"ignoreInterfaces","usual":false}
+  ],
+  "ProtectedInnerClass": [
+    {"label":"Ignore 'protected' inner enums","name":"ignoreEnums","usual":false},
+    {"label":"Ignore 'protected' inner interfaces","name":"ignoreInterfaces","usual":false}
+  ],
+  "PublicField": [
+    {"kind":"list","label":"Ignore if annotated by:","name":"ignorableAnnotations","usual":["org.junit.runners.Parameterized.Parameter"]},
+    {"label":"Ignore 'public final' fields of an enum type","name":"ignoreEnums","usual":false}
+  ],
+  "PublicInnerClass": [
+    {"label":"Ignore 'public' inner enums","name":"ignoreEnums","usual":false},
+    {"label":"Ignore 'public' inner interfaces","name":"ignoreInterfaces","usual":false}
+  ],
+  "CatchMayIgnoreException": [
+    {"label":"Ignore when 'catch' block contains a comment","name":"m_ignoreCatchBlocksWithComments","usual":true},
+    {"label":"Ignore when 'catch' block is not empty","name":"m_ignoreNonEmptyCatchBlock","usual":true},
+    {"label":"Ignore when exception named 'ignore(d)' is not actually ignored","name":"m_ignoreUsedIgnoredName","usual":false}
+  ],
+  "NewExceptionWithoutArguments": [
+    {"kind":"list","label":"Ignored exceptions:","name":"exceptions","usual":[]}
+  ],
+  "TooBroadCatch": [
+    {"label":"Only warn on RuntimeException, Exception, Error or Throwable","name":"onlyWarnOnRootExceptions","usual":false},
+    {"label":"Ignore exceptions which hide others but are themselves thrown","name":"ignoreThrown","usual":false}
+  ],
+  "TooBroadThrows": [
+    {"kind":"number","label":"Maximum number of hidden exceptions to report:","name":"hiddenExceptionsThreshold","usual":10,"min":1,"max":100},
+    {"label":"Only warn on RuntimeException, Exception, Error or Throwable","name":"onlyWarnOnRootExceptions","usual":false},
+    {"label":"Ignore exceptions declared on methods overriding a library method","name":"ignoreLibraryOverrides","usual":false},
+    {"label":"Ignore exceptions which hide others but are themselves thrown","name":"ignoreThrown","usual":false}
+  ],
+  "BadExceptionCaught": [
+    {"kind":"list","label":"Prohibited exceptions:","name":"exceptions","usual":["java.lang.NullPointerException","java.lang.IllegalMonitorStateException","java.lang.ArrayIndexOutOfBoundsException","java.lang.IndexOutOfBoundsException","java.util.ConcurrentModificationException"]}
+  ],
+  "BadExceptionDeclared": [
+    {"kind":"list","label":"Prohibited exceptions:","name":"exceptions","usual":["java.lang.Throwable","java.lang.Exception","java.lang.Error","java.lang.RuntimeException","java.lang.NullPointerException","java.lang.ClassCastException","java.lang.ArrayIndexOutOfBoundsException"]},
+    {"label":"Ignore exceptions declared on methods overriding a library method","name":"ignoreLibraryOverrides","usual":false}
+  ],
+  "BadExceptionThrown": [
+    {"kind":"list","label":"Prohibited exceptions:","name":"exceptions","usual":["java.lang.Throwable","java.lang.Exception","java.lang.Error","java.lang.RuntimeException","java.lang.NullPointerException","java.lang.ClassCastException","java.lang.ArrayIndexOutOfBoundsException"]}
+  ],
+  "ThrowCaughtLocally": [
+    {"label":"Ignore rethrown exceptions","name":"ignoreRethrownExceptions","usual":false}
+  ],
+  "ExceptionFromCatchWhichDoesntWrap": [
+    {"label":"Ignore if result of exception method call is used","name":"ignoreGetMessage","usual":false},
+    {"label":"Ignore if thrown exception cannot wrap an exception","name":"ignoreCantWrap","usual":false}
+  ],
+  "ThrowFromFinallyBlock": [
+    {"label":"Warn everywhere declared exceptions may be thrown","name":"warnOnAllExceptions","usual":false}
+  ],
+  "Finalize": [
+    {"label":"Ignore for trivial 'finalize()' implementations","name":"ignoreTrivialFinalizers","usual":true}
+  ],
+  "StaticImport": [
+    {"kind":"list","label":"Statically importable classes:","name":"allowedClasses","usual":[]},
+    {"label":"Ignore single field static imports","name":"ignoreSingleFieldImports","usual":false},
+    {"label":"Ignore single method static imports","name":"ignoreSingeMethodImports","usual":false}
+  ],
+  "AbstractClassWithoutAbstractMethods": [
+    {"label":"Ignore utility classes","name":"ignoreUtilityClasses","usual":true}
+  ],
+  "AbstractMethodOverridesAbstractMethod": [
+    {"label":"Ignore methods with different Javadoc than their super methods","name":"ignoreJavaDoc","usual":false}
+  ],
+  "ExtendsUtilityClass": [
+    {"label":"Ignore if overriding class is a utility class","name":"ignoreUtilityClasses","usual":false}
+  ],
+  "InterfaceNeverImplemented": [
+    {"kind":"list","label":"Ignore if annotated by:","name":"ignorableAnnotations","usual":[]},
+    {"label":"Ignore interfaces which only declare constants","name":"ignoreInterfacesThatOnlyDeclareConstants","usual":false}
+  ],
+  "RefusedBequest": [
+    {"label":"Only report when super method is annotated by:","name":"onlyReportWhenAnnotated","usual":true,"children":[{"kind":"list","name":"annotations","usual":["javax.annotation.OverridingMethodsMustInvokeSuper","org.jetbrains.annotations.MustBeInvokedByOverriders"]}]},
+    {"label":"Ignore empty super methods","name":"ignoreEmptySuperMethods","usual":false},
+    {"label":"Ignore 'default' super methods","name":"ignoreDefaultSuperMethods","usual":false}
+  ],
+  "RedundantMethodOverride": [
+    {"label":"Check methods overriding library methods","name":"checkLibraryMethods","usual":true},
+    {"label":"Ignore delegates to super methods","name":"ignoreDelegates","usual":true}
+  ],
+  "MissingOverrideAnnotation": [
+    {"label":"Ignore 'equals()', 'hashCode()' and 'toString()' methods","name":"ignoreObjectMethods","usual":true},
+    {"label":"Ignore methods in anonymous classes","name":"ignoreAnonymousClassMethods","usual":false},
+    {"label":"Highlight method when its overriding methods do not all have the '@Override' annotation","name":"warnInSuper","usual":true}
+  ],
+  "NonProtectedConstructorInAbstractClass": [
+    {"label":"Ignore for non-public classes","name":"m_ignoreNonPublicClasses","usual":false}
+  ],
+  "RedundantImplements": [
+    {"label":"Ignore 'java.io.Serializable'","name":"ignoreSerializable","usual":false},
+    {"label":"Ignore 'java.lang.Cloneable'","name":"ignoreCloneable","usual":false}
+  ],
+  "InstanceVariableInitialization": [
+    {"label":"Ignore primitive fields","name":"m_ignorePrimitives","usual":false}
+  ],
+  "InstanceVariableUninitializedUse": [
+    {"kind":"list","label":"Ignore if annotated by:","name":"annotationNames","usual":[]},
+    {"label":"Ignore primitive fields","name":"m_ignorePrimitives","usual":false}
+  ],
+  "StaticVariableInitialization": [
+    {"label":"Ignore primitive fields","name":"m_ignorePrimitives","usual":false}
+  ],
+  "StaticVariableUninitializedUse": [
+    {"label":"Ignore primitive fields","name":"m_ignorePrimitives","usual":false}
+  ],
+  "DuplicateStringLiteralInspection": [
+    {"kind":"number","label":"Min string length:","name":"MIN_STRING_LENGTH","usual":5,"min":1,"max":10000},
+    {"label":"Ignore @PropertyKey expressions","name":"IGNORE_PROPERTY_KEYS","usual":false}
+  ],
+  "HardCodedStringLiteral": [
+    {"kind":"tabs","children":[{"kind":"tab","label":"General","children":[{"label":"Ignore if target is not annotated with @Nls","name":"ignoreForAllButNls","usual":false},{"label":"Report unannotated references","name":"reportUnannotatedReferences","usual":false},{"kind":"wide","label":"Suppression comment (regular expression):","name":"nonNlsCommentPattern","usual":"NON-NLS"}]},{"kind":"tab","label":"Context","children":[{"kind":"group","label":"Do not report literals in the following contexts:","children":[{"label":"Assert statement arguments","name":"ignoreForAssertStatements","usual":true},{"label":"JUnit assert arguments","name":"ignoreForJUnitAsserts","usual":true},{"label":"Literals assigned to constants","name":"ignoreAssignedToConstants","usual":false},{"label":"Inside toString() method","name":"ignoreToString","usual":false},{"label":"Enum constant arguments","name":"ignoreForEnumConstants","usual":false},{"label":"Constructor arguments of the following exception classes:","name":"ignoreForExceptionConstructors","usual":true,"children":[{"kind":"list","name":"ignoreForSpecifiedExceptionConstructors","usual":[],"saved":"ignoreForSpecifiedExceptionConstructors"}]}]}]},{"kind":"tab","label":"String Content","children":[{"kind":"group","label":"Do not report literals, whose content…","children":[{"label":"...is equal to existing qualified class name","name":"ignoreForClassReferences","usual":true},{"label":"...is equal to existing property key","name":"ignoreForPropertyKeyReferences","usual":true},{"label":"...does not contain alphabetic characters","name":"ignoreForNonAlpha","usual":true},{"kind":"wide","label":"...matches this regular expression:","name":"nonNlsLiteralPattern","usual":"((?i)https?://.+)|\\w*(\\.\\w+)+|\\w*[$]\\w*|((?i)</?(html|b|i|body|br|li|ol|ul|code)/?>)*|&\\w+;|[A-Za-z][a-z0-9]*([A-Z]+[a-z0-9]*)+"}]}]}]}
+  ],
+  "StringConcatenation": [
+    {"label":"Ignore for assert statement description arguments","name":"ignoreAsserts","usual":false},
+    {"label":"Ignore for 'System.out.print' arguments","name":"ignoreSystemOuts","usual":false},
+    {"label":"Ignore for 'System.err.print' arguments","name":"ignoreSystemErrs","usual":false},
+    {"label":"Ignore for constructor arguments of Throwable subclasses","name":"ignoreThrowableArguments","usual":false},
+    {"label":"Ignore for initializers of constant fields","name":"ignoreConstantInitializers","usual":false},
+    {"label":"Ignore inside toString() methods","name":"ignoreInToString","usual":false}
+  ],
+  "ForCanBeForeach": [
+    {"label":"Report indexed 'java.util.List' loops","name":"REPORT_INDEXED_LOOP","usual":true},
+    {"label":"Do not report iterations over untyped collections","name":"ignoreUntypedCollections","usual":false}
+  ],
+  "MethodCanBeVariableArityMethod": [
+    {"label":"Ignore parameters with type byte[] or short[]","name":"ignoreByteAndShortArrayParameters","usual":false,"children":[{"label":"Ignore all primitive array types","name":"ignoreAllPrimitiveArrayParameters","usual":false}]},
+    {"label":"Ignore methods overriding/implementing a super method","name":"ignoreOverridingMethods","usual":false},
+    {"label":"Only report 'public' methods","name":"onlyReportPublicMethods","usual":false},
+    {"label":"Ignore methods with multiple array parameters","name":"ignoreMultipleArrayParameters","usual":false},
+    {"label":"Ignore multidimensional array parameters","name":"ignoreMultiDimensionalArrayParameters","usual":false}
+  ],
+  "RawUseOfParameterizedType": [
+    {"label":"Ignore construction of new objects","name":"ignoreObjectConstruction","usual":false},
+    {"label":"Ignore type casts","name":"ignoreTypeCasts","usual":false},
+    {"label":"Ignore where a type parameter would not compile","name":"ignoreUncompilable","usual":true},
+    {"label":"Ignore parameter types of overriding methods","name":"ignoreParametersOfOverridingMethods","usual":false},
+    {"label":"Ignore when automatic quick-fix is not available","name":"ignoreWhenQuickFixNotAvailable","usual":false}
+  ],
+  "UnnecessaryBoxing": [
+    {"label":"Only report truly superfluously boxed expressions","name":"onlyReportSuperfluouslyBoxed","usual":false}
+  ],
+  "UnnecessaryUnboxing": [
+    {"label":"Only report truly superfluously unboxed expressions","name":"onlyReportSuperfluouslyUnboxed","usual":false}
+  ],
+  "EqualsReplaceableByObjectsCall": [
+    {"label":"Highlight expressions like 'a != null && a.equals(b)'","name":"checkNotNull","usual":false}
+  ],
+  "TryWithIdenticalCatches": [
+    {"label":"Do not report catch blocks with different comments","name":"ignoreBlocksWithDifferentComments","usual":true}
+  ],
+  "Convert2Lambda": [
+    {"label":"Report when interface is not annotated with @FunctionalInterface","name":"reportNotAnnotatedInterfaces","usual":true}
+  ],
+  "Anonymous2MethodRef": [
+    {"label":"Report when interface is not annotated with @FunctionalInterface","name":"reportNotAnnotatedInterfaces","usual":true}
+  ],
+  "Guava": [
+    {"label":"Report variables","name":"checkVariables","usual":true},
+    {"label":"Report method chains","name":"checkChains","usual":true},
+    {"label":"Report return types","name":"checkReturnTypes","usual":true},
+    {"label":"Erase @javax.annotations.Nullable from converted functions","name":"ignoreJavaxNullable","usual":true}
+  ],
+  "Convert2streamapi": [
+    {"label":"Warn if only 'forEach()' replacement is available","name":"SUGGEST_FOREACH","usual":false},
+    {"label":"Warn if the loop is trivial","name":"REPLACE_TRIVIAL_FOREACH","usual":false}
+  ],
+  "Java8ListReplaceAll": [
+    {"label":"Don't warn if the parameter of 'List.replaceAll()' is multiline lambda","name":"dontWarnInCaseOfMultilineLambda","usual":true}
+  ],
+  "Java8MapForEach": [
+    {"label":"Do not report loops","name":"DO_NOT_HIGHLIGHT_LOOP","usual":true}
+  ],
+  "Java8MapApi": [
+    {"label":"Suggest conversion to 'Map.computeIfAbsent()'","name":"mySuggestMapComputeIfAbsent","usual":true},
+    {"label":"Suggest conversion to 'Map.getOrDefault()'","name":"mySuggestMapGetOrDefault","usual":true},
+    {"label":"Suggest conversion to 'Map.putIfAbsent()'","name":"mySuggestMapPutIfAbsent","usual":true},
+    {"label":"Suggest conversion to 'Map.merge()'","name":"mySuggestMapMerge","usual":true},
+    {"label":"Suggest conversion to 'Map.replaceAll()'","name":"mySuggestMapReplaceAll","usual":true},
+    {"label":"Treat 'get(k) != null' the same as 'containsKey(k)' (may change semantics)","name":"myTreatGetNullAsContainsKey","usual":false},
+    {"label":"Suggest replacement even if lambda may have side effects","name":"mySideEffects","usual":false}
+  ],
+  "JavaRequiresAutoModule": [
+    {"label":"Highlight only transitive dependencies","name":"TRANSITIVE_ONLY","usual":true}
+  ],
+  "Java9CollectionFactory": [
+    {"label":"Only report when content is constant","name":"IGNORE_NON_CONSTANT","usual":false},
+    {"label":"Suggest 'Map.ofEntries()'","name":"SUGGEST_MAP_OF_ENTRIES","usual":true}
+  ],
+  "ReplaceNullCheck": [
+    {"label":"Don't warn if the replacement is longer than the original","name":"noWarningReplacementBigger","usual":true}
+  ],
+  "RedundantExplicitVariableType": [
+    {"label":"Only report when the variable type is obvious from the initializer","name":"suggestForLiteralsAndNewExpressions","usual":false}
+  ],
+  "EnhancedSwitchMigration": [
+    {"label":"Show warning only if conversion to expression is possible","name":"myWarnOnlyOnExpressionConversion","usual":true},
+    {"kind":"number","label":"Maximum number of statements in one branch to convert to switch expression","name":"myMaxNumberStatementsForBranch","usual":2,"min":1,"max":200}
+  ],
+  "TextBlockMigration": [
+    {"label":"Report single string literals","name":"mySuggestLiteralReplacement","usual":false}
+  ],
+  "ClassCanBeRecord": [
+    {"label":"Suggest renaming accessor methods","name":"suggestAccessorsRenaming","usual":true},
+    {"label":"Don't report if members become more accessible","name":"noHighlightingFixAvailable","usual":true},
+    {"kind":"list","label":"Suppress conversion if the class is annotated by:","name":"myIgnoredAnnotations","usual":["io.micronaut.*","jakarta.*","javax.*","org.springframework.*"]}
+  ],
+  "PatternVariableCanBeUsed": [
+    {"label":"Report cast expressions which can be replaced with new introduced pattern variables","name":"reportAlsoCastWithIntroducingNewVariable","usual":false}
+  ],
+  "MathClampMigration": [
+    {"label":"Warn even if the lower bound could be higher than the upper bound","name":"braveMode","usual":true}
+  ],
+  "SequencedCollectionMethodCanBeUsed": [
+    {"label":"Ignore named constants used as arguments","name":"m_ignoreExpressionsContainingConstants","usual":true}
+  ],
+  "ExplicitToImplicitClassMigration": [
+    {"label":"Replace 'System.out.print()' and 'System.out.println()' with methods from 'java.lang.IO' class","name":"convertToIo","usual":true}
+  ],
+  "MigrateToJavaLangIo": [
+    {"label":"Report in regular classes","name":"processOrdinaryClasses","usual":true},
+    {"label":"Report in compact source files","name":"processImplicitClasses","usual":true}
+  ],
+  "UseCompareMethod": [
+    {"label":"Suggest 'Double.compare()' and 'Float.compare()'","name":"suggestFloatingCompare","usual":true}
+  ],
+  "IfCanBeSwitch": [
+    {"kind":"number","label":"Minimum number of 'if' condition branches:","name":"minimumBranches","usual":3,"min":1,"max":100},
+    {"label":"Suggest switch on numbers","name":"suggestIntSwitches","usual":false},
+    {"label":"Suggest switch on enums","name":"suggestEnumSwitches","usual":false},
+    {"label":"Only suggest on null-safe expressions","name":"onlySuggestNullSafe","usual":true}
+  ],
+  "StringRepeatCanBeUsed": [
+    {"label":"Add Math.max(0, count) to avoid possible semantics change","name":"ADD_MATH_MAX","usual":true}
+  ],
+  "ClassWithoutNoArgConstructor": [
+    {"label":"Ignore if class has default constructor","name":"m_ignoreClassesWithNoConstructors","usual":true}
+  ],
+  "SuspiciousGetterSetter": [
+    {"label":"Only warn when field matching getter/setter name is present","name":"onlyWarnWhenFieldPresent","usual":false}
+  ],
+  "DanglingJavadoc": [
+    {"label":"Ignore file header comment in JavaDoc format","name":"ignoreCopyright","usual":true}
+  ],
+  "JavadocReference": [
+    {"label":"Report inaccessible symbols\n(javadoc tool may be unable to create hyperlink)","name":"REPORT_INACCESSIBLE","usual":true}
+  ],
+  "JavadocDeclaration": [
+    {"kind":"wide","label":"Additional Javadoc tags:","name":"ADDITIONAL_TAGS","usual":""},
+    {"label":"Ignore duplicate 'throws' tag","name":"IGNORE_THROWS_DUPLICATE","usual":true},
+    {"label":"Ignore period problems","name":"IGNORE_PERIOD_PROBLEM","usual":true},
+    {"label":"Ignore Javadoc pointing to itself","name":"IGNORE_SELF_REFS","usual":false},
+    {"label":"Ignore elements marked as @deprecated","name":"IGNORE_DEPRECATED_ELEMENTS","usual":false},
+    {"label":"Ignore Javadoc syntax errors","name":"IGNORE_SYNTAX_ERRORS","usual":false}
+  ],
+  "MissingDeprecatedAnnotation": [
+    {"label":"Warn on missing @deprecated Javadoc tag explanation","name":"warnOnMissingJavadoc","usual":false}
+  ],
+  "MissingJavadoc": [
+    {"label":"Ignore elements marked as @deprecated","name":"IGNORE_DEPRECATED_ELEMENTS","usual":false},
+    {"label":"Ignore simple property accessors","name":"IGNORE_ACCESSORS","usual":false},
+    {"kind":"boxes","children":[{"label":"Package","name":"PACKAGE_SETTINGS.ENABLED","usual":true,"children":[{"kind":"group","label":"Required tags:","children":[{"label":"@author","name":"PACKAGE_SETTINGS.REQUIRED_TAGS.@author","usual":false},{"label":"@version","name":"PACKAGE_SETTINGS.REQUIRED_TAGS.@version","usual":false},{"label":"@since","name":"PACKAGE_SETTINGS.REQUIRED_TAGS.@since","usual":false}]}]},{"label":"Module","name":"MODULE_SETTINGS.ENABLED","usual":true,"children":[{"kind":"group","label":"Required tags:","children":[{"label":"@author","name":"MODULE_SETTINGS.REQUIRED_TAGS.@author","usual":false},{"label":"@version","name":"MODULE_SETTINGS.REQUIRED_TAGS.@version","usual":false},{"label":"@since","name":"MODULE_SETTINGS.REQUIRED_TAGS.@since","usual":false}]}]},{"label":"Class","name":"TOP_LEVEL_CLASS_SETTINGS.ENABLED","usual":true,"children":[{"kind":"choice","label":"Minimal visibility:","name":"TOP_LEVEL_CLASS_SETTINGS.MINIMAL_VISIBILITY","choices":[["public","public"],["package","package"]],"usual":"public"},{"kind":"group","label":"Required tags:","children":[{"label":"@author","name":"TOP_LEVEL_CLASS_SETTINGS.REQUIRED_TAGS.@author","usual":false},{"label":"@version","name":"TOP_LEVEL_CLASS_SETTINGS.REQUIRED_TAGS.@version","usual":false},{"label":"@since","name":"TOP_LEVEL_CLASS_SETTINGS.REQUIRED_TAGS.@since","usual":false},{"label":"@param","name":"TOP_LEVEL_CLASS_SETTINGS.REQUIRED_TAGS.@param","usual":true}]}]},{"label":"Method","name":"METHOD_SETTINGS.ENABLED","usual":true,"children":[{"kind":"choice","label":"Minimal visibility:","name":"METHOD_SETTINGS.MINIMAL_VISIBILITY","choices":[["public","public"],["protected","protected"],["package","package"],["private","private"]],"usual":"public"},{"kind":"group","label":"Required tags:","children":[{"label":"@return","name":"METHOD_SETTINGS.REQUIRED_TAGS.@return","usual":true},{"label":"@param","name":"METHOD_SETTINGS.REQUIRED_TAGS.@param","usual":true},{"label":"@throws or @exception","name":"METHOD_SETTINGS.REQUIRED_TAGS.@throws or @exception","usual":true}]}]},{"label":"Field","name":"FIELD_SETTINGS.ENABLED","usual":true,"children":[{"kind":"choice","label":"Minimal visibility:","name":"FIELD_SETTINGS.MINIMAL_VISIBILITY","choices":[["public","public"],["protected","protected"],["package","package"],["private","private"]],"usual":"public"}]},{"label":"Inner class","name":"INNER_CLASS_SETTINGS.ENABLED","usual":true,"children":[{"kind":"choice","label":"Minimal visibility:","name":"INNER_CLASS_SETTINGS.MINIMAL_VISIBILITY","choices":[["public","public"],["protected","protected"],["package","package"],["private","private"]],"usual":"public"},{"kind":"group","label":"Required tags:","children":[{"label":"@param","name":"INNER_CLASS_SETTINGS.REQUIRED_TAGS.@param","usual":true}]}]}]}
+  ],
+  "UnnecessaryJavaDocLink": [
+    {"label":"Ignore inline links to super methods","name":"ignoreInlineLinkToSuper","usual":false}
+  ],
+  "ClassWithMultipleLoggers": [
+    {"kind":"list","label":"Logger class names:","name":"loggerNames","usual":["java.util.logging.Logger","org.slf4j.Logger","org.apache.commons.logging.Log","org.apache.log4j.Logger","org.apache.logging.log4j.Logger"],"saved":"loggerNamesString"}
+  ],
+  "ClassWithoutLogger": [
+    {"kind":"tabs","children":[{"kind":"tab","label":"Loggers","children":[{"kind":"list","label":"Logger class names:","name":"loggerNames","usual":["java.util.logging.Logger","org.slf4j.Logger","org.apache.commons.logging.Log","org.apache.log4j.Logger","org.apache.logging.log4j.Logger"],"saved":"loggerNamesString"}]},{"kind":"tab","label":"Ignored Classes","children":[{"kind":"list","label":"Ignore subclasses of:","name":"ignoredClasses","usual":["java.lang.Throwable"],"saved":"ignoredClassesString"},{"label":"Ignore when superclass has an accessible logger","name":"ignoreSuperLoggers","usual":false}]},{"kind":"tab","label":"Annotations","children":[{"kind":"list","label":"Ignore classes annotated by:","name":"annotations","usual":[],"saved":"annotationsString"}]}]}
+  ],
+  "LoggerInitializedWithForeignClass": [
+    {"kind":"table","columns":[{"label":"Logger Factory Class Name","name":"loggerFactoryClassNames","usual":["org.apache.log4j.Logger","org.slf4j.LoggerFactory","org.apache.commons.logging.LogFactory","java.util.logging.Logger","org.apache.logging.log4j.LogManager"],"saved":"loggerClassName"},{"label":"Logger Factory Method Name","name":"loggerFactoryMethodNames","usual":["getLogger","getLogger","getLog","getLogger","getLogger"],"saved":"loggerFactoryMethodName"}]},
+    {"label":"Ignore loggers initialized with a superclass","name":"ignoreSuperClass","usual":false},
+    {"label":"Ignore loggers in non-public classes","name":"ignoreNonPublicClasses","usual":false},
+    {"label":"Ignore loggers not initialized in a final field","name":"ignoreNotFinalField","usual":true}
+  ],
+  "NonStaticFinalLogger": [
+    {"kind":"list","label":"Logger class names:","name":"loggerClassNames","usual":["java.util.logging.Logger","org.slf4j.Logger","org.apache.commons.logging.Log","org.apache.log4j.Logger","org.apache.logging.log4j.Logger"],"saved":"loggerClassName"}
+  ],
+  "PublicMethodWithoutLogging": [
+    {"kind":"list","label":"Logger class names:","name":"loggerClassNames","usual":["java.util.logging.Logger","org.slf4j.Logger","org.apache.commons.logging.Log","org.apache.log4j.Logger","org.apache.logging.log4j.Logger"],"saved":"loggerClassName"}
+  ],
+  "StringConcatenationArgumentToLogCall": [
+    {"kind":"choice","label":"Warn on:","name":"warnLevel","choices":[["0","all log levels"],["1","warn level and lower"],["2","info level and lower"],["3","debug level and lower"],["4","trace level"]],"usual":"0"},
+    {"label":"For Log4j 2 use fixes as for parameterized logger","name":"isLog4JParameterizedLogger","usual":true}
+  ],
+  "InnerClassMayBeStatic": [
+    {"kind":"list","label":"Ignore if annotated by:","name":"ignorableAnnotations","usual":["org.junit.jupiter.api.Nested"]}
+  ],
+  "ReturnOfInnerClass": [
+    {"label":"Ignore returns from non-public methods","name":"ignoreNonPublic","usual":false}
+  ],
+  "StaticCollection": [
+    {"label":"Ignore weak static collections or maps","name":"m_ignoreWeakCollections","usual":false}
+  ],
+  "ParametersPerConstructor": [
+    {"kind":"number","label":"Parameter limit:","name":"m_limit","usual":5,"min":1,"max":255},
+    {"kind":"choice","label":"Ignore constructors with visibility:","name":"ignoreScope","choices":[["NONE","none"],["PRIVATE","private"],["PACKAGE_LOCAL","package-private & private"],["PROTECTED","protected, package-private & private"]],"usual":"NONE"}
+  ],
+  "ThreeNegationsPerMethod": [
+    {"label":"Ignore negations in 'equals()' methods","name":"m_ignoreInEquals","usual":true},
+    {"label":"Ignore negations in 'assert' statements","name":"ignoreInAssert","usual":false}
+  ],
+  "MultipleReturnPointsPerMethod": [
+    {"kind":"number","label":"Return point limit:","name":"m_limit","usual":1,"min":1,"max":100},
+    {"label":"Ignore guard clauses","name":"ignoreGuardClauses","usual":false},
+    {"label":"Ignore for 'equals()' methods","name":"ignoreEqualsMethod","usual":false}
+  ],
+  "ThrownExceptionsPerMethod": [
+    {"kind":"number","label":"Exceptions thrown limit:","name":"m_limit","usual":3,"min":0,"max":2147483647}
+  ],
+  "ParametersPerMethod": [
+    {"kind":"number","label":"Parameter limit:","name":"m_limit","usual":5,"min":0,"max":2147483647}
+  ],
+  "CyclomaticComplexity": [
+    {"kind":"number","label":"Method complexity limit:","name":"m_limit","usual":10,"min":0,"max":2147483647}
+  ],
+  "MethodCoupling": [
+    {"kind":"number","label":"Method coupling limit:","name":"m_limit","usual":10,"min":1,"max":1000},
+    {"label":"Include couplings to java system classes","name":"m_includeJavaClasses","usual":false},
+    {"label":"Include couplings to library classes","name":"m_includeLibraryClasses","usual":false}
+  ],
+  "OverlyLongLambda": [
+    {"kind":"number","label":"Non-comment source statements limit:","name":"m_limit","usual":3,"min":0,"max":2147483647}
+  ],
+  "NonCommentSourceStatements": [
+    {"kind":"number","label":"Non-comment source statements limit:","name":"m_limit","usual":30,"min":0,"max":2147483647}
+  ],
+  "NestingDepth": [
+    {"kind":"number","label":"Nesting depth limit:","name":"m_limit","usual":5,"min":0,"max":2147483647}
+  ],
+  "ModuleWithTooFewClasses": [
+    {"kind":"number","label":"Minimum number of classes:","name":"limit","usual":10,"min":2,"max":1000}
+  ],
+  "ModuleWithTooManyClasses": [
+    {"kind":"number","label":"Maximum number of classes:","name":"limit","usual":100,"min":2,"max":1000}
+  ],
+  "NewClassNamingConvention": [
+    {"kind":"boxes","children":[{"label":"Class","name":"ClassNamingConvention","usual":false,"children":[{"kind":"text","label":"Pattern:","name":"ClassNamingConvention.m_regex","usual":"[A-Z][A-Za-z\\d]*","width":20},{"kind":"number","label":"Min length:","name":"ClassNamingConvention.m_minLength","usual":8,"min":0,"max":999},{"kind":"number","label":"Max length:","name":"ClassNamingConvention.m_maxLength","usual":64,"min":0,"max":999}]},{"label":"Abstract class","name":"AbstractClassNamingConvention","usual":false,"children":[{"label":"Use custom settings","name":"AbstractClassNamingConvention.inheritDefaultSettings","usual":true,"children":[{"kind":"text","label":"Pattern:","name":"AbstractClassNamingConvention.m_regex","usual":"[A-Z][A-Za-z\\d]*","width":20},{"kind":"number","label":"Min length:","name":"AbstractClassNamingConvention.m_minLength","usual":8,"min":0,"max":999},{"kind":"number","label":"Max length:","name":"AbstractClassNamingConvention.m_maxLength","usual":64,"min":0,"max":999}]}]},{"label":"Interface","name":"InterfaceNamingConvention","usual":false,"children":[{"label":"Use custom settings","name":"InterfaceNamingConvention.inheritDefaultSettings","usual":true,"children":[{"kind":"text","label":"Pattern:","name":"InterfaceNamingConvention.m_regex","usual":"[A-Z][A-Za-z\\d]*","width":20},{"kind":"number","label":"Min length:","name":"InterfaceNamingConvention.m_minLength","usual":8,"min":0,"max":999},{"kind":"number","label":"Max length:","name":"InterfaceNamingConvention.m_maxLength","usual":64,"min":0,"max":999}]}]},{"label":"Enum class","name":"EnumeratedClassNamingConvention","usual":false,"children":[{"label":"Use custom settings","name":"EnumeratedClassNamingConvention.inheritDefaultSettings","usual":true,"children":[{"kind":"text","label":"Pattern:","name":"EnumeratedClassNamingConvention.m_regex","usual":"[A-Z][A-Za-z\\d]*","width":20},{"kind":"number","label":"Min length:","name":"EnumeratedClassNamingConvention.m_minLength","usual":8,"min":0,"max":999},{"kind":"number","label":"Max length:","name":"EnumeratedClassNamingConvention.m_maxLength","usual":64,"min":0,"max":999}]}]},{"label":"Annotation interface","name":"AnnotationNamingConvention","usual":false,"children":[{"label":"Use custom settings","name":"AnnotationNamingConvention.inheritDefaultSettings","usual":true,"children":[{"kind":"text","label":"Pattern:","name":"AnnotationNamingConvention.m_regex","usual":"[A-Z][A-Za-z\\d]*","width":20},{"kind":"number","label":"Min length:","name":"AnnotationNamingConvention.m_minLength","usual":8,"min":0,"max":999},{"kind":"number","label":"Max length:","name":"AnnotationNamingConvention.m_maxLength","usual":64,"min":0,"max":999}]}]},{"label":"Type parameter","name":"TypeParameterNamingConvention","usual":false,"children":[{"kind":"text","label":"Pattern:","name":"TypeParameterNamingConvention.m_regex","usual":"[A-Z][A-Za-z\\d]*","width":20},{"kind":"number","label":"Min length:","name":"TypeParameterNamingConvention.m_minLength","usual":1,"min":0,"max":999},{"kind":"number","label":"Max length:","name":"TypeParameterNamingConvention.m_maxLength","usual":1,"min":0,"max":999}]},{"label":"Test class","name":"JUnitTestClassNamingConvention","usual":true,"children":[{"kind":"text","label":"Pattern:","name":"JUnitTestClassNamingConvention.m_regex","usual":"[A-Z][A-Za-z\\d]*Test(s|Case)?|Test[A-Z][A-Za-z\\d]*|IT(.*)|(.*)IT(Case)?","width":20},{"kind":"number","label":"Min length:","name":"JUnitTestClassNamingConvention.m_minLength","usual":5,"min":0,"max":999},{"kind":"number","label":"Max length:","name":"JUnitTestClassNamingConvention.m_maxLength","usual":255,"min":0,"max":999}]},{"label":"Test suite","name":"TestSuiteNamingConvention","usual":false,"children":[{"kind":"text","label":"Pattern:","name":"TestSuiteNamingConvention.m_regex","usual":"[A-Z][A-Za-z\\d]*Suite","width":20},{"kind":"number","label":"Min length:","name":"TestSuiteNamingConvention.m_minLength","usual":8,"min":0,"max":999},{"kind":"number","label":"Max length:","name":"TestSuiteNamingConvention.m_maxLength","usual":64,"min":0,"max":999}]},{"label":"Abstract test class","name":"JUnitAbstractTestClassNamingConvention","usual":false,"children":[{"kind":"text","label":"Pattern:","name":"JUnitAbstractTestClassNamingConvention.m_regex","usual":"[A-Z][A-Za-z\\d]*TestCase","width":20},{"kind":"number","label":"Min length:","name":"JUnitAbstractTestClassNamingConvention.m_minLength","usual":12,"min":0,"max":999},{"kind":"number","label":"Max length:","name":"JUnitAbstractTestClassNamingConvention.m_maxLength","usual":64,"min":0,"max":999}]}]}
+  ],
+  "BooleanMethodNameMustStartWithQuestion": [
+    {"kind":"list","label":"Boolean method name prefixes:","name":"questionList","usual":["are","can","check","contains","could","endsWith","equals","has","is","matches","must","shall","should","startsWith","was","were","will","would"],"saved":"questionString"},
+    {"label":"Ignore methods with 'java.lang.Boolean' return type","name":"ignoreBooleanMethods","usual":false},
+    {"label":"Ignore methods overriding/implementing a super method","name":"onlyWarnOnBaseMethods","usual":true},
+    {"label":"Ignore boolean methods in an @interface","name":"ignoreInAnnotationInterface","usual":true}
+  ],
+  "MisspelledMethodName": [
+    {"label":"Ignore methods overriding/implementing a super method","name":"ignoreIfMethodIsOverride","usual":true}
+  ],
+  "NewMethodNamingConvention": [
+    {"kind":"boxes","children":[{"label":"Instance method","name":"InstanceMethodNamingConvention","usual":false,"children":[{"kind":"text","label":"Pattern:","name":"InstanceMethodNamingConvention.m_regex","usual":"[a-z][A-Za-z\\d]*","width":20},{"kind":"number","label":"Min length:","name":"InstanceMethodNamingConvention.m_minLength","usual":4,"min":0,"max":999},{"kind":"number","label":"Max length:","name":"InstanceMethodNamingConvention.m_maxLength","usual":32,"min":0,"max":999}]},{"label":"JUnit 4+ test method","name":"JUnit4MethodNamingConvention","usual":false,"children":[{"kind":"text","label":"Pattern:","name":"JUnit4MethodNamingConvention.m_regex","usual":"[a-z][A-Za-z_\\d]*","width":20},{"kind":"number","label":"Min length:","name":"JUnit4MethodNamingConvention.m_minLength","usual":4,"min":0,"max":999},{"kind":"number","label":"Max length:","name":"JUnit4MethodNamingConvention.m_maxLength","usual":64,"min":0,"max":999}]},{"label":"'static' method","name":"StaticMethodNamingConvention","usual":false,"children":[{"kind":"text","label":"Pattern:","name":"StaticMethodNamingConvention.m_regex","usual":"[a-z][A-Za-z\\d]*","width":20},{"kind":"number","label":"Min length:","name":"StaticMethodNamingConvention.m_minLength","usual":4,"min":0,"max":999},{"kind":"number","label":"Max length:","name":"StaticMethodNamingConvention.m_maxLength","usual":32,"min":0,"max":999}]},{"label":"'native' method","name":"NativeMethodNamingConvention","usual":false,"children":[{"kind":"text","label":"Pattern:","name":"NativeMethodNamingConvention.m_regex","usual":"[a-z][A-Za-z\\d]*","width":20},{"kind":"number","label":"Min length:","name":"NativeMethodNamingConvention.m_minLength","usual":4,"min":0,"max":999},{"kind":"number","label":"Max length:","name":"NativeMethodNamingConvention.m_maxLength","usual":32,"min":0,"max":999}]},{"label":"TestNG test method","name":"TestNGMethodNamingConvention","usual":false,"children":[{"kind":"text","label":"Pattern:","name":"TestNGMethodNamingConvention.m_regex","usual":"[a-z][A-Za-z_\\d]*","width":20},{"kind":"number","label":"Min length:","name":"TestNGMethodNamingConvention.m_minLength","usual":4,"min":0,"max":999},{"kind":"number","label":"Max length:","name":"TestNGMethodNamingConvention.m_maxLength","usual":64,"min":0,"max":999}]},{"label":"JUnit 3 test method","name":"JUnit3MethodNamingConvention","usual":false,"children":[{"kind":"text","label":"Pattern:","name":"JUnit3MethodNamingConvention.m_regex","usual":"test[A-Za-z_\\d]*","width":20},{"kind":"number","label":"Min length:","name":"JUnit3MethodNamingConvention.m_minLength","usual":8,"min":0,"max":999},{"kind":"number","label":"Max length:","name":"JUnit3MethodNamingConvention.m_maxLength","usual":64,"min":0,"max":999}]}]}
+  ],
+  "NonBooleanMethodNameMayNotStartWithQuestion": [
+    {"kind":"list","label":"Boolean method name prefixes:","name":"questionList","usual":["are","can","check","contains","could","endsWith","equals","has","is","matches","must","shall","should","startsWith","was","were","will","would"],"saved":"questionString"},
+    {"label":"Ignore methods with 'java.lang.Boolean' return type","name":"ignoreBooleanMethods","usual":false},
+    {"label":"Ignore methods overriding/implementing a super method","name":"onlyWarnOnBaseMethods","usual":true}
+  ],
+  "OverloadedMethodsWithSameNumberOfParameters": [
+    {"label":"Ignore overloaded methods whose parameter types are definitely incompatible","name":"ignoreInconvertibleTypes","usual":true}
+  ],
+  "OverloadedVarargsMethod": [
+    {"label":"Ignore overloaded methods whose parameter types are definitely incompatible","name":"ignoreInconvertibleTypes","usual":true}
+  ],
+  "FieldNamingConvention": [
+    {"kind":"boxes","children":[{"label":"Instance field","name":"InstanceVariableNamingConvention","usual":false,"children":[{"kind":"text","label":"Pattern:","name":"InstanceVariableNamingConvention.m_regex","usual":"m_[a-z][A-Za-z\\d]*","width":20},{"kind":"number","label":"Min length:","name":"InstanceVariableNamingConvention.m_minLength","usual":5,"min":0,"max":999},{"kind":"number","label":"Max length:","name":"InstanceVariableNamingConvention.m_maxLength","usual":32,"min":0,"max":999}]},{"label":"'static' field","name":"StaticVariableNamingConvention","usual":false,"children":[{"kind":"text","label":"Pattern:","name":"StaticVariableNamingConvention.m_regex","usual":"[A-Z][A-Z_\\d]*","width":20},{"kind":"number","label":"Min length:","name":"StaticVariableNamingConvention.m_minLength","usual":5,"min":0,"max":999},{"kind":"number","label":"Max length:","name":"StaticVariableNamingConvention.m_maxLength","usual":32,"min":0,"max":999}]},{"label":"Constant","name":"ConstantNamingConvention","usual":false,"children":[{"kind":"text","label":"Pattern:","name":"ConstantNamingConvention.m_regex","usual":"[A-Z][A-Z_\\d]*","width":20},{"kind":"number","label":"Min length:","name":"ConstantNamingConvention.m_minLength","usual":5,"min":0,"max":999},{"kind":"number","label":"Max length:","name":"ConstantNamingConvention.m_maxLength","usual":32,"min":0,"max":999}]},{"label":"Constant with mutable type","name":"ConstantWithMutableFieldTypeNamingConvention","usual":false,"children":[{"kind":"text","label":"Pattern:","name":"ConstantWithMutableFieldTypeNamingConvention.m_regex","usual":"[A-Z][A-Z_\\d]*","width":20},{"kind":"number","label":"Min length:","name":"ConstantWithMutableFieldTypeNamingConvention.m_minLength","usual":5,"min":0,"max":999},{"kind":"number","label":"Max length:","name":"ConstantWithMutableFieldTypeNamingConvention.m_maxLength","usual":32,"min":0,"max":999}]},{"label":"Enum constant","name":"EnumeratedConstantNamingConvention","usual":false,"children":[{"kind":"text","label":"Pattern:","name":"EnumeratedConstantNamingConvention.m_regex","usual":"[A-Z][A-Z_\\d]*","width":20},{"kind":"number","label":"Min length:","name":"EnumeratedConstantNamingConvention.m_minLength","usual":5,"min":0,"max":999},{"kind":"number","label":"Max length:","name":"EnumeratedConstantNamingConvention.m_maxLength","usual":32,"min":0,"max":999}]}]}
+  ],
+  "LambdaParameterNamingConvention": [
+    {"kind":"text","label":"Pattern:","name":"m_regex","usual":"[a-z][A-Za-z\\d]*","width":20},
+    {"kind":"number","label":"Min length:","name":"m_minLength","usual":1,"min":0,"max":999},
+    {"kind":"number","label":"Max length:","name":"m_maxLength","usual":20,"min":0,"max":999}
+  ],
+  "LocalVariableNamingConvention": [
+    {"kind":"text","label":"Pattern:","name":"m_regex","usual":"[a-z][A-Za-z\\d]*","width":20},
+    {"kind":"number","label":"Min length:","name":"m_minLength","usual":1,"min":0,"max":999},
+    {"kind":"number","label":"Max length:","name":"m_maxLength","usual":20,"min":0,"max":999},
+    {"label":"Ignore for-loop parameters","name":"m_ignoreForLoopParameters","usual":false},
+    {"label":"Ignore 'catch' block parameters","name":"m_ignoreCatchParameters","usual":false},
+    {"label":"Ignore pattern variables","name":"ignorePatternVariables","usual":false}
+  ],
+  "ParameterNamingConvention": [
+    {"kind":"text","label":"Pattern:","name":"m_regex","usual":"[a-z][A-Za-z\\d]*","width":20},
+    {"kind":"number","label":"Min length:","name":"m_minLength","usual":1,"min":0,"max":999},
+    {"kind":"number","label":"Max length:","name":"m_maxLength","usual":20,"min":0,"max":999}
+  ],
+  "PackageNamingConvention": [
+    {"kind":"text","label":"Pattern:","name":"m_regex","usual":"[a-z]*","width":20},
+    {"kind":"number","label":"Min length:","name":"m_minLength","usual":3,"min":0,"max":999},
+    {"kind":"number","label":"Max length:","name":"m_maxLength","usual":16,"min":0,"max":999}
+  ],
+  "ParameterNameDiffersFromOverriddenParameter": [
+    {"label":"Ignore if overridden parameter contains only one character","name":"m_ignoreSingleCharacterNames","usual":false},
+    {"label":"Ignore if overridden parameter is from a library","name":"m_ignoreOverridesOfLibraryMethods","usual":false}
+  ],
+  "QuestionableName": [
+    {"kind":"list","label":"Reported names:","name":"nameList","usual":["aa","abc","bad","bar","bar2","baz","baz1","baz2","baz3","bb","blah","bogus","bool","cc","dd","defau1t","dummy","dummy2","ee","fa1se","ff","foo","foo1","foo2","foo3","foobar","four","fred","fred1","fred2","gg","hh","hello","hello1","hello2","hello3","ii","nu11","one","silly","silly2","string","two","that","then","three","whi1e","var"],"saved":"nameString"}
+  ],
+  "StandardVariableNames": [
+    {"label":"Ignore for parameter names identical to super method parameters","name":"ignoreParameterNameSameAsSuper","usual":false}
+  ],
+  "IntegerMultiplicationImplicitCastToLong": [
+    {"label":"Ignore expressions where it's proven statically that overflow is impossible","name":"ignoreNonOverflowingCompileTimeConstants","usual":true}
+  ],
+  "CastThatLosesPrecision": [
+    {"label":"Ignore casts from int to char","name":"ignoreIntegerCharCasts","usual":false},
+    {"label":"Ignore casts from int 128-255 to byte","name":"ignoreOverflowingByteCasts","usual":false}
+  ],
+  "ConfusingFloatingPointLiteral": [
+    {"label":"Ignore floating-point literals in scientific notation","name":"ignoreScientificNotation","usual":false}
+  ],
+  "DivideByZero": [
+    {"label":"Report conditional divide-by-zero","name":"reportMayBeZero","usual":true}
+  ],
+  "ImplicitNumericConversion": [
+    {"label":"Ignore widening conversions","name":"ignoreWideningConversions","usual":false},
+    {"label":"Ignore conversions from and to 'char'","name":"ignoreCharConversions","usual":false},
+    {"label":"Ignore conversions from constants and literals","name":"ignoreConstantConversions","usual":false}
+  ],
+  "CachedNumberConstructorCall": [
+    {"label":"Ignore new number expressions with a String argument","name":"ignoreStringArguments","usual":false},
+    {"label":"Report only when constructor is @Deprecated","name":"reportOnlyWhenDeprecated","usual":true}
+  ],
+  "NumericOverflow": [
+    {"label":"Ignore '<<' operation which results in negative value","name":"ignoreLeftShiftWithNegativeResult","usual":true}
+  ],
+  "OverlyComplexArithmeticExpression": [
+    {"kind":"number","label":"Maximum number of terms:","name":"m_limit","usual":6,"min":2,"max":100}
+  ],
+  "PointlessArithmeticExpression": [
+    {"label":"Ignore named constants in determining pointless expressions","name":"m_ignoreExpressionsContainingConstants","usual":true}
+  ],
+  "UnaryPlus": [
+    {"label":"Only report in confusing binary or unary expression context","name":"onlyReportInsideBinaryExpression","usual":true}
+  ],
+  "UnpredictableBigDecimalConstructorCall": [
+    {"label":"Ignore constructor calls with variable or method call arguments","name":"ignoreReferences","usual":true},
+    {"label":"Ignore constructor calls with multiple literals (e.g. 0.1 + 0.2)","name":"ignoreComplexLiterals","usual":false}
+  ],
+  "PackageWithTooFewClasses": [
+    {"kind":"number","label":"Minimum number of classes:","name":"limit","usual":3,"min":1,"max":1000}
+  ],
+  "PackageWithTooManyClasses": [
+    {"kind":"number","label":"Maximum number of classes:","name":"limit","usual":50,"min":1,"max":1000}
+  ],
+  "ConnectionResource": [
+    {"label":"Allow resource to be opened inside a 'try' block","name":"insideTryAllowed","usual":false},
+    {"label":"Any method may close resource argument","name":"anyMethodMayClose","usual":true}
+  ],
+  "CheckForOutOfMemoryOnLargeArrayAllocation": [
+    {"kind":"number","label":"Maximum number of elements:","name":"m_limit","usual":64,"min":1,"max":2147483646}
+  ],
+  "MethodCallInLoopCondition": [
+    {"label":"Ignore known methods with side-effects","name":"ignoreIterationMethods","usual":true}
+  ],
+  "MultiplyOrDivideByPowerOfTwo": [
+    {"label":"Check divisions by a power of two also","name":"checkDivision","usual":false}
+  ],
+  "OverlyLargePrimitiveArrayInitializer": [
+    {"kind":"number","label":"Maximum number of elements:","name":"m_limit","usual":64,"min":1,"max":2147483647}
+  ],
+  "RecordStoreResource": [
+    {"label":"Allow resource to be opened inside a 'try' block","name":"insideTryAllowed","usual":false},
+    {"label":"Any method may close resource argument","name":"anyMethodMayClose","usual":true}
+  ],
+  "AutoBoxing": [
+    {"label":"Ignore expressions added to a collection","name":"ignoreAddedToCollection","usual":false}
+  ],
+  "UseBulkOperation": [
+    {"label":"Use 'Arrays.asList()' to wrap arrays","name":"USE_ARRAYS_AS_LIST","usual":true}
+  ],
+  "CallToSimpleGetterInClass": [
+    {"label":"Ignore getter calls on other objects","name":"ignoreGetterCallsOnOtherObjects","usual":false},
+    {"label":"Only report when getter is 'private'","name":"onlyReportPrivateGetter","usual":false}
+  ],
+  "CallToSimpleSetterInClass": [
+    {"label":"Ignore setter calls on other objects","name":"ignoreSetterCallsOnOtherObjects","usual":false},
+    {"label":"Only report when setter is 'private'","name":"onlyReportPrivateSetter","usual":false}
+  ],
+  "ToArrayCallWithZeroLengthArrayArgument": [
+    {"kind":"choice","label":"Prefer empty array:","name":"myMode","choices":[["ALWAYS","Always"],["BY_LEVEL","According to language level"],["NEVER","Never (prefer pre-sized array)"]],"usual":"ALWAYS"}
+  ],
+  "CollectionsMustHaveInitialCapacity": [
+    {"kind":"list","label":"Classes to check:","name":"mySettings.myCollectionClassesRequiringCapacity","usual":["java.util.ArrayDeque","java.util.ArrayList","java.util.BitSet","java.util.HashMap","java.util.HashSet","java.util.Hashtable","java.util.IdentityHashMap","java.util.LinkedHashMap","java.util.LinkedHashSet","java.util.PriorityQueue","java.util.Vector","java.util.WeakHashMap","java.util.concurrent.ConcurrentHashMap","java.util.concurrent.PriorityBlockingQueue"]},
+    {"label":"Don't report field initializers","name":"myIgnoreFields","usual":false}
+  ],
+  "MethodMayBeStatic": [
+    {"label":"Only check 'private' or 'final' methods","name":"m_onlyPrivateOrFinal","usual":false},
+    {"label":"Ignore empty methods","name":"m_ignoreEmptyMethods","usual":true},
+    {"label":"Ignore 'default' methods","name":"m_ignoreDefaultMethods","usual":true},
+    {"label":"Quick-fix replaces instance qualifiers with class references","name":"m_replaceQualifier","usual":true}
+  ],
+  "StringReplaceableByStringBuffer": [
+    {"label":"Only warn when appending in a loop","name":"onlyWarnOnLoop","usual":true}
+  ],
+  "CollectionAddAllCanBeReplacedWithConstructor": [
+    {"kind":"list","label":"Classes to check:","name":"myCollectionClassesRequiringCapacity","usual":[]}
+  ],
+  "StringEqualsEmptyString": [
+    {"label":"Do not report when null-check could be necessary","name":"SUPPRESS_FOR_VALUES_WHICH_COULD_BE_NULL","usual":true}
+  ],
+  "SystemExit": [
+    {"label":"Ignore in main method","name":"ignoreInMainMethod","usual":false}
+  ],
+  "HardcodedFileSeparators": [
+    {"label":"Include 'example/*' in recognized MIME media types","name":"m_recognizeExampleMediaType","usual":false},
+    {"kind":"table","label":"Ignore arguments for the following methods:","columns":[{"label":"Class Name","name":"myMethodMatcher.myClassNames","usual":["java.lang.Class","java.lang.ClassLoader"]},{"label":"Method Name Regex","name":"myMethodMatcher.myMethodNamePatterns","usual":["getResource|getResourceAsStream","findResource|getResource|getResources|resources|getSystemResource|getSystemResources|getSystemResourceAsStream"]}],"saved":"METHOD_MATCHER_CONFIG"}
+  ],
+  "NotNullFieldNotInitialized": [
+    {"label":"Ignore fields which could be initialized implicitly","name":"IGNORE_IMPLICITLY_WRITTEN_FIELDS","usual":true},
+    {"label":"Ignore fields initialized in setUp() method","name":"IGNORE_FIELDS_WRITTEN_IN_SETUP","usual":true}
+  ],
+  "NullableProblems": [
+    {"kind":"group","label":"Report in overriding methods and parameters:","children":[{"label":"Nullable method overriding a non-null method","name":"REPORT_NULLABLE_RETURN_OVERRIDES_NOTNULL","usual":true},{"label":"Non-null parameter overriding a parameter that can be null","name":"REPORT_NOTNULL_PARAMETER_OVERRIDES_NULLABLE","usual":true},{"label":"Non-null parameter overriding a non-annotated parameter","name":"REPORT_NOTNULL_PARAMETERS_OVERRIDES_NOT_ANNOTATED","usual":false},{"label":"Nullable parameter overriding a non-null parameter","name":"REPORT_NULLABLE_PARAMETER_OVERRIDES_NOTNULL","usual":false},{"label":"Non-annotated method or parameter overriding a non-null one","name":"REPORT_NOT_ANNOTATED_METHOD_OVERRIDES_NOTNULL","usual":true},{"kind":"line"},{"label":"Ignore @NotNull coming from external annotations","name":"IGNORE_EXTERNAL_SUPER_NOTNULL","usual":false}]},
+    {"kind":"group","label":"Report in generic types:","children":[{"label":"Type argument with unspecified nullness for a non-null type parameter","name":"REPORT_NOT_ANNOTATED_INSTANTIATION_NOT_NULL_TYPE","usual":false},{"label":"Non-null type argument where a nullable type argument is expected","name":"REPORT_NOT_NULL_TO_NULLABLE_CONFLICTS_IN_ASSIGNMENTS","usual":false}]},
+    {"kind":"group","label":"Report in declarations and annotations:","children":[{"label":"Missing annotation on accessors of an annotated field","name":"REPORT_NOT_ANNOTATED_GETTER","usual":true},{"label":"Nullability annotation on a local variable or catch parameter","name":"REPORT_NULLABILITY_ANNOTATION_ON_LOCALS","usual":true},{"label":"Redundant nullability annotation in the scope of an annotated container","name":"REPORT_REDUNDANT_NULLABILITY_ANNOTATION_IN_THE_SCOPE_OF_ANNOTATED_CONTAINER","usual":true}]}
+  ],
+  "ReturnNull": [
+    {"label":"Ignore 'private' methods, anonymous classes & lambda's","name":"m_ignorePrivateMethods","usual":false},
+    {"label":"Report methods that return arrays","name":"m_reportArrayMethods","usual":true},
+    {"label":"Report methods that return collection objects","name":"m_reportCollectionMethods","usual":true},
+    {"label":"Report methods that return objects","name":"m_reportObjectMethods","usual":true}
+  ],
+  "ObjectToString": [
+    {"label":"Ignore when annotated via @NonNls","name":"IGNORE_NONNLS","usual":false},
+    {"label":"Ignore for constructor arguments of Throwable subclasses","name":"IGNORE_EXCEPTION","usual":false},
+    {"label":"Ignore for assert statement description arguments","name":"IGNORE_ASSERT","usual":false},
+    {"label":"Ignore inside toString() methods","name":"IGNORE_TOSTRING","usual":false}
+  ],
+  "ConstantValue": [
+    {"label":"Don't report assertions with condition statically proven to be always true","name":"DONT_REPORT_TRUE_ASSERT_STATEMENTS","usual":false},
+    {"label":"Ignore assert statements","name":"IGNORE_ASSERT_STATEMENTS","usual":false},
+    {"label":"Warn when constant is stored in variable","name":"REPORT_CONSTANT_REFERENCE_VALUES","usual":true}
+  ],
+  "EqualsBetweenInconvertibleTypes": [
+    {"label":"Warn if no mutual subclass found","name":"WARN_IF_NO_MUTUAL_SUBCLASS_FOUND","usual":true}
+  ],
+  "EqualsWithItself": [
+    {"label":"Ignore possible contract testing","name":"ignoreNonFinalClassesInTest","usual":false}
+  ],
+  "ExpressionComparedToItself": [
+    {"label":"Ignore conditions with possible side effects","name":"ignoreSideEffectConditions","usual":false}
+  ],
+  "IncorrectMessageFormat": [
+    {"kind":"table","label":"Custom MessageFormat methods:","columns":[{"label":"Class Name","name":"myMethodMatcher.myClassNames","usual":[]},{"label":"Method Name Regex","name":"myMethodMatcher.myMethodNamePatterns","usual":[]}],"saved":"METHOD_MATCHER_CONFIG"}
+  ],
+  "MalformedFormatString": [
+    {"kind":"list","label":"Additional formatter classes:","name":"classNames","usual":[]},
+    {"kind":"list","label":"Additional formatter methods:","name":"methodNames","usual":[]}
+  ],
+  "MismatchedCollectionQueryUpdate": [
+    {"kind":"row","children":[{"kind":"list","label":"Query names start with:","name":"queryNames","usual":["contains","copyInto","equals","forEach","get","hashCode","indexOf","iterator","lastIndexOf","parallelStream","peek","propertyNames","save","size","store","stream","toArray","toString","write"]},{"kind":"list","label":"Update names start with:","name":"updateNames","usual":["add","clear","insert","load","merge","offer","poll","pop","push","put","remove","replace","retain","set","sort","take"]}]},
+    {"kind":"list","label":"Ignored classes (including subclasses):","name":"ignoredClasses","usual":[]}
+  ],
+  "DataFlowIssue": [
+    {"label":"Suggest @Nullable annotation for methods/fields/parameters where nullable values are used","name":"SUGGEST_NULLABLE_ANNOTATIONS","usual":false},
+    {"label":"Treat non-annotated members and parameters as @Nullable","name":"TREAT_UNKNOWN_MEMBERS_AS_NULLABLE","usual":false},
+    {"label":"Report non-null required parameter with null-literal argument usages","name":"REPORT_NULLS_PASSED_TO_NOT_NULL_PARAMETER","usual":true},
+    {"label":"Report nullable methods that always return a non-null value","name":"REPORT_NULLABLE_METHODS_RETURNING_NOT_NULL","usual":true},
+    {"label":"Ignore assert statements","name":"IGNORE_ASSERT_STATEMENTS","usual":false},
+    {"label":"Reports patterns that may throw MatchException","name":"REPORT_MATCHED_EXCEPTION","usual":true},
+    {"label":"Report problems that happen only on some code paths","name":"REPORT_UNSOUND_WARNINGS","usual":true},
+    {"label":"Report nullable values for type variables with unspecified nullness bound (returns and fields)","name":"REPORT_UNSPECIFIED_PARAMETRIC_NULLNESS","usual":false}
+  ],
+  "ObjectEquality": [
+    {"label":"Ignore '==' between enum variables","name":"m_ignoreEnums","usual":true},
+    {"label":"Ignore '==' between final class types without 'equals()' implementation","name":"m_ignoreClassObjects","usual":true},
+    {"label":"Ignore '==' between objects of a type with only 'private' constructors","name":"m_ignorePrivateConstructors","usual":false}
+  ],
+  "IgnoreResultOfCall": [
+    {"kind":"table","columns":[{"label":"Class Name","name":"myMethodMatcher.myClassNames","usual":["java.io.File","java.io.InputStream","java.io.Reader","java.lang.AbstractStringBuilder","java.lang.Boolean","java.lang.Byte","java.lang.Character","java.lang.Double","java.lang.Float","java.lang.Integer","java.lang.Long","java.lang.Math","java.lang.Object","java.lang.Short","java.lang.StrictMath","java.lang.String","java.lang.Thread","java.math.BigDecimal","java.math.BigInteger","java.net.InetAddress","java.net.URI","java.nio.channels.AsynchronousChannelGroup","java.nio.channels.Channel","java.nio.channels.FileChannel","java.nio.channels.ScatteringByteChannel","java.nio.channels.SocketChannel","java.util.Arrays","java.util.Collections","java.util.List","java.util.Map","java.util.Set","java.util.UUID","java.util.concurrent.BlockingQueue","java.util.concurrent.CountDownLatch","java.util.concurrent.ExecutorService","java.util.concurrent.ForkJoinPool","java.util.concurrent.Semaphore","java.util.concurrent.locks.Condition","java.util.concurrent.locks.Lock","java.util.regex.Matcher","java.util.regex.Pattern","java.util.stream.BaseStream","java.util.stream.DoubleStream","java.util.stream.IntStream","java.util.stream.LongStream","java.util.stream.Stream"]},{"label":"Method Name Regex","name":"myMethodMatcher.myMethodNamePatterns","usual":[".*","read|skip|available|markSupported","read|skip|ready|markSupported","capacity|codePointAt|codePointBefore|codePointCount|indexOf|lastIndexOf|offsetByCodePoints|substring|subSequence",".*",".*",".*",".*",".*",".*",".*",".*","equals|hashCode|toString",".*",".*",".*","interrupted",".*",".*",".*",".*",".*","isOpen","open|map|lock|tryLock|write","read","open|socket|isConnected|isConnectionPending",".*","(?!addAll).*","of","of|ofEntries|entry","of",".*","offer|remove","await|getCount","awaitTermination|isShutdown|isTerminated","awaitQuiescence","tryAcquire|availablePermits|isFair|hasQueuedThreads|getQueueLength|getQueuedThreads","await|awaitNanos|awaitUntil","tryLock|newCondition","pattern|toMatchResult|start|end|group|groupCount|matches|find|lookingAt|quoteReplacement|replaceAll|replaceFirst|regionStart|regionEnd|hasTransparentBounds|hasAnchoringBounds|hitEnd|requireEnd",".*",".*",".*",".*",".*",".*"]}],"saved":"callCheckString"},
+    {"label":"Report all ignored non-library calls","name":"m_reportAllNonLibraryCalls","usual":false}
+  ],
+  "ResultOfObjectAllocationIgnored": [
+    {"kind":"list","label":"Ignored classes:","name":"ignoredClasses","usual":[]}
+  ],
+  "SortedCollectionWithNonComparableKeys": [
+    {"label":"Don't report non-comparable type parameters","name":"IGNORE_TYPE_PARAMETERS","usual":false}
+  ],
+  "EmptyStatementBody": [
+    {"label":"Include statement bodies that are empty code blocks","name":"m_reportEmptyBlocks","usual":true},
+    {"label":"Comments count as content","name":"commentsAreContent","usual":false}
+  ],
+  "SubtractionInCompareTo": [
+    {"kind":"table","columns":[{"label":"Class Name","name":"myClassNames","usual":["java.util.Collection","java.util.Map","java.lang.String","java.lang.AbstractStringBuilder"]},{"label":"Method Name Regex","name":"myMethodNamePatterns","usual":["size","size","length","length"]}],"saved":"METHOD_MATCHER_CONFIG"}
+  ],
+  "SuspiciousMethodCalls": [
+    {"label":"Report suspicious but possibly correct method calls","name":"REPORT_CONVERTIBLE_METHOD_CALLS","usual":true}
+  ],
+  "SuspiciousIntegerDivAssignment": [
+    {"label":"Report suspicious but possibly exact divisions","name":"myReportPossiblyExactDivision","usual":true}
+  ],
+  "SuspiciousNameCombination": [
+    {"kind":"list","label":"Groups of names (comma-separated):","name":"myNameGroups","usual":["x,width,left,right","y,height,top,bottom"]},
+    {"kind":"table","label":"Ignore methods:","columns":[{"label":"Class Name","name":"myIgnoredMethods.myClassNames","usual":["java.io.PrintStream","java.io.PrintWriter","java.lang.System","java.sql.PreparedStatement","java.sql.ResultSet","java.sql.SQLOutput","java.lang.Integer","java.lang.Long","java.lang.Short","java.lang.Byte","java.lang.Character","java.lang.Boolean","java.lang.Math","java.lang.StrictMath"]},{"label":"Method Name Regex","name":"myIgnoredMethods.myMethodNamePatterns","usual":["println","println","identityHashCode","set.*","update.*","write.*","compare.*|toUnsignedLong","compare.*","compare|toUnsigned.*","compare|toUnsigned.*","compare","compare",".*",".*"]}],"saved":"METHOD_MATCHER_CONFIG"}
+  ],
+  "UnreachableCode": [
+    {"label":"Ignore trivial exit statements","name":"ignoreTrivialReturns","usual":true},
+    {"label":"Respect 'Constant value' inspection suppressions","name":"respectConstantValueSuppression","usual":true}
+  ],
+  "UnusedAssignment": [
+    {"label":"Report redundant initializers","name":"REPORT_REDUNDANT_INITIALIZER","usual":true},
+    {"label":"Report prefix expressions that can be replaced with a binary expression","name":"REPORT_PREFIX_EXPRESSIONS","usual":false},
+    {"label":"Report postfix expressions where the changed value is not used","name":"REPORT_POSTFIX_EXPRESSIONS","usual":true},
+    {"label":"Report pattern variables whose values are never used","name":"REPORT_PATTERN_VARIABLE","usual":true},
+    {"label":"Report iteration parameters whose values are never used","name":"REPORT_FOR_EACH_PARAMETER","usual":true}
+  ],
+  "StringConcatenationMissingWhitespace": [
+    {"label":"Ignore concatenations with variable strings","name":"ignoreNonStringLiterals","usual":true}
+  ],
+  "WriteOnlyObject": [
+    {"label":"Ignore impure constructors","name":"ignoreImpureConstructors","usual":true}
+  ],
+  "JavaReflectionMemberAccess": [
+    {"kind":"list","label":"Exclude classes:","name":"ignoredClassNames","usual":["java.lang.Object","java.lang.Throwable"]},
+    {"label":"Check that field/method exists in non-final classes","name":"checkMemberExistsInNonFinalClasses","usual":true}
+  ],
+  "AutoCloseableResource": [
+    {"kind":"list","label":"Ignored AutoCloseable resource types:","name":"ignoredTypes","usual":["java.util.stream.Stream","java.util.stream.IntStream","java.util.stream.LongStream","java.util.stream.DoubleStream","java.io.ByteArrayOutputStream","java.io.ByteArrayInputStream","java.io.StringBufferInputStream","java.io.CharArrayWriter","java.io.CharArrayReader","java.io.StringWriter","java.io.StringReader","java.util.Formatter","java.util.Scanner","org.springframework.context.ConfigurableApplicationContext","io.micronaut.context.ApplicationContext","org.apache.pekko.actor.ActorSystem"],"saved":"ignoredTypes"},
+    {"kind":"table","label":"Ignore AutoCloseable instances returned from these methods:","columns":[{"label":"Class Name","name":"myMethodMatcher.myClassNames","usual":["java.util.Formatter","java.io.Writer","com.google.common.base.Preconditions","org.hibernate.Session","java.io.PrintWriter","java.io.PrintStream","java.lang.foreign.Arena","java.lang.foreign.Arena"]},{"label":"Method Name Regex","name":"myMethodMatcher.myMethodNamePatterns","usual":["format","append","checkNotNull","close","printf","printf","ofAuto","global"]}],"saved":"METHOD_MATCHER_CONFIG"},
+    {"label":"Ignore AutoCloseable instances returned from all method calls","name":"ignoreFromMethodCall","usual":false},
+    {"label":"Any method may close resource argument","name":"anyMethodMayClose","usual":true},
+    {"label":"Ignore constructor method references which produce AutoCloseable","name":"ignoreConstructorMethodReferences","usual":true},
+    {"label":"Ignore getters that returns resource","name":"ignoreGettersReturningResource","usual":true}
+  ],
+  "ChannelResource": [
+    {"label":"Allow resource to be opened inside a 'try' block","name":"insideTryAllowed","usual":false},
+    {"label":"Any method may close resource argument","name":"anyMethodMayClose","usual":true}
+  ],
+  "HibernateResource": [
+    {"label":"Allow resource to be opened inside a 'try' block","name":"insideTryAllowed","usual":false},
+    {"label":"Any method may close resource argument","name":"anyMethodMayClose","usual":true}
+  ],
+  "IOResource": [
+    {"kind":"list","label":"Ignored I/O resource types:","name":"ignoredTypes","usual":["java.io.ByteArrayOutputStream","java.io.ByteArrayInputStream","java.io.StringBufferInputStream","java.io.CharArrayWriter","java.io.CharArrayReader","java.io.StringWriter","java.io.StringReader"],"saved":"ignoredTypesString"},
+    {"label":"Allow resource to be opened inside a 'try' block","name":"insideTryAllowed","usual":false},
+    {"label":"Any method may close resource argument","name":"anyMethodMayClose","usual":true}
+  ],
+  "JDBCResource": [
+    {"label":"Allow resource to be opened inside a 'try' block","name":"insideTryAllowed","usual":false},
+    {"label":"Any method may close resource argument","name":"anyMethodMayClose","usual":true}
+  ],
+  "JNDIResource": [
+    {"label":"Allow resource to be opened inside a 'try' block","name":"insideTryAllowed","usual":false},
+    {"label":"Any method may close resource argument","name":"anyMethodMayClose","usual":true}
+  ],
+  "SocketResource": [
+    {"label":"Allow resource to be opened inside a 'try' block","name":"insideTryAllowed","usual":false},
+    {"label":"Any method may close resource argument","name":"anyMethodMayClose","usual":true}
+  ],
+  "JDBCPrepareStatementWithNonConstantString": [
+    {"label":"Consider 'static final' fields constant","name":"considerStaticFinalConstant","usual":false}
+  ],
+  "RuntimeExecWithNonConstantString": [
+    {"label":"Consider 'static final' fields constant","name":"considerStaticFinalConstant","usual":false}
+  ],
+  "JDBCExecuteWithNonConstantString": [
+    {"label":"Consider 'static final' fields constant","name":"considerStaticFinalConstant","usual":false}
+  ],
+  "LoadLibraryWithNonConstantString": [
+    {"label":"Consider 'static final' fields constant","name":"considerStaticFinalConstant","usual":false}
+  ],
+  "PublicStaticCollectionField": [
+    {"kind":"table","columns":[{"label":"Class Name","name":"myClassNames","usual":["java.util.Collections","java.util.List","java.util.Set","java.util.Map","com.google.common.collect.ImmutableCollection","com.google.common.collect.ImmutableMap","com.google.common.collect.ImmutableMultimap","com.google.common.collect.ImmutableTable"]},{"label":"Method Name Regex","name":"myMethodNamePatterns","usual":["(empty|unmodifiable).*","of","of","of",".*",".*",".*",".*"]}],"saved":"METHOD_MATCHER_CONFIG"}
+  ],
+  "SerializableDeserializableClassInSecureContext": [
+    {"kind":"list","label":"Ignore subclasses of:","name":"superClassList","usual":["java.awt.Component","java.lang.Throwable","java.lang.Enum"],"saved":"superClassString"},
+    {"label":"Ignore anonymous classes","name":"ignoreAnonymousInnerClasses","usual":false}
+  ],
+  "NonSerializableFieldInSerializableClass": [
+    {"kind":"list","label":"Ignore subclasses of:","name":"superClassList","usual":["java.awt.Component"],"saved":"superClassString"},
+    {"kind":"list","label":"Ignore if annotated by:","name":"ignorableAnnotations","usual":[]},
+    {"label":"Ignore anonymous classes","name":"ignoreAnonymousInnerClasses","usual":false}
+  ],
+  "SerializableHasSerializationMethods": [
+    {"kind":"list","label":"Ignore subclasses of:","name":"superClassList","usual":["java.io.Externalizable","java.awt.Component"],"saved":"superClassString"},
+    {"label":"Ignore classes that do not define instance fields","name":"ignoreClassWithoutFields","usual":false},
+    {"label":"Ignore anonymous classes","name":"ignoreAnonymousInnerClasses","usual":false}
+  ],
+  "SerializableInnerClassWithNonSerializableOuterClass": [
+    {"kind":"list","label":"Ignore subclasses of:","name":"superClassList","usual":["java.awt.Component"],"saved":"superClassString"},
+    {"label":"Ignore anonymous classes","name":"ignoreAnonymousInnerClasses","usual":false}
+  ],
+  "SerializableInnerClassHasSerialVersionUIDField": [
+    {"kind":"list","label":"Ignore subclasses of:","name":"superClassList","usual":["java.awt.Component"],"saved":"superClassString"},
+    {"label":"Ignore anonymous classes","name":"ignoreAnonymousInnerClasses","usual":false}
+  ],
+  "groupsTestNG": [
+    {"kind":"text","label":"Defined groups:","name":"groups","usual":""}
+  ],
+  "AccessToStaticFieldLockedOnInstance": [
+    {"kind":"list","label":"Ignored classes:","name":"ignoredClasses","usual":[]}
+  ],
+  "FieldAccessedSynchronizedAndUnsynchronized": [
+    {"label":"Simple getters and setters are considered field accesses too","name":"countGettersAndSetters","usual":false}
+  ],
+  "AccessToNonThreadSafeStaticFieldFromInstance": [
+    {"kind":"list","label":"Non-thread-safe classes:","name":"nonThreadSafeClasses","usual":["java.text.Format","java.text.DateFormat","java.text.SimpleDateFormat","java.text.MessageFormat","java.text.DecimalFormat","java.text.ChoiceFormat","java.util.Calendar"]}
+  ],
+  "SynchronizedOnLiteralObject": [
+    {"label":"Warn on all possible literals","name":"warnOnAllPossiblyLiterals","usual":false}
+  ],
+  "SynchronizedMethod": [
+    {"label":"Include native methods","name":"m_includeNativeMethods","usual":true},
+    {"label":"Ignore methods overriding a synchronized method","name":"ignoreSynchronizedSuperMethods","usual":true}
+  ],
+  "SharedThreadLocalRandom": [
+    {"kind":"table","columns":[{"label":"Class Name","name":"myClassNames","usual":["java.math.BigInteger","java.util.Collections"]},{"label":"Method Name Regex","name":"myMethodNamePatterns","usual":[".*","shuffle"]}],"saved":"METHOD_MATCHER_CONFIG"}
+  ],
+  "WhileLoopSpinsOnField": [
+    {"label":"Only warn if the loop is empty","name":"ignoreNonEmtpyLoops","usual":true}
+  ],
+  "ClassHasNoToStringMethod": [
+    {"kind":"text","label":"Exclude classes (reg exp):","name":"excludeClassNames","usual":""},
+    {"label":"Ignore exception classes","name":"excludeException","usual":true},
+    {"label":"Ignore deprecated classes","name":"excludeDeprecated","usual":true},
+    {"label":"Ignore enum classes","name":"excludeEnum","usual":false},
+    {"label":"Ignore records","name":"excludeRecords","usual":true},
+    {"label":"Ignore abstract classes","name":"excludeAbstract","usual":false},
+    {"label":"Ignore test classes","name":"excludeTestCode","usual":false},
+    {"label":"Ignore inner classes","name":"excludeInnerClasses","usual":false}
+  ],
+  "TrivialStringConcatenation": [
+    {"label":"Report only where empty strings can be removed without other changes","name":"skipIfNecessary","usual":true}
+  ],
+  "ExplicitArrayFilling": [
+    {"label":"Suggest 'Arrays.setAll()'","name":"mySuggestSetAll","usual":false}
+  ],
+  "ManualMinMaxCalculation": [
+    {"label":"Disable for float and double","name":"disableForNonIntegralTypes","usual":false}
+  ],
+  "DuplicateExpressions": [
+    {"kind":"number","label":"Expression complexity threshold","name":"complexityThreshold","usual":70,"min":1,"max":1000}
+  ],
+  "StringOperationCanBeSimplified": [
+    {"label":"Do not report String constructor calls","name":"ignoreStringConstructor","usual":false},
+    {"label":"Do not report redundant single argument substring() calls","name":"ignoreSingleArgSubstring","usual":true}
+  ],
+  "RedundantStreamOptionalCall": [
+    {"label":"Report redundant boxing in Stream.map()","name":"USELESS_BOXING_IN_STREAM_MAP","usual":true}
+  ],
+  "RedundantCast": [
+    {"label":"Ignore clarifying casts","name":"IGNORE_SUSPICIOUS_METHOD_CALLS","usual":true}
+  ],
+  "UnnecessaryStringEscape": [
+    {"label":"Report char literals","name":"reportChars","usual":false}
+  ],
+  "UnnecessaryContinue": [
+    {"label":"Ignore in then branch of 'if' statement with 'else' branch","name":"ignoreInThenBranch","usual":false}
+  ],
+  "UnnecessaryDefault": [
+    {"label":"Only report switch expressions","name":"onlyReportSwitchExpressions","usual":true}
+  ],
+  "UnnecessaryReturn": [
+    {"label":"Ignore in then branch of 'if' statement with 'else' branch","name":"ignoreInThenBranch","usual":false}
+  ],
+  "ClassEscapesItsScope": [
+    {"label":"Report non-exported classes exposed in module API (Java 9+)","name":"checkModuleApi","usual":true},
+    {"label":"Report non-accessible classes exposed in public API","name":"checkPublicApi","usual":true},
+    {"label":"Report private classes exposed in package-local API","name":"checkPackageLocal","usual":false}
+  ],
+  "InnerClassVariableHidesOuterClassVariable": [
+    {"label":"Ignore outer fields not visible from inner class","name":"m_ignoreInvisibleFields","usual":true}
+  ],
+  "LambdaParameterHidingMemberVariable": [
+    {"label":"Ignore fields not actually visible from the lambda","name":"m_ignoreInvisibleFields","usual":true}
+  ],
+  "LocalVariableHidingMemberVariable": [
+    {"label":"Ignore non-accessible fields","name":"m_ignoreInvisibleFields","usual":true},
+    {"label":"Ignore local variables in a static context hiding non-static fields","name":"m_ignoreStaticMethods","usual":true}
+  ],
+  "ParameterHidingMemberVariable": [
+    {"label":"Ignore for property setters","name":"m_ignoreForPropertySetters","usual":false},
+    {"label":"Ignore superclass fields not visible from subclass","name":"m_ignoreInvisibleFields","usual":true},
+    {"label":"Ignore for constructors","name":"m_ignoreForConstructors","usual":false},
+    {"label":"Ignore for abstract methods","name":"m_ignoreForAbstractMethods","usual":false},
+    {"label":"Ignore for static method parameters hiding instance fields","name":"m_ignoreStaticMethodParametersHidingInstanceFields","usual":true}
+  ],
+  "MethodOverloadsParentMethod": [
+    {"label":"Report even if parameter types are not compatible","name":"reportIncompatibleParameters","usual":false}
+  ],
+  "FieldHidesSuperclassField": [
+    {"label":"Ignore non-accessible fields","name":"m_ignoreInvisibleFields","usual":true},
+    {"label":"Ignore static fields hiding static fields","name":"ignoreStaticFields","usual":true}
+  ],
+  "JavaFxEventHandler": [
+    {"label":"Detect event handler method having non-void return type","name":"myDetectNonVoidReturnType","usual":false}
+  ],
+  "ES6MissingAwait": [
+    {"label":"Report for promises in return statements","name":"myReportForPromises","usual":false}
+  ],
+  "ES6RedundantAwait": [
+    {"label":"Report for promises","name":"myReportForPromises","usual":false}
+  ],
+  "PointlessBitwiseExpressionJS": [
+    {"label":"Ignore named constant in determining pointless expressions","name":"m_ignoreExpressionsContainingConstants","usual":false}
+  ],
+  "Eslint": [
+    {"label":"Use rule severity from the configuration file","name":"useSeverityFromConfigFile","usual":true},
+    {"kind":"link","label":"JavaScript / Code Quality Tools / ESLint","page":"Languages & Frameworks > JavaScript > Code Quality Tools > ESLint"}
+  ],
+  "JSHint": [
+    {"kind":"link","label":"JavaScript / Code Quality Tools / JSHint","page":"Languages & Frameworks > JavaScript > Code Quality Tools > JSHint"}
+  ],
+  "StandardJS": [
+    {"kind":"link","label":"Languages & Frameworks / ESLint","page":"Languages & Frameworks > JavaScript > Code Quality Tools > ESLint"}
+  ],
+  "TsLint": [
+    {"label":"Use rule severity from the configuration file","name":"useSeverityFromConfigFile","usual":true},
+    {"kind":"link","label":"TypeScript / TSLint","page":"Languages & Frameworks > TypeScript > TSLint"}
+  ],
+  "UnterminatedStatementJS": [
+    {"label":"Allow absence of semicolon at end of block","name":"ignoreSemicolonAtEndOfBlock","usual":true}
+  ],
+  "JSDeclarationsAtScopeStart": [
+    {"label":"Make single var statement","name":"myMakeSingleVarStatement","usual":false}
+  ],
+  "ForLoopReplaceableByWhileJS": [
+    {"label":"Ignore 'infinite' for loops without conditions","name":"m_ignoreLoopsWithoutConditions","usual":false}
+  ],
+  "IfStatementWithTooManyBranchesJS": [
+    {"kind":"number","label":"Maximum number of branches:","name":"m_limit","usual":3,"min":1,"max":1000}
+  ],
+  "UnnecessaryLocalVariableJS": [
+    {"label":"Ignore immediately returned or thrown variables","name":"m_ignoreImmediatelyReturnedVariables","usual":false}
+  ],
+  "ES6ConvertRequireIntoImport": [
+    {"label":"Convert require() inside inner scopes with Fix all action","name":"myScopeOption","usual":false}
+  ],
+  "ES6ConvertVarToLetConst": [
+    {"label":"Conservatively convert var with Fix all action","name":"myConservativeOption","usual":true}
+  ],
+  "ParametersPerFunctionJS": [
+    {"kind":"number","label":"Function parameter limit:","name":"m_limit","usual":5,"min":1,"max":1000}
+  ],
+  "CyclomaticComplexityJS": [
+    {"kind":"number","label":"Function complexity limit:","name":"m_limit","usual":10,"min":1,"max":1000}
+  ],
+  "StatementsPerFunctionJS": [
+    {"kind":"number","label":"Maximum statements per function:","name":"m_limit","usual":30,"min":1,"max":1000}
+  ],
+  "NestingDepthJS": [
+    {"kind":"number","label":"Nesting depth limit:","name":"m_limit","usual":5,"min":1,"max":1000}
+  ],
+  "JSUndeclaredVariable": [
+    {"label":"Check assignments in global scope","name":"myCheckGlobalDefinitions","usual":false}
+  ],
+  "JSJQueryEfficiency": [
+    {"label":"Allow attribute and pseudo-selectors","name":"myAllowAttributeAndPseudoSelectors","usual":true}
+  ],
+  "JSMethodCanBeStatic": [
+    {"label":"Only check 'private' methods","name":"myOnlyPrivate","usual":false}
+  ],
+  "JSMismatchedCollectionQueryUpdate": [
+    {"kind":"list","label":"Update method names:","name":"myUpdateNames","usual":["pop","push","shift","splice","unshift","add","insert","remove","reverse","copyWithin","fill","sort"]}
+  ],
+  "JSCheckFunctionSignatures": [
+    {"label":"Consider untyped parameters as required","name":"myCheckGuessedTypes","usual":false}
+  ],
+  "JSUnfilteredForInLoop": [
+    {"label":"Skip iterations over reference with array or object initializer","name":"mySkipPrimitives","usual":true}
+  ],
+  "JSFileReferences": [
+    {"label":"Ignore complex cases","name":"myIgnoreComplexCases","usual":true}
+  ],
+  "JSUnresolvedReference": [
+    {"label":"Report undeclared global symbols as error","name":"myStrictlyCheckGlobalDefinitions","usual":false},
+    {"label":"Report undeclared properties as error","name":"myStrictlyCheckProperties","usual":true},
+    {"label":"Report unresolved properties on untyped expressions","name":"myCheckUntypedProperties","usual":false}
+  ],
+  "WebpackConfigHighlighting": [
+    {"kind":"list","label":"File name masks to exclude from analysis:","name":"mySkippedFiles","usual":[]}
+  ],
+  "JSXNamespaceValidation": [
+    {"label":"Auto-import tooltip","name":"importPopup","usual":false},
+    {"kind":"text","label":"Namespace:","name":"requiredNamespace","usual":"React"}
+  ],
+  "JSClassNamingConvention": [
+    {"kind":"text","label":"Pattern:","name":"m_regex","usual":"[A-Z][a-zA-Z]*","width":20},
+    {"kind":"number","label":"Min length:","name":"m_minLength","usual":4,"min":0,"max":999},
+    {"kind":"number","label":"Max length:","name":"m_maxLength","usual":32,"min":0,"max":999}
+  ],
+  "FunctionNamingConventionJS": [
+    {"kind":"text","label":"Pattern:","name":"m_regex","usual":"[a-z][A-Za-z]*","width":20},
+    {"kind":"number","label":"Min length:","name":"m_minLength","usual":4,"min":0,"max":999},
+    {"kind":"number","label":"Max length:","name":"m_maxLength","usual":32,"min":0,"max":999}
+  ],
+  "ParameterNamingConventionJS": [
+    {"kind":"text","label":"Pattern:","name":"m_regex","usual":"[a-z][A-Za-z]*","width":20},
+    {"kind":"number","label":"Min length:","name":"m_minLength","usual":1,"min":0,"max":999},
+    {"kind":"number","label":"Max length:","name":"m_maxLength","usual":32,"min":0,"max":999}
+  ],
+  "JSNonASCIINames": [
+    {"label":"Allow only ASCII names","name":"myAllowOnlyAscii","usual":false}
+  ],
+  "LocalVariableNamingConventionJS": [
+    {"kind":"text","label":"Pattern:","name":"m_regex","usual":"[a-z][A-Za-z]*","width":20},
+    {"kind":"number","label":"Min length:","name":"m_minLength","usual":1,"min":0,"max":999},
+    {"kind":"number","label":"Max length:","name":"m_maxLength","usual":32,"min":0,"max":999}
+  ],
+  "NestedFunctionJS": [
+    {"label":"Include anonymous functions","name":"m_includeAnonymousFunctions","usual":false}
+  ],
+  "OverlyComplexArithmeticExpressionJS": [
+    {"kind":"number","label":"Maximum number of terms:","name":"m_limit","usual":6,"min":2,"max":100}
+  ],
+  "OverlyComplexBooleanExpressionJS": [
+    {"kind":"number","label":"Maximum number of terms:","name":"m_limit","usual":3,"min":2,"max":100}
+  ],
+  "EmptyStatementBodyJS": [
+    {"label":"Include statement bodies that are empty code blocks","name":"m_reportEmptyBlocks","usual":false}
+  ],
+  "JSEqualityComparisonWithCoercion": [
+    {"kind":"choice","label":"Highlight usages of '==' and '!=':","name":"mySeverity","choices":[["Always","All"],["AlwaysExceptNull","All except when comparing with null or typeof"],["OnlySuspicious","Only suspicious expressions"]],"usual":"AlwaysExceptNull"}
+  ],
+  "JSPotentiallyInvalidConstructorUsage": [
+    {"label":"Assume only functions in uppercase are constructors","name":"myConsiderUppercaseFunctionsToBeConstructors","usual":true}
+  ],
+  "JSSuspiciousNameCombination": [
+    {"kind":"list","label":"Groups of names (comma-separated):","name":"myNameGroups","usual":["x,width,left,right","y,height,top,bottom"]},
+    {"kind":"wide","label":"Exclude methods of classes:","name":"myExcludedClassNames","usual":"Math"}
+  ],
+  "JSMissingSwitchBranches": [
+    {"label":"Ignore switch statements with a default branch","name":"ignoreSwitchStatementsWithDefault","usual":true}
+  ],
+  "JSMissingSwitchDefault": [
+    {"label":"Don't show this warning in the context of a dynamic type","name":"ignoreDynamicTypes","usual":false}
+  ],
+  "JSUnreachableSwitchBranches": [
+    {"label":"Don't show this warning in the context of a dynamic type","name":"ignoreInDynamicTypeContext","usual":true}
+  ],
+  "JSSwitchVariableDeclarationIssue": [
+    {"label":"Ignore for var-variables","name":"ignoreNonBlockScope","usual":false}
+  ],
+  "UnusedCatchParameterJS": [
+    {"label":"Ignore catch blocks containing comments","name":"m_ignoreCatchBlocksWithComments","usual":false}
+  ],
+  "JSEqualityComparisonWithCoercion.TS": [
+    {"kind":"choice","label":"Highlight usages of '==' and '!=':","name":"mySeverity","choices":[["Always","All"],["AlwaysExceptNull","All except when comparing with null or typeof"],["OnlySuspicious","Only suspicious expressions"]],"usual":"AlwaysExceptNull"}
+  ],
+  "TypeScriptExplicitMemberType": [
+    {"kind":"link","label":"Code style settings for explicit types","page":"Editor > Code Style > TypeScript"}
+  ],
+  "TypeScriptSmartCast": [
+    {"kind":"link","label":"Set up font and background","page":"Editor > Color Scheme > TypeScript"}
+  ],
+  "JSUnusedAssignment": [
+    {"label":"Report variables that might not have been initialized","name":"myReportNotInitialized","usual":false}
+  ],
+  "JSUnusedGlobalSymbols": [
+    {"label":"Report unused properties","name":"myReportUnusedProperties","usual":false},
+    {"label":"Report unused definitions","name":"myReportUnusedDefinitions","usual":false}
+  ],
+  "JSUnusedLocalSymbols": [
+    {"kind":"choice","label":"Ignore unused parameters:","name":"mode","choices":[["all","All"],["beforeUsed","Before used"],["none","None"]],"usual":"beforeUsed"},
+    {"label":"Ignore unused catch parameters","name":"myIgnoreUnusedCatchParameters","usual":true}
+  ],
+  "JSOctalInteger": [
+    {"label":"Warn about obsolete octal literals in ES5- code","name":"myReportNonStrictEs5","usual":false}
+  ],
+  "JsonSchemaCompliance": [
+    {"label":"Case insensitive matching for enum values","name":"myCaseInsensitiveEnum","usual":false}
+  ],
+  "JsonStandardCompliance": [
+    {"label":"Warn about comments","name":"myWarnAboutComments","usual":true},
+    {"label":"Warn about multiple top-level values","name":"myWarnAboutMultipleTopLevelValues","usual":true},
+    {"label":"Warn about trailing commas","name":"myWarnAboutTrailingCommas","usual":true},
+    {"label":"Warn about NaN and Infinity/-Infinity numeric values","name":"myWarnAboutNanInfinity","usual":true}
+  ],
+  "MigrateAssertToMatcherAssert": [
+    {"label":"Statically import matcher's methods","name":"importMemberOnDemand","usual":true}
+  ],
+  "JUnitMalformedDeclaration": [
+    {"kind":"list","label":"Ignore test parameter if it is annotated by:","name":"ignorableAnnotations","usual":["mockit.Mocked","org.junit.jupiter.api.io.TempDir"]}
+  ],
+  "IgnoredJUnitTest": [
+    {"label":"Only report annotations without reason","name":"onlyReportWithoutReason","usual":true}
+  ],
+  "LogStatementNotGuardedByLogCondition": [
+    {"kind":"choice","label":"Warn on:","name":"myLimitLevelType","choices":[["ALL","all log levels"],["WARN_AND_LOWER","warn level and lower"],["INFO_AND_LOWER","info level and lower"],["DEBUG_AND_LOWER","debug level and lower"],["TRACE","trace level"]],"usual":"DEBUG_AND_LOWER"},
+    {"label":"Process unguarded logging calls with constant messages","name":"flagUnguardedConstant","usual":false}
+  ],
+  "LoggingGuardedByCondition": [
+    {"label":"Warn only if a fix is available","name":"showOnlyIfFixPossible","usual":true}
+  ],
+  "LoggingSimilarMessage": [
+    {"kind":"number","label":"Minimum length of a similar sequence","name":"myMinTextLength","usual":5,"min":3,"max":100},
+    {"label":"Do not report calls with `error` log level","name":"mySkipErrorLogLevel","usual":true}
+  ],
+  "LoggingPlaceholderCountMatchesArgumentCount": [
+    {"kind":"choice","label":"SLF4J uses Log4j 2 as implementation","name":"slf4jToLog4J2Type","choices":[["AUTO","Check automatically"],["NO","No"],["YES","Yes"]],"usual":"AUTO"}
+  ],
+  "LoggingStringTemplateAsArgument": [
+    {"kind":"choice","label":"Warn on:","name":"myLimitLevelType","choices":[["ALL","all log levels"],["WARN_AND_LOWER","warn level and lower"],["INFO_AND_LOWER","info level and lower"],["DEBUG_AND_LOWER","debug level and lower"],["TRACE","trace level"]],"usual":"DEBUG_AND_LOWER"},
+    {"label":"Do not warn when only expressions with primitive types, their wrappers or String are included","name":"mySkipPrimitives","usual":true},
+    {"label":"Do not warn when call only with an exception as argument after message argument.","name":"mySkipWithTheOnlyException","usual":false}
+  ],
+  "TestCaseWithNoTestMethods": [
+    {"label":"Ignore test cases which have superclasses with test methods","name":"ignoreSupers","usual":true}
+  ],
+  "TestMethodWithoutAssertion": [
+    {"kind":"table","label":"Assertion methods:","columns":[{"label":"Class Name","name":"methodMatcher.myClassNames","usual":["org.junit.Assert","junit.framework.Assert","org.junit.jupiter.api.Assertions","org.junit.jupiter.api.AssertionsKt","org.assertj.core.api.Assertions","org.assertj.core.api.WithAssertions","com.google.common.truth.Truth","com.google.common.truth.Truth8","org.mockito.Mockito","org.mockito.InOrder","org.junit.rules.ExpectedException","io.mockk.MockKKt","org.hamcrest.MatcherAssert","mockit.Verifications","kotlin.PreconditionsKt__AssertionsJVMKt","kotlin.test.AssertionsKt__AssertionsKt","kotlin.test.AssertionsKt","org.testng.Assert","org.testng.AssertJUnit"]},{"label":"Method Name Regex","name":"methodMatcher.myMethodNamePatterns","usual":["assert.*|fail.*","assert.*|fail.*","assert.*|fail.*","assert.*|fail.*","assertThat.*","assertThat","assert.*","assert.*","verify.*","verify","expect.*","verify.*","assertThat","Verifications","assert","assert.*|fail.*|expect","assert.*|fail.*|expect","assert.*|fail.*|expect.*","assert.*|fail.*"]}],"saved":"assertionMethods"},
+    {"label":"'assert' keyword is considered an assertion","name":"assertKeywordIsAssertion","usual":false},
+    {"label":"Ignore test methods which declare exceptions","name":"ignoreIfExceptionThrown","usual":false}
+  ],
+  "MustAlreadyBeRemovedApi": [
+    {"kind":"text","label":"Current version","name":"currentVersion","usual":"","width":-1}
+  ],
+  "EmptyMethod": [
+    {"label":"Comments and javadoc count as content","name":"commentsAreContent","usual":false},
+    {"kind":"list","label":"Additional special annotations:","name":"EXCLUDE_ANNOS","usual":[]}
+  ],
+  "SuppressionAnnotation": [
+    {"kind":"list","label":"Ignored suppressions:","name":"myAllowedSuppressions","usual":[]}
+  ],
+  "SourceToSinkFlow": [
+    {"kind":"list","label":"Tainted annotations:","name":"taintedAnnotations","usual":["javax.annotation.Tainted","org.checkerframework.checker.tainting.qual.Tainted"]},
+    {"kind":"list","label":"Untainted annotations:","name":"untaintedAnnotations","usual":["javax.annotation.Untainted","org.checkerframework.checker.tainting.qual.Untainted"]},
+    {"kind":"table","label":"Tainted parameters:","columns":[{"label":"Class Name","name":"taintedParameterMethodClass","usual":[]},{"label":"Method Name Regex","name":"taintedParameterMethodName","usual":[]},{"label":"Parameter Index","name":"taintedParameterIndex","usual":[]}]},
+    {"kind":"table","label":"Untainted parameters:","columns":[{"label":"Class Name","name":"untaintedParameterMethodClass","usual":[]},{"label":"Method Name Regex","name":"untaintedParameterMethodName","usual":[]},{"label":"Parameter Index","name":"untaintedParameterIndex","usual":[]}]},
+    {"kind":"table","label":"Untainted parameters:","columns":[{"label":"Class Name","name":"untaintedParameterWithPlaceMethodClass","usual":[]},{"label":"Method Name Regex","name":"untaintedParameterWithPlaceMethodName","usual":[]},{"label":"Parameter Index","name":"untaintedParameterWithPlaceIndex","usual":[]},{"label":"Class Name Of Context","name":"untaintedParameterWithPlacePlaceClass","usual":[]},{"label":"Method Name Regex Of Context","name":"untaintedParameterWithPlacePlaceMethod","usual":[]}]},
+    {"label":"Consider external methods untainted if receivers and arguments are untainted","name":"processOuterMethodAsQualifierAndArguments","usual":true},
+    {"kind":"table","label":"Tainted methods:","columns":[{"label":"Class Name","name":"myTaintedMethodMatcher.myClassNames","usual":[]},{"label":"Method Name Regex","name":"myTaintedMethodMatcher.myMethodNamePatterns","usual":[]}]},
+    {"kind":"table","label":"Untainted methods:","columns":[{"label":"Class Name","name":"myUntaintedMethodMatcher.myClassNames","usual":[]},{"label":"Method Name Regex","name":"myUntaintedMethodMatcher.myMethodNamePatterns","usual":[]}]},
+    {"kind":"list","label":"Safe classes:","name":"skipClasses","usual":["java.lang.Boolean","boolean","kotlin.Boolean","java.lang.Class","kotlin.reflect.KClass"]},
+    {"kind":"table","label":"Untainted fields:","columns":[{"label":"Class Name","name":"myUntaintedFieldClasses","usual":[]},{"label":"Field Name","name":"myUntaintedFieldNames","usual":[]}]},
+    {"label":"Consider parameters of private methods as safe","name":"parameterOfPrivateMethodIsUntainted","usual":false},
+    {"label":"Report if the case is too complex to check","name":"warnIfComplex","usual":false},
+    {"kind":"list","label":"Checked types:","name":"checkedTypes","usual":["java.lang.String"]},
+    {"kind":"table","label":"Methods to clean qualifiers:","columns":[{"label":"Classes","name":"qualifierCleanerClass","usual":[]},{"label":"Methods","name":"qualifierCleanerMethod","usual":[]},{"label":"Arguments","name":"qualifierCleanerParams","usual":[]}]},
+    {"kind":"number","label":"Analysis Depth inside the method:","name":"depthInside","usual":5,"min":1,"max":100},
+    {"label":"Report unknown object","name":"showUnknownObject","usual":true},
+    {"label":"Report unsafe object","name":"showUnsafeObject","usual":true}
+  ],
+  "BlockingMethodInNonBlockingContext": [
+    {"label":"Consider unknown contexts blocking","name":"myConsiderUnknownContextBlocking","usual":true},
+    {"label":"Consider Kotlin suspend context non-blocking","name":"myConsiderSuspendContextNonBlocking","usual":true},
+    {"kind":"list","label":"Blocking annotations:","name":"myBlockingAnnotations","usual":["org.jetbrains.annotations.Blocking","io.micronaut.core.annotation.Blocking","io.smallrye.common.annotation.Blocking"]},
+    {"kind":"list","label":"Non-blocking annotations:","name":"myNonBlockingAnnotations","usual":["org.jetbrains.annotations.NonBlocking","io.micronaut.core.annotation.NonBlocking","io.smallrye.common.annotation.NonBlocking"]}
+  ],
+  "SerializableHasSerialVersionUIDField": [
+    {"kind":"list","label":"Ignore subclasses of:","name":"superClassList","usual":["java.awt.Component"],"saved":"superClassString"},
+    {"label":"Ignore anonymous classes","name":"ignoreAnonymousInnerClasses","usual":false}
+  ],
+  "UnstableApiUsage": [
+    {"label":"Ignore inside imports","name":"myIgnoreInsideImports","usual":true},
+    {"label":"Ignore API declared in this project","name":"myIgnoreApiDeclaredInThisProject","usual":true},
+    {"kind":"list","label":"Unstable API annotations:","name":"unstableApiAnnotations","usual":["org.jetbrains.annotations.ApiStatus.ScheduledForRemoval","org.jetbrains.annotations.ApiStatus.Experimental","org.jetbrains.annotations.ApiStatus.Internal","com.google.common.annotations.Beta","io.reactivex.annotations.Beta","io.reactivex.annotations.Experimental","rx.annotations.Experimental","rx.annotations.Beta","org.apache.http.annotation.Beta","org.gradle.api.Incubating"]}
+  ],
+  "UnstableTypeUsedInSignature": [
+    {"kind":"list","label":"Unstable API annotations:","name":"unstableApiAnnotations","usual":["org.jetbrains.annotations.ApiStatus.ScheduledForRemoval","org.jetbrains.annotations.ApiStatus.Experimental","org.jetbrains.annotations.ApiStatus.Internal","com.google.common.annotations.Beta","io.reactivex.annotations.Beta","io.reactivex.annotations.Experimental","rx.annotations.Experimental","rx.annotations.Beta","org.apache.http.annotation.Beta","org.gradle.api.Incubating"]}
+  ],
+  "Since15": [
+    {"kind":"choice","label":"Forbid usages of API newer than","name":"effectiveLanguageLevel","choices":[["null","(according to project settings)"],["JDK_1_3","1.3 - Plain old Java"],["JDK_1_4","1.4 - 'assert' keyword"],["JDK_1_5","5 - 'enum' keyword, generics, autoboxing, etc."],["JDK_1_6","6 - @Override in interfaces"],["JDK_1_7","7 - Diamonds, try-with-resources, multi-catch, strings in switch, etc."],["JDK_1_8","8 - Lambdas, type annotations, etc."],["JDK_1_9","9 - Modules, private methods in interfaces, etc."],["JDK_10","10 - Local variable type inference"],["JDK_11","11 - Local variable syntax for lambda parameters"],["JDK_12","12 - No new language features"],["JDK_13","13 - No new language features"],["JDK_14","14 - Switch expressions"],["JDK_15","15 - Text blocks"],["JDK_16","16 - Records, patterns, local enums and interfaces"],["JDK_17","17 - Sealed types, always-strict floating-point semantics"],["JDK_17_PREVIEW","17 (Preview) - Unsupported"],["JDK_18","18 - JavaDoc snippets"],["JDK_18_PREVIEW","18 (Preview) - Unsupported"],["JDK_19","19 - No new language features"],["JDK_19_PREVIEW","19 (Preview) - Unsupported"],["JDK_20","20 - No new language features"],["JDK_20_PREVIEW","20 (Preview) - Unsupported"],["JDK_21","21 - Record patterns, pattern matching for switch"],["JDK_21_PREVIEW","21 (Preview) - String templates, unnamed classes and instance main methods, etc."],["JDK_22","22 - Unnamed variables and patterns"],["JDK_22_PREVIEW","22 (Preview) - Statements before super(), string templates (2nd preview), etc."],["JDK_23","23 - Markdown documentation comments"],["JDK_23_PREVIEW","23 (Preview) - Primitive types in patterns, implicitly declared classes, etc."],["JDK_24","24 - No new language features"],["JDK_24_PREVIEW","24 (Preview) - Flexible constructor bodies, simple source files, etc."],["JDK_25","25 - Compact source files, module imports, etc."],["JDK_25_PREVIEW","25 (Preview) - Primitive types in patterns, instanceof, and switch (3rd preview)"],["JDK_26","26 - No new language features"],["JDK_26_PREVIEW","26 (Preview) - Primitive types in patterns, instanceof, and switch (4th preview)"],["JDK_27","27 - No new language features"],["JDK_27_PREVIEW","27 (Preview) - Primitive types in patterns, instanceof, and switch (5th preview)"],["JDK_X","X - Experimental features"]],"usual":"null"}
+  ],
+  "DeferredResultUnused": [
+    {"label":"Report only function calls from 'kotlinx.coroutines'","name":"standardOnly","usual":false}
+  ],
+  "RunBlocking": [
+    {"kind":"choice","label":"Explore functions with overrides","name":"explorationLevel","choices":[["STRICT","No"],["DECLARATION","Yes, excluding overrides"],["ALL","Yes, including overrides"]],"usual":"DECLARATION"}
+  ],
+  "SuspiciousImplicitCoroutineScopeReceiverAccess": [
+    {"label":"Detect receivers of 'CoroutineScope' subtypes","name":"detectCoroutineScopeSubtypes","usual":false}
+  ],
+  "HasPlatformType": [
+    {"label":"Apply only to public or protected members","name":"publicAPIOnly","usual":true},
+    {"label":"Report for types with platform arguments","name":"reportPlatformArguments","usual":false}
+  ],
+  "JavaCollectionWithNullableTypeArgument": [
+    {"kind":"list","label":"Java collections to process:","name":"fqNameCollectionsNamesStrings","usual":["java.util.concurrent.ConcurrentHashMap","java.util.concurrent.ConcurrentSkipListMap","java.util.concurrent.ConcurrentSkipListSet","java.util.concurrent.ConcurrentLinkedQueue","java.util.concurrent.ConcurrentLinkedDeque","java.util.concurrent.ArrayBlockingQueue","java.util.concurrent.BlockingQueue","java.util.concurrent.LinkedTransferQueue","java.util.concurrent.LinkedBlockingQueue","java.util.concurrent.LinkedBlockingDeque","java.util.concurrent.DelayQueue","java.util.concurrent.PriorityBlockingQueue","java.util.concurrent.SynchronousQueue","java.util.concurrent.TransferQueue","java.util.PriorityQueue"]}
+  ],
+  "PackageDirectoryMismatch": [
+    {"label":"Report packages that rely on the implicit package prefix of a source root","name":"reportImplicitPackagePrefix","usual":false}
+  ],
+  "KotlinLoggerInitializedWithForeignClass": [
+    {"kind":"table","columns":[{"label":"Logger Factory Class Name","name":"loggerFactoryClassNames","usual":["java.util.logging.Logger","org.slf4j.LoggerFactory","org.apache.commons.logging.LogFactory","org.apache.log4j.Logger","org.apache.logging.log4j.LogManager"]},{"label":"Logger Factory Method Name","name":"loggerFactoryMethodNames","usual":["getLogger","getLogger","getLog","getLogger","getLogger"]}]}
+  ],
+  "ClassName": [
+    {"kind":"text","label":"Pattern:","name":"namePattern","usual":"[A-Z][A-Za-z\\d]*"}
+  ],
+  "ConstPropertyName": [
+    {"kind":"text","label":"Pattern:","name":"namePattern","usual":"[A-Z][_A-Z\\d]*"}
+  ],
+  "EnumEntryName": [
+    {"kind":"text","label":"Pattern:","name":"namePattern","usual":"[A-Z]([A-Za-z\\d]*|[A-Z_\\d]*)"}
+  ],
+  "FunctionName": [
+    {"kind":"text","label":"Pattern:","name":"namePattern","usual":"[a-z][A-Za-z\\d]*"}
+  ],
+  "LocalVariableName": [
+    {"kind":"text","label":"Pattern:","name":"namePattern","usual":"[a-z][A-Za-z\\d]*"}
+  ],
+  "ObjectPrivatePropertyName": [
+    {"kind":"text","label":"Pattern:","name":"namePattern","usual":"_?[A-Za-z][_A-Za-z\\d]*"}
+  ],
+  "ObjectPropertyName": [
+    {"kind":"text","label":"Pattern:","name":"namePattern","usual":"[A-Za-z][_A-Za-z\\d]*"}
+  ],
+  "PackageName": [
+    {"kind":"text","label":"Pattern:","name":"namePattern","usual":"[a-z_][a-zA-Z\\d_]*(\\.[a-z_][a-zA-Z\\d_]*)*"}
+  ],
+  "PrivatePropertyName": [
+    {"kind":"text","label":"Pattern:","name":"namePattern","usual":"_?[a-z][A-Za-z\\d]*"}
+  ],
+  "PropertyName": [
+    {"kind":"text","label":"Pattern:","name":"namePattern","usual":"[a-z][A-Za-z\\d]*"}
+  ],
+  "TestFunctionName": [
+    {"kind":"text","label":"Pattern:","name":"namePattern","usual":"[a-z][A-Za-z_\\d]*"}
+  ],
+  "PublicApiImplicitType": [
+    {"label":"Apply also to internal members","name":"reportInternal","usual":false},
+    {"label":"Apply also to private members","name":"reportPrivate","usual":false}
+  ],
+  "KotlinConstantConditions": [
+    {"label":"Warn when constant is stored in variable","name":"warnOnConstantRefs","usual":true}
+  ],
+  "RedundantIf": [
+    {"label":"Ignore chained 'if' statements","name":"ignoreChainedIf","usual":true}
+  ],
+  "RedundantInnerClassModifier": [
+    {"kind":"list","label":"Ignore if annotated by:","name":"ignorableAnnotations","usual":["org.junit.jupiter.api.Nested"]}
+  ],
+  "RemoveCurlyBracesFromTemplate": [
+    {"label":"Report also for a variables without a whitespace around","name":"reportWithoutWhitespace","usual":false}
+  ],
+  "UnnecessaryVariable": [
+    {"label":"Report immediately returned variables","name":"reportImmediatelyReturnedVariables","usual":false}
+  ],
+  "UsePropertyAccessSyntax": [
+    {"label":"Report non-trivial accessors","name":"reportNonTrivialAccessors","usual":false},
+    {"kind":"list","label":"Excluded methods:","name":"fqNameStrings","usual":["java.net.Socket.getInputStream","java.net.Socket.getOutputStream","java.net.URLConnection.getInputStream","java.net.URLConnection.getOutputStream","java.util.concurrent.atomic.AtomicInteger.getAndIncrement","java.util.concurrent.atomic.AtomicInteger.getAndDecrement","java.util.concurrent.atomic.AtomicInteger.getAcquire","java.util.concurrent.atomic.AtomicInteger.getOpaque","java.util.concurrent.atomic.AtomicInteger.getPlain","java.util.concurrent.atomic.AtomicLong.getAndIncrement","java.util.concurrent.atomic.AtomicLong.getAndDecrement","java.util.concurrent.atomic.AtomicLong.getAcquire","java.util.concurrent.atomic.AtomicLong.getOpaque","java.util.concurrent.atomic.AtomicLong.getPlain","java.nio.ByteBuffer.getChar","java.nio.ByteBuffer.getDouble","java.nio.ByteBuffer.getFloat","java.nio.ByteBuffer.getInt","java.nio.ByteBuffer.getLong","java.nio.ByteBuffer.getShort"]}
+  ],
+  "BooleanLiteralArgument": [
+    {"label":"Report also on call with single boolean literal argument","name":"reportSingle","usual":false}
+  ],
+  "ConvertCallChainIntoSequence": [
+    {"kind":"number","label":"Call chain length to transform:","name":"callChainLength","usual":5,"min":1,"max":100}
+  ],
+  "CollectionConcatenationToBuildCollection": [
+    {"kind":"number","label":"Number of operations threshold","name":"numberOfOperationsThreshold","usual":2,"min":2,"max":100}
+  ],
+  "IfThenToElvis": [
+    {"label":"Report also on statement","name":"highlightStatement","usual":false}
+  ],
+  "JoinDeclarationAndAssignment": [
+    {"label":"Report with complex initialization of member properties","name":"reportWithComplexInitializationOfMemberProperties","usual":true}
+  ],
+  "UnclearPrecedenceOfBinaryExpression": [
+    {"label":"Report even obvious cases","name":"reportEvenObviousCases","usual":false}
+  ],
+  "LiftReturnOrAssignment": [
+    {"label":"Report only if each branch is a single statement","name":"reportOnlyIfSingleStatement","usual":true}
+  ],
+  "TrailingComma": [
+    {"label":"Report also a missing comma or a line break","name":"addCommaWarning","usual":false}
+  ],
+  "DestructuringDeclaration": [
+    {"label":"Report non-parameter cases","name":"reportNonParameterCases","usual":false},
+    {"kind":"number","label":"Maximum number of unused components in destructuring declaration","name":"maxUnusedComponentsInDestructuring","usual":2,"min":0,"max":1024}
+  ],
+  "LanguageMismatch": [
+    {"label":"Report in implied language context","name":"CHECK_NON_ANNOTATED_REFERENCES","usual":true}
+  ],
+  "MisspelledHeader": [
+    {"kind":"list","label":"Custom headers:","name":"CUSTOM_HEADERS","usual":[]}
+  ],
+  "PatternValidation": [
+    {"label":"Flag non compile-time constant expressions","name":"CHECK_NON_CONSTANT_VALUES","usual":true}
+  ],
+  "SpellCheckingInspection": [
+    {"label":"Process code","name":"processCode","usual":true},
+    {"label":"Process literals","name":"processLiterals","usual":true},
+    {"label":"Process comments","name":"processComments","usual":true}
+  ],
+  "DuplicatePropertyInspection": [
+    {"kind":"choice","label":"Analysis scope:","name":"SCOPE","choices":[["file","File"],["module","Module"],["project","Project"]],"usual":"file"},
+    {"label":"Duplicate values","name":"CHECK_DUPLICATE_VALUES","usual":true},
+    {"label":"Duplicate keys with different values","name":"CHECK_DUPLICATE_KEYS_WITH_DIFFERENT_VALUES","usual":true},
+    {"label":"Duplicate keys","name":"CHECK_DUPLICATE_KEYS","usual":true}
+  ],
+  "InconsistentResourceBundle": [
+    {"label":"Report inconsistent properties","name":"REPORT_INCONSISTENT_PROPERTIES","usual":true},
+    {"label":"Report properties overridden with the same value","name":"REPORT_DUPLICATED_PROPERTIES","usual":true},
+    {"label":"Report missing translations","name":"REPORT_MISSING_TRANSLATIONS","usual":true},
+    {"label":"Report properties with inconsistent placeholders","name":"REPORT_INCONSISTENT_PROPERTIES_PLACEHOLDERS","usual":true},
+    {"label":"Report properties with inconsistent ends","name":"REPORT_INCONSISTENT_PROPERTIES_ENDS","usual":true}
+  ],
+  "IncompleteProperty": [
+    {"kind":"list","label":"Ignored locale suffixes:","name":"suffixes","usual":[]}
+  ],
+  "SuspiciousLocalesLanguages": [
+    {"kind":"list","label":"Additional language codes:","name":"myAdditionalLanguages","usual":[]}
+  ],
+  "TrailingSpacesInProperty": [
+    {"label":"Ignore visible whitespaces","name":"myIgnoreVisibleSpaces","usual":false}
+  ],
+  "UnusedProperty": [
+    {"kind":"text","label":"Analyze only property files whose name matches:","name":"fileNameMask","usual":".*"}
+  ],
+  "RegExpRedundantEscape": [
+    {"label":"Ignore escaped closing brackets '}' and ']'","name":"ignoreEscapedMetaCharacters","usual":false},
+    {"label":"Ignore escaped forward-slashes '/'","name":"ignoreEscapedForwardSlashes","usual":false}
+  ],
+  "HttpUrlsUsage": [
+    {"label":"Ignore comments","name":"ignoreComments","usual":true},
+    {"label":"Ignore URLs with no top-level domain","name":"withTldOnly","usual":true},
+    {"label":"Ignore IP addresses","name":"ignoreIpAddresses","usual":true},
+    {"kind":"list","label":"Ignored URLs:","name":"ignoredUrls","usual":["http://localhost","http://127.0.0.1","http://0.0.0.0","http://www.w3.org/","http://json-schema.org/draft","http://java.sun.com/","http://xmlns.jcp.org/","http://javafx.com/javafx/","http://javafx.com/fxml","http://maven.apache.org/xsd/","http://maven.apache.org/POM/","http://www.springframework.org/schema/","http://www.springframework.org/tags","http://www.springframework.org/security/tags","http://www.thymeleaf.org","http://www.jboss.org/j2ee/schema/","http://www.jboss.com/xml/ns/","http://www.ibm.com/webservices/xsd","http://activemq.apache.org/schema/","http://schema.cloudfoundry.org/spring/","http://schemas.xmlsoap.org/","http://cxf.apache.org/schemas/","http://primefaces.org/ui","http://tiles.apache.org/"]}
+  ],
+  "VulnerableLibrariesLocal": [
+    {"label":"Ignoring dependencies","name":"isIgnoringEnabled","usual":false},
+    {"kind":"table","label":"Ignored dependencies:","columns":[{"label":"Module","name":"ignoredModules","usual":[]},{"label":"Package","name":"ignoredPackages","usual":[]},{"label":"Reason","name":"ignoredReasons","usual":[]}]}
+  ],
+  "XmlDeprecatedElement": [
+    {"kind":"text","label":"Regexp:","name":"regexp","usual":"(?i)deprecated.*"}
+  ],
+  "ImplicitTypeConversion": [
+    {"kind":"group","label":"To STRING","children":[{"label":"From NODESET","name":"c.0","usual":false},{"label":"From NUMBER","name":"c.2","usual":false},{"label":"From BOOLEAN","name":"c.3","usual":true}]},
+    {"kind":"group","label":"To NUMBER","children":[{"label":"From NODESET","name":"c.4","usual":true},{"label":"From STRING","name":"c.5","usual":true},{"label":"From BOOLEAN","name":"c.7","usual":true}]},
+    {"kind":"group","label":"To BOOLEAN","children":[{"label":"From NODESET","name":"c.8","usual":false},{"label":"From STRING","name":"c.9","usual":true},{"label":"From NUMBER","name":"c.10","usual":true}]},
+    {"kind":"line"},
+    {"label":"Always flag explicit conversion to unexpected type","name":"FLAG_EXPLICIT_CONVERSION","usual":true},
+    {"label":"Ignore conversion of NODESET to BOOLEAN by string()-conversion","name":"IGNORE_NODESET_TO_BOOLEAN_VIA_STRING","usual":true}
+  ],
+  "SqlCaseVsCoalesceInspection": [
+    {"label":"Prefer CASE expressions over COALESCE function","name":"preferCase","usual":false}
+  ],
+  "SqlCaseVsIfInspection": [
+    {"label":"Prefer CASE expressions over IF functions","name":"preferCase","usual":false}
+  ],
+  "SqlGotoInspection": [
+    {"kind":"choice","label":"Report","name":"mode","choices":[["LOOP","Uses of GOTO statements to exit a loop"],["BACKWARD","Backward GOTO statements"],["LOOP_AND_BACKWARD","Backward GOTO and uses of GOTO to exit a loop"],["ALL","All GOTO statements"]],"usual":"LOOP_AND_BACKWARD"}
+  ],
+  "SqlJoinCountInspection": [
+    {"kind":"number","label":"Report when JOIN count exceeds","name":"maxJoinCount","usual":3,"min":1,"max":2147483647}
+  ],
+  "SqlResolveInspection": [
+    {"label":"Suppress for quoted identifiers which may be treated as strings","name":"suppressForPossibleStringLiterals","usual":false},
+    {"label":"Suppress for back label references","name":"suppressForLabelBackReferences","usual":false}
+  ],
+  "SqlWithoutWhereInspection": [
+    {"label":"Don't warn if there exists 'limit' clause","name":"myDontWarnForLimit","usual":true},
+    {"label":"Don't warn if there exist self-references in the query (i.e., set id = id + 1)","name":"myDontWarnForSelfRefs","usual":true},
+    {"label":"Don't warn if there exists 'join' clause with condition","name":"myDontWarnForJoins","usual":true},
+    {"label":"Don't warn if statement is applied to temporary table","name":"myDontWarnForTemporaryTable","usual":true},
+    {"label":"Don't warn for trivial conditions","name":"myDontWarnForTrivialConditions","usual":true}
+  ],
+  "YAMLSchemaValidation": [
+    {"label":"Case insensitive matching for enum values","name":"myCaseInsensitiveEnum","usual":false}
+  ]
+}

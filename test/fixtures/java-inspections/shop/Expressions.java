@@ -28,15 +28,15 @@ public class Expressions {
         all ^= a == null;
         all ^= e.equals(f); // ! ArrayEquals
         all ^= a.equals(a); // ! EqualsWithItself DataFlowIssue
-        all ^= g == Double.NaN; // ! ComparisonToNaN
+        all ^= g == Double.NaN; // ! ComparisonToNaN DataFlowIssue
         all ^= all == true; // ! PointlessBooleanExpression
-        all ^= !(c > 3 && true); // ! PointlessBooleanExpression
+        all ^= !(c > 3 && true); // ! PointlessBooleanExpression ConstantValue
         all ^= !!all; // ! DoubleNegation
-        all ^= !(c != 3); // ! DoubleNegation
-        all ^= a != null && a instanceof String; // ! ConditionCoveredByFurtherCondition ConstantValue ConstantValue
+        all ^= !(c != 3); // ! DoubleNegation ConstantValue
+        all ^= a != null; // ! ConstantValue
         all ^= a == b || a != null && a.equals(b); // ! StringEquality EqualsReplaceableByObjectsCall ConstantValue
         all ^= a.equals(""); // ! StringEqualsEmptyString
-        all ^= new Object() == (Object) a; // ! NewObjectEquality RedundantCast
+        all ^= new Object() == (Object) a; // ! NewObjectEquality RedundantCast ConstantValue DataFlowIssue
         return all;
     }
 
@@ -51,7 +51,7 @@ public class Expressions {
         sum += x < 3 ? -1 : x > 3 ? 1 : 0; // ! UseCompareMethod
         sum += x > 1 ? 7 : 7; // ! ConditionalExpressionWithIdenticalBranches
         sum += y; // ! LossyConversionCompoundAssignment
-        sum += (int) Math.random(); // ! MathRandomCastToInt
+        sum += (int) Math.random(); // ! MathRandomCastToInt ConstantValue DataFlowIssue
         sum += 017; // ! OctalLiteral
         sum += amounts.containsKey(text) ? amounts.get(text) : 0; // ! Java8MapApi
         sum += names.get(0).length(); // ! SequencedCollectionMethodCanBeUsed
@@ -59,19 +59,19 @@ public class Expressions {
         long big = x * 3; // ! IntegerMultiplicationImplicitCastToLong
         long one = 1l; // ! LongLiteralsEndingWithLowercaseL
         double part = x / 2; // ! IntegerDivisionInFloatingPointContext
-        double exact = 10 / 5 + z;
-        boolean none = names.size() == 0; // ! SizeReplaceableByIsEmpty
-        none |= text.length() > 0; // ! SizeReplaceableByIsEmpty
+        double exact = 10 / 5 + z; // ! IntegerDivisionInFloatingPointContext
+        boolean none = names.size() == 0; // ! SizeReplaceableByIsEmpty ConstantValue
+        none |= text.length() > 0; // ! SizeReplaceableByIsEmpty ConstantValue
         none |= names.size() > 1;
-        none |= text.indexOf("a") >= 0; // ! IndexOfReplaceableByContains
+        none |= text.indexOf("a") >= 0; // ! IndexOfReplaceableByContains DataFlowIssue
         none |= names.indexOf("a") != -1; // ! ListIndexOfReplaceableByContains
         none |= x > 2 ? true : false; // ! SimplifiableConditionalExpression
-        none |= true ? none : x == 1; // ! ConstantConditionalExpression
+        none |= true ? none : x == 1; // ! ConstantConditionalExpression DataFlowIssue
         return none ? sum : (int) (big + one + part + exact + HALF);
     }
 
     static String joined(Object value, int number, List<String> names) throws IOException {
-        String text = "" + number; // ! TrivialStringConcatenation
+        String text = value != null && value instanceof String ? "n" : ""; // ! ConditionCoveredByFurtherCondition
         text += "n: " + String.valueOf(number); // ! UnnecessaryCallToStringValueOf
         text = text + Integer.toString(number); // ! UnnecessaryCallToStringValueOf
         text += new String("copy"); // ! StringOperationCanBeSimplified
@@ -100,7 +100,7 @@ public class Expressions {
             own += name;
             all.append(own);
         }
-        try (InputStream in = new FileInputStream(new File(text))) { // ! IOStreamConstructor
+        try (InputStream in = new FileInputStream(new File(text))) { // ! RedundantFileCreation
             all.append(in.read());
         }
         return all.toString();
@@ -121,7 +121,7 @@ public class Expressions {
         System.out.println(Collections.unmodifiableList(Arrays.asList("a", "b"))); // ! Java9CollectionFactory
         System.out.println(Arrays.asList("a")); // ! ArraysAsListWithZeroOrOneArgument
         System.out.println(names.stream().findFirst().get()); // ! OptionalGetWithoutIsPresent
-        if (first.isPresent()) System.out.println(first.get());
+        if (first.isPresent()) System.out.println(first.get()); // ! OptionalIsPresent
         listed(new Object[] { "a", 1 }); // ! RedundantArrayCreation
         new Thread(text); // ! ThreadWithDefaultRunMethod
         new Thread(() -> System.out.println("x")).run(); // ! ThreadRun
@@ -133,7 +133,7 @@ public class Expressions {
         int back = boxed.intValue(); // ! UnnecessaryUnboxing
         System.out.println(made + back);
         Optional<String> none = null; // ! OptionalAssignedToNull
-        System.out.println(none);
+        System.out.println(none); // ! ConstantValue
     }
 
     static void functions(List<String> names) {
@@ -162,7 +162,7 @@ public class Expressions {
                 System.out.println("c");
             }
         };
-        Function<String, Integer> parsed = new Function<String, Integer>() { // ! Anonymous2MethodRef Convert2Diamond
+        Function<String, Integer> parsed = new Function<String, Integer>() { // ! Anonymous2MethodRef Convert2Diamond Convert2Lambda
             @Override
             public Integer apply(String value) {
                 return Integer.parseInt(value);

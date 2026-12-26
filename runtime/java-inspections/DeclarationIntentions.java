@@ -29,7 +29,6 @@ final class DeclarationIntentions {
   private static AbstractTypeDeclaration owner(ASTNode n) { return n.getParent() instanceof AbstractTypeDeclaration t ? t : null; }
   private static List<MethodDeclaration> constructors(AbstractTypeDeclaration t) { List<MethodDeclaration> all = new ArrayList<>(); for (BodyDeclaration b : members(t)) if (b instanceof MethodDeclaration m && isConstructor(m)) all.add(m); return all; }
   private static boolean isFixed(BodyDeclaration b) { return Modifier.isStatic(b.getModifiers()) || owner(b) instanceof TypeDeclaration t && t.isInterface() && b instanceof FieldDeclaration; }
-  private static String access(int modifiers) { return Modifier.isPublic(modifiers) ? "public " : Modifier.isProtected(modifiers) ? "protected " : Modifier.isPrivate(modifiers) ? "private " : ""; }
   private String value(ITypeBinding t) {
     if (t == null || !t.isPrimitive()) return "null"; return switch (t.getName()) { case "boolean" -> "false"; case "long" -> "0L"; case "float" -> "0.0F"; case "double" -> "0.0"; case "char" -> "'\\0'"; case "byte", "short" -> "(" + t.getName() + ") 0"; default -> "0"; };
   }
@@ -43,9 +42,9 @@ final class DeclarationIntentions {
     if (value != null && in != null && !(in instanceof TypeDeclaration t && t.isInterface()) && !(in instanceof RecordDeclaration && !isFixed(f))) {
       String code = value instanceof ArrayInitializer ? "new " + i.type(b.getType()) + i.text(value) : i.text(value), name = v.getName().getIdentifier(), deeper = level + i.step(), alone = name + " = " + Intentions.moved(code, level, deeper) + ";";
       if (!isFixed(f)) i.offer("Move initializer to constructor", p -> {
-        p.fix("", Code.end(v.getName()) + 2 * v.getExtraDimensions(), Code.end(v), ""); List<MethodDeclaration> all = constructors(in).stream().filter(m -> !(begin(m) instanceof ConstructorInvocation)).toList();
+        p.fix("", Code.end(v.getName()) + 2 * v.getExtraDimensions(), Code.end(v), ""); List<MethodDeclaration> all = constructors(in).stream().filter(m -> !(Common.first(m) instanceof ConstructorInvocation)).toList();
         for (MethodDeclaration m : all) { boolean hidden = m.parameters().stream().anyMatch(x -> ((SingleVariableDeclaration) x).getName().getIdentifier().equals(name)); first(p, m, (hidden ? "this." : "") + alone); }
-        if (constructors(in).isEmpty()) p.fix("", Code.end(f), Code.end(f), end + end + level + (in instanceof EnumDeclaration ? "" : access(in.getModifiers())) + in.getName() + "() {" + end + deeper + alone + end + level + "}" + gap(in, f));
+        if (constructors(in).isEmpty()) p.fix("", Code.end(f), Code.end(f), end + end + level + (in instanceof EnumDeclaration ? "" : Common.access(in.getModifiers())) + in.getName() + "() {" + end + deeper + alone + end + level + "}" + gap(in, f));
       });
       i.offer("Split into declaration and initialization", p -> { p.fix("", Code.end(v.getName()) + 2 * v.getExtraDimensions(), Code.end(v), ""); p.fix("", Code.end(f), Code.end(f), end + end + level + (isFixed(f) ? "static " : "") + "{" + end + deeper + alone + end + level + "}" + gap(in, f)); });
     }
@@ -63,10 +62,9 @@ final class DeclarationIntentions {
   }
   /** An empty line before the next member where there is none. */
   private String gap(AbstractTypeDeclaration in, BodyDeclaration after) { int at = members(in).indexOf(after); if (at < 0 || at + 1 >= members(in).size()) return ""; return i.r.text(Code.end(after), members(in).get(at + 1).getStartPosition()).chars().filter(c -> c == '\n').count() > 1 ? "" : end; }
-  private static Statement begin(MethodDeclaration m) { return m.getBody() == null || m.getBody().statements().isEmpty() ? null : (Statement) m.getBody().statements().get(0); }
   /** A statement before the others of a body, only behind a call of the constructor above. */
   private void first(Report.Problem p, MethodDeclaration m, String code) {
-    String in = i.indent(m) + i.step(); Statement begin = begin(m); Block body = m.getBody();
+    String in = i.indent(m) + i.step(); Statement begin = Common.first(m); Block body = m.getBody();
     if (begin instanceof SuperConstructorInvocation) p.fix("", Code.end(begin), Code.end(begin), end + in + code); else if (begin != null) p.fix("", begin.getStartPosition(), begin.getStartPosition(), code + end + i.indent(begin));
     else p.fix("", body.getStartPosition(), Code.end(body), "{" + end + in + code + (i.r.text(body.getStartPosition() + 1, Code.end(body) - 1).isBlank() ? "" : i.r.text(body.getStartPosition() + 1, Code.end(body) - 1).stripTrailing()) + end + i.indent(m) + "}");
   }
@@ -170,13 +168,13 @@ final class DeclarationIntentions {
     String name = from.getName().getIdentifier(); IVariableBinding p = from.resolveBinding(); if (p == null) return;
     for (BodyDeclaration b : members(in)) if (b instanceof FieldDeclaration f) for (Object x : f.fragments()) {
       IVariableBinding v = ((VariableDeclaration) x).resolveBinding(); if (v == null || !v.getName().equals(name) || !p.getType().isAssignmentCompatible(v.getType())) continue;
-      boolean shared = Modifier.isStatic(f.getModifiers()); if (isFixed(m) && !shared || Modifier.isFinal(f.getModifiers()) && (shared || !isConstructor(m) || ((VariableDeclaration) x).getInitializer() != null || begin(m) instanceof ConstructorInvocation)) return;
+      boolean shared = Modifier.isStatic(f.getModifiers()); if (isFixed(m) && !shared || Modifier.isFinal(f.getModifiers()) && (shared || !isConstructor(m) || ((VariableDeclaration) x).getInitializer() != null || Common.first(m) instanceof ConstructorInvocation)) return;
       i.offer("Assign parameter to field '" + name + "'", c -> first(c, m, (shared ? in.getName().getIdentifier() : "this") + "." + name + " = " + name + ";")); return;
     }
   }
   /** Fields for parameters, and the statements that store them. */
   private void bind(Report.Problem p, AbstractTypeDeclaration in, MethodDeclaration m, List<SingleVariableDeclaration> wanted) {
-    boolean fixed = isFixed(m), only = isConstructor(m) && constructors(in).size() == 1 && !(begin(m) instanceof ConstructorInvocation); String level = i.indent(m), deeper = level + i.step(); Set<String> taken = new HashSet<>(); for (BodyDeclaration b : members(in)) if (b instanceof FieldDeclaration f) for (Object x : f.fragments()) taken.add(((VariableDeclaration) x).getName().getIdentifier()); if (in instanceof EnumDeclaration e) for (Object c : e.enumConstants()) taken.add(((EnumConstantDeclaration) c).getName().getIdentifier());
+    boolean fixed = isFixed(m), only = isConstructor(m) && constructors(in).size() == 1 && !(Common.first(m) instanceof ConstructorInvocation); String level = i.indent(m), deeper = level + i.step(); Set<String> taken = new HashSet<>(); for (BodyDeclaration b : members(in)) if (b instanceof FieldDeclaration f) for (Object x : f.fragments()) taken.add(((VariableDeclaration) x).getName().getIdentifier()); if (in instanceof EnumDeclaration e) for (Object c : e.enumConstants()) taken.add(((EnumConstantDeclaration) c).getName().getIdentifier());
     StringBuilder fields = new StringBuilder(), stores = new StringBuilder(); BodyDeclaration after = null; for (Object item : m.parameters()) { if (item == wanted.get(0)) break; FieldDeclaration f = declaration(in, stored(m, (SingleVariableDeclaration) item)); if (f != null) after = f; }
     for (SingleVariableDeclaration v : wanted) {
       String name = v.getName().getIdentifier(), own = name; for (int k = 1; taken.contains(own); k++) own = name + k; taken.add(own); String type = i.text(v.getType()) + (v.isVarargs() ? "[]" : "") + "[]".repeat(v.getExtraDimensions());
@@ -213,7 +211,7 @@ final class DeclarationIntentions {
     for (Set<Integer> gone : choices) {
       List<String> kept = new ArrayList<>(), given = new ArrayList<>(); List<ITypeBinding> types = new ArrayList<>(); for (int k = 0; k < all.size(); k++) { SingleVariableDeclaration v = (SingleVariableDeclaration) all.get(k); ITypeBinding t = v.resolveBinding() == null ? null : v.resolveBinding().getType(); if (t == null) return; if (!gone.contains(k)) { kept.add(i.text(v)); given.add(v.getName().getIdentifier()); types.add(t.getErasure()); } else if (!v.isVarargs()) given.add(value(t)); }
       boolean there = false; for (IMethodBinding m : r.resolveBinding().getDeclaredMethods()) if (m.isConstructor() && m.getParameterTypes().length == types.size()) { boolean same = true; for (int k = 0; k < types.size(); k++) same &= m.getParameterTypes()[k].getErasure().isEqualTo(types.get(k)); there |= same; } if (there) continue;
-      String code = access(r.getModifiers()) + r.getName() + "(" + String.join(", ", kept) + ") " + i.block("this(" + String.join(", ", given) + ");", in); int open = i.text.indexOf('{', Code.end((ASTNode) all.get(all.size() - 1))) + 1; List<BodyDeclaration> own = members(r); BodyDeclaration next = own.stream().filter(b -> b instanceof MethodDeclaration).findFirst().orElse(null);
+      String code = Common.access(r.getModifiers()) + r.getName() + "(" + String.join(", ", kept) + ") " + i.block("this(" + String.join(", ", given) + ");", in); int open = i.text.indexOf('{', Code.end((ASTNode) all.get(all.size() - 1))) + 1; List<BodyDeclaration> own = members(r); BodyDeclaration next = own.stream().filter(b -> b instanceof MethodDeclaration).findFirst().orElse(null);
       i.offer("Generate overloaded constructor with default parameter values", p -> { if (own.isEmpty()) p.fix("", open, Code.end(r) - 1, end + in + code + end + i.indent(r)); else if (next != null) p.fix("", next.getStartPosition(), next.getStartPosition(), code + end + end + in); else p.fix("", Code.end(own.get(own.size() - 1)), Code.end(own.get(own.size() - 1)), end + end + in + code); }); return;
     }
   }
@@ -287,7 +285,7 @@ final class DeclarationIntentions {
     boolean[] taken = { false }; i.unit.accept(new ASTVisitor() { @Override public boolean visit(RecordPattern n) { if (n.getPatternType() != null && n.getPatternType().resolveBinding() != null && n.getPatternType().resolveBinding().getErasure().isEqualTo(r.resolveBinding().getErasure())) taken[0] = true; return true; } }); if (taken[0]) return;
     Set<String> methods = new HashSet<>(); MethodDeclaration canonical = null; for (BodyDeclaration b : members(r)) if (b instanceof MethodDeclaration m) { if (m.isCompactConstructor() || m.isConstructor() && m.parameters().size() == all.size() && isSame(m, r)) canonical = m; else if (!m.isConstructor()) methods.add(m.getName() + "/" + m.parameters().size()); } MethodDeclaration own = canonical;
     StringBuilder top = new StringBuilder(); for (Object c : parts) { SingleVariableDeclaration v = (SingleVariableDeclaration) c; top.append(top.isEmpty() ? "" : end + in).append("private final ").append(i.text(v.getType())).append(v.isVarargs() ? "[]" : "").append(" ").append(v.getName()).append(";"); }
-    String fields = top.toString(), constructor = own != null ? null : access(r.getModifiers()) + name + "(" + components(r) + ") {" + (all.isEmpty() ? "" : end + assigned(r, deep) + end + in) + "}"; StringBuilder low = new StringBuilder();
+    String fields = top.toString(), constructor = own != null ? null : Common.access(r.getModifiers()) + name + "(" + components(r) + ") {" + (all.isEmpty() ? "" : end + assigned(r, deep) + end + in) + "}"; StringBuilder low = new StringBuilder();
     for (Object c : parts) { SingleVariableDeclaration v = (SingleVariableDeclaration) c; if (!methods.contains(v.getName() + "/0")) low.append(gap).append("public ").append(i.text(v.getType())).append(v.isVarargs() ? "[]" : "").append(" ").append(v.getName()).append("() ").append(i.block("return " + v.getName() + ";", in)); }
     String other = all.contains("other") ? "that" : "other", wild = r.typeParameters().isEmpty() ? "" : "<" + r.typeParameters().stream().map(x -> "?").collect(Collectors.joining(", ")) + ">"; List<String> same = new ArrayList<>(), shown = new ArrayList<>();
     for (Object c : parts) { SingleVariableDeclaration v = (SingleVariableDeclaration) c; ITypeBinding t = v.resolveBinding() == null ? null : v.resolveBinding().getType(); String x = v.getName().getIdentifier(); same.add(t != null && Code.isFloating(t) ? (t.getName().equals("float") ? "Float" : "Double") + ".compare(" + x + ", " + other + "." + x + ") == 0" : t != null && t.isPrimitive() ? x + " == " + other + "." + x : "~java.util.Objects.equals(" + x + ", " + other + "." + x + ")"); shown.add("\"" + (shown.isEmpty() ? name + "[" : ", ") + x + "=\" + " + x); }

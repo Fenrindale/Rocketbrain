@@ -167,6 +167,12 @@ test('the bundle script takes a new folder named java-engine', () => {
 const host = process.env.ROCKETBRAIN_JAVA_ENGINE_HOST;
 const real = { skip: host ? false : 'set ROCKETBRAIN_JAVA_ENGINE_HOST to the folder that holds java-engine', timeout: 180000 };
 
+test('the folder holds the inspections compiled for its engine and these sources', real, async t => {
+  const { INSPECTOR_FOLDER, prepareInspector } = require('../src/inspections/java-inspector'), found = bundledEngine.readBundledEngine(path.resolve(host)), own = folder(t);
+  const classes = (await prepareInspector(found, own)).at(-1); assert.equal(path.dirname(classes), path.join(found.root, INSPECTOR_FOLDER)); assert.ok(fs.existsSync(path.join(classes, 'Inspector.class')));
+  assert.deepEqual(fs.readdirSync(own), [], 'nothing is compiled a second time');
+});
+
 test('the language server in the folder starts and answers', real, async t => {
   const root = folder(t), found = bundledEngine.readBundledEngine(path.resolve(host));
   const launch = resolveLaunch({ javaHome: found.javaHome, serverPath: found.serverPath, debugBundlePath: found.debugBundlePath, storagePath: root });

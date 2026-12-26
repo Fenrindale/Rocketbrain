@@ -8,8 +8,8 @@ const { CHECKS, problemTable } = require('./checks');
 const { exportHtml, exportSarif, exportXml, readOffline } = require('./inspection-export');
 const { engineOptions } = require('./inspections-vscode');
 const { ANNOTATOR, InspectedFile, LEVEL_WORDS, fixEdits, inspectionOf, stateIn, suppressEdit, suppressPlaces, wantedTools, waysIn, waysOf } = require('./inspection-run');
-const { inspectJava } = require('./java-inspector');
-const { PANELS, changedOptions, chosenOptions, optionValues, usableOptions, withOptions } = require('./options');
+const { compiledWith, inspectJava } = require('./java-inspector');
+const { PANELS, changedOptions, chosenOptions, usableOptions, withOptions } = require('./options');
 const { shownInspections: catalog } = require('./profile');
 const { statementAround, suppressEdit: suppressSqlEdit } = require('./sql/suppress');
 const { SQL_CHECKS } = require('./sql-checks');
@@ -86,15 +86,12 @@ function registerInspectCode(context, vscode, { java, inspections, output, read 
           given.add(key(fsPath)); own.push({ number: all.push(fsPath) - 1, path: fsPath, wanted: wanted.has(key(fsPath)) });
         }
       }
-      if (own.length) jobs.push({ level: Number(/\d+$/u.exec(String(module.level ?? ''))?.[0]) || 21, system: module.system,
+      if (own.length) jobs.push({ ...await compiledWith(java, module), system: module.system,
         sources: unique([...near].flatMap(item => item.sources.filter(root => item === module || !root.test).map(root => root.path))), classpath: module.classpath, files: own });
     }
-    const checks = [...Object.keys(tools).filter(id => !SQL_CHECKS[id]), ...chosenOptions(tools)], body = optionValues('EmptyStatementBody', tools.EmptyStatementBody);
-    if (tools.CatchMayIgnoreException && optionValues('CatchMayIgnoreException', tools.CatchMayIgnoreException).m_ignoreCatchBlocksWithComments) checks.push('CatchMayIgnoreException.comments');
-    if (tools.EmptyStatementBody && body.m_reportEmptyBlocks) checks.push('EmptyStatementBody.blocks');
-    if (tools.EmptyStatementBody && body.commentsAreContent) checks.push('EmptyStatementBody.comments');
+    const checks = [...Object.keys(tools).filter(id => !SQL_CHECKS[id]), ...chosenOptions(tools)];
     // A class that a configuration file names is used.
-    const texts = tools.unused ? (await sources.allFiles(modules)).filter(file => NAMING.test(file)).slice(0, MOST_TEXTS) : [];
+    const texts = tools.unused || tools.HardCodedStringLiteral ? (await sources.allFiles(modules)).filter(file => NAMING.test(file)).slice(0, MOST_TEXTS) : [];
     const answer = await read({ checks, names, options: engineOptions({ tools }), texts, modules: jobs }, { engine: engine(), storage: storage(), signal, progress });
     for (const [number, problems] of answer.files) if (wanted.has(key(all[number]))) found.set(key(all[number]), { problems, owners: answer.owners });
     return found;
@@ -193,6 +190,7 @@ function registerInspectCode(context, vscode, { java, inspections, output, read 
         if (request.only ? item.id !== request.only : !item.id && !item.isError) return undefined;
         if (item.id && !tools[item.id]) return undefined;
         const { on, level: usual } = stateIn(item.id && tools[item.id], order, within), level = levelOf(item, { level: usual }); if (!on || level === 'INFORMATION') return undefined;
+        if (level === 'TEXT ATTRIBUTES' && !request.only) return undefined; // Only colours the editor: every counter of a loop would be a line of the list.
         if (total >= MOST_PROBLEMS) { more = true; return undefined; }
         total++; return level;
       });

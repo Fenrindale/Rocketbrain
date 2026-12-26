@@ -99,7 +99,7 @@ final class Code {
   /** A plain "x = …": the old value isn't read. */
   static boolean isSet(SimpleName n) { ASTNode at = outmost(reference(n)); return at.getParent() instanceof Assignment a && a.getLeftHandSide() == at && a.getOperator() == Assignment.Operator.ASSIGN; }
 
-  @SuppressWarnings("unchecked") static List<Statement> siblings(Statement s) { return s.getParent() instanceof Block b ? b.statements() : s.getParent() instanceof SwitchStatement w ? w.statements() : List.of(); }
+  @SuppressWarnings("unchecked") static List<Statement> siblings(Statement s) { return s.getParent() instanceof Block b ? b.statements() : s.getParent() instanceof SwitchStatement w ? w.statements() : s.getParent() instanceof SwitchExpression x ? x.statements() : List.of(); }
   static Statement after(Statement s) { List<Statement> all = siblings(s); int at = all.indexOf(s); return at >= 0 && at + 1 < all.size() ? all.get(at + 1) : null; }
   static Statement before(Statement s) { List<Statement> all = siblings(s); int at = all.indexOf(s); return at > 0 ? all.get(at - 1) : null; }
   @SuppressWarnings("unchecked") static List<Statement> list(Statement s) { return s == null ? List.of() : s instanceof Block b ? b.statements() : List.of(s); }
@@ -107,7 +107,7 @@ final class Code {
   static Expression expression(Statement s) { return s instanceof ExpressionStatement e ? e.getExpression() : null; }
   /** Whether the code after a statement is never reached. */
   static boolean leaves(Statement s) {
-    if (s instanceof ReturnStatement || s instanceof ThrowStatement || s instanceof BreakStatement || s instanceof ContinueStatement || s instanceof YieldStatement) return true;
+    if (s instanceof ReturnStatement || s instanceof ThrowStatement || s instanceof BreakStatement || s instanceof ContinueStatement || s instanceof YieldStatement && !Common.isArm(s)) return true;
     if (s instanceof Block b) { List<Statement> all = list(b); return !all.isEmpty() && leaves(all.get(all.size() - 1)); }
     if (s instanceof IfStatement i) return i.getElseStatement() != null && leaves(i.getThenStatement()) && leaves(i.getElseStatement());
     return false;
@@ -176,7 +176,7 @@ final class Code {
     return null;
   }
   static boolean hasAnnotation(IBinding b, String name) { if (b != null) for (IAnnotationBinding a : b.getAnnotations()) if (a.getAnnotationType() != null && a.getAnnotationType().getQualifiedName().equals(name)) return true; return false; }
-  static boolean isUsed(Expression e) { return !(outmost(e).getParent() instanceof ExpressionStatement) && !(outmost(e).getParent() instanceof LambdaExpression l && Code.single(l.resolveTypeBinding()) != null && isPrimitive(Code.single(l.resolveTypeBinding()).getReturnType(), "void")); }
+  static boolean isUsed(Expression e) { return !(outmost(e).getParent() instanceof ExpressionStatement) && !Common.isArm(outmost(e).getParent()) && !(outmost(e).getParent() instanceof LambdaExpression l && Code.single(l.resolveTypeBinding()) != null && isPrimitive(Code.single(l.resolveTypeBinding()).getReturnType(), "void")); }
 
   /** What the place of an expression asks for: the type of the variable, the parameter or the result that takes it. Null when it is something else. */
   static ITypeBinding wanted(Expression e) {

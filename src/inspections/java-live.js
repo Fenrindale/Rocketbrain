@@ -8,10 +8,11 @@ const { bundledEngine } = require('../java/bundled-engine');
 const { changed, smallChange } = require('../java/introduce');
 const { contained } = require('../project-files');
 const { problemTable } = require('./checks');
-const { chosenOptions, engineOptions, optionValues } = require('./inspections-vscode');
+const { chosenOptions, engineOptions } = require('./inspections-vscode');
 const { InspectedFile, fixEdits, stateIn, suppressEdit, suppressPlaces, suppressStatement, waysOf } = require('./inspection-run');
-const { LiveInspector, Superseded } = require('./java-inspector');
+const { LiveInspector, Superseded, compiledWith } = require('./java-inspector');
 const { inspections: catalog } = require('./profile');
+const { SQL_CHECKS } = require('./sql-checks');
 const { showTypeInfo, typeInfoOffset } = require('../type-info');
 
 // The inspections of the Java files that are shown (docs/desktop-03340-live-inspections.md): the inspector reads a file again whenever its
@@ -19,7 +20,7 @@ const { showTypeInfo, typeInfoOffset } = require('../type-info');
 // and the submenu of an inspection (desktop/workbench/rocketbrainIntentionPopup.ts) asks here what it can do. What else can be done at the
 // caret (docs/desktop-03350-intentions.md) comes from the inspector as well.
 
-const TYPE = 'rocketbrain.java.typeInfo', OFFERS = 'rocketbrain.java.placeOffers', ACT = 'rocketbrain.java.inspections.live', TAKE = 'rocketbrain.desktop.inspections.live', SAFE_DELETE = 'rocketbrain.java.safeDelete', INTRODUCE = 'rocketbrain.java.extractVariable', CLEANUP = 'rocketbrain.java.codeCleanup';
+const TYPE = 'rocketbrain.java.typeInfo', OFFERS = 'rocketbrain.java.placeOffers', ACT = 'rocketbrain.java.inspections.live', TAKE = 'rocketbrain.desktop.inspections.live', SAFE_DELETE = 'rocketbrain.java.safeDelete', INTRODUCE = 'rocketbrain.java.extractVariable', CONSTANT = 'rocketbrain.java.extractConstant', CLEANUP = 'rocketbrain.java.codeCleanup';
 const NAMING = /\.(?:xml|ya?ml|properties|factories|imports)$/iu, PASSES = 8, MOST_PROBLEMS = 1000, MOST_TEXTS = 2000, MOST_FILE = 1024 * 1024, PATIENCE = 2500, LOOKING = 2000, NOTHING = [];
 // A build file names a module. The files of the second kind say where its folders and libraries are, and take effect without a reload.
 const JAVA = /\.java$/iu, BUILD = /[\\/](?:pom\.xml|build\.gradle(?:\.kts)?)$/iu, LAYOUT = /\.iml$|[\\/]\.idea[\\/](?:(?:misc|modules)\.xml|libraries[\\/][^\\/]+\.xml)$|[\\/]\.(?:classpath|project)$/iu;
@@ -27,11 +28,8 @@ const DELETED = new Set(['method', 'constructor', 'field', 'constant', 'class', 
 
 /** The checks the inspector makes for a profile: what is switched on somewhere, also when only its fix is wanted. */
 function checksOf({ tools }) {
-  const wanted = Object.entries(tools).filter(([, tool]) => tool.on || tool.scopes.some(scope => scope.on)), checks = wanted.map(([id]) => id), option = (id, name) => tools[id] && optionValues(id, tools[id])[name];
+  const wanted = Object.entries(tools).filter(([id, tool]) => !SQL_CHECKS[id] && (tool.on || tool.scopes.some(scope => scope.on))), checks = wanted.map(([id]) => id);
   const on = Object.fromEntries(wanted.map(([id, tool]) => [id, { ...tool, on: true, level: 'WARNING', rest: true, scopes: [] }]));
-  if (on.CatchMayIgnoreException && option('CatchMayIgnoreException', 'm_ignoreCatchBlocksWithComments')) checks.push('CatchMayIgnoreException.comments');
-  if (on.EmptyStatementBody && option('EmptyStatementBody', 'm_reportEmptyBlocks')) checks.push('EmptyStatementBody.blocks');
-  if (on.EmptyStatementBody && option('EmptyStatementBody', 'commentsAreContent')) checks.push('EmptyStatementBody.comments');
   return { checks: [...checks, ...chosenOptions(on)], options: engineOptions({ tools: on }) };
 }
 
@@ -59,11 +57,11 @@ function registerLiveInspections(context, vscode, { java, inspections, output, e
   const modelText = projects => JSON.stringify(projects, (name, value) => name === 'packages' ? undefined : value);
   // The modules as the inspector takes them.
   async function modulesOf(projects) {
-    const modules = (await sources.readModules(projects)).filter(item => item.sources.length), list = modules.map(module => {
+    const modules = (await sources.readModules(projects)).filter(item => item.sources.length), list = await Promise.all(modules.map(async module => {
       const near = new Set([module]); for (const item of near) for (const { module: other } of item.uses) near.add(other);
-      return { module, level: Number(/\d+$/u.exec(String(module.level ?? ''))?.[0]) || 21, system: module.system, classpath: module.classpath, roots: unique(module.sources.map(root => root.path)),
+      return { module, ...await compiledWith(java, module), system: module.system, classpath: module.classpath, roots: unique(module.sources.map(root => root.path)),
         sources: unique([...near].flatMap(item => item.sources.filter(root => item === module || !root.test).map(root => root.path))) };
-    });
+    }));
     return { modules, list, text: JSON.stringify(list.map(({ module, ...item }) => [module.folder, item])) };
   }
   function projectNow() {
@@ -167,7 +165,7 @@ function registerLiveInspections(context, vscode, { java, inspections, output, e
       // What the rest of the project says stays until it is asked again.
       const old = found.get(name); if (old) { old.file.follow(text); next.file.owners = old.file.owners; next.file.problems = old.file.problems.filter(item => item.part === 2); }
       const took = (answer, part) => { if (!isNow()) return; next.round = turn.round; accept(next, answer, part); found.set(name, next); take(document, true); show(document, next); };
-      const naming = await textsNow(document, at.tools.unused?.on);
+      const naming = await textsNow(document, at.tools.unused?.on || at.tools.HardCodedStringLiteral?.on);
       const answer = await live().inspect({ path: document.uri.fsPath, text, checks, names, options, modules: [first, ...all.list.filter(item => item !== first)], texts: naming }, part => { if (!part.isBroken) took(part, 1); });
       if (!isNow()) return undefined; failures = 0;
       // A text with a syntax error keeps what was found before, until it can be read again.
@@ -195,6 +193,11 @@ function registerLiveInspections(context, vscode, { java, inspections, output, e
     const owner = state.file.owners[item.owner]; if (item.id !== 'unused' || !owner || !DELETED.has(owner.kind) || owner.start !== item.start) return undefined; const above = []; for (let up = state.file.owners[owner.up]; up; up = state.file.owners[up.up]) above.unshift(up.label);
     const pack = /^\s*package\s+([\w.]+)\s*;/mu.exec(state.file.text)?.[1]; return !suppressPlaces(state.file, item).member ?  [...pack ? [pack] : [], ...above, owner.label].join('.') : owner.label;
   }
+  /** What repairs a problem besides its own edits: the refactorings of the Java tools, as offers. */
+  function refactorings(state, item) {
+    const name = item.edits && item.parameter === undefined ? undefined : deleted(state, item);
+    return [...name ? [{ title: `Safe delete '${name}'`, removed: item.start }] : [], ...item.id === 'HardCodedStringLiteral' ? [{ title: 'Introduce Constant', constant: [item.start, item.end] }] : []];
+  }
   const problemsAt = (state, start, end) => state.file.problems.filter(item => item.isOn && !item.isTouched && item.start <= end && item.end >= start).sort((a, b) => a.end - a.start - (b.end - b.start) || a.start - b.start);
   const provider = { async provideCodeActions(document, range, asked, token) {
     const kind = vscode.CodeActionKind.QuickFix; if (asked.only && !asked.only.contains(kind) && !kind.contains(asked.only)) return [];
@@ -202,10 +205,10 @@ function registerLiveInspections(context, vscode, { java, inspections, output, e
     const fixes = [], rest = [], done = new Set();
     for (const item of problemsAt(state, document.offsetAt(range.start), document.offsetAt(range.end))) {
       const row = rows.get(item.id), diagnostics = [diagnosticOf(document, item)], action = title => { const made = new vscode.CodeAction(title, kind); made.diagnostics = diagnostics; return made; };
-      const name = item.edits ? undefined : deleted(state, item);
+      const others = refactorings(state, item);
       if (item.edits) for (const way of waysOf(item)) { const made = action(way.fix); made.edit = editOf(document, fixEdits(state.file, [way]).edits); fixes.push({ made, row }); }
-      else if (name) { const made = action(`Safe delete '${name}'`); made.command = { command: ACT, title: made.title, arguments: [{ do: 'delete', uri: address(document), start: item.start }] }; fixes.push({ made, row }); }
-      else if (!done.has(item.id)) { const made = action(`Inspection '${row.name}' options`); made.command = { command: ACT, title: made.title, arguments: [{ do: 'nothing' }] }; rest.push(made); }
+      for (const other of others) { const made = action(other.title); made.command = { command: ACT, title: made.title, arguments: [requestOf(document, other)] }; fixes.push({ made, row }); }
+      if (!item.edits && !others.length && !done.has(item.id)) { const made = action(`Inspection '${row.name}' options`); made.command = { command: ACT, title: made.title, arguments: [{ do: 'nothing' }] }; rest.push(made); }
       done.add(item.id);
     }
     const actions = fixes.map(item => item.made);
@@ -222,9 +225,10 @@ function registerLiveInspections(context, vscode, { java, inspections, output, e
   /** Edits as the editor counts lines and columns. */
   const shownEdits = (document, list) => list.map(([start, end, text]) => { const from = document.positionAt(start), to = document.positionAt(end); return { range: { startLineNumber: from.line + 1, startColumn: from.character + 1, endLineNumber: to.line + 1, endColumn: to.character + 1 }, text }; });
   /** What ACT is asked for to carry out an offer. Undefined for one that is only an edit. */
-  function requestOf(document, { copied, ways, value }) {
+  function requestOf(document, { copied, ways, value, removed, constant }) {
     const uri = address(document), { version } = document;
     if (ways) return { do: 'choose', uri, version, now: ways.findIndex(way => way.isNow), ways: ways.map(way => ({ name: way.name, edits: shownEdits(document, way.edits) })) };
+    if (removed !== undefined) return { do: 'delete', uri, start: removed }; if (constant) return { do: 'introduce', uri, version, start: constant[0], end: constant[1], isConstant: true };
     if (value) return { do: 'introduce', uri, version, start: value[0], end: value[1] }; return copied === undefined ? undefined : { do: 'copy', text: copied };
   }
   // The arguments of a command stay with the extension, so the list of Alt+Enter asks for the lines of an offer that is no edit yet.
@@ -257,14 +261,14 @@ function registerLiveInspections(context, vscode, { java, inspections, output, e
   /**
    * What Alt+Enter has for a place of a text that need not be the one of the document, for command completion: the repairs of the problems
    * between from and to, as they were found last, then the intentions at a place. isCall: whether that call has no value is told as well.
-   * Answers { offers: [{ title, isProblem?, edits?, removed?, copied?, ways?, value? }], isVoid }.
+   * Answers { offers: [{ title, isProblem?, edits?, removed?, constant?, copied?, ways?, value? }], isVoid }.
    */
   subscriptions.push(vscode.commands.registerCommand(OFFERS, async (uri, text, { at, from, to, isCall }) => {
     const document = vscode.workspace.textDocuments.find(item => item.uri.toString() === uri?.toString()); if (disposed || !document || !isWanted(document) || typeof text !== 'string' || text.length > MOST_FILE) return undefined;
     const repairs = [], old = found.get(address(document))?.file;
     if (old) {
       const file = new InspectedFile(old.path, old.text); file.owners = old.owners.map(owner => ({ ...owner })); file.problems = old.problems.map(item => ({ ...item })); file.follow(text);
-      for (const item of problemsAt({ file }, from, to)) { const name = item.edits ? undefined : deleted({ file }, item), more = { isProblem: item.level !== 'INFORMATION' }; if (item.edits) for (const way of waysOf(item)) repairs.push({ title: way.fix, ...more, edits: fixEdits(file, [way]).edits }); else if (name) repairs.push({ title: `Safe delete '${name}'`, ...more, removed: item.start }); }
+      for (const item of problemsAt({ file }, from, to)) { const more = { isProblem: item.level !== 'INFORMATION' }; if (item.edits) for (const way of waysOf(item)) repairs.push({ title: way.fix, ...more, edits: fixEdits(file, [way]).edits }); for (const other of refactorings({ file }, item)) repairs.push({ ...other, ...more }); }
     }
     const source = { path: document.uri.fsPath, text, modules: await modulesFor(document) }, intents = await Promise.resolve(live().offers?.(source, at)).catch(error => { note(error); return []; }) ?? [], types = isCall ? await Promise.resolve(live().types?.(source, at)).catch(() => []) ?? [] : [];
     return { offers: [...repairs, ...intents], isVoid: types.some(item => item.end === at && item.type === 'void') };
@@ -293,12 +297,12 @@ function registerLiveInspections(context, vscode, { java, inspections, output, e
     },
     // One that command completion listed. Its places are those of the text as it is now.
     async take({ uri, offer }) {
-      const document = await documentAt(uri), request = offer.removed === undefined ? requestOf(document, offer) : { do: 'delete', uri, start: offer.removed }; if (request) return acts[request.do](request);
+      const document = await documentAt(uri), request = requestOf(document, offer); if (request) return acts[request.do](request);
       return vscode.workspace.applyEdit(editOf(document, smallChange(document.getText(), changed(document.getText(), offer.edits.map(([start, end, text]) => ({ start, end, text })))).edits.map(edit => [edit.start, edit.end, edit.text])));
     },
-    // The name is written in the text, like with Ctrl+Alt+V.
-    async introduce({ uri, version, start, end }) {
-      const document = await documentAt(uri); if (document.version !== version) return; const editor = await vscode.window.showTextDocument(document); editor.selection = new vscode.Selection(document.positionAt(start), document.positionAt(end)); await execute(INTRODUCE);
+    // The name is written in the text, like with Ctrl+Alt+V and Ctrl+Alt+C.
+    async introduce({ uri, version, start, end, isConstant }) {
+      const document = await documentAt(uri); if (document.version !== version) return; const editor = await vscode.window.showTextDocument(document); editor.selection = new vscode.Selection(document.positionAt(start), document.positionAt(end)); await execute(isConstant ? CONSTANT : INTRODUCE);
     },
     // The rows of the submenu that depend on the problem.
     async about({ uri, id, line, column }) {
@@ -325,7 +329,9 @@ function registerLiveInspections(context, vscode, { java, inspections, output, e
     quiet: ({ id }) => inspections.setLevel(id, 'INFORMATION'),
   };
   subscriptions.push(vscode.commands.registerCommand(ACT, async request => {
-    try { return await acts[Object.hasOwn(acts, request?.do) ? request.do : 'nothing'](request); } catch (error) { note(error); void vscode.window.showErrorMessage(error.message); return undefined; }
+    // SQL files have their own (sql-live.js), and share those that only change the profile.
+    const live = typeof request?.uri === 'string' ? inspections.liveOf?.(request.uri)?.acts : undefined, own = live && Object.hasOwn(live, request.do) ? live : acts;
+    try { return await own[Object.hasOwn(own, request?.do) ? request.do : 'nothing'](request); } catch (error) { note(error); void vscode.window.showErrorMessage(error.message); return undefined; }
   }));
 
   const isKnown = (document, state = found.get(address(document))) => state?.version === document.version && state.round === round && !state.isPart;

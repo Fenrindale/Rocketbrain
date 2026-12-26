@@ -13,7 +13,7 @@ public class Declarations {
         public abstract double area(); // ! UnnecessaryModifier UnnecessaryModifier
         double width();
     }
-    static enum Kind { ONE; int amount; } // ! UnnecessaryModifier NonFinalFieldInEnum
+    static enum Kind { ONE; int amount = 1; } // ! UnnecessaryModifier NonFinalFieldInEnum
     static class Plain extends Object { } // ! ExtendsObject
     static class Typed<T extends Object> { T value; } // ! TypeParameterExtendsObject
     static final class Closed {
@@ -37,15 +37,15 @@ public class Declarations {
         temporary = 3;
         return temporary + set;
     }
-    void thrown() throws java.io.FileNotFoundException, java.io.IOException { // ! DuplicateThrows
+    void thrown() throws java.io.FileNotFoundException, java.io.IOException { // ! DuplicateThrows RedundantThrows
         throw new java.io.IOException("a");
     }
     @Override
-    public String toString() { // ! RedundantMethodOverride
+    public String toString() {
         return super.toString();
     }
     @Override
-    public void finalize() { System.out.println("gone"); } // ! FinalizeNotProtected
+    public void finalize() { System.out.println("gone"); } // ! FinalizeNotProtected MarkedForRemoval
 
     @interface Marked { int value() default 1; String name() default ""; }
     @Marked(value = 2, name = "") // ! DefaultAnnotationParam

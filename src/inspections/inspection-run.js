@@ -87,16 +87,18 @@ function fixEdits(file, problems) {
       const from = file.text.lastIndexOf('\n', start - 1) + 1, to = file.text.indexOf('\n', end), rest = to < 0 ? file.text.length : to + 1;
       return from < start || file.text[end - 1] !== '\n' ? isBlank(file.text.slice(from, start)) && file.text[end - 1] !== '\n' && isBlank(file.text.slice(end, rest)) ? [from, rest, ''] : [start, end, text] : [start, end, text];
     });
-    // Two fixes may add the same import.
-    const fresh = own.filter(([a, b, text]) => !taken.some(([c, d, words]) => a === c && b === d && a === b && text === words));
+    // Two fixes may change the imports in the same way, or be the same change.
+    const fresh = own.filter(([a, b, text]) => !taken.some(([c, d, words]) => a === c && b === d && text === words));
     if (fresh.some(([a, b]) => taken.some(([c, d]) => a === b && c === d ? false : a === b ? c < a && a < d : c === d ? a < c && c < b : a < d && c < b))) { left.push(problem); continue; }
     taken.push(...fresh); done.push(problem);
   }
   return { edits: taken.sort((a, b) => a[0] - b[0] || a[1] - b[1]), done, left };
 }
 
-// What stands in @SuppressWarnings for an inspection where it isn't its own name.
-const SUPPRESSED_AS = { Deprecation: 'deprecation', MarkedForRemoval: 'removal', UNCHECKED_WARNING: 'unchecked', RawUseOfParameterizedType: 'rawtypes', SerializableHasSerialVersionUIDField: 'serial' };
+// What stands in @SuppressWarnings and behind "noinspection" for an inspection where it isn't its own name (Report.java reads them).
+const SUPPRESSED_AS = { Deprecation: 'deprecation', MarkedForRemoval: 'removal', UNCHECKED_WARNING: 'unchecked', RawUseOfParameterizedType: 'rawtypes', SerializableHasSerialVersionUIDField: 'serial', FallthruInSwitchStatement: 'fallthrough', FinallyBlockCannotCompleteNormally: 'finally',
+  AutoCloseableResource: 'resource', ExtendsObject: 'ClassExplicitlyExtendsObject', TypeParameterExtendsObject: 'TypeParameterExplicitlyExtendsObject', EmptyInitializer: 'EmptyClassInitializer', OctalLiteral: 'OctalInteger', LongLiteralsEndingWithLowercaseL: 'LongLiteralEndingWithLowercaseL',
+  SerialVersionUIDNotStaticFinal: 'SerialVersionUIDWithWrongSignature', NonSerializableWithSerialVersionUIDField: 'NonSerializableClassWithSerialVersionUID' };
 const MEMBERS = { method: 'method', constructor: 'constructor', field: 'field', constant: 'constant' }, CLASSES = new Set(['class', 'interface', 'enum', 'record', 'annotation']);
 /** Where a problem can be kept quiet: the member and the classes around it. */
 function suppressPlaces(file, problem) {
@@ -119,8 +121,8 @@ function suppressStatement(file, statement, id, comment = false) {
   const line = file.text.lastIndexOf('\n', statement.start - 1) + 1, indent = /^[ \t]*/u.exec(file.text.slice(line))[0], end = file.text.includes('\r\n') ? '\r\n' : '\n', isAlone = isBlank(file.text.slice(line, statement.start));
   if (statement.declares && !comment) return suppressEdit(file, { from: statement.start, start: statement.start + (/^(?:@[\w.]+\s*(?:\([^)]*\))?\s*)+/u.exec(file.text.slice(statement.start))?.[0].length ?? 0) }, id);
   const before = file.text.slice(file.text.lastIndexOf('\n', line - 2) + 1, Math.max(0, line - 1)).replace(/\r$/u, ''), [, names] = /^\s*\/\/\s*noinspection\s+([\w\s,]+)$/u.exec(before) ?? [];
-  if (isAlone && names) return names.split(/[\s,]+/u).includes(id) ? undefined : (at => [at, at, `,${id}`])(file.text.lastIndexOf('\n', line - 2) + 1 + before.trimEnd().length);
-  return isAlone ? [line, line, `${indent}//noinspection ${id}${end}`] : [statement.start, statement.start, `${end}${indent}//noinspection ${id}${end}${indent}`];
+  const name = SUPPRESSED_AS[id] ?? id; if (isAlone && names) return names.split(/[\s,]+/u).includes(name) ? undefined : (at => [at, at, `,${name}`])(file.text.lastIndexOf('\n', line - 2) + 1 + before.trimEnd().length);
+  return isAlone ? [line, line, `${indent}//noinspection ${name}${end}`] : [statement.start, statement.start, `${end}${indent}//noinspection ${name}${end}${indent}`];
 }
 
 module.exports = { ANNOTATOR, InspectedFile, LEVEL_WORDS, ORDER, fixEdits, inspectionOf, stateIn, suppressEdit, suppressPlaces, suppressStatement, wantedTools, waysIn, waysOf };

@@ -4,12 +4,14 @@
 // Profile files as IntelliJ IDEA and DataGrip write them: docs/desktop-02970-inspections.md.
 
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const test = require('node:test');
 const profiles = require('../src/inspections/profile');
 const { CHECKS, SILENT_OPTIONS, problemTable } = require('../src/inspections/checks');
 const { emptyBlocks } = require('../src/inspections/java-empty-blocks');
-const { OPTIONS, engineOptions, optionValues } = require('../src/inspections/inspections-vscode');
-const SHOWN = require('../src/inspections/options');
+const { engineOptions } = require('../src/inspections/inspections-vscode');
+const { PANELS, READ_HERE, changedOptions, chosenOptions, optionValues, optionsOf, usableOptions, withOptions } = require('../src/inspections/options');
 
 const java = new Map(profiles.inspections('java').map(row => [row.id, row])), database = new Map(profiles.inspections('database').map(row => [row.id, row]));
 const active = (changes = {}) => ({ order: [], tools: Object.fromEntries([...java.values()].filter(row => CHECKS[row.id]).map(row => [row.id,
@@ -27,7 +29,7 @@ test('the catalog has the recorded inspections of both modes with their first st
 
 test('every check belongs to a recorded inspection and no problem number has two', () => {
   for (const id of Object.keys(CHECKS)) assert.ok(java.has(id) || database.has(id), id);
-  for (const id of Object.keys(SHOWN)) assert.ok(java.has(id) || database.has(id), id);
+  for (const id of Object.keys(PANELS)) assert.ok(java.has(id) || database.has(id), id);
   const table = problemTable();
   for (const [code, id] of Object.entries(table)) { assert.match(code, /^[\w-]+:\S*$/); assert.ok(CHECKS[id], `${code} ${id}`); }
   assert.equal(table['java:268435844'], 'UNUSED_IMPORT');
@@ -128,11 +130,87 @@ test('the Java engine gets a warning for what an inspection in use needs, and no
 });
 
 test('the options of an inspection come from the profile, else from the recorded first value', () => {
-  assert.deepEqual(optionValues('Deprecation'), OPTIONS.Deprecation);
+  const usual = optionValues('Deprecation'); assert.deepEqual([usual.IGNORE_INSIDE_DEPRECATED, usual.IGNORE_ABSTRACT_DEPRECATED_OVERRIDES], [true, true]);
   const kept = ['<option name="IGNORE_INSIDE_DEPRECATED" value="true" />', '<option name="SOMETHING" value="3" />'];
   assert.equal(optionValues('Deprecation', { kept }).IGNORE_INSIDE_DEPRECATED, true);
-  assert.equal(engineOptions(active({ Deprecation: { kept } }))[`${PREFIX}deprecationInDeprecatedCode`], 'disabled');
-  assert.equal(engineOptions(active())[`${PREFIX}deprecationInDeprecatedCode`], OPTIONS.Deprecation.IGNORE_INSIDE_DEPRECATED ? 'disabled' : 'enabled');
+  assert.equal(optionValues('Deprecation', { kept: [kept[0].replace('true', 'false')] }).IGNORE_INSIDE_DEPRECATED, false);
+});
+
+// A profile with one inspection that has these options, written and read again.
+const saved = (id, tool) => profiles.readProfile(profiles.writeProfile({ name: 'P', tools: { [id]: { on: true, level: 'WARNING', highlight: '', rest: true, scopes: [], ...tool } } })).tools[id];
+const keep = (id, values, tool = { kept: [] }) => saved(id, withOptions(id, tool, values));
+
+test('every option of the panels has a kind, a label and a usual value, and another value survives the file', () => {
+  const kinds = new Set([undefined, 'number', 'text', 'wide', 'choice', 'list', 'table', 'group', 'tabs', 'tab', 'boxes', 'row', 'link', 'line']); let count = 0;
+  const look = (id, item) => {
+    assert.ok(kinds.has(item.kind), `${id}: ${item.kind}`); assert.doesNotMatch(item.label ?? '', /[\0-\x08\x0b-\x1f]|<\/?\w+>/u, id);
+    if (item.kind === 'choice') assert.ok(item.choices.some(([key]) => key === item.usual), `${id}.${item.name}`);
+    if (item.kind === 'number') assert.ok(item.min <= item.usual && item.usual <= item.max, `${id}.${item.name}`);
+    item.children?.forEach(child => look(id, child));
+  };
+  const other = ({ kind, usual, min, choices }) => !kind ? !usual : kind === 'number' ? usual === min ? min + 1 : min : kind === 'choice' ? choices.find(([key]) => key !== usual)[0] : kind === 'list' ? ['one<two', 'a.b.C', '"&'] : `x ${usual} "<&'`;
+  for (const [id, controls] of Object.entries(PANELS)) {
+    controls.forEach(item => look(id, item)); const values = Object.fromEntries([...optionsOf(id)].map(([name, option]) => [name, other(option)])), tool = keep(id, values);
+    assert.deepEqual(optionValues(id, tool), values, id); assert.deepEqual(changedOptions(id, tool), values, id); assert.deepEqual(withOptions(id, tool, values).kept, tool.kept, id); count += optionsOf(id).size;
+    assert.deepEqual(changedOptions(id, withOptions(id, tool, {})), {}, `${id} has its usual values again`);
+  }
+  assert.ok(Object.keys(PANELS).length > 490 && count > 1000, `${count} options`);
+});
+
+test('a value out of place is not written, and what a file says stays until it is changed', () => {
+  const before = { kept: ['<option name="foo" value="3" />', '<option name="IGNORE_INSIDE_DEPRECATED" value="false" />'] };
+  assert.deepEqual(withOptions('Deprecation', before, { IGNORE_INSIDE_DEPRECATED: false, NOT_ONE: true, IGNORE_ABSTRACT_DEPRECATED_OVERRIDES: 'yes' }).kept, before.kept);
+  assert.deepEqual(withOptions('Deprecation', before, {}).kept, [before.kept[0], '<option name="IGNORE_INSIDE_DEPRECATED" value="true" />']);
+  const [name, option] = [...optionsOf('CyclomaticComplexity')].find(([, item]) => item.kind === 'number');
+  assert.deepEqual(withOptions('CyclomaticComplexity', { kept: [] }, { [name]: option.max + 1 }).kept, []); assert.deepEqual(withOptions('CyclomaticComplexity', { kept: [] }, { [name]: 2.5 }).kept, []);
+  assert.deepEqual(withOptions('CyclomaticComplexity', { kept: [] }, { [name]: 7 }).kept, [`<option name="${name}" value="7" />`]);
+});
+
+test('lists, tables and options inside of others have the places of the originals in the file', () => {
+  const values = [...optionsOf('HtmlUnknownTag')].find(([, item]) => item.kind === 'list')[0], list = names => ['<option name="myValues">', '  <value>', `    <list size="${names.length}">`, ...names.map((text, index) => `      <item index="${index}" class="java.lang.String" itemvalue="${text}" />`), '    </list>', '  </value>', '</option>'].join('\n');
+  assert.equal(values, 'myValues'); assert.deepEqual(withOptions('HtmlUnknownTag', { kept: [] }, { myValues: ['a-b', 'c'] }).kept, [list(['a-b', 'c'])]);
+  for (const [old, next] of [['<option name="myValues"><set><option value="q" /></set></option>', /^<option name="myValues">\n {2}<set>\n {4}<option value="w" \/>\n {2}<\/set>\n<\/option>$/u], ['<option name="myValues"><list><option value="q" /></list></option>', /<list>\n {4}<option value="w" \/>/u], [list(['q']), /<list size="1">/u]]) {
+    assert.deepEqual(optionValues('HtmlUnknownTag', { kept: [old] }).myValues, ['q']); assert.match(withOptions('HtmlUnknownTag', { kept: [old] }, { myValues: ['w'] }).kept[0], next);
+  }
+  const table = keep('IgnoreResultOfCall', { 'myMethodMatcher.myClassNames': ['a.B', 'c.D'], 'myMethodMatcher.myMethodNamePatterns': ['one', 'two.*'] }); assert.deepEqual(table.kept, ['<option name="callCheckString" value="a.B,one,c.D,two.*" />']);
+  assert.deepEqual(keep('MissingJavadoc', { 'METHOD_SETTINGS.REQUIRED_TAGS.@return': !optionValues('MissingJavadoc')['METHOD_SETTINGS.REQUIRED_TAGS.@return'], 'METHOD_SETTINGS.MINIMAL_VISIBILITY': 'private' }).kept.map(source => source.split('\n').slice(0, 5).map(line => line.trim())),
+    [['<option name="METHOD_SETTINGS">', '<Options>', '<option name="ENABLED" value="true" />', '<option name="MINIMAL_VISIBILITY" value="private" />', '<option name="REQUIRED_TAGS" value="@param@throws or @exception" />']]);
+  const names = keep('FieldNamingConvention', { ConstantNamingConvention: true, 'ConstantNamingConvention.m_minLength': 2 }); assert.match(names.kept[0], /^<extension name="ConstantNamingConvention" enabled="true">/u); assert.match(names.kept[0], /<option name="m_minLength" value="2" \/>/u); assert.equal(names.kept.length, 1);
+  const unused = keep('unused', { 'members.myFieldVisibility': 'private', 'members.FIELD': false, 'members.myCheckParameterExcludingHierarchy': true }); assert.deepEqual(unused.more, { field: 'private', checkParameterExcludingHierarchy: 'true' }); assert.deepEqual(unused.kept, ['<option name="FIELD" value="false" />']);
+});
+
+test('the options that can be changed are those a check reads', () => {
+  const folder = path.join(__dirname, '..', 'runtime', 'java-inspections'), known = name => optionsOf(name.slice(0, name.indexOf('.'))).has(name.slice(name.indexOf('.') + 1).replace('!', ''));
+  for (const file of fs.readdirSync(folder).filter(name => name.endsWith('.java'))) for (const [, ticks, words = ticks] of fs.readFileSync(path.join(folder, file), 'utf8').matchAll(/\br\.(?:on\(((?:"[^"]*"(?:, )?)+)|(?:number|value)\(("[^"]*"))/gu))
+    for (const [, name] of words.matchAll(/"([^"]*\.[^"]*)"/gu)) assert.ok(known(name), `${file} reads ${name}, which is no option`);
+  // The names in our own modules, as option('Inspection', 'name') or from the values of an inspection.
+  const own = new Set(), modules = path.join(__dirname, '..', 'src', 'inspections');
+  for (const text of fs.readdirSync(modules).filter(name => name.endsWith('.js') && name !== 'options.js').map(name => fs.readFileSync(path.join(modules, name), 'utf8'))) {
+    for (const [, id, name] of text.matchAll(/\boption\('(\w+)', '([^']+)'\)/gu)) own.add(`${id}.${name}`); for (const [, id, name] of text.matchAll(/optionValues\('(\w+)', [\w.]+\)\.(\w+)/gu)) own.add(`${id}.${name}`);
+    for (const [, name, id] of text.matchAll(/\b(\w+) = optionValues\('(\w+)'/gu)) for (const [, option] of text.matchAll(new RegExp(`\\b${name}\\.(\\w+)`, 'gu'))) own.add(`${id}.${option}`);
+  }
+  assert.deepEqual([...own].sort(), READ_HERE); for (const name of READ_HERE) assert.ok(known(name) && usableOptions(name.split('.')[0]).includes(name.split('.')[1]), name);
+  assert.deepEqual(usableOptions('MissingJavadoc').filter(name => !known(`MissingJavadoc.${name}`)), []); assert.deepEqual(usableOptions('NoSuchThing'), []);
+});
+
+test('numbers, texts and lists reach the inspector behind their name', () => {
+  // The sources stand in for an inspector that reads options of every kind.
+  const files = require.resolve('../src/inspections/java-inspector-options.json'), module = require.resolve('../src/inspections/options'), real = [require(files), require.cache[module]];
+  require.cache[files].exports = require('../src/inspections/options').optionsIn({ 'A.java': 'if (r.on("NestedMethodCall.m_ignoreFieldInitializations")) r.value("HtmlUnknownTag.myValues", ""); r.value("ConstantOnWrongSideOfComparison.myConstantShouldGoLeft", ""); r.on("CyclomaticComplexity.m_limit"); r.on("UnusedAssignment.!REPORT_PATTERN_VARIABLE")' }); delete require.cache[module];
+  try {
+    const options = require('../src/inspections/options'), tool = (id, values) => options.withOptions(id, { kept: [] }, values);
+    assert.deepEqual(options.usableOptions('CyclomaticComplexity'), ['m_limit']);
+    assert.deepEqual(options.chosenOptions({ CyclomaticComplexity: tool('CyclomaticComplexity', { m_limit: 4 }), HtmlUnknownTag: tool('HtmlUnknownTag', { myValues: ['one', 'two\tthree'] }), Deprecation: { kept: [] } }).sort(), ['CyclomaticComplexity.m_limit=4', `HtmlUnknownTag.myValues=${options.optionValues('HtmlUnknownTag').myValues.join(',')}`]);
+    assert.ok(options.chosenOptions({ HtmlUnknownTag: tool('HtmlUnknownTag', { myValues: ['one', 'two'] }) }).includes('HtmlUnknownTag.myValues=one,two'));
+    const ticks = (id, name, value) => options.chosenOptions({ [id]: tool(id, { [name]: value }) });
+    assert.deepEqual(ticks('NestedMethodCall', 'm_ignoreFieldInitializations', true), ['NestedMethodCall.m_ignoreFieldInitializations']); assert.deepEqual(ticks('NestedMethodCall', 'm_ignoreFieldInitializations', false), ['NestedMethodCall.!m_ignoreFieldInitializations', 'NestedMethodCall.m_ignoreFieldInitializations=false'], 'it is usually ticked');
+    assert.deepEqual(ticks('UnusedAssignment', 'REPORT_PATTERN_VARIABLE', false), ['UnusedAssignment.!REPORT_PATTERN_VARIABLE', 'UnusedAssignment.REPORT_PATTERN_VARIABLE=false']);
+  } finally { [require.cache[files].exports, require.cache[module]] = real; }
+  assert.deepEqual(chosenOptions({ UNUSED_IMPORT: { kept: [] } }), []);
+  // The name of the inspection can stand in a constant, or come from outside.
+  const { optionsIn } = require('../src/inspections/options');
+  assert.deepEqual(optionsIn({ 'A.java': 'String FIRST = "TrivialStringConcatenation", MORE = "UseCompareMethod"; r.on(FIRST + ".skipIfNecessary") || r.on(MORE + ".skipIfNecessary")', 'B.java': 'look(n, "PointlessBooleanExpression"); if (r.on(id + ".!m_ignoreExpressionsContainingConstants")) return;' }),
+    { PointlessBooleanExpression: ['m_ignoreExpressionsContainingConstants'], TrivialStringConcatenation: ['skipIfNecessary'] });
 });
 
 test('empty catch, finally and statement blocks are found in Java source', () => {

@@ -8,7 +8,7 @@ class Members {
     static int written; // ! unused
 
     static int same(boolean a) { // ! SameReturnValue
-        if (a) return 1;
+        if (a) return 1; // ! IfStatementWithIdenticalBranches
         return 1;
     }
     static int thrownAway(int a) { // ! UnusedReturnValue
@@ -36,7 +36,7 @@ class Members {
     static class Alone { } // ! unused
     @SuppressWarnings("unused") static class Quiet { }
     //noinspection unused
-    static class Silent { }
+    static class Silent { } // ! unused
 
     public static void main(String[] args) {
         Members all = new Members();

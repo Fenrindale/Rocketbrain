@@ -86,17 +86,17 @@ public class Shop {
 test('an open file is inspected as it is typed, with what other files use', withEngine, async t => {
   const view = world(t, { 'src/shop/Shop.java': SHOP, 'src/shop/Desk.java': 'package shop;\n\npublic class Desk {\n    public static void main(String[] args) {\n        System.out.println(new Shop().isFull("a", 1));\n    }\n}\n' }), shop = view.show('src/shop/Shop.java');
   await until(() => view.problems(shop)?.includes('20 unused'));
-  assert.deepEqual(view.problems(shop), ['5 UNUSED_IMPORT', '8 FieldMayBeFinal', '9 Convert2Diamond', '11 unused', '12 unused', '13 StringOperationCanBeSimplified', '14 SizeReplaceableByIsEmpty', '15 StringEqualsEmptyString', '20 unused']);
+  assert.deepEqual(view.problems(shop), ['5 UNUSED_IMPORT', '8 FieldMayBeFinal', '8 FieldCanBeLocal', '9 Convert2Diamond', '11 unused', '12 unused', '13 StringOperationCanBeSimplified', '14 SizeReplaceableByIsEmpty', '15 StringEqualsEmptyString', '20 unused']);
   assert.deepEqual(view.taken(), [true], 'the warnings of the engine leave the file'); assert.deepEqual(view.said, []);
 
   const titles = async (...place) => (await view.actions(shop, ...place)).map(item => item.title);
-  assert.deepEqual(await titles('names.size', 8), ["Replace with 'isEmpty()'"]); assert.deepEqual(await titles('unused =', 1), ["Remove local variable 'unused'"]); assert.deepEqual(await titles('kept = 2', 1), ["Make 'kept' 'final'", 'Cleanup code']);
-  assert.deepEqual(await titles('int by', 5), ["Safe delete 'by'"]); assert.deepEqual(await titles('lost()', 1), ["Safe delete 'lost()'"]); assert.deepEqual(await titles('return kept', 2), []);
+  assert.deepEqual(await titles('names.size', 8), ["Replace with 'isEmpty()'", "Remove braces from 'if' statement", 'Cleanup code']); assert.deepEqual(await titles('unused =', 1), ['Remove unused variable']); assert.deepEqual(await titles('kept = 2', 1), ["Make 'kept' 'final'", "Convert field to local variable in method 'isFull'", 'Cleanup code']);
+  assert.deepEqual(await titles('int by', 5), ['Create field for parameter', 'Rename to ignored', "Safe delete 'by'"]); assert.deepEqual(await titles('lost()', 1), ["Safe delete 'lost()'"]); assert.deepEqual(await titles('return kept', 2), []);
   // The text that isn't saved counts, and a file with a syntax error keeps what it had.
   const [fix] = await view.actions(shop, 'names.size', 8); assert.deepEqual(fix.diagnostics.map(item => [item.source, item.code]), [['Rocketbrain', 'SizeReplaceableByIsEmpty']]); assert.match(await applied(view, shop, fix), /if \(names\.isEmpty\(\)\) \{/u);
   await until(() => !view.problems(shop).includes('14 SizeReplaceableByIsEmpty')); const whole = shop.getText(), before = view.problems(shop);
   shop.set(whole.replace('return kept > 1;', 'return kept > ;')); await view.part.inspect(shop); await wait(100); assert.deepEqual(view.problems(shop), before);
-  shop.set(whole.replace('public void lost()', 'public void isFull()')); await until(() => !view.problems(shop).includes('20 unused') || undefined, 60_000);
+  shop.set(whole.replace('return kept > 1;', 'lost(); return kept > 1;')); await until(() => !view.problems(shop).includes('20 unused'), 60_000);
 
   // Another file begins to use the method.
   shop.set(whole); await until(() => view.problems(shop).includes('20 unused')); const desk = view.open(view.at('src/shop/Desk.java')); desk.set(desk.getText().replace('System.out', 'new Shop().lost();\n        System.out'));
@@ -130,7 +130,7 @@ test('a problem is kept quiet where the submenu says, and all problems of an ins
 test('a fix is offered without a mark when the profile says so', withEngine, async t => {
   const profile = newProfile(PROJECT_DEFAULT), tool = level => ({ on: true, level, highlight: '', rest: true, scopes: [], kept: [] }); Object.assign(profile.tools, { SizeReplaceableByIsEmpty: tool('INFORMATION'), UNUSED_IMPORT: tool('INFORMATION'), FieldMayBeFinal: tool('WEAK WARNING') });
   const view = world(t, { 'src/shop/Shop.java': SHOP }, { profile }), shop = view.show('src/shop/Shop.java'); await until(() => view.problems(shop)?.includes('20 unused'));
-  assert.ok(!view.problems(shop).some(item => /SizeReplaceable|UNUSED_IMPORT/u.test(item))); assert.deepEqual((await view.actions(shop, 'names.size', 8)).map(item => item.title), ["Replace with 'isEmpty()'"]); assert.equal((await view.actions(shop, 'java.util.Map', 12)).length, 1);
+  assert.ok(!view.problems(shop).some(item => /SizeReplaceable|UNUSED_IMPORT/u.test(item))); assert.deepEqual((await view.actions(shop, 'names.size', 8)).map(item => item.title), ["Replace with 'isEmpty()'", "Remove braces from 'if' statement", 'Cleanup code']); assert.equal((await view.actions(shop, 'java.util.Map', 12)).length, 1);
 });
 
 /** An inspector that answers what a test tells it. */
@@ -151,7 +151,7 @@ test('the first part shows at once, and the second when the project is known', a
 test('only what the profile switches on is asked for, and only for shown Java files of the project', async t => {
   const profile = newProfile(PROJECT_DEFAULT); profile.tools.unused = { on: false, level: 'WARNING', highlight: '', rest: false, scopes: [], kept: [] };
   const inspector = standIn([{ part: first }]), view = world(t, { 'src/A.java': CODE, 'other/B.java': CODE }, { profile, create: inspector.create }); view.show('src/A.java'); await until(() => inspector.asked.length);
-  assert.ok(inspector.asked[0].checks.includes('FieldMayBeFinal')); assert.ok(!inspector.asked[0].checks.includes('unused')); assert.ok(inspector.asked[0].names.length > 50); assert.equal(inspector.asked[0].options['org.eclipse.jdt.core.compiler.problem.unusedLocal'], 'ignore');
+  assert.ok(inspector.asked[0].checks.includes('FieldMayBeFinal')); assert.ok(!inspector.asked[0].checks.includes('unused')); assert.ok(inspector.asked[0].names.some(([code, id]) => /^\d+$/u.test(code) && id === 'UNUSED_IMPORT'), 'what the engine finds under its own numbers'); assert.equal(inspector.asked[0].options['org.eclipse.jdt.core.compiler.problem.unusedLocal'], 'ignore');
   view.show('other/B.java'); await wait(80); assert.equal(inspector.asked.length, 1);
   const at = { tools: { UNUSED_IMPORT: { on: true, level: 'INFORMATION', rest: true, scopes: [] } } }; assert.equal(checksOf(at).options['org.eclipse.jdt.core.compiler.problem.unusedImport'], 'warning', 'the fix is wanted without a mark');
 });

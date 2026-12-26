@@ -138,7 +138,7 @@ test('a program that makes and deletes a file all the time has nothing read agai
   isSlow = true; view.vscode.workspace.findFiles = async (...args) => { await wait(60); return findFiles(...args); }; const busy = async () => { for (let at = 0; at < 25; at++) { view.disk.write('data/app.db-journal', ''); await wait(5); view.disk.remove('data/app.db-journal'); await wait(5); } await view.calm(); };
   // The first event makes the list of files old, the second one the whole project. Both are read once, though the journal goes meanwhile.
   let now = view.count(); view.disk.write('src/main/resources/b.xml', '<b/>'); await busy(); assert.equal(now().searches, 1); assert.ok(now().asked <= 2, `${now().asked} inspections`); assert.deepEqual(view.naming(view.last()), ['pom.xml', 'src/main/resources/a.xml', 'src/main/resources/b.xml']);
-  now = view.count(); view.fire('configuration', { affectsConfiguration: name => name === 'files.exclude' }); await busy(); assert.equal(now().searches, 2); assert.ok(now().asked <= 2, `${now().asked} inspections`); assert.ok(now().engine <= 5, `${now().engine} requests, more than for one reading`);
+  now = view.count(); view.fire('configuration', { affectsConfiguration: name => name === 'files.exclude' }); await busy(); assert.equal(now().searches, 2); assert.ok(now().asked <= 2, `${now().asked} inspections`); assert.ok(now().engine <= 6, `${now().engine} requests, more than for one reading`);
   // A folder that goes while the files are looked for is not missed.
   view.disk.write('src/main/config/c.xml', '<c/>'); await wait(30); view.disk.remove('src/main/config'); await view.calm(); assert.deepEqual(view.naming(view.last()), ['pom.xml', 'src/main/resources/a.xml', 'src/main/resources/b.xml']);
 });

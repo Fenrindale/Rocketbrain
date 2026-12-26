@@ -63,7 +63,7 @@ final class BranchIntentions {
 
   private void split(IfStatement n) {
     if (!(Code.bare(n.getExpression()) instanceof InfixExpression e) || i.node != e && !(i.node instanceof ParenthesizedExpression) || e.getOperator() != Operator.CONDITIONAL_AND && e.getOperator() != Operator.CONDITIONAL_OR) return;
-    List<Expression> all = Intentions.operands(e); int cut = all.size() - 1; for (int k = 1; k < all.size(); k++) if (i.at <= all.get(k).getStartPosition()) { cut = k; break; }
+    List<Expression> all = Common.operands(e); int cut = all.size() - 1; for (int k = 1; k < all.size(); k++) if (i.at <= all.get(k).getStartPosition()) { cut = k; break; }
     String first = i.r.text(all.get(0).getStartPosition(), Code.end(all.get(cut - 1))), second = i.r.text(all.get(cut).getStartPosition(), Code.end(all.get(all.size() - 1))), in = i.indent(n), deeper = in + i.step(); if (cut == 1) first = i.bare(all.get(0)); if (cut == all.size() - 1) second = i.bare(all.get(cut));
     Statement yes = n.getThenStatement(), no = n.getElseStatement(); String title = "Split into 2 'if' statements";
     if (e.getOperator() == Operator.CONDITIONAL_OR) { for (Statement s = n; s != null; s = Code.after(s)) if (s != n && Intentions.leans(s, e)) return; i.offer(title, n, whole(first, body(yes, in), whole(second, body(yes, in), no == null ? null : body(no, in), in), in)); return; }
@@ -100,7 +100,7 @@ final class BranchIntentions {
   private void cases(IfStatement n) {
     if (n.getParent() instanceof IfStatement up && up.getElseStatement() == n) return; Expression over = null; List<String> labels = new ArrayList<>(); List<Statement> bodies = new ArrayList<>(); List<Object> seen = new ArrayList<>(); Statement rest = n;
     while (rest instanceof IfStatement one) {
-      List<Expression> tests = Code.bare(one.getExpression()) instanceof InfixExpression e && e.getOperator() == Operator.CONDITIONAL_OR ? Intentions.operands(e) : List.of(one.getExpression()); List<String> own = new ArrayList<>();
+      List<Expression> tests = Code.bare(one.getExpression()) instanceof InfixExpression e && e.getOperator() == Operator.CONDITIONAL_OR ? Common.operands(e) : List.of(one.getExpression()); List<String> own = new ArrayList<>();
       for (Expression test : tests) {
         Expression a, b; test = Code.bare(test);
         if (test instanceof InfixExpression e && e.getOperator() == Operator.EQUALS && !e.hasExtendedOperands()) { a = Code.bare(e.getLeftOperand()); b = Code.bare(e.getRightOperand()); if (value(a) != null) { Expression c = a; a = b; b = c; } ITypeBinding t = Code.type(a); if (t == null || !t.isEnum() && (!t.isPrimitive() || t.getName().matches("long|float|double|boolean"))) return; }

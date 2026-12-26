@@ -27,13 +27,13 @@ public class Statements {
         } else {
             result++;
         }
-        if (a == 4) result = 2;
+        if (a == 4) result = 2; // ! DuplicateCondition
         else if (a == 5) result = 3;
-        else if (a == 4) result = 4; // ! DuplicateCondition
+        else if (a == 4) result = 4; // ! DuplicateCondition ConstantValue
         if (text.equals("a")) result += 1; // ! IfCanBeSwitch
         else if (text.equals("b")) result += 2;
         else if (text.equals("c")) result += 3;
-        switch (size) { // ! EnhancedSwitchMigration
+        switch (size) {
             case SMALL:
                 result += 4;
                 break;
@@ -49,11 +49,11 @@ public class Statements {
         switch (a) {
             default -> result += 1; // ! DefaultNotLastCaseInSwitch
             case 2 -> result += 2;
-            case 3 -> result += 2; // ! DuplicateBranchesInSwitch
-            case 4 -> {
+            case 3 -> result += 2;
+            case 4 -> { // !^ DuplicateBranchesInSwitch
                 result += 5;
             } // !^^ RedundantLabeledSwitchRuleCodeBlock
-        }
+        } // !^ RedundantLabeledSwitchRuleCodeBlock
         return result;
     }
 
@@ -84,7 +84,7 @@ public class Statements {
         }
         for (int i = 0; i < copy.length; i++) copy[i] = from[i]; // ! ManualArrayCopy
         for (int i = 0; i < copy.length; i++) copy[i] = 7; // ! ExplicitArrayFilling
-        for (String name : array) names.add(name); // ! ManualArrayToCollectionCopy
+        for (String name : array) names.add(name); // ! ManualArrayToCollectionCopy UseBulkOperation
         for (String name : all) names.add(name); // ! UseBulkOperation
         for (; sum < 100;) { // ! ForLoopReplaceableByWhile
             sum += 10;
@@ -97,7 +97,7 @@ public class Statements {
             sum += name.length();
             continue; // ! UnnecessaryContinue
         }
-        if (!map.containsKey("a")) map.put("a", new ArrayList<>()); // ! Java8MapApi
+        if (!map.containsKey("a")) map.put("a", new ArrayList<>());
         return sum;
     }
 
@@ -116,9 +116,9 @@ public class Statements {
             return in.read();
         } catch (IllegalStateException e) {
             System.out.println(e.getMessage());
-        } catch (IllegalArgumentException e) { // ! TryWithIdenticalCatches
+        } catch (IllegalArgumentException e) {
             System.out.println(e.getMessage());
-        } catch (IOException e) {
+        } catch (IOException e) { // !^^ TryWithIdenticalCatches
             e = new IOException(e); // ! AssignmentToCatchBlockParameter
             System.out.println(e.getMessage());
         }
@@ -195,15 +195,15 @@ public class Statements {
         List<String> filled = new ArrayList<>(); // ! MismatchedCollectionQueryUpdate
         filled.add(text);
         List<String> asked = new ArrayList<>(); // ! MismatchedCollectionQueryUpdate
-        System.out.println(asked.size());
+        System.out.println(asked.size()); // ! ConstantValue
         List<String> both = new ArrayList<>();
         both.add(text);
         System.out.println(both.size());
         StringBuilder out = new StringBuilder(); // ! MismatchedStringBuilderQueryUpdate
         out.append(text).append(1);
-        StringBuffer slow = new StringBuffer(); // ! StringBufferReplaceableByStringBuilder
+        StringBuffer slow = new StringBuffer(); // ! StringBufferReplaceableByStringBuilder StringBufferReplaceableByString
         slow.append(text);
-        System.out.println(slow.toString());
+        System.out.println(slow.toString()); // ! UnnecessaryToStringCall
         List<String> made = new ArrayList<>();
         made.addAll(both); // ! CollectionAddAllCanBeReplacedWithConstructor
         System.out.println(made);

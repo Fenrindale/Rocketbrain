@@ -15365,7 +15365,7 @@ class RocketbrainWorkbench {
 		const inspectionsPage = createInspectionsPage(this, { content, first: options.inspection, layer: () => this.root, update: () => updateFooter(),
 			run: (command, ...args) => this.commands.executeCommand(command, ...args),
 			menu: (point, label, entries) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, entries); },
-			open: page => openPage(page === 'scopes' ? 'Appearance & Behavior > Scopes' : 'Editor > Color Scheme > General') });
+			open: page => openPage(page === 'scopes' ? 'Appearance & Behavior > Scopes' : 'Editor > Color Scheme > General'), openPage });
 		trustedChanged = () => trustedLocationsPage.changed() || inspectionsPage.changed();
 		const databaseAiToolsPage = createDatabaseMiscPage(this, { content, title: 'Database › AI Tools', rows: databaseAiToolsRows, className: 'rb-dbmisc-ai-tools', height: 380 });
 		const databaseDialectsPage = createDatabaseMiscPage(this, { content, title: 'Database › SQL Dialects', rows: databaseDialectRows, className: 'rb-dbmisc-dialects', height: 540 });

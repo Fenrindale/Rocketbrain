@@ -18,10 +18,7 @@ final class SwitchIntentions {
   }
   @SuppressWarnings("unchecked") private static List<Statement> all(ASTNode n) { return n instanceof SwitchStatement s ? s.statements() : ((SwitchExpression) n).statements(); }
   @SuppressWarnings("unchecked") private static List<Expression> values(SwitchCase c) { return c.expressions(); }
-  // The parser takes what stands after an arrow for a "yield" that isn't written.
-  private static boolean isArrowed(Statement s) { return s instanceof YieldStatement y && y.isImplicit() && s.getParent() instanceof SwitchStatement; }
-  private static Expression value(Statement s) { return isArrowed(s) ? ((YieldStatement) s).getExpression() : Code.expression(s); }
-  private static boolean leaves(Statement s) { return !isArrowed(s) && Code.leaves(s); }
+  private static Expression value(Statement s) { return Common.isArm(s) ? ((YieldStatement) s).getExpression() : Code.expression(s); }
   /** The branches of a switch; null when one runs into the next. */
   private static List<Branch> branches(List<Statement> all) {
     List<Branch> found = new ArrayList<>(); Branch now = null; for (Statement s : all) { if (s instanceof SwitchCase c) { if (now == null || !now.body.isEmpty()) found.add(now = new Branch()); now.labels.add(c); } else if (now != null) now.body.add(s); }
@@ -38,7 +35,7 @@ final class SwitchIntentions {
   private void missing(ASTNode n, Expression over, List<Statement> all, boolean arrows) {
     ITypeBinding t = Code.type(over); boolean rest = all.stream().anyMatch(s -> s instanceof SwitchCase c && c.isDefault()); if (t == null) return; Set<String> known = new LinkedHashSet<>(); SwitchCase fallback = null; for (Statement s : all) if (s instanceof SwitchCase c) { if (c.isDefault()) fallback = c; for (Expression e : values(c)) if (e instanceof Name x && x.resolveBinding() instanceof IVariableBinding v && v.isEnumConstant()) known.add(v.getName()); else if (!(e instanceof Name)) known.add(""); }
     String in = i.indent(n), one = in + i.step(), two = one + i.step(); Statement last = all.isEmpty() ? null : all.get(all.size() - 1); int close = Code.end(n) - 1, at = fallback != null ? fallback.getStartPosition() : close; String lead = fallback != null ? "" : i.r.text(i.text.lastIndexOf('\n', close - 1) + 1, close).isBlank() ? i.step() : "";
-    boolean open = last != null && fallback == null && !arrows && !(last instanceof SwitchCase) && !leaves(last); if (last instanceof SwitchCase && fallback == null && !arrows) open = true; String before = open ? i.step() + i.step() + "break;" + end + one : lead;
+    boolean open = last != null && fallback == null && !arrows && !(last instanceof SwitchCase) && !Code.leaves(last); if (last instanceof SwitchCase && fallback == null && !arrows) open = true; String before = open ? i.step() + i.step() + "break;" + end + one : lead;
     if (t.isEnum()) {
       List<String> none = new ArrayList<>(); for (IVariableBinding f : t.getErasure().getDeclaredFields()) if (f.isEnumConstant() && !known.contains(f.getName())) none.add(f.getName()); if (!none.isEmpty() && !known.contains("")) {
         String title = none.size() == 1 ? "Create missing branch '" + none.get(0) + "'" : "Create missing branches " + (none.size() > 5 ? "" : String.join(", ", none.subList(0, none.size() - 1).stream().map(x -> "'" + x + "'").toList()) + " and '" + none.get(none.size() - 1) + "'"); if (none.size() > 5) title = "Create missing branches " + String.join(", ", none.subList(0, 4).stream().map(x -> "'" + x + "'").toList()) + " and " + (none.size() - 4) + " more";
@@ -71,7 +68,7 @@ final class SwitchIntentions {
     if (i.hasComment(n.getStartPosition(), Code.end(n))) return; String in = i.indent(n), one = in + i.step(), two = one + i.step(); StringBuilder out = new StringBuilder("switch (").append(i.bare(n.getExpression())).append(") {").append(end);
     for (Branch b : branches) {
       List<Statement> own = b.body.size() == 1 && b.body.get(0) instanceof Block k ? Code.list(k) : b.body; for (SwitchCase c : b.labels) { if (c.isDefault()) out.append(one).append("default:").append(end); for (Expression e : values(c)) { if (e instanceof CaseDefaultExpression) out.append(one).append("default:").append(end); else if (e.getClass().getSimpleName().contains("Pattern")) return; else out.append(one).append("case ").append(i.text(e)).append(":").append(end); } }
-      if (!own.isEmpty()) out.append(two).append(text(own, two)).append(end); if (own.isEmpty() || !leaves(own.get(own.size() - 1))) out.append(two).append("break;").append(end);
+      if (!own.isEmpty()) out.append(two).append(text(own, two)).append(end); if (own.isEmpty() || !Code.leaves(own.get(own.size() - 1))) out.append(two).append("break;").append(end);
     }
     i.offer("Replace with old style 'switch' statement", n, out.append(in).append("}").toString());
   }

@@ -94,6 +94,7 @@ async function verifyArchive(archive, vsceManifest) {
     'package.json', 'README.md', 'NOTICE.txt', 'THIRD-PARTY-LICENSES.txt',
     'dist/java-quality-gate.js', 'dist/ide-mcp-server.js',
     'dist/extension.js', 'dist/engine-install-worker.js', 'dist/worker.js', 'dist/sqlite-edit-worker.js', 'dist/sqlite-console-worker.js', 'dist/http-script-worker.js', 'dist/sql-wasm.wasm', 'dist/results.js', 'dist/results.css', 'dist/data-compare.js', 'dist/data-compare.css',
+    'dist/java-inspections.json',
     'dist/java-async/TaskTrace.java',
     'dist/spring-registration/RegistrationTrace.java',
     'dist/spring-registration/BootServletRegistrationTrace.java',
