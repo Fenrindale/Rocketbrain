@@ -36,6 +36,18 @@ test('the page opens with every group closed and has the recorded places', { ski
   assert.deepEqual(view.failures, []);
 });
 
+test('the search of the window finds an inspection by its name and shows what it found', { skip: runtime.skip }, async t => {
+  const view = await open(t), { page } = view, seek = (term, isTitle = false) => page.evaluate(([word, title]) => { const isFound = inspections.seek(word, title, () => {}); inspections.render(); return isFound; }, [term, isTitle]);
+  assert.equal(await seek('string comparison using'), true); assert.equal(await page.getByLabel('Search inspections').inputValue(), 'string comparison using');
+  assert.ok((await view.rows()).some(name => name.startsWith('String comparison using')) && !(await view.rows()).includes('Code Coverage'));
+  assert.equal(await seek('string zqxv'), false); assert.equal(await page.getByLabel('Search inspections').inputValue(), '');
+  assert.equal(await seek('inspections', true), true); assert.equal(await page.getByLabel('Search inspections').inputValue(), '', 'the title of the page narrows nothing');
+  // What the user looks for on the page itself stays when the search of the window ends.
+  await seek('string comparison using'); await view.search('deprecated'); await seek(''); assert.equal(await page.getByLabel('Search inspections').inputValue(), 'deprecated');
+  assert.equal(await page.evaluate(() => new Promise(done => { inspections.reset(); if (inspections.seek('string comparison using', false, () => done('again'))) done('at once'); })), 'again', 'the profiles are read first');
+  assert.deepEqual(view.failures, []);
+});
+
 test('the options are those of the original; one that a check reads goes into the file, the others are dim', { skip: runtime.skip }, async t => {
   const view = await open(t), { page, side, host } = view, option = name => side.getByLabel(name, { exact: true });
   await view.search('Deprecation'); await view.byId('Deprecation').click();

@@ -460,8 +460,8 @@ test('a letter that comes as an object is compared as a letter', async t => {
   assert.equal(after, `kit/Tools.java
 +import java.util.function.BiPredicate;
 -        return !text.isEmpty() && text.charAt(0) == letter;
-+        BiPredicate<String, Character> biPredicate = (text1, letter1) -> text1.charAt(0) == (char) letter1;
-+        return !text.isEmpty() && biPredicate.test(text, letter);`);
++        BiPredicate<String, Character> stringCharacterBiPredicate = (text1, letter1) -> text1.charAt(0) == (char) letter1;
++        return !text.isEmpty() && stringCharacterBiPredicate.test(text, letter);`);
 });
 
 test('no interface of the JDK takes three numbers', async t => {

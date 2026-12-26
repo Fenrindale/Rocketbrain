@@ -45,7 +45,8 @@ function createIntroduce(tools, shown) {
   function free(names, kind, at, range, fallback) {
     const { parts, tokens } = javaFile(at.text), method = kind === 'variable' || kind === 'parameter' ? methodAround(parts, range[0]) : undefined;
     const taken = new Set(tokens.filter((token, index) => (!method || token.start >= method.start && token.end <= method.end) && (kind === 'method') === (tokens[index + 1]?.value === '(') && !['.', '::'].includes(tokens[index - 1]?.value)).map(token => token.value));
-    const list = names.filter(name => !taken.has(name));
+    // A variable gets a number behind a name that is taken, as in the original: `int i1 = i;`.
+    const numbered = name => { let word = name; for (let count = 1; taken.has(word); count++) word = `${name}${count}`; return word; }, list = method ? [...new Set(names.map(numbered))] : names.filter(name => !taken.has(name));
     return list.length ? list : [fallback];
   }
 

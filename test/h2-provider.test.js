@@ -64,7 +64,8 @@ function fixture() {
       calls.push(structuredClone(request));
       if (request.operation === 'catalog') return { connection: {
         product: 'H2', version: '2.2.224', catalog: 'FIXTURE', schema: 'PUBLIC' },
-        objects: [{ catalog: 'FIXTURE', schema: 'PUBLIC', name: 'EVENTS', kind: 'TABLE' }], truncated: false };
+        objects: [{ catalog: 'FIXTURE', schema: 'PUBLIC', name: 'EVENTS', kind: 'TABLE' }, { catalog: 'FIXTURE', schema: 'PUBLIC', name: 'LATE', kind: 'VIEW' },
+          { catalog: 'FIXTURE', schema: 'INFORMATION_SCHEMA', name: 'USERS', kind: 'SYSTEM TABLE' }], truncated: false };
       if (request.operation === 'describe') return { columns: [
         { name: 'ID', typeName: 'INTEGER', nullable: false }] };
       return { columns: [{ name: 'ID', typeName: 'INTEGER' }], rows: [['1']], truncated: false };
@@ -115,7 +116,7 @@ test('H2 central dialog Test, Apply, Cancel, reopen and the console route keep p
   assert.equal(JSON.stringify(f.values.get(storageKey)).includes('one-time-secret'), false);
   const saved = f.adapter.list()[0];
   const opened = await f.adapter.openSaved({ id: saved.id, revision: saved.revision, password: '' });
-  assert.equal(opened.objects.length, 1);
+  assert.deepEqual(opened.objects.map(item => [item.name, item.kind]), [['EVENTS', 'TABLE'], ['LATE', 'VIEW']], 'views are listed too, tables of the system are not');
   const route = f.adapter.consoleRoute({ id: saved.id, revision: saved.revision });
   assert.equal(consoleUrl(route.credential.url), 'jdbc:h2:tcp://127.0.0.1:9092/fixture;IFEXISTS=TRUE', 'a console can write');
   assert.throws(() => f.adapter.consoleRoute({ id: saved.id, revision: randomUUID() }), /Connect to the H2/);

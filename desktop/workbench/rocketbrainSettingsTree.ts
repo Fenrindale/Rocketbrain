@@ -123,7 +123,7 @@ const groupDescriptions: Record<string, string> = {
 };
 
 export function createSettingsTree(host: any, ctx: {
-	tree: HTMLElement; items: Map<string, HTMLElement>;
+	tree: HTMLElement; items: Map<string, HTMLElement>; search: HTMLInputElement; sought(): void;
 	selected(): string; select(id: string): void; mode(): 'java' | 'database';
 	// A page that shows the project's own values at the moment keeps its project mark after it was opened.
 	project?(id: string): boolean;
@@ -148,6 +148,8 @@ export function createSettingsTree(host: any, ctx: {
 	const open = (node: SettingsTreeNode) => node.children.length > 0 && (filtering || expanded.has(node.id));
 	const focusSelected = () => { ctx.items.get(ctx.selected())?.focus(); };
 	const choose = (id: string) => { ctx.select(id); focusSelected(); };
+	// Up and Down walk the tree while the search field has the focus.
+	const walk = (step: number) => { const rows = [...ctx.items.keys()], next = rows[Math.max(0, Math.min(rows.length - 1, rows.indexOf(ctx.selected()) + step))]; if (next && next !== ctx.selected()) ctx.select(next); };
 	const render = () => {
 		for (let node = model.byId.get(ctx.selected())?.parent; node; node = node.parent) expanded.add(node.id);
 		opened.add(ctx.selected());
@@ -203,9 +205,19 @@ export function createSettingsTree(host: any, ctx: {
 		} else if (event.key === 'ArrowLeft' && node) {
 			if (open(node) && !filtering) { event.preventDefault(); event.stopPropagation(); toggle(node); return; }
 			next = node.parent?.id;
-		} else return;
+		} else {
+			// A letter typed in the tree goes into the search field, and the tree keeps the focus.
+			const text = ctx.search.value; if (event.isComposing || !(event.key === 'Backspace' && text) && ([...event.key].length !== 1 || event.key === ' ' && !text)) return;
+			event.preventDefault(); event.stopPropagation(); ctx.search.value = event.key === 'Backspace' ? [...text].slice(0, -1).join('') : text + event.key; ctx.sought(); (ctx.items.get(ctx.selected()) ?? ctx.search).focus(); return;
+		}
 		event.preventDefault(); event.stopPropagation();
 		if (next && next !== ctx.selected()) choose(next); else focusSelected();
+	});
+	ctx.search.addEventListener('keydown', event => {
+		if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || event.isComposing) return;
+		if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); event.stopPropagation(); walk(event.key === 'ArrowDown' ? 1 : -1); }
+		// Escape empties the field first; the second one closes the window.
+		else if (event.key === 'Escape' && ctx.search.value) { event.preventDefault(); event.stopPropagation(); ctx.search.value = ''; ctx.sought(); }
 	});
 	return {
 		build(pages: readonly { id: string; path: readonly string[] }[], filter: boolean) { model = buildSettingsTree(pages); filtering = filter; },

@@ -761,7 +761,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if(mysql&&!vscode.workspace.isTrusted)throw connectionError('Trust this workspace before changing the database connection.');
     if(pendingTableDraft())throw connectionError('Apply or discard pending table drafts before changing the database connection.');
     selectedSource?.assertCurrent();
-    state.switching = true;
+    let settle; state.switched = new Promise(resolve => { settle = resolve; }); state.switching = true;
     try {
       const knownSchema = schema || await next.schema();
       if (state.disposed || (mysql&&!vscode.workspace.isTrusted)) throw connectionError('The workspace closed or trust changed while connecting.');
@@ -785,7 +785,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       } else await closeDatabaseResources(previous);
     } finally {
       // What is asked of the server while the tree is drawn was put off until now.
-      state.switching = false; schemaTree.refresh();
+      state.switching = false; settle(); schemaTree.refresh();
     }
   }
   async function connectMysql(config) {
@@ -853,6 +853,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     return withSession(binding.id, action);
   }
   async function bindInteractive(document) {
+    // A console that is run while a source connects waits for it, as in the original.
+    while (state.switching && !state.disposed) await state.switched;
     if (sqlDrafts.isRecovered(document)) throw Error('This is an offline SQL draft. Copy the reviewed text to a console connected to the intended database.');
     assertFileRouteIdle(document);
     if (!isProfileConsole(document)) return bind(document);

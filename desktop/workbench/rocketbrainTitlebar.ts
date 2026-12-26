@@ -2653,7 +2653,7 @@ class RocketbrainWorkbench {
 		void this.commands.executeCommand<{ scopes?: { id: string; name: string }[] }>('rocketbrain.project.scopeState')
 			.then(state => { if (state?.scopes) this.projectScopesChanged(state.scopes.map(scope =>
 				({ id: scope.id, label: scope.name }))); }).catch(() => {});
-		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.quickSwitchViewMode', () => this.quickSwitchViewMode()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.quickSwitchViewMode', () => this.openHomeViewModeSwitch()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleDistractionFreeMode', () => this.toggleFocusViewMode('distraction')));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.togglePresentationMode', () => this.toggleFocusViewMode('presentation')));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleCompactMode', () => this.toggleCompactMode()));
@@ -9848,16 +9848,7 @@ class RocketbrainWorkbench {
 	private async quickSwitchScheme(): Promise<void> {
 		await this.pending;
 		if (this.disposed) return;
-		if (this.context.getContextKeyValue(homeFileMenuKey) === true) {
-			this.openHomeQuickSwitchScheme();
-			return;
-		}
-		const mode = this.currentMode();
-		const chosen = await this.quickInput.pick([{ label: 'Layout', id: 'layout' },
-			{ label: 'View Mode', id: 'viewMode' }],
-			{ placeHolder: 'Quick Switch Scheme', ignoreFocusLost: true });
-		if (chosen?.id === 'layout' && this.currentMode() === mode) await this.quickSwitchLayout();
-		if (chosen?.id === 'viewMode' && this.currentMode() === mode) await this.quickSwitchViewMode();
+		this.openHomeQuickSwitchScheme();
 	}
 
 	private openHomeQuickSwitchScheme(): void {
@@ -9891,11 +9882,12 @@ class RocketbrainWorkbench {
 	}
 
 	private openHomeViewModeSwitch(): void {
+		const named = (mode: ViewingMode) => this.viewingModeLabel(mode).replace(/^Enter/u, 'Start');
 		this.openHomeSwitchList('View Mode', 'Quick Switch View Mode', [
-			{ label: 'Start Presentation Mode', run: () => this.toggleFocusViewMode('presentation') },
-			{ label: 'Start Distraction Free Mode', run: () => this.toggleFocusViewMode('distraction') },
-			{ label: 'Start Full Screen', run: () => this.toggleBuiltInViewingMode('fullscreen') },
-			{ label: 'Start Zen Mode', run: () => this.toggleBuiltInViewingMode('zen') },
+			{ label: named('presentation'), run: () => this.toggleFocusViewMode('presentation') },
+			{ label: named('distraction'), run: () => this.toggleFocusViewMode('distraction') },
+			{ label: named('fullscreen'), run: () => this.toggleBuiltInViewingMode('fullscreen') },
+			{ label: named('zen'), run: () => this.toggleBuiltInViewingMode('zen') },
 			{ label: 'Compact Mode', run: () => this.toggleCompactMode(), selected: this.compactMode },
 			{ label: 'Presentation Assistant' },
 		], 'view-mode');
@@ -10399,31 +10391,11 @@ class RocketbrainWorkbench {
 		await this.pending;
 		if (this.disposed) return;
 		const mode = this.currentMode();
-		const choices: IQuickPickItem[] = [{ label: 'Default' },
-			...this.namedLayouts.filter(layout => layout.mode === mode)
-				.map(layout => ({ label: layout.name, id: layout.id }))];
-		const selected = await this.quickInput.pick(choices, { placeHolder: 'Layout', ignoreFocusLost: true });
-		if (!selected || this.currentMode() !== mode) return;
-		if (selected.id === undefined) await this.resetToolWindowLayout();
-		else await this.applyNamedLayout(selected.id);
-	}
-
-	private async quickSwitchViewMode(): Promise<void> {
-		const selected = await this.quickInput.pick([
-			{ label: this.viewingModeLabel('fullscreen'), id: 'fullscreen' },
-			{ label: this.viewingModeLabel('distraction'), id: 'distraction' },
-			{ label: this.viewingModeLabel('presentation'), id: 'presentation' },
-			{ label: this.viewingModeLabel('zen'), id: 'zen' },
-			{ label: this.viewingModeLabel('compact'), id: 'compact' },
-		], { placeHolder: 'View Mode', ignoreFocusLost: true });
-		if (!selected || this.disposed) return;
-		if (selected.id === 'distraction' || selected.id === 'presentation') {
-			await this.toggleFocusViewMode(selected.id);
-		} else if (selected.id === 'compact') {
-			this.toggleCompactMode();
-		} else {
-			await this.toggleBuiltInViewingMode(selected.id === 'zen' ? 'zen' : 'fullscreen');
-		}
+		const active = this.activeNamedLayouts.get(mode), own = this.namedLayouts.filter(layout => layout.mode === mode);
+		this.openHomeSwitchList('Layout', 'Quick Switch Layout', [
+			{ label: 'Default', selected: !active, run: () => this.resetToolWindowLayout() },
+			...own.map(({ id, name }) => ({ label: name, selected: id === active, run: () => this.applyNamedLayout(id) })),
+		]);
 	}
 
 	private async toggleBuiltInViewingMode(mode: 'fullscreen' | 'zen'): Promise<void> {
@@ -14543,7 +14515,7 @@ class RocketbrainWorkbench {
 			if (selectedPage === 'file-colors') void loadFileColorScopes();
 		};
 		const treeItems = new Map<string, HTMLElement>();
-		const settingsTree = createSettingsTree(this, { tree, items: treeItems, selected: () => selectedPage, mode: () => this.currentMode(),
+		const settingsTree = createSettingsTree(this, { tree, items: treeItems, search, sought: () => renderNavigation(), selected: () => selectedPage, mode: () => this.currentMode(),
 			project: id => id === 'file-templates' && fileTemplatesPage.project(),
 			select: id => {
 				selectedPage = id; renderNavigation();
@@ -14551,7 +14523,9 @@ class RocketbrainWorkbench {
 			} });
 		const renderNavigation = () => {
 			const term = search.value.trim().toLocaleLowerCase();
-			const visible = pages.filter(page => !term || page.path.join(' ').toLocaleLowerCase().includes(term) || page.searchText?.().toLocaleLowerCase().includes(term) ||
+			const isIn = (page: SettingsPage) => page.path.join(' ').toLocaleLowerCase().includes(term) || page.searchText?.().toLocaleLowerCase().includes(term);
+			const hasInspection = inspectionsPage.seek(term, pages.some(page => page.id === 'editor-inspections' && isIn(page)), () => { if (!closed && search.value.trim().toLocaleLowerCase() === term) renderNavigation(); });
+			const visible = pages.filter(page => !term || isIn(page) || page.id === 'editor-inspections' && hasInspection ||
 				page.fields.some(field => `${field.section || ''} ${field.label} ${field.key}`.toLocaleLowerCase().includes(term)));
 			settingsTree.build(visible, Boolean(term));
 			if (!settingsTree.has(selectedPage) && visible.length) selectedPage = visible[0].id;

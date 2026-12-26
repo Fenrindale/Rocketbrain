@@ -1555,6 +1555,12 @@ test('Java Home View follows the observed menu hierarchy while preserving projec
   }
 });
 
+/** Presses a row of the list in the middle of the window, and tells its rows. */
+function switchRow(workbench, label) {
+  const rows = workbench.root.querySelector('.rb-home-popup-backdrop').children[0].children.filter(element => element.tag === 'button');
+  rows.find(row => row.title === label).listeners.get('click')(); return rows.map(row => row.title);
+}
+
 test('Java Home opens centered Quick Switch and empty Recent popups', async () => {
   const home = createWorkbench('intellij', false, 0);
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
@@ -5814,25 +5820,25 @@ test('header Project menu routes database project actions and Java Import throug
   assert.ok(javaOpen.events.some(event => event[0] === 'command' && event[1] === 'rocketbrain.java.openProject'));
 });
 
-test('Quick Switch waits for a mode layout and keeps both picker stages open through focus changes', async () => {
+test('Quick Switch waits for a mode layout, and Default stands in the list of layouts', async () => {
   let release;
   const gate = new Promise(resolve => { release = resolve; });
-  const options = [];
-  const { button, commands, events } = createWorkbench('intellij', false, 1, [], {
-    picks: ['Layout', 'Default'],
+  const workbench = createWorkbench('intellij', false, 1, [], {
     beforeOpenViewContainer: id => id === 'workbench.view.extension.rocketbrain-database' ? gate : undefined,
-    onPick: (_items, pickOptions) => options.push(pickOptions),
-  });
+  }), { button, commands } = workbench, list = () => workbench.root.querySelector('.rb-home-popup-backdrop')?.children[0].attributes.get('aria-label');
   await flush();
   button('Database Mode').listeners.get('click')();
   await flush();
   const quickSwitch = commands.executeCommand('rocketbrain.desktop.quickSwitchScheme');
   await flush();
-  assert.equal(events.some(event => event[0] === 'pick' && event[1] === 'Quick Switch Scheme'), false);
+  assert.equal(list(), undefined);
   release();
   await quickSwitch;
-  assert.deepEqual(options.map(value => value.placeHolder), ['Quick Switch Scheme', 'Layout']);
-  assert.ok(options.every(value => value.ignoreFocusLost === true));
+  assert.equal(list(), 'Quick Switch Scheme');
+  assert.deepEqual(switchRow(workbench, 'Layout'), ['Theme', 'Editor Color Scheme', 'Code Style Scheme', 'Keymap', 'View Mode', 'Layout', 'Zoom']); await flush();
+  assert.equal(list(), 'Quick Switch Layout');
+  assert.deepEqual(switchRow(workbench, 'Default'), ['Default']);
+  assert.equal(list(), undefined);
 });
 
 test('DataGrip header tool bar opens tools, unpins and pins icons, and toggles independently of side bars', async () => {
@@ -10499,13 +10505,14 @@ test('View Appearance and Quick Switch share live Enter/Exit labels for Full Scr
   assert.equal(workbench.root.classList.contains('fullscreen'), true);
   assert.equal(labels()[0], 'Exit Full Screen');
   await workbench.commands.executeCommand('rocketbrain.desktop.quickSwitchViewMode');
+  switchRow(workbench, 'Exit Full Screen'); await flush();
   assert.equal(workbench.root.classList.contains('fullscreen'), false);
   assert.equal(labels()[0], 'Enter Full Screen');
 
   await workbench.commands.executeCommand('rocketbrain.desktop.toggleZenMode');
   assert.equal(labels()[3], 'Exit Zen Mode');
-  settings.pick = 'Exit Zen Mode';
   await workbench.commands.executeCommand('rocketbrain.desktop.quickSwitchViewMode');
+  switchRow(workbench, 'Exit Zen Mode'); await flush();
   assert.equal(labels()[3], 'Enter Zen Mode');
 
   workbench.root.classList.add('fullscreen');
@@ -10517,16 +10524,14 @@ test('View Appearance and Quick Switch share live Enter/Exit labels for Full Scr
 });
 
 test('Quick Switch uses active viewing mode labels and a mode switch restores presentation layout', async () => {
-  const settings = { pick: 'Enter Distraction Free Mode' };
-  const workbench = createWorkbench('intellij', false, 1, [], settings);
+  const workbench = createWorkbench('intellij', false, 1, [], {});
   await flush();
   await workbench.commands.executeCommand('rocketbrain.desktop.quickSwitchViewMode');
+  switchRow(workbench, 'Start Distraction Free Mode'); await flush();
   assert.equal(workbench.root.classList.contains('rb-distraction-free'), true);
-  settings.pick = 'Exit Distraction Free Mode';
   await workbench.commands.executeCommand('rocketbrain.desktop.quickSwitchViewMode');
+  switchRow(workbench, 'Exit Distraction Free Mode'); await flush();
   assert.equal(workbench.root.classList.contains('rb-distraction-free'), false);
-  assert.ok(workbench.events.some(event => event[0] === 'pick' && event[1] === 'View Mode' &&
-    event[2].includes('Exit Distraction Free Mode')));
   await workbench.commands.executeCommand('rocketbrain.desktop.togglePresentationMode');
   assert.equal(workbench.root.classList.contains('fullscreen'), true);
   workbench.button('Database Mode').click();
@@ -15537,18 +15542,17 @@ test('named layouts save, apply, update sizes, quick switch, and survive a profi
   assert.equal(JSON.parse(profileStorage.get('rocketbrain.workbench.namedLayouts.v1'))[0]
     .snapshot.sizes.sidebar.width, 410);
   await commands.executeCommand('rocketbrain.desktop.quickSwitchLayout');
+  switchRow(workbench, 'Default'); await flush();
   assert.equal(profileStorage.get('rocketbrain.workbench.activeNamedLayout.java'), '');
   assert.ok(namedMenu().some(item => item.command?.title === 'Default' && item.command.icon?.id === 'check'));
-  settings.pick = 'Review';
   await commands.executeCommand('rocketbrain.desktop.quickSwitchLayout');
+  switchRow(workbench, 'Review'); await flush();
   assert.equal(profileStorage.get('rocketbrain.workbench.activeNamedLayout.java'), 'layout-1');
-  settings.picks = ['Layout', 'Default'];
   await commands.executeCommand('rocketbrain.desktop.quickSwitchScheme');
-  assert.deepEqual(workbench.events.filter(event => event[0] === 'pick').slice(-2)
-    .map(event => event[1]), ['Quick Switch Scheme', 'Layout']);
+  switchRow(workbench, 'Layout'); await flush(); switchRow(workbench, 'Default'); await flush();
   assert.equal(profileStorage.get('rocketbrain.workbench.activeNamedLayout.java'), '');
-  settings.pick = 'Review';
   await commands.executeCommand('rocketbrain.desktop.quickSwitchLayout');
+  switchRow(workbench, 'Review'); await flush();
 
   const restored = createWorkbench('intellij', false, 1,
     [[0, 'workbench.view.extension.rocketbrain']], { profileStorage });

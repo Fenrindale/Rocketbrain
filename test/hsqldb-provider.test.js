@@ -57,7 +57,7 @@ test('HSQLDB Test, Apply, Explorer metadata, query and Cancel keep credentials t
     operations.push(request);
     if (request.operation === 'catalog') return { connection: { product: 'HSQL Database Engine',
       version: '2.7.4', catalog: 'PUBLIC' }, objects: [{ catalog: 'PUBLIC', schema: 'PUBLIC',
-      name: 'EVENTS', kind: 'TABLE' }], truncated: false };
+      name: 'EVENTS', kind: 'TABLE' }, { catalog: 'PUBLIC', schema: 'PUBLIC', name: 'LATE', kind: 'VIEW' }], truncated: false };
     if (request.operation === 'describe') return { columns: [{ name: 'ID', typeName: 'INTEGER' }] };
     return { columns: [{ name: 'ID' }], rows: [['1']], truncated: false };
   };
@@ -70,7 +70,7 @@ test('HSQLDB Test, Apply, Explorer metadata, query and Cancel keep credentials t
   assert.equal(JSON.stringify([...stateMap.values()]).includes('transient'), false);
   const opened = await adapter.openSaved({ id: saved.id, revision: saved.revision, password: 'transient' });
   const readsAtOpen = fullReads;
-  assert.equal(opened.objects[0].name, 'EVENTS');
+  assert.deepEqual(opened.objects.map(item => [item.name, item.kind]), [['EVENTS', 'TABLE'], ['LATE', 'VIEW']]);
   const target = { profileId: saved.id, revision: saved.revision, connectionId: opened.connectionId,
     objectIndex: 0, object: opened.objects[0] };
   assert.equal((await adapter.describeObject(target)).columns[0].name, 'ID');

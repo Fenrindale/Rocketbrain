@@ -102,9 +102,9 @@ test('the expressions around the caret, the closest first and without the statem
 });
 
 test('names come from the call, the words of a text and the type', () => {
-  assert.deepEqual(valueNames('name.trim()', 'String'), ['trim', 'string']);
-  assert.deepEqual(valueNames('order.getTotalPrice()', 'int'), ['totalPrice', 'i']);
-  assert.deepEqual(valueNames('"hello world"', 'String').slice(0, 2), ['helloWorld', 'string']);
+  assert.deepEqual(valueNames('name.trim()', 'String'), ['trim', 's', 'string']);
+  assert.deepEqual(valueNames('order.getTotalPrice()', 'int'), ['totalPrice', 'price', 'orderTotalPrice', 'i']);
+  assert.deepEqual(valueNames('"hello world"', 'String').slice(0, 2), ['s', 'string']);
   assert.deepEqual(valueNames('names()', 'List<OrderLine>').slice(0, 2), ['names', 'orderLines']);
   assert.deepEqual(constantNames('"hello world"', 'String')[0], 'HELLO_WORLD');
   assert.deepEqual(methodNames('a + b', 'int', 'other'), ['getOther', 'getInt']);

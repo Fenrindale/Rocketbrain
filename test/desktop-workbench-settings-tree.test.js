@@ -62,7 +62,7 @@ test('arrows move through the rows; Right and Left unfold, go in, go out and fol
   assert.equal(view.row('Advanced Settings').attributes.get('aria-selected'), 'true');
   view.key('Home');
   assert.equal(view.heading(), 'Database');
-  assert.equal(view.key('a').defaultPrevented, false, 'other keys are left alone');
+  assert.equal(view.key('F5').defaultPrevented, false, 'other keys are left alone');
 });
 
 test('a link on a group page selects that row, unfolds its group and moves the focus to the tree', async () => {
@@ -113,4 +113,15 @@ test('searching shows the matching rows with their groups unfolded', async () =>
   search.listeners.get('input')();
   assert.ok(view.shown().includes('  Quick Lists'), view.shown().join('\n'));
   assert.ok(view.shown().includes('Appearance & Behavior -'));
+});
+
+test('a letter typed in the tree goes into the search field; Up and Down in the field walk the tree, Escape empties it first', async () => {
+  const view = await open(), field = descendants(view.dialog()).find(element => element.attributes.get('aria-label') === 'Search settings');
+  for (const letter of 'inlay') assert.equal(view.key(letter).defaultPrevented, true);
+  assert.equal(field.value, 'inlay'); assert.ok(view.row('Inlay Hints') && !view.row('Keymap'));
+  assert.equal(view.active(), view.rows().find(row => row.attributes.get('aria-selected') === 'true'), 'the tree keeps the focus');
+  view.key('Backspace'); assert.equal(field.value, 'inla');
+  const press = name => { const event = { key: name, stopped: false, preventDefault() {}, stopPropagation() { this.stopped = true; } }; field.listeners.get('keydown')(event); return event.stopped; };
+  const at = () => view.rows().findIndex(row => row.attributes.get('aria-selected') === 'true'), first = at(); press('ArrowDown'); assert.equal(at(), first + 1); press('ArrowUp'); assert.equal(at(), first);
+  assert.equal(press('Escape'), true); assert.equal(field.value, ''); assert.equal(press('Escape'), false, 'the second one closes the window');
 });

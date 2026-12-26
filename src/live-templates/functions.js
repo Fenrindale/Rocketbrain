@@ -53,7 +53,7 @@ const part = type => { if (!type) return undefined; const found = componentOf(ty
 const singular = word => /(?:ss|us|is)$/u.test(word) ? undefined : /ies$/u.test(word) && word.length > 4 ? `${word.slice(0, -3)}y` : /(?:sses|xes|zzes|ches|shes)$/u.test(word) && !/caches$/iu.test(word) ? word.slice(0, -2) : /s$/u.test(word) && word.length > 2 ? word.slice(0, -1) : undefined;
 /** Types whose values are also named with one letter: "s" before "string". */
 const LETTERS = { __proto__: null, String: 's', Object: 'o', Integer: 'i', Long: 'l', Short: 'i', Byte: 'b', Character: 'c', Float: 'v', Double: 'v', Boolean: 'b', CharSequence: 'charSequence' };
-const typeNames = type => { const letter = LETTERS[plain(type)], list = valueNames('', type); return letter ? [letter, ...list] : list; };
+const typeNames = type => { const letter = LETTERS[plain(type)], list = valueNames('', type); return letter ? [...new Set([letter, ...list])] : list; };
 /** Names for a variable from its type and from what it is given: "name" of names, "key" of entry.getKey(). */
 function namesFor(type, value, kind) {
   const names = [], add = name => { if (name && isName(name) && !names.includes(name)) names.push(name); }, text = String(value ?? '').trim(), last = /([\p{L}_$][\p{L}\p{N}_$]*)(?:\(\))?$/u.exec(text)?.[1];

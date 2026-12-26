@@ -152,6 +152,7 @@ export function createInspectionsPage(host: any, ctx: InspectionsContext) {
 	const rowHeight = 21;
 	let state: InspectionState | undefined, saved = '', problem = '', loading: Promise<void> | undefined, profiles: InspectionProfile[] = [], current = '';
 	let filter = noInspectionFilter(), selected: string | undefined, scroll = 0, sideScroll = 0, made = 0, closeChild: (() => void) | undefined;
+	let sought = '';
 	let naming: { text: string; hint?: string; done(value: string): void } | undefined, first = ctx.first;
 	const open = new Set<string>();
 	const profile = () => profiles.find(item => item.key === current) ?? profiles[0];
@@ -276,8 +277,15 @@ export function createInspectionsPage(host: any, ctx: InspectionsContext) {
 		changed: (): boolean => Boolean(state) && snapshot() !== saved,
 		// Whether the profile shown belongs to the project: the mark beside the title.
 		project: (): boolean => Boolean(state && profile().project),
-		reset: (): void => { closeChild?.(); state = undefined; saved = ''; problem = ''; profiles = []; naming = undefined; filter = noInspectionFilter(); selected = undefined; scroll = sideScroll = 0; open.clear(); },
+		reset: (): void => { closeChild?.(); state = undefined; saved = ''; problem = ''; profiles = []; naming = undefined; filter = noInspectionFilter(); sought = ''; selected = undefined; scroll = sideScroll = 0; open.clear(); },
 		revert: (): void => { closeChild?.(); naming = undefined; if (state) take(state); },
+		// The window's own search: whether an inspection is found by it. The list then shows what was found, as it does in the original, until the search is over.
+		seek(term: string, isTitle: boolean, again: () => void): boolean {
+			if (term && !state && !problem) { void load().then(() => { if (state) again(); else problem = ''; }); return false; }
+			const isFound = term.length > 1 && Boolean(state) && filterInspections(state!, profile(), { ...noInspectionFilter(), text: term }).length > 0, next = isFound && !isTitle ? term : '';
+			if (next !== sought) { if (next || filter.text === sought) { filter = { ...filter, text: next }; selected = undefined; scroll = 0; if (!next) open.clear(); } sought = next; }
+			return isFound;
+		},
 		async apply(): Promise<void> {
 			const own = profile(), name = `${own.project ? 'project' : 'ide'}:${own.name}`;
 			const next = await ctx.run<InspectionState>('rocketbrain.inspections.save', { revision: state!.revision, current: name, profiles });

@@ -88,7 +88,9 @@ function completionRank(item, { place, near, kindOf, recent = () => undefined })
     // constructors are, as those of Integer: it comes behind the others that fit, and before what does not fit at all. Of a type that is not
     // imported yet the engine doesn't know what fits it. The type itself does.
     if ((fits || name === place.wanted) && place.kind === 'new') return [1, late ? late - 1000 : holderRank(pack, name, near) + (isOld ? 100 : 0), text];
-    return [late ? 2 : isOld ? 12 : 11, late || holderRank(pack, name, near), text];
+    // The class whose value is wanted stands before the other classes, and String before StrictMath and its neighbours.
+    const order = place.kind === 'code' && fits ? -1 : name === 'String' && pack === 'java.lang' ? 0.5 : holderRank(pack, name, near);
+    return [late ? 2 : isOld ? 12 : 11, late || order, text];
   }
   if (place.kind === 'annotation') return [11, 5, text];
   if (kind === 'Module') return [13, 0, text];

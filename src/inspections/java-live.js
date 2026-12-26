@@ -198,6 +198,8 @@ function registerLiveInspections(context, vscode, { java, inspections, output, e
     const name = item.edits && item.parameter === undefined ? undefined : deleted(state, item);
     return [...name ? [{ title: `Safe delete '${name}'`, removed: item.start }] : [], ...item.id === 'HardCodedStringLiteral' ? [{ title: 'Introduce Constant', constant: [item.start, item.end] }] : []];
   }
+  /** The list of Alt+Enter names what goes: the fix of an unused field or variable is "Remove unused variable" everywhere else. */
+  const shownFix = (state, item, fix) => item.id === 'unused' && fix === 'Remove unused variable' ? `Remove ${/\bfield '/u.test(item.message) ? 'field' : 'local variable'} '${state.file.text.slice(item.start, item.end)}'` : fix;
   const problemsAt = (state, start, end) => state.file.problems.filter(item => item.isOn && !item.isTouched && item.start <= end && item.end >= start).sort((a, b) => a.end - a.start - (b.end - b.start) || a.start - b.start);
   const provider = { async provideCodeActions(document, range, asked, token) {
     const kind = vscode.CodeActionKind.QuickFix; if (asked.only && !asked.only.contains(kind) && !kind.contains(asked.only)) return [];
@@ -206,7 +208,7 @@ function registerLiveInspections(context, vscode, { java, inspections, output, e
     for (const item of problemsAt(state, document.offsetAt(range.start), document.offsetAt(range.end))) {
       const row = rows.get(item.id), diagnostics = [diagnosticOf(document, item)], action = title => { const made = new vscode.CodeAction(title, kind); made.diagnostics = diagnostics; return made; };
       const others = refactorings(state, item);
-      if (item.edits) for (const way of waysOf(item)) { const made = action(way.fix); made.edit = editOf(document, fixEdits(state.file, [way]).edits); fixes.push({ made, row }); }
+      if (item.edits) for (const way of waysOf(item)) { const made = action(shownFix(state, item, way.fix)); made.edit = editOf(document, fixEdits(state.file, [way]).edits); fixes.push({ made, row }); }
       for (const other of others) { const made = action(other.title); made.command = { command: ACT, title: made.title, arguments: [requestOf(document, other)] }; fixes.push({ made, row }); }
       if (!item.edits && !others.length && !done.has(item.id)) { const made = action(`Inspection '${row.name}' options`); made.command = { command: ACT, title: made.title, arguments: [{ do: 'nothing' }] }; rest.push(made); }
       done.add(item.id);
@@ -268,7 +270,7 @@ function registerLiveInspections(context, vscode, { java, inspections, output, e
     const repairs = [], old = found.get(address(document))?.file;
     if (old) {
       const file = new InspectedFile(old.path, old.text); file.owners = old.owners.map(owner => ({ ...owner })); file.problems = old.problems.map(item => ({ ...item })); file.follow(text);
-      for (const item of problemsAt({ file }, from, to)) { const more = { isProblem: item.level !== 'INFORMATION' }; if (item.edits) for (const way of waysOf(item)) repairs.push({ title: way.fix, ...more, edits: fixEdits(file, [way]).edits }); for (const other of refactorings({ file }, item)) repairs.push({ ...other, ...more }); }
+      for (const item of problemsAt({ file }, from, to)) { const more = { isProblem: item.level !== 'INFORMATION' }; if (item.edits) for (const way of waysOf(item)) repairs.push({ title: shownFix({ file }, item, way.fix), ...more, edits: fixEdits(file, [way]).edits }); for (const other of refactorings({ file }, item)) repairs.push({ ...other, ...more }); }
     }
     const source = { path: document.uri.fsPath, text, modules: await modulesFor(document) }, intents = await Promise.resolve(live().offers?.(source, at)).catch(error => { note(error); return []; }) ?? [], types = isCall ? await Promise.resolve(live().types?.(source, at)).catch(() => []) ?? [] : [];
     return { offers: [...repairs, ...intents], isVoid: types.some(item => item.end === at && item.type === 'void') };

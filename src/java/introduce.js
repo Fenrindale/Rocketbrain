@@ -265,27 +265,70 @@ function declarationAt(text, offset) {
 }
 
 const plural = word => /(?:s|x|z|ch|sh)$/u.test(word) ? `${word}es` : /[^aeiou]y$/u.test(word) ? `${word.slice(0, -1)}ies` : `${word}s`;
+const singular = word => /[^aeiou]ies$/u.test(word) ? `${word.slice(0, -3)}y` : /(?:ss|x|z|ch|sh)es$/u.test(word) ? word.slice(0, -2) : /[^su]s$/u.test(word) ? word.slice(0, -1) : undefined;
 const PRIMITIVE = { int: 'i', long: 'l', short: 'i', byte: 'b', char: 'c', boolean: 'b', float: 'v', double: 'v' };
-/** Names for a value, the best one first. They come from what is called, from the words of a text and from the type. */
-function valueNames(expression, type = '') {
-  const names = [], add = word => { if (word && isName(word) && !names.includes(word)) names.push(word); }, text = oneLine(expression), plain = type.replace(/<.*>/u, '').replace(/^.*\./u, '');
-  const called = /(?:^|[.\s>])([\p{L}_$][\p{L}\p{N}_$]*)\s*\((?:[^()]|\([^()]*\))*\)$/u.exec(text)?.[1], made = /^new\s+([\p{L}\p{N}_$.]+)/u.exec(text)?.[1]?.replace(/^.*\./u, '');
-  const words = /^"((?:\\.|[^"\\])*)"$/u.exec(text)?.[1], last = /(?:^|\.)([\p{L}_$][\p{L}\p{N}_$]*)$/u.exec(text)?.[1];
-  if (words !== undefined) { const found = words.match(/[\p{L}][\p{L}\p{N}]*/gu)?.slice(0, 4); if (found) add(lower(found.map((word, index) => index ? upper(word.toLowerCase()) : word.toLowerCase()).join(''))); }
-  if (called && !made) { const bare = /^(?:get|is|to|create|find|as|read|load|make|build|new)(?=[A-Z])/u.exec(called)?.[0]; if (bare) add(lower(called.slice(bare.length))); else add(called); }
-  if (last && !/^[A-Z_0-9$]+$/u.test(last)) add(last); else if (last) add(constantWords(last));
-  const array = /\[\]$/u.test(plain), base = plain.replace(/(?:\[\])+$/u, '');
-  if (Object.hasOwn(PRIMITIVE, base)) add(array ? plural(base === 'int' ? 'int' : base) : PRIMITIVE[base]);
-  else if (base) {
-    const element = /<\s*(?:\?\s+extends\s+)?([\p{L}\p{N}_$.]+)[^<>]*>$/u.exec(type)?.[1]?.replace(/^.*\./u, ''), parts = base.match(/[A-Z]+(?![a-z])|[A-Z]?[^A-Z]+/gu) ?? [base];
-    if (element && /(?:List|Set|Collection|Iterable|Stream)$/u.test(base)) add(plural(lower(element)));
-    for (let index = 0; index < parts.length; index++) { const word = lower(parts.slice(index).join('')); add(array ? plural(word) : isName(word) ? word : base === 'Class' ? 'aClass' : undefined); }
+/** The types that have a letter for a name as well. */
+const LETTERS = { String: 's', Object: 'o', Integer: 'i', Long: 'l', Short: 'i', Byte: 'b', Character: 'c', Boolean: 'b', Float: 'v', Double: 'v' };
+/** What a method begins with that says nothing about its value. */
+const ASKING = /^(?:get|is|find|create|to|as)(?=\p{Lu})/u, SAYS_NOTHING = new Set(['get', 'is', 'find', 'create', 'to', 'as', 'of']);
+/** A name and the ends of it that are words of their own: userName, name. A keyword gets an article: aClass, anInt. */
+function wordNames(name) {
+  const parts = name.match(/\p{Lu}+(?!\p{Ll})[\p{N}_$]*|\p{Lu}?[^\p{Lu}]+/gu) ?? [name];
+  return parts.map((_, index) => lower(parts.slice(index).join(''))).map(word => isName(word) ? word : /^\p{L}+$/u.test(word) ? `${/^[aeiou]/u.test(word) ? 'an' : 'a'}${upper(word)}` : undefined).filter(Boolean);
+}
+/** The name of a type without its package, and the types it is given. */
+function typeWords(type) {
+  const text = type.replace(/^\?\s+(?:extends|super)\s+/u, '').replace(/^\?$/u, 'Object'), open = text.indexOf('<'), base = (open < 0 ? text : text.slice(0, open)).replace(/(?:\[\])+$/u, '').replace(/^.*\./u, '').trim(), given = []; let depth = 0, start = open + 1;
+  if (open >= 0) for (let at = open + 1; at < text.length; at++) { if (text[at] === '<') depth++; else if (text[at] === ',' && !depth || text[at] === '>' && !depth--) { given.push(text.slice(start, at).trim()); start = at + 1; if (depth < 0) break; } }
+  return { base, given, isArray: /\[\]$/u.test(text) };
+}
+/** Names for a value of a type, as IntelliJ IDEA has them: a letter, what is in it, what it is given, and its own words. */
+function namesOfType(type) {
+  const { base, given, isArray } = typeWords(type); if (!base) return []; if (isArray) return wordNames(base).length ? [plural(lower(base))] : [];
+  if (Object.hasOwn(PRIMITIVE, base)) return [PRIMITIVE[base]]; const own = wordNames(base), known = given.filter(item => !item.startsWith('?')).map(typeWords), inner = given.length === 1 ? typeWords(given[0]) : undefined;
+  if (base === 'Class') return [...known.length ? [`${lower(known[0].base)}Class`] : [], 'aClass'];
+  // What it is given stands before its name, all of it first: stringIntegerMap, integerMap, map.
+  const joined = known.length === given.length && !known.some(item => item.isArray) ? known.map((_, index) => lower(known.slice(index).map(item => upper(item.base)).join('') + base)) : [];
+  if (base === 'Optional' && inner) { const held = namesOfType(given[0]); return [...held, ...held.map(word => `optional${upper(word)}`), ...joined, ...own]; }
+  const several = inner && /(?:List|Set|Collection|Iterable|Queue|Deque|Vector|Stack)$/u.test(base) ? [plural(lower(inner.base))] : [];
+  return [...Object.hasOwn(LETTERS, base) ? [LETTERS[base]] : [], ...several, ...joined, ...own];
+}
+/** The names in a text between quotation marks, where it is one name. */
+const namesInText = words => !isName(words) || !words ? [] : /_/u.test(words) || !/\p{Ll}/u.test(words) ? [constantWords(words), ...words.includes('_') ? [words.toLowerCase()] : [], ...wordNames(constantWords(words)).slice(1)] : wordNames(lower(words));
+/** Whether a value is made of several with a sign between them, or has one before it. */
+function isJoined(text) {
+  let depth = 0, quote = ''; for (let at = 0; at < text.length; at++) {
+    const sign = text[at]; if (quote) { if (sign === '\\') at++; else if (sign === quote) quote = ''; continue; }
+    if (sign === '"' || sign === "'") quote = sign; else if ('([{'.includes(sign)) depth++; else if (')]}'.includes(sign)) depth--;
+    else if (!depth && (sign === '<' && text[at - 1] === '.' ? (at = text.indexOf('>', at), at < 0) : '+-*/%&|^?:=<>!~'.includes(sign) || /^\sinstanceof\s/u.test(text.slice(at, at + 12)))) return true;
   }
-  return names;
+  return false;
+}
+/**
+ * Names for a value, the best one first, in the order of IntelliJ IDEA 2026.3 (docs/desktop-04970-names-of-values.md): what is asked for, the
+ * type before a method that says what it does, a method of one word before the type.
+ */
+function valueNames(expression, type = '') {
+  let text = oneLine(expression); for (let inner; (inner = /^\(([^()]*(?:\([^()]*\)[^()]*)*)\)$/u.exec(text)?.[1]);) text = inner.trim();
+  const byType = namesOfType(oneLine(type)), names = [], cast = /^\(\s*[\p{L}\p{N}_$.<>?,\s[\]]+\)\s*([\p{L}_$(][\s\S]*)$/u.exec(text)?.[1]; if (cast) return [...new Set([...valueNames(cast, ''), ...byType])];
+  const words = /^"((?:\\.|[^"\\])*)"$/u.exec(text)?.[1], call = /^(?:([\s\S]*?)\.)?\s*(?:<[^()]*>\s*)?([\p{L}_$][\p{L}\p{N}_$]*)\s*\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)$/u.exec(text), item = /^(?:[\s\S]*\.)?([\p{L}_$][\p{L}\p{N}_$]*)\s*\[[^[\]]*\]$/u.exec(text)?.[1];
+  const last = /^(?:[\s\S]*[\p{L}\p{N}_$)\]]\s*\.\s*)?([\p{L}_$][\p{L}\p{N}_$]*)$/u.exec(text)?.[1], isMade = /^new\b/u.test(text) && !/^new\s+[\p{L}\p{N}_$.]+(?:<[^()]*>)?\s*\([\s\S]*\)\s*\./u.test(text);
+  if (words !== undefined) names.push(...namesInText(words));
+  else if (isMade) { /* its type says it */ }
+  else if (call && !isJoined(text)) {
+    const [, holder, called, given] = call, asked = ASKING.exec(called)?.[0], quoted = /^\s*"((?:\\.|[^"\\])*)"/u.exec(given)?.[1]; if (quoted) names.push(...namesInText(quoted));
+    if (/^of(?:Nullable)?$/u.test(called) && /(?:^|\.)Optional$/u.test(holder ?? '')) names.push(...valueNames(given));
+    if (asked) { const rest = called.slice(asked.length); names.push(...wordNames(lower(rest)), ...holder && isName(holder) && /^\p{Ll}/u.test(holder) ? [holder + rest] : []); }
+    else if (!SAYS_NOTHING.has(called)) { const own = wordNames(called.replace(/(?<=\p{Ll})Of$/u, '')), isOne = !/\p{Lu}/u.test(called); if (isOne) names.push(...own); else names.push(...byType, ...isName(called) ? [called] : [], ...own); }
+  } else if (item && !isJoined(text)) { const one = singular(item); if (one && isName(one)) names.push(one); }
+  else if (last && isName(last) && !isJoined(text)) names.push(.../^[\p{Lu}\p{N}_$]+$/u.test(last) ? wordNames(constantWords(last)) : wordNames(last));
+  return [...new Set([...names, ...byType])];
 }
 const constantWords = word => word.toLowerCase().replace(/_+([\p{L}\p{N}])/gu, (_, letter) => letter.toUpperCase()).replace(/_+$/u, '');
 const constantName = word => word.replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, '$1_$2').replace(/(\p{Lu})(\p{Lu}\p{Ll})/gu, '$1_$2').toUpperCase();
-const constantNames = (expression, type) => [...new Set(valueNames(expression, type).filter(word => word.length > 1 || valueNames(expression, type).length === 1).map(constantName))].filter(isName);
+/** The words of a text between quotation marks as one name: a constant is called by all of them. */
+const wordsOfText = expression => /^"((?:\\.|[^"\\])*)"$/u.exec(expression.trim())?.[1].match(/\p{L}[\p{L}\p{N}]*/gu)?.slice(0, 4).map((word, index) => index ? upper(word.toLowerCase()) : word.toLowerCase()).join('');
+const constantNames = (expression, type) => [...new Set([...wordsOfText(expression) && !valueNames(expression).length ? [wordsOfText(expression)] : [], ...valueNames(expression, type)].filter(word => word.length > 1 || valueNames(expression, type).length === 1).map(constantName))].filter(isName);
 /** Names for a method that answers a value. before: what the value is given to. */
 function methodNames(expression, type = '', given = '') {
   const names = [], prefix = type === 'boolean' ? 'is' : 'get', add = word => { if (word && !names.includes(word)) names.push(word); };

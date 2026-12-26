@@ -90,7 +90,7 @@ test('an open file is inspected as it is typed, with what other files use', with
   assert.deepEqual(view.taken(), [true], 'the warnings of the engine leave the file'); assert.deepEqual(view.said, []);
 
   const titles = async (...place) => (await view.actions(shop, ...place)).map(item => item.title);
-  assert.deepEqual(await titles('names.size', 8), ["Replace with 'isEmpty()'", "Remove braces from 'if' statement", 'Cleanup code']); assert.deepEqual(await titles('unused =', 1), ['Remove unused variable']); assert.deepEqual(await titles('kept = 2', 1), ["Make 'kept' 'final'", "Convert field to local variable in method 'isFull'", 'Cleanup code']);
+  assert.deepEqual(await titles('names.size', 8), ["Replace with 'isEmpty()'", "Remove braces from 'if' statement", 'Cleanup code']); assert.deepEqual(await titles('unused =', 1), ["Remove local variable 'unused'"]); assert.deepEqual(await titles('kept = 2', 1), ["Make 'kept' 'final'", "Convert field to local variable in method 'isFull'", 'Cleanup code']);
   assert.deepEqual(await titles('int by', 5), ['Create field for parameter', 'Rename to ignored', "Safe delete 'by'"]); assert.deepEqual(await titles('lost()', 1), ["Safe delete 'lost()'"]); assert.deepEqual(await titles('return kept', 2), []);
   // The text that isn't saved counts, and a file with a syntax error keeps what it had.
   const [fix] = await view.actions(shop, 'names.size', 8); assert.deepEqual(fix.diagnostics.map(item => [item.source, item.code]), [['Rocketbrain', 'SizeReplaceableByIsEmpty']]); assert.match(await applied(view, shop, fix), /if \(names\.isEmpty\(\)\) \{/u);

@@ -62,6 +62,7 @@ test('names, members, keywords and classes at a statement', () => {
 });
 
 test('the first letter is written as in the name, or all of them are', () => {
+  const classes = ['StrictMath', 'StringBuffer', 'StringBuilder', 'String'].map(name => [name, 'Class', 9164, `java.lang`]); assert.equal(shaped(inMethod('Str|'), classes).names[0], 'String', 'String stands before StrictMath');
   const rows = [['String', 'Class', 9164, 'java.lang'], ['size : int', 'Field', 9162, 'Spare'], ['toString() : String', 'Method', 9163, 'Object'], ['sTop : int', 'Field', 9162, 'Spare']], names = options => shaped(inMethod('st|'), rows, options).names.filter(name => !/^(?:switch|super)/u.test(name));
   assert.deepEqual(names(), ['size', 'sTop', 'toString()']); assert.deepEqual(names({ letters: 'none' }), ['size', 'sTop', 'toString()', 'String']); assert.deepEqual(names({ letters: 'all' }), [], 'sTop and toString have a letter that is written otherwise');
   const stored = { matchCase: false }; assert.deepEqual(completionOptions({ workspace: { getConfiguration: () => ({ get: (key, value) => stored[key] ?? value }) } }), { letters: 'none', isAlphabetical: false, brackets: true });
