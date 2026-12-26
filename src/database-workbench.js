@@ -937,8 +937,10 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   // `shown`: the editor is already in its place, so only the document is joined to the session.
   async function openManagedProfileEditor(id, uri, { right = false, preview = false, shown = false } = {}) {
     const record = profileSessions.get(id);
-    if (!record || profileBindings.has(uri.toString())) throw Error('This query console already has a live session.');
+    const assertFree = () => { if (!record || profileBindings.has(uri.toString())) throw Error('This query console already has a live session.'); };
+    assertFree();
     await assertConsoleFile(uri, record.profile.id);
+    assertFree();
     const key = uri.toString(), binding = { id, uri, epoch: record.epoch };
     profileBindings.set(key, binding);
     try {

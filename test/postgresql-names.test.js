@@ -157,7 +157,7 @@ test('the window says why a statement is not estimated, and what to write in its
   sql = 'select * from Sales.orders'; await run();
   refusal = Object.assign(Error('Put the names in quotation marks.'), { code: 'ROCKETBRAIN_JDBC_PLAN_NAME' }); await run();
   // What an unknown error says may hold a file or a host.
-  refusal = Error('C:\\Users\\somebody'); await run();
+  refusal = Error('D:\\private\\somebody'); await run();
   assert.deepEqual(said.map(text => text.replace('Rocketbrain JDBC: ', '')), ['Put user in quotation marks. Without them it is a word of PostgreSQL and no name.', 'Use a table in the approved PostgreSQL schema.',
     'Put the names in quotation marks.', 'The JDBC operation did not complete. Review the driver and connection settings.']);
   api.dispose();

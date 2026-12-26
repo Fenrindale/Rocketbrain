@@ -150,7 +150,7 @@ function consoles(overrides = {}) {
   const adapter = { list: () => [{ id: 'ora-1', revision: 'r1', profile: { name: 'Orders', schema: 'SHOP' } }], session: () => connected ? { profileId: 'ora-1', revision: 'r1' } : null,
     consoleRoute: request => { ran.push(['route', request]); return { profile: { jar: 'x' }, credential: { url: 'jdbc:oracle:thin:@//h/s', user: 'u', password: 'p' }, database: 'SHOP' }; }, closeSaved() { connected = false; } };
   const live = createLiveConsoles({ execute: async (...call) => { ran.push(call); if (call[0] === 'rocketbrain.oracle.openSaved') connected = overrides.answers !== false; },
-    database: { openLiveConsole: async (record, options) => { opened.push({ record, options }); return 'opened'; }, describeEditorFile: uri => uri.profile }, sources: { source: given => ({ ...given, close: async () => {} }) },
+    database: { openLiveConsole: async (record, options) => { opened.push({ record, options }); return overrides.open?.() ?? 'opened'; }, describeEditorFile: uri => uri.profile }, sources: { source: given => ({ ...given, close: async () => {} }) },
     sqlite: { file: () => null }, sqliteAdapter: { list: () => [{ id: 'lite-1', revision: 'r1', profile: { name: 'Local', file: 'C:/data/local.sqlite' } }] }, adapters: { oracle: adapter }, isTrusted: () => overrides.trusted !== false });
   return { live, ran, opened };
 }
@@ -179,6 +179,24 @@ test('a console connects its data source first and stops when no password is giv
   assert.equal(await refused.live.openConsole(refused.live.find('ora-1'), {}), undefined);
   assert.equal(refused.opened.length, 0);
   await assert.rejects(live.openConsole({ ...live.find('ora-1'), revision: 'old' }, {}), /The data source changed/u);
+});
+
+test('a statement that runs while its console still connects goes on with that connection', async () => {
+  const waiting = [], { live, opened } = consoles({ open: () => new Promise((resolve, reject) => { waiting.push({ resolve, reject }); }) });
+  const lite = live.find('lite-1'), options = { fileUri: 'file:///d.sql', right: false, preview: false, shown: true };
+  const quiet = live.openConsole(lite, options), run = live.openConsole(live.find('lite-1'), { ...options });
+  await new Promise(setImmediate);
+  assert.equal(opened.length, 1, 'one connection, not one for each');
+  const other = live.openConsole(lite, { ...options, fileUri: 'file:///e.sql' });
+  await new Promise(setImmediate);
+  assert.equal(opened.length, 2, 'another console has its own');
+  waiting[0].resolve('one'); waiting[1].resolve('two');
+  assert.deepEqual(await Promise.all([quiet, run, other]), ['one', 'one', 'two']);
+  // One that failed is over: the next run tries again.
+  const failed = live.openConsole(lite, options); await new Promise(setImmediate); waiting[2].reject(Error('away'));
+  await assert.rejects(failed, /away/u);
+  const again = live.openConsole(lite, options); await new Promise(setImmediate); waiting[3].resolve('three');
+  assert.equal(await again, 'three');
 });
 
 test('the menu of a data source row works for every engine', async () => {

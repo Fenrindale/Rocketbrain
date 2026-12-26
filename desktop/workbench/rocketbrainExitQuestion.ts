@@ -78,7 +78,7 @@ export function connectExitQuestion(host: ExitQuestionHost): { dispose(): void }
 		};
 		layer.hidden = waits(); (root.parentElement ?? root).append(layer);
 		const watch = view.MutationObserver && new view.MutationObserver(sync); watch?.observe(root, { childList: true }); document.addEventListener('focusin', focused);
-		try { return await show({ root, layer, closeDialog: undefined, ...host.focusBack && { focusBack: host.focusBack } } as GitDialogHost); }
+		try { return await show({ root, layer, closeDialog: undefined, ...host.focusBack && { focusBack: host.focusBack } } as Partial<GitDialogHost> as GitDialogHost); }
 		finally { watch?.disconnect(); document.removeEventListener('focusin', focused); layer.remove(); if (below?.isConnected) below.focus(); }
 	};
 	// Alt+F4 while the question is open does not open it twice.

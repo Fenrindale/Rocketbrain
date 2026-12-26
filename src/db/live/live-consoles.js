@@ -4,6 +4,7 @@ const { LiveConsoleService } = require('./console-service');
 const { runStatements } = require('../run-statements');
 const { createSqliteSource } = require('./sqlite-source');
 const { notConnected } = require('../row-source');
+const { sharedAttempt } = require('../source-queue');
 const { dialectOf } = require('./jdbc-source');
 
 // Engine, the name DataGrip gives it, the kind of its row in Database Explorer, and the command that asks for its password.
@@ -71,8 +72,12 @@ function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdap
     // Two consoles of a source share its process, so closing one leaves the other.
     return () => ({ ...sources.source({ engine: item.engine, dialect: item.dialect, profile: route.profile, credential: route.credential, database: route.database }), close: async () => {} });
   }
+  // A file has one connection. A statement that runs while its console still connects goes on with that one, as in the original.
+  const openings = new Map();
+  const openConsole = (item, options) => options?.fileUri === undefined ? connectConsole(item, options) :
+    sharedAttempt(openings, JSON.stringify([item.id, item.revision, options.fileUri]), { ...options }, () => connectConsole(item, options));
   /** Opens the console file of a data source with a connection of its own. */
-  async function openConsole(item, options) {
+  async function connectConsole(item, options) {
     const connect = await connector(item);
     if (!connect) return undefined;
     return database.openLiveConsole({ profile: { id: item.id, name: item.name }, label: item.name, endpoint: item.endpoint ?? item.label, routeKey: `${item.engine}:${item.id}:${item.revision}`,

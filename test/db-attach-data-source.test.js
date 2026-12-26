@@ -100,7 +100,9 @@ test('an attached SQL file names its data source and opens a session of it as a 
       getSessionState: () => ({ connected: true, database: 'main', connectionId: 1, readOnly: false, autocommit: true, inTransaction: false,
         outcomeUnknown: false, needsReconnect: false }) }) });
   await assert.rejects(api.openLiveConsole(source(second, 'two.sqlite'), { fileUri: uri.toString(), shown: true }), 'a session of another data source is refused');
-  const opened = await api.openLiveConsole(source(first, 'one.sqlite'), { fileUri: uri.toString(), shown: true });
+  // Two at once: one is the session of the file, and the other ends at once instead of taking its place.
+  const [opened, late] = await Promise.allSettled([api.openLiveConsole(source(first, 'one.sqlite'), { fileUri: uri.toString(), shown: true }), api.openLiveConsole(source(first, 'late'), { fileUri: uri.toString(), shown: true })]).then(made => [made[0].value, made[1]]);
+  assert.match(late.reason.message, /already has a live session/u); assert.deepEqual(closed.splice(0), ['late']);
   assert.equal(opened.uri, uri.toString());
   assert.equal(api.describeEditorFile(uri).database, 'main');
   assert.deepEqual(await api.attachSqlFile(uri, { id: first, name: 'one.sqlite' }), { state: 'attached', uri: uri.toString(), profileId: first }, 'the same data source again changes nothing');

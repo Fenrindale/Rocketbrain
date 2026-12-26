@@ -103,7 +103,7 @@ test('on Windows a file whose path the editor would garble is opened by the path
   assert.deepEqual([opened, started], [plain, other]);
   await assert.rejects(open(other[0], { start: async () => { throw Error('Exit code 1'); } }), /^Error: 램프\.txt could not be opened\./u);
   // Other systems take the address of any file.
-  await open('/home/solo/램프 #1.txt', { windows: false }); assert.equal(opened.at(-1), '/home/solo/램프 #1.txt');
+  await open('/srv/files/램프 #1.txt', { windows: false }); assert.equal(opened.at(-1), '/srv/files/램프 #1.txt');
 });
 
 test('the path is no part of the command line, and the application is started as from the Explorer, not as a process of the editor', () => {

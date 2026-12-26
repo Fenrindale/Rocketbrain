@@ -14523,7 +14523,7 @@ class RocketbrainWorkbench {
 			} });
 		const renderNavigation = () => {
 			const term = search.value.trim().toLocaleLowerCase();
-			const isIn = (page: SettingsPage) => page.path.join(' ').toLocaleLowerCase().includes(term) || page.searchText?.().toLocaleLowerCase().includes(term);
+			const isIn = (page: typeof pages[number]) => page.path.join(' ').toLocaleLowerCase().includes(term) || page.searchText?.().toLocaleLowerCase().includes(term);
 			const hasInspection = inspectionsPage.seek(term, pages.some(page => page.id === 'editor-inspections' && isIn(page)), () => { if (!closed && search.value.trim().toLocaleLowerCase() === term) renderNavigation(); });
 			const visible = pages.filter(page => !term || isIn(page) || page.id === 'editor-inspections' && hasInspection ||
 				page.fields.some(field => `${field.section || ''} ${field.label} ${field.key}`.toLocaleLowerCase().includes(term)));
