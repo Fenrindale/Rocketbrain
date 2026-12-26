@@ -25,7 +25,7 @@ function plainDefinition(table) {
 }
 
 /**
- * `database`: the API of database-workbench.js. `live()`: the live data sources. `definition({ family, item, schema, name, kind })`: the
+ * `database`: the API of database-workbench.js. `live()`: the live data sources. `definition({ family, id, item, schema, name, kind })`: the
  * definition text of a table where one can be read, else undefined. `nameOf(id)`: the name of a saved data source.
  */
 function registerFullTextSearch(vscode, { context, database, live, definition, nameOf = () => undefined }) {
@@ -197,8 +197,9 @@ function registerFullTextSearch(vscode, { context, database, live, definition, n
 					if (!own.length) continue;
 					const counted = (statement, rows, truncated) => { if (rows > 0) found.push({ ...statement, count: rows >= request.limit || truncated ? `${request.limit}+` : String(rows) }); };
 					if (source.family === 'mysql') {
+						connectedProfile(database, source);
 						await database.lendCatalogService(db => db.searchRows(own.map(item => item.sql.replace(/;\s*$/u, '')), { maxRows: request.limit, cancellation,
-							each: (index, result) => { if (result) counted(own[index], result.rows.length, result.truncated); } }), { assertSource: () => { connectedProfile(database, source); } });
+							each: (index, result) => { if (result) counted(own[index], result.rows.length, result.truncated); } }), { sourceId: source.id, assertSource: () => { connectedProfile(database, source); } });
 						continue;
 					}
 					const item = live()?.find(source.id);
@@ -224,7 +225,7 @@ function registerFullTextSearch(vscode, { context, database, live, definition, n
 			const uri = `${SCHEME}:/${encodeURIComponent(item.source.id)}/${encodeURIComponent(item.shown)}/${encodeURIComponent(item.table.name)}.sql`;
 			// Another source may have been connected since.
 			const isHere = item.source.family !== 'mysql' || isConnectedSource(database, item.source.id);
-			const text = (isHere ? await definition?.({ family: item.source.family, item: live()?.find(item.source.id), schema: item.schema, name: item.table.name, kind: item.table.kind }).catch(() => undefined) : undefined) ?? plainDefinition(item.table);
+			const text = (isHere ? await definition?.({ family: item.source.family, id: item.source.id, item: live()?.find(item.source.id), schema: item.schema, name: item.table.name, kind: item.table.kind }).catch(() => undefined) : undefined) ?? plainDefinition(item.table);
 			texts.set(vscode.Uri.parse(uri).toString(), text);
 			const lines = text.split('\n'), at = lines.findIndex(line => /^create (?:table|view)/u.test(line)), column = at < 0 ? -1 : lines[at].indexOf(item.table.name);
 			places.push({ uri, line: at + 1 || 1, column: column + 1 || 1, endLine: at + 1 || 1, endColumn: column < 0 ? 1 : column + 1 + item.table.name.length, type: 'Usage in Database Schema',

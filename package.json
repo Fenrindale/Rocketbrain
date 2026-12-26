@@ -2511,7 +2511,7 @@
         { "command": "rocketbrain.db.projectAnalysis.excludeFile", "when": "false" },
         { "command": "rocketbrain.db.projectAnalysis.includeFile", "when": "false" },
         { "command": "rocketbrain.desktop.checkForUpdates", "when": "rocketbrain.desktopUpdaterAvailable" },
-        { "command": "rocketbrain.connections.disconnectSelectedSource", "when": "rocketbrain.connections.sourceSelected && isWorkspaceTrusted" },
+        { "command": "rocketbrain.connections.disconnectSelectedSource", "when": "rocketbrain.databaseSourceConnected && isWorkspaceTrusted" },
         { "command": "rocketbrain.recovery.repairIde", "when": "rocketbrain.workspaceMode == intellij" },
         { "command": "rocketbrain.recovery.repairFile", "when": "rocketbrain.workspaceMode == intellij && rocketbrain.project.fileSelected" },
         { "command": "rocketbrain.recovery.invalidateCaches", "when": "rocketbrain.workspaceMode == intellij" },

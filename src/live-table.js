@@ -63,8 +63,8 @@ function fieldChoices(dialect, columns) {
  * `memory` keeps the WHERE and ORDER BY of a table: { read(key), write(key, value) }.
  */
 class LiveTables {
-  constructor({ results, grid, trusted = () => true, pageSize = () => 500, memory = { read: () => undefined, write: () => {} } }) {
-    Object.assign(this, { results, grid, trusted, pageSize, memory });
+  constructor({ results, grid, trusted = () => true, pageSize = () => 500, memory = { read: () => undefined, write: () => {} }, sessionsChanged = () => {} }) {
+    Object.assign(this, { results, grid, trusted, pageSize, memory, sessionsChanged });
     this.tables = new Map(); this.kept = new Map(); this.disposed = false; this.chosen = 0;
   }
   has(id) { return this.tables.has(id); }
@@ -78,14 +78,14 @@ class LiveTables {
   async open(request) {
     if (this.disposed || !this.trusted()) throw Error('Trust this workspace to open table data.');
     const { key, server } = request, record = this.results.tableRecord(key), held = record ? this.tables.get(record.id) : this.kept.get(key)?.item;
-    if (held && server !== undefined && held.server !== undefined && held.server !== server) {
+    if (held && held.server !== server) {
       const { inTransaction, outcomeUnknown } = this._state(held) ?? {};
       if (inTransaction || outcomeUnknown || record?.hasDraft || record?.review || record?.bulkDraft || record?.editBusy) {
         // The tab says itself what is left to do there.
         await this._open({ key });
         throw Error('This table is still open with the rows of the server its data source had before, and has changes that are not committed. Commit them or roll them back, then open the table again.');
       }
-      this._drop(held); void held.service.dispose().catch(() => {});
+      this._drop(held); void held.service.dispose().catch(() => {}); this.sessionsChanged();
     }
     return this._open(request);
   }
@@ -93,6 +93,7 @@ class LiveTables {
   async _open({ key, server, source, table, schema, kind, dialect, createService, openDefinition, openRelated, changed = () => {}, where, column }) {
     const existing = this.results.tableRecord(key);
     if (existing) {
+      if (source) this.results.nameTableSource(existing.id, source.name);
       this.results.openTablePanel(existing.id);
       const item = this.tables.get(existing.id);
       if (item && where !== undefined) await this._apply(item, { where }, true);
@@ -104,6 +105,7 @@ class LiveTables {
     item.service ??= createService({ reportSession: () => this._observed(item) });
     this.kept.delete(key);
     if (where !== undefined) item.where = where;
+    if (source) item.source = source;
     Object.assign(item, { total: undefined, limit: this.pageSize(), name: item.name ?? quoteName(item.table, item.dialect) });
     item.counter = () => {
       const sql = ['SELECT COUNT(*)', `FROM ${item.name} t`, item.where && `WHERE ${item.where}`].filter(Boolean).join('\n') + '\n';
@@ -143,7 +145,7 @@ class LiveTables {
   async _connect(item) {
     if (item.connected) return;
     const { database } = await item.service.openSession(SESSION, { readOnly: false });
-    Object.assign(item, { connected: true, database, });
+    Object.assign(item, { connected: true, database }); this.sessionsChanged();
     // A table of another schema than the connection's own needs its schema in the statements. How names are written is known now as well.
     item.name = [item.schema && database && item.schema !== database && item.schema, item.table].filter(Boolean).map(name => quoteName(name, item.dialect, item.service.naming)).join('.');
   }
@@ -203,6 +205,7 @@ class LiveTables {
   _state(item) { try { return item.service.getSessionState(SESSION); } catch { return undefined; } }
   /** A tab whose connection was closed shows it at once, not only when its user presses Commit. */
   _observed(item) {
+    this.sessionsChanged();
     const record = this.tables.get(item.id) === item ? this._record(item.id) : undefined, state = this._state(item);
     // What was under way at that moment tells it itself, and what was only read looks here again when it has failed.
     if (!record?.sessionState?.connected || !state || state.connected || state.busy) return;
@@ -308,6 +311,7 @@ class LiveTables {
     this.grid.forget(id);
     if (!this.disposed && this._state(item)?.inTransaction) this.kept.set(item.key, { item });
     else void item.service.dispose().catch(() => {});
+    this.sessionsChanged();
   }
   _drop(item) { this.tables.delete(item.id); this.kept.delete(item.key); this.grid.forget(item.id); this.results.dropTableResult(item.id); }
   /** Closes the tables of one data source with their transactions, or all of them. */
@@ -315,6 +319,7 @@ class LiveTables {
     const closing = [...this.tables.values(), ...[...this.kept.values()].map(entry => entry.item)].filter(item => sourceId === undefined || item.source.id === sourceId);
     for (const item of closing) this._drop(item);
     await Promise.allSettled(closing.map(item => item.service.dispose()));
+    if (closing.length) this.sessionsChanged();
   }
   async dispose() { this.disposed = true; await this.closeSource(); }
 }

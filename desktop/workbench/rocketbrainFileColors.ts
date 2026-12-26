@@ -1,3 +1,4 @@
+import { NotificationText } from '../../platform/notification/common/notificationMessage.js';
 import { copyFileColors, fileColorBuiltInScopes, fileColorNames } from './rocketbrainSettingsCatalog.js';
 import type { FileColorsState } from './rocketbrainSettingsCatalog.js';
 // BEGIN ROCKETBRAIN FILE COLORS
@@ -263,6 +264,10 @@ export function createFileColorsPage(host: any, ctx: FileColorsPageContext) {
 // over their elements (desktop/file-color-rows.cjs).
 
 export const dataSourceColorsCommand = 'rocketbrain.desktop.dataSourceColors';
+// The state of the data source rows (docs/desktop-04980-data-sources.md): { '1/<row id>': 'busy' | 'connected' | 'open' }. 'busy': a turning mark in
+// place of the icon. 'connected': the green dot of a console or a data tab that holds a connection. 'open': only Database Explorer itself is
+// connected, which shows no mark. A row without a word has no connection.
+export const dataSourceStatesCommand = 'rocketbrain.desktop.dataSourceStates';
 export const dataSourceColorsView = 'rocketbrain.databases';
 export const attachedFileColorsView = 'rocketbrain.dbFiles';
 export const dataSourceColorNames = ['blue', 'teal', 'green', 'yellow', 'orange', 'red', 'purple', 'gray'] as const;
@@ -319,8 +324,17 @@ const readMessage = (value: unknown): DataSourceColorsMessage | undefined => {
 		objects: record(message.objects), files: record(message.files) };
 };
 
+// The balloon of a data source that could not be connected or read: its name in bold and below it what the driver said. A notification of Code OSS
+// has no title, so the name is a link of its own, which rocketbrainWorkbench.css shows as one and which cannot be pressed.
+export const sourceBalloonCommand = 'rocketbrain.desktop.sourceBalloon', balloonTitleLink = 'command:rocketbrain.desktop.balloonTitle';
+export const sourceBalloon = (value: unknown): NotificationText | undefined => {
+	const { title, text } = (value ?? {}) as { title?: unknown; text?: unknown };
+	return typeof title === 'string' && title && typeof text === 'string' && text
+		? NotificationText.concat(NotificationText.link(title.slice(0, 200), balloonTitleLink, title.slice(0, 200)), ` ${text.slice(0, 1000)}`) : undefined;
+};
+
 export function createDataSourceColorPainter(ctx: DataSourceColorContext) {
-	let message: DataSourceColorsMessage = { colors: {}, rows: {}, resources: {} };
+	let message: DataSourceColorsMessage = { colors: {}, rows: {}, resources: {} }, states: Record<string, string> = {};
 	// The parent of each row the tree has drawn: a row below a data source finds its data source through them.
 	const parents = new Map<string, string>();
 	const rows = new Set<WeakRef<HTMLElement>>(), seen = new WeakSet<HTMLElement>();
@@ -358,9 +372,13 @@ export function createDataSourceColorPainter(ctx: DataSourceColorContext) {
 		if (color) { element.dataset.rbFolderColor = ''; element.style.setProperty('--rb-folder-color', color); }
 		else if (element.dataset.rbFolderColor !== undefined) { delete element.dataset.rbFolderColor; element.style.removeProperty('--rb-folder-color'); }
 	};
+	const paintState = (element: HTMLElement) => {
+		const state = states[element.dataset.rocketbrainItem ?? ''];
+		if (state) element.dataset.rbSourceState = state; else delete element.dataset.rbSourceState;
+	};
 	const paintRow = (element: HTMLElement) => {
 		const found = colorOfHandle(element.dataset.rocketbrainItem);
-		paintColor(element, found?.owner, found?.color, on(dataSourceColorSettings.explorer)); paintFolder(element);
+		paintColor(element, found?.owner, found?.color, on(dataSourceColorSettings.explorer)); paintFolder(element); paintState(element);
 	};
 	const paintTab = (element: HTMLElement) => paint(element, message.resources[element.dataset.rocketbrainResource ?? ''], on(dataSourceColorSettings.tabs));
 	// A row of the Files window of an SQL file attached to a data source: its color, where its tab shows it
@@ -387,6 +405,11 @@ export function createDataSourceColorPainter(ctx: DataSourceColorContext) {
 			const next = readMessage(value); if (!next) return;
 			message = next; this.refresh();
 		},
+		states(value: unknown): void {
+			if (!value || typeof value !== 'object') return;
+			states = Object.fromEntries(Object.entries(value).filter(([, state]) => ['busy', 'connected', 'open'].includes(state)));
+			each(element => { if (element.dataset.rocketbrainView === dataSourceColorsView) paintState(element); });
+		},
 		refresh(): void {
 			each(element => element.dataset.rocketbrainResource !== undefined ? paintTab(element) : isFileRow(element) ? paintFileRow(element) : paintRow(element));
 			paintToolbar();
@@ -403,13 +426,13 @@ export function createDataSourceColorPainter(ctx: DataSourceColorContext) {
 			if (!handle || message.rows[handle] || message.folders?.[handle] || sourceOfHandle(parents.get(handle)) === undefined) return undefined;
 			return message.objects?.[handle] ?? 'auto';
 		},
-		// What Move offers on a data source row; undefined for another row.
-		movesOfRow(handle: string | undefined): { up: boolean; down: boolean; inFolder: boolean } | undefined {
+		// What Move offers on a data source row, and whether Deactivate has something to end there; undefined for another row.
+		movesOfRow(handle: string | undefined): { up: boolean; down: boolean; inFolder: boolean; connected: boolean } | undefined {
 			const flags = handle !== undefined ? message.moves?.[handle] : undefined;
-			return flags === undefined ? undefined : { up: flags.includes('u'), down: flags.includes('d'), inFolder: flags.includes('f') };
+			return flags === undefined ? undefined : { up: flags.includes('u'), down: flags.includes('d'), inFolder: flags.includes('f'), connected: handle! in states };
 		},
 		dispose(): void {
-			each(element => { paint(element, undefined, false); delete element.dataset.rbFolderColor; element.style.removeProperty('--rb-folder-color'); }); rows.clear(); parents.clear();
+			each(element => { paint(element, undefined, false); delete element.dataset.rbSourceState; delete element.dataset.rbFolderColor; element.style.removeProperty('--rb-folder-color'); }); rows.clear(); parents.clear();
 			if (toolbar) paint(toolbar.row, undefined, false); toolbar = undefined;
 		},
 	};

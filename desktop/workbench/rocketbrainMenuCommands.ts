@@ -555,7 +555,7 @@ export function connectMenuCommands(host: MenuCommandsHost) {
 				return [...item.separator ? ['-' as const] : [], { title: item.label, ...item.shortcut ? { key: item.shortcut } : {}, ...item.rows ? { rows: item.rows.flatMap(entry) } : command ? { run: () => act(command.c, ...command.a === undefined ? [] : [command.a]) } : {} }];
 			};
 			const filter = () => { closeQuick = showKindFilter(host.root, point, options.kinds, hidden => set('hiddenKinds', hidden)); };
-			closeQuick?.(); closeQuick = showRecordedMenu(host.root, point, 'Quick Actions', databaseQuickActions(kind, rows.flatMap(entry), databaseViewOptionRows(options, set, filter), /\.(?:table|view|column|key|foreignKey|index|check)\b/u.test(String(contexts.getContextKeyValue('rocketbrain.databaseTreePlace'))), act));
+			closeQuick?.(); closeQuick = showRecordedMenu(host.root, point, 'Quick Actions', databaseQuickActions(kind, rows.flatMap(entry), databaseViewOptionRows(options, set, filter), /\.(?:table|view|column|key|foreignKey|index|check)\b/u.test(String(contexts.getContextKeyValue('rocketbrain.databaseTreePlace'))), act, contexts.getContextKeyValue('rocketbrain.databaseSourceConnected') === true));
 		});
 		on('rocketbrain.desktop.databaseNew', 'New', () => newIn(false));
 		on('rocketbrain.desktop.databaseToolbarNew', 'New', () => newIn(true));

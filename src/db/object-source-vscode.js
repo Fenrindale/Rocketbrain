@@ -13,6 +13,7 @@ const { placeOf } = require('./table-ddl');
 const { isApplicationSchema, limits: viewImpactLimits } = require('./view-impact');
 const { registerViewImpact } = require('./view-impact-vscode');
 const { registerCatalogUsages } = require('./catalog-usages-vscode');
+const { sourcesOf } = require('./front-source');
 
 const scheme = 'rocketbrain-object-source';
 
@@ -29,37 +30,82 @@ function managedTablePath(object, sourceLabel) {
 const maxDocuments = 16;
 const invalidated = '-- This database source is no longer available on the current connection. Open the object source again.';
 
+/**
+ * The texts of the objects of the MySQL and MariaDB data sources, read over the connection of their source. Who asks names it with
+ * { sourceId }. Without one the source in front is meant; an id nobody knows, also undefined, is an error and never that one.
+ */
 function registerObjectSources(vscode, { database, captureFileUsages, savedSourceCount, desktop = false }) {
   const changed = new vscode.EventEmitter(), documents = new Map();
-  let generation = 0, disposed = false;
-  let inspectionTail = Promise.resolve();
-  let inspections = 0;
+  const sources = sourcesOf(database, id => vscode.commands.executeCommand('rocketbrain.connections.connect', id));
+  // For each source: a number that changes with its connection, the line its questions wait in, and how many do.
+  const lanes = new Map();
+  let disposed = false;
 
-  function check(frame) {
+  function laneOf(id) {
+    let lane = lanes.get(id);
+    if (!lane) lanes.set(id, lane = { generation: 0, tail: Promise.resolve(), pending: 0 });
+    return lane;
+  }
+  /** The part of a request that names its source, if it does. */
+  const named = request => Object.hasOwn(Object(request), 'sourceId') ? { sourceId: request.sourceId } : {};
+  function sourceOf(options) {
+    if (Object.hasOwn(Object(options), 'sourceId')) return sources.record(options.sourceId).id;
+    const front = sources.front();
+    if (!front) throw Error('Connect to MySQL or MariaDB in a trusted workspace first.');
+    return front.id;
+  }
+  /** What the answers of one source are held to: they belong together while its connection is the same. */
+  const frameOf = sourceId => ({ sourceId, generation: laneOf(sourceId).generation });
+  const isCurrent = frame => !disposed && vscode.workspace.isTrusted && laneOf(frame.sourceId).generation === frame.generation;
+
+  function checkOpen() {
     if (disposed || !vscode.workspace.isTrusted) throw Error('Open a trusted workspace to read object source.');
-    if (frame !== generation) throw Error('The metadata connection changed. Browse object source again.');
+  }
+  function check(frame) {
+    checkOpen();
+    if (!isCurrent(frame)) throw Error('The metadata connection changed. Browse object source again.');
+  }
+  /** Begins a row of questions to one source, which is connected first. */
+  async function begin(options) {
+    checkOpen();
+    const id = sourceOf(options);
+    await sources.connect(id, { front: false });
+    return frameOf(id);
   }
 
-  function inspect(action, frame = generation, assertActive = () => {}, reportStage = () => {}) {
-    check(frame);
+  /**
+   * Runs action(query, context) over the connection of a source: that of `frame` where the question belongs to earlier ones, or else the
+   * one `options` names, which is connected first. With `quiet` nobody is asked for a password, and no other source loses its connection.
+   * Each source answers one question at a time, and none waits for those of another.
+   */
+  async function inspect(action, { frame, assertActive = () => {}, reportStage = () => {}, quiet = false, ...options } = {}) {
+    checkOpen();
+    const sourceId = frame?.sourceId ?? sourceOf(options), lane = laneOf(sourceId);
+    // The connection there is now, for a question that came without a frame.
+    let at = frame ?? (sources.record(sourceId).db ? frameOf(sourceId) : undefined);
+    if (at) check(at);
     assertActive();
-    if (inspections >= maxDocuments) throw Error('Finish the pending object source inspections before requesting more.');
-    inspections++;
-    const request = inspectionTail.then(() => {
-      check(frame);
+    if (lane.pending >= maxDocuments) throw Error('Finish the pending object source inspections before requesting more.');
+    lane.pending++;
+    const request = lane.tail.then(async () => {
+      if (at) check(at); else checkOpen();
       assertActive();
       reportStage('acquire-live-catalog');
-      return database.withDatabaseAdmin(async lease => {
+      if (!frame) {
+        await sources.connect(sourceId, { quiet, front: false });
+        at = frameOf(sourceId);
+      }
+      return sources.lend(sourceId, async ({ db, record, guard }) => {
         let connection;
         const query = async (sql, values) => {
-          check(frame);
+          check(at);
           assertActive();
-          if (!lease.guard()) throw Error('The metadata connection changed. Browse object source again.');
-          const result = await lease.db._metadataQuery(sql, values);
-          check(frame);
+          if (!guard()) throw Error('The metadata connection changed. Browse object source again.');
+          const result = await db._metadataQuery(sql, values);
+          check(at);
           assertActive();
-          const current = lease.db._metadataSession.connection;
-          if (!lease.guard() || !current || connection && current !== connection) {
+          const current = db._metadataSession.connection;
+          if (!guard() || !current || connection && current !== connection) {
             throw Error('The metadata connection changed. Browse object source again.');
           }
           connection = current;
@@ -67,36 +113,36 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
         };
         reportStage('confirm-live-catalog-context');
         const value = await action(query, await contextOf(query));
-        return { value, epoch: lease.epoch };
-      });
+        return { value, epoch: record.epoch, frame: at };
+      }, { quiet });
     });
-    const finished = request.finally(() => { inspections--; });
-    inspectionTail = finished.catch(() => {});
+    const finished = request.finally(() => { lane.pending--; });
+    lane.tail = finished.catch(() => {});
     return finished;
   }
 
-  async function list(request, frame) {
-    const { value } = await inspect(async (query, context) => ({ ...context, ...await listNames(query, context, request) }), frame);
+  async function list({ sourceId: _own, ...request }, options) {
+    const { value } = await inspect(async (query, context) => ({ ...context, ...await listNames(query, context, request) }), options);
     return value;
   }
 
-  async function confirmObjectReference(object, assertCurrent) {
+  async function confirmObjectReference(object, assertCurrent, options) {
     if (!['procedure', 'function'].includes(object.kind)) return;
     const { value } = await inspect((query, context) => listNames(query, context,
-      { schema: object.schema, kind: object.kind, prefix: object.name }), generation, assertCurrent);
+      { schema: object.schema, kind: object.kind, prefix: object.name }), { ...options, assertActive: assertCurrent, quiet: true });
     const matching = value.items.filter(item => item.name.toLowerCase() === object.name.toLowerCase());
     if (matching.length === 1) return { object: matching[0], observed: true };
   }
 
   function captureNavigationTarget(document) {
-    const key = document?.uri.toString(), retained = documents.get(key), frame = generation;
+    const key = document?.uri.toString(), retained = documents.get(key), frame = retained && !retained.sourceAlive ? frameOf(retained.sourceId) : undefined;
     if (retained?.external && !retained.external.shown?.()) return;
     if (retained?.sourceAlive && !retained.sourceAlive()) return;
     const original = retained?.source.replaceAll('\r\n', '\n');
     const rawSource = retained?.rawSource;
     const matches = () => !document.isClosed && document.getText().replaceAll('\r\n', '\n') === original;
     if (retained?.presentation !== 'source' || !matches()) return;
-    return { object: { ...retained.object }, assertCurrent() {
+    return { object: { ...retained.object }, ...retained.sourceId !== undefined && { sourceId: retained.sourceId }, assertCurrent() {
       if (retained.sourceAlive) {
         if (!retained.sourceAlive()) throw Error('The database profile changed. Open the object source again.');
         if (retained.external && !retained.external.shown()) throw Error('Database Explorer shows another data source. Open the object source again.');
@@ -135,8 +181,10 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     return [...documents.keys()].find(key => !shown.has(key)) ?? documents.keys().next().value;
   }
 
-  async function retainDocument(value, epoch, frame, exact, assertActive = () => {}, presentation = 'source', sqlMode, sourceAlive, sourceLabel, singleSourceTitle = false, managedOrigin) {
-    check(frame);
+  /** `frame`: that of the connection the text was read over. One with a `sourceAlive` of its own has none. */
+  async function retainDocument(value, epoch, frame, exact, assertActive = () => {}, presentation = 'source', sqlMode, sourceAlive, sourceLabel, singleSourceTitle = false, managedOrigin, sourceId = frame?.sourceId) {
+    const checkFrame = () => sourceAlive ? checkOpen() : check(frame);
+    checkFrame();
     assertActive();
     const identity = JSON.stringify(value.object);
     const existing = [...documents.values()].find(item => item.epoch === epoch && item.identity === identity &&
@@ -157,7 +205,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     if (!retained) {
       while (documents.size >= maxDocuments) forget(leastNeeded());
       retained = { object: { ...value.object }, identity, uri, epoch, presentation, sourceLabel, singleSourceTitle,
-        source: value.source, rawSource: value.rawSource, dialect: value.dialect, settings: value.settings, sqlMode, sourceAlive, managedOrigin };
+        source: value.source, rawSource: value.rawSource, dialect: value.dialect, settings: value.settings, sqlMode, sourceAlive, managedOrigin, sourceId };
       documents.set(key, retained);
     } else {
       retained.dialect = value.dialect;
@@ -174,7 +222,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
       if (sourceLabel && presentation === 'source' && document.languageId !== 'sql') {
         document = await vscode.languages.setTextDocumentLanguage(document, 'sql');
       }
-      check(frame);
+      checkFrame();
       assertActive();
       if (documents.get(key) !== retained) throw Error('The database definition changed while opening it. Resolve it again.');
       const documentKey = document.uri.toString();
@@ -190,8 +238,8 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     }
   }
 
-  async function open(object, frame = generation, navigation) {
-    const { value, epoch } = await inspect((query, context) => loadSource(query, context, object), frame);
+  async function open(object, options, navigation) {
+    const { value, epoch, frame } = await inspect((query, context) => loadSource(query, context, object), options);
     if (navigation?.hash && textHash(value.source) !== navigation.hash) throw Error('The database definition changed. Search again.');
     if (navigation?.settingsHash && textHash(JSON.stringify(value.settings)) !== navigation.settingsHash) {
       throw Error('The database definition settings changed. Search again.');
@@ -208,12 +256,11 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     return { ...value, documentUri: document.uri.toString() };
   }
 
-  async function definition({ object, member, sqlMode }, assertActive = () => {}, reportStage = () => {}) {
-    const frame = generation;
-    const { value, epoch } = await inspect((query, context) => {
+  async function definition({ object, member, sqlMode, ...request }, assertActive = () => {}, reportStage = () => {}) {
+    const { value, epoch, frame } = await inspect((query, context) => {
       reportStage('read-live-object-source');
       return loadSource(query, context, object);
-    }, frame, assertActive, reportStage);
+    }, { ...named(request), assertActive, reportStage, quiet: true });
     reportStage('find-definition-anchor');
     const anchor = ddlDefinitionLocation(value, member, sqlMode);
     if (!anchor) return undefined;
@@ -246,7 +293,6 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
       }, assertSelection);
     assertSelection();
     if (!sourceAlive()) return;
-    const frame = generation;
     const active = () => {
       assertSelection();
       if (!sourceAlive()) throw Error('The managed database session changed. Resolve the definition again.');
@@ -258,7 +304,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     const displayed = observedTable ? { ...value, rawSource: value.source, source: value.displayText } : value;
     const anchor = ddlDefinitionLocation(displayed, member, sqlMode);
     if (!anchor) return;
-    const target = await retainDocument(displayed, sourceKey, frame, true, active, 'source', sqlMode, sourceAlive,
+    const target = await retainDocument(displayed, sourceKey, undefined, true, active, 'source', sqlMode, sourceAlive,
       observedTable ? sourceLabel : undefined, singleSourceTitle, document);
     active();
     if (target.getText() !== displayed.source) throw Error('The database definition changed. Resolve it again.');
@@ -272,29 +318,29 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     const target = ddlUsageTargetAt(retained, document.offsetAt(position), retained.sqlMode);
     if (!target) return [];
     const version = document.version;
-    const frame = generation;
-    const isCurrent = () => !disposed && frame === generation && vscode.workspace.isTrusted && !token?.isCancellationRequested &&
+    const frame = frameOf(retained.sourceId);
+    const isShown = () => isCurrent(frame) && !token?.isCancellationRequested &&
       !document.isClosed && version === document.version && documents.get(key) === retained && retained.source === document.getText();
-    if (!isCurrent()) return [];
+    if (!isShown()) return [];
     const routine = target.kind === 'routine';
     async function confirmRoutine() {
       try {
-        const assertActive = () => { if (!isCurrent()) throw Error('The retained routine source is no longer current.'); };
-        const { value, epoch } = await inspect((query, context) => loadSource(query, context, retained.object), frame, assertActive);
-        return isCurrent() && epoch === retained.epoch && value.source === retained.source && value.dialect === retained.dialect &&
+        const assertActive = () => { if (!isShown()) throw Error('The retained routine source is no longer current.'); };
+        const { value, epoch } = await inspect((query, context) => loadSource(query, context, retained.object), { frame, assertActive });
+        return isShown() && epoch === retained.epoch && value.source === retained.source && value.dialect === retained.dialect &&
           JSON.stringify(value.settings) === JSON.stringify(retained.settings);
       } catch {
         return false;
       }
     }
     if (routine && !await confirmRoutine()) {
-      if (isCurrent()) vscode.window.setStatusBarMessage('Open the current routine definition before finding usages.', 10000);
+      if (isShown()) vscode.window.setStatusBarMessage('Open the current routine definition before finding usages.', 10000);
       return [];
     }
     const captured = await captureFileUsages(target, token, routine ? { retainedRoutine: true } : undefined);
-    if (!isCurrent()) return [];
+    if (!isShown()) return [];
     if (routine && !await confirmRoutine()) {
-      if (isCurrent()) vscode.window.setStatusBarMessage('The routine definition changed during usage search. Open it again.', 10000);
+      if (isShown()) vscode.window.setStatusBarMessage('The routine definition changed during usage search. Open it again.', 10000);
       return [];
     }
     if (!captured.report.coverage.complete || captured.report.truncated) {
@@ -303,9 +349,8 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     return captured.report.references.map(ref => new vscode.Location(vscode.Uri.parse(ref.uri), new vscode.Range(ref.range.start, ref.range.end)));
   }
   async function columnOrigin(input, assertActive = () => {}) {
-    const frame = generation;
     const { traceColumnOrigin, originExplanation } = require('./sql-column-origin');
-    const { value, epoch } = await inspect((query, context) => traceColumnOrigin(query, context, input, assertActive), frame, assertActive);
+    const { value, epoch, frame } = await inspect((query, context) => traceColumnOrigin(query, context, input, assertActive), { ...named(input), assertActive, quiet: true });
     const { loaded, anchor, ...report } = value;
     const document = await retainDocument(loaded, epoch, frame, true, assertActive);
     if (document.getText() !== loaded.source) throw Error('The database definition changed. Resolve it again.');
@@ -348,7 +393,8 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
       if (current.source !== source) { current.source = source; changed.fire(uri); }
       return { ...result, documentUri: uri.toString() };
     }
-    return current.presentation === 'sequence' ? openSequenceDetails(current.object) : open(current.object);
+    const own = { sourceId: current.sourceId };
+    return current.presentation === 'sequence' ? openSequenceDetails(current.object, own) : open(current.object, own);
   }
 
   async function openManagedTableData(uri = vscode.window.activeTextEditor?.document.uri) {
@@ -386,45 +432,48 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     const { document, place } = await keepSourceDefinition(given);
     return new vscode.Location(document.uri, new vscode.Range(place, place));
   }
-  async function keepSourceDefinition({ key, object, source, read, openData, alive, shown }) {
+  async function keepSourceDefinition({ key, object, source, sourceId, read, openData, alive, shown }) {
     const { text, raw = text, at = 0, kind = object.kind, name = object.name, dialect, settings = {} } = await read();
     let single = false;
     try { single = savedSourceCount?.() === 1; } catch { /* Keep the name of the source in the title. */ }
     const value = { object: { ...object, kind, name }, source: text, rawSource: raw, dialect, settings };
-    const document = await retainDocument(value, 'external:' + key, generation, false, undefined, 'source', undefined, alive, source, single);
+    const document = await retainDocument(value, 'external:' + key, undefined, false, undefined, 'source', undefined, alive, source, single, undefined, sourceId);
     const retained = documents.get(document.uri.toString());
     if (retained) retained.external = { read, openData, shown };
     return { document, place: document.positionAt(at) };
   }
 
   /**
-   * Opens an object of the MySQL or MariaDB source that Database Explorer shows, with the caret on its name. `place` is { kind, name } of a
-   * part of a table, whose name gets the caret; one without a name there leaves it at the start. `owner` is the table of a trigger.
+   * Opens an object of a saved MySQL or MariaDB source, that in front when `options` names none, with the caret on its name. `place` is
+   * { kind, name } of a part of a table, whose name gets the caret; one without a name there leaves it at the start. `owner` is the table of a trigger.
    */
-  async function openTableDefinition(object, place, owner) {
-    const profile = database.activeConnectionProfile(), execute = (...command) => vscode.commands.executeCommand(...command);
-    const shown = () => database.activeConnectionProfile()?.id === profile.id;
-    const connect = async () => {
-      if (!shown()) await execute('rocketbrain.connections.connect', profile.id);
-      if (!shown()) throw Error('Connect ' + profile.name + ' in Database Explorer to read this table.');
+  async function openTableDefinition(object, place, owner, options) {
+    checkOpen();
+    const { id: sourceId, profile } = sources.record(sourceOf(options)), shown = () => sources.front()?.id === sourceId;
+    if (!profile) return open(object, { sourceId });
+    const connect = async options => {
+      try { await sources.connect(sourceId, options); }
+      catch (error) { throw error.code === 'ROCKETBRAIN_CANCELLED' ? Error('Connect ' + profile.name + ' in Database Explorer to read this table.') : error; }
     };
     const read = async () => {
-      await connect();
-      const { value } = await inspect(async (query, context) => { const loaded = await loadSource(query, context, object); return { ...loaded, text: await renderDefinition(loaded, query) }; });
+      await connect({ front: false });
+      const { value } = await inspect(async (query, context) => { const loaded = await loadSource(query, context, object); return { ...loaded, text: await renderDefinition(loaded, query) }; }, { sourceId });
       const { kind, name } = place ?? object, at = name === undefined ? 0 : placeOf(value.text, kind, mysqlName(name, value.dialect, 'IGNORE_SPACE')) || (place ? 0 : placeOf(value.text, kind, '`' + name.replaceAll('`', '``') + '`'));
       return { text: value.text, raw: value.source, at, dialect: value.dialect, settings: value.settings };
     };
-    return openSourceDefinition({ key: 'mysql:' + profile.id, object, source: profile.name, read, alive: () => !disposed, shown,
+    return openSourceDefinition({ key: 'mysql:' + sourceId, object, source: profile.name, sourceId, read, alive: () => !disposed, shown,
       openData: async () => {
         await connect();
         if (['procedure', 'function'].includes(object.kind)) throw Error('A routine has no rows to show.');
-        return database.openMysqlObjectData({ schema: object.schema, ...(owner ?? { name: object.name, kind: object.kind }) });
+        // The workbench opens the rows of the source in front, which this one is now.
+        if (!shown()) throw Error('Connect ' + profile.name + ' in Database Explorer to see the rows of this table.');
+        return database.openMysqlObjectData({ schema: object.schema, ...(owner ?? { name: object.name, kind: object.kind }) }, undefined, { sourceId });
       } });
   }
 
   /**
-   * What the windows about objects read. `look(action)` runs an action with a query and its context: over the connection of Database
-   * Explorer, or over the one of a console (docs/desktop-04810-console-own-source.md).
+   * What the windows about objects read. `look(action)` runs an action with a query and its context: over the connection of a data source
+   * in Database Explorer, or over the one of a console (docs/desktop-04810-console-own-source.md).
    */
   const readersOf = look => ({
     /** Statements that make what a row of Database Explorer stands for, see mysqlScript. */
@@ -437,16 +486,21 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     tableModel: ({ schema, name }) => look(async (query, context) => ({ ...await readMysqlTable(query, object => loadSource(query, context, object), { schema, name, dialect: context.dialect }), dialect: context.dialect }))
   });
   const { script, tableModel, viewSource, objects: schemaObjects } = readersOf(async action => (await inspect(action)).value);
+  /** The same for the source of an id. One without a connection is connected with the first question. */
+  const sourceReaders = id => {
+    const { id: sourceId } = sources.record(id), look = async action => (await inspect(action, { sourceId })).value;
+    return { ...readersOf(look), dialect: () => look((_, context) => context.dialect) };
+  };
   const consoleReaders = read => { const look = action => read(async query => action(query, await contextOf(query))); return { ...readersOf(look), dialect: () => look((_, context) => context.dialect) }; };
 
   /** The text the database keeps for an object, for the Preview of Search Everywhere. */
-  async function sourceText(object) {
-    const { value } = await inspect((query, context) => loadSource(query, context, object));
+  async function sourceText(object, options) {
+    const { value } = await inspect((query, context) => loadSource(query, context, object), { ...options, quiet: true });
     return value.source;
   }
 
-  async function openSequenceDetails(object, frame = generation) {
-    const { value, epoch } = await inspect((query, context) => inspectSequence(query, context, object), frame);
+  async function openSequenceDetails(object, options) {
+    const { value, epoch, frame } = await inspect((query, context) => inspectSequence(query, context, object), options);
     const text = sequenceDetailsText(value);
     const document = await retainDocument({ ...value, source: text }, epoch, frame, false, undefined, 'sequence');
     await vscode.window.showTextDocument(document, { preview: false });
@@ -457,7 +511,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
   function describeSequence(uri = vscode.window.activeTextEditor?.document.uri) {
     const current = uri?.scheme === scheme && documents.get(uri.toString());
     if (current?.object.kind !== 'sequence') throw Error('Open a native MariaDB sequence source before inspecting its details.');
-    return openSequenceDetails(current.object);
+    return openSequenceDetails(current.object, { sourceId: current.sourceId });
   }
 
   async function choosePage(load, frame, title, initialChoices = []) {
@@ -477,43 +531,55 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     }
   }
 
+  /** The source a row of Database Explorer belongs to. One that names none is of the source in front. */
+  function sourceOfRow(row) {
+    if (Object.hasOwn(Object(row), 'sourceId')) return { sourceId: row.sourceId };
+    if (row?.catalogProfileId !== undefined) return { sourceId: row.catalogProfileId };
+    const front = sources.front();
+    if (row?.catalogConnection !== undefined && row.catalogConnection !== front?.tableLayoutConnection) throw Error('The metadata connection changed. Browse object source again.');
+    return {};
+  }
+  /** The schema of the table rows of a source: its default one. */
+  const schemaOf = ({ sourceId }) => sourceId === undefined ? database.catalogSnapshot()?.database : sources.record(sourceId).database ?? sources.record(sourceId).profile?.database;
+
   async function browse(item) {
-    const frame = generation;
     if (item?.table?.name) {
-      const schema = database.catalogSnapshot()?.database;
-      if (desktop && item.table.kind === 'table' && database.activeConnectionProfile?.()) {
-        return openTableDefinition({ schema, name: item.table.name, kind: 'table' }, item.column && { kind: 'column', name: item.column.name });
+      const own = sourceOfRow(item), schema = schemaOf(own);
+      if (desktop && item.table.kind === 'table' && sources.record(sourceOf(own)).profile) {
+        return openTableDefinition({ schema, name: item.table.name, kind: 'table' }, item.column && { kind: 'column', name: item.column.name }, undefined, own);
       }
-      return open({ schema, name: item.table.name, kind: item.table.kind }, frame);
+      return open({ schema, name: item.table.name, kind: item.table.kind }, own);
     }
 
-    const schema = await choosePage(after => list({ kind: 'schema', after }, frame), frame, 'Choose a Database Schema');
+    const frame = await begin();
+    const schema = await choosePage(after => list({ kind: 'schema', after }, { frame }), frame, 'Choose a Database Schema');
     if (!schema?.item) return;
     const kind = await vscode.window.showQuickPick(schema.kinds, { title: 'Choose a Database Object Type' });
     check(frame);
     if (!kind) return;
-    if (kind.kind === 'schema') return open(schema.item, frame);
+    if (kind.kind === 'schema') return open(schema.item, { frame });
 
     const prefix = await vscode.window.showInputBox({ title: 'Find ' + kind.label, prompt: 'Optional object name prefix' });
     check(frame);
     if (prefix === undefined) return;
-    const target = await choosePage(after => list({ kind: kind.kind, schema: schema.item.name, prefix, after }, frame),
+    const target = await choosePage(after => list({ kind: kind.kind, schema: schema.item.name, prefix, after }, { frame }),
       frame, 'Choose a ' + kind.label + ' to View');
-    if (target?.item) return open(target.item, frame);
+    if (target?.item) return open(target.item, { frame });
   }
 
-  const viewImpact = registerViewImpact(vscode, { inspect, check, currentFrame: () => generation });
-  const catalogUsages = registerCatalogUsages(vscode, { inspect, check, currentFrame: () => generation, captureFileUsages,
-    openRoutine: (hit, frame) => open(hit.object, frame, { hash: hit.sourceSha256, settingsHash: hit.settingsSha256, span: hit }) });
+  const inFrame = { inspect: (action, frame, assertActive) => inspect(action, { frame, assertActive }), check, currentFrame: () => frameOf(sourceOf()) };
+  const viewImpact = registerViewImpact(vscode, inFrame);
+  const catalogUsages = registerCatalogUsages(vscode, { ...inFrame, captureFileUsages,
+    openRoutine: (hit, frame) => open(hit.object, { frame }, { hash: hit.sourceSha256, settingsHash: hit.settingsSha256, span: hit }) });
   async function chooseImpactRequest(request, frame) {
     if (request?.target) return request;
     async function schemaPage(after, excluded = []) {
-      const page = await list({ kind: 'schema', after }, frame);
+      const page = await list({ kind: 'schema', after }, { frame });
       return { ...page, items: page.items.filter(item => isApplicationSchema(item.name) && !excluded.includes(item.name)) };
     }
     let target;
     if (request?.table?.name) {
-      target = { schema: database.catalogSnapshot()?.database, name: request.table.name, kind: request.table.kind };
+      target = { schema: schemaOf(sourceOfRow(request)), name: request.table.name, kind: request.table.kind };
     } else {
       const schema = await choosePage(schemaPage, frame, 'Choose the target schema');
       if (!schema?.item) return;
@@ -522,7 +588,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
       ], { title: 'Choose the target relation kind' });
       check(frame);
       if (!choice) return;
-      const relation = await choosePage(after => list({ kind: choice.kind, schema: schema.item.name, after }, frame),
+      const relation = await choosePage(after => list({ kind: choice.kind, schema: schema.item.name, after }, { frame }),
         frame, 'Choose the target table or view');
       target = relation?.item;
     }
@@ -540,13 +606,13 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
   }
 
   async function browseImpact(request) {
-    const frame = generation;
+    const frame = await begin(sourceOfRow(request));
     const selected = await chooseImpactRequest(request, frame);
     return selected && viewImpact.open(selected, frame);
   }
 
   async function browseCatalogUsages(request) {
-    const frame = generation;
+    const frame = await begin(sourceOfRow(request));
     if (request?.target) return catalogUsages.capture(request, frame);
     const selected = await chooseImpactRequest(request, frame);
     if (!selected) return;
@@ -561,9 +627,10 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
 
   function command(id, action) {
     return vscode.commands.registerCommand(id, async argument => {
+      const before = database.toldFailures?.()?.mark();
       try { return await action(argument); }
       catch (error) {
-        if (!disposed && !(error instanceof vscode.CancellationError)) {
+        if (!disposed && !(error instanceof vscode.CancellationError) && !database.toldFailures?.()?.isTold(error, before)) {
           await vscode.window.showErrorMessage('Rocketbrain object source: ' + error.message);
         }
       }
@@ -590,12 +657,15 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     vscode.workspace.onDidChangeTextDocument?.(() => {
       for (const [key, value] of documents) if (value.sourceAlive && !value.sourceAlive()) forget(key);
     }) ?? { dispose() {} },
-    database.onDidChangeDatabase(({ epoch, mysql }) => {
-      generation++;
+    sources.onDidChange(({ sourceId, kind }) => {
+      if (kind !== 'connected' && kind !== 'disconnected') return;
+      // Without an id it is any of them.
+      const isOwn = id => sourceId === undefined || id === sourceId, epochOf = id => sources.has(id) ? sources.record(id).epoch : undefined;
+      for (const [id, lane] of lanes) if (isOwn(id)) lane.generation++;
       for (const [key, value] of documents) {
-        if (value.sourceAlive ? !value.sourceAlive() : !mysql || value.epoch !== epoch) forget(key);
+        if (value.sourceAlive ? !value.sourceAlive() : isOwn(value.sourceId) && value.epoch !== epochOf(value.sourceId)) forget(key);
       }
-      viewImpact.invalidate(epoch, mysql);
+      viewImpact.invalidate(sources.front()?.epoch, Boolean(sources.front()?.db));
       catalogUsages.clear();
     }),
     ...(database.onDidChangeProfileSessions ? [database.onDidChangeProfileSessions(() => {
@@ -613,20 +683,20 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
   }
 
   return {
-    listSchemas: options => list({ ...options, kind: 'schema' }),
-    listObjects: options => list(options),
-    readSource(object, assertCurrent = () => {}) {
-      return inspect((query, context) => loadSource(query, context, object), generation, assertCurrent)
+    listSchemas: request => list({ ...request, kind: 'schema' }, { ...named(request), quiet: true }),
+    listObjects: request => list(request, { ...named(request), quiet: true }),
+    readSource(object, assertCurrent = () => {}, options) {
+      return inspect((query, context) => loadSource(query, context, object), { ...options, assertActive: assertCurrent })
         .then(({ value }) => value);
     },
-    async completeRelations(request, assertCurrent, expected) {
+    async completeRelations(request, assertCurrent, expected, options) {
       const { completionRelations } = require('./sql-second-completion');
       const { value } = await inspect((query, context) => {
         if (context.database !== expected.database || context.dialect !== expected.dialect) {
           throw Error('The metadata connection changed. Invoke SQL completion again.');
         }
         return completionRelations(query, context, request);
-      }, generation, assertCurrent);
+      }, { ...options, assertActive: assertCurrent, quiet: true });
       return value;
     },
     open,
@@ -639,18 +709,19 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     definition,
     definitionForManagedConsole,
     openTableDefinition,
-    script, tableModel, viewSource, schemaObjects, consoleReaders, sourceText,
+    script, tableModel, viewSource, schemaObjects, sourceReaders, consoleReaders, sourceText,
     columnOrigin,
     openSequenceDetails,
-    search(options, assertActive = () => {}) {
-      return inspect((query, context) => searchDatabaseText(query, context, options, assertActive), generation, assertActive)
+    search(request, assertActive = () => {}) {
+      const { sourceId: _own, ...options } = request;
+      return inspect((query, context) => searchDatabaseText(query, context, options, assertActive), { ...named(request), assertActive, quiet: true })
         .then(({ value }) => value);
     },
-    openSearchResult(result) {
+    openSearchResult(result, options) {
       if (result.type === 'database-ddl') {
-        return open(result.object, generation, { hash: result.hash, span: { start: result.start, end: result.end } });
+        return open(result.object, options, { hash: result.hash, span: { start: result.start, end: result.end } });
       }
-      return open(result.object.owner ?? result.object, generation, result.object.owner ? { member: result.object } : undefined);
+      return open(result.object.owner ?? result.object, options, result.object.owner ? { member: result.object } : undefined);
     },
     refresh,
     dispose() {

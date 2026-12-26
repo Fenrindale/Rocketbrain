@@ -37,7 +37,7 @@ async function temporary(t) {
 }
 
 /** A window of the desktop app over the storage in `folder`, with one saved data source. `frozen`: nobody can write into a catalog once the store has it. */
-async function windowOver(t, folder, { profile, server, frozen = false }) {
+async function windowOver(t, folder, { profile, server, frozen = false, connectSource }) {
   t.mock.method(require('mysql2'), 'createConnection', server.createConnection);
   const shell = workstation(folder, new Map()), { vscode } = shell, trees = new Map(), saved = { profile };
   // The parts of the editor this host lacks do nothing here.
@@ -50,7 +50,8 @@ async function windowOver(t, folder, { profile, server, frozen = false }) {
   const contents = createSourceContents({ root: folder });
   if (frozen) { const { put } = contents; contents.put = (source, name, catalog, started) => put(source, name, deepFreeze(catalog), started); }
   const api = await registerDatabaseWorkbench(shell.context, vscode, require('../src/project-tree').ProjectTree, SchemaTree, undefined, undefined,
-    { desktop: true, sampleData: false, datasetWorkflows: false, contents, profileOf: id => id === saved.profile.id ? saved.profile : undefined });
+    { desktop: true, sampleData: false, datasetWorkflows: false, contents, profileOf: id => id === saved.profile.id ? saved.profile : undefined,
+      ...connectSource && { connectSource: id => connectSource(id) } });
   api.attachConsoleConnector({ available: id => id === saved.profile.id, dialect: () => undefined, catalogKey: () => undefined, catalog: async () => { throw Error('Nothing is connected.'); }, columnsOf: async () => new Map(), async connect() { throw Error('Nobody asked for a connection.'); } });
   const tree = trees.get('rocketbrain.databases'), configOf = profile => identifyConnection({ host: profile.host, port: profile.port, user: profile.user, database: profile.database, password: MARKS.password }, profile);
   let isOpen = true; const close = async () => { if (isOpen) { isOpen = false; await api.dispose(); await contents.dispose(); } }; t.after(close);
@@ -114,13 +115,17 @@ test('what a console reads over its own connection is kept as well, for the sche
 });
 
 test('a connection that was opened before its data source was changed puts nothing where the changed one looks', async t => {
-  const folder = await temporary(t), profile = newProfile(), server = newServer({ app: [table('trees')] }), { api, saved, contents, connect, run } = await windowOver(t, folder, { profile, server });
-  await connect(); const changed = { ...profile, host: 'other.example.test' }; saved.profile = changed;
-  server.schemas.app.push(table('rows')); await run('rocketbrain.db.forceRefreshMetadata');
-  assert.deepEqual(names(api.liveCatalogSnapshot()), ['trees', 'rows']);
-  assert.equal(await contents.schema(placeOf(changed), 'app'), undefined); assert.deepEqual(names(await contents.schema(placeOf(profile), 'app')), ['trees', 'rows']);
+  const folder = await temporary(t), profile = newProfile(), server = newServer({ app: [table('trees')] }), asked = [];
+  const { api, saved, contents, shell, connect, run } = await windowOver(t, folder, { profile, server, connectSource: async id => { asked.push(id); await connect(); } });
+  await connect(); const changed = { ...profile, host: 'other.example.test' }, create = assertSource => api.runCatalogStatements({ statements: ['CREATE TABLE `rows` (id INT)'], assertSource });
+  // It is changed while a statement runs over the old connection. That does not send the source elsewhere, nothing is read over it any more, and no other statement goes there.
+  server.schemas.app.push(table('rows')); await create(() => { saved.profile = changed; }); await assert.rejects(create(() => {}), /^Error: The settings of this data source were changed/u);
+  assert.deepEqual([asked, names(api.liveCatalogSnapshot()), await contents.schema(placeOf(changed), 'app')], [[], ['trees'], undefined]);
+  // Refresh connects the source to the place its row names now, before it reads.
+  await run('rocketbrain.db.forceRefreshMetadata'); assert.deepEqual([asked, server.connections.at(-1).options.host, shell.errors], [[profile.id], 'other.example.test', []]);
+  assert.deepEqual([names(api.liveCatalogSnapshot()), names(await contents.schema(placeOf(changed), 'app')), names(await contents.schema(placeOf(profile), 'app'))], [['trees', 'rows'], ['trees', 'rows'], ['trees']]);
   // The profile was changed after its connection had begun.
-  await connect(profile); assert.deepEqual(names(api.liveCatalogSnapshot()), ['trees', 'rows']); assert.equal(contents.peek(placeOf(changed), 'app'), undefined);
+  await contents.forget(profile.id); await connect(profile); assert.deepEqual(names(api.liveCatalogSnapshot()), ['trees', 'rows']); assert.equal(contents.peek(placeOf(changed), 'app'), undefined);
 });
 
 test('an answer without the rules for names replaces nothing that was kept', async t => {

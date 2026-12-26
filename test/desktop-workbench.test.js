@@ -16322,6 +16322,6 @@ test('Database Explorer has the toolbar of DataGrip, in its order', () => {
   assert.deepEqual(rows.map(item => [item.group, item.order]), rows.map((_item, order) => ['navigation', order]));
   // Without a selected row only New, Data Sources… and View Options can be pressed.
   const needs = (item, name) => JSON.stringify(item.command.precondition ?? null).includes(name);
-  assert.deepEqual(rows.map(item => ['databaseRowSelected', 'connections.sourceSelected', 'databaseTreePlace'].find(name => needs(item, `rocketbrain.${name}`)) ?? ''),
-    ['', '', 'databaseRowSelected', 'connections.sourceSelected', 'connections.sourceSelected', 'databaseTreePlace', 'databaseTreePlace', '', '']);
+  assert.deepEqual(rows.map(item => ['databaseRowSelected', 'databaseSourceConnected', 'sourceSelected', 'databaseTreePlace'].find(name => needs(item, name)) ?? ''),
+    ['', '', 'databaseRowSelected', 'databaseSourceConnected', 'sourceSelected', 'databaseTreePlace', 'databaseTreePlace', '', '']);
 });

@@ -7,7 +7,7 @@ const { usesOpenBao, normalizeOpenBao, reviewedEndpoint, inspectOpenBaoCa } = re
 const { usesAzureMysqlEntra } = require('./azure-mysql-entra');
 const { transportLabel } = require('./local-transport');
 const { createProfileTree, registerProfileCatalogViewer, sessionDescription } = require('./profile-session-view');
-const { isSourceRow } = require('./row-source');
+const { isSourceRow, rowSource } = require('./row-source');
 const { createLiveConsoles } = require('./live/live-consoles');
 const { createJdbcSources } = require('./live/jdbc-source');
 const { createDataSourceDialogSession } = require('./data-source-dialog-session');
@@ -23,6 +23,7 @@ const { createDemoSqliteSource } = require('./demo-sqlite-source');
 const { createDuckDbDialogAdapter } = require('./duckdb-dialog-adapter');
 const { defaults: viewDefaults } = require('./explorer-view-options');
 const { createDataSourceColors, createRowColors, rowHandles } = require('./data-source-colors');
+const { createSourceStates } = require('./source-states');
 const { createDuckDbProfileTree } = require('./duckdb-profile-tree');
 const { createSqlServerProfileTree, createOracleProfileTree, createH2ProfileTree, createHSQLDBProfileTree, createDerbyProfileTree, createCockroachProfileTree, createFirebirdProfileTree, createClickHouseProfileTree } = require('./engine-trees');
 const { duckDbObjectTableRequest } = require('./duckdb-object-data');
@@ -222,14 +223,22 @@ async function reviewAzureMysqlProfile(vscode, profile, previous) {
  }
  return selected;
 }
-async function promptOpenBaoToken(vscode, profile) {
- const auth=normalizeOpenBao(profile.auth);
- return vscode.window.showInputBox({title:profile.name,password:true,ignoreFocusOut:true,
-  prompt:'OpenBao token for '+reviewedEndpoint(auth)+' · this attempt only',
-  validateInput:value=>value ? undefined : 'Enter the scoped OpenBao token.'});
+/** An input box. It closes when `signal` says that nobody wants its answer any more. */
+async function showInput(vscode, options, signal) {
+ if(!signal)return vscode.window.showInputBox(options);
+ if(signal.aborted)return undefined;
+ const source=new vscode.CancellationTokenSource(),close=()=>source.cancel();
+ signal.addEventListener('abort',close,{once:true});
+ try{return await vscode.window.showInputBox(options,source.token);}finally{signal.removeEventListener('abort',close);source.dispose();}
 }
-async function promptProfileCredentials(vscode, record) {
- const profile = record.profile;
+async function promptOpenBaoToken(vscode, profile, signal) {
+ const auth=normalizeOpenBao(profile.auth);
+ return showInput(vscode,{title:profile.name,password:true,ignoreFocusOut:true,
+  prompt:'OpenBao token for '+reviewedEndpoint(auth)+' · this attempt only',
+  validateInput:value=>value ? undefined : 'Enter the scoped OpenBao token.'},signal);
+}
+async function promptProfileCredentials(vscode, record, signal) {
+ const profile = record.profile, ask = options => showInput(vscode, options, signal);
  if (profile.transport && !profile.transport.address) throw Error('Edit the connection and enter its local socket path or pipe name.');
  const jks = profileUsesJksTrust(profile);
  if (jks && !profile.tls.trustStorePath) throw Error('Select the local JKS truststore in the profile editor first.');
@@ -237,29 +246,29 @@ async function promptProfileCredentials(vscode, record) {
  if (encrypted && !(profile.tls.pfxPath || profile.tls.keyPath)) throw Error('Select the local client identity files in the profile editor first.');
  const credentials = {};
  if(usesOpenBao(profile)){
-  credentials.openBaoToken=await promptOpenBaoToken(vscode,profile);
+  credentials.openBaoToken=await promptOpenBaoToken(vscode,profile,signal);
   if(credentials.openBaoToken===undefined)return null;
  }
  if (!profile.auth && !(record.hasAvailablePassword || record.hasSavedPassword)) {
-  credentials.password = await vscode.window.showInputBox({title:profile.name,
+  credentials.password = await ask({title:profile.name,
    prompt:'Database password · not saved by Connect',password:true,ignoreFocusOut:true});
   if (credentials.password === undefined) return null;
  }
  if (jks) {
-  credentials.trustStorePassphrase = await vscode.window.showInputBox({title:profile.name,
+  credentials.trustStorePassphrase = await ask({title:profile.name,
    prompt:'JKS truststore passphrase · this attempt only',password:true,ignoreFocusOut:true,
    validateInput:value=>value ? undefined : 'Enter the JKS truststore passphrase.'});
   if (credentials.trustStorePassphrase === undefined) return null;
  }
  if (encrypted) {
-  credentials.clientIdentityPassphrase = await vscode.window.showInputBox({title:profile.name,
+  credentials.clientIdentityPassphrase = await ask({title:profile.name,
    prompt:'Client identity passphrase · this attempt only',password:true,ignoreFocusOut:true,
    validateInput:value=>value ? undefined : 'Enter the client identity passphrase.'});
   if (credentials.clientIdentityPassphrase === undefined) return null;
  }
  if (profileRequiresSshCredential(profile)) {
   const name = profile.ssh.authentication === 'encrypted-key' ? 'SSH key passphrase' : 'SSH password';
-  credentials.sshCredential = await vscode.window.showInputBox({title:profile.name,
+  credentials.sshCredential = await ask({title:profile.name,
    prompt:name+' · this attempt only',password:true,ignoreFocusOut:true,
    validateInput:value=>value ? undefined : 'Enter the '+name+'.'});
   if (credentials.sshCredential === undefined) return null;
@@ -411,6 +420,28 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    'Trust this ClickHouse database before connecting?',
    {modal:true,detail:[source.name,source.endpoint,source.warning].join('\n\n')},
    'Trust ClickHouse Database')==='Trust ClickHouse Database'});
+ // What the rows of the data sources, Deactivate and the status bar tell of their connections (docs/desktop-04980-data-sources.md).
+ let publishStates=()=>{};
+ const sourceStates=createSourceStates({mysql:()=>database.sources,isActive:id=>database.activeConnectionProfile?.()?.id===id,withdraw:id=>manager.withdraw?.(id),
+  sessionsOf:id=>database.sourceSessions?.(id)??listSessions().filter(row=>String(row.profileId).toLowerCase()===String(id).toLowerCase()),
+  others(){
+   if(closed||!vscode.workspace.isTrusted)return [];
+   const dynamo=dynamoDbLocalAdapter.session()?.profileId,duck=duckdb?.savedSession?.()?.profileId;
+   return [...live.rows().map(row=>{const isOpen=row.engine!=='sqlite'&&row.active();return {id:row.id,name:row.name,isOpen,isKnown:isOpen||row.engine==='sqlite',holds:['derby','cockroach'].includes(row.engine)};}),
+    ...dynamoDbLocalAdapter.list().map(row=>({id:row.id,name:row.profile.name,isOpen:dynamo===row.id})),
+    // DuckDB is open while its query editor holds its program.
+    ...(duckDbAdapter?.list()??[]).map(row=>({id:row.id,name:row.profile.name,isOpen:duck===row.id,hasSession:duck===row.id,holds:true}))];
+  },
+  changed:()=>publishStates(),
+  announce({name,text}){
+   const plain=()=>vscode.window.showWarningMessage(`${name}: ${text}`);
+   if(desktop)void Promise.resolve(vscode.commands.executeCommand('rocketbrain.desktop.sourceBalloon',{title:name,text})).catch(plain);else void plain();
+  }});
+ for(const adapter of [sqlServerAdapter,oracleAdapter,h2Adapter,hsqldbAdapter,derbyAdapter,cockroachAdapter,firebirdAdapter,clickhouseAdapter,dynamoDbLocalAdapter])sourceStates.follow(adapter);
+ if(database.sources)subscriptions.push(sourceStates.watch(database.sources));
+ // For the commands of others that end with a failure of a data source: isTold(error, mark() from before the command) says that the user knows it.
+ const toldFailures={mark:sourceStates.mark,isTold:sourceStates.isTold};
+ database.attachToldFailures?.(toldFailures);
  let sqlFileDialect;
  const sqliteTree=sqliteAdapter&&createSqliteProfileTree(vscode,{adapter:sqliteAdapter,options:viewOptions});
  const live=createLiveConsoles({sqliteTree,execute:(id,...args)=>vscode.commands.executeCommand(id,...args),isTrusted:()=>!closed&&vscode.workspace.isTrusted,database,sources,sqliteAdapter,jdbc,
@@ -519,8 +550,22 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   return (await vscode.window.showQuickPick(choices, { title: 'Database Profile Sessions' }))?.target;
  }
  const choose=async value=>{const id=(typeof value==='string'?value:value?.profileId)||(desktop?database.selectedDatabaseProfileId?.():undefined);if(id)return manager.list().find(r=>r.id===id);return(await vscode.window.showQuickPick(manager.list().map(r=>({label:r.profile.name,description:r.profile.database+' @ '+(transportLabel(r.profile.transport)||r.profile.host),value:r})),{title:'Database connection'}))?.value;};
- const pass=async record=>promptProfileCredentials(vscode,{...record,
-  hasAvailablePassword:await manager.availablePassword(record.id)});
+ const pass=async (record,signal)=>promptProfileCredentials(vscode,{...record,
+  hasAvailablePassword:await manager.availablePassword(record.id)},signal);
+ const connectNow=(row,input)=>sourceStates.connecting({id:row.id,name:row.profile.name},()=>manager.connect({id:row.id,...input}));
+ /** Connects a saved source for mysql-sources.js, which tells of it itself. False: it asks for a password, and nobody may be asked or nobody answered. */
+ async function connectSource(id,{quiet=false,signal}={}){
+  trusted();
+  const row=manager.list().find(item=>item.id.toLowerCase()===String(id).toLowerCase());
+  if(!row)throw Error('This connection profile no longer exists.');
+  const asks=profileUsesJksTrust(row.profile)||profileRequiresClientPassphrase(row.profile)||profileRequiresSshCredential(row.profile)||usesOpenBao(row.profile)||
+   !row.profile.auth&&!row.hasSavedPassword&&!await manager.availablePassword(row.id);
+  const credentials=quiet?asks?null:{}:await pass(row,signal);
+  if(!credentials||signal?.aborted)return false;
+  trusted();
+  await manager.connect({id:row.id,...credentials});
+  return true;
+ }
  function trusted(){if(closed||!vscode.workspace.isTrusted)throw Error('Trust this open workspace before managing connections.');}
  // New Query Console of the data source whose connection is open in Database Explorer.
  const newConsole=profileId=>vscode.commands.executeCommand('rocketbrain.db.files.newConsole',{profileId});
@@ -573,9 +618,9 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   if(message.editorId!==id||!['test','save','connect'].includes(message.type))throw Error('Invalid connection editor action.');record.busy=true;
   try{if(!message.profile||typeof message.profile!=='object'||Object.hasOwn(message.profile,'id'))throw Error('Reopen the connection editor.');const draft={...structuredClone(message.profile),id:record.profile.id};const reviewed=await reviewAzureMysqlProfile(vscode,draft,record.profile);if(!reviewed)throw Error('The Azure CLI account was not approved.');const profile=await reviewOpenBaoProfile(vscode,reviewed,record.profile);if(!profile)throw Error('The OpenBao reference was not approved.');const sessionModeApply=message.type==='test'?undefined:await reviewSessionModeChange(vscode,database,record.profile,profile);if(sessionModeApply===null)throw Error('Session mode change was cancelled.');if(sessionModeApply==='keep'&&message.type==='connect')throw Error('Use Verify and save to retain the connected sessions.');const openBaoToken=usesOpenBao(profile)?await promptOpenBaoToken(vscode,profile):undefined;if(usesOpenBao(profile)&&openBaoToken===undefined)throw Error('The OpenBao token entry was cancelled.');let result;if(message.type==='test')result=await manager.test({profile,password:message.password,openBaoToken,clientIdentityPassphrase:message.clientIdentityPassphrase,trustStorePassphrase:message.trustStorePassphrase,sshCredential:message.sshCredential});else{result=await manager.save({profile,password:message.password,openBaoToken,sessionModeApply,clientIdentityPassphrase:message.clientIdentityPassphrase,trustStorePassphrase:message.trustStorePassphrase,sshCredential:message.sshCredential,rememberPassword:message.rememberPassword===true,expectedRevision:record.revision,connectAfterSave:message.type==='connect' });record.profile=result.profile;record.revision=result.revision;record.hasSavedPassword=result.hasSavedPassword;if(sessionModeApply==='keep')void vscode.window.showInformationMessage('Existing sessions keep their current session mode. Reconnect this data source to use the new mode.');}await record.panel.webview.postMessage({type:'result',result});return result;}catch(error){const persisted=persistedProfileOnFailure(error),saved=persisted&&persisted.id===record.profile.id?manager.list().find(row=>row.id===persisted.id&&row.revision===persisted.revision):null,changed=Boolean(saved);if(saved){record.profile=saved.profile;record.revision=saved.revision;record.hasSavedPassword=saved.hasSavedPassword;}await record.panel.webview.postMessage({type:'result',error:(changed?'Profile saved. Connection setup did not finish: ':'')+error.message});throw error;}finally{record.busy=false;}}
  async function openEditor(value,draft){trusted();const saved=value?await choose(value):null;if(value&&!saved)throw Error('This connection profile no longer exists.');const id=randomUUID(),profile=saved?.profile||{id:randomUUID(),name:'My database',group:'',color:'none',host:'127.0.0.1',port:3306,user:'',database:'',tls:{mode:'disabled'},ssh:null,sessionControl:'single-shared',...draft};const panel=vscode.window.createWebviewPanel('rocketbrain.connectionEditor',saved?'Edit '+profile.name:'New database connection',vscode.ViewColumn.Active,{enableScripts:true,retainContextWhenHidden:true,localResourceRoots:[]});panel.webview.html=connectionHtml(randomBytes(24).toString('hex'));editors.set(id,{panel,profile,revision:saved?.revision,hasSavedPassword:saved?.hasSavedPassword,busy:false});subscriptions.push(panel.onDidDispose(()=>editors.delete(id)),panel.webview.onDidReceiveMessage(message=>handle(id,message).catch(()=>{})));return{editorId:id,profile:structuredClone(profile)};}
- const command=(id,action)=>subscriptions.push(vscode.commands.registerCommand(id,async(...args)=>{try{return await action(...args);}catch(error){
-  // The user stopped it.
-  if(error?.code==='ROCKETBRAIN_JDBC_CANCELLED')return;
+ const command=(id,action)=>subscriptions.push(vscode.commands.registerCommand(id,async(...args)=>{const before=sourceStates.mark();try{return await action(...args);}catch(error){
+  // The user stopped it, or a balloon with the name of the data source says it already.
+  if(error?.code==='ROCKETBRAIN_JDBC_CANCELLED'||sourceStates.isTold(error,before))return;
   const message=/^ROCKETBRAIN_JDBC(?:_|$)/u.test(error?.code||'')
    ?safeJdbcError(error) : error.message;
   // The command is over: a console that waits for its connection does not wait until the notice is closed.
@@ -699,13 +744,14 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    customJdbcAdapter:jdbc?.dialogSourceAdapter,
     sqliteAdapter,duckDbAdapter,sqlServerAdapter,localDbAdapter,oracleAdapter,h2Adapter,hsqldbAdapter,derbyAdapter,cockroachAdapter,firebirdAdapter,clickhouseAdapter,dynamoDbLocalAdapter,templateAdapter,
    schemaCatalog,database,
-   async connectSaved({id,revision,engine,credential,openConsole}){
+   // The dialog shows itself why its data source could not be connected.
+   connectSaved:({id,revision,engine,credential,openConsole})=>sourceStates.unannounced(id,async()=>{
     trusted();
     if(engine==='mysql'||engine==='mariadb'){
      const current=manager.list().find(row=>row.id===id&&row.revision===revision&&
       (!row.profile.provider||row.profile.provider===engine));
      if(!current)throw Error('The saved data source changed before connecting. Reopen it.');
-     const connected=await manager.connect({id,password:credential?.password,
+     const connected=await connectNow(current,{password:credential?.password,
       openBaoToken:credential?.openBaoToken,
       clientIdentityPassphrase:credential?.clientIdentityPassphrase,
       trustStorePassphrase:credential?.trustStorePassphrase,
@@ -742,7 +788,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
     }
     database.refreshDatabaseExplorer?.();
     return connected;
-   }
+   })
   });
   const session=ddl?.wrap(connections)??connections;
   let notice;
@@ -1057,7 +1103,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   const copy=await manager.duplicate({id:selected.id,revision:selected.revision});
   return openEditor(copy.id);
  });
- command('rocketbrain.connections.connect',async value=>{if(!await reviewConnectionTrust())return;trusted();const r=await choose(value);if(!r)return;const credentials=await pass(r);if(!credentials)return;return manager.connect({id:r.id,...credentials});});
+ command('rocketbrain.connections.connect',async value=>{if(!await reviewConnectionTrust())return;trusted();const r=await choose(value);if(!r)return;const credentials=await pass(r);if(!credentials)return;return connectNow(r,credentials);});
  // Whether connecting asks the user for something.
  const asksFirst=async({id,profile})=>usesOpenBao(profile)||profileUsesJksTrust(profile)||profileRequiresClientPassphrase(profile)||
   Boolean(profileRequiresSshCredential(profile))||!profile.auth&&!await manager.availablePassword(id);
@@ -1168,7 +1214,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   if(!database)return;
   const openBaoToken=usesOpenBao(r.profile)?await promptOpenBaoToken(vscode,r.profile):undefined;
   if(usesOpenBao(r.profile)&&openBaoToken===undefined)return;
-  return manager.connect({id:r.id,...credentials,openBaoToken,database});
+  return connectNow(r,{...credentials,openBaoToken,database});
  });
  command('rocketbrain.connections.remove',async value=>{trusted();
   const liveRow=live.find(typeof value==='string'?value:value?.profileId);
@@ -1267,6 +1313,17 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
     consoleSource(database.selectedDatabaseExplorerItem?.()));
    void vscode.commands.executeCommand('setContext', 'rocketbrain.db.ddlRow', ddl?.placeOf(database.selectedDatabaseExplorerItem?.()) ?? '');
    publishConsoleAvailability();
+   publishSourceKeys();
+  }
+  // What the data source of the chosen row allows, or of the rows above it: something to end, contents to work with, and changes.
+  const sourceKeys = new Map();
+  // The row of a console session has actions of its own, and its data source stays with them.
+  const sourceIdOf = row => row?.kind === 'session' ? undefined : rowSource(row)?.id;
+  function publishSourceKeys(stateOf = sourceStates.snapshot()) {
+   const id = vscode.workspace.isTrusted ? sourceIdOf(database.selectedDatabaseExplorerItem?.()) ?? selectedDialogSource() : undefined, state = id ? stateOf(id) : {};
+   for (const [name, on] of [['Connected', sourceStates.isConnected(state)], ['Known', Boolean(state.isKnown)], ['Writable', Boolean(state.isWritable)]]) if (sourceKeys.get(name) !== on) {
+    sourceKeys.set(name, on); void vscode.commands.executeCommand('setContext', `rocketbrain.databaseSource${name}`, on);
+   }
   }
   subscriptions.push(view, view.onDidChangeActiveItem(publishSelection), view.onDidChangeVisibility(publishSelection));
   if (database.onDidChangeDatabaseTreeSelection) {
@@ -1306,7 +1363,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   const colors = createDataSourceColors(context.workspaceState), rowColors = createRowColors(context.workspaceState);
   const folderKey = path => `folder:${path}`;
   const sourceRow = item => isSourceRow(item) && !item.parent?.profileId && typeof item.profileId === 'string';
-  let colorTimer, colorsSent = '';
+  let colorTimer, colorsSent = '', sourceHandles = {};
   const publishColors = () => {
    clearTimeout(colorTimer);
    colorTimer = setTimeout(async () => {
@@ -1328,6 +1385,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
      }
     };
     try { await visit(await database.databaseExplorerChildren(undefined) || [], '0', 0); } catch { return; }
+    sourceHandles = rows; publishStates();
     // The consoles open in tabs, by the data source they belong to, and the SQL files attached to a data source: their tabs and
     // their rows of the Files window, whose handle is '1/' and the file's address (docs/desktop-04240-attached-file-colors.md).
     const resources = {}, files = {}, attached = new Map(database.attachedSqlFiles?.() ?? []);
@@ -1347,6 +1405,48 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   if (database.onDidChangeSqlFileProfile) subscriptions.push(database.onDidChangeSqlFileProfile(publishColors));
   if (vscode.window.tabGroups?.onDidChangeTabs) subscriptions.push(vscode.window.tabGroups.onDidChangeTabs(publishColors));
   publishColors();
+  // The state of each data source row, its tooltip, the keys of the chosen one, and in the status bar what is under way with a button that ends it.
+  // The window may still have those of an extension host that ended.
+  let stateTimer, statesSent = '', tooltipsSent = '{}', activityItem, stopItem;
+  function showActivity() {
+   // A host without a status bar (the tests) shows nothing.
+   if (!vscode.window.createStatusBarItem) return;
+   const running = sourceStates.activity(), now = running.at(-1);
+   if (!now) { activityItem?.hide(); stopItem?.hide(); return; }
+   if (!activityItem) {
+    [activityItem, stopItem] = [['databaseActivity', 'Data Source Activity', 100.2], ['databaseActivityStop', 'Stop Data Source Activity', 100.1]].map(([id, name, priority]) =>
+     Object.assign(vscode.window.createStatusBarItem(id, vscode.StatusBarAlignment.Right, priority), { name }));
+    stopItem.text = '$(error)';
+    subscriptions.push(activityItem, stopItem);
+   }
+   // The name of a schema is no icon.
+   activityItem.text = now.text.replaceAll('$(', '$\u200b(');
+   activityItem.tooltip = running.map(({ name, text }) => `${name}: ${text}`).join('\n');
+   stopItem.tooltip = `Stop: ${now.name}`; stopItem.accessibilityInformation = { label: `Stop: ${now.name}`, role: 'button' };
+   stopItem.command = { command: 'rocketbrain.connections.stopSourceActivity', title: 'Stop', arguments: [now.id] };
+   activityItem.show(); stopItem.show();
+  }
+  publishStates = () => {
+   stateTimer ??= setTimeout(() => {
+    stateTimer = undefined;
+    if (closed) return;
+    const stateOf = sourceStates.snapshot(), states = {}, tooltips = {};
+    if (vscode.workspace.isTrusted) for (const [handle, id] of Object.entries(sourceHandles)) {
+     const state = stateOf(id), word = sourceStates.wordOf(state), tooltip = sourceStates.tooltipOf(state);
+     if (word) states[handle] = word; if (tooltip) tooltips[id] = tooltip;
+    }
+    const text = JSON.stringify(states), told = JSON.stringify(tooltips);
+    if (text !== statesSent) { statesSent = text; void Promise.resolve(vscode.commands.executeCommand('rocketbrain.desktop.dataSourceStates', states)).catch(() => { statesSent = ''; }); }
+    publishSourceKeys(stateOf); showActivity();
+    // A row takes its tooltip when it is drawn.
+    if (told !== tooltipsSent) { tooltipsSent = told; if (database.attachSourceTooltips) database.refreshDatabaseExplorer?.(); }
+   }, 0);
+  };
+  database.attachSourceTooltips?.(id => vscode.workspace.isTrusted ? sourceStates.tooltipOf(sourceStates.snapshot()(id)) : undefined);
+  subscriptions.push(events.event(() => publishStates()), { dispose: () => clearTimeout(stateTimer) });
+  if (database.onDidChangeSourceSessions) subscriptions.push(database.onDidChangeSourceSessions(() => publishStates()));
+  command('rocketbrain.connections.stopSourceActivity', id => { trusted(); return sourceStates.stop(id); });
+  publishStates();
   // The row Set Color colors: a data source, a folder of data sources, whose colour is kept under 'folder:<path>', or a row below a
   // data source, whose colour is kept with the ids of the rows above it (docs/desktop-04230-row-colors.md).
   const rowsAbove = item => { const ids = []; for (let at = item?.parent, step = 0; at && step < 64; at = at.parent, step++) if (typeof at.id === 'string' && at.id) ids.push(at.id); return ids; };
@@ -1497,17 +1597,20 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    };
    const liveRow=live.ofNode(focused);
    if(liveRow)return (async()=>{
+    sourceStates.stopOpening(liveRow.id);
     const result=await database.disconnectProfileSource?.(liveRow.id,risk=>askDisconnect(liveRow.name,risk));
     // One that is still being connected has nothing to close yet.
     if(result?.state!=='retained'){liveRow.adapter?.stopConnecting?.(liveRow.id);await live.close(liveRow);}
     return result;
    })();
    const other=vscode.workspace.isTrusted&&otherSourceOf(focused);
-   if(other)return other.kind==='duckdb-profile'?vscode.commands.executeCommand('rocketbrain.duckdb.close'):dynamoDbLocalAdapter.closeSaved();
-   const profileId = value === undefined ? selectedSource() : value?.kind === 'profile' ? value.profileId : undefined;
-   if (!profileId || !vscode.workspace.isTrusted) return;
-   const selected = manager.list().find(row => row.id === profileId);
+   if(other){sourceStates.stopOpening(other.profileId);return other.kind==='duckdb-profile'?vscode.commands.executeCommand('rocketbrain.duckdb.close'):dynamoDbLocalAdapter.closeSaved();}
+   // A row below a data source stands for it.
+   const wanted = sourceIdOf(focused) ?? (value === undefined ? selectedSource() : undefined);
+   if (!wanted || !vscode.workspace.isTrusted) return;
+   const selected = manager.list().find(row => row.id.toLowerCase() === String(wanted).toLowerCase()), profileId = selected?.id;
    if (!selected) return;
+   if (sourceStates.stopOpening(profileId)) manager.withdraw(profileId);
    return database.disconnectProfileSource(profileId, risk => askDisconnect(selected.profile.name, risk)).then(result=>{if(result?.state==='disconnected'||result?.state==='already-disconnected'){manager.withdraw(profileId);manager.expireSessionPassword(profileId);}return result;});
   });
   command('rocketbrain.connections.editSelectedSource', value => {
@@ -1539,7 +1642,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   subscriptions.push(vscode.window.registerTreeDataProvider('rocketbrain.connections', tree));
  }
  publishProfiles();
- const api={...manager,savedSourceCount,sqliteDialogAdapter:sqliteAdapter,duckDbDialogAdapter:duckDbAdapter,sqlServerDialogAdapter:sqlServerAdapter,
+ const api={...manager,savedSourceCount,connectSource,toldFailures,sqliteDialogAdapter:sqliteAdapter,duckDbDialogAdapter:duckDbAdapter,sqlServerDialogAdapter:sqlServerAdapter,
   localDbSetupAdapter:localDbAdapter,
   onDidChangeSources:events.event,
   otherSourceOf,liveConsoles:live,ddlSources:ddl,

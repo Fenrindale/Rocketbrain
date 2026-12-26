@@ -51,7 +51,7 @@ function activeDatabaseTreeSchema(schemaTree, state) {
 
 async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTree, isVirtualSqlPreview = () => false,
   analysisOnlySql = () => false, { sampleData = true, datasetWorkflows = true, desktop = false, backgroundTasks,
-    getJavaWorkbench, generatedMetadataForDirectory, getFileScopes, fileNote, contents, profileOf = () => undefined } = {}) {
+    getJavaWorkbench, generatedMetadataForDirectory, getFileScopes, fileNote, contents, profileOf = () => undefined, sourceList, connectSource = async () => false, withdrawSource = () => {} } = {}) {
   const { isProfileConsole: isVirtualProfileConsole, registerProfileConsoleFiles } = require('./db/profile-console-files');
   const profileFiles = registerProfileConsoleFiles(vscode, context);
   const managedConsoles = require('./db/managed-console-files').createManagedConsoleFiles(
@@ -96,16 +96,19 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   const disconnectedLabel = sampleData ? 'Offline demo' : 'No data source';
   const state = { db: newDisconnectedDatabase(), schema: [], metadata:null, profile:null, tableLayoutConnection:undefined,
     label: disconnectedLabel, mysql: false, sampleData, desktop, running: new Set(), connecting: new Set(), switching: false, disposed: false, candidates: new Set(), epoch: 0 };
+  // Without a list of the saved data sources, `profileOf` tells of the ones that are being connected.
+  const askedSources = new Map(), savedSources = sourceList ?? (() => [...askedSources.values()].flatMap(id => { const profile = profileOf(id); return profile ? [{ id, profile }] : []; }));
+  // Each data source with its connection and what was read of it. From here on `state` shows the fields of the one in front.
+  const sources = require('./db/mysql-sources').createMysqlSources({ state, contents, profiles: { list: savedSources, connect: connectSource, withdraw: withdrawSource },
+    shownStore: require('./db/shown-schemas').createShownSchemas({ memento: context.workspaceState, recordOf: id => sources.record(id) }),
+    openService: (config, options) => new MysqlService(config, { reportActivity: activityLog.createReporter(), reportSession: updateStatus, ...options }),
+    log: line => output.appendLine(line),
+    workbench: { offline: () => ({ db: newDisconnectedDatabase(), label: disconnectedLabel }), isTrusted: () => vscode.workspace.isTrusted,
+      assertFree: assertSourceFree, mayClose: mayCloseSource, sessionsOf, closeSessions: closeSourceSessions, close: closeDatabaseResources } });
   // The runs of the consoles, by session. Cancel takes back what is left of a run, also while none of its statements is on the server:
   // of many short ones that is most of the time.
   const consoleRuns = new Map(), consoleBusy = id => state.running.has(id) || consoleRuns.has(id);
   const metadataCache = createMetadataCache(context.workspaceState, { isTrusted: () => vscode.workspace.isTrusted && !state.disposed });
-  let catalogFingerprints = new Map();
-  // Where `contents`, the store of what was read last (db/source-contents.js), has the data source Database Explorer is connected to; and
-  // the catalog in `state` that is only the last known one, as the schema could not be read again.
-  let catalogPlace, lastKnownCatalog;
-  // When the read of a whole schema began, by its catalog. One that got some of its objects anew keeps that time: the others are as old as before.
-  const readStarted = new WeakMap();
   /**
    * The place of a saved data source in the store: { id, target, schema }. `profileOf(id)` tells its saved profile, as that of a connection does
    * not say how it reached its server. A `connection` that was opened before the profile was changed may lead to another server: no place.
@@ -117,7 +120,6 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   }
   /** Keeps what was read. Without the server's rules for names a catalog is of no use to a console, so it takes the place of nothing. */
   function keepContents(place, catalog, started) {
-    if (catalog && started !== undefined) readStarted.set(catalog, started);
     if (place && catalog?.semanticContextObserved) void contents.put(place, catalog.database, catalog, started);
   }
   const cacheScheme = 'rocketbrain-offline-db-metadata';
@@ -143,7 +145,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   const schemaRebuilds=new Map(),streamManagers=new Map(),streamReviews=new Map(),streamTransactions=new Map();
   const connectionEvents = new vscode.EventEmitter();
   const databaseTreeSelectionEvents = new vscode.EventEmitter();
-  const profileSessionEvents = new vscode.EventEmitter();
+  const profileSessionEvents = new vscode.EventEmitter(), sourceSessionEvents = new vscode.EventEmitter();
   const sqlFileProfileEvents = new vscode.EventEmitter();
   const completedUserSql = new vscode.EventEmitter();
   context.subscriptions.push(completedUserSql, sqlFileProfileEvents, databaseTreeSelectionEvents);
@@ -208,7 +210,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   // 0 is All: as many as one reading brings.
   const { MOST_ROWS } = require('./db/live/console-service');
   const pageSize = () => { const size = vscode.workspace.getConfiguration('rocketbrain.database').get('dataEditor.pageSize', 500); return size === 0 ? MOST_ROWS : Number.isInteger(size) && size >= 1 ? Math.min(size, MOST_ROWS) : 500; };
-  liveTables = new LiveTables({ results, grid: liveGrid, trusted: () => vscode.workspace.isTrusted && !state.disposed,
+  liveTables = new LiveTables({ results, grid: liveGrid, sessionsChanged: () => sourceSessionEvents.fire(), trusted: () => vscode.workspace.isTrusted && !state.disposed,
     pageSize,
     memory: { read: key => context.workspaceState.get(tableQueries, {})[key],
       write(key, value) {
@@ -225,16 +227,26 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   const currentDocument = () => vscode.window.activeTextEditor?.document;
   const bindingMap = document => isProfileConsole(document) ? profileBindings : bindings;
   const existingBinding = (document = currentDocument()) => bindingMap(document).get(document?.uri.toString());
-  const consoleDatabase = id => {
-    const record = profileSessions.get(id);
-    if (record) return record.db;
-    const table = tableSessions.get(id);
-    if (table?.profileSessionId) return table.db;
-    if (typeof id === 'string' && (id.startsWith('profile-console-') || id.startsWith('profile-table-'))) throw Error('The dedicated database session is closed.');
-    return state.db;
-  };
-  const consoleLabel = id => profileSessions.get(id)?.label ||
-    profileSessions.get(tableSessions.get(id)?.profileSessionId)?.label || state.label;
+  /** What works in a session: a data tab, an SQL editor of the source in Database Explorer, or a preview of a table. Clients that share a session share its connection. */
+  const sessionClient = id => id === undefined ? undefined : [...tableSessions.values(), ...bindings.values()].find(binding => binding.id === id) ??
+    [...tableEditor.contexts.values()].find(context => context.sessionId === id);
+  /** The connection of a session. One that nobody works in is an error: the connection of Database Explorer may lead to another server. */
+  function consoleDatabase(id) {
+    const db = (profileSessions.get(id) ?? sessionClient(id))?.db;
+    if (db) return db;
+    throw Error(/^profile-(?:console|table)-/u.test(id) ? 'The dedicated database session is closed.' : 'This database session is closed. Open the console or the table again.');
+  }
+  /** The source whose connection in Database Explorer a console or a table uses. Undefined for a console of its own, and after that connection was closed. */
+  function connectedSource({ db, sourceId } = {}) {
+    const record = sourceId !== undefined && sources.has(sourceId) ? sources.record(sourceId) : undefined;
+    return record?.db && record.db === db ? record : undefined;
+  }
+  /** Whether what an editor or a table was bound to is still there. Without a source it is the demo or the time without a connection. */
+  const isBound = binding => binding.sourceId === undefined ? binding.db === state.db && binding.epoch === state.epoch : connectedSource(binding)?.epoch === binding.epoch;
+  function consoleLabel(id) {
+    const client = sessionClient(id);
+    return (profileSessions.get(id) ?? profileSessions.get(client?.profileSessionId) ?? connectedSource(client))?.label || state.label;
+  }
   const openEditorUris = () => new Set(vscode.window.tabGroups.all.flatMap(group =>
     group.tabs.map(tab => tab.input?.uri?.toString()).filter(Boolean)));
   function resolveQueryEditor({ uri, viewColumn, profileSessionId }) {
@@ -259,8 +271,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   function consoleSessions() {
     const sessions = new Map();
     const open = openEditorUris();
-    const bound = state.mysql ? [...bindings, ...profileBindings] : profileBindings;
-    for (const [uri, binding] of bound) {
+    for (const [uri, binding] of [...[...bindings].filter(([, item]) => connectedSource(item)), ...profileBindings]) {
       let session = sessions.get(binding.id);
       if (!session) {
         session = { ...consoleDatabase(binding.id).getSessionState(binding.id), editorCount: 0, openEditors: 0 };
@@ -271,8 +282,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       if (open.has(uri)) session.openEditors++;
     }
     for (const binding of tableSessions.values()) {
-      if (binding.profileSessionId ? !profileSessions.has(binding.profileSessionId) :
-        !state.mysql || binding.db !== state.db || binding.epoch !== state.epoch) continue;
+      if (binding.profileSessionId ? !profileSessions.has(binding.profileSessionId) : !isBound(binding)) continue;
       try {
         const current = sessions.get(binding.id) || { ...binding.db.getSessionState(binding.id), editorCount: 0,
           openEditors: 0 };
@@ -305,7 +315,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   }
   function defaultServiceSession() {
     if (state.disposed || state.switching || !state.mysql || !vscode.workspace.isTrusted || !liveCatalogIdentity()) return null;
-    const session = state.db.getSessionState('default');
+    const session = state.db.getSessionState(state.db.sharedSessionId);
     return session.connected || session.needsReconnect || session.outcomeUnknown
       ? { ...session, catalogEpoch: state.epoch } : null;
   }
@@ -338,6 +348,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   }
   let lastProfileState = '[]';
   function publishProfileSessions() {
+    sourceSessionEvents.fire();
     // However it ended: a statement, the toolbar, Services or a lost connection.
     if (!state.disposed) for (const [id, told] of openSchemaChanges) {
       const record = profileSessions.get(id);
@@ -398,44 +409,88 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     }
     await release();
   }
-  function reconcileStreamTransactions(){let removed=false;for(const [id,saved]of streamTransactions){if(!streamManagers.get(saved.db)?.hasPendingTransaction(id)){streamTransactions.delete(id);removed=true;}}if(removed&&!streamTransactions.size)state.running.delete('stream-import');}
-  const exclusiveDatabaseWork=()=>{
+  // What works over the connection of a source and is no console and no table stands under its key in `work` of that source: nothing else with a key
+  // and no read of the schema runs there meanwhile. `state.running` has the sessions that run a statement, whichever source they are of, and what
+  // excludes the work of all sources.
+  const EXCLUSIVE = ['schema-migration', 'stream-import', 'table-transfer', 'database-admin', 'native-dump'];
+  /** Stands for the source in front while there is none: the demo, or nothing. */
+  const unconnected = Object.create(state, { id: { value: undefined }, work: { value: new Set() } });
+  const frontSource = () => sources.front() ?? unconnected;
+  /** The source with this id, or the one in front without an id. An id nobody knows, and a source without a connection or with one to another place than its settings name, are errors. */
+  function connectedRecord(sourceId) {
+    const record = sourceId === undefined ? frontSource() : sources.record(sourceId);
+    if (sourceId !== undefined && !record.db) throw Error('Connect the data source in Database Explorer first.');
+    // Nothing goes to the server it had before its settings were changed.
+    if (record !== unconnected) sources.assertPlace(record.id);
+    return record;
+  }
+  // Every `work` that something may be in, so that the state of the window is known without asking all sources.
+  const workplaces = new Set();
+  function watchWork({ work }) { if (work.size) workplaces.add(work); else workplaces.delete(work); }
+  const isWorking = () => state.running.size + consoleRuns.size + workplaces.size > 0;
+  function startWork(source, key) { source.work.add(key); watchWork(source); updateStatus(); }
+  function endWork(source, key) { source.work.delete(key); watchWork(source); updateStatus(); }
+  // What runs without a console or a table that tells its connection: a console that is being opened, a notebook, a transfer of rows.
+  const activities = new Map();
+  const clientOf = id => activities.get(id) ?? (profileSessions.has(id) ? { db: profileSessions.get(id).db, sourceId: profileSessions.get(id).profile.id } : sessionClient(id));
+  /** The connection and the source of each session that runs or opens. One that nobody knows any more has neither. */
+  const activeSessions = () => [...new Set([...state.running, ...state.connecting, ...consoleRuns.keys()])].map(id => clientOf(id) ?? {});
+  /** Whether something runs over a source. What nobody knows the connection of counts for each of them. */
+  const isBusy = ({ id, db, work }) => work.size > 0 || activeSessions().some(session => session.db === undefined || session.db === db || isSame(session.sourceId, id));
+  /** The source of a session, for what runs alone there. Null for one of another engine. */
+  const sourceOf = ({ db, sourceId } = {}) => sourceId !== undefined && sources.has(sourceId) ? sources.record(sourceId) : db !== undefined && db === state.db ? frontSource() : null;
+  function reconcileStreamTransactions() {
+    for (const [id, saved] of streamTransactions) if (!streamManagers.get(saved.db)?.hasPendingTransaction(id)) { streamTransactions.delete(id); saved.source.work.delete('stream-import'); watchWork(saved.source); }
+  }
+  /** Whether something runs alone over the connection of a source, or over those of all of them. */
+  function exclusiveDatabaseWork(source = frontSource()) {
     reconcileStreamTransactions();
-    return ['schema-migration','stream-import','table-transfer','database-admin','native-dump','metadata-refresh'].some(key=>state.running.has(key));
-  };
-  const databaseGuard=(db,epoch)=>()=>vscode.workspace.isTrusted&&!state.disposed&&!state.switching&&state.db===db&&state.epoch===epoch;
-  function assertMysql(){if(!vscode.workspace.isTrusted||!state.mysql||state.disposed||state.switching)throw new Error('Connect to MySQL or MariaDB in a trusted workspace first.');}
-  function assertExclusiveReady(){reconcileStreamTransactions();assertMysql();if(state.running.size||state.connecting.size)throw new Error('Finish the current database operation or pending import transaction first.');}
+    return EXCLUSIVE.some(key => state.running.has(key) || source?.work.has(key));
+  }
+  const databaseGuard = (db, epoch, source = frontSource()) => () => vscode.workspace.isTrusted && !state.disposed && !state.switching && source.db === db && source.epoch === epoch;
+  function assertMysql(source = frontSource()) {
+    if (!vscode.workspace.isTrusted || !source.mysql || state.disposed || state.switching) throw Error('Connect to MySQL or MariaDB in a trusted workspace first.');
+  }
+  /** Throws while Database Explorer is still connected to the server that the source in front had before its settings were changed. What goes on there may, but nothing begins. */
+  function assertFrontPlace() { const front = sources.front(); if (front) sources.assertPlace(front.id); }
+  function assertExclusiveReady(source = frontSource()) {
+    reconcileStreamTransactions(); assertMysql(source);
+    if (source.id !== undefined) sources.assertPlace(source.id);
+    if (isBusy(source)) throw Error('Finish the current database operation or pending import transaction first.');
+  }
+  /** The sessions of the SQL editors over the connection of a source. */
+  const editorSessions = ({ db }) => [...bindings.values()].filter(binding => binding.db === db).map(binding => db.getSessionState(binding.id));
+  const isUnsettled = session => session?.inTransaction || session?.outcomeUnknown || session?.needsReconnect;
   function streamFor(db){let manager=streamManagers.get(db);if(!manager){manager=new(require('./db/import-stream').StreamImporter)(db,{onStateChange:()=>{reconcileStreamTransactions();updateStatus();}});streamManagers.set(db,manager);}return manager;}
   async function closeDatabaseResources(db){const manager=streamManagers.get(db);if(manager){await manager.dispose();streamManagers.delete(db);}await mysqlTables.retire(db,()=>db.dispose());}
-  /**
-   * Nothing newer could be read: Database Explorer goes on showing what was read last, and says "last known" at its tables. These are no other
-   * names, so nobody is told of a new catalog. The number of schemas would be asked for again, and lost, because the server does not answer.
-   */
-  function keepLastKnown() {
-    const { metadata } = state, reason = 'The schema could not be read again. These are its last known objects.';
-    if (!metadata || metadata === lastKnownCatalog) return;
-    // The tables stay the same objects, as the rows of the tree know them. Only the catalog around them is a new one: the store has the other.
-    state.metadata = lastKnownCatalog = { ...metadata, refresh: { ...metadata.refresh, staleObjects: [...metadata.tables, ...metadata.views].map(({ name }) => ({ name, reason })) } };
-    catalogFingerprints.clear();
-    if (catalogPlace) contents.markStale(catalogPlace, metadata.database, reason);
+  // The catalog that others were told of last.
+  let toldCatalog;
+  function tellCatalog(more) {
+    toldCatalog = state.metadata;
+    connectionEvents.fire({ epoch: state.epoch, mysql: state.mysql, metadata: analysisMetadata(), sourceId: sources.front()?.id, ...more });
+  }
+  /** Tells of a new catalog of the source in front. That its objects are only the last known ones is no other catalog: they have the same names. */
+  function noticeCatalog(isStale = false) {
+    const { metadata } = state;
+    if (metadata === toldCatalog) return;
+    if (isStale) toldCatalog = metadata; else tellCatalog({ kind: 'contents', schema: metadata?.database });
     schemaTree.refresh();
   }
-  /** Reads the schema again after its objects changed. */
-  async function refreshAfterSchemaAttempt(db, epoch, report) {
-    const current = () => !state.disposed && db === state.db && epoch === state.epoch;
-    // A Refresh of the user may be reading. A second read is refused meanwhile, and the first one may have begun before the objects changed.
-    if (current()) await catalogRead;
-    if (!current()) return;
+  /** Reads the default schema of a source again after its objects changed. */
+  async function refreshAfterSchemaAttempt(db, epoch, report, source = frontSource()) {
+    const isCurrent = () => !state.disposed && source.db === db && source.epoch === epoch;
+    if (!isCurrent()) return;
     let found = { state: 'refreshed' };
-    try { await refreshSchema(); } catch {
+    try { await readSource(source, { quiet: true }); } catch {
       found = { state: 'failed', message: 'Refresh database metadata explicitly before further schema work.' };
       // The statements may have changed what others read of the server, so they are told, though the names are the old ones.
-      if (current()) { keepLastKnown(); connectionEvents.fire({ epoch, mysql: state.mysql, metadata: analysisMetadata() }); }
+      if (isCurrent() && source === frontSource()) tellCatalog({ kind: 'contents', schema: state.metadata?.database });
     }
     if (report) report.metadataRefresh = found;
   }
   const previousToolbar = new Map();
+  /** The schema of a console when it was read and is shown, and otherwise the default one of its data source. */
+  const introspectedSchema = (profile, session) => session?.connected && profile && schemaTree.schemaCatalog?.isIntrospected?.(profile.id, session.database) ? session.database : profile?.database;
   // Editor tab names follow the console's data source and current database (Database | Query Files and Consoles).
   let editorFilesChanged, consoleConnector, nameConsole;
   const consoleName = document => { try { return nameConsole?.(document.uri); } catch { return undefined; } };
@@ -454,7 +509,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     const label = sqlDrafts.isRecovered(document) ? 'Recovered draft' : dedicated && !binding ?
       fileProfiles.get(document?.uri)?.label || 'Dedicated profile' : consoleLabel(binding?.id);
     status.text = cached ? '$(database) Rocketbrain · ' + cached.database + ' · cached metadata' :
-      `${state.running.size + consoleRuns.size ? '$(sync~spin)' : '$(database)'} Rocketbrain · ${dedicated && binding ? label : binding?.id || label}${shared ? ' · shared' : ''} · ${mode}`;
+      `${isWorking() ? '$(sync~spin)' : '$(database)'} Rocketbrain · ${dedicated && binding ? label : binding?.id || label}${shared ? ' · shared' : ''} · ${mode}`;
     status.command=streamTransactions.size?'rocketbrain.import.stream':cached?'rocketbrain.db.openCachedMetadata':'rocketbrain.sessionStatus';
     status.tooltip = cached ? 'Offline analysis · captured ' + cached.capturedAt + '\nConnect to use live SQL.' :
       `${label}\n${mode}\n${streamTransactions.size ? 'Click to Commit or Roll Back the pending streamed import.' : shared ? 'All linked editors use this session and its transaction. Click for session details.' : 'Click for session details.'}`;
@@ -468,7 +523,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     void vscode.commands.executeCommand('setContext', 'rocketbrain.offlineMetadataActive', Boolean(state.offlineMetadata));
     void vscode.commands.executeCommand('setContext', 'rocketbrain.profileConsole', dedicated);
     void vscode.commands.executeCommand('setContext', 'rocketbrain.profileDdlEditor', Boolean(profileDdlEditor));
-    void vscode.commands.executeCommand('setContext', 'rocketbrain.sqlRunning', state.running.size + consoleRuns.size > 0);
+    void vscode.commands.executeCommand('setContext', 'rocketbrain.sqlRunning', isWorking());
     const action = sqlActionContext(document);
     // Execute stays on without the data source, its key too: pressed, it says that the data source was removed.
     const isRunnable = Boolean(action?.run || action?.edit && lostSource(document));
@@ -483,7 +538,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       sqlToolbarExplainable: Boolean(action?.run) && (!liveDialect(document) || liveDialect(document) === 'sqlite'),
       sqlToolbarAnalysable: Boolean(action?.run) && !liveDialect(document),
       sqlToolbarSchema: dedicated && session?.connected ? session.database : undefined,
-      sqlToolbarIntrospectedSchema: dedicated && binding ? profileSessions.get(binding.id)?.profile.database : undefined,
+      sqlToolbarIntrospectedSchema: dedicated && binding ? introspectedSchema(profileSessions.get(binding.id)?.profile, session) : undefined,
       sqlToolbarResolveMode: managedResolveMode(document),
       // A project SQL file with a data source has the console bar and a button with the name of that data source
       // (docs/desktop-04150-attached-file-toolbar.md).
@@ -501,9 +556,15 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     publishProfileSessions();
     results.sendClientSessions();
   }
+  // Who shows the failures of the data sources (db/source-states.js): { mark(), isTold(error, since) }. What the user was told there is not said again.
+  let toldFailures;
   const command = (id, action) => context.subscriptions.push(vscode.commands.registerCommand(id, async (...args) => {
+    const before = toldFailures?.mark();
     try { return await action(...args); }
-    catch (error) { const message = error instanceof Error ? error.message : String(error); output.appendLine(message); await vscode.window.showErrorMessage(`Rocketbrain: ${message}`); }
+    catch (error) {
+      const message = error instanceof Error ? error.message : String(error); output.appendLine(message);
+      if (!toldFailures?.isTold(error, before)) await vscode.window.showErrorMessage(`Rocketbrain: ${message}`);
+    }
     finally { updateStatus(); }
   }));
   const resultSnapshots=require('./db/result-snapshots').registerResultSnapshots(context,vscode,results,command);
@@ -516,10 +577,10 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     async withConnection(action) {
       assertExclusiveReady();
       if (state.offlineMetadata) throw Error('Use the live catalog before replaying a saved comparison.');
-      const { db, epoch } = state, key = 'dataset-workflow';
-      state.running.add(key); updateStatus();
+      const source = frontSource(), { db, epoch } = source, key = 'dataset-workflow';
+      startWork(source, key);
       try { return await action({ db, guard: databaseGuard(db, epoch) }); }
-      finally { state.running.delete(key); updateStatus(); }
+      finally { endWork(source, key); }
     },
     openTargets: name => results.history.filter(record => tableEditor.contexts.get(record.id)?.db === state.db &&
       results.exportable(record) && !record.readOnly && record.result.edit?.canEdit && record.result.edit.table === name)
@@ -628,54 +689,61 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   });
   const nativeDumps = require('./db/native-dump').createNativeDumps(context.workspaceState, async (action, { write = false } = {}) => {
     assertExclusiveReady();
-    if (write && (pendingTableDraft() || [...bindings.values()].some(binding => {
-      const session = state.db.getSessionState(binding.id);
-      return session.inTransaction || session.outcomeUnknown;
-    }))) throw Error('Finish pending drafts and transactions before restoring a native database backup.');
-    const { db, epoch } = state, key = 'native-dump';
-    state.running.add(key); updateStatus();
+    const source = frontSource(), { db, epoch } = source, key = 'native-dump';
+    if (write && (pendingTableDraft() || editorSessions(source).some(session => session.inTransaction || session.outcomeUnknown))) {
+      throw Error('Finish pending drafts and transactions before restoring a native database backup.');
+    }
+    startWork(source, key);
     try { return await action({ db, epoch, guard: databaseGuard(db, epoch) }); }
     finally {
-      state.running.delete(key);
-      updateStatus();
+      endWork(source, key);
       if (write) await refreshAfterSchemaAttempt(db, epoch);
     }
   });
   require('./db/native-dump-vscode').registerNativeDumpCommands(vscode, command, nativeDumps);
-  // The read of the catalog that is under way, or the last one: it ends without an error.
-  let catalogRead;
+  // The reads that the sources know nothing of, by the source they are of: each ends without an error.
+  const ownReads = new Map();
+  /** Runs a read of the source in front that shows nothing new: the capture for the time without a connection, and the demo. */
   async function readCatalogOperation(action, needsMysql = false) {
-    const isAlone = !state.running.has('metadata-refresh'), read = runCatalogOperation(state, action, {
-      needsMysql, trusted: () => vscode.workspace.isTrusted, busy: exclusiveDatabaseWork, assertReady: assertExclusiveReady, updateStatus
+    const source = frontSource(), read = runCatalogOperation(source === unconnected ? unconnected : sources.view(source.id), action, {
+      needsMysql, trusted: () => vscode.workspace.isTrusted, busy: () => exclusiveDatabaseWork(source), assertReady: () => assertExclusiveReady(source),
+      updateStatus: () => { watchWork(source); updateStatus(); }
     });
-    if (isAlone) catalogRead = read.then(() => {}, () => {});
+    if (!ownReads.has(source)) {
+      const over = read.then(() => {}, () => {}).then(() => { ownReads.delete(source); });
+      ownReads.set(source, over);
+    }
     return read;
   }
-  /** `started`: when the read began, as the store of the contents counts it. */
-  function publishCatalog(metadata, schema, started) {
-    keepContents(catalogPlace, metadata, started);
-    state.schema = schema;
-    state.metadata = metadata;
-    schemaTree.refresh();
-    connectionEvents.fire({ epoch: state.epoch, mysql: state.mysql, metadata: analysisMetadata() });
+  /** Waits for a read that the sources know nothing of. No connection is opened for what is read after it. */
+  async function ownReadOver(source) {
+    const own = ownReads.get(source), { db } = source;
+    if (!own) return;
+    await own;
+    if (source.db !== db) throw connectionError('The connection changed while the schema was read. Refresh it again.');
   }
-  /** The whole schema, read and shown. When that fails, the one before stays. */
-  async function readWholeCatalog({ db, mysql, id, current, assertCurrent }) {
-    const started = contents?.begin();
-    let metadata = null;
-    if (mysql) {
-      try { metadata = await db.metadata(); }
-      catch (error) { if (current()) keepLastKnown(); throw error; }
-    }
-    const schema = metadata ? [...metadata.tables, ...metadata.views] : await db.schema();
-    assertCurrent();
-    catalogFingerprints.clear();
-    publishCatalog(metadata, schema, started);
-    if (metadata) await verifySavedMetadata(db, id, metadata, () => current() && state.metadata === metadata);
-    return metadata;
+  /**
+   * Reads what a source has: `schema`, by default its default one, or with `all` each schema it shows, one after the other. Someone else's read that had begun before
+   * is waited for, as it may have passed what this one is about. When a schema cannot be read, its last known objects stay.
+   */
+  async function readSource(source, { all = false, schema, quiet = false } = {}) {
+    if (source === unconnected) return readCatalogOperation(async ({ db, assertCurrent }) => {
+      const schema = await db.schema();
+      assertCurrent(); Object.assign(state, { schema, metadata: null }); schemaTree.refresh(); tellCatalog({ kind: 'contents' });
+    });
+    await ownReadOver(source);
+    let result;
+    try { result = await sources.refresh(source.id, { force: true, quiet, ...!all && { schemas: [schema ?? source.metadata?.database ?? source.database] } }); }
+    finally { if (source === frontSource()) noticeCatalog(); }
+    const { db, epoch, metadata } = source;
+    if (metadata && result.read.includes(metadata.database)) await verifySavedMetadata(db, source.tableLayoutConnection, metadata, () => databaseGuard(db, epoch, source)() && source.metadata === metadata);
+    return result;
   }
-  function refreshSchema() {
-    return readCatalogOperation(async read => { await readWholeCatalog(read); });
+  async function refreshSchema() { await readSource(frontSource()); }
+  /** Refresh of the user: every schema that is shown, or only this one, of the source with this id, which is connected first, or without one of that in front. */
+  async function refreshShown(id, schema) {
+    const { failed = [] } = await readSource(id === undefined ? frontSource() : sources.record(id), { all: schema === undefined, schema }) ?? {};
+    if (failed.length) void vscode.window.showWarningMessage(`Metadata refresh · ${failed.map(({ schema }) => schema).slice(0, 12).join(', ')} could not be read · ${failed[0].text}`);
   }
   /** What a refresh of objects tells when the whole schema was read in its place. */
   function wholeRefreshReport(before, catalog, names) {
@@ -685,131 +753,103 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       removedFromView: gone.filter(name => was.has(name)), notVisible: gone.filter(name => !was.has(name)), failed: [], definitionsUnavailable: [],
       triggerMetadataAvailable: isLoaded('triggers'), routineMetadataAvailable: isLoaded('routines') };
   }
-  function refreshLiveObjects(names) {
-    return readCatalogOperation(async read => {
-      const { db, id, before, current, assertCurrent } = read, started = (names && before && readStarted.get(before)) ?? contents?.begin();
-      // Objects are compared with a catalog this connection read. The last known one is not, and a very large one is not compared at all.
-      const { full, catalog, report, fingerprints, processed } = before && before === lastKnownCatalog ? { full: true } : await db.refreshCatalog({
-        before, names, fingerprints: catalogFingerprints, assertCurrent
-      });
-      if (full) return wholeRefreshReport(before, await readWholeCatalog(read), names);
-      assertCurrent();
-      catalogFingerprints = fingerprints;
-      publishCatalog(catalog, [...catalog.tables, ...catalog.views], started);
-      if (id && metadataCache.has(id)) {
-        try {
-          const identity = await observeCatalogIdentity(db, catalog);
-          if (await metadataCache.revalidateObjects(id, identity, catalog, processed, () => current() && state.metadata === catalog) === 'invalidated') {
-            refreshOfflineDocuments(id);
-          }
-        } catch { output.appendLine('The saved metadata could not be checked against the refreshed objects.'); }
-      }
-      return report;
-    }, true);
+  /** Reads some objects of the default schema again, or without names all that changed. */
+  async function refreshLiveObjects(names) {
+    const source = frontSource(); assertMysql(source);
+    await ownReadOver(source);
+    const before = source.metadata ?? { tables: [], views: [] };
+    let report;
+    try { ({ report } = await sources.refresh(source.id, { force: true, ...names ? { names } : { incremental: true } })); }
+    finally { if (source === frontSource()) noticeCatalog(); }
+    const { db, epoch, metadata, tableLayoutConnection: id } = source, current = () => databaseGuard(db, epoch, source)() && source.metadata === metadata;
+    // One that is only the last known one, or a very large one, is not compared: the whole schema was read.
+    if (!report) {
+      await verifySavedMetadata(db, id, metadata, current);
+      return wholeRefreshReport(before, metadata, names);
+    }
+    if (id && metadataCache.has(id)) {
+      try {
+        const objects = new Map([...metadata.tables, ...metadata.views].map(object => [object.name, object]));
+        const processed = [...report.removedFromView.map(name => ({ name, object: null })), ...report.refreshed.map(name => ({ name, object: objects.get(name) }))];
+        const identity = await observeCatalogIdentity(db, metadata);
+        if (await metadataCache.revalidateObjects(id, identity, metadata, processed, current) === 'invalidated') refreshOfflineDocuments(id);
+      } catch { output.appendLine('The saved metadata could not be checked against the refreshed objects.'); }
+    }
+    return report;
   }
   const connectionError=message=>Object.assign(new Error(message),{code:'ROCKETBRAIN_CONNECTION_CONTEXT'});
-  function pendingTableDraft() {
-    return results.history.some(record => tableEditor.contexts.get(record.id)?.db === state.db &&
+  /** Whether a table over the connection of a source has changes nobody submitted. */
+  function pendingTableDraft({ db } = frontSource()) {
+    return results.history.some(record => tableEditor.contexts.get(record.id)?.db === db &&
       (record.hasDraft || record.review || record.bulkDraft || record.editBusy));
   }
   /**
    * Objects are changed over a connection of its own. The server keeps such a statement waiting for as long as a transaction that used the object
-   * is open, so it waits here for the consoles of the data source: those on `db`, and those with a connection of their own to `sourceId`. What
-   * only makes new tables, views or schemas waits for nobody, except in SQLite, where a transaction locks the whole file. A console that lost its
-   * connection counts while nobody knows how its transaction ended.
+   * is open, so it waits here for the consoles and data tabs of the data source, whichever connection they use. What only makes new tables,
+   * views or schemas waits for nobody, except in SQLite, where a transaction locks the whole file. A console that lost its connection counts
+   * while nobody knows how its transaction ended.
    */
-  function assertNoOpenWork(db, sourceId, statements) {
+  function assertNoOpenWork(sourceId, statements) {
     const isNew = makesOnlyNew(statements);
-    const consoles = db === state.db || sourceId && state.profile?.id === sourceId ? [...bindings.values()].filter(binding => binding.epoch === state.epoch).map(binding => [binding.id, state.db]) : [];
-    for (const [id, record] of profileSessions) if (record.db === db || sourceId && record.profile?.id === sourceId) consoles.push([id, record.db]);
-    for (const [id, service] of consoles) {
-      if (isNew && service?.engine !== 'sqlite') continue;
-      let session;
-      try { session = service.getSessionState(id); } catch { continue; /* The session is not open. */ }
-      if (!session.inTransaction && !session.outcomeUnknown) continue;
-      const editor = linkedEditors(id)[0], name = editor && consoleName(editor) || consoleLabel(id);
-      throw Error(session.inTransaction ? `Commit or roll back the transaction of ${name} before changing database objects.`
-        : `It is not known how the transaction of ${name} ended. Reconnect or close it before changing database objects.`);
+    for (const { engine, name, inTransaction, outcomeUnknown } of sources.has(sourceId) ? sources.openWorkOf(sourceId) : sessionsOf(sourceId)) {
+      if (!inTransaction && !outcomeUnknown || isNew && engine !== 'sqlite') continue;
+      throw Error(inTransaction ? `Commit or roll back the transaction of ${name ?? sources.record(sourceId).label} before changing database objects.`
+        : `It is not known how the transaction of ${name ?? sources.record(sourceId).label} ended. Reconnect or close it before changing database objects.`);
     }
   }
-  async function switchDatabase(next, label, mysql, schema, expectedEpoch = state.epoch,metadata=null,profile=null,tableLayoutConnection,selectedSource) {
+  /**
+   * Throws while something runs that would end with the connection of a data source, or while a table of it has changes nobody submitted. Consoles
+   * with a connection of their own end with Deactivate only.
+   */
+  function assertSourceFree(record, reason) {
     reconcileStreamTransactions();
-    if (state.disposed) throw connectionError('The workspace has closed.');
-    if (state.running.size || state.connecting.size || state.switching) throw connectionError('Wait for the running query or database switch to finish.');
-    if (expectedEpoch !== state.epoch) throw connectionError('The database changed while connecting. Connect again.');
-    if(pendingTableDraft())throw connectionError('Apply or discard pending table drafts before changing the database connection.');
-    if (!selectedSource && [...profileSessions.values()].some(record => record.db === state.db && record.ownsDb === false)) {
-      throw connectionError('Close shared profile consoles before changing the active data source.');
-    }
-    // Switching a connection rolls back its open transactions through closeSession/dispose.
-    const pendingTableTransaction = [...tableSessions.values()].some(binding => {
-      if (binding.db !== state.db) return false;
+    const isEnd = reason === 'deactivated';
+    if (activeSessions().some(({ db, sourceId }) => db === undefined || db === record.db || isEnd && isSame(sourceId, record.id))) throw connectionError(isEnd ? 'Finish the database operation before disconnecting this data source.' : 'Wait for the running query or database switch to finish.');
+    if (pendingTableDraft(record)) throw connectionError(`Apply or discard pending table drafts before ${isEnd ? 'disconnecting this data source' : 'changing the database connection'}.`);
+  }
+  /** Asks before the transactions of consoles and tables end with the connection of a data source. */
+  async function mayCloseSource({ db, mysql }) {
+    if ([...profileSessions.values()].some(record => record.db === db && record.ownsDb === false)) throw connectionError('Close shared profile consoles before changing the active data source.');
+    const isPending = binding => {
+      if (binding.db !== db) return false;
       try {
-        const session = binding.db.getSessionState(binding.id);
+        const session = db.getSessionState(binding.id);
         return session.inTransaction || session.outcomeUnknown;
-      } catch { return false; /* The failed table connection has no transaction. */ }
-    });
-    if (state.mysql && (pendingTableTransaction || !selectedSource && [...bindings.values()].some(binding => {
-      const session = state.db.getSessionState(binding.id);
-      return session.inTransaction || session.outcomeUnknown;
-    }))) {
-      const choice = await vscode.window.showWarningMessage('Changing the connection closes SQL and table data sessions and rolls back uncommitted work. An interrupted write may already have committed; switching does not resolve its outcome.', { modal: true }, 'Roll Back and Switch');
-      if (choice !== 'Roll Back and Switch') throw connectionError('The database switch was cancelled.');
-    }
-    // User interaction above yields; revalidate before changing the active connection.
-    if (state.running.size || state.connecting.size || state.switching || expectedEpoch !== state.epoch || state.disposed) throw connectionError('The connection state changed. Try again.');
-    if(mysql&&!vscode.workspace.isTrusted)throw connectionError('Trust this workspace before changing the database connection.');
-    if(pendingTableDraft())throw connectionError('Apply or discard pending table drafts before changing the database connection.');
-    selectedSource?.assertCurrent();
-    let settle; state.switched = new Promise(resolve => { settle = resolve; }); state.switching = true;
-    try {
-      const knownSchema = schema || await next.schema();
-      if (state.disposed || (mysql&&!vscode.workspace.isTrusted)) throw connectionError('The workspace closed or trust changed while connecting.');
-      selectedSource?.assertCurrent();
-      const previous = state.db;
-      state.epoch++; state.db = next; state.schema = knownSchema; state.metadata=metadata;state.label = label; state.mysql = mysql;state.profile=profile;
-      catalogFingerprints.clear();
-      state.tableLayoutConnection = tableLayoutConnection;
-      catalogPlace = sourcePlace(profile?.id, tableLayoutConnection, profile?.database);
-      state.offlineMetadata = undefined;
-      connectionEvents.fire({ epoch: state.epoch, label: state.label, mysql,metadata });
-      for (const binding of tableSessions.values()) {
-        if (binding.profileSessionId) continue;
-        if (binding.resultId) results.dropTableResult(binding.resultId);
-        tableSessions.delete(binding.clientId);
-      }
-      bindings.clear();schemaMigrations.clear();schemaRebuilds.clear();streamReviews.clear();streamTransactions.clear(); schemaTree.refresh(); updateStatus();
-      if (selectedSource) {
-        await selectedSource.closeSessions();
-        await closeDatabaseResources(previous);
-      } else await closeDatabaseResources(previous);
-    } finally {
-      // What is asked of the server while the tree is drawn was put off until now.
-      state.switching = false; settle(); schemaTree.refresh();
-    }
+      } catch { return false; /* The failed connection has no transaction. */ }
+    };
+    // Switching a connection rolls back its open transactions through closeSession/dispose.
+    if (!mysql || ![...tableSessions.values(), ...bindings.values()].some(isPending)) return;
+    const choice = await vscode.window.showWarningMessage('Changing the connection closes SQL and table data sessions and rolls back uncommitted work. An interrupted write may already have committed; switching does not resolve its outcome.', { modal: true }, 'Roll Back and Switch');
+    if (choice !== 'Roll Back and Switch') throw connectionError('The database switch was cancelled.');
   }
-  async function connectMysql(config) {
-    reconcileStreamTransactions();
-    if (!vscode.workspace.isTrusted) throw connectionError('Trust this workspace before connecting to a database.');
-    if (state.running.size || state.connecting.size || state.switching) throw connectionError('Wait for the current database operation first.');
-    const expectedEpoch = state.epoch;
-    const profile = require('./db/connection-security').connectionProfile(config);
-    const next = new MysqlService(config, { reportActivity: activityLog.createReporter(), reportSession: updateStatus }); state.candidates.add(next);
-    if (profile?.id) pendingProfileSources.set(next, profile.id);
-    try {
-      const layoutConnection = tableLayoutConnectionKey(config, profile);
-      const place = sourcePlace(profile?.id, layoutConnection, profile?.database), started = contents?.begin();
-      const metadata = await next.metadata();
-      const schema = [...metadata.tables,...metadata.views];
-      keepContents(place, metadata, started);
-      const endpoint = require('./db/local-transport').transportLabel(config.transport) || config.host;
-      await switchDatabase(next, profile ? profile.name+' · '+config.database : `${config.database} @ ${endpoint}`,
-        true, schema, expectedEpoch, metadata, profile, layoutConnection);
-      const current = databaseGuard(next, expectedEpoch + 1);
-      await verifySavedMetadata(next, layoutConnection, metadata, () => current() && state.metadata === metadata);
+  /** What belonged to a connection that was closed. Its sessions end with it. */
+  function forgetClosed() {
+    const open = new Set([state.db, ...sources.records().map(({ db }) => db)]);
+    for (const [clientId, binding] of tableSessions) if (!binding.profileSessionId && !open.has(binding.db)) {
+      if (binding.resultId) results.dropTableResult(binding.resultId);
+      tableSessions.delete(clientId);
     }
-    catch (error) { if (state.db !== next) await next.dispose(); throw error; }
-    finally { state.candidates.delete(next); pendingProfileSources.delete(next); }
+    for (const kept of [bindings, schemaMigrations, schemaRebuilds, streamReviews, streamTransactions]) for (const [id, { db }] of kept) if (!open.has(db)) kept.delete(id);
+  }
+  // What is asked of the server while the tree is drawn is put off while connections change, so it is drawn once more after that.
+  let isTreeBehind = false;
+  context.subscriptions.push(sources.onDidChange(({ sourceId, kind, from }) => {
+    const isFront = sources.front() !== undefined && isSame(sources.front().id, sourceId);
+    if (kind === 'state' && sources.has(sourceId)) { watchWork(sources.record(sourceId)); updateStatus(); }
+    // One connection takes the place of another: that is one change.
+    if (kind === 'connected' || kind === 'disconnected' && !sources.front() || from === 'front') {
+      isTreeBehind = true;
+      tellCatalog({ label: state.label, sourceId, kind });
+      forgetClosed(); schemaTree.refresh(); updateStatus();
+    } else if (kind === 'contents' && isFront) noticeCatalog(from === 'stale');
+    else if (kind === 'state' && isTreeBehind && !state.switching) { isTreeBehind = false; schemaTree.refresh(); }
+  }));
+  async function connectMysql(config) {
+    const id = require('./db/connection-security').connectionProfile(config)?.id;
+    if (id) askedSources.set(id.toLowerCase(), id);
+    const { db, epoch, metadata, tableLayoutConnection } = await sources.attach(config);
+    const current = databaseGuard(db, epoch);
+    if (metadata) await verifySavedMetadata(db, tableLayoutConnection, metadata, () => current() && state.metadata === metadata);
   }
   async function bind(document) {
     assertNotEventDraft(document);
@@ -822,9 +862,10 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (state.mysql && !vscode.workspace.isTrusted) throw new Error('Trust this workspace before using a database.');
     const key = document.uri.toString();
     if (!bindings.has(key)) {
+      assertFrontPlace();
       const clientId = `console-${++sequence}`;
       const binding = { id: state.mysql ? state.db.clientSessionId('console', clientId) : clientId,
-        clientId, uri: document.uri, epoch: state.epoch };
+        clientId, uri: document.uri, epoch: state.epoch, db: state.db, sourceId: sources.front()?.id };
       // Install before awaiting so concurrent actions on the editor share the same session.
       bindings.set(key, binding);
       const db = state.db;
@@ -839,7 +880,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       catch (error) { if (bindings.get(key) === bound) bindings.delete(key); throw error; }
       finally { delete bound.ready; }
     }
-    if (state.epoch !== bound.epoch || state.disposed || bindings.get(key) !== bound) throw new Error('This console changed while connecting. Try again.');
+    if (!isBound(bound) || state.disposed || bindings.get(key) !== bound) throw new Error('This console changed while connecting. Try again.');
     bound.documentClosed = false;
     updateStatus();
     return bound;
@@ -858,7 +899,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (sqlDrafts.isRecovered(document)) throw Error('This is an offline SQL draft. Copy the reviewed text to a console connected to the intended database.');
     assertFileRouteIdle(document);
     if (!isProfileConsole(document)) return bind(document);
-    if (exclusiveDatabaseWork()) throw Error('Finish the schema operation or pending import transaction before using a console.');
+    if (exclusiveDatabaseWork(sourceOf({ sourceId: consoleSourceId(document) }))) throw Error('Finish the schema operation or pending import transaction before using a console.');
     const binding = existingBinding(document);
     if (!binding || document.isClosed || document.languageId !== 'sql') {
       if (fileProfiles.get(document?.uri)) throw Error('The saved file’s profile session is closed. Use Bind SQL File to Database Profile to choose a live session.');
@@ -869,7 +910,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   }
   function assertBinding(document, binding) {
     assertFileRouteIdle(document);
-    const current = isProfileConsole(document) ? profileSessions.has(binding.id) : binding.epoch === state.epoch;
+    const current = isProfileConsole(document) ? profileSessions.has(binding.id) : isBound(binding);
     if (state.disposed || state.switching || !current || existingBinding(document) !== binding) throw new Error('The connection changed. Try this console action again.');
   }
   async function consoleRun(id, action) {
@@ -881,25 +922,28 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   function cancelBoundQuery(binding, expectedDatabase) {
     if (!binding || !consoleBusy(binding.id) || !vscode.workspace.isTrusted || state.disposed || state.switching) return;
     const profile = profileSessions.get(binding.id);
-    if (profile ? profile.epoch !== binding.epoch
-      : !state.mysql || binding.epoch !== state.epoch || binding.id.startsWith('profile-console-')) return;
-    const db = profile?.db ?? state.db;
+    if (profile ? profile.epoch !== binding.epoch : !connectedSource(binding) || !isBound(binding)) return;
+    const { db } = profile ?? binding;
     if (expectedDatabase && expectedDatabase !== db) return;
     const run = consoleRuns.get(binding.id);
     if (run) run.isCancelled = true;
     if (state.running.has(binding.id)) return db.cancel(binding.id);
   }
-  async function withSession(id, action) {
-    if(exclusiveDatabaseWork())throw new Error('Finish the schema operation or pending import transaction before using a console.');
+  /** Runs something in a session. `own`: its connection, for a session that belongs to no console and no table. */
+  async function withSession(id, action, own) {
+    const client = own ? { db: own, sourceId: sources.front()?.id } : clientOf(id);
+    if (exclusiveDatabaseWork(sourceOf(client))) throw Error('Finish the schema operation or pending import transaction before using a console.');
     if (state.disposed || state.switching || (!state.mysql && !profileSessions.has(id) &&
-        !profileSessions.has(tableSessions.get(id)?.profileSessionId))) throw new Error('Connect to MySQL or MariaDB first.');
+        !profileSessions.has(sessionClient(id)?.profileSessionId))) throw new Error('Connect to MySQL or MariaDB first.');
     if (!vscode.workspace.isTrusted) throw new Error('Trust this workspace before using a database.');
     // Also between two statements of a run: whatever takes the session there would end the run.
     if (consoleBusy(id) || state.connecting.has(id)) throw new Error('Cancel or finish the query in this console first.');
+    const db = own ?? consoleDatabase(id);
+    if (own) activities.set(id, client);
     state.running.add(id);
     updateStatus();
-    try { return await action(id, consoleDatabase(id)); }
-    finally { state.running.delete(id); updateStatus(); }
+    try { return await action(id, db); }
+    finally { state.running.delete(id); if (own) activities.delete(id); updateStatus(); }
   }
   async function openSql(text, assertSource) {
     const document = await vscode.workspace.openTextDocument({ language: 'sql', content: text });
@@ -968,7 +1012,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   /** A console of a data source whose engine is neither MySQL nor MariaDB. `createService` makes its connection. */
   async function openLiveConsole({ profile, label, endpoint, routeKey, dialect, createService, changed, openDefinition, openRelated }, { fileUri, right = false, preview = false, shown = false } = {}) {
     if (!vscode.workspace.isTrusted || state.disposed || state.switching) throw connectionError('Trust this open workspace before opening a query console.');
-    if (exclusiveDatabaseWork()) throw connectionError('Finish the current database operation before opening a query console.');
+    if (exclusiveDatabaseWork(sourceOf({ sourceId: profile.id }))) throw connectionError('Finish the current database operation before opening a query console.');
     if (typeof fileUri !== 'string' || fileUri.length > 4096) throw connectionError('Choose an application-owned SQL console file.');
     const uri = vscode.Uri.parse(fileUri);
     await assertConsoleFile(uri, profile.id);
@@ -976,7 +1020,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (profileSessions.size + state.connecting.size >= 12) throw connectionError('Close an unused query console before opening another.');
     const epoch = ++sequence, id = 'profile-console-' + epoch;
     const db = createService({ reportActivity: activityLog.createReporter(), reportSession: updateStatus });
-    state.connecting.add(id); state.candidates.add(db); pendingProfileSources.set(db, profile.id);
+    state.connecting.add(id); activities.set(id, { db, sourceId: profile.id }); state.candidates.add(db); pendingProfileSources.set(db, profile.id);
     try {
       const { database } = await db.openSession(id, { readOnly: false });
       if (!vscode.workspace.isTrusted || state.disposed || state.switching) throw connectionError('The workspace changed while opening the query console.');
@@ -989,7 +1033,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       await db.dispose();
       throw error;
     } finally {
-      state.connecting.delete(id); state.candidates.delete(db); pendingProfileSources.delete(db);
+      state.connecting.delete(id); activities.delete(id); state.candidates.delete(db); pendingProfileSources.delete(db);
       updateStatus();
     }
   }
@@ -1000,8 +1044,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   }
   async function openProfileConsole(config, { fileUri, right = false, preview = false, shown = false } = {}) {
     if (!vscode.workspace.isTrusted || state.disposed || state.switching) throw connectionError('Trust this open workspace before opening a profile console.');
-    if (exclusiveDatabaseWork()) throw connectionError('Finish the current database operation before opening a profile console.');
     const profile = require('./db/connection-security').connectionProfile(config);
+    if (exclusiveDatabaseWork(sourceOf({ sourceId: profile?.id }))) throw connectionError('Finish the current database operation before opening a profile console.');
     if (!profile?.id) throw connectionError('Choose a saved database profile.');
     if (fileUri !== undefined && (typeof fileUri !== 'string' || fileUri.length > 4096)) {
       throw connectionError('Choose an application-owned SQL console file.');
@@ -1013,9 +1057,10 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     }
     const routeKey = tableLayoutConnectionKey(config, profile);
     // A connection that Database Explorer made before the settings were changed leads elsewhere: the console gets one of its own.
-    const activeShared = state.mysql && state.profile?.id === profile.id && routeKey !== undefined && state.tableLayoutConnection === routeKey &&
-      ['single-shared', 'shared-introspection'].includes(state.db.getSessionControl());
-    const sessionControl = activeShared ? state.db.getSessionControl() : config.sessionControl || 'legacy';
+    const tree = sources.front();
+    const activeShared = tree?.connectedProfile?.id === profile.id && routeKey !== undefined && tree.tableLayoutConnection === routeKey &&
+      ['single-shared', 'shared-introspection'].includes(tree.db.getSessionControl());
+    const sessionControl = activeShared ? tree.db.getSessionControl() : config.sessionControl || 'legacy';
     if (['single-shared', 'shared-introspection'].includes(sessionControl)) {
       const existing = [...profileSessions].find(([, row]) => row.profile.id === profile.id &&
         row.sessionControl === sessionControl);
@@ -1033,15 +1078,15 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     const epoch = ++sequence, id = 'profile-console-' + epoch;
     // DataGrip's consoles write unless their data source is read-only.
     const readOnly = Boolean(config.writeProtection?.connectionReadOnly);
-    const db = activeShared ? state.db : new MysqlService({ ...config, readOnly }, {
+    const db = activeShared ? tree.db : new MysqlService({ ...config, readOnly }, {
       reportActivity: activityLog.createReporter(), reportSession: updateStatus,
       sharedSessionId: ['single-shared', 'shared-introspection'].includes(sessionControl) ? id : 'default' });
     const sessionId = activeShared ? db.clientSessionId('console', id) : id;
     const endpoint = profile.transport?.kind || `${profile.host || config.host}:${profile.port || config.port || 3306}`;
-    const record = { db, epoch, label, endpoint, server: require('./db/source-contents').targetOf(profile), sessionControl, readOnly, ownsDb: !activeShared, routeKey,
+    const record = { db, epoch, label, endpoint, sessionControl, readOnly, ownsDb: !activeShared, routeKey, server: targetOf(profile),
       place: sourcePlace(profile.id, routeKey, profile.database),
       profile: { id: profile.id, name: profile.name, database: config.database } };
-    state.connecting.add(sessionId);
+    state.connecting.add(sessionId); activities.set(sessionId, { db, sourceId: profile.id });
     if (!activeShared) { state.candidates.add(db); pendingProfileSources.set(db, profile.id); }
     try {
       await openOwnedSession(db, sessionId, readOnly);
@@ -1056,7 +1101,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       if (!activeShared) await db.dispose();
       throw error;
     } finally {
-      state.connecting.delete(sessionId);
+      state.connecting.delete(sessionId); activities.delete(sessionId);
       if (!activeShared) { state.candidates.delete(db); pendingProfileSources.delete(db); }
       updateStatus();
     }
@@ -1079,7 +1124,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       throw Error('Detach the file’s dedicated database association before moving it.');
     }
     const binding = bindings.get(from);
-    const session = binding && state.mysql && binding.epoch === state.epoch ? state.db.getSessionState(binding.id) : undefined;
+    const session = binding && connectedSource(binding) && isBound(binding) ? binding.db.getSessionState(binding.id) : undefined;
     if (bindings.has(to) || binding && (consoleBusy(binding.id) || state.connecting.has(binding.id)) ||
         session?.busy || session?.inTransaction || session?.outcomeUnknown) {
       throw Error('Finish the SQL activity and resolve any transaction before moving this file.');
@@ -1128,9 +1173,9 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (binding && (consoleBusy(binding.id) || state.connecting.has(binding.id))) {
       throw Error('Finish the current SQL operation before changing this file’s profile.');
     }
-    const unsharedActive = binding && bindings.get(key) === binding && linkedEditors(binding.id).length === 1 && state.mysql;
+    const unsharedActive = binding && bindings.get(key) === binding && linkedEditors(binding.id).length === 1 && connectedSource(binding);
     if (unsharedActive) {
-      const session = state.db.getSessionState(binding.id);
+      const session = binding.db.getSessionState(binding.id);
       if (session.inTransaction || session.outcomeUnknown) throw Error('Resolve this file’s active transaction before changing its profile.');
       // Reserve the old session during persistence. Detaching the sole ordinary editor releases it.
       state.running.add(binding.id);
@@ -1139,7 +1184,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       await fileProfiles.set(uri, route);
       if (binding === bindings.get(key)) bindings.delete(key);
       if (binding === profileBindings.get(key)) profileBindings.delete(key);
-      if (unsharedActive) await state.db.closeSession(binding.id);
+      if (unsharedActive) await binding.db.closeSession(binding.id);
       if (!destination) return { state: 'forgotten', uri: key };
       const current = liveFileDestination(selection);
       const { record } = current;
@@ -1185,7 +1230,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     const binding = bindings.get(key) ?? profileBindings.get(key);
     if (binding && (consoleBusy(binding.id) || state.connecting.has(binding.id))) throw Error('Finish the current SQL operation in this file first.');
     const shared = binding && linkedEditors(binding.id).length > 1;
-    const live = binding && (profileSessions.has(binding.id) || state.mysql);
+    const live = binding && (profileSessions.has(binding.id) || connectedSource(binding));
     if (binding && !shared && live) {
       const session = consoleDatabase(binding.id).getSessionState(binding.id);
       if (session.inTransaction || session.outcomeUnknown) throw Error('Commit or roll back the transaction of this SQL file first.');
@@ -1459,7 +1504,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       if (document.isClosed) throw Error('The new console closed while opening.');
       const key = document.uri.toString();
       if (bindings.has(key)) throw Error('The new console already has a session.');
-      bindings.set(key, { id, uri: document.uri, epoch: binding.epoch });
+      bindings.set(key, { id, uri: document.uri, epoch: binding.epoch, db, sourceId: binding.sourceId });
       try {
         return await vscode.window.showTextDocument(document, { preview: false });
       } catch (error) {
@@ -1502,8 +1547,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       }
       if (target.ownsDb !== false) return mysqlTables.retire(target.db, () => target.db.dispose());
     }
-    const tables = tableBindingsForSession(id);
-    const db = target?.db || tables[0]?.db || state.db;
+    const tables = tableBindingsForSession(id), db = target?.db ?? consoleDatabase(id);
     for (const table of tables) {
       tableSessions.delete(table.clientId);
       if (table.resultId) results.dropTableResult(table.resultId);
@@ -1590,8 +1634,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
           relation: { schema: match.schema, keys: match.keys, sourceServer: snapshot.server || match.sourceServer,
             origin: { id, modelId: selection.modelId, rowId: selection.rowId } } });
       } catch (error) {
-        if (bindings.get(document.uri.toString()) === binding && snapshot.db === state.db) {
-          await state.db.closeSession(binding.id);
+        if (bindings.get(document.uri.toString()) === binding && snapshot.db === binding.db && connectedSource(binding)) {
+          await binding.db.closeSession(binding.id);
           bindings.delete(document.uri.toString());
         }
         throw error;
@@ -1673,7 +1717,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (!record || record.epoch !== binding.epoch) throw Error('The dedicated profile console changed. Reopen it from its data source.');
     const session = record.db.getSessionState(binding.id);
     if (!session.connected || session.needsReconnect || session.outcomeUnknown || session.connectionId == null) {
-      throw Error('Reconnect or resolve the dedicated profile console before explaining a query.');
+      throw Error('This console has lost its connection to the server. Use Reconnect Console Session, then run the statement again.');
     }
     return { kind: 'profile', sourceUri: document.uri.toString(), sourceVersion: document.version, sessionId: binding.id,
       connectionEpoch: binding.epoch, connectionId: session.connectionId, profileId: record.profile.id,
@@ -1782,7 +1826,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     };
     const owner = dedicated ? profileSessions.get(binding.id) : undefined;
     const gridConsole = dedicated && db.gridTable ? { service: db, sessionId: binding.id, dialect: live ?? 'mysql', sql: executionSql, current: sameConsole,
-      openDefinition: live ? owner?.openDefinition : desktop && owner?.profile ? object => openConsoleDefinition(owner.profile, object) : undefined,
+      openDefinition: live ? owner?.openDefinition : desktop && owner?.profile ? object => openConsoleDefinition(owner.profile, object, owner.server) : undefined,
       openRelated: live ? owner?.openRelated : desktop && owner?.profile ? (object, where) => openMysqlData(owner, object, where) : undefined } : undefined;
     // Without the focus, and once for all statements of a run: what is typed meanwhile belongs to the editor.
     const showOutput = async () => {
@@ -1838,7 +1882,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       }
       const origin = { readOnly: session?.readOnly ?? true, sessionId: binding.id, dialect: db.dialect,
         ...(typeof session?.database === 'string' && session.database && { outputSchema: session.database }),
-        ...(session && !dedicated && db === state.db && binding.epoch === state.epoch && { catalogIdentity: liveCatalogIdentity() }),
+        ...(session && !dedicated && db === state.db && isBound(binding) && { catalogIdentity: liveCatalogIdentity() }),
         ...(executionSql !== sql && { editorSql: sql }), ...(dedicated && { clientName: consoleName(document) }),
         ...(document?.languageId === 'sql' && { queryEditor: { uri: document.uri.toString(),
           viewColumn: editor?.document === document ? editor.viewColumn : undefined,
@@ -1905,7 +1949,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       // A statement may answer with several result sets. Each gets its tab.
       for (const more of result.more ?? []) results.finish(results.begin(executionSql, source, { ...origin, followsResult: true }), { ...more, state: result.state });
       if (!inlineQuery && outputOpenOption !== 'allOutput' && shouldOpenDatabaseOutput(outputOpenOption, { result })) await showOutput();
-      if (historyTarget?.key && vscode.workspace.isTrusted && binding.epoch===state.epoch && db===state.db) {
+      if (historyTarget?.key && vscode.workspace.isTrusted && isBound(binding) && db===binding.db) {
         completedUserSql.fire({ sql, target:historyTarget });
       }
     } catch (error) {
@@ -2240,7 +2284,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     }
     return runSql(selectedSql(editor, {allowProfile:true}), editor.document,{userQuery:true});
   }
-  const { openTable, openMysqlData, openMysqlObjectData } = require('./db/mysql-table-data').createMysqlTableData({ state, desktop, liveTables, mysqlTables,
+  const { openTable, openMysqlData, openMysqlObjectData } = require('./db/mysql-table-data').createMysqlTableData({ state, sources, desktop, liveTables, mysqlTables,
     openSql, runSql, openMysqlTable, openConsoleDefinition });
   async function openMysqlTable({ db, epoch, name, key, sql, assertTable, connection, profileSessionId }) {
     const existing = results.tableRecord(key);
@@ -2257,7 +2301,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       const id = db.clientSessionId('table', clientId);
       let opened = false, binding;
       try {
-        binding = { id, clientId, key, table: name, db, epoch, resultId: undefined, profileSessionId };
+        binding = { id, clientId, key, table: name, db, epoch, resultId: undefined, profileSessionId, sourceId: profileSessionId ? profileSessions.get(profileSessionId)?.profile.id : sources.front()?.id };
         tableSessions.set(clientId, binding);
         const resultId = await tableEditor.open({ table: name, sessionId: id, sql, surface: 'table', tableKey: key, connection,
           onBegin: result => {
@@ -2301,6 +2345,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   }
   command('rocketbrain.openTable', target => openTable(target));
   async function openTableData(object, document, assertSource) {
+    assertFrontPlace();
     const { db, epoch } = state;
     const schema = state.metadata?.database;
     const source = sqlActionContext(document);
@@ -2370,11 +2415,13 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     assertSource();
     return vscode.window.showTextDocument(document, { preview: false, selection: location.range });
   }
-  // The definition is read by Database Explorer, so the data source of the console has to be the one it shows.
-  async function openConsoleDefinition(profile, { schema, name }) {
-    const shown = () => state.profile?.id === profile.id ? liveCatalogIdentity() : null;
+  // The definition is read by Database Explorer, so it has to show the data source of the console, on the `server` (targetOf) the console is connected to.
+  async function openConsoleDefinition(profile, { schema, name }, server) {
+    const inFront = () => { const now = sources.front()?.connectedProfile; return now?.id === profile.id ? now : undefined; };
+    const shown = () => inFront() && (server === undefined || targetOf(inFront()) === server) ? liveCatalogIdentity() : null;
     if (!shown()) await vscode.commands.executeCommand('rocketbrain.connections.connect', profile.id);
     const capture = shown();
+    if (!capture && inFront() && liveCatalogIdentity()) throw Error('These rows are from the server this data source had before its settings were changed. Open the table from Database Explorer again.');
     if (capture) await openResultObjectDefinition(capture, { schema: schema ?? capture.database, name }, () => {});
   }
   async function revealDatabaseObject(object, column, document, assertSource) {
@@ -2481,6 +2528,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (!state.mysql || state.offlineMetadata || state.switching || !vscode.workspace.isTrusted) {
       throw Error('Connect to MySQL or MariaDB in a trusted workspace before opening a table snapshot.');
     }
+    assertFrontPlace();
     if (!state.schema.some(table => table.name === name && table.kind === 'table')) {
       throw Error('Choose a table from the active database.');
     }
@@ -2489,15 +2537,24 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (state.db !== db || state.epoch !== epoch || state.switching) throw Error('The active database changed. Open the table snapshot again.');
     return tableEditor.openKeyset({ table: name, options });
   }
+  /** Throws for a row of Database Explorer that was read over another connection than that of the source in front. A name alone says nothing about it. */
+  function assertRowInFront(item) {
+    if (item?.catalogEpoch === undefined && item?.catalogConnection === undefined) return;
+    const front = frontSource();
+    if (item.catalogOffline || item.catalogConnection !== front.tableLayoutConnection || item.catalogEpoch !== front.epoch || item.catalogProfileId !== front.connectedProfile?.id) {
+      throw Error('The selected database catalog is disconnected or changed. Refresh and select it again.');
+    }
+  }
   command('rocketbrain.openTableSnapshot', async item => {
+    assertRowInFront(item);
     const name = typeof item === 'string' ? item : item?.table?.name;
     const selected = name ?? await vscode.window.showQuickPick(state.schema.filter(table => table.kind === 'table').map(table => table.name),
       { title: 'Choose a Table for a Read Snapshot' });
     if (selected) return openTableSnapshot(selected);
   });
-  command('rocketbrain.refresh', async () => { project.refresh(); await refreshSchema(); });
-  command('rocketbrain.db.forceRefreshMetadata', async () => {
-    await refreshSchema();
+  command('rocketbrain.refresh', async () => { project.refresh(); await refreshShown(); });
+  command('rocketbrain.db.forceRefreshMetadata', async wanted => {
+    await refreshShown(wanted?.sourceId, wanted?.schema);
     return { state: 'refreshed', database: state.metadata?.database ?? null };
   });
   // A refresh says nothing unless something could not be read, as in DataGrip.
@@ -2514,6 +2571,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   }
   command('rocketbrain.db.refreshIncrementalMetadata', async () => describeRefresh(await refreshLiveObjects()));
   command('rocketbrain.db.refreshObjectMetadata', async input => {
+    assertRowInFront(input);
     let names = input?.table?.name ? [input.table.name] : input?.names;
     if (!names) {
       const epoch = state.epoch;
@@ -2525,74 +2583,77 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     }
     return describeRefresh(await refreshLiveObjects(names));
   });
-  async function disconnectDatabase(expectedEpoch, selectedSource) {
-    const next = newDisconnectedDatabase(); state.candidates.add(next);
-    try { await switchDatabase(next, disconnectedLabel, false, undefined, expectedEpoch, null, null, undefined, selectedSource); }
-    catch (error) { if (state.db !== next) await next.dispose(); throw error; }
-    finally { state.candidates.delete(next); }
+  /** The demo says what it holds once nothing is connected. */
+  async function readOffline() {
+    const { db } = state;
+    if (state.mysql) return;
+    const schema = await db.schema();
+    if (state.db === db) { state.schema = schema; schemaTree.refresh(); }
   }
   async function disconnect() {
-    const profile = state.profile;
-    await disconnectDatabase();
-    if (profile) await liveTables.closeSource(profile.id);
+    const front = sources.front();
+    if (!front) return;
+    await sources.detach(front.id);
+    await readOffline();
+    await liveTables.closeSource(front.id);
+  }
+  const isSame = (id, other) => typeof id === 'string' && typeof other === 'string' && id.toLowerCase() === other.toLowerCase();
+  const consolesOf = sourceId => [...profileSessions].filter(([, record]) => isSame(record.profile.id, sourceId));
+  /** The connections to a data source beside the one of Database Explorer: its consoles, data tabs and those that are being made; and the consoles and tables that share that one. */
+  function sessionsOf(sourceId) {
+    const found = new Map();
+    const add = (db, id, kind, table) => {
+      if (found.has(id)) return;
+      let session;
+      try { session = db.getSessionState(id); } catch { return; /* The session is not open. */ }
+      const { connectionId, connected, inTransaction, outcomeUnknown, needsReconnect } = session, editors = linkedEditors(id);
+      found.set(id, { id, db, engine: db.engine, kind, name: table || editors.length && consoleName(editors[0]) || consoleLabel(id), connected, connectionId, inTransaction, outcomeUnknown, needsReconnect,
+        busy: consoleBusy(id) || state.connecting.has(id), editors: editors.length });
+    };
+    for (const [id, { db }] of consolesOf(sourceId)) add(db, id, 'console');
+    for (const { id, db, sourceId: own } of bindings.values()) if (isSame(own, sourceId)) add(db, id, 'console');
+    for (const { id, db, table, sourceId: own } of tableSessions.values()) if (isSame(own, sourceId)) add(db, id, 'table', table);
+    for (const { key, sourceId: own, state: { connectionId, inTransaction, connected = true } = {} } of liveTables.sessions()) if (isSame(own, sourceId)) {
+      const [engine, , , table] = JSON.parse(key);
+      found.set(key, { id: key, db: undefined, engine, kind: 'table', name: table, connected, connectionId, inTransaction: Boolean(inTransaction), outcomeUnknown: false, needsReconnect: false, busy: false, editors: 0 });
+    }
+    for (const [db, own] of pendingProfileSources) if (isSame(own, sourceId)) found.set(db, { id: undefined, db, kind: 'console', connected: false, busy: true, editors: 0 });
+    return [...found.values()];
+  }
+  /** Closes the consoles and data tabs of a source that have a connection of their own. */
+  async function closeSourceSessions(sourceId) {
+    const consoles = consolesOf(sourceId), closed = await Promise.allSettled([...consoles.map(([id]) => closeConsoleBindings(id)), liveTables.closeSource(sourceId)]);
+    updateStatus();
+    const failure = closed.find(result => result.status === 'rejected');
+    if (failure) throw failure.reason;
+    return consoles.length;
   }
   async function disconnectProfileSource(profileId, confirm) {
     if (!profileId || state.switching) throw connectionError('Choose an available data source again.');
-    function inspect() {
+    const assertReady = () => {
       if (state.disposed || !vscode.workspace.isTrusted) throw connectionError('Trust this workspace before disconnecting the data source.');
-      const sessions = [...profileSessions].filter(([, record]) => record.profile.id === profileId);
-      for (const [id] of sessions) profileTablesReadyToClose(id);
-      const activeCatalog = state.profile?.id === profileId ? state.db : undefined;
-      const catalogSessionIds = activeCatalog ? new Set(['default',
-        ...[...bindings.values()].map(binding => binding.id),
-        ...[...tableSessions.values()].filter(binding => binding.db === activeCatalog).map(binding => binding.id)]) : [];
-      reconcileStreamTransactions();
-      if ([...pendingProfileSources.values()].includes(profileId) ||
-          (activeCatalog && (state.running.size || state.connecting.size)) ||
-          sessions.some(([id]) => consoleBusy(id) || state.connecting.has(id))) {
-        throw connectionError('Finish the database operation before disconnecting this data source.');
-      }
-      if (activeCatalog && pendingTableDraft()) throw connectionError('Apply or discard pending table drafts before disconnecting this data source.');
-      function inspectSession(db, id) {
-        const { connectionId, inTransaction, outcomeUnknown, needsReconnect } = db.getSessionState(id);
-        return { id, connectionId, inTransaction, outcomeUnknown, needsReconnect, editorCount: linkedEditors(id).length };
-      }
-      const tables = liveTables.sessions().filter(item => item.sourceId === profileId);
-      const risks = [...tables.map(({ key, state: { connectionId, inTransaction } = {} }) => ({ id: key, connectionId, inTransaction: Boolean(inTransaction), outcomeUnknown: false, needsReconnect: false, editorCount: 0 })),
-        ...sessions.map(([id, record]) => inspectSession(record.db, id)),
-        ...[...catalogSessionIds].map(id => inspectSession(activeCatalog, id))];
-      return { sessions, tables, activeCatalog, risks };
-    }
-    const selection = inspect(), epoch = state.epoch;
-    if (!selection.activeCatalog && !selection.sessions.length && !selection.tables.length) return { state: 'already-disconnected' };
-    const risk = {
-      inTransaction: selection.risks.some(session => session.inTransaction),
-      outcomeUnknown: selection.risks.some(session => session.outcomeUnknown),
-      editorCount: selection.risks.reduce((total, session) => total + (session.editorCount > 1 ? session.editorCount : 0), 0)
+      for (const [id] of consolesOf(profileId)) profileTablesReadyToClose(id);
     };
-    if ((risk.inTransaction || risk.outcomeUnknown || risk.editorCount) && await confirm?.(risk) !== true) return { state: 'retained' };
-    const selectedSource = {
-      assertCurrent() {
-        const current = inspect();
-        if (current.activeCatalog !== selection.activeCatalog || (selection.activeCatalog && epoch !== state.epoch) ||
-            JSON.stringify(current.risks) !== JSON.stringify(selection.risks)) {
-          throw connectionError('The data source sessions changed. Review the disconnect again.');
-        }
-      },
-      async closeSessions() {
-        const closed = await Promise.allSettled([...selection.sessions.map(([id]) => closeConsoleBindings(id)), liveTables.closeSource(profileId)]);
-        updateStatus();
-        const failure = closed.find(result => result.status === 'rejected');
-        if (failure) throw failure.reason;
-      }
-    };
-    if (state.switching) throw connectionError('The database connection changed. Choose the data source again.');
-    if (selection.activeCatalog) await disconnectDatabase(epoch, selectedSource);
-    else {
-      selectedSource.assertCurrent();
-      await selectedSource.closeSessions();
+    assertReady();
+    const ask = async risk => { const answer = await confirm?.(risk); assertReady(); return answer; };
+    if (sources.has(profileId)) {
+      const result = await sources.disconnect(profileId, { confirm: ask });
+      await readOffline();
+      return result;
     }
-    return { state: 'disconnected', activeCatalog: Boolean(selection.activeCatalog), sessionsClosed: selection.sessions.length };
+    // The sources of the other engines have no connection here but those of their consoles and data tabs.
+    const inspect = () => {
+      const sessions = sessionsOf(profileId);
+      if (sessions.some(session => session.busy)) throw connectionError('Finish the database operation before disconnecting this data source.');
+      return sessions.map(({ db, ...session }) => session);
+    };
+    const sessions = inspect();
+    if (!sessions.length) return { state: 'already-disconnected' };
+    const risk = { inTransaction: sessions.some(session => session.inTransaction), outcomeUnknown: sessions.some(session => session.outcomeUnknown),
+      editorCount: sessions.reduce((total, { editors }) => total + (editors > 1 ? editors : 0), 0) };
+    if ((risk.inTransaction || risk.outcomeUnknown || risk.editorCount) && await ask(risk) !== true) return { state: 'retained' };
+    if (JSON.stringify(inspect()) !== JSON.stringify(sessions)) throw connectionError('The data source sessions changed. Review the disconnect again.');
+    return { state: 'disconnected', activeCatalog: false, sessionsClosed: await closeSourceSessions(profileId) };
   }
   if (sampleData) command('rocketbrain.useDemo', disconnect);
   command('rocketbrain.disconnect', disconnect);
@@ -2707,7 +2768,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     await context.secrets.store(secretId, password); await context.workspaceState.update('rocketbrain.mysqlProfile', profile);
   });
   let disposePromise;
-  function disposeDatabase(){if(disposePromise)return disposePromise;state.disposed=true;state.epoch++;schemaMigrations.clear();schemaRebuilds.clear();streamReviews.clear();streamTransactions.clear();const databases=new Set([state.db,...state.candidates,...[...profileSessions.values()].map(item=>item.db)]);state.candidates.clear();bindings.clear();profileSessions.clear();profileBindings.clear();disposePromise=(async()=>{const settled=await Promise.allSettled([sqlDrafts.dispose(),...[...databases].map(closeDatabaseResources)]);await activityLog.dispose();const failure=settled.find(item=>item.status==='rejected');if(failure)throw failure.reason;})();return disposePromise;}
+  function disposeDatabase(){if(disposePromise)return disposePromise;state.disposed=true;state.epoch++;schemaMigrations.clear();schemaRebuilds.clear();streamReviews.clear();streamTransactions.clear();const databases=new Set([state.db,...sources.records().map(({db})=>db).filter(Boolean),...state.candidates,...[...profileSessions.values()].map(item=>item.db)]);state.candidates.clear();bindings.clear();profileSessions.clear();profileBindings.clear();disposePromise=(async()=>{const settled=await Promise.allSettled([sqlDrafts.dispose(),...[...databases].map(closeDatabaseResources),sources.dispose()]);await activityLog.dispose();const failure=settled.find(item=>item.status==='rejected');if(failure)throw failure.reason;})();return disposePromise;}
   if (desktop) {
     const view = vscode.window.createTreeView('rocketbrain.databases',
       { treeDataProvider: schemaTree, canSelectMany: true });
@@ -2873,7 +2934,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
 
   async function applySessionMode(profileId, nextMode, action) {
     if (action === 'keep') {
-      if (state.profile?.id === profileId && state.mysql) state.db.applySessionControl(nextMode, 'keep');
+      if (sources.has(profileId)) sources.record(profileId).db?.applySessionControl(nextMode, 'keep');
       return { state: 'retained' };
     }
     if (action === 'disconnect') {
@@ -2893,9 +2954,17 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   }
 
   const api = {
-    ...require('./db/authoring-facade').authoringFacade({state,assertReady:assertExclusiveReady,pendingDraft:pendingTableDraft,isTrusted:()=>vscode.workspace.isTrusted,sessions:()=>[...bindings.values()].map(binding=>state.db.getSessionState(binding.id)),updateStatus,refresh:refreshAfterSchemaAttempt}),
+    ...require('./db/authoring-facade').authoringFacade({state:Object.create(state,{running:{get:()=>frontSource().work}}),assertReady:assertExclusiveReady,pendingDraft:pendingTableDraft,isTrusted:()=>vscode.workspace.isTrusted,sessions:()=>editorSessions(state),updateStatus:()=>{watchWork(frontSource());updateStatus();},refresh:refreshAfterSchemaAttempt}),
     dispose:disposeDatabase,disconnectMysql:disconnect,applySessionMode,activityLog,writeOutput:line=>output.appendLine(line),
     openLiveConsole,
+    /** The MySQL and MariaDB data sources by their id (db/mysql-sources.js). What asks `state`, and the calls below without an id, mean the one in front. */
+    sources,
+    /** The consoles and data tabs of a source, also of another engine: [{ id, db, kind, name, connected, connectionId, inTransaction, outcomeUnknown, needsReconnect, busy, editors }]. */
+    sourceSessions: sessionsOf, onDidChangeSourceSessions: sourceSessionEvents.event,
+    /** `read(id)` is the tooltip of a data source row: how many connections it has (connection-profiles-vscode.js). */
+    attachSourceTooltips(read) { schemaTree.connectionsOf = read; schemaTree.refresh(); },
+    attachToldFailures(told) { toldFailures = told; },
+    toldFailures: () => toldFailures,
     activeConnectionProfile:()=>state.profile?structuredClone(state.profile):null,
     activeSessionMode:()=>state.mysql?{ mode:state.db.getSessionControl(),
       pending:state.db.getPendingSessionControl() }:null,
@@ -2957,7 +3026,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     /** Connects the query console of a saved data source: `connect(uri)`, asking for a password when it must. */
     attachConsoleConnector(connector) { consoleConnector = connector; updateStatus(); },
     attachDynamoDbLocalQueryRunner(runner) { dynamoDbLocalQueryRunner = runner; },
-    attachSchemaCatalog(catalog) { schemaTree.attachSchemaCatalog(catalog); },
+    attachSchemaCatalog(catalog) { schemaTree.attachSchemaCatalog(catalog); context.subscriptions.push(catalog.onDidChange(() => updateStatus())); },
     refreshDatabaseExplorer() { schemaTree.refresh(); },
     explorerViewOptions: { ...explorerOptions, onDidChange: explorerOptionEvents.event },
     selectedDatabaseProfileId() {
@@ -3076,22 +3145,26 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     liveCatalogIdentity, revealDatabaseObject, routineArgumentTypes,
     openMysqlObjectData,
     /** Throws while a console of a data source has an open transaction that `statements`, which change objects of it, would wait for. */
-    assertNoOpenWork: (sourceId, statements) => assertNoOpenWork(undefined, sourceId, statements),
-    /** Runs statements that change objects of the connected source and reads its schema again. `assertSource` throws when the source is gone. */
-    async runCatalogStatements({ statements, assertSource, signal }) {
-      assertExclusiveReady();
-      if (pendingTableDraft()) throw Error('Apply or discard pending table drafts before changing database objects.');
-      if (state.profile?.writeProtection?.connectionReadOnly) throw Error('The selected data source is read only.');
+    assertNoOpenWork,
+    /**
+     * Runs statements that change objects of a connected source and reads its schema again: of the one with `sourceId`, or without it of the one in
+     * front. `assertSource` throws when the source is gone.
+     */
+    async runCatalogStatements({ statements, assertSource, signal, sourceId }) {
+      const source = connectedRecord(sourceId);
+      assertExclusiveReady(source);
+      if (pendingTableDraft(source)) throw Error('Apply or discard pending table drafts before changing database objects.');
+      if (source.connectedProfile?.writeProtection?.connectionReadOnly) throw Error('The selected data source is read only.');
       assertSource();
-      const { db, epoch } = state;
-      assertNoOpenWork(db, state.profile?.id, statements);
-      const guard = () => { assertSource(); if (!vscode.workspace.isTrusted || db !== state.db || epoch !== state.epoch) throw Error('The selected connection changed.'); };
-      state.running.add('schema-migration'); updateStatus();
+      const { db, epoch } = source, isCurrent = databaseGuard(db, epoch, source);
+      assertNoOpenWork(source.id, statements);
+      const guard = () => { assertSource(); if (!isCurrent()) throw Error('The selected connection changed.'); };
+      startWork(source, 'schema-migration');
       let outcome;
       try { outcome = await runStatements(db, statements, { guard, signal }); }
       finally {
-        state.running.delete('schema-migration'); updateStatus();
-        if (outcome?.attempted) { consoleSchemaChanges++; await refreshAfterSchemaAttempt(db, epoch, {}); }
+        endWork(source, 'schema-migration');
+        if (outcome?.attempted) { consoleSchemaChanges++; await refreshAfterSchemaAttempt(db, epoch, {}, source); }
       }
       return outcome;
     },
@@ -3127,7 +3200,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
           assertCurrent();
           const { inTransaction, outcomeUnknown } = db.getSessionState(id);
           if (inTransaction || outcomeUnknown) throw Error('Commit or roll back the transaction of this console before changing database objects.');
-          assertNoOpenWork(db, record.profile.id, statements);
+          assertNoOpenWork(record.profile.id, statements);
           const outcome = await runStatements(db, statements, { guard: assertCurrent, signal });
           if (outcome.attempted) consoleSchemaChanges++;
           return outcome;
@@ -3137,46 +3210,51 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     },
     /** The objects of a data source changed outside its consoles: they read their catalog again, so that they know the new names at once. */
     consoleObjectsChanged() { consoleSchemaChanges++; },
-    /** Lends the connection of the connected source to work on the rows of its tables. After work that `writes`, its schema is read again. */
-    async lendCatalogService(work, { assertSource, writes = false }) {
+    /**
+     * Lends the connection of a source to work on the rows of its tables, of the one with `sourceId` or of the one in front. After work that
+     * `writes`, its schema is read again. Work that only reads waits for nothing.
+     */
+    async lendCatalogService(work, { assertSource, writes = false, sourceId }) {
+      const source = connectedRecord(sourceId);
       assertSource();
-      const { db, epoch } = state;
+      const { db, epoch } = source;
       if (!writes) return work(db);
-      assertExclusiveReady();
-      if (pendingTableDraft()) throw Error('Apply or discard pending table drafts before changing database objects.');
-      if (state.profile?.writeProtection?.connectionReadOnly) throw Error('The selected data source is read only.');
-      state.running.add('data-transfer'); updateStatus();
+      assertExclusiveReady(source);
+      if (pendingTableDraft(source)) throw Error('Apply or discard pending table drafts before changing database objects.');
+      if (source.connectedProfile?.writeProtection?.connectionReadOnly) throw Error('The selected data source is read only.');
+      // No key of the source: a long transfer lets its consoles run and its schema be read.
+      const key = 'data-transfer:' + (++sequence);
+      activities.set(key, { db, sourceId: source.id }); state.running.add(key); updateStatus();
       try { return await work(db); }
-      finally { state.running.delete('data-transfer'); updateStatus(); await refreshAfterSchemaAttempt(db, epoch, {}); }
+      finally { state.running.delete(key); activities.delete(key); updateStatus(); await refreshAfterSchemaAttempt(db, epoch, {}, source); }
     },
     async applyCatalogCreate(request) {
-      const { validateCreateSql } = require('./db/confirm-create');
-      assertExclusiveReady();
-      if (pendingTableDraft()) throw Error('Apply or discard pending table drafts before creating a database object.');
+      const { validateCreateSql } = require('./db/confirm-create'), source = connectedRecord(request?.sourceId);
+      assertExclusiveReady(source);
+      if (pendingTableDraft(source)) throw Error('Apply or discard pending table drafts before creating a database object.');
       if (typeof request?.assertSource !== 'function') throw Error('Select a current data source or schema in Database Explorer.');
       request.assertSource();
       const { schema, name, kind, sql, connectionEpoch, catalogConnection, profileId } = request;
       validateCreateSql(sql, { schema, name, kind });
-      const identity = liveCatalogIdentity();
+      const identityNow = () => sources.identity(source.id), identity = identityNow();
       if (!identity || identity.database !== schema || identity.epoch !== connectionEpoch ||
-          identity.connection !== catalogConnection || state.profile?.id !== profileId ||
-          state.profile?.writeProtection?.connectionReadOnly) {
+          identity.connection !== catalogConnection || source.connectedProfile?.id !== profileId ||
+          source.connectedProfile?.writeProtection?.connectionReadOnly) {
         throw Error('The selected data source changed or is read only. Select it again.');
       }
-      const db = state.db, epoch = state.epoch;
+      const { db, epoch } = source, isCurrent = databaseGuard(db, epoch, source);
       const check = () => {
         request.assertSource();
-        const current = liveCatalogIdentity();
-        if (!vscode.workspace.isTrusted || db !== state.db || epoch !== state.epoch ||
-            current?.connection !== catalogConnection || current.database !== schema ||
-            state.profile?.id !== profileId || state.profile?.writeProtection?.connectionReadOnly) {
+        const current = identityNow();
+        if (!isCurrent() || current?.connection !== catalogConnection || current.database !== schema ||
+            source.connectedProfile?.id !== profileId || source.connectedProfile?.writeProtection?.connectionReadOnly) {
           throw Error('The selected connection changed. Open Create again.');
         }
       };
       let attempted = false, result, failure;
       const report = { state: 'rejected', object: { schema: kind === 'view' ? schema : undefined, name, kind },
         implicitCommit: true, metadataRefresh: { state: 'not-run' } };
-      state.running.add('schema-migration'); updateStatus();
+      startWork(source, 'schema-migration');
       try {
         check();
         result = await db.createCatalogObject({ sql, schema, name, kind, guard: check });
@@ -3185,15 +3263,15 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         failure = error;
         attempted = error.ddlAttempted === true;
       } finally {
-        state.running.delete('schema-migration'); updateStatus();
-        if (attempted && kind === 'view') await refreshAfterSchemaAttempt(db, epoch, report);
+        endWork(source, 'schema-migration');
+        if (attempted && kind === 'view') await refreshAfterSchemaAttempt(db, epoch, report, source);
         else if (attempted) schemaTree.refresh();
       }
       if (failure) throw failure;
       report.warningCount = result.warningCount;
       report.verified = result.verified === true && (kind !== 'view' ||
         report.metadataRefresh.state === 'refreshed' &&
-          state.schema.some(object => object.name === name && object.kind === 'view'));
+          source.schema.some(object => object.name === name && object.kind === 'view'));
       report.state = report.verified ? 'applied' : 'unknown';
       return report;
     },
@@ -3225,31 +3303,24 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     onDidChangeDatabase: connectionEvents.event,
     onDidCompleteUserSql: completedUserSql.event,
     /**
-     * Lends the connected service. `write` tells of something that runs on the server, true where it may change it: that goes alone. Without it the
-     * catalog is only read, on the metadata session, where one question waits for the other. Consoles and other data sources need not wait for that.
+     * Lends the connection of a source, of the one with `sourceId` or of the one in front. `write` tells of something that runs on the server, true
+     * where it may change it: that goes alone. Without it the catalog is only read, on the metadata session, where one question waits for the other.
+     * Consoles and other data sources need not wait for that.
      */
-    async withDatabaseAdmin(action,{write}={}){
+    async withDatabaseAdmin(action,{write,sourceId}={}){
       if(typeof action!=='function')throw Error('Choose a database catalog or privilege operation.');
-      if(write===undefined){assertMysql();const{db,epoch}=state;return action({db,epoch,guard:databaseGuard(db,epoch)});}
-      assertExclusiveReady();
-      const protection = state.db.getSessionState().writeProtection;
+      const source=connectedRecord(sourceId),{db,epoch}=source,guard=databaseGuard(db,epoch,source);
+      if(write===undefined){assertMysql(source);return action({db,epoch,guard});}
+      assertExclusiveReady(source);
+      const protection = db.getSessionState().writeProtection;
       if (write && protection) {
         throw Error(protection.connectionReadOnly ? 'This connection profile is locked to read-only mode.'
           : 'Database-wide writes are unavailable while this profile protects tables.');
       }
-      if(write&&(pendingTableDraft()||[...bindings.values()].some(binding=>{
-        const session=state.db.getSessionState(binding.id);
-        return session?.inTransaction||session?.outcomeUnknown||session?.needsReconnect;
-      })))throw Error('Resolve console transactions and drafts before changing a database privilege.');
-      const {db,epoch}=state,key='database-admin';
-      state.running.add(key);
-      updateStatus();
-      try{
-        return await action({db,epoch,guard:databaseGuard(db,epoch)});
-      }finally{
-        state.running.delete(key);
-        updateStatus();
-      }
+      if(write&&(pendingTableDraft(source)||editorSessions(source).some(isUnsettled)))throw Error('Resolve console transactions and drafts before changing a database privilege.');
+      const key='database-admin';
+      startWork(source,key);
+      try{return await action({db,epoch,guard});}finally{endWork(source,key);}
     },
     async withTableTransfer(action,{settling=false}={}){
       const key='table-transfer';
@@ -3258,24 +3329,20 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         if(!transferLease||transferLease.busy||state.db!==transferLease.db||state.epoch!==transferLease.epoch||
             !state.mysql||state.disposed||!vscode.workspace.isTrusted)throw Error('The pending table copy is no longer available.');
       }else{
-        assertExclusiveReady();
-        if(pendingTableDraft()||[...bindings.values()].some(binding=>{
-          const session=state.db.getSessionState(binding.id);
-          return session?.inTransaction||session?.outcomeUnknown||session?.needsReconnect;
-        }))throw Error('Resolve console transactions and drafts before copying a table.');
-        transferLease={db:state.db,epoch:state.epoch,busy:false};
-        state.running.add(key);
-        updateStatus();
+        const source=frontSource();
+        assertExclusiveReady(source);
+        if(pendingTableDraft(source)||editorSessions(source).some(isUnsettled))throw Error('Resolve console transactions and drafts before copying a table.');
+        transferLease={source,db:source.db,epoch:source.epoch,busy:false};
+        startWork(source,key);
       }
       const lease=transferLease;
       lease.busy=true;
       const releasePending=()=>{
         if(transferLease!==lease)return;
         transferLease=undefined;
-        state.running.delete(key);
-        updateStatus();
+        endWork(lease.source,key);
       };
-      const guard=()=>transferLease===lease&&databaseGuard(lease.db,lease.epoch)()&&!pendingTableDraft();
+      const guard=()=>transferLease===lease&&databaseGuard(lease.db,lease.epoch,lease.source)()&&!pendingTableDraft(lease);
       let result;
       try{
         result=await action({db:lease.db,epoch:lease.epoch,guard,releasePending});
@@ -3288,20 +3355,20 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     async withExclusiveSchemaWork(action){
       reconcileStreamTransactions();
       if(typeof action!=='function'||!vscode.workspace.isTrusted||state.disposed||state.switching)throw new Error('Use a trusted open workspace for coordinated schema work.');
-      if(state.running.size||state.connecting.size)throw new Error('Finish the current database operation before coordinated schema work.');
+      if(isWorking()||state.connecting.size)throw new Error('Finish the current database operation before coordinated schema work.');
       if(state.mysql&&[...bindings.values()].some(binding=>{const session=state.db.getSessionState(binding.id);return session?.inTransaction||session?.outcomeUnknown||session?.needsReconnect;}))throw new Error('Resolve active or uncertain console transactions before coordinated schema work.');
       const {db,epoch}=state,key='schema-migration';state.running.add(key);updateStatus();let report;
       const guard=()=>vscode.workspace.isTrusted&&!state.disposed&&!state.switching&&state.db===db&&state.epoch===epoch;
-      try{return report=await action({guard});}finally{state.running.delete(key);updateStatus();if(state.mysql&&guard())await refreshAfterSchemaAttempt(db,epoch,null);}
+      try{return report=await action({guard});}finally{state.running.delete(key);updateStatus();if(state.mysql&&guard())await refreshAfterSchemaAttempt(db,epoch);}
     },
     async listSchemaPrograms(){
-      assertExclusiveReady();const{db,epoch}=state,key='schema-program-analysis';state.running.add(key);updateStatus();
-      try{const programs=await db.listSchemaPrograms();if(!databaseGuard(db,epoch)())throw new Error('The database changed while listing stored programs. Inspect again.');return{programs,connectionEpoch:epoch};}finally{state.running.delete(key);updateStatus();}
+      assertExclusiveReady();const source=frontSource(),{db,epoch}=source,key='schema-program-analysis';startWork(source,key);
+      try{const programs=await db.listSchemaPrograms();if(!databaseGuard(db,epoch)())throw new Error('The database changed while listing stored programs. Inspect again.');return{programs,connectionEpoch:epoch};}finally{endWork(source,key);}
     },
     async analyzeSchemaPrograms(request={}){
-      assertExclusiveReady();const{db,epoch}=state;if(request.connectionEpoch!==undefined&&request.connectionEpoch!==epoch)throw new Error('The procedure selection belongs to an older connection. Inspect again.');
-      const key='schema-program-analysis';state.running.add(key);updateStatus();
-      try{const input=structuredClone({routines:request.routines,...(request.inputs!==undefined?{inputs:request.inputs}:{}),...(request.sessionVariables!==undefined?{sessionVariables:request.sessionVariables}:{})});const report=await db.analyzeSchemaPrograms(input);if(!databaseGuard(db,epoch)())throw new Error('The database changed during stored-program analysis. Inspect again.');return{...report,connectionEpoch:epoch};}finally{state.running.delete(key);updateStatus();}
+      assertExclusiveReady();const source=frontSource(),{db,epoch}=source;if(request.connectionEpoch!==undefined&&request.connectionEpoch!==epoch)throw new Error('The procedure selection belongs to an older connection. Inspect again.');
+      const key='schema-program-analysis';startWork(source,key);
+      try{const input=structuredClone({routines:request.routines,...(request.inputs!==undefined?{inputs:request.inputs}:{}),...(request.sessionVariables!==undefined?{sessionVariables:request.sessionVariables}:{})});const report=await db.analyzeSchemaPrograms(input);if(!databaseGuard(db,epoch)())throw new Error('The database changed during stored-program analysis. Inspect again.');return{...report,connectionEpoch:epoch};}finally{endWork(source,key);}
     },
     /** Evaluate Expression… of a console: the first 50 rows of a query. */
     evaluateInConsole: (document, sql) => withEvaluation(document, sql, read => read(sql, 50)),
@@ -3340,26 +3407,26 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         throw Error('The dedicated profile target is missing. Explain the query again.');
       }
       assertExclusiveReady();
-      const { db, epoch } = state, key = 'visual-explain';
+      const source = frontSource(), { db, epoch } = source, key = 'visual-explain';
       const assertCurrent = () => {
         if (cancellation?.isCancellationRequested) throw Error('Visual EXPLAIN was cancelled.');
         if (!databaseGuard(db, epoch)()) throw Error('The database connection changed. Explain the query again.');
       };
       assertCurrent();
-      state.running.add(key); updateStatus();
+      startWork(source, key);
       try {
         const plan = await db.explainQueryPlan(sql, { format, assertCurrent: () => { assertCurrent(); beforeDispatch?.(); } });
         assertCurrent();
         return plan;
-      } finally { state.running.delete(key); updateStatus(); }
+      } finally { endWork(source, key); }
     },
     async explainGroundedQuery(scope, proposal, fingerprint, { signal, current } = {}) {
       assertExclusiveReady();
-      const { db, epoch } = state, key = 'visual-explain';
+      const source = frontSource(), { db, epoch } = source, key = 'visual-explain';
       const guard = () => databaseGuard(db, epoch)() && (current?.() ?? true);
-      state.running.add(key); updateStatus();
+      startWork(source, key);
       try { return await db.explainGroundedQuery(scope, proposal, fingerprint, { guard, signal }); }
-      finally { state.running.delete(key); updateStatus(); }
+      finally { endWork(source, key); }
     },
     async measureQueryPlan(sql, { confirmed, cancellation, beforeDispatch, sourceDocument, target } = {}) {
       if (confirmed !== true) throw Error('Approve execution of the selected read-only SQL before measuring it.');
@@ -3388,19 +3455,18 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         throw Error('The dedicated profile target is missing. Review the query again.');
       }
       assertExclusiveReady();
-      const { db, epoch } = state, key = 'visual-explain';
+      const source = frontSource(), { db, epoch } = source, key = 'visual-explain';
       const assertCurrent = () => {
         if (cancellation?.isCancellationRequested) throw Error('The query measurement was cancelled.');
         if (!databaseGuard(db, epoch)()) throw Error('The database connection changed. Review the query again.');
         beforeDispatch?.();
       };
-      state.running.add(key);
-      updateStatus();
+      startWork(source, key);
       try {
         const plan = await db.measureQueryPlan(sql, { assertCurrent, cancellation });
         assertCurrent();
         return plan;
-      } finally { state.running.delete(key); updateStatus(); }
+      } finally { endWork(source, key); }
     },
     async databaseCatalog() {
       if(exclusiveDatabaseWork())throw new Error('Finish the schema operation or pending import transaction before reading database metadata.');
@@ -3446,7 +3512,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         const beforeChange = () => {
           if (document.isClosed || !vscode.workspace.isTrusted) throw new Error('This SQL console is unavailable. Open the isolation picker again.');
           assertBinding(document, binding);
-          if (pendingTableDraft()) throw new Error('Apply or discard pending table drafts before changing transaction isolation.');
+          if (pendingTableDraft({ db })) throw new Error('Apply or discard pending table drafts before changing transaction isolation.');
         };
         beforeChange();
         const next = await db.setTransactionIsolation(level, {
@@ -3482,7 +3548,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
           signal?.removeEventListener('abort', cancel);
           await db.closeSession(id);
         }
-      });
+      }, db);
     },
     async openSavedQuery(sql, destination, { beforeRun } = {}) {
       if (!vscode.workspace.isTrusted || state.disposed || state.switching) throw new Error('Open a trusted workspace before using saved queries.');
@@ -3499,8 +3565,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     async describeSqlScript(sql,{document=currentDocument(),inspectParameters=false}={}) {
       if(!state.mysql)throw new Error('Connect to MySQL or MariaDB before running a SQL script.');
       const binding=await bind(document);assertBinding(document,binding);
-      return withSession(binding.id, async () => {
-        const described = await state.db.describeScript(sql, { sessionId: binding.id, inspectParameters });
+      return withSession(binding.id, async (id, db) => {
+        const described = await db.describeScript(sql, { sessionId: id, inspectParameters });
         assertBinding(document, binding);
         const scope = described.parameterAccountScope && state.tableLayoutConnection;
         const parameterScope = scope ? require('./db/sql-script').digest(JSON.stringify([
@@ -3513,14 +3579,14 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     async previewSqlScript(sql,{document=currentDocument(),parameters,connectionEpoch,maxRows,timeoutMs,totalTimeoutMs,presetContext}={}) {
       if(!state.mysql||connectionEpoch!==undefined&&connectionEpoch!==state.epoch)throw new Error('The database connection changed. Prepare the script again.');
       const binding=await bind(document);assertBinding(document,binding);
-      return withSession(binding.id,async()=>({...await state.db.previewScript(sql,{sessionId:binding.id,parameters,maxRows,timeoutMs,totalTimeoutMs,presetContext}),connectionEpoch:state.epoch,documentUri:document.uri.toString()}));
+      return withSession(binding.id,async(id,db)=>({...await db.previewScript(sql,{sessionId:id,parameters,maxRows,timeoutMs,totalTimeoutMs,presetContext}),connectionEpoch:state.epoch,documentUri:document.uri.toString()}));
     },
     async runSqlScript(request) {
       if(fileProfiles.get(request.documentUri)||fileProfiles.busy(request.documentUri))throw Error('Use the active database SQL editor to run this reviewed script.');
       if(!state.mysql||request.connectionEpoch!==state.epoch)throw new Error('The database connection changed. Preview the script again.');
       const binding=bindings.get(request.documentUri);
-      if(!binding||binding.id!==request.sessionId||binding.epoch!==state.epoch)throw new Error('The SQL console changed. Preview the script again.');
-      const db=state.db,report=await withSession(binding.id,()=>db.runScript({reviewId:request.reviewId,
+      if(!binding||binding.id!==request.sessionId||!isBound(binding))throw new Error('The SQL console changed. Preview the script again.');
+      const report=await withSession(binding.id,(_,db)=>db.runScript({reviewId:request.reviewId,
         allowImplicitCommit:request.allowImplicitCommit===true,allowUnboundedDml:request.allowUnboundedDml===true,
         allowTransactionCommit:request.allowTransactionCommit===true,
         cancellation:request.cancellation}));
@@ -3533,8 +3599,9 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     },
     async captureSchemaSnapshot(options={}) {
       if(!vscode.workspace.isTrusted||!state.mysql||state.disposed||state.switching)throw new Error('Connect to MySQL or MariaDB in a trusted workspace first.');
-      if(state.running.size||state.connecting.size)throw new Error('Finish running database operations before capturing a schema snapshot.');
-      const {db,epoch}=state,key='schema-snapshot';state.running.add(key);updateStatus();
+      assertFrontPlace();
+      if(isBusy(frontSource()))throw new Error('Finish running database operations before capturing a schema snapshot.');
+      const source=frontSource(),{db,epoch}=source,key='schema-snapshot';startWork(source,key);
       try {
         const snapshot = await require('./db/schema-diff').captureSchema(db, options);
         if (options.includeStored === true) {
@@ -3543,36 +3610,38 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         }
         if (state.disposed || db !== state.db || epoch !== state.epoch) throw new Error('The database changed while capturing the schema. Capture again.');
         return snapshot;
-      } finally { state.running.delete(key); updateStatus(); }
+      } finally { endWork(source, key); }
     },
     async previewSchemaMigration(request) {
       if(!vscode.workspace.isTrusted||!state.mysql||state.disposed||state.switching)throw new Error('Connect to MySQL or MariaDB in a trusted workspace first.');
-      if(state.running.size||state.connecting.size)throw new Error('Finish running database operations before reviewing a schema application.');
-      const {db,epoch}=state,key='schema-migration';state.running.add(key);updateStatus();
+      assertFrontPlace();
+      if(isBusy(frontSource()))throw new Error('Finish running database operations before reviewing a schema application.');
+      const source=frontSource(),{db,epoch}=source,key='schema-migration';startWork(source,key);
       try{
         const prepared=await db.previewSchemaMigration(request);
         if(state.disposed||db!==state.db||epoch!==state.epoch||!vscode.workspace.isTrusted){await db.discardSchemaMigration(prepared.reviewId);throw new Error('The database changed while preparing the schema application. Compare again.');}
         while(schemaMigrations.size>=16){const [id,value]=schemaMigrations.entries().next().value;schemaMigrations.delete(id);await value.db.discardSchemaMigration(id);}
         schemaMigrations.set(prepared.reviewId,{db,epoch,expiresAt:prepared.expiresAt});return {...prepared,connectionEpoch:epoch};
-      }finally{state.running.delete(key);updateStatus();}
+      }finally{endWork(source,key);}
     },
     async applySchemaMigration(request) {
       const saved=schemaMigrations.get(request.reviewId);
       if(!saved||saved.db!==state.db||saved.epoch!==state.epoch||request.connectionEpoch!==state.epoch||!vscode.workspace.isTrusted||!state.mysql||state.disposed||state.switching)throw new Error('The database or schema review changed. Prepare the migration again.');
       if(request.allowImplicitCommit!==true)throw new Error('Review the SQL and acknowledge possible implicit commits before applying it.');
-      if(state.running.size||state.connecting.size)throw new Error('Finish running database operations before applying the reviewed schema.');
-      const {db,epoch}=state,key='schema-migration';state.running.add(key);schemaMigrations.delete(request.reviewId);updateStatus();
+      assertFrontPlace();
+      if(isBusy(frontSource()))throw new Error('Finish running database operations before applying the reviewed schema.');
+      const source=frontSource(),{db,epoch}=source,key='schema-migration';startWork(source,key);schemaMigrations.delete(request.reviewId);
       let report;
       try{return report=await db.applySchemaMigration({reviewId:request.reviewId,allowImplicitCommit:true,cancellation:request.cancellation,guard:()=>vscode.workspace.isTrusted&&!state.disposed&&!state.switching&&db===state.db&&epoch===state.epoch});}
       finally{
-        state.running.delete(key);updateStatus();
+        endWork(source,key);
         await refreshAfterSchemaAttempt(db,epoch,report);
       }
     },
     async discardSchemaMigration(reviewId) {const saved=schemaMigrations.get(reviewId);schemaMigrations.delete(reviewId);if(saved)await saved.db.discardSchemaMigration(reviewId);},
     async previewSchemaRebuild(request){
-      assertExclusiveReady();const {db,epoch}=state,key='schema-migration';state.running.add(key);updateStatus();
-      try{const review=await db.previewSchemaRebuild(request);if(!databaseGuard(db,epoch)()){await db.discardSchemaRebuild(review.reviewId);throw new Error('The connection changed while preparing the rebuild. Compare again.');}while(schemaRebuilds.size>=10){const [id,saved]=schemaRebuilds.entries().next().value;schemaRebuilds.delete(id);await saved.db.discardSchemaRebuild(id);}schemaRebuilds.set(review.reviewId,{db,epoch,requiresDependencies:review.plan?.requiresDependencyChangeApproval===true,requiresLoss:review.plan?.requiresLossyConversionApproval===true,requiresUnverified:review.plan?.requiresUnverifiedDependencyApproval===true});return{...review,connectionEpoch:epoch};}finally{state.running.delete(key);updateStatus();}
+      assertExclusiveReady();const source=frontSource(),{db,epoch}=source,key='schema-migration';startWork(source,key);
+      try{const review=await db.previewSchemaRebuild(request);if(!databaseGuard(db,epoch)()){await db.discardSchemaRebuild(review.reviewId);throw new Error('The connection changed while preparing the rebuild. Compare again.');}while(schemaRebuilds.size>=10){const [id,saved]=schemaRebuilds.entries().next().value;schemaRebuilds.delete(id);await saved.db.discardSchemaRebuild(id);}schemaRebuilds.set(review.reviewId,{db,epoch,requiresDependencies:review.plan?.requiresDependencyChangeApproval===true,requiresLoss:review.plan?.requiresLossyConversionApproval===true,requiresUnverified:review.plan?.requiresUnverifiedDependencyApproval===true});return{...review,connectionEpoch:epoch};}finally{endWork(source,key);}
     },
     async discardSchemaRebuild(reviewId){const saved=schemaRebuilds.get(reviewId);schemaRebuilds.delete(reviewId);if(saved)await saved.db.discardSchemaRebuild(reviewId);},
     async applySchemaRebuild(request){
@@ -3581,25 +3650,25 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       if(saved.requiresDependencies&&request.allowDependencyChanges!==true)throw new Error('Explicitly acknowledge dependency changes and temporary application write guards before applying.');
       if(saved.requiresLoss&&request.allowLossyConversions!==true)throw new Error('Explicitly approve the reviewed lossy conversion policy before applying.');
       if(saved.requiresUnverified&&request.allowUnverifiedDependencies!==true)throw new Error('Explicitly acknowledge the reviewed uninspectable dependency scope before applying.');
-      const {db,epoch}=state,key='schema-migration';state.running.add(key);schemaRebuilds.delete(request.reviewId);updateStatus();let report;
-      try{return report=await db.applySchemaRebuild({reviewId:request.reviewId,allowDestructive:true,allowImplicitCommit:true,allowUnverifiedDependencies:request.allowUnverifiedDependencies===true,allowDependencyChanges:request.allowDependencyChanges===true,allowLossyConversions:request.allowLossyConversions===true,autoRecover:request.autoRecover!==false,cancellation:request.cancellation,guard:databaseGuard(db,epoch)});}finally{state.running.delete(key);updateStatus();await refreshAfterSchemaAttempt(db,epoch,report);}
+      const source=frontSource(),{db,epoch}=source,key='schema-migration';startWork(source,key);schemaRebuilds.delete(request.reviewId);let report;
+      try{return report=await db.applySchemaRebuild({reviewId:request.reviewId,allowDestructive:true,allowImplicitCommit:true,allowUnverifiedDependencies:request.allowUnverifiedDependencies===true,allowDependencyChanges:request.allowDependencyChanges===true,allowLossyConversions:request.allowLossyConversions===true,autoRecover:request.autoRecover!==false,cancellation:request.cancellation,guard:databaseGuard(db,epoch)});}finally{endWork(source,key);await refreshAfterSchemaAttempt(db,epoch,report);}
     },
-    async listSchemaRecoveries(){assertExclusiveReady();const {db,epoch}=state,key='schema-migration';state.running.add(key);updateStatus();try{const result=await db.listSchemaRecoveries();if(!databaseGuard(db,epoch)())throw new Error('The database changed during recovery inspection.');return{connectionEpoch:epoch,operations:result};}finally{state.running.delete(key);updateStatus();}},
+    async listSchemaRecoveries(){assertExclusiveReady();const source=frontSource(),{db,epoch}=source,key='schema-migration';startWork(source,key);try{const result=await db.listSchemaRecoveries();if(!databaseGuard(db,epoch)())throw new Error('The database changed during recovery inspection.');return{connectionEpoch:epoch,operations:result};}finally{endWork(source,key);}},
     async recoverSchemaRebuild(request){
-      assertExclusiveReady();if(request.connectionEpoch!==state.epoch)throw new Error('Inspect recoverable operations again on the current connection.');const {db,epoch}=state,key='schema-migration';state.running.add(key);updateStatus();let report;
-      try{return report=await db.recoverSchemaRebuild({operationId:request.operationId,allowDestructive:request.allowDestructive===true,allowImplicitCommit:request.allowImplicitCommit===true,allowUnverifiedDependencies:request.allowUnverifiedDependencies===true,allowDependencyChanges:request.allowDependencyChanges===true,allowLossyConversions:request.allowLossyConversions===true,cancellation:request.cancellation,guard:databaseGuard(db,epoch)});}finally{state.running.delete(key);updateStatus();await refreshAfterSchemaAttempt(db,epoch,report);}
+      assertExclusiveReady();if(request.connectionEpoch!==state.epoch)throw new Error('Inspect recoverable operations again on the current connection.');const source=frontSource(),{db,epoch}=source,key='schema-migration';startWork(source,key);let report;
+      try{return report=await db.recoverSchemaRebuild({operationId:request.operationId,allowDestructive:request.allowDestructive===true,allowImplicitCommit:request.allowImplicitCommit===true,allowUnverifiedDependencies:request.allowUnverifiedDependencies===true,allowDependencyChanges:request.allowDependencyChanges===true,allowLossyConversions:request.allowLossyConversions===true,cancellation:request.cancellation,guard:databaseGuard(db,epoch)});}finally{endWork(source,key);await refreshAfterSchemaAttempt(db,epoch,report);}
     },
-    async inspectStreamImport(request){assertExclusiveReady();if(request.connectionEpoch!==undefined&&request.connectionEpoch!==state.epoch)throw new Error('The database changed after opening the import. Open the table again.');const {db,epoch}=state,key='stream-import';state.running.add(key);updateStatus();try{const result=await streamFor(db).inspect({...request,guard:databaseGuard(db,epoch)});if(!databaseGuard(db,epoch)())throw new Error('The database changed while inspecting the import.');return{...result,connectionEpoch:epoch};}finally{state.running.delete(key);updateStatus();}},
-    async prepareStreamImport(request){assertExclusiveReady();if(request.connectionEpoch!==undefined&&request.connectionEpoch!==state.epoch)throw new Error('The import belongs to an older connection. Inspect it again.');const {db,epoch}=state,key='stream-import';state.running.add(key);updateStatus();try{const result=await streamFor(db).prepare({...request,guard:databaseGuard(db,epoch)});if(!databaseGuard(db,epoch)())throw new Error('The connection changed while reviewing the import.');while(streamReviews.size>=10)streamReviews.delete(streamReviews.keys().next().value);streamReviews.set(result.reviewId,{db,epoch});return{...result,connectionEpoch:epoch};}finally{state.running.delete(key);updateStatus();}},
+    async inspectStreamImport(request){assertExclusiveReady();if(request.connectionEpoch!==undefined&&request.connectionEpoch!==state.epoch)throw new Error('The database changed after opening the import. Open the table again.');const source=frontSource(),{db,epoch}=source,key='stream-import';startWork(source,key);try{const result=await streamFor(db).inspect({...request,guard:databaseGuard(db,epoch)});if(!databaseGuard(db,epoch)())throw new Error('The database changed while inspecting the import.');return{...result,connectionEpoch:epoch};}finally{endWork(source,key);}},
+    async prepareStreamImport(request){assertExclusiveReady();if(request.connectionEpoch!==undefined&&request.connectionEpoch!==state.epoch)throw new Error('The import belongs to an older connection. Inspect it again.');const source=frontSource(),{db,epoch}=source,key='stream-import';startWork(source,key);try{const result=await streamFor(db).prepare({...request,guard:databaseGuard(db,epoch)});if(!databaseGuard(db,epoch)())throw new Error('The connection changed while reviewing the import.');while(streamReviews.size>=10)streamReviews.delete(streamReviews.keys().next().value);streamReviews.set(result.reviewId,{db,epoch});return{...result,connectionEpoch:epoch};}finally{endWork(source,key);}},
     async runStreamImport(request){
-      assertExclusiveReady();const saved=streamReviews.get(request.reviewId);if(!saved||saved.db!==state.db||saved.epoch!==state.epoch||request.connectionEpoch!==state.epoch)throw new Error('Prepare the streaming import again on the current connection.');const {db,epoch}=state,key='stream-import';state.running.add(key);streamReviews.delete(request.reviewId);updateStatus();let pending=false;
-      try{const result=await streamFor(db).run({reviewId:request.reviewId,cancellation:request.cancellation,onProgress:request.onProgress,guard:databaseGuard(db,epoch)});if(result.transactionId&&result.state==='awaiting-commit'){streamTransactions.set(result.transactionId,{db,epoch});pending=true;}return{...result,connectionEpoch:epoch};}finally{if(!pending)state.running.delete(key);updateStatus();}
+      assertExclusiveReady();const saved=streamReviews.get(request.reviewId);if(!saved||saved.db!==state.db||saved.epoch!==state.epoch||request.connectionEpoch!==state.epoch)throw new Error('Prepare the streaming import again on the current connection.');const source=frontSource(),{db,epoch}=source,key='stream-import';startWork(source,key);streamReviews.delete(request.reviewId);let pending=false;
+      try{const result=await streamFor(db).run({reviewId:request.reviewId,cancellation:request.cancellation,onProgress:request.onProgress,guard:databaseGuard(db,epoch)});if(result.transactionId&&result.state==='awaiting-commit'){streamTransactions.set(result.transactionId,{db,epoch,source});pending=true;}return{...result,connectionEpoch:epoch};}finally{if(pending)updateStatus();else endWork(source,key);}
     },
-    async commitStreamImport(request){const saved=streamTransactions.get(request.transactionId);if(!saved||saved.db!==state.db||saved.epoch!==state.epoch||request.connectionEpoch!==state.epoch||!databaseGuard(saved.db,saved.epoch)())throw new Error('Choose the current pending import transaction.');const manager=streamFor(saved.db);try{return await manager.commit({transactionId:request.transactionId,guard:databaseGuard(saved.db,saved.epoch)});}finally{if(!manager.hasPendingTransaction(request.transactionId)){streamTransactions.delete(request.transactionId);state.running.delete('stream-import');}updateStatus();}},
-    async rollbackStreamImport(request){const saved=streamTransactions.get(request.transactionId);if(!saved||saved.db!==state.db||saved.epoch!==state.epoch)throw new Error('Choose the current pending import transaction.');const manager=streamFor(saved.db);try{return await manager.rollback({transactionId:request.transactionId});}finally{if(!manager.hasPendingTransaction(request.transactionId)){streamTransactions.delete(request.transactionId);state.running.delete('stream-import');}updateStatus();}},
+    async commitStreamImport(request){const saved=streamTransactions.get(request.transactionId);if(!saved||saved.db!==state.db||saved.epoch!==state.epoch||request.connectionEpoch!==state.epoch||!databaseGuard(saved.db,saved.epoch)())throw new Error('Choose the current pending import transaction.');const manager=streamFor(saved.db);try{return await manager.commit({transactionId:request.transactionId,guard:databaseGuard(saved.db,saved.epoch)});}finally{reconcileStreamTransactions();updateStatus();}},
+    async rollbackStreamImport(request){const saved=streamTransactions.get(request.transactionId);if(!saved||saved.db!==state.db||saved.epoch!==state.epoch)throw new Error('Choose the current pending import transaction.');const manager=streamFor(saved.db);try{return await manager.rollback({transactionId:request.transactionId});}finally{reconcileStreamTransactions();updateStatus();}},
     async discardStreamImport(reviewId){const saved=streamReviews.get(reviewId);streamReviews.delete(reviewId);if(saved)await streamFor(saved.db).discard(reviewId);},
     pendingStreamImports(){reconcileStreamTransactions();return(streamManagers.get(state.db)?.pendingState()||[]).map(report=>({...report,connectionEpoch:state.epoch}));},
-    async disposeStreamImports(){const manager=streamManagers.get(state.db);if(manager){await manager.dispose();streamManagers.delete(state.db);}streamReviews.clear();streamTransactions.clear();state.running.delete('stream-import');updateStatus();},
+    async disposeStreamImports(){const manager=streamManagers.get(state.db);if(manager){await manager.dispose();streamManagers.delete(state.db);}streamReviews.clear();streamTransactions.clear();endWork(frontSource(),'stream-import');},
     scriptResultBegin(sql,source,options){return results.begin(sql,source,options);},
     scriptResultFinish(id,result,error,sessionState){results.finish(id,result,error,sessionState);},
     scriptResultRetained: id => results.hasResult(id),
@@ -3637,15 +3706,17 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     async previewSchemaRename(request) {
       if(exclusiveDatabaseWork())throw new Error('Finish the schema operation or pending import transaction before preparing a rename.');
       if(!vscode.workspace.isTrusted||!state.mysql||state.disposed||state.switching)throw new Error('Connect to MySQL or MariaDB in a trusted workspace first.');
+      assertFrontPlace();
       const {db,epoch}=state,plan=await db.previewSchemaRename(request);
       if(db!==state.db||epoch!==state.epoch||state.disposed)throw new Error('The database changed while preparing the rename. Preview again.');
       return {...plan,connectionEpoch:epoch};
     },
     async applySchemaRename(request) {
       if(!vscode.workspace.isTrusted||!state.mysql||state.disposed||state.switching||request.connectionEpoch!==state.epoch)throw new Error('The database connection changed. Preview the rename again.');
-      if(state.running.size||state.connecting.size)throw new Error('Finish the current database operations before applying a schema rename.');
-      const db=state.db,key='schema-rename';state.running.add(key);updateStatus();
-      try{return await db.applySchemaRename({reviewId:request.reviewId,allowUnverifiedDependencies:request.allowUnverifiedDependencies===true});}finally{state.running.delete(key);updateStatus();}
+      assertFrontPlace();
+      if(isBusy(frontSource()))throw new Error('Finish the current database operations before applying a schema rename.');
+      const source=frontSource(),{db}=source,key='schema-rename';startWork(source,key);
+      try{return await db.applySchemaRename({reviewId:request.reviewId,allowUnverifiedDependencies:request.allowUnverifiedDependencies===true});}finally{endWork(source,key);}
     },
     refreshSchema,
     closeConsoleSession: id => withSession(id, async () => {
@@ -3735,7 +3806,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
             current.needsReconnect || current.outcomeUnknown) {
           throw Error('The transaction state changed. Open the transaction menu again.');
         }
-        if (pendingTableDraft()) throw Error('Apply or discard pending table drafts before changing transaction mode.');
+        if (pendingTableDraft({ db })) throw Error('Apply or discard pending table drafts before changing transaction mode.');
       };
       beforeChange();
       const session = await db.setAutocommit(enabled, {

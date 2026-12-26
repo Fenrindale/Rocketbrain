@@ -272,7 +272,7 @@ function createConnectionProfiles({state,secrets,connect,disconnect,getActivePro
   const wish={id};workbench.wishes.add(wish);
   try{return await work(wish);}finally{workbench.wishes.delete(wish);}
  }
- const assertWished=wish=>{if(wish.withdrawn)throw fail(wish.withdrawn);};
+ const assertWished=wish=>{if(wish.withdrawn)throw Object.assign(fail(wish.withdrawn),{code:'ROCKETBRAIN_CANCELLED'});};
  /** The connections of a data source that are not there yet, or those of all without an `id`, are not wanted any more. Who asks from now on gets a new one. */
  function withdraw(id){
   if(id===undefined||workbench.connecting.get('active')?.request.id===id)workbench.connecting.clear();

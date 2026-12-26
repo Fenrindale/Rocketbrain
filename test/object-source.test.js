@@ -313,7 +313,7 @@ test('Database Explorer opens a table of its MySQL source in the same definition
       : sql.startsWith('SELECT @@session.default_storage_engine') ? { rows: [['InnoDB', 'utf8mb4_unicode_ci', '']] } : /^SELECT (?:CHARACTER_SET_NAME|CREATE_OPTIONS)/.test(sql) ? { rows: [] }
         : { rows: [['people', source]], columns: ['Table', 'Create Table'] } };
   const app = registerObjectSources(vscode, { desktop: true, savedSourceCount: () => 2, database: {
-    onDidChangeDatabase: events.database.event, activeConnectionProfile: () => profile, catalogSnapshot: () => ({ database: 'app' }), openMysqlObjectData: async object => { ran.push(['data', object]); return 'ran'; },
+    onDidChangeDatabase: events.database.event, activeConnectionProfile: () => profile, catalogSnapshot: () => ({ database: 'app' }), openMysqlObjectData: async (object, _where, { sourceId }) => { ran.push(['data', object, sourceId]); return 'ran'; },
     withDatabaseAdmin: async action => action({ guard: () => true, epoch: 1, db }) } });
   try {
     const browse = routes.get('rocketbrain.db.openObjectSource'), table = { name: 'people', kind: 'table' };
@@ -324,7 +324,7 @@ test('Database Explorer opens a table of its MySQL source in the same definition
     assert.deepEqual(shown, [['/Database/Orders/app/tables/people', 1, 13], ['/Database/Orders/app/tables/people', 5, 4]], 'a column opens the same tab with the caret on its name');
     assert.deepEqual(app.captureNavigationTarget(vscode.window.activeTextEditor.document).object, { schema: 'app', name: 'people', kind: 'table' });
     assert.equal(await routes.get('rocketbrain.db.openDdlTableData')(uri), 'ran');
-    assert.deepEqual(ran, [['data', { schema: 'app', name: 'people', kind: 'table' }]]);
+    assert.deepEqual(ran, [['data', { schema: 'app', name: 'people', kind: 'table' }, 'one']]);
     // Another source in the tree leaves the text. Refresh connects the own one again.
     profile = { id: 'two', name: 'Other' }; events.database.fire({ mysql: true, epoch: 8 });
     assert.match(text(), /create table people/u);

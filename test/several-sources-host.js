@@ -11,8 +11,22 @@ const { randomUUID } = require('node:crypto'), { fileURLToPath, pathToFileURL } 
 
 const SCHEMAS = Object.freeze(['shop', 'shop_test']), PATH = 'rocketbrain.navigationPath', GONE = 'This row is no longer drawn.';
 
+/**
+ * Another copy of the repository may have the server that scripts/integration-db-runtime.js gets: ROCKETBRAIN_DATABASE_RUNTIMES names its folder
+ * research/implementation/runtimes. It is only read there, and nothing is downloaded.
+ */
+function useOtherRuntimes(folder = process.env.ROCKETBRAIN_DATABASE_RUNTIMES) {
+  const runtime = require('../scripts/integration-db-runtime');
+  if (folder) runtime.ensureMariaDbRuntime = async (version = runtime.VERSION) => {
+    const release = `mariadb-${version}`, home = path.join(folder, release, 'extracted', `${release}-winx64`), [server, initializer] = ['mariadbd.exe', 'mariadb-install-db.exe'].map(name => path.join(home, 'bin', name));
+    for (const file of [server, initializer]) await fs.access(file);
+    return { home, server, initializer };
+  };
+}
+
 /** One temporary server with what its general log says of the connections of the app. */
 async function startServer(name) {
+  useOtherRuntimes();
   const fixture = await require('../scripts/integration-db').startFixture(), { host, port, user, password } = fixture.config;
   const ask = (sql, values) => fixture.withAdmin(async admin => (await admin.query(sql, values))[0]);
   try {
@@ -138,7 +152,7 @@ function createView({ treeDataProvider: provider }) {
 
 /** The part of the editor the database modules use. What only draws does nothing. */
 function createEditor(folder) {
-  const commands = new Map(), views = new Map(), providers = new Map(), contexts = new Map(), editors = [], asked = [], answers = new Map(), messages = [];
+  const commands = new Map(), views = new Map(), providers = new Map(), contexts = new Map(), editors = [], asked = [], answers = new Map(), messages = [], pages = [];
   const events = { active: new Emitter(), closed: new Emitter(), opened: new Emitter(), changed: new Emitter(), tabs: new Emitter() };
   const nothing = () => new Proxy({}, { get: (_, key) => key === 'then' || typeof key === 'symbol' ? undefined : () => ({ dispose() {} }) });
   const quiet = part => new Proxy(part, { get: (target, key) => key in target ? target[key] : typeof key === 'string' && /^(?:on|register|create)[A-Z]/u.test(key) ? () => nothing() : undefined });
@@ -151,7 +165,7 @@ function createEditor(folder) {
     messages.push(said); return editor.choose?.(said);
   };
   const vscode = {
-    EventEmitter: Emitter, Uri, Position, Range, Selection, version: '1.143.1',
+    EventEmitter: Emitter, CancellationError: class extends Error {}, CancellationTokenSource: class { #asked = new Emitter(); token = { isCancellationRequested: false, onCancellationRequested: this.#asked.event }; cancel() { if (this.token.isCancellationRequested) return; this.token.isCancellationRequested = true; this.#asked.fire(); } dispose() {} }, Uri, Position, Range, Selection, version: '1.143.1',
     TreeItem: class { constructor(label, collapsibleState) { Object.assign(this, { label, collapsibleState }); } }, TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 },
     ThemeIcon: class { constructor(id, color) { Object.assign(this, { id, color }); } }, ThemeColor: class { constructor(id) { this.id = id; } },
     MarkdownString: class { constructor(value = '') { this.value = value; } appendMarkdown(text) { this.value += text; return this; } appendText(text) { this.value += text; return this; } appendCodeblock(text) { this.value += text; return this; } },
@@ -167,6 +181,8 @@ function createEditor(folder) {
       async executeCommand(id, ...args) {
         if (id === 'setContext') { contexts.set(args[0], args[1]); return undefined; }
         if (commands.has(id)) return commands.get(id)(...args);
+        // The balloon of a data source that could not be connected or read.
+        if (id === 'rocketbrain.desktop.sourceBalloon') { messages.push({ kind: 'error', message: `${args[0].title}: ${args[0].text}`, choices: [] }); return true; }
         // The windows of the app are drawn by the workbench, and some parts of the app do not run here. The test answers for them.
         if (!id.startsWith('rocketbrain.')) return undefined;
         asked.push({ id, args }); return answers.get(id)?.(...args);
@@ -201,13 +217,13 @@ function createEditor(folder) {
       onDidChangeActiveTextEditor: events.active.event, createTreeView(id, options) { const view = createView(options); views.set(id, view); return view; },
       createStatusBarItem: nothing, createOutputChannel: nothing, createTextEditorDecorationType: nothing, withProgress: (_options, run) => run({ report() {} }, { isCancellationRequested: false, onCancellationRequested: () => ({ dispose() {} }) }),
       createWebviewPanel(type, title) {
-        const turned = new Emitter(), gone = new Emitter(), webview = { cspSource: 'https://window.test', options: {}, asWebviewUri: address => address, onDidReceiveMessage: () => ({ dispose() {} }), postMessage: async () => true };
-        const panel = { type, title, turned, viewColumn: 1, active: false, webview, onDidDispose: gone.event, onDidChangeViewState: turned.event, reveal: () => bring(panel), dispose() { if (front === panel) front = undefined; gone.fire(); } };
-        bring(panel); return panel;
+        const turned = new Emitter(), gone = new Emitter(), received = new Emitter(), webview = { cspSource: 'https://window.test', options: {}, asWebviewUri: address => address, onDidReceiveMessage: received.event, postMessage: async () => true };
+        const panel = { type, title, turned, viewColumn: 1, active: false, visible: true, webview, onDidDispose: gone.event, onDidChangeViewState: turned.event, reveal: () => bring(panel), dispose() { if (front === panel) front = undefined; gone.fire(); } };
+        pages.push({ panel, received }); bring(panel); return panel;
       },
       showErrorMessage: say('error'), showWarningMessage: say('warning'), showInformationMessage: say('information'),
       showQuickPick: async (items, options) => { const list = await items; asked.push({ id: 'quickPick', args: [list, options] }); return answers.get('quickPick')?.(list, options); },
-      showInputBox: async options => { asked.push({ id: 'inputBox', args: [options] }); return answers.get('inputBox')?.(options); },
+      showInputBox: async (options, token) => { asked.push({ id: 'inputBox', args: [options] }); return Promise.race([answers.get('inputBox')?.(options), ...token ? [new Promise(resolve => { token.onCancellationRequested(() => resolve(undefined)); })] : []]); },
       tabGroups: { onDidChangeTabs: events.tabs.event, close: async () => true, get all() { return editors.map(({ document, viewColumn }) => ({ viewColumn, isActive: vscode.window.activeTextEditor?.document === document, tabs: [{ input: { uri: document.uri }, isActive: true }] })); },
         get activeTabGroup() { return this.all.find(group => group.isActive) ?? { tabs: [] }; } },
       async showTextDocument(wanted, options = {}) {
@@ -230,6 +246,8 @@ function createEditor(folder) {
   const editor = { vscode, views, contexts, asked, answers, messages, change,
     /** What a message box answers: a function of { kind, message, modal, detail, choices }. Without one each box is closed. */
     choose: undefined,
+    /** Sends what a control on the page in front sends when it is pressed. */
+    press(message) { const { received } = pages.find(({ panel }) => panel === front); received.fire({ type: 'ready' }); received.fire(message); },
     close(document) { document.isClosed = true; vscode.workspace.textDocuments = vscode.workspace.textDocuments.filter(item => item !== document); const at = editors.findIndex(item => item.document === document); if (at >= 0) editors.splice(at, 1);
       if (vscode.window.activeTextEditor?.document === document) { vscode.window.activeTextEditor = undefined; events.active.fire(undefined); } events.closed.fire(document); } };
   return editor;
@@ -279,7 +297,8 @@ async function openWindow({ project, storage, kept, closed }) {
   let dbConnections;
   const trouble = [], contents = require('../src/db/source-contents').createSourceContents({ root: storage, log: line => trouble.push(line) });
   const profileOf = id => dbConnections?.list().find(row => row.id.toLowerCase() === String(id).toLowerCase())?.profile;
-  const database = await require('../src/database-workbench').registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTree, undefined, undefined, { desktop: true, sampleData: false, datasetWorkflows: false, contents, profileOf });
+  const database = await require('../src/database-workbench').registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTree, undefined, undefined, { desktop: true, sampleData: false, datasetWorkflows: false, contents, profileOf,
+    sourceList: () => dbConnections?.list() ?? [], connectSource: async (id, options) => await dbConnections?.connectSource?.(id, options) ?? false, withdrawSource: id => dbConnections?.withdraw?.(id) });
   dbConnections = require('../src/db/connection-profiles-vscode').registerConnectionProfiles(context, vscode, { database, desktop: true, getMode: () => 'datagrip' });
   database.attachSavedConnectionTree(dbConnections.tree);
   const files = require('../src/db/datagrip-files-vscode').registerDataGripFiles(context, vscode, { database, dbConnections, defaultProject: require('../src/db/datagrip-default-project').createDefaultProject(storage) });
@@ -291,7 +310,7 @@ async function openWindow({ project, storage, kept, closed }) {
   const treeObjects = require('../src/db/tree-objects-vscode').registerTreeObjects(context, vscode, { database, dbConnections, objectSources, renames: () => ({ sourceRename: async () => {} }), memory: context.globalState });
   const definitions = { shown: [], async show(shown) { definitions.shown.push(shown); } };
   context.subscriptions.push(files, objectSources, schemaCatalog, require('../src/db/full-text-search-vscode').registerFullTextSearch(vscode, { context, database, live: () => dbConnections.liveConsoles }),
-    require('../src/db/sql-usages-vscode').registerSqlUsages(vscode, { context, database, live: () => dbConnections.liveConsoles }), require('../src/db/tree-keys-vscode').registerTreeKeys(vscode, { database, dbConnections, treeObjects, definitions }));
+    require('../src/db/sql-usages-vscode').registerSqlUsages(vscode, { context, database, live: () => dbConnections.liveConsoles, sources: database.sources }), require('../src/db/tree-keys-vscode').registerTreeKeys(vscode, { database, dbConnections, treeObjects, definitions }));
 
   const view = editor.views.get('rocketbrain.databases'), ids = new Map(dbConnections.list().map(row => [row.profile.name, row.id]));
   const idOf = name => { const id = ids.get(name); if (!id) throw Error(`There is no data source ${name}.`); return id; };

@@ -22,6 +22,13 @@ async function sqlite(t) {
   return { service, file, run: (sql, options) => service.query(sql, { sessionId: 'a', ...options }) };
 }
 
+test('the data of a table tells where its data source leads, so that a tab of the place before is not taken for it', async () => {
+  const opened = [], saved = { id: 'lite-1', revision: 'r1', profile: { name: 'Local', group: '', file: 'one.sqlite' } };
+  const live = createLiveConsoles({ execute: async () => {}, database: { openLiveTable: async request => { opened.push(request.server); } }, sources: {}, sqliteAdapter: { list: () => [saved] } }), open = () => live.openTable(live.find('lite-1'), { name: 'city', schema: 'main' });
+  await open(); Object.assign(saved, { revision: 'r2', profile: { ...saved.profile, name: 'Cities', group: 'work' } }); await open(); Object.assign(saved, { revision: 'r3', profile: { ...saved.profile, file: 'two.sqlite' } }); await open();
+  assert.equal(opened[0], opened[1], 'another name is no other place'); assert.notEqual(opened[1], opened[2]);
+});
+
 test('a SQLite console runs any statement, a page at a time', async t => {
   const { service, run } = await sqlite(t);
   const end = await run('SELECT * FROM city ORDER BY id;', { maxRows: 2, skipRows: -2 }), whole = await run('SELECT * FROM city ORDER BY id;', { maxRows: 500, skipRows: -500 });

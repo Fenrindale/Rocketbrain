@@ -34,7 +34,7 @@ test('check metadata branches by dialect and keeps the exact table association',
 test('a refresh holds the catalog slot, rejects stale source identity and releases after failure', async () => {
   let resume;
   const paused = new Promise(resolve => { resume = resolve; });
-  const state = { db: {}, epoch: 4, mysql: true, metadata: {}, running: new Set() };
+  const state = { db: {}, epoch: 4, mysql: true, metadata: {}, running: new Set(), work: new Set() };
   const options = { needsMysql: true, trusted: () => true, busy: () => false, assertReady: () => {}, updateStatus: () => {} };
   const first = runCatalogOperation(state, async ({ assertCurrent }) => {
     await paused;
@@ -44,9 +44,18 @@ test('a refresh holds the catalog slot, rejects stale source identity and releas
   state.metadata = {};
   resume();
   await assert.rejects(first, /live catalog changed/);
-  assert.equal(state.running.size, 0);
+  assert.equal(state.work.size, 0);
   assert.deepEqual(selectedNames(['T', 't']), ['T', 't']);
   assert.throws(() => selectedNames(['T', 'T']), /different/);
+});
+
+test('one refresh runs for each data source, whatever another one does', async () => {
+  const options = { needsMysql: true, trusted: () => true, busy: () => false, assertReady: () => {}, updateStatus: () => {} };
+  const sourceOf = epoch => ({ db: {}, epoch, mysql: true, metadata: {}, work: new Set() }), one = sourceOf(1), other = sourceOf(2), { promise, resolve } = Promise.withResolvers();
+  const first = runCatalogOperation(one, () => promise, options); assert.deepEqual([...one.work], ['metadata-refresh']);
+  assert.equal(await runCatalogOperation(other, async ({ db }) => db === other.db, options), true);
+  await assert.rejects(runCatalogOperation(one, () => assert.fail('unexpected work'), options), /Another metadata refresh/);
+  resolve('done'); assert.equal(await first, 'done'); assert.deepEqual([one.work.size, other.work.size], [0, 0]);
 });
 
 /** The real service on a stand-in server with these tables. */

@@ -55,7 +55,9 @@ class SchemaTree {
     this.catalogCount = undefined;
     this.catalogNames = undefined;
     this.catalogTruncated = false;
-    this.catalogChanges = catalog?.onDidChange?.(() => {
+    this.catalogChanges = catalog?.onDidChange?.(change => {
+      // One schema was read: the list of them is the same.
+      if (change?.schema !== undefined) { this.activeRoutineCountKey = undefined; this.refresh(); return; }
       this.catalogCountKey = undefined;
       this.catalogNames = undefined;
       this.catalogTruncated = false;
@@ -76,7 +78,9 @@ class SchemaTree {
     }
     // The context menu of a row below a source goes by its place. The row itself keeps the value its own actions look for.
     const place = this.state.desktop && placeValue(treePlace(item));
-    return place ? Object.assign(Object.create(Object.getPrototypeOf(item)), item, { contextValue: place }) : item;
+    // The tooltip of a data source is the number of its connections; one without a connection has none, not even its name.
+    const connections = this.state.desktop && this.connectionsOf && isSourceRow(item) && typeof item.profileId === 'string' ? { tooltip: this.connectionsOf(item.profileId) ?? '' } : undefined;
+    return place || connections ? Object.assign(Object.create(Object.getPrototypeOf(item)), item, place && { contextValue: place }, connections) : item;
   }
   getParent(item) { return item.parent; }
   setQuickStartVisible(visible) {
@@ -394,7 +398,7 @@ class SchemaTree {
       item.schemaName = schema;
       item.object = object;
       item.iconPath = new this.vscode.ThemeIcon(object.kind === 'view' ? 'eye' : 'database');
-      if (this.oldAnswers.has(page)) { item.description = 'last known'; item.tooltip = 'The schema could not be read again. These are its last known objects.'; }
+      if (page.lastKnown || this.oldAnswers.has(page)) { item.description = 'last known'; item.tooltip = 'The schema could not be read again. These are its last known objects.'; }
       Object.assign(item, this.catalogBinding());
       item.catalogProfileRevision = parent.catalogProfileRevision;
       item.command = { command: 'rocketbrain.db.explorer.goToDdl', title: 'Go to DDL', arguments: [item] };

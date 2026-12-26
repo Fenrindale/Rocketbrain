@@ -168,11 +168,14 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     trusted();
     const live = database.liveCatalogIdentity?.();
     if (schemaCatalog && live && database.activeConnectionProfile?.()?.id === context.row.id) {
-      return execute('rocketbrain.schemaCatalog.select');
+      return execute('rocketbrain.schemaCatalog.select', item);
     }
+    // Without a connection the list has what was read of the source. Nothing was read: the way through a password stays.
+    if (schemaCatalog && await schemaCatalog.available(context.row.id).then(() => true, () => false)) return execute('rocketbrain.schemaCatalog.select', item);
     return execute('rocketbrain.connections.selectSchema', item);
   }
-  const disconnectSource = async item => otherSource(item) || ownConsole(item) ? execute('rocketbrain.connections.disconnectSelectedSource', item) : sourceCommand(item, 'rocketbrain.connections.disconnectSelectedSource');
+  // A row below a data source stands for it.
+  const disconnectSource = async item => { trusted(); return execute('rocketbrain.connections.disconnectSelectedSource', item); };
   async function removeSource(item) {
     const other = otherSource(item);
     return other ? execute('rocketbrain.connections.remove', { profileId: other.id }) : sourceCommand(item ?? database.selectedDatabaseExplorerItem?.(), 'rocketbrain.connections.remove');
@@ -207,20 +210,27 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
       if (!schemaCatalog?.introspectSchema) throw Error('Schema selection is unavailable.');
       return schemaCatalog.introspectSchema(selected);
     }
-    // DataGrip's Refresh also connects a source that has no connection (orig-dg/pages-0305/refreshed.png). One whose settings lead to another
-    // server by now is connected there: a refresh of the old connection would show the objects of the server before.
-    if (kindOf(selected) === 'profile') {
-      const connected = database.activeConnectionProfile?.(), saved = list().find(row => row.id === selected.profileId)?.profile;
-      if (!database.liveCatalogIdentity?.() || !database.liveCatalogSnapshot?.() || connected?.id !== selected.profileId ||
-          saved && targetOf(saved) !== undefined && targetOf(connected) !== undefined && targetOf(saved) !== targetOf(connected)) return connectSource(selected);
+    // Refresh reads every shown schema. DataGrip's also connects a source that has no connection (orig-dg/pages-0305/refreshed.png).
+    if (kindOf(selected) === 'profile' && database.sources?.has(selected.profileId)) {
+      trusted();
+      savedSource(selected);
+      return execute('rocketbrain.db.forceRefreshMetadata', { sourceId: selected.profileId });
     }
+    // On a schema it reads that one alone.
+    if (['schema', 'catalogSchema'].includes(kindOf(selected)) && database.sources?.has(selected.catalogProfileId)) {
+      trusted();
+      savedSource(selected);
+      return execute('rocketbrain.db.forceRefreshMetadata', { sourceId: selected.catalogProfileId, schema: selected.schemaName });
+    }
+    if (kindOf(selected) === 'profile' && (!database.liveCatalogIdentity?.() || !database.liveCatalogSnapshot?.() ||
+        database.activeConnectionProfile?.()?.id !== selected.profileId)) return connectSource(selected);
     if (selected.connectCommand && kindOf(selected) !== 'profile') {
       trusted();
       return execute(selected.connectCommand.command, ...(selected.connectCommand.arguments || []));
     }
     const context = active(selected);
     if (context.kind === 'catalogSchema' || context.kind === 'catalogObject') {
-      return execute('rocketbrain.schemaCatalog.refresh');
+      return execute('rocketbrain.schemaCatalog.refresh', selected);
     }
     if (context.kind === 'table' || context.kind === 'column') {
       return execute('rocketbrain.db.refreshObjectMetadata', { table: selected.table });
@@ -291,12 +301,12 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
       kind, name: response.name, schema: context.catalog.database, sql: response.sql,
       profileId: context.row?.id ?? database.activeConnectionProfile?.()?.id,
       connectionEpoch: context.catalog.epoch,
-      catalogConnection: context.catalog.connection, assertSource: context.assertSource
+      catalogConnection: context.catalog.connection, assertSource: context.assertSource, sourceId: context.row?.id
     });
     if (report.state === 'applied' && kind !== 'view' && schemaCatalog?.select) {
       try {
-        const shown = schemaCatalog.selection?.()?.schemas || [];
-        if (!shown.includes(response.name)) await schemaCatalog.select([...shown, response.name]);
+        const shown = schemaCatalog.selection?.(context.row?.id)?.schemas || [];
+        if (!shown.includes(response.name)) await schemaCatalog.select([...shown, response.name], context.row?.id);
         report.shownInExplorer = true;
       } catch (error) {
         report.shownInExplorer = false;
@@ -538,9 +548,10 @@ function registerDatabaseExplorerActions(context, vscode, dependencies) {
   }
   for (const [key, command] of Object.entries(commands)) {
     subscriptions.push(vscode.commands.registerCommand(command, async (item, selectedItems) => {
+      const told = dependencies.dbConnections?.toldFailures, before = told?.mark();
       try { return await actions[key](item, ...(key === 'generatePojos' ? [selectedItems] : [])); }
-      // Disconnect ended what the action waited for: nothing to tell.
-      catch (error) { if (error.code !== 'ROCKETBRAIN_JDBC_CANCELLED') await vscode.window.showErrorMessage('Database Explorer: ' + error.message); }
+      // Disconnect ended what the action waited for, or it was told already.
+      catch (error) { if (error.code !== 'ROCKETBRAIN_JDBC_CANCELLED' && !told?.isTold(error, before)) await vscode.window.showErrorMessage('Database Explorer: ' + error.message); }
     }));
   }
   const disposable = { dispose: () => subscriptions.forEach(item => item.dispose()) };

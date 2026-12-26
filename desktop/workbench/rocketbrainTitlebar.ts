@@ -44,7 +44,7 @@ import { createCsvFormatsPage, createDatabaseMiscPage, keepTableFocus, databaseA
 import { createMenusToolbarsController } from './rocketbrainMenusToolbars.js';
 import { createQuickListsPage } from './rocketbrainQuickListsPage.js';
 import { createFileTemplatesPage } from './rocketbrainFileTemplatesPage.js';
-import { attachedFileColorsView, createDataSourceColorPainter, createFileColorPainter, createFileColorsPage, dataSourceColorSettings, dataSourceColorsCommand, dataSourceColorsView, fileColorHook } from './rocketbrainFileColors.js';
+import { attachedFileColorsView, createDataSourceColorPainter, createFileColorPainter, createFileColorsPage, dataSourceColorSettings, dataSourceColorsCommand, dataSourceColorsView, dataSourceStatesCommand, fileColorHook, sourceBalloon, sourceBalloonCommand } from './rocketbrainFileColors.js';
 import { mergeSetting, recordedPageId, recordedSettingsPages, type RecordedPageContext } from './rocketbrainRecordedPages.js';
 import { colorSchemePagePrefix, createColorSchemePages, type SchemeRule } from './rocketbrainColorSchemePages.js';
 import { buildSettingsTree, createSettingsTree } from './rocketbrainSettingsTree.js';
@@ -914,7 +914,7 @@ const watchSqlDialectRow = (contexts: IContextKeyService, languageOf: (file: URI
 };
 // Set Color of a data source (rocketbrainFileColors.ts). The extension sends the colors with the rows and consoles they belong to;
 // the row Database Explorer has the focus on gets the (Current) mark in Set Color, as the tree moves its focus before it builds the menu.
-const sourceColors: { focus?: string; tree?: ITreeView; last?: unknown; painter?: ReturnType<typeof createDataSourceColorPainter> } = {};
+const sourceColors: { focus?: string; tree?: ITreeView; last?: unknown; states?: unknown; painter?: ReturnType<typeof createDataSourceColorPainter> } = {};
 const watchSourceColorFocus = (): void => {
 	const tree = (Registry.as<IViewsRegistry>('workbench.registry.view').getView(dataSourceColorsView) as ITreeViewDescriptor | null)?.treeView;
 	if (!tree || tree === sourceColors.tree) return;
@@ -927,6 +927,13 @@ nameMoveRows(() => sourceColors.painter?.movesOfRow(sourceColors.focus));
 CommandsRegistry.registerCommand(dataSourceColorsCommand, (_accessor, value?: unknown) => {
 	sourceColors.last = value; sourceColors.painter?.update(value); watchSourceColorFocus();
 	return true;
+});
+CommandsRegistry.registerCommand(dataSourceStatesCommand, (_accessor, value?: unknown) => { sourceColors.states = value; sourceColors.painter?.states(value); return true; });
+// As in the original it stays until its user closes it.
+CommandsRegistry.registerCommand(sourceBalloonCommand, (accessor, value?: unknown) => {
+	const message = sourceBalloon(value);
+	if (message) accessor.get(INotificationService).notify({ severity: 2, message, sticky: true });
+	return Boolean(message);
 });
 CommandsRegistry.registerCommand('rocketbrain.desktop.defaultLayout', accessor =>
 	accessor.get(ICommandService).executeCommand('rocketbrain.desktop.resetToolWindowLayout'));
@@ -1537,7 +1544,7 @@ CommandsRegistry.registerCommand('rocketbrain.desktop.compareSchemaStructure', (
 		['rocketbrain.desktop.databaseToolbarNew', 'New', 'add', trusted],
 		['rocketbrain.desktop.dataSourcesDialog', 'Data Sources…', 'database', undefined],
 		['rocketbrain.db.tree.refresh', 'Refresh', 'refresh', selected('databaseRow')],
-		['rocketbrain.db.explorer.disconnectSource', 'Deactivate', 'debug-disconnect', source],
+		['rocketbrain.db.explorer.disconnectSource', 'Deactivate', 'debug-disconnect', ContextKeyExpr.and(trusted, ContextKeyExpr.equals('rocketbrain.databaseSourceConnected', true))],
 		['rocketbrain.connections.selectSourceConsole', 'Jump to Query Console…', 'terminal', source],
 		['rocketbrain.db.tree.editData', 'Edit Data', 'table', place('table|view|column|key|foreignKey|index|check')],
 		['rocketbrain.db.tree.goToDdl', 'DDL', undefined, ContextKeyExpr.or(place('table|view|routine|column|key|foreignKey|index|check|trigger'), ContextKeyExpr.equals('rocketbrain.db.ddlRow', 'object'))],
@@ -2456,6 +2463,7 @@ class RocketbrainWorkbench {
 		fileColorHooks[fileColorHook] = colorable;
 		sourceColors.painter = this.sourceColors;
 		if (sourceColors.last !== undefined) this.sourceColors.update(sourceColors.last);
+		if (sourceColors.states !== undefined) this.sourceColors.states(sourceColors.states);
 		for (const drawn of Array.from(this.root.querySelectorAll<HTMLElement>('[data-rocketbrain-item], [data-rocketbrain-resource]'))) colorable(drawn);
 		this.disposables.add({ dispose: () => {
 			delete fileColorHooks[fileColorHook]; this.fileColors.dispose();

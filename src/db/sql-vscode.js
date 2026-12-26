@@ -18,11 +18,14 @@ const analyses=new WeakMap();
 
 function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChangeDatabase,output,joinCatalog,joinLogicalRelationships,objectDefinition,managedObjectDefinition,objectColumnOrigin,liveCatalogIdentity,completeRelations,confirmObjectReference,routineArgumentTypes,captureProfileSqlTypeCatalog,captureManagedSqlResolveCatalog,isManagedSql=()=>false,managedResolveMode=()=>undefined,desktop=false,
   openTableData,revealDatabaseObject,isProfileConsole=isVirtualProfileConsole,sourceDefinition,onDidChangeSqlFileProfile,profileCatalog,liveDialect,onDidChangeProfileSessions,
-  isProjectExcluded=()=>false,readOnlyOf=()=>false,providerOf=()=>undefined,onProjectExclusionsChanged,knownTable=()=>false,onKnownTablesChanged,inspectionOn=()=>false,onInspectionsChanged}={}) {
+  isProjectExcluded=()=>false,readOnlyOf=()=>false,providerOf=()=>undefined,onProjectExclusionsChanged,knownTable=()=>false,onKnownTablesChanged,inspectionOn=()=>false,onInspectionsChanged,sources,editorSource}={}) {
   keepContext(context,vscode);
   const collection=vscode.languages.createDiagnosticCollection('rocketbrain-sql');
   const events=new vscode.EventEmitter(),subscriptions=[collection,events];
-  let metadata=catalogSnapshot?.()||null,epoch=0,request=0,disposed=false;
+  // Each text is read with what is known of its own data source, and one without a source with what is in front. Nobody writes into a catalog.
+  const documents=require('./document-catalog').createDocumentCatalogs({sources,editorSource,isOwn:document=>isProfileConsole(document),catalogSnapshot,onDidChangeDatabase,isTrusted:()=>vscode.workspace.isTrusted});
+  subscriptions.push(documents);
+  let metadata=documents.front()||null,epoch=0,request=0,disposed=false;
   const cache=new Map(),preparedRenames=new Map(),projectPlans=new Map(),ddlPreviews=new Map();let projectGeneration=0,lastProjectReport=null;
   const overlays=context.workspaceState&&createOverlayStore(context.workspaceState,()=>!disposed&&vscode.workspace.isTrusted);
   const resolutionScopes=require('./sql-resolution-scopes');
@@ -31,7 +34,13 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
   const columnOrigins=new Map();
   const engine=()=>require('./sql-analysis');
   const config=()=>vscode.workspace.getConfiguration('rocketbrain.sql.analysis');
-  function invalidate(){epoch++;request++;metadata=null;lastProjectReport=null;cache.clear();keptModels.clear();navigationCache.clear();columnOrigins.clear();collection.clear();if(!disposed)events.fire();}
+  /** Forgets what was said with the catalog before. The texts of which `isLeft` is true are read with another one: their marks stay. */
+  function invalidate(isLeft){
+    epoch++;request++;metadata=null;lastProjectReport=null;cache.clear();navigationCache.clear();columnOrigins.clear();
+    if(!isLeft){keptModels.clear();collection.clear();}
+    else for(const document of vscode.workspace.textDocuments)if(!isLeft(document)){keptModels.delete(document.uri.toString());collection.delete(document.uri);}
+    if(!disposed)events.fire();
+  }
   function catalogOptions(snapshot){return {dialect:snapshot?.dialect||'mysql',database:snapshot?.database,serverVersion:snapshot?.serverVersion,catalogComplete:Boolean(snapshot?.coverage?.tables==='loaded'&&snapshot?.coverage?.columns==='loaded'),tableNameCaseSensitive:snapshot?.tableNameCaseSensitive,sqlMode:snapshot?.sqlMode};}
   const options = () => catalogOptions(metadata);
   function configuredScope(document){
@@ -57,7 +66,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     const from=(dialect,catalog,more)=>({given:{dialect,catalog,ansiQuotes:Boolean(catalog?.sqlMode?.some?.(mode=>/^ANSI(?:_QUOTES)?$/iu.test(mode))),readOnly:readOnlyOf(document)===true,...more}});
     const isReadable=catalog=>!catalog?.sqlMode?.includes?.('NO_BACKSLASH_ESCAPES'),{scheme}=document.uri;
     // Until its catalog is there, the saved data source says whether the server of a console is MariaDB, which has more than MySQL: NEXTVAL (numbers).
-    if(isProfileConsole(document)){const base=consoleCatalog(document);return isReadable(base)?from(liveDialect?.(document)??base?.dialect??providerOf(document)??'mysql',base,{isUnread:!base}):{};}
+    if(isProfileConsole(document)){const base=consoleCatalog(document);return isReadable(base)?from(liveDialect?.(document)??base?.dialect??providerOf(document)??'mysql',base,{isUnread:!base||isBehind(document)}):{};}
     if(preview)return isReadable(preview.model)?from(preview.model.dialect??'mysql',preview.model):{};
     const isOwn=scheme==='file'&&!isManagedSql(document),known=isReadable(metadata)?metadata:undefined,isCached=Boolean(metadata?.cachedMetadata);
     const id=isOwn?require('./sql-dialects-vscode').dialectsOf(vscode)?.dialectIdFor(document.uri):undefined,isDatabase=inspections.mode()==='database';
@@ -237,7 +246,6 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
   const consoleCatalogs=new Map(),consoleReports=new Map(),consoles=new Map();
   // The tables without columns that the statements of a console name, while its text is read in pieces.
   const unreadIn=new Map(),COLUMNS_AT_ONCE=100,COLUMNS_WAIT=1000;
-  let databaseChanges=0;
   function leaveConsole(key){
     const id=consoles.get(key)?.id;consoles.delete(key);
     if(id===undefined||[...consoles.values()].some(item=>item.id===id))return;
@@ -270,13 +278,31 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     return {isNew:known.catalog!==before,isLate};
   }
   function forgetConsole(key){unreadIn.delete(key);forgetLong(key);forgetGrammar(key);keptModels.delete(key);consoleReports.delete(key);leaveConsole(key);}
+  /**
+   * What is known of the data source of a console. Without a session it is what was read last of the source, as Database Explorer shows it. A session has
+   * a read of its own, as it sees what its statements made. Until that is there, it is what this session saw before or what was read last of its schema.
+   */
   function consoleCatalog(document){
+    const own=documents.sourceOf(document);
+    if(own?.isKnown&&own.schema===undefined){leaveConsole(document.uri.toString());return documents.peek(document);}
+    const catalog=sessionCatalog(document,own);
+    if(catalog||!own?.isKnown)return catalog;
+    const last=documents.peek(document),{before}=consoleCatalogs.get(consoles.get(document.uri.toString())?.id)??{};
+    return before&&!(last?.loadedAt>before.loadedAt)?before:last;
+  }
+  /** Whether consoleCatalog answers with what was there before the last change in the session. A name that is not there may be a new one, so none is judged then. */
+  function isBehind(document){
+    const own=documents.sourceOf(document);
+    return Boolean(own?.isKnown)&&own.schema!==undefined&&!sessionCatalog(document,own)&&consoleCatalogs.get(consoles.get(document.uri.toString())?.id)?.isChanged===true;
+  }
+  function sessionCatalog(document,own){
     const key=document.uri.toString(),id=profileCatalog?.key(document);
     if(!id)return undefined;
-    if(consoles.get(key)?.id!==id)leaveConsole(key);
-    consoles.set(key,{document,id});
+    const seen=consoles.get(key),place=own?.isKnown?JSON.stringify([own.id,own.schema]):undefined,old=seen&&seen.id!==id&&seen.place===place&&place!==undefined?consoleCatalogs.get(seen.id):undefined;
+    if(seen?.id!==id)leaveConsole(key);
+    consoles.set(key,{document,id,place});
     let known=consoleCatalogs.get(id);
-    if(!known)consoleCatalogs.set(id,known={catalog:undefined,until:0,failures:0,reading:false,timer:undefined,asked:new Map(),named:[]});
+    if(!known)consoleCatalogs.set(id,known={catalog:undefined,before:old?.catalog??old?.before,isChanged:Boolean(old),until:0,failures:0,changes:0,reading:false,timer:undefined,asked:new Map(),named:[]});
     if(known.reading||known.until>Date.now())return known.catalog;
     clearTimeout(known.timer);
     known.timer=setTimeout(()=>readConsoles(id,known),350);known.timer.unref?.();
@@ -288,25 +314,33 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     const reader=open().find(document=>profileCatalog.key(document)===id);
     if(reader){
       let catalog;
-      const changes=databaseChanges;
+      const {changes}=known;
       known.reading=true;
       try{catalog=await profileCatalog.read(reader,known.named);}catch{/* Without a catalog only the checks of the text stay; another try follows after a while. */}
       known.reading=false;
       if(disposed||consoleCatalogs.get(id)!==known)return;
       if(profileCatalog.key(reader)===id){
-        if(catalog?.semanticContextObserved||catalog&&liveDialect?.(reader)){known.catalog=catalog;known.asked=new Map();}
+        if(catalog?.semanticContextObserved||catalog&&liveDialect?.(reader)){known.catalog=catalog;known.before=undefined;known.asked=new Map();}
         known.failures=catalog?0:known.failures+1;
-        known.until=changes!==databaseChanges?0:Date.now()+(catalog?120000:Math.min(120000,15000*2**known.failures));
+        known.until=changes!==known.changes?0:Date.now()+(catalog?120000:Math.min(120000,15000*2**known.failures));
         for(const document of open())events.fire(document);
       }
     }
     analyzeInTurn(open());
   }
   // Database Explorer connected or was refreshed. The lists stay until they are read again.
-  function renewConsoles(){databaseChanges++;for(const known of consoleCatalogs.values())known.until=0;}
+  function renewConsoles(isMeant=()=>true){for(const [id,known] of consoleCatalogs)if(consolesOf(id).some(isMeant)){known.changes++;known.until=0;}}
+  /** A session takes over what was read of its schema for Database Explorer or another console, when that is newer than its own read. */
+  function takeNewer(document){
+    const known=consoleCatalogs.get(consoles.get(document.uri.toString())?.id),now=documents.peek(document);
+    if(!known?.catalog||known.reading||!now?.semanticContextObserved||!(now.loadedAt>known.catalog.loadedAt))return;
+    clearTimeout(known.timer);
+    Object.assign(known,{catalog:now,until:Date.now()+120000,failures:0,asked:new Map()});
+  }
   function inspectConsole(document){
     lookAt(document);
-    const key=document.uri.toString(),base=consoleCatalog(document),seen=consoleReports.get(key),text=document.getText();
+    // The inspections know what to leave out while the catalog is behind, the older checks do not.
+    const key=document.uri.toString(),base=looked.get(key)?.isInspected||!isBehind(document)?consoleCatalog(document):undefined,seen=consoleReports.get(key),text=document.getText();
     if(seen?.version===document.version&&seen.base===base)return;
     consoleReports.set(key,{version:document.version,base});
     const live=liveDialect?.(document);
@@ -844,7 +878,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
   async function scanProject(target,token,scanOptions={},forRename=false){
     projectTrusted(token);
     const routine = !forRename && scanOptions.retainedRoutine === true && target?.kind === 'routine';
-    const scope=projectRoots(routine ? {scope:{...scanOptions.scope,javaRoots:[]}} : scanOptions),frame={epoch,projectGeneration,database:metadata.database,dialect:metadata.dialect},observed=structuredClone(metadata),opts=options();
+    const scope=projectRoots(routine ? {scope:{...scanOptions.scope,javaRoots:[]}} : scanOptions),frame={epoch,projectGeneration,database:metadata.database,dialect:metadata.dialect},observed=metadata,opts=options();
     const includeEmbeddedJava=scanOptions.includeEmbeddedJava===true;
     const sameDatabase=!target?.database||(opts.tableNameCaseSensitive===false
       ? String(target.database).toLowerCase()===observed.database.toLowerCase() : target.database===observed.database);
@@ -1028,7 +1062,11 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     return locations;
   }
   const sameDefinition=(a,b)=>Boolean(a&&b&&a.start===b.start&&a.end===b.end);
-  function reanalyze(){cache.clear();consoleReports.clear();analyzeInTurn(vscode.workspace.textDocuments.filter(doc=>doc.languageId==='sql'&&!doc.isClosed));events.fire();}
+  function reanalyze(isLeft=()=>false){
+    const open=vscode.workspace.textDocuments.filter(doc=>doc.languageId==='sql'&&!doc.isClosed&&!isLeft(doc));
+    cache.clear();for(const document of open)consoleReports.delete(document.uri.toString());
+    analyzeInTurn(open);events.fire();
+  }
   async function refreshMetadata(){
     if(disposed)throw new Error('SQL analysis is closed.');if(!vscode.workspace.isTrusted)throw new Error('Trust the workspace before reading SQL metadata.');
     const generation=epoch,sequence=++request,result=await catalog();
@@ -1375,10 +1413,31 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
   if(onKnownTablesChanged)subscriptions.push(onKnownTablesChanged(()=>reanalyze()));
   if(onDidChangeDatabase)subscriptions.push(onDidChangeDatabase(value=>{
     for(const [uri,preview] of ddlPreviews)if(preview.type==='observed')ddlPreviews.delete(uri);
-    consoleTypes.clear();renewConsoles();
-    invalidate();
-    if(value?.metadata)metadata=value.metadata;
-    reanalyze();
+    consoleTypes.clear();
+    // With several data sources a console is told below when something was read of its own one. Until then its marks stay.
+    if(sources){
+      const id=(value?.sourceId??sources.front()?.id)?.toLowerCase(),isMeant=document=>id!==undefined&&documents.sourceOf(document)?.id?.toLowerCase()===id;
+      renewConsoles(isMeant);
+      for(const {document} of [...consoles.values()])if(!document.isClosed&&isMeant(document))consoleCatalog(document);
+    }else renewConsoles();
+    const isLeft=sources&&(document=>isProfileConsole(document));
+    invalidate(isLeft);
+    metadata=value?.metadata??(sources?documents.front():null)??null;
+    reanalyze(isLeft);
+  }));
+  // Something was read of a data source, for whatever reason: only the texts that are read with it are looked at again.
+  if(sources)subscriptions.push(documents.onDidChange(({isMeant,isFront})=>{
+    if(disposed)return;
+    const isLeft=document=>isProfileConsole(document),front=documents.front()??null;
+    if(isFront&&front!==metadata){invalidate(isLeft);metadata=front;reanalyze(isLeft);}
+    if(!vscode.workspace.isTrusted)return;
+    const changed=vscode.workspace.textDocuments.filter(document=>{
+      if(document.languageId!=='sql'||document.isClosed||!isLeft(document)||!isMeant(document))return false;
+      takeNewer(document);
+      return consoleReports.get(document.uri.toString())?.base!==consoleCatalog(document);
+    });
+    for(const document of changed)events.fire(document);
+    analyzeInTurn(changed);
   }));
   const command=(name,action)=>subscriptions.push(vscode.commands.registerCommand(name,async(...args)=>{try{return await action(...args);}catch(error){output?.appendLine(error.message);await vscode.window.showErrorMessage('Rocketbrain SQL: '+error.message);}}));
   command('rocketbrain.sql.refreshAnalysisMetadata',refreshMetadata);

@@ -1,5 +1,6 @@
 'use strict';
 
+const { createDocumentCatalogs }=require('./document-catalog');
 const { formatSql }=require('./sql-format');
 const { templates,resolveTemplate }=require('./sql-templates');
 const { sqlQuickFixes,missingObjectIntent }=require('./sql-quick-fixes');
@@ -11,22 +12,28 @@ const { sqlEditorForAction } = require('./sql-editor-target');
 const { completeStatement, moveStatement, moveElement } = require('./sql-shortcut-edit');
 const { fileReference, copyFileTreeReferences, scopedSqlReference } = require('./sql-copy-reference');
 
-function registerSqlEditing(context,vscode,{database,sqlAnalysis,captureDeclarationReference,openDesigner}) {
+function registerSqlEditing(context,vscode,{database,sqlAnalysis,captureDeclarationReference,openDesigner,sources}) {
   const isProfileConsole = database.isProfileSql ?? isVirtualProfileConsole;
+  // A console is formatted and completed by what is known of its own data source, any other text by the one in front.
+  const documents=createDocumentCatalogs({sources,editorSource:database.editorSource,isOwn:isProfileConsole,catalogSnapshot:()=>database.catalogSnapshot(),onDidChangeDatabase:database.onDidChangeDatabase});
   let disposed=false;
   function open(document) {
     if (disposed||!document||document.languageId!=='sql'||document.isClosed) throw Error('Open a SQL document.');
   }
+  /** By which rules a text is taken apart. Format knows those of MySQL alone, so the other engines are read with them, but with quotes and backslashes as standard SQL has them. */
+  function rulesOf(document) {
+    return sources&&database.liveConsoleDialect?.(document)?{sqlMode:['ANSI_QUOTES','NO_BACKSLASH_ESCAPES']}:documents.rulesOf(document);
+  }
   function formattingOptions(document, options = {}) {
     open(document);
-    const catalog=database.catalogSnapshot();
+    const {dialect,sqlMode}=rulesOf(document);
     const indent=options.insertSpaces===false?'\t':' '.repeat(Math.min(8,Math.max(1,Number(options.tabSize)||2)));
     // Both belong to the window: read for a file they cost a line in the log.
     const settings=vscode.workspace.getConfiguration('rocketbrain.sql');
     const style=settings.get('formatting.style','expanded');
     const keywordCase=settings.get('formatting.keywordCase','preserve');
     const eol = document.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n';
-    return {dialect:catalog?.dialect||'mysql',sqlMode:catalog?.sqlMode,indent,style,keywordCase,eol};
+    return {dialect:dialect||'mysql',sqlMode,indent,style,keywordCase,eol};
   }
   function format(document,range,options={}) {
     const profile = formattingOptions(document, options);
@@ -44,17 +51,29 @@ function registerSqlEditing(context,vscode,{database,sqlAnalysis,captureDeclarat
   async function formatEditor(resource) {
     const editor = sqlEditorForAction(vscode, resource);
     open(editor?.document);
+    // Behind a start the rules of its server still stand on the disk.
+    if(sources)await documents.load(editor.document);
     const range=editor.selection.isEmpty?whole(editor.document):editor.selection;
     const changes=edits(editor.document,range,editor.options);
     if (!changes.length)return false;
     return editor.edit(edit=>edit.replace(range,changes[0].newText));
+  }
+  /** The edits of the editor's own Format Document. */
+  function asked(document,range,options) {
+    const now=()=>{try{return edits(document,range??whole(document),options);}catch{return [];}};
+    return sources?documents.load(document).then(now,now):now();
+  }
+  /** The tables for a template: those the console of a data source sees, or those of what is in front. */
+  async function tablesOf(document) {
+    return (documents.sourceOf(document)?.isKnown?sqlAnalysis?.consoleCatalog?.(document):undefined)??documents.load(document);
   }
   async function insert(editor,{prefix,table}={}) {
     const document=editor?.document;
     open(document);
     const template=values(document).find(item=>item.prefix===prefix);
     if (!template) throw Error('Choose a known SQL template.');
-    const catalog=database.catalogSnapshot();
+    const {version}=document,catalog=template.requiresTable?await tablesOf(document):undefined;
+    if(document.isClosed||document.version!==version)throw Error('The editor changed. Choose the SQL template again.');
     const snippet=resolveTemplate(template,catalog,table);
     return editor.insertSnippet(new vscode.SnippetString(snippet),editor.selection);
   }
@@ -68,14 +87,14 @@ function registerSqlEditing(context,vscode,{database,sqlAnalysis,captureDeclarat
     if(!choice)return;
     let table;
     if(choice.template.requiresTable) {
-      const catalog=database.catalogSnapshot();
+      const catalog=await tablesOf(document);
       const candidates=[...(catalog?.tables||[]),...(catalog?.views||[])].filter(item=>
         !choice.template.requiresKey||item.columns?.filter(column=>column.primaryKey).length===1);
       if(!candidates.length)throw Error('Refresh the active schema or choose a template without a table.');
       table=(await vscode.window.showQuickPick(candidates.map(item=>({label:item.name,description:item.kind})),
         {title:'Template Table'}))?.label;
       if(!table)return;
-      if(database.catalogSnapshot()?.revision!==catalog.revision)throw Error('Refresh the template after the active metadata changes.');
+      if((await tablesOf(document))?.revision!==catalog.revision)throw Error('Refresh the template after the active metadata changes.');
     }
     if(document.isClosed||document.version!==version||!editor.selection.isEqual(selection)) {
       throw Error('The editor changed. Choose the SQL template again.');
@@ -91,22 +110,23 @@ function registerSqlEditing(context,vscode,{database,sqlAnalysis,captureDeclarat
   const missingCommand='rocketbrain.sql.designMissingObject';
   const joinIdentity=()=>JSON.stringify(database.liveCatalogIdentity());
   const nameIdentity=catalog=>JSON.stringify([joinIdentity(),catalog?.database,catalog?.revision,catalog?.cachedMetadata?.id]);
-  // The light bulb is asked for at every caret move and key. The workbench hands out a copy of the whole catalog each time, so one is
-  // kept for each state of the database; what a chosen action checks before it changes the text is read anew.
-  const copies=new Map();
-  function catalogCopy(name) {
-    if(!database.onDidChangeDatabase)return database[name]();
-    if(!copies.has(name))copies.set(name,database[name]());
-    return copies.get(name);
+  // The light bulb is asked for at every caret move and key. Without the data sources the workbench hands out a copy of the whole catalog each
+  // time, so one is kept for each state of the database; what a chosen action checks before it changes the text is read anew.
+  let liveCopy;
+  /** The catalog of the connection in front. Undefined or null while nothing is connected. */
+  function liveCatalog(isNew) {
+    if(sources)return sources.front()?.metadata?sources.peek(sources.front().id):undefined;
+    if(isNew||!database.onDidChangeDatabase)return database.liveCatalogSnapshot();
+    return liveCopy??=database.liveCatalogSnapshot();
   }
-  const keptJoins=keptJoinCatalog(request=>database.joinCompletionCatalog(request),()=>nameIdentity(catalogCopy('liveCatalogSnapshot')));
+  const keptJoins=keptJoinCatalog(request=>database.joinCompletionCatalog(request),()=>nameIdentity(liveCatalog()));
   const projected=(document,offset)=>sqlAnalysis?.virtualActive(document)||sqlAnalysis?.scriptContextAt?.(document,offset);
-  function objectAction(document,offset,catalog=database.liveCatalogSnapshot()) {
+  function objectAction(document,offset,catalog=liveCatalog(true)) {
     if (!openDesigner||disposed||!vscode.workspace.isTrusted||!catalog||document.isClosed||
         isProfileConsole(document)||projected(document,offset)) return null;
     return missingObjectIntent(document.getText(),offset,catalog);
   }
-  async function joinActions(document,offset,cancellation,catalog=database.liveCatalogSnapshot(),relations=database.joinCompletionCatalog) {
+  async function joinActions(document,offset,cancellation,catalog=liveCatalog(true),relations=database.joinCompletionCatalog) {
     const identity=joinIdentity(),version=document.version;
     if(!catalog||!identity||identity==='null'||isProfileConsole(document))return [];
     const current=()=>!disposed&&!cancellation?.isCancellationRequested&&vscode.workspace.isTrusted&&
@@ -156,7 +176,8 @@ function registerSqlEditing(context,vscode,{database,sqlAnalysis,captureDeclarat
     return true;
   }
   const subscriptions=[
-    database.onDidChangeDatabase?.(()=>{copies.clear();keptJoins.clear();}),
+    documents,
+    database.onDidChangeDatabase?.(()=>{liveCopy=undefined;keptJoins.clear();}),
     // A statement of a console that ran may have made another foreign key.
     database.onDidChangeProfileSessions?.(()=>keptJoins.clear()),
     command('rocketbrain.sql.format',formatEditor),
@@ -171,7 +192,7 @@ function registerSqlEditing(context,vscode,{database,sqlAnalysis,captureDeclarat
     vscode.commands.registerCommand(fixCommand,async frame=>{
       if(disposed||!vscode.workspace.isTrusted||!Number.isSafeInteger(frame?.offset))return false;
       const document=vscode.workspace.textDocuments.find(item=>item.uri.toString()===frame?.uri);
-      const catalog=database.catalogSnapshot();
+      const catalog=sources?documents.front():database.catalogSnapshot();
       if(!document||document.isClosed||isProfileConsole(document)||projected(document,frame.offset)||
           document.version!==frame.version||nameIdentity(catalog)!==frame.identity)return false;
       const fix=sqlQuickFixes(document.getText(),frame.offset,catalog).find(item=>item.replacement===frame.replacement&&
@@ -207,7 +228,7 @@ function registerSqlEditing(context,vscode,{database,sqlAnalysis,captureDeclarat
       {async provideCodeActions(document,range,_context,cancellation){
         const offset=document.offsetAt(range.start);
         if(disposed||!vscode.workspace.isTrusted||isProfileConsole(document)||projected(document,offset))return [];
-        const live=catalogCopy('liveCatalogSnapshot'),catalog=live??catalogCopy('catalogSnapshot');
+        const live=liveCatalog(),catalog=live??documents.front();
         const identity=nameIdentity(catalog);
         const nameActions=sqlQuickFixes(document.getText(),offset,catalog).map(fix=>{
           const action=new vscode.CodeAction('Use '+fix.replacement,vscode.CodeActionKind.QuickFix);
@@ -217,7 +238,7 @@ function registerSqlEditing(context,vscode,{database,sqlAnalysis,captureDeclarat
           return action;
         });
         const joins=await joinActions(document,offset,cancellation,live,database.joinCompletionCatalog&&keptJoins);
-        const missing=objectAction(document,offset,catalogCopy('liveCatalogSnapshot'));
+        const missing=objectAction(document,offset,live);
         if (missing&&!cancellation?.isCancellationRequested) {
           const action=new vscode.CodeAction(missing.title,vscode.CodeActionKind.QuickFix);
           action.command={command:missingCommand,title:action.title,arguments:[{
@@ -235,10 +256,10 @@ function registerSqlEditing(context,vscode,{database,sqlAnalysis,captureDeclarat
         })];
       }},{providedCodeActionKinds:[vscode.CodeActionKind.QuickFix]}),
     vscode.languages.registerDocumentFormattingEditProvider({language:'sql'},{
-      provideDocumentFormattingEdits(document,options){try{return edits(document,whole(document),options);}catch{return [];}}
+      provideDocumentFormattingEdits(document,options){return asked(document,undefined,options);}
     }),
     vscode.languages.registerDocumentRangeFormattingEditProvider({language:'sql'},{
-      provideDocumentRangeFormattingEdits(document,range,options){try{return edits(document,range,options);}catch{return [];}}
+      provideDocumentRangeFormattingEdits(document,range,options){return asked(document,range,options);}
     }),
     vscode.languages.registerCompletionItemProvider({language:'sql'},{
       provideCompletionItems(document,position) {
@@ -260,7 +281,7 @@ function registerSqlEditing(context,vscode,{database,sqlAnalysis,captureDeclarat
   return {format,insert,dispose(){
     if(disposed)return;
     disposed=true;
-    copies.clear();keptJoins.clear();
+    liveCopy=undefined;keptJoins.clear();
     for(const subscription of subscriptions)subscription?.dispose();
   }};
 }

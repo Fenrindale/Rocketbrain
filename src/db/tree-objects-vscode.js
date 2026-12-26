@@ -100,10 +100,12 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     };
     assertCurrent();
     if (!profile) throw Error('Select a saved data source.');
+    // A window or a file that was made for this source asks later, when another one may be connected: it gets no text of that one.
+    const readers = objectSources.sourceReaders(profile.id), here = read => async (...values) => { assertCurrent(); return read(...values); };
     return { family: 'mysql', id: profile.id, name: profile.name, names: namesOf({ family: 'mysql', dialect: database.liveCatalogSnapshot()?.dialect, current: at.catalogDatabase }), assertCurrent,
-      script: (what, options) => objectSources.script(plain(what), options), objects: schema => objectSources.schemaObjects(schema), tableModel: what => objectSources.tableModel(what),
-      viewModel: async what => { const { sql, dialect } = await objectSources.viewSource(what); return mysqlView(sql, { dialect }); }, run: (sql, options) => database.runCatalogStatements({ statements: sql, assertSource: assertCurrent, ...options }),
-      lend: (work, options) => database.lendCatalogService(work, { assertSource: assertCurrent, ...options }) };
+      script: here((what, options) => readers.script(plain(what), options)), objects: here(readers.objects), tableModel: here(readers.tableModel),
+      viewModel: here(async what => { const { sql, dialect } = await readers.viewSource(what); return mysqlView(sql, { dialect }); }), run: (sql, options) => database.runCatalogStatements({ statements: sql, sourceId: profile.id, assertSource: assertCurrent, ...options }),
+      lend: (work, options) => database.lendCatalogService(work, { sourceId: profile.id, assertSource: assertCurrent, ...options }) };
   }
   /** The data source of a MySQL or MariaDB console over the connection of the console, see consoleObjects of database-workbench.js. */
   async function consoleSource(own) {
@@ -344,7 +346,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     const readOnly = () => { if (writes) throw Error('The selected data source is read only.'); };
     if (at && profile && (!own || String(own.profileId).toLowerCase() === String(profile.id).toLowerCase())) {
       if (profile.writeProtection?.connectionReadOnly) readOnly();
-      return { source: mysqlSource(at), current: own?.database || at.catalogDatabase, openData: (object, options) => database.openMysqlObjectData(object, undefined, options),
+      return { source: mysqlSource(at), current: own?.database || at.catalogDatabase, openData: (object, options) => database.openMysqlObjectData(object, undefined, { ...options, sourceId: profile.id }),
         isView: (schema, name) => schema === at.catalogDatabase && Boolean(database.liveCatalogSnapshot?.()?.views?.some(item => String(item?.name).toLowerCase() === name.toLowerCase())) };
     }
     const document = own && vscode.workspace.textDocuments?.find(item => String(item.uri) === String(file)), held = document && await database.consoleObjects?.(document);
@@ -586,6 +588,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       return [...of(['view']).sort(byName), ...await inTurn(source, of(['table'])), ...of(['procedure', 'function']).sort(byName)];
     }
     return async ({ mode = 'create', qualify = 'auto', ifExists = false, cascade = false } = {}) => {
+      source.assertCurrent();
       if (mode === 'truncate') return truncateAll(await inTurn(source, await tablesOf(row, children)), source.names).map(text => text + '\n\n').join('');
       if (mode === 'drop') return (await objects()).map(target => dropSql(target, source.names, { qualify, ifExists, cascade }) + '\n\n').join('');
       const qualified = { always: true, never: false }[qualify], options = { ...(mode === 'asIs' && { original: true }), ...(qualified !== undefined && { qualified }) };

@@ -26,6 +26,16 @@ test('workspace references and source rename cover two files, preserve aliases a
  }finally{await h.dispose();}
 });
 
+test('the search through all files reads the catalog it was given, which it neither copies nor changes',async t=>{
+ const freeze=value=>{if(value&&typeof value==='object'&&!Object.isFrozen(value)){Object.freeze(value);Object.values(value).forEach(freeze);}return value;};
+ const h=host({'a.sql':'SELECT p.name FROM people p','b.sql':'SELECT id FROM people'}),shared=freeze(structuredClone(catalog)),real=structuredClone;let copies=0;
+ try{h.catalog=shared;await h.api.refreshMetadata();
+  t.mock.method(globalThis,'structuredClone',(value,...rest)=>{if(value===shared||value?.tables===shared.tables)copies++;return real(value,...rest);});
+  const found=await h.api.findCatalogReferences(target);assert.equal(found.coverage.complete,true);assert.equal(found.references.length,1);assert.equal(copies,0);
+  assert.equal((await h.api.planCatalogRename(target,'title')).edit.changes.length,1);
+ }finally{await h.dispose();}
+});
+
 test('a rename reaches the files whose names are SQL without .sql, and no other text',async()=>{
  const h=host({'a.sql':'SELECT name FROM people','b.vw':'SELECT name FROM people','old/C.PKS':'SELECT id, name FROM people','d.txt':'SELECT name FROM people'});
  try{const plan=await h.api.planCatalogRename(target,'title');assert.deepEqual(plan.edit.changes.map(change=>path.basename(change.uri.fsPath)).sort(),['C.PKS','a.sql','b.vw']);

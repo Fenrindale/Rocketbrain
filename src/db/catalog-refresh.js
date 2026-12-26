@@ -12,9 +12,13 @@ const quote = name => '`' + name.replaceAll('`', '``') + '`';
 const exact = column => 'CAST(' + column + ' AS BINARY)=CAST(? AS BINARY)';
 const sortNames = (a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
 
+/**
+ * Runs a read of the catalog of one source, alone among those of that source. `state` is the state of the workbench as the source shows it, a view of
+ * mysql-sources.js: its `work` has the keys of what goes alone over its connection. Reads of other sources go on beside it.
+ */
 async function runCatalogOperation(state, action, { needsMysql, trusted, busy, assertReady, updateStatus }) {
-  const key = 'metadata-refresh';
-  if (state.running.has(key)) throw Error('Another metadata refresh or capture is running.');
+  const key = 'metadata-refresh', { work } = state;
+  if (work.has(key)) throw Error('Another metadata refresh or capture is running.');
   if (needsMysql) assertReady();
   else if (state.disposed || state.switching || busy() || state.mysql && !trusted()) {
     throw Error('Finish the current database operation in a trusted workspace before refreshing metadata.');
@@ -25,10 +29,10 @@ async function runCatalogOperation(state, action, { needsMysql, trusted, busy, a
   const assertCurrent = () => {
     if (!current() || state.metadata !== before) throw Error('The live catalog changed during refresh. Try again.');
   };
-  state.running.add(key);
+  work.add(key);
   updateStatus();
   try { return await action({ db, epoch, mysql, id, before, current, assertCurrent }); }
-  finally { state.running.delete(key); updateStatus(); }
+  finally { work.delete(key); updateStatus(); }
 }
 
 function objectFilter(column, names) {

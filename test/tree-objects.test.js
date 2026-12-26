@@ -312,8 +312,8 @@ test('a table or column named in a SQL editor opens the Modify window of the con
     commands: { executeCommand: async (command, request) => { asked.push([command, request]); } } };
   const database = { liveCatalogIdentity: () => ({ connection: 'c', epoch: 1, database: 'shop' }), activeConnectionProfile: () => profile,
     liveCatalogSnapshot: () => ({ dialect: 'mariadb', tables: [{ name: 'crate' }], views: [{ name: 'labels' }] }) };
-  const objectSources = { tableModel: async what => { asked.push(['model', what]); return { model, dialect: 'mariadb' }; },
-    viewSource: async what => { asked.push(['view', what]); return { sql: 'create view `labels` as select 1 as one', dialect: 'mariadb' }; } };
+  const objectSources = { sourceReaders: id => { assert.equal(id, 'fx'); return { tableModel: async what => { asked.push(['model', what]); return { model, dialect: 'mariadb' }; },
+    viewSource: async what => { asked.push(['view', what]); return { sql: 'create view `labels` as select 1 as one', dialect: 'mariadb' }; } }; } };
   const actions = createTreeObjects(vscode, { database, objectSources, dbConnections: {} });
 
   assert.deepEqual(await actions.modifyNamed({ schema: 'shop', table: 'crate', column: 'label' }), { state: 'cancelled' });
@@ -338,7 +338,7 @@ test('a table or column named in a SQL editor opens the Modify window of the con
   await actions.modifyNamed(named);
   assert.deepEqual(asked[0], ['model', { schema: 'archive', name: 'crate' }], 'the schema the console is in');
   assert.equal(await actions.editDataNamed(named), 'data');
-  assert.deepEqual(data[0][0], { name: 'crate', kind: 'table', schema: 'archive' });
+  assert.deepEqual([data[0][0], data[0][2].sourceId], [{ name: 'crate', kind: 'table', schema: 'archive' }, profile.id]);
   profile = { ...profile, writeProtection: { connectionReadOnly: true } };
   await assert.rejects(actions.modifyNamed({ schema: 'shop', table: 'crate' }), /read only/u);
   profile = undefined;
@@ -404,14 +404,14 @@ test('SQL Generator of MySQL, MariaDB and JDBC rows writes Generate DDL, Truncat
   const kids = new Map([[schema, [tables, views]], [tables, [customer, orders]], [views, [recent]]]);
   const database = { databaseExplorerChildren: async row => kids.get(row) ?? [], liveCatalogIdentity: () => ({ connection: 'c', epoch: 1, database: 'shop' }),
     activeConnectionProfile: () => ({ id: 'fx', name: 'fixture' }), liveCatalogSnapshot: () => ({ dialect: 'mariadb' }) };
-  const objectSources = { script: async (what, options) => { scripts.push([what.kind, what.name ?? what.schema, options]); return `-- ${what.kind}\n`; } };
+  const objectSources = { sourceReaders: id => { assert.equal(id, 'fx'); return { script: async (what, options) => { scripts.push([what.kind, what.name ?? what.schema, options]); return `-- ${what.kind}\n`; } }; } };
   // PostgreSQL through its driver: public ▸ tables ▸ item.
   const pg = { kind: 'postgresql-profile' }, publicSchema = { kind: 'source-schema', label: 'public', parent: pg };
   const pgTables = { kind: 'source-folder', objectKind: 'table', parent: publicSchema };
   const item = { kind: 'postgresql-object', objectTarget: { object: { name: 'item', kind: 'TABLE', schema: 'public' } }, parent: pgTables,
     details: async () => ({ columns: [{ name: 'id', type: 'integer', nullable: false }], keys: [{ name: 'item_pkey', columns: ['id'], primary: true }] }) };
   kids.set(publicSchema, [pgTables]).set(pgTables, [item]);
-  const dbConnections = { liveConsoles: { ofNode: () => ({ id: 'pg', name: 'pg', dialect: 'postgresql', database: 'public' }) } };
+  const driver = { id: 'pg', name: 'pg', dialect: 'postgresql', database: 'public' }, dbConnections = { liveConsoles: { ofNode: () => driver, find: () => driver } };
   const actions = createTreeObjects(vscode, { database, objectSources, dbConnections, generator: { show } });
 
   assert.equal(await actions.sqlGenerator(orders), 'shown');

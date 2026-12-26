@@ -29,7 +29,7 @@ const crate = { name: 'crate', kind: 'table', columns: [{ name: 'id', type: 'int
 /** What both servers say of their schema `shop`, and each statement of a full-text search with the port of the server that got it. */
 const catalog = () => ({ dialect: 'mysql', serverVersion: '8.4.0', sqlMode: '', database: 'shop', loadedAt: '2026-01-01T00:00:00.000Z', tables: [structuredClone(crate)], views: [], triggers: [] });
 const searched = [];
-MysqlService.prototype.metadata = async () => catalog();
+MysqlService.prototype.connectMetadata = async () => {}; MysqlService.prototype.metadata = async () => catalog();
 MysqlService.prototype.searchRows = async function (statements, { each }) { statements.forEach((sql, at) => { searched.push([this._options.port, sql]); each(at, { rows: [[1, 'a']], truncated: false }); }); };
 
 async function explorer(t) {
@@ -117,7 +117,7 @@ test('Find Usages of a row reads the source of the row, and says so when another
 test('Find Usages does not take a table of another schema for the one with its name in the connected schema', async t => {
   const h = await explorer(t), [lamps] = h.saved;
   await h.connect(lamps);
-  h.api.attachSchemaCatalog({ selection: () => ({ schemas: ['shop', 'shop_test'] }), visibleSchemas: async () => ({ names: ['shop', 'shop_test'], kinds: [{ kind: 'table', label: 'Tables' }] }), list: async () => ({ items: [{ name: 'crate', kind: 'table' }] }), currentOffer: () => undefined });
+  h.api.attachSchemaCatalog({ onDidChange: () => ({ dispose() {} }), selection: () => ({ schemas: ['shop', 'shop_test'] }), visibleSchemas: async () => ({ names: ['shop', 'shop_test'], kinds: [{ kind: 'table', label: 'Tables' }] }), list: async () => ({ items: [{ name: 'crate', kind: 'table' }] }), currentOffer: () => undefined });
   const other = await h.row('home', 'lamps', 'shop_test', 'tables', 'crate'); assert.deepEqual([other.kind, other.schemaName], ['catalogObject', 'shop_test']);
   h.take(NOWHERE);
   await h.run('rocketbrain.sql.findUsages.settings', other);

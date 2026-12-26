@@ -20,7 +20,7 @@ function setup({ rows = {}, selected } = {}) {
     Uri: { parse: text => ({ toString: () => text, path: text.replace(/^[a-z-]+:/u, '') }) },
   };
   const answers = {};
-  const queries = [];
+  const queries = [], definitions = [];
   const service = {
     metadata: async () => ({ tables: [
       { name: 'shelf', kind: 'table', columns: [{ name: 'id', type: 'INTEGER', primaryKey: true }, { name: 'code', type: 'TEXT' }, { name: 'who', type: 'INT' }] },
@@ -44,8 +44,8 @@ function setup({ rows = {}, selected } = {}) {
   const root = { kind: 'sqlite-profile', label: 'kept.sqlite', profileId: 'file-1' };
   const database = { selectedDatabaseExplorerItems: () => selected ? [selected(root)] : [root], describeEditorFile: () => undefined };
   const context = { globalState: { get: key => stored.get(key), update: async (key, value) => { stored.set(key, value); } } };
-  const made = registerFullTextSearch(vscode, { context, database, live: () => live, definition: async () => undefined });
-  return { vscode, commands, ran, stored, providers, opened, answers, queries, made };
+  const made = registerFullTextSearch(vscode, { context, database, live: () => live, definition: async about => { definitions.push(about); return undefined; } });
+  return { vscode, commands, ran, stored, providers, opened, answers, queries, definitions, made };
 }
 
 test('the window starts with the source chosen in Database Explorer and its tables', async () => {
@@ -76,7 +76,7 @@ test('the preview holds one statement for each table that is chosen', async () =
 });
 
 test('the tables with matches go to the Find tool window, and one of them opens with the search as its filter', async () => {
-  const { made, commands, ran, stored, providers, opened, queries } = setup({ rows: { shelf: 10, notes: 2 } });
+  const { made, commands, ran, stored, providers, opened, queries, definitions } = setup({ rows: { shelf: 10, notes: 2 } });
   const facts = await made.start();
   const answer = await made.search({ token: facts.token, picked: [{ source: 'file-1' }], text: '12', mode: 'contains', columns: 'all', limit: 10 });
   assert.deepEqual(answer, { found: 2 });
@@ -88,6 +88,7 @@ test('the tables with matches go to the Find tool window, and one of them opens 
   assert.equal(usages.again, 'rocketbrain.db.fullText.again'); assert.equal(usages.closed, 'rocketbrain.db.fullText.closed');
   assert.deepEqual(usages.places.map(place => [place.table.source, place.table.schema, place.table.name, place.table.count]), [['kept.sqlite', 'main', 'shelf', '10+'], ['kept.sqlite', 'main', 'notes', '2']]);
   assert.ok(queries.some(([sql]) => sql.startsWith('SELECT t.*\nFROM sqlite_master t')));
+  assert.deepEqual(definitions.map(({ id, schema, name }) => [id, schema, name]), [['file-1', 'main', 'shelf'], ['file-1', 'main', 'notes']], 'asked of the source that was searched, whichever is connected by now');
   const text = providers.get('rocketbrain-fulltext').provideTextDocumentContent({ toString: () => usages.places[0].uri });
   assert.match(text, /^-- auto-generated definition\ncreate table shelf\n/u);
   assert.equal(text.split('\n')[usages.places[0].line - 1].slice(usages.places[0].column - 1, usages.places[0].endColumn - 1), 'shelf');

@@ -180,7 +180,7 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
       const now = database.liveCatalogIdentity?.();
       if (!now || now.connection !== at.connection || now.epoch !== at.epoch || now.database !== at.database) throw Error('The connection of Database Explorer changed.');
     };
-    return action => database.lendCatalogService(db => action(async (sql, values) => { current(); const result = await db._metadataQuery(sql, values); current(); return result; }), { assertSource: current });
+    return action => database.lendCatalogService(db => action(async (sql, values) => { current(); const result = await db._metadataQuery(sql, values); current(); return result; }), { sourceId: shown.id, assertSource: current });
   }
   function statementOf(document, catalog, target, ownId) {
     let known = statements.get(catalog);

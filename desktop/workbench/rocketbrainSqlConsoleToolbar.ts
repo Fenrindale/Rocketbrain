@@ -69,6 +69,9 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	let schemaButton: HTMLButtonElement | undefined;
 	let sourceButton: HTMLButtonElement | undefined;
 	let schemaBanner: HTMLElement | undefined;
+	let introspectButton: HTMLButtonElement | undefined;
+	// The consoles whose schema is being read: the banner of the next one is free all the same.
+	const introspecting = new Set<string>();
 	let ddlToolbar: HTMLElement | undefined;
 	let ddlHost: HTMLElement | undefined;
 	let ddlView = false;
@@ -198,7 +201,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		closeParametersDialog?.();
 		consoleOverflow?.dispose(); consoleOverflow = undefined;
 		toolbar?.remove();
-		schemaBanner?.remove(); schemaBanner = undefined;
+		schemaBanner?.remove(); schemaBanner = introspectButton = undefined;
 		errorBar?.remove(); errorBar = undefined;
 		host?.classList.remove('rb-sql-console-host');
 		if (host) options.paint?.(undefined, undefined);
@@ -462,19 +465,30 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		const introspected = options.context('rocketbrain.sqlToolbarIntrospectedSchema');
 		const needsIntrospection = typeof introspected === 'string' && typeof currentSchema === 'string' &&
 			currentSchema !== introspected;
-		if (!needsIntrospection) { schemaBanner?.remove(); schemaBanner = undefined; }
+		if (!needsIntrospection) { schemaBanner?.remove(); schemaBanner = introspectButton = undefined; }
 		else if (!schemaBanner) {
 			const banner = element('div', 'rb-sql-console-schema-banner');
 			banner.setAttribute('role', 'status');
 			const message = element('span', ''); message.textContent = 'Current schema is not introspected.';
-			const introspect = element<HTMLButtonElement>('button', 'rb-sql-console-introspect');
-			introspect.type = 'button'; introspect.textContent = 'Introspect schema'; introspect.disabled = true;
-			introspect.title = 'The original Introspect schema action is still being observed.';
-			banner.append(message, introspect);
+			introspectButton = element<HTMLButtonElement>('button', 'rb-sql-console-introspect');
+			introspectButton.type = 'button'; introspectButton.textContent = 'Introspect schema';
+			introspectButton.addEventListener('click', () => { void introspectSchema(); });
+			banner.append(message, introspectButton);
 			row.parentElement?.insertBefore(banner, row.nextSibling);
 			schemaBanner = banner;
 		}
+		if (introspectButton) introspectButton.disabled = introspecting.has(options.activeResource()?.toString() ?? '');
 		resultsButton!.setAttribute('aria-pressed', String(options.context('rocketbrain.sqlInEditorResults') === true));
+	};
+	/** Reads the schema the console stands in, and shows it in Database Explorer from then on. The banner goes once it was read. */
+	const introspectSchema = async (): Promise<void> => {
+		const resource = options.activeResource(), key = resource?.toString();
+		if (!key || introspecting.has(key)) return;
+		introspecting.add(key); refresh();
+		try {
+			const observed = await options.execute<SqlConsoleSchemaState>('rocketbrain.consoleToolbar.schemaState', resource);
+			if (observed) await options.execute('rocketbrain.schemaCatalog.introspectSchema', { profileId: observed.profileId, schema: observed.database });
+		} catch (error) { options.error(error); } finally { introspecting.delete(key); refresh(); }
 	};
 	const positionMenu = (opener: HTMLButtonElement, menu: HTMLElement, width = 180, right = false) => {
 		const bounds = opener.getBoundingClientRect();
@@ -536,6 +550,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		const resource = options.activeResource(), resourceKey = resource?.toString();
 		if (!resourceKey || opener.disabled) return;
 		const observed = await options.execute<SqlConsoleSchemaState>('rocketbrain.consoleToolbar.schemaState', resource);
+		const read = new Set(observed && await options.execute<string[]>('rocketbrain.schemaCatalog.introspectedSchemas', { profileId: observed.profileId }));
 		if (!observed || schemaButton !== opener || options.activeResource()?.toString() !== resourceKey ||
 			!managedActive()) return;
 		const menu = element('div', 'rb-sql-console-menu rb-sql-console-schema-menu');
@@ -570,7 +585,8 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 			entries.push(button); menu.append(button);
 		};
 		option(observed.introspected);
-		const others = observed.available.filter(schema => schema !== observed.introspected);
+		const others = observed.available.filter(schema => schema !== observed.introspected && !read.has(schema));
+		for (const schema of observed.available) if (schema !== observed.introspected && read.has(schema)) option(schema);
 		if (others.length) {
 			const heading = element('div', 'rb-sql-console-heading rb-sql-console-heading-separated');
 			heading.textContent = 'Non-Introspected'; menu.append(heading);

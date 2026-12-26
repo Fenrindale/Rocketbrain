@@ -18,6 +18,9 @@ function sessionStatus(session) {
   return session.readOnly ? 'Read only' : session.autocommit === false ? 'Manual commit' : 'Connected';
 }
 
+/** The session the clients of a connection share: `default`, or `source-<n>` where each connection has a name of its own (mysql-sources.js). */
+const isSharedSession = id => /^(?:default|source-\d+)$/u.test(id);
+
 function servicesSnapshot({ profiles = [], activeProfile, activeLabel, activeCatalog, sessions = [],
   profileSessions = [], documents = [], tableClients = [], defaultSession, introspectionSession,
   trusted = false, showInternalSessions = false, activeSessionMode } = {}) {
@@ -58,7 +61,7 @@ function servicesSnapshot({ profiles = [], activeProfile, activeLabel, activeCat
       autocommit: row.autocommit, inTransaction: row.inTransaction === true,
       outcomeUnknown: row.outcomeUnknown === true, needsReconnect: row.needsReconnect === true,
       busy: row.busy === true, linkedEditors: row.editorCount ?? 0, openEditors: row.openEditors ?? 0,
-      kind: row.profile ? 'dedicated' : row.id === 'default' ? 'shared' : 'editor', transactionCapable: true,
+      kind: row.profile ? 'dedicated' : isSharedSession(row.id) ? 'shared' : 'editor', transactionCapable: true,
       dedicated: Boolean(row.profile), clients: [] });
   }
   for (const row of profileSessions) {

@@ -45,13 +45,13 @@ export function databaseRowKind(row: unknown, place: unknown): DatabaseRowKind |
 	return name === 'schema' ? 'schema' : /^(?:table|view|routine)$/u.test(name) ? 'object' : /^(?:column|key|foreignKey|index|check|trigger)$/u.test(name) ? 'part' : 'group';
 }
 /** The Quick Actions popup of Database Explorer (Ctrl+Alt+Enter), as DataGrip has it for each kind of row (docs/desktop-04920-explorer-row-keys.md).
- *  `hasData`: Edit Data works on the row. Rows Rocketbrain has nothing for stay off. */
-export function databaseQuickActions(kind: DatabaseRowKind, creates: RecordedMenuEntry[], options: RecordedMenuEntry[], hasData: boolean, run: (command: string) => void): RecordedMenuEntry[] {
+ *  `hasData`: Edit Data works on the row. `isConnected`: Deactivate has something to end (`rocketbrain.databaseSourceConnected`). Rows Rocketbrain has nothing for stay off. */
+export function databaseQuickActions(kind: DatabaseRowKind, creates: RecordedMenuEntry[], options: RecordedMenuEntry[], hasData: boolean, run: (command: string) => void, isConnected = true): RecordedMenuEntry[] {
 	const row = (title: string, key?: string, command?: string): RecordedMenuRow => ({ title, ...key ? { key } : {}, ...command ? { run: () => run(command) } : {} }), isThing = kind === 'object' || kind === 'part';
 	const jump = row('Jump to Query Console…', 'Ctrl+Shift+F10', 'rocketbrain.db.tree.key.jump'), ddl = row('Go to DDL', 'Ctrl+B', isThing ? 'rocketbrain.db.tree.goToDdl' : undefined);
 	const compare = row(isThing || kind === 'schema' ? 'Compare Schema Structure With…' : 'Compare Schema Structure', 'Ctrl+D');
 	return numberedEntries([{ title: 'New', rows: creates }, ...kind === 'source' ? [row('Properties', 'Ctrl+Alt+Shift+S', 'rocketbrain.db.tree.key.properties')] : [], '-',
-		...kind === 'folder' ? [] : [row('Refresh', 'Ctrl+F5', 'rocketbrain.db.tree.refresh'), ...kind === 'source' ? [row('Deactivate', 'Ctrl+F2', 'rocketbrain.db.explorer.disconnectSource')] : [], '-' as const, jump],
+		...kind === 'folder' ? [] : [row('Refresh', 'Ctrl+F5', 'rocketbrain.db.tree.refresh'), ...kind === 'source' ? [row('Deactivate', 'Ctrl+F2', isConnected ? 'rocketbrain.db.explorer.disconnectSource' : undefined)] : [], '-' as const, jump],
 		...isThing ? [row('Edit Data', 'F4', hasData ? 'rocketbrain.db.tree.editData' : undefined)] : [], ...isThing || kind === 'schema' ? [ddl] : [], compare, '-', { title: 'View Options', rows: options }, row('Ask AIR')]);
 }
 export interface BookmarkKeysRequest { isRow?: boolean; used?: string[]; current?: string; description?: string }

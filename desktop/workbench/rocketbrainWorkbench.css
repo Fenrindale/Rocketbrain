@@ -493,6 +493,12 @@
 /* Status bar widgets in the originals' order, left to right: Line:Column Number, Line Separator, File Encoding,
    the sign of a macro recording, Power Save Mode, Indentation, JSON Schema, in IntelliJ IDEA Git Branch, Read-Only Attribute, in DataGrip Notifications, and the Memory
    Indicator. A grid's Aggregator and Grid Position stand before them. Code OSS lays the right side out in reverse. */
+/* What a data source is doing, with a running bar and a round stop button (src/db/connection-profiles-vscode.js), stands before all of them. */
+.monaco-workbench.rb-workbench .part.statusbar > .right-items > [id="rocketbrain-local.rocketbrain.databaseActivity"] { order: 4; }
+.monaco-workbench.rb-workbench .part.statusbar > .right-items > [id="rocketbrain-local.rocketbrain.databaseActivityStop"] { order: 3; }
+.monaco-workbench.rb-workbench .part.statusbar [id="rocketbrain-local.rocketbrain.databaseActivity"] > .statusbar-item-label { cursor: default; background: none; }
+.monaco-workbench.rb-workbench .part.statusbar [id="rocketbrain-local.rocketbrain.databaseActivity"] > .statusbar-item-label::after { content: ''; flex: none; width: 100px; height: 4px; margin-left: 8px; border-radius: 2px; background: linear-gradient(var(--vscode-progressBar-background), var(--vscode-progressBar-background)) -43% 0 / 30% 100% no-repeat, var(--vscode-scrollbarSlider-background, rgba(128, 128, 128, .3)); animation: rb-database-activity 1.4s linear infinite; }
+@keyframes rb-database-activity { from { background-position: -43% 0, 0 0; } to { background-position: 143% 0, 0 0; } }
 .monaco-workbench.rb-workbench .part.statusbar > .right-items > [id="rocketbrain.aggregator"] { order: 2; }
 .monaco-workbench.rb-workbench .part.statusbar > .right-items > [id="rocketbrain.gridPosition"] { order: 1; }
 .monaco-workbench.rb-workbench .part.statusbar > .right-items > [id="status.editor.selection"] { order: -1; }
@@ -4318,6 +4324,17 @@
 .monaco-workbench.rb-workbench .breadcrumbs-below-tabs.rb-sql-console-host[data-rb-source-color] > .rb-sql-console-toolbar { background-color: var(--rb-source-color); }
 .monaco-workbench.rb-workbench .tab[data-rb-source-color]:not(:has(> .tab-fill)),
 .monaco-workbench.rb-workbench .tab[data-rb-source-color] > .tab-fill { background-color: color-mix(in srgb, var(--rb-source-color) 55%, transparent) !important; }
+/* The state of a data source (rocketbrainFileColors.ts): a turning mark in place of its icon while it is connected or read, and a green dot at the
+   lower right of the icon while a console or a data tab holds a connection. A failed one looks like one that was never connected. */
+.monaco-workbench.rb-workbench .monaco-list-row[data-rb-source-state="busy"] .custom-view-tree-node-item-icon.codicon::before { content: '\eb19'; animation: codicon-spin 1.5s steps(30) infinite; }
+.monaco-workbench.rb-workbench .monaco-list-row[data-rb-source-state="connected"] .custom-view-tree-node-item-icon { position: relative; }
+.monaco-workbench.rb-workbench .monaco-list-row[data-rb-source-state="connected"] .custom-view-tree-node-item-icon::after { content: ''; position: absolute; left: 10px; bottom: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--rb-source-connected, #5fb865); }
+.monaco-workbench.rb-workbench:is(.vs, .hc-light) { --rb-source-connected: #3d9a50; }
+/* The balloon of a data source: its name in bold above what the driver said. Both lines fit the one row a notification of Code OSS has. */
+.monaco-workbench.rb-workbench .notifications-list-container :is(.notification-list-item, .notification-offset-helper):has(a[href="command:rocketbrain.desktop.balloonTitle"]) { padding-block: 0; }
+.monaco-workbench.rb-workbench .notifications-list-container .notification-list-item:has(a[href="command:rocketbrain.desktop.balloonTitle"]) > .notification-list-item-main-row { align-items: center; }
+.monaco-workbench.rb-workbench .notifications-list-container :is(.notification-list-item-message, .notification-offset-helper):has(a[href="command:rocketbrain.desktop.balloonTitle"]) { line-height: 17px; }
+.monaco-workbench.rb-workbench .notifications-list-container a[href="command:rocketbrain.desktop.balloonTitle"] { display: block; overflow: hidden; text-overflow: ellipsis; color: inherit !important; font-weight: 600; text-decoration: none; cursor: default; pointer-events: none; }
 .monaco-workbench.rb-workbench .rb-settings-status { min-width: 0; flex: 1 1 auto; overflow-wrap: anywhere; color: var(--vscode-descriptionForeground); }
 .monaco-workbench.rb-workbench .rb-settings-footer .rb-clone-actions { flex-wrap: wrap; }
 
@@ -5780,6 +5797,10 @@
 	height: 16px;
 	margin: 0 4px;
 	background: var(--vscode-menu-separatorBackground, rgba(128, 128, 128, 0.35));
+}
+/* Deactivate is red while it has something to end. */
+.monaco-workbench.rb-workbench .pane-composite-part .pane-header.rb-database-explorer-header .actions .action-item:not(.disabled) > .action-label[aria-label^="Deactivate"]:not(.disabled) {
+	color: var(--vscode-debugIcon-stopForeground, #db5c5c);
 }
 /* The shortcut stands in the tooltip. */
 .monaco-workbench.rb-workbench .pane-composite-part .pane-header.rb-database-explorer-header .actions .action-item > .keybinding {

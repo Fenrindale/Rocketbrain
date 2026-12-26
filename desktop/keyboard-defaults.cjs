@@ -113,8 +113,8 @@ const databaseTree = databaseWorkspace + ' && listFocus && !editorTextFocus && '
 const treeRow = places => databaseTree + ` && focusedView == rocketbrain.databases && rocketbrain.databaseTreePlace =~ /^(?:${places})\\b/`;
 const treeParts = 'column|key|foreignKey|index|check|trigger', treeFree = ' && !(rocketbrain.databaseTreePlace =~ /\\.fixed/)';
 const explorerRow = databaseTree + ' && focusedView == rocketbrain.databases && rocketbrain.databaseTreeRow';
-const savedSource = databaseTree +
-  ' && (focusedView == rocketbrain.databases || focusedView == rocketbrain.connections) && rocketbrain.connections.sourceSelected';
+const sourceTree = databaseTree + ' && (focusedView == rocketbrain.databases || focusedView == rocketbrain.connections)';
+const savedSource = sourceTree + ' && rocketbrain.connections.sourceSelected';
 const sqlEditor = editor + ' && !codeActionMenuVisible && isWorkspaceTrusted && editorLangId == sql';
 const databaseSqlEditor = sqlEditor + ' && ' + databaseMode;
 // The files whose structure has a window of its own.
@@ -648,7 +648,7 @@ const newBindings = [
   ['alt+shift+down', 'rocketbrain.connections.moveDown', databaseTree + ' && focusedView == rocketbrain.databases && rocketbrain.db.explorer.consoleSourceSelected && rocketbrain.db.sourceMoveDown'],
   ['f6', 'rocketbrain.connections.moveToFolder', databaseTree + ' && focusedView == rocketbrain.databases && rocketbrain.db.explorer.consoleSourceSelected'],
   ['ctrl+shift+q', 'rocketbrain.connections.createSourceConsole', savedSource],
-  ['ctrl+f2', 'rocketbrain.connections.disconnectSelectedSource', savedSource],
+  ['ctrl+f2', 'rocketbrain.connections.disconnectSelectedSource', sourceTree + ' && rocketbrain.databaseSourceConnected'],
   ['ctrl+f2', 'rocketbrain.cancelQuery', databaseWorkspace + ' && rocketbrain.sqlToolbarCanCancel && editorLangId == sql && ' + editorFocus],
   ['ctrl+f9', 'rocketbrain.java.workbench.build', javaWorkspace],
   ['ctrl+shift+f9', 'rocketbrain.java.workbench.recompile', javaWorkspace + ' && !inDebugMode'],

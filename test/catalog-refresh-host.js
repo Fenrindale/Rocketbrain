@@ -91,7 +91,7 @@ async function verifyCatalogRefresh() {
     const db = new MysqlService(fixture.config);
     try {
       const baseline = await db.metadata();
-      const state = { db, metadata: baseline, epoch: 1, mysql: true, running: new Set() };
+      const state = { db, metadata: baseline, epoch: 1, mysql: true, running: new Set(), work: new Set() };
       const options = { needsMysql: true, trusted: () => true, busy: () => false, assertReady: () => {}, updateStatus: () => {} };
       let fingerprints = new Map();
       async function stage(names, query) {
@@ -197,15 +197,16 @@ async function runCatalogRefreshChecks(api, vscode, checks) {
       assert.ok(api.schema().find(item => item.name === names.child).columns.some(column => column.name === 'payload'));
       assert.equal(api.cachedMetadata.list().some(item => item.id === saved.id), false);
       const initial = api.refreshIncremental();
-      await assert.rejects(api.refreshObjects({ names: [names.child] }), /Another metadata refresh or capture is running/);
+      // One that comes meanwhile reads after it.
+      assert.deepEqual((await api.refreshObjects({ names: [names.child] })).refreshed, [names.child]);
       assert.deepEqual((await initial).failed, []);
       await fixture.alterPeers();
       const incremental = await vscode.commands.executeCommand('rocketbrain.db.refreshIncrementalMetadata');
       assertIncremental(incremental, api.catalogSnapshot(), names);
       assert.deepEqual(await jdbcReadback(), { people: 2, departments: 1, rolledBackNames: 0 });
-      checks.push('Installed metadata refresh commands and lazy catalog merged only verified objects. Check constraints, scoped cache invalidation and concurrent guard matched live Spring fixture metadata.');
+      checks.push('Installed metadata refresh commands and lazy catalog merged only verified objects. Check constraints, scoped cache invalidation and two refreshes at once matched live Spring fixture metadata.');
       return { engine: fixture.engine, nativeObjectCommand: true, nativeIncrementalCommand: true, nativeLazyRefresh: true,
-        installedConcurrentGuard: true, exactConstraintsAndColumns: true, installedCacheInvalidation: true };
+        installedConcurrentRefresh: true, exactConstraintsAndColumns: true, installedCacheInvalidation: true };
     } finally {
       if (saved && api.cachedMetadata.list().some(item => item.id === saved.id)) await api.cachedMetadata.remove(saved.id, saved.fingerprint);
       await api.disconnectMysql();

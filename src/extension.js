@@ -80,7 +80,8 @@ async function activate(context) {
         { sampleData: allows('sampleData'), datasetWorkflows: allows('datasetWorkflows'), desktop, backgroundTasks,
           getJavaWorkbench: () => activeJava?.workbench, getFileScopes: fileScopes,
           generatedMetadataForDirectory: directory => activeJava?.generatedMetadataForDirectory(directory) || [],
-          fileNote: file => javaCoverage?.note(file), contents: activeSourceContents, profileOf: savedProfileOf });
+          fileNote: file => javaCoverage?.note(file), contents: activeSourceContents, profileOf: savedProfileOf, sourceList: () => activeDbConnections?.list() ?? [],
+          connectSource: async (id, options) => await activeDbConnections?.connectSource?.(id, options) ?? false, withdrawSource: id => activeDbConnections?.withdraw?.(id) });
     },
     async java => {
       context.subscriptions.push(java);
@@ -401,6 +402,7 @@ async function activate(context) {
     openTableData:database.openTableData,revealDatabaseObject:database.revealDatabaseObject,
     isProfileConsole:database.isProfileSql,sourceDefinition:(document,target)=>treeObjects?treeObjects.locateDefinition(document.uri,target):undefined,onDidChangeSqlFileProfile:database.onDidChangeSqlFileProfile,
     profileCatalog:database.profileCatalog,liveDialect:database.liveConsoleDialect,onDidChangeProfileSessions:database.onDidChangeProfileSessions,
+    sources:database.sources,editorSource:database.editorSource,
     readOnlyOf: require('./db/read-only-consoles').readOnlyConsoles(database, savedProfileOf), providerOf: document => savedProfileOf(database.consoleSourceId(document))?.provider,
     isProjectExcluded: uri => dataGripProjectAnalysis?.isExcluded(uri?.fsPath) === true,
     knownTable: (document, name) => dbConnections.ddlSources?.knows(document, name) === true, onKnownTablesChanged: dbConnections.ddlSources?.onDidChange,
@@ -411,7 +413,7 @@ async function activate(context) {
       dialectOf: document => database.liveConsoleDialect(document) ?? (database.describeEditorFile(document.uri) ? 'mysql' : sqlFileDialect(document.uri)) }));
   if (desktop) context.subscriptions.push(require('./db/sql-documentation-vscode').registerSqlDocumentation(vscode, sqlAnalysis,
     { database, dbConnections, schemaCatalog, sized: database.sendDocumentationSize }));
-  if (desktop) context.subscriptions.push(require('./db/sql-intentions-vscode').registerSqlIntentions(vscode, { database,
+  if (desktop) context.subscriptions.push(require('./db/sql-intentions-vscode').registerSqlIntentions(vscode, { database, sources: database.sources,
     consoleCatalog: sqlAnalysis.consoleCatalog, sqliteCatalog: () => sqlite.intentionCatalog(), readOnly: sqlAnalysis.analysisOnly,
     consoleDialect: uri => dbConnections?.liveConsoles?.ofFile(uri)?.dialect }));
   if (desktop) context.subscriptions.push(require('./db/sql-suggest-vscode').registerSqlSuggestions(vscode, { globalState: context.globalState, folder: vscode.Uri.joinPath(context.globalStorageUri, 'sql-structures'), catalogOf: sqlAnalysis.catalogOf, idOf: document => database.consoleSourceId?.(document), contents: activeSourceContents, profileOf: savedProfileOf,
@@ -425,7 +427,7 @@ async function activate(context) {
   context.subscriptions.push(sqlAnalysis, sqlAnalysisOutput);
   if (desktop) {
     sqlInlayHints = require('./db/sql-inlay-hints-vscode').registerSqlInlayHints(vscode, {
-      getMode: () => workspaceMode, catalogSnapshot: database.catalogSnapshot,
+      getMode: () => workspaceMode, catalogSnapshot: database.catalogSnapshot, sources: database.sources,
       isProfileSql: database.isProfileSql,
       captureProfileSqlCatalog: database.captureProfileSqlCopyCatalog,
       onDidChangeDatabase: database.onDidChangeDatabase,
@@ -440,7 +442,7 @@ async function activate(context) {
     database, virtualActive: sqlAnalysis.virtualActive, onDidChangeAnalysis: sqlAnalysis.onDidChange
   });
   context.subscriptions.push(sqlCollations);
-  const sqlEditing=require('./db/sql-editing-vscode').registerSqlEditing(context,vscode,{database,sqlAnalysis,
+  const sqlEditing=require('./db/sql-editing-vscode').registerSqlEditing(context,vscode,{database,sqlAnalysis,sources:database.sources,
     captureDeclarationReference:objectSources.captureDeclarationReference,openDesigner:dbAuthoring.openDesigner});
   context.subscriptions.push(sqlEditing);
   const schemaRename=require('./db/schema-vscode').registerSchemaRename(context,vscode,{database,sqlAnalysis});
@@ -451,8 +453,8 @@ async function activate(context) {
   if (desktop) dbConnections.ddlSources?.attachObjects(treeObjects.dumpOf);
   // Full-text Search shows the definitions the sources give, as Database Explorer does.
   if (desktop) context.subscriptions.push(require('./db/full-text-search-vscode').registerFullTextSearch(vscode, { context, database, live: () => dbConnections.liveConsoles, nameOf: sourceNameOf,
-    definition: async ({ family, item, schema, name, kind }) => {
-      if (family === 'mysql') { const text = await objectSources.script({ kind, schema, name }); return typeof text === 'string' && text ? (text.startsWith('--') ? text : `-- auto-generated definition\n${text}`) : undefined; }
+    definition: async ({ family, id, item, schema, name, kind }) => {
+      if (family === 'mysql') { const text = await objectSources.sourceReaders(id).script({ kind, schema, name }); return typeof text === 'string' && text ? (text.startsWith('--') ? text : `-- auto-generated definition\n${text}`) : undefined; }
       if (item?.engine === 'sqlite') return (await require('./db/sqlite-profile-tree').readDefinition(item.route().file, name)).text;
       return undefined;
     } }));
@@ -464,7 +466,7 @@ async function activate(context) {
     dialectOf: document => database.liveConsoleDialect(document) ?? (database.describeEditorFile(document.uri) ? 'mysql' : sqlFileDialect(document.uri)) }));
   // Find Usages and Show Usages of SQL in the Find window (docs/desktop-04580-sql-find-usages.md).
   if (desktop) {
-    const usages = require('./db/sql-usages-vscode').registerSqlUsages(vscode, { context, database, live: () => dbConnections.liveConsoles }), definitions = require('./db/definition-popup-vscode').registerDefinitionPopup(vscode);
+    const usages = require('./db/sql-usages-vscode').registerSqlUsages(vscode, { context, database, live: () => dbConnections.liveConsoles, sources: database.sources }), definitions = require('./db/definition-popup-vscode').registerDefinitionPopup(vscode);
     context.subscriptions.push(usages, definitions, require('./db/sql-quick-definition-vscode').registerSqlQuickDefinition(vscode, { lookUp: usages.underCaret, treeObjects, definitions }),
       require('./db/tree-keys-vscode').registerTreeKeys(vscode, { database, dbConnections, treeObjects, definitions }));
   }

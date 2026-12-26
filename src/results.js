@@ -1415,6 +1415,16 @@ class ResultsView {
     try { this.openTablePanel(id); } catch (error) { this.dropTableResult(id); throw error; }
     return id;
   }
+  /** The data source of an open table was given another name. */
+  nameTableSource(id, name) {
+    const record = this.history.find(item => item.id === id && item.live), label = String(name).slice(0, 100), before = ` [${record?.sourceLabel}]`;
+    if (!record || record.sourceLabel === label || !record.clientLabel.endsWith(before)) return;
+    Object.assign(record, { source: label, sourceLabel: label, clientLabel: `${record.clientLabel.slice(0, -before.length)} [${label}]` });
+    const panel = this.tablePanels.get(id)?.panel;
+    if (panel) panel.title = `${record.tableName} [${label}]`;
+    if (panel && this.locatedTable?.id === id) void this.vscode.commands?.executeCommand?.('setContext', 'rocketbrain.navigationPath', JSON.stringify(tablePath(record)));
+    this.send();
+  }
   /** Writes the first statement of a table to Output. Answers what writes its outcome. */
   logLiveTable(record, sql) {
     const id = `${record.id}:first:${crypto.randomUUID()}`;

@@ -1162,7 +1162,7 @@ test('IDE keys route by active editor, focused database object, and Java debug s
   expectRule('ctrl+f5', 'rocketbrain.desktop.debug.rerun', /intellij.*!inQuickInput/);
   expectRule('ctrl+alt+f5', 'rocketbrain.oracle.attachProcess', /datagrip.*isWorkspaceTrusted.*!inDebugMode.*webviewId != rocketbrain.results/);
   expectRule('ctrl+f2', 'rocketbrain.cancelQuery', /datagrip.*sqlToolbarCanCancel.*editorTextFocus/);
-  expectRule('ctrl+f2', 'rocketbrain.connections.disconnectSelectedSource', /datagrip.*isWorkspaceTrusted.*listFocus.*focusedView == rocketbrain.connections.*sourceSelected/);
+  expectRule('ctrl+f2', 'rocketbrain.connections.disconnectSelectedSource', /datagrip.*isWorkspaceTrusted.*listFocus.*focusedView == rocketbrain.connections.*databaseSourceConnected/);
   expectRule('ctrl+shift+f12', 'rocketbrain.desktop.toggleToolWindows', /^!inQuickOpen$/);
   expectRule('shift+f12', 'rocketbrain.desktop.resetToolWindowLayout', /^!inQuickOpen$/);
   expectRule('ctrl+`', 'rocketbrain.desktop.quickSwitchScheme', /!inQuickOpen.*!inQuickInput.*terminalFocus.*!isAuxiliaryWindowFocused/);
@@ -1226,7 +1226,8 @@ test('DB tree and text editor shortcuts have disjoint scope and preserve results
   expect('rocketbrain.sql.openTableData', 'f4', ...text, 'editorLangId == sql', 'rocketbrain.sqlToolbarActiveCatalog');
   expect('rocketbrain.db.explorer.refresh', 'ctrl+f5', ...tree, '(rocketbrain.mysqlConnected || rocketbrain.db.explorer.consoleSourceSelected)', 'focusedView == rocketbrain.databases');
   expect('rocketbrain.schemaCatalog.refresh', 'ctrl+f5', ...tree, 'rocketbrain.mysqlConnected', 'focusedView == rocketbrain.schemaCatalog');
-  expect('rocketbrain.connections.disconnectSelectedSource', 'ctrl+f2', ...tree, savedView);
+  // Deactivate has a key only while the source of the chosen row is connected, connecting or read.
+  expect('rocketbrain.connections.disconnectSelectedSource', 'ctrl+f2', ...tree, savedView, 'rocketbrain.databaseSourceConnected');
   expect('rocketbrain.cancelQuery', 'ctrl+f2', ...text, 'rocketbrain.sqlToolbarCanCancel');
   expect('rocketbrain.db.tree.goToDdl', 'ctrl+b', ...tree, 'focusedView == rocketbrain.databases');
   expect('editor.action.revealDefinition', 'ctrl+b', ...text, 'editorHasDefinitionProvider');

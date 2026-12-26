@@ -4,6 +4,7 @@
 // Database Explorer (docs/desktop-04580-sql-find-usages.md). The names are looked up in what the data source holds; no statement runs.
 
 const fs = require('node:fs/promises');
+const { createDocumentCatalogs } = require('./document-catalog');
 const { catalogLookup, sqlReferences, usageTarget, usagesIn, isLocal } = require('./sql-usages');
 const { parseSql, LIMITS } = require('./sql-tree');
 const { treePlace, upwards } = require('./tree-place');
@@ -24,9 +25,10 @@ function placeReader(text) {
   return offset => { let low = 0, high = starts.length - 1; while (low < high) { const middle = (low + high + 1) >> 1; if (starts[middle] <= offset) low = middle; else high = middle - 1; } return { line: low + 1, column: offset - starts[low] + 1 }; };
 }
 
-/** `database`: the API of database-workbench.js, `live()`: the live data sources. */
-function registerSqlUsages(vscode, { context, database, live }) {
-  const kept = new Map(), catalogs = new Map(), disposables = [];
+/** `database`: the API of database-workbench.js, `live()`: the live data sources, `sources`: src/db/mysql-sources.js. */
+function registerSqlUsages(vscode, { context, database, live, sources }) {
+  const documents = createDocumentCatalogs({ sources, editorSource: database.editorSource, isOwn: database.isProfileSql, catalogSnapshot: () => database.catalogSnapshot?.(), onDidChangeDatabase: database.onDidChangeDatabase });
+  const kept = new Map(), catalogs = new Map(), disposables = [documents];
   let next = 0, memory;
   const execute = (command, ...values) => vscode.commands.executeCommand(command, ...values);
   const trusted = () => { if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before finding usages.'); };
@@ -49,17 +51,27 @@ function registerSqlUsages(vscode, { context, database, live }) {
     if (catalogs.get(key.id)?.key === key.key) catalogs.set(key.id, { key: key.key, catalog: whole });
     return whole;
   }
+  /**
+   * What the data source of a console or an attached file holds. A session sees what its statements made, so it is asked itself. Where it does not
+   * answer, and without one, it is what was read of the source last.
+   */
+  async function ownCatalog(document) {
+    const own = documents.sourceOf(document), isKept = own?.isKnown === true, key = isKept && own.schema === undefined ? undefined : database.profileCatalog.key(document);
+    if (key) try {
+      return await catalogWith(document.getText(), { id: document.uri.toString(), key }, () => database.profileCatalog.read(document), names => database.profileCatalog.columnsOf(document, names));
+    } catch (error) { if (!isKept) throw error; }
+    return isKept ? documents.load(document) : undefined;
+  }
   /** The data source of an editor and what it holds: { id?, name, catalog?, dialect }. */
   async function sourceOfDocument(document) {
     let own; try { own = database.describeEditorFile?.(document.uri); } catch { own = undefined; }
     const id = own?.profileId ?? database.consoleSourceOf?.(document.uri), dialect = database.liveConsoleDialect?.(document);
     if (id) {
-      const key = database.profileCatalog.key(document);
-      const catalog = key ? await catalogWith(document.getText(), { id: document.uri.toString(), key }, () => database.profileCatalog.read(document), names => database.profileCatalog.columnsOf(document, names)) : undefined;
+      const catalog = await ownCatalog(document);
       return { id, name: own?.label ?? '', catalog, dialect: catalog?.dialect ?? dialect ?? 'mysql' };
     }
     // A file without a data source of its own is read with the one Database Explorer shows, as its completion and its checks are.
-    const catalog = database.catalogSnapshot?.() ?? undefined;
+    const catalog = documents.front();
     return { name: database.activeConnectionProfile?.()?.name ?? '', catalog, dialect: catalog?.dialect ?? 'mysql' };
   }
   /** The table, view or column of a row of Database Explorer with its data source. */

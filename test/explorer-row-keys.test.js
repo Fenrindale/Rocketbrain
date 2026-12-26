@@ -118,6 +118,7 @@ test('the quick actions of each kind of row', async () => {
   const run = [], list = (kind, hasData = true) => databaseQuickActions(kind, [{ title: 'Table', run() {} }], [{ title: 'Filter', run() {} }], hasData, command => run.push(command)), titles = rows => rows.map(row => row === '-' ? '-' : `${row.number} ${row.title}${row.run || row.rows ? '' : ' (off)'}`);
   assert.deepEqual(titles(list('folder')), ['1 New', '-', '2 Compare Schema Structure (off)', '-', '3 View Options', '4 Ask AIR (off)']);
   assert.deepEqual(titles(list('source')), ['1 New', '2 Properties', '-', '3 Refresh', '4 Deactivate', '-', '5 Jump to Query Console…', '6 Compare Schema Structure (off)', '-', '7 View Options', '8 Ask AIR (off)']);
+  assert.equal(titles(databaseQuickActions('source', [], [], false, () => {}, false))[4], '4 Deactivate (off)', 'a source without a connection');
   assert.deepEqual(titles(list('schema')), ['1 New', '-', '2 Refresh', '-', '3 Jump to Query Console…', '4 Go to DDL (off)', '5 Compare Schema Structure With… (off)', '-', '6 View Options', '7 Ask AIR (off)']);
   assert.deepEqual(titles(list('group')), ['1 New', '-', '2 Refresh', '-', '3 Jump to Query Console…', '4 Compare Schema Structure (off)', '-', '5 View Options', '6 Ask AIR (off)']);
   assert.deepEqual(titles(list('object')), ['1 New', '-', '2 Refresh', '-', '3 Jump to Query Console…', '4 Edit Data', '5 Go to DDL', '6 Compare Schema Structure With… (off)', '-', '7 View Options', '8 Ask AIR (off)']);

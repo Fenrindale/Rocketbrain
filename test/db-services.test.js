@@ -38,6 +38,12 @@ test('Services groups actual active and dedicated sessions with their bound SQL 
   assert.equal(snapshot.sources[1].sessions[0].dedicated, true);
 });
 
+test('Services knows the session a connection shares, also where each connection has a name of its own for it', () => {
+  const { sources } = servicesSnapshot({ trusted: true, profiles: [{ profile: profile('one', 'One') }], activeProfile: profile('one', 'One'), activeCatalog: { database: 'app' },
+    sessions: ['default', 'source-3', 'source-x', 'console-1'].map(id => state(id)) });
+  assert.deepEqual(Object.fromEntries(sources[0].sessions.map(({ id, kind }) => [id, kind])), { default: 'shared', 'source-3': 'shared', 'source-x': 'editor', 'console-1': 'editor' });
+});
+
 test('Services marks uncertain and reconnect-required sessions without claiming they are live', () => {
   const snapshot = servicesSnapshot({ trusted: true, profiles: [{ profile: profile('one', 'One') }],
     activeProfile: profile('one', 'One'), activeCatalog: { database: 'app' },

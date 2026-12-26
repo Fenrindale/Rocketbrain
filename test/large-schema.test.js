@@ -114,6 +114,18 @@ test('a catalog question that takes too long does not end the transaction of the
   await service.commit({ sessionId }); assert.equal(state().inTransaction, false); assert.equal(killsOf(server).length, 2);
 });
 
+test('a read of a schema that is ended goes no further, and the session of the user stays as it is', async t => {
+  let silent = columnsAsked; const server = schemaServer({ app: tablesOf(3) }, { answer: sql => silent.test(sql) ? 'nothing' : undefined });
+  const sessionId = 'source-1', service = serviceOn(t, server, { sessionControl: 'single-shared', sharedSessionId: sessionId, readOnly: false }), state = () => service.getSessionState(sessionId);
+  service.stopMetadata(); assert.equal(server.connections.length, 0, 'nothing is read');
+  await service.openSession(sessionId); await service.begin({ sessionId }); const before = state(), whole = service.metadata().catch(error => error); await settle(() => columnsAsked.test(server.asked.at(-1)));
+  service.stopMetadata(); assert.equal((await whole).code, 'ROCKETBRAIN_CANCELLED'); assert.deepEqual([killsOf(server), state(), server.asked.some(sql => indexesAsked.test(sql))], [['KILL QUERY 7'], before, false]);
+  // One question about an object is somebody else's.
+  silent = /^SHOW CREATE/u; const one = service._metadataQuery(show('t_00001')); await settle(() => server.connections[0].waiting); service.stopMetadata(); await settle(); assert.equal(killsOf(server).length, 1);
+  const { waiting } = server.connections[0]; server.connections[0].waiting = undefined; waiting.emit('fields', [{ name: 'f0' }]); waiting.emit('result', ['text']); waiting.emit('end'); assert.deepEqual((await one).rows, [['text']]);
+  silent = /^nothing$/u; assert.equal((await service.metadata()).tables.length, 3); await service.rollback({ sessionId });
+});
+
 for (const [what, refusal, wait] of [['refuses to end it', Object.assign(Error('denied'), { code: 'ER_KILL_DENIED_ERROR', errno: 1095 }), 0], ['does not answer to that either', 'nothing', 5000]]) test(`where the server ${what}, the connection goes with the question, and the next one opens another`, async t => {
   const server = schemaServer({ app: tablesOf(3) }, { answer: sql => sql === show('t_00001') ? 'nothing' : sql.startsWith('KILL') ? refusal : undefined }), service = serviceOn(t, server); await service.metadata();
   t.mock.timers.enable({ apis: ['setTimeout'] });

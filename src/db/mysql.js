@@ -209,7 +209,7 @@ class MysqlService {
     this._metadataSession = this._sessionControl === MODES.SINGLE_SHARED
       ? this._sessions.get(this._sharedSessionId) : newSession(METADATA_ID, true, this._options.database);
     this._catalogConnections = new WeakMap();
-    this._disposed = false; this._revision = 0;
+    this._disposed = false; this._revision = 0; this._stoppedReads = 0;
     this._editor = new TableEditor(this);
     this._schemaRenamer = new SchemaRenamer(this,{createSession:newSession});
     this._schemaApplier = new SchemaApplier(this,{createSession:newSession});
@@ -551,7 +551,7 @@ class MysqlService {
       // USE moves the console to another schema, and DROP DATABASE may leave it without one.
       if (direct && ['USE', 'DROP'].includes(policy.first) && !queryError && session.connected) {
         try {
-          const { database } = await this._scriptContext(session);
+          const { database } = await this._scriptContext(session, { hasMoved: true });
           if ((database ?? '') !== session.database) { session.database = database ?? ''; session.schemaRevision++; }
         } catch { /* The statement ran. The next one observes the session again. */ }
       }
@@ -642,12 +642,13 @@ class MysqlService {
     if (failure) { failure.ddlAttempted = attempted; throw failure; }
     return { ...result, verified: true };
   }
-  async _scriptContext(session){
+  /** What the server says of a session. `hasMoved`: the statement before may have changed its schema. */
+  async _scriptContext(session,{hasMoved=false}={}){
     await this._ensureConnection(session);
     const result=await this._stream(session,'SELECT @@SESSION.sql_mode, VERSION(), DATABASE(), CONNECTION_ID()',[],{maxRows:2,timeoutMs:5000},false,{category:'metadata',operation:'SELECT'});
     if(result.truncated||result.rows.length!==1||result.rows[0].length!==4)throw fail('ROCKETBRAIN_SCRIPT_CONTEXT','The server SQL context could not be observed.');
     const [mode,version,database,connectionId]=result.rows[0];
-    if(database!==session.database){
+    if(!hasMoved&&database!==session.database){
       const error=fail('ROCKETBRAIN_SCRIPT_CONTEXT','The server changed this SQL console schema outside the schema selector. Reconnect before using the console again.');
       session.schemaRevision++;
       this._editor.invalidate(session.id);
@@ -1437,7 +1438,7 @@ class MysqlService {
           resolve(result);
         }
       };
-      const active = { mayWrite, abort: finish };
+      const active = { mayWrite, isSchemaRead: activity?.category === 'metadata' && Boolean(onRows), abort: finish };
       session.active = active;
       const lose = () => this._lose(session, fail('ROCKETBRAIN_TIMEOUT', 'The query exceeded ' + timeoutMs + ' ms. Its server session was closed; reconnect explicitly.'));
       // Others ask on the metadata session too, and a session of the user holds a transaction and temporary tables. A late question about the
@@ -1445,7 +1446,7 @@ class MysqlService {
       const isKept = activity?.category === 'metadata' && (this._sessions.get(session.id) === session || session === this._metadataSession && !onRows);
       const timer = setTimeout(() => {
         if (!isKept) { lose(); return; }
-        active.tooLate = fail('ROCKETBRAIN_TIMEOUT', 'The query exceeded ' + timeoutMs + ' ms.');
+        active.ending = fail('ROCKETBRAIN_TIMEOUT', 'The query exceeded ' + timeoutMs + ' ms.');
         void this._interrupt(session, active, lose);
       }, timeoutMs);
       // Rows before a requested page are read and dropped, as DataGrip's Next Page runs the statement again.
@@ -1539,7 +1540,7 @@ class MysqlService {
         };
         query.on('error', error => {
           if (error?.fatal) this._lose(session, safeError(error, session.connection?._handshakePacket?.serverVersion), mayWrite);
-          else finish(active.tooLate ?? error);
+          else finish(active.ending ?? error);
         });
         query.on('end', () => {
           if (onRows) {
@@ -2015,17 +2016,21 @@ class MysqlService {
     }
     return [...tables.values()];
   }
+  /** Makes the connection that schemas are read with. Without it the first question does. */
+  async connectMetadata() { await this._enqueue(this._metadataSession, () => this._ensureConnection(this._metadataSession)); }
   async metadata(database = this._options.database) {
     this._assertOpen();
     let connection, lost;
+    const stopped = this._stoppedReads, isStopped = () => stopped !== this._stoppedReads;
     const read = async (sql, values) => {
       // One schema is read over one connection. Where that has ended, its end is the answer, and nothing more is asked over another one.
+      if (isStopped()) lost ??= fail('ROCKETBRAIN_CANCELLED', 'The read was cancelled.');
       if (lost) throw lost;
       let result;
       try { result = await this._introspect(sql, values); }
       catch (error) {
         // A server that lets one question wait until its time is over would let every other part of the schema wait as long.
-        if (error?.code === 'ROCKETBRAIN_TIMEOUT' || connection && connection !== this._metadataSession.connection) lost = error;
+        if (error?.code === 'ROCKETBRAIN_TIMEOUT' || isStopped() || connection && connection !== this._metadataSession.connection) lost = error;
         throw error;
       }
       const active = this._metadataSession.connection;
@@ -2047,6 +2052,17 @@ class MysqlService {
       throw lost ?? Error('The metadata session changed. Refresh the full catalog again.');
     }
     return catalog;
+  }
+  /**
+   * Ends the reads of whole schemas that are under way, and keeps their session: a console may share it, with a transaction of the user. Where the
+   * server does not end its question, the time for a schema does.
+   */
+  stopMetadata() {
+    this._stoppedReads++;
+    const session = this._metadataSession, { active } = session;
+    if (!active?.isSchemaRead) return;
+    active.ending = fail('ROCKETBRAIN_CANCELLED', 'The read was cancelled.');
+    void this._interrupt(session, active, () => {});
   }
   async _relationshipCatalog(read, request) {
     this._assertOpen();

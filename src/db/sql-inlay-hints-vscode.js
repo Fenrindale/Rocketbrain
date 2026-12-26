@@ -1,5 +1,6 @@
 'use strict';
 
+const { createDocumentCatalogs } = require('./document-catalog');
 const { insertValueColumnHints } = require('./sql-inlay-hints');
 const { analysisOf } = require('./sql-vscode');
 
@@ -13,18 +14,20 @@ function sameInEachMode(text, catalog) {
 
 function registerSqlInlayHints(vscode, { getMode, catalogSnapshot, isProfileSql,
   captureProfileSqlCatalog, onDidChangeDatabase, onDidChangeProfileSessions,
-  onDidChangeSqlFileProfile } = {}) {
+  onDidChangeSqlFileProfile, sources } = {}) {
   const changes = new vscode.EventEmitter();
-  const subscriptions = [changes];
+  // The consoles are those of the analysis, so only what is in front is asked for here.
+  const documents = createDocumentCatalogs({ sources, catalogSnapshot, onDidChangeDatabase });
+  const subscriptions = [changes, documents];
   const profileCatalogs = new Map(), analysis = analysisOf(vscode);
-  let disposed = false, activeCatalog;
+  let disposed = false;
   const active = document => !disposed && getMode?.() === 'datagrip' &&
     vscode.workspace.isTrusted && document?.languageId === 'sql' && !document.isClosed &&
     vscode.window.activeTextEditor?.document === document;
   const config = document => vscode.workspace.getConfiguration('rocketbrain.sql.inlayHints', document.uri);
   const enabled = document => config(document).get('enabled', true) && config(document).get('insertValues', true);
   const refresh = () => { if (!disposed) changes.fire(); };
-  const invalidate = () => { profileCatalogs.clear(); activeCatalog = undefined; refresh(); };
+  const invalidate = () => { profileCatalogs.clear(); refresh(); };
 
   async function catalogFor(document, text) {
     if (isProfileSql?.(document)) {
@@ -47,9 +50,7 @@ function registerSqlInlayHints(vscode, { getMode, catalogSnapshot, isProfileSql,
       return frame.catalog;
     }
     // The ordinary query console is an untitled SQL editor bound to the active data source.
-    if (document.uri.scheme !== 'untitled') return;
-    // This is a copy of the whole catalog, so it is taken once for each state of the database.
-    return onDidChangeDatabase ? activeCatalog ??= catalogSnapshot?.() : catalogSnapshot?.();
+    return document.uri.scheme === 'untitled' ? documents.front() : undefined;
   }
 
   async function provideInlayHints(document, range, token) {
@@ -91,7 +92,6 @@ function registerSqlInlayHints(vscode, { getMode, catalogSnapshot, isProfileSql,
   return { refresh, dispose() {
     disposed = true;
     profileCatalogs.clear();
-    activeCatalog = undefined;
     for (const subscription of subscriptions) subscription.dispose();
   } };
 }

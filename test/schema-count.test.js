@@ -41,12 +41,13 @@ test('a Refresh the server does not answer leaves the number of schemas, and ask
   assert.deepEqual([(await window.source('A')).count, counted('A')], ['1 of 4', asked]);
   assert.deepEqual(await window.drawn('A', 3), ['app', 'app / tables (1)', 'app / tables / trees (last known)']);
   // Read again, it is counted again: there may be another schema now.
-  answers.A = undefined; assert.deepEqual(await window.refresh('A'), []); assert.equal(counted('A'), asked + 1); assert.equal((await window.source('A')).count, '1 of 4');
+  // Once for the list that is kept, and once for the number behind the row.
+  answers.A = undefined; assert.deepEqual(await window.refresh('A'), []); assert.equal(counted('A'), asked + 2); assert.equal((await window.source('A')).count, '1 of 4');
 });
 
 test('the routines and the other shown schemas stay as the last known ones when they cannot be read again', async t => {
   const { window, answers, servers } = await start(t); servers.A.schemas.stock.push({ name: 'boxes', columns: 2 });
-  const usual = (sql, [schema] = []) => /ROUTINE/u.test(sql) ? /'PROCEDURE'/u.test(sql) && schema === 'app' ? [['app', 'make_tree']] : [] : /^SELECT TABLE_SCHEMA,TABLE_NAME/u.test(sql) ? /BASE TABLE/u.test(sql) ? servers.A.schemas[schema].map(({ name }) => [schema, name]) : [] : undefined;
+  const usual = (sql, [schema] = []) => /^SELECT ROUTINE_NAME, ROUTINE_TYPE/u.test(sql) ? schema === 'app' ? [['make_tree', 'PROCEDURE']] : [] : /ROUTINE/u.test(sql) ? /'PROCEDURE'/u.test(sql) && schema === 'app' ? [['app', 'make_tree']] : [] : /^SELECT TABLE_SCHEMA,TABLE_NAME/u.test(sql) ? /BASE TABLE/u.test(sql) ? servers.A.schemas[schema].map(({ name }) => [schema, name]) : [] : undefined;
   answers.A = usual; await window.refresh('A'); await window.schemaCatalog.select(['app', 'stock']); await window.settled();
   const before = await window.drawn('A', 3); for (const row of ['app / routines / make_tree', 'stock / tables / boxes']) assert.ok(before.includes(row), row);
   answers.A = () => Object.assign(Error('gone'), { code: 'ER_MARKER' }); const [said] = await window.refresh('A'); assert.match(said, /^error: /u);

@@ -1,5 +1,6 @@
 'use strict';
 
+const { createDocumentCatalogs } = require('./document-catalog');
 const { parseSql } = require('./sql-tree');
 const { NAME, CARET, sqlIntentions } = require('./sql-intentions');
 
@@ -8,15 +9,13 @@ const RUN = { sql: 'rocketbrain.runQuery', 'rocketbrain-sqlite': 'rocketbrain.sq
 const command = 'rocketbrain.sql.applyIntention', REFACTOR_ROWS = 'rocketbrain.sql.refactorRows';
 
 // Alt+Enter in SQL files and consoles. The catalog of a console is the one of its own session; a SQLite console has the one of the open snapshot.
-function registerSqlIntentions(vscode, { database, consoleCatalog, sqliteCatalog, consoleDialect, readOnly = () => false }) {
+function registerSqlIntentions(vscode, { database, consoleCatalog, sqliteCatalog, consoleDialect, readOnly = () => false, sources }) {
   const parsed = new WeakMap(), kind = vscode.CodeActionKind.RefactorRewrite;
-  // The workbench hands out a copy of the whole catalog each time, and this is asked at every caret move: one is kept for each state of the
-  // database, as src/db/sql-editing-vscode.js does. Nothing here changes it.
-  let activeCatalog;
-  const databaseCatalog = () => (database.onDidChangeDatabase ? activeCatalog ??= database.catalogSnapshot?.() : database.catalogSnapshot?.()) ?? undefined;
+  // This is asked at every caret move. The catalog of a console comes from the checks, any other text has the one of the source in front.
+  const documents = createDocumentCatalogs({ sources, catalogSnapshot: () => database.catalogSnapshot?.(), onDidChangeDatabase: database.onDidChangeDatabase });
   function contextOf(document) {
     const live = document.languageId === 'sql' ? consoleDialect?.(document.uri) : undefined, session = document.languageId === 'sql' && (live || database.isProfileSql?.(document));
-    const catalog = document.languageId === 'rocketbrain-sqlite' ? sqliteCatalog?.() ?? undefined : document.languageId !== 'sql' ? undefined : session ? consoleCatalog?.(document) : databaseCatalog();
+    const catalog = document.languageId === 'rocketbrain-sqlite' ? sqliteCatalog?.() ?? undefined : document.languageId !== 'sql' ? undefined : session ? consoleCatalog?.(document) : documents.front();
     const dialect = live ?? catalog?.dialect ?? LANGUAGES[document.languageId], ansiQuotes = (catalog?.sqlMode ?? []).includes?.('ANSI_QUOTES') === true;
     let entry = parsed.get(document); if (entry?.version !== document.version || entry.dialect !== dialect || entry.ansiQuotes !== ansiQuotes) { entry = { version: document.version, dialect, ansiQuotes, value: parseSql(document.getText(), { dialect, ansiQuotes }) }; parsed.set(document, entry); }
     return { dialect, catalog, ansiQuotes, parsed: entry.value, runnable: document.languageId === 'sql' && database.canRunSql?.(document) === true };
@@ -84,8 +83,8 @@ function registerSqlIntentions(vscode, { database, consoleCatalog, sqliteCatalog
     subscriptions.push(vscode.window.onDidChangeTextEditorSelection(showRows), vscode.window.onDidChangeActiveTextEditor(showRows), { dispose: () => clearTimeout(rowsTimer) });
     showRows();
   }
-  if (database.onDidChangeDatabase) subscriptions.push(database.onDidChangeDatabase(() => { activeCatalog = undefined; }));
-  return { dispose() { activeCatalog = undefined; for (const item of subscriptions) item.dispose(); } };
+  subscriptions.push(documents);
+  return { dispose() { for (const item of subscriptions) item.dispose(); } };
 }
 
 module.exports = { REFACTOR_ROWS, registerSqlIntentions };

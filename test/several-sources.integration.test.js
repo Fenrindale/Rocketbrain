@@ -7,7 +7,7 @@
 // The expectations hold what the app does now. Where a step of the work on several data sources is to change one, the line begins its comment
 // with the number of that step, so that the step changes that line and nothing else: 2 the state of a source in the tree, 3 rows that stay there
 // and actions that connect by themselves, 4 several connected sources. "Since 0.496" marks what the first step changed.
-const assert = require('node:assert/strict'), { test } = require('node:test');
+const assert = require('node:assert/strict'), { test } = require('node:test'), { setTimeout: delay } = require('node:timers/promises');
 const { SCHEMAS, createPlace, startServers } = require('./several-sources-host');
 
 const SOURCE = { connected: { count: '1 of 4', active: true, icon: 'database' }, plain: { count: undefined, active: false, icon: 'database' } };
@@ -21,7 +21,7 @@ test('Several data sources in one window', { skip: process.env.ROCKETBRAIN_SEVER
   const each = async ask => Object.fromEntries(await Promise.all(Object.entries(servers).map(async ([name, server]) => [name, await ask(server)])));
   const mark = () => each(server => server.mark()), sent = wanted => each(server => server.sent(wanted)), connections = () => each(server => server.connections());
   /** A window with the data sources A and B, neither of them connected. */
-  const start = async t => { const place = await createPlace(t), window = await place.open(); await window.addSource(A); await window.addSource(B); await mark(); return { place, window }; };
+  const start = async (t, more) => { const place = await createPlace(t), window = await place.open(); await window.addSource(A, more); await window.addSource(B, more); await mark(); return { place, window }; };
 
   const connect = async (window, name) => assert.deepEqual(await window.refresh(name), []);
 
@@ -145,13 +145,58 @@ test('Several data sources in one window', { skip: process.env.ROCKETBRAIN_SEVER
     for (const server of [A, B]) assert.deepEqual(await place.traces(server), { password: [], user: [PROFILES], host: [PROFILES] });
   });
 
+  await t.test('What reads or changes one source stops no console of the other', async t => {
+    const { window } = await start(t), { database, editor } = window, SLOW = /sleep/u, isThere = async name => (await A.objects()).includes(name);
+    const drop = () => database.runCatalogStatements({ statements: ['DROP TABLE shop.old_orders'], assertSource() {} });
+    await A.ask('CREATE TABLE shop.old_orders LIKE shop.orders'); t.after(() => A.ask('DROP TABLE IF EXISTS shop.old_orders'));
+    await connect(window, 'A'); const consoles = { A: await window.console('A', 'select count(*) from old_orders;\n'), B: await window.console('B', 'select label from orders;\n') };
+    assert.deepEqual([await window.execute(consoles.A), await window.execute(consoles.B)], [{ rows: [['0']] }, { rows: [['B shop']] }]); await mark();
+    editor.change(consoles.B, 'select label from orders where sleep(3) = 0;\n'); let isOver = false; const running = window.execute(consoles.B).finally(() => { isOver = true; });
+    while (!(await B.sent(SLOW)).length) await delay(20);
+    await window.run('rocketbrain.db.forceRefreshMetadata');
+    // A transaction that used the table refuses the statement before the server gets it, and the end of the transaction lets it through.
+    await window.vscode.window.showTextDocument(consoles.A); await window.run('rocketbrain.beginTransaction', consoles.A.uri); assert.deepEqual(await window.execute(consoles.A), { rows: [['0']] });
+    await assert.rejects(drop(), /^Error: Commit or roll back the transaction of .+ before changing database objects\.$/u); assert.deepEqual([await isThere('shop.old_orders'), await sent(/DROP/u)], [true, { A: [], B: [] }]);
+    await window.run('rocketbrain.rollback', consoles.A.uri); assert.equal((await drop()).completed, 1); assert.deepEqual([await isThere('shop.old_orders'), isOver], [false, false], 'B still runs its statement');
+    assert.deepEqual(await running, { rows: [['B shop']] }); assert.deepEqual([editor.messages, (await sent(/DROP/u)).B, (await B.objects()).length], [[], [], 8]);
+    assert.ok(!(await window.drawn('A')).some(row => row.includes('old_orders')), 'the schema was read again');
+  });
+
+  for (const sessionControl of ['shared-introspection', 'single-shared']) await t.test(`A transaction refuses a Drop where the clients of a source share a session (${sessionControl})`, async t => {
+    const { window } = await start(t, { sessionControl }), drop = () => window.database.runCatalogStatements({ statements: ['DROP TABLE shop.old_orders'], assertSource() {}, sourceId: window.idOf('A') });
+    await A.ask('CREATE TABLE shop.old_orders LIKE shop.orders'); t.after(() => A.ask('DROP TABLE IF EXISTS shop.old_orders'));
+    await connect(window, 'A'); const own = await window.console('A', 'select count(*) from old_orders;\n'), other = await window.console('B', 'select label from orders;\n');
+    await window.vscode.window.showTextDocument(own); await window.run('rocketbrain.beginTransaction', own.uri); assert.deepEqual([await window.execute(own), await window.execute(other)], [{ rows: [['0']] }, { rows: [['B shop']] }]);
+    await assert.rejects(drop(), /^Error: Commit or roll back the transaction of .+ before changing database objects\.$/u); assert.deepEqual(await sent(/DROP/u), { A: [], B: [] });
+    await window.vscode.window.showTextDocument(own); await window.run('rocketbrain.rollback', own.uri); assert.equal((await drop()).completed, 1); assert.deepEqual([(await sent(/DROP/u)).B, window.editor.messages], [[], []]);
+  });
+
+  for (const sessionControl of ['single-shared', undefined]) await t.test(`After the settings of a source lead to another server nothing new goes to the one before (sessions: ${sessionControl ?? 'as by default'})`, async t => {
+    const { window } = await start(t, sessionControl && { sessionControl }), { editor, database, dbConnections } = window, id = window.idOf('A'), labels = () => each(async server => (await server.ask('SELECT label FROM shop.orders WHERE id = 1'))[0].label);
+    t.after(() => each(server => server.ask('UPDATE shop.orders SET label = ? WHERE id = 1', [`${server.name} shop`])));
+    const orders = async () => (await window.table(async () => window.onRow('rocketbrain.db.tree.editData', await window.row('A', 'shop', 'tables', 'orders')))).rows, tab = name => database.results().find(item => item.surface === 'table' && item.tableName === name && !item.closing);
+    // The grid that shows the customer of the order in front.
+    const related = async () => { const { id: result, result: { edit } } = tab('orders'); return (await window.table(async () => { editor.press({ type: 'openRelatedRows', id: result, modelId: edit.modelId, column: 2, rowIds: [edit.rowIds[0]] }); for (let turn = 0; turn < 100 && !editor.contexts.get('rocketbrain.navigationPath')?.includes('customers'); turn++) await delay(50); })).at; };
+    await connect(window, 'A'); assert.deepEqual(await orders(), [['1', 'A shop', '1']]);
+    const { revision, profile } = dbConnections.list().find(row => row.id === id), { host, port, user } = B.profile();
+    await dbConnections.save({ profile: { ...profile, host, port, user }, expectedRevision: revision, password: B.password, rememberPassword: true }); await window.settled(); await mark();
+
+    // The rows that are open are those of the server before, and so are the rows they lead to. A console that is opened now is on the new one.
+    assert.equal(await related(), 'A / shop / customers'); assert.deepEqual([(await sent(/customers/u)).A.length > 0, (await sent(/customers/u)).B], [true, []]);
+    const document = await window.console('A', "update orders set label = 'of the console' where id = 1;\n"); assert.equal((await window.execute(document)).error, undefined);
+    assert.deepEqual(await labels(), { A: 'A shop', B: 'of the console' }); await mark();
+
+    await connect(window, 'A'); assert.deepEqual(await orders(), [['1', 'of the console', '1']]); assert.equal(await related(), 'A / shop / customers');
+    assert.deepEqual([(await sent(/orders|customers/u)).A, (await sent(/^SELECT t\.\*\s+FROM (?:orders|customers)/u)).B.length], [[], 2]); assert.deepEqual(editor.messages, []);
+  });
+
   // The last one: B does not come back.
   await t.test('A Refresh that fails leaves the rows, and says why', async t => {
     const { window } = await start(t);
     await connect(window, 'B'); await B.stop();
-    assert.deepEqual(await window.refresh('B'), ['error: Rocketbrain: The MySQL server refused the connection. Check its address and port.']);
-    assert.deepEqual(await window.drawn('B'), ROWS.map(line => /(?:tables|views) \/ /u.test(line) ? `${line} (last known)` : line)); // Since 0.496. 2: the source says it, and the rows stay as they were
-    assert.deepEqual(await window.source('B'), SOURCE.connected); // 2: and the state of the source
+    assert.deepEqual(await window.refresh('B'), ['error: B: Connection refused: connect.'], 'a balloon with the name of the source, and nothing twice');
+    assert.deepEqual(await window.drawn('B'), ROWS.map(line => /(?:tables|views) \/ /u.test(line) ? `${line} (last known)` : line)); // Since 0.496
+    assert.deepEqual([await window.source('B'), window.database.sources.errorOf(window.idOf('B')).kind], [SOURCE.connected, 'refused']);
     await connect(window, 'A');
     assert.deepEqual([await window.source('A'), await window.drawn('A')], [SOURCE.connected, ROWS]);
   });
