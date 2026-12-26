@@ -43,7 +43,7 @@ const { sourcePath: problemTooltipPath, sourceSha256: problemTooltipSha256, patc
 const { sourcePath: markerLookPath, sourceSha256: markerLookSha256, patchSource: patchMarkerLookSource } = require('./marker-look.cjs');
 const { sourcePath: aiFeaturesPath, sourceSha256: aiFeaturesSha256, patchSource: patchAiFeaturesSource } = require('./ai-features-off.cjs');
 const { sourcePath: contextMenuFocusPath, sourceSha256: contextMenuFocusSha256, patchSource: patchContextMenuFocusSource } = require('./context-menu-focus.cjs');
-const { sourcePath: explorerUndoPath, sourceSha256: explorerUndoSha256, patchSource: patchExplorerUndoSource } = require('./explorer-undo.cjs');
+const { sourcePath: explorerUndoPath, sourceSha256: explorerUndoSha256, patchSource: patchExplorerUndoSource, questionPath: undoQuestionPath, questionSha256: undoQuestionSha256, patchQuestion: patchUndoQuestionSource } = require('./explorer-undo.cjs');
 const { files: foldEdgeFiles, patchSource: patchFoldEdgeSource } = require('./fold-edges.cjs');
 const { files: detectedIndentFiles, patchSource: patchDetectedIndentSource } = require('./detected-indent.cjs');
 const { files: commandListFiles, patchSource: patchCommandListSource } = require('./command-completion-list.cjs');
@@ -108,7 +108,7 @@ const gitWindowSource = path.join(__dirname, 'workbench', 'rocketbrainGitWindow.
 const gitBranchesModule = 'browser/rocketbrainGitBranches.ts';
 const gitBranchesSource = path.join(__dirname, 'workbench', 'rocketbrainGitBranches.ts');
 // The Run and Debug tool windows, in the order their parts need each other, and the inspections.
-const debugModules = ['BreakpointLook', 'DebugText', 'ConsoleFolds', 'DebugConsole', 'DebugTree', 'TestRunner', 'DebugWindow', 'DebugDialogs', 'StackTrace', 'DebugConnect', 'InspectionProblems', 'InspectionOptions', 'InspectionsPage', 'IntentionsPage', 'IntentionFilter', 'IntentionPopup', 'RunWidget', 'ProjectDialogs', 'DatabaseDialogs', 'DataSourceFields', 'TableEditor', 'DataTransfer', 'LocalHistory', 'PreviewServices', 'DiffRules', 'LocalHistoryConnect', 'GitSelectionHistory', 'GitChanges', 'GitChangelists', 'GitShelf', 'GitConflicts', 'GitMerge', 'IdeWindows', 'PrintWindow', 'MigrationMaps', 'EmptyEditor', 'TypeMigration', 'FindWindow', 'FindConnect', 'DefinitionPopup', 'TargetList', 'BuildWindow', 'HierarchyWindow', 'CoverageWindow', 'CoverageConnect', 'EndpointsWindow', 'DatabaseChangesWindow', 'ServicesWindow', 'HttpResponses', 'HttpViewer', 'HttpToolbar', 'HttpConnect', 'MessagesWindow', 'MarkupWindows', 'MarkupConnect', 'DependencyWindow', 'DependencyConnect', 'InspectionRuns', 'InspectionResults', 'InspectionConnect', 'CodeTools', 'ProjectWizard', 'FullTextSearch', 'Refactoring', 'LiveTemplates', 'Macros', 'StatusWidgets', 'RecentFiles', 'MenuCommands', 'JavaDocumentation', 'Documentation', 'DatabaseExplorer', 'DatabaseTreeMenu', 'InspectionWidget', 'ImportHint', 'UsagesPopup', 'SearchEverywhere', 'SmartKeysJava', 'SmartKeysSql', 'SmartKeys', 'CompletionKeys', 'AskWindows', 'TreeKeys', 'TreeSearch', 'NavigationList', 'CodeFolds', 'EditKeys', 'GutterMarks', 'ExitQuestion', 'ConsoleMarks'].map(name => ({ tag: name.replace(/(?!^)[A-Z]/g, ' $&').toUpperCase(),
+const debugModules = ['BreakpointLook', 'DebugText', 'ConsoleFolds', 'DebugConsole', 'DebugTree', 'TestRunner', 'DebugWindow', 'DebugDialogs', 'StackTrace', 'DebugConnect', 'InspectionProblems', 'InspectionOptions', 'InspectionsPage', 'IntentionsPage', 'IntentionFilter', 'IntentionPopup', 'RunWidget', 'ProjectDialogs', 'DatabaseDialogs', 'DataSourceFields', 'TableEditor', 'DataTransfer', 'LocalHistory', 'PreviewServices', 'DiffRules', 'LocalHistoryConnect', 'GitSelectionHistory', 'GitChanges', 'GitChangelists', 'GitShelf', 'GitConflicts', 'GitMerge', 'IdeWindows', 'PrintWindow', 'MigrationMaps', 'EmptyEditor', 'TypeMigration', 'FindWindow', 'FindConnect', 'DefinitionPopup', 'TargetList', 'BuildWindow', 'HierarchyWindow', 'CoverageWindow', 'CoverageConnect', 'EndpointsWindow', 'DatabaseChangesWindow', 'ServicesWindow', 'HttpResponses', 'HttpViewer', 'HttpToolbar', 'HttpConnect', 'MessagesWindow', 'MarkupWindows', 'MarkupConnect', 'DependencyWindow', 'DependencyConnect', 'InspectionRuns', 'InspectionResults', 'InspectionConnect', 'CodeTools', 'ProjectWizard', 'FullTextSearch', 'Refactoring', 'LiveTemplates', 'Macros', 'StatusWidgets', 'RecentFiles', 'MenuCommands', 'JavaDocumentation', 'Documentation', 'DatabaseExplorer', 'DatabaseTreeMenu', 'InspectionWidget', 'ImportHint', 'UsagesPopup', 'SearchEverywhere', 'SmartKeysJava', 'SmartKeysSql', 'SmartKeys', 'CompletionKeys', 'AskWindows', 'TreeKeys', 'TreeSearch', 'NavigationList', 'CodeFolds', 'EditKeys', 'GutterMarks', 'ExitQuestion', 'ConsoleMarks', 'TreeUndo', 'FileStep'].map(name => ({ tag: name.replace(/(?!^)[A-Z]/g, ' $&').toUpperCase(),
   module: `browser/rocketbrain${name}.ts`, source: path.join(__dirname, 'workbench', `rocketbrain${name}.ts`) }));
 const menusToolbarsModule = 'browser/rocketbrainMenusToolbars.ts';
 const menusToolbarsSource = path.join(__dirname, 'workbench', 'rocketbrainMenusToolbars.ts');
@@ -414,6 +414,7 @@ function installSourcePatch(checkout) {
   const aiFeaturesFile = path.join(checkout, aiFeaturesPath);
   const contextMenuFocusFile = path.join(checkout, contextMenuFocusPath);
   const explorerUndoFile = path.join(checkout, explorerUndoPath);
+  const undoQuestionFile = path.join(checkout, undoQuestionPath);
   const javaDefinitionFile = path.join(checkout, javaDefinitionPreviewPath);
   const javaLinkGestureFile = path.join(checkout, javaLinkGesturePath);
   const javaNavigationActionFile = path.join(checkout, javaNavigationActionPath);
@@ -446,6 +447,7 @@ function installSourcePatch(checkout) {
   const aiFeatures = fs.readFileSync(aiFeaturesFile, 'utf8').replaceAll('\r\n', '\n');
   const contextMenuFocus = fs.readFileSync(contextMenuFocusFile, 'utf8').replaceAll('\r\n', '\n');
   const explorerUndo = fs.readFileSync(explorerUndoFile, 'utf8').replaceAll('\r\n', '\n');
+  const undoQuestion = fs.readFileSync(undoQuestionFile, 'utf8').replaceAll('\r\n', '\n');
   const foldEdges = foldEdgeFiles.map(file => ({ name: path.join(checkout, file.sourcePath),
     text: patchFoldEdgeSource(file, fs.readFileSync(path.join(checkout, file.sourcePath), 'utf8')) }));
   const detectedIndents = detectedIndentFiles.map(file => ({ name: path.join(checkout, file.sourcePath),
@@ -481,6 +483,7 @@ function installSourcePatch(checkout) {
   verify(aiFeaturesPath, digest(aiFeatures), aiFeaturesSha256);
   verify(contextMenuFocusPath, digest(contextMenuFocus), contextMenuFocusSha256);
   verify(explorerUndoPath, digest(explorerUndo), explorerUndoSha256);
+  verify(undoQuestionPath, digest(undoQuestion), undoQuestionSha256);
   verify(ddlTabLabelPath, digest(ddlTabLabel), ddlTabLabelSha256);
   verify(editorTabNamesPath, digest(editorTabNames), editorTabNamesSha256);
   verify(ddlToolbarRowPath, digest(ddlToolbarRow), ddlToolbarRowSha256);
@@ -590,6 +593,7 @@ function installSourcePatch(checkout) {
   fs.writeFileSync(aiFeaturesFile, patchAiFeaturesSource(aiFeatures));
   fs.writeFileSync(contextMenuFocusFile, patchContextMenuFocusSource(contextMenuFocus));
   fs.writeFileSync(explorerUndoFile, patchExplorerUndoSource(explorerUndo));
+  fs.writeFileSync(undoQuestionFile, patchUndoQuestionSource(undoQuestion));
   for (const { name, text } of detectedIndents) fs.writeFileSync(name, text);
   for (const { name, text } of foldEdges) fs.writeFileSync(name, text);
   for (const { name, text } of commandLists) fs.writeFileSync(name, text);

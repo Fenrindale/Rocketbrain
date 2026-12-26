@@ -40,6 +40,8 @@ test('the detail is what Test Connection shows of the driver, with the state of 
   assert.equal(failureOf(driverError('ECONNREFUSED', { errno: -4078, syscall: 'connect' })).detail, 'Connection refused: connect.', 'as DataGrip writes it in its balloon');
   assert.equal(failureOf(refusedLogin()).detail, '[28000] The database server rejected the user name or password.');
   assert.equal(failureOf(driverError('ER_NO_SUCH_TABLE', { errno: 1146, sqlState: '42S02' })).detail, '[42S02] ER_NO_SUCH_TABLE');
+  // A state alone says nothing: then the sentence of the application stands there.
+  assert.equal(failureOf(Object.assign(Error('Check the address.'), { code: 'ROCKETBRAIN_PROFILE', connectionDiagnostic: { sqlState: 'HY000' } })).detail, undefined);
   assert.equal(failureOf(Object.assign(Error('Edit this profile first.'), { code: 'ROCKETBRAIN_PROFILE' })).detail, undefined, 'a code of the application says nothing to a user');
 });
 
@@ -47,6 +49,12 @@ test('no account, address or password of an error of the driver gets into what i
   const errors = [refusedLogin(), driverError('ER_HOST_NOT_PRIVILEGED', { errno: 1130 }), driverError('ECONNRESET', { errno: -4077, syscall: 'read' }), driverError('SOMETHING_NEW', { errno: 9 }), Object.assign(new TypeError('marker-pass'), { code: 1 }), { message: 'marker-pass' }, 'marker-pass', undefined];
   for (const error of errors) for (const seen of [error, ...error?.errno ? await bothWays(error) : []]) for (const mark of MARKS) assert.ok(!JSON.stringify(failureOf(seen)).includes(mark), JSON.stringify(failureOf(seen)));
   assert.equal(failureOf(errors[3]).text, 'The MySQL operation failed (SOMETHING_NEW).'); assert.equal(failureOf(undefined).text, 'The MySQL operation failed (MYSQL_ERROR).');
+});
+
+test('a locked account is told as one by MySQL and by MariaDB, whose number the driver takes for another one', async () => {
+  for (const error of [driverError('ER_ACCOUNT_HAS_BEEN_LOCKED', { errno: 3118, sqlState: 'HY000', fatal: true }), driverError('ER_BULK_PARSER_INCOMPLETE_ESCAPE_SEQUENCE', { errno: 4151, sqlState: 'HY000', fatal: true })])
+    for (const seen of [error, ...await bothWays(error)]) assert.deepEqual([failureOf(seen).kind, failureOf(seen).detail], ['login', '[HY000] The account of this user is locked on the database server.']);
+  assert.equal(failureOf(driverError('ER_BULK_PARSER_INCOMPLETE_ESCAPE_SEQUENCE', { errno: 4151, sqlState: 'HY000', fatal: false })).kind, 'other', 'a statement that fails with this number is no login');
 });
 
 test('a refused login is told apart from everything where another password does not help', () => {

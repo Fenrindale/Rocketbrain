@@ -37,6 +37,8 @@ export function projectQuickActions(options: ProjectOptions, views: readonly { i
 	return numberedEntries([{ title: 'Change View', rows: views.map(item => ({ title: item.label, checked: item.id === view, run: () => act.view(item.id) })) }, '-', { title: 'Behavior', rows: rows('behavior') },
 		{ title: 'Appearance', rows: [{ caption: 'Show' }, ...rows('appearance')] }, { title: 'Sort By', rows: rows('sortBy') }, { title: 'Edit Scopes…', run: act.scopes }]);
 }
+/** Whether a row of Database Explorer is a table or a view whose rows can be opened, by its kind (contextValue). One of a DDL data source has none. */
+export const databaseRowHasData = (kind?: string): boolean => /^rocketbrain\.(?:(?:table|view)(?!Column)|jdbcObject(?:Table|View)|(?!ddl|catalog|schemaCatalog)\w+Object(?!ReadOnly))/u.test(kind ?? '');
 export type DatabaseRowKind = 'folder' | 'source' | 'schema' | 'group' | 'object' | 'part';
 /** What the chosen row of Database Explorer is, from the context keys `rocketbrain.databaseTreeRow` and `rocketbrain.databaseTreePlace`. */
 export function databaseRowKind(row: unknown, place: unknown): DatabaseRowKind | undefined {

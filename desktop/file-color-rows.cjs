@@ -2,7 +2,7 @@
 
 // File Colors paints editor tabs and rows of the Project and Files trees, and Set Color the rows of Database Explorer. Only the pinned
 // renderers know which editor a tab and which item a row shows, so they note it on the element and hand the element to the workbench
-// (rocketbrainFileColors.ts). A row also notes its view and the handle of its parent row.
+// (rocketbrainFileColors.ts). A row also notes its view, the handle of its parent row and its kind (contextValue).
 // Both patches run after the other patches of the same files.
 const hookName = 'rocketbrainFileColors';
 const treeViews = ['rocketbrain.project', 'rocketbrain.dbFiles', 'rocketbrain.databases'];
@@ -24,6 +24,7 @@ function patchTreeRows(source) {
     `\t\t\tconst rocketbrainRow = templateData.container.closest<HTMLElement>('.monaco-list-row');\n` +
     `\t\t\tif (rocketbrainRow) {\n\t\t\t\trocketbrainRow.dataset.rocketbrainItem = node.handle;\n` +
     `\t\t\t\trocketbrainRow.dataset.rocketbrainView = this.treeViewId;\n\t\t\t\trocketbrainRow.dataset.rocketbrainParent = node.parentHandle ?? '';\n` +
+    `\t\t\t\trocketbrainRow.dataset.rocketbrainContext = node.contextValue ?? '';\n` +
     `\t\t\t\t${callHook('rocketbrainRow')}\n\t\t\t}\n\t\t}`);
 }
 

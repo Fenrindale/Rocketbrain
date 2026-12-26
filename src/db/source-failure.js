@@ -1,6 +1,6 @@
 'use strict';
 
-const { connectionTestDiagnostics } = require('./connection-test-diagnostics');
+const { codeOfDriver, connectionTestDiagnostics } = require('./connection-test-diagnostics');
 const { loginRefused } = require('./login-refused');
 
 // The sentences MysqlService (safeError in mysql.js) has for a failed connection. On its way through the profile managers an error keeps its code
@@ -36,7 +36,7 @@ const KINDS = new Map(Object.entries({
     'ROCKETBRAIN_PASSWORD_FREE_ACCOUNT ROCKETBRAIN_RDS_IAM ROCKETBRAIN_AZURE_MYSQL_ENTRA',
   cancelled: 'ROCKETBRAIN_CANCELLED ROCKETBRAIN_CONNECTION_CONTEXT'
 }).flatMap(([kind, codes]) => codes.split(' ').map(code => [code, kind])));
-const codeOf = error => typeof error?.code === 'string' && /^[A-Z][A-Z0-9_]{0,70}$/u.test(error.code) ? error.code : undefined;
+const codeOf = error => { const code = codeOfDriver(error); return typeof code === 'string' && /^[A-Z][A-Z0-9_]{0,70}$/u.test(code) ? code : undefined; };
 
 /**
  * Why a data source could not be connected or read: { kind, code, text, detail }.
@@ -57,7 +57,9 @@ function failureOf(error) {
   // An error of the driver as it is names the account and the host. One without its fields was written by the application, for the user.
   const isRaw = !(error instanceof Error) || error.name !== 'Error' || ['errno', 'sqlMessage', 'syscall'].some(field => error[field] !== undefined);
   const text = TEXTS[code] ?? (isOurs ? error.message : said) ?? (isRaw ? `The MySQL operation failed (${code ?? 'MYSQL_ERROR'}).` : error.message);
-  return { kind, code, text, detail: [diagnosis.sqlState && `[${diagnosis.sqlState}]`, said ?? (isOurs ? undefined : code)].filter(Boolean).join(' ') || undefined };
+  // A state without a word tells nobody anything. The sentence stands for itself then.
+  const words = said ?? (isOurs ? undefined : code);
+  return { kind, code, text, detail: words && [diagnosis.sqlState && `[${diagnosis.sqlState}]`, words].filter(Boolean).join(' ') };
 }
 
 /**

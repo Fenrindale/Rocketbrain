@@ -59,6 +59,12 @@ test('a double-click opens a Database Explorer table without expanding its row, 
   const unopenable = { button: 0, detail: 2, target: at(row(['.codicon-table'])) };
   click(unopenable);
   assert.equal(unopenable.isHandledByList, undefined);
+  // The key follows the first click by way of the extension. A second click that is quicker than that goes by what the row says of itself.
+  for (const [kind, opens] of [['rocketbrain.table', true], ['rocketbrain.viewReadOnly', true], ['rocketbrain.jdbcObjectTable', true], ['rocketbrain.sqliteObject', true], ['rocketbrain.ddlObject', false], ['rocketbrain.catalogObject', false], ['', false]]) {
+    const quick = { button: 0, detail: 2, target: at({ ...row(['.codicon-table']), dataset: { rocketbrainContext: kind } }) }, before = opened.length;
+    click(quick); workbench.root.listeners.get('dblclick')({ button: 0, target: quick.target }); await flush();
+    assert.deepEqual([quick.isHandledByList, opened.length - before], opens ? [true, 1] : [undefined, 0], kind);
+  }
 });
 
 test('the window of New > Schema names the data source it belongs to', async () => {

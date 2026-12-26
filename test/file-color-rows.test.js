@@ -32,10 +32,10 @@ test('the tree renderer notes the item, view and parent of a Project, Files or D
     const renderer = treeViewId => ({ treeViewId, menus: { getResourceActions: () => [] } });
     render.call(renderer('rocketbrain.project'), templateData, { handle: '1/file:///demo/App.java' });
     assert.deepEqual(seen, ['1/file:///demo/App.java']); assert.equal(templateData.actionBar.context.$treeItemHandle, '1/file:///demo/App.java');
-    render.call(renderer('rocketbrain.databases'), templateData, { handle: '1/table', parentHandle: '1/sqlite-profile:s1' });
-    assert.deepEqual([row.dataset.rocketbrainView, row.dataset.rocketbrainParent], ['rocketbrain.databases', '1/sqlite-profile:s1']);
+    render.call(renderer('rocketbrain.databases'), templateData, { handle: '1/table', parentHandle: '1/sqlite-profile:s1', contextValue: 'rocketbrain.table' });
+    assert.deepEqual([row.dataset.rocketbrainView, row.dataset.rocketbrainParent, row.dataset.rocketbrainContext], ['rocketbrain.databases', '1/sqlite-profile:s1', 'rocketbrain.table']);
     render.call(renderer('rocketbrain.databases'), templateData, { handle: '1/sqlite-profile:s1' });
-    assert.equal(row.dataset.rocketbrainParent, '', 'a top row has no parent');
+    assert.deepEqual([row.dataset.rocketbrainParent, row.dataset.rocketbrainContext], ['', ''], 'a top row has no parent');
     render.call(renderer('rocketbrain.services'), templateData, { handle: '1/service' });
     assert.deepEqual(seen, ['1/file:///demo/App.java', '1/table', '1/sqlite-profile:s1'], 'other trees are left alone');
     templateData.container.closest = () => null;

@@ -30,6 +30,13 @@ const driverMessages = new Map(Object.entries({
   EPERM: 'The operating system denied access to the connection resource.',
   PROTOCOL_CONNECTION_LOST: 'The database connection was lost.',
   ER_ACCESS_DENIED_ERROR: 'The database server rejected the user name or password.',
+  ER_ACCESS_DENIED_NO_PASSWORD_ERROR: 'The database server does not let this user in without a password.',
+  ER_ACCOUNT_HAS_BEEN_LOCKED: 'The account of this user is locked on the database server.',
+  ER_MUST_CHANGE_PASSWORD_LOGIN: 'The password of this user has expired and must be changed on the database server.',
+  ER_NOT_SUPPORTED_AUTH_MODE: 'The database server asks for a way of logging in that is not supported.',
+  ER_HOST_NOT_PRIVILEGED: 'The database server takes no connections from this computer.',
+  ER_HOST_IS_BLOCKED: 'The database server blocks this computer after too many failed connections.',
+  ER_SERVER_SHUTDOWN: 'The database server is shutting down.',
   ER_DBACCESS_DENIED_ERROR: 'The database user does not have access to the selected database.',
   ER_BAD_DB_ERROR: 'The selected database does not exist.',
   ER_CON_COUNT_ERROR: 'The database server has too many connections.',
@@ -44,9 +51,12 @@ const jdbcCodes = new Set(['JAR', 'CLASS', 'JAVA', 'LOG_UNSUPPORTED', 'READ_ONLY
   'DRIVER_DIALOG', 'SOURCE', 'PROFILE', 'CONNECTION', 'CANCELLED', 'TIMEOUT', 'DRIVER', 'SERVER']
   .map(name => 'ROCKETBRAIN_JDBC_' + name));
 
+// The driver has one table of numbers, that of MySQL. This one means a locked account where MariaDB ends a login with it.
+const codeOfDriver = error => error?.errno === 4151 && error.fatal ? 'ER_ACCOUNT_HAS_BEEN_LOCKED' : error?.code;
+
 function driverDetails(error, observedVersion) {
-  const details = {};
-  if (driverMessages.has(error?.code) || jdbcCodes.has(error?.code)) details.code = error.code;
+  const details = {}, code = codeOfDriver(error);
+  if (driverMessages.has(code) || jdbcCodes.has(code)) details.code = code;
   // The engines have classes of their own: S1000 (HSQLDB), XJ040 (Derby), F0000 (PostgreSQL).
   if (typeof error?.sqlState === 'string' && /^[A-Z0-9]{5}$/u.test(error.sqlState)) details.sqlState = error.sqlState;
   // MariaDB can advertise a compatibility prefix. Never copy a free-form server build suffix.
@@ -82,4 +92,4 @@ function connectionTestDiagnostics(error, engine, profile, driverUrl) {
   return { dbms, ...(endpoint && { endpoint }), ...details, message: message || generic };
 }
 
-module.exports = { connectionTestDiagnostics, connectionValidationError, driverDetails };
+module.exports = { codeOfDriver, connectionTestDiagnostics, connectionValidationError, driverDetails };

@@ -71,7 +71,7 @@ import { readHomeRecentGroups } from './rocketbrainHomeRecentGroups.js';
 import type { HomeRecentGroup } from './rocketbrainHomeRecentGroups.js';
 import { homeProjectIconMaxFileBytes, homeProjectIconMaxDataUrlLength, homeProjectIconMaxSaved,
 	homeProjectIconPngPattern, readHomeRecentIcons, checkHomeProjectIconSvg } from './rocketbrainHomeRecentIcons.js';
-import { connectTreeKeys } from './rocketbrainTreeKeys.js';
+import { connectTreeKeys, databaseRowHasData } from './rocketbrainTreeKeys.js';
 import { connectTreeSearch } from './rocketbrainTreeSearch.js';
 import { navigationName, navigationOnlyType, navigationRowCommand, navigationRowName, navigationSymbolName, navigationTreeNames, navigationTreePath, showNavigationList } from './rocketbrainNavigationList.js';
 import type { NavigationList, NavigationNeighbour } from './rocketbrainNavigationList.js';
@@ -134,6 +134,7 @@ import './rocketbrainInspectionProblems.js';
 import './rocketbrainIntentionFilter.js';
 import './rocketbrainGutterMarks.js';
 import './rocketbrainConsoleMarks.js';
+import './rocketbrainTreeUndo.js';
 import './rocketbrainCodeFolds.js';
 import { connectIntentions } from './rocketbrainIntentionPopup.js';
 import { connectImportHint, importPopupsKey, type ImportHintEditor } from './rocketbrainImportHint.js';
@@ -12755,10 +12756,11 @@ class RocketbrainWorkbench {
 	private databaseTableRowOpenedByDoubleClick(event: MouseEvent): boolean {
 		if (event.button !== 0 || this.currentMode() !== 'database' ||
 			this.views.getFocusedView()?.id !== 'rocketbrain.databases' ||
-			this.context.getContextKeyValue('isWorkspaceTrusted') !== true ||
-			this.context.getContextKeyValue('rocketbrain.databaseObjectDataSelected') !== true) return false;
+			this.context.getContextKeyValue('isWorkspaceTrusted') !== true) return false;
 		const target = event.target as HTMLElement | null;
-		const row = target?.closest?.('.monaco-list-row');
+		const row = target?.closest?.<HTMLElement>('.monaco-list-row');
+		// The key follows the first click by way of the extension, so a quick second click comes before it. What the row says of itself is there at once.
+		if (this.context.getContextKeyValue('rocketbrain.databaseObjectDataSelected') !== true && !databaseRowHasData(row?.dataset?.rocketbrainContext)) return false;
 		return !!row && row.getAttribute('aria-selected') === 'true' &&
 			!!row.querySelector('.custom-view-tree-node-item-icon.codicon-table, .custom-view-tree-node-item-icon.codicon-eye') &&
 			!target!.closest('.monaco-tl-twistie, .actions, [role="button"]');

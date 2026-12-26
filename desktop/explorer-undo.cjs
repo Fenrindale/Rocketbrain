@@ -8,23 +8,34 @@ const crypto = require('node:crypto');
 const sourcePath = 'src/vs/workbench/api/browser/mainThreadBulkEdits.ts';
 const sourceSha256 = 'bf31b425405065f1c7d14203c157aa0f5aaee9a37dd03ddc8997cdcd2f5c7e05';
 const edits = [
-  ["import { ResourceNotebookCellEdit } from '../../contrib/bulkEdit/browser/bulkCellEdits.js';\n", "import { ResourceNotebookCellEdit } from '../../contrib/bulkEdit/browser/bulkCellEdits.js';\nimport { UNDO_REDO_SOURCE } from '../../contrib/files/browser/explorerService.js';\n"],
-  ['this._bulkEditService.apply(edits, { undoRedoGroupId, respectAutoSaveConfig: isRefactoring })', 'this._bulkEditService.apply(edits, { undoRedoGroupId, respectAutoSaveConfig: isRefactoring, undoRedoSource: edits.edits.some(edit => ResourceFileEdit.is(edit)) ? UNDO_REDO_SOURCE : undefined })'],
+  ["import { ResourceNotebookCellEdit } from '../../contrib/bulkEdit/browser/bulkCellEdits.js';\n", "import { ResourceNotebookCellEdit } from '../../contrib/bulkEdit/browser/bulkCellEdits.js';\nimport { UNDO_REDO_SOURCE } from '../../contrib/files/browser/explorerService.js';\nimport { fileStepLabel } from '../../browser/rocketbrainFileStep.js';\n"],
+  ['this._bulkEditService.apply(edits, { undoRedoGroupId, respectAutoSaveConfig: isRefactoring })', 'this._bulkEditService.apply(edits, { undoRedoGroupId, respectAutoSaveConfig: isRefactoring, ...edits.edits.some(edit => ResourceFileEdit.is(edit)) && { undoRedoSource: UNDO_REDO_SOURCE, label: fileStepLabel(edits.edits), confirmBeforeUndo: true } })'],
 ];
 
-function patchText(source) {
-  for (const [from, to] of edits) {
+// The question before such a step is taken back, from the tree and from an editor, in the words of the originals.
+const questionPath = 'src/vs/platform/undoRedo/common/undoRedoService.ts';
+const questionSha256 = 'ed8b339df6af0f0cf3e70dadcb4000df429073ede510aeb4029a3243ac11aced';
+const questionEdits = [
+  [`nls.localize('confirmDifferentSource', "Would you like to undo '{0}'?", element.label)`, `nls.localize('confirmDifferentSource', "Undo {0}?", element.label)`],
+  [`nls.localize({ key: 'confirmDifferentSource.yes', comment: ['&& denotes a mnemonic'] }, "&&Yes")`, `nls.localize({ key: 'confirmDifferentSource.yes', comment: ['&& denotes a mnemonic'] }, "OK")`],
+  [`nls.localize('confirmDifferentSource.no', "No")`, `nls.localize('confirmDifferentSource.no', "Cancel")`],
+];
+
+function patchText(source, places = edits) {
+  for (const [from, to] of places) {
     const at = source.indexOf(from);
-    if (at < 0 || source.indexOf(from, at + from.length) >= 0) throw new Error('Pinned place of the edits of extensions is missing or repeated.');
+    if (at < 0 || source.indexOf(from, at + from.length) >= 0) throw new Error('Pinned place of the edits of files is missing or repeated.');
     source = source.slice(0, at) + to + source.slice(at + from.length);
   }
   return source;
 }
 
-function patchSource(source) {
+function patched(source, name, sha256, places) {
   const normalized = source.replaceAll('\r\n', '\n'), received = crypto.createHash('sha256').update(normalized).digest('hex');
-  if (received !== sourceSha256) throw new Error(`Unexpected original ${sourcePath} (SHA-256 ${received}).`);
-  return patchText(normalized);
+  if (received !== sha256) throw new Error(`Unexpected original ${name} (SHA-256 ${received}).`);
+  return patchText(normalized, places);
 }
+const patchSource = source => patched(source, sourcePath, sourceSha256, edits);
+const patchQuestion = source => patched(source, questionPath, questionSha256, questionEdits);
 
-module.exports = { edits, patchSource, patchText, sourcePath, sourceSha256 };
+module.exports = { edits, patchQuestion, patchSource, patchText, questionEdits, questionPath, questionSha256, sourcePath, sourceSha256 };
