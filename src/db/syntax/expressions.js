@@ -52,6 +52,10 @@ class Expressions extends Reader {
     if (level === COMPARE && this.is('ANY', 'ALL', 'SOME') && this.symbol('(', 1)) return this.node('binary', left.start, { operator, token, left, right: this.quantified() });
     const right = this.expression(level + 0.5); return this.node('binary', left.start, { operator: operator === 'OTHER' ? token.value : operator, token, left, right });
   }
+  /** The end of a slice, a[1:n], where the sign and the name behind it are one token, as if it were a parameter. What follows a call or a longer name there has no tree of its own. */
+  bound(items) {
+    if (this.symbol(']', 1)) { this.take(); return; } if (!this.symbol('(', 1) && !this.symbol('.', 1)) { items.push(this.expression()); return; } this.take(); while (!this.symbol(']')) this.pass();
+  }
   quantified() {
     const start = this.token.start, word = this.take().upper, open = this.expectSymbol('('), isQuery = this.startsQuery(), items = isQuery ? [this.node('subquery', open.start, { query: this.with() })] : this.list(() => this.expression()).items, value = items.length === 1 ? items[0] : this.node('tuple', open.start, { items });
     this.expectSymbol(')'); if (isQuery || items.length > 1) value.end = this.last.end; return this.node('quantified', start, { word, value });
@@ -64,7 +68,7 @@ class Expressions extends Reader {
       case '::': if (this.server) { if (left.kind !== 'name') this.fail(); const type = this.node('unknown', left.start, { hidden: left.parts }); this.take(); const name = this.anyName(); if (!this.symbol('(')) this.fail(); return this.call([name], type); }
         if (this.mysql || this.sqlite || this.oracle) this.fail(); this.take(); return this.node('cast', left.start, { value: left, type: this.type(), style: '::' });
       case '[': {
-        const open = this.take(), items = []; if (!this.symbol(']')) for (;;) { if (this.symbol(':')) { this.take(); if (this.symbol(']')) break; continue; } if (this.kindAt() === 'parameter' && this.token.value[0] === ':' && items.length) { this.take(); break; } items.push(this.expression()); if (this.symbol(':') || this.symbol(',')) { this.take(); if (this.symbol(']')) break; } else if (this.kindAt() !== 'parameter') break; }
+        const open = this.take(), items = []; if (!this.symbol(']')) for (;;) { if (this.symbol(':')) { this.take(); if (this.symbol(']')) break; continue; } if (this.kindAt() === 'parameter' && this.token.value[0] === ':' && items.length) { this.bound(items); break; } items.push(this.expression()); if (this.symbol(':') || this.symbol(',')) { this.take(); if (this.symbol(']')) break; } else if (this.kindAt() !== 'parameter') break; }
         this.expectSymbol(']'); return this.node('index', left.start, { value: left, open, items });
       }
       case '.': {
@@ -95,7 +99,8 @@ class Expressions extends Reader {
       if (upper === 'BETWEEN') { this.accept('SYMMETRIC', 'ASYMMETRIC'); const low = this.expression(high), and = this.expect('AND'); return this.node('between', start, { left, not: isNot, low, and, high: this.expression(high) }); }
       if (upper === 'IN') {
         if (!this.symbol('(')) return this.node('in', start, { left, not: isNot, right: this.setOfIn(high) });
-        if (this.startsQuery(1)) { const open = this.take(), query = this.with(); this.expectSymbol(')'); return this.node('in', start, { left, not: isNot, query: this.node('subquery', open.start, { query }) }); }
+        // ( ( SELECT … ), 2 ) is a list.
+        const query = this.startsQuery(1) ? this.attempt(() => this.once('subquery', () => { const open = this.take(), query = this.with(); this.expectSymbol(')'); return this.node('subquery', open.start, { query }); })) : undefined; if (query) return this.node('in', start, { left, not: isNot, query });
         this.take(); const items = this.symbol(')') ? [] : this.list(() => this.expression()).items; this.expectSymbol(')'); return this.node('in', start, { left, not: isNot, items });
       }
       if (upper === 'SIMILAR' && !this.accept('TO')) { this.at -= not ? 2 : 1; return undefined; }
@@ -123,6 +128,11 @@ class Expressions extends Reader {
         if (this.next(1, 'LOCAL')) { this.at += 2; return this.node('zone', start, { value: left }); }
         if (this.next(1, 'TIME') && this.next(2, 'ZONE')) { this.at += 3; return this.node('zone', start, { value: left, zone: this.expression(UNARY) }); }
         return undefined;
+      // (a - b) DAY (3) TO SECOND, (a - b) YEAR TO MONTH of Oracle.
+      case 'DAY': case 'YEAR': {
+        if (!this.oracle || left.kind !== 'paren') return undefined; const unit = this.token, to = this.symbol('(', 1) ? 4 : 1; if (!this.next(to, 'TO') || !this.next(to + 1, upper === 'DAY' ? 'SECOND' : 'MONTH')) return undefined;
+        this.at += to + 2; if (this.symbol('(')) this.skipParens(); return this.node('interval', start, { value: left, unit });
+      }
       case 'MEMBER': if (floor > COMPARE || !this.mysql && !this.oracle) return undefined; this.take(); this.accept('OF'); if (this.symbol('(')) { this.take(); const right = this.expression(); this.expectSymbol(')'); return this.node('binary', start, { operator: 'MEMBER OF', token, left, right }); } return this.node('binary', start, { operator: 'MEMBER OF', token, left, right: this.expression(high) });
       case 'SOUNDS': if (floor > COMPARE || !this.next(1, 'LIKE')) return undefined; this.at += 2; return this.node('like', start, { operator: 'SOUNDS LIKE', token, not: false, left, right: this.expression(high) });
       case 'SUBMULTISET': if (floor > COMPARE || !this.oracle) return undefined; this.take(); this.accept('OF'); return this.node('binary', start, { operator: 'SUBMULTISET OF', token, left, right: this.expression(high) });
@@ -162,7 +172,7 @@ class Expressions extends Reader {
       case '-': case '+': case '~': case '!': { this.take(); const value = this.expression(UNARY); return this.node('unary', start, { operator: token.value, value }); }
       case '@': case '!!': case '|/': case '||/': case '@-': if (!this.postgres) this.fail(); { this.take(); const value = this.expression(OTHER_OPERATOR + 1); return this.node('unary', start, { operator: token.value, value }); }
       // {d '2026-01-01'}, {fn now()}
-      case '{': { this.take(); const word = this.take(); if (word.kind !== 'word') this.fail(); const value = word.upper === 'FN' ? this.expression() : this.node('literal', start, { type: { D: 'DATE', T: 'TIME', TS: 'TIMESTAMP' }[word.upper] ?? this.fail(), token: this.kindAt() === 'string' ? this.take() : this.fail() }); this.expectSymbol('}'); value.end = this.last.end; return value; }
+      case '{': { this.take(); const word = this.take(); if (word.kind !== 'word') this.fail(); const value = word.upper === 'FN' ? this.expression() : this.node('literal', start, { type: { D: 'DATE', T: 'TIME', TS: 'TIMESTAMP' }[word.upper] ?? this.fail(), token: this.kindAt() === 'string' ? this.take() : this.fail() }); this.expectSymbol('}'); value.start = start; value.end = this.last.end; value.isEscape = true; return value; }
       case '[': if (this.server || this.sqlite) this.fail(); { this.take(); const items = this.symbol(']') ? [] : this.list(() => this.expression()).items; this.expectSymbol(']'); return this.node('array', start, { items }); }
       case '*': this.take(); return this.node('star', start, { parts: [], token });
       default: return this.fail();
@@ -201,7 +211,7 @@ class Expressions extends Reader {
     if (SYSTEM.has(upper) && !(this.mysql && upper === 'SESSION_USER' && !this.symbol('(', 1)) || SYSTEM_OF[this.dialect]?.has(upper)) if (!this.symbol('.', 1)) { this.take(); if (this.symbol('(')) { const { items } = this.call([token]); return this.node('system', start, { token, items }); } return this.node('system', start, { token }); }
     // A type before a text: float8 '1.5'. Behind other words a text is an alias or belongs to something else.
     if (isString && this.postgres && !NEVER.has(upper) && !['ESCAPE', 'IN'].includes(upper) && this.tokens[this.at + 1].quote === "'") { this.take(); return this.node('literal', start, { type: upper, token: this.take() }); }
-    if (NEVER.has(upper) && !(isCall && (upper === 'LIKE' || upper === 'VALUES')) && !this.isEndName()) this.fail();
+    if (NEVER.has(upper) && !(isCall && (upper === 'LIKE' || upper === 'VALUES' || upper === 'IS' && this.dialect === 'postgresql')) && !this.isEndName()) this.fail();
     return this.named();
   }
 

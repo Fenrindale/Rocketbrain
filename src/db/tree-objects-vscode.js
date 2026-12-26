@@ -7,6 +7,7 @@ const { defaultOf, isReadOnly } = require('./kept-rows');
 const { driverDetail, unread } = require('./engine-tree');
 const { readOutline, readScript, readTable, readDefinition } = require('./sqlite-profile-tree');
 const { createTableEditor, sqliteTableModel } = require('./table-editor-vscode');
+const { codeStyleOf, nameTemplates } = require('./sql-code-style');
 const { createDataTransfer } = require('./data-transfer-vscode');
 const { mysqlView, sqliteView } = require('./view-model');
 const { jdbcTable } = require('./jdbc-ddl');
@@ -436,7 +437,8 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     return confirm(source, { title: titleOf('Truncate Table', source), boxes: choicesFor(targets, source.names).useDelete ? ['Use DELETE statement instead of TRUNCATE'] : [] }, (_way, useDelete) => truncateAll(targets, source.names, { useDelete }));
   }
 
-  const editors = createTableEditor({ execute, newConsole, withProgress, say: message => { void vscode.window.showErrorMessage(message); }, unannounced: (id, work) => dbConnections.toldFailures?.unannounced?.(id, work) ?? work() });
+  const editors = createTableEditor({ execute, newConsole, withProgress, say: message => { void vscode.window.showErrorMessage(message); }, templates: () => nameTemplates(codeStyleOf(vscode)),
+    unannounced: (id, work) => dbConnections.toldFailures?.unannounced?.(id, work) ?? work() });
   /** The Create window, or the Modify window of the table a row stands for or is in. `add` is the kind of a part it begins with. */
   async function editObject(item, { create, add } = {}) {
     const row = selected(item), whole = sourceOf(row), target = targetOf(row);

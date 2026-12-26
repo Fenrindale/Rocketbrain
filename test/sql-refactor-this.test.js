@@ -5,12 +5,12 @@ const assert = require('node:assert/strict');
 const { registerSqlRefactorings } = require('../src/db/sql-refactoring-vscode');
 
 // A Rocketbrain desktop editor with one SQL file; the list beside the caret answers with the row given to it.
-function desktopEditor(text, caretAt, { catalog, end = caretAt, dialect, consoleCatalog } = {}) {
+function desktopEditor(text, caretAt, { catalog, end = caretAt, dialect, consoleCatalog, eol, style } = {}) {
   const offsetAt = position => text.split('\n').slice(0, position.line).reduce((sum, line) => sum + line.length + 1, 0) + position.character;
   const positionAt = offset => { const lines = text.slice(0, offset).split('\n'); return { line: lines.length - 1, character: lines.at(-1).length }; };
   const caret = positionAt(caretAt), last = positionAt(end);
   const selection = { start: caret, end: last, active: last, isEqual: other => other === selection };
-  const document = { uri: { scheme: 'file', toString: () => 'file:///shelf.sql' }, languageId: 'sql', isClosed: false, version: 1,
+  const document = { uri: { scheme: 'file', toString: () => 'file:///shelf.sql' }, languageId: 'sql', isClosed: false, version: 1, eol,
     getText: () => text, offsetAt, positionAt };
   const calls = [], answers = [], commands = {}, contexts = {}, moved = [], shown = [];
   class SnippetString {
@@ -33,7 +33,7 @@ function desktopEditor(text, caretAt, { catalog, end = caretAt, dialect, console
     Selection: class { constructor(anchor, active) { this.anchor = anchor; this.active = active; } }, EndOfLine: { LF: 1, CRLF: 2 },
     window: { activeTextEditor: editor, onDidChangeTextEditorSelection: listener => { moved.push(listener); return { dispose() {} }; }, onDidChangeActiveTextEditor: () => ({ dispose() {} }),
       showErrorMessage: message => { throw Error(message); }, showQuickPick: () => { throw Error('The desktop shows its own list.'); } },
-    workspace: { isTrusted: true, getConfiguration: () => ({ get: (key, fallback) => fallback }), getWorkspaceFolder: () => undefined },
+    workspace: { isTrusted: true, getConfiguration: () => ({ get: (key, fallback) => key === 'codeStyle' && style || fallback }), getWorkspaceFolder: () => undefined },
     commands: { registerCommand: (id, run) => { commands[id] = run; return { dispose() {} }; },
       executeCommand: async (id, ...args) => { if (id === 'setContext') { contexts[args[0]] = args[1]; shown.push(args[0]); return; } calls.push([id, ...args]); if (['rocketbrain.desktop.refactoring.choose', 'rocketbrain.desktop.refactoring.window', 'rocketbrain.desktop.chooseUnwrap'].includes(id)) return answers.shift(); if (id === 'rocketbrain.desktop.refactoring.hint') return true; } },
   };
@@ -111,8 +111,23 @@ test('at the alias of a table the list has Inline… with its key, and choosing 
       { label: 'Inline…', key: 'Ctrl+Alt+N' },
       { label: 'Copy File…', key: 'F5', line: true },
     ]);
-    assert.deepEqual(host.calls[1], ['edit', 'select bin.id from bin;\n']);
+    assert.deepEqual(host.calls[1], ['edit', 'select bin.id\nfrom bin;\n']);
   } finally { host.dispose(); }
+});
+
+test('Inline… lays out the statement that it changed, and no other one', async () => {
+  const text = 'select 1  as a;\nwith box as (select id from crate where id>2) select b.id, 1 from box b join tray t on t.id=b.id;\nselect 2  as b;\n';
+  const host = desktopEditor(text, text.indexOf('box as'), { dialect: 'PostgreSQL' });
+  try {
+    await host.commands['rocketbrain.sql.inline']();
+    assert.deepEqual(host.calls, [['edit', 'select 1  as a;\nselect b.id, 1\nfrom (select id from crate where id > 2) b\n         join tray t on t.id = b.id;\nselect 2  as b;\n']]);
+  } finally { host.dispose(); }
+  // A statement with a fault is laid out as far as it is clear.
+  const open = 'select b.id from bin b where b.a sideways 1;\n', broken = desktopEditor(open, open.indexOf('bin b') + 4);
+  try {
+    await broken.commands['rocketbrain.sql.inline']();
+    assert.deepEqual(broken.calls, [['edit', 'select bin.id\nfrom bin\nwhere bin.a sideways 1;\n']]);
+  } finally { broken.dispose(); }
 });
 
 test('Extract Routine asks for the name and parameters, shows the signature, and writes the routine above the statement', async () => {
@@ -173,6 +188,16 @@ test('Extract Routine at the caret offers the expressions around it, and says wh
   } finally { statement.dispose(); }
 });
 
+test('the places of a new alias are right in a document with the line ends of Windows, and within quotes', async () => {
+  const text = 'select id from crate where crate.id = 1;', consoleCatalog = { database: 'main', tables: [{ name: 'crate', columns: [] }], views: [] };
+  for (const [more, laid] of [[{ eol: 2 }, 'select id\r\nfrom crate c\r\nwhere c.id = 1;'], [{ eol: 1 }, 'select id\nfrom crate c\nwhere c.id = 1;'], [{ dialect: 'mysql', style: { QUOTE_IDENTIFIER: 2 } }, 'select `id`\nfrom `crate` `c`\nwhere `c`.`id` = 1;']]) {
+    const host = desktopEditor(text, text.indexOf('crate') + 2, { consoleCatalog, ...more });
+    try {
+      await new Promise(resolve => setImmediate(resolve)); await host.commands['rocketbrain.sql.introduceTableAlias'](); const [[, request]] = host.calls;
+      const written = [...request.edits].reverse().reduce((out, { start, end, text: words }) => out.slice(0, start) + words + out.slice(end), text); assert.equal(written, laid); assert.deepEqual(request.names.map(([start, end]) => written.slice(start, end)), ['c', 'c']);
+    } finally { host.dispose(); }
+  }
+});
 test('Table alias... stands in the menus only at a table of the data source without an alias, and writes the alias in place', async () => {
   const text = 'select crate.id, label from crate where crate.id > 1;\n', at = text.indexOf('from crate') + 7;
   const consoleCatalog = { database: 'main', tables: [{ name: 'crate', columns: [] }], views: [] };
@@ -181,8 +206,11 @@ test('Table alias... stands in the menus only at a table of the data source with
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(host.contexts['rocketbrain.sql.tableAliasAtCaret'], true);
     await host.commands['rocketbrain.sql.introduceTableAlias']();
-    assert.deepEqual(host.calls, [['rocketbrain.desktop.refactoring.inplace', { uri: 'file:///shelf.sql', version: 1, kind: 'alias', edits: [
-      { start: 7, end: 12, text: 'c' }, { start: 33, end: 33, text: ' c' }, { start: 40, end: 45, text: 'c' }], names: [[7, 8], [30, 31], [38, 39]], primary: 1, sign: 'comments', keep: true }]]);
+    // The statement is laid out with it: where stands in a line of its own, and the alias stays selected (docs/desktop-05020-sql-layout.md).
+    const [[id, request]] = host.calls, laid = [...request.edits].reverse().reduce((out, { start, end, text: words }) => out.slice(0, start) + words + out.slice(end), text);
+    assert.equal(laid, 'select c.id, label\nfrom crate c\nwhere c.id > 1;\n'); assert.deepEqual(request.names.map(([start, end]) => [start, laid.slice(start, end)]), [[7, 'c'], [30, 'c'], [38, 'c']]);
+    const { edits, names, ...rest } = request; assert.deepEqual([id, rest], ['rocketbrain.desktop.refactoring.inplace', { uri: 'file:///shelf.sql', version: 1, kind: 'alias', primary: 1, sign: 'comments', keep: true, isSelected: true }]);
+    assert.ok(edits.every(({ start, end }) => end - start < 7), 'nothing is written that stays as it was');
   } finally { host.dispose(); }
   // The same name in no catalog, or the table the caret is on as the database names it.
   const unknown = desktopEditor(text, at, { consoleCatalog: { database: 'main', tables: [], views: [] } });

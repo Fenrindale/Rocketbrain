@@ -16,6 +16,8 @@ export type TableModel = { family: 'mysql' | 'sqlite'; dialect: string; table: T
 export interface TableEditorRequest {
 	title: string; family: 'mysql' | 'sqlite'; dialect: string; place: string; model?: TableModel; chosen?: { kind: TablePartKind; id: string }; add?: TablePartKind;
 	tables: readonly { name: string; key: readonly string[]; columns?: readonly string[] }[]; collations?: readonly string[]; collation?: string;
+	// Editor > Code Style > SQL > Code Generation: the names that aren't the usual ones.
+	templates?: Partial<Record<TablePartKind, string>>;
 }
 export interface ViewEditorRequest { title: string; place?: string; family: 'mysql' | 'sqlite'; name: string; definer: string; source: string }
 export interface StatementSettings { qualify: string; recreate: boolean }
@@ -135,7 +137,9 @@ export function showTableEditor(host: GitDialogHost, request: TableEditorRequest
 		const unused = (kind: TablePartKind, name: string, id?: string) => { let free = name; for (let next = 2; model[kind].some(item => item.id !== id && sameText(item.name, free)); next++) free = `${name}_${next}`; return free; };
 		const made = (kind: TablePartKind, { table, columns = [], unique }: TablePart) => {
 			const own = model.table.name, names = columns.map(column => (kind === 'foreignKeys' ? column.target : columnName(column.column)) ?? '').filter(Boolean).join('_');
-			return kind === 'keys' ? `${own}_pk` : [own, ...kind === 'foreignKeys' ? [String(table ?? ''), names, 'fk'] : [names, unique ? 'uindex' : 'index']].join('_');
+			const words: Record<string, string> = { table: own, columns: names, ref_table: String(table ?? ''), ref_columns: names };
+			const template = request.templates?.[kind] || (kind === 'keys' ? '{table}_pk' : kind === 'foreignKeys' ? '{table}_{ref_table}_{ref_columns}_fk' : '{table}_{columns}_{unique?u:}index');
+			return template.replace(/\{unique\?([^:{}]*):([^{}]*)\}/g, (_all, yes: string, no: string) => unique ? yes : no).replace(/\{(\w+)\}/g, (all, word: string) => words[word] ?? all);
 		};
 		const rename = () => { for (const kind of ['keys', 'foreignKeys', 'indexes'] as const) for (const item of model[kind]) if (automatic.has(item.id)) item.name = unused(kind, made(kind, item), item.id); };
 

@@ -7,7 +7,7 @@ import { endWithFocus } from './rocketbrainToolWindowLayouts.js';
 export type ReformatFileScope = 'changes' | 'selection' | 'file';
 export interface ReformatFileChoice {
 	scope: ReformatFileScope;
-	optimizeImports: boolean; rearrangeCode: boolean;
+	optimizeImports: boolean; rearrangeCode: boolean; doNotKeepLineBreaks?: boolean;
 }
 export interface ReformatFileRequest {
 	fileName: string;
@@ -24,7 +24,8 @@ export interface FileActionsHost {
 
 export const reformatFileStorageKey = 'rocketbrain.workbench.reformatFile.v1';
 
-// Options the originals offer. Rocketbrain runs Optimize imports and Rearrange code; the others stay in place, unavailable.
+// Options the originals offer. Rocketbrain runs Optimize imports and Rearrange code, and lays SQL out without the line breaks that
+// it has (docs/desktop-05020-sql-layout.md); the others stay in place, unavailable.
 const reformatFileOptionRows = (mode: 'java' | 'database') => mode === 'java'
 	? [{ name: 'optimizeImports', label: 'Optimize imports' }, { name: 'rearrangeCode', label: 'Rearrange code' },
 		{ name: 'codeCleanup', label: 'Code cleanup' }, { name: 'doNotKeepLineBreaks', label: 'Do not keep line breaks' }]
@@ -35,16 +36,18 @@ export function reformatFileCommands(choice: ReformatFileChoice, mode: 'java' | 
 	if (mode === 'java' && choice.optimizeImports) commands.push('editor.action.organizeImports');
 	// Rearranging knows the selection and the file, not the lines that changed.
 	if (mode === 'java' && choice.rearrangeCode && choice.scope !== 'changes') commands.push('rocketbrain.java.rearrangeCode');
+	// The formatter of the extension leaves the line breaks out in the layout that comes next.
+	if (choice.doNotKeepLineBreaks) commands.push('rocketbrain.sql.dropLineBreaks');
 	commands.push(choice.scope === 'selection' ? 'editor.action.formatSelection'
 		: choice.scope === 'changes' ? 'editor.action.formatChanges' : 'editor.action.formatDocument');
 	return commands;
 }
 
-function readReformatFileSettings(host: FileActionsHost): { optimizeImports: boolean; rearrangeCode: boolean; changes: boolean } {
+function readReformatFileSettings(host: FileActionsHost): { optimizeImports: boolean; rearrangeCode: boolean; doNotKeepLineBreaks: boolean; changes: boolean } {
 	try {
 		const saved = JSON.parse(host.storage?.getItem(reformatFileStorageKey) ?? '{}');
-		return { optimizeImports: saved?.optimizeImports === true, rearrangeCode: saved?.rearrangeCode === true, changes: saved?.changes === true };
-	} catch { return { optimizeImports: false, rearrangeCode: false, changes: false }; }
+		return { optimizeImports: saved?.optimizeImports === true, rearrangeCode: saved?.rearrangeCode === true, doNotKeepLineBreaks: saved?.doNotKeepLineBreaks === true, changes: saved?.changes === true };
+	} catch { return { optimizeImports: false, rearrangeCode: false, doNotKeepLineBreaks: false, changes: false }; }
 }
 
 export function showReformatFileDialog(host: FileActionsHost, request: ReformatFileRequest): Promise<ReformatFileChoice | undefined> {
@@ -85,10 +88,10 @@ export function showReformatFileDialog(host: FileActionsHost, request: ReformatF
 	scope.append(changes.row, selection.row, file.row);
 	const options = group('Options');
 	const grid = host.element('div', 'rb-dialog-option-grid');
-	const optionInputs = new Map<string, HTMLInputElement>();
+	const optionInputs = new Map<string, HTMLInputElement>(), usable = new Map<string, boolean>([['optimizeImports', saved.optimizeImports], ['rearrangeCode', saved.rearrangeCode], ...(/\.sql$/iu.test(request.fileName) ? [['doNotKeepLineBreaks', saved.doNotKeepLineBreaks] as [string, boolean]] : [])]);
 	for (const option of reformatFileOptionRows(request.mode)) {
-		const row = choice('checkbox', option.name, 'on', option.label, option.name === 'optimizeImports' || option.name === 'rearrangeCode');
-		row.input.checked = option.name === 'optimizeImports' && saved.optimizeImports || option.name === 'rearrangeCode' && saved.rearrangeCode;
+		const row = choice('checkbox', option.name, 'on', option.label, usable.has(option.name));
+		row.input.checked = usable.get(option.name) === true;
 		optionInputs.set(option.name, row.input);
 		grid.append(row.row);
 	}
@@ -119,10 +122,10 @@ export function showReformatFileDialog(host: FileActionsHost, request: ReformatF
 		const accept = () => {
 			const picked = [changes, selection, file].find(item => item.input.checked && !item.input.disabled)?.input.value as ReformatFileScope | undefined;
 			const result: ReformatFileChoice = { scope: picked ?? 'file', optimizeImports: optionInputs.get('optimizeImports')?.checked === true,
-				rearrangeCode: optionInputs.get('rearrangeCode')?.checked === true };
+				rearrangeCode: optionInputs.get('rearrangeCode')?.checked === true, doNotKeepLineBreaks: optionInputs.get('doNotKeepLineBreaks')?.checked === true };
 			try {
 				host.storage?.setItem(reformatFileStorageKey, JSON.stringify({ optimizeImports: result.optimizeImports, rearrangeCode: result.rearrangeCode,
-					changes: result.scope === 'changes' || (saved.changes && result.scope === 'selection') }));
+					doNotKeepLineBreaks: usable.has('doNotKeepLineBreaks') ? result.doNotKeepLineBreaks : saved.doNotKeepLineBreaks, changes: result.scope === 'changes' || (saved.changes && result.scope === 'selection') }));
 			} catch { /* The choice still runs when the profile storage is unavailable. */ }
 			finish(result);
 		};

@@ -45,6 +45,8 @@ Database 아래에 Rocketbrain만 있는 SQL Formatting 페이지가 있었고, 
 
 ## 남은 차이
 
+0.502.0부터 거의 모든 줄이 실제로 동작하고 미리보기는 포맷터가 정리한 글이다. 설정은 `rocketbrain.sql.codeStyle` 하나로 옮겼다. `desktop-05020-sql-layout.md`를 본다. 아래는 0.242.0 때의 차이다.
+
 - SQL 아래 방언 페이지(SQL:2016 Generic, Apache Derby, Db2, H2, HSQLDB, MS SQL Server와 MS Azure, MySQL과 MariaDB, Oracle, PostgreSQL과 Greenplum과 Redshift, SQLite, Sybase ASE)가 없다.
 - Editor › Code Style 페이지는 아직 원본의 General과 Formatter 탭이 아니고, "Detect and use existing file indents for editing" 줄도 없다.
 - Keywords 말고는 동작이 없다. Rocketbrain 포맷터의 Layout(Expanded, Compact) 설정은 원본에 그런 줄이 없어 설정 창에서 뺐고, 저장된 값은 그대로 쓴다.

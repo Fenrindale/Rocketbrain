@@ -73,6 +73,8 @@ class ThemeIcon { constructor(id) { this.id = id; } }
 class Position { constructor(line, character) { this.line = line; this.character = character; } }
 class Range { constructor(start, end) { this.start = start; this.end = end; } }
 class SnippetString { constructor(value) { this.value = value; } }
+/** The settings of the window. codeStyle: those of Editor > Code Style > SQL. */
+const settings = codeStyle => () => ({ get: (key, usual) => key === 'codeStyle' ? codeStyle ?? usual : usual });
 
 async function explorer(t) {
   const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'rb-tree-objects-')), file = path.join(folder, 'shop.sqlite');
@@ -88,7 +90,7 @@ async function explorer(t) {
   const editor = uri => ({ document: { uri, languageId: 'sql', getText: () => uri === 'default' ? 'select 1' : '', lineCount: 1, lineAt: () => ({ text: 'select 1', range: { end: new Position(0, 8) } }) },
     edit: async change => { change({ insert: (_at, text) => { console += text; } }); return true; }, revealRange() {}, insertSnippet: async (snippet, at) => { written.push([snippet.value, at.character]); return true; } });
   const vscode = { EventEmitter, TreeItem, ThemeIcon, Position, Range, Selection: Range, SnippetString, ProgressLocation: { Notification: 15 }, TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 },
-    workspace: { isTrusted: true, openTextDocument: async uri => editor(uri).document }, env: { clipboard: { writeText: async text => { written.push(text); } } },
+    workspace: { isTrusted: true, getConfiguration: settings({ PRIMARY_KEY_NAME_TEMPLATE: 'pk_{table}' }), openTextDocument: async uri => editor(uri).document }, env: { clipboard: { writeText: async text => { written.push(text); } } },
     window: { activeTextEditor: undefined, showTextDocument: async document => editor(document.uri), showErrorMessage: async text => { errors.push(text); },
       withProgress: async (_options, task) => task({ report() {} }, { onCancellationRequested: () => ({ dispose() {} }) }) },
     commands: { executeCommand: async (command, ...values) => {
@@ -187,8 +189,9 @@ test('New and Modify open the window of a table or view and run what it says', a
   };
   answers['rocketbrain.desktop.tableEditor'] = window(model => { model.columns.find(column => column.name === 'note').notNull = true; return model; });
   assert.deepEqual(await actions.modify(await at('column', 'note')), { state: 'applied' });
-  const { title, place, chosen, model } = asked.shift();
+  const { title, place, chosen, model, templates } = asked.shift();
   assert.deepEqual([title, place, chosen], ['Modify', 'main [shop.sqlite]', { kind: 'columns', id: model.columns[2].id }]);
+  assert.deepEqual(templates, { keys: 'pk_{table}', foreignKeys: undefined, indexes: undefined }, 'the names of Code Generation');
   assert.match(asked.shift(), /^create table item_tmp\n[\s\S]*alter table item_tmp\n +rename to item;/u);
   assert.match(sql("select sql from sqlite_master where name = 'item'")[0].sql, /note +text +not null/u);
   assert.deepEqual([sql('select * from item').length, sql("select name from sqlite_master where tbl_name = 'item' and type in ('index', 'trigger') order by name").map(row => row.name)], [1, ['item_note', 'item_seen']], 'the rows, the index and the trigger stay');
@@ -308,7 +311,7 @@ test('a table or column named in a SQL editor opens the Modify window of the con
   const asked = [], errors = [];
   const model = { table: { name: 'crate' }, columns: [{ id: 'c1', name: 'id' }, { id: 'c2', name: 'label' }], keys: [], foreignKeys: [], indexes: [], checks: [], triggers: [] };
   let profile = { id: 'fx', name: 'fixture', writeProtection: {} };
-  const vscode = { workspace: { isTrusted: true }, window: { showErrorMessage: async text => { errors.push(text); } },
+  const vscode = { workspace: { isTrusted: true, getConfiguration: settings() }, window: { showErrorMessage: async text => { errors.push(text); } },
     commands: { executeCommand: async (command, request) => { asked.push([command, request]); } } };
   const database = { liveCatalogIdentity: () => ({ connection: 'c', epoch: 1, database: 'shop' }), activeConnectionProfile: () => profile,
     liveCatalogSnapshot: () => ({ dialect: 'mariadb', tables: [{ name: 'crate' }], views: [{ name: 'labels' }] }) };
@@ -516,7 +519,7 @@ test('Rename… of a table, view or column named in an editor of a SQLite source
 test('a MySQL console of another data source works over its own connection, never over the one of Database Explorer', async () => {
   const asked = [], ran = [], read = [], refused = [];
   const uri = 'file:///console.sql', document = { uri }, crate = { table: { name: 'crate' }, columns: [{ id: 'c1', name: 'id' }, { id: 'c2', name: 'label' }], keys: [], foreignKeys: [], indexes: [], checks: [], triggers: [] };
-  const vscode = { workspace: { isTrusted: true, textDocuments: [document] }, ProgressLocation: { Notification: 1 },
+  const vscode = { workspace: { isTrusted: true, getConfiguration: settings(), textDocuments: [document] }, ProgressLocation: { Notification: 1 },
     window: { showErrorMessage: async text => { asked.push(['error', text]); }, withProgress: (_, run) => run({}, { onCancellationRequested: () => ({ dispose() {} }) }) },
     commands: { executeCommand: async (command, request) => { asked.push([command, request]); return command === 'rocketbrain.desktop.renameObject' ? { name: 'box' } : undefined; } } };
   const never = name => () => { refused.push(name); throw Error(`${name} of the other server`); };

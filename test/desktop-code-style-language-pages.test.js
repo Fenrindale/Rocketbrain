@@ -28,7 +28,7 @@ const formats = section => ({
 
 async function open(mode, page, stored = {}) {
   const writes = [], values = new Map(Object.entries(stored)), known = new Map(Object.entries({
-    'editor.insertSpaces': true, 'editor.tabSize': 4, 'editor.indentSize': 'tabSize', 'editor.detectIndentation': true, 'rocketbrain.sql.formatting.keywordCase': 'preserve',
+    'editor.insertSpaces': true, 'editor.tabSize': 4, 'editor.indentSize': 'tabSize', 'editor.detectIndentation': true, 'rocketbrain.sql.codeStyle': {},
     ...formats('javascript'), ...formats('typescript'), 'html.format.wrapLineLength': 120, 'html.format.preserveNewLines': true, 'html.format.maxPreserveNewLines': 2,
     'html.format.wrapAttributes': 'aligned-multiple', 'html.format.contentUnformatted': 'pre,code,textarea', 'css.format.braceStyle': 'collapse' }));
   const languageDefaults = { json: { 'editor.indentSize': 2 }, jsonc: { 'editor.indentSize': 2 }, yaml: { 'editor.tabSize': 2 } };
@@ -201,9 +201,10 @@ test('Arrangement lists the recorded rules and DataGrip\'s dialects follow the G
   view.tab('Arrangement');
   const rules = view.byClass('rb-style-rule').map(row => row.children.flatMap(item => [item.textContent, ...item.children.map(child => child.textContent)]).filter(Boolean).join(' '));
   assert.deepEqual([rules[0], rules[3], rules[5], rules.length], ['1 Keep getters and setters together', '1 field public static final', '3 field package private static final', 29]);
-  const oracle = await open('datagrip', 'SQL > Oracle', { 'rocketbrain.sql.formatting.keywordCase': 'upper' });
+  const oracle = await open('datagrip', 'SQL > Oracle', { 'rocketbrain.sql.codeStyle': { KEYWORD_CASE: 2, IDENTIFIER_CASE: 5 } });
   assert.equal(oracle.heading(), 'Editor › Code Style › SQL › Oracle');
-  assert.deepEqual(oracle.byClass('rb-sql-option-value')[0].textContent, 'To upper');
+  assert.deepEqual(oracle.byClass('rb-sql-option-value').slice(0, 3).map(item => item.textContent), ['To upper', 'To title', 'Do not change'], 'the values of the General page, grey');
+  assert.match(oracle.byClass('rb-sql-preview')[0].children.map(line => line.children.map(part => part.textContent).join('')).join('\n'), /\n\);?\n?\/?\nSELECT·/);
   assert.equal(oracle.byClass('rb-sql-tab').every(item => item.disabled), true);
   oracle.button('General SQL Style').click();
   assert.equal(oracle.heading(), 'Editor › Code Style › SQL › General');
@@ -223,7 +224,7 @@ test('on the page nothing is cut or drawn over something else', { timeout: 18000
     const content = document.querySelector('.rb-settings-content'), found = [];
     for (const java of [true, false]) {
       const pages = window.rb.createLanguageStylePages(host, { content, java, value: () => undefined, stage() {}, available: () => true, languageValue: () => undefined, stageLanguage() {},
-        openPage() {}, detectIndentation: () => true, disableDetection() {}, schemeModified: () => false, keywordCase: () => 'preserve' });
+        openPage() {}, detectIndentation: () => true, disableDetection() {}, schemeModified: () => false, sqlStyle: () => ({}), run: async () => undefined });
       for (const item of window.rb.languageStylePages) {
         if (item.mode && item.mode !== (java ? 'java' : 'database')) continue;
         pages.open(window.rb.languageStyleId(item.path));

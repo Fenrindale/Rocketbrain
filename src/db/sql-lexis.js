@@ -5,7 +5,7 @@
 // a package ends at an END that has no BEGIN. `ends`: the words that go with an END whose block has no BEGIN, where they are not END IF,
 // END LOOP and the others of ENDS. `flow`: the body of a routine may be an IF or a loop without a BEGIN, and MariaDB runs such a body, or
 // BEGIN NOT ATOMIC, by itself. Its consoles are read as those of MySQL, where the same text is only an error. `block`: EXECUTE BLOCK runs a
-// body. `rules`: a rule may have several statements in parentheses.
+// body. `rules`: a rule may have several statements in parentheses. `slashes`: a comment may begin with two of them.
 const TRAITS = Object.freeze({
   mysql: { backslash: true, backtick: true, hash: true, dashSpace: true, events: true, flow: true },
   mariadb: { backslash: true, backtick: true, hash: true, dashSpace: true, events: true, flow: true, packages: true },
@@ -16,22 +16,23 @@ const TRAITS = Object.freeze({
   sqlserver: { bracket: true, nestedComment: true, batch: true, ends: ['CONVERSATION'] },
   oracle: { alternativeQuote: true, programs: true, slash: true, declares: true, packages: true },
   clickhouse: { backslash: true, backtick: true, hashSpace: true },
-  h2: { dollar: true },
+  h2: { dollar: true, backtick: true, nestedComment: true, slashes: true },
   hsqldb: {},
-  derby: {},
+  derby: { nestedComment: true },
   firebird: { alternativeQuote: true, declares: true, block: true, ends: [] },
-  generic: {}
+  generic: { backtick: true }
 });
 const traitsOf = dialect => TRAITS[dialect] ?? TRAITS.generic;
 const wordPart = /[A-Za-z0-9_$]/u;
 const CLOSERS = { '[': ']', '(': ')', '{': '}', '<': '>' };
 
-/** The comment or quoted text that starts at `i`, as { kind, end, closed }, or undefined. `end` is the offset after it. */
-function lexemeAt(text, i, dialect) {
+/** The comment or quoted text that starts at `i`, as { kind, end, closed }, or undefined. `end` is the offset after it. isPlain: a backslash is a letter like the others (NO_BACKSLASH_ESCAPES of MySQL). */
+function lexemeAt(text, i, dialect, isPlain = false) {
   const traits = traitsOf(dialect), c = text[i], next = text[i + 1];
   const until = (kind, mark, from) => { const at = text.indexOf(mark, from); return at < 0 ? { kind, end: text.length, closed: false } : { kind, end: at + mark.length, closed: true }; };
   const line = () => { const at = text.indexOf('\n', i); return { kind: 'comment', end: at < 0 ? text.length : at, closed: true }; };
   if (c === '-' && next === '-' && (!traits.dashSpace || /\s/u.test(text[i + 2] ?? ' '))) return line();
+  if (c === '/' && next === '/' && traits.slashes) return line();
   if (c === '#' && (traits.hash || traits.hashSpace && /[\s!]/u.test(next ?? ' '))) return line();
   if (c === '/' && next === '*') {
     if (!traits.nestedComment) return until('comment', '*/', i + 2);
@@ -51,7 +52,7 @@ function lexemeAt(text, i, dialect) {
   }
   if (c === "'" || c === '"' || c === '`' && traits.backtick || c === '[' && traits.bracket) {
     const close = c === '[' ? ']' : c;
-    const escaped = traits.backslash && c !== '`' || c === "'" && traits.escapeString && /[eE]/u.test(text[i - 1] ?? '') && !wordPart.test(text[i - 2] ?? '');
+    const escaped = traits.backslash && !isPlain && c !== '`' || c === "'" && traits.escapeString && /[eE]/u.test(text[i - 1] ?? '') && !wordPart.test(text[i - 2] ?? '');
     for (let at = i + 1; at < text.length; at++) {
       if (escaped && text[at] === '\\') { at++; continue; }
       if (text[at] !== close) continue;

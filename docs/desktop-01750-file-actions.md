@@ -30,7 +30,7 @@ pom.xml이 프로젝트 폴더 맨 위에 있어도 Maven 단추가 보이지 �
 
 ## 남은 차이
 
-- Reformat File의 Rearrange code, Code cleanup, Do not keep line breaks는 Rocketbrain에 그 기능이 없어 비활성이다. 도움말 단추도 비활성이다.
+- Reformat File의 Rearrange code, Code cleanup, Do not keep line breaks는 Rocketbrain에 그 기능이 없어 비활성이다(0.502.0부터 SQL 파일에서는 Do not keep line breaks를 쓸 수 있다). 도움말 단추도 비활성이다.
 - Only changes uncommitted to VCS는 프로젝트에 Git 저장소가 열려 있으면 켜진다. 원본은 파일이 버전 관리 아래에 있는지로 정한다.
 - IntelliJ IDEA 모드의 F5(Copy Class 창, 파일 Copy 창)는 아직 없다.
 - Copy 창의 To directory는 원본처럼 직접 입력하고 Ctrl+Space로 경로를 채우는 칸이 아니라 목록과 찾아보기 단추다.

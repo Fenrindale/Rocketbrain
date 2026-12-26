@@ -20,9 +20,10 @@ function partOf(model, target) {
 
 /**
  * The Create and Modify window of tables and views. The window holds the changed object; the statements for it are written here.
+ * templates: the names of Editor > Code Style > SQL > Code Generation.
  * `unannounced(id, work)` keeps the balloon of a failure away that the window shows itself (source-states.js).
  */
-function createTableEditor({ execute, newConsole, withProgress, say, unannounced = (_id, work) => work() }) {
+function createTableEditor({ execute, newConsole, withProgress, say, templates = () => ({}), unannounced = (_id, work) => work() }) {
   const windows = new Map(), loading = new Set();
   // A key that is pressed again while the structure is being read does not open a second window.
   async function once(source, what, work) {
@@ -48,7 +49,7 @@ function createTableEditor({ execute, newConsole, withProgress, say, unannounced
     const id = String(++count), before = read.model;
     const entry = { source, schema, before, facts: read.facts, tables: read.tables, names: read.names, dialect: read.dialect };
     return show(entry, id, 'rocketbrain.desktop.tableEditor', { family: source.family, dialect: read.dialect, place: `${schema} [${source.name}]`,
-      model: before, chosen: before && partOf(before, target), add: add && KINDS[add], tables: read.tables, collations: read.collations });
+      model: before, chosen: before && partOf(before, target), add: add && KINDS[add], tables: read.tables, collations: read.collations, templates: templates() });
   }
   async function openView(source, { schema, name }) {
     const before = name === undefined ? undefined : await once(source, ['view', schema, name], () => source.viewModel({ schema, name }));

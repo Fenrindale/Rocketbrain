@@ -34,7 +34,7 @@ const mysqlTables = [{ name: 'box', key: ['id'], columns: ['id', 'label'] }, { n
 const mysql = { family: 'mysql', name: 'shop', names: { label: name => mysqlName(name, 'mariadb'), prefix: (_target, way) => way === 'always' ? 'shop.' : '' }, assertCurrent() {} };
 const sqlite = { family: 'sqlite', name: 'shelf.sqlite', names: { label: sqliteName, prefix: (_target, way) => way === 'always' ? 'main.' : '' }, assertCurrent() {} };
 
-async function open(t, { run = async list => ({ completed: list.length, attempted: true }) } = {}) {
+async function open(t, { run = async list => ({ completed: list.length, attempted: true }), templates } = {}) {
   const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1000, height: 820 } }), css = fs.readFileSync(path.join(workbenchDir, 'rocketbrainWorkbench.css'), 'utf8');
@@ -42,7 +42,7 @@ async function open(t, { run = async list => ({ completed: list.length, attempte
     <div class="monaco-workbench rb-workbench" style="height:820px"><button class="before">x</button></div>`);
   await page.addScriptTag({ content: buildSync({ stdin: { contents: "export * from './rocketbrainTableEditor'; export { keepDialogFocus } from './rocketbrainGitDialogs'; export { showRecordedMenu } from './rocketbrainToolWindowLayouts';", resolveDir: workbenchDir, loader: 'ts' }, bundle: true, write: false, format: 'iife', globalName: 'made' }).outputFiles[0].text });
   const consoles = [], said = [], ran = [];
-  const editor = createTableEditor({ newConsole: async (_source, text) => { consoles.push(text); }, withProgress: (_title, work) => work(new AbortController().signal), say: text => said.push(text),
+  const editor = createTableEditor({ newConsole: async (_source, text) => { consoles.push(text); }, withProgress: (_title, work) => work(new AbortController().signal), say: text => said.push(text), templates,
     execute: (command, request) => page.evaluate(([id, value]) => commands[id](value), [command, request]) });
   await page.exposeFunction('extension', (command, request) => command.endsWith('.editorPreview') ? editor.preview(request) : editor.apply(request));
   await page.evaluate(() => {
@@ -97,6 +97,18 @@ test('Modify shows the parts of a table and writes what changes them', { skip: r
   await dialog.getByRole('button', { name: 'OK' }).click();
   assert.deepEqual(await done, { state: 'applied' });
   assert.equal(ran[0].length, 2); await dialog.waitFor({ state: 'detached' });
+});
+
+test('the names of new keys and indexes follow Code Style', { skip: runtime.skip }, async t => {
+  const { dialog, editor, source, row, field } = await open(t, { templates: () => ({ foreignKeys: 'fk_{table}__{ref_table}_{ref_columns}', indexes: '{unique?ux:ix}_{table}_{columns}{other}' }) });
+  const done = editor.open(source(maria()), { schema: 'shop', name: 'item' }); await dialog.waitFor();
+  const add = async () => { await dialog.getByRole('button', { name: 'New', exact: true }).click(); }, column = () => dialog.locator('.rb-te-columns').getByRole('button', { name: 'Add' }).click();
+  await row('keys').click(); await add(); assert.equal(await field('Name').inputValue(), 'item_pk', 'without a template of its own it has the usual name');
+  await row('foreign keys').click(); await add(); await field('Target Table').selectOption('box'); await column(); await field('Column Name').selectOption({ label: 'box_id' }); await field('Target Name').selectOption('id');
+  assert.equal(await field('Name').inputValue(), 'fk_item__box_id');
+  await row('indexes').click(); await add(); await column(); await field('Column Name').selectOption({ label: 'note' });
+  assert.equal(await field('Name').inputValue(), 'ix_item_note{other}', 'a word that is not known stays'); await field('Unique').check(); assert.equal(await field('Name').inputValue(), 'ux_item_note{other}');
+  await dialog.page().keyboard.press('Escape'); await dialog.page().locator('.rb-gitd-message').getByRole('button', { name: 'OK' }).click(); await done;
 });
 
 test('a column leaves its keys with it, and Escape asks before changes are lost', { skip: runtime.skip }, async t => {

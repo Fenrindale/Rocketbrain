@@ -58,6 +58,26 @@ indent_size = 6`);
     [['editor.insertSpaces', false], ['editor.tabSize', 2]]);
 });
 
+test('the code style of the project is a source, and its indents of SQL join what the language has', async t => {
+  const root = path.dirname(await fixture(t, '')), file = path.join(root, '.idea', 'codeStyles', 'Project.xml');
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  await fs.writeFile(file, `<component name="ProjectCodeStyleConfiguration"><code_scheme name="Project" version="173"><SqlCodeStyleSettings version="7"><option name="KEYWORD_CASE" value="2" /></SqlCodeStyleSettings>
+    <codeStyleSettings language="SQL"><indentOptions><option name="INDENT_SIZE" value="2" /></indentOptions></codeStyleSettings></code_scheme></component>`);
+  const vscode = fakeVSCode(file, new Map([['[sql]', { 'editor.wordWrap': 'on', 'editor.tabSize': 8 }]]));
+  vscode.workspace.workspaceFolders = [{ name: 'shop', uri: { scheme: 'file', fsPath: root } }, { name: 'other', uri: { scheme: 'file', fsPath: path.join(root, 'none') } }];
+  const importer = createJetBrainsCodeStyleImport(vscode, { env: {}, platform: 'win32' });
+  const [source, ...rest] = await importer.sources();
+  assert.deepEqual([source.label, source.older, rest], ['Project shop', false, []]);
+  const preview = await importer.previewProfile(source.id);
+  assert.deepEqual(preview.entries.slice(0, 2).map(item => [item.key, item.value, item.changed]), [['rocketbrain.sql.codeStyle', { KEYWORD_CASE: 2 }, true],
+    ['[sql]', { 'editor.wordWrap': 'on', 'editor.tabSize': 4, 'editor.indentSize': 2 }, true]]);
+  await importer.apply(preview.token, ['rocketbrain.sql.codeStyle', '[sql]']);
+  assert.deepEqual(vscode.updates, [['rocketbrain.sql.codeStyle', { KEYWORD_CASE: 2 }], ['[sql]', { 'editor.wordWrap': 'on', 'editor.tabSize': 4, 'editor.indentSize': 2 }]]);
+  // The same file by hand, which has nothing new now.
+  const again = await importer.chooseAndPreview();
+  assert.deepEqual([again.source, again.entries.filter(item => item.changed).map(item => item.key)], [file, ['[rocketbrain-sqlite]', '[duckdb-sql]', '[rocketbrain-jdbc]']]);
+});
+
 test('cancel does not inspect or change a profile', async t => {
   const file = await fixture(t, '[*]\nindent_size=4');
   const vscode = fakeVSCode(file);

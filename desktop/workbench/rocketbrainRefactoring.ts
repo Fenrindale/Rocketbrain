@@ -34,6 +34,8 @@ export interface InplaceRequest {
 	edits: InplaceEdit[]; names: [number, number][]; primary: number;
 	// Where the caret stands afterwards: the place of the name with this number, or none to stay at the end of the name.
 	caret?: number;
+	// The name stays selected instead, as Table alias of DataGrip leaves it.
+	isSelected?: boolean;
 	choices?: string[]; marks?: [number, number][];
 	// A declaration that is shown above the name, as it reads now.
 	balloon?: [number, number];
@@ -242,7 +244,7 @@ export function startInplace(editor: ICodeEditor, request: InplaceRequest, root:
 			const edits = composeInplace(text, request.edits, second);
 			if (request.isJoined) editor.popUndoStop(); else editor.pushUndoStop(); editor.executeEdits('rocketbrain.refactoring', edits.map(edit => ({ range: range(edit.start, edit.end), text: edit.text }))); editor.pushUndoStop();
 			const to = request.names[request.caret ?? request.primary], moved = second.filter(edit => edit.start < to[0] || edit.start === to[0] && edit.end === to[0]).reduce((sum, edit) => sum + edit.text.length - (edit.end - edit.start), 0);
-			const spot = model.getPositionAt(to[0] + moved + (request.caret === undefined ? now.length : 0)); editor.setPosition(spot); editor.revealPositionInCenterIfOutsideViewport?.(spot);
+			const spot = model.getPositionAt(to[0] + moved + (request.caret === undefined ? now.length : 0)); if (request.isSelected) editor.setSelection(range(to[0] + moved, to[0] + moved + now.length)); else editor.setPosition(spot); editor.revealPositionInCenterIfOutsideViewport?.(spot);
 		} else { if (selections.length) editor.setSelections(selections); editor.setScrollTop(scroll.top); editor.setScrollLeft(scroll.left); }
 		if (action !== 'more') editor.focus();
 		settle({ action: action === 'done' && !good ? 'cancel' : action, name: now, options: chosenOptions.map(option => option.id), ...changed ? { changed } : {} });

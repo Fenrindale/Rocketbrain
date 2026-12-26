@@ -295,9 +295,13 @@ async function activate(context) {
     getMode: () => workspaceMode, desktop, declarationCommandRegistered: desktop
   });
   if (desktop) context.subscriptions.push(...require('./typed-pairs').registerTypedPairs(vscode));
+  // Reformat Code for SQL (docs/desktop-05020-sql-layout.md). What it asks for is there when it lays something out.
+  const { createSqlFormatter, dialectFinder } = require('./db/sql-code-style');
+  const sqlFormatter = createSqlFormatter(vscode, { modesOf: document => sqlAnalysis?.catalogOf(document)?.sqlMode,
+    dialectOf: dialectFinder({ database, analysisOf: () => sqlAnalysis, fileDialect: uri => sqlFileDialect(uri), providerOf: document => savedProfileOf(database.consoleSourceId(document))?.provider }) });
   if (desktop) require('./desktop-editor-shortcuts').registerDesktopEditorShortcuts(vscode, context,
     { getSqlOptions: () => sqlAnalysis?.snapshot(), dialectOf: document => database.liveConsoleDialect(document) ?? (database.describeEditorFile(document.uri) ? 'mysql' : sqlFileDialect(document.uri)),
-      inspectJavaSurround: async options => activeJavaSourceAnalysis?.inspectSurround(options),
+      sqlFormatter, inspectJavaSurround: async options => activeJavaSourceAnalysis?.inspectSurround(options),
       onScratchCreated: () => dataGripFiles.refresh(), getMode: () => workspaceMode === 'datagrip' ? 'database' : 'java' });
   context.subscriptions.push(navigation);
   if (desktop) context.subscriptions.push(require('./desktop-recent-working-tree').registerRecentWorkingTreeChanges(vscode));
@@ -450,7 +454,7 @@ async function activate(context) {
     database, virtualActive: sqlAnalysis.virtualActive, onDidChangeAnalysis: sqlAnalysis.onDidChange
   });
   context.subscriptions.push(sqlCollations);
-  const sqlEditing=require('./db/sql-editing-vscode').registerSqlEditing(context,vscode,{database,sqlAnalysis,sources:database.sources,
+  const sqlEditing=require('./db/sql-editing-vscode').registerSqlEditing(context,vscode,{database,sqlAnalysis,formatter:sqlFormatter,sources:database.sources,
     captureDeclarationReference:objectSources.captureDeclarationReference,openDesigner:dbAuthoring.openDesigner});
   context.subscriptions.push(sqlEditing);
   const schemaRename=require('./db/schema-vscode').registerSchemaRename(context,vscode,{database,sqlAnalysis});
@@ -467,7 +471,7 @@ async function activate(context) {
       return undefined;
     } }));
   // A console or a file of a data source speaks the engine of it (MySQL for MySQL and MariaDB); any other file the dialect of SQL Dialects.
-  if (desktop) context.subscriptions.push(require('./db/sql-refactoring-vscode').registerSqlRefactorings(vscode, { database, sqlAnalysis,
+  if (desktop) context.subscriptions.push(require('./db/sql-refactoring-vscode').registerSqlRefactorings(vscode, { database, sqlAnalysis, formatter: sqlFormatter,
     dialectOf: document => database.liveConsoleDialect(document) ?? (database.describeEditorFile(document.uri) ? 'mysql' : sqlFileDialect(document.uri)) }));
   // Evaluate Expression… of a console (docs/desktop-04780-evaluate-expression.md).
   if (desktop) context.subscriptions.push(require('./db/sql-evaluate-vscode').registerSqlEvaluate(vscode, { database, sqlAnalysis, ddlTables: async document => dbConnections.ddlSources?.tables(document) ?? [],

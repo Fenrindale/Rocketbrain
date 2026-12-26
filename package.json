@@ -4901,17 +4901,25 @@
             }
           }
         },
+        "rocketbrain.sql.codeStyle": {
+          "type": "object",
+          "additionalProperties": { "type": ["integer", "boolean", "string"] },
+          "default": {},
+          "description": "Editor | Code Style | SQL: how Reformat Code lays SQL out. It holds the settings that differ from the usual ones, under the names that they have in the code style files of DataGrip, such as KEYWORD_CASE. The indents are the editor settings of the language SQL."
+        },
         "rocketbrain.sql.formatting.style": {
           "type": "string",
           "enum": ["expanded", "compact"],
           "default": "expanded",
-          "description": "Choose whether ordinary SQL clauses wrap onto new lines or use compact spacing. Stored-program block indentation follows the SQL editor settings."
+          "description": "Whether the clauses of a query stand on lines of their own.",
+          "deprecationMessage": "Use rocketbrain.sql.codeStyle (Editor | Code Style | SQL)."
         },
         "rocketbrain.sql.formatting.keywordCase": {
           "type": "string",
           "enum": ["preserve", "upper", "lower"],
           "default": "preserve",
-          "description": "Change the case of recognized statement, clause and stored-program block keywords. Identifier and literal spelling stays exact."
+          "description": "The case that Reformat Code gives to keywords.",
+          "deprecationMessage": "Use rocketbrain.sql.codeStyle (Editor | Code Style | SQL)."
         },
         "rocketbrain.localSqlAssistant.endpoint": {
           "type": "string",

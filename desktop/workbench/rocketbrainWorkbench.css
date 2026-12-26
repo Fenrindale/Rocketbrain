@@ -7755,7 +7755,8 @@
    tab strip, and an option table beside a preview that reach the edges of the page and fill it down to the buttons. */
 .monaco-workbench.rb-workbench .rb-settings-content:has(> .rb-sql-code-style) { display: flex; flex-direction: column; padding-bottom: 0; }
 .monaco-workbench.rb-workbench .rb-sql-code-style { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-.monaco-workbench.rb-workbench .rb-sql-scheme-row { display: flex; align-items: center; gap: 4px; }
+.monaco-workbench.rb-workbench .rb-sql-scheme-row { position: relative; display: flex; align-items: center; gap: 4px; }
+.monaco-workbench.rb-workbench .rb-sql-scheme-row > .rb-cs-menu { top: 28px; left: 257px; }
 .monaco-workbench.rb-workbench .rb-sql-scheme-label { margin-right: 6px; }
 .monaco-workbench.rb-workbench .rb-sql-scheme {
 	display: inline-flex; align-items: center; gap: 6px; box-sizing: border-box; width: 200px; height: 30px; padding: 0 8px;
@@ -7770,6 +7771,7 @@
 	width: 26px; height: 24px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: inherit;
 }
 .monaco-workbench.rb-workbench .rb-sql-scheme-actions:disabled { opacity: .5; }
+.monaco-workbench.rb-workbench .rb-sql-scheme-actions:not(:disabled):hover { background: var(--vscode-toolbar-hoverBackground); }
 .monaco-workbench.rb-workbench .rb-sql-set-from {
 	align-self: flex-end; margin: 4px 0 0; padding: 0; border: 0; background: transparent; font: inherit; line-height: 17px;
 }
@@ -7783,7 +7785,6 @@
 .monaco-workbench.rb-workbench .rb-sql-format-row { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; }
 .monaco-workbench.rb-workbench .rb-sql-disable-formatting,
 .monaco-workbench.rb-workbench .rb-sql-preview-dialect { display: inline-flex; align-items: center; gap: 8px; }
-.monaco-workbench.rb-workbench .rb-sql-disable-formatting { opacity: .7; }
 .monaco-workbench.rb-workbench .rb-sql-preview-dialect > select { width: 163px; height: 30px; }
 .monaco-workbench.rb-workbench .rb-sql-tab-row { position: relative; display: flex; align-items: center; margin-top: 6px; }
 .monaco-workbench.rb-workbench .rb-sql-tabs { display: flex; flex: 1 1 auto; min-width: 0; overflow: hidden; }
@@ -7833,6 +7834,7 @@
 .monaco-workbench.rb-workbench .rb-sql-option-row.rb-sql-option-selected:not(.rb-sql-option-group) > .rb-sql-option-name {
 	margin-left: 12px; padding-left: 29px;
 }
+.monaco-workbench.rb-workbench .rb-sql-options > .rb-sql-option-fixed > .rb-sql-option-name { opacity: .6; }
 .monaco-workbench.rb-workbench .rb-sql-option-value { opacity: .75; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .monaco-workbench.rb-workbench .rb-sql-option-check { justify-self: start; margin: 0; }
 .monaco-workbench.rb-workbench .rb-sql-option-select {
@@ -7850,7 +7852,7 @@
 .monaco-workbench.rb-workbench .rb-sql-form.rb-sql-form-wide { flex: 1 1 auto; }
 .monaco-workbench.rb-workbench .rb-sql-tab-body-form { border-top: 0; }
 .monaco-workbench.rb-workbench .rb-sql-form-row { display: flex; align-items: center; gap: 10px; }
-.monaco-workbench.rb-workbench .rb-sql-form-label { flex: 0 0 125px; }
+.monaco-workbench.rb-workbench .rb-sql-form-label { flex: 0 0 125px; white-space: nowrap; }
 .monaco-workbench.rb-workbench .rb-sql-form-wide .rb-sql-form-label { flex-basis: 66px; }
 .monaco-workbench.rb-workbench .rb-sql-form-input { width: 64px; height: 30px; box-sizing: border-box; }
 .monaco-workbench.rb-workbench .rb-sql-form-wide .rb-sql-form-input { width: 349px; }

@@ -7,14 +7,15 @@ const { writeStep } = require('./one-step-edit');
 const { sqlBlockDestination } = require('./db/sql-format-script');
 const { registerDesktopSurround } = require('./desktop-surround-selection');
 const { reindentEditorLines } = require('./desktop-reindent-lines');
+const { createSqlFormatter } = require('./db/sql-code-style');
 const { unwrapChoices } = require('./java/unwrap');
 const { askEditor, hearEngines, missingEngine } = require('./java/engine-client');
 const { missingFormatter, missingImports } = require('./project-reformat-vscode');
 
-function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () => undefined, dialectOf = () => undefined,
+function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () => undefined, dialectOf = () => undefined, sqlFormatter = createSqlFormatter(vscode, { dialectOf }),
   onScratchCreated = () => {}, getMode = () => 'java' } = {}) {
   const history = clipboardHistory(vscode.env.clipboard);
-  // A console has the dialect of its data source. The options above are those of the workspace, and Reindent Lines writes only for MySQL.
+  // A console has the dialect of its data source. The options above are those of the workspace.
   const surroundSelection = registerDesktopSurround(vscode, document => dialectOf(document) ?? getSqlOptions(document)?.dialect);
   const command = (id, action) => vscode.commands.registerCommand('rocketbrain.editor.' + id, action);
   const execute = (id, ...args) => vscode.commands.executeCommand(id, ...args);
@@ -237,7 +238,7 @@ function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () =>
     command('rememberClipboardText', text => history.remember(text)),
     command('pasteFromHistory', pasteFromHistory),
     command('toggleCase', toggleCase),
-    command('reindentLines', () => reindentEditorLines(vscode, getSqlOptions)),
+    command('reindentLines', () => reindentEditorLines(vscode, sqlFormatter)),
     command('scratchFile', scratchFile),
     command('newNearbyFile', newNearbyFile),
     command('surroundSelection', surroundSelection),

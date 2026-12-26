@@ -1,8 +1,7 @@
 'use strict';
 
 const { sourceLayout, sourceTokens } = require('./sql-analysis');
-const { delimiterDirective, formatProgram, programStatementGroups, splitFormatScript } = require('./sql-format-script');
-const { formatSql } = require('./sql-format');
+const { delimiterDirective, isProgram, programStatementGroups, splitFormatScript } = require('./sql-format-script');
 
 const word = token => token?.kind === 'word' ? token.upper : '';
 const symbol = (token, value) => token?.kind === 'symbol' && token.value === value;
@@ -52,9 +51,7 @@ function scriptStatements(source, options, allowIncompleteParentheses = false) {
     // Client delimiters protect compound bodies. Without them, the first inner semicolon otherwise looks final.
     const program = (word(tokens[0]) === 'CREATE' && tokens.some(token => storedPrograms.has(word(token)))) ||
       (word(tokens[0]) === 'BEGIN' && word(tokens[1]) === 'NOT' && word(tokens[2]) === 'ATOMIC');
-    if (program) {
-      formatProgram(text, { ...options, keywordCase: 'preserve', indent: ' ', eol: '\n' });
-    }
+    if (program) isProgram(text, options);
     return { ...span, text, tokens, nonCode, program, codeStart: span.start + tokens[0].start,
       codeEnd: span.start + tokens.at(-1).end };
   });
@@ -173,6 +170,18 @@ function repairProgramStatement(source, selection, options) {
   return { program, proposed, inserted: punctuation.length };
 }
 
+/** A statement of a text as options.layout, the formatter of the window, lays it out. What it changes around the statement is left alone. */
+function laidOut(text, start, end, options) {
+  let statement = text.slice(start, end);
+  try {
+    for (const edit of [...options.layout?.(text, start, end) ?? []].reverse()) {
+      if (edit.start < start || edit.end > end || edit.end === start) continue;
+      statement = statement.slice(0, edit.start - start) + edit.text + statement.slice(edit.end - start);
+    }
+  } catch { return text.slice(start, end); /* The completion itself needs no layout. */ }
+  return statement;
+}
+
 function planProgramCompletion(source, options, unit, proposed, inserted) {
   const { group, index, selected } = unit;
   if (compoundHeads.has(selected.kind) || !validProgramUnit(proposed, selected, options)) return;
@@ -180,10 +189,7 @@ function planProgramCompletion(source, options, unit, proposed, inserted) {
   const through = selected.through - inserted;
   const lineEnding = options.eol ?? (source.includes('\r\n') ? '\r\n' : '\n');
   const old = source.slice(start, through);
-  const original = proposed.slice(start, selected.through);
-  let formatted = original;
-  try { formatted = formatSql(original, { ...options, eol: lineEnding }); }
-  catch { /* The verified punctuation can still be added without formatter changes. */ }
+  const formatted = laidOut(proposed, start, selected.through, options);
   const edits = formatted === old ? [] : [{ start, end: through, text: formatted }];
   const delta = formatted.length - old.length;
   const following = group[index + 1];
@@ -252,16 +258,7 @@ function completeStatement(source, selection, options) {
     const indent = /^[ \t]*/.exec(source.slice(firstLineStart, span.codeStart))[0];
     const lineEnding = options.eol ?? (source.includes('\r\n') ? '\r\n' : '\n');
     const oldText = source.slice(span.codeStart, end);
-    let completed = oldText + punctuation;
-    try {
-      const formatOptions = { ...options, eol: lineEnding };
-      if (span.delimiter === ';') completed = formatSql(completed, formatOptions);
-      else {
-        const body = completed.slice(0, -span.delimiter.length);
-        const formatted = span.program ? formatProgram(body, formatOptions) : formatSql(body + ';', formatOptions).slice(0, -1);
-        if (formatted !== undefined) completed = formatted + span.delimiter;
-      }
-    } catch { /* Completion may still add syntax when the formatter cannot preserve this statement. */ }
+    const completed = laidOut(source.slice(0, end) + punctuation + source.slice(end), span.codeStart, end + punctuation.length, options);
     const edits = [];
     let caret;
     if (sameLineCode) {

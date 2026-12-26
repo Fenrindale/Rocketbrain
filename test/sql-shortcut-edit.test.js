@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { completeStatement, moveStatement, moveElement } = require('../src/db/sql-shortcut-edit');
+const { layout } = require('../src/db/sql-layout');
 
 const options = { dialect: 'mysql', sqlMode: [] };
 const cursor = (source, part, inside = 0) => {
@@ -50,17 +51,23 @@ test('SQL completion uses the editor line ending for one-line source and places 
   }
 });
 
-test('SQL completion closes CREATE TABLE and formats only the active statement with the document line endings', () => {
+const laidOut = given => (text, from, to) => layout(text, { dialect: 'mysql', options: { KEYWORD_CASE: 2 }, from, to, ...given }).edits;
+
+test('SQL completion closes CREATE TABLE and lays out only the active statement with the document line endings', () => {
   const table = 'create table audit_example(id INT, label VARCHAR(40)';
   const selected = { anchor: table.length, active: table.length };
-  const plan = completeStatement(table, selected, { ...options, keywordCase: 'upper' });
-  assert.equal(apply(table, plan), 'CREATE table audit_example(id INT, label VARCHAR(40));\n');
+  const plan = completeStatement(table, selected, { ...options, layout: laidOut() });
+  assert.equal(apply(table, plan), 'CREATE TABLE audit_example\n(\n    id    INT,\n    label VARCHAR(40)\n);\n');
   const source = 'SELECT     1;\r\nselect  id from audit_example';
   const active = { anchor: source.length, active: source.length };
-  const formatted = completeStatement(source, active, { ...options, keywordCase: 'upper' });
+  const formatted = completeStatement(source, active, { ...options, layout: laidOut() });
   const result = apply(source, formatted);
   assert.equal(result, 'SELECT     1;\r\nSELECT id\r\nFROM audit_example;\r\n');
   assert.equal(formatted.active, result.length);
+  // In a routine the statement has the indent of its block, and a layout that fails leaves the completion alone.
+  const routine = 'DELIMITER $$\nCREATE PROCEDURE p()\nBEGIN\n    IF 1 THEN\n        select  id from audit_example where ABS(id\n    END IF;\nEND$$\nDELIMITER ;', inside = cursor(routine, 'ABS(id', 6);
+  assert.equal(apply(routine, completeStatement(routine, inside, { ...options, layout: laidOut() })), routine.replace('select  id from audit_example where ABS(id', 'SELECT id FROM audit_example WHERE ABS(id);\n        '));
+  assert.equal(apply(source, completeStatement(source, active, { ...options, layout: () => { throw Error('no layout'); } })), source + ';\r\n');
 });
 
 test('SQL statement completion leaves ambiguous or incomplete SQL untouched', () => {

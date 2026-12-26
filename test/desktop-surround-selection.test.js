@@ -596,7 +596,7 @@ test('SQL in the editor is read in the dialect of its console', async () => {
   // What the workspace says counts only for a text that has no dialect of its own.
   assert.equal(await run(temporary, { getSqlOptions: () => ({ dialect: 'sqlserver' }) }), '(select code from #crates;)|\nselect 2;');
   assert.equal(await run(temporary, { dialectOf: () => 'mysql', getSqlOptions: () => ({ dialect: 'sqlserver' }) }), '(select code from #crates;\nselect 2;)|');
-  // The extension hands over the rule of its neighbours, and not a new answer for all: Reindent Lines writes only for MySQL.
+  // The extension hands over the rule of its neighbours, and not a new answer for all.
   const extension = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/extension.js'), 'utf8'), wired = /registerDesktopEditorShortcuts\(vscode, context,\s*\{ getSqlOptions: \(\) => sqlAnalysis\?\.snapshot\(\), dialectOf: (document => .*),\n/u.exec(extension)?.[1];
   assert.ok(wired); assert.equal(extension.split(`dialectOf: ${wired}`).length > 2, true, 'the same as the other SQL features');
 });

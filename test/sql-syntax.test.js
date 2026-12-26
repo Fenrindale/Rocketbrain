@@ -58,8 +58,9 @@ create type mood as enum ('sad', 'ok')
 create table part_1 partition of part for values from ('2026-01-01') to ('2027-01-01')
 alter table t alter column n type bigint using n::bigint, alter column n set not null, add constraint positive check (n > 0)
 comment on table t is 'x'
-copy t from stdin
-do $$ begin perform 1; end $$`,
+do $$ begin perform 1; end $$
+select a.id from only (t) a join only (app.u) on true
+copy t from stdin`,
   sqlserver: `create table dbo.t (id int identity(1, 1) primary key, name nvarchar(50) not null, total as (n * 2) persisted, made datetime2 default sysdatetime())
 select top (10) with ties id, [odd name], n'x' as y from dbo.t with (nolock) where name like N'a[bc]%' order by made desc
 select t.id, x.what from dbo.t t outer apply (select top 1 what from log l where l.t_id = t.id order by l.id desc) x
@@ -264,12 +265,20 @@ test('names, labels and values that only one dialect writes', () => {
 
 test('rare forms of daily statements have a tree', () => {
   for (const [dialect, texts] of Object.entries({
-    postgresql: ['with recursive r as (select 1 as id) search breadth first by id set a cycle id set b to 1 default 0 using c select id, a, b, c from r', 'update t set tags[1:2] = null, lines[1].amount = 2', "select normalize('a', nfc), 'b' is nfkc normalized", 'alter table if exists t rename to u'],
-    oracle: ['select xmlelement("a", n) from t', "select chr(65 using nchar_cs), translate('a' using nchar_cs) from dual", 'with function f return number is begin return 1; end; procedure p is begin null; end; q as (select 1 as a from dual) select f, a from q', 'create trigger tr after logon on database begin null; end;', 'create trigger tr before drop on app.schema begin null; end;'],
-    sqlserver: ['create trigger tr on database for drop_table as select 1', 'create trigger tr on all server for logon as select 1', 'drop trigger tr on database', 'select identity(int, 1, 1) as id into u from t', 'alter table t add constraint c check (a > 0), default 1 for a, b datetime2 not null, period for system_time (b, d)'],
-    mysql: ["select get_format(date, 'eur')", 'select timestampdiff(month, a, b) from t'], h2: ["select date_trunc('month', d), convert(a, int) from t", "create trigger tr before insert on t for each row call \"app.Trigger\"", 'call 1 + 2', 'alter table t add constraint c foreign key (a) references u (b) on delete cascade nocheck']
+    postgresql: ['with recursive r as (select 1 as id) search breadth first by id set a cycle id set b to 1 default 0 using c select id, a, b, c from r', 'update t set tags[1:2] = null, lines[1].amount = 2', "select normalize('a', nfc), 'b' is nfkc normalized", 'select a[2:array_length(a, 1)], a[1:n - 1], a[1:b.c] from t', 'alter table if exists t rename to u'],
+    oracle: ['select xmlelement("a", n) from t', "select chr(65 using nchar_cs), translate('a' using nchar_cs) from dual", 'with function f return number is begin return 1; end; procedure p is begin null; end; q as (select 1 as a from dual) select f, a from q', 'create trigger tr after logon on database begin null; end;', 'create trigger tr before drop on app.schema begin null; end;', 'call grow(1) into :x'],
+    sqlserver: ['create trigger tr on database for drop_table as select 1', 'create trigger tr on all server for logon as select 1', 'drop trigger tr on database', 'select identity(int, 1, 1) as id into u from t', 'alter table t add constraint c check (a > 0), default 1 for a, b datetime2 not null, period for system_time (b, d)', 'insert into t (a) select a from (delete from u output deleted.a where b = 1) as d (a) where a > 5'],
+    mysql: ["drop user if exists 'solo'@'%', 'other'", "drop role solo@localhost", "select get_format(date, 'eur')", 'select timestampdiff(month, a, b) from t'], h2: ["select date_trunc('month', d), convert(a, int) from t", "create trigger tr before insert on t for each row call \"app.Trigger\"", 'call 1 + 2', 'alter table t add constraint c foreign key (a) references u (b) on delete cascade nocheck']
   })) for (const text of texts) { const list = read(text, dialect); assert.equal(list.length, 1, text); assert.ok(list[0].tree, `${dialect}: ${text}`); }
   const names = tree => { const found = []; walk(tree, node => { if (node.kind === 'cte') found.push(...(node.made ?? []).map(({ value }) => value)); }); return found; }; assert.deepEqual(names(read('with recursive r as (select 1 as id) search breadth first by id set a cycle id set b to 1 default 0 using c select 1 from r', 'postgresql')[0].tree), ['a', 'b', 'c']);
+});
+
+test('what a template or a client puts into a text is one word with the letters beside it', () => {
+  const placeholders = (text, dialect) => { const { tokens, statements } = parseScript(text, { dialect }); assert.ok(statements.every(({ tree }) => tree), `${dialect}: ${text}`); return tokens.filter(({ kind }) => kind === 'parameter').map(({ value }) => value); };
+  for (const dialect of ['mysql', 'postgresql', 'oracle', 'sqlserver', 'sqlite']) assert.deepEqual(placeholders('select a_${x}, ${y}_b from ${s}.t_${z}_1 where b = ${v}${w}', dialect), ['a_${x}', '${y}_b', '${s}', 't_${z}_1', '${v}${w}']);
+  // In MySQL a comment begins with #.
+  for (const dialect of ['postgresql', 'oracle', 'sqlserver', 'sqlite']) assert.deepEqual(placeholders('select #{a} from #{t}', dialect), ['#{a}', '#{t}']);
+  assert.deepEqual(placeholders('select a from $(db).dbo.t where b = $(value)', 'sqlserver'), ['$(db)', '$(value)']); assert.deepEqual(placeholders('select f$(1) from t$', 'oracle'), []);
 });
 
 test('a name that is still being typed takes no word of the statement', () => {
@@ -320,8 +329,101 @@ test('large texts are read in time', () => {
   assert.equal(read(many, 'postgresql').filter(({ tree }) => tree).length, 2000); assert.ok(read(`insert into t (a, b) values ${Array.from({ length: 12_000 }, (_, at) => `(${at}, 'x')`).join(', ')};`, 'mysql')[0].tree);
   // Nobody writes these; they may stay without a tree, but must not hold up the editor.
   for (const text of [`select ${'('.repeat(30_000)}1${')'.repeat(30_000)}`, `select ${'case when a then '.repeat(5000)}`, `select ${'1 + '.repeat(20_000)}1`, `select ${'(select '.repeat(5000)}`]) read(text, 'mysql');
+  read(`select id from t ${'join u '.repeat(5000)}`, 'postgresql');
   // Usually about 200 ms; the bound is wide for a busy machine.
   assert.ok(performance.now() - started < 5000);
 });
 
 test('Node is what the trees are made of', () => { const [{ tree }] = read('select 1', 'mysql'); assert.ok(tree instanceof Node); });
+
+test('A DELETE whose FROM stands on the next line begins a statement although no semicolon stands before it', () => {
+  for (const dialect of ['mysql', 'postgresql', 'oracle', 'sqlserver', 'sqlite']) {
+    const text = 'select 1\ndelete\nfrom shelf\nwhere id = 2;', statements = read(text, dialect); assert.deepEqual(statements.map(({ start, end }) => text.slice(start, end)), ['select 1', 'delete\nfrom shelf\nwhere id = 2'], dialect); assert.equal(statements[1].tree.kind, 'delete');
+  }
+  // PostgreSQL allows a column with this name.
+  assert.equal(read('select id,\n       delete\nfrom shelf', 'postgresql').length, 1);
+});
+
+test('definitions of SQL Server go on in a line that begins with WITH, SET or a granted right', () => {
+  for (const text of ["create login gardener\nwith password = 'x', check_policy = off", 'alter database garden\nset recovery simple', 'grant\nselect,\ninsert\non shelf to gardener', 'alter index ix_name on shelf\nrebuild\nwith (fillfactor = 80)', 'create statistics st on shelf (name)\nwith fullscan']) {
+    const statements = read(`${text}\nselect 1`, 'sqlserver'); assert.deepEqual(statements.map(({ start, end }) => `${text}\nselect 1`.slice(start, end)), [text, 'select 1']); assert.equal(statements[0].tree.kind, 'other');
+  }
+  // These begin a statement of their own.
+  for (const [first, second] of [['create synonym s for shelf', 'with q as (select 1 as a) select a from q'], ['alter login gardener disable', 'set nocount on'], ['create user u for login l', 'insert into shelf (id) values (1)']]) assert.equal(read(`${first}\n${second}`, 'sqlserver').length, 2, second);
+});
+
+test('what stands between the columns of an index and its WHERE, and rare changes of tables', () => {
+  const [{ tree }] = read('create unique index ix on shelf (name) include (id) nulls not distinct with (fillfactor = 70) tablespace fast where id > 5', 'postgresql'); assert.equal(tree.where?.kind, 'binary');
+  assert.equal(read('alter table shelf drop unused columns', 'oracle')[0].tree.actions[0].word, 'OTHER'); assert.equal(read('alter table shelf add column height integer default 0 before name', 'hsqldb')[0].tree.actions[0].column.kind, 'column-definition');
+});
+
+test('the statements that a schema is made with are read one by one, and stay a plain statement where one of them is not understood', () => {
+  const text = 'create schema garden create table bed (id int) create view v as select id from bed grant select on v to solo';
+  for (const dialect of ['postgresql', 'oracle', 'sqlserver', 'hsqldb']) { const statements = read(text, dialect); assert.equal(statements.length, 1, dialect); assert.equal(statements[0].tree.kind, 'create-schema'); assert.deepEqual(statements[0].tree.elements.map(({ kind }) => kind), ['create-table', 'create-view', 'other'], dialect); }
+  assert.equal(read('create schema garden authorization solo', 'postgresql')[0].tree.kind, 'other');
+  // SQL Server knows only tables, views and privileges in it.
+  assert.deepEqual(read('create schema garden create table bed (id int) create index by_id on bed (id)', 'sqlserver').map(({ tree }) => tree.kind), ['create-schema', 'create-index']);
+  assert.deepEqual(read('create schema garden grant create table, create view to solo create view v as select 1 a', 'sqlserver')[0].tree.elements.map(({ kind }) => kind), ['other', 'create-view']);
+});
+
+test('definitions that only one database knows', () => {
+  const [{ tree: drop }] = read('drop index ix_a on bed, ix_b on plant', 'sqlserver'); assert.deepEqual([drop.targets[0], drop.on, ...drop.more].map(({ parts }) => parts.length), [1, 1, 1, 1]);
+  assert.equal(read('rename user solo to other', 'mysql')[0].tree.kind, 'other'); assert.equal(read('rename column bed.size to width', 'derby')[0].tree.kind, 'other');
+  assert.equal(read('create spatial index ix on bed (place) using geometry_grid with (bounding_box = (0, 0, 1, 1))', 'sqlserver')[0].tree.items.length, 1);
+  const words = (text, dialect) => read(text, dialect)[0].tree.columns[0].constraints.map(({ word }) => word);
+  assert.deepEqual(words("create foreign table far (a int options (column_name 'x') not null) server srv", 'postgresql'), ['OTHER', 'NOT NULL']);
+  assert.deepEqual(words('create table bed (a int unique nulls not distinct with (fillfactor = 70) not null)', 'postgresql'), ['UNIQUE', 'NOT NULL']);
+  assert.deepEqual(words('create table bed (a int check a > 2 not null)', 'h2'), ['CHECK', 'NOT NULL']);
+});
+
+test('ALTER TABLE with the words of MariaDB and MySQL before and behind the table', () => {
+  const changes = (text, dialect) => { const [{ tree }] = read(text, dialect); return [tree.kind, text.slice(tree.target?.start, tree.target?.end), ...tree.actions?.map(({ word }) => word) ?? []]; };
+  assert.deepEqual(changes('alter online table bed add column width int, drop column size', 'mariadb'), ['alter-table', 'bed', 'ADD', 'DROP']);
+  assert.deepEqual(changes('alter online ignore table bed add column width int', 'mariadb'), ['alter-table', 'bed', 'ADD']);
+  assert.deepEqual(changes('alter ignore table bed add unique (name)', 'mysql'), ['alter-table', 'bed', 'ADD']);
+  assert.deepEqual(changes('alter table bed wait 5 add column width int', 'mariadb'), ['alter-table', 'bed', 'ADD']);
+  assert.deepEqual(changes('alter table bed nowait drop column width', 'mariadb'), ['alter-table', 'bed', 'DROP']);
+  assert.deepEqual(changes('alter table bed rename to wait', 'mariadb'), ['alter-table', 'bed', 'RENAME']);
+});
+
+test('the rows behind COPY … FROM STDIN; are one piece up to their end, and no statements', () => {
+  const rows = "1\tO'Neil; select\n2\t\\N\n\\.", text = `copy plant (id, name) from stdin;\n${rows}\n\nselect 1;`, { tokens, statements, open } = parseScript(text, { dialect: 'postgresql' });
+  assert.deepEqual([statements.length, open, statements.every(({ tree }) => tree)], [2, false, true]); assert.deepEqual(tokens.filter(({ isData }) => isData).map(({ kind, start, end }) => [kind, text.slice(start, end)]), [['end', rows]]);
+  // Without rows, from a file, and in another dialect there are none.
+  for (const [other, dialect] of [['copy plant from stdin;\n\nselect 1;', 'postgresql'], ["copy plant from 'x';\nselect 1;", 'postgresql'], ['select 1 from stdin;\nselect 1;', 'postgresql'], ['select 1 from stdin;\nselect 1;', 'mysql']]) { const own = parseScript(other, { dialect }); assert.equal(own.statements.length, 2, other); assert.ok(!own.tokens.some(({ isData }) => isData), other); }
+});
+
+test('a list whose first element is a query is a list', () => {
+  for (const dialect of ['mysql', 'postgresql', 'sqlite', 'sqlserver', 'oracle', 'h2']) {
+    const of = text => read(`select 1 from t where a in ${text}`, dialect)[0].tree.body.where; assert.deepEqual([of('((select 1 from u), 2)').items.length, of('((select 1 from u) + 1)').items.length, of('(select 1 from u)').query.kind], [2, 1, 'subquery'], dialect);
+  }
+});
+
+test('an UPDATE of SQL Server that cannot be read keeps its SET, but not a second one', () => {
+  const parts = text => parseScript(text, { dialect: 'sqlserver' }).statements.map(({ start, end }) => text.slice(start, end));
+  assert.deepEqual(parts('update plant\nset height = 1\nwhere;'), ['update plant\nset height = 1\nwhere']); assert.deepEqual(parts('update plant\nset height =\nset nocount on'), ['update plant\nset height =', 'set nocount on']);
+});
+
+test('the log of a materialized view of Oracle is no view, and a view may be called LOG', () => {
+  const kinds = text => read(text, 'oracle').map(({ tree }) => tree.kind);
+  assert.deepEqual(kinds('create materialized view log on bed with rowid, sequence (id, width) including new values'), ['other']); assert.deepEqual(kinds('create materialized view log as select id from bed'), ['create-view']);
+});
+
+test('COLLATE behind a default belongs to the column in SQLite', () => {
+  const [{ tree }] = read("create table bed (id integer, name text not null default 'x' collate nocase)", 'sqlite'), { constraints } = tree.columns[1];
+  assert.deepEqual(constraints.map(({ word }) => word), ['NOT NULL', 'DEFAULT', 'COLLATE']); assert.equal(constraints[1].value.kind, 'string');
+});
+
+test('an index hint ends at the comma before the next table', () => {
+  const [{ tree }] = read('select p.id from plant p use index (by_kind), use index (by_bed), bed b where p.bed_id = b.id', 'mysql');
+  assert.deepEqual(tree.body.from.items.map(({ alias, parts }) => alias?.name ?? alias?.value ?? parts.at(-1).name), ['p', 'b']);
+});
+
+test('the fields of an interval stand behind an expression of Oracle', () => {
+  const text = 'select (last_day - first_day) day (3) to second (2) as d, (last_day - first_day) year to month from plant', [{ tree }] = read(text, 'oracle'), [first, second] = tree.body.items;
+  assert.equal(first.expression.kind, 'interval'); assert.equal(part(text, first.expression), '(last_day - first_day) day (3) to second (2)'); assert.equal(first.alias.value, 'd'); assert.equal(part(text, second.expression), '(last_day - first_day) year to month');
+});
+
+test('what a client puts in braces is as long as these', () => {
+  const text = "select {fn concat('a', 'b')}, {d '2026-01-01'} from bed", { items } = read(text, 'postgresql')[0].tree.body; assert.deepEqual(items.map(({ expression }) => part(text, expression)), ["{fn concat('a', 'b')}", "{d '2026-01-01'}"]);
+});

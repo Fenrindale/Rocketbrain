@@ -22,7 +22,7 @@ async function runSqlEditingChecks(api,vscode,checks) {
     const baseline=await query(editor);
     assert.equal(Number(baseline.result.rows[0][0]),2);
     assert.equal(await vscode.commands.executeCommand('rocketbrain.sql.format'),true);
-    assert.match(editor.document.getText(),/\r?\nFROM rb_spring_person p\r?\nJOIN rb_spring_department d\r?\n\s+ON/);
+    assert.match(editor.document.getText(),/\r?\nFROM rb_spring_person p\r?\n +JOIN rb_spring_department d ON p\.department_id = d\.id\r?\n/);
     assert.deepEqual((await query(editor)).result.rows,baseline.result.rows);
     const draft=await open('');
     assert.equal(await api.sqlEditing.insert(draft,{prefix:'rb-select',table:'rb_spring_person'}),true);

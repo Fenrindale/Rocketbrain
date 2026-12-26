@@ -2,7 +2,8 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { javaIndentation, sqlIndentation, reindentEditorLines } = require('../src/desktop-reindent-lines');
+const { javaIndentation, reindentEditorLines } = require('../src/desktop-reindent-lines');
+const { createSqlFormatter } = require('../src/db/sql-code-style');
 
 const join = rows => rows.join('\r\n');
 function apply(source, changes) {
@@ -66,75 +67,6 @@ test('Java indentation draws from the JDT layout but preserves code spacing, tex
   assert.deepEqual(javaIndentation('class X { \\u007d', 'class X { }'), []);
 });
 
-test('SQL indentation preserves delimiters, protected multiline text, comments and compact spacing', () => {
-  const source = join([
-    'DELIMITER $$',
-    'CREATE PROCEDURE observed_indent()',
-    'BEGIN',
-    ' IF 1=1 THEN',
-    '  SELECT CONCAT(',
-    " 'first line",
-    '  DELIMITER invalid some words',
-    " ) literal text',",
-    '  7),',
-    '  15 AS another_item',
-    '   FROM transaction_probe',
-    '   WHERE id>1',
-    '   AND id<5;',
-    '  /* The next line can look like SQL',
-    ' END IF;',
-    '  */',
-    ' ELSE',
-    ' SET @value:=3;',
-    ' END IF;',
-    'END$$',
-    'DELIMITER ;'
-  ]);
-  const expected = join([
-    'DELIMITER $$',
-    'CREATE PROCEDURE observed_indent()',
-    'BEGIN',
-    '\tIF 1=1 THEN',
-    '\t\tSELECT CONCAT(',
-    "\t\t\t'first line",
-    '  DELIMITER invalid some words',
-    " ) literal text',",
-    '\t\t\t7),',
-    '\t\t\t15 AS another_item',
-    '\t\tFROM transaction_probe',
-    '\t\tWHERE id>1',
-    '\t\t\tAND id<5;',
-    '  /* The next line can look like SQL',
-    ' END IF;',
-    '  */',
-    '\tELSE',
-    '\t\tSET @value:=3;',
-    '\tEND IF;',
-    'END$$',
-    'DELIMITER ;'
-  ]);
-  for (const dialect of ['mysql', 'mariadb']) {
-    const options = { dialect, sqlMode: [] };
-    assert.equal(apply(source, sqlIndentation(source, options, '\t')), expected);
-    assert.deepEqual(sqlIndentation(expected, options, '\t'), []);
-  }
-});
-
-test('SQL indentation separates statements and guards unknown quoting, SQL_MODE changes and incomplete programs', () => {
-  const source = join([
-    '  SELECT id,', ' value_text', '  FROM transaction_probe;', '  SELECT id,', '  3 AS marker;'
-  ]);
-  assert.equal(apply(source, sqlIndentation(source, {}, '  ')), join([
-    'SELECT id,', '  value_text', 'FROM transaction_probe;', 'SELECT id,', '  3 AS marker;'
-  ]));
-  assert.deepEqual(sqlIndentation('    SELECT 1;', { dialect: 'oracle' }, '  '), []);
-  assert.deepEqual(sqlIndentation('    SET @@session.sql_mode = \'ANSI_QUOTES\';\n SELECT "quoted" AS name;',
-    { sqlMode: [] }, '  '), []);
-  assert.throws(() => sqlIndentation('    SELECT "mode dependency";', {}, '  '), /ANSI_QUOTES/);
-  assert.throws(() => sqlIndentation('DELIMITER $$\nCREATE PROCEDURE example() BEGIN\n SELECT 1;', {}, '  '), /DELIMITER/);
-  assert.deepEqual(sqlIndentation('    VACUUM;', {}, '  '), []);
-});
-
 function harness(source, languageId, selections, execute) {
   class Range {
     constructor(start, end) { this.start = start; this.end = end; }
@@ -159,7 +91,7 @@ function harness(source, languageId, selections, execute) {
       return true;
     }
   };
-  const vscode = { Range, window: { activeTextEditor: editor }, commands: {
+  const vscode = { Range, window: { activeTextEditor: editor }, workspace: { getConfiguration: () => ({ get: (key, usual) => usual }) }, commands: {
     executeCommand(command, ...args) {
       commands.push([command, ...args]);
       return execute?.(document, editor);
@@ -176,16 +108,38 @@ function selection(line, character, endLine = line, endCharacter = character) {
   };
 }
 
+/** The text after Auto-Indent Lines of all its lines, or of those that a selection holds. */
+async function indented(source, { language = 'sql', dialect = 'mysql', options, selections = [selection(0, 0, source.split('\n').length - 1, 200)] } = {}) {
+  const { vscode, transactions, commands } = harness(source, language, selections);
+  if (options) vscode.window.activeTextEditor.options = options;
+  await reindentEditorLines(vscode, createSqlFormatter(vscode, { dialectOf: () => dialect }));
+  assert.deepEqual(commands, []);
+  assert.ok(transactions.length <= 1);
+  for (const { options: undo } of transactions) assert.deepEqual(undo, { undoStopBefore: true, undoStopAfter: true });
+  return transactions.length ? apply(source, transactions[0].edits) : source;
+}
+
+test('SQL lines get the indent of Reformat Code, and nothing else of them changes', async () => {
+  const source = ['DELIMITER $$', 'CREATE PROCEDURE observed_indent()', 'BEGIN', ' IF 1=1 THEN', '  SELECT CONCAT(', " 'first line", '  DELIMITER invalid some words', " ) literal text',", '  7),',
+    '  15 AS another_item', '   FROM transaction_probe', '   WHERE id>1', '   AND id<5;', ' ELSE', ' SET @value:=3;', ' END IF;', 'END$$', 'DELIMITER ;'].join('\n');
+  const expected = ['DELIMITER $$', 'CREATE PROCEDURE observed_indent()', 'BEGIN', '\tIF 1=1 THEN', '\t\tSELECT CONCAT(', "\t\t\t\t\t   'first line", '  DELIMITER invalid some words', " ) literal text',", '\t\t\t\t\t   7),',
+    '\t\t\t   15 AS another_item', '\t\tFROM transaction_probe', '\t\tWHERE id>1', '\t\t  AND id<5;', '\tELSE', '\t\tSET @value:=3;', '\tEND IF;', 'END$$', 'DELIMITER ;'].join('\n');
+  const options = { tabSize: 4, insertSpaces: false };
+  assert.equal(await indented(source, { options }), expected);
+  assert.equal(await indented(expected, { options }), expected);
+  assert.equal(await indented('  SELECT id,\n value_text\n  FROM transaction_probe;\n\n  SELECT id,\n  3 AS marker;'), 'SELECT id,\n       value_text\nFROM transaction_probe;\n\nSELECT id,\n       3 AS marker;');
+});
+
+test('SQL lines are indented in every dialect, and a statement that cannot be read keeps its lines', async () => {
+  const body = 'BEGIN\nIF n > 0 THEN\nn := 0;\nEND IF;\nEND;', laid = 'BEGIN\n  IF n > 0 THEN\n    n := 0;\n  END IF;\nEND;', options = { tabSize: 8, indentSize: 2, insertSpaces: true };
+  assert.equal(await indented(`CREATE PROCEDURE p AS\n n NUMBER;\n${body}\n/`, { dialect: 'oracle', options }), `CREATE PROCEDURE p AS\n  n NUMBER;\n${laid}\n/`);
+  assert.equal(await indented(' select 1\n   from t;', { language: 'rocketbrain-sqlite', dialect: 'sqlite' }), 'select 1\nfrom t;');
+  assert.equal(await indented("  select 1;\n  select 'open\n   from t;"), "select 1;\n  select 'open\n   from t;");
+});
+
 test('shortcut uses current line and disjoint selections with one undo boundary', async () => {
   const source = 'SELECT CONCAT(\n  2,\n  3),\n  8\n  FROM transaction_probe;';
-  const { vscode, transactions, commands } = harness(source, 'sql', [
-    selection(1, 0, 2, 0), selection(3, 2), selection(3, 2, 3, 3)
-  ]);
-  assert.equal(await reindentEditorLines(vscode, () => ({ dialect: 'mysql', sqlMode: [] })), true);
-  assert.deepEqual(commands, []);
-  assert.equal(transactions.length, 1);
-  assert.deepEqual(transactions[0].options, { undoStopBefore: true, undoStopAfter: true });
-  assert.equal(apply(source, transactions[0].edits), 'SELECT CONCAT(\n    2,\n  3),\n    8\n  FROM transaction_probe;');
+  assert.equal(await indented(source, { selections: [selection(1, 0, 2, 0), selection(3, 2), selection(3, 2, 3, 3)] }), 'SELECT CONCAT(\n               2,\n  3),\n       8\n  FROM transaction_probe;');
 });
 
 test('Java shortcut requests document layout, ignores stale results, and retains stock behavior for other languages', async () => {

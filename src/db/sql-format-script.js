@@ -11,7 +11,6 @@ const word = token => token?.kind === 'word' ? token.upper : '';
 const symbol = (token, value) => token?.kind === 'symbol' && token.value === value;
 const identifier = token => token?.kind === 'identifier' || token?.kind === 'word';
 const mismatch = () => Error('Close or complete the stored-program block before formatting.');
-const keywordText = (text, style) => style === 'upper' ? text.toUpperCase() : style === 'lower' ? text.toLowerCase() : text;
 
 function layout(source, options) {
   return sourceLayout(source, { ...options, formatLayout: true });
@@ -315,42 +314,15 @@ function compoundCreation(source, options) {
   return { type, tokens };
 }
 
-function tokenText(source, tokens, keywords, style) {
-  return tokens.map((token, index) => {
-    const text = source.slice(token.start, token.end);
-    return [token.kind, keywords?.has(index) ? keywordText(text, style) : text];
-  });
-}
-
-function formatProgram(source, options) {
+/** Whether a text is a stored program, or a block of MariaDB. Throws when its blocks do not end where they should. */
+function isProgram(source, options) {
   const { tokens } = layout(source, options);
   const header = programHeader(tokens, options.dialect);
-  if (!header) return undefined;
-  if (header.start < 0 && tokens.some(token => symbol(token, ';'))) throw mismatch();
-  const { lines, keywords } = header.start < 0 ? { lines: new Map(), keywords: new Set() } :
-    blockLayout(tokens, header.start, header.anonymous);
-  for (const index of header.keywords) keywords.add(index);
-  const pieces = [];
-  let previous = 0;
-  for (const [index, token] of tokens.entries()) {
-    const depth = lines.get(index);
-    const preceding = tokens[index - 1]?.end;
-    if (depth !== undefined && /^[ \t\r\n]*$/.test(source.slice(preceding, token.start))) {
-      pieces.push(source.slice(previous, preceding), options.eol, options.indent.repeat(depth));
-      previous = token.start;
-    }
-    if (keywords.has(index) && options.keywordCase !== 'preserve') {
-      pieces.push(source.slice(previous, token.start), keywordText(token.value, options.keywordCase));
-      previous = token.end;
-    }
-  }
-  pieces.push(source.slice(previous));
-  const formatted = pieces.join('');
-  if (JSON.stringify(tokenText(source, tokens, keywords, options.keywordCase)) !== JSON.stringify(tokenText(formatted, layout(formatted, options).tokens))) {
-    throw Error('Formatting would change stored-program tokens.');
-  }
-  return formatted;
+  if (!header) return false;
+  if (header.start >= 0) blockLayout(tokens, header.start, header.anonymous);
+  else if (tokens.some(token => symbol(token, ';'))) throw mismatch();
+  return true;
 }
 
-module.exports = { formatProgram, splitFormatScript, delimiterDirective, compoundCreation, clientStatementAt,
-  selectedClientStatement, keywordText, sqlBlockDestination, programStatementGroups, storedProgramLayout };
+module.exports = { isProgram, splitFormatScript, delimiterDirective, compoundCreation, clientStatementAt,
+  selectedClientStatement, sqlBlockDestination, programStatementGroups, storedProgramLayout };

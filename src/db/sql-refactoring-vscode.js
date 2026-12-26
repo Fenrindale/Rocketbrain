@@ -14,6 +14,7 @@ const { SQL_DIALECTS } = require('./sql-dialect-mappings');
 
 const { caretOnStatement } = require('./query-execution-settings');
 const { localName } = require('./sql-local-names');
+const { changed, codeStyleOf, createSqlFormatter, keywordCaseOf } = require('./sql-code-style');
 const SUBQUERY_AT_CARET = 'rocketbrain.sql.subqueryAtCaret';
 // Execute to File is in the Run menu and in the SQL editor menu only with the caret on a statement (docs/desktop-04520-run-menu-by-sql-editor.md).
 const STATEMENT_AT_CARET = 'rocketbrain.sql.statementAtCaret';
@@ -30,12 +31,12 @@ const DIALECT_AT_CARET = 'rocketbrain.sql.caretDialect';
 const EXTRACT_ROUTINE_CHECK = 'rocketbrain.sql.extractRoutine.check';
 
 const LONG_TEXT = 30_000;
-function registerSqlRefactorings(vscode, { database, sqlAnalysis, dialectOf = () => undefined }) {
+function registerSqlRefactorings(vscode, { database, sqlAnalysis, dialectOf = () => undefined, formatter = createSqlFormatter(vscode, { dialectOf }) }) {
   const workspaceSignature = registerWorkspaceRoutineSignature(vscode, database, sqlAnalysis);
   let disposed = false;
   // "with" and "as" of a new CTE follow the keyword case of the SQL formatter; DataGrip wrote them in lower case. It belongs to the
   // window: read for a file, as at each letter and caret move, it costs a line in the log.
-  const cteOptions = () => ({ keywordCase: vscode.workspace.getConfiguration('rocketbrain.sql').get('formatting.keywordCase', 'preserve') });
+  const cteOptions = () => ({ keywordCase: keywordCaseOf(codeStyleOf(vscode)) });
   const subqueryAt = (document, selection) => prepareSubqueryAsCte(document.getText(),
     { start: document.offsetAt(selection.start), end: document.offsetAt(selection.end) }, cteOptions());
   // Inline… works on the caret alone, as in DataGrip; a selection is read at its active end.
@@ -124,6 +125,10 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis, dialectOf = ()
     }
   }
 
+  /** The changes of a refactoring with the layout of what they made, as DataGrip lays the statement out (docs/desktop-05020-sql-layout.md). A text that cannot be read keeps the plain changes. */
+  function laidOut(source, changes) {
+    try { return formatter.withLayout(source.document, changes, source.editor.options); } catch { return { edits: changes, placeOf: at => at }; }
+  }
   function apply(source, changes) {
     source.assertEditor();
     return source.editor.edit(builder => {
@@ -358,9 +363,11 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis, dialectOf = ()
     const source = frame(), prepared = aliasAt(source.document, source.selection);
     if (!prepared) throw Error('Place the caret on a table of the data source that has no alias.');
     source.assertSource();
-    if (!isRocketbrainDesktop(vscode)) return apply(source, prepared.edits);
+    // The style may put the alias into quotes, which stay when it is typed over.
+    const { edits, placeOf } = laidOut(source, prepared.edits), made = changed(source.document.getText(), edits), names = prepared.names.map(([start, end]) => { const at = placeOf(start), from = at + (/["`[]/u.test(made[at] ?? '') ? 1 : 0); return [from, from + end - start]; });
+    if (!isRocketbrainDesktop(vscode)) return apply(source, edits);
     return vscode.commands.executeCommand('rocketbrain.desktop.refactoring.inplace', { uri: String(source.document.uri), version: source.document.version, kind: 'alias',
-      edits: prepared.edits, names: prepared.names, primary: prepared.primary, sign: 'comments', keep: true });
+      edits, names, primary: prepared.primary, sign: 'comments', keep: true, isSelected: true });
   }
 
   const introduceCurrent = mode => {
@@ -388,7 +395,7 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis, dialectOf = ()
   // it stood for. One undo takes it back.
   async function inlineHere(source, prepared) {
     if (!prepared) throw Error('Place the caret on a table alias or on a CTE that is used once.');
-    const applied = await apply(source, prepared.changes);
+    const applied = await apply(source, laidOut(source, prepared.changes).edits);
     return { status: applied ? 'applied' : 'not-applied', kind: prepared.kind, name: prepared.name };
   }
   // Subquery as CTE is on only with the caret or the selection in a parenthesized SELECT, and Inline… only at what can be

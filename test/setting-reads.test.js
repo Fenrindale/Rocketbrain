@@ -74,7 +74,7 @@ test('no letter typed in a console reads a setting against its scope', async t =
 });
 
 test('the SQL formatter and Extract Subquery as CTE follow the keyword case, which belongs to the window', async t => {
-  const { document, errors, found, type, vscode, warned } = await desktop(t, { 'rocketbrain.sql.formatting.keywordCase': 'upper' });
+  const { document, errors, found, type, vscode, warned } = await desktop(t, { 'rocketbrain.sql.codeStyle': { KEYWORD_CASE: 2 } });
   for (const letter of 'select * from (select id from shelf') await type(letter);
   document.text += ') s'; document.version++; warned.length = 0;
   assert.match(found.format[0].provideDocumentFormattingEdits(document, { tabSize: 2, insertSpaces: true })[0].newText, /^SELECT/u);

@@ -102,13 +102,17 @@ function registerLiveTemplates(vscode, { isDesktop = false, releaseOf = () => 25
     },
     /** A template has ended. Answers how its code is laid out in the style of the file. The line of the caret keeps its blanks. */
     async finish(request) {
-      const run = running.get(request?.id); if (!run) return []; running.delete(request.id); const { template, document } = run;
-      if (!request.format || !template.reformat || document.isClosed || familyOf(document.languageId) !== 'java' || !Number.isSafeInteger(request.start) || !Number.isSafeInteger(request.end)) return [];
+      const run = running.get(request?.id); if (!run) return []; running.delete(request.id); const { template, document } = run, family = familyOf(document.languageId);
+      if (!request.format || !template.reformat || document.isClosed || !['java', 'sql'].includes(family) || !Number.isSafeInteger(request.start) || !Number.isSafeInteger(request.end)) return [];
+      // The engine of Java takes its time, which one line is not worth.
+      if (family === 'java' && !document.getText().slice(request.start, request.end).includes('\n')) return [];
       const range = new vscode.Range(document.positionAt(request.start), document.positionAt(request.end)), caret = document.positionAt(request.caret ?? request.end).line, options = editorOf(document)?.options ?? {}, version = document.version;
-      const edits = await vscode.commands.executeCommand('vscode.executeFormatRangeProvider', document.uri, range, { tabSize: Number(options.tabSize) || 4, insertSpaces: options.insertSpaces !== false });
+      const edits = await vscode.commands.executeCommand('vscode.executeFormatRangeProvider', document.uri, range, { tabSize: Number(family === 'sql' && options.indentSize || options.tabSize) || 4, insertSpaces: options.insertSpaces !== false });
       if (!Array.isArray(edits) || document.version !== version) return [];
       return edits.filter(edit => edit.range.start.isAfterOrEqual(range.start) && edit.range.end.isBeforeOrEqual(range.end) && !(document.lineAt(caret).isEmptyOrWhitespace && edit.range.start.line <= caret && edit.range.end.line >= caret))
-        .map(edit => ({ start: document.offsetAt(edit.range.start), end: document.offsetAt(edit.range.end), text: edit.newText }));
+        .map(edit => ({ start: document.offsetAt(edit.range.start), end: document.offsetAt(edit.range.end), text: edit.newText }))
+        // The blank before the caret waits for what is typed there: where |;
+        .filter(({ start, end, text }) => text || !(start < request.caret && end >= request.caret));
     },
     /** The templates that fit at a place: for the list of Insert Live Template, or those that go around code. */
     list(request) {

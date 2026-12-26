@@ -24,6 +24,7 @@ const SERVER_STARTS = words('SELECT INSERT UPDATE DELETE MERGE WITH DECLARE SET 
 const MORE_STARTS = words('WITH SET USE CALL EXPLAIN REPLACE');
 // WITH GRANT OPTION, ON COMMIT DELETE ROWS, TO BEFORE DROP, GRANT CREATE TABLE, SHOW CREATE TABLE
 const GOES_ON = words('WITH COMMIT BEFORE AFTER GRANT REVOKE AUDIT NOAUDIT PRIVILEGES ACTIONS SHOW');
+const LEADS = words('AS UNION ALL DISTINCT EXCEPT INTERSECT MINUS'), GIVERS = words('GRANT REVOKE DENY ,');
 const OTHER = words('SHOW GRANT REVOKE COMMENT ANALYZE ANALYSE VACUUM PRAGMA LOCK UNLOCK OPTIMIZE REPAIR CHECK CHECKSUM FLUSH KILL INSTALL UNINSTALL RESET DISCARD CHECKPOINT CLUSTER REINDEX LISTEN NOTIFY UNLISTEN COPY PREPARE ATTACH DETACH ' +
   'PURGE FLASHBACK AUDIT NOAUDIT ASSOCIATE HANDLER CACHE CHANGE STOP RESTART SHUTDOWN IMPORT BACKUP RESTORE DBCC WAITFOR RECONFIGURE DENY SECURITY REFRESH REASSIGN MOVE SIGNAL RESIGNAL GET REVERT ENABLE DISABLE SYSTEM EXCHANGE');
 const LINES = words('PROMPT SHOW SPOOL REM REMARK DEFINE UNDEFINE VARIABLE VAR WHENEVER COLUMN COL ACCEPT CONNECT CONN DISCONNECT PAUSE TTITLE BTITLE BREAK COMPUTE HOST START TIMING CLEAR EXIT QUIT');
@@ -40,13 +41,23 @@ class Routines extends Definitions {
     }
     if (has.has('TEMPORARY') || has.has('TEMP') || has.has('PRIVATE')) { if (this.server || this.oracle && !has.has('GLOBAL') && !has.has('PRIVATE')) this.fail(); props.temporary = true; } if (has.has('MATERIALIZED')) props.materialized = true; if (has.has('UNIQUE')) props.unique = true; if (this.server && has.has('FULLTEXT')) props.isFullText = true; const kind = this.token?.kind === 'word' ? this.token.upper : '';
     switch (kind) {
-      case 'TABLE': this.take(); return has.has('VIRTUAL') ? this.virtualTable(token, props) : this.createTable(token, props); case 'VIEW': this.take(); return this.createView(token, props); case 'INDEX': this.take(); return this.createIndex(token, props);
+      case 'TABLE': this.take(); return has.has('VIRTUAL') ? this.virtualTable(token, props) : this.createTable(token, props); case 'VIEW': if (this.oracle && props.materialized && this.next(1, 'LOG') && this.next(2, 'ON')) break; this.take(); return this.createView(token, props); case 'INDEX': this.take(); return this.createIndex(token, props);
       case 'PROCEDURE': case 'PROC': case 'FUNCTION': this.take(); return this.createRoutine(token, kind === 'FUNCTION' ? 'FUNCTION' : 'PROCEDURE', props); case 'TRIGGER': this.take(); return this.createTrigger(token, props);
       case 'EVENT': if (this.mysql) { this.take(); props.target = this.definitionTarget(props); this.passTo('DO'); this.take(); return this.node('create-routine', token.start, { token, what: 'EVENT', parameters: [], ...props, body: this.bareBody() }); } break;
       case 'PACKAGE': if (this.oracle || this.mysql) { this.take(); return this.package(token, props); } break; case 'RULE': if (this.postgres) this.passRule(); break; case 'TYPE': case 'DOMAIN': this.take(); return this.createType(token, props, kind === 'DOMAIN'); default:
     }
     // CREATE SCHEMA a CREATE TABLE b … of PostgreSQL and Oracle is one statement.
-    if (!kind) this.fail(); return kind === 'SCHEMA' && (this.postgres || this.oracle) ? this.other(token, 'CREATE', 'GRANT', 'REVOKE') : this.other(token);
+    if (!kind) this.fail(); return kind === 'SCHEMA' && (this.postgres || this.oracle || this.server || this.dialect === 'hsqldb') ? this.createSchema(token) : this.other(token);
+  }
+  /** The statements in it are read on their own, each up to the next one; where one of them is not understood nothing of any is. */
+  createSchema(token) {
+    const { at, tokens } = this, elements = [], isPrivilege = () => { const { upper, value } = tokens[this.at - 1]; return GIVERS.has(upper || value); };
+    // SQL Server knows only tables, views and privileges in it: another CREATE is a statement of its own.
+    const isApart = () => this.server && this.is('CREATE') && !this.next(1, 'TABLE', 'VIEW') && !isPrivilege(), isNew = () => this.is('CREATE', 'GRANT', 'REVOKE') && !this.next(1, 'OPTION') && !(this.server && (isApart() || isPrivilege()));
+    // A query behind AS, UNION or the queries of a WITH goes on, though its SELECT begins a line.
+    const pass = () => { let isLed = false; while (!this.isOver && !isNew()) { const before = tokens[this.at - 1]?.upper, isOn = LEADS.has(before) || isLed && this.is('SELECT'); if (this.is('WITH') && before === 'AS') isLed = true; else if (this.is('SELECT')) isLed = false; if (isApart()) return; if (!isOn && !this.is('CREATE', 'GRANT', 'REVOKE') && (this.server ? this.startsLine() && this.startsStatement() : this.isNext())) return; if (this.symbol('(') && this.token.close) this.skipParens(); else this.take(); } };
+    pass(); const props = { token, word: 'CREATE', elements }; if (!isNew()) return this.node('other', token.start, { token, word: 'CREATE' });
+    try { while (!this.isOver && isNew()) { const from = this.at; this.take(); pass(); const to = this.at; this.at = from; if (to < tokens.length) this.tokens = tokens.slice(0, to); elements.push(this.statement()); if (this.at !== to) this.fail(); this.tokens = tokens; } return this.node('create-schema', token.start, props); } catch (error) { if (error !== unknown) throw error; this.tokens = tokens; this.at = at; return this.other(token, 'CREATE', 'GRANT', 'REVOKE'); }
   }
   /** CREATE RULE … DO ALSO (INSERT …; UPDATE …): goes over the parenthesis, whose semicolons end nothing. Nobody reads what new and old mean in it. */
   passRule() {
@@ -54,12 +65,14 @@ class Routines extends Definitions {
     if (this.symbol('(')) { let depth = 0; for (let end = this.at; this.tokens[end] && this.tokens[end].kind !== 'end'; end++) { const { kind, value } = this.tokens[end]; if (kind !== 'symbol') continue; if (value === '(') depth++; else if (value === ')' && --depth === 0) { this.at = end + 1; return; } } } this.at = at;
   }
   alter() {
-    const token = this.take(); this.isAlter = !this.is('SESSION', 'SYSTEM', 'SEQUENCE'); if (this.accept('TABLE')) return this.alterTable(token); if ((this.server || this.mysql) && this.is('PROCEDURE', 'PROC', 'FUNCTION', 'TRIGGER', 'VIEW', 'DEFINER', 'ALGORITHM', 'SQL')) { const { at } = this, made = this.attempt(() => this.create(token, true)); if (made) return made; this.at = at; }
+    const token = this.take(); this.isAlter = !this.is('SESSION', 'SYSTEM', 'SEQUENCE'); if (this.mysql) { const { at } = this; if (this.dialect === 'mariadb') this.accept('ONLINE'); this.accept('IGNORE'); if (!this.is('TABLE')) this.at = at; } if (this.accept('TABLE')) return this.alterTable(token); if ((this.server || this.mysql) && (this.is('PROCEDURE', 'PROC', 'FUNCTION', 'TRIGGER', 'VIEW', 'DEFINER', 'ALGORITHM', 'SQL') || this.mysql && this.is('EVENT'))) { const { at } = this, made = this.attempt(() => this.create(token, true)); if (made) return made; this.at = at; }
     // ALTER EXTENSION x DROP TABLE t, ALTER VIEW v ALTER COLUMN a: such a line goes on with the same change.
     if (this.is('DEFAULT')) return this.other(token, 'GRANT', 'REVOKE'); return this.is('EXTENSION', 'PUBLICATION', 'SUBSCRIPTION', 'OPERATOR') ? this.other(token, 'DROP') : this.other(token);
   }
-  package(token, props) { props.isBody = Boolean(this.accept('BODY')); props.target = this.definitionTarget(props); this.passTo('IS', 'AS'); this.take(); props.declarations = this.declarations('END', 'BEGIN'); if (this.is('BEGIN')) props.body = this.block(); else { this.expect('END'); if (this.isName()) props.endName = this.take(); } this.acceptSymbol(';'); return this.node('package', token.start, { token, ...props }); }
+  package(token, props) { props.isBody = Boolean(this.accept('BODY')); props.target = this.definitionTarget(props); if (this.mysql) this.passMariaHead(); else { this.passTo('IS', 'AS'); this.take(); } props.declarations = this.declarations('END', 'BEGIN', ...this.mysql ? ['SET', 'SELECT', 'INSERT', 'CALL'] : []); if (this.is('BEGIN')) props.body = this.block(); else { if (!this.is('END')) { const { start } = this.token; props.body = this.node('block', start, { isBare: true, declarations: [], body: this.statements('END'), handlers: [] }); } this.expect('END'); if (this.isName()) props.endName = this.take(); } this.acceptSymbol(';'); return this.node('package', token.start, { token, ...props }); }
 
+  /** MariaDB has a package without AS, too. */
+  passMariaHead() { for (;;) { if (this.accept('COMMENT')) this.take(); else if (this.is('SQL') && this.next(1, 'SECURITY')) this.at += 3; else break; } this.accept('IS', 'AS'); }
   createRoutine(token, what, props) {
     Object.assign(props, { token, what, target: this.definitionTarget(props) }); if (this.server && this.symbol(';') && this.kindAt(1) === 'number') this.at += 2; this.routineHead(props);
     if (this.oracle || this.mysql && this.is('AS', 'IS')) { if (this.is('IS', 'AS')) { this.take(); this.oracleBody(props); } else if (this.isOver) return this.node('create-routine', token.start, props); else this.fail(); return this.node('create-routine', token.start, props); }
@@ -95,8 +108,9 @@ class Routines extends Definitions {
       else if (this.is('RETURN')) { const { start } = this.token, own = this.take(), value = this.expression(); props.body = this.node('block', start, { isBare: true, declarations: [], body: [this.node('return', start, { token: own, value })], handlers: [] }); }
       else if (this.is('SET')) { this.take(); this.path(); if (this.accept('FROM')) { this.take(); continue; } if (!this.accept('TO')) this.expectSymbol('='); this.list(() => this.take()); } else if (this.symbol('(')) this.skipParens(); else this.take();
     }
-    // Only these two languages are SQL; the text of the others is a program or the name of one.
-    if (body && !['sql', 'plpgsql'].includes(props.language ?? 'sql')) props.isExternal = true; else if (body) props.body = this.quotedBody(body, props.language ?? 'sql'); return this.node('create-routine', token.start, props);
+    // Only these two languages are SQL; the text of the others is a program or the name of one. Without the word LANGUAGE the text itself says which one it is.
+    const language = props.language ?? (body?.inside && /^\s*(?:begin|declare|<<)/iu.test(this.text.slice(...body.inside)) ? 'plpgsql' : 'sql');
+    if (body && language !== 'sql' && language !== 'plpgsql') props.isExternal = true; else if (body) props.body = this.quotedBody(body, language); return this.node('create-routine', token.start, props);
   }
   /** The body of a routine of PostgreSQL, which it takes as a text. In simple quotes it stays one, as in the original, which looks only into $$ … $$. */
   quotedBody(token, language) {
@@ -118,7 +132,7 @@ class Routines extends Definitions {
   only() { const before = this.options; this.options = { ...before, isRoutine: true }; try { return this.routineStatement(); } finally { this.options = before; } }
   /** PROCEDURE or FUNCTION inside a block, a package or the WITH of a query. */
   localRoutine(isListed = false) {
-    const token = this.take(), { start } = this.token ?? this.fail(), props = { token, what: token.upper, isLocal: true, target: this.node('table', start, { parts: [this.name()] }) }; this.routineHead(props); if (this.accept('IS', 'AS')) this.oracleBody(props); else if (!isListed) this.expectSymbol(';'); return this.node('create-routine', token.start, props);
+    const token = this.take(), { start } = this.token ?? this.fail(), props = { token, what: token.upper, isLocal: true, target: this.node('table', start, { parts: [this.name()] }) }; this.routineHead(props); if (this.accept('IS', 'AS')) this.oracleBody(props); else { if (this.mysql && !this.symbol(';')) props.body = this.bareBody(); if (!isListed) this.expectSymbol(';'); } return this.node('create-routine', token.start, props);
   }
 
   parameters(end) {
@@ -147,8 +161,10 @@ class Routines extends Definitions {
     for (;;) {
       if (this.is('REFERENCING')) { this.take(); while (this.is('NEW', 'OLD', 'PARENT')) { const word = this.take(); this.accept('ROW', 'TABLE'); this.accept('AS'); const name = this.name(); props.names[word.upper] = name.value; props.renamed[word.upper] = { word, name }; } }
       else if (this.is('FOR')) { this.take(); this.accept('EACH'); props.level = this.expect('ROW', 'STATEMENT').upper; } else if (this.is('WHEN')) { this.take(); props.condition = this.expression(); }
-      else if (this.is('FOLLOWS', 'PRECEDES')) { this.take(); this.list(() => this.path()); } else if (this.is('NOT', 'DEFERRABLE', 'INITIALLY', 'DEFERRED', 'IMMEDIATE', 'ENABLE', 'DISABLE', 'FORWARD', 'REVERSE', 'CROSSEDITION')) this.take(); else break;
+      else if (this.is('FOLLOWS', 'PRECEDES')) { this.take(); this.list(() => this.path()); } else if (this.is('NOT', 'DEFERRABLE', 'INITIALLY', 'DEFERRED', 'IMMEDIATE', 'ENABLE', 'DISABLE', 'FORWARD', 'REVERSE', 'CROSSEDITION')) this.take(); else if (this.dialect === 'h2' && this.is('QUEUE', 'NOWAIT')) { if (this.take().upper === 'QUEUE') this.take(); } else break;
     }
+    // The class of a trigger of H2 may stand there as a text.
+    if (this.dialect === 'h2' && this.accept('AS')) { props.source = this.prefix(); return this.node('create-trigger', token.start, props); }
     if (this.is('EXECUTE') || this.is('CALL')) { this.take(); this.accept('FUNCTION', 'PROCEDURE'); props.call = this.kindAt() === 'string' ? this.prefix() : this.dialect === 'h2' && this.isName() && !this.symbol('(', 1) ? this.node('string', this.token.start, { token: this.take() }) : this.named(); return this.node('create-trigger', token.start, props); }
     if (this.oracle && this.is('COMPOUND')) { props.body = this.compound(); this.acceptSymbol(';'); return this.node('create-trigger', token.start, props); }
     if (this.oracle) { props.body = this.block(); this.acceptSymbol(';'); } else props.body = this.bareBody(); return this.node('create-trigger', token.start, props);
@@ -182,8 +198,8 @@ class Routines extends Definitions {
     if (this.server) this.passServer(); else while (!this.isOver) { if (this.symbol('(') && this.token.close) this.skipParens(); else this.at++; } return this.unknownNode(at);
   }
   passServer() {
-    // The ELSE and END of a CASE are no end of a block.
-    let cases = 0; do { if (this.symbol('(') && this.token.close) this.skipParens(); else { if (this.is('CASE')) cases++; else if (cases && this.is('END')) cases--; this.at++; } } while (!this.isOver && !(this.startsLine() && (this.startsStatement() || !cases && this.is('END', 'ELSE'))));
+    // The ELSE and END of a CASE are no end of a block, and the first SET behind UPDATE is no statement.
+    let cases = 0, isOpen = this.is('UPDATE'); do { if (this.symbol('(') && this.token.close) this.skipParens(); else { if (this.is('CASE')) cases++; else if (cases && this.is('END')) cases--; else if (this.is('SET')) isOpen = false; this.at++; } } while (!this.isOver && !(this.startsLine() && (this.startsStatement() && !(isOpen && this.is('SET')) || !cases && this.is('END', 'ELSE'))));
   }
   /** SQL Server needs no semicolon between statements: this tells whether one begins here. */
   startsStatement() { const { token } = this; return token !== undefined && (token.kind === 'word' && SERVER_STARTS.has(token.upper) || this.isLabel()); }
@@ -401,8 +417,8 @@ class Routines extends Definitions {
     }
     if (SERVER_STARTS.has(upper) || OTHER.has(upper) && !this.symbol('.', 1)) return this.statement(); return this.fail();
   }
-  /** What an IF or a WHILE of SQL Server governs: one statement, or a block. */
-  serverPart() { while (this.isLabel()) { this.take(); this.take(); } if (!this.token) this.fail(); return [this.serverStatement()]; }
+  /** What an IF or a WHILE of SQL Server governs: one statement, or a block. A long chain of ELSE IF is a nest of them, so more of them are let through than of anything else. */
+  serverPart() { while (this.isLabel()) { this.take(); this.take(); } if (!this.token) this.fail(); this.parts ??= 0; if (++this.parts > 1000) { this.parts--; throw unknown; } try { return [this.serverStatement()]; } finally { this.parts--; } }
   execute() {
     const token = this.take(), props = { token, arguments: [] }; if (this.server && this.is('AS')) return this.other(token); if (this.symbol('(')) { this.take(); props.value = this.expression(); while (this.acceptSymbol(',')) props.arguments.push(this.argument()); this.expectSymbol(')'); if (this.accept('AS')) { this.take(); this.acceptSymbol('='); this.take(); } if (this.accept('AT')) this.path(); return this.node('execute', token.start, props); }
     if (this.kindAt() === 'variable' && this.symbol('=', 1)) { props.result = this.prefix(); this.take(); } if (this.kindAt() === 'variable') props.value = this.prefix(); else { const { start } = this.token ?? this.fail(); props.target = this.node('table', start, { parts: this.path(), named: this.last.end }); if (this.symbol(';') && this.kindAt(1) === 'number') this.at += 2; } this.executeArguments(props); return this.node('execute', token.start, props);
@@ -420,25 +436,29 @@ class Routines extends Definitions {
     if (token.kind === 'symbol' && token.value === '{' && this.next(1, 'CALL')) { this.at += 2; const call = this.named(); this.expectSymbol('}'); return this.node('call-statement', start, { token, call }); } if (this.isLabel() && (this.server || this.mysql)) return this.routineStatement(); if (token.kind !== 'word') this.fail();
     switch (upper) {
       case 'SELECT': case 'WITH': case 'VALUES': case 'TABLE': return this.with(true); case 'FROM': if (this.dialect !== 'duckdb') this.fail(); return this.other(token); case 'UPDATE': if (this.server && this.next(1, 'STATISTICS')) return this.other(this.take()); return this.change(); case 'REPLACE': case 'INSERT': case 'DELETE': case 'MERGE': return this.change();
-      case 'CREATE': case 'RECREATE': return this.create(); case 'ALTER': return this.alter(); case 'DROP': return this.drop(); case 'TRUNCATE': return this.truncate(); case 'RENAME': return this.mysql || this.oracle ? this.rename() : this.fail();
-      case 'USE': this.take(); return this.node('use', start, { token, name: this.name() }); case 'SET': return this.set(); case 'CALL': this.take(); return this.node('call-statement', start, { token, call: this.dialect === 'h2' ? this.expression() : this.named() }); case 'COMMIT': case 'ROLLBACK': case 'SAVEPOINT': case 'RELEASE': case 'ABORT': case 'START': case 'SAVE': return this.oracle && upper === 'START' ? this.line() : this.transaction();
-      case 'END': if (!this.postgres && !this.sqlite) this.fail(); return this.transaction(); case 'EXPLAIN': case 'DESCRIBE': case 'DESC': { this.take(); const { at } = this; if (this.oracle && this.accept('PLAN')) { if (this.accept('SET')) { this.expect('STATEMENT_ID'); this.expectSymbol('='); this.take(); } if (this.accept('INTO')) this.path(); this.expect('FOR'); } while (this.is('ANALYZE', 'VERBOSE', 'EXTENDED', 'QUERY', 'PLAN', 'FOR', 'PARTITIONS') || this.symbol('(') && !this.startsQuery() || this.is('FORMAT') && this.symbol('=', 1)) { if (this.symbol('(')) this.skipParens(); else if (this.is('FORMAT')) this.at += 3; else this.take(); } if (this.isKnownStart() || this.startsQuery()) return this.node('explain', start, { token, statement: this.deeper(() => this.statement()) }); this.at = at; return this.other(token); }
+      case 'CREATE': case 'RECREATE': return this.create(); case 'ALTER': return this.alter(); case 'DROP': return this.isAccount() ? this.other(this.take()) : this.drop(); case 'TRUNCATE': return this.truncate(); case 'RENAME': return this.mysql || this.oracle ? this.rename() : this.dialect === 'derby' ? this.other(this.take()) : this.fail();
+      case 'USE': this.take(); return this.node('use', start, { token, name: this.name() }); case 'SET': return this.set(); case 'CALL': this.take(); return this.node('call-statement', start, { token, call: this.dialect === 'h2' ? this.expression() : this.named(), ...(this.oracle && this.accept('INTO') ? { into: this.expression() } : undefined) }); case 'COMMIT': case 'ROLLBACK': case 'SAVEPOINT': case 'RELEASE': case 'ABORT': case 'START': case 'SAVE': return this.oracle && upper === 'START' ? this.line() : this.transaction();
+      case 'END': if (!this.postgres && !this.sqlite) this.fail(); return this.transaction(); case 'EXPLAIN': case 'DESCRIBE': case 'DESC': { this.take(); const { at } = this; if (this.oracle && this.accept('PLAN')) { if (this.accept('SET')) { this.expect('STATEMENT_ID'); this.expectSymbol('='); this.take(); } if (this.accept('INTO')) this.path(); this.expect('FOR'); } while (this.is('ANALYZE', 'VERBOSE', 'EXTENDED', 'QUERY', 'PLAN', 'FOR', 'PARTITIONS') || this.symbol('(') && !this.startsQuery() || this.is('FORMAT') && this.symbol('=', 1)) { if (this.symbol('(')) this.skipParens(); else if (this.is('FORMAT')) this.at += 3; else this.take(); } if (this.isKnownStart() && this.kindAt(1) !== undefined && this.kindAt(1) !== 'end' && !this.symbol(';', 1) || this.startsQuery()) return this.node('explain', start, { token, statement: this.deeper(() => this.statement()) }); this.at = at; return this.other(token); }
       case 'BEGIN': if (this.oracle || this.next(1, 'NOT')) { const made = this.block(); if (this.oracle) this.acceptSymbol(';'); return made; } if (this.server) return this.serverStatement(); return this.transaction();
       case 'DECLARE': if (this.oracle || this.postgres && this.dialect === 'duckdb') { const made = this.block(); this.acceptSymbol(';'); return made; } if (this.server) return this.declare(); if (this.postgres) { this.take(); const name = this.name(); this.passTo('CURSOR'); this.take(); return this.cursor(start, name); } return this.fail();
       case 'DO': if (this.mysql) { this.take(); return this.node('do', start, { items: this.list(() => this.expression()).items }); } if (this.postgres) { this.take(); let language = 'plpgsql'; if (this.accept('LANGUAGE')) language = this.take().value.toLowerCase(); const body = this.kindAt() === 'string' ? this.take() : this.fail(); if (this.accept('LANGUAGE')) language = this.take().value.toLowerCase(); return this.node('do', start, { token, body: this.quotedBody(body, language) }); } return this.fail();
       case 'EXEC': case 'EXECUTE': if (this.oracle) { if (this.next(1, 'IMMEDIATE')) return this.executeString(); this.take(); return this.node('call-statement', start, { call: this.target() }); } if (this.server) return this.execute(); return this.other(this.take());
-      case 'LOAD': return this.loadData(); case 'FETCH': case 'CLOSE': case 'DEALLOCATE': case 'MOVE': return this.server ? this.serverStatement() : this.other(this.take()); case 'IF': case 'WHILE': case 'LOOP': case 'REPEAT': case 'FOR': case 'CASE': if (this.server || this.dialect === 'mariadb') return this.routineStatement(); return this.fail(); default:
+      case 'LOAD': return this.loadData(); case 'FETCH': case 'CLOSE': case 'DEALLOCATE': return this.server ? this.serverStatement() : this.other(this.take()); case 'IF': case 'WHILE': case 'LOOP': case 'REPEAT': case 'FOR': case 'CASE': if (this.server || this.dialect === 'mariadb') return this.routineStatement(); return this.fail(); default:
     }
     if (this.server && upper === 'BULK' && this.next(1, 'INSERT')) return this.other(this.take());
     if (this.server && !SERVER_STARTS.has(upper) && !OTHER.has(upper)) { // A batch may begin with the name of a procedure.
       if (this.at && this.tokens[this.at - 1].kind !== 'end') this.fail(); const props = { arguments: [], target: this.node('table', start, { parts: this.path(), named: this.last.end }) }; this.executeArguments(props); return this.node('execute', start, props); }
-    if (this.server && SERVER_STARTS.has(upper) && !OTHER.has(upper)) return this.serverStatement(); if (this.oracle && LINES.has(upper) && this.startsLine(token)) return this.line(); if (OTHER.has(upper)) return this.other(this.take()); return this.fail();
+    if (this.server && SERVER_STARTS.has(upper) && !OTHER.has(upper)) return this.serverStatement(); if (this.oracle && LINES.has(upper) && this.startsLine(token)) return this.line(); if (OTHER.has(upper) || this.dialect === 'h2' && (upper === 'SCRIPT' || upper === 'RUNSCRIPT' || upper === 'HELP')) return this.other(this.take()); return this.fail();
   }
   /** A command of SQL*Plus: a line without a semicolon. */
   line() { const token = this.take(), end = this.text.indexOf('\n', token.start); while (this.token && !(this.token.kind === 'end') && (end < 0 || this.token.start < end)) this.at++; return this.node('other', token.start, { word: token.upper, isLine: true }); }
   /** ours: words that go on with the statement even at the start of a line. */
+  /** DROP USER 'gardener'@'%' of MySQL: the name of an account is a string and has a second part. */
+  isAccount() { if (!this.mysql || !this.next(1, 'USER', 'ROLE')) return false; const at = this.next(2, 'IF') && this.next(3, 'EXISTS') ? 4 : 2; return this.kindAt(at) === 'string' || this.tokens[this.at + at + 1]?.value[0] === '@'; }
   other(token, ...ours) {
-    if (this.server) { while (!this.isOver && !(this.startsLine() && this.startsStatement() || this.is('END', 'ELSE'))) { if (this.symbol('(')) this.skipParens(); else this.take(); } } else while (!this.isOver && (this.is(...ours) || !this.isNext())) { if (this.symbol('(') && this.token.close) this.skipParens(); else this.take(); } return this.node('other', token.start, { token, word: token.upper });
+    // A line of SQL Server may go on with WITH (password = …), with the SET of ALTER DATABASE, and with the SELECT that is granted.
+    const isRight = ['GRANT', 'DENY', 'REVOKE'].includes(token.upper), isDatabase = token.upper === 'ALTER' && this.is('DATABASE'), goesOn = () => this.is('WITH') ? !this.startsNext() : this.is('SET') ? isDatabase : isRight && (this.last === token || this.last.value === ',');
+    if (this.server) { while (!this.isOver && !(this.startsLine() && this.startsStatement() && !goesOn() || this.is('END', 'ELSE'))) { if (this.symbol('(')) this.skipParens(); else this.take(); } } else while (!this.isOver && (this.is(...ours) || !this.isNext())) { if (this.symbol('(') && this.token.close) this.skipParens(); else this.take(); } return this.node('other', token.start, { token, word: token.upper });
   }
   transaction() {
     const token = this.take(), props = { token, word: token.upper }; if (this.server) { this.accept('DISTRIBUTED'); if (this.accept('TRAN', 'TRANSACTION', 'WORK')) { if (this.kindAt() === 'variable' || this.isName() && !this.startsStatement() && !this.is('WITH')) props.name = this.take(); if (this.is('WITH') && this.symbol('(', 1)) { this.take(); this.skipParens(); } else if (this.is('WITH') && this.next(1, 'MARK')) { this.at += 2; if (this.kindAt() === 'string') this.take(); } } return this.node('transaction', token.start, props); }

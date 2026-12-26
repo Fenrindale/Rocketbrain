@@ -90,16 +90,24 @@ test('Reformat File opens the recorded dialog and runs the chosen scope', async 
 test('DataGrip Reformat File offers only the SQL options', async () => {
   const editor = { getModel: () => ({ uri: { scheme: 'file', path: '/p/observe.sql' } }),
     getSelection: () => ({ isEmpty: () => true }), getOption: () => false, focus() {} };
-  const workbench = createWorkbench('datagrip', false, 1, [], { activeTextEditorControl: editor });
+  const workbench = createWorkbench('datagrip', false, 1, [], { profileStorage: new Map(), activeTextEditorControl: editor });
   await flush();
   const running = workbench.commandRegistry.getCommand('rocketbrain.desktop.reformatFileDialog').handler({});
   await flush();
   const dialog = workbench.root.querySelector('.rb-dialog-backdrop').children[0];
   assert.equal(dialog.children[0].textContent, 'Reformat File: observe.sql');
   assert.deepEqual(dialog.children[2].children[1].children.map(row => row.children[1].textContent), ['Code cleanup', 'Do not keep line breaks']);
+  assert.deepEqual(dialog.children[2].children[1].children.map(row => [row.children[0].disabled, row.children[0].checked === true]), [[true, false], [false, false]]);
   dialog.children[3].children[1].click();
   await running;
-  assert.equal(workbench.events.filter(event => event[0] === 'command').at(-1)[1], 'editor.action.formatDocument');
+  const commands = () => workbench.events.filter(event => event[0] === 'command').map(event => event[1]);
+  assert.equal(commands().at(-1), 'editor.action.formatDocument'); assert.equal(commands().includes('rocketbrain.sql.dropLineBreaks'), false);
+  // Do not keep line breaks tells the formatter first, and is remembered like the other options.
+  for (const isAgain of [false, true]) {
+    const next = workbench.commandRegistry.getCommand('rocketbrain.desktop.reformatFileDialog').handler({}); await flush();
+    const shown = workbench.root.querySelector('.rb-dialog-backdrop').children[0], box = shown.children[2].children[1].children[1].children[0]; assert.equal(box.checked, isAgain); box.checked = true;
+    shown.children[3].children[1].click(); await next; assert.deepEqual(commands().slice(-2), ['rocketbrain.sql.dropLineBreaks', 'editor.action.formatDocument']);
+  }
   workbench.dispose();
 });
 

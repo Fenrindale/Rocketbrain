@@ -4,6 +4,7 @@ import { inlayHintSettingKeys, inlayHintsText } from './rocketbrainInlayHintsPag
 import { inspectionsText } from './rocketbrainInspectionsPage.js';
 import { disabledIntentionsKey, intentionsText } from './rocketbrainIntentionsPage.js';
 import { recordedPageId, recordedPageSettings, recordedPageText, recordedSettingsPages } from './rocketbrainRecordedPages.js';
+import { sqlCodeStyleSearchText } from './rocketbrainSqlCodeStylePage.js';
 // BEGIN ROCKETBRAIN SETTINGS CATALOG
 export interface RocketbrainQuickListItem { command?: string; separator?: true }
 export interface RocketbrainQuickList { id: string; name: string; description: string; items: RocketbrainQuickListItem[] }
@@ -2043,11 +2044,12 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		{ key: 'fixed:dataEditor.fileLinks', label: 'Local file links', kind: 'checkbox', description: '', section: 'URL Click Settings', fixed: false, indent: true },
 		{ key: 'fixed:dataEditor.assumeHttp', label: 'If no protocol is specified, assume HTTP for URLs', kind: 'checkbox', description: '', section: 'URL Click Settings', fixed: false },
 	] },
-	// Editor > Code Style > SQL > General (rocketbrainSqlCodeStylePage.ts draws the page); Keywords is its one live row.
-	{ id: 'sql-code-style', path: ['Editor', 'Code Style', 'SQL', 'General'], mode: 'database', fields: [
-		{ key: 'rocketbrain.sql.formatting.keywordCase', label: 'Keywords', kind: 'select', description: '',
-			options: [{ value: 'preserve', label: 'Do not change' }, { value: 'lower', label: 'To lower' },
-				{ value: 'upper', label: 'To upper' }] },
+	// Editor > Code Style > SQL > General: rocketbrainSqlCodeStylePage.ts draws the page. Its tables are one setting, and Tabs and Indents belongs to the languages of SQL.
+	{ id: 'sql-code-style', path: ['Editor', 'Code Style', 'SQL', 'General'], mode: 'database', searchText: sqlCodeStyleSearchText, fields: [
+		{ key: 'rocketbrain.sql.codeStyle', label: 'Code style of SQL', kind: 'text', description: '' },
+		{ key: 'editor.insertSpaces', override: 'sql', label: 'Use tab character', kind: 'checkbox', description: '' },
+		{ key: 'editor.tabSize', override: 'sql', label: 'Tab size', kind: 'number', description: '' },
+		{ key: 'editor.indentSize', override: 'sql', label: 'Indent', kind: 'number', description: '' },
 	] },
 	{ id: 'keymap', path: ['Keymap'], fields: [] },
 	// Tools > Actions on Save (rocketbrainActionsOnSavePage.ts draws it); IntelliJ IDEA adds Optimize imports among its rows.

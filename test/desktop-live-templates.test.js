@@ -13,6 +13,8 @@ const { fakeDocument, fakeVscode } = require('./helpers/fake-document');
 const { fakeEditor } = require('./helpers/fake-editor');
 const { ConvertedCommands } = require('./helpers/converted-commands');
 const { registerLiveTemplates } = require('../src/live-templates');
+const { keyOf } = require('../src/live-templates/builtins');
+const { createSqlFormatter } = require('../src/db/sql-code-style');
 
 const workbench = path.join(__dirname, '..', 'desktop', 'workbench'), runtime = browserRuntime(), options = { skip: runtime.skip };
 const contents = `export const ICodeEditorService = 'ICodeEditorService', IUndoRedoService = 'undoRedoService'; export const IContextKeyService = 'IContextKeyService'; export const MessageController = { get: () => undefined };
@@ -181,6 +183,22 @@ test('SQL: names of tables come from the suggestions, the code is laid out when 
   await editor.type('crate'); await editor.key('Tab'); assert.equal(await editor.seen(), 'select count(*)\nfrom crate «alias»\nwhere alias.;'); assert.deepEqual(await editor.rows(), ['c *']); await editor.key('Tab'); assert.equal(await editor.seen(), 'select count(*)\nfrom crate c\nwhere c.|;');
   const laid = await open(t, 'fori|', { run: async (id, _uri, range) => id === 'vscode.executeFormatRangeProvider' ? [{ range: { start: range.start, end: { ...range.start, character: range.start.character + 5, line: range.start.line, isBeforeOrEqual: () => true, isAfterOrEqual: () => true } }, newText: 'for  (' }] : undefined });
   await laid.key('Tab'); await laid.key('Tab'); await laid.type('3'); await laid.key('Tab'); assert.equal(await laid.seen(), 'for  (int i = 0; i < 3; i++) {\n            |\n        }');
+});
+
+test('SQL: a template that has ended has the layout of Reformat Code, and Reformat of the template turns it off', options, async t => {
+  const run = made => async (id, _uri, { start, end }, { tabSize, insertSpaces }) => {
+    if (id !== 'vscode.executeFormatRangeProvider') return undefined; const { document } = made.vscode.window.activeTextEditor, place = offset => document.positionAt(offset);
+    return createSqlFormatter(made.vscode, { dialectOf: () => 'mysql' }).lay(document, document.getText(), { tabSize, insertSpaces }, { from: document.offsetAt(start), to: document.offsetAt(end) }).edits.map(({ start, end, text }) => ({ range: { start: place(start), end: place(end) }, newText: text }));
+  };
+  const write = async (settings, name = 'joinab', words = ['tray', 'lamp', 'a.id=b.id']) => {
+    const held = {}, editor = await open(t, `select  1;\n${name}|`, { settings, head: '', tail: '', file: { languageId: 'sql', path: '/p/a.sql' }, run: (...given) => run(held.made)(...given) }); held.made = editor.made;
+    await editor.key('Tab'); for (const word of words) { await editor.type(word); await editor.key('Tab'); } return editor.seen();
+  };
+  assert.equal(await write({}), 'select  1;\nselect *\nfrom tray a\n         join lamp b on a.id = b.id|;');
+  // The blank before the caret waits for the condition.
+  assert.equal(await write({}, 'del', ['tray']), 'select  1;\ndelete\nfrom tray\nwhere |;'); assert.equal(await write({}, 'upd', ['tray', 'label', '1']), 'select  1;\nupdate tray\nset label = 1\nwhere |;');
+  const own = require('../src/live-templates/builtins').BUILTINS.find(item => item.abbreviation === 'joinab');
+  assert.equal(await write({ 'rocketbrain.liveTemplates': { templates: [{ ...own, of: keyOf(own), reformat: false }] } }), 'select  1;\nselect * from tray a join lamp b on a.id=b.id|;');
 });
 
 test('without the desktop a template is a snippet among the suggestions', async () => {

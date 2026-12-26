@@ -2,26 +2,8 @@
 
 const assert=require('node:assert/strict');
 const test=require('node:test');
-const {formatSql}=require('../src/db/sql-format');
 const {templates,resolveTemplate}=require('../src/db/sql-templates');
 const {sqlQuickFixes}=require('../src/db/sql-quick-fixes');
-
-test('formats MySQL and MariaDB clause spacing without changing quoted text, comments or compound operators',()=>{
-  const sample="SELECT p.id, 'literal FROM; where', p.payload->>'$.a' FROM person p /* keep WHERE */ LEFT OUTER JOIN dept d ON p.dept = d.id WHERE p.id >= 3 ORDER BY p.id;";
-  for(const dialect of ['mysql','mariadb']) {
-    const output=formatSql(sample,{dialect,indent:'    '});
-    assert.equal(output,"SELECT p.id,\n    'literal FROM; where',\n    p.payload->>'$.a'\nFROM person p /* keep WHERE */ LEFT OUTER JOIN dept d\n    ON p.dept = d.id\nWHERE p.id >= 3\nORDER BY p.id;");
-    assert.equal(formatSql(output,{dialect,indent:'    '}),output);
-  }
-});
-
-test('keeps semicolons, CRLF, text quoting and statement boundaries exact',()=>{
-  const sample="SELECT 1 FROM fixture WHERE value = 'it''s;''';\r\n-- second statement\r\nUPDATE fixture SET value = 'new' WHERE id = 1;\r\n";
-  const after=formatSql(sample,{indent:'\t'});
-  assert.equal(after,"SELECT 1\r\nFROM fixture\r\nWHERE value = 'it''s;''';\r\n-- second statement\r\nUPDATE fixture\r\nSET value = 'new'\r\nWHERE id = 1;\r\n");
-  assert.equal(formatSql("DELIMITER $$\nCREATE PROCEDURE f() SELECT 'x'$$"),"DELIMITER $$\nCREATE PROCEDURE f() SELECT 'x'$$");
-  assert.throws(()=>formatSql('SELECT (1 FROM fixture'),/parenthes(?:is|es)|lexical structure/);
-});
 
 test('SQL templates replace context with quoted snippet literals and preserve editable placeholders',()=>{
   const snapshot={database:'db',coverage:{tables:'loaded',columns:'loaded'},tables:[

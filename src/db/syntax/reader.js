@@ -14,7 +14,7 @@ const LINE_STARTS = words('SELECT INSERT UPDATE DELETE CREATE ALTER DROP TRUNCAT
 // What stands behind the first word in the same line where it is certainly no name.
 const OBJECTS = 'TABLE VIEW PROCEDURE PROC FUNCTION TRIGGER PACKAGE MATERIALIZED', SECOND = {
   CREATE: words(`${OBJECTS} OR UNIQUE INDEX TEMP TEMPORARY GLOBAL LOCAL UNLOGGED VIRTUAL PUBLIC EDITIONABLE FULLTEXT SPATIAL BITMAP DEFINER SEQUENCE SCHEMA DATABASE TYPE DOMAIN SYNONYM EXTENSION`), ALTER: words(`${OBJECTS} SESSION`), DROP: words(OBJECTS),
-  TRUNCATE: words('TABLE'), INSERT: words('INTO IGNORE OVERWRITE'), MERGE: words('INTO'), DELETE: words('FROM')
+  TRUNCATE: words('TABLE'), INSERT: words('INTO IGNORE OVERWRITE'), MERGE: words('INTO')
 };
 
 /** A part of a statement: kind, start, end, parent, and what the reader of its kind put in it (nodes, tokens and lists of both). */
@@ -141,6 +141,8 @@ class Reader {
       case 'UPDATE': { if (!isPlain(at + 1) || this.next(offset + 1, 'SET')) return false; for (let step = 2; step < 8; step++) { if (this.next(offset + step, 'SET')) return true; if (!this.symbol('.', offset + step) && !isPlain(at + step) && !this.next(offset + step, 'AS')) return false; } return false; }
       // WITH q AS (, WITH RECURSIVE q (a) AS (
       case 'WITH': { let step = this.next(offset + 1, 'RECURSIVE') ? 2 : 1; if (!isPlain(at + step)) return false; step++; if (this.symbol('(', offset + step)) { const { close } = this.tokens[at + step]; if (!close) return false; step = this.indexOf(close, at + step) - at + 1; } return this.next(offset + step, 'AS') && this.symbol('(', offset + step + 1); }
+      // Reformat Code writes DELETE on a line of its own.
+      case 'DELETE': return next?.upper === 'FROM' && next.kind === 'word' && (isWord || this.startsLine(next) && (this.dialect !== 'postgresql' || this.tokens[at - 1]?.value !== ','));
       default: return isWord && SECOND[token.upper].has(next.upper);
     }
   }

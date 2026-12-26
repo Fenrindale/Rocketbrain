@@ -96,9 +96,10 @@ function createFileSteps(vscode, { isDisposed }) {
     return false;
   }
   async function format(document) {
-    const editor = vscode.workspace.getConfiguration('editor', document);
+    // The width of a step is asked for as the size of a tab, as the editor itself does it.
+    const editor = vscode.workspace.getConfiguration('editor', document), indent = editor.get('indentSize');
     const heard = await hearEngines(document.uri, ['textDocument/formatting', 'textDocument/rangeFormatting'], () => vscode.commands.executeCommand('vscode.executeFormatDocumentProvider', document.uri,
-      { tabSize: editor.get('tabSize', 4), insertSpaces: editor.get('insertSpaces', true) }));
+      { tabSize: typeof indent === 'number' ? indent : editor.get('tabSize', 4), insertSpaces: editor.get('insertSpaces', true) }));
     const edits = await answered(document, heard.answer?.length ? heard.answer : undefined, heard);
     if (!edits) return false;
     const change = new vscode.WorkspaceEdit();

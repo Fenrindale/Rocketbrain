@@ -245,6 +245,9 @@ test('Table alias: the comment sign stands after the name, and Escape keeps the 
   assert.deepEqual(await r.done(), { action: 'done', name: 'su', options: [] }); assert.equal(await see(() => editor.text()), body('su'));
   await see(() => editor.model.undo()); assert.equal(await see(() => editor.text()), text, 'one step back');
   await r.begin(alias); await r.key('Escape'); assert.equal((await r.done()).action, 'done'); assert.equal(await see(() => editor.text()), body('i'));
+  // DataGrip leaves the alias selected.
+  const selected = () => see(() => editor.getModel().getValueInRange(editor.getSelection())); await r.begin({ ...alias, isSelected: true }); await r.type('sum'); await r.key('Enter'); await r.done(); assert.equal(await selected(), 'sum');
+  await r.begin(alias); await r.key('Enter'); await r.done(); assert.equal(await selected(), '');
 });
 
 test('a constant shows its declaration above the name', options, async t => {

@@ -1,9 +1,15 @@
-# MySQL and MariaDB SQL formatting
+# SQL formatting
 
-Use **Rocketbrain: Format SQL** or VS Code’s **Format Document** in a SQL editor. Use **Format Selection** for a self-contained query or select a stored-program definition with its `DELIMITER` lines. The formatter uses the active catalog’s MySQL or MariaDB dialect and SQL modes and follows the editor’s indentation settings.
+Use **Reformat Code** (Ctrl+Alt+L), **Rocketbrain: Format SQL**, or the editor's **Format Document** and **Format Selection** in a SQL editor. The formatter lays out MySQL, MariaDB, PostgreSQL, Oracle, SQL Server, SQLite, H2, HSQLDB, Derby, DuckDB and generic SQL. It reads a console in the dialect of its data source and a file in the one chosen under SQL Dialects, and follows the indents of the editor.
 
-`rocketbrain.sql.formatting.style` defaults to `expanded`, which puts ordinary query clauses on separate lines. `compact` keeps ordinary query clauses on one line where the comment and token layout allows it. `rocketbrain.sql.formatting.keywordCase` defaults to `preserve`. `upper` and `lower` apply to recognized statement, clause and stored-program block keywords.
+It changes white space only, unless a setting asks for another case of words or for quotes around names. Every statement is laid out on its own. After the layout its words, texts and comments are compared with those before; when they differ, or when nothing of the statement can be read, it stays as it was and the status bar says how many statements did. A script may hold `DELIMITER` lines, `GO`, the slash of SQL*Plus, client commands and stored programs. The text between `@formatter:off` and `@formatter:on` stays as it is.
 
-The formatter lays out `BEGIN` blocks, procedural `IF` and `CASE`, labeled `WHILE`, `REPEAT` and `LOOP`, and MariaDB’s `BEGIN NOT ATOMIC`. It recognizes procedure, function, trigger and event definitions. Strings, quoted identifiers, comments, client directives and separators keep their original spelling. Use standalone `DELIMITER` lines between complete statements. Supported separators include `;`, `$$`, `//` and punctuation-led custom markers such as `~commit~`. Formatting is limited to 128 KiB and 100 SQL statements. If a script has malformed quotes, an unsupported executable comment or a block the formatter cannot match, the command leaves the input intact and reports the problem.
+The style is set under **Editor | Code Style | SQL | General** and kept in `rocketbrain.sql.codeStyle`: an object with the settings that differ from the usual ones, under the names of the code style files of DataGrip.
 
-Stored-program definitions are formatted as text in the editor. Test evidence for execution uses the official `mysql` and `mariadb` clients with disposable servers and databases. [MySQL compound statement syntax](https://dev.mysql.com/doc/refman/8.4/en/begin-end.html)
+```json
+"rocketbrain.sql.codeStyle": { "KEYWORD_CASE": 2, "QUERY_EL_COMMA": 1 }
+```
+
+The indents are the editor settings `editor.tabSize`, `editor.indentSize` and `editor.insertSpaces` of the languages `sql`, `rocketbrain-sqlite`, `duckdb-sql` and `rocketbrain-jdbc`. The older settings `rocketbrain.sql.formatting.style` and `rocketbrain.sql.formatting.keywordCase` are moved into the style once. A code style of an IDE or of a project (`.idea/codeStyles/Project.xml`) can be imported under **Import Settings**.
+
+What was measured, what was decided and what remains is in [desktop-05020-sql-layout.md](desktop-05020-sql-layout.md) (Korean).

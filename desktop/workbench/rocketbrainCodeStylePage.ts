@@ -39,7 +39,7 @@ export function codeStyleHeader(host: any, ctx: CodeStyleHeaderContext) {
 		warning.append(icon, text, disable);
 	}
 	const refresh = () => { schemeName.className = `rb-sql-scheme-name${ctx.schemeModified() ? ' rb-sql-scheme-modified' : ''}`; };
-	return { schemeRow, warning, refresh };
+	return { schemeRow, actions, warning, refresh };
 }
 
 // The tabs of a Code Style page. Show Hidden Tabs lists the tabs the strip cannot show, as the originals do; settle takes the button away

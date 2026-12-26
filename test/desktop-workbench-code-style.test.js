@@ -14,7 +14,7 @@ const classes = element => typeof element.className === 'string' ? element.class
 const open = async ({ mode = 'datagrip', values = new Map(), options = { page: 'editor-code-style' } } = {}) => {
   // Values made inside the workbench context have that context's Array, so writes are kept as plain JSON.
   const writes = [];
-  const defaults = new Map([['rocketbrain.sql.formatting.keywordCase', 'preserve'], ['editor.detectIndentation', true], ['files.eol', 'auto'], ['editor.wordWrapColumn', 120],
+  const defaults = new Map([['rocketbrain.sql.codeStyle', {}], ['editor.detectIndentation', true], ['files.eol', 'auto'], ['editor.wordWrapColumn', 120],
     ['editor.rulers', [120]], ['editor.insertSpaces', true], ['editor.tabSize', 4], ['editor.indentSize', 'tabSize']]);
   const configurationService = {
     keys: () => ({ default: [...defaults.keys()] }),

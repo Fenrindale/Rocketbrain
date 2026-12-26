@@ -95,7 +95,7 @@ class Queries extends Expressions {
 
   branch() {
     const { start } = this.token ?? this.fail();
-    if (this.symbol('(')) { if (this.sqlite) this.fail(); this.take(); const query = this.with(); this.expectSymbol(')'); return this.node('group', start, { query }); }
+    if (this.symbol('(')) { if (this.sqlite && !this.isGuess) this.fail(); this.take(); const query = this.with(); this.expectSymbol(')'); return this.node('group', start, { query }); }
     if (this.is('VALUES')) { const token = this.take(); return this.node('values', start, { token, rows: this.list(() => { const from = this.token?.start; this.accept('ROW'); return this.symbol('(') ? this.row(from) : this.server || this.mysql ? this.fail() : this.node('row', from, { items: [this.expression()], commas: [] }); }).items }); }
     if (this.is('TABLE') && !this.symbol('(', 1)) { this.take(); return this.node('table-query', start, { table: this.table() }); }
     return this.select();
@@ -157,7 +157,7 @@ class Queries extends Expressions {
     if (this.postgres) this.accept('STRICT'); props.targets = this.list(() => this.target()).items; return this.node('into', start, props);
   }
   /** What a value goes to: a variable, a field, an element of a list. */
-  target() { const found = this.kindAt() === 'word' || this.kindAt() === 'name' ? this.named() : this.prefix(); let now = found; while (this.symbol('[') || this.symbol('.')) { const next = this.joinedBySign(now, this.token, 0); if (!next) break; now = next; } return ['name', 'variable', 'parameter', 'call', 'index', 'field'].includes(now.kind) ? now : this.fail(); }
+  target() { const found = this.kindAt() === 'word' || this.kindAt() === 'name' ? this.named() : this.prefix(); let now = found; while (this.symbol('[') || this.symbol('.') || this.oracle && this.symbol('(')) { const next = this.joinedBySign(now, this.token, 0); if (!next) break; now = next; } return ['name', 'variable', 'parameter', 'call', 'index', 'field'].includes(now.kind) ? now : this.fail(); }
 
   /** Whether the next word can be an alias that has no AS before it. */
   isAlias(offset = 0) { const token = this.tokens[this.at + offset]; return token !== undefined && !(this.server && !offset && this.isLabel()) && (token.kind === 'name' || token.kind === 'word' && !NO_ALIAS.has(token.upper) && !this.noAlias.has(token.upper) && !this.startsNext(offset)); }
@@ -185,7 +185,7 @@ class Queries extends Expressions {
       let right = this.relation(); if (partition ?? (this.oracle && this.is('PARTITION') && this.next(1, 'BY'))) props.partition = partition ?? this.partitioned();
       // a JOIN b JOIN c ON … ON …: the inner join comes first.
       if (type !== 'CROSS' && !isApply && !props.natural && !this.isLoose && !this.mysql && !this.sqlite && this.kindAt() === 'word' && JOIN_WORDS.has(this.token.upper) && !this.is('NATURAL', 'CROSS')) {
-        const { at } = this, inner = this.attempt(() => this.joined(right)); if (inner && this.is('ON', 'USING')) right = inner; else { this.at = at; this.isLoose = true; }
+        const { at } = this, inner = this.attempt(() => this.deeper(() => this.joined(right))); if (inner && this.is('ON', 'USING')) right = inner; else { this.at = at; this.isLoose = true; }
       }
       if (this.is('ON')) { props.onToken = this.take(); props.on = this.expression(); }
       else if (this.is('USING') && !this.server) { props.usingToken = this.take(); if (this.symbol('(')) { this.take(); props.using = this.list(() => { const name = this.ownName(); return this.node('column', name.start, { parts: [name] }); }).items; this.expectSymbol(')'); if (this.postgres && this.accept('AS')) props.usingAlias = this.name(); } else this.fail(); }
@@ -208,14 +208,16 @@ class Queries extends Expressions {
         const found = this.attempt(() => this.once('derived', () => { const open = this.take(), query = this.with(true); this.expectSymbol(')'); const end = this.last.end; if (this.symbol('(')) this.fail(); return this.node('derived', start, { lateral: Boolean(lateral), open, query, queryEnd: end, ...this.alias() }); }));
         if (found) return this.withHints(found);
       }
+      // FROM (DELETE … OUTPUT …) AS d of SQL Server: the rows that a change gives back.
+      if (this.server && this.next(1, 'INSERT', 'UPDATE', 'DELETE', 'MERGE')) { const from = this.at; this.skipParens(); return this.node('derived', start, { query: this.unknownNode(from), ...this.alias() }); }
       const open = this.expectSymbol('('); let inner = this.table(); while (this.symbol(',') && (this.mysql || this.sqlite)) { const comma = this.take(), right = this.table(); inner = this.node('join', inner.start, { type: 'CROSS', comma, tokens: [comma], left: inner, right }); }
       this.expectSymbol(')'); return this.node('nested', start, { open, inner, ...this.alias() });
     }
-    if (this.postgres) { this.is('ONLY') && (this.isName(1) || this.symbol('(', 1)) && this.take(); if (this.is('ROWS') && this.next(1, 'FROM') && this.symbol('(', 2)) { this.at += 2; const from = this.at; this.skipParens(); const call = this.unknownNode(from); this.ordinality(call); return this.node('table-function', start, { call, ...this.alias(true) }); } }
+    let isOnly = false; if (this.postgres) { isOnly = this.is('ONLY') && (this.isName(1) || this.symbol('(', 1)) && Boolean(this.take()) && this.acceptSymbol('('); if (this.is('ROWS') && this.next(1, 'FROM') && this.symbol('(', 2)) { this.at += 2; const from = this.at; this.skipParens(); const call = this.unknownNode(from); this.ordinality(call); return this.node('table-function', start, { call, ...this.alias(true) }); } }
     if (this.is('TABLE', 'THE', 'UNNEST') && this.symbol('(', 1)) { const call = this.call([this.take()]); this.ordinality(call); return this.node('table-function', start, { call, ...this.alias(true) }); }
     if (this.is('VALUES') && this.symbol('(', 1)) { const query = this.query(); return this.node('derived', start, { query, queryEnd: this.last.end, ...this.alias() }); }
-    const parts = this.path(true); if (this.oracle && this.symbol('@')) { this.take(); this.path(); return this.withHints(this.node('table', start, { parts, isRemote: true, ...this.tableAlias() })); }
-    if (this.symbol('(')) {
+    const parts = this.path(true); if (isOnly) this.expectSymbol(')'); if (this.oracle && this.symbol('@')) { this.take(); this.path(); return this.withHints(this.node('table', start, { parts, isRemote: true, ...this.tableAlias() })); }
+    if (this.symbol('(') && !isOnly) {
       if (this.server && this.kindAt(1) === 'word' && HINTS.has(this.tokens[this.at + 1].upper) && (this.symbol(')', 2) || this.symbol(',', 2))) { const named = this.last.end; this.skipParens(); return this.node('table', start, { parts, named }); }
       const call = this.call(parts), props = { call, lateral: Boolean(lateral) }; this.ordinality(call); if (call.opaque && ['JSON_TABLE', 'XMLTABLE'].includes(parts.at(-1).upper)) this.attempt(() => this.documentColumns(call));
       if (this.server && this.is('WITH') && this.symbol('(', 1) && ['OPENJSON', 'OPENXML'].includes(parts.at(-1).upper)) { this.at += 2; props.definitions = this.list(() => { const name = this.name(), type = this.type(); while (!this.symbol(',') && !this.symbol(')')) this.take(); return this.node('column-definition', name.start, { name, type, constraints: [] }); }).items; this.expectSymbol(')'); }
@@ -253,7 +255,7 @@ class Queries extends Expressions {
   }
   withHints(relation) {
     for (;;) {
-      if (this.is('USE', 'FORCE', 'IGNORE') && this.next(1, 'INDEX', 'KEY')) { this.at += 2; if (this.accept('FOR')) while (!this.symbol('(')) this.pass(); this.skipParens(); this.acceptSymbol(','); }
+      if (this.is('USE', 'FORCE', 'IGNORE') && this.next(1, 'INDEX', 'KEY')) { this.at += 2; if (this.accept('FOR')) while (!this.symbol('(')) this.pass(); this.skipParens(); if (this.symbol(',') && this.next(1, 'USE', 'FORCE', 'IGNORE') && this.next(2, 'INDEX', 'KEY')) this.at++; }
       else if (this.server && this.is('WITH') && this.symbol('(', 1)) { this.take(); this.skipParens(); if (!relation.alias && (this.is('AS') || this.isAlias())) Object.assign(relation, this.alias()); }
       else if (this.sqlite && this.is('INDEXED')) { this.take(); this.expect('BY'); this.name(); } else if (this.sqlite && this.is('NOT') && this.next(1, 'INDEXED')) this.at += 2;
       else if (this.is('TABLESAMPLE')) { this.take(); if (this.isName() && !this.symbol('(')) this.take(); this.skipParens(); if (this.accept('REPEATABLE', 'SEED')) this.skipParens(); if (!relation.alias) Object.assign(relation, this.alias()); }
@@ -349,7 +351,7 @@ class Queries extends Expressions {
   /** WHERE, ORDER BY, LIMIT and RETURNING of an UPDATE or DELETE. */
   filtered(props) {
     if (this.is('WHERE')) { props.whereToken = this.take(); if (this.is('CURRENT') && this.next(1, 'OF')) { this.at += 2; props.current = this.name(); } else props.where = this.expression(); }
-    if (this.is('ORDER')) props.order = this.order(); while (this.is('LIMIT', 'OFFSET') || this.dialect === 'h2' && this.is('FETCH')) (props.limits ??= []).push(this.limit());
+    if (this.is('ORDER')) props.order = this.order(); while (this.is('LIMIT', 'OFFSET') || this.dialect === 'h2' && this.is('FETCH')) (props.limits ??= []).push(this.limit() ?? this.fail());
     if (this.server && this.is('OPTION') && this.symbol('(', 1)) { this.take(); this.skipParens(); }
     this.returned(props); if (this.is('LOG')) this.logErrors(); return props;
   }

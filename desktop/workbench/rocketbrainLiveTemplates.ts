@@ -180,7 +180,7 @@ class TemplateSession {
 		this.close(); if (!place) { this.keeper.over(this); return; }
 		const position = this.model.getPositionAt(caret); this.editor.setPosition(position); this.editor.revealPositionInCenterIfOutsideViewport?.(position); this.editor.pushUndoStop(); const version = this.version;
 		// Keys wait for the layout of the code, but not for long.
-		const edits = await Promise.race([this.keeper.host.run('rocketbrain.liveTemplates.finish', { id: this.request.id, start: place.start, end: place.start + text.length, caret, format: /\n/u.test(text) && !this.keeper.isInside(this) }).catch(() => []), new Promise(resolve => setTimeout(() => resolve([]), 500))]) as TemplateEdit[];
+		const edits = await Promise.race([this.keeper.host.run('rocketbrain.liveTemplates.finish', { id: this.request.id, start: place.start, end: place.start + text.length, caret, format: !this.keeper.isInside(this) }).catch(() => []), new Promise(resolve => setTimeout(() => resolve([]), 500))]) as TemplateEdit[];
 		if (Array.isArray(edits) && edits.length && this.version === version && this.editor.getModel() === this.model) { this.keeper.write(edits); this.editor.pushUndoStop(); }
 		this.keeper.over(this);
 	}

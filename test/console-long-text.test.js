@@ -9,7 +9,7 @@ const { eachStatement, splitVisibleStatements, statementsFrom, statementEndBefor
   resolveQueryExecution, MAX_SQL_LENGTH } = require('../src/db/query-execution-settings');
 const { statementRangeAt } = require('../src/sql');
 const { suggestSql } = require('../src/db/sql-suggest');
-const { formatSql } = require('../src/db/sql-format');
+const { layout } = require('../src/db/sql-layout');
 const { createLongChecks } = require('../src/db/sql-long-checks');
 const { registerSQLAnalysis } = require('../src/db/sql-vscode');
 
@@ -121,49 +121,16 @@ test('suggestions come at the end and in the middle of a long console', () => {
   }
 });
 
-test('a long script is formatted like a short one, and rows too long to read stay as they are', () => {
-  const one = at => `select id,   title from shelf where id = ${at} and title = 'a; ${at}';`, done = at => `select id,\n  title\nfrom shelf\nwhere id = ${at} and title = 'a; ${at}';`;
-  const routine = 'DELIMITER //\nCREATE PROCEDURE tidy() BEGIN select 1; select 2; END//\nDELIMITER ;';
-  const rows = `INSERT INTO shelf VALUES ${Array.from({ length: 30000 }, (_, at) => `(${at},'x')`).join(',')};`;
-  const parts = Array.from({ length: 2500 }, (_, at) => at === 1200 ? routine : at === 1800 ? rows : one(at));
-  const text = parts.join('\n') + '\n', formatted = formatSql(text, { sqlMode: [] });
-  assert.ok(Buffer.byteLength(text) > 128 * 1024 && Buffer.byteLength(rows) > 128 * 1024);
-  const lines = formatted.split('\n');
-  assert.equal(formatted.startsWith(done(0) + '\n' + done(1) + '\n'), true);
-  assert.equal(formatted.endsWith(done(2499) + '\n'), true);
-  assert.ok(formatted.includes('\n' + rows + '\n' + done(1801) + '\n'));
-  assert.ok(formatted.includes(done(1199) + '\nDELIMITER //\n') && formatted.includes('//\nDELIMITER ;\n' + done(1201)));
-  assert.equal(lines.filter(line => line === 'from shelf').length, 2498);
-  assert.equal(formatSql(formatted, { sqlMode: [] }), formatted);
-  assert.throws(() => formatSql(text + "select 'open", { sqlMode: [] }));
-});
-
-test('scripts of every length are formatted, also where the reader stops at its number of tokens', () => {
-  const times = (count, one) => Array.from({ length: count }, (_, at) => one(at)).join('\n');
-  for (const count of [2000, 2200, 3500, 4600]) {
-    assert.equal(formatSql(times(count, () => 'select a,b from t where x=1;')), times(count, () => 'select a,b\nfrom t\nwhere x=1;'), `${count} short queries`);
-  }
-  const numbers = Array.from({ length: 20 }, (_, at) => at).join(',');
-  for (const count of [1000, 1500, 3000]) {
-    assert.equal(formatSql(times(count, at => `insert into m (id) values (${at}, ${numbers});`)), times(count, at => `insert into m (id)\nvalues (${at}, ${numbers});`), `${count} rows of numbers`);
-  }
-  // One statement alone that is too long stays as it is, and the ones around it do not.
-  const rows = `insert into t  values ${Array.from({ length: 6000 }, (_, at) => `(${at},1)`).join(',')};`;
-  assert.ok(Buffer.byteLength(rows) < 128 * 1024);
-  assert.equal(formatSql(rows), rows);
-  assert.equal(formatSql(`select a  from t;\n${rows}\nselect b  from t;`), `select a\nfrom t;\n${rows}\nselect b\nfrom t;`);
-  // So does what stands between two DELIMITER lines, and only that.
-  const program = `DELIMITER $$\ncreate procedure p()\nbegin\n${times(3500, () => 'select a,b  from t where x=1;')}\nend$$\nDELIMITER ;`;
-  assert.equal(formatSql(`select a  from t;\n${program}\nselect b  from t;\nselect c  from t;`), `select a\nfrom t;\n${program}\nselect b\nfrom t;\nselect c\nfrom t;`);
-  // Below 128 KiB as written and above it with its new lines.
-  const wide = at => `select first_long_column_name, second_long_column_name, third_long_column_name from shelf_${at} where id = ${at};`, options = { indent: '        ' };
-  const text = times(1100, wide), formatted = formatSql(text, options);
-  assert.ok(Buffer.byteLength(text) < 128 * 1024 && Buffer.byteLength(formatted) > 128 * 1024);
-  assert.equal(formatted, times(1100, at => wide(at).replaceAll(', ', `,\n${options.indent}`).replace(' from ', '\nfrom ').replace(' where ', '\nwhere ')));
-  // What is wrong with a text is still said, wherever it stands.
-  const long = times(3500, () => 'select a,b from t where x=1;');
-  assert.throws(() => formatSql(`${long}\nselect (1;\n${long}`), /parenthes/u);
-  assert.throws(() => formatSql(`${long}\nselect 'open`), /quote/u);
+test('a long script is laid out like a short one, in little time', () => {
+  const one = at => `select id,   title from shelf where id = ${at} and title = 'a; ${at}';`, done = at => `select id, title\nfrom shelf\nwhere id = ${at}\n  and title = 'a; ${at}';`;
+  const routine = 'DELIMITER //\nCREATE PROCEDURE tidy() BEGIN select 1; select 2; END//\nDELIMITER ;', laidRoutine = 'DELIMITER //\nCREATE PROCEDURE tidy()\nBEGIN\n    select 1; select 2;\nEND//\nDELIMITER ;';
+  const rows = Array.from({ length: 6000 }, (_, at) => `(${at},'x')`), text = Array.from({ length: 2500 }, (_, at) => at === 1200 ? routine : at === 1800 ? `INSERT INTO shelf VALUES ${rows.join(',')};` : one(at)).join('\n') + '\n';
+  const lay = source => layout(source, { dialect: 'mysql' }); assert.ok(Buffer.byteLength(text) > 128 * 1024); lay(text.slice(0, 20000));
+  const began = performance.now(), { text: after, skipped } = lay(text), took = performance.now() - began;
+  assert.deepEqual(skipped, []); assert.ok(took < 10000, `${took} ms`);
+  assert.ok(after.startsWith(`${done(0)}\n${done(1)}\n`) && after.endsWith(`${done(2499)}\n`) && after.includes(`${done(1199)}\n${laidRoutine}\n${done(1201)}`));
+  assert.ok(after.includes(`INSERT INTO shelf\nVALUES (0, 'x'),\n       (1, 'x'),\n`) && after.includes(`       (5999, 'x');\n${done(1801)}\n`));
+  assert.equal(lay(after).edits.length, 0);
 });
 
 test('checks of a long text keep what they read and go on where they stopped', () => {

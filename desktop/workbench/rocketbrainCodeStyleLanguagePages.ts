@@ -1,6 +1,6 @@
 import { codeStyleHeader, codeStyleTabStrip, optionKeys } from './rocketbrainCodeStylePage.js';
 import { createDatabaseMiscPage, type MiscRow } from './rocketbrainDatabaseMiscPages.js';
-import { sqlCodeStyleTables, fillSqlPreview } from './rocketbrainSqlCodeStylePage.js';
+import { createSqlPreview, sqlChoiceName, sqlCodeStyleTables, sqlEndedBy, sqlRowValue, type SqlPreviewContext } from './rocketbrainSqlCodeStylePage.js';
 // BEGIN ROCKETBRAIN CODE STYLE LANGUAGE PAGES
 // The language pages under Editor > Code Style as recorded in IntelliJ IDEA 2026.3 and DataGrip 2026.3 (orig-idea and
 // orig-dg/code-style-0291: every tab of every page with its picture, its components, its option trees and tables and the choices of each
@@ -1573,11 +1573,12 @@ Sequence value
 	] },
 ];
 // DataGrip's dialect pages: each takes over the General page's options until Inherit is cleared, so they stay on the Case tab, disabled.
-// quotes: whether the dialect chooses its quotation character. end: what ends a statement in the preview.
-const sqlDialectPages: readonly { name: string; quotes?: boolean; end?: string }[] = [
+// quotes: whether the dialect chooses its quotation character. end: what ends a statement in the preview. reads: the dialect
+// that the preview is read in, where it isn't the name.
+const sqlDialectPages: readonly { name: string; quotes?: boolean; end?: string; reads?: string }[] = [
 	{ name: 'SQL:2016, Generic' }, { name: 'Apache Derby' }, { name: 'Db2' }, { name: 'H2', quotes: true }, { name: 'HSQLDB' },
-	{ name: 'MS SQL Server, MS Azure', quotes: true, end: 'go' }, { name: 'MySQL, MariaDB', quotes: true }, { name: 'Oracle', end: '/' },
-	{ name: 'PostgreSQL, Greenplum, Redshift' }, { name: 'SQLite' }, { name: 'Sybase ASE', quotes: true, end: 'go' },
+	{ name: 'MS SQL Server, MS Azure', quotes: true, end: 'go', reads: 'Microsoft SQL Server' }, { name: 'MySQL, MariaDB', quotes: true, reads: 'MySQL' }, { name: 'Oracle', end: '/' },
+	{ name: 'PostgreSQL, Greenplum, Redshift', reads: 'PostgreSQL' }, { name: 'SQLite' }, { name: 'Sybase ASE', quotes: true, end: 'go' },
 ];
 export const languageStyleId = (path: string): string => `code-style:${path}`;
 export const languageStyleCatalog = () => [
@@ -1755,14 +1756,14 @@ export function styleOptions(text: string): StyleOption[] {
 	return out;
 }
 
-interface LanguageStyleContext {
+interface LanguageStyleContext extends SqlPreviewContext {
 	content: HTMLElement; java: boolean;
 	value(key: string): unknown; stage(key: string, value: unknown): void;
 	available(key: string): boolean;
 	// The same for an editor setting of one language of the page.
-	languageValue(language: string, key: string): unknown; stageLanguage(page: string, language: string, key: string, value: unknown): void;
+	stageLanguage(page: string, language: string, key: string, value: unknown): void;
 	openPage(path: string): void;
-	detectIndentation(): boolean; disableDetection(): void; schemeModified(): boolean; keywordCase(): string;
+	detectIndentation(): boolean; disableDetection(): void; schemeModified(): boolean;
 }
 interface StyleState { tab: string; folded: Set<string>; selected: Map<string, string> }
 interface StyleEntry { id: string; group: string; folds: boolean; element: HTMLElement; control?: HTMLElement }
@@ -2062,20 +2063,20 @@ export function createLanguageStylePages(host: any, ctx: LanguageStyleContext) {
 		const strip = codeStyleTabStrip(host, { names: ['Case', 'Queries', 'DDL', 'Code', 'Expressions', 'Tabs and Indents', 'Wrapping', 'Code Generation'], selected: 'Case', label: dialect.name, disabled: true, select: () => { } });
 		const body = element('div', 'rb-sql-tab-body'); body.setAttribute('role', 'tabpanel'); body.setAttribute('aria-label', 'Case');
 		const list = element('div', 'rb-sql-options rb-style-inheriting'); list.setAttribute('role', 'treegrid'); list.setAttribute('aria-label', 'Case options'); list.setAttribute('aria-disabled', 'true');
-		const keywords: Record<string, string> = { preserve: 'Do not change', lower: 'To lower', upper: 'To upper' };
+		const style = ctx.sqlStyle();
 		for (const [group, rows] of sqlCodeStyleTables['Case']) {
 			const head = element('div', `rb-sql-option-row rb-sql-option-group${list.childElementCount ? '' : ' rb-sql-option-selected'}`); head.setAttribute('role', 'row'); head.setAttribute('aria-level', '1'); head.setAttribute('aria-expanded', 'true');
 			head.append(element('span', 'rb-sql-option-twisty codicon codicon-chevron-down'), said('span', 'rb-sql-option-name', group)); list.append(head);
-			for (const [label, recorded] of rows) {
-				if (label === 'Quotation character' && !dialect.quotes) continue;
+			for (const row of rows) {
+				const [label, , , choices] = row; if (label === 'Quotation character' && !dialect.quotes) continue;
 				const option = element('div', 'rb-sql-option-row rb-sql-option-fixed'); option.setAttribute('role', 'row'); option.setAttribute('aria-level', '2');
 				// The page shows what the General page has.
-				const text = label === 'Keywords' ? keywords[ctx.keywordCase()] ?? recorded : recorded;
-				option.append(said('span', 'rb-sql-option-name', label), /^\[.\]$/.test(text) ? fixedBox(label, text === '[x]', 'rb-sql-option-check') : said('span', 'rb-sql-option-value', text)); list.append(option);
+				option.append(said('span', 'rb-sql-option-name', label), choices ? said('span', 'rb-sql-option-value', sqlChoiceName(row, style)) : fixedBox(label, sqlRowValue(row, style) === true, 'rb-sql-option-check')); list.append(option);
 			}
 		}
-		const pane = preview(); fillSqlPreview(host, pane, ctx.keywordCase(), dialect.end);
-		body.append(list, pane); root.append(row, strip.element, body); strip.settle();
+		// What ends a statement stands in a line of its own where the dialect has no semicolon for it.
+		const { end } = dialect, pane = createSqlPreview(host, ctx); pane.fill('Case', dialect.reads ?? dialect.name, end ? shown => sqlEndedBy(shown, end) : undefined);
+		body.append(list, pane.pane); root.append(row, strip.element, body); strip.settle();
 	};
 	return { open, controls };
 }

@@ -54,7 +54,7 @@ IntelliJ IDEA 2026.3과 DataGrip 2026.3에서 기본 템플릿을 직접 펼쳐 
 - `StructuredTaskScope` 템플릿이 없다.
 - 함수 가운데 annotated, annotation, descendantClassesEnum, groovyScript, parameterInfo, showParameterInfo, subtypes는 꺼져 있다.
 - Custom… 키는 꺼져 있다.
-- SQL은 템플릿이 끝날 때 코드를 다시 정리하지 않는다.
+- SQL은 템플릿이 끝날 때 코드를 다시 정리하지 않는다. 0.502.0부터는 Reformat according to style이 켜진 템플릿이 넣은 줄을 정리한다.
 - `else-if`는 `}` 다음에서도 펼쳐진다. 원본에서는 해 본 자리 어디서도 펼쳐지지 않았다.
 - 변수 이름을 짓는 후보가 원본보다 적다.
 - Edit Variables에서 변수 이름은 고칠 수 없다. 본문에서 고친다.

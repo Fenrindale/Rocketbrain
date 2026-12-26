@@ -26,28 +26,58 @@ const inside = (root, target) => {
 };
 const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 
+// The options of SQL in a scheme, by the names that src/db/sql-layout/options.js has for them.
+const sqlOption = names => {
+  const [part, inner] = names;
+  if (part.name === 'SqlCodeStyleSettings') return names.length === 1 ? '' : undefined;
+  if (part.name !== 'codeStyleSettings' || part.language !== 'SQL') return undefined;
+  return names.length === 1 ? 'common.' : names.length === 2 && inner.name === 'indentOptions' ? 'indent.' : undefined;
+};
+
+/** The settings of SQL in a scheme: its style, and its indents for each language of the editor that holds SQL. */
+function sqlEntries(found) {
+  if (!found.size) return [];
+  const { LANGUAGES, STYLE, cleanStyle } = require('./db/sql-code-style');
+  const typed = text => text === 'true' ? true : text === 'false' ? false : /^-?\d{1,9}$/u.test(text) ? Number(text) : text;
+  const values = new Map([...found].map(([name, text]) => [name, typed(text)]));
+  const entries = [], style = cleanStyle(Object.fromEntries([...values].filter(([name]) => !name.startsWith('indent.'))));
+  if (Object.keys(style).length) entries.push({ key: STYLE, value: style, label: 'Code style of SQL' });
+  const width = name => { const value = values.get(name); return Number.isInteger(value) && value >= 1 && value <= 32 ? value : undefined; };
+  const size = width('indent.INDENT_SIZE'), tabSize = width('indent.TAB_SIZE'), tabs = values.get('indent.USE_TAB_CHARACTER');
+  // A scheme names only what differs from the usual width of 4.
+  const indents = { ...size || tabSize ? { 'editor.tabSize': tabSize ?? 4, 'editor.indentSize': size ?? 4 } : {}, ...typeof tabs === 'boolean' ? { 'editor.insertSpaces': !tabs } : {} };
+  if (Object.keys(indents).length) for (const language of LANGUAGES) {
+    entries.push({ key: `[${language}]`, value: indents, isPart: true, label: `Indents of ${{ sql: 'SQL', 'rocketbrain-sqlite': 'SQL for SQLite', 'duckdb-sql': 'SQL for DuckDB' }[language] ?? 'SQL for JDBC sources'}` });
+  }
+  return entries;
+}
+
+/** The settings that a scheme of an IDE, or the file .idea/codeStyles/Project.xml of a project, has for Rocketbrain. An entry with isPart adds to the value that is there. */
 function parseGlobalCodeStyleXml(bytes) {
   if (!Buffer.isBuffer(bytes) || bytes.length > MAX_XML_BYTES) {
     throw Error('The code style must be a UTF-8 XML file up to 1 MiB.');
   }
   const text = decoder.decode(bytes);
   const parser = new SaxesParser({ xmlns: false });
-  const stack = [], values = new Map();
+  const stack = [], values = new Map(), sql = new Map();
   let nodes = 0, rootSeen = false;
   parser.on('doctype', () => { throw Error('Code style XML cannot contain a document type.'); });
   parser.on('error', () => { throw Error('The code style XML is not well formed.'); });
   parser.on('opentag', tag => {
     if (++nodes > 20000) throw Error('The code style XML has too many nodes.');
+    const { name, language, value } = tag.attributes;
+    // A project keeps its scheme in a component.
+    if (!stack.length && tag.name === 'component' && name === 'ProjectCodeStyleConfiguration') return;
     if (!stack.length) {
-      if (tag.name !== 'code_scheme') throw Error('Choose an IDE code style scheme.');
+      if (rootSeen || tag.name !== 'code_scheme') throw Error('Choose an IDE code style scheme.');
       rootSeen = true;
-    } else if (tag.name === 'option' && stack.length === 3 &&
-      stack[0].name === 'code_scheme' && stack[1].name === 'option' &&
+    } else if (tag.name === 'option' && stack.length === 3 && stack[1].name === 'option' &&
       stack[1].optionName === 'OTHER_INDENT_OPTIONS' && stack[2].name === 'value') {
-      const name = tag.attributes.name, value = tag.attributes.value;
       if (typeof name === 'string' && typeof value === 'string') values.set(name, value);
+    } else if (tag.name === 'option' && stack.length > 1 && typeof name === 'string' && typeof value === 'string') {
+      const place = sqlOption(stack.slice(1)); if (place !== undefined) sql.set(place + name, value);
     }
-    stack.push({ name: tag.name, optionName: tag.attributes.name });
+    stack.push({ name: tag.name, optionName: name, language });
   });
   parser.on('closetag', () => { stack.pop(); });
   parser.write(text).close();
@@ -63,7 +93,7 @@ function parseGlobalCodeStyleXml(bytes) {
   if (/^\d{1,2}$/u.test(width || '') && Number(width) >= 1 && Number(width) <= 16) {
     entries.push({ key: 'editor.tabSize', value: Number(width), label: 'Default indent width' });
   }
-  return entries;
+  return [...entries, ...sqlEntries(sql)];
 }
 
 async function discoverJetBrainsProfiles({ fileSystem = fs, env = process.env,

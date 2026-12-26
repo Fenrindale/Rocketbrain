@@ -93,6 +93,28 @@ test('IDE code style parser reads only bounded global indentation values', () =>
   assert.throws(() => parseGlobalCodeStyleXml(Buffer.alloc(1024 * 1024 + 1)), /1 MiB/);
 });
 
+test('the style and the indents of SQL come from a scheme and from the code style of a project', () => {
+  const scheme = `<code_scheme name="Project" version="173">
+    <SqlCodeStyleSettings version="7">
+      <option name="KEYWORD_CASE" value="2" /><option name="QUERY_ALIGN_ELEMENTS" value="false" /><option name="QUERY_IN_ONE_STRING" value="99" />
+      <option name="TYPE_CASE" value="0" /><option name="NOT_KNOWN" value="4" /><option name="INDEX_NAME_TEMPLATE" value="ix_{table}" />
+    </SqlCodeStyleSettings>
+    <MySQLCodeStyleSettings version="7"><option name="IDENTIFIER_CASE" value="2" /></MySQLCodeStyleSettings>
+    <codeStyleSettings language="JAVA"><option name="KEEP_FIRST_COLUMN_COMMENT" value="false" /></codeStyleSettings>
+    <codeStyleSettings language="SQL"><option name="KEEP_LINE_BREAKS" value="false" />
+      <indentOptions><option name="INDENT_SIZE" value="2" /><option name="USE_TAB_CHARACTER" value="true" /></indentOptions></codeStyleSettings>
+  </code_scheme>`;
+  const style = { key: 'rocketbrain.sql.codeStyle', value: { KEYWORD_CASE: 2, QUERY_ALIGN_ELEMENTS: false, INDEX_NAME_TEMPLATE: 'ix_{table}', 'common.KEEP_LINE_BREAKS': false }, label: 'Code style of SQL' };
+  const indents = { 'editor.tabSize': 4, 'editor.indentSize': 2, 'editor.insertSpaces': false };
+  for (const text of [scheme, `<component name="ProjectCodeStyleConfiguration">${scheme}</component>`]) {
+    const [first, ...others] = parseGlobalCodeStyleXml(Buffer.from(text));
+    assert.deepEqual(first, style, 'a value that is no choice and a name that is not known are left out, and so is what is usual');
+    assert.deepEqual(others.map(item => [item.key, item.value, item.isPart]), ['sql', 'rocketbrain-sqlite', 'duckdb-sql', 'rocketbrain-jdbc'].map(language => [`[${language}]`, indents, true]));
+  }
+  assert.throws(() => parseGlobalCodeStyleXml(Buffer.from(`<component name="ProjectDictionaryState">${scheme}</component>`)), /IDE code style/);
+  assert.throws(() => parseGlobalCodeStyleXml(Buffer.from('<component name="ProjectCodeStyleConfiguration"><state /></component>')), /IDE code style/);
+});
+
 test('Windows profile discovery lists recent and older IDEA/DataGrip configurations', async t => {
   const root = await tempRoot(t);
   const base = path.join(root, 'JetBrains');

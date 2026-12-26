@@ -1,7 +1,7 @@
 'use strict';
 
 const { createDocumentCatalogs }=require('./document-catalog');
-const { formatSql }=require('./sql-format');
+const { LANGUAGES, createSqlFormatter, dialectFinder, keywordCaseOf, codeStyleOf, moveOlderStyle, skippedMessage }=require('./sql-code-style');
 const { templates,resolveTemplate }=require('./sql-templates');
 const { sqlQuickFixes,missingObjectIntent }=require('./sql-quick-fixes');
 const { sqlJoinFixes }=require('./sql-join-fixes');
@@ -12,55 +12,70 @@ const { sqlEditorForAction } = require('./sql-editor-target');
 const { completeStatement, moveStatement, moveElement } = require('./sql-shortcut-edit');
 const { fileReference, copyFileTreeReferences, scopedSqlReference } = require('./sql-copy-reference');
 
-function registerSqlEditing(context,vscode,{database,sqlAnalysis,captureDeclarationReference,openDesigner,sources}) {
+function registerSqlEditing(context,vscode,{database,sqlAnalysis,captureDeclarationReference,openDesigner,sources,formatter=createSqlFormatter(vscode,{dialectOf:dialectFinder({database,analysisOf:()=>sqlAnalysis})})}) {
   const isProfileConsole = database.isProfileSql ?? isVirtualProfileConsole;
   // A console is formatted and completed by what is known of its own data source, any other text by the one in front.
   const documents=createDocumentCatalogs({sources,editorSource:database.editorSource,isOwn:isProfileConsole,catalogSnapshot:()=>database.catalogSnapshot(),onDidChangeDatabase:database.onDidChangeDatabase});
-  let disposed=false;
+  let disposed=false,dropping;
+  const moveOlder=()=>{void moveOlderStyle(vscode).catch(()=>{/* What the older settings say still counts (codeStyleOf). */});};
+  moveOlder();
   function open(document) {
     if (disposed||!document||document.languageId!=='sql'||document.isClosed) throw Error('Open a SQL document.');
   }
-  /** By which rules a text is taken apart. Format knows those of MySQL alone, so the other engines are read with them, but with quotes and backslashes as standard SQL has them. */
+  /** By which rules a text is taken apart to find its statements and words. That knows the quotes of MySQL alone, so the other engines are read with them, but with quotes and backslashes as standard SQL has them. */
   function rulesOf(document) {
     return sources&&database.liveConsoleDialect?.(document)?{sqlMode:['ANSI_QUOTES','NO_BACKSLASH_ESCAPES']}:documents.rulesOf(document);
   }
-  function formattingOptions(document, options = {}) {
+  function shortcutOptions(document, options = {}) {
     open(document);
     const {dialect,sqlMode}=rulesOf(document);
     const indent=options.insertSpaces===false?'\t':' '.repeat(Math.min(8,Math.max(1,Number(options.tabSize)||2)));
-    // Both belong to the window: read for a file they cost a line in the log.
-    const settings=vscode.workspace.getConfiguration('rocketbrain.sql');
-    const style=settings.get('formatting.style','expanded');
-    const keywordCase=settings.get('formatting.keywordCase','preserve');
     const eol = document.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n';
-    return {dialect:dialect||'mysql',sqlMode,indent,style,keywordCase,eol};
+    return {dialect:dialect||'mysql',sqlMode,indent,keywordCase:keywordCaseOf(codeStyleOf(vscode)),eol,
+      layout:(text,from,to)=>formatter.lay(document,text,options,{from,to}).edits};
   }
-  function format(document,range,options={}) {
-    const profile = formattingOptions(document, options);
-    const text=range?document.getText(range):document.getText();
-    return formatSql(text,profile);
+  /** The layout of a document, or of what a range of it touches. ranges: one, or a list of them. */
+  function format(document,ranges,options={}) {
+    if (disposed||!document||!LANGUAGES.includes(document.languageId)||document.isClosed) throw Error('Open a SQL document.');
+    // Do not keep line breaks of the window Reformat File, for the text as it was then.
+    const isDropped=dropping?.document===document&&dropping.version===document.version;
+    dropping=undefined;
+    const more=isDropped?{style:{'common.KEEP_LINE_BREAKS':false}}:{},text=document.getText();
+    if(!ranges)return formatter.lay(document,text,options,more);
+    const parts=[ranges].flat().map(range=>formatter.lay(document,text,options,{from:document.offsetAt(range.start),to:document.offsetAt(range.end),...more}));
+    if(parts.length===1)return parts[0];
+    // Two ranges beside each other may both change the blanks between them.
+    const found=[],skipped=new Map(parts.flatMap(part=>part.skipped.map(item=>[item.start,item])));
+    for(const edit of parts.flatMap(part=>part.edits).sort((a,b)=>a.start-b.start||a.end-b.end))if(!found.length||edit.start>=found.at(-1).end&&edit.start>found.at(-1).start)found.push(edit);
+    return {edits:found,skipped:[...skipped.values()].sort((a,b)=>a.start-b.start)};
   }
-  const whole=document=>new vscode.Range(document.positionAt(0),document.positionAt(document.getText().length));
+  /** Tells in the status bar which statements stayed as they were. A file that is laid out behind the editor says nothing. */
+  function tellSkipped(document,{skipped,edits}) {
+    const message=vscode.window.activeTextEditor?.document===document?skippedMessage(document.getText(),skipped,edits.length>0):undefined;
+    if(message)vscode.window.setStatusBarMessage?.(message,8000);
+  }
   function values(document) {
     return templates(vscode.workspace.getConfiguration('rocketbrain.sql',document.uri).get('templates',[]));
   }
   function edits(document,range,options) {
-    const text=format(document,range,options);
-    return text===document.getText(range)?[]:[vscode.TextEdit.replace(range,text)];
+    const result=format(document,range,options);
+    tellSkipped(document,result);
+    return result.edits.map(({start,end,text})=>vscode.TextEdit.replace(new vscode.Range(document.positionAt(start),document.positionAt(end)),text));
   }
   async function formatEditor(resource) {
     const editor = sqlEditorForAction(vscode, resource);
-    open(editor?.document);
-    // Behind a start the rules of its server still stand on the disk.
-    if(sources)await documents.load(editor.document);
-    const range=editor.selection.isEmpty?whole(editor.document):editor.selection;
-    const changes=edits(editor.document,range,editor.options);
-    if (!changes.length)return false;
-    return editor.edit(edit=>edit.replace(range,changes[0].newText));
+    const document=editor?.document;
+    // Behind a start the rules of its server still stand on the disk. What was asked for with the window Reformat File counts for this layout.
+    if(sources&&document)await documents.load(document).catch(()=>{/* It is laid out by what is known. */});
+    const result=format(document,editor?.selection.isEmpty?undefined:editor?.selection,editor?.options);
+    if (!result.edits.length&&result.skipped.length)throw Error(skippedMessage(document.getText(),result.skipped));
+    tellSkipped(document,result);
+    // Many small changes keep the caret, the folds and the bookmarks with their code.
+    return result.edits.length>0&&editor.edit(edit=>{for(const {start,end,text} of result.edits)edit.replace(new vscode.Range(document.positionAt(start),document.positionAt(end)),text);});
   }
   /** The edits of the editor's own Format Document. */
   function asked(document,range,options) {
-    const now=()=>{try{return edits(document,range??whole(document),options);}catch{return [];}};
+    const now=()=>{try{return edits(document,range,options);}catch{return [];}};
     return sources?documents.load(document).then(now,now):now();
   }
   /** The tables for a template: those the console of a data source sees, or those of what is in front. */
@@ -142,7 +157,7 @@ function registerSqlEditing(context,vscode,{database,sqlAnalysis,captureDeclarat
         editor.selections.length !== 1 || !['file', 'untitled'].includes(document.uri.scheme)) return false;
     const { selection } = editor;
     const selected = { anchor: document.offsetAt(selection.anchor), active: document.offsetAt(selection.active) };
-    const result = plan(document.getText(), selected, formattingOptions(document, editor.options));
+    const result = plan(document.getText(), selected, shortcutOptions(document, editor.options));
     if (!result) return false;
     if (!await writeStep(vscode, editor, result.edits, [result.anchor, result.active], { within: [selected.active, selected.active] })) return false;
     const { active } = editor.selection;
@@ -177,10 +192,14 @@ function registerSqlEditing(context,vscode,{database,sqlAnalysis,captureDeclarat
   }
   const subscriptions=[
     documents,
+    vscode.workspace.onDidGrantWorkspaceTrust?.(moveOlder),
     database.onDidChangeDatabase?.(()=>{liveCopy=undefined;keptJoins.clear();}),
     // A statement of a console that ran may have made another foreign key.
     database.onDidChangeProfileSessions?.(()=>keptJoins.clear()),
     command('rocketbrain.sql.format',formatEditor),
+    // The preview of Editor > Code Style > SQL. Without an answer the page shows a sample of its own.
+    vscode.commands.registerCommand('rocketbrain.sql.codeStyle.preview',request=>{try{return require('./sql-code-style-preview').previewOf(request);}catch{return undefined;}}),
+    command('rocketbrain.sql.dropLineBreaks',()=>{const document=vscode.window.activeTextEditor?.document;dropping=document&&{document,version:document.version};}),
     command('rocketbrain.sql.insertTemplate',chooseTemplate),
     command('rocketbrain.sql.copyReference',copyReference),
     command('rocketbrain.sql.copyFileReferences', selected => copyFileTreeReferences(vscode, selected)),
@@ -255,11 +274,12 @@ function registerSqlEditing(context,vscode,{database,sqlAnalysis,captureDeclarat
           return action;
         })];
       }},{providedCodeActionKinds:[vscode.CodeActionKind.QuickFix]}),
-    vscode.languages.registerDocumentFormattingEditProvider({language:'sql'},{
+    vscode.languages.registerDocumentFormattingEditProvider(LANGUAGES.map(language=>({language})),{
       provideDocumentFormattingEdits(document,options){return asked(document,undefined,options);}
     }),
-    vscode.languages.registerDocumentRangeFormattingEditProvider({language:'sql'},{
-      provideDocumentRangeFormattingEdits(document,range,options){return asked(document,range,options);}
+    vscode.languages.registerDocumentRangeFormattingEditProvider(LANGUAGES.map(language=>({language})),{
+      provideDocumentRangeFormattingEdits(document,range,options){return asked(document,range,options);},
+      provideDocumentRangesFormattingEdits(document,ranges,options){return ranges.length?asked(document,ranges,options):[];}
     }),
     vscode.languages.registerCompletionItemProvider({language:'sql'},{
       provideCompletionItems(document,position) {

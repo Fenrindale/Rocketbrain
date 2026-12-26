@@ -1,8 +1,7 @@
 'use strict';
 
 const { lexJava } = require('./spring/java');
-const { sourceLayout } = require('./db/sql-analysis');
-const { splitFormatScript, storedProgramLayout } = require('./db/sql-format-script');
+const { LANGUAGES } = require('./db/sql-code-style');
 const { askEditor, missingEngine } = require('./java/engine-client');
 
 const maxSourceBytes = 1024 * 1024;
@@ -11,8 +10,6 @@ const prefix = (source, offset) => {
   const start = lineStart(source, offset);
   return /^[ \t]*$/.test(source.slice(start, offset)) ? { start, end: offset } : undefined;
 };
-const word = token => token?.kind === 'word' ? token.upper : '';
-const symbol = (token, value) => token?.kind === 'symbol' && token.value === value;
 
 function javaIndentation(source, formatted) {
   const before = lexJava(source, { collectLineComments: true });
@@ -41,80 +38,6 @@ function javaIndentation(source, formatted) {
   return changes;
 }
 
-const heads = new Set(['SELECT', 'WITH', 'INSERT', 'UPDATE', 'DELETE', 'REPLACE', 'EXPLAIN',
-  'SHOW', 'DESCRIBE', 'CREATE', 'ALTER', 'DROP', 'CALL', 'SET', 'TRUNCATE', 'USE']);
-const clauses = new Set(['SELECT', 'FROM', 'WHERE', 'GROUP', 'ORDER', 'HAVING', 'WINDOW',
-  'LIMIT', 'OFFSET', 'FOR', 'JOIN', 'UNION', 'INTERSECT', 'EXCEPT', 'VALUES', 'RETURNING', 'SET']);
-const nestedClauses = new Set(['ON', 'AND', 'OR']);
-const joinModifiers = new Set(['LEFT', 'RIGHT', 'INNER', 'OUTER', 'NATURAL', 'CROSS', 'FULL']);
-const breakModes = new Set(['ORACLE', 'MSSQL', 'POSTGRESQL', 'DB2', 'MAXDB']);
-
-function isJoin(tokens, index) {
-  if (!joinModifiers.has(word(tokens[index]))) return false;
-  let next = index + 1;
-  while (joinModifiers.has(word(tokens[next]))) next++;
-  return word(tokens[next]) === 'JOIN';
-}
-
-function sqlStatementIndentation(source, start, tokens, program, indent, changes) {
-  let base = 0, parentheses = 0, inClause = false;
-  for (const [index, token] of tokens.entries()) {
-    const structural = program?.lines.has(index);
-    if (structural) {
-      base = program.lines.get(index);
-      parentheses = 0;
-      inClause = false;
-    }
-    const closing = symbol(token, ')');
-    const opening = symbol(token, '(');
-    if (closing) parentheses--;
-    const command = word(token);
-    const clause = clauses.has(command) || isJoin(tokens, index);
-    const nested = nestedClauses.has(command);
-    const gap = prefix(source, start + token.start);
-    if (gap) {
-      const continuation = !structural && index > 0 && parentheses === 0 && !closing &&
-        (nested || (inClause && !clause && !symbol(token, ';')));
-      const level = base + parentheses + Number(continuation);
-      if (level >= 0 && level <= 32) {
-        const text = indent.repeat(level);
-        if (text !== source.slice(gap.start, gap.end)) changes.push({ ...gap, text });
-      }
-    }
-    if (opening) parentheses++;
-    if (parentheses === 0 && clause) inClause = true;
-  }
-}
-
-function sqlIndentation(source, options, indent) {
-  if (!['mysql', 'mariadb'].includes(options.dialect ?? 'mysql') ||
-      options.sqlMode?.some(mode => breakModes.has(String(mode).toUpperCase()))) return [];
-  const lexical = { ...options, formatLayout: true };
-  const { tokens } = sourceLayout(source, lexical);
-  // A script can change quoting rules between statements. A single observed session mode
-  // cannot classify subsequent multiline tokens once the script can change SQL_MODE.
-  if (tokens.some(token => (token.kind === 'word' || token.kind === 'parameter') &&
-      /(?:^|\.)sql_mode$/i.test(token.value))) return [];
-  const script = splitFormatScript(source, lexical);
-  // Schema object editors can contain a whole routine without client DELIMITER commands.
-  if (!script.directives.length) {
-    const program = storedProgramLayout(tokens, lexical, false);
-    if (program) {
-      const changes = [];
-      sqlStatementIndentation(source, 0, tokens, program, indent, changes);
-      return changes;
-    }
-  }
-  const changes = [];
-  for (const { start, end, delimiter } of script.statements) {
-    const { tokens } = sourceLayout(source.slice(start, end), lexical);
-    const program = storedProgramLayout(tokens, lexical, false);
-    if (!program && (delimiter !== ';' || !heads.has(word(tokens[0])))) continue;
-    sqlStatementIndentation(source, start, tokens, program, indent, changes);
-  }
-  return changes;
-}
-
 function formattedSource(document, source, edits) {
   if (!Array.isArray(edits) || edits.length > 20000) return source;
   const offsets = edits.filter(edit => edit.range && typeof edit.newText === 'string' && edit.newEol === undefined)
@@ -133,11 +56,12 @@ function formattedSource(document, source, edits) {
   return Buffer.byteLength(formatted) <= maxSourceBytes ? formatted : source;
 }
 
-async function reindentEditorLines(vscode, getSqlOptions) {
+/** Auto-Indent Lines. sqlFormatter: the one of the window (src/db/sql-code-style.js). */
+async function reindentEditorLines(vscode, sqlFormatter) {
   const editor = vscode.window.activeTextEditor;
   if (!editor?.selections.length) return;
   const { document } = editor;
-  if (document.languageId !== 'java' && document.languageId !== 'sql') {
+  if (document.languageId !== 'java' && !LANGUAGES.includes(document.languageId)) {
     return vscode.commands.executeCommand('editor.action.reindentselectedlines');
   }
   const source = document.getText();
@@ -157,8 +81,8 @@ async function reindentEditorLines(vscode, getSqlOptions) {
       reason = edits?.length ? undefined : failure ?? await missingEngine(vscode, true);
       changes = reason ? [] : javaIndentation(source, formattedSource(document, source, edits));
     } else {
-      const options = getSqlOptions(document) ?? {};
-      changes = sqlIndentation(source, options, insertSpaces ? ' '.repeat(tabSize) : '\t');
+      // Statements that cannot be read keep the lines that they have.
+      changes = sqlFormatter.lay(document, source, editor.options, { isIndent: true }).edits;
     }
   } catch {
     // Ambiguous quoting, unfinished programs, and changed formatter inputs have no reliable indentation plan.
@@ -183,4 +107,4 @@ async function reindentEditorLines(vscode, getSqlOptions) {
   }
 }
 
-module.exports = { javaIndentation, sqlIndentation, reindentEditorLines };
+module.exports = { javaIndentation, reindentEditorLines };

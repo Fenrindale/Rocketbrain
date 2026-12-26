@@ -48,7 +48,7 @@ import { attachedFileColorsView, createDataSourceColorPainter, createFileColorPa
 import { mergeSetting, recordedPageId, recordedSettingsPages, type RecordedPageContext } from './rocketbrainRecordedPages.js';
 import { colorSchemePagePrefix, createColorSchemePages, type SchemeRule } from './rocketbrainColorSchemePages.js';
 import { buildSettingsTree, createSettingsTree } from './rocketbrainSettingsTree.js';
-import { createSqlCodeStylePage } from './rocketbrainSqlCodeStylePage.js';
+import { createSqlCodeStylePage, sqlStyleFrom, sqlStyleKey, sqlStyleLanguages } from './rocketbrainSqlCodeStylePage.js';
 import { createPostfixTemplates } from './rocketbrainPostfixPage.js';
 import { createLiveTemplates, liveTemplatesKey, showSaveAsLiveTemplate, type LiveTemplatesDescription, type LiveTemplatesState } from './rocketbrainLiveTemplatesPage.js';
 import { createTemplateFieldParts, createTemplatePreview, editorTabNameEntries } from './rocketbrainTemplateField.js';
@@ -15026,8 +15026,7 @@ class RocketbrainWorkbench {
 			else drafts.set(draftKey, { field, value: value as string | boolean, target: ConfigurationTarget.USER });
 			message = ''; updateFooter();
 		};
-		const sqlKeywordCaseKey = 'rocketbrain.sql.formatting.keywordCase';
-		const codeStyleKeys = [sqlKeywordCaseKey, 'editor.detectIndentation', 'files.eol', 'editor.wordWrapColumn', 'editor.rulers',
+		const codeStyleKeys = [sqlStyleKey, 'editor.detectIndentation', 'files.eol', 'editor.wordWrapColumn', 'editor.rulers',
 			'editor.insertSpaces', 'editor.tabSize', 'editor.indentSize'];
 		const codeStyle = {
 			content, value: stagedValue, stage: stageValue,
@@ -15041,7 +15040,7 @@ class RocketbrainWorkbench {
 			// The scheme name turns link-colored when a setting of the scheme differs from its default.
 			schemeModified: () => [...codeStyleKeys, ...languageStyleKeys].some(key => available.has(key) &&
 				JSON.stringify(stagedValue(key)) !== JSON.stringify(configuration.inspect<unknown>(key)?.defaultValue)) ||
-				languageStyleLanguages.some(language => indentKeys.some(key => {
+				[...languageStyleLanguages, ...sqlStyleLanguages].some(language => indentKeys.some(key => {
 					const own = configuration.inspect<unknown>(key, { overrideIdentifier: language });
 					const now = drafts.get(languageDraftKey(language, key))?.value ?? own?.user?.override;
 					return now !== undefined && now !== (own?.default?.override ?? own?.defaultValue);
@@ -15054,21 +15053,23 @@ class RocketbrainWorkbench {
 			const own = configuration.inspect<unknown>(key, { overrideIdentifier: language });
 			return own?.user?.override ?? own?.default?.override ?? stagedValue(key);
 		};
-		const languageStylePages = createLanguageStylePages(this, {
-			...codeStyle, java: this.currentMode() === 'java', available: key => available.has(key), keywordCase: () => String(stagedValue(sqlKeywordCaseKey) ?? 'preserve'),
-			openPage: path => openPage(path),
-			languageValue: (language, key) => drafts.get(languageDraftKey(language, key))?.value ?? savedLanguageValue(language, key),
-			stageLanguage: (page, language, key, value) => {
-				const id = languageDraftKey(language, key), field = settingsPages.find(item => item.id === page)!.fields.find(item => item.key === key && item.override)!;
-				if (value === savedLanguageValue(language, key)) drafts.delete(id);
+		const languageStyle = {
+			...codeStyle,
+			sqlStyle: () => sqlStyleFrom(stagedValue(sqlStyleKey)), run: <T>(id: string, ...args: unknown[]) => this.commands.executeCommand<T>(id, ...args),
+			languageValue: (language: string, key: string) => drafts.get(languageDraftKey(language, key))?.value ?? savedLanguageValue(language, key),
+			stageLanguage: (page: string, language: string, key: string, value: unknown) => {
+				const id = languageDraftKey(language, key), field = settingsPages.find(item => item.id === page)!.fields.find(item => item.key === key && item.override)!, saved = savedLanguageValue(language, key);
+				// An Indent that follows Tab size goes on doing so where it is as wide again.
+				if (value === saved || saved === 'tabSize' && value === languageStyle.languageValue(language, 'editor.tabSize')) drafts.delete(id);
 				else drafts.set(id, { field, value: value as string | boolean, target: ConfigurationTarget.USER, override: language });
 				message = ''; updateFooter();
 			},
+		};
+		const languageStylePages = createLanguageStylePages(this, {
+			...languageStyle, java: this.currentMode() === 'java', available: key => available.has(key), openPage: path => openPage(path),
 		});
 		const sqlCodeStylePage = createSqlCodeStylePage(this, {
-			...codeStyle, storage: () => this.layoutStorage,
-			keywordCase: () => String(stagedValue(sqlKeywordCaseKey) ?? 'preserve'),
-			stageKeywordCase: value => stageValue(sqlKeywordCaseKey, value),
+			...languageStyle, storage: () => this.layoutStorage, stageStyle: style => stageValue(sqlStyleKey, style),
 		});
 		const codeStylePage = createCodeStylePage(this, { ...codeStyle, java: this.currentMode() === 'java' });
 		const otherFileTypesPage = createOtherFileTypesPage(this, codeStyle);
@@ -16339,9 +16340,10 @@ class RocketbrainWorkbench {
 				return;
 			}
 			if (page.id === 'sql-code-style') {
-				sqlCodeStylePage.reveal = options.settingKey === sqlKeywordCaseKey && !initialSettingFocus;
+				const isAsked = options.settingKey === sqlStyleKey && !initialSettingFocus;
+				sqlCodeStylePage.reveal = isAsked;
 				sqlCodeStylePage.render();
-				if (sqlCodeStylePage.keywords && options.settingKey === sqlKeywordCaseKey && !initialSettingFocus) initialSettingFocus = sqlCodeStylePage.keywords;
+				if (sqlCodeStylePage.keywords && isAsked) initialSettingFocus = sqlCodeStylePage.keywords;
 				return;
 			}
 			if (page.id === 'todo') { renderTodoPage(); return; }
@@ -17071,7 +17073,7 @@ class RocketbrainWorkbench {
 						updateFooter(); return false;
 					}
 				}
-				if (draft.field.kind !== 'number') continue;
+				if (draft.field.kind !== 'number' || draft.value === 'tabSize') continue;
 				const number = Number(draft.value);
 				if (draft.field.key === 'rocketbrain.database.dataEditor.filterHistorySize' &&
 					!Number.isInteger(number)) {
@@ -17137,7 +17139,7 @@ class RocketbrainWorkbench {
 						: draft.field.unsetWhenChecked && draft.value === true ||
 						draft.field.unsetWhenUnchecked && draft.value === false ? undefined : draft.field.toggleValues
 						? (draft.value ? draft.field.toggleValues.enabled : draft.field.toggleValues.disabled)
-						: draft.field.kind === 'number' || draft.field.valueType === 'number' ? Number(draft.value)
+						: (draft.field.kind === 'number' || draft.field.valueType === 'number') && draft.value !== 'tabSize' ? Number(draft.value)
 						: draft.field.valueType === 'boolean' ? draft.value === 'true'
 						: draft.field.unsetWhenEmpty && draft.value === '' ? undefined : draft.value;
 					if (draft.field.key === 'rocketbrain.database.showResultsIn') {

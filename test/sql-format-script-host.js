@@ -99,9 +99,9 @@ async function verifySqlFormatScript(configPath, client, format) {
       if (style !== 'original') {
         assert.notEqual(formatted, current.script);
         assert.equal(formatted, await format(formatted, { ...options, style, keywordCase }));
-        assert.match(formatted, /outer_label:BEGIN\r?\n  DECLARE n INT/i);
+        assert.match(formatted, /outer_label:\r?\nBEGIN\r?\n  DECLARE n INT/i);
         assert.match(formatted, /END WHILE step_label;\r?\n  REPEAT/i);
-        assert.ok(formatted.startsWith(keywordCase === 'lower' ? 'create TABLE' : 'CREATE TABLE'));
+        assert.ok(formatted.startsWith(keywordCase === 'lower' ? 'create table' : 'CREATE TABLE'));
         assert.match(formatted, /DELIMITER ~rb~\r?\n/);
         assert.ok(formatted.includes('/* statement body, Korean comment 한국어\nDELIMITER ignored\n*/'));
       }
@@ -152,12 +152,10 @@ async function runSqlFormatScriptChecks(api, vscode, checks) {
   const config = JSON.parse(await fs.readFile(configPath, 'utf8'));
   await api.connectMysql(config);
   const setting = vscode.workspace.getConfiguration('rocketbrain.sql');
-  const previous = setting.inspect('formatting.style')?.workspaceValue;
-  const previousCase = setting.inspect('formatting.keywordCase')?.workspaceValue;
+  const previous = setting.inspect('codeStyle')?.workspaceValue;
   try {
     const evidence = await verifySqlFormatScript(configPath, client, async (source, options) => {
-      await setting.update('formatting.style', options.style, vscode.ConfigurationTarget.Workspace);
-      await setting.update('formatting.keywordCase', options.keywordCase, vscode.ConfigurationTarget.Workspace);
+      await setting.update('codeStyle', { KEYWORD_CASE: options.keywordCase === 'lower' ? 1 : 2, ...(options.style === 'compact' ? { QUERY_IN_ONE_STRING: 3 } : {}) }, vscode.ConfigurationTarget.Workspace);
       const document = await vscode.workspace.openTextDocument({ language: 'sql', content: source });
       const editor = await vscode.window.showTextDocument(document, { preview: false });
       editor.selection = new vscode.Selection(0, 0, 0, 0);
@@ -190,8 +188,7 @@ async function runSqlFormatScriptChecks(api, vscode, checks) {
     checks.push('SQL Format Document preserved the results of 100 statements per layout through the native database client.');
     return { ...evidence, nativeFormatDocument: true };
   } finally {
-    await setting.update('formatting.style', previous, vscode.ConfigurationTarget.Workspace);
-    await setting.update('formatting.keywordCase', previousCase, vscode.ConfigurationTarget.Workspace);
+    await setting.update('codeStyle', previous, vscode.ConfigurationTarget.Workspace);
     await api.disconnectMysql();
   }
 }

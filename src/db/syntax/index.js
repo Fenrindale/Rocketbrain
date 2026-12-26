@@ -14,13 +14,13 @@ const { Routines } = require('./routines');
  * tokens, without the semicolon. open: a quoted text or a comment has no end, so nothing is read. Every node knows its parent.
  */
 function parseScript(text, options) { const steps = parseSteps(text, options); for (;;) { const { done, value } = steps.next(); if (done) return value; } }
-/** The same with a pause behind each statement: a generator that gives the script at its end. */
-function* parseSteps(text, { dialect, ansiQuotes = false } = {}) {
-  const own = dialectOf(dialect), { tokens, comments, open } = tokenize(text, own, { ansiQuotes });
+/** The same with a pause behind each statement, which it gives: a generator that gives the script at its end. */
+function* parseSteps(text, { dialect, ansiQuotes = false, plainBackslash = false } = {}) {
+  const own = dialectOf(dialect), { tokens, comments, open } = tokenize(text, own, { ansiQuotes, plainBackslash });
   const read = { text, dialect: own, tokens, comments, open, statements: [] }; if (open) return read;
   const known = comments.length;
   for (const statement of new Routines(text, tokens, { dialect: own, comments }).statementsOf()) {
-    if (statement.tree) walk(statement.tree, node => { for (const child of childrenOf(node)) child.parent = node; }); read.statements.push(statement); yield;
+    if (statement.tree) walk(statement.tree, node => { for (const child of childrenOf(node)) child.parent = node; }); read.statements.push(statement); yield statement;
   }
   // Those in the bodies of PostgreSQL were found later than the text behind them.
   if (comments.length > known) comments.sort((a, b) => a.start - b.start); return read;

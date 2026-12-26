@@ -3,16 +3,17 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { discoverJetBrainsProfiles, readProfileCodeStyle, readZipCodeStyle,
+const { discoverJetBrainsProfiles, parseGlobalCodeStyleXml, readProfileCodeStyle, readZipCodeStyle,
   readZipComponentPreview } =
   require('./jetbrains-settings-profiles');
 const { entryPattern, ownPreview } = require('./own-settings');
 
 const MAX_SOURCE_BYTES = 1024 * 1024;
 const PREVIEW_LIFETIME_MS = 15 * 60 * 1000;
+const NOT_IMPORTED = 'The default indents and the code style of SQL are supported. Keymaps, color schemes, plugins, accounts, data sources, and other settings are not imported.';
 
 // JetBrains documents EditorConfig as an export format for IDE-level code styles.
-// Only global [*] properties with direct Rocketbrain equivalents are imported.
+// Only global [*] properties with direct Rocketbrain equivalents are imported. The style of SQL is read from XML files.
 function parseExportedEditorConfig(text) {
   if (typeof text !== 'string' || Buffer.byteLength(text, 'utf8') > MAX_SOURCE_BYTES) {
     throw Error('The exported EditorConfig file must be at most 1 MiB.');
@@ -63,45 +64,54 @@ function createJetBrainsCodeStyleImport(vscode, options = {}) {
   const profiles = new Map();
 
   async function readSelectedFile(file) {
-    if (typeof file !== 'string' || !path.basename(file).toLowerCase().endsWith('.editorconfig')) {
-      throw Error('Choose a JetBrains-exported .editorconfig file.');
+    const isXml = typeof file === 'string' && path.extname(file).toLowerCase() === '.xml';
+    if (typeof file !== 'string' || !isXml && !path.basename(file).toLowerCase().endsWith('.editorconfig')) {
+      throw Error('Choose a JetBrains-exported .editorconfig file or the XML file of a code style.');
     }
     const stat = await fileSystem.stat(file);
-    if (!stat.isFile() || stat.size > MAX_SOURCE_BYTES) throw Error('The exported EditorConfig file must be a regular file up to 1 MiB.');
+    if (!stat.isFile() || stat.size > MAX_SOURCE_BYTES) throw Error('The code style must be a regular file up to 1 MiB.');
     const content = await fileSystem.readFile(file);
     if (content.byteLength > MAX_SOURCE_BYTES) throw Error('The exported EditorConfig file must be at most 1 MiB.');
     return { fingerprint: crypto.createHash('sha256').update(content).digest('hex'),
-      entries: parseExportedEditorConfig(content.toString('utf8')) };
+      entries: isXml ? parseGlobalCodeStyleXml(Buffer.from(content)) : parseExportedEditorConfig(content.toString('utf8')) };
   }
 
   async function chooseAndPreview() {
     const selected = await vscode.window.showOpenDialog({
-      title: 'Select a JetBrains-exported EditorConfig',
+      title: 'Select a JetBrains Code Style',
       openLabel: 'Review Code Style',
       canSelectFiles: true,
       canSelectFolders: false,
       canSelectMany: false,
-      filters: { EditorConfig: ['editorconfig'] },
+      filters: { 'EditorConfig, Code Style XML': ['editorconfig', 'xml'] },
     });
     if (!selected?.length) return undefined;
     const file = selected[0].fsPath;
     return previewSnapshot(() => readSelectedFile(file),
-      'Only global indentation and file ending preferences are supported. Other code style, keymaps, accounts, plugins, and data sources are not imported.',
+      'The default indents, the file endings and the code style of SQL are supported, the latter from the XML file of a scheme or of a project (.idea/codeStyles/Project.xml). Other code style, keymaps, accounts, plugins, and data sources are not imported.',
       file);
   }
 
   async function sources() {
     const listed = await discoverJetBrainsProfiles({ fileSystem,
       env: options.env ?? process.env, platform: options.platform ?? process.platform, now: now() });
+    // The open projects have a scheme of their own when .idea/codeStyles/Project.xml is there.
+    const projects = [];
+    for (const folder of vscode.workspace.workspaceFolders ?? []) {
+      const file = folder.uri?.scheme === 'file' && path.join(folder.uri.fsPath, '.idea', 'codeStyles', 'Project.xml');
+      if (file && await fileSystem.stat(file).then(stat => stat.isFile(), () => false)) projects.push({ id: `project:${file}`, label: `Project ${folder.name}`, older: false, file });
+    }
     profiles.clear();
-    for (const profile of listed) profiles.set(profile.id, profile);
-    return listed.map(profile => ({ id: profile.id, label: profile.label, older: profile.older }));
+    for (const profile of [...listed, ...projects]) profiles.set(profile.id, profile);
+    return [...profiles.values()].map(profile => ({ id: profile.id, label: profile.label, older: profile.older }));
   }
 
   async function previewSnapshot(read, excluded, fallbackSource) {
     const snapshot = await read();
-    const entries = snapshot.entries.map(item => ({ ...item,
-      previous: vscode.workspace.getConfiguration().inspect(item.key)?.globalValue }));
+    const entries = snapshot.entries.map(({ isPart, ...item }) => {
+      const previous = vscode.workspace.getConfiguration().inspect(item.key)?.globalValue;
+      return { ...item, value: isPart ? { ...previous, ...item.value } : item.value, previous };
+    });
     const components = snapshot.components?.map(item =>
       ['global-data-sources', 'drivers'].includes(item.id) &&
       (!options.globalProfileState || typeof options.getGlobalProfiles !== 'function')
@@ -120,8 +130,8 @@ function createJetBrainsCodeStyleImport(vscode, options = {}) {
     if (!profiles.size) await sources();
     const profile = profiles.get(sourceId);
     if (!profile) throw Error('Choose a detected JetBrains IDE profile.');
-    return previewSnapshot(() => readProfileCodeStyle(profile, fileSystem),
-      'Only the IDE-level default indent style and width are supported. Keymaps, color schemes, plugins, accounts, data sources, and other settings are not imported.',
+    return previewSnapshot(() => profile.file ? readSelectedFile(profile.file) : readProfileCodeStyle(profile, fileSystem),
+      NOT_IMPORTED,
       profile.label);
   }
 
@@ -136,7 +146,7 @@ function createJetBrainsCodeStyleImport(vscode, options = {}) {
     const file = selection[0].fsPath;
     if (path.extname(file).toLowerCase() !== '.zip') throw Error('Choose an exported settings ZIP.');
     return previewSnapshot(() => readZipCodeStyle(file, fileSystem),
-      'Only the IDE-level default indent style and width are supported. Keymaps, color schemes, plugins, accounts, data sources, and other settings are not imported.',
+      NOT_IMPORTED,
       file);
   }
 
