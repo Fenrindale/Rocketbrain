@@ -65,7 +65,7 @@ const render = async (mode, page, prepare) => {
     ['terminal.integrated.defaultProfile.windows', null], ['rocketbrain.terminal.defaultTabName', 'Local'], ['terminal.integrated.minimumContrastRatio', 4.5],
     ['terminal.integrated.copyOnSelection', false], ['terminal.integrated.middleClickBehavior', 'default'],
     ['terminal.integrated.sendKeybindingsToShell', false], ['terminal.integrated.shellIntegration.enabled', true], ['terminal.integrated.cursorStyle', 'block'],
-    ['http.proxySupport', 'override'], ['http.proxy', ''], ['http.noProxy', []], ['scm.diffDecorations', 'all'],
+    ['http.proxySupport', 'override'], ['http.proxy', ''], ['http.noProxy', []], ['scm.diffDecorations', 'all'], ['rocketbrain.vcs.confirm.created', 'ask'],
     ['rocketbrain.vcs.shelf.removeApplied', false], ['workbench.colorCustomizations', {}],
     ['git.inputValidation', false], ['git.inputValidationLength', 72], ['git.inputValidationSubjectLength', null],
     ['rocketbrain.vcs.issueNavigation', []], ['rocketbrain.database.dataEditor.customFont', false],

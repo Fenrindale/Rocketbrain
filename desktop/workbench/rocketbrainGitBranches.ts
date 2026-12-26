@@ -464,7 +464,7 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 		if (!files.length && !amending) { say('Select files to commit'); return; }
 		say(); commit.disabled = commitPush.disabled = true;
 		const paths = files.map(file => file.path), show = (id: string) => void ask('commitFound', { id, show: true }).catch(failure => host.notify('error', 'The results could not be shown', (failure as Error).message));
-		let made: { id?: string } | undefined;
+		let made: { id?: string; kept?: { conflicts: string[] } } | undefined;
 		try {
 			// What puts the files in order works before the commit, and the checks as well if they are not left for afterwards. A commit that
 			// something was found for waits for the user.

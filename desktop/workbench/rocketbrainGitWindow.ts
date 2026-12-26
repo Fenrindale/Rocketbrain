@@ -18,11 +18,11 @@ interface GitFilters { text?: string; regex?: boolean; matchCase?: boolean; bran
 interface GitDetails extends GitCommit { email: string; authored: string; committer: string; committerEmail: string; committed: string; message: string; issues: { text: string; url?: string }[] | null; files: GitFile[]; parentFiles: { parent: string; files: GitFile[] }[] | null; parentIds: string[] }
 interface GitViewOptions { compact: boolean; tagNames: boolean; longEdges: boolean; timestamp: boolean; left: boolean; author: boolean; hash: boolean; date: boolean; mine: boolean; merges: boolean; current: boolean; cherry: boolean;
 	sort: 'date' | 'topo'; firstParent: boolean; noMerges: boolean; click: 'filter' | 'navigate' | ''; folders: boolean; tags: boolean; directory: boolean; module: boolean; details: boolean; branches: boolean; toParents: boolean;
-	historyTimestamp: boolean; historyAuthor: boolean; historyHash: boolean; historyDate: boolean; historyPreview: boolean; historyPreviewBottom: boolean; historyPreviewSize: number;
+	historyTimestamp: boolean; historyAuthor: boolean; historyHash: boolean; historyDate: boolean; historyPreview: boolean; historyPreviewBottom: boolean; historyPreviewSize: number; preview: boolean; previewSize: number;
 	widths: { branches: number; files: number; details: number }; softWrap: boolean; scrollToEnd: boolean; searches: string[]; people: string[]; update?: unknown; dropQuietly?: unknown; repository?: string }
 const gitViewDefaults: GitViewOptions = { compact: true, tagNames: false, longEdges: false, timestamp: false, left: false, author: true, hash: false, date: true, mine: true, merges: true, current: true, cherry: false,
 	sort: 'date', firstParent: false, noMerges: false, click: '', folders: true, tags: true, directory: true, module: true, details: true, branches: true, toParents: false,
-	historyTimestamp: false, historyAuthor: true, historyHash: false, historyDate: true, historyPreview: true, historyPreviewBottom: false, historyPreviewSize: 390,
+	historyTimestamp: false, historyAuthor: true, historyHash: false, historyDate: true, historyPreview: true, historyPreviewBottom: false, historyPreviewSize: 390, preview: false, previewSize: 390,
 	widths: { branches: 378, files: 266, details: 250 }, softWrap: false, scrollToEnd: true, searches: [], people: [] };
 export const gitWindowStorageKey = 'rocketbrain.workbench.gitWindow.v1';
 const gitRowHeight = 26;
@@ -282,11 +282,16 @@ function createGitDetails(shared: GitShared, kind?: 'changes' | 'paths') {
 		} });
 	const show = gitButton(document, 'diff', 'Show Diff', () => diff()), revert = gitButton(document, 'discard', 'Revert Selected Changes', () => { const list = picked(); if (list.length) void actions.take('revert', list.map(item => item.file), list[0].id, 'Revert Selected Changes'); });
 	const history = gitButton(document, 'history', 'History Up to Here', () => { const [item] = picked(); if (item) shared.repo() && historyOf(item.file.path, item.id); }), expand = gitButton(document, 'expand-all', 'Expand All', () => tree.setAll(true)), collapse = gitButton(document, 'collapse-all', 'Collapse All', () => tree.setAll(false));
-	const toggle = (title: string, name: 'directory' | 'module' | 'details', key?: string) => ({ title, key, checked: view[name], run: () => { view[name] = !view[name]; shared.save(); shared.redraw(); } });
+	const toggle = (title: string, name: 'directory' | 'module' | 'details' | 'preview', key?: string) => ({ title, key, checked: view[name], run: () => { view[name] = !view[name]; shared.save(); shared.redraw(); } });
 	const group = [{ caption: 'Group By' }, toggle('Directory', 'directory', 'Ctrl+Alt+P'), ...host.mode() === 'java' ? [toggle('Module', 'module', 'Ctrl+Alt+M')] : []];
-	const options = kind ? gitButton(document, 'eye', 'Group By', button => { const box = button.getBoundingClientRect(); host.menu({ x: box.left, y: box.bottom + 2 }, 'Group By', group); }) : gitButton(document, 'eye', 'View Options', button => { const box = button.getBoundingClientRect(); host.menu({ x: box.left, y: box.bottom + 2 }, 'View Options', [{ caption: 'Group By' }, toggle('Directory', 'directory', 'Ctrl+Alt+P'), ...host.mode() === 'java' ? [toggle('Module', 'module', 'Ctrl+Alt+M')] : [], '-', { caption: 'Layout' }, toggle('Show Details', 'details'), { title: 'Show Diff Preview', checked: false }]); });
-	let historyOf: (path: string, id: string) => void = () => undefined;
-	const tell = () => { const list = picked(); show.disabled = !sides.size; revert.disabled = !list.length || commits.length !== 1 || commits[0].parents > 1; history.hidden = !commits.length; history.disabled = list.length !== 1; expand.disabled = collapse.disabled = !sides.size && !tree.rows().length; };
+	const options = kind ? gitButton(document, 'eye', 'Group By', button => { const box = button.getBoundingClientRect(); host.menu({ x: box.left, y: box.bottom + 2 }, 'Group By', group); }) : gitButton(document, 'eye', 'View Options', button => { const box = button.getBoundingClientRect(); host.menu({ x: box.left, y: box.bottom + 2 }, 'View Options', [{ caption: 'Group By' }, toggle('Directory', 'directory', 'Ctrl+Alt+P'), ...host.mode() === 'java' ? [toggle('Module', 'module', 'Ctrl+Alt+M')] : [], '-', { caption: 'Layout' }, toggle('Show Details', 'details'), choose && host.diff ? toggle('Show Diff Preview', 'preview') : { title: 'Show Diff Preview', checked: false }]); });
+	let historyOf: (path: string, id: string) => void = () => undefined, choose: ((item: GitPreviewed | undefined) => void) | undefined;
+	const tell = () => { const list = picked(); show.disabled = !sides.size; revert.disabled = !list.length || commits.length !== 1 || commits[0].parents > 1; history.hidden = !commits.length; history.disabled = list.length !== 1; expand.disabled = collapse.disabled = !sides.size && !tree.rows().length; choose?.(current()); };
+	// The first of the chosen files, for the preview.
+	const current = (): GitPreviewed | undefined => {
+		const [item] = picked(), commit = item && commits.find(one => one.id === item.id); if (!item || !commit) return undefined; const left = item.left ?? `${item.id}^`, before = commits.find(one => left === `${one.id}^`);
+		return { file: item.file, id: item.id, left, parent: before ? before.parentIds[0] : left, title: `[${gitShortId(item.id)}] ${commit.message.split('\n')[0]} by ${commit.author} on ${gitDay(new Date(commit.authored))}` };
+	};
 	tools.append(show, revert, history, options, gitPart(document, 'span', 'rb-gitw-fill'), expand, collapse); files.append(tree.node, note);
 	const sash = gitSash(document, false, () => details.offsetHeight, size => { view.widths.details = Math.max(80, Math.min(node.offsetHeight - 120, size)); details.style.height = `${view.widths.details}px`; }, shared.save, true);
 	node.append(tools, files, sash, details);
@@ -334,7 +339,7 @@ function createGitDetails(shared: GitShared, kind?: 'changes' | 'paths') {
 		}));
 	};
 	return {
-		node, historyOf: (run: (path: string, id: string) => void) => { historyOf = run; }, redraw: () => { drawFiles(); drawDetails(); },
+		node, historyOf: (run: (path: string, id: string) => void) => { historyOf = run; }, redraw: () => { drawFiles(); drawDetails(); }, current, previewed: (run: (item: GitPreviewed | undefined) => void) => { choose = run; },
 		// The file that the Changes tool window opens with.
 		choose(path: string) { const key = [...sides.keys()].find(item => sides.get(item)!.file.path === path); if (key) tree.select(key); }, focus: () => tree.node.focus(),
 		async show(rows: readonly { id: string }[], again = false) {
@@ -349,12 +354,14 @@ function createGitDetails(shared: GitShared, kind?: 'changes' | 'paths') {
 	};
 }
 
+// What a diff preview compares: a file of a commit with what it was in `left`; `parent` is the name of that side.
+interface GitPreviewed { file: GitFile; id: string; left: string; parent?: string; title: string }
 interface GitTab { readonly id: string; readonly fixed?: boolean; readonly node: HTMLElement; title(): string; show(): void; redraw(): void; stale(): void; focus(): void; dispose(): void; go?(revision: string): Promise<boolean> }
 let gitTabNumber = 0;
 
 function createGitLogTab(shared: GitShared, tools: { fixed: boolean; filters?: GitFilters; name?: string; renamed(): void; reload(): Promise<void>; open(tab: { file: string; id: string }): void }): GitTab {
 	const { host, view, actions } = shared, document = host.root.ownerDocument, id = `log-${++gitTabNumber}`;
-	const node = gitPart(document, 'div', 'rb-gitw-log'); let filters: GitFilters = { ...tools.filters }, stale = true, shown = false, query = '', mine: Set<string> | null = null;
+	const outer = gitPart(document, 'div', 'rb-gitw-history-tab'), node = gitPart(document, 'div', 'rb-gitw-log rb-gitw-panes'); outer.append(node); let filters: GitFilters = { ...tools.filters }, stale = true, shown = false, query = '', mine: Set<string> | null = null;
 	const closed = new Set<string>();
 	// Branches.
 	const side = gitPart(document, 'div', 'rb-gitw-side'), strip = gitPart(document, 'button', 'rb-gitw-strip'), branches = gitPart(document, 'div', 'rb-gitw-branches'), search = gitPart(document, 'input', 'rb-gitw-search');
@@ -459,17 +466,21 @@ function createGitLogTab(shared: GitShared, tools: { fixed: boolean; filters?: G
 	const first = gitSash(document, true, () => branches.offsetWidth, width('branches', branches), shared.save), second = gitSash(document, true, () => right.node.offsetWidth, width('files', right.node), shared.save, true);
 	node.append(strip, side, branches, first, main, second, right.node); regex.setAttribute('aria-pressed', 'false'); words.setAttribute('aria-pressed', 'false'); wipe.hidden = !input.value;
 	const Observer = (document.defaultView as (Window & typeof globalThis) | null)?.ResizeObserver, watcher = Observer ? new Observer(fit) : undefined; watcher?.observe(bar);
+	// Show Diff Preview of the View Options over the files: what is chosen there stands beside the log. The location is the one of the History tabs
+	// (docs/desktop-05010-git-and-execute.md).
+	const preview = gitPreviewIn(shared, outer, () => view.preview, 'previewSize', () => right.current()); right.previewed(() => preview.renew());
 	let toParents = view.toParents;
 	const redraw = () => {
 		strip.hidden = view.branches; side.hidden = branches.hidden = first.hidden = !view.branches; branches.style.width = `${view.widths.branches}px`; right.node.style.width = `${view.widths.files}px`;
 		const repo = shared.repo(); where.hidden = (repo?.repositories.length ?? 0) < 2; where.textContent = repo ? `Repository: ${repo.name}` : ''; drawTree(); drawChips(); table.redraw(); if (toParents !== view.toParents) { toParents = view.toParents; void right.show(table.picked(), true); } else right.redraw();
+		preview.place();
 	};
 	// Ctrl+L goes to the text filter from anywhere in the log, as in both keymaps.
 	node.addEventListener('keydown', event => { if (!event.ctrlKey || event.altKey || event.shiftKey || event.metaKey || event.code !== 'KeyL') return; event.preventDefault(); event.stopPropagation(); input.focus(); input.select(); });
-	const tab: GitTab & { compare(run: (a: string, b: string) => void): void } = { id, fixed: tools.fixed, node, title: () => tools.name && JSON.stringify(filters) === JSON.stringify({ ...tools.filters }) ? tools.name : gitLogTitle(filters), redraw, focus: () => table.node.focus(),
+	const tab: GitTab & { compare(run: (a: string, b: string) => void): void } = { id, fixed: tools.fixed, node: outer, title: () => tools.name && JSON.stringify(filters) === JSON.stringify({ ...tools.filters }) ? tools.name : gitLogTitle(filters), redraw, focus: () => table.node.focus(),
 		show() { shown = true; redraw(); if (stale) { stale = false; void table.load(filters); } }, stale() { stale = true; if (shown && node.isConnected) tab.show(); },
 		async go(revision) { if (stale) { stale = false; await table.load(filters); } if (await table.go(revision)) return true; if (!active()) return false; input.value = ''; filters = {}; drawChips(); tools.renamed(); await table.load(filters); return table.go(revision); },
-		dispose() { watcher?.disconnect(); table.dispose(); }, compare: run => { compareWith = run; } };
+		dispose() { watcher?.disconnect(); table.dispose(); preview.dispose(); }, compare: run => { compareWith = run; } };
 	return tab;
 }
 
@@ -540,9 +551,9 @@ function createGitDifference(shared: GitShared, left: string, under: string) {
 // The settings of the diff preview of History tabs stay while the IDE runs. IntelliJ IDEA 2026.3 showed it unified with the unchanged
 // fragments folded (_local/qa-0351/observed.md).
 const gitPreviewView = { options: { columns: 1, folded: true, trim: false, blanks: false, numbers: true, guides: false, wrap: false } as HistoryDiffOptions, words: 'words' as HistoryWords };
-// The diff preview of a History tab: the file as the chosen commit left it beside the file of its parent (docs/desktop-03790-git-history-preview.md).
-function createGitHistoryPreview(shared: GitShared, file: string) {
-	const { host } = shared, document = host.root.ownerDocument, node = gitPart(document, 'div', 'rb-gitw-preview'); let turn = 0, oneSided = false, shownPath = file;
+// The diff preview of a History tab and of the Log: the file as the chosen commit left it beside the file of its parent (docs/desktop-03790-git-history-preview.md).
+function createGitPreview(shared: GitShared) {
+	const { host } = shared, document = host.root.ownerDocument, node = gitPart(document, 'div', 'rb-gitw-preview'); let turn = 0, oneSided = false, shownPath = '';
 	const tool = (icon: string, title: string, run: () => void) => gitButton(document, icon, title, run), bar = () => gitPart(document, 'span', 'rb-gitw-bar');
 	const previous = tool('arrow-up', 'Previous Difference (Shift+F7)', () => diff.step(-1)), next = tool('arrow-down', 'Next Difference (F7)', () => diff.step(1));
 	const jump = tool('edit', 'Jump to Source (F4)', () => void shared.ask('openLocal', { path: shownPath, line: diff.line() }).catch(error => host.notify('error', 'The file could not be opened', (error as Error).message)));
@@ -564,52 +575,65 @@ function createGitHistoryPreview(shared: GitShared, file: string) {
 	};
 	const empty = () => { turn++; diff.clear(); content.hidden = titles.hidden = true; blank.hidden = false; differences.textContent = ''; for (const button of [previous, next, jump, fold, side, single, settings]) button.disabled = true; };
 	const text = (id: string, path: string) => shared.ask<HistorySide>('revisionText', { id, path }).catch((): HistorySide => ({ state: 'lost' }));
-	const show = async (row: GitRow | undefined) => {
-		if (!row) { empty(); return; }
-		const mine = ++turn, [commit] = await shared.ask<{ files: GitFile[]; parents: string[] }[]>('details', { ids: [row.id] }).catch(() => [{ files: [] as GitFile[], parents: [] as string[] }]); if (mine !== turn) return;
-		const changed = commit?.files.find(item => item.path === file || item.previous === file) ?? { status: 'M' as const, path: file }, before = changed.previous ?? changed.path;
-		const [one, other] = await Promise.all([changed.status === 'A' ? { state: 'none' as const } : text(`${row.id}^`, before), changed.status === 'D' ? { state: 'none' as const } : text(row.id, changed.path)]); if (mine !== turn) return;
+	const compare = async (item: GitPreviewed | undefined) => {
+		if (!item) { empty(); return; }
+		const mine = ++turn, { file: changed, id } = item, before = changed.previous ?? changed.path;
+		const [one, other] = await Promise.all([changed.status === 'A' ? { state: 'none' as const } : text(item.left, before), changed.status === 'D' ? { state: 'none' as const } : text(id, changed.path)]); if (mine !== turn) return;
 		const name = changed.path.split('/').at(-1); shownPath = changed.path;
 		oneSided = one.state === 'none' || other.state === 'none'; content.hidden = titles.hidden = false; blank.hidden = true;
 		for (const button of [fold, settings]) button.disabled = false; side.disabled = single.disabled = oneSided; jump.disabled = other.state === 'none';
 		left.box.hidden = one.state === 'none'; right.box.hidden = other.state === 'none';
-		left.text.textContent = commit?.parents[0] ? gitShortId(commit.parents[0]) : ''; left.where.textContent = before; right.text.textContent = gitShortId(row.id); right.where.textContent = '';
-		left.box.title = `${before} (parent of ${gitShortId(row.id)})`; right.box.title = `[${gitShortId(row.id)}] ${row.subject} by ${row.author} on ${row.date}`;
+		left.text.textContent = item.parent ? gitShortId(item.parent) : ''; left.where.textContent = before; right.text.textContent = gitShortId(id); right.where.textContent = '';
+		left.box.title = `${before} (${item.left === `${id}^` ? `parent of ${gitShortId(id)}` : left.text.textContent})`; right.box.title = item.title;
 		apply(); await diff.show({ ...one, name }, { ...other, name }); if (mine === turn) counted();
 	};
 	apply(); empty();
-	return { node, show, layout: () => diff.layout(), step: (by: 1 | -1) => diff.step(by), dispose: () => { turn++; diff.dispose(); } };
+	// A commit of the history of one file.
+	const show = async (row: GitRow | undefined, file: string) => {
+		if (!row) { empty(); return; }
+		const mine = ++turn, [commit] = await shared.ask<{ files: GitFile[]; parents: string[] }[]>('details', { ids: [row.id] }).catch(() => [{ files: [] as GitFile[], parents: [] as string[] }]); if (mine !== turn) return;
+		await compare({ file: commit?.files.find(item => item.path === file || item.previous === file) ?? { status: 'M', path: file }, id: row.id, left: `${row.id}^`, parent: commit?.parents[0], title: `[${gitShortId(row.id)}] ${row.subject} by ${row.author} on ${row.date}` });
+	};
+	return { node, show, compare, layout: () => diff.layout(), step: (by: 1 | -1) => diff.step(by), dispose: () => { turn++; diff.dispose(); } };
+}
+// The preview stands at the right or at the bottom of `node`; the line between moves it, and its place stays with the window's settings. It is
+// made when it is shown first, which waits for the diff editor of the workbench (host.diff). current: what it compares; a History tab shows its commits itself.
+function gitPreviewIn(shared: GitShared, node: HTMLElement, isShown: () => boolean, size: 'historyPreviewSize' | 'previewSize', current?: () => GitPreviewed | undefined) {
+	const { view } = shared, document = node.ownerDocument; let preview: ReturnType<typeof createGitPreview> | undefined, sash: HTMLElement | undefined, key: string | undefined;
+	const renew = () => {
+		if (!current || !isShown()) return; if (!preview) { place(); return; } const item = current(), next = item && [item.id, item.left, item.file.status, item.file.path].join('|'); if (key === next) return;
+		key = next; void preview.compare(item);
+	};
+	const place = () => {
+		const shown = isShown(), bottom = view.historyPreviewBottom; if (!preview && !(shown && shared.host.diff)) return; preview ??= createGitPreview(shared); node.classList.toggle('rb-gitw-preview-bottom', bottom);
+		if (sash?.dataset.bottom !== String(bottom)) {
+			const fresh = gitSash(document, !bottom, () => view[size], next => { const most = (bottom ? node.offsetHeight : node.offsetWidth) - 120; view[size] = Math.max(120, Math.min(most, next)); place(); }, shared.save, true);
+			fresh.dataset.bottom = String(bottom); if (sash) sash.replaceWith(fresh); sash = fresh;
+		}
+		preview.node.style.flexBasis = `${view[size]}px`; sash.hidden = preview.node.hidden = !shown;
+		if (sash.parentElement !== node) node.append(sash, preview.node); preview.layout(); renew();
+	};
+	node.addEventListener('keydown', event => { if (!preview || !isShown() || event.key !== 'F7' || event.ctrlKey || event.altKey) return; event.preventDefault(); preview.step(event.shiftKey ? -1 : 1); });
+	return { place, renew, show: (row: GitRow | undefined, file: string) => preview?.show(row, file), layout: () => preview?.layout(), dispose: () => preview?.dispose() };
 }
 // History: the commits of one file.
 function createGitHistoryTab(shared: GitShared, file: string, id: string | null, inLog: (id: string) => void): GitTab {
 	const { host, actions, view } = shared, document = host.root.ownerDocument, number = ++gitTabNumber, node = gitPart(document, 'div', 'rb-gitw-history-tab'), list = gitPart(document, 'div', 'rb-gitw-main'), bar = gitPart(document, 'div', 'rb-gitw-tools'); let stale = true, branch: string[] | undefined = id ? undefined : ['HEAD'];
 	const diff = (row: GitRow) => void shared.ask<{ files: GitFile[]; parents: string[] }[]>('details', { ids: [row.id] }).then(([commit]) => actions.fileDiff(commit.files.find(item => item.path === file) ?? { status: 'M', path: file }, row.id), error => host.notify('error', 'The file could not be compared', error.message));
-	const table = createGitTable(shared, { id: `history-${number}`, label: `History of ${file}`, history: true, none: 'No commits of this file', select: rows => { show.disabled = affected.disabled = log.disabled = rows.length !== 1; void preview?.show(rows.length === 1 ? rows[0] : undefined); }, open: diff }), load = () => table.load({ paths: [file], branches: branch ?? (id ? [id] : ['HEAD']) });
+	const table = createGitTable(shared, { id: `history-${number}`, label: `History of ${file}`, history: true, none: 'No commits of this file', select: rows => { show.disabled = affected.disabled = log.disabled = rows.length !== 1; void preview?.show(rows.length === 1 ? rows[0] : undefined, file); }, open: diff }), load = () => table.load({ paths: [file], branches: branch ?? (id ? [id] : ['HEAD']) });
 	const show = gitButton(document, 'diff', 'Show Diff', () => { const [row] = table.picked(); if (row) diff(row); }), chip = gitPart(document, 'button', 'rb-gitw-chip'); show.disabled = true; chip.type = 'button';
 	const label = () => { chip.replaceChildren(gitPart(document, 'span', 'rb-gitw-chip-name', branch ? 'Branch: ' : 'Branch'), ...branch ? [gitPart(document, 'span', 'rb-gitw-chip-value', branch[0])] : [], gitPart(document, 'span', `codicon codicon-${branch ? 'close' : 'chevron-down'}`)); };
 	chip.addEventListener('click', event => { if (branch && (event.target as HTMLElement).matches('.codicon')) { branch = undefined; label(); void load(); return; } const box = chip.getBoundingClientRect(), repo = shared.repo(); host.menu({ x: box.left, y: box.bottom + 2 }, 'Branch', ['HEAD', ...repo?.refs.local.map(item => item.name) ?? [], ...repo?.refs.remote.map(item => item.name) ?? []].map(name => ({ title: name, run: () => { branch = [name]; label(); void load(); } }))); });
 	const affected = gitButton(document, 'list-flat', 'Show All Affected Files', () => { const [row] = table.picked(); if (row) host.affected?.({ kind: 'paths', id: row.id, path: file }); });
 	const log = gitButton(document, 'git-commit', 'Show in Git Log', () => { const [row] = table.picked(); if (row) inLog(row.id); }); affected.disabled = log.disabled = true;
 	// The rows of the original's View Options; Show Details is not in Rocketbrain yet (docs/desktop-03790-git-history-preview.md).
-	const flag = (title: string, name: 'historyTimestamp' | 'historyAuthor' | 'historyHash' | 'historyDate' | 'historyPreview') => ({ title, checked: view[name], run: () => { view[name] = !view[name]; shared.save(); table.redraw(); place(); } });
+	const flag = (title: string, name: 'historyTimestamp' | 'historyAuthor' | 'historyHash' | 'historyDate' | 'historyPreview') => ({ title, checked: view[name], run: () => { view[name] = !view[name]; shared.save(); table.redraw(); place(); if (name === 'historyPreview') { const rows = table.picked(); void preview?.show(rows.length === 1 ? rows[0] : undefined, file); } } });
 	const where = (title: string, bottom: boolean) => ({ title, checked: view.historyPreviewBottom === bottom, run: () => { view.historyPreviewBottom = bottom; shared.save(); place(); } });
 	const eye = gitButton(document, 'eye', 'View Options', button => { const box = button.getBoundingClientRect(); host.menu({ x: box.left, y: box.bottom + 2 }, 'View Options', [{ caption: 'Show' }, flag('Commit Timestamp', 'historyTimestamp'), { caption: 'Columns' }, flag('Author', 'historyAuthor'), flag('Hash', 'historyHash'), flag('Date', 'historyDate'), { title: 'GPG Signature', checked: false },
 		{ caption: 'Layout' }, { title: 'Show Details', checked: false }, ...preview ? [flag('Show Diff Preview', 'historyPreview'), { title: 'Diff Preview Location', rows: [where('Bottom', true), where('Right', false)] }] : [{ title: 'Show Diff Preview', checked: false }, { title: 'Diff Preview Location', rows: [{ title: 'Bottom', checked: false }, { title: 'Right', checked: false }] }]]); });
 	label(); bar.append(chip, gitButton(document, 'refresh', 'Refresh', () => void load()), show, affected, eye, gitPart(document, 'span', 'rb-gitw-fill'), log); list.append(bar, table.node); node.append(list);
-	// The preview stands at the right or at the bottom; the line between moves it, and its place stays with the window's settings.
-	const preview = host.diff ? createGitHistoryPreview(shared, file) : undefined;
-	let sash: HTMLElement | undefined;
-	const place = () => {
-		if (!preview) return; const shown = view.historyPreview, bottom = view.historyPreviewBottom; node.classList.toggle('rb-gitw-preview-bottom', bottom);
-		if (sash?.dataset.bottom !== String(bottom)) {
-			const fresh = gitSash(document, !bottom, () => view.historyPreviewSize, size => { const most = (bottom ? node.offsetHeight : node.offsetWidth) - 120; view.historyPreviewSize = Math.max(120, Math.min(most, size)); place(); }, shared.save, true);
-			fresh.dataset.bottom = String(bottom); if (sash) sash.replaceWith(fresh); sash = fresh;
-		}
-		preview.node.style.flexBasis = `${view.historyPreviewSize}px`; sash.hidden = preview.node.hidden = !shown;
-		if (sash.parentElement !== node) node.append(sash, preview.node); preview.layout();
-	};
+	const preview = host.diff ? gitPreviewIn(shared, node, () => view.historyPreview, 'historyPreviewSize') : undefined, place = () => preview?.place();
 	place();
-	node.addEventListener('keydown', event => { if (!preview || !view.historyPreview || event.key !== 'F7' || event.ctrlKey || event.altKey) return; event.preventDefault(); preview.step(event.shiftKey ? -1 : 1); });
 	// Show All Affected Files has the key Alt+Shift+A in both keymaps.
 	node.addEventListener('keydown', event => { if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey || event.code !== 'KeyA' || affected.disabled) return; event.preventDefault(); event.stopPropagation(); affected.click(); });
 	const name = file.split('/').at(-1)!, tab: GitTab = { id: `history-${number}`, node, title: () => `History: ${name}${id ? ` (${gitShortId(id)})` : ''}`, focus: () => table.node.focus(), redraw: () => table.redraw(), show() { table.redraw(); preview?.layout(); if (stale) { stale = false; void load().then(() => { if (!table.picked().length) void table.choose(0); }); } }, stale() { stale = true; if (node.isConnected) tab.show(); }, dispose: () => { table.dispose(); preview?.dispose(); } };
