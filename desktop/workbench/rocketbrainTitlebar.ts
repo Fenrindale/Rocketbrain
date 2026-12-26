@@ -124,7 +124,7 @@ import { asksPrograms, connectExitQuestion, exitProgramsKey, keepAsksPrograms } 
 import { connectDocumentation } from './rocketbrainDocumentation.js';
 import { connectInspectionWidget } from './rocketbrainInspectionWidget.js';
 import type { ActiveTool } from './rocketbrainMenuCommands.js';
-import { recentToolNames, showRecentFiles } from './rocketbrainRecentFiles.js';
+import { lettersBeforeRecentFiles, recentToolNames, showRecentFiles } from './rocketbrainRecentFiles.js';
 import { connectSearchPreview, showSearchEverywhere } from './rocketbrainSearchEverywhere.js';
 import { showDatabaseViewOptions } from './rocketbrainDatabaseExplorer.js';
 import type { ExplorerOptions } from './rocketbrainDatabaseExplorer.js';
@@ -10178,17 +10178,19 @@ class RocketbrainWorkbench {
 			if (resource) places.set(found, resource);
 			return [found];
 		};
+		// A slow disk does not keep the popup waiting: a file it says nothing about in time is listed.
+		const view = this.root.ownerDocument.defaultView!, late = new Promise<boolean>(done => view.setTimeout(() => done(true), 300)), letters = lettersBeforeRecentFiles(view);
 		const there = async (rows: SwitcherRow[]) => {
-			const found = await Promise.all(rows.slice(0, 60).map(item => { const resource = places.get(item); return resource?.scheme === 'file' ? this.fileService.exists(resource).catch(() => false) : true; }));
+			const found = await Promise.all(rows.slice(0, 60).map(item => { const resource = places.get(item); return resource?.scheme === 'file' ? Promise.race([late, this.fileService.exists(resource).catch(() => false)]) : true; }));
 			return rows.filter((_, index) => found[index]).slice(0, 50);
 		};
-		let recent: readonly (EditorInput | { resource: URI })[] = [];
+		let recent: readonly (EditorInput | { resource: URI })[] = [], typed = '';
 		try { recent = history.getHistory() as typeof recent; } catch { /* Still show the active file. */ }
-		const files = await there([...active ? [active] : [], ...recent].flatMap(row)); seen.clear();
-		const edited = await there((this.menuCommands?.edited() ?? []).flatMap(resource => row({ resource })));
+		const shown = [...active ? [active] : [], ...recent].flatMap(row); seen.clear();
+		const [files, edited] = await Promise.all([there(shown), there((this.menuCommands?.edited() ?? []).flatMap(resource => row({ resource })))]).finally(() => { typed = letters(); });
 		if (this.closeDialog || this.disposed) return;
 		this.closeRecentFiles?.();
-		this.closeRecentFiles = showRecentFiles(this.root, { tools: this.recentTools(), files, edited, editedOnly, locations: only => this.openHomeRecentLocations(only),
+		this.closeRecentFiles = showRecentFiles(this.root, { tools: this.recentTools(), files, edited, editedOnly, typed, locations: only => this.openHomeRecentLocations(only),
 			dress: (item, element, label) => { const resource = places.get(item); if (!resource) return; this.menuCommands?.dressFile(resource, element, label); element.dataset.rocketbrainResource = resource.toString(); this.fileColors.show(element); } });
 	}
 
@@ -14440,6 +14442,8 @@ class RocketbrainWorkbench {
 			if (focused.closest?.(settingsOwnEscape) || (focused as HTMLInputElement).value && focused.closest?.('.rb-insp-search')) return false;
 			event.preventDefault(); event.stopImmediatePropagation();
 			if (advancedSearchEscape?.(focused)) return true;
+			// The first Escape empties the search of the window.
+			if (focused === search && search.value) { search.value = ''; renderNavigation(); return true; }
 			// DataGrip's nested query policy list keeps both surfaces on the first
 			// Escape. The second closes the list; the third closes Settings.
 			if (pendingQueryChooserEscape) {
@@ -14523,6 +14527,8 @@ class RocketbrainWorkbench {
 			} });
 		const renderNavigation = () => {
 			const term = search.value.trim().toLocaleLowerCase();
+			// The rows are made anew, also when the inspections answer later: the focus stays in the tree.
+			const isFocused = tree.contains(this.root.ownerDocument.activeElement);
 			const isIn = (page: typeof pages[number]) => page.path.join(' ').toLocaleLowerCase().includes(term) || page.searchText?.().toLocaleLowerCase().includes(term);
 			const hasInspection = inspectionsPage.seek(term, pages.some(page => page.id === 'editor-inspections' && isIn(page)), () => { if (!closed && search.value.trim().toLocaleLowerCase() === term) renderNavigation(); });
 			const visible = pages.filter(page => !term || isIn(page) || page.id === 'editor-inspections' && hasInspection ||
@@ -14530,6 +14536,7 @@ class RocketbrainWorkbench {
 			settingsTree.build(visible, Boolean(term));
 			if (!settingsTree.has(selectedPage) && visible.length) selectedPage = visible[0].id;
 			settingsTree.render();
+			if (isFocused) (treeItems.get(selectedPage) ?? search).focus();
 			if (!visible.length) {
 				const empty = this.element('p', 'rb-settings-empty'); empty.textContent = 'No matching settings.'; tree.append(empty);
 			}

@@ -43,6 +43,7 @@ const { sourcePath: problemTooltipPath, sourceSha256: problemTooltipSha256, patc
 const { sourcePath: markerLookPath, sourceSha256: markerLookSha256, patchSource: patchMarkerLookSource } = require('./marker-look.cjs');
 const { sourcePath: aiFeaturesPath, sourceSha256: aiFeaturesSha256, patchSource: patchAiFeaturesSource } = require('./ai-features-off.cjs');
 const { sourcePath: contextMenuFocusPath, sourceSha256: contextMenuFocusSha256, patchSource: patchContextMenuFocusSource } = require('./context-menu-focus.cjs');
+const { sourcePath: explorerUndoPath, sourceSha256: explorerUndoSha256, patchSource: patchExplorerUndoSource } = require('./explorer-undo.cjs');
 const { files: foldEdgeFiles, patchSource: patchFoldEdgeSource } = require('./fold-edges.cjs');
 const { files: detectedIndentFiles, patchSource: patchDetectedIndentSource } = require('./detected-indent.cjs');
 const { files: commandListFiles, patchSource: patchCommandListSource } = require('./command-completion-list.cjs');
@@ -412,6 +413,7 @@ function installSourcePatch(checkout) {
   const markerLookFile = path.join(checkout, markerLookPath);
   const aiFeaturesFile = path.join(checkout, aiFeaturesPath);
   const contextMenuFocusFile = path.join(checkout, contextMenuFocusPath);
+  const explorerUndoFile = path.join(checkout, explorerUndoPath);
   const javaDefinitionFile = path.join(checkout, javaDefinitionPreviewPath);
   const javaLinkGestureFile = path.join(checkout, javaLinkGesturePath);
   const javaNavigationActionFile = path.join(checkout, javaNavigationActionPath);
@@ -443,6 +445,7 @@ function installSourcePatch(checkout) {
   const markerLook = fs.readFileSync(markerLookFile, 'utf8').replaceAll('\r\n', '\n');
   const aiFeatures = fs.readFileSync(aiFeaturesFile, 'utf8').replaceAll('\r\n', '\n');
   const contextMenuFocus = fs.readFileSync(contextMenuFocusFile, 'utf8').replaceAll('\r\n', '\n');
+  const explorerUndo = fs.readFileSync(explorerUndoFile, 'utf8').replaceAll('\r\n', '\n');
   const foldEdges = foldEdgeFiles.map(file => ({ name: path.join(checkout, file.sourcePath),
     text: patchFoldEdgeSource(file, fs.readFileSync(path.join(checkout, file.sourcePath), 'utf8')) }));
   const detectedIndents = detectedIndentFiles.map(file => ({ name: path.join(checkout, file.sourcePath),
@@ -477,6 +480,7 @@ function installSourcePatch(checkout) {
   verify(markerLookPath, digest(markerLook), markerLookSha256);
   verify(aiFeaturesPath, digest(aiFeatures), aiFeaturesSha256);
   verify(contextMenuFocusPath, digest(contextMenuFocus), contextMenuFocusSha256);
+  verify(explorerUndoPath, digest(explorerUndo), explorerUndoSha256);
   verify(ddlTabLabelPath, digest(ddlTabLabel), ddlTabLabelSha256);
   verify(editorTabNamesPath, digest(editorTabNames), editorTabNamesSha256);
   verify(ddlToolbarRowPath, digest(ddlToolbarRow), ddlToolbarRowSha256);
@@ -585,6 +589,7 @@ function installSourcePatch(checkout) {
   fs.writeFileSync(markerLookFile, patchMarkerLookSource(markerLook));
   fs.writeFileSync(aiFeaturesFile, patchAiFeaturesSource(aiFeatures));
   fs.writeFileSync(contextMenuFocusFile, patchContextMenuFocusSource(contextMenuFocus));
+  fs.writeFileSync(explorerUndoFile, patchExplorerUndoSource(explorerUndo));
   for (const { name, text } of detectedIndents) fs.writeFileSync(name, text);
   for (const { name, text } of foldEdges) fs.writeFileSync(name, text);
   for (const { name, text } of commandLists) fs.writeFileSync(name, text);

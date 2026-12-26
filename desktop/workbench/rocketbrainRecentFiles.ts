@@ -13,7 +13,20 @@ export interface RecentFilesRequest {
 	dress?(row: SwitcherRow, element: HTMLElement, label: HTMLElement): void;
 	// Opened as Recently Changed Files.
 	readonly editedOnly: boolean;
+	// The letters typed since the key was pressed.
+	readonly typed?: string;
 	locations(edited: boolean): unknown;
+}
+
+/** Takes the letters typed until the popup is there, which otherwise went into the editor. The answer gives them and ends it. */
+export function lettersBeforeRecentFiles(view: Window): () => string {
+	let typed = '';
+	const keydown = (event: KeyboardEvent) => {
+		if (event.ctrlKey || event.altKey || event.metaKey || [...event.key].length !== 1) return;
+		typed += event.key; event.preventDefault(); event.stopImmediatePropagation();
+	};
+	view.addEventListener('keydown', keydown, true);
+	return () => { view.removeEventListener('keydown', keydown, true); return typed; };
 }
 
 // The tool windows of Recent Files and of the Switcher. The ones with a question mark are there only while their button is.
@@ -166,6 +179,7 @@ export function showRecentFiles(root: HTMLElement, request: RecentFilesRequest):
 	const own = popup.getBoundingClientRect(), width = Math.max(500, Math.min(Math.ceil(own.width), view.innerWidth - 40)), height = Math.max(160, Math.min(Math.ceil(own.height), view.innerHeight - 40));
 	Object.assign(popup.style, { width: `${width}px`, height: `${height}px`, left: `${Math.max(0, Math.round((view.innerWidth - width) / 2))}px`, top: `${Math.max(0, Math.round((view.innerHeight - height) / 2))}px` });
 	popup.focus();
+	if (request.typed) { typed = request.typed; draw(); }
 	return close;
 }
 // END ROCKETBRAIN RECENT FILES

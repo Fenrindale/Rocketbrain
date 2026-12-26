@@ -46,6 +46,7 @@ const tracked = [
   'src/vs/editor/contrib/suggest/browser/suggestWidgetRenderer.ts',
   'src/vs/platform/actions/common/actions.ts',
   'src/vs/platform/contextview/browser/contextMenuHandler.ts',
+  'src/vs/workbench/api/browser/mainThreadBulkEdits.ts',
   'src/vs/workbench/api/common/extHostDecorations.ts',
   'src/vs/workbench/browser/actions/listCommands.ts',
   'src/vs/workbench/browser/actions/workspaceCommands.ts',
