@@ -9072,7 +9072,7 @@
 .monaco-workbench.rb-workbench .rb-gitw-commit:hover { background: var(--vscode-list-hoverBackground); }
 .monaco-workbench.rb-workbench .rb-gitw-commit[aria-selected="true"] { background: var(--vscode-list-inactiveSelectionBackground); }
 .monaco-workbench.rb-workbench .rb-gitw-table:focus .rb-gitw-commit[aria-selected="true"] { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
-.monaco-workbench.rb-workbench .rb-gitw-subject { flex: 1 1 0; display: flex; align-items: center; min-width: 0; padding-right: 7px; }
+.monaco-workbench.rb-workbench .rb-gitw-subject { flex: 1 1 0; display: flex; align-items: center; min-width: 80px; overflow: hidden; padding-right: 7px; }
 .monaco-workbench.rb-workbench .rb-gitw-title { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
 .monaco-workbench.rb-workbench .rb-gitw-subject > .rb-gitw-title:first-child { margin-right: auto; padding-right: 8px; }
 .monaco-workbench.rb-workbench .rb-gitw-subject > .rb-gitw-refs:first-child:not(:empty) { margin-right: 6px; }
@@ -9084,9 +9084,9 @@
 .monaco-workbench.rb-workbench .rb-gitw-mark { font-size: 14px !important; }
 .monaco-workbench.rb-workbench .rb-gitw-mark + .rb-gitw-mark { margin-left: -9px; }
 .monaco-workbench.rb-workbench .rb-gitw-ref-name { overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--vscode-descriptionForeground); }
-.monaco-workbench.rb-workbench .rb-gitw-author { flex: 0 0 107px; box-sizing: border-box; overflow: hidden; padding-right: 8px; text-overflow: ellipsis; }
+.monaco-workbench.rb-workbench .rb-gitw-author { flex: 0 1 107px; box-sizing: border-box; overflow: hidden; padding-right: 8px; text-overflow: ellipsis; }
 .monaco-workbench.rb-workbench .rb-gitw-hash { flex: 0 0 76px; }
-.monaco-workbench.rb-workbench .rb-gitw-date { flex: 0 0 138px; overflow: hidden; text-overflow: ellipsis; }
+.monaco-workbench.rb-workbench .rb-gitw-date { flex: 0 1 138px; overflow: hidden; text-overflow: ellipsis; }
 .monaco-workbench.rb-workbench .rb-gitw-history .rb-gitw-author { padding-left: 10px; flex-basis: 117px; }
 /* A History tab: the commits, and the diff preview at the right or at the bottom (docs/desktop-03790-git-history-preview.md). */
 .monaco-workbench.rb-workbench .rb-gitw-history-tab { flex: 1 1 0; display: flex; min-width: 0; min-height: 0; }
