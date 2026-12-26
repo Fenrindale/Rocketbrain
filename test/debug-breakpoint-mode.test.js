@@ -53,7 +53,7 @@ const inPage = async (t, script, own, patches) => {
   const page = await browser.newPage(); await page.addScriptTag({ content: text }); return page;
 };
 
-test('the small editor for a condition keeps what the breakpoint does at a hit', { skip: missingCheckout ?? false }, async t => {
+test('the small editor for a condition keeps what the breakpoint does at a hit', { skip: missingCheckout ?? browserRuntime().skip ?? false }, async t => {
   const page = await inPage(t, `export { Breakpoint } from './workbench/contrib/debug/common/debugModel.js'; export { BreakpointWidget } from './workbench/contrib/debug/browser/breakpointWidget.js'; export { URI } from './base/common/uri.js';`,
     /^workbench\/contrib\/debug\/(?:common\/debugModel|browser\/breakpointWidget)\.ts$/u, { [sourcePath]: patchSource, [widgetPath]: patchWidget });
   const thread = 'rocketbrain:{"suspend":"thread","stack":true}', logs = 'rocketbrain:{"suspend":"none","log":"value"}';
@@ -67,7 +67,7 @@ test('the small editor for a condition keeps what the breakpoint does at a hit',
   assert.deepEqual(await closed({ mode: thread }, { context: 2, logMessageInput: 'here' }), [undefined, 'here', undefined], 'a message of its own means that the program goes on');
 });
 
-test('Run to Cursor in a thread that stands alone stops no other', { skip: missingCheckout ?? false }, async t => {
+test('Run to Cursor in a thread that stands alone stops no other', { skip: missingCheckout ?? browserRuntime().skip ?? false }, async t => {
   const page = await inPage(t, `export { DebugService } from './workbench/contrib/debug/browser/debugService.js';`, /^workbench\/contrib\/debug\/browser\/debugService\.ts$/u, { [servicePath]: patchService });
   const run = (type, stoppedDetails) => page.evaluate(async ({ type, stoppedDetails }) => {
     const asked = [], thread = { stopped: true, stoppedDetails, getTopStackFrame: () => undefined, session: { onDidChangeState: () => ({ dispose() { } }) }, async continue() { asked.push('continue'); } }, session = { configuration: { type }, getAllThreads: () => [thread] };
