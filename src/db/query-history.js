@@ -5,7 +5,7 @@ const { queryText } = require('./saved-queries');
 
 const key = 'rocketbrain.queryHistory.v1';
 const retentionMs = 30 * 24 * 60 * 60 * 1000;
-const maxEntries = 100;
+const maxEntries = 10000;
 const maxBytes = 1024 * 1024;
 const uuid = /^[0-9a-f-]{36}$/i;
 const targetKey = /^[0-9a-f]{64}$/;
@@ -13,7 +13,7 @@ const exposed = ({ id, revision, recordedAt, target, sql }) => ({
   id, revision, recordedAt, target, preview: sql.replace(/\s+/g, ' ').trim().slice(0, 140)
 });
 
-function createQueryHistory(state, checkAccess, { now = Date.now } = {}) {
+function createQueryHistory(state, checkAccess, { now = Date.now, size = () => 300 } = {}) {
   let queue = Promise.resolve();
 
   function read() {
@@ -77,7 +77,7 @@ function createQueryHistory(state, checkAccess, { now = Date.now } = {}) {
       const entry = { id: randomUUID(), revision: randomUUID(), recordedAt: now(), target: target.key, sql };
       return mutate(({ enabled, entries }) => {
         if (!enabled) return { response: false };
-        const next = [...entries, entry].slice(-maxEntries);
+        const next = [...entries, entry].slice(-Math.min(maxEntries, Math.max(1, size())));
         while (Buffer.byteLength(JSON.stringify({ version: 1, enabled: true, entries: next })) > maxBytes) next.shift();
         return { next, response: true };
       });

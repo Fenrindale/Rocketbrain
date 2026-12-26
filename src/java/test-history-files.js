@@ -28,7 +28,7 @@ function createTestHistoryFiles(folder, { report = () => undefined } = {}) {
     save: run => inOrder(async () => {
       await fs.promises.mkdir(folder, { recursive: true }); const first = fileName(run.title, new Date(run.startedAt)); let name = first;
       for (let at = 2; rows.some(item => item.name === name); at += 1) name = first.replace(/\.xml$/u, ` ${at}.xml`);
-      await fs.promises.writeFile(path.join(folder, name), writeTestRun(run)); rows = [{ name, title: run.title, startedAt: run.startedAt, run: run.id }, ...rows].sort((a, b) => b.startedAt - a.startedAt);
+      await fs.promises.writeFile(path.join(folder, name), writeTestRun(run, { isKept: true })); rows = [{ name, title: run.title, startedAt: run.startedAt, run: run.id }, ...rows].sort((a, b) => b.startedAt - a.startedAt);
       for (const old of rows.splice(MOST)) await fs.promises.rm(path.join(folder, old.name), { force: true });
     }),
   };

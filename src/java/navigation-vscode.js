@@ -362,7 +362,7 @@ function registerJavaNavigation(context, vscode, { java, inspectCopyReference, d
   // The desktop app draws the Hierarchy window itself.
   const hierarchy = desktop ? createHierarchy(vscode, java, { describe: usages.describe, openSource }) : undefined;
   // So are the windows of the refactorings.
-  const refactorings = desktop ? registerRefactoringWindows(vscode, { java, usages, state: context.globalState, request: (method, params) => java.projectFiles.request(method, params) }) : undefined;
+  const refactorings = desktop ? registerRefactoringWindows(vscode, { java, usages, state: context.globalState, request: (method, params, token) => java.projectFiles.request(method, params, token) }) : undefined;
   if (refactorings) java.refactoringWindows = refactorings;
   const subscriptions = [
     register(COMMANDS.graph, showDependencies),

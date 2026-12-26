@@ -28,6 +28,17 @@ test('Rename of a class changes its file and every usage the engine names', asyn
   assert.deepEqual([view.revealed, view.refreshed()], [['src/demo/Sums.java'], 1]); assert.equal(view.isKeyboardTaken(), false, 'the user may be typing in another window by then');
 });
 
+test('Rename of a class shows what Lombok will not make any more before it writes anything', async t => {
+  const view = await host(t), word = rangeAt(MAIN, 'Calc.add');
+  view.answers.set('textDocument/rename', () => ({ documentChanges: [{ textDocument: { uri: view.link('src/demo/Calc.java') }, edits: [{ range: rangeAt(CALC, 'Calc'), newText: 'Sums' }] }, { kind: 'rename', oldUri: view.link('src/demo/Calc.java'), newUri: view.link('src/demo/Sums.java') }],
+    lombok: { unsure: [{ uri: view.link('src/app/Main.java'), range: word, text: 'This place stays' }], isComplete: true } }));
+  view.steps.push(ok({ name: 'Sums' }), undefined); assert.equal(await view.run('rename', view.row('src/demo/Calc.java')), undefined);
+  const { kind, title, ok: accept, conflicts: [row, ...others] } = view.asked[1]; assert.deepEqual([kind, title, accept, others], ['conflicts', 'Conflicts Detected', 'Refactor Anyway', []]);
+  assert.deepEqual([row.at[0].text, row.at.at(-1).text, row.text, row.line, row.from], ['This place stays', 'Main', MAIN.split('\n')[4], 4, word.start.character]);
+  assert.deepEqual([await view.read('src/demo/Calc.java'), await exists(view.at('src/demo/Sums.java'))], [CALC, false], 'Cancel changes nothing');
+  view.steps.push(ok({ name: 'Sums' }), { action: 'ok' }); assert.equal((await view.run('rename', view.row('src/demo/Calc.java'))).renamed, 1); assert.equal(await view.read('src/demo/Sums.java'), CALC.replace('Calc', 'Sums'));
+});
+
 test('Rename refuses a name Java cannot use or a file that is there, and asks again with it', async t => {
   const view = await host(t);
   await fs.writeFile(view.at('src/demo/Other.java'), 'package demo;\n');

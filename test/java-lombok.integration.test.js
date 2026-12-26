@@ -38,7 +38,7 @@ test('Lombok that only the class path shows starts the engine once more, and the
   assert.equal(first.launches[1].data, first.launches[0].data); assert.match(fs.readFileSync(path.join(first.root, 'target/classes/shop/Mole.class'), 'latin1'), /getTwice/u);
   // A rename keeps the annotation of the lazy getter, which the engine writes over, and changes the name in its value instead.
   const uri = first.editor.vscode.Uri.file(path.join(first.root, 'src/main/java/shop/Mole.java')).toString(), ask = method => method('textDocument/rename', { textDocument: { uri }, position: { line: 5, character: 18 }, newName: 'draught' });
-  const edit = await ask((...parts) => first.client().sendRequest(...parts)), text = JSON.stringify(edit); assert.match(text, /setDraught/u);
+  const edit = await ask((...parts) => first.client().sendRequest(...parts)), text = JSON.stringify(edit.documentChanges); assert.match(text, /setDraught/u); assert.deepEqual(edit.lombok, { unsure: [], isComplete: true });
   assert.deepEqual(edit.documentChanges.find(item => item.textDocument.uri.endsWith('/Mole.java')).edits.map(item => [item.range.start.line, item.newText]), [[5, 'draught'], [6, 'getDraught']]); assert.doesNotMatch(text, /@getDraught|lombok/u);
   // An engine that is killed forgets this build. What it saved last are the problems from before it had Lombok.
   await first.close({ isKilled: true });

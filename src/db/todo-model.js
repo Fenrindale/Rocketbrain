@@ -1,6 +1,6 @@
 'use strict';
 
-const { NAMES } = require('../inspections/sql-files');
+const { Comments, kindOfFile } = require('./comment-pieces');
 
 const DEFAULT_PATTERNS = Object.freeze([
   Object.freeze({ id: 'todo', pattern: '\\bTODO\\b.*', icon: 'tasklist', caseSensitive: false }),
@@ -8,16 +8,10 @@ const DEFAULT_PATTERNS = Object.freeze([
 ]);
 const MAX_PATTERNS = 64;
 const MAX_FILTERS = 32;
-const MAX_LINE = 512;
-const extensions = new Map([
-  ...NAMES.map(name => [`.${name}`, 'sql']), ['.java', 'c'], ['.kt', 'c'], ['.js', 'c'], ['.ts', 'c'],
-  ['.md', 'html'], ['.xml', 'html'],
-]);
+const PART = 512, MAX_TEXT = 300;
 
-function languageForFile(name) {
-  const match = /\.[^.\\/]+$/.exec(String(name).toLowerCase());
-  return match ? extensions.get(match[0]) : undefined;
-}
+/** How the comments of a file are read, undefined for a file that holds no text. */
+const languageForFile = kindOfFile;
 
 function safePattern(value) {
   if (typeof value !== 'string' || !value.trim() || value.length > 256 || /[\x00-\x1f\x7f]/.test(value)) return false;
@@ -59,73 +53,74 @@ function normalizeFilters(raw, patterns) {
 }
 
 function compilePatterns(raw) {
-  return normalizePatterns(raw).map(row => ({ ...row,
-    regex: new RegExp(row.pattern, row.caseSensitive ? '' : 'i') }));
+  return normalizePatterns(raw).map(row => ({ ...row, isToEnd: /(?:^|[^\\])(?:\\\\)*\.\*$/u.test(row.pattern),
+    regex: new RegExp(row.pattern, row.caseSensitive ? 'g' : 'gi') }));
 }
 
-function commentPieces(line, state, language) {
-  const pieces = [];
-  let quote = state.quote, block = state.block, start = 0;
-  const lineMarker = language === 'sql' ? '--' : language === 'c' ? '//' : undefined;
-  const blockOpen = language === 'html' ? '<!--' : language === 'sql' || language === 'c' ? '/*' : undefined;
-  const blockClose = language === 'html' ? '-->' : '*/';
-  for (let i = 0; i < line.length;) {
-    if (block) {
-      const end = line.indexOf(blockClose, i);
-      if (end < 0) { pieces.push({ start: i, text: line.slice(i) }); break; }
-      pieces.push({ start: i, text: line.slice(i, end) });
-      i = end + blockClose.length; block = false; continue;
+/**
+ * What the patterns find in the words of a comment, each pattern by itself: the same words can belong to two of them. A long line is looked through in
+ * parts that overlap, so that no pattern reads all of it again from each of its letters.
+ */
+function matchesOf(patterns, words) {
+  const found = [];
+  for (const row of patterns) for (let from = 0, next = 0; ; from += PART) {
+    // The letter before a part tells whether a word begins with it.
+    const base = Math.max(0, from - 1), text = words.slice(base, from + 2 * PART), isLast = from + 2 * PART >= words.length; let isDone = isLast;
+    row.regex.lastIndex = Math.max(from, next) - base;
+    for (let match; (match = row.regex.exec(text)) && (isLast || base + match.index < from + PART);) {
+      if (!match[0]) { row.regex.lastIndex++; continue; }
+      const at = base + match.index, isWhole = row.regex.lastIndex === text.length && (row.isToEnd || !isLast); next = isWhole ? words.length : at + match[0].length;
+      found.push({ row, at, length: next - at }); if (isWhole) { isDone = true; break; }
     }
-    const char = line[i];
-    if (quote) {
-      if (char === '\\') { i += 2; continue; }
-      if (char === quote) {
-        if (language === 'sql' && line[i + 1] === quote) { i += 2; continue; }
-        quote = undefined;
-      }
-      i++; continue;
-    }
-    if ((language === 'sql' || language === 'c') && (char === '\'' || char === '"' || char === '`')) {
-      quote = char; i++; continue;
-    }
-    if (lineMarker && line.startsWith(lineMarker, i) &&
-        (language !== 'sql' || lineMarker !== '--' || i + 2 === line.length || /\s/.test(line[i + 2]))) {
-      pieces.push({ start: i + lineMarker.length, text: line.slice(i + lineMarker.length) }); break;
-    }
-    if (language === 'sql' && char === '#') {
-      pieces.push({ start: i + 1, text: line.slice(i + 1) }); break;
-    }
-    if (blockOpen && line.startsWith(blockOpen, i)) {
-      block = true; i += blockOpen.length; start = i; continue;
-    }
-    i++;
+    if (isDone) break;
   }
-  state.quote = quote;
-  state.block = block;
-  return pieces;
+  return found.sort((one, other) => one.at - other.at);
 }
 
-function scanTodoText(text, fileName, rawPatterns, { multiline = true, filterPatternIds } = {}) {
-  const language = languageForFile(fileName);
-  if (!language || typeof text !== 'string') return [];
-  const patterns = compilePatterns(rawPatterns).filter(row =>
-    !filterPatternIds || filterPatternIds.has(row.id));
-  const result = [], state = { quote: undefined, block: false };
-  for (const [index, line] of text.split(/\r?\n/).entries()) {
-    for (const piece of commentPieces(line, state, language)) {
-      const fragment = piece.text.slice(0, MAX_LINE);
-      const matched = patterns.map(row => ({ row, match: row.regex.exec(fragment) }))
-        .filter(candidate => candidate.match)
-        .sort((left, right) => left.match.index - right.match.index)[0];
-      if (matched) {
-        result.push({ line: index + 1, column: piece.start + matched.match.index + 1,
-          patternId: matched.row.id, icon: matched.row.icon,
-          text: fragment.slice(matched.match.index).trim().slice(0, 300) });
-      } else if (multiline && result.length && result[result.length - 1].line === index &&
-                 /^\s{2,}\S/.test(fragment)) {
-        result[result.length - 1].text += '\n' + fragment.trim().slice(0, 300);
+// Where a comment goes on with the item above it: its words begin further in than the item, counted in letters from the beginning of the line, with nothing but
+// spaces, the comment sign and a star before them. A comment of its own must not begin further in than that of the item.
+function goesOn(line, piece, item) {
+  const isSame = piece.id === item.id;
+  if (!isSame && (piece.isAlone || item.isAlone || piece.opening > Math.min(item.opening, item.at))) return undefined;
+  let at = isSame ? piece.start : piece.opening;
+  const skip = () => { while (at < piece.end && /\s/u.test(line[at])) at++; };
+  skip();
+  if (isSame && piece.hasStar && line[at] === '*' && at <= item.at) {
+    while (line[at] === '*') at++;
+    if (at > item.at) return undefined;
+    skip();
+  }
+  return at > item.at && at < piece.end ? at : undefined;
+}
+
+/**
+ * The items of a text with the lines that belong to them. column and length are the words of the first line, more those of the others.
+ * This is the one rule for the tool window and for the color in the editor. kind: how the comments are read, where the name does not tell it.
+ */
+function scanTodoText(text, fileName, rawPatterns, { multiline = true, filterPatternIds, kind = languageForFile(fileName) } = {}) {
+  if (!kind || typeof text !== 'string') return [];
+  const patterns = compilePatterns(rawPatterns), comments = new Comments(kind), result = [];
+  let open = [];
+  for (const [index, line] of text.split(/\r\n|\n|\r/).entries()) {
+    const pieces = comments.read(line), next = [];
+    for (const [order, piece] of pieces.entries()) {
+      const isLast = order === pieces.length - 1, found = matchesOf(patterns, line.slice(piece.start, piece.end));
+      for (const { row, at, length } of found) {
+        const column = piece.start + at + 1, item = { line: index + 1, column, length, patternId: row.id, icon: row.icon,
+          text: line.slice(column - 1, column - 1 + length).trim().slice(0, MAX_TEXT), more: [] };
+        if (!filterPatternIds || filterPatternIds.has(row.id)) result.push(item);
+        if (isLast && multiline) next.push({ ...piece, at: column - 1, item });
+      }
+      if (order || found.length) continue;
+      for (const own of open) {
+        const at = goesOn(line, piece, own);
+        if (at === undefined) continue;
+        own.item.more.push({ line: index + 1, column: at + 1, length: piece.end - at });
+        own.item.text += '\n' + line.slice(at, piece.end).trim().slice(0, MAX_TEXT);
+        if (isLast) next.push(own);
       }
     }
+    open = next;
   }
   return result;
 }

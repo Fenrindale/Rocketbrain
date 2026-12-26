@@ -799,6 +799,7 @@ const newBindings = [
   ['ctrl+shift+`', 'rocketbrain.desktop.git', '!inQuickOpen && !inQuickInput && isWorkspaceTrusted && gitOpenRepositoryCount > 0', 'branches'],
   ['ctrl+alt+e', 'toggleFindInSelection', 'editorFocus && (findInputFocussed || replaceInputFocussed)'],
   ['shift+alt+r', 'testing.reRunLastRun', javaWorkspace],
+  ['ctrl+shift+;', 'rocketbrain.java.testRunner.recent', javaWorkspace + ' && !inQuickInput'],
   ['alt+shift+=', 'workbench.action.zoomIn', ''],
   ['alt+shift+-', 'workbench.action.zoomOut', ''],
   ['alt+shift+0', 'workbench.action.zoomReset', '']

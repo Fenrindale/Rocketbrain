@@ -45,6 +45,7 @@ async function host(t, { mode = 'java', trusted = true } = {}) {
     workspace: {
       workspaceFolders: [{ uri: uri(root), name: 'sample' }], isTrusted: trusted, textDocuments: [], saveAll: async () => true, // No editor shows the changed files.
       async openTextDocument(file) { return { uri: file }; },
+      getWorkspaceFolder: file => path.relative(root, file.fsPath).startsWith('..') ? undefined : vscode.workspace.workspaceFolders[0],
       async applyEdit(edit, options) {
         assert.deepEqual(options, { isRefactoring: true });
         covered = edit.files.filter(([kind]) => kind === 'rename').length ? guard.covers(edit.files.map(([, oldUri, newUri]) => ({ oldUri, newUri }))) : undefined;

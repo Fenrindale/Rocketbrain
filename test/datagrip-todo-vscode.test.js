@@ -295,6 +295,18 @@ test('TODO tool window works in IntelliJ IDEA mode over the open project only', 
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 
+test('the tool window lists what stands in a text of any kind, and shows the item of a very long line', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-todo-kinds-'));
+  try {
+    const long = `${'word '.repeat(400)}TODO weigh the box`;
+    for (const [name, text] of Object.entries({ README: 'TODO a\n', 'box.conf': 'b = 1 // TODO b\n', 'box.ps1': '# TODO c\n', 'long.txt': `short\n${long}\n`, 'box.png': 'TODO no\n', 'box.pem': 'TODO no\n', 'mixed.other': 'TODO no\0\n' })) await fs.writeFile(path.join(root, name), text);
+    const setup = mockVscode(root); registerDataGripTodo({ subscriptions: [] }, setup.vscode); setup.resolve(); setup.send({ type: 'ready' });
+    await waitUntil(() => status(setup.last())?.startsWith('Found')); assert.deepEqual(texts(setup.last()).sort(), ['TODO a', 'TODO b', 'TODO c', 'TODO weigh the box']);
+    const row = itemRows(setup.last()).find(item => item.line === 2); setup.send({ type: 'select', value: row.id }); const shown = () => setup.messages.findLast(message => message.type === 'preview' && message.id === row.id && message.lines);
+    await waitUntil(shown); const { lines, column, length } = shown(); assert.deepEqual([lines[0], lines[1].slice(column - 1, column - 1 + length), lines[1].length], ['short', 'TODO weigh the box', 1 + 99 + 18]);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
 // The tree as the originals lay it out (orig-idea/todo-current-file-0282.png, todo-view-options-0282.png, todo-item-preview-0282.png):
 // the first row counts items and files and is selected; Packages puts files under their folders; a file row counts its items; an item
 // row is its line number and trimmed source line with the TODO marked. Selecting an item shows its source in the preview.

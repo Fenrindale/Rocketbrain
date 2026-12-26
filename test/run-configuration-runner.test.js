@@ -159,7 +159,7 @@ function fixture(t, rows, more = {}) {
   const testing = { snapshot: () => ({ state: 'ready', projects: [{ id: 'p', framework: 'junit', workspace: root }], tests: [{ id: '1', nativeId: 'n1', projectId: 'p', className: 'demo.CasesTest' }, { id: '2', parentId: '1', nativeId: 'n2', projectId: 'p', className: 'demo.CasesTest', methodName: 'adds' }, { id: '3', nativeId: 'n3', projectId: 'p', className: 'other.MoreTest' }] }), async run(options) { tests.push(options); return { projects: [{ summary: { testsFailed: 1 } }] }; } };
   const processes = createProcessRuns(f.vscode), runner = createRunConfigurationRunner(f.vscode, { store, java, workbench, processes, testing: () => testing, ...more });
   t.after(() => { runner.dispose(); processes.dispose(); });
-  return { ...f, root, project, javaHome, runner, starts, tests, builds, all, set result(value) { result = value; }, set answer(value) { f.answer = value; } };
+  return { ...f, root, project, javaHome, runner, starts, tests, builds, all, testing, set result(value) { result = value; }, set answer(value) { f.answer = value; } };
 }
 test('a Database Script runs its SQL on its data sources and its lines go to its Run window session', async t => {
   const asked = [];
@@ -243,6 +243,9 @@ test('started again, a configuration ends its earlier run unless it may run besi
 test('tests, a JAR file, a remote JVM and a terminal script start with their own fields', async t => {
   const f = fixture(t, root => [{ type: 'junit', name: 'Cases', values: { testKind: 'method', className: 'demo.CasesTest', methodName: 'adds', vmArgs: '-ea -Xmx1g', env: { A: '1' }, workingDirectory: '$MODULE_WORKING_DIR$', steps: [] } }, { type: 'junit', name: 'Package', values: { testKind: 'package', packageName: 'demo', steps: [] } }, { type: 'junit', name: 'None', values: { className: 'demo.Gone', steps: [] } },
     { type: 'remote', name: 'There', values: { host: 'build', port: '8000' } }, shell('Term', write(root, 'x.js', ''), { terminal: true, scriptOptions: 'a', focus: true }), { type: 'shell', name: 'Text', values: { scriptKind: 'text', scriptText: 'echo 1', workingDirectory: root } }, { type: 'jar', name: 'Asks', values: { jar: write(root, 'a.jar'), showSettings: true } }]);
+  // What the tests of a configuration run with, when some of them run again by themselves.
+  assert.deepEqual(await f.runner.settingsOfTests('Cases'), { name: 'Cases', owner: 'Cases', jvmArgs: ['-ea', '-Xmx1g'], env: { A: '1' }, inheritEnv: true, workingDirectory: f.root });
+  assert.deepEqual([await f.runner.settingsOfTests('There'), await f.runner.settingsOfTests('gone')], [undefined, undefined]);
   const cases = await f.runner.run('Cases', { debug: true });
   assert.deepEqual(f.tests, [{ includeIds: ['n2'], debug: true, name: 'Cases', owner: 'Cases', jvmArgs: ['-ea', '-Xmx1g'], env: { A: '1' }, inheritEnv: true, workingDirectory: f.root }]);
   assert.equal(await cases.finished, 1);
@@ -255,4 +258,11 @@ test('tests, a JAR file, a remote JVM and a terminal script start with their own
   // Show this page: the dialog comes first, and starts the configuration itself.
   assert.equal(await f.runner.run('Asks'), undefined);
   assert.deepEqual(f.asked.at(-1), ['rocketbrain.desktop.runConfigurationsDialog', { selectedId: 'Asks', run: true, debug: false }]);
+});
+
+test('tests of a configuration that still run end before it starts again, and another run is left alone', async t => {
+  const f = fixture(t, () => [{ type: 'junit', name: 'Cases', values: { testKind: 'class', className: 'demo.CasesTest', steps: [] } }]), stopped = []; let sessions = [{ id: 'r1', state: 'running', owner: 'Cases', debug: true }], state = 'running';
+  Object.assign(f.testing, { testResults: { snapshot: () => ({ sessions }) }, stopRun: async id => { stopped.push(id); sessions = []; state = 'ready'; }, discover: async () => { throw Error('Wait for the tests to end.'); } }); const { snapshot } = f.testing; f.testing.snapshot = () => ({ ...snapshot(), state });
+  await f.runner.run('Cases', { debug: true }); assert.deepEqual([stopped, f.tests.length], [['r1'], 1]);
+  sessions = [{ id: 'r2', state: 'running', owner: 'Other', debug: true }]; state = 'running'; await assert.rejects(f.runner.run('Cases', { debug: true }), /Wait for the tests/u); assert.deepEqual([stopped, f.tests.length], [['r1'], 1]);
 });

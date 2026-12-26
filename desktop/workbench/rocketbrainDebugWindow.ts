@@ -89,6 +89,10 @@ export interface DebugRun {
 	threads: DebugThreadInfo[]; frames: Map<number, DebugDumpFrame[]>; info: Map<string, Promise<DebugFrameInfo | undefined>>; ticket: number; drop: (() => void)[]; all?: boolean; stopping?: boolean; paused?: boolean; actuator?: DebugActuator;
 	// A run of tests or of HTTP requests: their own view stands in place of the console, and its id names the run in the extension.
 	tests?: RunContent; testRun?: string; httpRun?: string;
+	// Tests that are debugged show their tree, the threads once one of them stops, and the tree again at the end, until a tab was chosen.
+	turns?: boolean;
+	// A stack trace or a thread dump from elsewhere (rocketbrainStackTrace.ts): there is no program to run again.
+	isTold?: boolean;
 	// Draws the buttons of the window the run stands in now.
 	touch?(): void;
 }
@@ -167,6 +171,8 @@ export function createDebugWindows(host: DebugWindowHost, options = readDebugOpt
 			if (shown) host.show(shown, false);
 			host.changed();
 		},
+		// A run of tests or of HTTP requests changed: its tab asks for it again.
+		testChanged(id: string) { for (const item of Object.values(sides)) item.testChanged(id); },
 		// The address of a Spring Boot program's Actuator was found, or lost.
 		actuator(id?: string) { for (const item of Object.values(sides)) for (const run of item.runs) if (id === undefined || run.session.getId() === id) run.actuator?.read(); },
 		wrapped() { for (const item of Object.values(sides)) for (const run of item.runs) run.console?.refresh(); },
@@ -226,6 +232,8 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 		else fail((async () => { for (const run of [...runs]) if (name === 'closeAll' || run !== active) await closeRun(run); })());
 	};
 
+	// The user looks at another tab of the run.
+	const turnTo = (run: DebugRun, id: string) => { run.turns = false; run.view = id; draw(); };
 	// What a run can do.
 	const stop = async (run: DebugRun) => {
 		if (run.ended) return;
@@ -238,7 +246,7 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 		const paused = debugging && debugJava(run.session), rows = paused ? debugDumpRows((await ask<{ threads: DebugThreadInfo[] }>(run.session, debugWindowRequest, { action: 'dump' }))?.threads ?? [])
 			: debugDumpText((await ask<{ text: string }>(run.session, debugConsoleRequest, { action: 'dump' }))?.text ?? '');
 		const entry: DebugDump = { id: `dump:${Date.now()}`, title: `Dump ${!debugging ? '(platform threads) ' : ''}${debugClock(document)}`, rows };
-		run.dumps.push(entry); run.view = entry.id; draw();
+		run.dumps.push(entry); turnTo(run, entry.id);
 	};
 	const onTop = (run: DebugRun | undefined) => { const thread = run && stoppedThread(run), top = thread?.getTopStackFrame(); return top && frameOf(run!) === top ? top : undefined; };
 	const forceReturn = async (run: DebugRun) => {
@@ -270,13 +278,13 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 	const starts = service ? { run: tool('play', 'Run', '', go('run'), 'rb-dbg-rerun-run'), debug: tool('debug-alt', 'Debug', '', go('debug'), 'rb-dbg-rerun-debug') } : undefined;
 	// A test run without a configuration starts its tests again; one with a configuration runs the configuration, as IntelliJ IDEA does.
 	const again = (run: DebugRun) => run.testRun && !debugOwner(run.session)
-		? host.run('rocketbrain.java.testRunner.act', { id: run.testRun, action: 'rerun' }) : host.rerun(run.session, way);
+		? host.run('rocketbrain.java.testRunner.act', { id: run.testRun, action: 'rerun', ...debugging ? { settings: { debug: true } } : {} }) : host.rerun(run.session, way);
 	const testHost = (run: DebugRun) => ({ document, menu: host.menu, copy: host.copy, say: host.say, softWrap: host.softWrap,
 		open: (link: DebugLink) => host.link(link, run.session),
 		scratch: (text: string) => fail(host.run('rocketbrain.editor.scratchFile', text)),
 		search: (text: string) => fail(host.run('rocketbrain.desktop.debug.search', text)), compare: (text: string) => fail(host.run('rocketbrain.java.debugWindow.compare', text)),
 		state: (id: string) => host.run('rocketbrain.java.testRunner.state', id) as Promise<{ run: TestRunnerRun | null; history: TestRunnerPast[] } | undefined>,
-		act: (id: string, action: string, nodeId?: string, settings?: object) => host.run('rocketbrain.java.testRunner.act', { id, action, ...nodeId ? { nodeId } : {}, ...settings ? { settings } : {} }),
+		act: (id: string, action: string, nodeId?: string, settings?: object) => host.run('rocketbrain.java.testRunner.act', { id, action, ...nodeId ? { nodeId } : {}, ...settings ? { settings: { ...settings, ...debugging && action === 'rerunFailed' ? { debug: true } : {} } } : {} }),
 		modify: () => host.modify(run.session), read: (key: string) => host.keep?.(key) ?? null, write: (key: string, value: string) => { host.keep?.(key, value); },
 		changed: () => { run.touch?.(); if (run === active) placeTools(); } });
 	const httpHost = (run: DebugRun) => ({ ...testHost(run), rerun: () => fail(again(run)), viewer: (options: HttpViewerOptions) => host.viewer!(options),
@@ -298,7 +306,7 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 	const paused = () => !!active && !!stoppedThread(active), java = () => !!active && debugJava(active.session);
 	const when = <T>(value: boolean, run: T) => value ? { run } : {};
 	const moreRows = (): RecordedMenuEntry[] => {
-		const run = active, modify: RecordedMenuEntry = { title: 'Modify Run Configuration…', ...when(!!run, () => host.modify(run!.session)) };
+		const run = active, modify: RecordedMenuEntry = { title: 'Modify Run Configuration…', ...when(!!run && !run.isTold, () => host.modify(run!.session)) };
 		if (!debugging) return run?.tests ? run.tests.moreRows(modify) : [modify];
 		const can = paused() && java(), top = !!onTop(run);
 		return [{ title: 'Force Step Over', key: 'Alt+Shift+F8', ...when(can, command('rocketbrain.java.forceStepOver')) }, { title: 'Force Step Into', key: 'Alt+Shift+F7', ...when(can, command('rocketbrain.java.forceStepInto')) },
@@ -308,7 +316,7 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 			{ title: 'Evaluate Expression…', key: 'Alt+F8', ...when(!!run && !run.ended, () => host.evaluate('', run && frameOf(run))) }, ...run && canReset(run) ? [{ title: 'Reset Frame', run: () => reset(frameOf(run)) }] : [],
 			{ title: 'Get Thread Dump', ...when(!!run && !run.ended && java(), () => fail(dump(run!))) }, { title: 'Force Return', ...when(can && top, () => fail(forceReturn(run!))) }, { title: 'Throw Exception', ...when(can && top, () => fail(throwing(run!))) }, '-',
 			{ title: 'Debugger Settings', rows: [{ title: 'Open Files in Preview Tab', ...toggle('preview') }, { title: 'Show Variable Values in Editor', ...toggle('inline', () => refresh(true)) }, '-', { title: 'Show Method Return Values', checked: false }, { title: 'Show Variables Near Execution Point Only', checked: false },
-				{ title: 'Sort Variables Alphabetically', ...toggle('sort', () => refresh(true)) }, '-', { title: 'Unmute Breakpoints on Session Finish', ...toggle('unmute') }] }, modify];
+				{ title: 'Sort Variables Alphabetically', ...toggle('sort', () => refresh(true)) }, '-', { title: 'Unmute Breakpoints on Session Finish', ...toggle('unmute') }] }, ...run?.tests ? ['-' as const, ...run.tests.moreRows(modify)] : [modify]];
 	};
 	type DebugSwitch = { [K in keyof DebugOptions]: DebugOptions[K] extends boolean ? K : never }[keyof DebugOptions];
 	const toggle = (name: DebugSwitch, then: () => void = () => undefined) => ({ checked: options[name], run: () => { options[name] = !options[name]; save(); then(); } });
@@ -536,28 +544,29 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 	};
 
 	// The tabs beside the buttons, and what the chosen one shows.
-	const views = (run: DebugRun) => [...debugging && (options.frames || options.threads || options.variables) ? [{ id: 'frames', title: 'Threads & Variables' }] : [], ...options.console || !debugging ? [{ id: 'console', title: 'Console' }] : [], ...debugSpring(run.session) ? [{ id: 'actuator', title: 'Actuator' }] : [], ...run.dumps.map(entry => ({ id: entry.id, title: entry.title, entry }))];
+	const views = (run: DebugRun) => [...debugging && (options.frames || options.threads || options.variables) ? [{ id: 'frames', title: 'Threads & Variables' }] : [], ...(options.console || !debugging) && !(run.isTold && run.dumps.length) ? [{ id: 'console', title: 'Console' }] : [], ...debugSpring(run.session) ? [{ id: 'actuator', title: 'Actuator' }] : [], ...run.dumps.map(entry => ({ id: entry.id, title: entry.title, entry }))];
 	const drawViews = () => {
 		const run = active, list = run ? views(run) : []; if (run && !list.some(item => item.id === run.view)) run.view = list[0]?.id ?? '';
 		tabs.hidden = !debugging && list.length < 2;
 		tabs.replaceChildren(...list.map(item => {
 			const tab = gitPart(document, 'div', `rb-dbg-tab${item.id === run!.view ? ' rb-selected' : ''}`), entry = 'entry' in item ? item.entry : undefined; tab.setAttribute('role', 'tab'); tab.tabIndex = 0; tab.setAttribute('aria-selected', String(item.id === run!.view)); tab.append(gitPart(document, 'span', '', item.title));
 			if (entry) { const close = gitPart(document, 'button', 'rb-terminal-tab-close codicon codicon-close'); close.type = 'button'; close.setAttribute('aria-label', `Close ${item.title}`); close.addEventListener('click', event => { event.stopPropagation(); run!.dumps.splice(run!.dumps.indexOf(entry), 1); draw(); }); tab.append(close); }
-			const open = () => { run!.view = item.id; draw(); focusView(); }; tab.addEventListener('mousedown', event => { if (event.button === 0 && !(event.target as HTMLElement).closest('button')) { event.preventDefault(); open(); } });
+			const open = () => { turnTo(run!, item.id); focusView(); }; tab.addEventListener('mousedown', event => { if (event.button === 0 && !(event.target as HTMLElement).closest('button')) { event.preventDefault(); open(); } });
 			tab.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); open(); } });
-			tab.addEventListener('contextmenu', event => { event.preventDefault(); event.stopPropagation(); const step = (by: number) => () => { const index = list.findIndex(each => each.id === run!.view); run!.view = list[(index + by + list.length) % list.length].id; draw(); }; showMenu(tab, 'Tabs', [{ title: 'Show List of Tabs', key: 'Alt+Down', run: () => showMenu(tab, 'Tabs', list.map(each => ({ title: each.title, checked: each.id === run!.view, run: () => { run!.view = each.id; draw(); } }))) }, '-',
+			tab.addEventListener('contextmenu', event => { event.preventDefault(); event.stopPropagation(); const step = (by: number) => () => { const index = list.findIndex(each => each.id === run!.view); turnTo(run!, list[(index + by + list.length) % list.length].id); }; showMenu(tab, 'Tabs', [{ title: 'Show List of Tabs', key: 'Alt+Down', run: () => showMenu(tab, 'Tabs', list.map(each => ({ title: each.title, checked: each.id === run!.view, run: () => turnTo(run!, each.id) }))) }, '-',
 				...debugging ? [{ title: 'Layout', rows: layoutRows() }, '-' as const] : [], { title: 'Select Next Tab', run: step(1) }, { title: 'Select Previous Tab', run: step(-1) }]); }); return tab;
 		}));
 	};
 	const updateTools = () => {
 		placeTools();
 		const run = active, live = !!run && !run.ended, thread = run && stoppedThread(run), name = run ? ` '${run.name}'` : '';
-		rerun.disabled = !run; halt.disabled = exit.disabled = !live; shot.disabled = !live || !java(); rerun.title = `Rerun${name} Ctrl+F5`; halt.title = `Stop${name} Ctrl+F2`; resume.disabled = over.disabled = into.disabled = out.disabled = !thread; pause.disabled = !live || !!thread || !threadsOf(run!).length; more.disabled = !run;
+		rerun.disabled = !run || !!run.isTold; halt.disabled = exit.disabled = !live; shot.disabled = !live || !java(); rerun.title = `Rerun${name} Ctrl+F5`; halt.title = `Stop${name} Ctrl+F2`; resume.disabled = over.disabled = into.disabled = out.disabled = !thread; pause.disabled = !live || !!thread || !threadsOf(run!).length; more.disabled = !run;
 		const muted = !model.areBreakpointsActivated(); mute.setAttribute('aria-pressed', String(muted)); mute.title = 'Mute Breakpoints';
 		if (starts) for (const other of ['run', 'debug'] as const) { const same = live && other === way, button = starts[other]; button.disabled = !run || other === 'debug' && !!run.httpRun; button.className = button.className.replace(/codicon-[\w-]+/u, `codicon-${same ? 'debug-rerun' : other === 'run' ? 'play' : 'debug-alt'}`); button.title = `${same ? 'Rerun' : other === 'run' ? 'Run' : 'Debug'}${name}`; button.setAttribute('aria-label', button.title); }
 	};
 	const draw = () => {
-		if (disposed) return; drawViews(); updateTools(); const run = active;
+		if (disposed) return; if (active?.turns) active.view = active.ended ? 'console' : stoppedThread(active) ? 'frames' : active.view;
+		drawViews(); updateTools(); const run = active;
 		if (!run) { content.replaceChildren(gitPart(document, 'div', 'rb-dbg-empty rb-dbg-nothing', kind === 'run' ? 'Nothing has run yet' : kind === 'cover' ? 'Nothing has run with coverage yet' : service ? '' : 'Nothing has been debugged yet')); return; }
 		const entry = run.dumps.find(item => item.id === run.view), part = run.view === 'console' ? run.tests?.node ?? consoleOf(run).node : run.view === 'actuator' ? (run.actuator ??= createDebugActuator(document, run.session, host)).node : entry ? dumpNode(run, entry) : (parts ??= createParts()).node;
 		if (content.firstElementChild !== part || content.childElementCount !== 1) { content.replaceChildren(part); if (run.view === 'console') (run.tests ?? run.console!).shown(); }
@@ -578,21 +587,28 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 		forget(session: IDebugSession) { for (const run of [...runs]) if (run.ended && sameProgram(run.session, session)) drop(run); },
 		release(run: DebugRun) { const index = runs.indexOf(run); if (index < 0) return; runs.splice(index, 1); if (active === run) select(runs[Math.min(index, runs.length - 1)], false, false, false); else drawTabs(); },
 		adopt(run: DebugRun) { runs.push(run); take(run); if (!views(run).some(item => item.id === run.view)) run.view = 'console'; select(run, false, false, false); },
+		// A text from elsewhere has a tab beside the programs. With threads it shows their list.
+		tell(session: IDebugSession, rows: DebugDumpRow[]) {
+			const name = session.getLabel(), dumps = rows.length ? [{ id: 'told', title: name, rows }] : [], run: DebugRun = { session, kind, name, order: ++debugRunCount, ended: true, started: true, isTold: true, view: dumps[0]?.id ?? 'console', message: '', dumps, threads: [], frames: new Map(), info: new Map(), ticket: 0, drop: [] };
+			runs.push(run); opened(run); select(run, true, true);
+		},
 		add(session: IDebugSession, quiet = false) {
-			const name = session.getLabel(), old = runs.find(run => run.ended && sameProgram(run.session, session)) ?? (service ? undefined : runs.find(run => run.ended)), run: DebugRun = { session, kind, name, order: ++debugRunCount, ended: false, started: false, view: !debugging || old?.view === 'console' ? 'console' : 'frames', message: '', dumps: [], threads: [], frames: new Map(), info: new Map(), ticket: 0, drop: [] };
+			const name = session.getLabel(), old = runs.find(run => run.ended && !run.isTold && sameProgram(run.session, session)) ?? (service ? undefined : runs.find(run => run.ended && !run.isTold)), run: DebugRun = { session, kind, name, order: ++debugRunCount, ended: false, started: false, view: !debugging || old?.view === 'console' && !old.turns ? 'console' : 'frames', message: '', dumps: [], threads: [], frames: new Map(), info: new Map(), ticket: 0, drop: [] };
 			if (runs.some(item => item.session === session)) return;
 			// A run takes the tab of one that has ended.
 			if (old) { for (const item of old.drop) item(); runs.splice(runs.indexOf(old), 1, run); } else runs.push(run);
 			// A run configuration may keep its tool window closed, or move the focus there.
 			const place = (session.configuration as { rocketbrainRunWindow?: { activate?: boolean; focus?: boolean } }).rocketbrainRunWindow;
-			const testRun = !debugging ? ownRunOf(session, 'testRun') : undefined, httpRun = !debugging && host.viewer ? ownRunOf(session, 'httpRun') : undefined;
+			const testRun = ownRunOf(session, 'testRun'), httpRun = !debugging && host.viewer ? ownRunOf(session, 'httpRun') : undefined;
 			if (httpRun) { run.httpRun = httpRun; const made = createHttpResponses(httpHost(run), httpRun, () => !run.ended); run.tests = made; run.drop.push(() => made.dispose()); }
-			if (testRun) { run.testRun = testRun; run.tests = createTestRunner(testHost(run), testRun, () => !run.ended); const tests = run.tests; run.drop.push(() => tests.dispose()); }
+			if (testRun) { run.testRun = testRun; run.tests = createTestRunner(testHost(run), testRun, () => !run.ended, debugging); if (debugging) { run.view = 'console'; run.turns = true; } const tests = run.tests; run.drop.push(() => tests.dispose()); }
 			opened(run); select(run, !quiet && place?.activate !== false, place?.focus === true);
 		},
 		started(session: IDebugSession) {
 			const run = runs.find(item => item.session === session); if (!run) { refresh(); return; } run.started = true; run.ended = session.state === 0;
-			const listener = run.session.onDidChangeReplElements(() => { const said = run.session.getReplElements().map(item => String(item)).join('').match(/Connected to the target VM, [^\n]+/u)?.[0]; if (said && !run.message) { run.message = said; refresh(true); } }); run.drop.push(() => listener.dispose()); drawTabs(); refresh();
+			// The debugger says once where it is connected. Of what was written the end is looked at: this is asked for every piece of a program that writes much.
+			if (debugging) { const listener = run.session.onDidChangeReplElements(() => { const said = run.session.getReplElements().slice(-4).map(item => String(item)).join('').match(/Connected to the target VM, [^\n]+/u)?.[0]; if (!said) return; listener.dispose(); if (!run.message) { run.message = said; refresh(true); } }); run.drop.push(() => listener.dispose()); }
+			drawTabs(); refresh();
 		},
 		ended(session: IDebugSession) {
 			const run = runs.find(item => item.session === session); if (!run) return; run.ended = true; run.result = undefined; run.info.clear(); run.frames.clear(); run.threads = []; run.ticket++; run.console?.ended(); if (debugging && options.unmute && !model.areBreakpointsActivated()) fail(debug.setBreakpointsActivated(true)); if (active === run) host.inline(undefined, []); drawTabs(); refresh(true); host.changed();
@@ -602,7 +618,7 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 		resumed() { if (active) { if (active.paused) active.message = 'The application is running'; active.paused = false; active.result = undefined; active.info.clear(); active.frames.clear(); active.all = false; } },
 		// The same commands stand in the main menu.
 		act(name: 'resetFrame' | 'forceReturn' | 'throwException' | 'threadDump') { const run = active; if (!run || run.ended) return; if (name === 'threadDump') fail(dump(run)); else if (name === 'forceReturn') fail(forceReturn(run)); else if (name === 'throwException') fail(throwing(run)); else if (canReset(run)) reset(frameOf(run)); },
-		tab: tabCommand, get active() { return active; }, stop: () => active ? stop(active) : undefined, rerun: () => active ? again(active) : undefined,
+		tab: tabCommand, get active() { return active; }, stop: () => active ? stop(active) : undefined, rerun: () => active && !active.isTold ? again(active) : undefined,
 		testChanged(id: string) { for (const run of runs) if (run.testRun === id || run.httpRun === id) run.tests?.refresh(); }, stopRun: stop,
 		attach(body: HTMLElement | undefined) { if (!body || node.parentElement === body) return; body.classList.add('rb-dbg-body'); body.append(node); draw(); },
 		header(button: HTMLButtonElement, shown: boolean) {

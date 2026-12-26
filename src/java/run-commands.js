@@ -47,9 +47,9 @@ function mavenOptions(values) {
   return flags;
 }
 // The project's wrapper comes first, as IntelliJ IDEA has it, then the Maven of the settings and the one on the PATH.
-function maven(values, { javaHome, mavenHome, wrapper = true, env = process.env }) {
+function maven(values, { javaHome, mavenHome, wrapper = true, env = process.env, encoding }) {
   const root = values.workingDirectory, java = path.join(javaHome, 'bin', `java${exe}`);
-  const rest = ['--batch-mode', '--no-transfer-progress', ...mavenOptions(values), ...split(values.command)], vm = [...text(), ...split(values.vmArgs)], args = { vm, rest, multiModule: values.multiModule };
+  const rest = ['--batch-mode', '--no-transfer-progress', ...mavenOptions(values), ...split(values.command)], vm = [...text(encoding), ...split(values.vmArgs)], args = { vm, rest, multiModule: values.multiModule };
   if (values.mavenHome) return mavenLine(values.mavenHome, root, java, args);
   let folder = root;
   for (; wrapper; folder = path.dirname(folder)) {
@@ -63,17 +63,17 @@ function maven(values, { javaHome, mavenHome, wrapper = true, env = process.env 
   if (found) return mavenLine(path.dirname(path.dirname(fs.realpathSync(found))), root, java, args);
   throw Error('There is no Maven to run: set its home folder in the configuration or in Settings, or add the Maven wrapper to the project.');
 }
-function gradle(values, { javaHome, gradleHome, env = process.env }) {
+function gradle(values, { javaHome, gradleHome, env = process.env, encoding }) {
   const root = values.workingDirectory, java = path.join(javaHome, 'bin', `java${exe}`), rest = ['--console=plain', ...(values.vmArgs?.trim() ? [`-Dorg.gradle.jvmargs=${values.vmArgs.trim()}`] : []), ...split(values.command)];
   for (let folder = root; ; folder = path.dirname(folder)) {
     const jar = path.join(folder, 'gradle', 'wrapper', 'gradle-wrapper.jar');
-    if (isFile(jar)) return { args: [java, ...text(), '-cp', jar, 'org.gradle.wrapper.GradleWrapperMain', ...(folder === root ? [] : ['-p', root]), ...rest], cwd: folder };
+    if (isFile(jar)) return { args: [java, ...text(encoding), '-cp', jar, 'org.gradle.wrapper.GradleWrapperMain', ...(folder === root ? [] : ['-p', root]), ...rest], cwd: folder };
     if (folder === path.dirname(folder) || fs.existsSync(path.join(folder, '.git'))) break;
   }
   const found = gradleHome ? undefined : onPath([windows ? 'gradle.bat' : 'gradle'], env), home = gradleHome || found && path.dirname(path.dirname(fs.realpathSync(found)));
   const launcher = home && one(path.join(home, 'lib'), /^gradle-launcher-[\d.]+\.jar$/u);
   if (!launcher) throw Error('There is no Gradle to run: add the Gradle wrapper to the project, or set the Gradle home folder in Settings.');
-  return { args: [java, ...text(), '-cp', launcher, 'org.gradle.launcher.GradleMain', ...rest] };
+  return { args: [java, ...text(encoding), '-cp', launcher, 'org.gradle.launcher.GradleMain', ...rest] };
 }
 const javaEnvironment = javaHome => ({ JAVA_HOME: javaHome, ...Object.fromEntries(JAVA_OPTIONS.map(name => [name, null])) });
 

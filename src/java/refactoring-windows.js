@@ -11,7 +11,9 @@ const { createClassWindows } = require('./class-windows');
 const { createDelegateWindows } = require('./delegate-windows');
 const { createFunctionalWindows } = require('./functional-windows');
 const { createGenerateWindows } = require('./generate-windows');
+const { acceptConflicts } = require('./lombok-conflicts');
 const { madeNames, usesMade } = require('./lombok-names');
+const { madeFrom } = require('./lombok-rename');
 const { createMethodWindows } = require('./method-windows');
 const { createMigrationWindows } = require('./migration-windows');
 const { createMoveWindows } = require('./move-windows');
@@ -23,10 +25,12 @@ const { createSignatureWindows } = require('./signature-window');
 const { createTestWindows } = require('./test-windows');
 const { createTypeWindows } = require('./type-windows');
 const { usageKinds } = require('./usage-kind');
-const { declaredAt, offsetAt, pointAt } = require('./usage-target');
+const { declaredAt, isOutput, offsetAt, packageOf, pointAt } = require('./usage-target');
 
 /** How long Rename waits for the engine before it begins with the places that are marked in the file. */
 const SOON = 300, FIXED = 'This name can\'t be changed here.', LEFT_BY_LOMBOK = 'Names that Lombok makes are not changed everywhere. Build the project to find the rest.';
+/** After so long a rename shows that it is at work, and can be stopped. */
+const SLOW = 1000;
 const RENAME = 'rocketbrain.refactoring.rename', SUPERCLASS = 'rocketbrain.java.extractSuperclass';
 const lowerFirst = text => text.slice(0, 1).toLowerCase() + text.slice(1);
 const ICONS = { method: 'symbol-method', constructor: 'symbol-method', class: 'symbol-class', interface: 'symbol-interface', field: 'symbol-field' };
@@ -88,11 +92,15 @@ function registerRefactoringWindows(vscode, { java, request, state, usages }) {
 
   /**
    * What another name changes. The Java engine also says which file gets another name; it is asked itself, because an edit of the
-   * extension host doesn't tell that. edit: what the provider of another language answered.
+   * extension host doesn't tell that. edit: what the provider of another language answered. unsure: places that Lombok has to do with and
+   * that stay as they are, isComplete: no other can be left. isTrial: the plan is not written, so nobody looks for those.
    */
-  async function planFor(at, position, name, isJava) {
+  async function planFor(at, position, name, isJava, { isTrial = false, token } = {}) {
     try {
-      if (isJava) return await planOf(await request('textDocument/rename', { textDocument: { uri: at.uri.toString() }, position: { line: position.line, character: position.character }, newName: name }));
+      if (isJava) {
+        const answer = await request('textDocument/rename', { textDocument: { uri: at.uri.toString() }, position: { line: position.line, character: position.character }, newName: name, ...isTrial && { engineOnly: true } }, token);
+        return { ...await planOf(answer), unsure: answer?.lombok?.unsure, isComplete: answer?.lombok?.isComplete };
+      }
       const edit = await execute('vscode.executeDocumentRenameProvider', at.uri, position, name);
       const files = await Promise.all((edit?.entries() ?? []).map(async ([uri, edits]) => { const before = await tools.read(uri), list = offsetEdits(before, edits); return { uri, before, after: changed(before, list), edits: list }; }));
       return { files, resources: [], edit };
@@ -102,15 +110,26 @@ function registerRefactoringWindows(vscode, { java, request, state, usages }) {
     const found = await execute('vscode.executeDocumentHighlights', at.uri, position).then(list => list ?? [], () => []);
     return found.map(({ range }) => [offsetAt(at.text, range.start), offsetAt(at.text, range.end)]).filter(([start, end]) => at.text.slice(start, end) === name).sort(([a], [b]) => a - b);
   }
+  /** Work that may take the engine many seconds. It can be stopped then, and nothing is answered. */
+  async function patiently(title, work) {
+    const source = new vscode.CancellationTokenSource(), done = work(source.token); let timer;
+    const isSlow = await Promise.race([done.then(() => false, () => false), new Promise(resolve => { timer = setTimeout(resolve, SLOW, true); })]); clearTimeout(timer);
+    try {
+      return isSlow ? await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title, cancellable: true }, (_, token) => Promise.race([done, new Promise(resolve => token.onCancellationRequested(() => { source.cancel(); resolve(); }))])) : await done;
+    } finally { done.catch(() => {}); source.dispose(); }
+  }
   async function rename() {
     const at = place({ language: null }), isJava = at.document.languageId === 'java', position = at.editor.selection.active, nothing = 'There is no name at the caret that can be changed.';
-    let prepared;
-    try { prepared = await execute('vscode.prepareRename', at.uri, position); } catch (error) { throw new Hint(error.message || nothing); }
+    // The engine refuses the methods that Lombok makes, but not the class of a builder and the constants of the names. Whoever wants another name for
+    // one of them means the name that it is made from. An engine that isn't there yet is not waited for: nothing can be renamed then.
+    let refused; const origin = isJava && ['running', undefined].includes(java.getState?.().state) ? madeFrom({ uri: at.uri.toString(), position: { line: position.line, character: position.character } }, { ask: request, textOf: sourceText }).catch(() => undefined) : undefined;
+    const prepared = await execute('vscode.prepareRename', at.uri, position).then(answer => answer, error => { refused = new Hint(error.message || nothing); }), made = await origin;
     const name = prepared?.placeholder ?? (prepared?.range && at.document.getText(prepared.range));
-    if (!name) throw new Hint(nothing);
+    if (made && !(name && made.isNamed)) return renameMade(made);
+    if (!name) throw refused ?? new Hint(nothing);
     // A name that many libraries have takes the engine a second or two. The places that are marked in the file begin the writing then.
     // They are asked for first: the engine answers one thing after the other.
-    const marks = await marked(at, position, name), next = unusual(name), trial = planFor(at, position, next, isJava), isHere = ([start, end]) => start <= at.caret && at.caret <= end; trial.catch(() => {});
+    const marks = await marked(at, position, name), next = unusual(name), trial = planFor(at, position, next, isJava, { isTrial: true }), isHere = ([start, end]) => start <= at.caret && at.caret <= end; trial.catch(() => {});
     let timer, names = await Promise.race([trial.then(() => undefined), new Promise(resolve => { timer = setTimeout(resolve, SOON, true); })]) ? marks : undefined; clearTimeout(timer);
     if (!names?.some(isHere)) {
       const { files } = await trial, own = files.find(file => file.uri.toString() === at.uri.toString())?.edits ?? [];
@@ -128,10 +147,18 @@ function registerRefactoringWindows(vscode, { java, request, state, usages }) {
     if (!chosen || chosen.values.name.trim() === name) return;
     await renameTo(at, position, name, chosen, isJava, found);
   }
+  /** The text of a Java file of the project. */
+  const sourceText = id => { const uri = vscode.Uri.parse(id); return uri.scheme === 'file' && isJavaFile(uri) && vscode.workspace.getWorkspaceFolder(uri) ? tools.read(uri) : undefined; };
+  /** The caret stands at another name than the one that is changed, so it isn't written there but in the window. */
+  async function renameMade({ uri, offset, name }) {
+    const document = await vscode.workspace.openTextDocument(vscode.Uri.parse(uri)), at = { document, uri: document.uri, text: document.getText(), caret: offset }, { line, character } = pointAt(at.text, offset);
+    const found = await symbol(at).catch(() => undefined), chosen = await renameWindow(name, name, true, found?.target); if (!chosen || chosen.values.name.trim() === name) return;
+    await renameTo(at, new vscode.Position(line, character), name, chosen, true, found);
+  }
   /** Whether names that Lombok made from the renamed one are still used somewhere. The first argument is the declaration as it was. */
   async function leftByLombok({ text, offset }, name) {
     const made = madeNames(text, realPlace(text, offset, name)); if (!made) return false;
-    for (const uri of await vscode.workspace.findFiles('**/*.java', '**/{node_modules,target,build,out,bin,.git,.gradle}/**', 20000)) if (usesMade(await tools.read(uri).catch(() => ''), made)) return true;
+    for (const uri of await vscode.workspace.findFiles('**/*.java', '**/{node_modules,.git,.gradle}/**', 20000)) { const own = await tools.read(uri).catch(() => ''); if (usesMade(own, made) && !isOutput(vscode.workspace.asRelativePath(uri, false), packageOf(own))) return true; }
     return false;
   }
   async function renameWindow(name, value, isJava, target) {
@@ -146,9 +173,10 @@ function registerRefactoringWindows(vscode, { java, request, state, usages }) {
     const next = values.name.trim(), target = found?.target;
     if (isJava && !isName(next)) throw new Hint(`'${next}' can't be a name in Java.`);
     if (found && isTaken(found.text, found.offset, target.kind, next)) throw new Hint(`There is already a ${target.kind === 'field' ? 'field' : 'variable'} '${next}' here.`);
-    const plan = await planFor(at, position, next, isJava), { files } = plan;
+    const plan = await patiently(`Renaming '${name}'`, token => planFor(at, position, next, isJava, { token })); if (!plan) return; const { files } = plan;
     // The name was typed over the marked places before the engine had an answer.
     if (!files.length) throw new Hint(FIXED);
+    if (!await acceptConflicts(vscode, plan.unsure, tools.read)) return;
     if (values.comments !== undefined) await keep('rename', { comments: values.comments, texts: values.texts });
     const scope = values.scope && values.scope !== 'project' ? await usages.filesOf({ id: values.scope }, at.uri, files.map(file => file.uri)) : undefined;
     const isDeclaration = (file, one) => found && file.uri.toString() === found.uri.toString() && one.start === found.offset;
@@ -167,7 +195,7 @@ function registerRefactoringWindows(vscode, { java, request, state, usages }) {
       if (plan.edit && !left.length && !words.length && !scope) { if (!await vscode.workspace.applyEdit(plan.edit, { isRefactoring: true })) throw new Hint('The new name could not be written.'); return; }
       await write(plan, { left, label: 'Rename' });
       // Whoever kept a place out knows that the old name is still there.
-      if (isJava && !left.length && !scope && found) void leftByLombok(found, name).then(isLeft => isLeft && tools.hint(LEFT_BY_LOMBOK), () => {});
+      if (isJava && !plan.isComplete && !left.length && !scope && found) void leftByLombok(found, name).then(isLeft => isLeft && tools.hint(LEFT_BY_LOMBOK), () => {});
     };
     // Words that are no code are shown first.
     if (action === 'refactor' && !words.length) return apply();

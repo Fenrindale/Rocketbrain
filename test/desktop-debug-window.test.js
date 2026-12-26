@@ -64,6 +64,10 @@ test('links, colors and marks in the text of a program', () => {
   const trace = text.debugLinks('\tat demo.Steps.main(Steps.java:46)')[0];
   assert.deepEqual([trace.kind, trace.type, trace.file, trace.line], ['frame', 'demo.Steps', 'Steps.java', 46]);
   assert.equal(text.debugLinks('Exception in thread "main" java.lang.IllegalStateException: the end')[0].type, 'java.lang.IllegalStateException');
+  // Names in the letters of any language, and those of methods in Kotlin and Groovy.
+  for (const [line, type, file] of [['\tat 가게.저울.무게(저울.java:46)', '가게.저울', '저울.java'], ['\tat shop.Größe$Maß.messen(Größe.java:46)', 'shop.Größe$Maß', 'Größe.java'], ['\tat app//shop.ScaleTest.weighs a box, twice(ScaleTest.kt:46)', 'shop.ScaleTest', 'ScaleTest.kt'],
+    ['\tat shop.ScaleKt.do-it(Scale.kt:46)', 'shop.ScaleKt', 'Scale.kt'], ['\tat java.base/java.util.ArrayList.<init>(ArrayList.java:46)', 'java.util.ArrayList', 'ArrayList.java']]) { const [link] = text.debugLinks(line); assert.deepEqual([link?.kind, link?.type, link?.file, link?.line, line.slice(link?.from, link?.to)], ['frame', type, file, 46, `${file}:46`], line); }
+  for (const line of ['at noon (Box.java:4)', '\tat shop.Box.open', '\tat shop.Box.open(Unknown Source)']) assert.ok(!text.debugLinks(line).some(link => link.kind === 'frame'), line);
   assert.deepEqual(text.debugConsoleParts('\u001b]7749;command\u0007java -version\u001b]7749;\u0007\nout'), [{ kind: 'command', text: 'java -version' }, { kind: '', text: '\nout' }]);
   const state = { classes: [] };
   assert.deepEqual(text.debugAnsi('a\u001b[31mb\u001b[0mc', state).map(part => [part.text, ...part.classes]), [['a'], ['b', 'fg-red'], ['c']]);
@@ -154,6 +158,12 @@ test('expressions, watches, menus and the layout of the Debug window', browser, 
   await page.click('.rb-tool-window-context-menu >> text=Get Thread Dump'); await settle();
   assert.deepEqual([await texts('.rb-dbg-dump-list .rb-dbg-frame'), (await texts('.rb-dbg-tab')).length], [['main@1 (runnable)', 'worker@2 (sleeping)'], 3]);
   await page.click('.rb-dbg-dump-text .rb-dbg-link'); assert.deepEqual(calls.at(-1), ['link', 'frame', 'demo.Counter', 12]);
+}));
+
+test('a program that writes much is not read from its beginning for each piece', browser, () => withWindows({}, async ({ page, settle }) => {
+  const reads = await page.evaluate(() => { window.program = maker.start('Counter'); program.print("Connected to the target VM, address: '127.0.0.1:50123', transport: 'socket'\n"); for (let piece = 0; piece < 400; piece++) program.print(`${piece}\n`); return program.reads; });
+  await settle(); assert.ok(reads < 1000, String(reads));
+  const silent = await page.evaluate(() => { const other = maker.start('Silent', { quiet: false }); for (let piece = 0; piece < 400; piece++) other.print(`${piece}\n`); return other.reads; }); assert.ok(silent < 4000, String(silent));
 }));
 
 test('the console: the command folded, links, typed text and the end of the program', browser, () => withWindows({}, async ({ page, calls, texts, settle }) => {
@@ -264,6 +274,82 @@ test('a test run shows the test runner of IntelliJ IDEA in its Run tab: buttons,
   await page.click('.rb-dbg-button[aria-label="Import Tests from File…"]'); await settle(); assert.deepEqual(calls.at(-1), ['rocketbrain.java.testRunner.act', { id: 'r1', action: 'import' }]);
 }));
 
+test('tests that are debugged show the same tree, status line and console in the Debug window, also while one stops at a breakpoint', browser, () => withWindows({}, async ({ page, calls, texts, settle }) => {
+  await page.evaluate(() => {
+    const node = (id, parentId, kind, label, status, more = {}) => ({ id, parentId, kind, label, status, durationMs: null, output: '', failure: null, order: Number(id.slice(1)), ...more });
+    window.tell = (state, first, second) => { const run = { id: 'r1', title: 'CalcTest', debug: true, state, startedAt: 1000, endedAt: state === 'running' ? null : 1890, runningNodeId: second === 'running' ? 'n3' : null, output: '', nodes: [
+      node('n0', null, 'project', 'demo', 'running', { output: "Connected to the target VM, address: '127.0.0.1:50123', transport: 'socket'\n" }), node('n1', 'n0', 'suite', 'CalcTest', 'running', { className: 'demo.CalcTest' }),
+      node('n2', 'n1', 'test', 'adds', first, { methodName: 'adds' }), node('n3', 'n1', 'test', 'doubles', second, { methodName: 'doubles', ...second === 'failed' ? { failure: { message: 'no', stack: 'java.lang.AssertionError: no' } } : {} })] };
+      maker.answer({ 'rocketbrain.java.testRunner.state': { run, history: [{ id: 'r0', title: 'CalcTest', startedAt: 500 }] } }); windows.testChanged('r1'); };
+    tell('running', 'running', 'pending'); maker.answer({ stop: Error('no program of this window') });
+    window.debugged = (title = 'CalcTest') => window.program = maker.start(title, { window: { icon: 'test', testRun: 'r1' }, more: { request: 'attach' } }); debugged();
+  });
+  await settle(); await settle(); const shown = () => page.$eval('.rb-dbg-tab.rb-selected', item => item.textContent), buttons = place => page.$$eval(`${place} > button`, items => items.filter(item => !item.hidden).map(item => item.getAttribute('aria-label')));
+  // The first buttons stand beside Rerun, and the others over the tree: the row has those of the debugger.
+  assert.deepEqual([await shown(), await texts('.rb-tr-row'), (await texts('.rb-tr-status'))[0].slice(0, 14)], ['Console', ['CalcTest', 'adds', 'doubles'], 'Running tests…']);
+  assert.deepEqual((await buttons('.rb-dbg-bar')).slice(0, 5), ['Rerun', 'Rerun Failed Tests', 'Rerun Automatically', 'Stop', 'Resume Program']);
+  assert.deepEqual(await buttons('.rb-tr-left .rb-tr-head'), ['Show Passed', 'Show Ignored', 'Sorting Options', 'Scroll to Running Test', 'Import Tests from File…', 'Test History']);
+  assert.equal(await page.$eval('.rb-tr-head', item => { const { left, right, height } = item.getBoundingClientRect(), last = item.lastElementChild.getBoundingClientRect(); return height > 20 && height < 40 && last.left > left && last.right <= right; }), true);
+  // A breakpoint in a test shows the frames. The tree still has the running test, and stays when its tab is chosen.
+  const stopped = [{ id: 1, name: 'main', frames: [{ name: 'CalcTest.doubles()', line: 14, file: 'CalcTest.java', scopes: [['Locals', [['value', ['4', 'int']]]]] }] }];
+  await page.evaluate(stopped => { tell('running', 'passed', 'running'); program.stop(stopped); }, stopped); await settle(); await settle();
+  assert.deepEqual([await shown(), (await texts('.rb-dbg-frame-name'))[0]], ['Threads & Variables', 'doubles:14, CalcTest']);
+  await page.click('.rb-dbg-tab:has-text("Console")'); await settle(); assert.deepEqual([await page.$$eval('.rb-tr-icon', items => items.map(item => item.className.split('rb-tr-').at(-1))), await page.$eval('.rb-tr-row.rb-selected', item => item.textContent)], [['running', 'passed', 'running'], 'doubles']);
+  await page.evaluate(stopped => { program.go([{ id: 1, name: 'main' }]); program.stop(stopped); }, stopped); await settle(); await settle(); assert.equal(await shown(), 'Console', 'the tab the user chose stays');
+  await page.click('.rb-dbg-button[aria-label="Stop"]'); await settle(); assert.deepEqual(calls.filter(call => call[0] === 'stopSession'), [['stopSession', 'CalcTest']]);
+  // While the last result is not told, nothing starts again; then both ways to run them again debug.
+  await page.evaluate(() => { program.end(); }); await settle(); await settle(); assert.equal(await page.isDisabled('.rb-dbg-button[aria-label="Rerun Failed Tests"]'), true);
+  await page.evaluate(() => { tell('cancelled', 'passed', 'failed'); }); await settle(); await settle(); assert.equal((await texts('.rb-tr-status'))[0].slice(0, 23), '1 test failed, 1 passed'); assert.equal(await page.$eval('.rb-dbg-run-tabs .rb-dbg-tab-icon', item => item.classList.contains('codicon-error')), true);
+  await page.click('.rb-dbg-button[aria-label="Rerun Failed Tests"]'); await settle(); await page.click('.rb-dbg-button[aria-label="Rerun"]'); await settle();
+  assert.deepEqual(calls.filter(call => call[0] === 'rocketbrain.java.testRunner.act'), [['rocketbrain.java.testRunner.act', { id: 'r1', action: 'rerunFailed', settings: { nonStarted: true, debug: true } }], ['rocketbrain.java.testRunner.act', { id: 'r1', action: 'rerun', settings: { debug: true } }]]);
+  // The next run takes the tab, and goes to the frames and back to the tree by itself. More has the rows of both.
+  await page.evaluate(stopped => { tell('running', 'running', 'pending'); debugged(); program.stop(stopped); }, stopped); await settle(); await settle(); assert.deepEqual([await shown(), await page.locator('.rb-dbg-run-tabs .rb-terminal-tab').count()], ['Threads & Variables', 1]);
+  await page.evaluate(() => { tell('completed', 'passed', 'passed'); program.end(); }); await settle(); await settle(); assert.deepEqual([await shown(), await texts('.rb-tr-name')], ['Console', ['CalcTest', 'adds', 'doubles']]);
+  await page.click('.rb-dbg-button[aria-label="More"]'); const rows = await texts('.rb-tool-window-context-menu > :is(button, .rb-tool-window-context-parent)');
+  assert.deepEqual([rows[0].startsWith('Force Step Over'), rows.some(row => row.startsWith('Export Test Results…')), rows.at(-1)], [true, true, 'Modify Run Configuration…']); await page.keyboard.press('Escape');
+  // A program after it opens on its frames again, and in the Run window the same call goes without the debugger.
+  await page.evaluate(stopped => { window.program = maker.start('Steps'); program.stop(stopped); }, stopped); await settle(); await settle(); assert.deepEqual([await shown(), await page.locator('.rb-tr').count(), (await buttons('.rb-dbg-bar')).slice(0, 2)], ['Threads & Variables', 0, ['Rerun', 'Stop']]);
+}));
+
+test('nested classes, cases with parameters, repetitions and names of their own stand under their names', browser, () => withWindows({ kind: 'run' }, async ({ page, texts, settle }) => {
+  const show = (title, nodes) => page.evaluate(([title, nodes]) => {
+    const node = (id, parentId, kind, label, status, more = {}) => ({ id, parentId, kind, label, status, durationMs: null, output: '', failure: null, order: Number(id.slice(1)), ...more });
+    const run = { id: title, title, state: 'completed', startedAt: 1000, endedAt: 1890, runningNodeId: null, output: '', nodes: [node('n0', null, 'project', 'demo', 'passed'), ...nodes.map(([id, parent, kind, label, more]) => node(id, parent, kind, label, 'passed', more))] };
+    maker.answer({ 'rocketbrain.java.testRunner.state': { run, history: [] } }); window.program = maker.start(title, { run: true, window: { icon: 'test', testRun: title } }); program.end();
+  }, [title, nodes]).then(settle).then(settle).then(() => page.$$eval('.rb-tr-row', rows => rows.map(row => `${'  '.repeat(row.getAttribute('aria-level') - 1)}${row.querySelector('.rb-tr-name').textContent}`)));
+  const cart = { className: 'shop.CartTest' }, items = { className: 'shop.CartTest$WithItems' }, top = ['n1', 'n0', 'suite', 'CartTest', cart];
+  assert.deepEqual(await show('CartTest', [top, ['n2', 'n1', 'test', 'startsEmpty()', { ...cart, methodName: 'startsEmpty' }], ['n3', 'n1', 'test', 'prices are rounded', { ...cart, methodName: 'rounds' }],
+    ['n4', 'n1', 'suite', 'adds(int, int)', { ...cart, methodName: 'adds' }], ['n5', 'n4', 'test', '[1] one = "1", two = "2"', { ...cart, methodName: 'adds' }], ['n6', 'n4', 'test', '[2] one = "3", two = "5"', { ...cart, methodName: 'adds' }],
+    ['n7', 'n1', 'suite', 'again()', { ...cart, methodName: 'again' }], ['n8', 'n7', 'test', 'repetition 1 of 1', { ...cart, methodName: 'again' }], ['n9', 'n1', 'suite', 'WithItems', items], ['n10', 'n9', 'test', 'counts()', { ...items, methodName: 'counts' }]]),
+  ['CartTest', '  adds(int, int)', '    [1] one = "1", two = "2"', '    [2] one = "3", two = "5"', '  again()', '    repetition 1 of 1', '  WithItems', '    counts', '  startsEmpty', '  prices are rounded']);
+  const run = async text => { await page.click(`.rb-tr-row:has-text('${text}')`, { button: 'right' }); const found = (await texts('.rb-tool-window-context-menu > button')).find(row => row.startsWith('Run ')); await page.keyboard.press('Escape'); return found; };
+  assert.deepEqual([await run('startsEmpty'), await run('[2]'), await run('prices')].map(text => text.replace(/Ctrl.*$/u, '')), ["Run 'startsEmpty()'", "Run '[2] one = \"3\", two = \"5\"'", "Run 'prices are rounded'"]);
+  // One test of a nested class has the outer class as its root, and a name can be of any letters.
+  assert.deepEqual(await show('CartTest$WithItems.counts', [top, ['n2', 'n1', 'suite', 'WithItems', items], ['n3', 'n2', 'test', 'counts()', { ...items, methodName: 'counts' }]]), ['CartTest', '  WithItems', '    counts']);
+  assert.deepEqual(await show('CartTest.담는다', [top, ['n2', 'n1', 'test', '담는다()', { ...cart, methodName: '담는다' }]]), ['CartTest', '  담는다']);
+  // A case keeps its name when that looks like a call, too.
+  assert.deepEqual(await show('SumTest', [['n1', 'n0', 'suite', 'SumTest', { className: 'shop.SumTest' }], ['n2', 'n1', 'suite', 'add(int, int)', { className: 'shop.SumTest', methodName: 'add' }], ...['add(1, 2)', 'add(left, right)', 'add()'].map((label, at) => [`n${at + 3}`, 'n2', 'test', label, { className: 'shop.SumTest', methodName: 'add', testId: `sum/[test-template:add(int, int)]/[test-template-invocation:#${at + 1}]` }]),
+    ['n6', 'n1', 'test', 'sums(TestInfo, java.util.List<String>)', { className: 'shop.SumTest', methodName: 'sums' }], ['n7', 'n1', 'test', 'total(3, 4)', { className: 'shop.SumTest', methodName: 'total' }]]), ['SumTest', '  add(int, int)', '    add(1, 2)', '    add(left, right)', '    add()', '  sums', '  total(3, 4)']);
+  // TestNG numbers what it runs: a test that ran once is one row in the place of its method.
+  const price = { className: 'shop.PriceTest' }; assert.deepEqual(await show('PriceTest', [['n1', 'n0', 'suite', 'PriceTest', price], ['n2', 'n1', 'suite', 'plain', { ...price, methodName: 'plain' }], ['n3', 'n1', 'suite', 'twice', { ...price, methodName: 'twice' }],
+    ['n4', 'n3', 'test', 'twice [case 1]', { ...price, methodName: 'twice' }], ['n5', 'n3', 'test', 'twice [case 2]', { ...price, methodName: 'twice' }], ['n6', 'n2', 'test', 'plain [case 3]', { ...price, methodName: 'plain' }]]), ['PriceTest', '  twice', '    twice [case 1]', '    twice [case 2]', '  plain']);
+}));
+
+test('Run Recent Tests lists what it is given: Enter runs a row, Shift+Enter debugs it, F4 goes to its source and Escape leaves', browser, () => withWindows({ kind: 'run' }, async ({ page, texts, settle }) => {
+  const rows = [{ title: 'CalcTest.doubles', state: 'failed' }, { title: 'CalcTest', state: 'failed' }, { title: 'LabelTest', state: 'passed' }, { title: 'All in demo', state: 'stopped' }];
+  const open = async list => { await page.evaluate(list => { window.given = 'open'; void dbg.showRecentTests(document.querySelector('.monaco-workbench'), list).then(value => { window.given = value ?? null; }); }, list); await settle(); }, given = async () => { await settle(); return page.evaluate(() => [given, document.querySelectorAll('.rb-run-popup').length]); };
+  await open(rows); if (process.env.RB_PD_SHOTS) await page.screenshot({ path: path.join(process.env.RB_PD_SHOTS, 'recent-tests.png') });
+  assert.deepEqual([await texts('.rb-run-popup-title'), await texts('.rb-run-popup-name'), await texts('.rb-run-popup-footer'), await page.$$eval('.rb-run-popup-icon', items => items.map(item => item.className.split('codicon-').at(-1)))],
+    [['Run Recent Tests'], rows.map(row => row.title), ['Debug with Shift, navigate with F4'], ['error', 'error', 'pass', 'circle-slash']]);
+  await page.keyboard.press('Enter'); assert.deepEqual(await given(), [{ at: 0, how: 'run' }, 0]);
+  await open(rows); await page.keyboard.press('ArrowDown'); await page.keyboard.down('Shift'); assert.deepEqual(await texts('.rb-run-popup-title'), ['Debug Recent Tests']); await page.keyboard.press('Enter'); await page.keyboard.up('Shift'); assert.deepEqual(await given(), [{ at: 1, how: 'debug' }, 0]);
+  await open(rows); await page.keyboard.press('l'); await page.keyboard.press('F4'); assert.deepEqual(await given(), [{ at: 2, how: 'jump' }, 0]);
+  await open(rows); await page.click('.rb-run-popup-row:has-text("All in demo")'); assert.deepEqual(await given(), [{ at: 3, how: 'run' }, 0]);
+  await open(rows); await page.keyboard.press('Escape'); assert.deepEqual(await given(), [null, 0]);
+  await open([]); assert.deepEqual([await texts('.rb-run-popup-name'), await page.$eval('.rb-run-popup-row', item => item.getAttribute('aria-disabled'))], [['Nothing to show'], 'true']);
+  await page.keyboard.press('F4'); await page.keyboard.press('Enter'); assert.deepEqual(await given(), ['open', 1]); await page.keyboard.press('Escape'); assert.deepEqual(await given(), [null, 0]);
+}));
+
 test('a run from Test History has no program and no count of its own, and Test History without runs says so', browser, () => withWindows({ kind: 'run' }, async ({ page, texts, settle }) => {
   await page.evaluate(() => {
     const node = (id, parentId, kind, label, status, durationMs, more = {}) => ({ id, parentId, kind, label, status, durationMs, output: '', failure: null, order: Number(id.slice(1)), ...more });
@@ -329,6 +415,23 @@ test('with several programs the button opens the list under it, and the same key
   assert.ok((await texts('.rb-tool-window-context-menu [role^=menuitem]')).some(text => text.includes('Stop All 2')));
   await page.evaluate(() => { rbCommands['rocketbrain.desktop.debug.stop'](); }); await settle();
   assert.deepEqual([await page.evaluate(() => menus.length), await page.locator('.rb-tool-window-context-menu').count(), calls.filter(call => call[0] === 'rocketbrain/console')], [1, 0, [['rocketbrain/console', { action: 'stop' }], ['rocketbrain/console', { action: 'stop' }]]]);
+}));
+
+test('the connection tells every window of a test run, and shows the recent tests that it is given', browser, () => withWindows({}, async ({ page, calls, texts, settle }) => {
+  await page.addScriptTag({ content: await connectBundle() });
+  await page.evaluate(() => {
+    const quiet = target => new Proxy(target, { get: (object, key) => key in object ? object[key] : () => ({ dispose() { } }) }), given = { IDebugService: quiet(maker.debug), ICodeEditorService: quiet({ listCodeEditors: () => [] }) }, asked = window.asked = [];
+    window.connected = connecting.connectDebug({ root: host.root, dialogs: host, run: async (id, ...values) => { asked.push([id, ...values]); return undefined; }, menu() { }, prompt() { }, copy() { }, mode: () => 'java', show() { }, pane: name => { const pane = document.createElement('div'); pane.dataset.pane = name; host.root.append(pane); return pane; }, changed() { }, setting: () => undefined, change() { }, read: () => null, write() { } });
+    rbCommands['rocketbrain.desktop.debug.connect']({ get: id => given[id] ?? quiet({}) });
+    maker.start('CartTest', { window: { icon: 'test', testRun: 'r7' } });
+  }); await settle();
+  const before = await page.evaluate(() => asked.filter(([id]) => id === 'rocketbrain.java.testRunner.state').length);
+  await page.evaluate(() => { rbCommands['rocketbrain.desktop.debug.testRunner'](undefined, 'r7'); }); await settle();
+  assert.deepEqual([before > 0, await page.evaluate(() => asked.filter(([id, run]) => id === 'rocketbrain.java.testRunner.state' && run === 'r7').length > 0)], [true, true]);
+  assert.ok(await page.evaluate(() => asked.filter(([id]) => id === 'rocketbrain.java.testRunner.state').length) > before, 'a debugged run is asked for again');
+  await page.evaluate(() => { void rbCommands['rocketbrain.desktop.debug.recentTests'](undefined, [{ title: 'CartTest.adds', state: 'failed' }, { title: 'CartTest', state: 'passed' }]).then(answer => { window.answered = answer; }); }); await settle();
+  assert.deepEqual(await texts('.rb-run-popup[aria-label="Run Recent Tests"] .rb-run-popup-row'), ['CartTest.adds', 'CartTest']);
+  await page.keyboard.press('ArrowDown'); await page.keyboard.press('Shift+Enter'); await settle(); assert.deepEqual(await page.evaluate(() => answered), { at: 1, how: 'debug' });
 }));
 
 // An editor as the debugger's part of the workbench sees it: lines of 20 px with the margin for marks at the left and the numbers beside it.

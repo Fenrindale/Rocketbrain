@@ -1189,6 +1189,11 @@ test('Find by XPath takes two strokes, and Custom Folding one in an editor', () 
   assert.match(when('ctrl+alt+x f', 'rocketbrain.desktop.markup.findByXPath'), /!inQuickInput.*intellij.*workspaceFolderCount != 0/); assert.match(when('ctrl+alt+.', 'rocketbrain.desktop.markup.customFolding'), /editorTextFocus.*\(rocketbrain\.workspaceMode == intellij \|\| rocketbrain\.workspaceMode == datagrip\)/);
 });
 
+test('Ctrl+Shift+; opens the recent tests of a Java project, and the breadcrumbs of Code OSS do not keep it', () => {
+  const [row, ...others] = evaluateProfile(false, false, [rule('ctrl+shift+;', 'breadcrumbs.focus', null, 'config.breadcrumbs.enabled', 200)]).filter(([chord]) => chord === 'ctrl+shift+;'); assert.deepEqual([row[1], others], ['rocketbrain.java.testRunner.recent', []]);
+  const java = { 'rocketbrain.workspaceMode': 'intellij', isWorkspaceTrusted: true, workspaceFolderCount: 1 }; assert.deepEqual([java, { ...java, inQuickInput: true }, { ...java, 'rocketbrain.workspaceMode': 'datagrip' }].map(state => matchesWhen(row[2], state)), [true, false, false]);
+});
+
 test('Java hierarchy keys require a focused Java editor and leave DataGrip replace alone', () => {
   const rules = evaluateProfile(false);
   for (const [shortcut, command] of [

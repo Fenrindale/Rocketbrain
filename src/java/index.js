@@ -783,7 +783,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
         initializationFailedHandler: () => false,
         middleware: {
           ...texts.middleware,
-          sendRequest: launch.annotationProcessing.lombok ? guardRenames(toEngine, id => javaText(id)) : toEngine,
+          sendRequest: launch.annotationProcessing.lombok ? guardRenames(toEngine, id => javaText(id), { files: () => vscode.workspace.findFiles('**/*.java', '**/{node_modules,.git,.gradle}/**', 20000), wayTo: id => vscode.workspace.asRelativePath(vscode.Uri.parse(id), false) }) : toEngine,
           sendNotification: addresses?.told(told) ?? told,
           async provideCompletionItem(document, position, how, token, provide) {
             // Two dots ask for what can be done with the code before them (command-completion-vscode.js).
@@ -1486,10 +1486,10 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
   api.defaultFolds = require('./default-folds-vscode').registerDefaultFolds(context, vscode);
   subscriptions.push(debuggerController, api.debug.asyncTrace);
   api.refactoring=require('./refactoring').registerJavaRefactoring(context,vscode,{request:refactoringRequest,windows:()=>api.refactoringWindows});
-  api.projectFiles={guard:projectMoves,request:async(method,params)=>{
+  api.projectFiles={guard:projectMoves,request:async(method,params,cancellation)=>{
     await api.start();
     if(!await definitionReadiness?.wait())throw Error('The Java engine has not finished reading the project. Try again in a moment.');
-    return refactoringRequest(method,params);
+    return refactoringRequest(method,params,cancellation);
   }};
   subscriptions.push(api.refactoring);
   api.formatting=registerJavaFormatting(vscode,{java:api,output,request:async (method,params,cancellation) => {

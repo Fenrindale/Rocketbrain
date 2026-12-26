@@ -11,7 +11,7 @@ test('TODO scans SQL comments and ignores quoted SQL text and ordinary code', ()
   assert.deepEqual(rows.map(row => [row.line, row.patternId, row.text]), [
     [1, 'todo', 'TODO real'], [2, 'fixme', 'FIXME join order']
   ]);
-  assert.deepEqual(['a.pks', 'B.TRG', 'c.vw', 'd.pkbx'].map(name => scanTodoText('SELECT 1 -- TODO real', name, DEFAULT_PATTERNS).length), [1, 1, 1, 0]);
+  assert.deepEqual(['a.pks', 'B.TRG', 'c.vw', 'd.pkbx'].map(name => scanTodoText('SELECT TODO -- TODO real', name, DEFAULT_PATTERNS)[0].column), [16, 16, 16, 8]);
 });
 
 test('TODO does not mistake a line inside a multiline SQL string for a comment', () => {
@@ -55,5 +55,7 @@ test('TODO searches only comments in supported attached source formats', () => {
     .map(row => row.text), ['TODO code']);
   assert.deepEqual(scanTodoText('<!-- FIXME docs -->', 'README.md', DEFAULT_PATTERNS)
     .map(row => row.text), ['FIXME docs']);
-  assert.deepEqual(scanTodoText('TODO plain text', 'notes.txt', DEFAULT_PATTERNS), []);
+  // A text without comments is all words, as IntelliJ IDEA has it.
+  assert.deepEqual(scanTodoText('TODO plain text', 'notes.txt', DEFAULT_PATTERNS).map(row => row.text), ['TODO plain text']);
+  assert.deepEqual(scanTodoText('TODO plain text', 'notes.bin', DEFAULT_PATTERNS), []);
 });

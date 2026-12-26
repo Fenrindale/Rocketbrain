@@ -77,6 +77,11 @@ test('what is written reads back the same', () => {
   for (const wrong of ['<project/>', 'no xml at all', '<testrun name="a"><suite name="b"></testrun>', '']) assert.throws(() => readTestRun(wrong), /The file (?:holds no test results|can't be read)/u);
 });
 
+test('only a run that is kept for this project names its configuration', () => {
+  const run = { ...readTestRun(saved, { when }), owner: 'config-7' }, read = options => readTestRun(writeTestRun(run, options), { when }).owner;
+  assert.deepEqual([read({ isKept: true }), read(), readTestRun(saved, { when }).owner], ['config-7', undefined, undefined]);
+});
+
 test('a run of this app is written without the rows of the engines, with signs that XML has no room for', () => {
   const store = createTestResultsStore(), project = { id: 'one', label: 'store', framework: 'junit' }, at = { className: 'shop.CrateTest', uri: 'file:///a' };
   const id = store.begin({ title: 'CrateTest', projects: [project], chosen: chosenOf('CrateTest', [{ className: 'shop.CrateTest' }]), tests: [[{ id: '[engine:junit-vintage]', label: 'JUnit Vintage' }], [{ id: '[engine:junit-vintage]/c', parentId: '[engine:junit-vintage]', label: 'CrateTest', ...at }],

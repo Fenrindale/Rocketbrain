@@ -120,6 +120,8 @@ async function activate(context) {
   if (desktop) context.subscriptions.push(require('./command-line-launcher-vscode').registerCommandLineLauncher(vscode));
   const javaTools = require('./java/independent-tools-vscode').registerIndependentJavaTools(context, vscode,
     { java, desktop, backgroundTasks, inspections, getMode: () => workspaceMode });
+  // The source files of a stack trace that came from elsewhere.
+  if (desktop) context.subscriptions.push(require('./java/stack-trace').registerStackTrace(vscode, { java }));
   const { temporaryRuns: temporaryJavaRuns, fx: javaFx,
     inspections: javaInspections, sourceAnalysis: javaSourceAnalysis,
     jvmDiagnostics, navigation: javaNavigation, editing: javaEditing,
@@ -228,6 +230,7 @@ async function activate(context) {
   dataGripTodo = require('./db/todo-vscode').registerDataGripTodo(context, vscode,
     { defaultProject: defaultDataGripProject, fileScopes: fileScopes(), specialRoots: dataGripFiles.specialRoots,
       dataSourceNames: () => dataSourceRows().map(row => row?.profile?.name), getMode: () => workspaceMode, desktop });
+  require('./db/todo-colors-vscode').registerTodoColors(context, vscode);
   // Settings › File Colors: the scope of each editor tab and Project row, in both modes.
   const fileColors = desktop && require('./file-colors').registerFileColors(context, vscode, { fileScopes: fileScopes(), specialRoots: dataGripFiles.specialRoots,
     projectRoots: async () => (await require('./db/todo-vscode').projectRoots(vscode,

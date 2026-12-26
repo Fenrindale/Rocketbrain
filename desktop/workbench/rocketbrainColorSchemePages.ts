@@ -36,6 +36,7 @@ const schemeColorBindings: Record<string, Record<string, string>> = {
 		'Code > Identifier under caret (write)': 'G editor.wordHighlightStrongBackground, E editorOverviewRuler.wordHighlightStrongForeground',
 		'Code > Line number': 'F editorLineNumber.foreground', 'Code > Line number on caret row': 'F editorLineNumber.activeForeground',
 		'Code > Matched brace': 'G editorBracketMatch.background',
+		'Code > TODO defaults': 'F rocketbrain.todoForeground, E rocketbrain.todoMark',
 		'Editor > Breadcrumbs > Current': 'F breadcrumb.activeSelectionForeground', 'Editor > Breadcrumbs > Default': 'F breadcrumb.foreground',
 		'Editor > Breadcrumbs > Hovered': 'F breadcrumb.focusForeground',
 		'Editor > Caret': 'F editorCursor.foreground', 'Editor > Caret row': 'G editor.lineHighlightBackground',
@@ -462,7 +463,8 @@ export function createColorSchemePages(host: any, ctx: ColorSchemeContext) {
 	// colors of the attribute they inherit from.
 	const valueOf = (row: SchemeAttribute, without = false, level = 0): SchemeValue => {
 		if (row.colors) {
-			const value: SchemeValue = { bold: false, italic: false, effectType: row.effect };
+			// Of the rows that are colors of the workbench, only the TODO items are drawn in italics.
+			const value: SchemeValue = { bold: false, italic: row.path === 'Code > TODO defaults', effectType: row.effect };
 			for (const [part, key] of Object.entries(row.colors) as [SchemePart, string][]) { const hex = colorOf(key); if (hex) value[part] = hex; }
 			return value;
 		}

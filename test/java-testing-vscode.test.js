@@ -163,6 +163,25 @@ test('native discovery rejects trust loss and dirty Java sources without publish
   const h=host({discoverTests:async()=>{started();return new Promise(resolve=>{release=()=>resolve({state:'completed',tests:testData});});}});
   try{const work=h.api.discover({projects:[h.project],build:false});await gate;h.vscode.workspace.isTrusted=false;release();await assert.rejects(()=>work,/Trust/);assert.equal(h.api.snapshot().tests.length,0);h.vscode.workspace.isTrusted=true;h.vscode.workspace.textDocuments=[{languageId:'java',isDirty:true,uri:h.uri(path.join(h.project.workspace,'Dirty.java'))}];await assert.rejects(()=>h.api.discover({projects:[h.project],build:false}),/Save/);}finally{await h.api.dispose();}
 });
+test('what a stop cut off is not run, Rerun Failed Tests may start it, and Rerun waits for the end of the run',async()=>{
+  let entered;const ready=new Promise(resolve=>{entered=resolve;}),cases=[...testData,{id:'second',parentId:'engine',label:'second',kind:'test'},{id:'third',parentId:'engine',label:'third',kind:'test'}];
+  const h=host({discoverTests:async()=>({state:'completed',tests:cases}),runTests:(_config,options)=>new Promise(resolve=>{
+    options.onEvent({type:'finished',state:'passed',test:cases[2],durationMs:1});options.onEvent({type:'started',test:cases[3]});
+    options.cancellation.onCancellationRequested(()=>setTimeout(()=>resolve({state:'cancelled',summary:{}}),20));entered();})});
+  try{
+    await h.api.discover({projects:[h.project],build:false});const work=h.api.run({build:false}).catch(()=>{});await ready;
+    const {id}=h.api.testResults.snapshot().sessions[0];await h.api.stopRun('another run');assert.equal(h.api.testResults.detail(id).state,'running');
+    await h.api.stopRun(id);const run=h.api.testResults.detail(id);await work;
+    assert.equal(run.state,'cancelled');assert.deepEqual(run.nodes.filter(node=>node.kind==='test').map(node=>[node.label,node.status]),[['simple','passed'],['second','terminated'],['third','terminated']]);
+  }finally{await h.api.dispose();}
+});
+test('two projects of one run write under their own rows',async()=>{
+  const h=host({discoverTests:async()=>({state:'completed',tests:testData}),runTests:async(config,options)=>{options.onOutput(`from ${config.id}\n`);options.onEvent({type:'finished',state:'passed',test:testData[2],durationMs:1});return{state:'completed',summary:{testsSucceeded:1}};}});
+  try{
+    await h.api.discover({projects:[{...h.project,id:'one',label:'one'},{...h.project,id:'two',label:'two'}],build:false});await h.api.run({build:false});
+    const run=h.api.testResults.snapshot().current;assert.deepEqual(run.nodes.filter(node=>node.kind==='project').map(node=>[node.label,node.output]),[['one','from one\r\n'],['two','from two\r\n']]);
+  }finally{await h.api.dispose();}
+});
 test('failed rediscovery retains the previous tree as stale rather than publishing an empty successful result',async()=>{
   let broken=false;const h=host({discoverTests:async()=>broken?{state:'errored',errors:[{message:'engine missing'}]}:{state:'completed',tests:testData}});
   try{await h.api.discover({projects:[h.project],build:false});broken=true;await assert.rejects(()=>h.api.discover({projects:[h.project],build:false}),/engine missing/);assert.equal(h.api.snapshot().tests.length,3);assert.equal(h.api.snapshot().state,'stale');}finally{await h.api.dispose();}

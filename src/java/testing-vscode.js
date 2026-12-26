@@ -241,11 +241,12 @@ function registerJavaTesting(context,vscode,{java,backend,backgroundTasks}={}) {
         };
         for(const record of items.values())if(record.project===project&&record.data.kind==='test'&&(!selectors||selectors.some(s=>within(record.data.id,s.value)))&&!excludes.some(s=>within(record.data.id,s.value))){run.enqueued(record.item);pendingItems.set(record.item.id,record.item);}
         const config={...project,env:{...project.env,...options.env},jvmArgs:options.jvmArgs||project.jvmArgs,workingDirectory:options.workingDirectory,inheritEnv:options.inheritEnv};
-        const backendOptions={selectors,excludes,coverage:Boolean(options.coverage||options.perTestCoverage),...(ownCoverage&&{rawCoverage:true}),perTestCoverage:Boolean(options.perTestCoverage),moduleReview:project.moduleReview,cancellation:cancellation.token,onEvent:eventHandler,onOutput:text=>{const value=String(text).replace(/\r?\n/g,'\r\n');run.appendOutput(value);testResults.appendOutput(resultSessionId,value);}};
-        const result=await(options.debug?testDebugger.runTests(config,backendOptions,engine()):engine().runTests(config,backendOptions));
+        const backendOptions={selectors,excludes,coverage:Boolean(options.coverage||options.perTestCoverage),...(ownCoverage&&{rawCoverage:true}),perTestCoverage:Boolean(options.perTestCoverage),moduleReview:project.moduleReview,cancellation:cancellation.token,onEvent:eventHandler,onOutput:text=>{const value=String(text).replace(/\r?\n/g,'\r\n');run.appendOutput(value);testResults.appendOutput(resultSessionId,value,project.id);}};
+        const result=await(options.debug?testDebugger.runTests(config,{...backendOptions,run:{id:resultSessionId,title:runTitle,owner:options.owner}},engine()):engine().runTests(config,backendOptions));
         trusted();if(handlerError)throw handlerError;if(result.state==='cancelled')cancellation.cancel();
         if(result.state==='errored')throw new Error(result.error?.message||result.errors?.[0]?.message||'Java test runner did not complete.');
-        for(const [id,item] of pendingItems){if(items.get(id)?.project!==project)continue;if(result.summary?.containersFailed){run.errored(item,new vscode.TestMessage('A test container failed before this test could complete.'));failed.add(id);}else run.skipped(item);
+        // What a stop cut off did not run: it is no skipped test, and Rerun Failed Tests may start it.
+        for(const [id,item] of pendingItems){if(items.get(id)?.project!==project)continue;if(cancellation.token.isCancellationRequested){run.skipped(item);pendingItems.delete(id);continue;}if(result.summary?.containersFailed){run.errored(item,new vscode.TestMessage('A test container failed before this test could complete.'));failed.add(id);}else run.skipped(item);
           const data=items.get(id)?.data;if(data)testResults.record(resultSessionId,project.id,{type:'finished',state:result.summary?.containersFailed?'failed':'skipped',test:data,
             ...(result.summary?.containersFailed?{error:{message:'A test container failed before this test could complete.'}}:{})},id);
           pendingItems.delete(id);}
@@ -269,6 +270,8 @@ function registerJavaTesting(context,vscode,{java,backend,backgroundTasks}={}) {
     finally{testResults.finish(resultSessionId,cancellation.token.isCancellationRequested?'cancelled':resultTerminalState);lease?.dispose();run.end();external?.dispose();cancellation.dispose();ended();}
   }
   function run(options={}){const request=options.request||new vscode.TestRunRequest(options.includeIds?.map(id=>items.get(id)?.item).filter(Boolean),options.excludeIds?.map(id=>items.get(id)?.item).filter(Boolean),options.debug?debugProfile:options.perTestCoverage?perTestProfile:options.coverage?coverageProfile:runProfile);return track(execute(request,options.cancellation,options));}
+  /** Stops the tests of this run, if they are the ones that run, and waits for their end. */
+  async function stopRun(id){if(testResults.detail(id)?.state!=='running')return;activeCancellation?.cancel();await Promise.allSettled([...operations]);}
   function replayHistory(id,index,options={}) {
     trusted();
     const saved=history.get(id);
@@ -348,7 +351,7 @@ function registerJavaTesting(context,vscode,{java,backend,backgroundTasks}={}) {
   if(java?.workbench?.onDidChange)subscriptions.push(onDidChangeModel(java.workbench,modulesInView,()=>{model=undefined;if(busy)owed=true;else dirty=true;}));
   let disposing;
   // The Project view names its run rows from each discovery.
-  return {controller,discover,run,snapshot,testResults,showCoverage:tool=>{coverageTool=tool;},onDidDiscover:listener=>discovered?discovered.event(listener):{dispose(){}},cancel:()=>activeCancellation?.cancel(),rerunFailed:options=>failed.size?run({...options,includeIds:[...failed]}):Promise.resolve({state:'no-failures'}),
+  return {controller,discover,run,snapshot,testResults,showCoverage:tool=>{coverageTool=tool;},onDidDiscover:listener=>discovered?discovered.event(listener):{dispose(){}},cancel:()=>activeCancellation?.cancel(),stopRun,rerunFailed:options=>failed.size?run({...options,includeIds:[...failed]}):Promise.resolve({state:'no-failures'}),
     history:{list:()=>{trusted();return history.list();},replay:replayHistory,openDiff:historyView.openDiff},
     dispose(){if(!disposing){disposed=true;generation++;activeCancellation?.cancel();disposing=Promise.allSettled([...operations]).then(()=>testDebugger.dispose()).finally(()=>{for(const item of subscriptions)item.dispose();});}return disposing;}};
 }

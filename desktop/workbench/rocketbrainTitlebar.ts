@@ -94,6 +94,7 @@ import { connectLocalHistoryWindows } from './rocketbrainLocalHistoryConnect.js'
 import { connectMigrationMaps, ownMigrationNames } from './rocketbrainMigrationMaps.js';
 import { printWith } from './rocketbrainPrintWindow.js';
 import { annotatedKey, annotateStorageKey, createCodeVision, type VisionEditor } from './rocketbrainCodeVision.js';
+import { consoleSettingKeys } from './rocketbrainConsoleFolds.js';
 import { connectDebug, debugSoftWrapSetting } from './rocketbrainDebugConnect.js';
 import type { DebugProgram } from './rocketbrainDebugConnect.js';
 import { connectServices, servicesStorageKey } from './rocketbrainServicesWindow.js';
@@ -3251,7 +3252,7 @@ class RocketbrainWorkbench {
 			if (event.affectsConfiguration('rocketbrain.java.migrationMaps')) notifyMainMenuChanged([mainMenuId(refactorMenu)]);
 			if (Object.values(dataSourceColorSettings).some(key => event.affectsConfiguration(key))) this.sourceColors.refresh();
 			if (event.affectsConfiguration(inlayHintsKey)) this.codeVision.refresh();
-			if (event.affectsConfiguration(debugSoftWrapSetting)) this.debugging?.settings();
+			if ([debugSoftWrapSetting, ...consoleSettingKeys].some(key => event.affectsConfiguration(key))) this.debugging?.settings();
 			if (event.affectsConfiguration('rocketbrain.editor.gutterIcons') ||
 				event.affectsConfiguration('rocketbrain.editor.gutterRunLineMarker')) this.applyJavaGutterDecorations();
 			if (event.affectsConfiguration(quickListsSetting)) {
@@ -16680,33 +16681,39 @@ class RocketbrainWorkbench {
 							option.addEventListener('click', () => { listSelection.set(draftKey, index); renderPage(); });
 							items.append(option);
 						}
-						const add = toolButtons.get('add'), remove = toolButtons.get('remove');
-						if (add) {
-							add.disabled = managed;
-							add.addEventListener('click', () => {
-								const input = this.element('input', 'rb-settings-input rb-settings-list-edit'); input.type = 'text';
-								input.setAttribute('aria-label', `New entry in ${field.label}`);
-								let done = false;
-								const finish = (keep: boolean) => {
-									if (done) return; done = true;
-									const name = input.value.trim();
-									if (keep && name && !values.includes(name)) save([...values, name], values.length);
-									else input.remove();
-								};
-								input.addEventListener('keydown', event => {
-									if (event.key === 'Enter') { event.preventDefault(); finish(true); }
-									else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish(false); }
-								});
-								input.addEventListener('blur', () => finish(true));
-								items.append(input); revealListRow(items, input); input.focus({ preventScroll: true });
+						const none = values.length || !field.emptyText ? undefined : this.element('span', 'rb-settings-list-empty');
+						if (none) { none.textContent = field.emptyText!; items.append(none); }
+						const add = toolButtons.get('add'), remove = toolButtons.get('remove'), edit = toolButtons.get('edit');
+						// The line for a new entry, or for the chosen one in its place.
+						const write = (at?: number) => {
+							const input = this.element('input', 'rb-settings-input rb-settings-list-edit'), old = at === undefined ? undefined : items.children[at]; input.type = 'text';
+							input.setAttribute('aria-label', `${at === undefined ? 'New entry in' : 'Changed entry in'} ${field.label}`);
+							let done = false;
+							const finish = (keep: boolean) => {
+								if (done) return; done = true;
+								const name = input.value.trim();
+								if (keep && name && !values.includes(name)) save(at === undefined ? [...values, name] : values.map((entry, index) => index === at ? name : entry), at ?? values.length);
+								// The rows stay the same ones, so a click that ended the writing still reaches its button.
+								else { if (old) items.insertBefore(old, input); input.remove(); if (none) items.append(none); if (!keep) items.focus({ preventScroll: true }); }
+							};
+							input.addEventListener('keydown', event => {
+								if (event.key === 'Enter') { event.preventDefault(); finish(true); }
+								else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish(false); }
 							});
-						}
+							input.addEventListener('blur', () => finish(true)); none?.remove();
+							if (at === undefined || !old) items.append(input); else { input.value = values[at]; items.insertBefore(input, old); old.remove(); }
+							revealListRow(items, input); input.focus({ preventScroll: true });
+						};
+						if (add) { add.disabled = managed; add.addEventListener('click', () => write()); }
+						if (edit) { edit.disabled = managed || selected < 0; edit.addEventListener('click', () => write(selected)); }
 						if (remove) {
 							remove.disabled = managed || selected < 0;
 							remove.addEventListener('click', () => save(values.filter((_, index) => index !== selected),
 								Math.min(selected, values.length - 2)));
 						}
 						items.addEventListener('keydown', event => {
+							// In the line that is being written, these keys belong to its text.
+							if ((event.target as Element | null)?.nodeName === 'INPUT') return;
 							const next = selected + (event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0);
 							if (event.key === 'Delete' && selected >= 0 && !managed) { event.preventDefault(); remove?.click(); return; }
 							if (next === selected || next < 0 || next >= values.length) return;

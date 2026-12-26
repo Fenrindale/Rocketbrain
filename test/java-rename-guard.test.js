@@ -150,6 +150,25 @@ test('a whole lambda that the engine replaces by a name comes back, with the nam
   assert.deepEqual(changed(given, own), ['Tag.java: private int height;', 'Keen.java: ' + line.trim().replace('setDepth', 'setHeight'), 'Keen.java: void set(Tag tag) { tag.setHeight(1); }']);
 });
 
+/** One change from the first place of a word to the last, as the engine answers for a file whose documentation names the class. */
+const inOne = (text, old, next, own = value => value) => { const start = text.indexOf(old), end = text.lastIndexOf(old) + old.length; return { range: { start: pointAt(text, start), end: pointAt(text, end) }, newText: own(text.slice(start, end)).replaceAll(old, next) }; };
+test('one large change of the engine comes through, without the damage in it', async () => {
+  const keeper = `package shop;\n/** Keeps a {@link Tag}. */\nclass Keeper {\n    Tag tag = new Tag();\n${'    // so\n'.repeat(60)}    Tag tag() { return new Tag(); }\n}\n`, given = await withoutDamage({ documentChanges: [{ textDocument: { uri: BASE + 'Keeper.java' }, edits: [inOne(keeper, 'Tag', 'Mark')] }] }, new Set(['Tag']), textFrom({ 'Keeper.java': keeper }));
+  assert.equal(applied(given, { 'Keeper.java': keeper })['Keeper.java'], keeper.replaceAll('Tag', 'Mark'));
+  // With Lombok each word counts by itself.
+  const lazy = 'package shop;\nimport lombok.*;\n/** Has a {@link Tag}. */\nclass Lazy {\n    @Getter(lazy = true) private final int one = 1;\n    Tag own;\n}\n', own = { 'Tag.java': TAG, 'Lazy.java': lazy }, answer = { documentChanges: [{ textDocument: { uri: BASE + 'Tag.java' }, edits: [{ range: { start: pointAt(TAG, TAG.indexOf('Tag {')), end: pointAt(TAG, TAG.indexOf(' {\n')) }, newText: 'Mark' }] }, { textDocument: { uri: BASE + 'Lazy.java' }, edits: [inOne(lazy, 'Tag', 'Mark', text => text.replace('Getter', 'Mark'))] }] };
+  const next = async (type, { textDocument }) => type === 'textDocument/rename' ? answer : [{ uri: textDocument.uri, range: { start: { line: 0, character: 0 } } }];
+  const edit = await guardRenames(next, textFrom(own))('textDocument/rename', { textDocument: { uri: BASE + 'Tag.java' }, position: pointAt(TAG, TAG.indexOf('Tag {')), newName: 'Mark' });
+  assert.deepEqual(changed(edit, own), ['Tag.java: class Mark {', 'Lazy.java: /** Has a {@link Mark}. */', 'Lazy.java: Mark own;']);
+});
+
+test('a file with thousands of places keeps all of its changes', async () => {
+  for (const head of ['', 'import lombok.*;\n']) {
+    const text = `${head}class Many {\n${Array.from({ length: 2500 }, (_, index) => `    int a${index}(Tag tag) { return tag.getDepth() + ${index}; }\n`).join('')}}\n`, edits = [...text.matchAll(/getDepth/gu)].map(({ index }) => ({ range: { start: pointAt(text, index), end: pointAt(text, index + 8) }, newText: 'getHeight' }));
+    const given = await withoutDamage({ documentChanges: [{ textDocument: { uri: BASE + 'Many.java' }, edits }] }, new Set(['depth']), textFrom({ 'Many.java': text })); assert.equal(given.documentChanges[0].edits.length, 2500);
+  }
+});
+
 test('a constructor that Lombok makes goes with its class', async () => {
   const made = { ' Tag {': tag, ' Tag(1': ['Tag.java', '@AllArgs'], ' Tag(2': ['Tag.java', '@AllArgs'], ' Tag tag': tag, ' Tag other': tag };
   for (const [file, found, shift] of [['Tag.java', 'class Tag', 6], ['Lazy.java', 'new Tag(1', 4]]) {

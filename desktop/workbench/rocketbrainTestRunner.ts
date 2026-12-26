@@ -3,12 +3,14 @@ import type { DebugConsole, DebugConsoleElement, DebugConsoleHost } from './rock
 import { gitBrowse, gitButton, gitChoice, gitDialog, gitInput, gitPart } from './rocketbrainGitDialogs.js';
 import type { GitDialogHost } from './rocketbrainGitDialogs.js';
 import { gitSash } from './rocketbrainGitWindow.js';
+import { openRunPopup } from './rocketbrainRunWidget.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN TEST RUNNER
 // The test runner of the Run tool window as IntelliJ IDEA 2026.3 shows it (orig-idea/pages-0302): its buttons stand in the row of the
 // Run window, the tree of the run is on the left with the time of each node, and on the right a status line, a thin progress bar and
-// the console of the chosen node. The extension keeps the results; this part asks for them and draws them.
+// the console of the chosen node. The extension keeps the results; this part asks for them and draws them. A run that is debugged has
+// the same in the Console tab of the Debug window, where most of the buttons stand in a bar over the tree (docs/desktop-04980-debugged-tests.md).
 
 export interface TestRunnerFailure { message: string; stack?: string | null; expected?: string | null; actual?: string | null }
 export interface TestRunnerNode {
@@ -56,9 +58,13 @@ const testRunnerIgnored = (status: string) => status === 'skipped';
 const testRunnerIcon = (status: string) => testRunnerFailed(status) ? 'error' : status === 'passed' ? 'pass' : testRunnerIgnored(status) ? 'circle-slash'
 	: status === 'running' ? 'loading' : status === 'terminated' ? 'debug-stop' : 'circle-large-outline';
 export const testRunnerTime = (ms: number) => ms < 1000 ? `${Math.round(ms)} ms` : ms < 60000 ? `${(ms / 1000).toFixed(ms < 10000 ? 1 : 0).replace(/\.0$/u, '')} sec` : `${Math.floor(ms / 60000)} min ${Math.round(ms % 60000 / 1000)} sec`;
-// The tree shows a test by its method; the menus name it as a call, as IntelliJ IDEA does (orig-idea/pages-0302/run-calc.png).
-export const testRunnerRow = (node: TestRunnerNode) => node.kind === 'test' && node.methodName ? node.methodName : node.label;
-export const testRunnerName = (node: TestRunnerNode) => node.kind === 'test' && node.methodName ? `${node.methodName}()` : node.label;
+// The tree shows a test by its method; the menus name it as a call, as IntelliJ IDEA does (orig-idea/pages-0302/run-calc.png). A test with
+// @DisplayName and each case of one with parameters or repetitions have a name of their own, which may look like a call, too: `add(1, 2)` is a
+// case of `add(int, int)`.
+const testRunnerTypes = /^\((?:[\p{ID_Start}_$][^\s,()'"]*(?:, ?[\p{ID_Start}_$][^\s,()'"]*)*)?\)$/u, testRunnerCase = /\[(?:test-template-invocation|dynamic-test|dynamic-container):[^\]]*\]$/u;
+const testRunnerMethod = ({ kind, label, methodName, testId }: TestRunnerNode) => kind === 'test' && methodName && (label === methodName || label.startsWith(`${methodName}(`) && testRunnerTypes.test(label.slice(methodName.length)) && !testRunnerCase.test(testId ?? '')) ? methodName : undefined;
+export const testRunnerRow = (node: TestRunnerNode) => testRunnerMethod(node) ?? node.label;
+export const testRunnerName = (node: TestRunnerNode) => { const method = testRunnerMethod(node); return method ? `${method}()` : node.label; };
 // The lines a failed test shows: the error, the expected and actual values with the link to their comparison, then the rest of its stack.
 export function testRunnerFailureText(failure: TestRunnerFailure): string {
 	const stack = (failure.stack ?? '').replace(/\r\n?/gu, '\n').trimEnd(), [head = failure.message, ...rest] = stack ? stack.split('\n') : [failure.message];
@@ -99,13 +105,37 @@ export function showTestExport(host: GitDialogHost, asked: Partial<TestExport> &
 	});
 }
 
-export function createTestRunner(host: TestRunnerHost, runId: string, live: () => boolean) {
+/** A row of Run Recent Tests: a test that failed when it ran last, or a run with all of its tests. */
+export interface RecentTest { title: string; state: 'failed' | 'passed' | 'stopped' }
+export interface RecentTestAnswer { at: number; how: 'run' | 'debug' | 'jump' }
+/** Run Recent Tests (orig-idea/pages-0458): Enter runs the chosen one again, with Shift it is debugged, and F4 goes to its source. */
+export function showRecentTests(root: HTMLElement, rows: readonly RecentTest[]): Promise<RecentTestAnswer | undefined> {
+	return new Promise(resolve => {
+		const document = root.ownerDocument, name = 'Run Recent Tests';
+		const jump = (event: KeyboardEvent) => {
+			if (event.key !== 'F4' || event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
+			event.preventDefault(); event.stopPropagation();
+			const at = [...popup.node.querySelectorAll('.rb-run-popup-row')].findIndex(row => row.classList.contains('rb-chosen')); if (at < 0) return;
+			resolve({ at, how: 'jump' }); popup.close();
+		};
+		document.addEventListener('keydown', jump, true);
+		const popup = openRunPopup(root, { label: name, title: name, width: 256, footer: 'Debug with Shift, navigate with F4', shift: held => held ? 'Debug Recent Tests' : name,
+			entries: () => rows.length ? rows.map((row, at) => ({ title: row.title, icon: row.state === 'failed' ? 'error' : row.state === 'passed' ? 'pass' : 'circle-slash', run: shift => resolve({ at, how: shift ? 'debug' : 'run' }) })) : [{ title: 'Nothing to show' }],
+			// A pressed row closes the list before it answers.
+			closed: () => { document.removeEventListener('keydown', jump, true); queueMicrotask(() => resolve(undefined)); } });
+	});
+}
+
+/** `debugged` is the runner of the Debug window: its row has the buttons of the debugger, so only the first ones go there. */
+export function createTestRunner(host: TestRunnerHost, runId: string, live: () => boolean, debugged = false) {
 	const { document } = host, options = readTestRunnerOptions(host.read(testRunnerOptionsKey)), save = () => host.write(testRunnerOptionsKey, JSON.stringify(options));
 	const node = gitPart(document, 'div', 'rb-tr'), left = gitPart(document, 'div', 'rb-tr-left'), tree = gitPart(document, 'div', 'rb-tr-tree'), right = gitPart(document, 'div', 'rb-tr-right');
 	const status = gitPart(document, 'div', 'rb-tr-status'), progress = gitPart(document, 'div', 'rb-tr-progress'), bar = gitPart(document, 'div', 'rb-tr-progress-done');
 	tree.setAttribute('role', 'tree'); tree.setAttribute('aria-label', 'Test Results'); tree.tabIndex = 0; status.setAttribute('role', 'status');
 	progress.append(bar); left.append(tree); left.style.width = `${options.left}px`;
 	let run: TestRunnerRun | null = null, history: TestRunnerPast[] = [], chosen = '', shown = '', asking = false, again = false, disposed = false, finished = false;
+	// The program of a debugged run can end before its last result is told, and a run over several projects has one after the other.
+	const busy = () => live() || run?.state === 'running';
 	const closed = new Set<string>(), fail = (task: Promise<unknown> | void) => { void Promise.resolve(task).catch(error => host.say(error)); };
 	// The console of a suite shows the failures of all its tests, so a link to a comparison belongs to the test whose text it stands in.
 	let compared: string[] = [];
@@ -122,7 +152,8 @@ export function createTestRunner(host: TestRunnerHost, runId: string, live: () =
 	const projects = () => (run?.nodes ?? []).filter(item => item.kind === 'project');
 	// One project is shown by what ran, as IntelliJ IDEA names the root: the package, the class of a class or a method, or
 	// <default package> for all the tests of a project.
-	const rootName = () => { const title = run?.title ?? ''; return /^All in [^\s]/u.test(title) ? '<default package>' : /^(.+) in [^\s].*$/u.exec(title)?.[1] ?? /^([\w$]+)\.[\w$]+$/u.exec(title)?.[1] ?? title; };
+	// A nested class stands in its outer one, which is the root then.
+	const rootName = () => { const title = run?.title ?? ''; return /^All in [^\s]/u.test(title) ? '<default package>' : /^(.+) in [^\s].*$/u.exec(title)?.[1] ?? /^([\p{L}\p{N}_]+)(?:\$[\p{L}\p{N}_$]+)?(?:\.[\p{L}\p{N}_$]+)?$/u.exec(title)?.[1] ?? title; };
 	const rowName = (item: TestRunnerNode) => item.kind === 'project' && projects().length === 1 && run?.title ? rootName() : testRunnerRow(item);
 	const childrenOf = () => {
 		const map = new Map<string, TestRunnerNode[]>(), known = byId();
@@ -132,6 +163,9 @@ export function createTestRunner(host: TestRunnerHost, runId: string, live: () =
 			while (parent && engine(known.get(parent))) parent = known.get(parent)!.parentId;
 			if (parent && known.has(parent)) { const list = map.get(parent) ?? []; list.push(item); map.set(parent, list); }
 		}
+		// TestNG runs each test as cases of it; a test with one case is one row.
+		const alone = (item: TestRunnerNode) => { const below = item.methodName ? map.get(item.id) ?? [] : [], [one] = below; return below.length === 1 && /^ \[case \d+\]$/u.test(one.label.slice(item.label.length)) && one.label.startsWith(item.label) ? { ...one, label: item.label, order: item.order } : item; };
+		for (const [id, list] of map) map.set(id, list.map(alone));
 		// A run of one class or one of its tests shows the class as the root, not again under it.
 		const [root] = projects(), under = root && projects().length === 1 ? map.get(root.id) ?? [] : [];
 		if (under.length === 1 && under[0].kind === 'suite' && under[0].label === rowName(root)) { map.set(root.id, map.get(under[0].id) ?? []); map.delete(under[0].id); }
@@ -222,7 +256,7 @@ export function createTestRunner(host: TestRunnerHost, runId: string, live: () =
 	const chosenNode = () => byId().get(chosen);
 	const differs = (item: TestRunnerNode | undefined) => !!item?.failure && item.failure.expected != null && item.failure.actual != null;
 	const rowMenu = (item: TestRunnerNode): RecordedMenuEntry[] => {
-		const name = testRunnerName(item), idle = !live();
+		const name = testRunnerName(item), idle = !busy();
 		return [{ title: 'View assertEquals Difference', key: 'Ctrl+D', ...differs(item) ? { run: () => fail(host.act(runId, 'difference', item.id)) } : {} }, '-',
 			{ title: `Run '${name}'`, key: 'Ctrl+Shift+F10', ...idle ? { run: () => fail(host.act(runId, 'run', item.id)) } : {} },
 			{ title: `Debug '${name}'`, ...idle ? { run: () => fail(host.act(runId, 'debug', item.id)) } : {} },
@@ -278,10 +312,11 @@ export function createTestRunner(host: TestRunnerHost, runId: string, live: () =
 		history.filter(item => item.id !== runId).length ? history.filter(item => item.id !== runId).map(item => ({ title: testHistoryTitle(item), run: () => fail(host.act(item.id, 'show')) })) : [{ title: 'Nothing here' }]));
 	auto.disabled = true;
 	const line = () => gitPart(document, 'span', 'rb-dbg-line-between');
-	const before = [rerunFailed, auto], after = [line(), passed, ignored, line(), sorting, scroll, line(), importing, past, line()];
+	const before = [rerunFailed, auto], others = [passed, ignored, line(), sorting, scroll, line(), importing, past], after = debugged ? [] : [line(), ...others, line()];
+	if (debugged) { const head = gitPart(document, 'div', 'rb-dbg-head rb-tr-head'); head.setAttribute('role', 'toolbar'); head.setAttribute('aria-label', 'Test Results'); head.append(...others); left.prepend(head); }
 	const tools = () => {
 		const counts = testRunnerCounts(run?.nodes ?? []);
-		auto.hidden = !!run?.restored; rerunFailed.disabled = live() || !counts.failed; scroll.disabled = !live() || !run?.runningNodeId; check(passed, options.passed); check(ignored, options.ignored); check(auto, false);
+		auto.hidden = !!run?.restored; rerunFailed.disabled = busy() || !counts.failed; scroll.disabled = !busy() || !run?.runningNodeId; check(passed, options.passed); check(ignored, options.ignored); check(auto, false);
 	};
 	// The More menu of the Run window for a test run.
 	const moreRows = (modify: RecordedMenuEntry): RecordedMenuEntry[] => [{ title: 'Expand All', key: 'Ctrl+NumPad +', run: () => expandAll(true) }, { title: 'Collapse All', key: 'Ctrl+NumPad -', run: () => expandAll(false) }, '-',

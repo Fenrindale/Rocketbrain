@@ -816,31 +816,33 @@ const liveTemplatesFields = (): SettingField[] => [
 	{ key: 'rocketbrain.liveTemplates', label: 'By default expand with', kind: 'list', liveTemplates: true, bare: true, spaceBefore: 0,
 		source: 'application', description: '' },
 ];
-// Editor > General > Console in IntelliJ IDEA and Output Console in DataGrip 2026.3 (orig-idea/settings-console-t-0255.json with
-// the list entries in orig-idea/settings-console-tables-0255.json; orig-dg/settings-output-console-0252.json): the same rows in
-// both, and IntelliJ IDEA adds Java Stack Trace under the lists. Only the soft wraps box has Rocketbrain behavior: the query
-// Output pane and the Java Run output follow it. The fold lists stay empty, because the patterns IntelliJ IDEA lists name the
-// classes of its own runtime; the other rows keep the recorded marks.
+// The encodings that src/java/console-encoding.js reads and writes, in the order of Java.
+const consoleEncodingNames = ('GB18030 GBK IBM866 ISO-8859-1 ISO-8859-13 ISO-8859-15 ISO-8859-16 ISO-8859-2 ISO-8859-4 ISO-8859-5 ISO-8859-7 ISO-8859-9 ' +
+	'KOI8-R KOI8-U Shift_JIS US-ASCII UTF-16 UTF-16BE UTF-16LE UTF-8 windows-1250 windows-1251 windows-1252 windows-1253 windows-1254 windows-1255 windows-1256 windows-1257 windows-1258 windows-31j x-windows-874 x-windows-949 x-windows-950').split(' ');
+// Editor > General > Console in IntelliJ IDEA and Output Console in DataGrip 2026.3 (orig-idea/settings-console-t-0255.json,
+// orig-dg/settings-output-console-0252.json): the same rows in both, and IntelliJ IDEA adds Java Stack Trace under the lists. Each
+// original keeps lists of its own, so each mode has its own two settings (rocketbrainConsoleFolds.ts reads them). DataGrip starts no
+// program whose text would need another encoding; its row keeps the recorded value.
 const consoleFields = (mode: 'java' | 'database'): SettingField[] => {
-	const fixed = (key: string, label: string, value: boolean | string, more: Partial<SettingField> = {}): SettingField =>
-		({ key: `fixed:console.${key}`, label, kind: 'checkbox', description: '', fixed: value, ...more });
-	const tools = [{ label: 'Add', icon: 'add' }, { label: 'Remove', icon: 'remove' }, { label: 'Edit', icon: 'edit' }];
+	const row = (key: string, label: string, kind: SettingField['kind'], description: string, more: Partial<SettingField> = {}): SettingField =>
+		({ key: `rocketbrain.editor.${key}`, label, kind, source: 'application', description, ...more });
+	const java = mode === 'java', list: Partial<SettingField> = { editable: true, spaceBefore: 2, tools: [{ label: 'Add', icon: 'add' }, { label: 'Remove', icon: 'remove' }, { label: 'Edit', icon: 'edit' }] };
+	const system = { value: 'system', label: '<System Default: UTF-8>' };
 	const fields: SettingField[] = [
-		{ key: 'rocketbrain.editor.consoleSoftWraps', label: 'Use soft wraps in console', kind: 'checkbox', source: 'application',
-			description: 'Wrap long lines in the query Output pane and the Java Run output.' },
-		fixed('historySize', 'Console commands history size:', '300', { kind: 'number', width: 72 }),
-		fixed('overrideBuffer', 'Override console cycle buffer size (1024 KB)', false),
-		fixed('bufferSize', 'Console cycle buffer size', '1024', { kind: 'number', inline: true, bare: true, width: 72, suffix: 'KB' }),
-		fixed('encoding', 'Default Encoding:', 'system', { kind: 'select', options: [{ value: 'system', label: '<System Default: UTF-8>' }] }),
+		row('consoleSoftWraps', 'Use soft wraps in console', 'checkbox', 'Wrap long lines in the query Output pane and the Java Run output.'),
+		row('consoleHistorySize', 'Console commands history size:', 'number', 'How many statements the query history keeps.', { min: 1, max: 10000, width: 72 }),
+		row('consoleOverrideBuffer', 'Override console cycle buffer size (1024 KB)', 'checkbox', 'Keep more or less text in a console than usual.'),
+		row('consoleBufferSize', 'Console cycle buffer size', 'number', 'When a console is full, its oldest lines go.', { inline: true, bare: true, min: 1, max: 102400, width: 72, suffix: 'KB', requires: 'rocketbrain.editor.consoleOverrideBuffer' }),
+		java ? row('consoleEncoding', 'Default Encoding:', 'select', 'The encoding of what programs write to the console and read from it.', { options: [system, ...consoleEncodingNames.map(name => ({ value: name, label: name }))] })
+			: { key: 'fixed:console.encoding', label: 'Default Encoding:', kind: 'select', description: '', fixed: 'system', options: [system] },
 		// Each list is a bordered box under its title, as the originals' titled list panels.
-		fixed('foldList', 'Fold console lines that contain:', '', { kind: 'list', height: 239, spaceBefore: 2, tools, emptyText: 'Fold nothing' }),
-		fixed('exceptionsList', 'Exceptions:', '', { kind: 'list', height: mode === 'java' ? 227 : 239, spaceBefore: 2, tools,
-			emptyText: 'No exceptions' }),
+		row(java ? 'consoleFoldLines' : 'outputConsoleFoldLines', 'Fold console lines that contain:', 'list', 'Lines with one of these texts are folded.', { ...list, height: 239, emptyText: 'Fold nothing' }),
+		row(java ? 'consoleFoldExceptions' : 'outputConsoleFoldExceptions', 'Exceptions:', 'list', 'Lines with one of these texts are never folded.', { ...list, height: java ? 227 : 239, emptyText: 'No exceptions' }),
 	];
-	if (mode === 'java') fields.push(
-		fixed('stackTrace', 'Fold stack trace longer than', true, { section: 'Java Stack Trace', sectionGap: 26 }),
-		fixed('stackTraceLines', 'Stack trace lines', '8', { kind: 'number', inline: true, bare: true, width: 50, suffix: 'lines',
-			section: 'Java Stack Trace' }));
+	if (java) fields.push(
+		row('consoleFoldStackTraces', 'Fold stack trace longer than', 'checkbox', 'Show only the first frames of a stack trace.', { section: 'Java Stack Trace', sectionGap: 26 }),
+		row('consoleStackTraceLines', 'Stack trace lines', 'number', 'So many frames are shown.', { inline: true, bare: true, min: 0, max: 100000, width: 50, suffix: 'lines',
+			section: 'Java Stack Trace', requires: 'rocketbrain.editor.consoleFoldStackTraces' }));
 	return fields;
 };
 // Editor > General > Code Folding as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-code-folding-0252.json,

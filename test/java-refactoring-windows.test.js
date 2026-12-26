@@ -39,14 +39,15 @@ const shop = `class Shop {
 `;
 
 /** A small editor with two files. engine: what the requests of the language server answer, a whole text standing for the edit. typing: what is typed as soon as a change is there. */
-function app({ files = { [TILL]: till, [SHOP]: shop }, language = 'java', engine = {}, answers = {}, places = {}, typing } = {}) {
+function app({ files = { [TILL]: till, [SHOP]: shop }, language = 'java', getState, engine = {}, answers = {}, places = {}, typing } = {}) {
   const log = [], seen = { [WINDOW]: [], [INPLACE]: [], [HINT]: [], [POPUP]: [], [TAB]: [] }, handlers = new Map(), texts = { ...files }, store = new Map();
   const documents = Object.keys(files).map(id => ({ uri: new Uri(id), languageId: language, isClosed: false, isDirty: false, getText: () => texts[id], offsetAt: point => offsetAt(texts[id], point), positionAt: offset => { const { line, character } = pointAt(texts[id], offset); return new Position(line, character); } }));
   const editor = { document: documents[0], options: { tabSize: 4, insertSpaces: true }, selection: undefined };
   const edit = changes => ({ documentChanges: Object.entries(changes).map(([uri, after]) => Array.isArray(after) ? { kind: 'rename', oldUri: uri, newUri: after[0] }
     : { textDocument: { uri }, edits: [{ range: { start: { line: 0, character: 0 }, end: pointAt(texts[uri], texts[uri].length) }, newText: after }] }) });
-  const vscode = { Uri, Position, Range, WorkspaceEdit, Selection: Range, languages: { registerCodeActionsProvider: () => ({ dispose() {} }) }, CodeActionKind: {}, window: { activeTextEditor: editor, showErrorMessage: async message => { log.push(message); }, showInformationMessage: async message => { log.push(message); } },
-    workspace: { isTrusted: true, textDocuments: documents, getWorkspaceFolder: uri => /^file:/u.test(String(uri)) ? {} : undefined, openTextDocument: async uri => documents.find(item => String(item.uri) === String(uri)), findFiles: async () => documents.map(item => item.uri), applyEdit: async change => {
+  const vscode = { Uri, Position, Range, WorkspaceEdit, Selection: Range, languages: { registerCodeActionsProvider: () => ({ dispose() {} }) }, CodeActionKind: {}, window: { activeTextEditor: editor, showErrorMessage: async message => { log.push(message); }, showInformationMessage: async message => { log.push(message); }, withProgress: async (options, work) => { const listeners = []; log.push(['progress', options.title, () => listeners.forEach(run => run())]); return work({}, { onCancellationRequested: run => listeners.push(run) }); } },
+    ProgressLocation: { Notification: 15 }, CancellationTokenSource: class { token = { isCancellationRequested: false }; cancel() { this.token.isCancellationRequested = true; } dispose() {} },
+    workspace: { isTrusted: true, textDocuments: documents, getWorkspaceFolder: uri => /^file:/u.test(String(uri)) ? {} : undefined, asRelativePath: uri => uri.path.replace(/^\/p\//u, ''), openTextDocument: async uri => documents.find(item => String(item.uri) === String(uri)), findFiles: async () => documents.map(item => item.uri), applyEdit: async change => {
       const all = new Map();
       for (const item of change.items) all.set(item.uri, [...all.get(item.uri) ?? [], { start: offsetAt(texts[item.uri], item.range.start), end: offsetAt(texts[item.uri], item.range.end), text: item.text }]);
       for (const [uri, edits] of all) texts[uri] = changed(texts[uri], edits); if (typing) texts[TILL] = typing(texts[TILL]);
@@ -54,11 +55,11 @@ function app({ files = { [TILL]: till, [SHOP]: shop }, language = 'java', engine
     } },
     commands: { registerCommand: (id, run) => { handlers.set(id, run); return { dispose: () => handlers.delete(id) }; },
       executeCommand: async (id, ...args) => { if (seen[id]) seen[id].push(args[0]); if (id === HINT) return true; if (handlers.has(id)) return handlers.get(id)(...args); const answer = answers[id]; return typeof answer === 'function' ? answer(...args, handlers) : answer; } } };
-  const java = { navigationLocations: async (kind, params) => (places[kind] ?? (() => []))(params) };
-  const request = async (method, params) => {
+  const java = { getState, navigationLocations: async (kind, params) => (places[kind] ?? (() => []))(params) };
+  const request = async (method, params, token) => {
     const name = method === 'java/getRefactorEdit' ? params.command : method, answer = engine[name];
     log.push([name, params]);
-    const made = typeof answer === 'function' ? await answer(params) : answer;
+    const made = typeof answer === 'function' ? await answer(params, token) : answer;
     if (!made) return null;
     if (made.changes) { const result = edit(made.changes); return method === 'textDocument/rename' ? result : { edit: result, ...made.named !== undefined ? { command: { arguments: [{ offset: made.named, length: made.length }] } } : {} }; }
     return made;
@@ -281,6 +282,63 @@ test('Rename says that names which Lombok makes are left', async () => {
     const quiet = await run(files); await new Promise(resolve => setImmediate(resolve)); assert.deepEqual(quiet.seen[HINT], []);
   }
   assert.deepEqual((await run({ [TILL]: boat, [SHOP]: use }, { action: 'cancel' })).seen[HINT], []);
+});
+
+test('names left in a package named out are told, those in the output of a build are not', async () => {
+  const boat = 'import lombok.Builder;\n\n@Builder\nclass Till {\n    int seats;\n}\n', use = 'package port.out;\nclass Rows { Object a = Till.builder().seats(1); }\n';
+  for (const [folder, count] of [['src/port/out', 1], ['build/made/port/out', 0], ['out', 0]]) {
+    const one = app({ files: { [TILL]: boat, [`file:///p/${folder}/Rows.java`]: use }, engine: { 'textDocument/rename': ({ newName }) => ({ changes: { [TILL]: boat.replace('int seats', `int ${newName}`) } }) }, answers: { 'vscode.prepareRename': { placeholder: 'seats' }, [INPLACE]: { action: 'done', name: 'places', options: [] } } });
+    one.caret('int seats', 5); await one.run('rename'); await new Promise(resolve => setTimeout(resolve, 5)); assert.equal(one.seen[HINT].length, count, folder);
+  }
+});
+
+test('Rename does not wait for an engine that is still starting', async () => {
+  // As the engine answers then: once it is there.
+  const asked = state => { const one = app({ files: { [SHOP]: boats, [TILL]: boat }, getState: () => ({ state }), engine: { 'textDocument/definition': () => { throw Error(state); } }, answers: { 'vscode.prepareRename': undefined } }); one.caret('seats(1)', 2); return one.run('rename').then(() => one.log.some(([name]) => name === 'textDocument/definition')); };
+  assert.deepEqual([await asked('starting'), await asked('running')], [false, true]);
+});
+
+const CONFLICTS = 'rocketbrain.desktop.projectItemDialog', boat = 'import lombok.Builder;\n\n@Builder\nclass Till {\n    int seats;\n}\n', boats = 'class Shop {\n    Object all() {\n        return Till.builder().seats(1).build();\n    }\n}\n';
+/** Renames seats, with an answer as the engine gives it through rename-guard.js: with the part of Lombok. */
+const seating = lombok => ({ files: { [TILL]: boat, [SHOP]: boats }, engine: { 'textDocument/rename': params => ({ documentChanges: [[TILL, boat], [SHOP, boats]].map(([uri, text]) => ({ textDocument: { uri }, edits: uses(uri, text, 'seats').map(({ range }) => ({ range, newText: params.newName })) })), ...!params.engineOnly && { lombok } }) } });
+test('what Lombok leaves open stands in Conflicts Detected before a rename changes anything', async () => {
+  const unsure = [{ uri: SHOP, range: uses(SHOP, boats, 'builder')[0].range, text: 'Lombok makes no \'seats\' any more' }], run = async (answer, lombok = { unsure, isComplete: true }) => {
+    const seen = [], one = app({ ...seating(lombok), answers: { 'vscode.prepareRename': { placeholder: 'seats' }, [INPLACE]: { action: 'done', name: 'places', options: [] }, [CONFLICTS]: request => { seen.push(request); return answer; } } });
+    one.caret('int seats', 5); await one.run('rename'); await new Promise(resolve => setImmediate(resolve)); return { one, seen };
+  };
+  const { one, seen: [request] } = await run({ action: 'ok' }); assert.deepEqual([request.kind, request.title, request.ok, request.find, request.conflicts.length], ['conflicts', 'Conflicts Detected', 'Refactor Anyway', undefined, 1]);
+  const [row] = request.conflicts; assert.deepEqual([row.at[0].text, row.at.at(-1).text, row.text, row.line, row.source[row.line].slice(row.from, row.to)], [unsure[0].text, 'all()', 'return Till.builder().seats(1).build();', 2, 'builder']);
+  assert.match(one.texts[SHOP], /places\(1\)/u); assert.deepEqual(one.seen[HINT], []); assert.deepEqual(one.log.filter(([name]) => name === 'textDocument/rename').map(([, params]) => params.engineOnly), [true, undefined], 'only what is written is searched for');
+  for (const answer of [undefined, { action: 'cancel' }]) { const { one: none } = await run(answer); assert.deepEqual([none.texts[TILL], none.texts[SHOP], none.seen[HINT]], [boat, boats, []]); }
+  // Nothing open: no window. A search that did not come to its end is followed by the look at all files.
+  const quiet = await run({ action: 'ok' }, { unsure: [], isComplete: true }); assert.deepEqual([quiet.seen, quiet.one.seen[HINT]], [[], []]); assert.match(quiet.one.texts[SHOP], /places/u);
+  const many = await run({ action: 'ok' }, { unsure: Array.from({ length: 501 }, () => unsure[0]), isComplete: true }); assert.equal(many.seen[0].conflicts.length, 500); assert.ok(many.one.log.includes('Conflicts Detected shows the first 500 of 501 places.'));
+});
+
+test('a rename that takes long shows that it is at work and can be stopped', async () => {
+  for (const isStopped of [true, false]) {
+    let stop; const tokens = [], { files, engine } = seating({ unsure: [], isComplete: true }), slow = async (params, token) => { if (params.engineOnly) return engine['textDocument/rename'](params); tokens.push(token); await new Promise(resolve => { stop = resolve; setTimeout(resolve, 1300); }); return engine['textDocument/rename'](params); };
+    const one = app({ files, engine: { 'textDocument/rename': slow }, answers: { 'vscode.prepareRename': { placeholder: 'seats' }, [INPLACE]: { action: 'done', name: 'places', options: [] } } }); one.caret('int seats', 5); const done = one.run('rename');
+    let bar; for (; !bar; bar = one.log.find(([name]) => name === 'progress')) await new Promise(resolve => setTimeout(resolve, 20)); assert.equal(bar[1], 'Renaming \'seats\'');
+    if (isStopped) { bar[2](); await done; assert.equal(tokens[0].isCancellationRequested, true); stop(); await new Promise(resolve => setTimeout(resolve, 20)); }
+    await done; assert.equal(one.texts[SHOP], isStopped ? boats : boats.replace('seats', 'places')); assert.deepEqual(one.seen[HINT], []);
+  }
+});
+
+test('a rename at a name that Lombok makes is one of the field', async () => {
+  const declared = [{ uri: TILL, range: uses(TILL, boat, 'Builder')[1].range }]; declared[0].range.start.character--;
+  const run = async (prepared, answer, places = declared) => {
+    const { files, engine } = seating({ unsure: [], isComplete: true }), one = app({ files: { [SHOP]: files[SHOP], [TILL]: files[TILL] }, engine: { ...engine, 'textDocument/definition': () => places }, answers: { 'vscode.prepareRename': prepared, [WINDOW]: answer } });
+    one.caret('.seats(1)', 3); await one.run('rename'); return one;
+  };
+  const refused = () => Promise.reject(Error('Renaming this element is not supported.')), one = await run(refused, pressing('refactor', { name: 'places' })), [request] = one.seen[WINDOW];
+  assert.deepEqual([request.title, request.items[0].text, request.items[1].value, one.seen[INPLACE]], ['Rename', 'Rename field \'seats of class Till\' and its usages to:', 'seats', []]); assert.match(one.texts[TILL], /int places;/u); assert.match(one.texts[SHOP], /places\(1\)/u);
+  const position = one.log.findLast(([name]) => name === 'textDocument/rename')[1]; assert.deepEqual([position.textDocument.uri, position.position], [TILL, { line: 4, character: 8 }]);
+  for (const answer of [undefined, pressing('refactor')]) assert.equal((await run(refused, answer)).texts[TILL], boat);
+  // The engine would begin with the class of a builder and with a constant of the names, but not with a use of the field.
+  const ready = { placeholder: 'seats' }; assert.equal((await run(ready, undefined)).seen[WINDOW].length, 1); assert.deepEqual((await run(ready, undefined, [{ uri: TILL, range: uses(TILL, boat, 'seats')[0].range }])).seen[WINDOW], []);
+  // Without Lombok behind the name the engine's own words stay.
+  const other = await run(refused, undefined, []); assert.deepEqual([other.seen[WINDOW], other.seen[HINT].map(item => item.message)], [[], ['Renaming this element is not supported.']]);
 });
 
 const renamed = next => ({ [TILL]: till.replaceAll('total', next), [SHOP]: shop.replace('till.total', `till.${next}`) });

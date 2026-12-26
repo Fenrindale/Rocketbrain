@@ -54,12 +54,15 @@ test('history is opt-in, searchable and bounded to exact source plus opaque orig
 });
 
 test('queued pruning, entries and removal keep a bounded newest-first ledger', async () => {
-  const history = createQueryHistory(memory(), () => {});
+  let size = 100;
+  const history = createQueryHistory(memory(), () => {}, { size: () => size });
   await history.setEnabled(true);
   for (let index = 0; index <= 105; index++) await history.record({ target: targetA, sql: 'SELECT ' + index });
   assert.equal(history.list().length, 100);
   assert.equal(history.list()[0].preview, 'SELECT 105');
   assert.equal(history.list().at(-1).preview, 'SELECT 6');
+  // Console commands history size of the settings holds from the next statement on.
+  size = 2; await history.record({ target: targetA, sql: 'SELECT 106' }); assert.deepEqual(history.list().map(entry => entry.preview), ['SELECT 106', 'SELECT 105']);
   await history.clear();
   await assert.rejects(history.remove('missing', 'missing'), /removed, expired or changed/);
 });

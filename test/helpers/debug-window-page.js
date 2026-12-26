@@ -8,7 +8,7 @@ const path = require('node:path');
 const esbuild = require('esbuild');
 
 const workbench = path.join(__dirname, '..', '..', 'desktop', 'workbench');
-const contents = `export * from './rocketbrainDebugWindow'; export * from './rocketbrainDebugDialogs'; export * from './rocketbrainServicesWindow'; export { passTreeFocus, showRecordedMenu } from './rocketbrainToolWindowLayouts'; export { showTestExport } from './rocketbrainTestRunner';
+const contents = `export * from './rocketbrainDebugWindow'; export * from './rocketbrainDebugDialogs'; export * from './rocketbrainServicesWindow'; export * from './rocketbrainStackTrace'; export { passTreeFocus, showRecordedMenu } from './rocketbrainToolWindowLayouts'; export { showRecentTests, showTestExport } from './rocketbrainTestRunner';
 export { createDebugger } from ${JSON.stringify(path.join(__dirname, 'debug-window-debugger.js').replaceAll('\\', '/'))};`;
 let bundle;
 async function windowBundle() {
@@ -68,10 +68,10 @@ async function openDebugWindows(page, { css = '', state = null, width = 1303, he
   return { calls };
 }
 // What ties the windows to the workbench (rocketbrainDebugConnect.ts), with services of Code OSS that do nothing.
-const serviceNames = ['VSBuffer', 'URI', 'CodeEditorWidget', 'ICodeEditorService', 'IModelService', 'ITextModelService', 'IFileDialogService', 'IFileService', 'IInstantiationService', 'IOpenerService', 'IDebugService', 'Expression', 'IEditorService', 'IConfigurationService', 'ILanguageService', 'EditorExtensionsRegistry'];
+const serviceNames = ['VSBuffer', 'IClipboardService', 'CodeEditorWidget', 'ICodeEditorService', 'IModelService', 'ITextModelService', 'IFileDialogService', 'IFileService', 'IInstantiationService', 'IOpenerService', 'IDebugService', 'Expression', 'IEditorService', 'IConfigurationService', 'ILanguageService', 'EditorExtensionsRegistry'];
 const services = { name: 'code-oss', setup(build) {
   build.onResolve({ filter: /^\.\.\/(?:\.\.|contrib|services)\// }, ({ path: name }) => ({ path: name, namespace: 'code-oss' }));
-  build.onLoad({ filter: /.*/, namespace: 'code-oss' }, () => ({ contents: `export const CommandsRegistry = { registerCommand(id, run) { (globalThis.rbCommands ??= {})[id] = run; return { dispose() {} }; } }, MenuRegistry = { addCommand(row) { (globalThis.rbMenuCommands ??= []).push(row); return { dispose() {} }; } }, ContextKeyExpr = { has: key => key };${serviceNames.map(name => `export const ${name} = '${name}';`).join('')}` }));
+  build.onLoad({ filter: /.*/, namespace: 'code-oss' }, () => ({ contents: `export const CommandsRegistry = { registerCommand(id, run) { (globalThis.rbCommands ??= {})[id] = run; return { dispose() {} }; } }, MenuRegistry = { addCommand(row) { (globalThis.rbMenuCommands ??= []).push(row); return { dispose() {} }; } }, ContextKeyExpr = { has: key => key }, URI = { parse: text => ({ path: text, toString: () => text }) };${serviceNames.map(name => `export const ${name} = '${name}';`).join('')}` }));
 } };
 async function connectBundle() {
   return (await esbuild.build({ entryPoints: [path.join(workbench, 'rocketbrainDebugConnect.ts')], plugins: [services], bundle: true, write: false, format: 'iife', globalName: 'connecting', platform: 'browser', logLevel: 'silent' })).outputFiles[0].text;

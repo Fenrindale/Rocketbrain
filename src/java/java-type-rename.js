@@ -215,7 +215,7 @@ async function prepareJavaTypeRename(deps, { document, position, newName, cancel
   if (before.typeRename?.destinationOccupied) throw Error('A Java class with the destination name is already resolvable.');
   const spans = compilerSpans(before, java, owner, oldName);
   const entries = exactEntries(java, spans, newName);
-  const engine = verifiedEngineEdits(await request('textDocument/rename', { ...params, newName }, cancellation), java, entries, rename);
+  const engine = verifiedEngineEdits(await request('textDocument/rename', { ...params, newName, engineOnly: true }, cancellation), java, entries, rename);
   const prospective = scopeApi.transformed(java, entries, rename);
   const after = await analyze(prospective, newFqn, selected.fqn);
   if (after.errors.length) throw Error('The rename introduces a Java compile error: ' + after.errors[0].message);

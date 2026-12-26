@@ -7,6 +7,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { javaPackageName, javaPackages } = require('./java/copy-class');
 const { copyProjectFile } = require('./db/project-file-copy');
+const { acceptConflicts } = require('./java/lombok-conflicts');
 const { tellCreated } = require('./made-files');
 const { contained, copyForm, deleteForm, describeTarget, engineEdits, moveForm, moveQuestion, nameProblem, packageEdit, packageQuestion, pathRows, renameFileForm, renameForm, safeDeleteForm, same, shownPath, topMost } = require('./project-files');
 const { Stopped, createSafeDeleteSearch } = require('./safe-delete-vscode');
@@ -169,7 +170,9 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
     let texts = new Map();
     if (target.kind === 'type') {
       const before = target.text.slice(0, target.at), uri = vscode.Uri.file(target.file).toString(), line = before.split('\n').length - 1;
-      texts = engineEdits(await request('textDocument/rename', { textDocument: { uri }, position: { line, character: target.at - (before.lastIndexOf('\n') + 1) }, newName: name })).texts;
+      const answer = await request('textDocument/rename', { textDocument: { uri }, position: { line, character: target.at - (before.lastIndexOf('\n') + 1) }, newName: name });
+      if (!await acceptConflicts(vscode, answer?.lombok?.unsure, item => textOf(item.fsPath))) return;
+      texts = engineEdits(answer).texts;
       if (!texts.size) throw Error(`The Java engine cannot rename ${target.name} now. Wait until it has read the project.`);
     } else if (target.directory) texts = await movedTexts(moves, roots);
     await change(texts, moves);

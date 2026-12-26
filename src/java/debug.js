@@ -6,6 +6,7 @@ const { randomUUID } = require('node:crypto');
 const { independentJavaExecutable, argumentString, launchCommandMode, KOTLIN_LINE_BUILDS, KOTLIN_FIELD_VALUES_BUILDS,
   GROOVY_LINE_BUILDS, BREAKPOINT_ACTIONS_BUILD } = require('./debug-runtime');
 const { applyManagedSpringLaunch } = require('./spring-launch');
+const { consoleEncoding } = require('./console-encoding');
 const { JavaDebugAdapter } = require('./debug-adapter');
 const { CONSOLE_MARKER, LAUNCH_OPTIONS } = require('./debug-console');
 const { createJavaBreakpointTools } = require('./debug-breakpoints');
@@ -216,7 +217,7 @@ function registerJavaDebugger(vscode, api, output, request, workspaceState, { de
     config.cwd = config.cwd || folder?.uri.fsPath || path.dirname(active?.uri.fsPath || config.javaExec);
     // A program without a terminal of its own has its console in the Run or Debug tool window.
     const toolWindowConsole = desktop && (!config.console || config.console === 'internalConsole');
-    config.console = config.console || 'internalConsole'; config.encoding = config.encoding || 'UTF-8'; config.sourcePaths = config.sourcePaths || [];
+    config.console = config.console || 'internalConsole'; config.encoding = config.encoding || consoleEncoding(vscode); config.sourcePaths = config.sourcePaths || [];
     applyManagedSpringLaunch(config);
     config.args = argumentString(config.args); config.vmArgs = argumentString(config.vmArgs);
     config.shortenCommandLine = launchCommandMode(config);

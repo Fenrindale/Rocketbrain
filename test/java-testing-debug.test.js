@@ -39,6 +39,30 @@ test('stopping a test debug session cancels the owned test run without reporting
   const backend={runTests:async(project,options)=>{await options.debug.onStarted({pid:42,port:options.debug.port});await f.vscode.debug.stopDebugging(f.sessions[0]);assert.equal(options.cancellation.aborted,true);return {state:'cancelled',summary:{testsAborted:1,testsSucceeded:0}};}};
   try{const result=await f.helper.runTests(f.project,{},backend);assert.equal(result.state,'cancelled');assert.equal(result.debug.userStopped,true);assert.equal(result.debug.sessionStopped,true);assert.equal(result.summary.testsSucceeded,0);}finally{await f.helper.dispose();}
 });
+test('the session of a test run carries the name, the mark and the configuration of the run, and its console tells what the debugger says',async()=>{
+  const f=fixture({start:true}),said=[],asked=[];
+  const backend={runTests:async(project,options)=>{
+    asked.push([project.timeoutMs,options.debug.unlimited,Object.hasOwn(options,'run')]);options.onOutput('Another JDK is used.\n');options.onOutput('Listening for transport dt_socket at address: 32145\r\n');await options.debug.onStarted({pid:42,port:options.debug.port});
+    const tell=message=>{for(const tracker of f.sessions.at(-1).trackers)tracker.onDidSendMessage?.(message);};
+    tell({type:'response',command:'initialize',success:true});tell({type:'response',command:'attach',success:true});options.onOutput('size 0\n');options.onOutput('Listening for transport dt_socket at address: 1\n');
+    tell({type:'event',event:'output',body:{category:'console',output:'Breakpoint reached at shop.CartTest.adds(CartTest.java:31)\n'}});tell({type:'event',event:'output',body:{category:'telemetry',output:'{}'}});
+    f.naturalExit();return {state:'completed',summary:{testsSucceeded:1}};}};
+  try{
+    const run={id:'r1',title:'CartTest',owner:'config-7'},onOutput=text=>said.push(text);
+    assert.equal((await f.helper.runTests(f.project,{run,onOutput},backend)).state,'completed');
+    const {name,rocketbrainRunWindow,rocketbrainConfiguration}=f.starts[0];
+    assert.deepEqual([name,rocketbrainRunWindow,rocketbrainConfiguration],['CartTest',{icon:'test',testRun:'r1'},'config-7']);
+    assert.deepEqual(said,['Another JDK is used.\n',"Connected to the target VM, address: '127.0.0.1:32145', transport: 'socket'\n",'size 0\n','Listening for transport dt_socket at address: 1\n','Breakpoint reached at shop.CartTest.adds(CartTest.java:31)\n',"Disconnected from the target VM, address: '127.0.0.1:32145', transport: 'socket'\n"]);
+    // A test that waits at a breakpoint is not ended after the three minutes of a run; a limit of the project stays.
+    assert.deepEqual(asked,[[1800000,true,false]]);
+    await f.helper.runTests({...f.project,timeoutMs:5000},{run:{id:'r2',title:'CartTest.adds'},onOutput(){}},backend);
+    assert.deepEqual([f.starts[1].name,f.starts[1].rocketbrainRunWindow.testRun,Object.hasOwn(f.starts[1],'rocketbrainConfiguration'),asked[1].slice(0,2)],['CartTest.adds','r2',false,[5000,false]]);
+  }finally{await f.helper.dispose();}
+});
+test('a program without a limit ends by itself, and one with a limit is ended',async()=>{
+  const {execute}=require('../src/java/testing/provision'),end=async timeoutMs=>{const {code,timedOut}=await execute(process.execPath,['-e','setTimeout(() => process.exit(3), 700)'],{cwd:__dirname,env:process.env,timeoutMs});return [code===3,timedOut];};
+  assert.deepEqual([await end(0),await end(100)],[[true,false],[false,true]]);
+});
 test('disposing an attached active operation waits for managed runner cleanup',async()=>{
   let release,entered;const ready=new Promise(resolve=>{entered=resolve;});
   const f=fixture({start:true});

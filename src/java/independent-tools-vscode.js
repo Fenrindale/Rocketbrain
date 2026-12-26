@@ -75,7 +75,7 @@ function registerIndependentJavaTools(context, vscode, { java, desktop, backgrou
   if (coverage) testing?.showCoverage?.(coverage);
   // Test runs show in the Run window, as in IntelliJ IDEA.
   const testRunner = desktop && testing && runs && register('Java test runner', () =>
-    require('./test-runner-vscode').registerTestRunner(vscode, { testing, processes: runs.processes,
+    require('./test-runner-vscode').registerTestRunner(vscode, { testing, processes: runs.processes, configurations: runs,
       folder: context.storageUri && require('node:path').join(context.storageUri.fsPath, 'testHistory'), report: error => console.error(`[Java test history] ${error?.message}`) }));
   // The Project view runs the tests under a folder or a class file.
   const projectTests = desktop && testing && register('Java Project view tests', () =>

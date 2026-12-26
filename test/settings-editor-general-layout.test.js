@@ -52,6 +52,10 @@ const render = async (mode, page, prepare) => {
     // The shipped static members, more than the list shows at once (the first installed 0.255.0 grew the list to fit them).
     ['rocketbrain.java.staticImport.favorites', [require('../package.json').contributes.configuration].flat()
       .find(section => section.properties?.['rocketbrain.java.staticImport.favorites']).properties['rocketbrain.java.staticImport.favorites'].default],
+    // The lists of Console hold more than they show at once, too.
+    ...['consoleFoldLines', 'consoleFoldExceptions', 'outputConsoleFoldLines', 'outputConsoleFoldExceptions'].map(key => [`rocketbrain.editor.${key}`, Array.from({ length: 40 }, (_, index) => `at shop.garden${index}.`)]),
+    ['rocketbrain.editor.consoleFoldStackTraces', true], ['rocketbrain.editor.consoleStackTraceLines', 8], ['rocketbrain.editor.consoleHistorySize', 300],
+    ['rocketbrain.editor.consoleOverrideBuffer', false], ['rocketbrain.editor.consoleBufferSize', 1024], ['rocketbrain.editor.consoleEncoding', 'system'],
     ['rocketbrain.editor.consoleSoftWraps', false], ['rocketbrain.editor.gutterIcons', true], ['rocketbrain.editor.gutterRunLineMarker', true],
     ['rocketbrain.java.postfixCompletion', true], ['rocketbrain.java.postfixDisabled', []],
     ['rocketbrain.database.console.defaultFileName', 'console'], ['rocketbrain.database.console.tabTemplate', '$NAME$ [$DATASOURCE$]'],

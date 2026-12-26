@@ -5,9 +5,13 @@ const {execFile}=require('node:child_process');
 const { setTimeout: delay } = require('node:timers/promises');
 const { readLinuxListeners } = require('./linux-debug-listeners');
 const { readDarwinListeners } = require('./darwin-debug-listeners');
+const { OWNER, WINDOW } = require('./run-process');
 
 const DEBUG_TYPE='rocketbrain-java';
 const MARKER='__rocketbrainTestDebugId';
+// A test that waits at a breakpoint is not one that hangs: without a limit of the project there is none (`unlimited`). This is the
+// longest that the settings of the test runner allow.
+const LONGEST_MS=30*60*1000;
 class TestDebugError extends Error {constructor(code,message){super(message);this.name='JavaTestDebugError';this.code=code;}}
 const cancelled=value=>Boolean(value?.isCancellationRequested||value?.aborted);
 function linkCancellation(value,abort){
@@ -87,6 +91,11 @@ function createTestDebugger(vscode,{java,ownershipProbe=waitForOwnedListener,por
     const sessionEndedPromise=new Promise(resolve=>{resolveSessionEnded=resolve;});
     const runId=crypto.randomUUID(),subscriptions=[],stopTasks=new Set();
     const detail={runId,address:'127.0.0.1',port:null,pid:null,sessionId:null,attached:false,listenerOwnershipVerified:false,userStopped:false};
+    // The console of the run shows what the debugger says, such as the text of a logging breakpoint, among what the tests write.
+    const say=text=>{try{options.onOutput?.(text);}catch{/* What the tests write goes on without it. */}};
+    let connected=false;const link=way=>`${way} the target VM, address: '127.0.0.1:${detail.port}', transport: 'socket'\n`;
+    // Until then the JVM waits and tells where. The line about the connection says the same, and no test has written anything yet.
+    const hear=text=>{const left=connected?text:text.replace(/^Listening for transport dt_socket at address: \d+\r?\n/mu,'');if(left)say(left);};
     const own=value=>value?.type===DEBUG_TYPE&&value.configuration?.[MARKER]===runId;
     const stopOwn=value=>{if(!value||!own(value))return Promise.resolve();const work=(async()=>{let timer;try{await Promise.race([Promise.resolve().then(()=>vscode.debug.stopDebugging(value)).catch(()=>{}),new Promise(resolve=>{timer=setTimeout(resolve,cleanupTimeoutMs);})]);}finally{clearTimeout(timer);}})();stopTasks.add(work);void work.finally(()=>stopTasks.delete(work));return work;};
     const capture=value=>{if(!own(value))return;session=value;detail.sessionId=value.id;if(finishing||abort.signal.aborted)void stopOwn(value);};
@@ -102,7 +111,13 @@ function createTestDebugger(vscode,{java,ownershipProbe=waitForOwnedListener,por
       if(!own(value))return;capture(value);
       return {
         onWillReceiveMessage(message){if(message?.type==='request'&&['disconnect','terminate'].includes(message.command)&&!finishing&&!targetEnded){manualDisconnect=true;detail.userStopped=true;abort.abort();}},
-        onDidSendMessage(message){if(message?.type==='event'&&['exited','terminated'].includes(message.event))targetEnded=true;},
+        onDidSendMessage(message){
+          // The JVM goes on after this answer, so the line stands before what the tests write.
+          if(message?.type==='response'&&message.command==='attach'&&message.success&&!connected){connected=true;say(link('Connected to'));}
+          if(message?.type!=='event')return;
+          if(message.event==='output'){if(message.body?.output&&message.body.category!=='telemetry')say(String(message.body.output));}
+          else if(['exited','terminated'].includes(message.event))targetEnded=true;
+        },
         onError(){if(!finishing){attachFailure=new TestDebugError('DEBUG_ADAPTER_ERROR','The managed Java test debug adapter failed.');abort.abort();}}
       };
     }}));
@@ -112,8 +127,8 @@ function createTestDebugger(vscode,{java,ownershipProbe=waitForOwnedListener,por
       if(!java.getState?.().debugBundlePath)throw new TestDebugError('ENGINE_REQUIRED','Install or configure the independent Java debug bundle before debugging tests.');
       detail.port=await portAllocator();trusted();
       if(!Number.isInteger(detail.port)||detail.port<1||detail.port>65535)throw new TestDebugError('INVALID_TARGET','A valid managed debug port could not be allocated.');
-      const {debug:ignored,...runOptions}=options;
-      result=await backend.runTests(project,{...runOptions,coverage:false,perTestCoverage:false,cancellation:abort.signal,debug:{port:detail.port,onStarted:async target=>{
+      const {debug:ignored,run:shown,...runOptions}=options;
+      result=await backend.runTests({...project,timeoutMs:project.timeoutMs??LONGEST_MS},{...runOptions,coverage:false,perTestCoverage:false,cancellation:abort.signal,onOutput:hear,debug:{port:detail.port,unlimited:project.timeoutMs===undefined,onStarted:async target=>{
         if(!Number.isInteger(target?.pid)||target.pid<1||target.port!==detail.port)throw new TestDebugError('INVALID_TARGET','The test runner did not identify its managed JVM.');
         detail.pid=target.pid;const startupCancellation=linkCancellation(target.cancellation,abort);
         try{
@@ -121,7 +136,9 @@ function createTestDebugger(vscode,{java,ownershipProbe=waitForOwnedListener,por
           const proof=await ownershipProbe({pid:detail.pid,port:detail.port,cancellation:abort.signal});
           if(proof?.verified!==true||proof.pid!==detail.pid||proof.port!==detail.port)throw new TestDebugError('FOREIGN_LISTENER','Managed JVM listener ownership could not be verified.');
           trusted();if(abort.signal.aborted)throw new TestDebugError('CANCELLED','Test debugging was cancelled.');detail.listenerOwnershipVerified=true;
-          const config={type:DEBUG_TYPE,request:'attach',name:'Rocketbrain tests · '+(project.label||path.basename(project.workspace)),hostName:'127.0.0.1',port:detail.port,sourcePaths:project.sourceRoots||[],[MARKER]:runId,...(project.projectName?{projectName:project.projectName}:{}),stepFilters:{skipClasses:['java.*','jdk.*','sun.*','org.junit.*','org.testng.*','rocketbrain.testing.*']}};
+          const config={type:DEBUG_TYPE,request:'attach',name:shown?.title||'Rocketbrain tests · '+(project.label||path.basename(project.workspace)),hostName:'127.0.0.1',port:detail.port,sourcePaths:project.sourceRoots||[],[MARKER]:runId,
+            // The Debug window shows the test runner for it, and Rerun finds the configuration that started it.
+            ...(shown?.id?{[WINDOW]:{icon:'test',testRun:shown.id}}:{}),...(shown?.owner?{[OWNER]:shown.owner}:{}),...(project.projectName?{projectName:project.projectName}:{}),stepFilters:{skipClasses:['java.*','jdk.*','sun.*','org.junit.*','org.testng.*','rocketbrain.testing.*']}};
           startTask=Promise.resolve(vscode.debug.startDebugging(folder,config,{suppressDebugToolbar:false}));
           const started=await wait(startTask,'Managed test debug attach');
           if(!started)throw new TestDebugError('ATTACH_FAILED','The independent Java debugger did not attach to the managed test JVM.');
@@ -130,6 +147,7 @@ function createTestDebugger(vscode,{java,ownershipProbe=waitForOwnedListener,por
           detail.attached=true;
         }finally{startupCancellation.dispose();}
       }}});
+      if(connected)say(link('Disconnected from'));
       trusted();if(attachFailure)throw attachFailure;
       if(manualDisconnect||cancelled(options.cancellation))result={...result,state:'cancelled',cancelled:true};
     }catch(error){

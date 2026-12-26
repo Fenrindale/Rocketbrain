@@ -7,6 +7,7 @@ import type { ITextModel } from '../../editor/common/model.js';
 import { IModelService } from '../../editor/common/services/model.js';
 import { ITextModelService } from '../../editor/common/services/resolverService.js';
 import { MenuRegistry } from '../../platform/actions/common/actions.js';
+import { IClipboardService } from '../../platform/clipboard/common/clipboardService.js';
 import { CommandsRegistry } from '../../platform/commands/common/commands.js';
 import { IConfigurationService } from '../../platform/configuration/common/configuration.js';
 import { ContextKeyExpr } from '../../platform/contextkey/common/contextkey.js';
@@ -20,13 +21,16 @@ import type { IBreakpoint, IDataBreakpoint, IDebugSession, IFunctionBreakpoint, 
 import { Expression } from '../contrib/debug/common/debugModel.js';
 import { IEditorService } from '../services/editor/common/editorService.js';
 import { breakpointAction, breakpointDrawn, breakpointGrounds, breakpointLineKind, breakpointMarks, breakpointMemberLine, breakpointNumbersSetting, breakpointSight, isBreakpointByNumber, isBreakpointOverNumber } from './rocketbrainBreakpointLook.js';
+import { consoleFolding } from './rocketbrainConsoleFolds.js';
+import { connectConsoleFolds } from './rocketbrainDebugConsole.js';
 import { showDebugAsk, showDebugBreakpoints, showDebugEvaluate, showDebugInspect, showDebugParallel, showDebugPointPopup, showDebugTerminate, showDebugText } from './rocketbrainDebugDialogs.js';
 import type { DebugExceptionState, DebugExpressionHost, DebugPointData, DebugPoints } from './rocketbrainDebugDialogs.js';
 import { createHttpViewer } from './rocketbrainHttpViewer.js';
 import { createDebugWindows, debugOwner, debugWay, debugWindowStorageKey, readDebugOptions } from './rocketbrainDebugWindow.js';
 import type { DebugInlineLine, DebugKind, DebugRun, DebugWatch, DebugWay, DebugWindowHost } from './rocketbrainDebugWindow.js';
-import { showTestExport, testHistoryTitle } from './rocketbrainTestRunner.js';
-import type { TestExport, TestRunnerPast } from './rocketbrainTestRunner.js';
+import { openTraceLink, showStackTrace, stackTraceType } from './rocketbrainStackTrace.js';
+import { showRecentTests, showTestExport, testHistoryTitle } from './rocketbrainTestRunner.js';
+import type { RecentTest, TestExport, TestRunnerPast } from './rocketbrainTestRunner.js';
 import { nameTestHistoryRows } from './rocketbrainTitlebarMenu.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
@@ -80,8 +84,11 @@ export function connectDebug(workbench: DebugWorkbench) {
 	// Runs once, with the services of the workbench.
 	const start = (accessor: ServicesAccessor) => {
 		if (windows) return;
-		const debug = accessor.get(IDebugService), models = accessor.get(IModelService), texts = accessor.get(ITextModelService), editors = accessor.get(IEditorService), opener = accessor.get(IOpenerService), files = accessor.get(IFileService), pick = accessor.get(IFileDialogService), make = accessor.get(IInstantiationService), code = accessor.get(ICodeEditorService), model = debug.getModel();
+		const debug = accessor.get(IDebugService), models = accessor.get(IModelService), texts = accessor.get(ITextModelService), editors = accessor.get(IEditorService), opener = accessor.get(IOpenerService), files = accessor.get(IFileService), pick = accessor.get(IFileDialogService), make = accessor.get(IInstantiationService), code = accessor.get(ICodeEditorService), clipboard = accessor.get(IClipboardService), model = debug.getModel();
 		const options = readDebugOptions(workbench.read(debugWindowStorageKey));
+
+		drops.push(connectConsoleFolds({ root: workbench.root, get closeDialog() { return workbench.dialogs.closeDialog; }, set closeDialog(value) { workbench.dialogs.closeDialog = value; }, menu: workbench.menu,
+			pickFile: () => Promise.resolve(undefined), pickFolder: () => Promise.resolve(undefined) }, workbench));
 
 		// The values beside the code of the paused frame.
 		let marked: { uri: URI; lines: readonly DebugInlineLine[]; ids: string[] } | undefined;
@@ -114,9 +121,11 @@ export function connectDebug(workbench: DebugWorkbench) {
 				await debug.startDebugging(session.root ? debug.getConfigurationManager().getLaunch(session.root.uri) : undefined, session.unresolvedConfiguration ?? session.configuration, { noDebug: debugWay(kind) !== 'debug' });
 			},
 			modify: session => fail(workbench.run<{ id: string }>('rocketbrain.java.debugWindow.configuration', session.getId()).then(found => workbench.run('rocketbrain.desktop.runConfigurationsDialog', found && { selectedId: found.id }))),
-			link: link => {
+			link: (link, session) => {
 				if (link.kind === 'url') fail(opener.open(link.file!, { fromUserGesture: true }));
 				else if (link.kind === 'file') fail(editors.openEditor({ resource: URI.file(link.file!), options: { selection: link.line ? { startLineNumber: link.line, startColumn: link.column ?? 1 } : undefined } }));
+				else if (link.kind === 'frame' && session.configuration.type === stackTraceType) fail(openTraceLink({ root: workbench.root, run: (command, ...args) => workbench.run(command, ...args), tell: text => workbench.prompt(1, text, []),
+					open: (uri, line) => editors.openEditor({ resource: URI.parse(uri), options: { selection: { startLineNumber: line, startColumn: 1 }, pinned: true } }) }, link));
 				else if (link.kind === 'frame') fail(workbench.run('rocketbrain.java.debugWindow.openFrame', { type: link.type, file: link.file, line: link.line }));
 			},
 			show: workbench.show, changed: workbench.changed, picked: run => workbench.picked?.(run),
@@ -239,8 +248,12 @@ export function connectDebug(workbench: DebugWorkbench) {
 			exceptionBreakpoint: (name: string) => { if (!store.types.some(type => type.name === name && type.enabled)) points.keep({ ...points.exceptions(), types: [...store.types.filter(type => type.name !== name), { name, enabled: true }] }); showDebugBreakpoints(host, points, `exception:${name}`); },
 			parallel: async (name: string) => { if (!asks('parallel')) return true; const answer = await showDebugParallel(host, name); if (answer && !answer.again) asks('parallel', false); return !!answer; },
 			...Object.fromEntries((['resetFrame', 'forceReturn', 'throwException', 'threadDump'] as const).map(name => [name, () => windows!.debugged.act(name)])),
+			// Code > Analyze Stack Trace or Thread Dump…
+			stackTrace: () => showStackTrace(host, { clipboard: () => clipboard.readText(), tell: (session, threads) => windows!.side('run').tell(session, threads) }),
 			// The extension tells that a test run changed; its tab asks for the run again.
-			testRunner: (id: string) => { if (typeof id === 'string') for (const kind of ['run', 'cover', 'services'] as const) windows?.side(kind).testChanged(id); },
+			testRunner: (id: string) => { if (typeof id === 'string') windows?.testChanged(id); },
+			// Run Recent Tests: what the extension knows was tested last. The answer is the pressed row and how.
+			recentTests: (rows: RecentTest[]) => showRecentTests(workbench.root, Array.isArray(rows) ? rows : []),
 			// The earlier test runs, for Run > Test History.
 			testHistory: (rows: TestRunnerPast[]) => { const known = Array.isArray(rows) ? rows.map(row => ({ id: row.id, title: testHistoryTitle(row) })) : []; nameTestHistoryRows(() => known); workbench.rows?.(); },
 			exportTests: (asked: Partial<TestExport> & { name: string; folder: string }) => showTestExport(host, asked, options => workbench.run<string>('rocketbrain.desktop.pickPath', options)),
@@ -284,7 +297,7 @@ export function connectDebug(workbench: DebugWorkbench) {
 			stop.hidden = !all.length; stop.classList.add('rb-dbg-halt'); stop.dataset.count = all.length > 1 ? String(all.length) : ''; stop.title = all.length === 1 ? `Stop '${all[0].name}' Ctrl+F2` : `Stop Ctrl+F2`;
 		},
 		// The setting of the console was changed.
-		settings() { wrapped = undefined; windows?.wrapped(); },
+		settings() { wrapped = undefined; windows?.wrapped(); consoleFolding.changed(); },
 		// The Run window in a window or panel of its own has the same content.
 		attach(kind: DebugKind, body: HTMLElement, button: HTMLButtonElement) { if (!windows) return; const side = windows.side(kind); side.header(button, true); side.attach(body); },
 		focus(kind: DebugKind) { windows?.side(kind).focus(); },

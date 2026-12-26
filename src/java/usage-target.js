@@ -153,4 +153,14 @@ function usageHeading(target, chosen) {
   return upper(words.length < 3 ? words.join(' or ') : `${words.slice(0, -1).join(', ')}, or ${words.at(-1)}`);
 }
 
-module.exports = { chosenBoxes, declaredAt, offsetAt, packageOf, packageStatementName, parameterAt, pointAt, rowPlace, savedBoxes, typeWordAt, unknownTarget, usageBoxes, usageHeading };
+/**
+ * Whether a build wrote a file: a folder of that kind stands above those of its package. A package may have one of these names itself, and so may
+ * a folder above the project: file is the way to it from there.
+ */
+function isOutput(file, packageName) {
+  const isOwn = name => /^(?:target|build|out|bin)$/u.test(name), folders = file.split(/[\\/]/u).slice(0, -1); if (!folders.some(isOwn)) return false;
+  const own = packageName ? packageName.split('.') : [], isPlaced = own.length > 0 && folders.slice(-own.length).join('.') === packageName;
+  return (isPlaced ? folders.slice(0, -own.length) : folders).some(isOwn);
+}
+
+module.exports = { chosenBoxes, declaredAt, isOutput, offsetAt, packageOf, packageStatementName, parameterAt, pointAt, rowPlace, savedBoxes, typeWordAt, unknownTarget, usageBoxes, usageHeading };

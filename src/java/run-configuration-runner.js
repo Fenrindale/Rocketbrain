@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { fileURLToPath } = require('node:url');
 const Commands = require('./run-commands');
+const { consoleEncoding } = require('./console-encoding');
 const { LAUNCH_OPTIONS } = require('./debug-console');
 const { independentJavaExecutable } = require('./debug-runtime');
 const Model = require('./run-configuration-model');
@@ -71,11 +72,11 @@ function createRunConfigurationRunner(vscode, { store, java: engine, workbench, 
   const windowOptions = (values, type) => ({ type, activate: values.activate, focus: values.focus, stdout: values.showStdout, stderr: values.showStderr });
 
   // Started again, a configuration ends the run before it, unless it may run beside itself.
+  const mayEnd = async row => await Promise.resolve(vscode.commands.executeCommand('rocketbrain.desktop.debug.parallel', row.name)).catch(() => true) !== false;
   async function finishEarlier(row, debug) {
     const earlier = [...active].filter(([, id]) => id === row.id).map(([session]) => session);
     if (!earlier.length || row.values.allowMultiple) return true;
-    if (earlier.some(session => !session.configuration.noDebug !== debug) &&
-      await Promise.resolve(vscode.commands.executeCommand('rocketbrain.desktop.debug.parallel', row.name)).catch(() => true) === false) return false;
+    if (earlier.some(session => !session.configuration.noDebug !== debug) && !await mayEnd(row)) return false;
     await Promise.all(earlier.map(session => vscode.debug.stopDebugging(session)));
     for (let turns = 0; earlier.some(session => active.has(session)) && turns < 200; turns++) await new Promise(resolve => setTimeout(resolve, 50));
     if (earlier.some(session => active.has(session))) throw fail('The earlier run of this configuration has not ended.');
@@ -114,8 +115,8 @@ function createRunConfigurationRunner(vscode, { store, java: engine, workbench, 
   function command(type, values) {
     if (type === 'npm') { const line = Commands.npm(values); return { ...line, env: { ...line.env, ...values.env } }; }
     const tools = workbench.buildTools(), home = ownJava(values.jre || type === 'maven' && tools.mavenRunnerJavaHome);
-    const line = type === 'maven' ? Commands.maven(values, { javaHome: home, mavenHome: tools.mavenHome }) : Commands.gradle(values, { javaHome: home, gradleHome: tools.gradleHome });
-    return { cwd: values.workingDirectory, ...line, env: { ...Commands.javaEnvironment(home), ...line.env, ...values.env } };
+    const encoding = consoleEncoding(vscode), line = type === 'maven' ? Commands.maven(values, { javaHome: home, mavenHome: tools.mavenHome, encoding }) : Commands.gradle(values, { javaHome: home, gradleHome: tools.gradleHome, encoding });
+    return { cwd: values.workingDirectory, encoding, ...line, env: { ...Commands.javaEnvironment(home), ...line.env, ...values.env } };
   }
 
   async function program(row, values, debug, context, covered) {
@@ -137,7 +138,8 @@ function createRunConfigurationRunner(vscode, { store, java: engine, workbench, 
   }
   async function jar(row, values, debug, context) {
     const file = path.resolve(context.root ?? '', values.jar), home = ownJava(values.jre || context.project?.jdk), cwd = values.workingDirectory || path.dirname(file), vmArgs = Model.split(values.vmArgs), args = Model.split(values.args);
-    if (!debug) return runProcess(row, { ...values, workingDirectory: cwd }, { args: [path.join(home, 'bin', java), ...vmArgs, '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8', '-jar', file, ...args] });
+    const encoding = consoleEncoding(vscode);
+    if (!debug) return runProcess(row, { ...values, workingDirectory: cwd }, { encoding, args: [path.join(home, 'bin', java), ...vmArgs, ...['stdout', 'stderr', 'stdin'].map(name => `-D${name}.encoding=${encoding}`), '-jar', file, ...args] });
     const mainClass = await Commands.jarMain(file);
     if (!mainClass) throw fail(`${path.basename(file)} names no main class in its manifest.`);
     if (!await finishEarlier(row, true)) return undefined;
@@ -156,9 +158,13 @@ function createRunConfigurationRunner(vscode, { store, java: engine, workbench, 
     return { finished: found ? ending(found.id).finished : Promise.resolve(undefined) };
   }
 
+  const testSettings = (row, values) => ({ name: row.name, owner: row.id, jvmArgs: Model.split(values.vmArgs), env: values.env, inheritEnv: values.parentEnv, workingDirectory: values.workingDirectory || undefined });
   async function tests(row, values, debug, covered) {
     const engineTests = testing();
     if (!engineTests?.snapshot || !engineTests.run) throw fail('The Java test engine is unavailable.');
+    // One run of tests goes at a time. The one before it of this configuration ends, as with a program.
+    const earlier = engineTests.testResults?.snapshot().sessions.find(item => item.state === 'running' && item.owner === row.id);
+    if (earlier) { if (Boolean(earlier.debug) !== Boolean(debug) && !await mayEnd(row)) return undefined; await engineTests.stopRun(earlier.id); trusted(); }
     if (engineTests.snapshot().state !== 'ready') await engineTests.discover();
     trusted();
     const snapshot = engineTests.snapshot(), same = (uri, folder) => { try { return path.relative(fileURLToPath(uri), folder) === ''; } catch { return false; } };
@@ -168,13 +174,13 @@ function createRunConfigurationRunner(vscode, { store, java: engine, workbench, 
       values.testKind === 'class' && item.className === values.className || values.testKind === 'method' && item.className === values.className && item.methodName === values.methodName));
     const ids = new Set(matches.map(item => item.id)), targets = [...new Set(matches.filter(item => !ids.has(item.parentId)).map(item => item.nativeId))];
     if (!targets.length) throw fail('No tests were found.');
-    const started = engineTests.run({ includeIds: targets, debug, ...covered && { coverage: true, measures: measures(values) }, name: row.name, owner: row.id, jvmArgs: Model.split(values.vmArgs), env: values.env, inheritEnv: values.parentEnv, workingDirectory: values.workingDirectory || undefined });
+    const started = engineTests.run({ ...testSettings(row, values), includeIds: targets, debug, ...covered && { coverage: true, measures: measures(values) } });
     // The tests go on while the caller is told that they run.
     return { finished: started.then(result => (result?.projects ?? []).some(item => item.summary?.testsFailed || item.summary?.containersFailed) ? 1 : 0) };
   }
   function shell(row, values) {
     const line = Commands.shell(values), cwd = values.workingDirectory || store.root(), [shellPath, ...shellArgs] = line.args;
-    if (!values.terminal) return runProcess(row, values, { ...line, cwd });
+    if (!values.terminal) return runProcess(row, values, { ...line, cwd, encoding: consoleEncoding(vscode) });
     const text = values.scriptKind === 'text', terminal = vscode.window.createTerminal({ name: row.name, cwd, env: values.env, strictEnv: values.parentEnv === false, ...(!text && { shellPath, shellArgs }) });
     if (text) terminal.sendText(values.scriptText);
     if (values.activate) terminal.show(!values.focus);
@@ -198,8 +204,13 @@ function createRunConfigurationRunner(vscode, { store, java: engine, workbench, 
     return started && processes.run({ name: row.name, owner: row.id, folder: folderOf(), window: { ...windowOptions(values, row.type), icon: 'http', httpRun: started.id }, task: ({ signal }) => started.task(signal) });
   }
 
+  const contextOf = values => { const project = workbench.getSnapshot().projects.find(item => item.uri === values.projectUri); return { ...macroContext(vscode, { root: store.root(), project, jdk: values.jre }), project }; };
+  /** What the tests of a configuration run with, for some of them that run again by themselves. Nothing when it is gone. */
+  async function settingsOfTests(id) {
+    trusted(); const row = await store.read(id); return row && ['junit', 'testng'].includes(row.type) ? testSettings(row, await expanded(row.values, contextOf(row.values))) : undefined;
+  }
   async function launch(row, debug, trail, covered) {
-    const { values } = row, project = workbench.getSnapshot().projects.find(item => item.uri === values.projectUri), context = { ...macroContext(vscode, { root: store.root(), project, jdk: values.jre }), project };
+    const { values } = row, context = contextOf(values), { project } = context;
     const trouble = Model.problem(row.type, row.name, values, { projects: store.projects(), configurations: store.list(), exists: fs.existsSync });
     if (trouble) throw fail(`${row.name}: ${trouble}`);
     if (debug && !['application', 'spring-boot', 'junit', 'testng', 'jar', 'remote', 'compound'].includes(row.type)) throw fail(`${row.name} runs, but cannot be debugged.`);
@@ -236,7 +247,7 @@ function createRunConfigurationRunner(vscode, { store, java: engine, workbench, 
     try { const started = await launch(row, on, trail, covered); return started && { configurationId: id, debug: on, state: 'running', ...started }; }
     catch (error) { if (error instanceof Cancelled) return undefined; throw error; }
   }
-  return { run, started, lastMode: id => lastModes.get(id), dispose() { for (const item of subscriptions) item.dispose(); } };
+  return { run, started, settingsOfTests, lastMode: id => lastModes.get(id), dispose() { for (const item of subscriptions) item.dispose(); } };
 }
 
 module.exports = { COVERED, createRunConfigurationRunner };

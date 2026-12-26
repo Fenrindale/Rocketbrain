@@ -16,7 +16,7 @@ const MAX_SCANNED_FILES = 50000;
 const MAX_DIRECTORIES = 2500;
 const MAX_FILE_BYTES = 1024 * 1024;
 const MAX_RESULTS = 2000;
-const MAX_DEPTH = 14;
+const MAX_DEPTH = 14, MAX_SHOWN = 500;
 const OMIT_DIRECTORIES = new Set(['.git', '.gradle', '.idea', 'node_modules', 'target', 'build', 'dist', '.next']);
 const TABS = new Set(['project', 'current', 'scope']);
 // The window follows the disk once it is quiet for so long, and every so often while a build goes on writing, in ms.
@@ -34,6 +34,12 @@ function normalizedSettings(vscode) {
     problem = 'Saved TODO patterns or filters are invalid. Review Editor > TODO settings.';
   }
   return { patterns, filters, multiline: settings.get('todoMultiline', true) !== false, problem };
+}
+
+/** What is shown of a line that is very long: its beginning, or what stands around the item. */
+function shownPart(line, column) {
+  const from = column > MAX_SHOWN - 100 ? column - 100 : 0;
+  return { text: (from ? '…' : '') + line.slice(from, from + MAX_SHOWN), column: from ? column - from + 1 : column };
 }
 
 function safeRootId(uri) { return uri.toString(); }
@@ -260,9 +266,9 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
     } catch { text = undefined; }
     if (id !== state.selected || disposed) return;
     if (text === undefined) { post({ type: 'preview', id }, isQuiet); return; }
-    const lines = text.split(/\r?\n/), first = Math.max(1, row.line - 200), last = Math.min(lines.length, row.line + 200);
-    post({ type: 'preview', id, first, lines: lines.slice(first - 1, last).map(line => line.slice(0, 500)),
-      line: row.line, column: row.column, length: row.text.length }, isQuiet);
+    const lines = text.split(/\r?\n/), first = Math.max(1, row.line - 200), last = Math.min(lines.length, row.line + 200), own = shownPart(lines[row.line - 1] ?? '', row.column);
+    post({ type: 'preview', id, first, lines: lines.slice(first - 1, last).map((line, index) => first + index === row.line ? own.text : line.slice(0, MAX_SHOWN)),
+      line: row.line, column: own.column, length: row.length }, isQuiet);
   };
   const setTab = tab => {
     state.tab = tab; state.selected = ''; state.collapsed = new Set(); tellMenus();
@@ -271,7 +277,7 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
   const itemsOf = (text, uri, { patterns, multiline }, filterPatternIds) => {
     const lines = text.split(/\r?\n/);
     return scanTodoText(text, uri.fsPath, patterns, { multiline, filterPatternIds })
-      .map(item => ({ ...item, preview: String(lines[item.line - 1] || '').slice(0, 500) }));
+      .map(item => ({ ...item, preview: shownPart(lines[item.line - 1] || '', item.column) }));
   };
   const itemsOfFile = (uri, settings, filterPatternIds) => disk.file(uri.fsPath, () => vscode.workspace.fs.stat(uri), async stat => {
     if (stat.size > MAX_FILE_BYTES) return undefined;
@@ -371,7 +377,7 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
       };
       if (state.tab === 'current') for (const candidate of scanned) fileOf(candidate);
       for (const [index, row] of rows.entries()) {
-        fileOf(row).items.push({ index, line: row.line, source: row.preview, column: row.column, length: row.text.length });
+        fileOf(row).items.push({ index, line: row.line, source: row.preview.text, column: row.preview.column, length: row.length });
       }
       files = [...byFile.values()];
       state.summary = undefined;

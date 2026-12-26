@@ -62,7 +62,8 @@ function execute(program,args,{cwd,env,timeoutMs=120000,onOutput,onStarted,cance
     const startup=new AbortController();const stop=()=>{cancelled=true;startup.abort();child.kill();};
     if(cancellation?.onCancellationRequested)subscription=cancellation.onCancellationRequested(stop);
     else if(cancellation?.addEventListener)cancellation.addEventListener('abort',stop,{once:true});
-    const timer=setTimeout(()=>{timedOut=true;startup.abort();child.kill();},timeoutMs);
+    // 0 is no limit: a test that waits at a breakpoint takes as long as the user looks at it.
+    const timer=timeoutMs?setTimeout(()=>{timedOut=true;startup.abort();child.kill();},timeoutMs):undefined;
     const finish=(error,code,signal)=>{if(settled)return;closed={error,code,signal};if(!hookDone)return;settled=true;clearTimeout(timer);subscription?.dispose();cancellation?.removeEventListener?.('abort',stop);const failure=hookError||error;failure?reject(failure):resolve({code,signal,cancelled,timedOut,output,pid:child.pid});};
     child.once('spawn',()=>{if(!onStarted)return;Promise.resolve().then(()=>onStarted({pid:child.pid,cancellation:startup.signal})).catch(error=>{if(!cancelled&&!timedOut)hookError=new TestingError('DEBUG_START','Managed Java debugger startup failed: '+(error?.message||error));startup.abort();child.kill();}).finally(()=>{hookDone=true;if(closed)finish(closed.error,closed.code,closed.signal);});});
     const decoders=[new StringDecoder('utf8'),new StringDecoder('utf8')];

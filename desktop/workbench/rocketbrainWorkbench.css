@@ -9673,6 +9673,14 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-tr .rb-dbg-strip { order: 2; border-right: 0; border-left: 1px solid var(--vscode-panel-border); }
 .monaco-workbench.rb-workbench .rb-tr-tool[aria-pressed="true"] { background: var(--vscode-toolbar-activeBackground, var(--vscode-toolbar-hoverBackground)); }
 .monaco-workbench.rb-workbench .rb-dbg-link[data-kind="difference"] { color: var(--vscode-textLink-foreground); text-decoration: underline; cursor: pointer; }
+/* In the Debug window the buttons of a run of tests stand over its tree, as high as the status line beside it. */
+.monaco-workbench.rb-workbench .rb-tr-head { height: 34px; padding-left: 5px; }
+/* Run Recent Tests (orig-idea/pages-0458): without a run it keeps its size, 256 by 330, and says so in the middle. */
+.monaco-workbench.rb-workbench .rb-run-popup[aria-label="Run Recent Tests"] .codicon-error { color: var(--vscode-testing-iconFailed, #f14c4c); }
+.monaco-workbench.rb-workbench .rb-run-popup[aria-label="Run Recent Tests"] .codicon-pass { color: var(--vscode-testing-iconPassed, #73c991); }
+.monaco-workbench.rb-workbench .rb-run-popup[aria-label="Run Recent Tests"] > .rb-run-popup-list:has(> [aria-disabled]) { height: 252px; }
+.monaco-workbench.rb-workbench .rb-run-popup[aria-label="Run Recent Tests"] .rb-run-popup-row[aria-disabled] { justify-content: center; margin-top: 78px; padding: 0; }
+.monaco-workbench.rb-workbench .rb-run-popup[aria-label="Run Recent Tests"] .rb-run-popup-row[aria-disabled] > .rb-run-popup-icon { display: none; }
 
 /* A run of HTTP requests (rocketbrainHttpResponses.ts): the requests when there are several, the tabs of a request with scripts, its text, and the buttons of the text on the right. */
 .monaco-workbench.rb-workbench .rb-http-run { display: flex; }
@@ -9760,6 +9768,13 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-dbg-err { color: var(--vscode-errorForeground); }
 .monaco-workbench.rb-workbench .rb-dbg-text :is(.rb-dbg-input, .rb-dbg-typed) { color: var(--vscode-terminal-ansiGreen, #6aab73); }
 .monaco-workbench.rb-workbench .rb-dbg-text .rb-dbg-fold { padding: 2px 0; background: var(--vscode-editor-foldBackground, var(--vscode-badge-background)); cursor: pointer; }
+/* Folded lines: what stands for them, and the arrow left of the line. */
+.monaco-workbench.rb-workbench .rb-dbg-text { tab-size: 4; }
+.monaco-workbench.rb-workbench .rb-dbg-text .rb-dbg-folded { display: inline-block; padding: 0; line-height: 22px; color: var(--vscode-descriptionForeground); }
+.monaco-workbench.rb-workbench .rb-dbg-text :is(.rb-dbg-closed, .rb-dbg-opened) { position: relative; }
+.monaco-workbench.rb-workbench .rb-dbg-text :is(.rb-dbg-closed, .rb-dbg-opened)::before { content: '\eab6'; position: absolute; top: 0; left: -12px; width: 12px; font: 12px/22px codicon; text-align: center; color: var(--vscode-descriptionForeground); cursor: pointer; }
+.monaco-workbench.rb-workbench .rb-dbg-text .rb-dbg-opened:not(.rb-dbg-closed)::before { content: '\eab4'; opacity: 0; }
+.monaco-workbench.rb-workbench .rb-dbg-text .rb-dbg-opened:hover::before { opacity: 1; }
 .monaco-workbench.rb-workbench .rb-dbg-link { color: var(--vscode-textLink-foreground); text-decoration: underline; cursor: pointer; }
 .monaco-workbench.rb-workbench .rb-dbg-link.rb-dbg-library { color: var(--vscode-descriptionForeground); }
 .monaco-workbench.rb-workbench .rb-dbg-link.rb-dbg-link-here { background: var(--vscode-editor-selectionBackground); }

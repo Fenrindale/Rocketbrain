@@ -72,8 +72,8 @@ function createTestResultsStore() {
     return run.id;
   }
   /** A finished run from its file (`readTestRun`). */
-  function restore({ title, startedAt, endedAt, projects, nodes, chosen }) {
-    const run = { id: randomUUID(), title: bounded(title, 256), owner: null, debug: false, restored: true, ...(chosen && { chosen }), startedAt, endedAt, state: 'completed', projects, nodes: new Map(nodes.map(node => [node.id, node])),
+  function restore({ title, startedAt, endedAt, projects, nodes, chosen, owner }) {
+    const run = { id: randomUUID(), title: bounded(title, 256), owner: typeof owner === 'string' ? bounded(owner, 4096) : null, debug: false, restored: true, ...(chosen && { chosen }), startedAt, endedAt, state: 'completed', projects, nodes: new Map(nodes.map(node => [node.id, node])),
       output: '', selectionNativeIds: [], omittedNodes: 0, activeTests: new Map(), runningNodeId: null };
     restored.unshift(run); while (restored.length > MAX_RESTORED) restored.pop();
     return run.id;

@@ -123,7 +123,8 @@ export function debugLinks(line: string): DebugLink[] {
 	if (line.length > 4000) return links;
 	// The test runner writes this line under the expected and actual values of a failed comparison.
 	if (line === '<Click to see difference>') return [{ from: 0, to: line.length, kind: 'difference' }];
-	const frame = /^\s*(?:\[[^\]]*\]\s*)?at (?:[\w.-]*(?:@[\w.-]+)?\/)*([\w$.<>]+)\.[\w$<>]+\((?:[\w.]+(?:@[\w.+-]+)?\/)?([\w$.-]+\.(?:java|kt|kts|groovy|scala)):(\d+)\)/u.exec(line);
+	// Names may have the letters of any language; that of a method in Kotlin may have spaces and other signs.
+	const frame = /^\s*(?:\[[^\]]*\]\s*)?at (?:[\w.-]*(?:@[\w.-]+)?\/)*([\p{ID_Continue}$.<>]+)\.[^\s.;[\]()/][^.;[\]()/]*\((?:[\w.]+(?:@[\w.+-]+)?\/)?([\p{ID_Continue}$.-]+\.(?:java|kt|kts|groovy|scala)):(\d+)\)/u.exec(line);
 	if (frame) {
 		const [, type, file, row] = frame, open = line.indexOf('(', frame.index), from = open + 1, to = line.indexOf(')', open);
 		links.push({ from, to, kind: 'frame', type, file, line: Number(row) });

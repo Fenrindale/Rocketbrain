@@ -4,7 +4,9 @@ const { createQueryHistory } = require('./query-history');
 const { assertQueryTarget } = require('./saved-queries');
 
 function registerQueryHistory(context, vscode, { database, checkAccess }) {
-  const history = createQueryHistory(context.workspaceState, checkAccess);
+  // Editor | General | Console: Console commands history size.
+  const size = () => { const stored = vscode.workspace?.getConfiguration?.('rocketbrain.editor')?.get?.('consoleHistorySize'); return Number.isInteger(stored) ? stored : 300; };
+  const history = createQueryHistory(context.workspaceState, checkAccess, { size });
   let lastFailure = 0;
   const subscription = database.onDidCompleteUserSql?.(receipt => {
     void history.record(receipt).catch(() => {
