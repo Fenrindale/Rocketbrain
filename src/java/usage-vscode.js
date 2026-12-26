@@ -18,6 +18,8 @@ const SCOPE = {file:'Current File',folder:'Containing Workspace Folder',workspac
 const LABEL = {java:'Java reference',kotlin:'Kotlin reference','spring-class':'Spring XML bean class',
   'spring-property':'Spring property usage','spring-config':'Application configuration key',text:OTHER};
 const EXCLUDE = '**/{.git,.idea,.gradle,.metadata,node_modules,target,build,out,bin,dist,test-output,.vscode-test}/**';
+// The signs of a regular expression that a searched word may hold: file names are searched too.
+const SIGNS = /[\\^$.*+?()[\]{}|/]/gu;
 const LIMIT = 250, DESKTOP_LIMIT = 1000, MAX_TEXT_FILES = 4000, MAX_MEMBERS = 80;
 // Files without text worth searching, and the sources the language server already knows.
 const NOT_TEXT = /\.(?:java|class|jar|zip|gz|7z|war|png|jpe?g|gif|ico|bmp|webp|pdf|woff2?|ttf|otf|exe|dll|so|dylib|sqlite|db|mp[34]|iml)$/iu;
@@ -312,7 +314,7 @@ function createUsageSearch(vscode,java,progress,state) {
   async function textOccurrences(word,collection,cancellation) {
     collection.lanes.add('text');
     const files = (await collection.find('**/*',MAX_TEXT_FILES)).filter(uri => !NOT_TEXT.test(uri.path));
-    const pattern = new RegExp('(?<![\\p{L}\\p{N}_$])'+word.replace(/[$.]/gu,'\\$&')+'(?![\\p{L}\\p{N}_$])','gu');
+    const pattern = new RegExp('(?<![\\p{L}\\p{N}_$])'+word.replace(SIGNS,'\\$&')+'(?![\\p{L}\\p{N}_$])','gu');
     const open = new Map(vscode.workspace.textDocuments.filter(item => !item.isClosed && item.isDirty && localUri(item.uri)).map(item => [key(item.uri.fsPath),item]));
     const look = async uri => {
       const unsaved = open.get(key(uri.fsPath));
@@ -339,7 +341,7 @@ function createUsageSearch(vscode,java,progress,state) {
       const text = open?.getText() ?? (await fs.readFile(uri.fsPath,'utf8').catch(() => '')).replace(/^\ufeff/u,'');
       if (!text.includes(word)) continue;
       const code = new Set(javaFile(text).tokens.map(token => token.start));
-      for (const {index} of text.matchAll(new RegExp('(?<![\\p{L}\\p{N}_$])'+word.replace(/[$.]/gu,'\\$&')+'(?![\\p{L}\\p{N}_$])','gu'))) {
+      for (const {index} of text.matchAll(new RegExp('(?<![\\p{L}\\p{N}_$])'+word.replace(SIGNS,'\\$&')+'(?![\\p{L}\\p{N}_$])','gu'))) {
         if (!code.has(index)) found.push({uri,range:{start:pointAt(text,index),end:pointAt(text,index+word.length)}});
       }
     }

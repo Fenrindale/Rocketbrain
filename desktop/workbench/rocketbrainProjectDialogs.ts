@@ -219,7 +219,7 @@ function projectForm(host: GitDialogHost, request: ProjectDialogRequest): Promis
 		if (request.caption) body.append(gitPart(document, 'div', 'rb-pd-label', request.caption));
 		if (checks.length) body.append(grid);
 		if (request.folder?.under) folder();
-		if (request.scope) {
+		if (request.scope && !request.scopes) {
 			const scope = gitPart(document, 'select', 'rb-dialog-input'), option = gitPart(document, 'option', '', 'Project Files');
 			scope.append(option); scope.disabled = true; scope.setAttribute('aria-label', 'Scope');
 			body.append(gitPart(document, 'div', 'rb-pd-scope', 'Scope:'), browse(scope, true));
@@ -227,7 +227,7 @@ function projectForm(host: GitDialogHost, request: ProjectDialogRequest): Promis
 		const scopes = request.scopes && gitPart(document, 'select', 'rb-dialog-input'), tab = request.tab && gitChoice(document, 'checkbox', 'Open results in new tab', false);
 		if (scopes) {
 			scopes.setAttribute('aria-label', 'Scope'); scopes.append(...request.scopes!.list.map(item => { const option = gitPart(document, 'option', '', item.label); option.value = item.id; option.disabled = item.off === true; return option; })); scopes.value = request.scopes!.value;
-			body.append(gitPart(document, 'div', 'rb-pd-label', 'Scope:'), browse(scopes, true));
+			body.append(gitPart(document, 'div', request.scope ? 'rb-pd-scope' : 'rb-pd-label', 'Scope:'), browse(scopes, true));
 		}
 		if (tab) { tab.input.disabled = request.tab === 'off'; body.append(tab.row); }
 		if (request.subject) body.classList.add('rb-pd-usages');

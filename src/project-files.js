@@ -16,6 +16,9 @@ const shownPath = file => file.replace(/^[a-z]:/u, drive => drive.toUpperCase())
 const shortPath = (root, file) => `..${path.sep}${path.relative(root, file)}`;
 const COMMENTS = { id: 'comments', label: 'Search in comments and strings', off: true }, OCCURRENCES = { id: 'occurrences', label: 'Search for text occurrences', off: true };
 const REFERENCES = { id: 'references', label: 'Search for references', off: true };
+// The boxes of Rename as they stand the first time (orig-idea/pages-0306).
+const RENAME_BOXES = { type: { comments: false, occurrences: true }, package: { comments: false, occurrences: true }, file: { references: true, comments: true } };
+const renameKind = target => ['type', 'package'].includes(target.kind) ? target.kind : 'file';
 const qualified = target => target.packageName ? `${target.packageName}.${target.name}` : target.name;
 
 /** Nothing inside a selected directory is taken a second time. */
@@ -33,16 +36,17 @@ function describeTarget(entry, { text, sourceRoot } = {}) {
   return parts.length && parts.every(javaIdentifier) ? { ...entry, kind: 'package', word: 'package', name: base, packageName: parts.join('.'), sourceRoot } : { ...entry, kind: 'directory', word: 'directory', name: base };
 }
 
-function renameForm(target, value) {
+/** kept: the boxes as they were the last time, scopes: where usages can be looked for. Without scopes nothing but the usages of the engine is. */
+function renameForm(target, value, { kept, scopes } = {}) {
   const type = target.kind === 'type', shown = type ? qualified(target) : target.kind === 'package' ? target.packageName : target.name;
   const stem = target.kind === 'file' ? path.parse(value).name.length : undefined;
-  return { kind: 'form', title: 'Rename', ok: 'Refactor', width: 427, label: `Rename ${target.word} '${shown}' and its usages to:`, name: { value, ...stem !== undefined && { stem } }, scope: true, preview: 'off',
-    checks: type ? [COMMENTS, OCCURRENCES, ...target.test ? [] : [{ id: 'tests', label: 'Rename tests', off: true }], { id: 'inheritors', label: 'Rename inheritors', off: true }, { id: 'variables', label: 'Rename variables', off: true }]
-      : target.kind === 'package' ? [COMMENTS, OCCURRENCES] : [REFERENCES, COMMENTS],
+  return { kind: 'form', title: 'Rename', ok: 'Refactor', width: 427, label: `Rename ${target.word} '${shown}' and its usages to:`, name: { value, ...stem !== undefined && { stem } }, scope: true, ...scopes && { scopes: { value: 'project', list: scopes } }, preview: scopes ? 'on' : 'off',
+    checks: (type ? [COMMENTS, OCCURRENCES, ...target.test ? [] : [{ id: 'tests', label: 'Rename tests', off: true }], { id: 'inheritors', label: 'Rename inheritors', off: true }, { id: 'variables', label: 'Rename variables', off: true }]
+      : target.kind === 'package' ? [COMMENTS, OCCURRENCES] : [REFERENCES, COMMENTS]).map(item => { const first = RENAME_BOXES[renameKind(target)][item.id]; return scopes && first !== undefined ? { id: item.id, label: item.label, checked: kept?.[item.id] ?? first } : item; }),
     ...type && { columns: 2 } };
 }
 /** Rename File: the file by its whole name, whatever stands in it. */
-const renameFileForm = (target, value) => ({ ...renameForm({ ...target, kind: 'file', word: 'file', name: path.basename(target.file) }, value), width: 374 });
+const renameFileForm = (target, value, more) => ({ ...renameForm({ ...target, kind: 'file', word: 'file', name: path.basename(target.file) }, value, more), width: 374 });
 const packageQuestion = (packageName, places, selected) => ({ kind: 'question', title: 'Rename Package Directories', width: 483,
   text: `The package '${packageName}' is made of these directories:\n\n${places.map(place => shownPath(place) + (same(place, selected) ? ' (selected)' : '')).join('\n')}\n\nRename it in all of them, or in the selected one only?`,
   buttons: [{ id: 'all', label: 'All Directories' }, { id: 'one', label: 'Selected Directory Only' }] });
@@ -161,4 +165,4 @@ function conflictRow(text, { file, range, project, type, source = sourceOf(text,
     detail: String(line + 1), file: shownPath(file), text: code.trim().slice(0, 300), line, from: range.start.character, to: range.end.line === line ? range.end.character : code.length, source: lines.slice(first, line + 41).map(row => row.slice(0, 2000)), first };
 }
 
-module.exports = { conflictRow, contained, copyClassForm, copyForm, deleteForm, describeTarget, engineEdits, moveForm, moveQuestion, nameProblem, namedTargets, packageEdit, packageQuestion, pathRows, renameFileForm, renameForm, safeDeleteForm, same, shownPath, sourceOf, topMost };
+module.exports = { conflictRow, contained, copyClassForm, copyForm, deleteForm, describeTarget, engineEdits, moveForm, moveQuestion, nameProblem, namedTargets, packageEdit, packageQuestion, qualified, pathRows, renameFileForm, renameForm, renameKind, safeDeleteForm, same, shownPath, sourceOf, topMost };

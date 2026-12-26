@@ -72,6 +72,14 @@ test('Rename of a file selects the name without its extension, and an empty name
   await page.keyboard.press('Escape'); assert.deepEqual(await view.results(), [null]);
 });
 
+test('Rename answers its boxes, the scope and Preview when the searches are there', { skip: runtime.skip }, async t => {
+  const view = await open(t), { page } = view, scopes = [{ id: 'project', label: 'Project Files' }, { id: 'tests', label: 'Project Test Files' }];
+  await view.ask(renameForm(target(at('notes.txt')), 'notes.txt', { scopes })); assert.deepEqual(await view.buttons(), ['? (off)', 'Refactor', 'Preview', 'Cancel']);
+  const scope = page.getByRole('combobox', { name: 'Scope' }); assert.equal(await scope.isEnabled(), true); await scope.selectOption('tests');
+  await page.getByRole('checkbox', { name: 'Search in comments and strings' }).uncheck(); await page.getByRole('button', { name: 'Preview' }).click();
+  const [answer] = await view.results(); assert.deepEqual([answer.action, answer.name, answer.checks, answer.scope], ['preview', 'notes.txt', ['references'], 'tests']);
+});
+
 test('Delete asks about types with a usage search and about directories with a question', { skip: runtime.skip }, async t => {
   const view = await open(t), { page, dialog } = view;
   await view.ask(deleteForm([target(at('Level.java'), classText('enum'))]));

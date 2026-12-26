@@ -112,6 +112,37 @@ function copiedJavaSource(text, { oldName, newName, newPackage }) {
   return prefix + output + text.slice(position);
 }
 
+/**
+ * The text of a copy in another package with an import for each class of the old one that it names. siblings: the classes of the old package,
+ * which needed none there.
+ */
+function withSiblingImports(text, { oldPackage, newPackage, newName, siblings }) {
+  if (!oldPackage || oldPackage === newPackage) return text;
+  const tokens = [...javaTokens(text)].filter(token => token.kind === 'name' || token.kind === 'other' && /\S/.test(token.text)), known = new Set(siblings), used = new Set(), own = new Set([newName]);
+  const { packageRange } = describeJavaSource(text, newName); let end = packageRange?.declarationEnd ?? 0, last = 0, depth = 0;
+  for (let at = 0; at < tokens.length; at++) {
+    const { kind, text: word } = tokens[at];
+    if (kind === 'other') { if (word === '{') depth++; else if (word === '}') depth--; continue; }
+    if (depth === 0 && word === 'import') {
+      const isStatic = tokens[at + 1]?.text === 'static', parts = []; for (at += isStatic ? 2 : 1; at < tokens.length && tokens[at].text !== ';'; at++) if (tokens[at].text !== '.') parts.push(tokens[at].text);
+      if (!isStatic) { if (parts.at(-1) !== '*') own.add(parts.at(-1)); else if (parts.slice(0, -1).join('.') === oldPackage) return text; }
+      last = tokens[at]?.end ?? last; continue;
+    }
+    if (depth === 0 && word === 'package') { while (at < tokens.length && tokens[at].text !== ';') at++; continue; }
+    if (['class', 'interface', 'enum', 'record'].includes(tokens[at - 1]?.text)) own.add(word);
+    // What stands behind a dot belongs to what stands before it.
+    else if (known.has(word) && tokens[at - 1]?.text !== '.') used.add(word);
+  }
+  const added = [...used].filter(name => !own.has(name)).sort(), eol = text.includes('\r\n') ? '\r\n' : '\n'; if (!added.length) return text;
+  const lines = added.map(name => `import ${oldPackage}.${name};`).join(eol); end = Math.max(end, last);
+  return last ? text.slice(0, end) + eol + lines + text.slice(end) : end ? text.slice(0, end) + eol + eol + lines + text.slice(end) : lines + eol + eol + text;
+}
+/** The classes of a package in the source roots, by the names of their files. */
+async function classesOf(packageName, roots) {
+  const lists = await Promise.all(roots.map(root => fs.promises.readdir(path.join(root, ...packageName.split('.'))).catch(() => [])));
+  return [...new Set(lists.flat().filter(name => /\.java$/iu.test(name)).map(name => path.parse(name).name).filter(javaIdentifier))];
+}
+
 // The source root that holds a package: the file's folder without the package's folders.
 function javaSourceRoot(file, packageName) {
   const folder = path.dirname(file);
@@ -175,7 +206,9 @@ function registerJavaCopy(vscode, { mode, roots = () => (vscode.workspace.worksp
         const folder = root ? path.join(newRoot, ...newPackage.split('.').filter(Boolean)) : newRoot;
         target = path.join(folder, newName + '.java');
         await fs.promises.mkdir(folder, { recursive: true });
-        await fs.promises.writeFile(target, copiedJavaSource(await sourceText(uri), { oldName: name, newName, newPackage }), { flag: 'wx' });
+        const copied = copiedJavaSource(await sourceText(uri), { oldName: name, newName, newPackage });
+        const siblings = root && info.packageName && newPackage !== info.packageName ? (await classesOf(info.packageName, places)).filter(other => other !== name) : [];
+        await fs.promises.writeFile(target, withSiblingImports(copied, { oldPackage: info.packageName, newPackage, newName, siblings }), { flag: 'wx' });
       } catch (error) {
         const message = error.code === 'EEXIST' ? `${newName}.java already exists in ${newPackage || 'the default package'}.` : error.message;
         const retry = await vscode.window.showErrorMessage('Copy Class: ' + message, 'Reopen Copy Class');
@@ -249,4 +282,4 @@ function registerJavaCopy(vscode, { mode, roots = () => (vscode.workspace.worksp
     copy(target).catch(error => vscode.window.showErrorMessage('Copy: ' + error.message)));
 }
 
-module.exports = { copiedJavaSource, describeJavaSource, javaIdentifier, javaPackageName, javaPackages, javaSourceRoot, registerJavaCopy };
+module.exports = { copiedJavaSource, describeJavaSource, javaIdentifier, javaPackageName, javaPackages, javaSourceRoot, registerJavaCopy, withSiblingImports };

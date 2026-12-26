@@ -1,147 +1,89 @@
 'use strict';
 
-// File > Rename Project… of DataGrip mode: "Enter new project name:" with the current name chosen, the name kept in .idea/.name and
-// shown in the title bar (docs/desktop-04170-rename-project.md).
+// What a new name of a row of the Project window changes outside of code (src/project-rename.js, src/project-files-vscode.js).
+
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const os = require('node:os');
+const { test } = require('node:test');
+const fs = require('node:fs/promises');
 const path = require('node:path');
-const test = require('node:test');
-const { buildSync } = require('esbuild');
-const { browserRuntime } = require('./helpers/browser-runtime');
-const { registerProjectName, projectNameOf, COMMAND, NAME_KEY } = require('../src/project-name-vscode');
+const { leadsTo, pathAt, placeOfName, without } = require('../src/project-rename');
+const { renameForm } = require('../src/project-files');
+const { CALC, host, ok, rangeAt, uri } = require('./project-files-fixture');
 
-const workbenchDir = path.join(__dirname, '..', 'desktop', 'workbench');
+const at = path.resolve('sample'), file = path.join(at, 'web', 'logo.png'), roots = [at, path.join(at, 'web')];
+const place = (text, from = 'web/page.html', more = {}, name = 'logo.png') => { const start = text.indexOf(name); return placeOfName(text, { start, end: start + name.length }, { from: path.join(at, from), file, roots, isJava: /\.java$/u.test(from), ...more }); };
 
-function host(t, { mode = 'datagrip', trusted = true, name } = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-rename-project-'));
-  const project = path.join(root, 'shop-work');
-  fs.mkdirSync(project);
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  if (name !== undefined) { fs.mkdirSync(path.join(project, '.idea')); fs.writeFileSync(path.join(project, '.idea', '.name'), name); }
-  const routes = new Map(), errors = [], asked = [], sent = [], state = { answer: undefined };
-  const vscode = {
-    workspace: { isTrusted: trusted, workspaceFolders: [{ name: 'shop-work', uri: { scheme: 'file', fsPath: project } }] },
-    window: { showErrorMessage: async message => { errors.push(message); } },
-    commands: {
-      registerCommand: (id, run) => { routes.set(id, run); return { dispose() {} }; },
-      executeCommand: async (id, ...args) => {
-        if (id === 'setContext') { sent.push(args); return undefined; }
-        asked.push([id, ...args]); return state.answer;
-      }
+test('a path that leads to the file is told from a word that is only the same', () => {
+  assert.deepEqual(['<img src="logo.png">', '<img src=\'./logo.png?v=2\'>', '<a href="/web/logo.png#top">', 'url(logo.png)', 'icon=logo.png', '![](logo.png)'].map(text => place(text)), Array(6).fill('path'));
+  assert.deepEqual([place('image: "../web/logo.png"', 'conf/app.yml'), place('image=classpath:logo.png', 'conf/app.properties'), place('String s = "C:\\\\x\\\\logo.png";', 'src/A.java'), place('load("/logo.png")', 'src/A.java')], ['path', 'path', 'word', 'path']);
+  assert.deepEqual([place('see logo.png.'), place('see logo.png', 'docs/readme.md', { roots: [at] }), place('// see logo.png', 'src/A.java')], ['word', undefined, 'word'], 'a sentence');
+  assert.deepEqual([place('"logo.png.bak"'), place('"https://example.test/logo.png"'), place('"${base}/logo.png"'), place('"other/logo.png"')], Array(4).fill(undefined));
+  assert.deepEqual([pathAt('"a\\\\b\\\\c.txt"', 7, 12), leadsTo('my%20logo.png', { from: path.join(at, 'web/x.html'), file: path.join(at, 'web', 'my logo.png'), roots })], [{ path: 'a/b/c.txt', isMarked: true }, true]);
+});
+
+test('a folder is meant only where a path leads to it or goes on below it', () => {
+  const folder = { file: path.join(at, 'web'), isFolder: true, roots: [at] };
+  assert.deepEqual([place('<img src="web/logo.png">', 'index.html', folder, 'web'), place('open the web', 'index.html', folder, 'web'), place('// the web is wide', 'src/A.java', folder, 'web'), place('"other/web/x"', 'index.html', folder, 'web'), place('open("web")', 'src/A.java', folder, 'web')], ['path', undefined, undefined, undefined, 'word']);
+});
+
+test('an edit goes away with the place that was left out', () => {
+  const range = (line, from, to) => ({ start: { line, character: from }, end: { line, character: to } });
+  assert.deepEqual(without([{ range: range(1, 2, 6) }, { range: range(1, 6, 9) }, { range: range(2, 2, 6) }], [range(1, 3, 6)]), [{ range: range(1, 6, 9) }, { range: range(2, 2, 6) }]);
+});
+
+test('the boxes start as in the original, and stay as they were chosen', () => {
+  const boxes = (target, more) => Object.fromEntries(renameForm(target, 'x', more).checks.map(({ id, checked, off }) => [id, off ? 'off' : checked])), scopes = [{ id: 'project', label: 'Project Files' }];
+  const type = { kind: 'type', word: 'class', name: 'Calc', packageName: 'demo' };
+  assert.deepEqual(boxes(type, { scopes }), { comments: false, occurrences: true, tests: 'off', inheritors: 'off', variables: 'off' });
+  assert.deepEqual([boxes({ kind: 'package', word: 'package', name: 'demo', packageName: 'demo' }, { scopes }), boxes({ kind: 'file', word: 'file', name: 'a.txt' }, { scopes })], [{ comments: false, occurrences: true }, { references: true, comments: true }]);
+  assert.deepEqual([boxes(type, { scopes, kept: { comments: true, occurrences: false } }).comments, renameForm(type, 'x').preview, renameForm(type, 'x', { scopes }).preview, boxes(type).comments], [true, 'off', 'on', 'off']);
+});
+
+/** The searches of the desktop build over the files of the fixture. */
+function searches(view, { scope = () => true } = {}) {
+  const shown = [], asked = [];
+  const words = async (title, word, from, options) => {
+    asked.push([word, options]); const found = [];
+    for (const name of await fs.readdir(view.root, { recursive: true })) {
+      const file = path.join(view.root, name), isJava = name.endsWith('.java'); if (!(await fs.stat(file)).isFile() || !(isJava ? options.comments : options.texts)) continue;
+      const text = await fs.readFile(file, 'utf8'); let from = -1;
+      while ((from = text.indexOf(word, from + 1)) >= 0) if (!isJava || /["/*]/u.test(text.slice(text.lastIndexOf('\n', from) + 1, from))) found.push({ uri: uri(file), range: rangeAt(text, word, from) });
     }
+    return found;
   };
-  const made = registerProjectName(vscode, { getMode: () => mode });
-  t.after(() => made.dispose());
-  const settled = async () => { for (let tries = 0; tries < 100 && !sent.length; tries++) await new Promise(resolve => setTimeout(resolve, 10)); };
-  return { project, made, settled, run: () => routes.get(COMMAND)(), errors, asked, sent, state,
-    stored: () => { try { return fs.readFileSync(path.join(project, '.idea', '.name'), 'utf8'); } catch { return undefined; } } };
+  const files = { words, scopes: async () => [{ id: 'project', label: 'Project Files' }, { id: 'tests', label: 'Project Test Files' }], filesOf: async () => scope, preview: async (request, apply) => { shown.push({ ...request, apply }); } };
+  return { shown, asked, windows: { files } };
 }
+const pointOf = ({ uri: file, range }) => ({ uri: file.toString(), line: range.start.line + 1, column: range.start.character + 1, endLine: range.end.line + 1, endColumn: range.end.character + 1 });
 
-test('a project name is the first line of .idea/.name, of one line and not too long', () => {
-  assert.equal(projectNameOf('Shop\n'), 'Shop');
-  assert.equal(projectNameOf('﻿  Shop Admin  \r\nsecond'), 'Shop Admin');
-  assert.equal(projectNameOf(''), undefined);
-  assert.equal(projectNameOf('   '), undefined);
-  assert.equal(projectNameOf('a\tb'), undefined, 'no control characters');
-  assert.equal(projectNameOf('x'.repeat(256)), undefined);
-  assert.equal(projectNameOf('x'.repeat(255)), 'x'.repeat(255));
+test('Rename File changes the paths that lead to the file, and shows the words first', async t => {
+  const view = await host(t), look = searches(view); view.java.refactoringWindows = look.windows;
+  await fs.writeFile(view.at('docs/readme.md'), '[notes](../src/demo/notes.txt)\n'); view.steps.push(ok({ name: 'plan.txt', checks: ['references', 'comments'] }));
+  assert.deepEqual(await view.run('renameFile', view.row('src/demo/notes.txt')), { renamed: 1, files: 1, folder: view.root });
+  assert.deepEqual([await view.read('docs/readme.md'), await view.read('src/demo/plan.txt'), look.shown], ['[notes](../src/demo/plan.txt)\n', 'notes\n', []]);
+  // A word in a comment is no path: it is shown, and stays when it is left out.
+  view.vscode.workspace.textDocuments = []; await fs.writeFile(view.at('src/app/Main.java'), 'class Main { /* plan.txt */ String s = "demo/plan.txt"; } // plan.txt\n');
+  view.steps.push(ok({ name: 'last.txt', checks: ['references', 'comments'] })); await view.run('renameFile', view.row('src/demo/plan.txt'));
+  const [{ caption, code, words, apply }] = look.shown; assert.deepEqual([caption, code.length, words.length, await view.read('src/demo/plan.txt')], ['File to be renamed to last.txt', 2, 2, 'notes\n']);
+  await apply([pointOf(words[1])]); assert.equal(await view.read('src/app/Main.java'), 'class Main { /* last.txt */ String s = "demo/last.txt"; } // plan.txt\n'); assert.equal(await view.read('docs/readme.md'), '[notes](../src/demo/last.txt)\n');
+  view.vscode.workspace.textDocuments = []; view.steps.push(ok({ name: 'none.txt', checks: [] })); await view.run('renameFile', view.row('src/demo/last.txt')); assert.equal(await view.read('docs/readme.md'), '[notes](../src/demo/last.txt)\n', 'nothing was to be searched');
+  assert.deepEqual(view.kept.get('rocketbrain.project.rename'), { file: { references: false, comments: false } });
 });
 
-test('the title bar is told the name in .idea/.name, or nothing so that it keeps the folder name', async t => {
-  const named = host(t, { name: 'Shop Admin\n' });
-  await named.settled();
-  assert.deepEqual(named.sent.at(-1), [NAME_KEY, 'Shop Admin']);
-  const plain = host(t);
-  await plain.settled();
-  assert.deepEqual(plain.sent.at(-1), [NAME_KEY, '']);
-  const count = plain.sent.length;
-  await plain.made.publish();
-  assert.equal(plain.sent.length, count, 'the same name is not sent again');
+test('Rename of a class looks for its whole name in other files, keeps to the scope and shows a preview when asked', async t => {
+  const view = await host(t), look = searches(view, { scope: file => !file.fsPath.includes('app') }); view.java.refactoringWindows = look.windows; await fs.writeFile(view.at('docs/readme.md'), 'Calc is demo.Calc\n');
+  view.answers.set('textDocument/rename', () => ({ documentChanges: [{ textDocument: { uri: view.link('src/demo/Calc.java') }, edits: [{ range: rangeAt(CALC, 'Calc'), newText: 'Sums' }] }, { textDocument: { uri: view.link('src/app/Main.java') }, edits: [{ range: { start: { line: 2, character: 12 }, end: { line: 2, character: 16 } }, newText: 'Sums' }] }] }));
+  view.steps.push(ok({ name: 'Sums', checks: ['occurrences'], scope: 'tests' })); await view.run('rename', view.row('src/demo/Calc.java'));
+  const [{ caption, detail, code, words, apply }] = look.shown; assert.deepEqual([look.asked, caption, detail, code, words.map(item => item.range.start.character)], [[['demo.Calc', { texts: true }]], 'Class to be renamed to Sums', 'of demo', [], [8]]);
+  await apply(); assert.deepEqual([await view.read('docs/readme.md'), await view.read('src/demo/Sums.java')], ['Calc is demo.Sums\n', CALC.replace('Calc', 'Sums')]); assert.match(await view.read('src/app/Main.java'), /import demo\.Calc/u, 'outside the scope');
+  // Preview is shown without a word too, and a name that was given meanwhile is told.
+  view.vscode.workspace.textDocuments = [];
+  view.answers.set('textDocument/rename', () => ({ documentChanges: [{ textDocument: { uri: view.link('src/demo/Sums.java') }, edits: [{ range: rangeAt(CALC, 'Calc'), newText: 'More' }] }] }));
+  view.steps.push(ok({ name: 'More', action: 'preview' })); await view.run('rename', view.row('src/demo/Sums.java')); assert.equal(look.shown.length, 2); await fs.writeFile(view.at('src/demo/More.java'), '');
+  await look.shown[1].apply(); assert.deepEqual(view.refusals, [['Cannot Rename', "'More.java' is already there."]]);
 });
 
-test('Rename Project asks with the current name and writes the new one to .idea/.name', async t => {
-  const h = host(t);
-  await h.settled();
-  h.state.answer = '  Shop Admin  ';
-  assert.deepEqual(await h.run(), { name: 'Shop Admin', changed: true });
-  assert.deepEqual(h.asked[0], ['rocketbrain.desktop.askText', { title: 'Rename Project', caption: 'Enter new project name:', width: 419, mark: true, needed: true, value: 'shop-work' }],
-    'the folder name is the name of a project without .idea/.name');
-  assert.equal(h.stored(), 'Shop Admin');
-  assert.deepEqual(h.sent.at(-1), [NAME_KEY, 'Shop Admin']);
-  h.state.answer = 'Shop Admin';
-  assert.deepEqual(await h.run(), { name: 'Shop Admin', changed: false });
-  assert.equal(h.asked[1][1].value, 'Shop Admin', 'a renamed project is asked with its name');
-  h.state.answer = undefined;
-  assert.equal(await h.run(), undefined, 'Cancel writes nothing');
-  assert.equal(h.stored(), 'Shop Admin');
-  h.state.answer = 'x'.repeat(256);
-  await h.run();
-  assert.match(h.errors[0], /^Rename Project: A project name is one line/);
-  assert.equal(h.stored(), 'Shop Admin');
-});
-
-test('Rename Project asks nothing outside DataGrip mode or in a folder that is not trusted', async t => {
-  for (const [options, message] of [[{ mode: 'intellij' }, /DataGrip mode/], [{ trusted: false }, /Trust this project/]]) {
-    const h = host(t, options);
-    h.state.answer = 'Other';
-    await h.run();
-    assert.equal(h.asked.length, 0);
-    assert.match(h.errors[0], message);
-    assert.equal(h.stored(), undefined);
-  }
-});
-
-test('the question shows the current name chosen, and OK is off while the field is empty', async t => {
-  const runtime = browserRuntime();
-  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
-  t.after(() => browser.close());
-  const tab = await browser.newPage({ viewport: { width: 1000, height: 700 } });
-  const script = buildSync({ stdin: { contents: `export * from './rocketbrainGitDialogs';`, resolveDir: workbenchDir, loader: 'ts' }, bundle: true, write: false,
-    format: 'iife', globalName: 'made' }).outputFiles[0].text;
-  const css = fs.readFileSync(path.join(workbenchDir, 'rocketbrainWorkbench.css'), 'utf8');
-  await tab.setContent(`<style>body{margin:0;background:#1e1f22;font:13px "Segoe UI"}${css}</style><div class="monaco-workbench rb-workbench" style="position:relative;height:700px"></div>`);
-  await tab.addScriptTag({ content: script });
-  await tab.evaluate(() => {
-    const root = document.querySelector('.monaco-workbench');
-    window.host = { root, closeDialog: undefined, menu() {}, pickFile: async () => undefined, pickFolder: async () => undefined };
-    window.results = [];
-    void made.showGitAsk(host, { title: 'Rename Project', caption: 'Enter new project name:', width: 419, mark: true, needed: true, value: 'grid-work' })
-      .then(answer => results.push(answer ?? null));
-  });
-  const shown = await tab.evaluate(() => {
-    const input = document.activeElement, dialog = input.closest('[role=dialog]');
-    return { title: dialog?.getAttribute('aria-label') ?? dialog?.querySelector('.rb-gitd-title, .rb-dialog-title')?.textContent, value: input.value,
-      chosen: [input.selectionStart, input.selectionEnd], caption: dialog.textContent.includes('Enter new project name:'), mark: Boolean(dialog.querySelector('.codicon-question')) };
-  });
-  assert.equal(shown.value, 'grid-work');
-  assert.deepEqual(shown.chosen, [0, 'grid-work'.length], 'the name is chosen, so typing replaces it');
-  assert.equal(shown.caption, true);
-  assert.equal(shown.mark, true);
-  await tab.keyboard.press('Delete');
-  assert.equal(await tab.evaluate(() => [...document.querySelectorAll('button')].find(button => button.textContent === 'OK').disabled), true);
-  await tab.keyboard.type('Shop');
-  await tab.keyboard.press('Enter');
-  await tab.waitForFunction(() => results.length === 1);
-  assert.deepEqual(await tab.evaluate(() => results), ['Shop']);
-});
-
-test('the title bar shows the project name, the menu row runs Rename Project, and the extension starts the module', () => {
-  const titlebar = fs.readFileSync(path.join(workbenchDir, 'rocketbrainTitlebar.ts'), 'utf8');
-  assert.match(titlebar, /const projectName = this\.context\.getContextKeyValue<string>\('rocketbrain\.projectName'\);\s+this\.setHeaderLabel\(this\.projectWidget, workspaceName && projectName \|\| workspaceName/u);
-  assert.match(titlebar, /const stateKeys = new Set\(\[[^\]]*'rocketbrain\.projectName'/u);
-  assert.match(titlebar, /registerCommand\('rocketbrain\.desktop\.askText'/u);
-  const menu = fs.readFileSync(path.join(workbenchDir, 'rocketbrainTitlebarMenu.ts'), 'utf8');
-  assert.equal((menu.match(/\{"t":"Rename Project…","c":"rocketbrain\.project\.renameProject"\}/gu) ?? []).length, 1);
-  // The id is its own: rocketbrain.project.rename is the Rename… of a file or folder (src/project-files-vscode.js).
-  assert.equal(COMMAND, 'rocketbrain.project.renameProject');
-  const sources = fs.readdirSync(path.join(__dirname, '..', 'src'), { recursive: true }).filter(name => String(name).endsWith('.js'))
-    .map(name => fs.readFileSync(path.join(__dirname, '..', 'src', String(name)), 'utf8'));
-  assert.equal(sources.filter(text => text.includes(`'${COMMAND}'`)).length, 1, 'only src/project-name-vscode.js names the command');
-  const manifest = require('../package.json');
-  const command = manifest.contributes.commands.find(item => item.command === COMMAND);
-  assert.equal(command?.title, 'Rename Project…');
-  assert.match(command.enablement, /rocketbrain\.workspaceMode == datagrip/u);
-  const extension = fs.readFileSync(path.join(__dirname, '..', 'src', 'extension.js'), 'utf8');
-  assert.match(extension, /require\('\.\/project-name-vscode'\)\.registerProjectName\(vscode, \{ getMode: \(\) => workspaceMode \}\)/u);
+test('a search that is stopped changes nothing', async t => {
+  const view = await host(t); view.java.refactoringWindows = { files: { ...searches(view).windows.files, words: async () => undefined } };
+  view.steps.push(ok({ name: 'plan.txt', checks: ['references'] })); assert.equal(await view.run('renameFile', view.row('src/demo/notes.txt')), undefined); assert.equal(await view.read('src/demo/notes.txt'), 'notes\n');
 });

@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
-const { copiedJavaSource, describeJavaSource, javaIdentifier, javaPackageName, javaPackages, javaSourceRoot, registerJavaCopy } =
+const { copiedJavaSource, describeJavaSource, javaIdentifier, javaPackageName, javaPackages, javaSourceRoot, registerJavaCopy, withSiblingImports } =
   require('../src/java/copy-class');
 
 const source = [
@@ -138,4 +138,14 @@ test('F5 opens Copy Class for a class and writes the renamed copy to the chosen 
   errors.length = 0;
   await command();
   assert.deepEqual(errors, ['Copy: Switch to IntelliJ IDEA mode before copying a class.']);
+});
+
+test('a copy in another package imports the classes of the old one that it names', () => {
+  const more = { oldPackage: 'demo', newPackage: 'demo.other', newName: 'Copy', siblings: ['Shape', 'Level', 'Box', 'Unused', 'List'] };
+  const source = 'package demo.other;\n\nimport java.util.List;\n\npublic class Copy extends Shape {\n  // Unused\n  List<Level> all; String s = "Unused"; int n = tools.Box.SIZE;\n  static class Box {}\n}\n';
+  assert.equal(withSiblingImports(source, more), source.replace('import java.util.List;', 'import java.util.List;\nimport demo.Level;\nimport demo.Shape;'));
+  assert.equal(withSiblingImports('package demo.other;\r\n\r\nclass Copy { Level a; }\r\n', more), 'package demo.other;\r\n\r\nimport demo.Level;\r\n\r\nclass Copy { Level a; }\r\n');
+  for (const text of ['package demo.other;\n\nimport demo.*;\n\nclass Copy { Level a; }\n', 'package demo.other;\n\nclass Copy { int a; }\n']) assert.equal(withSiblingImports(text, more), text);
+  assert.equal(withSiblingImports('class Copy { Level a; }\n', { ...more, oldPackage: '', newPackage: 'demo' }), 'class Copy { Level a; }\n', 'nothing can be imported from the default package');
+  assert.equal(withSiblingImports('class Copy { Level a; }\n', { ...more, newPackage: '' }), 'import demo.Level;\n\nclass Copy { Level a; }\n');
 });

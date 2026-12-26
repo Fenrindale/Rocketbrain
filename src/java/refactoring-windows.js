@@ -184,11 +184,14 @@ function registerRefactoringWindows(vscode, { java, request, state, usages }) {
     // Methods that override the renamed one are declarations too: they stand above the references.
     const also = found ? files.flatMap(file => isJavaFile(file.uri) ? file.edits.filter(one => !isDeclaration(file, one)).flatMap(one => { const other = declaredAt(file.before, one.start); return other && other.kind === target.kind && ['method', 'constructor'].includes(other.kind) && declarationAt(file.before, one.start)?.name?.[0] === one.start ? [{ file, one, other }] : []; }) : []) : [];
     const places = files.flatMap(file => file.edits.filter(one => !isDeclaration(file, one) && !also.some(item => item.one === one)).map(one => ({ uri: file.uri, range: { start: pointAt(file.before, one.start), end: pointAt(file.before, one.end) } })));
-    const words = values.comments || values.texts ? (await usages.words(name, at.uri, { comments: values.comments, texts: values.texts })).filter(item => !scope || scope(item.uri)) : [];
-    for (const { uri, range } of words) {
-      let file = files.find(item => item.uri.toString() === uri.toString());
-      if (!file) files.push(file = { uri, before: await tools.read(uri), edits: [] });
-      file.edits.push({ start: offsetAt(file.before, range.start), end: offsetAt(file.before, range.end), text: next });
+    const words = [], hits = values.comments || values.texts ? (await usages.words(name, at.uri, { comments: values.comments, texts: values.texts })).filter(item => !scope || scope(item.uri)) : [];
+    for (const word of hits) {
+      const { uri, range } = word; let file = files.find(item => item.uri.toString() === uri.toString());
+      const before = file?.before ?? await tools.read(uri), start = offsetAt(before, range.start), end = offsetAt(before, range.end);
+      // The engine changes a link in a documentation comment itself.
+      if (file?.edits.some(one => one.start < end && start < one.end)) continue;
+      if (!file) files.push(file = { uri, before, edits: [] });
+      file.edits.push({ start, end, text: next }); words.push(word);
     }
     const apply = async (left = []) => {
       // What a provider of another language asks for beside the texts is only kept when nothing was left out.
@@ -232,7 +235,12 @@ function registerRefactoringWindows(vscode, { java, request, state, usages }) {
   }
   registrations.push(createMigrationWindows(tools, shown, classes, { usages }));
   /** spot: the code that something is introduced for, as { text, start, end, isJoined }, where it is not the selected one. Answers true when it was introduced. */
-  return { run: (kind, spot) => run[kind](spot), runAt: (kind, uri) => atRow[kind](uri), related: row => tests.relatedToRow(row), dispose() { for (const item of registrations) item.dispose(); tools.dispose(); } };
+  /** For a rename that begins in a tree of files: words that are no code, the scopes, and the preview of { code, what, words } with its heading. */
+  const files = {
+    words: (title, word, uri, options) => patiently(title, token => usages.words(word, uri, options, token)), scopes: () => usages.scopes(), filesOf: (...given) => usages.filesOf(...given),
+    preview: async ({ code, what, words, ...shape }, apply) => preview({ ...shape, places: [...await shown(code, what), ...words.map(item => pointOf(item, undefined, true))] }, apply)
+  };
+  return { files, run: (kind, spot) => run[kind](spot), runAt: (kind, uri) => atRow[kind](uri), related: row => tests.relatedToRow(row), dispose() { for (const item of registrations) item.dispose(); tools.dispose(); } };
 }
 
 module.exports = { OF_FILES, RENAME, isTaken, offsetEdits, placesOf, registerRefactoringWindows, unusual };

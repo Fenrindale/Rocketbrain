@@ -80,13 +80,13 @@ async function host(t, { mode = 'java', trusted = true } = {}) {
       }
     }
   };
-  const row = file => ({ resourceUri: uri(at(file)), contextValue: path.extname(file) ? FILE : DIRECTORY }), projectView = { selection: [], activeItem: undefined };
+  let java; const row = file => ({ resourceUri: uri(at(file)), contextValue: path.extname(file) ? FILE : DIRECTORY }), projectView = { selection: [], activeItem: undefined };
   const api = registerProjectFiles({ subscriptions: [], globalState: { get: name => kept.get(name), async update(name, value) { kept.set(name, value); } } }, vscode, { projectView, getMode: () => mode, filesSelection: () => files.selected, refreshFiles() { filesRefreshed++; }, project: { availableSourceRoots: async () => roots, folderRole: folder => ({ role: 'source', generated: generated.has(folder) }), refresh() { refreshed++; } },
-    java: { async navigationLocations(kind, params, given) { assert.equal(given, token); requests.push([kind, params]); return answers.has(kind) ? answers.get(kind)(params) : []; }, projectFiles: { guard, async request(method, params) { requests.push([method, params]); return answers.get(method)?.(params); } } } });
+    java: java = { async navigationLocations(kind, params, given) { assert.equal(given, token); requests.push([kind, params]); return answers.has(kind) ? answers.get(kind)(params) : []; }, projectFiles: { guard, async request(method, params) { requests.push([method, params]); return answers.get(method)?.(params); } } } });
   t.after(() => api.dispose());
   /** A source root that a build fills. */
   const addGenerated = async (name, files) => { for (const [file, text] of Object.entries(files)) { await fs.mkdir(path.dirname(at(name, file)), { recursive: true }); await fs.writeFile(at(name, file), text); } roots.push(uri(at(name))); generated.add(at(name)); };
-  return { roots, addGenerated, progress, token, kept, told, deleted, made, files, filesRefreshed: () => filesRefreshed, vscode, root, at, row, steps, asked, refusals, requests, answers, opened, revealed, closed, ran, copied, projectView, refreshed: () => refreshed, isKeyboardTaken: () => isKeyboardTaken, covered: () => covered, clipboard: () => clipboard,
+  return { java, roots, addGenerated, progress, token, kept, told, deleted, made, files, filesRefreshed: () => filesRefreshed, vscode, root, at, row, steps, asked, refusals, requests, answers, opened, revealed, closed, ran, copied, projectView, refreshed: () => refreshed, isKeyboardTaken: () => isKeyboardTaken, covered: () => covered, clipboard: () => clipboard,
     run: (name, ...args) => commands.get('rocketbrain.project.' + name)(...args), read: file => fs.readFile(at(file), 'utf8'), link: file => pathToFileURL(at(file)).href };
 }
 const ok = (more = {}) => request => ({ action: 'ok', checks: [], ...request.folder && { folder: request.folder.value }, ...request.package && { package: request.package.value }, ...request.name && { name: request.name.value }, ...more });
