@@ -1128,9 +1128,11 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 	const fixed = (key: string, label: string, value: boolean | string, more: Partial<SettingField> = {}): SettingField =>
 		({ key: `fixed:completion.${key}`, label, kind: 'checkbox', description: '', fixed: value, ...more });
 	const java = { mode: 'java' as const }, database = { mode: 'database' as const };
-	const qualify = ['Always', 'On collisions', 'Never'].map(label => ({ value: label, label }));
+	const levels = [['always', 'Always'], ['collisions', 'On collisions'], ['never', 'Never']].map(([value, label]) => ({ value, label }));
 	const qualified = (key: string, label: string, value: string, more: Partial<SettingField> = {}) =>
-		fixed(key, label, value, { kind: 'select', section: 'SQL', indent: true, align: true, width: 121, options: qualify, ...database, ...more });
+		fixed(key, label, value, { kind: 'select', section: 'SQL', indent: true, align: true, width: 121, options: levels, ...database, ...more });
+	const qualify = (key: string, label: string, description: string): SettingField => ({ key: `rocketbrain.sql.completion.${key}`, label, description, kind: 'select', source: 'application', section: 'SQL', indent: true, align: true, width: 121, options: levels, ...database });
+	const choice = (key: string, label: string, description: string): SettingField => ({ key: `rocketbrain.sql.completion.${key}`, label, description, kind: 'checkbox', source: 'application', section: 'SQL', indent: true, ...database });
 	const command = 'Command Completion', html = 'HTML', javascript = 'JavaScript', parameters = 'Parameter Info';
 	const ml = 'Sort Suggestions with ML', sql = 'SQL', next = 'Next Edit Suggestions', languages = 'Display Suggestions For';
 	const behavior = 'Behavior';
@@ -1149,7 +1151,7 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 			{ key: 'rocketbrain.editor.completion.insertSingle', label: 'Basic Completion', kind: 'checkbox', source: 'application', indent: true, suffix: 'Ctrl+Space', ...java, description: 'Ctrl+Space writes the only suggestion at once.' },
 			fixed('singleSmart', 'Type-Matching Completion', true, { indent: true, suffix: 'Ctrl+Shift+Space', ...java }),
 			{ key: 'rocketbrain.editor.completion.sortAlphabetically', label: 'Sort suggestions alphabetically', kind: 'checkbox', source: 'application', ...java, description: 'Sort the suggestions by their names.' },
-			fixed('sortAlphabeticallySql', 'Sort suggestions alphabetically', false, database),
+			{ key: 'rocketbrain.sql.completion.sortAlphabetically', label: 'Sort suggestions alphabetically', kind: 'checkbox', source: 'application', ...database, description: 'Sort the suggestions by their names.' },
 			{ key: 'editor.quickSuggestions', label: 'Show suggestions as you type', kind: 'checkbox', source: 'application', unsetWhenChecked: true,
 				description: 'Show suggestions while typing.' },
 			{ key: 'editor.acceptSuggestionOnCommitCharacter', label: 'Insert selected suggestion by pressing space, dot, or other context-dependent keys',
@@ -1157,7 +1159,7 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 			fixed('documentationPopup', 'Show the documentation popup in', false),
 			fixed('documentationDelay', 'Documentation popup delay', '500', { kind: 'number', inline: true, bare: true, suffix: 'ms', width: 50 }),
 			{ key: 'rocketbrain.editor.completion.insertParentheses', label: 'Insert parentheses automatically when applicable', kind: 'checkbox', source: 'application', ...java, description: 'A completed method brings its parentheses.' },
-			fixed('insertParenthesesSql', 'Insert parentheses automatically when applicable', true, database),
+			{ key: 'rocketbrain.sql.completion.parentheses', label: 'Insert parentheses automatically when applicable', kind: 'checkbox', source: 'application', ...database, description: 'A completed function brings its parentheses.' },
 			fixed('excludedClasses', '', true, { kind: 'caption', suffix: 'Configure classes excluded from completion', ...java }),
 			{ key: 'rocketbrain.java.commandCompletion', label: 'Enable command completion', kind: 'checkbox', source: 'application', section: command, ...java, description: 'List the commands that fit the code before a dot.' },
 			fixed('commandGroup', 'Show command completion as a separate group', true, { section: command, indent: true, ...java }),
@@ -1183,23 +1185,21 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 			fixed('parameterDelay', 'Parameter info popup delay', '1000', { kind: 'number', section: parameters, inline: true, bare: true,
 				suffix: 'ms', width: 50 }),
 			fixed('fullSignatures', 'Show full method signatures', false, { section: parameters }),
-			fixed('objectsFrom', 'Suggest objects from:', 'scope', { kind: 'select', radio: true, section: sql, ...database, options: [
+			{ key: 'rocketbrain.sql.completion.objectsFrom', label: 'Suggest objects from:', kind: 'select', source: 'application', radio: true, section: sql, ...database, description: 'The schemas whose tables and names are listed.', options: [
 				{ value: 'path', label: 'The current search path only' }, { value: 'scope', label: 'The current scope' },
-				{ value: 'all', label: 'All available schemas' }] }),
+				{ value: 'all', label: 'All available schemas' }] },
 			fixed('qualifyWith', 'Qualify object with:', true, { kind: 'caption', section: sql, ...database }),
-			qualified('qualifyDatabase', 'Database:', 'Always'), qualified('qualifySchema', 'Schema:', 'Always'),
-			qualified('qualifyTable', 'Table/View:', 'Always'), qualified('qualifyAlias', 'Table/view alias:', 'Always'),
+			qualified('qualifyDatabase', 'Database:', 'always'), qualify('schema', 'Schema:', 'Write the schema before the name of a table.'),
+			qualify('table', 'Table/View:', 'Write the table before the name of a column.'), qualify('alias', 'Table/view alias:', 'Write the alias before the name of a column.'),
 			fixed('qualifyIn', 'Qualify object in:', true, { kind: 'caption', section: sql, ...database }),
-			qualified('qualifyBasic', 'Basic completion', 'On collisions'), qualified('qualifyJoin', 'JOIN completion', 'Always'),
-			qualified('qualifyRefactoring', 'Refactoring', 'On collisions'), qualified('qualifyTemplates', 'Live templates', 'On collisions'),
-			qualified('qualifyDrop', 'Drag-n-Drop', 'On collisions'),
+			qualify('basic', 'Basic completion', 'When names are written with what they belong to.'), qualify('join', 'JOIN completion', 'When the names of a completed JOIN are written with what they belong to.'),
+			qualified('qualifyRefactoring', 'Refactoring', 'collisions'), qualified('qualifyTemplates', 'Live templates', 'collisions'),
+			qualified('qualifyDrop', 'Drag-n-Drop', 'collisions'),
 			fixed('joinCaption', 'JOIN clauses:', true, { kind: 'caption', section: sql, separator: true, ...database }),
-			fixed('joinAliases', 'Use aliases in completion for JOIN', true, { section: sql, indent: true, ...database }),
-			fixed('joinInvert', 'Invert order of operands in auto-generated ON clause', false, { section: sql, indent: true, ...database }),
-			fixed('joinForeignKeys', 'Suggest non-strict foreign keys based on the name matching', true, { section: sql, indent: true, ...database }),
+			choice('joinAliases', 'Use aliases in completion for JOIN', 'A completed JOIN gives its table an alias.'), choice('invertJoin', 'Invert order of operands in auto-generated ON clause', 'The joined table stands first in the condition.'),
+			choice('looseKeys', 'Suggest non-strict foreign keys based on the name matching', 'Tables can be joined by columns of the same name as well.'),
 			fixed('aliasCaption', 'Table aliases:', true, { kind: 'caption', section: sql, ...database }),
-			fixed('aliasAdd', 'Automatically add aliases when completing table names', false, { section: sql, indent: true, ...database }),
-			fixed('aliasSuggest', 'Suggest alias names in completion after table names', true, { section: sql, indent: true, ...database }),
+			choice('addAliases', 'Automatically add aliases when completing table names', 'A completed table gets an alias at once.'), choice('suggestAliases', 'Suggest alias names in completion after table names', 'List an alias behind the name of a table.'),
 			fixed('aliasTable', 'Custom aliases', '', { kind: 'list', section: sql, indent: true, bare: true, height: 150, ...database,
 				tools: [{ label: 'Add alias', icon: 'add' }, { label: 'Remove alias', icon: 'remove' }] }),
 			fixed('acceptCharacters', 'Additional characters to accept completion:', '', { kind: 'text', section: sql, width: 204, ...database }),

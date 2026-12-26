@@ -1,6 +1,6 @@
 'use strict';
 
-const { statementAround, suggestFrom, suggestSql } = require('./sql-suggest');
+const { STYLE, statementAround, suggestFrom, suggestSql } = require('./sql-suggest');
 const { analysisOf } = require('./sql-vscode');
 const { targetOf } = require('./source-contents');
 const { createHash } = require('node:crypto');
@@ -52,6 +52,8 @@ function registerSqlSuggestions(vscode, { dialectOf, sourceOf = () => '', idOf =
   const recent = () => globalState?.get(RECENT, []) ?? [], structures = folder && keptStructures(vscode, folder, { contents, profileOf });
   // The catalog of a very large data source is another one each time a statement names a table whose columns were not read, so it is not written at a key.
   const writing = new Map(), keepLater = (id, catalog) => { clearTimeout(writing.get(id)); const timer = setTimeout(() => { writing.delete(id); void structures.keep(id, catalog); }, 2000); timer.unref?.(); writing.set(id, timer); };
+  /** What the settings page says, by the names of STYLE. Without a workspace, as in small tests, it is as at first. */
+  const styleOf = () => { const read = vscode.workspace?.getConfiguration?.('rocketbrain.sql.completion'); return Object.fromEntries(Object.entries({ ...STYLE, sortAlphabetically: false }).map(([key, value]) => { const said = read?.get?.(key); return [key, typeof said === typeof value ? said : value]; })); };
   // The place where Ctrl+Space was pressed in the open list. Its list has the tables of every schema until another one is asked for.
   let wide; const wordStart = (document, position) => document.offsetAt(position) - /[\p{L}\p{N}_$]*$/u.exec(document.lineAt(position.line).text.slice(0, position.character))[0].length;
   async function provideCompletionItems(document, position, _token, context) {
@@ -67,12 +69,12 @@ function registerSqlSuggestions(vscode, { dialectOf, sourceOf = () => '', idOf =
       const own = statementAround(text, before, dialect), columns = await analysisOf(vscode)?.columnsNamed(document, text.slice(own.start, own.end));
       isLate = columns?.isLate === true; if (columns?.isNew) catalog = catalogOf(document) ?? catalog;
     }
-    let beside = {}; if (!others && otherSchemas && catalog) {
-      const own = statementAround(text, before, dialect), isWide = wide?.uri === document.uri.toString() && wide.start === wordStart(document, position);
+    const style = styleOf(); let beside = {}; if (!others && otherSchemas && catalog) {
+      const own = statementAround(text, before, dialect), isWide = style.objectsFrom === 'all' || wide?.uri === document.uri.toString() && wide.start === wordStart(document, position);
       try { beside = { ...await otherSchemas.of(document, { id: idOf(document), current: catalog.database, sql: text.slice(own.start, own.end), isWide }), isWide }; } catch { /* The own schema stays. */ }
-      isLate ||= beside.isLate === true;
+      isLate ||= beside.isLate === true; if (style.objectsFrom === 'path' && !isWide) beside.schemas = [];
     }
-    const lately = new Set(recent().filter(key => /^(?:table|view|column) /u.test(key)).map(key => key.slice(key.indexOf(' ') + 1))), found = others ? suggestFrom(others.known, text, before, { dialect, lately }) : suggestSql(text, before, { dialect, catalog, source, lately, schemas: beside.schemas, others: beside.others, isWide: beside.isWide });
+    const lately = new Set(recent().filter(key => /^(?:table|view|column) /u.test(key)).map(key => key.slice(key.indexOf(' ') + 1))), found = others ? suggestFrom(others.known, text, before, { dialect, lately, style }) : suggestSql(text, before, { dialect, catalog, source, lately, schemas: beside.schemas, others: beside.others, isWide: beside.isWide, style });
     const start = position.translate(0, found.start - before), end = position.translate(0, found.end - before), order = new Map(recent().map((key, index) => [key, index]));
     const items = found.items.map((value, index) => {
       const item = new vscode.CompletionItem({ label: value.label, ...value.tail ? { detail: value.tail } : {}, ...value.type ? { description: value.type } : {} }, vscode.CompletionItemKind[KINDS[value.kind]]), swallow = value.swallow ?? 0, late = order.get(keyOf(value));
@@ -80,7 +82,7 @@ function registerSqlSuggestions(vscode, { dialectOf, sourceOf = () => '', idOf =
       // The row of all columns is found by the letters of each of them. A typed comma ends a name and belongs to no row: the next name has a list of its own.
       if (value.filter ?? value.kind === 'columns') item.filterText = value.filter ?? value.label.replaceAll(', ', '\t');
       item.range = { inserting: new vscode.Range(start, end.isEqual(position) ? end.translate(0, swallow) : position), replacing: new vscode.Range(start, end.translate(0, swallow)) };
-      item.sortText = `${late === undefined ? 1 : 0}${String(late ?? index).padStart(5, '0')}`; item.command = { command: CHOSEN, title: '', arguments: [keyOf(value)] }; return item;
+      item.sortText = style.sortAlphabetically ? `${value.label.toLowerCase()} ${String(index).padStart(5, '0')}` : `${late === undefined ? 1 : 0}${String(late ?? index).padStart(5, '0')}`; item.command = { command: CHOSEN, title: '', arguments: [keyOf(value)] }; return item;
     });
     // At an empty place the first letter asks again: keywords follow its case. Columns that are still to come are there at the next letter.
     return new vscode.CompletionList(items, !found.isWhole || isLate);

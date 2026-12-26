@@ -3831,6 +3831,114 @@
           "scope": "application",
           "description": "Editor | General | Code Completion: Insert parentheses automatically when applicable."
         },
+        "rocketbrain.sql.completion.objectsFrom": {
+          "type": "string",
+          "enum": [
+            "path",
+            "scope",
+            "all"
+          ],
+          "default": "scope",
+          "scope": "application",
+          "description": "Editor | General | Code Completion, SQL: Suggest objects from."
+        },
+        "rocketbrain.sql.completion.schema": {
+          "type": "string",
+          "enum": [
+            "always",
+            "collisions",
+            "never"
+          ],
+          "default": "always",
+          "scope": "application",
+          "description": "Editor | General | Code Completion, SQL: Qualify object with, Schema."
+        },
+        "rocketbrain.sql.completion.table": {
+          "type": "string",
+          "enum": [
+            "always",
+            "collisions",
+            "never"
+          ],
+          "default": "always",
+          "scope": "application",
+          "description": "Editor | General | Code Completion, SQL: Qualify object with, Table/View."
+        },
+        "rocketbrain.sql.completion.alias": {
+          "type": "string",
+          "enum": [
+            "always",
+            "collisions",
+            "never"
+          ],
+          "default": "always",
+          "scope": "application",
+          "description": "Editor | General | Code Completion, SQL: Qualify object with, Table/view alias."
+        },
+        "rocketbrain.sql.completion.basic": {
+          "type": "string",
+          "enum": [
+            "always",
+            "collisions",
+            "never"
+          ],
+          "default": "collisions",
+          "scope": "application",
+          "description": "Editor | General | Code Completion, SQL: Qualify object in, Basic completion."
+        },
+        "rocketbrain.sql.completion.join": {
+          "type": "string",
+          "enum": [
+            "always",
+            "collisions",
+            "never"
+          ],
+          "default": "always",
+          "scope": "application",
+          "description": "Editor | General | Code Completion, SQL: Qualify object in, JOIN completion."
+        },
+        "rocketbrain.sql.completion.joinAliases": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Editor | General | Code Completion, SQL: Use aliases in completion for JOIN."
+        },
+        "rocketbrain.sql.completion.invertJoin": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "Editor | General | Code Completion, SQL: Invert order of operands in auto-generated ON clause."
+        },
+        "rocketbrain.sql.completion.looseKeys": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Editor | General | Code Completion, SQL: Suggest non-strict foreign keys based on the name matching."
+        },
+        "rocketbrain.sql.completion.addAliases": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "Editor | General | Code Completion, SQL: Automatically add aliases when completing table names."
+        },
+        "rocketbrain.sql.completion.suggestAliases": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Editor | General | Code Completion, SQL: Suggest alias names in completion after table names."
+        },
+        "rocketbrain.sql.completion.sortAlphabetically": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "Editor | General | Code Completion, SQL: Sort suggestions alphabetically."
+        },
+        "rocketbrain.sql.completion.parentheses": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Editor | General | Code Completion, SQL: Insert parentheses automatically when applicable."
+        },
         "rocketbrain.editor.smartKeys.tabOutOfBrackets": {
           "type": "boolean",
           "default": true,

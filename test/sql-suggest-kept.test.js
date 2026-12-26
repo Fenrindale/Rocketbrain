@@ -59,7 +59,7 @@ test('the store answers for the default schema of a source, also in the next win
   assert.deepEqual([names(catalog), catalog.dialect, catalog.database], [['trees', 'rows'], 'mariadb', 'orchard'], 'not what an older version had written, nor another schema');
   const offered = marked => suggestSql(marked.replace('|', ''), marked.indexOf('|'), { dialect: 'mariadb', catalog }).items;
   assert.deepEqual(offered('select | from trees').slice(0, 3).map(item => [item.label, item.type]), [['id', 'int(11)'], ['planted', 'date'], ['row_id', 'int(11)']]);
-  assert.deepEqual(offered('select * from trees t join |').filter(item => item.kind === 'join').map(item => item.insert), ['`rows` r on t.row_id = r.id']);
+  assert.deepEqual(offered('select * from trees t join |').filter(item => item.kind === 'join').map(item => item.insert), ['orchard.`rows` r on t.row_id = r.id']);
   // What is read meanwhile is there at the next key, as the store is asked each time.
   await contents.put(placeOf(profile), 'orchard', await schema('orchard', { trees: { id: 'int(11)' }, tools: { id: 'int(11)' } }), contents.begin()); assert.deepEqual(names(await structures.read(profile.id)), ['trees', 'tools']);
   profile.database = 'cellar'; assert.deepEqual(names(await structures.read(profile.id)), ['casks']);
@@ -166,7 +166,7 @@ test('what one window read over its connection completes a console of the next o
   assert.deepEqual(await columnsOffered(before.offers), TREES); await before.close();
   driver.mock.mockImplementation(() => { throw Error('The server is gone.'); }); const calls = driver.mock.callCount(), after = await windowOver(t, folder, profile);
   assert.equal((await after.offers('select * from tr|'))[0].label.label, 'trees'); assert.deepEqual(await columnsOffered(after.offers), TREES);
-  assert.deepEqual((await after.offers('select * from trees t join |')).filter(item => item.kind === 'Reference').map(item => item.insertText), ['`rows` r on t.row_id = r.id']);
+  assert.deepEqual((await after.offers('select * from trees t join |')).filter(item => item.kind === 'Reference').map(item => item.insertText), ['orchard.`rows` r on t.row_id = r.id']);
   assert.deepEqual(await after.check('select planted, picked from trees;'), ['sql.name.column: picked']);
   assert.deepEqual([driver.mock.callCount(), after.asked, after.shell.errors], [calls, [], []]);
 });
