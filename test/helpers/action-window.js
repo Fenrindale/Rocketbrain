@@ -70,6 +70,7 @@ function actionWindow({ servers = structuredClone(EQUAL), liveConsoles, database
     vscode.env.clipboard = { writeText: async text => { copied.push(text); } }; vscode.Position = class { constructor(line, character) { Object.assign(this, { line, character }); } }; vscode.Selection = vscode.Range; vscode.TextEditorRevealType ??= {};
     vscode.window.withProgress = (_, work) => work({ report() {} }, { isCancellationRequested: false, onCancellationRequested: () => ({ dispose() {} }) });
     const { openTextDocument } = vscode.workspace, { showTextDocument } = vscode.window;
+    vscode.workspace.getConfiguration ??= () => ({ get: (_key, usual) => usual, inspect: () => undefined });
     vscode.workspace.openTextDocument = async uri => documents.get(uri?.toString()) ?? openTextDocument(uri);
     vscode.window.showTextDocument = async (document, options) => { if (!documents.has(document.uri.toString())) return showTextDocument(document, options); return { document, revealRange() {}, async edit(write) { write({ insert: (_, text) => { consoles.push([document.letter, text]); } }); return true; } }; };
     vscode.commands.executeCommand = async (id, ...values) => {

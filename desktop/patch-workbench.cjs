@@ -46,6 +46,7 @@ const { sourcePath: contextMenuFocusPath, sourceSha256: contextMenuFocusSha256, 
 const { sourcePath: explorerUndoPath, sourceSha256: explorerUndoSha256, patchSource: patchExplorerUndoSource, questionPath: undoQuestionPath, questionSha256: undoQuestionSha256, patchQuestion: patchUndoQuestionSource } = require('./explorer-undo.cjs');
 const { files: foldEdgeFiles, patchSource: patchFoldEdgeSource } = require('./fold-edges.cjs');
 const { files: detectedIndentFiles, patchSource: patchDetectedIndentSource } = require('./detected-indent.cjs');
+const { files: editorContextKeyFiles } = require('./editor-context-keys.cjs');
 const { files: commandListFiles, patchSource: patchCommandListSource } = require('./command-completion-list.cjs');
 const { files: diskNewsFiles, patchSource: patchDiskNewsSource } = require('./disk-news.cjs');
 const { sourcePath: webviewFramePath, patchSource: patchWebviewFrameSource } = require('./webview-frame.cjs');
@@ -450,7 +451,7 @@ function installSourcePatch(checkout) {
   const undoQuestion = fs.readFileSync(undoQuestionFile, 'utf8').replaceAll('\r\n', '\n');
   const foldEdges = foldEdgeFiles.map(file => ({ name: path.join(checkout, file.sourcePath),
     text: patchFoldEdgeSource(file, fs.readFileSync(path.join(checkout, file.sourcePath), 'utf8')) }));
-  const detectedIndents = detectedIndentFiles.map(file => ({ name: path.join(checkout, file.sourcePath),
+  const detectedIndents = [...detectedIndentFiles, ...editorContextKeyFiles].map(file => ({ name: path.join(checkout, file.sourcePath),
     text: patchDetectedIndentSource(file, fs.readFileSync(path.join(checkout, file.sourcePath), 'utf8')) }));
   const commandLists = commandListFiles.map(file => ({ name: path.join(checkout, file.sourcePath),
     text: patchCommandListSource(file, fs.readFileSync(path.join(checkout, file.sourcePath), 'utf8')) }));

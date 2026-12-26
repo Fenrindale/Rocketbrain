@@ -78,7 +78,10 @@ function desk({ known = {}, disk, own = {} } = {}) {
     codes: document => (problems.get(document.uri.toString()) ?? []).map(item => `${item.code} ${document.getText().slice(item.range.start.offset, item.range.end.offset)}`),
     async hints(document) { vscode.window.activeTextEditor = editorOf(document); return (await found.hints[0].provideInlayHints(document, undefined, {})).map(item => item.label); },
     expanded(document) { const at = { offset: document.getText().indexOf('*') }, action = found.actions[0].provideCodeActions(document, { start: at, end: at, isEmpty: true }, {}).find(item => item.title === 'Expand column list'); return action?.edit.entries[0].newText; },
-    formatted: async document => (await found.format[0].provideDocumentFormattingEdits(document, { tabSize: 2 }))[0]?.newText,
+    async formatted(document) {
+      const edits = await found.format[0].provideDocumentFormattingEdits(document, { tabSize: 2 }); let text = document.getText();
+      for (const { range, newText } of [...edits].reverse()) text = text.slice(0, range.start.offset) + newText + text.slice(range.end.offset); return edits.length ? text : undefined;
+    },
     async template(document) { const editor = vscode.window.activeTextEditor = editorOf(document); picked.length = 0; let text; editor.insertSnippet = async snippet => { text = snippet.value; return true; }; await commands.get('rocketbrain.sql.insertTemplate')(); return text; },
     dispose() { for (const part of parts) part.dispose(); } };
 }
@@ -194,25 +197,25 @@ test('the inspections hear that a catalog may lack what the session made', async
 test('Format reads a text by the rules of its own data source', async t => {
   const text = "select 'a\\', b from orders; -- '", host = desk({ known: { a: shop(A, { dialect: 'mysql', sqlMode: ['ORACLE'] }), b: shop(B, { sqlMode: ['NO_BACKSLASH_ESCAPES'] }) } }); t.after(host.dispose);
   // Where a backslash is a character as any other the text ends behind it, and b is a column.
-  const byB = await host.formatted(host.open('two', text, 'b')); assert.equal(byB, "select 'a\\',\n  b\nfrom orders; -- '");
-  assert.equal(await host.formatted(host.open('one', 'select id, amount from orders', 'a')), undefined, 'a server in the mode of Oracle has rules that Format does not know');
+  const byB = await host.formatted(host.open('two', text, 'b')); assert.equal(byB, "select 'a\\', b\nfrom orders; -- '");
+  assert.equal(await host.formatted(host.open('one', text, 'a')), undefined, 'and here all of it is one text');
   // Such a source in front does not matter to the console of another one, nor to that of another engine.
   host.servers.a.schemas = { shop: ['orders'] }; await host.sources.connect(host.ids.a); await settle(); const { metadata } = host.state;
-  host.state.metadata = freeze({ ...metadata, sqlMode: ['ORACLE'] }); assert.equal(host.sources.peek(host.ids.a), host.state.metadata);
+  host.state.metadata = freeze({ ...metadata, sqlMode: ['ORACLE', 'NO_BACKSLASH_ESCAPES'] }); assert.equal(host.sources.peek(host.ids.a), host.state.metadata);
   assert.equal(await host.formatted(host.open('three', text, 'b')), byB);
-  assert.equal(await host.formatted(host.open('lite', 'select "id", \'a\\\' from orders', { profileId: 'lite', dialect: 'sqlite' })), 'select "id",\n  \'a\\\'\nfrom orders', 'the names and texts of standard SQL');
-  assert.equal(await host.formatted(host.open('gone', 'select id, amount from orders', 'cccccccc-0000-4000-8000-000000000000')), 'select id,\n  amount\nfrom orders');
-  assert.equal(await host.formatted(host.open('plain', 'select id, amount from orders')), undefined, 'a text without a source has the rules of the one in front');
+  assert.equal(await host.formatted(host.open('lite', 'select "id", \'a\\\' from orders', { profileId: 'lite', dialect: 'sqlite' })), 'select "id", \'a\\\'\nfrom orders', 'the names and texts of standard SQL');
+  assert.equal(await host.formatted(host.open('gone', 'select id,amount from orders', 'cccccccc-0000-4000-8000-000000000000')), 'select id, amount\nfrom orders'); assert.equal(await host.formatted(host.open('gone', text, 'cccccccc-0000-4000-8000-000000000000')), undefined);
+  assert.equal(await host.formatted(host.open('plain', text)), byB, 'a text without a source has the rules of the one in front');
 });
 
 test('Format knows the rules of a source behind a start, and those of its server where only that was asked', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-kept-format-')), before = desk({ disk: root }), text = "select 'a\\', b from orders; -- '"; t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   await before.keep('b', shop(B, { sqlMode: ['NO_BACKSLASH_ESCAPES'] })); before.dispose();
-  const host = desk({ disk: root }); t.after(host.dispose); assert.match(await host.formatted(host.open('two', text, 'b')), /'a\\',\n/u);
+  const host = desk({ disk: root }); t.after(host.dispose); assert.match(await host.formatted(host.open('two', text, 'b')), /'a\\', b\n/u);
   // The command of the menu, in a window that has not read the source yet.
-  const next = desk({ disk: root, own: { catalogSnapshot: () => null } }); t.after(next.dispose); const editor = next.vscode.window.activeTextEditor = editorOf(next.open('two', text, 'b')); let written;
-  editor.edit = async change => { change({ replace: (_range, words) => { written = words; } }); return true; }; await next.vscode.run('rocketbrain.sql.format'); assert.match(written, /'a\\',\n/u);
-  const only = desk(); t.after(only.dispose); await only.contents.putHead(only.place('a'), { dialect: 'mariadb', sqlMode: ['NO_BACKSLASH_ESCAPES'], names: ['shop'] }); assert.match(await only.formatted(only.open('one', text, 'a')), /'a\\',\n/u);
+  const next = desk({ disk: root, own: { catalogSnapshot: () => null } }); t.after(next.dispose); const editor = next.vscode.window.activeTextEditor = editorOf(next.open('two', text, 'b')); const written = [];
+  editor.edit = async change => { change({ replace: ({ start }, words) => { written.push([start.offset, words]); } }); return true; }; await next.vscode.run('rocketbrain.sql.format'); assert.deepEqual(written, [[text.indexOf(' from'), '\n']]);
+  const only = desk(); t.after(only.dispose); await only.contents.putHead(only.place('a'), { dialect: 'mariadb', sqlMode: ['NO_BACKSLASH_ESCAPES'], names: ['shop'] }); assert.match(await only.formatted(only.open('one', text, 'a')), /'a\\', b\n/u);
   const documents = createDocumentCatalogs({ sources: only.sources, editorSource: only.api.editorSource, isOwn: only.api.isProfileSql }); t.after(documents.dispose);
   assert.deepEqual(documents.rulesOf(only.open('two', STAR, 'b')), { dialect: undefined, sqlMode: undefined }); only.rows.find(row => row.id === only.ids.b).profile.provider = 'mariadb';
   assert.equal(documents.rulesOf(only.open('three', STAR, 'b')).dialect, 'mariadb', 'what the saved profile says');

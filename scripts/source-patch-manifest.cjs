@@ -25,6 +25,7 @@ const tracked = [
   'src/vs/base/common/keybindingLabels.ts',
   'src/vs/editor/browser/controller/mouseHandler.ts',
   'src/vs/editor/browser/view/viewController.ts',
+  'src/vs/editor/browser/widget/codeEditor/codeEditorWidget.ts',
   'src/vs/editor/common/model/indentationGuesser.ts',
   'src/vs/editor/common/model/textModel.ts',
   'src/vs/editor/common/services/modelService.ts',

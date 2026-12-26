@@ -107,10 +107,10 @@ function createSqlFormatter(vscode, { dialectOf = () => undefined, modesOf = () 
     const editor = vscode.window?.visibleTextEditors?.find(item => item.document === document)?.options, whole = value => Number.isSafeInteger(Number(value)) && Number(value) > 0 ? Number(value) : undefined, size = whole(options.indentSize) ?? whole(options.tabSize) ?? 4;
     return { size: Math.min(32, size), tabSize: whole(editor?.tabSize) ?? whole(options.tabSize) ?? 4, useTabs: options.insertSpaces === false };
   }
-  /** The layout of a text that stands in a document, or will: { text, edits, skipped }. More: from, to, isIndent of layout(), and style: fields that go before those of the setting. */
-  function lay(document, text, options, { style, ...more } = {}) {
+  /** The layout of a text that stands in a document, or will: { text, edits, skipped }. More: from, to, isIndent of layout(), style: fields that go before those of the setting, and sqlMode: of the server, where the one who asks knows it. */
+  function lay(document, text, options, { style, sqlMode, ...more } = {}) {
     if (text.length > MOST) return { text, edits: [], skipped: [{ start: 0, end: text.length, reason: 'long' }] };
-    const told = dialectOf(document), dialect = grammarOf(told ?? guessedDialect(text)), modes = dialect === 'mysql' || dialect === 'mariadb' ? modesOf(document) ?? [] : [];
+    const told = dialectOf(document), dialect = grammarOf(told ?? guessedDialect(text)), modes = dialect === 'mysql' || dialect === 'mariadb' ? sqlMode ?? modesOf(document) ?? [] : [];
     return layout(text, { ...more, dialect, doubts: told === undefined || dialect === 'generic' ? GUESSES : undefined, options: { ...codeStyleOf(vscode), ...style }, indent: indentOf(document, options), modes: { ansiQuotes: modes.some(mode => /^ANSI(?:_QUOTES)?$/iu.test(mode)), plainBackslash: modes.includes('NO_BACKSLASH_ESCAPES') } });
   }
   /** Changes of a document and the layout of the statements that they touch: { edits: both as one list, placeOf: where a place of the changed text has gone }. */

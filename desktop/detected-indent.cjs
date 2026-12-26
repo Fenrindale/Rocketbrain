@@ -59,7 +59,7 @@ function patchText(file, source) {
   return file.edits.reduce((text, [before, after]) => {
     const first = text.indexOf(before);
     if (first < 0 || text.indexOf(before, first + before.length) >= 0) {
-      throw new Error(`Pinned indentation anchor is missing or repeated in ${file.sourcePath}.`);
+      throw new Error(`Pinned anchor is missing or repeated in ${file.sourcePath}.`);
     }
     return text.slice(0, first) + after + text.slice(first + before.length);
   }, source);

@@ -32,7 +32,7 @@ function registerSqlEditing(context,vscode,{database,sqlAnalysis,captureDeclarat
     const indent=options.insertSpaces===false?'\t':' '.repeat(Math.min(8,Math.max(1,Number(options.tabSize)||2)));
     const eol = document.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n';
     return {dialect:dialect||'mysql',sqlMode,indent,keywordCase:keywordCaseOf(codeStyleOf(vscode)),eol,
-      layout:(text,from,to)=>formatter.lay(document,text,options,{from,to}).edits};
+      layout:(text,from,to)=>formatter.lay(document,text,options,{from,to,sqlMode:documents.rulesOf(document).sqlMode}).edits};
   }
   /** The layout of a document, or of what a range of it touches. ranges: one, or a list of them. */
   function format(document,ranges,options={}) {
@@ -40,7 +40,7 @@ function registerSqlEditing(context,vscode,{database,sqlAnalysis,captureDeclarat
     // Do not keep line breaks of the window Reformat File, for the text as it was then.
     const isDropped=dropping?.document===document&&dropping.version===document.version;
     dropping=undefined;
-    const more=isDropped?{style:{'common.KEEP_LINE_BREAKS':false}}:{},text=document.getText();
+    const more={sqlMode:documents.rulesOf(document).sqlMode,...isDropped&&{style:{'common.KEEP_LINE_BREAKS':false}}},text=document.getText();
     if(!ranges)return formatter.lay(document,text,options,more);
     const parts=[ranges].flat().map(range=>formatter.lay(document,text,options,{from:document.offsetAt(range.start),to:document.offsetAt(range.end),...more}));
     if(parts.length===1)return parts[0];

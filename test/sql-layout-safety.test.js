@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 const { layout } = require('../src/db/sql-layout');
+const { DEFAULTS, ROWS } = require('../src/db/sql-layout/options');
 const { parseScript } = require('../src/db/syntax');
 const { createSqlFormatter, skippedMessage } = require('../src/db/sql-code-style');
 
@@ -84,6 +85,15 @@ test('without a dialect, or with one that is read as generic SQL, nothing is par
   assert.equal(skippedMessage('select a # b', skipped), 'The statement in line 1 means something else in another dialect, so it stays as it is. Choose the dialect of the file in SQL Dialects.');
   // A body between two $$ is laid out where PostgreSQL reads it, and a dialect that does not read the text has no say.
   assert.equal(layout('do $$ begin perform f(1); end $$;', { dialect: 'postgresql', doubts: ['generic', 'mysql', 'h2'] }).text, 'do\n$$\n    begin\n        perform f(1);\n    end\n$$;');
+});
+test('what the style asks for is no doubt where nobody has said the dialect', () => {
+  const others = ['generic', 'mysql', 'postgresql', 'oracle', 'sqlserver', 'sqlite', 'h2'], texts = ['select a, b as c, count(*) from big t left join crate on crate.id = t.id where a = 1 and b in (1, 2) order by a desc;', 'create table orders (id int not null primary key, name varchar(10) default \'a\');\ninsert into t (a, b) values (1, \'x\');\nupdate t set a = 1, b = 2 where c = 3;', 'select a, -- first\n b, /* second */\n c from t;'];
+  for (const [, field, , list] of ROWS) for (const value of list?.map(([, own]) => own) ?? (typeof DEFAULTS[field] === 'boolean' ? [true, false] : [0, 2, 40])) for (const text of texts) {
+    // A name in double quotes is a text to MySQL: that alone waits for the dialect.
+    const { skipped } = layout(text, { dialect: 'generic', doubts: others, options: { [field]: value } }); assert.equal(skipped.length > 0, field === 'QUOTE_IDENTIFIER' && value === 2, `${field} ${value}: ${text}`);
+  }
+  assert.equal(layout('select a # b  ,c\nfrom  t;\nselect  1;', { dialect: 'generic', doubts: ['mysql'], options: { KEYWORD_CASE: 2, IDENTIFIER_CASE: 2 } }).text, 'select a # b  ,c\nfrom  t;\nSELECT 1;', 'a remark of MySQL keeps its letters');
+  assert.equal(layout('select "Of  a", b from t;', { dialect: 'generic', doubts: ['mysql'], options: { KEYWORD_CASE: 2, IDENTIFIER_CASE: 2 } }).text, 'SELECT "Of  a", B\nFROM T;');
 });
 test('a dump of the greatest size that is laid out needs no more memory than there is', () => {
   const program = `const { layout } = require(${JSON.stringify(path.join(__dirname, '../src/db/sql-layout'))}); let rows = ''; for (let at = 0; at < 1000; at++) rows += \`(\${at},'some text \${at}',\${at}.5,null),\`; const text = \`insert into t values \${rows}(1,'a',2,null);\\n\`.repeat(128); process.stdout.write(\`\${text.length > 3.9 * 1024 * 1024} \${layout(text, { dialect: 'mysql' }).skipped.length}\`);`;

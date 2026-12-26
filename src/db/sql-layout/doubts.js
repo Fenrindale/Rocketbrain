@@ -4,21 +4,22 @@ const { parseScript } = require('../syntax');
 const { tokenize } = require('../syntax/tokens');
 
 // Where nobody has said which dialect a text is written in, the layout must not part what another server reads as one: a comment behind #, a name between backquotes, the text between two $$. Each statement is
-// compared as the other dialects read it before and after its layout.
+// compared as the other dialects read it before and after its layout. What the style asks for is no doubt: another case of a word, an AS more or less, and a comma on the other side of a comment.
 
-/** The tokens and comments of a dialect in the order of the text. Undefined where it finds a text without an end. */
+/** The tokens and the comments of a dialect, each in the order of the text. Undefined where it finds a text without an end. */
 function readingOf(text, dialect, modes) {
-  const { tokens, comments, open } = tokenize(text, dialect, modes); if (open) return undefined; if (!comments.length) return tokens; const all = []; let at = 0;
-  for (const token of tokens) { while (at < comments.length && comments[at].start < token.start) all.push(comments[at++]); all.push(token); } while (at < comments.length) all.push(comments[at++]); return all;
+  const { tokens, comments, open } = tokenize(text, dialect, modes); return open ? undefined : [tokens.filter(({ kind, upper }) => kind !== 'word' || upper !== 'AS'), comments];
 }
-const wordOf = (text, { start, end, kind }) => kind === 'end' ? text.slice(start, end).trimEnd() : text.slice(start, end);
+const wordOf = (text, { start, end, kind, upper }) => kind === 'word' ? upper : kind === 'end' ? text.slice(start, end).trimEnd() : text.slice(start, end);
 /** The numbers of the parts in which a dialect reads something else after the layout. places, moved: where the parts begin before and after it. */
 function partsApart(text, before, places, after, now, moved) {
-  const found = []; let a = 0, b = 0; for (let part = 0; part < places.length; part++) {
-    const end = places[part + 1] ?? Infinity, last = moved[part + 1] ?? Infinity; let isApart = false;
-    for (;;) { const left = before[a]?.start < end ? before[a++] : undefined, right = now[b]?.start < last ? now[b++] : undefined; if (!left && !right) break; if (!isApart && (!left || !right || left.kind !== right.kind || wordOf(text, left) !== wordOf(after, right))) isApart = true; } if (isApart) found.push(part);
+  const found = new Set(); for (const [index, olds] of before.entries()) {
+    const news = now[index]; let a = 0, b = 0; for (let part = 0; part < places.length; part++) {
+      const end = places[part + 1] ?? Infinity, last = moved[part + 1] ?? Infinity; let isApart = false;
+      for (;;) { const left = olds[a]?.start < end ? olds[a++] : undefined, right = news[b]?.start < last ? news[b++] : undefined; if (!left && !right) break; if (!isApart && (!left || !right || left.kind !== right.kind || wordOf(text, left) !== wordOf(after, right))) isApart = true; } if (isApart) found.add(part);
+    }
   }
-  return found;
+  return [...found].sort((a, b) => a - b);
 }
 
 /**
