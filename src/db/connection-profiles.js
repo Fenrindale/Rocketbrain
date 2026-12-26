@@ -373,7 +373,7 @@ function createConnectionProfiles({state,secrets,connect,disconnect,getActivePro
   const info={id:profile.id,name:profile.name,group:profile.group,color:profile.color,...observedRoute,database:profile.database,tls:profile.tls.mode==='verify',ssh:Boolean(profile.ssh),
    ...(profile.auth?{authentication:profile.auth.kind}:{}),
    ...(profile.writeProtection?{writeProtection:profile.writeProtection}:{}),
-   connectionKey:require('./result-layouts').tableLayoutConnectionKey(config,profile)};
+   connectionKey:require('./result-layouts').tableLayoutConnectionKey(config,profile),server:require('./source-contents').targetOf(profile)};
   let tunnel;if(profile.ssh){tunnel=await createTunnel(profile.ssh,{host:profile.host,port:profile.port},{cancellation:signal,expectedAgentFingerprint,...(credential!==undefined&&{credential}),onExit:()=>events.emit('change')});return{config:bindConnectionResource(config,{endpoint:tunnel.endpoint,dispose:tunnel.dispose,profile:info}),dispose:tunnel.dispose,agentFingerprint:tunnel.agentFingerprint};}
   return{config:identifyConnection(config,info),dispose:async()=>{}};
  }

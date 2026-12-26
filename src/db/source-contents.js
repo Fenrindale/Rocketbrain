@@ -28,6 +28,8 @@ const idOf = id => String(id).toLowerCase();
  * default schema and everything else a user may change without reaching another server are not in it.
  */
 function targetOf(profile) {
+  // What a connection tells of its profile has no user and no address of a tunnel, but this.
+  if (isHash(profile?.server)) return profile.server;
   const { provider, host, port, user, transport, ssh, tls } = profile ?? {}, family = ['mysql', 'mariadb', undefined].includes(provider) ? 'mysql' : provider;
   let socket; if (transport) try { socket = transportKey(normalizeLocalTransport(transport)); } catch { /* It is not filled in yet. */ }
   if (!socket && !isName(host)) return undefined;

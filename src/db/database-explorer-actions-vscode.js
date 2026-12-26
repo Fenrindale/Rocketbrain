@@ -6,6 +6,7 @@ const { generatePojoSource, writePojoSource, validatePojoBatch,
   preflightPojoSources, writePojoSources } = require('./pojo-source');
 const { diagnosticFiles, writeIntrospectorFiles } = require('./introspector-diagnostics');
 const { serializeDataSourceSnippet } = require('./datagrip-project-files');
+const { targetOf } = require('./source-contents');
 
 const commands = Object.freeze({
   connectSource: 'rocketbrain.db.explorer.connectSource',
@@ -206,9 +207,13 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
       if (!schemaCatalog?.introspectSchema) throw Error('Schema selection is unavailable.');
       return schemaCatalog.introspectSchema(selected);
     }
-    // DataGrip's Refresh also connects a source that has no connection (orig-dg/pages-0305/refreshed.png).
-    if (kindOf(selected) === 'profile' && (!database.liveCatalogIdentity?.() || !database.liveCatalogSnapshot?.() ||
-        database.activeConnectionProfile?.()?.id !== selected.profileId)) return connectSource(selected);
+    // DataGrip's Refresh also connects a source that has no connection (orig-dg/pages-0305/refreshed.png). One whose settings lead to another
+    // server by now is connected there: a refresh of the old connection would show the objects of the server before.
+    if (kindOf(selected) === 'profile') {
+      const connected = database.activeConnectionProfile?.(), saved = list().find(row => row.id === selected.profileId)?.profile;
+      if (!database.liveCatalogIdentity?.() || !database.liveCatalogSnapshot?.() || connected?.id !== selected.profileId ||
+          saved && targetOf(saved) !== undefined && targetOf(connected) !== undefined && targetOf(saved) !== targetOf(connected)) return connectSource(selected);
+    }
     if (selected.connectCommand && kindOf(selected) !== 'profile') {
       trusted();
       return execute(selected.connectCommand.command, ...(selected.connectCommand.arguments || []));

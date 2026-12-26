@@ -25,7 +25,8 @@ const ENGINES = {
  * `adapters` holds the saved data sources by engine, `sources` is createJdbcSources.
  */
 function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdapter, jdbc, adapters = {}, isTrusted = () => true }) {
-  const row = (engine, item, more) => ({ engine, id: item.id, revision: item.revision, name: item.profile.name, ...more });
+  // `server` tells where a source leads from where it led before: everything of its settings but what only names or groups it.
+  const row = (engine, { id, revision, profile: { name, group, color, comment, ...way } }, more) => ({ engine, id, revision, name, server: JSON.stringify(way), ...more });
   function rows() {
     if (!isTrusted()) return [];
     const found = [];
@@ -87,7 +88,7 @@ function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdap
     if (typeof object?.name !== 'string' || !object.name) throw Error('Select a table or view in Database Explorer.');
     const connect = await connector(item), schema = object.schema || object.catalog || (item.engine === 'sqlite' ? 'main' : undefined);
     if (!connect) return undefined;
-    return database.openLiveTable({ key: JSON.stringify([item.engine, item.id, schema ?? '', object.name]), source: { id: item.id, name: item.name }, table: object.name, schema, kind: object.kind,
+    return database.openLiveTable({ key: JSON.stringify([item.engine, item.id, schema ?? '', object.name]), server: item.server, source: { id: item.id, name: item.name }, table: object.name, schema, kind: object.kind,
       dialect: item.dialect, createService: reporters => new LiveConsoleService(connect(), reporters), changed: change => changed(item, change), where, column, openRelated: (other, filter) => openTable(item, other, filter),
       ...(item.engine === 'sqlite' && { openDefinition: () => openDefinition(item, object.name, object.kind) }) });
   }

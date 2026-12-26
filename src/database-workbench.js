@@ -990,7 +990,9 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       await assertConsoleFile(managedUri, profile.id);
       if (profileBindings.has(managedUri.toString())) throw connectionError('This query console already has a live session.');
     }
-    const activeShared = state.mysql && state.profile?.id === profile.id &&
+    const routeKey = tableLayoutConnectionKey(config, profile);
+    // A connection that Database Explorer made before the settings were changed leads elsewhere: the console gets one of its own.
+    const activeShared = state.mysql && state.profile?.id === profile.id && routeKey !== undefined && state.tableLayoutConnection === routeKey &&
       ['single-shared', 'shared-introspection'].includes(state.db.getSessionControl());
     const sessionControl = activeShared ? state.db.getSessionControl() : config.sessionControl || 'legacy';
     if (['single-shared', 'shared-introspection'].includes(sessionControl)) {
@@ -998,7 +1000,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         row.sessionControl === sessionControl);
       if (existing) {
         const [id, record] = existing;
-        if (record.routeKey !== tableLayoutConnectionKey(config, profile) ||
+        if (record.routeKey !== routeKey ||
             record.profile.database !== config.database) throw connectionError('The saved source changed. Reconnect its shared session.');
         const editor = managedUri ? await openManagedProfileEditor(id, managedUri, { right, preview, shown }) :
           await openProfileEditor(id, '-- Shared profile: ' + record.label.replace(/[\r\n]/g, ' ') + '\nSELECT DATABASE() AS current_schema;\n');
@@ -1015,8 +1017,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       sharedSessionId: ['single-shared', 'shared-introspection'].includes(sessionControl) ? id : 'default' });
     const sessionId = activeShared ? db.clientSessionId('console', id) : id;
     const endpoint = profile.transport?.kind || `${profile.host || config.host}:${profile.port || config.port || 3306}`;
-    const routeKey = tableLayoutConnectionKey(config, profile);
-    const record = { db, epoch, label, endpoint, sessionControl, readOnly, ownsDb: !activeShared, routeKey,
+    const record = { db, epoch, label, endpoint, server: require('./db/source-contents').targetOf(profile), sessionControl, readOnly, ownsDb: !activeShared, routeKey,
       place: sourcePlace(profile.id, routeKey, profile.database),
       profile: { id: profile.id, name: profile.name, database: config.database } };
     state.connecting.add(sessionId);

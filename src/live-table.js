@@ -70,13 +70,27 @@ class LiveTables {
   has(id) { return this.tables.has(id); }
 
   /**
-   * Opens the tab of a table, or shows the one it has. `source`: { id, name }, `createService` makes the connection and calls
-   * `reportSession` after something of it changed,
+   * Opens the tab of a table, or shows the one it has. `source`: { id, name }, `server` tells the server of its rows from another one the data source
+   * had before, `createService` makes the connection and calls `reportSession` after something of it changed,
    * `openDefinition` opens its DDL, `openRelated(object, where)` another table, `changed` is called after rows were written.
    * `where` replaces the WHERE the tab has. `column` chooses the first cell of that column, once.
    */
-  async open({ key, source, table, schema, kind, dialect, createService, openDefinition, openRelated, changed = () => {}, where, column }) {
+  async open(request) {
     if (this.disposed || !this.trusted()) throw Error('Trust this workspace to open table data.');
+    const { key, server } = request, record = this.results.tableRecord(key), held = record ? this.tables.get(record.id) : this.kept.get(key)?.item;
+    if (held && server !== undefined && held.server !== undefined && held.server !== server) {
+      const { inTransaction, outcomeUnknown } = this._state(held) ?? {};
+      if (inTransaction || outcomeUnknown || record?.hasDraft || record?.review || record?.bulkDraft || record?.editBusy) {
+        // The tab says itself what is left to do there.
+        await this._open({ key });
+        throw Error('This table is still open with the rows of the server its data source had before, and has changes that are not committed. Commit them or roll them back, then open the table again.');
+      }
+      this._drop(held); void held.service.dispose().catch(() => {});
+    }
+    return this._open(request);
+  }
+  /** Shows the tab of a table, opens the one again that was closed with an open transaction, or makes a new one. */
+  async _open({ key, server, source, table, schema, kind, dialect, createService, openDefinition, openRelated, changed = () => {}, where, column }) {
     const existing = this.results.tableRecord(key);
     if (existing) {
       this.results.openTablePanel(existing.id);
@@ -86,17 +100,17 @@ class LiveTables {
       return existing.id;
     }
     const kept = this.kept.get(key), before = this.memory.read(key) ?? {};
-    const item = kept?.item ?? { key, source, table, schema, kind, dialect, openDefinition, openRelated, changed, where: before.where ?? '', order: before.order ?? '', connected: false };
+    const item = kept?.item ?? { key, server, source, table, schema, kind, dialect, openDefinition, openRelated, changed, where: before.where ?? '', order: before.order ?? '', connected: false };
     item.service ??= createService({ reportSession: () => this._observed(item) });
     this.kept.delete(key);
     if (where !== undefined) item.where = where;
-    Object.assign(item, { total: undefined, limit: this.pageSize(), name: item.name ?? quoteName(table, dialect) });
+    Object.assign(item, { total: undefined, limit: this.pageSize(), name: item.name ?? quoteName(item.table, item.dialect) });
     item.counter = () => {
       const sql = ['SELECT COUNT(*)', `FROM ${item.name} t`, item.where && `WHERE ${item.where}`].filter(Boolean).join('\n') + '\n';
       return { sql, run: () => this._reading(item, async () => { const result = await item.service.query(sql, { sessionId: SESSION, maxRows: 1 }); item.total = Number(result.rows[0]?.[0]); return result; }) };
     };
     const sql = this._statement(item, 0, item.limit);
-    const id = item.id = this.results.beginLiveTable({ key, table, schema, kind, sql, source: source.name, dialect, clientId: item.clientId, pager: {
+    const id = item.id = this.results.beginLiveTable({ key, table: item.table, schema: item.schema, kind: item.kind, sql, source: item.source.name, dialect: item.dialect, clientId: item.clientId, pager: {
       statement: (skip, limit) => this._statement(item, skip, limit),
       fetch: (skip, limit) => this._read(item, skip, limit),
       read: (signal, each) => this._reading(item, () => item.service.readRows(this._statement(item, 0), { sessionId: SESSION, signal }, each)),
@@ -295,10 +309,11 @@ class LiveTables {
     if (!this.disposed && this._state(item)?.inTransaction) this.kept.set(item.key, { item });
     else void item.service.dispose().catch(() => {});
   }
+  _drop(item) { this.tables.delete(item.id); this.kept.delete(item.key); this.grid.forget(item.id); this.results.dropTableResult(item.id); }
   /** Closes the tables of one data source with their transactions, or all of them. */
   async closeSource(sourceId) {
     const closing = [...this.tables.values(), ...[...this.kept.values()].map(entry => entry.item)].filter(item => sourceId === undefined || item.source.id === sourceId);
-    for (const item of closing) { this.tables.delete(item.id); this.kept.delete(item.key); this.grid.forget(item.id); this.results.dropTableResult(item.id); }
+    for (const item of closing) this._drop(item);
     await Promise.allSettled(closing.map(item => item.service.dispose()));
   }
   async dispose() { this.disposed = true; await this.closeSource(); }
