@@ -9,7 +9,7 @@ const { createHash } = require('node:crypto');
 // What was chosen lately stands first, as in DataGrip.
 
 const CHOSEN = 'rocketbrain.db.sqlSuggestion.chosen', RECENT = 'rocketbrain.sql.recentCompletions', KEPT = 300, MOST = 4 * 1024 * 1024;
-const KINDS = { column: 'Field', columns: 'Field', table: 'Struct', view: 'Interface', alias: 'Reference', keyword: 'Keyword', function: 'Function', schema: 'Module', join: 'Reference' };
+const KINDS = { column: 'Field', columns: 'Field', table: 'Struct', view: 'Interface', alias: 'Reference', keyword: 'Keyword', function: 'Function', schema: 'Module', module: 'Struct', join: 'Reference' };
 const keyOf = item => `${item.kind} ${item.label.toLowerCase()}`;
 
 /**

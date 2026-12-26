@@ -9,6 +9,7 @@ const { statementsFrom, statementEndBefore } = require('./query-execution-settin
 const { mysqlLike } = require('./sql-tree');
 const { sameName, writeName } = require('./sql-names');
 const { functionsOf } = require('./sql-type-hint');
+const sqlite = require('./sqlite-functions');
 
 const words = text => text.split(', ');
 /** The keywords of each place, first those that DataGrip has first. `sqlite` and `mysql` are what the others do not have. */
@@ -109,7 +110,7 @@ function placeAfter(before, outer, isSqlite) {
     return ['IN', 'EXISTS', 'AS', 'FROM', 'JOIN', 'ALL', 'ANY', 'UNION'].includes(named?.word) || !named ? 'valueOrQuery' : 'value';
   }
   if (last.sign === '.') return 'member'; if (first === 'PRAGMA') return before.length === 1 ? 'pragma' : 'nothing';
-  if (first === 'CREATE' && !before.some(item => item.word === 'SELECT')) { if (word === 'CREATE' || ['TEMP', 'TEMPORARY'].includes(word)) return 'create'; if (word === 'ON') return 'table'; if (word === 'AS') return 'query'; return 'nothing'; }
+  if (first === 'CREATE' && !before.some(item => item.word === 'SELECT')) { if (word === 'CREATE' || ['TEMP', 'TEMPORARY'].includes(word)) return 'create'; if (word === 'ON') return 'table'; if (word === 'AS') return 'query'; return word === 'USING' && before[1]?.word === 'VIRTUAL' ? 'module' : 'nothing'; }
   if (first === 'DROP') return word === 'DROP' ? 'drop' : ['TABLE', 'VIEW', 'INDEX', 'TRIGGER', 'EXISTS'].includes(word) ? 'table' : 'nothing'; if (first === 'ALTER') return word === 'ALTER' ? 'alter' : word === 'TABLE' ? 'table' : before.length === 3 || before.length === 5 && before[3]?.sign === '.' ? 'alterTable' : ['COLUMN', 'DROP', 'RENAME', 'MODIFY', 'CHANGE', 'ALTER'].includes(word) ? 'columns' : before.at(-3)?.word === 'ADD' || before.at(-3)?.word === 'COLUMN' ? 'type' : 'nothing';
   if (first === 'TRUNCATE' || first === 'DESCRIBE' || first === 'LOCK') return ['TABLE', 'TRUNCATE', 'DESCRIBE', 'TABLES'].includes(word) ? 'table' : 'nothing';
   if (['FROM', 'JOIN', 'INTO', 'UPDATE', 'STRAIGHT_JOIN'].includes(word)) return word === 'JOIN' || word === 'STRAIGHT_JOIN' ? 'joined' : word === 'UPDATE' && isSqlite ? 'updating' : 'table';
@@ -142,7 +143,7 @@ function suggestSql(text, offset, { dialect = 'sqlite', catalog, source = '', la
   // Nothing is offered inside a text or a comment.
   for (let at = statement.from ?? statement.start; at < offset;) { const skip = lexemeAt(text, at, dialect), isOpen = skip && (skip.closed === false || skip.kind === 'comment' && text[at + 1] !== '*'); if (skip && (skip.end > offset || isOpen && skip.end === offset)) return none; at = skip ? skip.end : at + 1; }
   const typed = /[\p{L}\p{N}_$]*$/u.exec(sql.slice(0, caret))[0]; if (/^\d/u.test(typed)) return none; const start = caret - typed.length, tail = /^[\p{L}\p{N}_$]*/u.exec(sql.slice(caret))[0], end = caret + tail.length, next = text.slice(statement.start + end), list = sqlWords(sql, dialect);
-  const objects = [...catalog?.tables ?? [], ...catalog?.views ?? []], schema = catalog?.database ?? (family === 'sqlite' ? 'main' : ''), write = name => writeName(name, dialect), shownSchema = schema ? ` (${schema})` : '', commons = [];
+  const objects = [...catalog?.tables ?? [], ...family === 'sqlite' && catalog && !catalog.tables?.some(item => sameName(item.name, sqlite.MASTER.name)) ? [sqlite.MASTER] : [], ...catalog?.views ?? []], schema = catalog?.database ?? (family === 'sqlite' ? 'main' : ''), write = name => writeName(name, dialect), shownSchema = schema ? ` (${schema})` : '', commons = [];
   // Asked for every column of every table where the statement names none, so the names are put in order once.
   const named = namesOf(catalog, objects); let isCut = false;
   const shown = (list, nameOf = item => item.name) => { if (list.length <= MOST) return list; isCut = true; return closest(list, nameOf, typed.toLowerCase(), lately); };
@@ -163,16 +164,22 @@ function suggestSql(text, offset, { dialect = 'sqlite', catalog, source = '', la
   const columnsOf = item => { const tail = ` (${item.hasAlias || !item.table ? item.alias : schema && objectOf(item.table) ? `${schema}.${item.table}` : item.table})`; for (const column of item.columns) add({ label: column.name, tail, type: String(column.type ?? '').toLowerCase(), kind: 'column', insert: write(column.name) }); };
   const every = item => { if (item.columns.length > 1) add({ label: item.columns.map(column => column.name).join(', '), tail: item.table ? ` (${schema && objectOf(item.table) ? `${schema}.` : ''}${item.table})` : '', kind: 'columns', insert: item.columns.map(column => write(column.name)).join(', ') }); };
   const tables = (list = objects) => { for (const item of commons) add({ label: item.name, kind: 'table', insert: write(item.name) }); for (const item of shown(list)) add({ label: item.name, tail: shownSchema, type: source, kind: item.kind === 'view' ? 'view' : 'table', insert: write(item.name) }); if (schema && list === objects) add({ label: schema, type: source, kind: 'schema', insert: `${write(schema)}.` }); };
-  const functions = () => { for (const [name, type] of functionsOf(dialect)) add({ label: name, tail: NO_ARGUMENTS.has(name) ? '()' : '(…)', type: typeof type === 'string' ? type : '', kind: 'function', insert: next[0] === '(' ? name : NO_ARGUMENTS.has(name) ? `${name}()` : `${name}($0)`, filter: name }); };
+  const functions = () => {
+    if (family === 'sqlite') { for (const [name, tail] of sqlite.signatures()) add({ label: name, tail, type: 'any', kind: 'function', insert: next[0] === '(' ? name : tail === '()' ? `${name}()` : `${name}($0)`, filter: name }); return; }
+    for (const [name, type] of functionsOf(dialect)) add({ label: name, tail: NO_ARGUMENTS.has(name) ? '()' : '(…)', type: typeof type === 'string' ? type : '', kind: 'function', insert: next[0] === '(' ? name : NO_ARGUMENTS.has(name) ? `${name}()` : `${name}($0)`, filter: name });
+  };
+  // A module of virtual tables is a table by itself as well, as dbstat, or is what USING of such a table names.
+  const modules = isMaking => { if (family === 'sqlite' && (isMaking || catalog && (!['CREATE', 'DROP', 'ALTER'].includes(flat(before)[0]?.word) || before.some(item => item.word === 'SELECT')))) for (const name of sqlite.MODULES) add({ label: name, type: source, kind: 'module', insert: isMaking && next[0] !== '(' ? `${name}($0)` : name }); };
   const values = () => { for (const item of near) if (item.hasAlias) add({ label: item.alias, type: item.table ?? '', kind: 'alias', insert: write(item.alias) }); for (const item of near) columnsOf(item); for (const item of used) columnsOf(item); for (const item of near) if (!item.hasAlias && item.table) add({ label: item.table, ...objectOf(item.table) ? { tail: shownSchema, type: source } : {}, kind: 'table', insert: write(item.table) }); if (!used.length) for (const { item, column } of shown(objects.flatMap(object => (object.columns ?? []).map(own => ({ item: object, column: own }))), own => own.column.name)) columnsOf({ table: item.name, alias: item.name, columns: [column] }); };
   const taken = () => new Set(used.map(item => String(item.alias).toLowerCase()));
 
   if (place === 'member') {
     const parts = flat(before), owner = parts.at(-2)?.name; if (owner === undefined) return none; const item = used.find(other => sameName(other.alias, owner)) ?? used.find(other => sameName(other.table ?? '', owner));
     if (item && (item.columns.length || !sameName(owner, schema))) { columnsOf(item); every(item); if (family === 'sqlite' && item.table) for (const name of ['_ROWID_', 'OID', 'ROWID']) add({ label: name, type: 'integer', kind: 'column', insert: name }); } else if (sameName(owner, schema)) for (const object of shown(objects)) add({ label: object.name, tail: shownSchema, type: source, kind: object.kind === 'view' ? 'view' : 'table', insert: write(object.name) });
-  } else if (place === 'table' || place === 'updating') { tables(); if (place === 'updating') keywords('updating'); }
+  } else if (place === 'table' || place === 'updating') { tables(); modules(); if (place === 'updating') keywords('updating'); } else if (place === 'module') modules(true);
   else if (place === 'joined') {
     tables(); const names = taken(); for (const object of shown(objects)) { const alias = freeAlias(object.name, names); for (const item of near) for (const condition of joinConditions(item, object, alias, write, objectOf(item.table ?? ''))) add({ label: `${schema ? `${schema}.` : ''}${object.name} ${alias} on ${condition}`, kind: 'join', insert: `${write(object.name)} ${alias} on ${condition}` }); }
+    modules();
   } else if (place === 'columns') { const target = used[0] ?? near[0]; if (target) { if (target.columns.length > 1) add({ label: target.columns.map(column => column.name).join(', '), tail: ` (${schema ? `${schema}.` : ''}${target.table})`, kind: 'columns', insert: `${target.columns.map(column => write(column.name)).join(', ')}${next[0] === ')' ? ') ' : ''}`, swallow: next[0] === ')' ? next[1] === ' ' ? 2 : 1 : 0 }); columnsOf(target); } keywords('query'); }
   else if (place === 'setting') { for (const item of near) columnsOf(item); }
   else if (['select', 'value', 'values', 'ordering', 'valueOrQuery', 'case'].includes(place)) { values(); if (place === 'select' && near.length === 1) every(near[0]); if (place === 'case') keywords('when'); if (place === 'valueOrQuery') keywords('query'); if (schema) add({ label: schema, type: source, kind: 'schema', insert: `${write(schema)}.` }); if (place === 'select') keywords('choice'); keywords('value'); functions(); if (place !== 'ordering') add({ label: isUpper ? 'EXISTS' : 'exists', kind: 'keyword', insert: `${isUpper ? 'EXISTS' : 'exists'}($0)` }); }

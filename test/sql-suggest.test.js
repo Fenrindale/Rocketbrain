@@ -34,10 +34,28 @@ test('a name that begins with a sign is found by it', () => {
 
 test('columns, tables and aliases of the statement', () => {
   assert.deepEqual(labels('select | from crate;').slice(0, 5), ['id (main.crate)', 'label (main.crate)', 'crate (main)', 'id, label (main.crate)', 'main']); assert.deepEqual(labels('select | from crate c;').slice(0, 4), ['c', 'id (c)', 'label (c)', 'id, label (main.crate)']); assert.deepEqual(at('select | from crate;').items[0].type, 'integer');
-  assert.deepEqual(labels('select |').slice(0, 3), ['id (main.crate)', 'label (main.crate)', 'id (main.shelf)'], 'without a table all columns'); assert.deepEqual(labels('select * from |'), ['crate (main)', 'shelf (main)', 'rel_box (main)', 'part (main)', 'wide view (main)', 'main']); assert.deepEqual(labels('select * from main.|'), ['crate (main)', 'shelf (main)', 'rel_box (main)', 'part (main)', 'wide view (main)']);
+  assert.deepEqual(labels('select |').slice(0, 3), ['id (main.crate)', 'label (main.crate)', 'id (main.shelf)'], 'without a table all columns'); assert.deepEqual(labels('select * from |').slice(0, 7), ['crate (main)', 'shelf (main)', 'rel_box (main)', 'part (main)', 'sqlite_master (main)', 'wide view (main)', 'main']); assert.deepEqual(labels('select * from main.|'), ['crate (main)', 'shelf (main)', 'rel_box (main)', 'part (main)', 'sqlite_master (main)', 'wide view (main)']);
   assert.deepEqual(labels('select c.| from crate c'), ['id (c)', 'label (c)', 'id, label (main.crate)', '_ROWID_', 'OID', 'ROWID']); assert.deepEqual(labels('select x.| from (select id, 1 as one from shelf) x'), ['id (x)', 'one (x)', 'id, one']); assert.deepEqual(labels('with a as (select 1 b) select | from a').slice(0, 2), ['b (a)', 'a']); assert.deepEqual(plain('with a (p, q) as (select 1, 2) select * from |').slice(0, 2), ['a', 'crate']);
   assert.deepEqual(plain('update crate set |'), ['id', 'label']); assert.deepEqual(plain('insert into crate (|)').slice(0, 3), ['id, label', 'id', 'label']); assert.deepEqual(plain('select * from crate c where exists (select 1 from shelf s where |)').slice(0, 5), ['s', 'id', 'width', 'id', 'label'], 'the query around it is known too'); assert.deepEqual(plain('drop table |').slice(0, 2), ['crate', 'shelf']);
   assert.equal(taken('select * from |', 'wide view'), 'select * from "wide view"|'); assert.equal(taken('select * from |', 'wide view', 'insert', { dialect: 'mysql' }), 'select * from `wide view`|'); assert.deepEqual(at("select 'a |' from crate").items, []); assert.deepEqual(at('-- a |').items, []); assert.deepEqual(at('select 12| from crate').items, []);
+});
+
+test('the functions of SQLite stand there with their arguments, once for each number of them', () => {
+  const named = name => at('select | from crate').items.filter(item => item.kind === 'function' && item.label === name).map(item => [item.tail, item.type, item.insert]);
+  assert.deepEqual(named('count'), [['()', 'any', 'count()'], ['(any)', 'any', 'count($0)']]); assert.deepEqual(named('substr'), [['(any, any)', 'any', 'substr($0)'], ['(any, any, any)', 'any', 'substr($0)']]);
+  assert.deepEqual(named('coalesce'), [['()', 'any', 'coalesce()']], 'one that takes any number'); assert.deepEqual(at('select su|(label) from crate').items.find(item => item.label === 'sum').insert, 'sum');
+  assert.equal(at('select | from crate', { dialect: 'mysql' }).items.find(item => item.label === 'abs').tail, '(…)', 'nothing is told of the others');
+});
+
+test('sqlite_master is a table of every database, and the modules of virtual tables are known', () => {
+  const master = ['type (main.sqlite_master)', 'name (main.sqlite_master)', 'tbl_name (main.sqlite_master)', 'rootpage (main.sqlite_master)', 'sql (main.sqlite_master)'];
+  assert.deepEqual(labels('select | from sqlite_master').slice(0, 5), master); assert.deepEqual(plain('select * from sqlite_master where tb|').filter(label => label.startsWith('tb')), ['tbl_name']);
+  const seen = { ...catalog, tables: [...catalog.tables, { name: 'sqlite_master', columns: [column('type', 'text')] }] }; assert.equal(plain('select * from |', { catalog: seen }).filter(label => label === 'sqlite_master').length, 1, 'read from the data source it is there once');
+  const modules = (marked, more) => at(marked, more).items.filter(item => item.kind === 'module').map(item => item.insert); assert.ok(modules('select * from |').includes('dbstat')); assert.ok(modules('select * from crate join |').includes('fts5vocab'));
+  assert.ok(modules('create virtual table notes using |').includes('fts5($0)')); assert.ok(modules('create virtual table notes using ft|(body)').includes('fts5')); assert.deepEqual(at('create virtual table notes using |').items.filter(item => item.kind !== 'module'), []);
+  assert.deepEqual(modules('drop table |'), []); assert.ok(modules('create view v as select * from |').includes('rtree')); assert.deepEqual(modules('select * from |', { dialect: 'mysql' }), []);
+  // Enter takes the first row. Where nobody knows the tables, that must not be a module for the f of a table with the name files.
+  assert.deepEqual(modules('select * from f|', { catalog: undefined }), []);
 });
 
 test('a join brings its condition', () => {
