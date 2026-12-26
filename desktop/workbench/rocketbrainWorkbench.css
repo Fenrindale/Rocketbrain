@@ -9287,6 +9287,8 @@
 .monaco-workbench.rb-workbench .rb-gitd-mark.codicon-warning { color: var(--vscode-editorWarning-foreground); }
 .monaco-workbench.rb-workbench .rb-gitd-error { flex: none; margin-top: 8px; color: var(--vscode-errorForeground); line-height: 17px; overflow-wrap: anywhere; }
 .monaco-workbench.rb-workbench .rb-gitd-text { margin: 0; line-height: 18px; white-space: pre-line; overflow-wrap: anywhere; }
+.monaco-workbench.rb-workbench .rb-gitd-blocked { height: 150px; margin-top: 10px; padding: 4px 0; box-sizing: border-box; overflow: auto; border: 1px solid var(--rb-border); background: var(--vscode-input-background); }
+.monaco-workbench.rb-workbench .rb-gitd-blocked > div { height: 22px; line-height: 22px; padding: 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .monaco-workbench.rb-workbench .rb-gitd-reset { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* New Changelist, Edit Changelist and Move to Another Changelist (docs/desktop-04570-commit-changelists.md). */
 .monaco-workbench.rb-workbench .rb-gitd-list-name { position: relative; flex: 1 1 0; min-width: 0; display: flex; align-items: center; }

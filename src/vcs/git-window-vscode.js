@@ -46,10 +46,12 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
   const checks = createCommitChecks(vscode, { git: (root, args, options) => data.git(root, args, options), isJava: () => getMode() === 'intellij', isDisposed: () => disposed });
   // The originals write what is typed to the disk before Git works with the files, so that nothing on the screen is missing in a commit, a
   // stash or a shelf. A file of the commit that cannot be saved stops it.
-  async function save(root, paths = []) {
-    await vscode.workspace.saveAll?.(false); const wanted = new Set(paths.map(file => path.join(root, file).toLowerCase()));
+  async function save(root, paths = [], isOverwritten = false) {
+    const isTyped = (vscode.workspace.textDocuments ?? []).some(document => document.isDirty); await vscode.workspace.saveAll?.(false); const wanted = new Set(paths.map(file => path.join(root, file).toLowerCase()));
     const left = (vscode.workspace.textDocuments ?? []).find(document => document.isDirty && document.uri.scheme === 'file' && wanted.has(document.uri.fsPath.toLowerCase()));
     if (left) throw Error(`${path.basename(left.uri.fsPath)} has text that could not be saved. Save it first.`);
+    // Local History has it before Git writes over it. Where there is none nothing is kept.
+    if (isTyped || isOverwritten) await vscode.commands.executeCommand('rocketbrain.localHistory.keep').then(undefined, error => console.error('Local History:', error));
   }
   const api = gitApi ?? (async () => {
     const extension = vscode.extensions?.getExtension?.('vscode.git');
@@ -463,7 +465,7 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
     async action({ key, name, args = {} }) {
       const repo = await repository(key);
       if (!Object.hasOwn(actions, name) || ['git', 'unmerged', 'currentBranch', 'commitOf'].includes(name)) throw Error(`Unknown action ${name}`);
-      if (TAKES_FILES.actions.has(name)) await save(repo.root, name === 'commitFiles' && Array.isArray(args.paths) ? args.paths.filter(file => typeof file === 'string') : []);
+      if (TAKES_FILES.actions.has(name)) await save(repo.root, name === 'commitFiles' && Array.isArray(args.paths) ? args.paths.filter(file => typeof file === 'string') : [], args.how === 'force' || args.how === 'reset' || /^(?:rollback|reset|abort)$/.test(name));
       try { return await actions[name](repo.root, args) ?? {}; }
       finally { if (!/^(?:pushInfo|remotes|state|patch|currentRevision|worktrees|conflicts|mergeVersions)$/.test(name)) notify('repository', { key }); if (/^(?:add|ignore|rollback|commitFiles|stash|unstash|acceptConflict|saveMerge|writeMerge|resolveSimple|abort)$/.test(name)) notify('changes', { key }); }
     },

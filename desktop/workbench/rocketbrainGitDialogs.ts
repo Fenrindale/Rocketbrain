@@ -547,6 +547,17 @@ export function showGitAsk(host: GitDialogHost, request: { title: string; captio
 		return { focus: input, read: () => input.value.trim() || undefined };
 	});
 }
+// Git Checkout Problem and Git Merge Problem: changed files are in the way (labels of IntelliJ IDEA 2026.3; docs/desktop-05010-git-and-execute.md).
+export function showGitBlocked(host: GitDialogHost, request: { operation: 'Checkout' | 'Merge'; files: readonly string[] }): Promise<'smart' | 'force' | undefined> {
+	const document = host.root.ownerDocument, { operation, files } = request, isCheckout = operation === 'Checkout';
+	return gitDialog<'smart' | 'force'>(host, { title: `Git ${operation} Problem`, width: 560, ok: `Smart ${operation}`, cancel: `Don't ${operation}` }, (body, frame) => {
+		const list = gitPart(document, 'div', 'rb-gitd-blocked'); list.setAttribute('role', 'list'); list.setAttribute('aria-label', 'Files'); list.tabIndex = 0;
+		list.append(...files.map(file => { const row = gitPart(document, 'div', '', file); row.setAttribute('role', 'listitem'); row.title = file; return row; }));
+		body.append(gitPart(document, 'p', 'rb-gitd-text', `The ${isCheckout ? 'checkout' : 'merge'} would overwrite changes in these files. Rocketbrain can stash the changes, ${isCheckout ? 'check out' : 'merge'} and put them back afterwards.`), list);
+		if (isCheckout) { const force = gitPart(document, 'button', 'rb-dialog-button', 'Force Checkout'); force.type = 'button'; force.title = 'Check out and overwrite the local changes'; force.addEventListener('click', () => frame.finish('force')); frame.accept.after(force); }
+		return { focus: frame.accept, read: () => 'smart' };
+	});
+}
 export type GitResetMode = 'soft' | 'mixed' | 'hard' | 'keep';
 export function showGitReset(host: GitDialogHost, request: { head: string; target: string; subject: string; author: string }): Promise<GitResetMode | undefined> {
 	const document = host.root.ownerDocument;

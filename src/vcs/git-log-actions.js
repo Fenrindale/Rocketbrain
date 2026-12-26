@@ -30,6 +30,15 @@ function chosenOptions(options, { options: known, apart }) {
   return known.filter(option => options.includes(option));
 }
 
+/** The files Git names when it does not overwrite them: changes that are not committed, or files it does not know. */
+function blockedIn(text) {
+  const files = new Set(); let isUntracked = false;
+  for (const found of String(text).matchAll(/^error: (Your local changes to the following files|The following untracked working tree files) would be (?:overwritten|removed) by \w+:\r?\n((?:\t[^\r\n]*(?:\r?\n|$))+)/gmu)) {
+    if (!found[1].startsWith('Your')) isUntracked = true; for (const line of found[2].split(/\r?\n/u)) if (line.trim()) files.add(line.slice(1));
+  }
+  return files.size ? { files: [...files], isUntracked } : undefined;
+}
+
 function environment({ network = false, extra = {} } = {}) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name)));
   Object.assign(env, { GIT_TERMINAL_PROMPT: '0', GIT_EDITOR: 'true', GIT_SEQUENCE_EDITOR: 'true', GIT_MERGE_AUTOEDIT: 'no', LC_ALL: 'C' });
@@ -134,14 +143,34 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
     if (await has('MERGE_HEAD')) return 'merge';
     return null;
   }
+  /** What Git put aside by itself (--autostash) did not fit any more: it keeps it as a stash then. */
+  const keptBy = async (root, { out = '', err = '' }) => /autostash resulted in conflicts/iu.test(out + err) ? { kept: { conflicts: await unmerged(root).catch(() => []) } } : {};
   // Runs a command that can stop at conflicts; those are an answer, every other failure is one.
   async function stopping(root, args, options) {
-    try { return { ok: true, ...await git(root, args, options) }; }
+    try {
+      const result = await git(root, args, options);
+      return { ok: true, ...result, ...await keptBy(root, result) };
+    }
     catch (error) {
       const files = await unmerged(root).catch(() => []), during = await state(root).catch(() => null);
       if (files.length || during) return { ok: false, conflicts: files, during, message: error.message };
       throw error;
     }
+  }
+
+  /** Puts the changes of a stash back and drops it. Those that do not fit stay on the stash. */
+  async function restore(root, id) {
+    const at = (await read(root, ['stash', 'list', '--format=%H'])).split(/\r?\n/u).indexOf(id), ref = `stash@{${at}}`; if (at < 0) return { kept: { conflicts: [] } };
+    // First with what was staged; Git refuses that before it touches a file.
+    try { await git(root, ['stash', 'pop', '--index', ref]); return {}; } catch (error) { if (!/without --index/iu.test(error.message)) return { kept: { conflicts: await unmerged(root).catch(() => []) } }; }
+    try { await git(root, ['stash', 'pop', ref]); return {}; } catch { return { kept: { conflicts: await unmerged(root).catch(() => []) } }; }
+  }
+  /** Git does not overwrite changes that are not committed: the files are the answer then. how: smart stashes the changes meanwhile, force gives them up. */
+  async function around(root, title, how, work) {
+    if (how !== 'smart') { try { return await work(how === 'force'); } catch (error) { const blocked = how ? undefined : blockedIn(error.message); if (!blocked) throw error; return { blocked }; } }
+    const { stashed } = await api.stash(root, { message: `Uncommitted changes before ${title}` }), id = stashed && await read(root, ['rev-parse', 'refs/stash']); let result;
+    try { result = await work(false); } catch (error) { if (id && (await restore(root, id)).kept) error.message += '\nThe local changes are kept in a stash.'; throw error; }
+    return { ...result, ...id ? await restore(root, id) : {} };
   }
 
   // Interactive rebase with a list that is already written. steps: [{ action: 'pick'|'edit'|'drop'|'fixup', id, message }], oldest
@@ -187,25 +216,28 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
   const api = {
     git, state, unmerged, currentBranch, commitOf,
 
-    async checkout(root, { kind, name }) {
-      if (kind === 'local') await git(root, ['checkout', await branchName(root, name), '--']);
-      else if (kind === 'remote') {
-        const { branch } = await remoteBranch(root, name);
-        const exists = await git(root, ['show-ref', '--verify', '--quiet', 'refs/heads/' + branch], { allow: [1], quiet: true });
-        if (exists.code === 0) await git(root, ['checkout', branch, '--']);
-        else await git(root, ['checkout', '-b', branch, '--track', 'refs/remotes/' + name]);
-        return { name: branch };
-      } else {
-        const commit = await commitOf(root, kind === 'tag' ? 'refs/tags/' + name : name);
-        await git(root, ['checkout', kind === 'tag' ? 'refs/tags/' + name : commit, '--']);
-      }
-      return { name };
+    async checkout(root, { kind, name, how }) {
+      return around(root, `Checkout to ${name}`, how, async isForced => {
+        const go = (...args) => git(root, ['checkout', ...isForced ? ['--force'] : [], ...args]);
+        if (kind === 'local') await go(await branchName(root, name), '--');
+        else if (kind === 'remote') {
+          const { branch } = await remoteBranch(root, name);
+          const exists = await git(root, ['show-ref', '--verify', '--quiet', 'refs/heads/' + branch], { allow: [1], quiet: true });
+          if (exists.code === 0) await go(branch, '--');
+          else await go('-b', branch, '--track', 'refs/remotes/' + name);
+          return { name: branch };
+        } else {
+          const commit = await commitOf(root, kind === 'tag' ? 'refs/tags/' + name : name);
+          await go(kind === 'tag' ? 'refs/tags/' + name : commit, '--');
+        }
+        return { name };
+      });
     },
-    async newBranch(root, { name, from, checkout, overwrite }) {
+    async newBranch(root, { name, from, checkout, overwrite, how }) {
       await branchName(root, name);
       const start = from || 'HEAD';
       await commitOf(root, start);
-      if (checkout) await git(root, ['checkout', overwrite ? '-B' : '-b', name, start]);
+      if (checkout) return around(root, `Checkout to ${name}`, how, async isForced => { await git(root, ['checkout', ...isForced ? ['--force'] : [], overwrite ? '-B' : '-b', name, start]); return { name }; });
       else await git(root, ['branch', ...(overwrite ? ['-f'] : []), name, start]);
       return { name };
     },
@@ -254,42 +286,44 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
       return { name, remote };
     },
 
-    async merge(root, { name }) {
+    async merge(root, { name, how }) {
       await commitOf(root, name);
       const before = await commitOf(root, 'HEAD');
-      const result = await stopping(root, ['merge', '--no-edit', name]);
+      const result = await around(root, 'Merge', how === 'smart' ? undefined : how, () => stopping(root, ['merge', ...how === 'smart' ? ['--autostash'] : [], '--no-edit', name])); if (result.blocked) return result;
       return { ...result, name, branch: await currentBranch(root), nothing: result.ok && before === await commitOf(root, 'HEAD') };
     },
     async rebase(root, { onto, branch }) {
       await commitOf(root, onto);
-      const result = await stopping(root, ['rebase', onto, ...(branch ? [await branchName(root, branch)] : [])]);
+      const result = await stopping(root, ['rebase', '--autostash', onto, ...(branch ? [await branchName(root, branch)] : [])]);
       return { ...result, onto, branch: branch ?? await currentBranch(root) };
     },
-    async checkoutRebase(root, { kind, name, onto }) {
-      const target = kind === 'remote' ? (await api.checkout(root, { kind, name })).name : name;
+    async checkoutRebase(root, { kind, name, onto, how }) {
+      const made = kind === 'remote' ? await api.checkout(root, { kind, name, how }) : { name }, target = made.name; if (made.blocked) return made;
+      // With conflicts of what was put aside there is no rebase.
+      if (made.kept) return { ...made, ok: false, conflicts: made.kept.conflicts, during: null, message: 'The local changes do not fit any more.' };
       return api.rebase(root, { onto, branch: target });
     },
     async pull(root, { name, rebase }) {
       const { remote, branch } = await remoteBranch(root, name);
       const before = await commitOf(root, 'HEAD');
-      const result = await stopping(root, ['pull', rebase ? '--rebase' : '--no-rebase', '--no-edit', remote, branch], { network: true });
+      const result = await stopping(root, ['pull', rebase ? '--rebase' : '--no-rebase', '--autostash', '--no-edit', remote, branch], { network: true });
       return { ...result, nothing: result.ok && before === await commitOf(root, 'HEAD') };
     },
     // Pull… of the Git menu: a branch of a remote into the current branch.
     async pullWith(root, { remote, branch, options = [] }) {
       const flags = chosenOptions(options, PULL);
-      const args = ['pull', ...(flags.includes('--rebase') ? [] : ['--no-rebase']), '--no-edit', ...flags, await remoteName(root, remote), await branchName(root, branch)];
+      const args = ['pull', ...(flags.includes('--rebase') ? [] : ['--no-rebase']), '--autostash', '--no-edit', ...flags, await remoteName(root, remote), await branchName(root, branch)];
       const before = await commitOf(root, 'HEAD');
       const result = await stopping(root, args, { network: true });
       return { ...result, nothing: result.ok && before === await commitOf(root, 'HEAD') };
     },
     // Merge… of the Git menu. -m takes the message the dialog shows for it.
-    async mergeWith(root, { name, options = [], message }) {
+    async mergeWith(root, { name, options = [], message, how }) {
       const flags = chosenOptions(options, MERGE), text = typeof message === 'string' ? message.trim() : '';
       if (flags.includes('-m') && (!text || text.includes('\0'))) throw new GitFailure('Enter the message of the merge commit.');
       await commitOf(root, name);
       const before = await commitOf(root, 'HEAD');
-      const result = await stopping(root, ['merge', ...flags.filter(flag => flag !== '-m'), ...(flags.includes('-m') ? ['-m', text] : ['--no-edit']), name]);
+      const result = await around(root, 'Merge', how === 'smart' ? undefined : how, () => stopping(root, ['merge', ...how === 'smart' ? ['--autostash'] : [], ...flags.filter(flag => flag !== '-m'), ...(flags.includes('-m') ? ['-m', text] : ['--no-edit']), name])); if (result.blocked) return result;
       return { ...result, name, branch: await currentBranch(root), nothing: result.ok && before === await commitOf(root, 'HEAD') };
     },
     // Rebase… of the Git menu. --root takes no base; --onto moves the commits after the base onto another one.
@@ -297,7 +331,7 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
       const flags = chosenOptions(options, REBASE), whole = flags.includes('--root');
       if (!whole) await commitOf(root, upstream);
       if (onto !== undefined) await commitOf(root, onto);
-      const args = ['rebase', ...flags, ...(onto !== undefined ? ['--onto', onto] : []), ...(whole ? [] : [upstream]), ...(branch !== undefined ? [await branchName(root, branch)] : [])];
+      const args = ['rebase', '--autostash', ...flags, ...(onto !== undefined ? ['--onto', onto] : []), ...(whole ? [] : [upstream]), ...(branch !== undefined ? [await branchName(root, branch)] : [])];
       const result = await stopping(root, args);
       return { ...result, branch: branch ?? await currentBranch(root) };
     },
@@ -379,8 +413,9 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
         if ((await read(root, ['ls-files', '-u', '-z'])).length) throw new GitFailure('Committing is not possible because you have unmerged files.');
         if (fresh.length) await git(root, ['--literal-pathspecs', 'add', '--', ...fresh]);
         if (files.length) await git(root, ['--literal-pathspecs', 'add', '-A', '--', ...files]);
-        await git(root, ['commit', ...(amend === true ? ['--amend'] : []), ...(author !== undefined ? ['--author=' + author.trim()] : []), ...(signoff === true ? ['--signoff'] : []), '-F', '-'], { input: message });
-        return { id: await commitOf(root, 'HEAD') };
+        // What a merge put aside comes back with its commit.
+        const result = await git(root, ['commit', ...(amend === true ? ['--amend'] : []), ...(author !== undefined ? ['--author=' + author.trim()] : []), ...(signoff === true ? ['--signoff'] : []), '-F', '-'], { input: message });
+        return { ...await keptBy(root, result), id: await commitOf(root, 'HEAD') };
       }
       if (fresh.length) await git(root, ['--literal-pathspecs', 'add', '--', ...fresh]);
       await git(root, ['--literal-pathspecs', 'commit', '--only', ...(amend === true ? ['--amend'] : []), ...(author !== undefined ? ['--author=' + author.trim()] : []),
@@ -395,19 +430,19 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
     // Update Selected and Update of one branch: the current branch pulls, another one moves forward when it can.
     async update(root, { names }) {
       const current = await currentBranch(root);
-      let changed = 0;
+      let changed = 0, kept;
       for (const name of names) {
         const upstream = await read(root, ['for-each-ref', '--format=%(upstream:remotename)%00%(upstream:remoteref)', 'refs/heads/' + await branchName(root, name)]);
         const [remote, ref] = upstream.split('\0');
         if (!remote || !ref) throw new GitFailure(`Tracked branch is not configured for '${name}'`);
         const before = await commitOf(root, 'refs/heads/' + name);
         if (name === current) {
-          const result = await stopping(root, ['pull', '--no-rebase', '--no-edit', remote, ref], { network: true });
-          if (!result.ok) return result;
+          const result = await stopping(root, ['pull', '--no-rebase', '--autostash', '--no-edit', remote, ref], { network: true });
+          if (!result.ok) return result; ({ kept } = result);
         } else await git(root, ['fetch', remote, '--recurse-submodules=no', `${ref}:refs/heads/${name}`], { network: true });
         if (before !== await commitOf(root, 'refs/heads/' + name)) changed++;
       }
-      return { ok: true, count: names.length, changed };
+      return { ok: true, ...kept ? { kept } : {}, count: names.length, changed };
     },
 
     // Update Project: the current branch takes what its remote branch has, by a merge, by a rebase, or becomes it.
@@ -421,10 +456,10 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
       if (how === 'reset') {
         await git(root, ['fetch', remote, '--recurse-submodules=no'], { network: true });
         result = { ok: true, ...await git(root, ['reset', '--hard', '@{upstream}']) };
-      } else result = await stopping(root, ['pull', how === 'rebase' ? '--rebase' : '--no-rebase', '--no-edit', remote, ref], { network: true });
+      } else result = await stopping(root, ['pull', how === 'rebase' ? '--rebase' : '--no-rebase', '--autostash', '--no-edit', remote, ref], { network: true });
       if (!result.ok) return result;
       const count = async args => (await read(root, args)).split(/\r?\n/).filter(Boolean).length;
-      return { ok: true, commits: await count(['rev-list', `${before}..HEAD`]), files: await count(['diff', '--name-only', before, 'HEAD', '--']) };
+      return { ok: true, ...result.kept ? { kept: result.kept } : {}, commits: await count(['rev-list', `${before}..HEAD`]), files: await count(['diff', '--name-only', before, 'HEAD', '--']) };
     },
 
     // Oldest first, as the commits came to be.
@@ -601,4 +636,4 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
   return api;
 }
 
-module.exports = { createActions, GitFailure };
+module.exports = { blockedIn, createActions, GitFailure };

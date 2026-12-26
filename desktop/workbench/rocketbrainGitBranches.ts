@@ -474,7 +474,7 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 				const { id } = found; let isUsed = false; const once = (work: () => void) => () => { if (!isUsed) { isUsed = true; work(); } };
 				host.notify('warning', amending ? 'Amend checks failed' : 'Commit checks failed', found.text, [{ title: amending ? 'Amend Anyway' : 'Commit Anyway', run: once(() => void run(push, true)) }, ...id ? [{ title: 'Show details', run: () => show(id) }] : []]); return;
 			}
-			made = await ask<{ id?: string }>('action', { name: 'commitFiles', args: { paths: files.flatMap(file => file.previous ? [file.path, file.previous] : [file.path]), add: files.filter(file => file.status === '?').map(file => file.path), message: text, amend: amending,
+			made = await ask<{ id?: string; kept?: { conflicts: string[] } }>('action', { name: 'commitFiles', args: { paths: files.flatMap(file => file.previous ? [file.path, file.previous] : [file.path]), add: files.filter(file => file.status === '?').map(file => file.path), message: text, amend: amending,
 				...commitAuthor.trim() ? { author: commitAuthor.trim() } : {}, signoff: signOff } });
 		} catch (failure) { host.notify('error', 'Commit failed', (failure as Error).message); return; }
 		finally { commit.disabled = commitPush.disabled = false; }
@@ -484,7 +484,7 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 		host.notify('info', files.length ? `${gitCount(files.length, 'file')} committed: ${summary}` : `Commit amended: ${summary}`);
 		// Amend gives the message from before it back; a commit ends the message of the changelist.
 		if (amending) { amend.checked = false; message.value = activeList().comment; } else { message.value = ''; typed = true; await keep(); }
-		tree.checked.clear(); before = new Set(); await reload();
+		window.actions.restored(made); tree.checked.clear(); before = new Set(); await reload();
 		// Nobody waits for these: they tell of themselves when they found something.
 		if (made?.id && paths.length && !isAnyway) void ask<GitCommitFound>('commitAfter', { paths, id: made.id, push }).then(({ id, text: words }) => {
 			if (id) host.notify('warning', 'Commit contains problems', words, [{ title: 'Show details', run: () => show(id) }, { title: 'Ignore', run: () => void ask('commitFound', { id }).catch(() => undefined) }]);

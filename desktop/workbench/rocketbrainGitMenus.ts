@@ -1,5 +1,5 @@
 import { confirmGitRemove, gitShortId, gitThrough, showGitAsk, showGitConfirm, showGitDefineRemote, showGitMessage, showGitNewBranch, showGitPatch,
-	showGitPush, showGitRebase, showGitRemotes, showGitRenameBranch, showGitReset, showGitRebaseRun, showGitResetHead, showGitRollback, showGitRun, showGitStash, showGitUpdate, showGitWorktree } from './rocketbrainGitDialogs.js';
+	showGitBlocked, showGitPush, showGitRebase, showGitRemotes, showGitRenameBranch, showGitReset, showGitRebaseRun, showGitResetHead, showGitRollback, showGitRun, showGitStash, showGitUpdate, showGitWorktree } from './rocketbrainGitDialogs.js';
 import { gitListKey, gitListsOf, showGitChangelist } from './rocketbrainGitChangelists.js';
 import type { GitChangelist } from './rocketbrainGitChangelists.js';
 import type { GitDialogHost, GitFile, GitPushInfo, GitRebaseRow, GitRemote } from './rocketbrainGitDialogs.js';
@@ -47,6 +47,9 @@ export interface GitPlace {
 	option(name: string, value?: unknown): unknown;
 }
 interface GitStopped { ok: boolean; during?: string | null; conflicts?: string[]; message?: string }
+// blocked: the files Git would not overwrite; kept: changes that were put aside and did not fit afterwards.
+interface GitAround { blocked?: { files: string[]; isUntracked: boolean }; kept?: { conflicts: string[] } }
+const gitNamed = (files: readonly string[]) => `${files.slice(0, 5).join(', ')}${files.length > 5 ? ` and ${files.length - 5} more` : ''}`;
 // Group by directory of the Conflicts dialog stays while the IDE runs.
 let conflictsGrouped = false;
 
@@ -58,14 +61,26 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 	const module = () => host.mode() === 'java' ? repo().name : undefined;
 	// Runs an action of the extension. A failure is told with Git's own words.
 	const act = async <T = object>(name: string, args: object, failed: string): Promise<T | undefined> => {
-		try { return await ask<T>('action', { name, args }); } catch (error) { host.notify('error', failed, (error as Error).message); return undefined; }
+		try {
+			const result = await ask<T & GitAround>('action', { name, args }); restored(result); return result;
+		} catch (error) { host.notify('error', failed, (error as Error).message); return undefined; }
+	};
+	// Tells of changes that were put aside and did not fit afterwards.
+	const restored = (result: GitAround | undefined) => {
+		if (result?.kept) host.notify('warning', 'Local changes were not restored', `They are kept in a stash.${result.kept.conflicts.length ? ` Conflicts in ${gitNamed(result.kept.conflicts)}` : ''}`, result.kept.conflicts.length ? [{ title: 'Resolve…', run: () => void conflicts() }] : []);
+	};
+	// The same for what Git refuses while changed files are in its way (Git Checkout Problem of the originals).
+	const around = async <T = object>(name: string, args: object, failed: string, operation: 'Checkout' | 'Merge'): Promise<T | undefined> => {
+		const result = await act<T & GitAround>(name, args, failed); if (!result?.blocked) return result; const { files, isUntracked } = result.blocked;
+		if (isUntracked) { host.notify('error', `Untracked Files Prevent ${operation}`, `Git does not know ${gitNamed(files)}. Move or commit ${files.length === 1 ? 'it' : 'them'} first.`); return undefined; }
+		const how = await showGitBlocked(host, { operation, files }); return how && await act<T>(name, { ...args, how }, failed);
 	};
 	// Merge, rebase, cherry-pick and revert can stop at conflicts. They go on, or back, from the message.
 	const went = (result: GitStopped | undefined, failed: string): boolean => {
 		if (!result) return false;
 		if (result.ok) return true;
 		const files = result.conflicts ?? [];
-		host.notify('warning', failed, files.length ? `Conflicts in ${files.slice(0, 5).join(', ')}${files.length > 5 ? ` and ${files.length - 5} more` : ''}` : result.message, [
+		host.notify('warning', failed, files.length ? `Conflicts in ${gitNamed(files)}` : result.message, [
 			...files.length ? [{ title: 'Resolve…', run: () => void conflicts() }] : [],
 			{ title: 'Continue', run: () => void proceed() }, { title: 'Abort', run: () => void abort() }]);
 		return false;
@@ -111,14 +126,14 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 	};
 
 	const checkout = async (kind: 'local' | 'remote' | 'tag' | 'commit', name: string) => {
-		const result = await act<{ name: string }>('checkout', { kind, name }, `Couldn't checkout ${kind === 'commit' ? gitShortId(name) : name}`);
+		const result = await around<{ name: string }>('checkout', { kind, name }, `Couldn't checkout ${kind === 'commit' ? gitShortId(name) : name}`, 'Checkout');
 		if (result) host.notify('info', `Checked out ${kind === 'commit' ? gitShortId(name) : result.name}`);
 		return !!result;
 	};
 	const newBranch = async (from?: string, shown = from) => {
 		const choice = await showGitNewBranch(host, { from: shown, name: from ? shown!.replace(/^HEAD$/, '') && repo().refs.remote.some(item => item.name === from) ? from.split('/').slice(1).join('/') : repo().refs.local.some(item => item.name === from) ? from : '' : repo().refs.branch ?? '', existing: names() });
 		if (!choice) return;
-		const result = await act('newBranch', { ...choice, from }, `Couldn't create ${choice.name}`);
+		const result = await around('newBranch', { ...choice, from }, `Couldn't create ${choice.name}`, 'Checkout');
 		if (result) host.notify('info', choice.checkout ? `Checked out new branch ${choice.name}` : `Branch ${choice.name} was created`);
 	};
 	const newTag = async (commit: string) => {
@@ -149,7 +164,7 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 			}
 		}
 	};
-	const merge = (name: string) => act<GitStopped & { nothing: boolean }>('merge', { name }, 'Merge failed').then(result => merged(result, name));
+	const merge = (name: string) => around<GitStopped & { nothing: boolean }>('merge', { name }, 'Merge failed', 'Merge').then(result => merged(result, name));
 	const merged = (result: (GitStopped & { nothing: boolean }) | undefined, name: string) => {
 		if (!went(result, 'Merge stopped')) return;
 		if (result!.nothing) { host.notify('info', 'Already up-to-date'); return; }
@@ -157,7 +172,7 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 		host.notify('info', `Merged ${name} to ${current()}`, undefined, local ? [{ title: `Delete ${name}`, run: () => void remove([{ kind: 'local', name }]) }] : []);
 	};
 	const rebase = async (onto: string) => { const branch = current(); if (went(await act<GitStopped>('rebase', { onto }, 'Rebase failed'), 'Rebase stopped')) host.notify('info', `Rebased ${branch} on ${onto}`); };
-	const checkoutRebase = async (kind: string, name: string) => { const onto = current(); if (went(await act<GitStopped>('checkoutRebase', { kind, name, onto }, 'Rebase failed'), 'Rebase stopped')) host.notify('info', `Checked out ${name} and rebased it on ${onto}`); };
+	const checkoutRebase = async (kind: string, name: string) => { const onto = current(); if (went(await around<GitStopped>('checkoutRebase', { kind, name, onto }, 'Rebase failed', 'Checkout'), 'Rebase stopped')) host.notify('info', `Checked out ${name} and rebased it on ${onto}`); };
 	const pull = async (name: string, byRebase: boolean) => {
 		const result = await act<GitStopped & { nothing: boolean }>('pull', { name, rebase: byRebase }, 'Pull failed');
 		if (went(result, 'Pull stopped')) host.notify('info', result!.nothing ? 'All files are up-to-date' : `Pulled ${name} into ${current()}`);
@@ -361,7 +376,7 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 			branch: { value: refs.branch ?? '', list: [...refs.local.map(item => item.name), ...refs.remote.map(item => item.name)] },
 			options: { title: 'Add Merge Options', rows: gitMergeOptions, apart: gitMergeApart, message: '-m' } });
 		if (!choice) return;
-		const result = await act<GitStopped & { nothing: boolean }>('mergeWith', { name: choice.branch, options: choice.options, message: choice.message }, 'Merge failed');
+		const result = await around<GitStopped & { nothing: boolean }>('mergeWith', { name: choice.branch, options: choice.options, message: choice.message }, 'Merge failed', 'Merge');
 		if (gitStaging(choice.options)) went(result, 'Merge stopped'); else merged(result, choice.branch);
 	};
 	const rebaseDialog = async () => {
@@ -409,7 +424,7 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 			diff: file => void ask('diff', { file, left: 'HEAD', local: true, title: file.path.split('/').at(-1) }).catch(error => host.notify('error', 'The file could not be compared', error.message)) });
 		if (choice) await act('rollback', choice, 'The changes could not be rolled back');
 	};
-	return { abort, abortMerge, abortCherryPick, continueRebase, skipCommit, abortRebase, conflicts, addFile, addFolder, ignoreFile, currentRevision, rollbackDialog, checkout, cherryPick, commitMenu, copyRevision, current, deletable, fetch, fileDiff, throughDiff, localRequest, fileMenu, local, newBranch, newTag, proceed, push, refMenu, refsMenu, remotes, remoteGroupMenu, remoteMenu, remove, rename, reword,
+	return { abort, abortMerge, abortCherryPick, continueRebase, skipCommit, abortRebase, conflicts, addFile, addFolder, ignoreFile, currentRevision, rollbackDialog, checkout, cherryPick, commitMenu, copyRevision, current, deletable, fetch, fileDiff, throughDiff, localRequest, fileMenu, local, newBranch, newTag, proceed, push, refMenu, refsMenu, remotes, remoteGroupMenu, remoteMenu, remove, restored, rename, reword,
 		pullDialog, mergeDialog, rebaseDialog, resetHead, stashDialog, currentFileDiff,
 		take, updatable, update, updateProject, worktree, checkoutRevision: async () => {
 			const text = await showGitAsk(host, { title: 'Checkout', caption: 'Enter reference (branch, tag) name or commit hash:', width: 326 }); if (!text) return;

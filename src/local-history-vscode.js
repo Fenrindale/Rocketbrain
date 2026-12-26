@@ -218,12 +218,14 @@ function registerLocalHistory(vscode, { context, limits, settle = SETTLE, start 
     const { start, end, isEmpty } = editor.selection, last = !isEmpty && end.character === 0 && end.line > start.line ? end.line : end.line + 1;
     return show(editor.document.uri, { lines: [start.line, last] });
   };
+  const saves = new Set(), written = async () => { await Promise.all(saves); for (const found of stores.values()) await flush(found); };
   for (const [id, work] of Object.entries({
     show: run(async given => show(uriOf(given) ?? inEditor())), showSelection: run(async () => selection()), putLabel: run(async given => label(given)), ask,
+    // Git asks for this before it writes over files: what was saved a moment ago is written down first.
+    keep: written,
     showProject: run(async () => { const folder = workspace.workspaceFolders?.find(({ uri }) => uri.scheme === 'file'); if (!folder) throw Error('Open a project first.'); return show(folder.uri); })
   })) disposables.push(commands.registerCommand(`rocketbrain.localHistory.${id}`, work));
 
-  const saves = new Set();
   const created = files => together(files, several(files, 'Create'));
   // New makes its files without the editor, which tells of its own ones only.
   disposables.push(commands.registerCommand('rocketbrain.localHistory.created', async files => { if (files?.length) await created(files); }),
@@ -235,7 +237,7 @@ function registerLocalHistory(vscode, { context, limits, settle = SETTLE, start 
   folders();
   // The first look at a folder writes nothing down, so it is taken while the folder is empty.
   for (const folder of made) void stores.get(fold(folder))?.history.scan().catch(error => console.error('Local History:', error));
-  return { mark, folders, flush: async () => { await Promise.all(saves); for (const found of stores.values()) await flush(found); }, storeOf: file => storeOf(file)?.history,
+  return { mark, folders, flush: written, storeOf: file => storeOf(file)?.history,
     dispose: async () => { for (const one of disposables) one.dispose(); await Promise.all([...stores.values()].map(close)); } };
 }
 
