@@ -6,6 +6,7 @@ const { tableInventory, buildDiagram, linkedCatalog, defaultLayout, normalizeLay
 const { diagramHtml } = require('./schema-erd-view');
 const { crossLogicalKey, maxCrossLogical, maxPairs, compatibleColumns, sameMapping, readSaved } = require('./cross-schema-logical');
 const { subjectAt } = require('./live/console-completion');
+const { rowAction } = require('./row-action');
 
 const layoutsKey = 'rocketbrain.schemaDiagram.layouts.v1';
 const maxSavedScopes = 24;
@@ -577,11 +578,14 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
     return { focus: tableNamed(database.catalogSnapshot(), name) };
   }
   const shown = (open, from) => async item => {
-    try { const { focus, source, title } = await from(item); return await open({ focus, source, title, allowPrompt: true }); }
+    // Undefined where the user connected no source, or was told already why it could not be.
+    try { const found = await from(item); if (!found) return; const { focus, source, title } = found; return await open({ focus, source, title, allowPrompt: true }); }
     catch (error) { if (!disposed) await vscode.window.showErrorMessage('Rocketbrain Diagram: ' + error.message); }
   };
-  subscriptions.push(vscode.commands.registerCommand('rocketbrain.schema.diagram', shown(openDiagram, target)));
-  subscriptions.push(vscode.commands.registerCommand('rocketbrain.schema.diagramPopup', shown(openPopup, target)));
+  // A diagram is one of the source in front, so that of a row comes there first.
+  const fromRow = id => rowAction(database, id, target), diagram = 'rocketbrain.schema.diagram', popup = 'rocketbrain.schema.diagramPopup';
+  subscriptions.push(vscode.commands.registerCommand(diagram, shown(openDiagram, fromRow(diagram))));
+  subscriptions.push(vscode.commands.registerCommand(popup, shown(openPopup, fromRow(popup))));
   subscriptions.push(vscode.commands.registerCommand('rocketbrain.schema.editorDiagram', shown(openDiagram, fromEditor)));
   subscriptions.push(vscode.commands.registerCommand('rocketbrain.schema.editorDiagramPopup', shown(openPopup, fromEditor)));
   subscriptions.push(vscode.commands.registerCommand('rocketbrain.schema.logicalAcrossSchemas', async () => {

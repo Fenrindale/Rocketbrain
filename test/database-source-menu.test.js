@@ -48,7 +48,14 @@ test('SQL Scripts runs a script on the data source; the rows Rocketbrain cannot 
   for (const viewItem of [sqlite, maria]) {
     const rows = shown(spec.items, viewItem), scripts = rows.find(row => row !== '-' && row.t === 'SQL Scripts').s, actions = rows.find(row => row !== '-' && row.t === 'Object Actions').s;
     assert.deepEqual(scripts.map(row => row === '-' ? '-' : [row.t, row.k ?? '', row.c ?? '']), [['SQL Generator…', 'Ctrl+Alt+G', ''],
-      ['Generate DDL to Clipboard', 'Ctrl+Alt+Shift+G', ''], '-', ['Run SQL Script…', '', 'rocketbrain.sql.runScriptOnSource']]);
+      ['Generate DDL to Clipboard', 'Ctrl+Alt+Shift+G', 'rocketbrain.db.explorer.copyDdl'], '-', ['Run SQL Script…', '', 'rocketbrain.sql.runScriptOnSource']]);
     assert.deepEqual(actions, [{ t: 'Truncate…' }]);
   }
+});
+
+test('a row is on for the data sources whose key does something, and off for one that was never read', () => {
+  const never = 'rocketbrain.connectionProfile', inside = (...titles) => { let rows = spec.items, found; for (const title of titles) { found = rows.find(row => row.t === title); rows = found.s; } return found; };
+  const isOn = ({ c, e }, viewItem) => Boolean(c) && (!e || (/ == /u.test(e) ? e === `viewItem == ${viewItem}` : holds(e, viewItem)));
+  for (const [titles, wanted] of [[['Quick Documentation'], [true, true, false]], [['SQL Scripts', 'Generate DDL to Clipboard'], [false, true, false]], [['Tools', 'Add Bookmark'], [true, true, true]]]) assert.deepEqual([sqlite, maria, never].map(viewItem => isOn(inside(...titles), viewItem)), wanted, titles.at(-1));
+  assert.deepEqual([inside('Tools', 'Add Bookmark').c, inside('Tools', 'Add Bookmark').k], ['rocketbrain.db.tree.key.bookmark', 'F11']);
 });

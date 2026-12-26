@@ -36,7 +36,7 @@ function migrationChoice(plan){
   id:plan.id};
 }
 
-function registerSchemaComparison(context,vscode,{capture,chooseOrigin,prepare,apply:applyPrepared,discard,prepareRebuild,applyRebuild:applyPreparedRebuild,recoverRebuild:recoverPrepared,listRecoveries:readRecoveries,discardRebuild}={}){
+function registerSchemaComparison(context,vscode,{capture,chooseOrigin,prepare,apply:applyPrepared,discard,prepareRebuild,applyRebuild:applyPreparedRebuild,recoverRebuild:recoverPrepared,listRecoveries:readRecoveries,discardRebuild,ofRow=(id,action)=>action}={}){
  const comparisons=new Map(),plans=new Map(),applications=new Map(),rebuildApplications=new Map(),reports=new Map(),controllers=new Set(),operations=new Set(),subscriptions=[];let closed=false;
  const trusted=()=>{if(closed)throw new Error('Schema comparison is closed.');if(!vscode.workspace.isTrusted){for(const application of applications.values()){const task=Promise.resolve().then(()=>discard?.(application.reviewId));operations.add(task);void task.finally(()=>operations.delete(task)).catch(()=>{});}for(const application of rebuildApplications.values()){const task=Promise.resolve().then(()=>discardRebuild?.(application.reviewId));operations.add(task);void task.finally(()=>operations.delete(task)).catch(()=>{});}rebuildApplications.clear();applications.clear();plans.clear();comparisons.clear();throw new Error('Trust the workspace before inspecting database schemas.');}};
  function scopeOptions(snapshot){return snapshot.scope.kind==='selected-tables'?{tables:snapshot.scope.tables}:{};}
@@ -324,7 +324,9 @@ function registerSchemaComparison(context,vscode,{capture,chooseOrigin,prepare,a
  function command(name,fn){subscriptions.push(vscode.commands.registerCommand(name,async()=>{try{return await fn();}catch(error){if(!closed)await vscode.window.showErrorMessage('Rocketbrain Schema: '+error.message);}}));}
  command('rocketbrain.schema.saveSnapshot',saveSnapshotCommand);command('rocketbrain.schema.compareSnapshot',compareCommand);
  command('rocketbrain.schema.compareSavedSnapshots',compareSavedSnapshots);
- command('rocketbrain.schema.compareOriginProfile',compareOriginProfile);
+ // From a row of Database Explorer the schema of that row is compared: its source comes to the front first.
+ const compareRow=ofRow('rocketbrain.schema.compareOriginProfile',()=>compareOriginProfile());
+ subscriptions.push(vscode.commands.registerCommand('rocketbrain.schema.compareOriginProfile',async row=>{try{return await compareRow(row);}catch(error){if(!closed)await vscode.window.showErrorMessage('Rocketbrain Schema: '+error.message);}}));
  command('rocketbrain.schema.openMigrationDraft',async()=>{
   trusted();
   const choices=[...plans.values()].filter(plan=>plan.format==='RocketbrainSchemaMigrationPlan').reverse().map(migrationChoice);

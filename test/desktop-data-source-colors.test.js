@@ -266,6 +266,28 @@ test('a row below a data source keeps a color of its own with the rows above it,
   assert.equal(changes, 5, 'nothing below the row: nothing changes');
 });
 
+test('the color of a row that got another id goes with it, and so do the rows above that are kept with a color', async () => {
+  const saved = new Map(), state = { get: (key, fallback) => saved.has(key) ? saved.get(key) : fallback, update: async (key, value) => { saved.set(key, value); } };
+  const rows = createRowColors(state), table = '["k","shop","orders"]', folder = '["k","crm","table"]', source = 'profile:a';
+  await rows.set(`${table}/columns/column:1`, 'red', [`${table}/columns`, table, source]);
+  await rows.set('["k","crm","table","people"]', 'teal', [folder, source]);
+  await rows.set(folder, 'blue', [source]);
+  assert.deepEqual([rows.ids().has(folder), rows.ids().has(source), rows.ids().has('elsewhere')], [true, true, false]);
+  let changes = 0; rows.onDidChange(() => { changes++; });
+  await rows.move(`${table}/columns/column:1`, `${table}/columns/column:note`);
+  assert.deepEqual([rows.get(`${table}/columns/column:1`), rows.get(`${table}/columns/column:note`)], [undefined, 'red']);
+  await rows.move(folder, '["k","crm","active-kind","table"]'); await rows.move('["k","crm","table","people"]', '["k","crm","people"]');
+  assert.deepEqual(saved.get(ROW_STORAGE_KEY)['["k","crm","people"]'], { color: 'teal', above: ['["k","crm","active-kind","table"]', source] });
+  assert.equal(changes, 3);
+  await rows.move('elsewhere', 'other'); await rows.move(folder, folder); assert.equal(changes, 3, 'nothing to move, nothing written');
+  // Apply to Children of the folder still finds the table below it.
+  await rows.clearBelow('["k","crm","active-kind","table"]');
+  assert.deepEqual([rows.get('["k","crm","people"]'), rows.get('["k","crm","active-kind","table"]')], [undefined, 'blue']);
+  // The new id has a colour of its own: that one was set later.
+  await rows.set('one', 'green', []); await rows.set('two', 'gray', []); await rows.move('one', 'two');
+  assert.deepEqual([rows.get('one'), rows.get('two')], [undefined, 'gray']);
+});
+
 test('a row below a data source shows its own color, the rows below it take it, and Auto shows the one above again', () => {
   const { workbench, send, element } = setup();
   const hook = workbench.drawn;

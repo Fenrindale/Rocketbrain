@@ -112,7 +112,7 @@ test('Deactivate waits for what runs in its own data source only', async t => {
   const query = hold('A', SLOW), running = window.execute(own); await query.begun();
   const press = async () => (await window.watch(async () => window.run('rocketbrain.db.explorer.disconnectSource', await window.row('A')))).said; assert.match((await press()).join(), /Finish the database operation before disconnecting/u); assert.equal((await window.source('A')).active, true);
   query.goOn(); await running; const elsewhere = hold('B', SLOW), going = window.execute(other); await elsewhere.begun();
-  assert.deepEqual(await press(), []); assert.equal((await window.source('A')).active, false);
+  assert.deepEqual(await press(), []); assert.equal(window.database.sources.isConnected(window.idOf('A')), false);
   elsewhere.goOn(); assert.deepEqual(await going, { rows: [['1']] });
 });
 

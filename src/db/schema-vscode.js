@@ -95,6 +95,7 @@ function registerSchemaRename(context,vscode,{database,sqlAnalysis}={}) {
       trusted();const catalog=database.catalogSnapshot();if(!catalog)throw new Error('Connect to MySQL or MariaDB first.');
       item?.assertSource?.();
       if(item?.database&&item.database!==catalog.database)throw new Error('The selected SQL object belongs to a different database.');
+      if(item?.schemaName!==undefined&&item.schemaName!==catalog.database)throw new Error('The selected SQL object belongs to a different database.');
       const tables=(catalog.tables||[]).filter(table=>table.kind==='table'||!table.kind);
       const selected=item?.table?.name?tables.find(table=>table.name===item.table.name):await vscode.window.showQuickPick(tables.map(table=>({label:table.name,table})),{title:'Choose a table to rename'}).then(value=>value?.table);
       if(!selected)return;

@@ -8,6 +8,7 @@ const { checkPackage, contained, physicalDirectory, validIdentifier, writeTempla
 const { buildFingerprint, local } = require('../java/workbench-model');
 const { analyzeJavaSources } = require('../java/signature-compiler');
 const { defaultEntityName, inspectTable, planEntity } = require('./entity-scaffold');
+const { rowAction } = require('../db/row-action');
 const { MAX_RELATIONSHIPS, CROSS, SELF } = require('./entity-relationships');
 const { INVERSE, THROUGH, relationshipRequests } = require('./entity-collection-relationships');
 const { captureRelationshipSources, chooseableDeclarations } = require('./entity-relationship-sources');
@@ -368,7 +369,8 @@ function registerEntityScaffolding(context, vscode, { database, java }) {
       return record.output.text;
     }
   }), vscode.commands.registerCommand(GENERATE_ENTITY, async argument => {
-    try { return await generate(argument); }
+    // The entity is made from the source in front, so that of a row of Database Explorer comes there first.
+    try { return await rowAction(database, GENERATE_ENTITY, generate)(argument); }
     catch (error) { await vscode.window.showErrorMessage(error.message); }
   }));
   const existing = registerExistingEntityRelationships(context, vscode, {

@@ -3,9 +3,12 @@
 // The keys that DataGrip answers on a row of Database Explorer (docs/desktop-04920-explorer-row-keys.md). The keys themselves are in
 // desktop/keyboard-defaults.cjs. A row a key has nothing for stays as it is.
 
+const { keptTableDdl, LAST_READ } = require('./kept-table-ddl');
+const { mysqlName } = require('./mysql-ddl');
+const { sourceIdOfRow } = require('./row-action');
 const { treePlace } = require('./tree-place');
 const { targetOf } = require('./tree-objects');
-const { isConnectedSource, notConnected, rowSource } = require('./row-source');
+const { rowSource } = require('./row-source');
 const { validBookmark } = require('./row-bookmark');
 const { selectIn: chooseIn } = require('./select-in');
 
@@ -42,10 +45,21 @@ function registerTreeKeys(vscode, { database, dbConnections, treeObjects, defini
   }
   const openConsole = id => execute('rocketbrain.db.files.openDefaultConsole', { profileId: id });
 
+  /**
+   * The statement of a table, or of a part of one, out of what was read last of a MySQL or MariaDB source without a connection. Undefined where the server has to be asked, which connects its
+   * source: for views, routines and triggers, and for a table that was not read whole.
+   */
+  async function keptText(row, target) {
+    const { sources } = database; if (!sources || treePlace(row).family !== 'mysql') return undefined;
+    const id = sourceIdOfRow(sources, row), { kind, schema, name, table, tableKind } = target; if (sources.record(id).db || (table === undefined ? kind : tableKind) !== 'table') return undefined;
+    const catalog = await sources.load(id, schema); if (!catalog) return undefined;
+    const text = keptTableDdl(catalog, table ?? name, { heading: false, prefix: `${mysqlName(schema, catalog.dialect)}.`, ...table !== undefined && { only: target } })?.text;
+    return text && (table === undefined ? LAST_READ + text : text);
+  }
   /** Quick Definition: the statements that make the object, in a popup below the row. A data source has none, and a schema says so. */
   async function definition(row) {
     const kind = kindOf(row); if (!kind || ['folder', 'group'].includes(kind)) return;
-    const source = sourceOf(row), text = kind === 'source' ? '' : kind === 'schema' ? NO_TEXT : await treeObjects.definitionText(row), target = kind === 'source' ? undefined : targetOf(row);
+    const source = sourceOf(row), target = kind === 'source' ? undefined : targetOf(row), text = kind === 'source' ? '' : kind === 'schema' ? NO_TEXT : await keptText(row, target) ?? await treeObjects.definitionText(row);
     if (typeof text !== 'string') throw Error('There is no definition of this object.');
     await definitions.show({ source: source.name, name: String(row.label?.label ?? row.label), kind: target?.kind ?? kind, text, ...['object', 'part'].includes(kind) && { open: () => treeObjects.goToDdl(row) } }, true);
   }
@@ -87,8 +101,9 @@ function registerTreeKeys(vscode, { database, dbConnections, treeObjects, defini
     if (['procedure', 'function'].includes(kind)) return dbConnections.revealSource?.(source);
     const object = { schema, name: table ?? name, kind: table === undefined ? kind : tableKind ?? 'table' }, options = kind === 'column' ? { column: name } : {}, own = live()?.find(source);
     if (own) return live().openTable(own, object, undefined, options);
-    if (!isConnectedSource(database, source)) { const saved = savedSource(source); throw saved ? notConnected(saved.profile.name) : Error(`${sourceName} is not among the data sources any more.`); }
-    return database.openMysqlObjectData(object, undefined, options);
+    if (!database.sources?.has(source)) throw Error(`${sourceName} is not among the data sources any more.`);
+    // The tab connects its source, and says itself why that failed.
+    return database.openMysqlObjectData(object, undefined, { ...options, sourceId: source });
   }
 
   const actions = { definition, showSource, newWindow, selectIn, refactorThis, properties, jump, usageSettings, bookmark: marked(row => execute('rocketbrain.bookmarks.toggleResource', row)), assignBookmark: marked(row => execute('rocketbrain.bookmarks.assignResource', row)) };

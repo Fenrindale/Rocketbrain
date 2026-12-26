@@ -21,7 +21,7 @@ function patchSchemaCountAction(source, compiled = false) {
       'let t=_(e,E("")),i=this.labels.create(e,{supportHighlights:!0,hoverDelegate:this._hoverDelegate}),n=IC(i.element,E(".custom-view-tree-node-item-icon")),s=_(i.element,E("button.rb-schema-count-action")),r=_(i.element,E(".actions")),a=new fo(r,{actionViewItemProvider:this.actionViewItemProvider});s.type="button",s.hidden=!0,s.title="Click here to display other schemas",s.onpointerdown=v=>v.stopPropagation(),s.onmousedown=v=>v.stopPropagation(),s.ondblclick=v=>v.stopPropagation(),s.onkeydown=v=>{(v.key==="Enter"||v.key===" ")&&v.stopPropagation()};return{resourceLabel:i,icon:n,checkboxContainer:t,actionBar:a,schemaCount:s,container:e}');
     source = replaceOne(source,
       'y=this.getHover(a?.label,r,n);i.actionBar.clear()',
-      'y=this.getHover(a?.label,r,n),rbSchemaCount=this.treeViewId==="rocketbrain.databases"&&/ProfileActive$/.test(n.contextValue??"")&&/^\\d+(?: of (?:\\d+|\\?))?$/.test(c??""),rbSchemaAction=rbSchemaCount?this.menus.getResourceActions([n]).find(v=>v.id==="rocketbrain.db.explorer.selectSchema"):void 0,rbDescription=rbSchemaCount?void 0:c;i.actionBar.clear()');
+      'y=this.getHover(a?.label,r,n),rbSchemaCount=this.treeViewId==="rocketbrain.databases"&&/ProfileActive$/.test(n.contextValue??"")&&/^\\d+(?: of (?:\\d+\\+?|\\?))?$/.test(c??""),rbSchemaAction=rbSchemaCount?this.menus.getResourceActions([n]).find(v=>v.id==="rocketbrain.db.explorer.selectSchema"):void 0,rbDescription=rbSchemaCount?void 0:c;i.actionBar.clear()');
     source = replaceOne(source, 'setResource({name:p,description:c,resource:R}', 'setResource({name:p,description:rbDescription,resource:R}');
     source = replaceOne(source, 'setResource({name:p,description:c},{title:y', 'setResource({name:p,description:rbDescription},{title:y');
     source = replaceOne(source,
@@ -44,7 +44,7 @@ function patchSchemaCountAction(source, compiled = false) {
     '\t\treturn { resourceLabel, icon, checkboxContainer, actionBar, schemaCount, container };');
   source = replaceOne(source,
     '\t\tconst title = this.getHover(treeItemLabel?.label, resource, node);',
-    "\t\tconst title = this.getHover(treeItemLabel?.label, resource, node);\n\t\tconst hasSchemaCount = this.treeViewId === 'rocketbrain.databases'\n\t\t\t&& /ProfileActive$/.test(node.contextValue ?? '')\n\t\t\t&& /^\\d+(?: of (?:\\d+|\\?))?$/.test(description ?? '');\n\t\tconst schemaSelectAction = hasSchemaCount\n\t\t\t? this.menus.getResourceActions([node]).find(action => action.id === 'rocketbrain.db.explorer.selectSchema') : undefined;\n\t\tconst displayDescription = hasSchemaCount ? undefined : description;");
+    "\t\tconst title = this.getHover(treeItemLabel?.label, resource, node);\n\t\tconst hasSchemaCount = this.treeViewId === 'rocketbrain.databases'\n\t\t\t&& /ProfileActive$/.test(node.contextValue ?? '')\n\t\t\t&& /^\\d+(?: of (?:\\d+\\+?|\\?))?$/.test(description ?? '');\n\t\tconst schemaSelectAction = hasSchemaCount\n\t\t\t? this.menus.getResourceActions([node]).find(action => action.id === 'rocketbrain.db.explorer.selectSchema') : undefined;\n\t\tconst displayDescription = hasSchemaCount ? undefined : description;");
   source = replaceOne(source,
     'setResource({ name: label, description, resource: labelResource }',
     'setResource({ name: label, description: displayDescription, resource: labelResource }');

@@ -25,11 +25,12 @@ function answerQuestions(db) {
   db._metadataSession = { connection: {} };
   db._metadataQuery = async (sql, values) => {
     if (sql === 'SELECT VERSION(), DATABASE()') return { rows: [[server.version, config.database]] };
-    const list = /^SELECT \w+,\w+ FROM information_schema\.(\w+) /u.exec(sql), show = /^SHOW CREATE (?:TABLE|VIEW) `(.+)`\.`(.+)`$/u.exec(sql), one = /^SELECT \w+ FROM information_schema\.\w+ .* LIMIT 2$/u.test(sql);
+    const list = /^SELECT \w+,\w+ FROM information_schema\.(\w+) /u.exec(sql), show = /^SHOW CREATE (?:TABLE|VIEW) `(.+)`\.`(.+)`$/u.exec(sql), isView = sql.startsWith('SHOW CREATE VIEW'), one = /^SELECT \w+ FROM information_schema\.\w+ .* LIMIT 2$/u.test(sql);
     if (!list && !show && !one) return plain(sql, values);
     if (list) server.asked.push(list[1] === 'SCHEMATA' ? 'schemas' : `list ${values[0]} ${kindOf(sql) ?? list[1].toLowerCase()}`);
     if (show) server.asked.push(`show ${show[1]}.${show[2]}`);
     await server.pass('question');
+    if (isView) return { columns: ['View', 'Create View'], rows: [[show[2], `CREATE ALGORITHM=UNDEFINED DEFINER=\`root\`@\`localhost\` SQL SECURITY DEFINER VIEW \`${show[1]}\`.\`${show[2]}\` AS select 1 AS \`${config.host.split('.')[0]}_id\``]] };
     if (show) return { columns: ['Table', 'Create Table'], rows: [[show[2], `CREATE TABLE \`${show[2]}\` (\`${config.host.split('.')[0]}_id\` int NOT NULL)`]] };
     if (one) return { rows: objects(values[0], kindOf(sql)).filter(({ name }) => name === values[1]).map(({ name }) => [name]) };
     const after = values.at(-1), names = list[1] === 'SCHEMATA' ? Object.keys(server.schemas).map(name => [name, name]) : objects(values[0], kindOf(sql)).map(({ name }) => [values[0], name]);
@@ -37,18 +38,9 @@ function answerQuestions(db) {
   };
 }
 
-/**
- * Data sources as in fakeSources, and the window: { catalog, objects, vscode, memento, contents, picks, asks, errors, told, shown, opened, run(command, argument), text(uri) }.
- *   picks   what the user takes from the next lists: labels, or a function of the choices. Without one the list is closed
- *   asks    the lists that were opened: { title, placeHolder, labels, picked }
- *   told    the texts of the failures that a balloon showed already
- */
-function catalogWindow({ memento = newMemento(), isPlain = false, ...given } = {}) {
-  let shownStore; const contents = createSourceContents();
-  const fake = fakeSources({ ...given, contents, shownStore: { get: id => shownStore.get(id), set: (id, names) => shownStore.set(id, names) } }), { sources, state } = fake;
-  shownStore = createShownSchemas({ memento, recordOf: id => sources.record(id) });
-  sources.onDidChange(({ sourceId, kind }) => { if (kind === 'connected') answerQuestions(sources.record(sourceId).db); });
-  const commands = new Map(), picks = [], asks = [], errors = [], told = [], shown = [], opened = [], providers = new Map(), nothing = () => ({ dispose() {} });
+/** The editor these modules stand in: { vscode, commands, picks, asks, errors, shown, opened, text(uri) }. See catalogWindow for the lists; `commands` has what was registered, by its id. */
+function newEditor() {
+  const commands = new Map(), picks = [], asks = [], errors = [], shown = [], opened = [], providers = new Map(), nothing = () => ({ dispose() {} });
   const uriOf = parts => ({ ...parts, toString: () => [parts.scheme, ':', parts.path, parts.query && `?${parts.query}`, parts.fragment && `#${parts.fragment}`].filter(Boolean).join('') });
   const placeAt = (text, offset) => { const lines = text.slice(0, offset).split('\n'); return { line: lines.length - 1, character: lines.at(-1).length }; };
   const textOf = uri => providers.get(uri.scheme).provideTextDocumentContent(uri);
@@ -66,14 +58,29 @@ function catalogWindow({ memento = newMemento(), isPlain = false, ...given } = {
       async showTextDocument(document, options) { shown.push([document.uri.path, options?.selection?.start]); vscode.window.activeTextEditor = { document }; return { document }; } },
     commands: { registerCommand(id, action) { commands.set(id, action); return nothing(); }, executeCommand: async (id, ...values) => { opened.push([id, ...values]); } }, languages: { registerReferenceProvider: nothing }, env: {}
   };
+  return { vscode, commands, picks, asks, errors, shown, opened, text: textOf };
+}
+
+/**
+ * Data sources as in fakeSources, and the window: { catalog, objects, vscode, memento, contents, picks, asks, errors, told, shown, opened, run(command, argument), text(uri) }.
+ *   picks   what the user takes from the next lists: labels, or a function of the choices. Without one the list is closed
+ *   asks    the lists that were opened: { title, placeHolder, labels, picked }
+ *   told    the texts of the failures that a balloon showed already
+ */
+function catalogWindow({ memento = newMemento(), isPlain = false, ...given } = {}) {
+  let shownStore; const contents = createSourceContents(), told = [];
+  const fake = fakeSources({ ...given, contents, shownStore: { get: id => shownStore.get(id), set: (id, names) => shownStore.set(id, names) } }), { sources, state } = fake;
+  shownStore = createShownSchemas({ memento, recordOf: id => sources.record(id) });
+  sources.onDidChange(({ sourceId, kind }) => { if (kind === 'connected') answerQuestions(sources.record(sourceId).db); });
+  const { vscode, commands, picks, asks, errors, shown, opened, text } = newEditor();
   const front = () => sources.front(), database = { sources, catalogSnapshot: () => front()?.metadata ?? undefined, activeConnectionProfile: () => front()?.connectedProfile ?? null,
     toldFailures: () => ({ mark: () => told.length, isTold: (error, since) => told.slice(since).includes(error.message) }),
-    async openMysqlObjectData(object) { opened.push(['data', front()?.id, object]); return 'rows'; } };
+    async openMysqlObjectData(object, _where, { sourceId = front()?.id } = {}) { opened.push(['data', sourceId, object]); return 'rows'; } };
   const objects = registerObjectSources(vscode, { database, desktop: !isPlain, savedSourceCount: () => fake.rows.length });
   const catalog = registerSchemaCatalog({ workspaceState: memento }, vscode, { database, objectSources: objects });
-  return { ...fake, state, contents, memento, vscode, objects, catalog, picks, asks, errors, told, shown, opened, run: (id, argument) => commands.get(id)(argument), text: textOf,
+  return { ...fake, state, contents, memento, vscode, objects, catalog, picks, asks, errors, told, shown, opened, run: (id, argument) => commands.get(id)(argument), text,
     /** What the server of a letter was asked since the last look. */
     questions: letter => fake.servers[letter].asked?.splice(0) ?? [], dispose() { catalog.dispose(); objects.dispose(); return sources.dispose(); } };
 }
 
-module.exports = { catalogWindow, newMemento };
+module.exports = { answerQuestions, catalogWindow, newEditor, newMemento };

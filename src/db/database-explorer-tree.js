@@ -4,8 +4,24 @@ const { createTreeRows } = require('./source-tree');
 const { defaults } = require('./explorer-view-options');
 const { mysqlDetail } = require('./mysql-tree-detail');
 const { isSourceRow } = require('./row-source');
-const { treePlace, placeValue } = require('./tree-place');
+const { treePlace, placeValue, upwards } = require('./tree-place');
+const { createRowColors } = require('./data-source-colors');
+const { catalogBinding, createKeptRows } = require('./kept-rows');
+const { addressOf } = require('./live-row');
+const { createOpenRows } = require('./open-rows');
 
+/** Whether the row at an address of db/live-row.js may stand below this one. */
+function mayHold(row, { schema, kind, table, within }) {
+  switch (row.kind) {
+    case 'schema': case 'catalogSchema': return row.schemaName === schema;
+    case 'activeKind': case 'catalogKind': case 'catalogMore':
+      if (table !== undefined) return ['table', 'view'].includes(row.objectKind);
+      return row.objectKind === kind || row.objectKind === 'routine' && ['procedure', 'function'].includes(kind) || kind === 'folder' && within === row.label;
+    case 'table': return row.table.name === table;
+    case 'source-folder': return Boolean(row.schemaFolder || row.prefixFolder) || (row.elementKind === undefined ? kind === 'query file' : row.elementKind === kind);
+    default: return false;
+  }
+}
 const KIND_FOLDERS = { table: 'tables', view: 'views', procedure: 'procedures', function: 'functions' };
 
 // The Explorer keeps object identity in each node. A command invoked from an old
@@ -15,7 +31,9 @@ class SchemaTree {
     this.state = state;
     this.vscode = vscode;
     this.viewOptions = options;
-    this.rows = createTreeRows(vscode, options);
+    this.rows = createTreeRows(vscode, options, { partsByName: true, renamed: pairs => this.takeOver(() => pairs) });
+    // The row of each saved source as the view got it first. It draws a row again only when it is told the very object it has.
+    this.sourceRows = new Map();
     this.quickStartVisible = false;
     // What the server said last to each question of this connection about its schemas, and which of these answers it did not give again.
     this.lastAnswers = new Map();
@@ -56,6 +74,11 @@ class SchemaTree {
     this.catalogNames = undefined;
     this.catalogTruncated = false;
     this.catalogChanges = catalog?.onDidChange?.(change => {
+      if (change?.sourceId !== undefined && this.sourceRows.has(change.sourceId.toLowerCase())) {
+        // That a schema was read the sources tell themselves.
+        if (change.schema === undefined) { this.kept.forgetNames(change.sourceId); this.refresh(change.sourceId); }
+        return;
+      }
       // One schema was read: the list of them is the same.
       if (change?.schema !== undefined) { this.activeRoutineCountKey = undefined; this.refresh(); return; }
       this.catalogCountKey = undefined;
@@ -67,9 +90,68 @@ class SchemaTree {
     });
     this.refresh();
   }
-  // DataGrip only selects a data source on a single click and connects it when it is opened with a double-click.
-  // The providers give an unconnected source a Connect click command; the Explorer keeps it for the double-click.
+  /**
+   * Draws the saved MySQL and MariaDB sources from what was read of them last, connected or not (db/kept-rows.js). Without this call, or with undefined, only
+   * the connection in front has rows, as up to 0.498.0. sources: db/mysql-sources.js. memento: workspaceState, for the colours of rows and for the open ones.
+   */
+  attachSources(sources, { memento } = {}) {
+    this.sourceChanges?.dispose(); this.trustChanges?.dispose();
+    this.sourceRows.clear();
+    this.sources = sources;
+    this.rowColors = memento && createRowColors(memento);
+    this.openRows = sources && memento && createOpenRows(memento);
+    this.kept = sources && createKeptRows(this.vscode, { sources, rows: this.rows, options: this.viewOptions, catalog: () => this.schemaCatalog,
+      isSwitching: () => Boolean(this.state.switching), takeOver: pairs => this.takeOver(pairs), changed: sourceId => this.refresh(sourceId) });
+    this.sourceChanges = sources?.onDidChange(change => { if (this.kept.heard(change)) this.refresh(change.sourceId); });
+    // Nothing is read for a folder nobody trusts.
+    this.trustChanges = sources && this.vscode.workspace?.onDidGrantWorkspaceTrust?.(() => this.refresh());
+    this.refresh();
+  }
+  /** Keeps which rows the user opens and chooses in this view, and chooses the last one again after a restart. */
+  attachView(view) {
+    this.view = view;
+    const isOpenAtFirst = row => row.collapsibleState === this.vscode.TreeItemCollapsibleState.Expanded;
+    const opened = isOpen => ({ element }) => { if (element?.id && this.isKeptOpen(element)) this.openRows.setOpen(element.id, isOpen, isOpenAtFirst(element), [...upwards(element)].slice(1).map(({ id }) => id).reverse()); };
+    // Until the row that was chosen last could be chosen again, or the user chose one.
+    let isOver = false, isTrying = false;
+    const choose = async () => {
+      if (isOver || isTrying || view.visible !== true || !this.openRows || this.vscode.workspace?.isTrusted === false) return;
+      const address = this.openRows.chosen(); if (!address) { isOver = true; return; }
+      isTrying = true;
+      try {
+        // The saved sources come into the tree a little after it.
+        if (!await this.rowOf({ sourceId: address.sourceId, kind: 'source' }) || isOver) return;
+        isOver = true;
+        const row = await this.rowOf(address), above = row ? [...upwards(row)].slice(1) : [];
+        // Choosing a row opens those above it, and one the user closed stays closed.
+        if (row && !view.selection?.length && above.every(parent => this.openRows.isOpen(parent.id, isOpenAtFirst(parent)))) await view.reveal(row, { select: true, focus: false, expand: false });
+      } finally { isTrying = false; }
+    };
+    const start = () => { void choose().catch(() => { /* The row stays unchosen. */ }); };
+    this.viewChanges = [view.onDidExpandElement?.(opened(true)), view.onDidCollapseElement?.(opened(false)),
+      view.onDidChangeSelection?.(({ selection } = {}) => { const row = Array.isArray(selection) ? selection.at(-1) : undefined; if (row && this.openRows) { isOver = true; this.openRows.choose(addressOf(row)); } }),
+      view.onDidChangeVisibility?.(start), this.onDidChangeTreeData(start)];
+    start();
+  }
+  /** The rows the user means where a command comes without one: { item, items }, the chosen ones in the order of the view. */
+  chosenRows() {
+    const { view } = this; if (view?.visible !== true) return { item: undefined, items: [] };
+    const items = view.selection?.length ? [...view.selection] : view.activeItem ? [view.activeItem] : [];
+    return { item: view.activeItem ?? items[0], items };
+  }
+  /** Whether a row is that of a data source that is drawn from what was read of it. */
+  isSaved(row) { return Boolean(this.kept) && row?.kind === 'profile' && this.sources.has(row.profileId); }
+  /** Whether it is kept if a row is open: a folder of data sources, a saved source and what is below it. */
+  isKeptOpen(row) { return Boolean(this.openRows) && (typeof row.folderPath === 'string' || [...upwards(row)].some(at => at.kind === 'profile' && this.sourceRows.get(String(at.profileId).toLowerCase()) === at)); }
+  /** Rows that had other ids in an older version keep their colours. pairs() => [[old id, new id]] is only asked where the project has such colours. */
+  takeOver(pairs) {
+    const ids = this.rowColors?.ids(); if (!ids?.size) return;
+    for (const [from, to] of pairs()) if (ids.has(from)) void this.rowColors.move(from, to).catch(() => { /* It is tried again when the row is drawn the next time. */ });
+  }
+  // DataGrip only selects a data source on a single click, and opening it never connects. The providers of the other engines give an unconnected
+  // source a Connect click command; the Explorer keeps it for the double-click.
   getTreeItem(item) {
+    if (this.isSaved(item)) this.kept.describe(item);
     if (item?.command?.title === 'Connect') {
       item.connectCommand = item.command;
       // Its arrow opens to nothing until Refresh has read the source.
@@ -80,7 +162,10 @@ class SchemaTree {
     const place = this.state.desktop && placeValue(treePlace(item));
     // The tooltip of a data source is the number of its connections; one without a connection has none, not even its name.
     const connections = this.state.desktop && this.connectionsOf && isSourceRow(item) && typeof item.profileId === 'string' ? { tooltip: this.connectionsOf(item.profileId) ?? '' } : undefined;
-    return place || connections ? Object.assign(Object.create(Object.getPrototypeOf(item)), item, place && { contextValue: place }, connections) : item;
+    // Which rows are open counts only for the ones the view does not have yet: after a restart, and when a source has its rows again.
+    const { None, Collapsed, Expanded } = this.vscode.TreeItemCollapsibleState, isOpenAtFirst = item?.collapsibleState === Expanded;
+    const open = item?.id && item.collapsibleState !== None && this.isKeptOpen(item) && this.openRows.isOpen(item.id, isOpenAtFirst) !== isOpenAtFirst ? { collapsibleState: isOpenAtFirst ? Collapsed : Expanded } : undefined;
+    return place || connections || open ? Object.assign(Object.create(Object.getPrototypeOf(item)), item, place && { contextValue: place }, connections, open) : item;
   }
   getParent(item) { return item.parent; }
   setQuickStartVisible(visible) {
@@ -123,7 +208,9 @@ class SchemaTree {
       source({ name: 'Demo SQLite', command: 'rocketbrain.connections.demoSqlite', supported: true })
     ];
   }
-  catalogBinding() {
+  /** What a row carries of where it belongs. With a record of the sources that of a schema of this source, else that of the connection in front. */
+  catalogBinding(record, schema) {
+    if (record) return catalogBinding(record, schema);
     const { state } = this;
     if (!state.mysql) return {};
     return {
@@ -287,7 +374,7 @@ class SchemaTree {
   }
   /** The schema rows of a data source, also when they stand in a folder. */
   schemaRowsOf(source) {
-    const rows = this.getChildren(source);
+    const rows = this.isSaved(source) ? this.kept.schemaRowsNow(source) : this.getChildren(source);
     return rows.flatMap(item => item.schemaFolder ? item.children() : [item]).filter(item => item.kind === 'schema');
   }
   activeKindItems(parent) {
@@ -333,7 +420,7 @@ class SchemaTree {
   findActiveTable(schema, object) {
     if (!schema || !this.currentCatalogNode(schema)) return;
     const below = item => item.kind === 'activeKind' && ['table', 'view'].includes(item.objectKind) ? this.getChildren(item).flatMap(below) : item.prefixFolder ? item.children().flatMap(below) : [item];
-    const children = this.viewOptions().groupSchemaObjects ? this.getChildren(schema) :
+    const children = this.viewOptions().groupSchemaObjects || schema.children ? this.getChildren(schema) :
       [...this.tableItems(schema, 'table'), ...this.tableItems(schema, 'view')];
     return children.flatMap(below).find(item => item.table?.name === object.name &&
       (!object.kind || item.table.kind === object.kind));
@@ -444,6 +531,7 @@ class SchemaTree {
   profileItems(group, atRoot = false) {
     const { state, vscode } = this;
     return (this.connectionTree?.getChildren(group) || []).map(item => {
+      if (this.isSaved(item)) return this.sourceRow(atRoot ? Object.assign(item, { parent: undefined }) : item);
       if (atRoot) item.parent = undefined;
       // A source without a connection shows only its name, as the original does.
       if (state.desktop) item.description = undefined;
@@ -461,6 +549,41 @@ class SchemaTree {
       }
       return item;
     });
+  }
+  /** The one row of a saved source, with what the connection tree and the sources say of it now. */
+  sourceRow(fresh) {
+    const key = fresh.profileId.toLowerCase(), row = this.sourceRows.get(key) ?? fresh;
+    if (row !== fresh) { for (const name of Object.keys(row)) if (!Object.hasOwn(fresh, name)) delete row[name]; Object.assign(row, fresh); }
+    this.sourceRows.set(key, row);
+    return this.kept.describe(row);
+  }
+  /**
+   * The row at an address of db/live-row.js as the tree shows it now, or undefined when there is none: the object is gone or hidden. It reads what lies on
+   * the disk and never connects. The rows above it are rows of the tree too, so the view can reveal it.
+   */
+  async rowOf(address) { return (await this.rowsOf([address]))[0]; }
+  /** The same for many addresses, in their order. Each row of the tree is opened once for all of them. */
+  async rowsOf(addresses) {
+    const opened = new Map(), inside = row => { if (!opened.has(row)) opened.set(row, this.getChildren(row)); return opened.get(row); }, found = [];
+    for (const address of addresses) found.push(await this.find(address, inside));
+    return found;
+  }
+  async find(address, childrenOf) {
+    const key = String(address.sourceId).toLowerCase(), wanted = JSON.stringify(address); if (this.kept && !this.sources.has(address.sourceId)) return undefined;
+    const sourceIn = rows => {
+      for (const row of rows) {
+        if (row.kind === 'profile' && row.profileId.toLowerCase() === key) return row;
+        const inside = (row.kind === 'group' || typeof row.folderPath === 'string') && sourceIn(childrenOf(row)); if (inside) return inside;
+      }
+      return undefined;
+    };
+    const search = async rows => {
+      const own = rows.find(row => (row.label === address.name || address.kind === 'query file') && JSON.stringify(addressOf(row)) === wanted); if (own) return own;
+      for (const row of rows) if (mayHold(row, address)) { const inside = await search(await childrenOf(row)); if (inside) return inside; }
+      return undefined;
+    };
+    const source = this.sourceRows.get(key) ?? sourceIn(childrenOf());
+    return !source || address.kind === 'source' ? source : search(await childrenOf(source));
   }
   /** Folders and the saved order of the data sources (Move), in the desktop only. */
   placed(rows, sorted) {
@@ -501,6 +624,7 @@ class SchemaTree {
         this.tableItems(parent, parent.objectKind);
     }
     if (parent?.kind === 'group') return this.profileItems(parent);
+    if (this.isSaved(parent)) return this.kept.schemaRows(parent);
     if (parent?.kind === 'profile') {
       // The consoles of a source stand in Services, not below its schemas.
       const sessions = state.desktop ? [] : this.connectionTree?.getChildren(parent) || [];
@@ -595,10 +719,12 @@ class SchemaTree {
       return item;
     });
   }
-  refresh() { this.events.fire(); }
+  /** Draws the tree again, or only a saved source with what is below it. */
+  refresh(sourceId) { this.events.fire(sourceId === undefined ? undefined : this.sourceRows.get(String(sourceId).toLowerCase())); }
   dispose() {
     if (this.quickStartVisible) this.setQuickStartVisible(false);
-    this.connectionChanges?.dispose(); this.workspaceChanges?.dispose(); this.catalogChanges?.dispose(); this.events.dispose();
+    for (const changes of this.viewChanges ?? []) changes?.dispose?.();
+    this.connectionChanges?.dispose(); this.workspaceChanges?.dispose(); this.catalogChanges?.dispose(); this.sourceChanges?.dispose(); this.trustChanges?.dispose(); this.events.dispose();
   }
 }
 

@@ -272,11 +272,11 @@ function createConnectionProfiles({state,secrets,connect,disconnect,getActivePro
   const wish={id};workbench.wishes.add(wish);
   try{return await work(wish);}finally{workbench.wishes.delete(wish);}
  }
- const assertWished=wish=>{if(wish.withdrawn)throw Object.assign(fail(wish.withdrawn),{code:'ROCKETBRAIN_CANCELLED'});};
+ const assertWished=wish=>{if(wish.withdrawn)throw Object.assign(fail(wish.withdrawn),{code:'ROCKETBRAIN_CANCELLED',...wish.isOvertaken&&{isOvertaken:true}});};
  /** The connections of a data source that are not there yet, or those of all without an `id`, are not wanted any more. Who asks from now on gets a new one. */
  function withdraw(id){
   if(id===undefined||workbench.connecting.get('active')?.request.id===id)workbench.connecting.clear();
-  for(const wish of workbench.wishes)if(id===undefined||wish.id===id)wish.withdrawn='This data source was disconnected before its connection was ready.';
+  for(const wish of workbench.wishes)if(id===undefined||wish.id===id)Object.assign(wish,{isOvertaken:false,withdrawn:'This data source was disconnected before its connection was ready.'});
  }
  /** Makes a prepared connection the active one of the workbench, once no other is being opened there. Answers the source that was active before. */
  const activate=(config,check,wish)=>workbench.turns.run(everySource,async()=>{
@@ -284,7 +284,7 @@ function createConnectionProfiles({state,secrets,connect,disconnect,getActivePro
   const previousId=getActiveProfile()?.id;
   await connect(config);
   // The one that was asked for last stays: one from before that is still being prepared, behind a slow tunnel for example, would take its place later.
-  for(const earlier of workbench.wishes){if(earlier===wish)break;earlier.withdrawn??='This data source was not connected: another one that was asked for later is connected already.';}
+  for(const earlier of workbench.wishes){if(earlier===wish)break;if(!earlier.withdrawn)Object.assign(earlier,{isOvertaken:true,withdrawn:'This data source was not connected: another one that was asked for later is connected already.'});}
   return previousId;
  });
  /**

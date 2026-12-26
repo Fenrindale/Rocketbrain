@@ -66,6 +66,11 @@ const keepCatalog = record({ ...all('database revision loadedAt scope visibility
 const keepHead = record({ server: value => isHash(value) ? value : undefined, ...all('dialect serverVersion tableNameCaseSensitive truncated'),
   sqlMode: list(plain), names: list(value => isName(value) ? value : undefined), kinds: list(value => word(value?.kind ?? value)) });
 
+const isList = (value, test = () => true) => value === undefined || Array.isArray(value) && value.every(item => item !== null && typeof item === 'object' && test(item));
+const hasColumns = ({ columns }) => Array.isArray(columns) && isList(columns), isObject = ({ name, columns, indexes, foreignKeys, checks }) => isName(name) && isList(columns) && isList(checks) && isList(indexes, hasColumns) && isList(foreignKeys, hasColumns);
+/** Whether a file holds a catalog in the shape everybody who takes one counts on. */
+const isCatalog = ({ tables, views, routines, triggers, refresh }) => [tables, views].every(list => Array.isArray(list) && isList(list, isObject)) && [routines, triggers, refresh?.staleObjects].every(list => isList(list, ({ name }) => isName(name)));
+
 /** Windows refuses a file for a moment while another window puts the next one in its place. Undefined when there is none. */
 async function patiently(work) {
   for (let attempt = 1; ; attempt++) {
@@ -163,7 +168,7 @@ function createSourceContents({ root, now = Date.now, limits: given = {}, log = 
       if (file.bytes) found = JSON.parse((name === undefined ? file.bytes : await gunzip(file.bytes, { maxOutputLength: limits.schema })).toString('utf8'));
       if (!isOwn(slot, found)) found = undefined;
       else if (name === undefined) value = { ...keepHead(found), readAt: found.readAt };
-      else if (found.catalog?.database === name && [found.catalog.tables, found.catalog.views].every(Array.isArray)) value = found.catalog;
+      else if (found.catalog?.database === name && isCatalog(found.catalog)) value = found.catalog;
     } catch { /* cut off, or something else */ }
     // At the same address another server answers since: what the one before held is not shown for it.
     if (value && name !== undefined) { const head = slotIn(slot.folder, undefined), { server } = await load(head) ?? {}; if (server && found.server && server !== found.server && found.started < head.started) value = undefined; }

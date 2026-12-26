@@ -403,6 +403,7 @@ interface CreateDatabaseObjectRequest {
 	kind: 'database' | 'schema' | 'view';
 	schema: string;
 	provider: string;
+	source?: string;
 }
 
 interface CreateDatabaseObjectResponse {
@@ -3045,7 +3046,6 @@ class RocketbrainWorkbench {
 		this.disposables.add({ dispose: () => this.root.removeEventListener('pointerdown', hideProjectOnEditorPointer) });
 		const handleWorkbenchDoubleClick = (event: MouseEvent) => {
 			this.openDatabaseTableOnDoubleClick(event);
-			this.connectDatabaseSourceOnDoubleClick(event);
 			this.onEditorTabDoubleClick(event);
 		};
 		this.root.addEventListener('dblclick', handleWorkbenchDoubleClick, true);
@@ -3395,7 +3395,7 @@ class RocketbrainWorkbench {
 		const objectLabel = request.kind === 'view' ? 'View' : request.kind === 'schema' ? 'Schema' : 'Database';
 		dialog.setAttribute('aria-label', `Create ${objectLabel}`);
 		const header = this.element('div', 'rb-clone-header');
-		const title = this.element('h2', 'rb-clone-title'); title.textContent = `Create ${objectLabel}`;
+		const title = this.element('h2', 'rb-clone-title'); title.textContent = `Create ${objectLabel}${typeof request.source === 'string' && request.source ? ` [${request.source}]` : ''}`;
 		const close = this.element('button', 'rb-clone-close');
 		close.type = 'button'; close.textContent = '×'; close.setAttribute('aria-label', 'Close');
 		header.append(title, close);
@@ -12772,20 +12772,6 @@ class RocketbrainWorkbench {
 	private keepDatabaseTableCollapsedOnDoubleClick(event: MouseEvent): void {
 		if (event.detail !== 2 || !this.databaseTableRowOpenedByDoubleClick(event)) return;
 		(event as MouseEvent & { isHandledByList?: boolean }).isHandledByList = true;
-	}
-
-	// A data source row has no click command, as in DataGrip; a double-click on one that is not connected (no twistie)
-	// connects it. The extension ignores rows that have nothing to connect.
-	private connectDatabaseSourceOnDoubleClick(event: MouseEvent): void {
-		if (event.button !== 0 || this.views.getFocusedView()?.id !== 'rocketbrain.databases' ||
-			this.context.getContextKeyValue('isWorkspaceTrusted') !== true) return;
-		const target = event.target as HTMLElement | null;
-		const row = target?.closest?.('.monaco-list-row');
-		if (!row || row.getAttribute('aria-selected') !== 'true' || row.querySelector('.monaco-tl-twistie.collapsible') ||
-			!row.querySelector('.custom-view-tree-node-item-icon.codicon-database') ||
-			target!.closest('.monaco-tl-twistie, .actions, [role="button"]')) return;
-		void this.commands.executeCommand('rocketbrain.db.explorer.connectSelected')
-			.catch(error => this.notifications.error(error));
 	}
 
 	private databaseToolPart(): ToolWindowPart | undefined {

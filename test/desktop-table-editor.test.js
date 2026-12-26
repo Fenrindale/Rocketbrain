@@ -189,9 +189,9 @@ test('the settings change how the statements are written', { skip: runtime.skip 
 
 test('a view has its name, its definer and its text', { skip: runtime.skip }, async t => {
   const { dialog, editor, source, field, shows, shot, page } = await open(t);
-  const made = source({ ...mysql, viewModel: async () => mysqlView('CREATE ALGORITHM=MERGE DEFINER=`me`@`%` SQL SECURITY INVOKER VIEW `small` AS select 1 AS `one`', { dialect: 'mariadb' }) });
+  const made = source({ ...mysql, name: 'Books', viewModel: async () => mysqlView('CREATE ALGORITHM=MERGE DEFINER=`me`@`%` SQL SECURITY INVOKER VIEW `small` AS select 1 AS `one`', { dialect: 'mariadb' }) });
   const done = editor.openView(made, { schema: 'shop', name: 'small' });
-  await dialog.waitFor(); await shot('te-view');
+  await dialog.waitFor(); await shot('te-view'); assert.equal(await dialog.locator('.rb-dialog-title').textContent(), 'Modify shop [Books]');
   assert.equal(await field('Definer').inputValue(), 'me@`%`'); assert.equal(await field('Source Text').inputValue(), 'select 1 AS `one`');
   await field('Name').fill('tiny'); await shows('rename table small to tiny;');
   await field('Source Text').fill('select 2 as two;'); await shows('rename table small to tiny;\n\ncreate or replace algorithm = merge definer = me@`%` sql security invoker view tiny as\nselect 2 as two;');

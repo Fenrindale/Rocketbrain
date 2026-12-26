@@ -2,6 +2,7 @@
 
 const { randomUUID, createHash } = require('node:crypto');
 const { buildDdlExport } = require('./schema-ddl-export');
+const { namedSource, rowAction } = require('./row-action');
 
 function registerSchemaDdlExport(context, vscode, { database, objectSources }) {
   const reviews = new Map(), subscriptions = [];
@@ -24,8 +25,18 @@ function registerSchemaDdlExport(context, vscode, { database, objectSources }) {
     if (generation !== ticket) throw new Error('The connection or catalog changed. Prepare the DDL export again.');
   }
 
-  async function prepare({ tables, includeStored = tables === undefined } = {}) {
+  /** Throws where the schema that would be captured is not that of this row. Nothing may be asked between this and the capture. */
+  function assertCaptured(sourceId, schemaName) {
+    if (!database.sources || sourceId === undefined) return;
+    const front = database.sources.front(), record = database.sources.record(sourceId);
+    if (front?.id !== record.id) throw new Error('The connection or catalog changed. Prepare the DDL export again.');
+    const schema = record.metadata?.database ?? record.database;
+    if (schemaName !== undefined && schemaName !== schema) throw new Error(`A whole schema is exported from the default schema of the data source only. That is "${schema}".`);
+  }
+
+  async function prepare({ tables, includeStored = tables === undefined } = {}, { sourceId, schemaName } = {}) {
     return exclusive(async () => {
+      assertCaptured(sourceId, schemaName);
       const ticket = generation;
       if (typeof includeStored !== 'boolean') throw new Error('Choose whether to include visible stored-program definitions.');
       const options = { ...(tables === undefined ? {} : { tables: structuredClone(tables) }), includeStored };
@@ -89,7 +100,7 @@ function registerSchemaDdlExport(context, vscode, { database, objectSources }) {
       trusted();
       const scope = await chooseScope(item);
       if (!scope) return;
-      const value = await prepare(scope);
+      const value = await prepare(scope, { sourceId: namedSource(item), schemaName: item?.schemaName });
       const document = await vscode.workspace.openTextDocument(vscode.Uri.parse('rocketbrain-schema-ddl-export:/' + value.id + '/schema.sql'));
       await vscode.window.showTextDocument(document, { preview: false });
       if (previewOnly) return value;
@@ -109,16 +120,17 @@ function registerSchemaDdlExport(context, vscode, { database, objectSources }) {
       target.assertSource();
       const table = target.item?.table;
       const value = table?.name ? await exclusive(async () => {
-        const schema = database.liveCatalogIdentity?.()?.database;
-        const selectedSchema = target.item.parent?.schemaName || target.item.schemaName ||
-          target.item.catalogDatabase || table.schema || table.database;
+        // A row names its schema, and its source is asked whichever is in front. Without sources there is one connection, in one schema.
+        const own = database.sources?.has(target.profileId) ? { sourceId: target.profileId } : undefined, current = database.liveCatalogIdentity?.()?.database;
+        const selectedSchema = target.item.schemaName || target.item.parent?.schemaName ||
+          target.item.catalogDatabase || table.schema || table.database, schema = own ? selectedSchema : current;
         if (!schema || selectedSchema && selectedSchema !== schema ||
             table.schema && table.schema !== schema || table.database && table.database !== schema ||
             !['table', 'view'].includes(table.kind) || !objectSources?.readSource) {
           throw new Error('The selected table source is unavailable.');
         }
         const observed = await objectSources.readSource({ schema, name: table.name, kind: table.kind },
-          target.assertSource);
+          target.assertSource, own);
         target.assertSource();
         if (observed?.object?.schema !== schema || observed.object.name !== table.name ||
             observed.object.kind !== table.kind || typeof observed.source !== 'string' ||
@@ -128,7 +140,7 @@ function registerSchemaDdlExport(context, vscode, { database, objectSources }) {
         const sql = observed.source.trimEnd().replace(/;$/, '') + ';\n';
         return { sql, fingerprint: createHash('sha256').update(JSON.stringify([
           observed.object, observed.source, observed.settings, observed.version])).digest('hex') };
-      }) : await prepare({ includeStored: true });
+      }) : await prepare({ includeStored: true }, { sourceId: target.profileId, schemaName: target.item?.schemaName });
       target.assertSource();
       if (destination === 'clipboard') {
         await vscode.env.clipboard.writeText(value.sql);
@@ -151,7 +163,10 @@ function registerSchemaDdlExport(context, vscode, { database, objectSources }) {
     }
   }
 
-  subscriptions.push(vscode.commands.registerCommand('rocketbrain.schema.exportDdl', command));
+  // The source of a row comes to the front first, and only its default schema can be captured.
+  const fromRow = rowAction(database, 'rocketbrain.schema.exportDdl', command);
+  subscriptions.push(vscode.commands.registerCommand('rocketbrain.schema.exportDdl', (item, options) =>
+    fromRow(item, options).catch(error => { if (!disposed) return vscode.window.showErrorMessage('Rocketbrain Schema DDL: ' + error.message); })));
   subscriptions.push(vscode.commands.registerCommand('rocketbrain.schema.copyDdl',
     target => generateForExplorer(target, 'clipboard')));
   subscriptions.push(vscode.commands.registerCommand('rocketbrain.schema.ddlToConsole',

@@ -143,10 +143,10 @@ export function showStatements(host: GitDialogHost, request: StatementsRequest):
 }
 
 /** `preview(name)` gives the statements for a new name. */
-export interface ObjectRenameRequest { kind: string; name: string }
+export interface ObjectRenameRequest { kind: string; name: string; source?: string }
 export function showObjectRename(host: GitDialogHost, request: ObjectRenameRequest, preview: (name: string) => Promise<string>): Promise<{ name: string } | undefined> {
 	const document = host.root.ownerDocument;
-	return gitDialog<{ name: string }>(host, { title: 'Rename', width: 427, ok: 'Refactor', help: true }, (body, frame) => {
+	return gitDialog<{ name: string }>(host, { title: request.source ? `Rename [${request.source}]` : 'Rename', width: 427, ok: 'Refactor', help: true }, (body, frame) => {
 		const name = gitInput(document, request.name, 'New name'), options = gitPart(document, 'div', 'rb-dbd-rename-options'), statements = previewText(document, 'Preview'), later = gitPart(document, 'button', 'rb-dialog-button', 'Preview');
 		body.classList.add('rb-dbd-rename');
 		// The definitions of other objects and the text of files are not searched, so these say what is done and cannot be changed.
@@ -352,9 +352,9 @@ export function connectDatabaseDialogs(workbench: DatabaseDialogsWorkbench): voi
 	});
 	// `preview` names the command of the extension that writes the statements for a name.
 	workbench.command('rocketbrain.desktop.renameObject', async request => {
-		const { kind, name, preview } = record(request);
+		const { kind, name, preview, source } = record(request);
 		if (dialogs.closeDialog || !text(kind) || !text(name) || !text(preview)) return undefined;
-		return showObjectRename(host, { kind: text(kind)!, name: text(name)! }, async next => {
+		return showObjectRename(host, { kind: text(kind)!, name: text(name)!, source: text(source) }, async next => {
 			const answer = record(await workbench.run(text(preview)!, next));
 			if (text(answer.error)) throw Error(text(answer.error));
 			return text(answer.text) ?? '';

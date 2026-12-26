@@ -14,7 +14,7 @@ const { schemaServer } = require('./helpers/schema-server');
 
 const PORTS = { A: 3401, B: 3402 }, DROP = 'DROP TABLE trees';
 async function start(t, mode) {
-  const servers = Object.fromEntries(Object.keys(PORTS).map(name => [name, schemaServer({ app: [{ name: 'trees', columns: 2 }], information_schema: [], mysql: [] })]));
+  const waits = {}, servers = Object.fromEntries(Object.keys(PORTS).map(name => [name, schemaServer({ app: [{ name: 'trees', columns: 2 }], information_schema: [], mysql: [] }, { wait: sql => waits[name]?.(sql) })]));
   t.mock.method(require('mysql2'), 'createConnection', options => {
     const connection = Object.values(servers)[Object.values(PORTS).indexOf(options.port)].createConnection(options), { query } = connection;
     // The stand-in knows no manual mode. A transaction is open from the moment it is switched on.
@@ -28,7 +28,7 @@ async function start(t, mode) {
   const press = async (document, command) => { await vscode.window.showTextDocument(document); const { said } = await window.watch(() => window.run(command)); assert.deepEqual(said, []); };
   const refused = name => error => error.message === `Commit or roll back the transaction of ${name} before changing database objects.`;
   const dropped = name => servers[name].asked.filter(sql => sql === DROP).length;
-  return { window, vscode, database, change, press, refused, dropped };
+  return { window, vscode, database, change, press, refused, dropped, servers, waits };
 }
 const MODES = [undefined, 'dedicated', 'shared-introspection', 'single-shared'];
 
@@ -41,6 +41,16 @@ for (const mode of MODES) test(`an open transaction of a console refuses a Drop 
   // The windows about objects of a console, and other parts of the app, ask with the id of the source.
   assert.throws(() => database.assertNoOpenWork(idOfA, [DROP]), refused('console of A')); assert.doesNotThrow(() => database.assertNoOpenWork(window.idOf('B'), [DROP]));
   await press(console, 'rocketbrain.rollback'); assert.equal((await change(DROP)).completed, 1); assert.equal(dropped('A'), 1);
+});
+
+for (const mode of MODES.slice(1)) test(`a console keeps its connection, its transaction and its running statement when another source is connected (${mode})`, { timeout: 60000 }, async t => {
+  const { window, database, press, servers, waits } = await start(t, mode), idOfA = window.idOf('A'), open = () => servers.A.connections.filter(({ isDestroyed }) => !isDestroyed).length, openB = async () => window.table(async () => window.run('rocketbrain.openTable', await window.row('B', 'app', 'tables', 'trees')));
+  await window.refresh('B'); await window.refresh('A'); const console = await window.console('A', 'select 1;\n'); assert.deepEqual(await window.execute(console), { rows: [[1]] }); await press(console, 'rocketbrain.beginTransaction');
+  const work = () => database.sources.openWorkOf(idOfA).map(({ kind, inTransaction, connectionId }) => [kind, inTransaction, connectionId]), before = work(); assert.deepEqual(before.map(([kind, isOpen]) => [kind, isOpen]), [['console', true]]);
+  const { promise, resolve } = Promise.withResolvers(), begun = Promise.withResolvers(); waits.A = sql => { if (!/^select 1;?$/u.test(sql)) return undefined; begun.resolve(); return promise; };
+  const running = window.execute(console); await begun.promise; const { at, error } = await openB(); assert.deepEqual([at, error, database.sources.front().id], ['B / app / trees', undefined, window.idOf('B')]);
+  resolve(); assert.deepEqual([await running, work(), window.editor.messages], [{ rows: [[1]] }, before, []], 'it is the same session');
+  await press(console, 'rocketbrain.rollback'); assert.deepEqual(work(), []); assert.ok(open() > 0); await window.deactivate('A'); assert.equal(open(), 0, 'and it ends with the console');
 });
 
 for (const mode of MODES) test(`so does one of an SQL editor that runs on the source in front (${mode ?? 'as it always was'})`, async t => {

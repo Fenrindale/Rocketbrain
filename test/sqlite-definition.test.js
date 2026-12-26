@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 const { test } = require('node:test');
-const { sqliteDefinition } = require('../src/db/live/sqlite-definition');
+const { sqliteDefinition, sqliteScript } = require('../src/db/live/sqlite-definition');
 const { readDefinition } = require('../src/db/sqlite-profile-tree');
 
 function written(setup, name) {
@@ -131,6 +131,14 @@ test('what is written makes the same table again', () => {
   assert.match(text, /"b c" double precision default 1e-3/u);
   assert.match(text, /e {5}blob {13}default x'ab01'/u);
   assert.match(text, /check \(f between 1 and 2 or f is null\)/u);
+});
+
+test('a folder of names that begin alike stands for what is in it, tables and views, and not for its whole schema', () => {
+  const database = new DatabaseSync(':memory:'); try {
+    database.exec('create table log_a(n int); create table log_b(n int); create table orders(n int); create view log_view as select * from log_a; create view totals as select * from orders');
+    const all = (sql, ...values) => database.prepare(sql).all(...values), made = (names, more) => [...sqliteScript(all, { kind: 'schema', names }, more).matchAll(/^create (?:table|view) (?:main\.)?(\w+)/gimu)].map(([, name]) => name).sort();
+    for (const more of [{}, { original: true }, { generator: {} }]) { assert.deepEqual(made(['log_a', 'log_view'], more), ['log_a', 'log_view'], JSON.stringify(more)); assert.equal(made(undefined, more).length, 5); }
+  } finally { database.close(); }
 });
 
 test('the definition is read from the file in a process of its own', async t => {

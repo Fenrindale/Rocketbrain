@@ -19,9 +19,9 @@ async function start(t, more) {
   t.mock.method(require('mysql2'), 'createConnection', options => {
     const connection = server.createConnection(options), { connect } = connection; connection.connect = done => { logins.push(options.port); if (own.refusal) done(own.refusal); else if (own.login) void own.login.then(() => connect(done)); else connect(done); }; return connection;
   });
-  const window = await (await createPlace(t)).open();
+  const place = await createPlace(t), window = await place.open();
   for (const name of Object.keys(PORTS)) await window.addSource({ password: 'word', profile: () => profileOf(name, more) });
-  return Object.assign(own, { window, server, logins, press: async (command, name) => (await window.watch(async () => window.onRow(command, await window.row(name)))).said });
+  return Object.assign(own, { place, window, server, logins, press: async (command, name) => (await window.watch(async () => window.onRow(command, await window.row(name)))).said });
 }
 
 test('Deactivate on a data source whose connection still waits for its turn: it is not connected a moment later', async t => {
@@ -42,6 +42,15 @@ test('a console without a connection is checked again when its data source is ch
   assert.equal(database.isSavedSource(rowOf('A').id), true); const { id, revision } = rowOf('A'); assert.ok(await checks(() => dbConnections.remove({ id, expectedRevision: revision })) > 0); assert.equal(database.isSavedSource(id), false);
   // Without such a console there is nothing to check.
   window.editor.close(document); assert.equal(await checks(async () => { const { profile, revision } = rowOf('B'); await dbConnections.save({ profile: { ...profile, host: 'other.example.test' }, expectedRevision: revision, password: 'word', rememberPassword: true }); }), 0);
+});
+
+test('with a data source that is removed goes what was kept of it, and nothing of the others', async t => {
+  const { place, window } = await start(t), { dbConnections } = window; for (const name of ['A', 'B']) await window.refresh(name); await window.deactivate('B');
+  const kept = async () => { await delay(100); return (await place.disk()).filter(({ name }) => name.includes('source-contents') && !name.endsWith('.json')).length; }; assert.equal(await kept(), 2);
+  const { id, revision, profile } = dbConnections.list().find(row => row.profile.name === 'A'); await dbConnections.save({ profile: { ...profile, name: 'AA' }, expectedRevision: revision, password: 'word', rememberPassword: true }); assert.equal(await kept(), 2, 'a changed one keeps its own');
+  await dbConnections.remove({ id, expectedRevision: revision + 1 }); assert.equal(await kept(), 1); assert.equal((await window.source('B')).count, '1 of 3');
+  // Also when that is the first thing after a start.
+  await window.close(); const next = await place.open(), last = next.dbConnections.list().find(row => row.profile.name === 'B'); assert.equal(await kept(), 1); await next.dbConnections.remove({ id: last.id, expectedRevision: last.revision }); assert.equal(await kept(), 0);
 });
 
 test('a Refresh whose question for the password is closed says nothing', async t => {

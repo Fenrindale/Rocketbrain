@@ -19,6 +19,8 @@ function makesOnlyNew(statements) {
   const made = new Set();
   return statements.every(sql => {
     const words = wordsOf(sql);
+    // It chooses the schema of the statements behind it and waits for nobody.
+    if (same(words[0], 'USE')) return true;
     const kind = words.findIndex(word => same(word, 'TABLE', 'VIEW', 'SCHEMA', 'DATABASE', 'INDEX', 'TRIGGER'));
     if (!same(words[0], 'CREATE') || kind < 0 || words.slice(1, kind).some(word => same(word, 'REPLACE', 'ALTER'))) return false;
     if (same(words[kind], 'INDEX', 'TRIGGER')) {

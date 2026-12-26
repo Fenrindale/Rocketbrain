@@ -109,7 +109,7 @@ async function sampleOf(file, charset) {
 
 /**
  * `sources` gives data sources: ofId(id), list() → [{ id, name, schemas() }]. A source is what tree-objects-vscode.js makes of a row:
- * { family, id, name, names, tableModel, script, lend(work, { writes }) }.
+ * { family, id, name, names, tableModel, script, lend(work, { writes }), assertCurrent }.
  */
 function createDataTransfer(vscode, { execute, sources, withProgress, memory }) {
   const windows = new Map();
@@ -120,6 +120,14 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
     const id = `transfer-${++number}`;
     windows.set(id, entry);
     try { return await execute(command, { id, ...request }); } finally { windows.delete(id); }
+  }
+  /**
+   * A data source for the window `entry`, which stays the one the user saw: what the window asks for later is refused when the settings of that source
+   * were changed meanwhile, so rows never go to another server than the one they were meant for.
+   */
+  function sourceIn(entry, id) {
+    if (!entry.sources.has(id)) entry.sources.set(id, sources.ofId(id));
+    const source = entry.sources.get(id); source.assertCurrent?.(); return source;
   }
   const found = id => windows.get(String(id)) ?? (() => { throw Error('The window was closed.'); })();
 
@@ -239,9 +247,11 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
   // Import Data from File(s)… and Copy Table to….
   /** `from`: [{ kind: 'table', source, schema, name } | { kind: 'file', path }], `to`: { source, schema, table } they go to at first. */
   async function importData({ from, to }) {
-    const answer = await show('rocketbrain.desktop.importData', { read: new Map() }, { from, to, temporary: os.tmpdir(), charsets: CHARSETS });
+    const entry = { read: new Map(), sources: new Map() };
+    for (const id of [to?.source, ...from.map(({ source }) => source)]) if (id !== undefined) sourceIn(entry, id);
+    const answer = await show('rocketbrain.desktop.importData', entry, { from, to, temporary: os.tmpdir(), charsets: CHARSETS });
     if (!answer?.list?.length) return { state: 'cancelled' };
-    return carry(answer.list);
+    return carry(answer.list, entry.sources);
   }
   /** The columns and the first rows of a source: { columns, rows, note, dialect, format, header, trim }. */
   async function readSource(entry, from) {
@@ -251,7 +261,7 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
       const columns = fileColumns(rows, { header, rowHeader: from.rowHeader }), skip = from.rowHeader ? 1 : 0;
       return { columns, format, header, trim, detected: guess.format, rows: rows.slice(header ? 1 : 0, (header ? 1 : 0) + PREVIEW).map(row => columns.map((_column, at) => row[at + skip] ?? null)), note: `file: ${path.basename(from.path)}  format: ${{ csv: 'CSV', tsv: 'TSV', pipe: 'Pipe-separated', semicolon: 'Semicolon-separated' }[format]}` };
     }
-    const source = sources.ofId(from.source), target = { schema: from.schema, name: from.name };
+    const source = sourceIn(entry, from.source), target = { schema: from.schema, name: from.name };
     return source.lend(service => inSession(service, { readOnly: true }, async on => {
       const columns = await columnsOf(source, on, target), result = await on.run(selectOf(source, target, columns), PREVIEW);
       return { columns, dialect: source.names.dialect, rows: result.rows.map(row => row.map(shown)), note: `table: ${from.name}`, keys: source.family !== 'jdbc' };
@@ -267,7 +277,7 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
   }
   /** The tables of a schema, and what the rows of a source would go into there. */
   async function targetOf(entry, { from, to, name }) {
-    const source = sources.ofId(to.source), { tables, names } = await source.tableModel({ schema: to.schema }), all = tables.map(table => table.name), taken = new Set([...all, ...names ?? []].map(fold));
+    const source = sourceIn(entry, to.source), { tables, names } = await source.tableModel({ schema: to.schema }), all = tables.map(table => table.name), taken = new Set([...all, ...names ?? []].map(fold));
     const wanted = String(to.table ?? '').trim();
     if (to.table !== undefined) {
       const there = all.find(table => fold(table) === fold(wanted));
@@ -281,11 +291,11 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
   }
   /** The statement for a new table. A copy with more than the data brings the keys and the references of its source along. */
   async function statementOf(entry, { from, to }) {
-    const target = sources.ofId(to.source), { dialect } = target.names, about = { table: label(target, { schema: to.schema, name: to.table }), dialect, columns: to.columns.map(({ name, type }) => ({ name, type: String(type).trim() })) };
+    const target = sourceIn(entry, to.source), { dialect } = target.names, about = { table: label(target, { schema: to.schema, name: to.table }), dialect, columns: to.columns.map(({ name, type }) => ({ name, type: String(type).trim() })) };
     if (!about.columns.length) throw Error('The table has no columns.');
     for (const { name, type } of about.columns) if (!name || /;|--|\/\*/u.test(type)) throw Error('Enter a name and a type for every column.');
     if (from.kind !== 'table' || from.dataOnly !== false) return createStatement(about);
-    const source = sources.ofId(from.source), { columns } = await described(entry, from), { model } = await source.tableModel({ schema: from.schema, name: from.name });
+    const source = sourceIn(entry, from.source), { columns } = await described(entry, from), { model } = await source.tableModel({ schema: from.schema, name: from.name });
     const taken = new Map(to.columns.filter(column => column.from != null).map(column => [column.from, column.name]));
     for (const column of about.columns) column.notNull = columns.some(item => item.notNull && taken.get(item.name) === column.name);
     const name = id => model.columns.find(column => column.id === id)?.name, here = source.id === target.id && fold(from.schema ?? '') === fold(to.schema ?? '');
@@ -297,8 +307,8 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
   }
 
   /** Copies the rows of every pair one after another, each in a transaction of its own. */
-  async function carry(list) {
-    const entry = { read: new Map() }, done = [];
+  async function carry(list, known = new Map()) {
+    const entry = { read: new Map(), sources: known }, done = [];
     let at = 0;
     try {
       await withProgress(list.some(({ from }) => from.kind === 'file') ? 'Import Data' : list.length > 1 ? 'Copy Tables' : 'Copy Table', async (signal, progress) => {
@@ -317,7 +327,7 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
     return { state: 'applied', rows, failed: refused.length };
   }
   async function carryOne(entry, { from, to }, signal, progress) {
-    const target = sources.ofId(to.source), source = from.kind === 'table' ? sources.ofId(from.source) : undefined, { dialect } = target.names, read = await described(entry, from);
+    const target = sourceIn(entry, to.source), source = from.kind === 'table' ? sourceIn(entry, from.source) : undefined, { dialect } = target.names, read = await described(entry, from);
     const used = to.columns.filter(column => column.from != null).map(column => ({ ...column, at: -1, from: read.columns.find(item => item.name === column.from) ?? (() => { throw Error(`The source has no column ${column.from}.`); })() }));
     if (!used.length) throw Error('No column of the table has a source.');
     const create = to.existing ? undefined : await statementOf(entry, { from, to });
@@ -350,14 +360,16 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
       }), { writes: true });
     } finally { await errors?.close().catch(() => {}); }
   }
-  async function places() {
-    const list = [];
-    for (const item of sources.list()) list.push({ id: item.id, name: item.name, schemas: (await item.schemas().catch(() => [])).filter(name => !HIDDEN.has(fold(name))) });
+  async function places(entry) {
+    const list = [], items = sources.list();
+    // Where one was changed since the window opened, only choosing it is refused.
+    for (const { id } of items) try { sourceIn(entry, id); } catch { /* The choice tells. */ }
+    for (const item of items) list.push({ id: item.id, name: item.name, schemas: (await item.schemas().catch(() => [])).filter(name => !HIDDEN.has(fold(name))) });
     return { sources: list };
   }
 
   const actions = {
-    exportPreview, exportRun, exportText, browse: (_entry, request) => browse(request), places: () => places(), target: targetOf,
+    exportPreview, exportRun, exportText, browse: (_entry, request) => browse(request), places: entry => places(entry), target: targetOf,
     read: async (entry, { from, again }) => { const { columns, ...read } = await described(entry, from, again); return { ...read, columns: columns.map(({ name, type, kind }) => ({ name, type, kind })) }; },
     statement: async (entry, request) => ({ text: await statementOf(entry, request) }), remember: async (_entry, { extractor }) => { extractorOf(extractor); if (extractor !== 'xlsx') await memory?.update('rocketbrain.database.dataExtractor', extractor); return {}; }
   };

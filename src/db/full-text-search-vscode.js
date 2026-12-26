@@ -5,8 +5,11 @@
 // Observed in DataGrip 2026.3 with SQLite and MariaDB (_local/qa-0338/observed.md).
 
 const { fullTextStatements, fullTextProblem, MODES, COLUMNS } = require('./full-text-search');
+const { keptTableDdl } = require('./kept-table-ddl');
+const { sourceIdOfRow } = require('./row-action');
 const { treePlace, upwards } = require('./tree-place');
-const { connectedProfile, isConnectedSource, notConnected, rowSource } = require('./row-source');
+const { notConnected, rowSource } = require('./row-source');
+const { endedByUser } = require('./source-failure');
 const { HEADER, createTable } = require('./table-ddl');
 
 const SCHEME = 'rocketbrain-fulltext';
@@ -43,7 +46,7 @@ function registerFullTextSearch(vscode, { context, database, live, definition, n
 		const object = rows.find(at => at.table || at.objectTarget || at.kind === 'catalogObject'), own = object?.objectTarget?.object ?? object?.object ?? object?.table;
 		// The name of a schema row is empty where the engine has no schemas (engine-tree.js). Its label is for the eye only.
 		const schema = own?.schema || own?.catalog || (schemaRow?.schemaName ?? labelOf(schemaRow));
-		return { family, row: source.row, name: source.name, id: family === 'mysql' ? source.id : live()?.ofNode(row)?.id, schema: found ? schema : undefined, shown: labelOf(schemaRow),
+		return { family, row: source.row, name: source.name, id: family === 'mysql' ? source.id && sourceIdOfRow(database.sources, row) : live()?.ofNode(row)?.id, schema: found ? schema : undefined, shown: labelOf(schemaRow),
 			table: own && ['table', 'view', 'column', 'key', 'foreignKey', 'index', 'check', 'trigger'].includes(found?.place) ? own.name : undefined };
 	}
 	/**
@@ -64,23 +67,41 @@ function registerFullTextSearch(vscode, { context, database, live, definition, n
 		}
 		if (found.length) throw Error(`Full-text Search is not available for ${found[0].name || 'this data source'}.`);
 		// From a result grid or another place without a source of its own: the source that is connected, where there is one only.
-		const active = database.activeConnectionProfile?.(), connected = [...active && database.liveCatalogSnapshot?.() ? [{ family: 'mysql', id: active.id, name: active.name }] : [],
+		const servers = database.sources?.records().filter(({ db, profile }) => db && profile) ?? [];
+		const connected = [...servers.map(({ id, profile }) => ({ family: 'mysql', id, name: profile.name })),
 			...(live()?.rows() ?? []).filter(item => item.engine !== 'sqlite' && item.active()).map(item => ({ family: 'live', id: item.id }))];
 		if (connected.length === 1) return connected;
 		return isEditor ? context_() : [];
 	}
 
+	/** The schemas of a saved MySQL or MariaDB source as they were read last: [{ name, catalog }], those that Database Explorer shows, or the one that was chosen. The source is connected only where one of them was never read. */
+	async function schemasRead(id, schema) {
+		const { sources } = database, wanted = () => schema === undefined ? sources.shown(id) : [schema];
+		const known = async () => (await Promise.all(wanted().map(async name => ({ name, catalog: await sources.load(id, name) })))).filter(({ catalog }) => catalog);
+		const found = await known(); if (found.length && found.length === wanted().length) return found;
+		await sources.connect(id, { front: false });
+		const missing = wanted().filter(name => !sources.peek(id, name)), { failed } = missing.length ? await sources.refresh(id, { schemas: missing, front: false }) : { failed: [] };
+		if (failed.length) throw Error(`${sources.record(id).profile.name}: ${failed[0].text}`);
+		return known();
+	}
+	/** The source of a window or of its results is connected without taking the place of the one in front. Its settings are those the window was opened with. */
+	function assertSame(source) {
+		const record = database.sources.record(source.id);
+		if (record.key !== source.key) throw Error(`The settings of ${source.name} were changed. Open Full-text Search again.`);
+		database.sources.assertPlace(source.id);
+	}
+	const isConnected = id => database.sources.has(id) && Boolean(database.sources.record(id).db);
+
 	// What a source holds: { id, name, dialect, family, schemas: [{ name, shown, tables: [{ name, kind, columns, fullText, fullTextIndexes }] }] }. `shown` is
-	// what the windows call a schema whose engine has none.
+	// what the windows call a schema whose engine has none. `key` tells which server a saved MySQL or MariaDB source leads to.
 	async function readSource(place, wanted) {
 		if (place.family === 'mysql') {
-			const profile = connectedProfile(database, place), catalog = database.liveCatalogSnapshot?.();
-			if (!catalog) throw notConnected(profile.name);
+			const { profile: { name } = {}, key } = database.sources.record(place.id), found = await schemasRead(place.id, place.schema);
 			// The original listed tables only, not views (a SQLite file was tried); views stay out here too.
-			const tables = (catalog.tables ?? []).map(table => ({ name: table.name, kind: 'table',
-				columns: (table.columns ?? []).map(({ name, type, primaryKey, nullable }) => ({ name, type, primaryKey, nullable })),
+			const tablesOf = catalog => (catalog.tables ?? []).map(table => ({ name: table.name, kind: 'table',
+				columns: (table.columns ?? []).map(({ name: column, type, primaryKey, nullable }) => ({ name: column, type, primaryKey, nullable })),
 				fullTextIndexes: (table.indexes ?? []).filter(index => String(index.type).toUpperCase() === 'FULLTEXT').map(index => (index.columns ?? []).map(column => column.name)) }));
-			return { id: place.id, family: 'mysql', name: profile.name, dialect: 'mysql', schemas: [{ name: catalog.database, tables }] };
+			return { id: place.id, family: 'mysql', name, key, dialect: 'mysql', schemas: found.map(({ name: schema, catalog }) => ({ name: schema, tables: tablesOf(catalog) })) };
 		}
 		const item = live()?.find(place.id);
 		if (!item?.active()) throw notConnected(item?.name ?? place.name);
@@ -125,6 +146,10 @@ function registerFullTextSearch(vscode, { context, database, live, definition, n
 		for (const place of places) {
 			let source = sources.find(item => item.id === place.id);
 			if (!source) { source = await readSource(place, await schemasOf(place)); source.only = []; sources.push(source); }
+			// A second row of the source may stand in another one of its schemas, or for all of them.
+			else if (source.family === 'mysql' && (place.schema === undefined || !source.schemas.some(({ name }) => name === place.schema))) {
+				const known = source.schemas.map(({ name }) => name); source.schemas.push(...(await readSource(place)).schemas.filter(({ name }) => !known.includes(name)));
+			}
 			// A table or schema that was chosen is all the window shows of its source.
 			if (place.schema || place.table) source.only.push({ schema: place.schema ?? source.schemas[0]?.name, table: place.table }); else source.whole = true;
 			if (!chosen.includes(source.id)) chosen.push(source.id);
@@ -187,8 +212,9 @@ function registerFullTextSearch(vscode, { context, database, live, definition, n
 		if (problem) throw Error(problem);
 		if (busy) throw Error('A full-text search is already running.');
 		const statements = statementsOf(sources, request);
+		for (const source of sources) if (source.family === 'mysql' && statements.some(item => item.source === source)) assertSame(source);
 		await context.globalState.update(LAST, { text: request.text, mode: request.mode, columns: request.columns, limit: request.limit });
-		const found = [];
+		const found = [], notes = [];
 		busy = true;
 		try {
 			await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Searching for '${request.text}'`, cancellable: true }, async (_progress, cancellation) => {
@@ -197,9 +223,13 @@ function registerFullTextSearch(vscode, { context, database, live, definition, n
 					if (!own.length) continue;
 					const counted = (statement, rows, truncated) => { if (rows > 0) found.push({ ...statement, count: rows >= request.limit || truncated ? `${request.limit}+` : String(rows) }); };
 					if (source.family === 'mysql') {
-						connectedProfile(database, source);
+						await database.sources.connect(source.id, { front: false });
 						await database.lendCatalogService(db => db.searchRows(own.map(item => item.sql.replace(/;\s*$/u, '')), { maxRows: request.limit, cancellation,
-							each: (index, result) => { if (result) counted(own[index], result.rows.length, result.truncated); } }), { sourceId: source.id, assertSource: () => { connectedProfile(database, source); } });
+							each(index, result, error) {
+								if (result) counted(own[index], result.rows.length, result.truncated);
+								// A table that was read once may be gone from the server.
+								else if (error?.errno === 1146 || error?.code === 'ER_NO_SUCH_TABLE') notes.push(`${source.name}: the table "${own[index].table.name}" in "${own[index].schema}" is not on the server any more. Refresh the data source.`);
+							} }), { sourceId: source.id, assertSource: () => assertSame(source) });
 						continue;
 					}
 					const item = live()?.find(source.id);
@@ -217,15 +247,16 @@ function registerFullTextSearch(vscode, { context, database, live, definition, n
 			});
 		} finally { busy = false; }
 		if (!found.length) {
-			await vscode.commands.executeCommand('rocketbrain.desktop.findNothing', { heading: `Occurrences of '${request.text}'`, where: 'Project', options: { command: 'rocketbrain.db.searchRows', args: [{ again: true }] } });
+			await vscode.commands.executeCommand('rocketbrain.desktop.findNothing', { heading: `Occurrences of '${request.text}'`, where: 'Project', ...notes.length && { notes }, options: { command: 'rocketbrain.db.searchRows', args: [{ again: true }] } });
 			return { found: 0 };
 		}
 		const places = [];
 		for (const item of found) {
 			const uri = `${SCHEME}:/${encodeURIComponent(item.source.id)}/${encodeURIComponent(item.shown)}/${encodeURIComponent(item.table.name)}.sql`;
-			// Another source may have been connected since.
-			const isHere = item.source.family !== 'mysql' || isConnectedSource(database, item.source.id);
-			const text = (isHere ? await definition?.({ family: item.source.family, id: item.source.id, item: live()?.find(item.source.id), schema: item.schema, name: item.table.name, kind: item.table.kind }).catch(() => undefined) : undefined) ?? plainDefinition(item.table);
+			// Another source may have been connected since, and this one is not connected for its text.
+			const isHere = item.source.family !== 'mysql' || isConnected(item.source.id);
+			const text = (isHere ? await definition?.({ family: item.source.family, id: item.source.id, item: live()?.find(item.source.id), schema: item.schema, name: item.table.name, kind: item.table.kind }).catch(() => undefined) : undefined)
+				?? (item.source.family === 'mysql' ? keptTableDdl(database.sources.peek(item.source.id, item.schema), item.table.name)?.text : undefined) ?? plainDefinition(item.table);
 			texts.set(vscode.Uri.parse(uri).toString(), text);
 			const lines = text.split('\n'), at = lines.findIndex(line => /^create (?:table|view)/u.test(line)), column = at < 0 ? -1 : lines[at].indexOf(item.table.name);
 			places.push({ uri, line: at + 1 || 1, column: column + 1 || 1, endLine: at + 1 || 1, endColumn: column < 0 ? 1 : column + 1 + item.table.name.length, type: 'Usage in Database Schema',
@@ -235,27 +266,33 @@ function registerFullTextSearch(vscode, { context, database, live, definition, n
 		searches.set(id, { request, sources, found, uris: places.map(place => vscode.Uri.parse(place.uri).toString()) });
 		const title = `Occurrences of '${request.text}'`;
 		await vscode.commands.executeCommand('rocketbrain.desktop.findUsagesWindow', { id, title, caption: 'Targets', name: `${title} in database`, icon: 'search', where: 'Database Schema',
-			heading: 'Usage in Database Schema', places, again: 'rocketbrain.db.fullText.again', settings: 'rocketbrain.db.searchRows', closed: 'rocketbrain.db.fullText.closed' }, false);
+			heading: 'Usage in Database Schema', places, ...notes.length && { notes }, again: 'rocketbrain.db.fullText.again', settings: 'rocketbrain.db.searchRows', closed: 'rocketbrain.db.fullText.closed' }, false);
 		return { found: found.length };
 	}
 
+	/** Where the user gave no password, or a balloon told the failure already, nothing more is said. */
+	const told = run => async (...values) => {
+		const before = database.toldFailures?.()?.mark();
+		try { return await run(...values); }
+		catch (error) { if (endedByUser(error) || database.toldFailures?.()?.isTold(error, before)) return undefined; throw error; }
+	};
 	// Rocketbrain's command keeps its name: menus, keys and the grid's menu run it.
 	// A row of Database Explorer may come with the command, from its menu, or 'editor' from a console or a grid. The Find window gives back what it
 	// was opened with, { again } or { id }: a row has an id too.
-	command('rocketbrain.db.searchRows', async target => {
+	command('rocketbrain.db.searchRows', told(async target => {
 		const isRow = Boolean(target?.kind);
 		const shown = await start(isRow || target === 'editor' ? target : undefined, !isRow && Boolean(target?.again || target?.id));
 		const request = await vscode.commands.executeCommand('rocketbrain.desktop.fullTextSearchWindow', shown);
 		if (!request) return undefined;
 		return search(request);
-	});
+	}));
 	command('rocketbrain.db.fullText.preview', preview);
-	command('rocketbrain.db.fullText.again', async ({ id } = {}) => {
+	command('rocketbrain.db.fullText.again', told(async ({ id } = {}) => {
 		const kept = searches.get(id);
 		if (!kept) throw Error('Search again from Full-text Search.');
 		starts.set(String(kept.request.token), kept.sources);
 		return search(kept.request, id);
-	});
+	}));
 	command('rocketbrain.db.fullText.closed', ({ id } = {}) => {
 		const kept = searches.get(id);
 		searches.delete(id);
@@ -267,7 +304,9 @@ function registerFullTextSearch(vscode, { context, database, live, definition, n
 		const kept = searches.get(id), item = kept?.found[index];
 		if (!item) throw Error('Search again from Full-text Search.');
 		const object = { name: item.table.name, schema: item.schema, kind: item.table.kind };
-		if (item.source.family === 'mysql') { connectedProfile(database, item.source); return database.openMysqlObjectData(object, item.where); }
+		if (item.source.family === 'mysql') {
+			assertSame(item.source); return database.openMysqlObjectData(object, item.where, { sourceId: item.source.id });
+		}
 		const source = live()?.find(item.source.id);
 		if (!source) throw Error(`${item.source.name} was removed or changed. Search again.`);
 		return live().openTable(source, object, item.where);

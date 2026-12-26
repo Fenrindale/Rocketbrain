@@ -3,7 +3,7 @@
 // Move of a data source in Database Explorer, as DataGrip 2026.3 does it (_local/qa-0351/observed.md, "Move of a data source";
 // docs/desktop-03530-move-data-source.md). It keeps, for this project, the order of the data sources at each level and the folder
 // each one stands in. Folders come before data sources. A data source moved to a level goes to its end. Up and Down count only the
-// data sources of the same level. A folder that a move empties, or that New > Folder makes, stays until the window is reopened.
+// data sources of the same level. A folder that a move empties, or that New > Folder makes, stays, also after the window was reopened.
 
 const STORAGE_KEY = 'rocketbrain.db.dataSourcePlaces.v1';
 const MAX_SOURCES = 2000;
@@ -20,18 +20,22 @@ function folderPath(value) {
 }
 
 function createDataSourcePlaces(state) {
-  const listeners = new Set(), emptied = new Set();
+  const listeners = new Set();
   // As last shown: the data sources of each level, and the level of each data source.
   let levels = new Map(), placeOf = new Map(), sorted = false;
   const read = () => {
     const saved = state.get(STORAGE_KEY, {}) || {};
     const order = Array.isArray(saved.order) ? saved.order.filter(item => typeof item === 'string') : [];
     const folders = saved.folders && typeof saved.folders === 'object' && !Array.isArray(saved.folders) ? saved.folders : {};
-    return { order, folders };
+    const empty = Array.isArray(saved.empty) ? [...new Set(saved.empty.map(folderPath).filter(Boolean))] : [];
+    return { order, folders, empty };
+  };
+  const save = next => {
+    if (next.order.length > MAX_SOURCES || Object.keys(next.folders).length > MAX_SOURCES || next.empty.length > MAX_SOURCES) throw Error('Too many data source places are saved.');
+    return state.update(STORAGE_KEY, next);
   };
   const write = async next => {
-    if (next.order.length > MAX_SOURCES || Object.keys(next.folders).length > MAX_SOURCES) throw Error('Too many data source places are saved.');
-    await state.update(STORAGE_KEY, next);
+    await save(next);
     for (const listener of listeners) listener();
   };
   // Every saved data source in the order shown, those of other levels kept where they were.
@@ -44,9 +48,9 @@ function createDataSourcePlaces(state) {
     const key = sourceKey(id), from = level(id);
     if (!key) throw Error('Choose a data source to move.');
     const saved = read();
-    if (from && from !== path) emptied.add(from);
+    const empty = from && from !== path ? [...new Set([...saved.empty, from])] : saved.empty;
     const order = flatOrder(saved).filter(item => item !== key);
-    await write({ order: [...order, key], folders: { ...saved.folders, [key]: path } });
+    await write({ order: [...order, key], folders: { ...saved.folders, [key]: path }, empty });
   };
   return {
     /**
@@ -70,7 +74,7 @@ function createDataSourcePlaces(state) {
         const path = own ?? folderPath(folderOf(row)) ?? '';
         node(path).sources.push({ row, key, at });
       });
-      for (const path of emptied) if (path) node(path);
+      for (const path of saved.empty) node(path);
       levels = new Map(); placeOf = new Map(); sorted = keepOrder;
       const rowsOf = (folder, parent) => {
         const sources = keepOrder ? folder.sources : [...folder.sources].sort((a, b) => (rank.get(a.key) ?? MAX_SOURCES + a.at) - (rank.get(b.key) ?? MAX_SOURCES + b.at));
@@ -95,7 +99,7 @@ function createDataSourcePlaces(state) {
     },
     /** The folders shown, with their paths. */
     folders() {
-      const paths = new Set([...placeOf.values(), ...emptied].filter(Boolean));
+      const paths = new Set([...placeOf.values(), ...read().empty].filter(Boolean));
       for (const path of [...paths]) for (let at = path.indexOf('/'); at > 0; at = path.indexOf('/', at + 1)) paths.add(path.slice(0, at));
       return [...paths].sort((a, b) => a.localeCompare(b));
     },
@@ -119,7 +123,8 @@ function createDataSourcePlaces(state) {
     newFolder(parent, name) {
       const path = folderPath(parent ? `${parent}/${name}` : name);
       if (!path || !folderPath(name)) throw Error('Enter a folder name.');
-      emptied.add(path);
+      const saved = read();
+      Promise.resolve(save({ ...saved, empty: [...new Set([...saved.empty, path])] })).catch(() => { /* The folder stands in this window. */ });
       for (const listener of listeners) listener();
       return path;
     },
@@ -131,8 +136,7 @@ function createDataSourcePlaces(state) {
       if (to === from) return to;
       const saved = read(), folders = { ...saved.folders };
       for (const [key, path] of placeOf) if (moved(path) !== path) { folders[key] = moved(path); placeOf.set(key, moved(path)); }
-      for (const path of [...emptied]) if (moved(path) !== path) { emptied.delete(path); emptied.add(moved(path)); }
-      await write({ order: saved.order, folders });
+      await write({ order: saved.order, folders, empty: [...new Set(saved.empty.map(moved))] });
       return to;
     },
     async toTopLevel(id) {

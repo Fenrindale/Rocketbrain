@@ -46,7 +46,7 @@ function createSourceStates({ mysql = () => undefined, isActive = () => false, o
   /** Whether the user knows already what this error says, so that whoever caught it says nothing: from a balloon, or as he ended it. `since`: after that `mark`. */
   function isTold(error, since = 0) {
     if (error === null || typeof error !== 'object') return false;
-    if (error.code === 'ROCKETBRAIN_CANCELLED') return error.isDeclined === true || endedAt > since;
+    if (error.code === 'ROCKETBRAIN_CANCELLED') return error.isDeclined === true || !error.isOvertaken && endedAt > since;
     if (toldErrors.has(error)) return true;
     if (count === since) return false;
     const { kind, code, text } = failureOf(error), key = JSON.stringify([kind, code, text]);
@@ -161,9 +161,9 @@ function createSourceStates({ mysql = () => undefined, isActive = () => false, o
   function activity() {
     const sources = mysql(), opened = new Map([...attempts].map(({ id, name, key }) => [key, { id, name, text: CONNECTING }])), running = [...opened.values()];
     for (const record of sources?.records() ?? []) {
-      const { phase, reading } = sources.stateOf(record.id), own = opened.get(idOf(record.id)), named = reading && `Introspecting schema ${reading.schema}`;
+      const { phase, reading, waitsFor } = sources.stateOf(record.id), own = opened.get(idOf(record.id)), named = waitsFor ? `Waiting until ${waitsFor} has been read` : reading && `Introspecting schema ${reading.schema}`;
       if (phase !== 'connecting' && phase !== 'reading') continue;
-      // Its manager still waits for the default schema, which is read before others get the connection.
+      // Its manager still waits for the default schema, which is read before others get the connection, or until another source has been read.
       if (own) { if (named) own.text = named; continue; }
       const engine = ENGINES[sources.peekHead(record.id)?.dialect];
       running.push({ id: record.id, name: record.profile?.name ?? record.label, text: named || (phase === 'connecting' ? CONNECTING : `Performing complete introspection${engine ? ` (${engine})` : ''}`) });

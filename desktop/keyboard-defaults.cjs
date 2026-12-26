@@ -112,6 +112,8 @@ const databaseTree = databaseWorkspace + ' && listFocus && !editorTextFocus && '
 // A row below a data source: its keys go by its place, as its context menu does (src/db/tree-place.js).
 const treeRow = places => databaseTree + ` && focusedView == rocketbrain.databases && rocketbrain.databaseTreePlace =~ /^(?:${places})\\b/`;
 const treeParts = 'column|key|foreignKey|index|check|trigger', treeFree = ' && !(rocketbrain.databaseTreePlace =~ /\\.fixed/)';
+// A MySQL or MariaDB data source that is chosen itself.
+const mysqlSource = databaseTree + ' && focusedView == rocketbrain.databases && rocketbrain.db.explorer.profileSelected';
 const explorerRow = databaseTree + ' && focusedView == rocketbrain.databases && rocketbrain.databaseTreeRow';
 const sourceTree = databaseTree + ' && (focusedView == rocketbrain.databases || focusedView == rocketbrain.connections)';
 const savedSource = sourceTree + ' && rocketbrain.connections.sourceSelected';
@@ -401,11 +403,10 @@ const newBindings = [
   // The hover closes as Ctrl+Q goes down; rocketbrain.hoverOnKey tells the key it was on show (docs/desktop-04510-java-documentation-tabs.md).
   ['ctrl+q', 'rocketbrain.sql.documentationToolWindow', editor +
     ' && rocketbrain.workspaceMode == datagrip && editorLangId == sql && (editorHoverVisible || rocketbrain.hoverOnKey) && !codeActionMenuVisible && isWorkspaceTrusted'],
-  ['ctrl+q', 'rocketbrain.sql.documentationFromExplorer', databaseTree +
-    ' && focusedView == rocketbrain.databases && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive'],
+  ['ctrl+q', 'rocketbrain.sql.documentationFromExplorer', treeRow('mysql\\.(?:table|view|column)')],
   // Quick Documentation of a SQLite data source, table or view in Database Explorer (docs/desktop-04380-data-source-documentation.md,
   // docs/desktop-04390-table-documentation.md). A key binding does not see the context value of a row, so the window asks the extension
-  // what the focused row is; on any other row it passes the key on to the Quick Documentation of MySQL (installed 0.438.0).
+  // what the focused row is. The later line has the key: also a row of MySQL or MariaDB has that popup.
   ['ctrl+q', 'rocketbrain.desktop.sourceDocumentation', databaseTree + ' && focusedView == rocketbrain.databases && isWorkspaceTrusted'],
   ['ctrl+q', 'rocketbrain.editor.quickDocumentation', editorJava +
     ' && !editorHoverVisible && !rocketbrain.hoverOnKey && !codeActionMenuVisible && isWorkspaceTrusted && workspaceFolderCount > 0'],
@@ -606,15 +607,17 @@ const newBindings = [
   ['alt+shift+b', 'rocketbrain.sql.revealObjectInDatabaseExplorer', databaseSqlEditor],
   ['ctrl+alt+shift+c', 'rocketbrain.schemaCatalog.copyReference', databaseTree + ' && focusedView == rocketbrain.schemaCatalog && rocketbrain.mysqlConnected'],
   ['ctrl+alt+shift+c', 'rocketbrain.connections.copyReference', savedSource],
-  ['ctrl+alt+shift+g', 'rocketbrain.db.explorer.copyDdl', databaseTree + ' && focusedView == rocketbrain.databases && rocketbrain.connections.sourceSelected && rocketbrain.mysqlConnected'],
-  ['ctrl+f5', 'rocketbrain.db.explorer.refresh', databaseTree + ' && (rocketbrain.mysqlConnected || rocketbrain.db.explorer.consoleSourceSelected) && focusedView == rocketbrain.databases'],
+  // Both keys copy the DDL, here and on the rows below a data source. The later one stands behind the command in lists.
+  ...['ctrl+shift+c', 'ctrl+alt+shift+g'].map(key => [key, 'rocketbrain.db.explorer.copyDdl', mysqlSource + ' && rocketbrain.databaseSourceKnown']),
+  ['ctrl+f5', 'rocketbrain.db.explorer.refresh', databaseTree + ' && focusedView == rocketbrain.databases && (rocketbrain.databaseSourceKnown || rocketbrain.db.explorer.consoleSourceSelected)'],
   // The rows of a DDL data source, which has no connection.
   ['ctrl+f5', 'rocketbrain.db.explorer.refresh', databaseTree + ' && focusedView == rocketbrain.databases && rocketbrain.db.ddlRow'],
   ['ctrl+b', 'rocketbrain.db.ddl.open', databaseTree + ' && focusedView == rocketbrain.databases && rocketbrain.db.ddlRow == object'],
   ['ctrl+alt+shift+s', 'rocketbrain.db.ddl.properties', databaseTree + ' && focusedView == rocketbrain.databases && rocketbrain.db.ddlRow'],
   ['ctrl+d', 'rocketbrain.db.ddl.duplicate', databaseTree + ' && focusedView == rocketbrain.databases && rocketbrain.db.ddlRow == source'],
   ['delete', 'rocketbrain.db.ddl.remove', databaseTree + ' && focusedView == rocketbrain.databases && rocketbrain.db.ddlRow == source && !inQuickOpen'],
-  ['ctrl+shift+f5', 'rocketbrain.db.explorer.forceRefresh', databaseTree + ' && rocketbrain.mysqlConnected && focusedView == rocketbrain.databases'],
+  ['ctrl+shift+f5', 'rocketbrain.db.explorer.forceRefresh', mysqlSource],
+  ['ctrl+shift+f5', 'rocketbrain.db.explorer.forceRefresh', treeRow('mysql')],
   ['ctrl+f5', 'rocketbrain.schemaCatalog.refresh', databaseTree + ' && rocketbrain.mysqlConnected && focusedView == rocketbrain.schemaCatalog'],
   ['ctrl+b', 'rocketbrain.schemaCatalog.openFocused', databaseTree + ' && focusedView == rocketbrain.schemaCatalog && rocketbrain.mysqlConnected'],
   ['delete', 'rocketbrain.db.tree.drop', treeRow('mysql\\.|(?:sqlite|jdbc)\\.(?:tables?|views?|index(?:es)?|triggers?)') + treeFree],
@@ -625,7 +628,7 @@ const newBindings = [
   ['f5', 'rocketbrain.db.tree.copyTable', treeRow('\\w+\\.(?:table|view|columns|keys|foreignKeys|indexes|checks|triggers)')],
   ['ctrl+b', 'rocketbrain.db.tree.goToDdl', treeRow(`\\w+\\.(?:table|view|routine|${treeParts})`)],
   ['ctrl+alt+shift+c', 'rocketbrain.db.tree.copyReference', treeRow(`\\w+\\.(?:schema|table|view|routine|${treeParts})`)],
-  ['ctrl+alt+shift+g', 'rocketbrain.db.tree.copyDdl', treeRow('\\w+\\.(?!columns?)')],
+  ...['ctrl+shift+c', 'ctrl+alt+shift+g'].map(key => [key, 'rocketbrain.db.tree.copyDdl', treeRow('\\w+\\.(?!columns?)')]),
   ['ctrl+alt+shift+b', 'rocketbrain.db.tree.ddlToConsole', treeRow('mysql\\.(?!columns?)|(?:sqlite|jdbc)\\.(?!columns?|triggers?)')],
   ['ctrl+f5', 'rocketbrain.db.tree.refresh', treeRow('\\w+')],
   // The keys DataGrip answers on a row of Database Explorer (docs/desktop-04920-explorer-row-keys.md). Where a row has nothing for one, the command does nothing.
@@ -636,7 +639,7 @@ const newBindings = [
   ['ctrl+shift+f4', 'rocketbrain.desktop.hideActiveToolWindow', databaseTree + ' && focusedView == rocketbrain.databases'],
   ['alt+f7', 'rocketbrain.db.tree.findUsages', treeRow('\\w+\\.(?:table|view|column)')],
   ['ctrl+alt+f7', 'rocketbrain.db.tree.showUsages', treeRow('\\w+\\.(?:table|view|column)')],
-  ['ctrl+alt+g', 'rocketbrain.db.tree.sqlGenerator', treeRow('(?:sqlite|mysql|jdbc)\\.(?:schema|tables|views|table|view)(?!\\.other)')],
+  ['ctrl+alt+g', 'rocketbrain.db.tree.sqlGenerator', treeRow('(?:sqlite|mysql|jdbc)\\.(?:schema|tables|views|table|view)')],
   ['ctrl+alt+shift+s', 'rocketbrain.connections.editSelectedSource', savedSource],
   ['ctrl+shift+f10', 'rocketbrain.connections.selectSourceConsole', savedSource],
   ['ctrl+d', 'rocketbrain.connections.duplicateSelectedSource', savedSource],

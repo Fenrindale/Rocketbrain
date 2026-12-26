@@ -29,7 +29,7 @@ const crate = { name: 'crate', kind: 'table', columns: [{ name: 'id', type: 'int
 /** What both servers say of their schema `shop`, and each statement of a full-text search with the port of the server that got it. */
 const catalog = () => ({ dialect: 'mysql', serverVersion: '8.4.0', sqlMode: '', database: 'shop', loadedAt: '2026-01-01T00:00:00.000Z', tables: [structuredClone(crate)], views: [], triggers: [] });
 const searched = [];
-MysqlService.prototype.connectMetadata = async () => {}; MysqlService.prototype.metadata = async () => catalog();
+MysqlService.prototype.connectMetadata = async () => {}; MysqlService.prototype.metadata = async (schema = 'shop') => ({ ...catalog(), database: schema, semanticContextObserved: true, tableNameCaseSensitive: true });
 MysqlService.prototype.searchRows = async function (statements, { each }) { statements.forEach((sql, at) => { searched.push([this._options.port, sql]); each(at, { rows: [[1, 'a']], truncated: false }); }); };
 
 async function explorer(t) {
@@ -46,7 +46,11 @@ async function explorer(t) {
     TreeItem: class { constructor(label, collapsibleState) { Object.assign(this, { label, collapsibleState }); } }, TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 },
     ThemeIcon: class { constructor(id) { this.id = id; } }, ThemeColor: class { constructor(id) { this.id = id; } } });
 
-  const api = await registerDatabaseWorkbench(shell.context, vscode, ProjectTree, SchemaTree, undefined, undefined, { desktop: true, sampleData: false, datasetWorkflows: false });
+  // The servers in `stopped` refuse their connection.
+  const stopped = new Set(), connect = ({ id, profile }) => api.connectMysql(identifyConnection({ host: profile.host, port: profile.port, user: profile.user, password: '', database: profile.database }, { ...profile, id }));
+  const connectSource = async id => { const row = saved.find(item => item.id === id); if (stopped.has(row.profile.name)) throw Error(`${row.profile.name}: connection refused`); await connect(row); return true; };
+  const api = await registerDatabaseWorkbench(shell.context, vscode, ProjectTree, SchemaTree, undefined, undefined, { desktop: true, sampleData: false, datasetWorkflows: false,
+    sourceList: () => saved, profileOf: id => saved.find(item => item.id === id)?.profile, connectSource });
 
   // Two servers and a file, saved as data sources. The first server stands in a folder.
   const saved = ['lamps', 'crates'].map((name, at) => ({ id: randomUUID(), revision: 'r1', scope: 'project', profile: { name, group: at ? '' : 'home', color: 'none', host: '127.0.0.1', port: 3401 + at, user: 'tester', database: 'shop', tls: { mode: 'off' } } }));
@@ -57,7 +61,7 @@ async function explorer(t) {
   api.attachSavedConnectionTree(createProfileTree(vscode, { changes: changes.event, listProfiles: () => saved, activeProfile: api.activeConnectionProfile, listSessions: () => [] }));
   api.attachSqliteSource(createSqliteProfileTree(vscode, { adapter: sqliteAdapter, options: api.explorerViewOptions.read }));
   const liveConsoles = createLiveConsoles({ execute: async () => {}, database: api, sqliteAdapter }), dbConnections = { list: () => saved, liveConsoles, onDidChange: changes.event }, live = () => liveConsoles;
-  const drops = [registerSqlUsages(vscode, { context: { globalState: { get: () => undefined, update: async () => {} } }, database: api, live }),
+  const drops = [registerSqlUsages(vscode, { context: { globalState: { get: () => undefined, update: async () => {} } }, database: api, live, sources: api.sources }),
     registerTreeKeys(vscode, { database: api, dbConnections, treeObjects: {}, definitions: {} })];
   const fullText = registerFullTextSearch(vscode, { context: { globalState: { get: () => undefined, update: async () => {} } }, database: api, live, definition: async () => undefined, nameOf: id => saved.find(row => row.id === id)?.profile.name });
   const files = registerDataGripFiles(shell.context, vscode, { database: api, dbConnections });
@@ -70,11 +74,9 @@ async function explorer(t) {
     return found;
   }
   const messages = () => shell.errors.splice(0), take = id => { const found = calls.filter(call => call[0] === id); calls.length = 0; return found; };
-  return { api, vscode, view, saved, kept, row, fullText, files, liveConsoles, messages, take, run: (id, ...args) => vscode.commands.executeCommand(id, ...args),
-    choose(item) { view.activeItem = item; view.selection = item ? [item] : []; },
-    connect: ({ id, profile }) => api.connectMysql(identifyConnection({ host: profile.host, port: profile.port, user: profile.user, password: '', database: profile.database }, { ...profile, id })) };
+  return { api, context: shell.context, vscode, view, saved, stopped, connect, kept, row, fullText, files, liveConsoles, messages, take, run: (id, ...args) => vscode.commands.executeCommand(id, ...args),
+    choose(item) { view.activeItem = item; view.selection = item ? [item] : []; } };
 }
-const missing = name => `${name} is not connected in Database Explorer. Connect it there first.`;
 
 test('every row below a data source names it, and a folder of data sources names none', async t => {
   const h = await explorer(t), [lamps, crates] = h.saved;
@@ -90,18 +92,15 @@ test('every row below a data source names it, and a folder of data sources names
   }
 });
 
-test('Find Usages of a row reads the source of the row, and says so when another one is connected', async t => {
+test('Find Usages of a row reads the source of the row, whichever is connected', async t => {
   const h = await explorer(t), [lamps, crates] = h.saved, names = ['shop', 'tables', 'crate'];
   (await h.vscode.workspace.openTextDocument(await h.files.newConsole({ profileId: lamps.id }))).text = 'select label from crate;\n';
   await h.connect(lamps);
   const table = await h.row('home', 'lamps', ...names), column = await h.row('home', 'lamps', ...names, 'columns', 'label'), usages = async row => { await h.run('rocketbrain.sql.findUsages', row); return h.take(WINDOW).map(([, shown]) => [shown.title, shown.detail, shown.places.length]); };
-  assert.deepEqual([await usages(table), await usages(column)], [[['shop.crate in Project Files', 'shop [lamps]', 1]], [['shop.crate.label in Project Files', 'shop.crate [lamps]', 1]]]);
+  const both = [[['shop.crate in Project Files', 'shop [lamps]', 1]], [['shop.crate.label in Project Files', 'shop.crate [lamps]', 1]]]; assert.deepEqual([await usages(table), await usages(column)], both);
 
   await h.connect(crates);
-  for (const row of [table, column]) for (const command of ['findUsages', 'showUsages', 'findUsages.settings']) {
-    await h.run(`rocketbrain.sql.${command}`, row);
-    assert.deepEqual([h.messages(), h.take(WINDOW)], [[`Find Usages: ${missing('lamps')}`], []], command);
-  }
+  assert.deepEqual([await usages(table), await usages(column), h.messages(), h.api.sources.front().id], [...both, [], crates.id]);
   // The same table of the connected server has no usage: the console belongs to the other one.
   await h.run('rocketbrain.sql.findUsages', await h.row('crates', ...names));
   assert.deepEqual([h.messages(), h.take('rocketbrain.desktop.findNothing').length], [[], 1]);
@@ -114,19 +113,17 @@ test('Find Usages of a row reads the source of the row, and says so when another
   assert.deepEqual([h.messages(), h.take(NOWHERE).length], [[], 1]);
 });
 
-test('Find Usages does not take a table of another schema for the one with its name in the connected schema', async t => {
+test('Find Usages of a table of another schema does not take the one with its name in the default schema for it', async t => {
   const h = await explorer(t), [lamps] = h.saved;
   await h.connect(lamps);
-  h.api.attachSchemaCatalog({ onDidChange: () => ({ dispose() {} }), selection: () => ({ schemas: ['shop', 'shop_test'] }), visibleSchemas: async () => ({ names: ['shop', 'shop_test'], kinds: [{ kind: 'table', label: 'Tables' }] }), list: async () => ({ items: [{ name: 'crate', kind: 'table' }] }), currentOffer: () => undefined });
-  const other = await h.row('home', 'lamps', 'shop_test', 'tables', 'crate'); assert.deepEqual([other.kind, other.schemaName], ['catalogObject', 'shop_test']);
-  h.take(NOWHERE);
-  await h.run('rocketbrain.sql.findUsages.settings', other);
-  assert.deepEqual([h.messages(), h.take(NOWHERE).length], [[], 1]);
-  await h.run('rocketbrain.sql.findUsages.settings', await h.row('home', 'lamps', 'shop', 'tables', 'crate'));
-  assert.equal(h.take('rocketbrain.desktop.projectItemDialog').length, 1);
+  await h.context.workspaceState.update(`rocketbrain.schemaCatalog.${h.api.sources.record(lamps.id).tableLayoutConnection}`, { schemas: ['shop', 'shop_test'], excluded: [], database: 'shop' }); await h.api.sources.refresh(lamps.id);
+  const other = await h.row('home', 'lamps', 'shop_test', 'tables', 'crate'); assert.deepEqual([other.kind, other.schemaName], ['table', 'shop_test']);
+  (await h.vscode.workspace.openTextDocument(await h.files.newConsole({ profileId: lamps.id }))).text = 'select label from crate;\nselect id from shop_test.crate;\n';
+  const lines = async row => { h.take(WINDOW); await h.run('rocketbrain.sql.findUsages', row); return h.take(WINDOW).map(([, shown]) => [shown.title, shown.places.map(({ line }) => line)]); };
+  assert.deepEqual([await lines(other), await lines(await h.row('home', 'lamps', 'shop', 'tables', 'crate')), h.messages()], [[['shop_test.crate in Project Files', [2]]], [['shop.crate in Project Files', [1]]], []]);
 });
 
-test('Full-text Search asks the server of the chosen rows, and no other one after a change of the connection', async t => {
+test('Full-text Search asks the server of the chosen rows, whichever is connected', async t => {
   const h = await explorer(t), [lamps, crates] = h.saved, request = (facts, picked = facts.chosen) => ({ token: facts.token, picked, text: 'a', mode: 'contains', columns: 'all', limit: 10 });
   await h.connect(lamps);
   const table = await h.row('home', 'lamps', 'shop', 'tables', 'crate'); h.choose(table);
@@ -137,20 +134,27 @@ test('Full-text Search asks the server of the chosen rows, and no other one afte
   const [[, shown]] = h.take(WINDOW), { command, args } = shown.places[0].table; assert.equal(shown.places[0].table.source, 'lamps');
 
   await h.connect(crates);
-  // The rows of the window, its results and Rerun all belong to the first server.
-  for (const ask of [() => h.fullText.start(), () => h.fullText.start(table), () => h.fullText.start(undefined, true), () => h.fullText.search(request(facts)), () => h.run(shown.again, { id: shown.id }), () => h.run(command, ...args)]) await assert.rejects(async () => ask(), { message: missing('lamps') });
-  assert.deepEqual(searched, []);
-  h.choose(await h.row('home', 'lamps')); await assert.rejects(h.fullText.start(), { message: missing('lamps') });
-  // Rows of both: the one that is not connected is not searched under the name of the other.
-  h.view.selection = [await h.row('crates', 'shop'), table]; await assert.rejects(h.fullText.start(), { message: missing('lamps') });
-  h.choose(await h.row('crates')); const second = await h.fullText.start(); assert.deepEqual(second.sources.map(item => [item.id, item.name]), [[crates.id, 'crates']]);
-  await h.fullText.search(request(second)); assert.deepEqual(searched.splice(0).map(([port]) => port), [crates.profile.port]);
+  // The window opens with what was read. Its rows, its results and Rerun all belong to the first server.
+  for (const row of [undefined, table]) assert.deepEqual((await h.fullText.start(row)).sources.map(({ id }) => id), [lamps.id]);
+  assert.equal(h.api.sources.front().id, crates.id);
+  const opened = []; h.api.openMysqlObjectData = async (object, where, { sourceId }) => { opened.push([sourceId, object.schema, object.name, where]); };
+  await h.run(command, ...args); assert.deepEqual(opened, [[lamps.id, 'shop', 'crate', "label LIKE '%a%'"]]);
+  await h.run(shown.again, { id: shown.id }); await h.connect(crates); await h.fullText.search(request(await h.fullText.start(undefined, true))); assert.deepEqual(searched.splice(0).map(([port]) => port), [lamps.profile.port, lamps.profile.port]);
+  // Rows of both: each server gets its own statement.
+  h.view.selection = [await h.row('crates', 'shop'), table]; const two = await h.fullText.start(); assert.deepEqual(two.sources.map(item => [item.id, item.name]), [[crates.id, 'crates'], [lamps.id, 'lamps']]);
+  await h.fullText.search(request(two)); assert.deepEqual(searched.splice(0).map(([port]) => port), [crates.profile.port, lamps.profile.port]);
+  // After its settings were changed a source may lead to another server, which has nothing to do with what the window shows.
+  const kept = await h.fullText.start(table); Object.assign(lamps, { profile: { ...lamps.profile, port: 3409 }, revision: 'r2' });
+  await assert.rejects(h.fullText.search(request(kept)), { message: 'The settings of lamps were changed. Open Full-text Search again.' });
+  await assert.rejects(async () => h.run(command, ...args), /The settings of lamps were changed/u); assert.deepEqual([searched, opened.length], [[], 1]);
 });
 
 test('Full-text Search keeps to the source of the file in front and of the row whose menu was used', async t => {
   const h = await explorer(t), [lamps, crates] = h.saved, open = async id => { await h.vscode.window.showTextDocument(await h.vscode.workspace.openTextDocument(await h.files.newConsole({ profileId: id }))); };
   await h.connect(crates); h.choose(undefined);
-  await open(lamps.id); await assert.rejects(h.fullText.start(), { message: missing('lamps') });
+  // What was never read is read first, and a server that does not answer says so.
+  h.stopped.add('lamps'); await open(lamps.id); await assert.rejects(h.fullText.start(), { message: 'lamps: connection refused' });
+  h.stopped.clear(); assert.deepEqual((await h.fullText.start()).chosen, [{ source: lamps.id }]); await h.connect(crates);
   await open(crates.id); assert.deepEqual((await h.fullText.start()).chosen, [{ source: crates.id }]);
   await open(h.kept.id); assert.deepEqual((await h.fullText.start()).chosen, [{ source: h.kept.id }]);
   // A source it cannot read is named when it is the one that was asked for. With a file in front the file counts.
@@ -170,10 +174,10 @@ test('Full-text Search from a console or a grid asks its source, whatever row is
   // A page with a grid is no text editor: the one connected source is meant.
   h.vscode.window.activeTextEditor = undefined; await h.run(SEARCH, 'editor'); assert.deepEqual([h.messages(), opened()], [[], [['lamps']]]);
   // The key in the tree and its menu mean the row.
-  for (const target of [undefined, h.view.activeItem]) await assert.rejects(h.run(SEARCH, target), { message: missing('crates') });
+  for (const target of [undefined, h.view.activeItem]) { await h.run(SEARCH, target); assert.deepEqual([h.messages(), opened()], [[], [['crates']]]); }
   // Where nothing tells the source of the grid, the row is better than nothing.
   await h.api.disconnectMysql(); h.choose(await h.row('kept')); await h.run(SEARCH, 'editor'); assert.deepEqual([h.messages(), opened()], [[], [['kept']]]);
-  await show(crates.id); await assert.rejects(h.run(SEARCH, 'editor'), { message: missing('crates') }); assert.deepEqual(opened(), []);
+  await show(lamps.id); await h.run(SEARCH, 'editor'); assert.deepEqual(opened(), [['lamps']]);
 });
 
 test('Full-text Search of a second row searches that row, and Settings of the Find window what was searched last', async t => {
@@ -188,7 +192,7 @@ test('Full-text Search with a console or a file of a removed data source in fron
   const h = await explorer(t), [lamps, crates] = h.saved; h.api.attachConsoleConnector({ available: id => h.saved.some(row => row.id === id), dialect: () => undefined, catalog: async () => undefined, columnsOf: async () => new Map(), connect: async () => false });
   await h.connect(lamps); h.choose(undefined);
   await h.vscode.window.showTextDocument(await h.vscode.workspace.openTextDocument(await h.files.newConsole({ profileId: crates.id })));
-  await assert.rejects(h.fullText.start(), { message: missing('crates') });
+  assert.deepEqual((await h.fullText.start()).chosen, [{ source: crates.id }]);
   h.saved.pop(); await assert.rejects(h.fullText.start(), { message: 'The data source of this console was removed.' });
   const file = h.vscode.Uri.file(path.join(path.dirname(h.kept.profile.file), 'report.sql')); await fs.writeFile(file.fsPath, 'select 1;\n');
   await h.api.attachSqlFile(file, { id: lamps.id, name: 'lamps' }); await h.vscode.window.showTextDocument(await h.vscode.workspace.openTextDocument(file));
@@ -203,9 +207,8 @@ test('a bookmark of a row keeps its source and opens nothing on another server',
   await h.connect(crates);
   h.choose(row); await h.run(KEY + 'bookmark');
   const [[, { databaseRow: mark }]] = h.take(TOGGLE); assert.deepEqual([mark.source, mark.sourceName, mark.schema, mark.name], [lamps.id, 'lamps', 'shop', table]);
-  const opened = []; h.api.openMysqlObjectData = async object => { opened.push(object); };
-  await h.run(KEY + 'openBookmark', mark); assert.deepEqual([h.messages(), opened], [[missing('lamps')], []]);
-  await h.run(KEY + 'openBookmark', { ...mark, source: crates.id, sourceName: 'crates' }); assert.deepEqual([h.messages(), opened], [[], [{ schema: 'shop', name: table, kind: 'table' }]]);
+  const opened = [], object = { schema: 'shop', name: table, kind: 'table' }; h.api.openMysqlObjectData = async (own, _, { sourceId }) => { opened.push([sourceId, own]); };
+  await h.run(KEY + 'openBookmark', mark); await h.run(KEY + 'openBookmark', { ...mark, source: crates.id, sourceName: 'crates' }); assert.deepEqual([h.messages(), opened], [[], [[lamps.id, object], [crates.id, object]]]);
   h.saved.shift(); await h.run(KEY + 'openBookmark', mark); assert.deepEqual(h.messages(), ['lamps is not among the data sources any more.']);
   // The rows of a connection that is not among the saved sources stand below a row of its own. They get no bookmark of the connected one either.
   await h.connect({ id: randomUUID(), profile: { ...lamps.profile, name: 'guest' } }); const guest = await h.row('guest · shop', 'shop', 'tables', table);

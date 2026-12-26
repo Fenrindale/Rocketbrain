@@ -2,6 +2,7 @@
 
 const { randomUUID } = require('node:crypto');
 const { NAMES, isSqlName } = require('../inspections/sql-files');
+const { rowAction } = require('./row-action');
 
 const commandId = 'rocketbrain.db.sqlGenerator';
 
@@ -136,8 +137,9 @@ function registerSqlGenerator(context, vscode, { database, objectSources, ddlExp
     }
   }
 
+  const ofRow = rowAction(database, commandId, generate);
   const command = vscode.commands.registerCommand(commandId, async target => {
-    try { return await generate(target); }
+    try { return await ofRow(target); }
     catch (error) { if (!disposed) await vscode.window.showErrorMessage('SQL Generator: ' + error.message); }
   });
   return { generate, dispose() { disposed = true; command.dispose(); provider.dispose(); reviews.clear(); } };

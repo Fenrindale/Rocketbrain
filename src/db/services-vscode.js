@@ -229,6 +229,7 @@ function registerDatabaseServices(context, vscode, { database, dbConnections, ge
       if (risk.inTransaction) impact.push('Uncommitted work will be rolled back.');
       if (risk.outcomeUnknown) impact.push('An interrupted write may already have committed.');
       if (risk.editorCount) impact.push(`${risk.editorCount} linked SQL editors will lose their sessions.`);
+      if (risk.hasDraft) impact.push('Changes in data tabs that are not submitted will be lost.');
       const approved = await vscode.window.showWarningMessage(`Disconnect ${source.name}?`,
         { modal: true, detail: impact.join(' ') }, 'Disconnect Data Source') === 'Disconnect Data Source';
       if (approved) currentSource(activeNode(node));

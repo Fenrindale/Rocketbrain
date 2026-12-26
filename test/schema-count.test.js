@@ -31,7 +31,7 @@ test('a console and another data source connect while the schemas are still coun
   // The server was asked and says nothing yet.
   const document = await window.console('A', 'select 1;\n'); assert.deepEqual([await window.execute(document), window.editor.messages], [{ rows: [[1]] }, []]);
   assert.deepEqual(await connect('B'), []); await window.settled();
-  assert.deepEqual([await window.source('A'), await window.source('B')], [{ count: undefined, active: false, icon: 'database' }, { count: '1 of 4', active: true, icon: 'database' }]);
+  assert.deepEqual([await window.source('A'), await window.source('B')], [{ count: '1 of ?', active: true, icon: 'database' }, { count: '1 of 4', active: true, icon: 'database' }]);
 });
 
 test('a Refresh the server does not answer leaves the number of schemas, and asks for it no more', async t => {
@@ -41,8 +41,7 @@ test('a Refresh the server does not answer leaves the number of schemas, and ask
   assert.deepEqual([(await window.source('A')).count, counted('A')], ['1 of 4', asked]);
   assert.deepEqual(await window.drawn('A', 3), ['app', 'app / tables (1)', 'app / tables / trees (last known)']);
   // Read again, it is counted again: there may be another schema now.
-  // Once for the list that is kept, and once for the number behind the row.
-  answers.A = undefined; assert.deepEqual(await window.refresh('A'), []); assert.equal(counted('A'), asked + 2); assert.equal((await window.source('A')).count, '1 of 4');
+  answers.A = undefined; assert.deepEqual(await window.refresh('A'), []); assert.equal(counted('A'), asked + 1); assert.equal((await window.source('A')).count, '1 of 4');
 });
 
 test('the routines and the other shown schemas stay as the last known ones when they cannot be read again', async t => {

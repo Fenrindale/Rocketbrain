@@ -100,6 +100,8 @@ test('what the Create window writes for a new table makes only new objects, unle
   }
   assert.equal(makesOnlyNew(['create table a (id int)', 'create table b (a int references a (id))']), true);
   for (const sql of ['create view v as select 1', 'CREATE SCHEMA app2', '-- new\ncreate database app3', 'create table if not exists `x`.`y` (id int)']) assert.equal(makesOnlyNew([sql]), true, sql);
+  // A schema is chosen for the statements behind it, and those are looked at as before.
+  assert.equal(makesOnlyNew(['use `shop test`;', 'create view v as select 1']), true); assert.equal(makesOnlyNew(['use shop;', 'drop table a']), false);
   for (const list of [['create index i on trees (id)'], ['create table basket (id int)', 'create index i on app.trees (id)'], ['create trigger seen after insert on trees for each row set @a = 1'], ['create or replace view v as select 1'], ['create table basket (id int)', 'drop table trees'],
     ['drop table trees /* create table */'], ['alter table trees rename to bushes']]) assert.equal(makesOnlyNew(list), false, list.join('\n'));
 });

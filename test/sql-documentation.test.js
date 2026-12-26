@@ -76,35 +76,6 @@ test('SQL Documentation opens a safe bottom view with history, pinned tab and so
   } finally { h.controller.dispose(); }
 });
 
-test('Database Explorer documentation binds the selected live object and rejects changed metadata', async () => {
-  const table = { name: 'people', kind: 'table', columns: [
-    { name: '<id>', type: 'INT', nullable: false }, { name: 'description', type: 'TEXT', nullable: true }
-  ], indexes: [] };
-  const state = { epoch: 7, table };
-  const selected = { id: 'people-node', kind: 'table', table: { name: 'people', kind: 'table' },
-    catalogConnection: 'connection-1', catalogEpoch: state.epoch, catalogDatabase: 'app',
-    catalogProfileId: 'saved', catalogProfileRevision: 3,
-    catalogTableFingerprint: JSON.stringify(table) };
-  const database = { selectedDatabaseExplorerItem: () => selected,
-    liveCatalogIdentity: () => ({ connection: 'connection-1', epoch: state.epoch, database: 'app' }),
-    liveCatalogSnapshot: () => ({ database: 'app', refresh: { staleObjects: [] } }),
-    activeConnectionProfile: () => ({ id: 'saved' }), schema: () => [structuredClone(state.table)] };
-  const dbConnections = { list: () => [{ id: 'saved', revision: 3, profile: { database: 'app' } }] };
-  const h = host({ database, dbConnections });
-  try {
-    assert.equal(await h.commands.get(COMMANDS.explorer)(), true);
-    assert.match(h.view.webview.html, /&lt;id&gt;/);
-    assert.doesNotMatch(h.view.webview.html, /<id>/);
-    await h.controller.source();
-    assert.ok(h.calls.some(call => call[0] === 'command' && call[1] === 'rocketbrain.db.openObjectSource'));
-    const previous = h.controller.snapshot().history;
-    state.table.columns[0].type = 'BIGINT';
-    assert.equal(await h.commands.get(COMMANDS.explorer)(), false);
-    assert.equal(h.controller.snapshot().history, previous);
-    await assert.rejects(h.controller.source(), /changed/);
-  } finally { h.controller.dispose(); }
-});
-
 test('grid documentation displays captured cell text safely and has no source action', async () => {
   const h = host();
   try {

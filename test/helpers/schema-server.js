@@ -7,7 +7,8 @@ const inSchema = /information_schema\.(\w+)/u, named = /^SHOW CREATE (?:TABLE|VI
 /**
  * A MySQL or MariaDB server as far as reading its schemas goes: a stand-in for the driver, which answers from `schemas`, a list of tables by schema.
  * A table is { name, columns, indexes?, note? }: how many columns and indexes it has, and the comment of each column. Rows come only while the
- * connection is not paused, as from a real one. `answer(sql, values)` goes first: rows, an Error, or 'nothing' for a server that stays silent.
+ * connection is not paused, as from a real one. `answer(sql, values, connection)` goes first: rows, an Error, or 'nothing' for a server that stays silent.
+ * USE takes a session to another schema, which is `connection.options.database` from then on.
  * `wait(sql, values)` may give a promise the answer comes after.
  * KILL QUERY ends the statement another connection waits for: with an error there, and that connection stays. `status` of a connection is what the
  * server says of its session: 2 for Auto mode, 1 for an open transaction.
@@ -30,6 +31,7 @@ function schemaServer(schemas, { version = '11.4.8-MariaDB', database = 'app', a
     if (/^SHOW SESSION VARIABLES/u.test(sql)) return [['transaction_isolation', 'REPEATABLE-READ']];
     if (!area) return [[1]];
     // The names behind the one that is given last, or all of them.
+    if (area === 'SCHEMATA' && /= CAST\(\? AS BINARY\)|^SELECT SCHEMA_NAME .*WHERE BINARY SCHEMA_NAME=BINARY \?$/u.test(sql)) return schemas[values[0]] ? [[values[0]]] : [];
     if (area === 'SCHEMATA') return Object.keys(schemas).filter(schema => values[1] === undefined || schema > values[1]).sort().map(schema => [schema, schema]);
     // Every value is given twice where the server compares twice, and all behind the first are names of tables.
     const [schema, ...names] = [...new Set(values)], tables = (schemas[schema] ?? []).filter(table => !names.length || names.includes(table.name));
@@ -52,13 +54,14 @@ function schemaServer(schemas, { version = '11.4.8-MariaDB', database = 'app', a
         });
         return undefined;
       }
+      const [, chosen] = /^USE `([^`]+)`$/u.exec(request.sql ?? request) ?? []; if (chosen !== undefined) connection.options = { ...connection.options, database: chosen };
       if (typeof request === 'string') {
         if (request.startsWith('START TRANSACTION')) connection.status |= 1; else if (['COMMIT', 'ROLLBACK'].includes(request)) connection.status &= ~1;
         queueMicrotask(() => { if (!connection.isDestroyed) done(null, { affectedRows: 0, serverStatus: connection.status }); }); return undefined;
       }
       const { sql, values = [] } = request, stream = new EventEmitter(); asked.push(sql);
       void Promise.resolve(wait?.(sql, values)).then(() => {
-        const rows = answer?.(sql, values) ?? rowsOf(sql, values, connection); let at = 0;
+        const rows = answer?.(sql, values, connection) ?? rowsOf(sql, values, connection); let at = 0;
         if (rows === 'nothing' || connection.isDestroyed) { connection.waiting = stream; return; }
         if (rows instanceof Error) { stream.emit('error', rows); return; }
         const [, shown] = /^SHOW CREATE (TABLE|VIEW) /u.exec(sql) ?? [], heads = shown && (shown === 'VIEW' ? ['View', 'Create View'] : ['Table', 'Create Table']);

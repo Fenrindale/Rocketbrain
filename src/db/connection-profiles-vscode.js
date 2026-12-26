@@ -440,7 +440,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  for(const adapter of [sqlServerAdapter,oracleAdapter,h2Adapter,hsqldbAdapter,derbyAdapter,cockroachAdapter,firebirdAdapter,clickhouseAdapter,dynamoDbLocalAdapter])sourceStates.follow(adapter);
  if(database.sources)subscriptions.push(sourceStates.watch(database.sources));
  // For the commands of others that end with a failure of a data source: isTold(error, mark() from before the command) says that the user knows it.
- const toldFailures={mark:sourceStates.mark,isTold:sourceStates.isTold};
+ const toldFailures={mark:sourceStates.mark,isTold:sourceStates.isTold,unannounced:sourceStates.unannounced};
  database.attachToldFailures?.(toldFailures);
  let sqlFileDialect;
  const sqliteTree=sqliteAdapter&&createSqliteProfileTree(vscode,{adapter:sqliteAdapter,options:viewOptions});
@@ -469,7 +469,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   publishSources();
   publishConsoleAvailability();
   events.fire();
-  database.sourcesChanged?.();
+  database.sourcesChanged?.(manager.list().map(({id})=>id));
  }
  // A source of the other engines that is removed in Database Explorer is told by the events alone.
  subscriptions.push(events.event(publishSources));
@@ -1206,15 +1206,12 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  });
  command('rocketbrain.connections.disconnect',()=>manager.disconnect());
  command('rocketbrain.connections.expireSessionPassword',id=>manager.expireSessionPassword(id));
+ // The schemas a source shows. Its connection keeps the schema of its settings: with another one it would be another connection, and its rows would lose
+ // what is kept of them. Only a source whose schemas nobody read is connected first.
  command('rocketbrain.connections.selectSchema',async value=>{
   trusted();const r=await choose(value);if(!r)return;
-  const credentials=await pass(r);if(!credentials)return;
-  const schemas=await manager.schemas({id:r.id,...credentials});
-  const database=await vscode.window.showQuickPick(schemas,{title:'Select schema for this connection'});
-  if(!database)return;
-  const openBaoToken=usesOpenBao(r.profile)?await promptOpenBaoToken(vscode,r.profile):undefined;
-  if(usesOpenBao(r.profile)&&openBaoToken===undefined)return;
-  return connectNow(r,{...credentials,openBaoToken,database});
+  if(!await schemaCatalog.available(r.id).then(()=>true,()=>false))await database.sources.connect(r.id,{front:!desktop});
+  return vscode.commands.executeCommand('rocketbrain.schemaCatalog.select',{profileId:r.id});
  });
  command('rocketbrain.connections.remove',async value=>{trusted();
   const liveRow=live.find(typeof value==='string'?value:value?.profileId);
@@ -1592,6 +1589,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
     if (risk.inTransaction) impact.push('Uncommitted work will be rolled back.');
     if (risk.outcomeUnknown) impact.push('An interrupted write may already have committed. Disconnecting cannot resolve its outcome.');
     if (risk.editorCount) impact.push(`${risk.editorCount} linked SQL editors will lose their sessions.`);
+    if (risk.hasDraft) impact.push('Changes in data tabs that are not submitted will be lost.');
     const label = 'Disconnect Data Source';
     return await vscode.window.showWarningMessage(`Disconnect ${name}?`,{ modal: true, detail: impact.join(' ') }, label) === label;
    };
@@ -1632,9 +1630,9 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    const profileId = selectedSource();
    if (profileId) return newConsole(profileId);
   });
-  command('rocketbrain.connections.selectSourceConsole', async () => {
+  command('rocketbrain.connections.selectSourceConsole', async item => {
    trusted();
-   const profileId = live.ofNode(database.selectedDatabaseExplorerItem?.())?.id ?? selectedSource();
+   const focused = item ?? database.selectedDatabaseExplorerItem?.(), profileId = live.ofNode(focused)?.id ?? sourceIdOf(focused) ?? selectedSource();
    if (profileId) return vscode.commands.executeCommand('rocketbrain.db.files.pickSourceConsole',{profileId});
   });
   publishSelection();

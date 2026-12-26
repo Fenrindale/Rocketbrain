@@ -8,6 +8,8 @@
   const outputSurface = document.body.dataset.resultSurface === 'output';
   // The editor tab of a table: the toolbar, the paging and the grid of a console result, with WHERE and ORDER BY above the rows.
   const liveTable = document.body.dataset.liveTable === 'true';
+  // The table of this tab, by which it is found again after a restart.
+  let tableAddress = vscode.getState?.()?.table;
   let history = [], visibleResultIds = null, outputOnly = false, currentId = null, editingCell = null, pendingImplicitCell = null, requestSequence = 0;
   let workspaceTrusted = false;
   let databaseOutputEntries = [], queryPlans = [], activeClientId, clientFilter = 'active', selectedOutputClient, outputClients = new Map(), clientSessions = {};
@@ -964,10 +966,11 @@
     // One query is asked for at a time. The next one waits for its answer, for the rows that are read, and for a Submit or an open cell editor.
     if (waits) nextTableQuery = { ...nextTableQuery, ...change }; else askTableQuery(record, change);
   }
-  function askTableQuery(record, change) {
+  /** `waited`: it was asked for while something else ran. The host does not connect a data source for it again. */
+  function askTableQuery(record, change, waited) {
     const { where, order } = { ...record.tableQuery, ...change };
     askedTableQuery = { where, order, requestId: `${record.id}:query:${++requestSequence}`, before: JSON.stringify([record.tableQuery.where, record.tableQuery.order]) };
-    vscode.postMessage({ type: 'queryTable', id: record.id, where, order, requestId: askedTableQuery.requestId });
+    vscode.postMessage({ type: 'queryTable', id: record.id, where, order, requestId: askedTableQuery.requestId, ...waited && { waited } });
   }
   function renderTableQueryBar(record) {
     const query = record.tableQuery ?? { where: '', order: '' }, shown = JSON.stringify([query.where, query.order]);
@@ -991,7 +994,7 @@
       const next = nextTableQuery;
       nextTableQuery = undefined;
       // Changes of the grid that were not given up a moment ago are not asked about again.
-      if (!isRefused && Object.entries(next).some(([kind, text]) => text.trim() !== query[kind])) askTableQuery(record, next);
+      if (!isRefused && Object.entries(next).some(([kind, text]) => text.trim() !== query[kind])) askTableQuery(record, next, true);
     }
     if (!askedTableQuery && !nextTableQuery && shown !== shownTableQuery) {
       for (const kind of ['where', 'order']) {
@@ -2262,7 +2265,7 @@
   function persist() {
     const layoutState = [...layouts].map(([id, layout]) => [id, { ...layout, hidden: [...layout.hidden], pinned: [...layout.pinned] }]);
     vscode.setState?.({ drafts: [...drafts].map(([id, item]) => [id, { ...item, updates: [...item.updates], deletes: [...item.deletes] }]),
-      layouts: layoutState, filterBarHistory: [...filterBarHistory].slice(-50) });
+      layouts: layoutState, filterBarHistory: [...filterBarHistory].slice(-50), ...(tableAddress && { table: tableAddress }) });
   }
   const count = item => [...item.updates.keys()].filter(id => !item.deletes.has(id)).length + item.deletes.size + item.inserts.length;
   const localDraftSnapshot = item => ({ ...item, updates: [...item.updates], deletes: [...item.deletes] });
@@ -7833,16 +7836,17 @@
     if (!active) { closeCellEditor(); $('source').textContent = 'No result selected'; $('message').textContent = 'Run SQL from the editor with Ctrl+Enter.'; $('status').textContent = 'Ready'; restoreCellFocus(returnFocus); return; }
     $('source').textContent = active.source;
     if (liveTable) renderTableQueryBar(active);
+    if (active.address && JSON.stringify(active.address) !== JSON.stringify(tableAddress)) { tableAddress = active.address; persist(); }
     $('message').textContent = active.state === 'running' ? 'Running query…' : active.error || '';
     $('message').className = active.state === 'error' ? 'error' : '';
     delete $('status').dataset.finished;
     if (!active.result) {
-      $('table-load-error-actions').hidden = !(centralTable && active.state === 'error');
+      $('table-load-error-actions').hidden = !((centralTable || liveTable) && active.state === 'error');
       $('retry-table-load').disabled = Boolean(active.editBusy || active.sessionState?.outcomeUnknown);
       if (active.state === 'running' && active.canCancelQuery) grid.tabIndex = 0;
       $('status').textContent = active.state === 'running' ?
         active.externalTable ? 'Read-only table data · loading' : `${active.readOnly ? 'Read-only' : 'Read/write'} query · 5 second limit` :
-        active.sessionState?.outcomeUnknown ? 'Write outcome unknown · inspect the database before retrying' : 'Query failed';
+        active.sessionState?.outcomeUnknown ? 'Write outcome unknown · inspect the database before retrying' : active.waits ? '' : 'Query failed';
       if (active.sessionState?.needsReconnect) $('message').textContent += active.sessionState.outcomeUnknown ? ' The write may have completed. Inspect the database before retrying, then reconnect explicitly.' : ' Session lost. Reconnect explicitly before running another statement.';
       restoreCellFocus(returnFocus);
       return;
@@ -8377,6 +8381,12 @@
     if (!event.repeat) button.click();
   };
   for (const [id, type] of [['enable-edit', 'enableEdit'], ['restore-browsing', 'restoreBrowsing'], ['commit', 'commitChanges'], ['rollback', 'rollbackChanges'], ['retry-table-load', 'reloadTable']]) $(id).onclick = () => send(type);
+  // Without rows there is no grid that could take the keys.
+  document.addEventListener('keydown', event => {
+    if (!liveTable || event.key !== 'F5' || !event.ctrlKey || event.altKey || event.shiftKey || event.metaKey || event.defaultPrevented || $('table-load-error-actions').hidden) return;
+    event.preventDefault(); event.stopPropagation();
+    if (!event.repeat) $('retry-table-load').click();
+  });
   $('reload').onclick = () => {
     const record = current();
     if (record?.canReload && !record.result?.edit) vscode.postMessage({ type: 'reloadResult', id: record.id });

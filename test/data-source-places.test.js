@@ -160,8 +160,30 @@ test('New > Folder makes an empty folder inside a folder, and Rename… renames 
   await places.renameFolder('Team', 'Shop');
   assert.deepEqual((await shown()).slice(4), ['Shop', '  shop', 'observe.sqlite', 'third.sqlite']);
   await assert.rejects(places.renameFolder('Shop', ' '), /folder name/u);
-  // The new names are kept for the project; an empty folder lasts until the window is reopened.
-  assert.deepEqual(await explorer(state).shown(), ['Desk', '  Sheets', '    second.sqlite', 'Shop', '  shop', 'observe.sqlite', 'third.sqlite']);
+  // The new names are kept for the project, those of empty folders too.
+  assert.deepEqual(await explorer(state).shown(), ['Desk', '  Old', '  Sheets', '    second.sqlite', 'Shop', '  shop', 'observe.sqlite', 'third.sqlite']);
+});
+
+test('a folder without a data source is there again after the window was reopened', async () => {
+  const { places, shown, id, state } = explorer();
+  await shown();
+  await places.toFolder(id('second'), 'Work/Reports'); await shown();
+  await places.toTopLevel(id('second'));
+  assert.equal(places.newFolder('', 'Later'), 'Later');
+  places.newFolder('Work', 'Old');
+  const all = ['Later', 'Team', '  shop', 'Work', '  Old', '  Reports', 'observe.sqlite', 'third.sqlite', 'second.sqlite'];
+  assert.deepEqual(await shown(), all);
+  const again = explorer(state);
+  assert.deepEqual(await again.shown(), all, 'an emptied folder and two new ones');
+  assert.deepEqual(again.places.folders(), ['Later', 'Team', 'Work', 'Work/Old', 'Work/Reports'], 'Move > To Folder offers them');
+  // The order and the empty folders do not take each other's place in what is stored.
+  await again.places.move(id('third'), -1); await again.places.renameFolder('Later', 'Soon');
+  assert.deepEqual((await explorer(state).shown()).slice(0, 6), ['Soon', 'Team', '  shop', 'Work', '  Old', '  Reports']);
+  // What an older version stored has no such list, and a damaged one is no reason to fail.
+  for (const empty of [undefined, 'Work', [7, ' ', 'Desk//A']]) {
+    const old = memory(); await old.update(STORAGE_KEY, { order: [], folders: {}, ...empty && { empty } });
+    assert.deepEqual((await explorer(old).shown()).filter(name => /Desk|A$|Work/u.test(name)), Array.isArray(empty) ? ['Desk', '  A'] : []);
+  }
 });
 
 test('Rename… and New > Folder of the extension ask as the original does, and a folder color follows its folder', async () => {

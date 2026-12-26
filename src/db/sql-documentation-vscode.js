@@ -1,7 +1,7 @@
 'use strict';
 
 const { randomBytes } = require('node:crypto');
-const { createDatabaseExplorerActions } = require('./database-explorer-actions-vscode');
+const { createRowDocumentation } = require('./row-documentation');
 const { createDocumentationTabs, documentationSize, TAB_STYLE, TAB_SCRIPT, sizeStyle } = require('../documentation-tabs');
 const { sourceHtml, PAGE_STYLE } = require('../documentation-html');
 const { namedObject, objectStatement, namePage } = require('./sql-name-documentation');
@@ -22,6 +22,7 @@ const COMMANDS = Object.freeze({
   tabList: 'rocketbrain.sql.documentationTabList',
   showTab: 'rocketbrain.sql.documentationShowTab',
   explorer: 'rocketbrain.sql.documentationFromExplorer',
+  row: 'rocketbrain.sql.rowDocumentation',
   grid: 'rocketbrain.sql.documentationFromGrid',
   page: 'rocketbrain.sql.documentationPage',
   key: 'rocketbrain.sql.documentationKey',
@@ -53,7 +54,7 @@ const STATEMENT_WAIT = 1000;
 const escapeHtml = value => String(value).replace(/[&<>"']/gu, character =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 
-function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections, schemaCatalog, sized } = {}) {
+function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections, sized } = {}) {
   let view, viewMessages, closed = false, generation = 0, asked = 0, waiting, rowWaiting;
   const disposables = [];
   const tabs = createDocumentationTabs(vscode, { keys: 'rocketbrain.sql.documentation', render: () => render(), hasView: () => Boolean(view) });
@@ -102,32 +103,17 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
     return true;
   }
 
-  async function openExplorer(item) {
-    if (closed || !vscode.workspace.isTrusted || !database || !dbConnections) return false;
-    const selected = item ?? database.selectedDatabaseExplorerItem?.();
-    if (!selected || !['table', 'column'].includes(selected.kind)) return false;
-    const actions = createDatabaseExplorerActions(vscode, { database, dbConnections, schemaCatalog });
-    const context = actions.capture(selected, { live: true, object: true });
-    if (!context.table || !['table', 'view'].includes(context.table.kind)) return false;
-    context.assertSource();
-    const { table, column, catalog } = context;
-    const title = column ? `${table.name}.${column.name}` : table.name;
-    const details = column
-      ? [`Column: ${column.name}`, `Type: ${column.type || 'unknown'}`,
-        `Nullable: ${column.nullable === false ? 'No' : column.nullable === true ? 'Yes' : 'unknown'}`,
-        ...(column.default !== undefined ? [`Default: ${String(column.default)}`] : []),
-        ...(column.comment ? [`Comment: ${column.comment}`] : [])]
-      : [`${table.kind === 'view' ? 'View' : 'Table'}: ${table.name}`,
-        `Columns: ${table.columns?.length || 0}`,
-        ...(table.comment ? [`Comment: ${table.comment}`] : []),
-        ...(table.columns || []).slice(0, 80).map(value => `  ${value.name}  ${value.type || 'unknown'}`)];
-    return openPage({ id: ++generation, key: `object:${catalog.connection}:${catalog.epoch}:${catalog.database}:${title}`,
-      label: title.slice(0, 80), text: [`Schema: ${catalog.database}`, ...details].join('\n').slice(0, 24000),
-      sourceAction: async () => {
-        context.assertSource();
-        return vscode.commands.executeCommand('rocketbrain.db.openObjectSource', selected);
-      } });
+  const documentationOf = database?.sources && createRowDocumentation({ sources: database.sources, wait: STATEMENT_WAIT });
+  /** Quick Documentation of a row of a MySQL or MariaDB source, for the popup below it: that of the chosen one without an argument. Undefined for other rows, which the window of a SQLite file asks for itself. */
+  async function rowDocumentation(item) {
+    return closed || !vscode.workspace.isTrusted ? undefined : documentationOf?.(item ?? database.selectedDatabaseExplorerItem?.());
   }
+  /** The same as a page of the window. F4 there opens the definition of the row. */
+  async function pageOfRow(item = database?.selectedDatabaseExplorerItem?.()) {
+    const found = await rowDocumentation(item); if (!found) return undefined;
+    return { ...madePage(found), ...found.code !== undefined && { sourceAction: () => vscode.commands.executeCommand(item.kind === 'table' || item.kind === 'column' ? 'rocketbrain.db.openObjectSource' : 'rocketbrain.db.tree.goToDdl', item) } };
+  }
+  const openExplorer = async item => openPage(await pageOfRow(item));
 
   // The window follows the source with the page the popup of Ctrl+Q shows (nameDocumentation), under the key the popup opens it with, so that
   // both say the same of a name. SQLite consoles and files have no other one.
@@ -222,7 +208,9 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
 
   // The page of the row chosen in Database Explorer, for the rows that have a Quick Documentation popup.
   async function rowPage() {
-    const request = ++asked, found = await Promise.resolve(vscode.commands.executeCommand('rocketbrain.db.sourceDocumentation')).catch(() => undefined);
+    const request = ++asked, own = await pageOfRow().catch(() => undefined);
+    if (own) return request === asked && !closed ? own : undefined;
+    const found = await Promise.resolve(vscode.commands.executeCommand('rocketbrain.db.sourceDocumentation')).catch(() => undefined);
     return found && request === asked && !closed ? madePage(found) : undefined;
   }
   // The page of the caret: at once where the analysis tells it, after a short rest where its source is asked.
@@ -357,7 +345,7 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
   }));
   for (const [name, command] of Object.entries(COMMANDS)) {
     const handler = { open, back: tabs.back, forward: tabs.forward, pin: tabs.keep, follow, source, closeAll: tabs.closeAll, closeTab: tabs.closeTab,
-      closeOthers: tabs.closeOthers, nextTab: tabs.nextTab, previousTab: tabs.previousTab, tabList: tabs.tabList, showTab: tabs.showTab, explorer: openExplorer, grid: openGrid, page: openMadePage, key, hover, size, name: nameDocumentation }[name];
+      closeOthers: tabs.closeOthers, nextTab: tabs.nextTab, previousTab: tabs.previousTab, tabList: tabs.tabList, showTab: tabs.showTab, explorer: openExplorer, row: rowDocumentation, grid: openGrid, page: openMadePage, key, hover, size, name: nameDocumentation }[name];
     disposables.push(vscode.commands.registerCommand(command, async (...args) => {
       try { return await handler(...args); }
       catch (error) { await vscode.window.showErrorMessage?.('Documentation: ' + (error.message || String(error))); return false; }

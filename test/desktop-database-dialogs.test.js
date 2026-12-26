@@ -134,9 +134,9 @@ test('a window shows the statements it will run, for every choice in it', { skip
 test('Rename writes its statements while the name is typed', { skip: runtime.skip }, async t => {
   const { page, dialog, shot } = await open(t);
   await page.evaluate(() => { window.asked = []; commands.preview = undefined; });
-  const ask = () => page.evaluate(() => { window.answer = 'open'; void commands.renameObject({ kind: 'table', name: 'crate', preview: 'the.preview' }).then(value => { window.answer = value; }); });
+  const ask = () => page.evaluate(() => { window.answer = 'open'; void commands.renameObject({ kind: 'table', name: 'crate', preview: 'the.preview', source: 'Books' }).then(value => { window.answer = value; }); });
   await ask(); await dialog.waitFor();
-  assert.equal(Math.round((await dialog.boundingBox()).width), 427);
+  assert.equal(Math.round((await dialog.boundingBox()).width), 427); assert.equal(await dialog.locator('.rb-dialog-title').textContent(), 'Rename [Books]', 'two data sources may have the same table');
   assert.equal(await dialog.locator('.rb-gitd-label').first().textContent(), "Rename table 'crate' and its usages to:");
   const button = name => dialog.getByRole('button', { name, exact: true }), refactor = button('Refactor');
   assert.deepEqual([await refactor.isDisabled(), await dialog.locator('.rb-gitd-error').textContent(), await dialog.locator('textarea').isVisible()], [true, 'Nothing to rename', false]);

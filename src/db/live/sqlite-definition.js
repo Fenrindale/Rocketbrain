@@ -251,8 +251,8 @@ function generated(all, what, schema, { mode = 'create', qualify = 'auto', place
     objects = [found];
   } else {
     // Virtual tables have a folder of their own, which names them.
-    const wanted = object => what.names === undefined ? !virtual(object) : what.names.includes(object.name);
-    objects = read.objects().filter(object => !/^sqlite_/iu.test(object.name) && (kind === 'schema' || (kind === 'views') === (object.type === 'view') && wanted(object)));
+    const wanted = object => what.names === undefined ? kind === 'schema' || !virtual(object) : what.names.includes(object.name);
+    objects = read.objects().filter(object => !/^sqlite_/iu.test(object.name) && (kind === 'schema' || (kind === 'views') === (object.type === 'view')) && wanted(object));
   }
   const tables = inOrder(objects.filter(object => object.type === 'table' && !virtual(object)), object => tableParts(object.sql ?? '').foreign.map(link => link.table));
   const views = objects.filter(object => object.type === 'view').sort((one, other) => one.name < other.name ? -1 : 1), others = objects.filter(virtual);
@@ -287,7 +287,7 @@ function sqliteScript(all, what, { schema = 'main', original = false, renamed, b
   const read = schemaReader(all, schema), { kind } = what, wanted = name => what.names === undefined || what.names.includes(name);
   if (['schema', 'tables', 'views'].includes(kind)) {
     // Virtual tables have a folder of their own, which names them.
-    const inside = object => kind === 'schema' ? !/^sqlite_/iu.test(object.name) : wanted(object.name) && (kind === 'views') === (object.type === 'view') && (what.names !== undefined || !virtual(object));
+    const inside = object => kind === 'schema' ? !/^sqlite_/iu.test(object.name) && wanted(object.name) : wanted(object.name) && (kind === 'views') === (object.type === 'view') && (what.names !== undefined || !virtual(object));
     const objects = read.objects().filter(inside);
     if (kind === 'tables' && wanted('sqlite_master')) objects.push({ type: 'table', name: 'sqlite_master' });
     const prefix = kind === 'schema' ? '' : `${quoted(schema)}.`, tables = inOrder(objects.filter(object => object.type === 'table' && !virtual(object)), object => tableParts(object.sql ?? '').foreign.map(link => link.table));

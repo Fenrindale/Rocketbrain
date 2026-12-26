@@ -52,9 +52,13 @@ async function contextOf(query) {
   const dialect = /MariaDB/i.test(version) ? 'mariadb' : 'mysql';
   const release = /^(?:5\.5\.5-)?(\d+)\.(\d+)\./.exec(version);
   const mariaExtended = dialect === 'mariadb' && Boolean(release && (+release[1] > 10 || +release[1] === 10 && +release[2] >= 3));
-  return { database: identifier(database, { table: true }), dialect, version, mariaExtended,
+  // A data source need not have a default schema.
+  return { database: database ? identifier(database, { table: true }) : undefined, dialect, version, mariaExtended,
     kinds: [...definitions].filter(([, value]) => !value.mariaOnly || mariaExtended).map(([kind, { label }]) => ({ kind, label })) };
 }
+
+/** Whether the app can work with a schema of this name. A server may have others, such as one with a dot in its name: they are not offered, and spoil no list. */
+function isUsable(name, options = { table: true }) { try { identifier(name, options); return true; } catch { return false; } }
 
 async function listNames(query, context, { kind, schema, prefix = '', after = '' } = {}) {
   const { catalog, schemaColumn, nameColumn, filter } = kindDefinition(kind, context);
@@ -69,10 +73,10 @@ async function listNames(query, context, { kind, schema, prefix = '', after = ''
   bind.push(prefixPattern(prefix), after === '' ? '' : identifier(after));
   const { rows } = await query('SELECT ' + schemaColumn + ',' + nameColumn + ' FROM information_schema.' + catalog +
     ' WHERE ' + clauses.join(' AND ') + ' ORDER BY CAST(' + nameColumn + ' AS BINARY) LIMIT ' + (pageSize + 1), bind);
-  const items = rows.slice(0, pageSize).map(([observedSchema, name]) => ({
+  const page = rows.slice(0, pageSize), items = page.filter(([observedSchema]) => kind !== 'schema' || isUsable(observedSchema)).map(([observedSchema, name]) => ({
     schema: identifier(observedSchema, { table: true }), name: identifier(name), kind
   }));
-  return { items, next: rows.length > pageSize ? items.at(-1).name : null };
+  return { items, next: rows.length > pageSize ? page.findLast(([, name]) => isUsable(name, {}))?.[1] ?? null : null };
 }
 
 async function loadSource(query, context, object = {}) {
@@ -183,4 +187,4 @@ async function searchInventory(query, context, { schemas, term, kinds, limit = 2
   return { items, limited: rows.length > limit, unsupported };
 }
 
-module.exports = { contextOf, listNames, loadSource, searchInventory };
+module.exports = { contextOf, isUsable, listNames, loadSource, searchInventory };

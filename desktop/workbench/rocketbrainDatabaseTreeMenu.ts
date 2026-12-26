@@ -19,7 +19,7 @@ const row = (t: string, k?: string, c?: string, e?: string): MainMenuSpecRow => 
 const sub = (t: string, s: MainMenuSpecRow[]): MainMenuSpecRow => ({ t, s });
 // A row that is called otherwise while several rows are chosen.
 const counted = (one: string, several: string, k: string | undefined, c: string): MainMenuSpecRow[] => [[one, ' == false'], [several, '']].map(([t, e]) => ({ t, ...(k ? { k } : {}), c: `rocketbrain.db.tree.${c}`, w: `rocketbrain.databaseTreeSeveral${e}` as const }));
-const free = '!(viewItem =~ /\\.fixed/)', own = '!(viewItem =~ /\\.other/)', change = `${free} && ${own}`, told = '!(viewItem =~ /\\.tree\\.jdbc/)';
+const free = '!(viewItem =~ /\\.fixed/)', own = '!(viewItem =~ /\\.other/)', told = '!(viewItem =~ /\\.tree\\.jdbc/)';
 
 // The colors of Set Color on a data source, a folder of them and the rows below a data source.
 const colorRows: MainMenuSpecRow[] = [...['none', 'blue', 'teal', 'green', 'yellow', 'orange', 'red', 'purple', 'gray'].map((color): MainMenuSpecRow =>
@@ -39,7 +39,7 @@ function rowsOf(family: TreeFamily, place: TreePlace, sources: readonly MainMenu
 	const first = mysql && /^key/u.test(place) ? 'Unique Key' : mysql && /^foreign/u.test(place) ? 'Foreign Key' : /^index/u.test(place) ? 'Index' : mysql && /^check/u.test(place) ? 'Check' : mysql && /^trigger/u.test(place) ? 'Trigger' : /^view/u.test(place) ? 'View' : undefined;
 	const kinds = [...inTable ? inside : [], ...around], ordered = first ? [first, ...kinds.filter(kind => kind !== first)] : kinds;
 	const create = sub('New', [row('Query Console', 'Ctrl+Shift+Q', 'newConsole'), row('Query File…', 'Ctrl+Alt+Shift+Q', 'rocketbrain.desktop.newQueryFile'), '-',
-		...ordered.map(kind => row(kind, undefined, made[kind], made[kind] && (kind === 'Schema' ? change : `${free} && ${told}`))), '-',
+		...ordered.map(kind => row(kind, undefined, made[kind], made[kind] && `${free} && ${told}`)), '-',
 		...inTable || place === 'view' ? [row('Virtual Column'), row('Virtual Foreign Key')] : [], row('Virtual View'), '-', ...sources, '-', row('Driver', undefined, 'rocketbrain.desktop.newDriver')]);
 
 	const name = { schema: 'Schema', table: 'Table', view: 'View', views: 'View', column: 'Column', key: 'Key', keys: 'Key', foreignKey: 'Foreign Key', index: 'Index', check: 'Check', checks: 'Check', trigger: 'Trigger', triggers: 'Trigger' }[place as string];
@@ -52,10 +52,10 @@ function rowsOf(family: TreeFamily, place: TreePlace, sources: readonly MainMenu
 	const renames = data && place !== 'view' || place === 'column' || mysql ? free : `${free} && ${told}`, views = /^views?$/u.test(place) ? told : undefined;
 	const about: MainMenuSpecRow[] = folder
 		? [row('Open the List', 'F4'), row('Quick Documentation', 'Ctrl+Q'), row('Compare Schema Structure', 'Ctrl+D')]
-		: [row('Quick Documentation', 'Ctrl+Q', data || place === 'column' ? only('documentation') : undefined, own),
+		: [row('Quick Documentation', 'Ctrl+Q', 'rocketbrain.desktop.sourceDocumentation', told),
 			row('Compare Schema Structure With…', 'Ctrl+D', place === 'schema' ? only('rocketbrain.schema.compareOriginProfile') : undefined, own),
 			sub('Navigation', [row('Go to DDL', 'Ctrl+B', place === 'schema' ? undefined : 'goToDdl', views), row('Related Symbol…', 'Ctrl+Alt+B'), row('Jump to Query Console…', 'Ctrl+Shift+F10', 'rocketbrain.connections.selectSourceConsole')]),
-			row('Find Usages', 'Alt+F7', data || place === 'column' ? 'findUsages' : undefined, own)];
+			row('Find Usages', 'Alt+F7', data || place === 'column' ? 'findUsages' : undefined)];
 	const levels: MainMenuSpecRow[] = mysql ? [sub('Introspection Level', [row('Default (Auto select)'), '-', row('Level 1: Names only'), row('Level 2: Skip sources'), row('Level 3: Everything')]), '-'] : [];
 
 	const templates = [row('Select all rows from a table', undefined, 'selectAll'), row('Select first N rows from a table', undefined, 'selectFirst'), row('Insert rows into a table', undefined, 'insertRows'),
@@ -64,15 +64,15 @@ function rowsOf(family: TreeFamily, place: TreePlace, sources: readonly MainMenu
 	// DataGrip 2026.3 had SQL Generator on for a SQLite schema, its folders of tables, views and virtual tables, a table and a view (2026-12-22).
 	// SQL Generator works on a schema, a folder of tables or views, a table or a view of every engine (docs/desktop-04650-sql-generator-engines.md).
 	const generates = data || ['schema', 'tables', 'views'].includes(place);
-	const scripts = sub('SQL Scripts', [row('SQL Generator…', 'Ctrl+Alt+G', generates ? 'sqlGenerator' : undefined, own), '-', row('Request and Copy Original DDL', undefined, original ? 'copyOriginalDdl' : undefined, mysql ? undefined : told), row('Generate DDL to Clipboard', 'Ctrl+Alt+Shift+G', /^column/u.test(place) ? undefined : 'copyDdl', views),
+	const scripts = sub('SQL Scripts', [row('SQL Generator…', 'Ctrl+Alt+G', generates ? 'sqlGenerator' : undefined), '-', row('Request and Copy Original DDL', undefined, original ? 'copyOriginalDdl' : undefined, mysql ? undefined : told), row('Generate DDL to Clipboard', 'Ctrl+Alt+Shift+G', /^column/u.test(place) ? undefined : 'copyDdl', views),
 		.../^column/u.test(place) || !mysql && /^trigger/u.test(place) ? [] : [row('Generate DDL to Query Console', 'Ctrl+Alt+Shift+B', 'ddlToConsole', views)],
-		...partFolders.has(place) ? [] : ['-' as const, ...place === 'schema' || folder ? [row('Run SQL Script…', undefined, 'runScript', own)] : place === 'routine' ? templates.map(item => row((item as { t: string }).t)) : templates]]);
+		...partFolders.has(place) ? [] : ['-' as const, ...place === 'schema' || folder ? [row('Run SQL Script…', undefined, 'runScript')] : place === 'routine' ? templates.map(item => row((item as { t: string }).t)) : templates]]);
 
 	const truncate = row('Truncate…', undefined, 'truncate', free), grants = row('Modify Grants…'), comment = row('Modify Comment…'), key = row('Drop Primary Key', undefined, 'dropPrimaryKey', free);
 	const done: MainMenuSpecRow[] = mysql ? { schema: [grants, '-', truncate], tables: [truncate], table: [comment, grants, '-', truncate, key], views: [grants], view: [grants], routines: [grants], routine: [comment, grants],
 		column: [comment, grants, '-', key], key: [key], foreignKey: [key], index: [comment, '-', key], check: [key], trigger: [key] }[place as string] as MainMenuSpecRow[] ?? [] : ['schema', 'tables', 'table'].includes(place) ? [truncate] : [];
-	const tools = sub('Tools', [row('Manage Shown Schemas…', undefined, only('selectSchema')), ...['schema', 'tables', 'views', 'table', 'view'].includes(place) ? [row('Full-Text Search…', 'Ctrl+Alt+Shift+F', 'rocketbrain.db.searchRows', own)] : [],
-		...folder ? [] : [row('Add Bookmark', 'F11')], '-', ...place === 'schema' ? [row('Hide Schemas'), '-' as const] : [],
+	const tools = sub('Tools', [row('Manage Shown Schemas…', undefined, only('selectSchema')), ...['schema', 'tables', 'views', 'table', 'view'].includes(place) ? [row('Full-Text Search…', 'Ctrl+Alt+Shift+F', 'rocketbrain.db.searchRows')] : [],
+		...folder ? [] : [row('Add Bookmark', 'F11', 'rocketbrain.db.tree.key.bookmark')], '-', ...place === 'schema' ? [row('Hide Schemas'), '-' as const] : [],
 		sub('Scripted Extensions', [row('Generate POJOs.groovy', undefined, data ? only('generatePojos') : undefined, own), '-', row('Go To Scripts Directory')])]);
 
 	const load = row('Import Data from File(s)…', undefined, 'importFiles', `${free} && ${told}`), copy = data ? counted('Copy Table to…', 'Copy Tables to…', 'F5', 'copyTable') : [row('Copy Table to…', 'F5', 'copyTable')], dump = row('Dump to DDL Data Source', undefined, 'dumpDdl');

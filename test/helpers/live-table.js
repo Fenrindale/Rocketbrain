@@ -45,7 +45,7 @@ async function tablesOf(t, { answers = [], size = 10, more = '', memory = {}, se
   const services = [], changed = [];
   const open = async (table = 'big', kind = 'table') => {
     const id = await tables.open({ key: table, source: { id: 's1', name: 'grid.sqlite' }, table, schema: 'main', kind, dialect: 'sqlite', openDefinition: () => opened.push(table), changed: change => changed.push(change),
-      createService: () => { const service = made?.() ?? new LiveConsoleService(createSqliteSource({ file }), limits); services.push(service); return service; } });
+      createService: () => { const service = made?.(file) ?? new LiveConsoleService(createSqliteSource({ file }), limits); services.push(service); return service; } });
     return host.history.find(record => record.id === id);
   };
   const read = sql => { const other = new DatabaseSync(file); try { return other.prepare(sql).all().map(row => Object.values(row).join('|')); } finally { other.close(); } };

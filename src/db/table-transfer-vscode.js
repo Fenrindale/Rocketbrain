@@ -2,6 +2,7 @@
 
 const path = require('node:path');
 const { withBackgroundProgress } = require('../desktop-background-tasks');
+const { rowAction } = require('./row-action');
 const { createTableTransfer } = require('./table-transfer');
 const { createTransferRecovery } = require('./table-transfer-recovery');
 const { createTransferHistory, historyLimits, verificationReviewDecisions, publishNewJson } = require('./table-transfer-history');
@@ -86,6 +87,12 @@ function registerTableTransfer(context, vscode, { database, backgroundTasks }) {
     for (const [id, prior] of documents) if (prior.expiresAt <= Date.now()) documents.delete(id);
     while (documents.size >= 4) documents.delete(documents.keys().next().value);
     documents.set(plan.reviewId, structuredClone(plan));
+  }
+
+  /** The questions of a copy take their time, and it goes on with the bare name of a table. The answer throws once Database Explorer is connected to something else. */
+  function holdFront() {
+    const placeNow = () => JSON.stringify(database.liveCatalogIdentity?.() ?? null), before = placeNow();
+    return () => { if (placeNow() !== before) throw new Error('The connection of Database Explorer changed. Start the table copy again.'); };
   }
 
   function tableChoices() {
@@ -354,8 +361,8 @@ function registerTableTransfer(context, vscode, { database, backgroundTasks }) {
     return result;
   });
 
-  command('rocketbrain.data.captureTransferSource', async item => {
-    const selected = item?.table?.name || (await vscode.window.showQuickPick(tableChoices(), { title: 'Select Source Table' }))?.label;
+  command('rocketbrain.data.captureTransferSource', rowAction(database, 'rocketbrain.data.captureTransferSource', async item => {
+    const assertFront = holdFront(), selected = item?.table?.name || (await vscode.window.showQuickPick(tableChoices(), { title: 'Select Source Table' }))?.label;
     if (!selected) return;
     const choice = await vscode.window.showQuickPick([
       { label: 'Small Snapshot', description: 'Retain up to 500 rows in memory', mode: 'captured' },
@@ -364,7 +371,7 @@ function registerTableTransfer(context, vscode, { database, backgroundTasks }) {
         mode: 'stream', recoverable: true }] : [])
     ], { title: 'Capture Source Rows' });
     if (!choice) return;
-    trusted();
+    trusted(); assertFront();
     const result = await progress('Capturing committed source rows',
       (progress, cancellation) => core.capture({ table: selected, mode: choice.mode, recoverable: choice.recoverable, cancellation,
         onProgress: ({ rows }) => progress.report({ message: rows + ' rows captured' }) }), { description: selected });
@@ -372,7 +379,7 @@ function registerTableTransfer(context, vscode, { database, backgroundTasks }) {
       '. Connect to the destination and run Copy Captured Rows.' +
       (result.omittedColumns ? ' Unsupported or generated columns: ' + result.omittedColumns + '.' : ''));
     return result;
-  });
+  }));
 
   async function verifyDestination(captureId, full = false) {
     const result = await progress(full ? 'Checking all reviewed destination keys' : 'Checking the reviewed destination rows',
@@ -440,8 +447,12 @@ function registerTableTransfer(context, vscode, { database, backgroundTasks }) {
     if (answer === 'Discard Snapshot') return core.discardRecoverableSource({ captureId: item.source.id });
   }
 
+  const destinationOf = rowAction(database, 'rocketbrain.data.transfer', row => ({ name: row?.table?.name, assertFront: holdFront() }));
   command('rocketbrain.data.transfer', async item => {
+    // Rows that wait for their Commit keep their connection, so no other source comes to the front before that.
     if (core.pending()) return finish();
+    const chosen = await destinationOf(item);
+    if (!chosen) return;
     const saved = core.canRecover ? await core.listRecoverableSources() : [];
     const sources = [...core.listSources().filter(capture => !capture.recoveryState), ...saved].map(capture => ({
       label: capture.database + '.' + capture.table,
@@ -453,11 +464,12 @@ function registerTableTransfer(context, vscode, { database, backgroundTasks }) {
     if (!selected) return;
     if (selected.discard) return discardSaved(saved);
     if (selected.capture.recoveryState === 'settlement-unconfirmed') return verifyDestination(selected.capture.id);
-    const table = item?.table?.name || (await vscode.window.showQuickPick(tableChoices(), { title: 'Select Destination Table' }))?.label;
+    const table = chosen.name || (await vscode.window.showQuickPick(tableChoices(), { title: 'Select Destination Table' }))?.label;
     if (!table) return;
     trusted();
     const capture = selected.capture.recoveryState ? await progress('Authenticating the saved source snapshot',
       (_, cancellation) => core.resumeSource({ captureId: selected.capture.id, cancellation })) : selected.capture;
+    chosen.assertFront();
     const destination = await core.inspectDestination({ captureId: capture.id, table });
     const mapping = [], used = new Set();
     for (const source of capture.columns) {

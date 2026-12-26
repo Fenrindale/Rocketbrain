@@ -17,7 +17,7 @@ export interface TableEditorRequest {
 	title: string; family: 'mysql' | 'sqlite'; dialect: string; place: string; model?: TableModel; chosen?: { kind: TablePartKind; id: string }; add?: TablePartKind;
 	tables: readonly { name: string; key: readonly string[]; columns?: readonly string[] }[]; collations?: readonly string[]; collation?: string;
 }
-export interface ViewEditorRequest { title: string; family: 'mysql' | 'sqlite'; name: string; definer: string; source: string }
+export interface ViewEditorRequest { title: string; place?: string; family: 'mysql' | 'sqlite'; name: string; definer: string; source: string }
 export interface StatementSettings { qualify: string; recreate: boolean }
 export interface TableEditorActions {
 	preview(model: unknown, settings: StatementSettings): Promise<{ text?: string; error?: string }>;
@@ -364,7 +364,7 @@ let listCount = 0;
 
 export function showViewEditor(host: GitDialogHost, request: ViewEditorRequest, actions: TableEditorActions, store?: TableEditorStore): Promise<TableEditorAnswer | undefined> {
 	const document = host.root.ownerDocument;
-	return gitDialog<TableEditorAnswer>(host, { title: request.title, width: 800, height: 800, help: true, free: true }, (body, frame) => {
+	return gitDialog<TableEditorAnswer>(host, { title: request.place ? `${request.title} ${request.place}` : request.title, width: 800, height: 800, help: true, free: true }, (body, frame) => {
 		const name = gitInput(document, request.name, 'Name'), definer = gitInput(document, request.definer, 'Definer'), source = gitPart(document, 'textarea', 'rb-te-code'), fields = gitPart(document, 'div', 'rb-te-fields'), upper = gitPart(document, 'div', 'rb-te-view');
 		const line = (caption: string, control: HTMLElement) => { const row = gitPart(document, 'label', 'rb-te-line'); row.append(gitPart(document, 'span', 'rb-te-label', caption), control); fields.append(row); };
 		source.value = request.source; source.spellcheck = false; source.setAttribute('aria-label', 'Source Text');

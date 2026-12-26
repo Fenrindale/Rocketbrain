@@ -6,7 +6,7 @@ const { generatePojoSource, writePojoSource, validatePojoBatch,
   preflightPojoSources, writePojoSources } = require('./pojo-source');
 const { diagnosticFiles, writeIntrospectorFiles } = require('./introspector-diagnostics');
 const { serializeDataSourceSnippet } = require('./datagrip-project-files');
-const { targetOf } = require('./source-contents');
+const { defaultOf, isReadOnly } = require('./kept-rows');
 
 const commands = Object.freeze({
   connectSource: 'rocketbrain.db.explorer.connectSource',
@@ -72,8 +72,14 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     }
     return row;
   }
-  function capture(item, { live = false, object = false, writable = false } = {}) {
-    const kind = kindOf(item);
+  /**
+   * What a row stands for: its kind, its saved source, and with `live` also the connection of that source. A row of a saved MySQL or MariaDB source goes by the
+   * id of the source, its schema and its name, whichever source is in front. `front` is for actions that hand on the bare name of a table: they take the source
+   * in front and its default schema only. `object`: the table has to be the one of the row, too. `writable`: refused for a read-only source.
+   */
+  function capture(item, options = {}) {
+    const kind = kindOf(item), { live = false, object = false, writable = false } = options;
+    if (database.sources && ['profile', 'schema', 'catalogSchema', 'catalogObject', 'table', 'column'].includes(kind) && savedSource(item)) return captureOwn(item, kind, options);
     if (kind === 'catalogSchema' || kind === 'catalogObject') {
       if (writable && kind === 'catalogObject') throw Error('Choose the active schema for database changes.');
       trusted();
@@ -116,7 +122,7 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
         item.catalogProfileId !== (database.activeConnectionProfile?.()?.id ?? undefined)) {
       throw Error('The selected database catalog is disconnected or changed. Refresh and select it again.');
     }
-    if (kind === 'schema' && item.schemaName !== catalog.database) {
+    if ((kind === 'schema' || item.schemaName !== undefined) && item.schemaName !== catalog.database) {
       throw Error('The selected schema changed. Select it again.');
     }
     let table, column;
@@ -145,11 +151,44 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     const assertSource = () => capture(item, { live: true, object: Boolean(table), writable });
     return { kind, row, catalog, table, column, assertSource };
   }
+  function captureOwn(item, kind, options) {
+    const { live = false, object = false, writable = false, front = false } = options, { sources } = database, row = savedSource(item), record = sources.record(row.id), isBelow = kind !== 'profile';
+    if (!isBelow && !live) return { kind, row };
+    trusted();
+    const catalog = sources.identity(row.id), schema = isBelow ? item.schemaName ?? item.catalogDatabase : undefined;
+    if (isBelow || live) sources.assertPlace(row.id);
+    if (live ? !catalog || isBelow && (item.catalogOffline || item.catalogConnection !== catalog.connection || item.catalogEpoch !== catalog.epoch)
+      : ![record.key, record.tableLayoutConnection].includes(item.catalogConnection)) {
+      throw Error(isBelow ? 'The selected database catalog is disconnected or changed. Refresh and select it again.'
+        : 'This data source is disconnected or no longer active. Connect and select it again.');
+    }
+    if (front && sources.front() !== record) throw Error('This data source is disconnected or no longer active. Connect and select it again.');
+    if (front && schema !== undefined && schema !== defaultOf(record)) throw Error(`This works in the default schema of the data source only. That is "${defaultOf(record)}" of ${row.profile.name}.`);
+    if (writable && isReadOnly(record)) throw Error('The selected data source is read only.');
+    if (['catalogSchema', 'catalogObject'].includes(kind) && schema !== defaultOf(record) && !sources.shown(row.id).includes(schema)) throw Error('The selected schema is no longer shown in this connection. Select it again.');
+    if (kind === 'catalogObject' && (item.object?.schema !== schema || !item.object?.name || !item.object?.kind)) throw Error('Choose a current catalog object.');
+    let { table, column } = item;
+    if (live && (object || kind === 'table' || kind === 'column')) {
+      const found = sources.peek(row.id, schema);
+      table = [...found?.tables ?? [], ...found?.views ?? []].find(entry => entry.name === item.table?.name && entry.kind === item.table?.kind);
+      // The text of a table outside the default schema has its schema in it, see db/kept-rows.js.
+      if (!table || JSON.stringify(schema === item.catalogDatabase ? table : [schema, table]) !== item.catalogTableFingerprint) throw Error('The selected table or view changed. Refresh and select it again.');
+      // What only reads asks the server itself, so the last known object is good enough for it. A change is not begun from one.
+      if (writable && found.refresh?.staleObjects?.some(entry => entry.name === table.name)) throw Error('The selected object has last-known metadata. Refresh it before using this action.');
+      if (kind === 'column') {
+        column = table.columns.find(entry => entry.name === item.column?.name);
+        if (!column || JSON.stringify(column) !== item.catalogColumnFingerprint) throw Error('The selected column changed. Refresh and select it again.');
+      }
+    }
+    return { kind, row, catalog, schema, table, column, assertSource: () => capture(item, { ...options, live: true, object: Boolean(table) }) };
+  }
   function requireKind(context, ...expected) {
     if (!expected.includes(context.kind)) throw Error('Choose the correct Database Explorer node for this action.');
     return context;
   }
   function active(item, options = {}) { return capture(item, { live: true, ...options }); }
+  /** For the actions that still ask for the source in front and hand on the bare name of a table. */
+  const inFront = (item, options = {}) => active(item, { ...options, front: true });
   // A data source whose engine is neither MySQL nor MariaDB, also from a row inside it.
   const otherSource = item => vscode.workspace.isTrusted ? dbConnections?.liveConsoles?.ofNode(item ?? database.selectedDatabaseExplorerItem?.()) : undefined;
   // DuckDB and DynamoDB have consoles of their own.
@@ -166,8 +205,8 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
   async function selectSchema(item) {
     const context = requireKind(capture(item), 'profile');
     trusted();
-    const live = database.liveCatalogIdentity?.();
-    if (schemaCatalog && live && database.activeConnectionProfile?.()?.id === context.row.id) {
+    const isLive = database.sources ? database.sources.identity(context.row.id) : database.liveCatalogIdentity?.() && database.activeConnectionProfile?.()?.id === context.row.id;
+    if (schemaCatalog && isLive) {
       return execute('rocketbrain.schemaCatalog.select', item);
     }
     // Without a connection the list has what was read of the source. Nothing was read: the way through a password stays.
@@ -201,13 +240,15 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     if (kindOf(selected) === 'uninspectedSchema') {
       trusted();
       const row = savedSource(selected);
+      if (!schemaCatalog?.introspectSchema) throw Error('Schema selection is unavailable.');
+      // It connects the source of the row.
+      if (row && database.sources) return schemaCatalog.introspectSchema(selected);
       const catalog = database.liveCatalogIdentity?.();
       if (!row || !catalog || !database.liveCatalogSnapshot?.() || selected.catalogOffline ||
           selected.catalogConnection !== catalog.connection || selected.catalogEpoch !== catalog.epoch ||
           selected.catalogDatabase !== catalog.database || row.id !== database.activeConnectionProfile?.()?.id) {
         throw Error('The selected schema is no longer shown in this connection. Select it again.');
       }
-      if (!schemaCatalog?.introspectSchema) throw Error('Schema selection is unavailable.');
       return schemaCatalog.introspectSchema(selected);
     }
     // Refresh reads every shown schema. DataGrip's also connects a source that has no connection (orig-dg/pages-0305/refreshed.png).
@@ -216,11 +257,13 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
       savedSource(selected);
       return execute('rocketbrain.db.forceRefreshMetadata', { sourceId: selected.profileId });
     }
-    // On a schema it reads that one alone.
-    if (['schema', 'catalogSchema'].includes(kindOf(selected)) && database.sources?.has(selected.catalogProfileId)) {
+    // On a schema it reads that one alone. So it does on what is in a schema: a table is read alone only where the source in front has it in its default schema.
+    if (selected.schemaName !== undefined && database.sources?.has(selected.catalogProfileId)) {
+      const { sources } = database, record = sources.record(selected.catalogProfileId), sourceId = record.id;
       trusted();
       savedSource(selected);
-      return execute('rocketbrain.db.forceRefreshMetadata', { sourceId: selected.catalogProfileId, schema: selected.schemaName });
+      if (['table', 'column'].includes(kindOf(selected)) && record === sources.front() && sources.identity(sourceId) && selected.schemaName === defaultOf(record)) return execute('rocketbrain.db.refreshObjectMetadata', { table: selected.table });
+      return execute('rocketbrain.db.forceRefreshMetadata', { sourceId, schema: selected.schemaName });
     }
     if (kindOf(selected) === 'profile' && (!database.liveCatalogIdentity?.() || !database.liveCatalogSnapshot?.() ||
         database.activeConnectionProfile?.()?.id !== selected.profileId)) return connectSource(selected);
@@ -237,14 +280,35 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     }
     return execute('rocketbrain.db.forceRefreshMetadata');
   }
+  /** Refresh of all chosen rows, one after the other. What several of them stand in is read once, and one that fails keeps none of the others from it. */
+  async function refreshChosen(item, items) {
+    const row = item ?? database.selectedDatabaseExplorerItem?.(), chosen = items?.length > 1 ? items : database.selectedDatabaseExplorerItems?.() ?? [];
+    if (chosen.length < 2 || !chosen.includes(row)) return refresh(item);
+    const { sources } = database, idOf = own => own.catalogProfileId ?? own.profileId, reads = new Map(), isWhole = own => kindOf(own) === 'profile' || own.schemaName === undefined, failures = [];
+    const wholes = new Set(chosen.filter(own => kindOf(own) === 'profile').map(idOf));
+    for (const own of chosen) {
+      const other = otherSource(own), id = idOf(own); let key = own, read = () => refresh(own);
+      if (other) key = other.id;
+      else if (kindOf(own) !== 'uninspectedSchema' && sources?.has(id)) {
+        const request = wholes.has(id) || isWhole(own) ? { sourceId: id } : { sourceId: id, schema: own.schemaName };
+        key = JSON.stringify(request); read = () => { trusted(); savedSource(own); return execute('rocketbrain.db.forceRefreshMetadata', request); };
+      }
+      if (!reads.has(key)) reads.set(key, read);
+    }
+    for (const read of reads.values()) try { await read(); } catch (error) { failures.push(error); }
+    if (failures.length) throw failures[0];
+    return { state: 'refreshed' };
+  }
   async function forceRefresh(item) {
-    const selected = item ?? database.selectedDatabaseExplorerItem?.();
+    const selected = item ?? database.selectedDatabaseExplorerItem?.(), row = database.sources && selected && savedSource(selected);
+    // It connects the source of the row.
+    if (row) { trusted(); return execute('rocketbrain.db.forceRefreshMetadata', { sourceId: row.id }); }
     requireKind(active(selected), 'profile', 'database', 'schema', 'table', 'column');
     return execute('rocketbrain.db.forceRefreshMetadata');
   }
   function ddlTarget(item) {
     const selected = item ?? database.selectedDatabaseExplorerItem?.();
-    const context = requireKind(active(selected, { object: kindOf(selected) === 'table' }),
+    const context = requireKind(inFront(selected, { object: kindOf(selected) === 'table' }),
       'profile', 'database', 'schema', 'table');
     if (!context.row) throw Error('Choose the active saved data source before generating DDL.');
     return { item: selected, profileId: context.row.id, assertSource: context.assertSource };
@@ -254,22 +318,23 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
   async function editData(item) {
     const selected = item ?? database.selectedDatabaseExplorerItem?.();
     if (selected && otherSource(selected) && kindOf(selected) !== 'table') return execute('rocketbrain.connections.openFocusedDatabaseObject');
-    requireKind(active(item), 'table');
+    // The tab connects the source of its row.
+    requireKind(database.sources ? capture(item) : active(item), 'table');
     return execute('rocketbrain.openTable', item);
   }
   async function goToDdl(item) {
     if (kindOf(item) === 'catalogObject') {
-      capture(item);
-      return schemaCatalog.open(item.object);
+      const { row } = capture(item);
+      return schemaCatalog.open(item.object, ...row && database.sources ? [row.id] : []);
     }
     const selected = item ?? database.selectedDatabaseExplorerItem?.();
     if (selected?.kind === 'sqlite-object') return execute('rocketbrain.sqlite.openSavedDefinition', { ...selected.objectTarget, ...selected.objectTarget.object });
-    requireKind(active(item), 'table', 'column');
+    requireKind(database.sources ? capture(item) : active(item), 'table', 'column');
     return execute('rocketbrain.db.openObjectSource', item);
   }
   async function runRoutine(item, kind) {
     const selected = item ?? database.selectedDatabaseExplorerItem?.();
-    const context = requireKind(active(selected), 'catalogObject');
+    const context = requireKind(inFront(selected), 'catalogObject');
     if (selected.object?.kind !== kind || selected.object.schema !== selected.schemaName ||
         selected.schemaName !== context.catalog.database) {
       throw Error('Select a current ' + kind + ' in Database Explorer.');
@@ -280,7 +345,7 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
   const runFunction = item => runRoutine(item, 'function');
   const runProcedure = item => runRoutine(item, 'procedure');
   async function newTable(item) {
-    const context = requireKind(active(item, { writable: true }), 'schema');
+    const context = requireKind(inFront(item, { writable: true }), 'schema');
     return execute('rocketbrain.schema.createTable', { assertSource: context.assertSource });
   }
   async function createNamedObject(item, kind) {
@@ -291,8 +356,10 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
       context.row?.engine || 'mysql-family').toLowerCase())) {
       throw Error('Create Database, Schema, and View currently require a MySQL or MariaDB source.');
     }
+    // A view is made in the schema its connection works in.
+    if (kind === 'view' && context.schema !== undefined && context.schema !== context.catalog.database) throw Error(`This works in the default schema of the data source only. That is "${context.catalog.database}" of ${context.row.profile.name}.`);
     const response = await execute('rocketbrain.desktop.createDatabaseObjectDialog', {
-      kind, schema: context.catalog.database, provider: 'mysql/mariadb'
+      kind, schema: context.catalog.database, provider: 'mysql/mariadb', ...context.row && { source: context.row.profile.name }
     });
     if (!response || response.action !== 'ok') return { state: 'cancelled' };
     validateCreateSql(response.sql, { kind, name: response.name, schema: context.catalog.database });
@@ -320,7 +387,7 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
   const newSchema = item => createNamedObject(item, 'schema');
   const newView = item => createNamedObject(item, 'view');
   async function newTablePart(item, seedNew) {
-    const context = requireKind(active(item, { writable: true }),
+    const context = requireKind(inFront(item, { writable: true }),
       ...(seedNew === 'index' ? ['table', 'column'] : ['table']));
     if (context.table.kind !== 'table') throw Error('Choose a base table to add a column, index, or key.');
     if (seedNew === 'primaryKey' && context.table.indexes?.some(index =>
@@ -338,33 +405,39 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     trusted();
     const selected = item ?? database.selectedDatabaseExplorerItem?.();
     const kind = kindOf(selected);
-    const live = database.liveCatalogIdentity?.() && database.liveCatalogSnapshot?.();
-    const context = selected && (kind === 'profile' || (live &&
-      ['database', 'schema', 'catalogSchema', 'table', 'column'].includes(kind)))
-      ? capture(selected) : null;
+    const isBelow = ['database', 'schema', 'catalogSchema', 'table', 'column'].includes(kind);
+    // The row of a saved source needs no connection here: what is chosen makes it.
+    const saved = selected && (kind === 'profile' || isBelow) && database.sources && savedSource(selected);
+    const record = saved ? database.sources.record(saved.id) : undefined;
+    const live = record !== undefined || database.liveCatalogIdentity?.() && database.liveCatalogSnapshot?.();
+    const context = selected && (kind === 'profile' || (live && isBelow)) ? capture(selected) : null;
+    const isElsewhere = record !== undefined && isBelow && selected.schemaName !== undefined && selected.schemaName !== defaultOf(record);
     const choices = [];
     const add = (label, action) => choices.push({ label, action });
-    const writable = !database.activeConnectionProfile?.()?.writeProtection?.connectionReadOnly;
+    // The windows of the tree make the objects of every schema, those of this module only what is in the default one.
+    const make = (label, key, action, inTree) => add(label, isElsewhere && inTree ? row => execute('rocketbrain.db.tree.' + inTree, row)
+      : record && database.liveRows ? row => database.liveRows.command(commands[key], action)(row) : action);
+    const writable = record ? !isReadOnly(record) : !database.activeConnectionProfile?.()?.writeProtection?.connectionReadOnly;
     if (live && writable && context?.kind === 'profile' &&
-        context.row?.id === database.activeConnectionProfile?.()?.id) {
-      add('Database', newDatabase); add('Schema', newSchema);
+        (record || context.row?.id === database.activeConnectionProfile?.()?.id)) {
+      make('Database', 'newDatabase', newDatabase); make('Schema', 'newSchema', newSchema);
     }
     if (writable && context?.kind === 'database') {
       add('Database', newDatabase); add('Schema', newSchema);
     }
     if (context?.kind === 'schema' && writable) {
-      add('Schema', newSchema); add('Table', newTable); add('View', newView);
+      make('Schema', 'newSchema', newSchema); make('Table', 'newTable', newTable, 'newTable'); make('View', 'newView', newView, 'newView');
     }
-    if (context?.kind === 'catalogSchema' && writable) add('Schema', newSchema);
+    if (context?.kind === 'catalogSchema' && writable) make('Schema', 'newSchema', newSchema);
     if (writable && context?.kind === 'table' && context.table?.kind === 'table') {
-      add('Column', newColumn);
-      add('Index', newIndex);
+      make('Column', 'newColumn', newColumn, 'newColumn');
+      make('Index', 'newIndex', newIndex, 'newIndex');
       if (!context.table.indexes?.some(index => index.primaryKey || index.name?.toUpperCase() === 'PRIMARY')) {
-        add('Primary Key', newPrimaryKey);
+        make('Primary Key', 'newPrimaryKey', newPrimaryKey, 'newKey');
       }
-      add('Foreign Key', newForeignKey);
+      make('Foreign Key', 'newForeignKey', newForeignKey, 'newForeignKey');
     } else if (writable && context?.kind === 'column' && context.table?.kind === 'table') {
-      add('Index', newIndex);
+      make('Index', 'newIndex', newIndex, 'newIndex');
     }
     if (context ? !['column', 'catalogSchema'].includes(context.kind) : selected && otherSource(selected)) add('Query Console', newConsole);
     add('Data Source', () => execute('rocketbrain.connections.add'));
@@ -377,12 +450,12 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     return picked?.action(selected);
   }
   async function modifyTable(item) {
-    const context = requireKind(active(item, { writable: true }), 'table', 'column');
+    const context = requireKind(inFront(item, { writable: true }), 'table', 'column');
     if (context.table.kind !== 'table') throw Error('Choose a table to modify.');
     return execute('rocketbrain.schema.editTable', item);
   }
   async function rename(item) {
-    const context = requireKind(active(item, { writable: true }), 'table', 'column');
+    const context = requireKind(inFront(item, { writable: true }), 'table', 'column');
     if (context.table.kind !== 'table') throw Error('Choose a table or table column to rename.');
     return context.kind === 'column'
       ? execute('rocketbrain.schema.renameColumn', { table: item.table, column: item.column.name,
@@ -399,6 +472,8 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
       return vscode.env.clipboard.writeText(qualifiedSqlName('mysql', item.schemaName,
         ...(context.kind === 'catalogObject' ? [item.object.name] : [])));
     }
+    // The names alone need no connection.
+    if (database.sources && context.row) return vscode.env.clipboard.writeText(qualifiedSqlName('mysql', context.schema, ...[item.table?.name, item.column?.name].filter(Boolean)));
     const activeContext = active(item);
     const parts = [activeContext.catalog.database];
     if (activeContext.table) parts.push(activeContext.table.name);
@@ -418,7 +493,7 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     return vscode.env.clipboard.writeText(xml);
   }
   async function importData(item) {
-    const context = requireKind(active(item, { writable: true }), 'table');
+    const context = requireKind(inFront(item, { writable: true }), 'table');
     if (context.table.kind !== 'table') throw Error('Choose a table to import rows.');
     return execute('rocketbrain.import.stream', { table: context.table.name,
       connectionEpoch: context.catalog.epoch });
@@ -426,19 +501,19 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
   async function diagram(item) {
     const selected = item ?? database.selectedDatabaseExplorerItem?.();
     if (selected && otherSource(selected)) return execute('rocketbrain.schema.diagram', selected);
-    const context = active(selected);
+    const context = inFront(selected);
     requireKind(context, 'profile', 'database', 'schema', 'table', 'column');
     return execute('rocketbrain.schema.diagram', selected);
   }
   async function diagramPopup(item) {
     const selected = item ?? database.selectedDatabaseExplorerItem?.();
     if (selected && otherSource(selected)) return execute('rocketbrain.schema.diagramPopup', selected);
-    const context = active(selected);
+    const context = inFront(selected);
     requireKind(context, 'profile', 'database', 'schema', 'table', 'column');
     return execute('rocketbrain.schema.diagramPopup', selected);
   }
   async function sqlGenerator(item) {
-    requireKind(active(item), 'table');
+    requireKind(inFront(item), 'table');
     return execute('rocketbrain.db.sqlGenerator', item);
   }
   async function generatePojos(item, selectedItems) {
@@ -452,7 +527,7 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     if (items.some(selected => kindOf(selected) !== 'table')) {
       throw Error('Select only current tables or views.');
     }
-    const contexts = items.map(selected => requireKind(active(selected, { object: true }), 'table'));
+    const contexts = items.map(selected => requireKind(inFront(selected, { object: true }), 'table'));
     const source = contexts[0];
     for (const context of contexts) {
       if (!['table', 'view'].includes(context.table.kind)) {
@@ -501,12 +576,12 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     return result;
   }
   async function exportDdl(item) {
-    requireKind(active(item, { object: kindOf(item) === 'table' }), 'schema', 'table');
+    requireKind(inFront(item, { object: kindOf(item) === 'table' }), 'schema', 'table');
     return execute('rocketbrain.schema.exportDdl', item);
   }
   async function generateIntrospectorDiagnostics(item) {
     const selected = item ?? database.selectedDatabaseExplorerItem?.();
-    const context = requireKind(active(selected), 'profile');
+    const context = requireKind(inFront(selected), 'profile');
     if (!diagnosticsStorage) throw Error('A local diagnostics storage directory is unavailable.');
     const metadata = database.liveCatalogSnapshot();
     const files = diagnosticFiles({ profile: context.row.profile, database: context.catalog.database,
@@ -526,7 +601,7 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     return { state: 'created', directory };
   }
   return { capture, connectSource, properties, duplicateSource, selectSchema, disconnectSource,
-    removeSource, newConsole, refresh, forceRefresh, copyDdl, ddlToConsole, editData, goToDdl,
+    removeSource, newConsole, refresh: refreshChosen, forceRefresh, copyDdl, ddlToConsole, editData, goToDdl,
     runFunction, runProcedure, newObject,
     newDatabase, newSchema, newView, newTable,
     newColumn, newIndex, newPrimaryKey, newForeignKey, modifyTable, rename,
@@ -546,10 +621,13 @@ function registerDatabaseExplorerActions(context, vscode, dependencies) {
     subscriptions.push(dependencies.database.onDidChangeDatabaseTreeSelection(publishProfileSelection));
     publishProfileSelection();
   }
+  const { liveRows } = dependencies.database ?? {};
   for (const [key, command] of Object.entries(commands)) {
+    // An action gets its rows as they are over the connection of their data source, see db/live-row.js.
+    const run = liveRows ? liveRows.command(command, actions[key]) : actions[key];
     subscriptions.push(vscode.commands.registerCommand(command, async (item, selectedItems) => {
       const told = dependencies.dbConnections?.toldFailures, before = told?.mark();
-      try { return await actions[key](item, ...(key === 'generatePojos' ? [selectedItems] : [])); }
+      try { return await run(item, ...(['generatePojos', 'refresh'].includes(key) ? [selectedItems] : [])); }
       // Disconnect ended what the action waited for, or it was told already.
       catch (error) { if (error.code !== 'ROCKETBRAIN_JDBC_CANCELLED' && !told?.isTold(error, before)) await vscode.window.showErrorMessage('Database Explorer: ' + error.message); }
     }));

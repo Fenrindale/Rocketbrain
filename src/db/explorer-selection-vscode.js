@@ -3,13 +3,13 @@
 const { treePlace, placeValue } = require('./tree-place');
 
 /** What is chosen in Database Explorer: the context keys of its toolbar and menus, and the commands of the keys that act on the chosen table. */
-function registerExplorerSelection(context, vscode, { state, view, schemaTree, databaseTreeSelectionEvents, command }) {
+function registerExplorerSelection(context, vscode, { state, sources, view, schemaTree, databaseTreeSelectionEvents, command }) {
+  /** The chosen table or view. One of a saved data source counts in every schema and without a connection, as the tab of its rows connects by itself. */
   function selectedTable() {
     const item = view.activeItem;
-    if (view.visible && item?.kind === 'table' && state.mysql &&
-        !state.disposed && !state.switching && !state.offlineMetadata && state.schema.includes(item.table)) {
-      return item;
-    }
+    if (!view.visible || item?.kind !== 'table' || state.disposed) return undefined;
+    if (item.sourceId !== undefined) return vscode.workspace.isTrusted && sources?.has(item.sourceId) ? item : undefined;
+    return state.mysql && !state.switching && !state.offlineMetadata && state.schema.includes(item.table) ? item : undefined;
   }
   function selectedJdbcObject() {
     const item = view.activeItem;

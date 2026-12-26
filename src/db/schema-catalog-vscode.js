@@ -2,10 +2,11 @@
 
 const { identifier } = require('./schema-rename');
 const { qualifiedSqlName } = require('./object-reference');
-const { contextOf } = require('./object-source');
+const { contextOf, isUsable } = require('./object-source');
 const { createExplorerViewOptions } = require('./explorer-view-options');
 const { sourcesOf } = require('./front-source');
 const { createShownSchemas } = require('./shown-schemas');
+const { endedByUser } = require('./source-failure');
 
 const prefix = 'rocketbrain.schemaCatalog.';
 const maxSchemas = 16;
@@ -104,7 +105,7 @@ function registerSchemaCatalog(context, vscode, { database, objectSources, deskt
       if (!head?.names) throw Error('The schemas of this data source were not read yet. Refresh it first.');
       // A server of this version has these kinds. Their labels are not kept.
       const { kinds } = await contextOf(async () => ({ rows: [[head.serverVersion, 'information_schema']] }));
-      return { names: [...head.names], kinds: kinds.filter(item => item.kind !== 'schema'), truncated: Boolean(head.truncated) };
+      return { names: head.names.filter(name => isUsable(name)), kinds: kinds.filter(item => item.kind !== 'schema'), truncated: Boolean(head.truncated) };
     }
     const names = [];
     let after = '';
@@ -123,13 +124,13 @@ function registerSchemaCatalog(context, vscode, { database, objectSources, deskt
   const available = async at => { const offer = offerOf(at); return queued(offer, () => availableSchemas(offer)); };
 
   /** Reads schemas of a source as Refresh does, and connects it first. What could not be read keeps its old contents, and is told here. */
-  async function readSchemas(sourceId, schemas, { force = false } = {}) {
-    const { failed } = await sources.refresh(sourceId, { schemas, force });
+  async function readSchemas(sourceId, schemas, { force = false, front = false } = {}) {
+    const { failed } = await sources.refresh(sourceId, { schemas, force, front });
     if (failed.length) throw Error(failed.map(({ schema, text }) => `${schema}: ${text}`).join(' '));
   }
   /** Shows a failure, unless the balloon of its data source did so after `before`, a mark of the told failures (source-states.js). */
   const say = (error, before) => {
-    if (!disposed && error.code !== 'ROCKETBRAIN_CANCELLED' && !database.toldFailures?.()?.isTold(error, before)) return vscode.window.showErrorMessage('Rocketbrain schema catalog: ' + error.message);
+    if (!disposed && !endedByUser(error) && !database.toldFailures?.()?.isTold(error, before)) return vscode.window.showErrorMessage('Rocketbrain schema catalog: ' + error.message);
   };
 
   async function keep(offer, schemas) {
@@ -419,7 +420,7 @@ function registerSchemaCatalog(context, vscode, { database, objectSources, deskt
   /** Refresh on a row reads its schema, and elsewhere all that the source shows. */
   async function refresh(item) {
     const id = sourceOf(item) ?? sources.front()?.id, schema = item?.schemaName ?? item?.schema;
-    if (sources.refresh && id !== undefined) await readSchemas(id, schema === undefined ? undefined : [schema], { force: true });
+    if (sources.refresh && id !== undefined) await readSchemas(id, schema === undefined ? undefined : [schema], { force: true, front: true });
     else invalidate(id);
   }
   const subscriptions = [events, told, sources.onDidChange(({ sourceId, kind, schema, from }) => {

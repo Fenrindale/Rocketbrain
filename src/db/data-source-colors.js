@@ -62,14 +62,17 @@ function createDataSourceColors(state) {
 // is kept with the rows above its row, so that Apply to Children of one of them can take the colours below it away.
 const ROW_STORAGE_KEY = 'rocketbrain.db.rowColors.v1';
 const MAX_ROWS = 2000, MAX_ABOVE = 64;
+// Several of these over the same workspace say the same, so a change through one of them is told by all.
+const listenersOf = new WeakMap();
 
 function createRowColors(state) {
-  const listeners = new Set();
+  const listeners = listenersOf.get(state) ?? new Set(); listenersOf.set(state, listeners);
   const read = () => {
     const saved = state.get(ROW_STORAGE_KEY, {});
     return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
   };
   const entry = value => value && typeof value === 'object' && colorValue(value.color) ? value : undefined;
+  const aboveOf = value => Array.isArray(value?.above) ? value.above : [];
   const changed = async next => { await state.update(ROW_STORAGE_KEY, next); for (const listener of listeners) listener(); };
   return {
     // The colour a row has of its own, or undefined for Auto.
@@ -88,8 +91,23 @@ function createRowColors(state) {
     },
     // Apply to Children: the rows below this one go back to Auto.
     async clearBelow(id) {
-      const saved = read(), kept = Object.fromEntries(Object.entries(saved).filter(([, value]) => !entry(value)?.above.includes(id)));
+      const saved = read(), kept = Object.fromEntries(Object.entries(saved).filter(([, value]) => !entry(value) || !aboveOf(value).includes(id)));
       if (Object.keys(kept).length !== Object.keys(saved).length) await changed(kept);
+    },
+    // The ids of the rows with a colour of their own and of the rows above them. A tree whose rows got other ids looks here which of them to move.
+    ids() { return new Set(Object.entries(read()).flatMap(([id, value]) => entry(value) ? [id, ...aboveOf(value)] : [])); },
+    // A row got another id: its colour goes with it, and so does what is kept of the rows below it. A colour the new id has already stays.
+    async move(from, to) {
+      if (![from, to].every(id => typeof id === 'string' && id) || from === to) return;
+      const saved = read(), next = {}; let isChanged = false;
+      for (const [id, value] of Object.entries(saved)) {
+        const own = id === from, isBelow = aboveOf(value).includes(from);
+        if (!own && !isBelow) { next[id] = value; continue; }
+        isChanged = true;
+        const moved = isBelow ? { ...value, above: value.above.map(above => above === from ? to : above) } : value;
+        if (!own) next[id] = moved; else if (!entry(saved[to])) next[to] = moved;
+      }
+      if (isChanged) await changed(next);
     },
     // The rows with a colour of their own, by the handle Code OSS gives a row with an id.
     shown() {

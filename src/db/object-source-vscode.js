@@ -9,7 +9,10 @@ const { ddlDefinitionLocation, ddlUsageTargetAt } = require('./sql-ddl-location'
 const { renderDefinition, mysqlObjects, mysqlScript } = require('./managed-table-definition');
 const { readMysqlTable } = require('./mysql-table-model');
 const { mysqlName } = require('./mysql-ddl');
-const { placeOf } = require('./table-ddl');
+const { HEADER, placeOf } = require('./table-ddl');
+const { keptTableDdl, LAST_READ } = require('./kept-table-ddl');
+const { wordsOf } = require('./live-row');
+const { rowAction, sourceIdOfRow } = require('./row-action');
 const { isApplicationSchema, limits: viewImpactLimits } = require('./view-impact');
 const { registerViewImpact } = require('./view-impact-vscode');
 const { registerCatalogUsages } = require('./catalog-usages-vscode');
@@ -33,6 +36,7 @@ const invalidated = '-- This database source is no longer available on the curre
 /**
  * The texts of the objects of the MySQL and MariaDB data sources, read over the connection of their source. Who asks names it with
  * { sourceId }. Without one the source in front is meant; an id nobody knows, also undefined, is an error and never that one.
+ * Only the definition of a table is there without a connection, out of what was read last.
  */
 function registerObjectSources(vscode, { database, captureFileUsages, savedSourceCount, desktop = false }) {
   const changed = new vscode.EventEmitter(), documents = new Map();
@@ -362,7 +366,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     const current = uri?.scheme === scheme && documents.get(uri.toString());
     if (!current) throw Error('Open the database object source before refreshing it.');
     if (current.external) {
-      const { text, raw = text } = await current.external.read();
+      const { text, raw = text } = await current.external.read({ isRefresh: true });
       if (documents.get(uri.toString()) !== current) throw Error('The definition was closed while it was read.');
       if (current.source !== text) { current.source = text; current.rawSource = raw; changed.fire(uri); }
       return { object: current.object, source: text, documentUri: uri.toString() };
@@ -419,7 +423,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
 
   /**
    * Opens the definition of a table or view of a source that is not read through the metadata connection.
-   * `read` gives its { text, at, dialect }, `openData` opens its rows, and `alive` says whether the saved source is still the same.
+   * `read` gives its { text, at, dialect }, and for Refresh it gets { isRefresh: true }. `openData` opens its rows, and `alive` says whether the saved source is still the same.
    * `shown` says whether Database Explorer shows the source, so that the object can be selected there.
    */
   async function openSourceDefinition(given) {
@@ -443,53 +447,65 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     return { document, place: document.positionAt(at) };
   }
 
+  /** The error of an object that is gone, with its name and that of its source. */
+  const inWords = (error, source, object) => error.code === 'ROCKETBRAIN_OBJECT_SOURCE_UNAVAILABLE' && source !== undefined
+    ? Object.assign(Error(`${source}: ${wordsOf(object)} is no longer visible to the current account. Refresh Database Explorer.`), { code: error.code }) : error;
+  /** The definition of a table of a source without a connection, as it was read last. Undefined for a connected source, and where the server has to be asked: for other objects, and for a table that was not read whole. */
+  async function lastRead(sourceId, { schema, name, kind }) {
+    if (kind !== 'table' || sources.record(sourceId).db) return undefined;
+    const catalog = await sources.load(sourceId, schema), kept = keptTableDdl(catalog, name);
+    return kept && { source: kept.statement, text: kept.text.replace(HEADER, HEADER + LAST_READ), dialect: catalog.dialect, settings: {} };
+  }
   /**
    * Opens an object of a saved MySQL or MariaDB source, that in front when `options` names none, with the caret on its name. `place` is
    * { kind, name } of a part of a table, whose name gets the caret; one without a name there leaves it at the start. `owner` is the table of a trigger.
+   * A table of a source without a connection is shown as it was read last, and Refresh asks the server. Everything else connects the source.
    */
   async function openTableDefinition(object, place, owner, options) {
     checkOpen();
     const { id: sourceId, profile } = sources.record(sourceOf(options)), shown = () => sources.front()?.id === sourceId;
     if (!profile) return open(object, { sourceId });
-    const connect = async options => {
-      try { await sources.connect(sourceId, options); }
+    const ask = async () => {
+      try { await sources.connect(sourceId, { front: false }); }
       catch (error) { throw error.code === 'ROCKETBRAIN_CANCELLED' ? Error('Connect ' + profile.name + ' in Database Explorer to read this table.') : error; }
+      try { return (await inspect(async (query, context) => { const loaded = await loadSource(query, context, object); return { ...loaded, text: await renderDefinition(loaded, query) }; }, { sourceId })).value; }
+      catch (error) { throw inWords(error, profile.name, object); }
     };
-    const read = async () => {
-      await connect({ front: false });
-      const { value } = await inspect(async (query, context) => { const loaded = await loadSource(query, context, object); return { ...loaded, text: await renderDefinition(loaded, query) }; }, { sourceId });
+    const read = async ({ isRefresh = false } = {}) => {
+      const value = !isRefresh && await lastRead(sourceId, object) || await ask();
       const { kind, name } = place ?? object, at = name === undefined ? 0 : placeOf(value.text, kind, mysqlName(name, value.dialect, 'IGNORE_SPACE')) || (place ? 0 : placeOf(value.text, kind, '`' + name.replaceAll('`', '``') + '`'));
       return { text: value.text, raw: value.source, at, dialect: value.dialect, settings: value.settings };
     };
     return openSourceDefinition({ key: 'mysql:' + sourceId, object, source: profile.name, sourceId, read, alive: () => !disposed, shown,
       openData: async () => {
-        await connect();
         if (['procedure', 'function'].includes(object.kind)) throw Error('A routine has no rows to show.');
-        // The workbench opens the rows of the source in front, which this one is now.
-        if (!shown()) throw Error('Connect ' + profile.name + ' in Database Explorer to see the rows of this table.');
+        // The tab connects the source, and says what goes wrong.
         return database.openMysqlObjectData({ schema: object.schema, ...(owner ?? { name: object.name, kind: object.kind }) }, undefined, { sourceId });
       } });
   }
 
   /**
    * What the windows about objects read. `look(action)` runs an action with a query and its context: over the connection of a data source
-   * in Database Explorer, or over the one of a console (docs/desktop-04810-console-own-source.md).
+   * in Database Explorer, or over the one of a console (docs/desktop-04810-console-own-source.md). `source` is the name of a data source, for errors.
    */
-  const readersOf = look => ({
-    /** Statements that make what a row of Database Explorer stands for, see mysqlScript. */
-    script: (what, options) => look((query, context) => mysqlScript(what, query, object => loadSource(query, context, object), options)),
-    /** The tables, views and routines of a schema, for Dump to DDL Data Source. */
-    objects: schema => look(query => mysqlObjects(query, schema)),
-    /** The statement that makes a view, as the server gives it. */
-    viewSource: ({ schema, name }) => look(async (query, context) => ({ sql: (await loadSource(query, context, { schema, name, kind: 'view' })).source, dialect: context.dialect })),
-    /** What the Create and Modify window needs of a schema and of the table it changes, see readMysqlTable. */
-    tableModel: ({ schema, name }) => look(async (query, context) => ({ ...await readMysqlTable(query, object => loadSource(query, context, object), { schema, name, dialect: context.dialect }), dialect: context.dialect }))
-  });
+  const readersOf = (look, source) => {
+    const load = async (query, context, object) => { try { return await loadSource(query, context, object); } catch (error) { throw inWords(error, source, object); } };
+    return {
+      /** Statements that make what a row of Database Explorer stands for, see mysqlScript. */
+      script: (what, options) => look((query, context) => mysqlScript(what, query, object => load(query, context, object), options)),
+      /** The tables, views and routines of a schema, for Dump to DDL Data Source. */
+      objects: schema => look(query => mysqlObjects(query, schema)),
+      /** The statement that makes a view, as the server gives it. */
+      viewSource: ({ schema, name }) => look(async (query, context) => ({ sql: (await load(query, context, { schema, name, kind: 'view' })).source, dialect: context.dialect })),
+      /** What the Create and Modify window needs of a schema and of the table it changes, see readMysqlTable. */
+      tableModel: ({ schema, name }) => look(async (query, context) => ({ ...await readMysqlTable(query, object => load(query, context, object), { schema, name, dialect: context.dialect }), dialect: context.dialect }))
+    };
+  };
   const { script, tableModel, viewSource, objects: schemaObjects } = readersOf(async action => (await inspect(action)).value);
   /** The same for the source of an id. One without a connection is connected with the first question. */
   const sourceReaders = id => {
-    const { id: sourceId } = sources.record(id), look = async action => (await inspect(action, { sourceId })).value;
-    return { ...readersOf(look), dialect: () => look((_, context) => context.dialect) };
+    const { id: sourceId, profile } = sources.record(id), look = async action => (await inspect(action, { sourceId })).value;
+    return { ...readersOf(look, profile?.name), dialect: () => look((_, context) => context.dialect) };
   };
   const consoleReaders = read => { const look = action => read(async query => action(query, await contextOf(query))); return { ...readersOf(look), dialect: () => look((_, context) => context.dialect) }; };
 
@@ -533,18 +549,20 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
 
   /** The source a row of Database Explorer belongs to. One that names none is of the source in front. */
   function sourceOfRow(row) {
-    if (Object.hasOwn(Object(row), 'sourceId')) return { sourceId: row.sourceId };
-    if (row?.catalogProfileId !== undefined) return { sourceId: row.catalogProfileId };
+    if (Object.hasOwn(Object(row), 'sourceId') || row?.catalogProfileId !== undefined) return { sourceId: sourceIdOfRow(sources, row) };
     const front = sources.front();
     if (row?.catalogConnection !== undefined && row.catalogConnection !== front?.tableLayoutConnection) throw Error('The metadata connection changed. Browse object source again.');
     return {};
   }
-  /** The schema of the table rows of a source: its default one. */
-  const schemaOf = ({ sourceId }) => sourceId === undefined ? database.catalogSnapshot()?.database : sources.record(sourceId).database ?? sources.record(sourceId).profile?.database;
+  /** The schema of a row, and for one that names none the default schema of its source. */
+  function schemaOf(row, { sourceId }) {
+    if (row.schemaName !== undefined) return row.schemaName;
+    return sourceId === undefined ? database.catalogSnapshot()?.database : sources.record(sourceId).database ?? sources.record(sourceId).profile?.database;
+  }
 
   async function browse(item) {
     if (item?.table?.name) {
-      const own = sourceOfRow(item), schema = schemaOf(own);
+      const own = sourceOfRow(item), schema = schemaOf(item, own);
       if (desktop && item.table.kind === 'table' && sources.record(sourceOf(own)).profile) {
         return openTableDefinition({ schema, name: item.table.name, kind: 'table' }, item.column && { kind: 'column', name: item.column.name }, undefined, own);
       }
@@ -567,7 +585,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     if (target?.item) return open(target.item, { frame });
   }
 
-  const inFrame = { inspect: (action, frame, assertActive) => inspect(action, { frame, assertActive }), check, currentFrame: () => frameOf(sourceOf()) };
+  const inFrame = { inspect: (action, frame, assertActive) => inspect(action, { frame, assertActive }), check, isCurrent, currentFrame: () => frameOf(sourceOf()) };
   const viewImpact = registerViewImpact(vscode, inFrame);
   const catalogUsages = registerCatalogUsages(vscode, { ...inFrame, captureFileUsages,
     openRoutine: (hit, frame) => open(hit.object, { frame }, { hash: hit.sourceSha256, settingsHash: hit.settingsSha256, span: hit }) });
@@ -579,7 +597,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     }
     let target;
     if (request?.table?.name) {
-      target = { schema: schemaOf(sourceOfRow(request)), name: request.table.name, kind: request.table.kind };
+      target = { schema: schemaOf(request, sourceOfRow(request)), name: request.table.name, kind: request.table.kind };
     } else {
       const schema = await choosePage(schemaPage, frame, 'Choose the target schema');
       if (!schema?.item) return;
@@ -637,6 +655,8 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     });
   }
 
+  const rowCommand = (id, action) => command(id, rowAction(database, id, action));
+
   const subscriptions = [changed,
     vscode.workspace.registerTextDocumentContentProvider(scheme, {
       onDidChange: changed.event,
@@ -665,15 +685,15 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
       for (const [key, value] of documents) {
         if (value.sourceAlive ? !value.sourceAlive() : isOwn(value.sourceId) && value.epoch !== epochOf(value.sourceId)) forget(key);
       }
-      viewImpact.invalidate(sources.front()?.epoch, Boolean(sources.front()?.db));
-      catalogUsages.clear();
+      viewImpact.invalidate();
+      catalogUsages.invalidate();
     }),
     ...(database.onDidChangeProfileSessions ? [database.onDidChangeProfileSessions(() => {
       for (const [key, value] of documents) if (value.sourceAlive && !value.sourceAlive()) forget(key);
     })] : []),
-    command('rocketbrain.db.openObjectSource', browse),
-    command('rocketbrain.db.inspectViewImpact', browseImpact),
-    command('rocketbrain.db.findCatalogUsages', browseCatalogUsages),
+    rowCommand('rocketbrain.db.openObjectSource', browse),
+    rowCommand('rocketbrain.db.inspectViewImpact', browseImpact),
+    rowCommand('rocketbrain.db.findCatalogUsages', browseCatalogUsages),
     command('rocketbrain.db.refreshObjectSource', refresh),
     command('rocketbrain.db.openDdlTableData', openManagedTableData),
     command('rocketbrain.db.inspectSequence', describeSequence)

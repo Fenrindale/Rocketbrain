@@ -6,30 +6,22 @@ const { setImmediate: flush } = require('node:timers/promises');
 const test = require('node:test');
 const { createWorkbench } = require('./support/desktop-workbench-harness.js');
 
-test('a double-click on an unconnected data source in Database Explorer connects it', async () => {
-  const connected = [];
-  const workbench = createWorkbench('datagrip', false, 1, [], {
-    externalCommands: { 'rocketbrain.db.explorer.connectSelected': () => connected.push('source') },
-  });
+test('a double-click on a data source only opens and closes its row, connected or not', async () => {
+  const run = [];
+  const workbench = createWorkbench('datagrip', false, 1, [], { externalCommands: Object.fromEntries(['rocketbrain.db.explorer.connectSource', 'rocketbrain.connections.connect', 'rocketbrain.openSelectedTable']
+    .map(id => [id, () => run.push(id)])) });
   await flush();
   workbench.focus('workbench.parts.sidebar', 'rocketbrain.databases');
   // A row holds the given parts; the workbench asks for each part with its own selector.
-  const row = (parts, selected = true) => ({ getAttribute: key => key === 'aria-selected' ? String(selected) : null,
-    querySelector: query => parts.some(part => query.includes(part)) ? {} : null });
-  const at = target => ({ closest: selector => selector === '.monaco-list-row' ? target : null });
-  const dblclick = workbench.root.listeners.get('dblclick');
-  dblclick({ button: 0, target: at(row(['.codicon-database'])) });
-  await flush();
-  assert.deepEqual(connected, ['source']);
-  // A connected source has a twistie and opens like any tree node; other rows and other views are left alone.
-  dblclick({ button: 0, target: at(row(['.codicon-database', '.monaco-tl-twistie.collapsible'])) });
-  dblclick({ button: 0, target: at(row(['.codicon-table'])) });
-  dblclick({ button: 0, target: at(row(['.codicon-database'], false)) });
-  dblclick({ button: 2, target: at(row(['.codicon-database'])) });
-  workbench.focus('workbench.parts.sidebar', 'rocketbrain.project');
-  dblclick({ button: 0, target: at(row(['.codicon-database'])) });
-  await flush();
-  assert.deepEqual(connected, ['source']);
+  const row = parts => ({ getAttribute: key => key === 'aria-selected' ? 'true' : null, querySelector: query => parts.some(part => query.includes(part)) ? {} : null });
+  for (const parts of [['.codicon-database'], ['.codicon-database', '.monaco-tl-twistie.collapsible']]) {
+    const target = row(parts), second = { button: 0, detail: 2, target: { closest: selector => selector === '.monaco-list-row' ? target : null } };
+    workbench.root.listeners.get('click')(second);
+    workbench.root.listeners.get('dblclick')(second);
+    await flush();
+    assert.equal(second.isHandledByList, undefined, 'the tree opens or closes the row');
+  }
+  assert.deepEqual(run, []);
 });
 
 test('a double-click opens a Database Explorer table without expanding its row, as in DataGrip', async () => {
@@ -67,4 +59,13 @@ test('a double-click opens a Database Explorer table without expanding its row, 
   const unopenable = { button: 0, detail: 2, target: at(row(['.codicon-table'])) };
   click(unopenable);
   assert.equal(unopenable.isHandledByList, undefined);
+});
+
+test('the window of New > Schema names the data source it belongs to', async () => {
+  const workbench = createWorkbench('datagrip'), titleOf = async request => {
+    const pending = workbench.commands.executeCommand('rocketbrain.desktop.createDatabaseObjectDialog', { schema: 'app', provider: 'mysql/mariadb', ...request }); await flush();
+    const dialog = workbench.root.querySelector('.rb-create-db-backdrop').children[0], all = element => [element, ...element.children.flatMap(all)], { textContent } = all(dialog).find(({ tag }) => tag === 'h2');
+    dialog.listeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} }); await pending; return textContent;
+  };
+  assert.deepEqual([await titleOf({ kind: 'schema', source: 'Books' }), await titleOf({ kind: 'schema' })], ['Create Schema [Books]', 'Create Schema']);
 });

@@ -64,7 +64,8 @@ class LiveGrid {
       const { naming } = console.service, named = parts => parts.filter(Boolean).map(part => quoteName(part, console.dialect, naming)).join('.');
       console.read.name = named([table.home, table.schema, table.table]);
       result.edit = { ...base, table: table.table, schema: table.schema, ...(table.catalog && { catalog: table.catalog }), relations: Boolean(console.openRelated), canEdit: !table.readOnly, keySize: table.keySize,
-        name: table.current ? named([table.table]) : console.read.name,
+        // A console can take a session that is shared with a data tab to another schema before the changes of the tab are sent.
+        name: table.current && !(console.table && console.service.needsSchema) ? named([table.table]) : console.read.name,
         columns: columns.map(column => ({ ...column, sqlName: quoteName(column.name, console.dialect, naming), editable: !column.generated, insertable: !column.generated, required: false })) };
     } catch { /* The result stays as it is. */ }
   }

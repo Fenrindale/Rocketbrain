@@ -17,7 +17,7 @@ const source = { kind: 'sqlite-profile', label: 'lamps.sqlite', sourceId: 'lamps
 const table = { kind: 'sqlite-object', label: 'lamp', objectTarget: { object: { name: 'lamp', kind: 'table' } }, parent: tables }, columns = { kind: 'source-folder', label: 'columns', elementKind: 'column', parent: table };
 const column = { kind: 'source-element', label: 'watts', elementKind: 'column', element: { name: 'watts' }, parent: columns }, folder = { kind: 'source-folder', label: 'home', folderPath: 'home' };
 
-function app({ answers = {}, isTrusted = true, connected, saved = [] } = {}) {
+function app({ answers = {}, isTrusted = true, saved = [] } = {}) {
   const commands = new Map(), calls = [], errors = [], providers = new Map(); let row = table;
   const vscode = {
     Uri: { from: ({ scheme, path, query }) => ({ toString: () => `${scheme}:${path}?${query}` }) }, extensions: { getExtension: () => undefined },
@@ -29,7 +29,7 @@ function app({ answers = {}, isTrusted = true, connected, saved = [] } = {}) {
   const lamps = { id: 'lamps', name: 'lamps.sqlite', engine: 'sqlite' };
   const done = name => async (...args) => { calls.push([name, ...args]); };
   const services = {
-    database: { selectedDatabaseExplorerItem: () => row, revealDatabaseTreeItem: done('reveal'), openMysqlObjectData: done('openMysql'), activeConnectionProfile: () => connected && { id: connected } },
+    database: { selectedDatabaseExplorerItem: () => row, revealDatabaseTreeItem: done('reveal'), openMysqlObjectData: done('openMysql'), sources: { has: id => saved.some(item => item.id === id) } },
     dbConnections: { list: () => saved, revealSource: done('revealSource'), liveConsoles: { ofNode: node => { for (let at = node; at; at = at.parent) if (at.sourceId === 'lamps') return lamps; return undefined; }, find: id => id === 'lamps' ? lamps : undefined, openTable: done('openTable') } },
     treeObjects: { definitionText: async node => `-- of ${node.label}\ncreate ${node.label};\n`, editData: done('editData'), goToDdl: done('goToDdl') }
   };
@@ -102,10 +102,10 @@ test('a bookmark keeps the names of the row and opens it without the tree', asyn
   const console = ['rocketbrain.db.files.openDefaultConsole', { profileId: 'lamps' }], lamps = { id: 'lamps', name: 'lamps.sqlite', engine: 'sqlite' };
   assert.deepEqual(take(h.calls), [console, console, ['openTable', lamps, { schema: 'main', name: 'lamp', kind: 'table' }, undefined, {}], ['openTable', lamps, { schema: 'main', name: 'lamp', kind: 'table' }, undefined, { column: 'watts' }]]);
   await h.press('openBookmark', { ...marks[2], source: 'gone', sourceName: 'old lamps' }); assert.deepEqual(h.errors, ['old lamps is not among the data sources any more.']); h.dispose();
-  // The table of a server is not looked for on another one. The message has the name the source has now.
-  const saved = [{ id: 'server', profile: { name: 'home server' } }, { id: 'second', profile: { name: 'second server' } }], apart = app({ connected: 'second', saved });
-  await apart.press('openBookmark', { ...marks[3], source: 'server', sourceName: 'server' }); assert.deepEqual([take(apart.calls), apart.errors], [[], ['home server is not connected in Database Explorer. Connect it there first.']]); apart.dispose();
-  const other = app({ connected: 'server', saved }); await other.press('openBookmark', { ...marks[3], source: 'server' }); assert.deepEqual(take(other.calls), [['openMysql', { schema: 'main', name: 'lamp', kind: 'table' }, undefined, { column: 'watts' }]]); other.dispose();
+  // The table of a server is asked of that server, connected or not, and of no other one.
+  const saved = [{ id: 'server', profile: { name: 'home server' } }, { id: 'second', profile: { name: 'second server' } }], apart = app({ saved });
+  await apart.press('openBookmark', { ...marks[3], source: 'server', sourceName: 'server' }); assert.deepEqual(take(apart.calls), [['openMysql', { schema: 'main', name: 'lamp', kind: 'table' }, undefined, { column: 'watts', sourceId: 'server' }]]);
+  await apart.press('openBookmark', { ...marks[2], source: 'third', sourceName: 'third server' }); assert.deepEqual([take(apart.calls), apart.errors], [[], ['third server is not among the data sources any more.']]); apart.dispose();
 });
 
 test('nothing is read in a workspace that is not trusted', async () => { const h = app({ isTrusted: false }); await h.press('definition'); await h.press('bookmark'); assert.deepEqual(h.calls, []); h.dispose(); });

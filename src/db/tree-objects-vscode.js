@@ -1,7 +1,9 @@
 'use strict';
 
 const { treePlace, upwards } = require('./tree-place');
-const { targetOf, targetsOf, tablesOf, outermost, dependentsFirst, namesOf, dropSql, truncateSql, truncateAll, choicesFor, withConstraints, renamer, template, statements } = require('./tree-objects');
+const { targetOf, targetsOf, tablesOf, outermost, dependentsFirst, namesOf, dropSql, truncateSql, truncateAll, choicesFor, withConstraints, renamer, template, statements, isFolder } = require('./tree-objects');
+const { sourcesOf } = require('./front-source');
+const { defaultOf, isReadOnly } = require('./kept-rows');
 const { driverDetail, unread } = require('./engine-tree');
 const { readOutline, readScript, readTable, readDefinition } = require('./sqlite-profile-tree');
 const { createTableEditor, sqliteTableModel } = require('./table-editor-vscode');
@@ -33,11 +35,13 @@ const canOf = names => {
 };
 // The boxes of Confirm Drop and what they choose.
 const DROP_BOXES = [['ifExists', 'Use IF EXISTS syntax'], ['cascade', 'Use DROP CASCADE syntax']];
+const CHANGED = 'The settings of this data source were changed since this row was read. Refresh the data source in Database Explorer first.', READ_ONLY = 'The selected data source is read only.';
 const plain = ({ kind, schema, name, table, columns, primary, unique, text, names }) => ({ kind, schema, name, table, columns, primary, unique, text, names });
 
 /** The actions of the rows below a data source in Database Explorer, for every engine. `renames` is registerSchemaRename. */
 function createTreeObjects(vscode, { database, dbConnections, objectSources, renames, memory, scripts = () => undefined, generator }) {
-  const execute = (command, ...values) => vscode.commands.executeCommand(command, ...values);
+  const execute = (command, ...values) => vscode.commands.executeCommand(command, ...values), sources = sourcesOf(database);
+  const trusted = () => { if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before using the database connection.'); };
   const live = () => dbConnections.liveConsoles, children = async row => await database.databaseExplorerChildren(row) ?? [];
   const selected = item => {
     const row = item ?? database.selectedDatabaseExplorerItem?.();
@@ -50,11 +54,16 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     return all.length > 1 && all.includes(row) ? all : [row];
   };
 
+  /** The id of the MySQL or MariaDB source a row belongs to, and the connection its rows were read over: `shown` tells which server they are of. */
+  function belongingOf(row) {
+    const rows = [...upwards(row)], own = rows.find(at => at.catalogConnection !== undefined);
+    return { id: own?.sourceId ?? rows.find(at => at.kind === 'profile')?.profileId ?? own?.catalogProfileId, shown: own?.catalogConnection };
+  }
   /** The data source of a row: how it writes names, what it runs statements with, and where its definitions come from. */
   function sourceOf(row) {
-    if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before using the database connection.');
+    trusted();
     const { family } = treePlace(row);
-    if (family === 'mysql') return mysqlSource([...upwards(row)].find(node => node.catalogConnection));
+    if (family === 'mysql') { const { id, shown } = belongingOf(row); return mysqlSource(id, shown); }
     const item = live()?.ofNode(row);
     if (!item) throw Error('This data source was removed or changed. Refresh Database Explorer.');
     return liveSource(item, family);
@@ -89,38 +98,88 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       viewModel: async ({ name }) => { const { view } = await readTable(item.route().file, name); if (!view) throw Error(`${name} is no longer a view. Refresh Database Explorer.`); return sqliteView(view); },
       run: (sql, options) => live().run(item, sql, options), lend: (work, options) => live().lend(item, work, options), assertCurrent() { if (live().find(item.id)?.revision !== item.revision) throw Error('The data source changed. Select the object again.'); } };
   }
-  /** `at`: { catalogConnection, catalogEpoch, catalogDatabase, catalogOffline } of the connection a row was read with. */
-  function mysqlSource(at) {
-    const profile = database.activeConnectionProfile?.();
-    const assertCurrent = () => {
-      const now = database.liveCatalogIdentity?.();
-      if (!at || !now || at.catalogOffline || at.catalogConnection !== now.connection || at.catalogEpoch !== now.epoch || at.catalogDatabase !== now.database || database.activeConnectionProfile?.()?.id !== profile?.id) {
-        throw Error('The selected database catalog is disconnected or changed. Refresh and select it again.');
-      }
-    };
-    assertCurrent();
+  // The stand-in of a workbench without these sources has the schema of its connection.
+  const schemaIn = record => defaultOf(record) ?? record.database;
+  /** The names for statements of MySQL and MariaDB, with the schema one without its schema means. */
+  const mysqlNames = (dialect, current) => ({ ...namesOf({ family: 'mysql', dialect, current }), current });
+  /** How the statements of a source write names. Which words are reserved is known as soon as something was read of the server. */
+  function namesIn(id) {
+    const dialect = (sources.peek(id) ?? sources.peekHead?.(id))?.dialect ?? (database.sources ? undefined : database.liveCatalogSnapshot?.()?.dialect);
+    return mysqlNames(dialect, schemaIn(sources.record(id)));
+  }
+  /**
+   * A saved MySQL or MariaDB source by its id. An id nobody knows is an error, and never means the source in front. It need not be connected: what it
+   * reads, runs and lends connects it first, also when another one is connected by then. `shown` is that of belongingOf.
+   */
+  function mysqlSource(id, shown) {
+    trusted();
+    if (id === undefined) throw Error('Select a saved data source.');
+    const { profile, key, tableLayoutConnection } = sources.record(id), current = schemaIn(sources.record(id));
     if (!profile) throw Error('Select a saved data source.');
-    // A window or a file that was made for this source asks later, when another one may be connected: it gets no text of that one.
-    const readers = objectSources.sourceReaders(profile.id), here = read => async (...values) => { assertCurrent(); return read(...values); };
-    return { family: 'mysql', id: profile.id, name: profile.name, names: namesOf({ family: 'mysql', dialect: database.liveCatalogSnapshot()?.dialect, current: at.catalogDatabase }), assertCurrent,
-      script: here((what, options) => readers.script(plain(what), options)), objects: here(readers.objects), tableModel: here(readers.tableModel),
-      viewModel: here(async what => { const { sql, dialect } = await readers.viewSource(what); return mysqlView(sql, { dialect }); }), run: (sql, options) => database.runCatalogStatements({ statements: sql, sourceId: profile.id, assertSource: assertCurrent, ...options }),
-      lend: (work, options) => database.lendCatalogService(work, { sourceId: profile.id, assertSource: assertCurrent, ...options }) };
+    sources.assertPlace?.(id);
+    if (shown !== undefined && shown !== key && shown !== tableLayoutConnection) throw Error(CHANGED);
+    const isSame = (one, other) => one === other || (sources.peek(id) ?? sources.peekHead?.(id))?.tableNameCaseSensitive === false && String(one).toLowerCase() === String(other).toLowerCase();
+    const assertCurrent = () => {
+      trusted(); sources.assertPlace?.(id);
+      const record = sources.record(id);
+      // A statement names no schema where it means the default one, and so it would mean another table after that has changed.
+      if (record.key !== key || !isSame(schemaIn(record), current)) throw Error('The settings of this data source were changed. Select the object again.');
+    };
+    const connect = async () => { assertCurrent(); await sources.connect(id, { front: false }); assertCurrent(); }, assertWrites = () => { if (isReadOnly(sources.record(id))) throw Error(READ_ONLY); };
+    const readers = objectSources.sourceReaders(id), here = read => async (...values) => { assertCurrent(); return read(...values); };
+    let names;
+    return { family: 'mysql', id, name: profile.name, assertCurrent,
+      get isReadOnly() { return isReadOnly(sources.record(id)); },
+      get names() { return names?.dialect ? names : names = namesIn(id); },
+      script: here((what, options) => readers.script(plain(what), options)), objects: here(schema => readers.objects(schema)), tableModel: here(what => readers.tableModel(what)),
+      viewModel: here(async what => { const { sql, dialect } = await readers.viewSource(what); return mysqlView(sql, { dialect }); }),
+      /** `schemas`: where the statements change something, or ALL where they change which schemas there are. */
+      async run(list, { schemas = [], ...options } = {}) {
+        assertWrites(); await connect(); assertWrites();
+        const outcome = await database.runCatalogStatements({ statements: list, sourceId: id, assertSource: assertCurrent, ...options });
+        if (outcome.attempted) await readAgain(id, schemas);
+        return outcome;
+      },
+      async lend(work, options) {
+        if (options?.writes) assertWrites(); await connect();
+        try { return await database.lendCatalogService(work, { sourceId: id, assertSource: assertCurrent, ...options }); } finally { if (options?.writes) written.add(id); }
+      } };
+  }
+  const ALL = 'all', written = new Set();
+  /** Behind a change the workbench reads the default schema again. The tree shows other schemas too, and these are read here. What cannot be read stays as it was read last. */
+  async function readAgain(id, schemas) {
+    try {
+      const record = sources.record(id), others = schemas === ALL ? ALL : schemas.filter(schema => schema !== schemaIn(record)); if (!sources.refresh || !record.db || !others.length) return;
+      await sources.refresh(id, { ...others !== ALL && { schemas: others }, force: true, quiet: true });
+    } catch { /* The row of the schema tells that it is not up to date. */ }
+  }
+  const useOf = (names, schema) => `use ${names.label(schema)};`;
+  /** Runs statements behind the one that chooses their schema, which is not among those that are counted. */
+  const behind = (use, run) => async (list, options) => { const outcome = await run([use, ...list], options); return { ...outcome, completed: Math.max(0, outcome.completed - 1) }; };
+  /**
+   * The same source for changes to the objects of one schema: their session works in that schema. Without that a name without its schema, as Never writes
+   * it and as the text of a view can hold it, would mean the object of that name in the default schema.
+   */
+  function inSchema(source, schema) {
+    if (source.family !== 'mysql' || !schema || schema === source.names.current) return source;
+    const use = useOf(source.names, schema);
+    return Object.create(source, { use: { value: use }, run: { value: behind(use, (list, options) => source.run(list, { ...options, schemas: [schema] })) } });
   }
   /** The data source of a MySQL or MariaDB console over the connection of the console, see consoleObjects of database-workbench.js. */
   async function consoleSource(own) {
     const readers = objectSources.consoleReaders(own.read), dialect = await readers.dialect();
-    return { family: 'mysql', ofConsole: true, id: own.id, name: own.name, names: namesOf({ family: 'mysql', dialect, current: own.database }), assertCurrent: own.assertCurrent,
+    const names = mysqlNames(dialect, own.database);
+    return { family: 'mysql', ofConsole: true, id: own.id, name: own.name, names, assertCurrent: own.assertCurrent,
       script: (what, options) => readers.script(plain(what), options), tableModel: readers.tableModel,
       viewModel: async what => { const { sql } = await readers.viewSource(what); return mysqlView(sql, { dialect }); },
-      run: (statements, options) => own.run({ statements, ...options }), lend: work => own.lend(work) };
+      // The statements get a session of their own, which begins in the default schema, wherever the console is by now.
+      run: behind(useOf(names, own.database), (statements, options) => own.run({ statements, ...options })), lend: work => own.lend(work) };
   }
-  // The data sources the windows about rows can write to: the connected MySQL or MariaDB source and the SQLite files.
-  const connected = () => { const now = database.liveCatalogIdentity?.(); return now && { catalogConnection: now.connection, catalogEpoch: now.epoch, catalogDatabase: now.database }; };
   const places = {
+    /** A data source by its id. A MySQL or MariaDB source need not be connected. An id nobody knows is an error. */
     ofId(id) {
-      if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before using the database connection.');
-      if (connected() && database.activeConnectionProfile?.()?.id === id) return mysqlSource(connected());
+      trusted();
+      if (sources.has(id)) return mysqlSource(id);
       const item = live()?.find(id);
       if (!item) throw Error('This data source is not connected. Connect it in Database Explorer.');
       return liveSource(item, item.engine === 'sqlite' ? 'sqlite' : 'jdbc');
@@ -130,22 +189,38 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       const saved = (dbConnections.list?.() ?? []).map(({ id, profile }) => ({ id, name: profile.name, schema: profile.database || undefined }));
       return [...saved, ...(live()?.rows() ?? []).filter(({ id }) => !saved.some(row => row.id === id)).map(({ id, name, engine, database: schema }) => ({ id, name, schema: engine === 'sqlite' ? 'main' : schema || undefined }))];
     },
+    /** The data sources the windows about rows can write to: every MySQL and MariaDB source that is not read only, and the SQLite files. */
     list() {
-      const profile = connected() && database.activeConnectionProfile?.(), files = (live()?.rows() ?? []).filter(item => item.engine === 'sqlite').map(({ id, name }) => ({ id, name, schemas: async () => ['main'] }));
-      if (!profile || profile.writeProtection?.connectionReadOnly) return files;
-      const schemas = () => places.ofId(profile.id).lend(async db => (await db.query('select SCHEMA_NAME from information_schema.SCHEMATA order by SCHEMA_NAME', { maxRows: 1000 })).rows.map(([name]) => name));
-      return [{ id: profile.id, name: profile.name, schemas }, ...files];
+      const files = (live()?.rows() ?? []).filter(item => item.engine === 'sqlite').map(({ id, name }) => ({ id, name, schemas: async () => ['main'] })), all = sources.records?.() ?? [sources.front()].filter(Boolean);
+      return [...all.filter(record => record.profile && !isReadOnly(record)).map(({ id, profile }) => ({ id, name: profile.name, schemas: () => schemasOf(id) })), ...files];
     }
   };
+  /** The names of the schemas of a source: from the server while it is connected, else as they were read last. A list of data sources connects none of them. */
+  async function schemasOf(id) {
+    if (sources.record(id).db) return places.ofId(id).lend(async db => (await db.query('select SCHEMA_NAME from information_schema.SCHEMATA order by SCHEMA_NAME', { maxRows: 1000 })).rows.map(([name]) => name));
+    return [...new Set([...(await sources.head(id))?.names ?? [], schemaIn(sources.record(id)), ...sources.shown(id)])].filter(Boolean);
+  }
+  /** The one data source of these rows. */
   const sameSource = rows => {
-    const source = sourceOf(rows[0]);
-    if (rows.some(row => sourceOf(row).id !== source.id)) throw Error('Select objects of one data source.');
+    if (!rows.every(treePlace)) throw Error('Select objects of one data source, without the data source itself.');
+    const source = sourceOf(rows[0]), others = [];
+    for (const row of rows) if (treePlace(row).family !== 'mysql') others.push(sourceOf(row).id); else { const { id, shown } = belongingOf(row); others.push(id); if (shown !== belongingOf(rows[0]).shown) mysqlSource(id, shown); }
+    if (others.some(id => id !== source.id)) throw Error('Select objects of one data source.');
     return source;
   };
 
-  /** A new console of the source with this text, or its last one with a template on a line of its own at the end. */
-  async function newConsole(source, text) {
-    const uri = await execute('rocketbrain.db.files.newConsole', { profileId: source.id });
+  /** The schema a row stands in, or that of the connection. */
+  const schemaOf = (row, source) => [...upwards(row)].map(node => node.schemaName ?? (node.kind === 'source-schema' ? node.label : undefined)).find(Boolean) ?? source.names.current;
+  /** The schema a console of a source begins in. In the modes in which the consoles of a source share one session that is wherever another one took it, so it is undefined. */
+  function beginOf(source) {
+    if (source.family !== 'mysql' || !sources.has(source.id)) return source.names.current;
+    const record = sources.record(source.id), modes = [record.profile?.sessionControl, record.db?.getSessionControl?.()];
+    return modes.some(mode => ['single-shared', 'shared-introspection'].includes(mode)) ? undefined : schemaIn(record);
+  }
+  /** A new console of the source with this text, or its last one with a template on a line of its own at the end. The text is about the object of its row, whichever schema the console works in. */
+  async function newConsole(source, statement) {
+    const uri = await execute('rocketbrain.db.files.newConsole', { profileId: source.id }), { current } = source.names;
+    const use = source.use ?? (source.family === 'mysql' && current && current !== beginOf(source) && !/^use /iu.test(statement) ? useOf(source.names, current) : undefined), text = use ? `${use}\n\n${statement}` : statement;
     if (!uri) return undefined;
     const document = await vscode.workspace.openTextDocument(uri), start = new vscode.Position(0, 0);
     if (document.getText() !== '') throw Error('The new query console is not empty.');
@@ -160,11 +235,12 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     if (!object) throw Error('Select a table or view in Database Explorer.');
     // The list of an INSERT names the columns of the table, also for a part of it that stands below the schema. Where no row tells them it stays empty.
     const columns = kind !== 'insertRows' ? [] : row.table?.columns ?? (await source.readOf?.(target, true))?.detail.columns ?? [];
-    const text = template(kind, object, source.names, columns.map(column => column.name));
+    template(kind, object, source.names);
     await execute('rocketbrain.db.files.openDefaultConsole', { profileId: source.id });
     const editor = vscode.window.activeTextEditor;
     if (!editor || editor.document.languageId !== 'sql') throw Error('The query console of this data source could not be opened.');
-    const last = editor.document.lineAt(editor.document.lineCount - 1);
+    const { uri } = editor.document, begin = beginOf(source), names = source.family !== 'mysql' ? source.names : mysqlNames(source.names.dialect, begin && (database.describeEditorFile?.(uri)?.database || begin));
+    const last = editor.document.lineAt(editor.document.lineCount - 1), text = template(kind, object, names, columns.map(column => column.name));
     return editor.insertSnippet(new vscode.SnippetString((last.text.trim() ? '\n' : '') + text), last.range.end);
   }
 
@@ -194,8 +270,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
   /** A schema or a folder of its objects as the definitions take it. Some folders, such as virtual tables, name what they hold. */
   async function folderOf(row, source) {
     const special = row.prefixFolder || row.objectKind === 'virtual table', names = special ? (await targetsOf(row, children)).map(target => target.name) : undefined;
-    const schema = [...upwards(row)].map(node => node.schemaName ?? (node.kind === 'source-schema' ? node.label : undefined)).find(Boolean) ?? source.names.current;
-    return { kind: treePlace(row).place, schema, names };
+    const { place, mixed } = treePlace(row); return { kind: mixed ? 'schema' : place, schema: schemaOf(row, source), names };
   }
   async function ddlOf(row, { original = false } = {}) {
     const source = sourceOf(row), { family, place } = treePlace(row), options = { original };
@@ -219,7 +294,14 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       return found;
     }));
   }
-  const inTurn = (source, targets) => dependentsFirst(targets, source.family === 'jdbc' ? async tables => (await detailsOf(source, tables)).map(detail => detail.foreignKeys ?? []) : undefined);
+  async function inTurn(source, targets) {
+    if (source.family === 'jdbc') return dependentsFirst(targets, async tables => (await detailsOf(source, tables)).map(detail => detail.foreignKeys ?? []));
+    // The order goes by names alone, and equal tables of two schemas have the same. So one schema comes after the other, those that refer to another one first.
+    const schemas = [...new Set(targets.map(({ schema }) => schema))], refersTo = (one, other) => targets.some(({ schema, node }) => schema === one && node?.table?.foreignKeys?.some(link => link.referencedSchema === other));
+    if (source.family !== 'mysql' || schemas.length < 2) return dependentsFirst(targets);
+    schemas.sort((one, other) => refersTo(one, other) ? -1 : refersTo(other, one) ? 1 : 0);
+    return (await Promise.all(schemas.map(own => dependentsFirst(targets.filter(({ schema }) => schema === own))))).flat();
+  }
   /** Says that a row does not show all of its tables, before a statement is written for those it shows. */
   function tellCut(rows) {
     const cut = rows.filter(row => ['schema', 'tables', 'views'].includes(treePlace(row)?.place)).flatMap(row => [...upwards(row)]).find(row => row.cutNote);
@@ -234,36 +316,46 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
   }
   /** Says what the definitions of a schema leave out. */
   async function tellLeft(rows) {
-    const inside = (await Promise.all(rows.filter(row => treePlace(row).family === 'jdbc' && treePlace(row).place === 'schema').map(row => children(row)))).flat();
+    const inside = (await Promise.all(rows.filter(row => { const { family, place, mixed } = treePlace(row); return family === 'jdbc' && (mixed || place === 'schema'); }).map(row => children(row)))).flat();
     const left = (await Promise.all(inside.map(row => targetsOf(row, children)))).flat().filter(target => target.kind === 'view').length;
     if (left) void vscode.window.showWarningMessage(`The JDBC driver gives no definition of a view, so ${left === 1 ? 'one view is' : `${left} views are`} not in the text.`);
   }
-  async function ddlOfAll(item, items, options) {
-    const rows = several(item, items), texts = [];
-    sameSource(rows);
-    for (const row of rows) texts.push(await ddlOf(row, options));
+  /** `toRun`: the text is for a console of the data source, which begins in the default schema, and the text of a whole schema does not name it. */
+  async function ddlOfAll(item, items, { toRun = false, ...options } = {}) {
+    const rows = several(item, items), texts = [], source = sameSource(rows);
+    let current = source.names.current;
+    for (const row of rows) {
+      const own = schemaOf(row, source), text = await ddlOf(row, options);
+      if (toRun && text && source.family === 'mysql' && own !== current) { current = own; texts.push(useOf(source.names, own) + '\n\n'); }
+      texts.push(text);
+    }
     tellCut(rows);
     await tellLeft(rows);
     return texts.join('');
   }
   const copy = async text => { await vscode.env.clipboard.writeText(text); };
+  /** The clipboard and the consoles are left alone where there is no definition. */
+  const madeText = text => { if (!text) throw Error('There is nothing here to generate a definition of.'); return text; };
 
   const withProgress = (title, work) => vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title, cancellable: true }, async (progress, token) => {
     const stop = new AbortController(), listener = token.onCancellationRequested(() => stop.abort());
     try { return await work(stop.signal, message => progress?.report({ message })); } finally { listener.dispose(); }
   });
   /** Runs statements with a notification that can stop them. What was not run stays in a console. */
-  async function run(source, sql, title) {
-    const outcome = await withProgress(title, signal => source.run(sql, { signal }));
+  async function run(source, sql, title, options) {
+    const outcome = await withProgress(title, signal => source.run(sql, { ...options, signal }));
     if (!outcome.failure) return { state: 'applied' };
-    const left = sql.slice(outcome.completed);
-    if (outcome.completed) await newConsole(source, statements(left) + '\n');
-    void vscode.window.showErrorMessage(outcome.failure.message + (outcome.completed ? ` ${outcome.completed} of ${sql.length} statements ran. The others are in a new query console.` : ''));
-    return { state: outcome.completed ? 'partial' : 'rejected' };
+    // A statement that chooses a schema changes nothing, so it does not count. What is left still needs the last one of them.
+    const isUse = text => /^use /u.test(text), ran = sql.slice(0, outcome.completed), changes = ran.filter(text => !isUse(text)).length, use = ran.filter(isUse).slice(-1);
+    if (changes) await newConsole(source, statements([...use, ...sql.slice(outcome.completed)]) + '\n');
+    void vscode.window.showErrorMessage(outcome.failure.message + (changes ? ` ${changes} of ${sql.filter(text => !isUse(text)).length} statements ran. The others are in a new query console.` : ''));
+    return { state: changes ? 'partial' : 'rejected' };
   }
 
   /** Selects a row under its new name. The tree is read again after a rename, so it is looked for from the top. */
   async function selectRenamed(row, name) {
+    const { liveRows } = database, address = liveRows?.address(row);
+    if (address) { const found = await liveRows.rowOf({ ...address, name }); if (found) await database.revealDatabaseTreeItem?.(found); return; }
     const path = [...upwards(row)].reverse(), textOf = node => String(node.label?.label ?? node.label);
     let found;
     for (const old of path) {
@@ -275,7 +367,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
   }
 
   /** Asks with a window that shows the statements, then runs them or leaves them in a console. `write(choices)` gives them for the ticked boxes. */
-  async function confirm(source, { title, qualify = false, boxes = [], reformat = false }, write) {
+  async function confirm(source, { title, qualify = false, boxes = [], reformat = false, schemas }, write) {
     const lists = new Map();
     for (const way of qualify ? ['auto', 'never', 'always'] : ['']) for (let bits = 0; bits < 2 ** boxes.length; bits++) {
       const ticked = boxes.map((_box, at) => (bits >> at) & 1);
@@ -286,16 +378,26 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     if (!sql) return { state: 'cancelled' };
     source.assertCurrent();
     if (answer.console) { await newConsole(source, answer.text + '\n'); return { state: 'opened-in-console' }; }
-    return run(source, sql, title);
+    return run(source, sql, title, { schemas });
   }
   // The tables SQLite keeps for itself stay out when a folder stands for its tables.
   const ownOnes = (source, targets) => targets.length < 2 || source.family !== 'sqlite' ? targets : targets.filter(target => !/^sqlite_/iu.test(target.name));
-  const assertWritable = rows => { if (rows.some(row => treePlace(row).fixed)) throw Error('The selected data source is read only.'); };
+  const assertWritable = (rows, source) => { if (source.isReadOnly || rows.some(row => treePlace(row).fixed)) throw Error(READ_ONLY); };
+  /** What the user is asked names the data source: two of them can have the same tables. */
+  const titleOf = (title, { family, name }) => family === 'mysql' ? `${title} [${name}]` : title;
+  /** Rows to write to. One that stands for what is in it does so for what is there now: somebody else may have made a table since its schema was read. */
+  async function withNewest(source, rows, standsForMore) {
+    const { liveRows } = database, schemas = source.family === 'mysql' && liveRows ? [...new Set(rows.filter(row => standsForMore(treePlace(row).place)).map(row => liveRows.address(row).schema))] : [];
+    if (!schemas.length) return rows;
+    const { failed } = await sources.refresh(source.id, { schemas, force: true, front: false });
+    if (failed.length) throw Error(`${source.name}: ${failed[0].text}`);
+    return liveRows.readyAll(rows);
+  }
 
   async function drop(item, items) {
-    const rows = outermost(several(item, items)), source = sameSource(rows);
-    assertWritable(rows);
-    const targets = await inTurn(source, ownOnes(source, (await Promise.all(rows.map(row => targetsOf(row, children)))).flat()));
+    const chosen = outermost(several(item, items)), source = sameSource(chosen);
+    assertWritable(chosen, source);
+    const rows = await withNewest(source, chosen, isFolder), targets = await inTurn(source, ownOnes(source, (await Promise.all(rows.map(row => targetsOf(row, children)))).flat()));
     tellCut(rows);
     return confirmDrop(source, targets);
   }
@@ -305,34 +407,42 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     const targets = await withConstraints(found, source);
     // DataGrip shows both boxes for MySQL, MariaDB and SQLite, also where one of them changes nothing. For another engine a box stands here only where it does.
     const changes = source.family === 'jdbc' ? choicesFor(targets, source.names) : { ifExists: true, cascade: true }, boxes = DROP_BOXES.filter(([choice]) => changes[choice]);
-    return confirm(source, { title: 'Confirm Drop', qualify: true, boxes: boxes.map(([, text]) => text), reformat: true },
-      (qualify, ...ticked) => targets.map(target => dropSql(target, source.names, { qualify, ...Object.fromEntries(boxes.map(([choice], at) => [choice, ticked[at]])) })));
+    const { names } = source, options = ticked => Object.fromEntries(boxes.map(([choice], at) => [choice, ticked[at]]));
+    const schemas = targets.some(({ kind }) => kind === 'schema') ? ALL : [...new Set(targets.map(({ schema }) => schema))];
+    return confirm(source, { title: titleOf('Confirm Drop', source), qualify: true, boxes: boxes.map(([, text]) => text), reformat: true, schemas }, (qualify, ...ticked) => {
+      let current = names.current;
+      return targets.flatMap(target => {
+        const sql = dropSql(target, names, { qualify, ...options(ticked) });
+        // Without its schema a name means the one of the session, so that has to be the schema of the object.
+        if (names.family !== 'mysql' || qualify !== 'never' || target.kind === 'schema' || target.schema === current) return [sql];
+        current = target.schema; return [useOf(names, current), sql];
+      });
+    });
   }
   async function dropPrimaryKey(item) {
-    const row = selected(item), target = targetOf(row);
-    assertWritable([row]);
-    const source = sourceOf(row);
+    const row = selected(item), target = targetOf(row), source = sourceOf(row);
+    assertWritable([row], source);
     // MySQL calls every primary key PRIMARY. Elsewhere it has a name of its own, and some engines drop it by that alone.
     const key = source.family === 'jdbc' ? (await source.readOf(target)).detail.keys?.find(found => found.primary) : { name: 'PRIMARY' };
     if (!key || row.table && !row.table.indexes?.some(index => index.primaryKey)) throw Error('This table has no primary key.');
     return confirmDrop(source, [{ kind: 'key', primary: true, name: key.name ?? undefined, schema: target.schema, table: target.table ?? target.name }]);
   }
   async function truncate(item, items) {
-    const rows = outermost(several(item, items)), source = sameSource(rows);
-    assertWritable(rows);
-    const targets = await inTurn(source, ownOnes(source, (await Promise.all(rows.map(row => tablesOf(row, children)))).flat()));
+    const chosen = outermost(several(item, items)), source = sameSource(chosen);
+    assertWritable(chosen, source);
+    const rows = await withNewest(source, chosen, place => place === 'schema' || isFolder(place)), targets = await inTurn(source, ownOnes(source, (await Promise.all(rows.map(row => tablesOf(row, children)))).flat()));
     if (!targets.length) throw Error('There are no tables to empty here.');
     tellCut(rows);
-    return confirm(source, { title: 'Truncate Table', boxes: choicesFor(targets, source.names).useDelete ? ['Use DELETE statement instead of TRUNCATE'] : [] }, (_way, useDelete) => truncateAll(targets, source.names, { useDelete }));
+    return confirm(source, { title: titleOf('Truncate Table', source), boxes: choicesFor(targets, source.names).useDelete ? ['Use DELETE statement instead of TRUNCATE'] : [] }, (_way, useDelete) => truncateAll(targets, source.names, { useDelete }));
   }
 
-  const editors = createTableEditor({ execute, newConsole, withProgress, say: message => { void vscode.window.showErrorMessage(message); } });
+  const editors = createTableEditor({ execute, newConsole, withProgress, say: message => { void vscode.window.showErrorMessage(message); }, unannounced: (id, work) => dbConnections.toldFailures?.unannounced?.(id, work) ?? work() });
   /** The Create window, or the Modify window of the table a row stands for or is in. `add` is the kind of a part it begins with. */
   async function editObject(item, { create, add } = {}) {
-    const row = selected(item), source = sourceOf(row), target = targetOf(row);
-    if (source.family === 'jdbc') throw Error('Rocketbrain writes these statements for MySQL, MariaDB and SQLite.');
-    assertWritable([row]);
-    const around = [...upwards(row)], schema = target?.schema ?? around.map(node => node.schemaName ?? (node.kind === 'source-schema' ? node.label : undefined)).find(Boolean) ?? source.names.current;
+    const row = selected(item), whole = sourceOf(row), target = targetOf(row);
+    if (whole.family === 'jdbc') throw Error('Rocketbrain writes these statements for MySQL, MariaDB and SQLite.');
+    assertWritable([row], whole);
+    const around = [...upwards(row)], schema = target?.schema ?? around.map(node => node.schemaName ?? (node.kind === 'source-schema' ? node.label : undefined)).find(Boolean) ?? whole.names.current, source = inSchema(whole, schema);
     if (create) return create === 'view' ? editors.openView(source, { schema }) : editors.open(source, { schema, add });
     if (!add && target?.kind === 'view') return editors.openView(source, { schema, name: target.name });
     const owner = target?.table ?? (target?.kind === 'table' ? target.name : around.map(node => treePlace(node) && targetOf(node)).find(found => found?.kind === 'table')?.name);
@@ -342,12 +452,12 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
   /** The MySQL or MariaDB source for a name in an editor, and the schema a bare name is in. An editor with a data source of its own gets
    * that one, over the connection of Database Explorer or of its console: another server can have a table of the same name. */
   async function mysqlOf(file, { writes = true } = {}) {
-    const at = connected(), profile = database.activeConnectionProfile?.(), own = file && database.editorSource?.(file);
-    const readOnly = () => { if (writes) throw Error('The selected data source is read only.'); };
-    if (at && profile && (!own || String(own.profileId).toLowerCase() === String(profile.id).toLowerCase())) {
-      if (profile.writeProtection?.connectionReadOnly) readOnly();
-      return { source: mysqlSource(at), current: own?.database || at.catalogDatabase, openData: (object, options) => database.openMysqlObjectData(object, undefined, { ...options, sourceId: profile.id }),
-        isView: (schema, name) => schema === at.catalogDatabase && Boolean(database.liveCatalogSnapshot?.()?.views?.some(item => String(item?.name).toLowerCase() === name.toLowerCase())) };
+    const front = sources.front(), own = file && database.editorSource?.(file), readOnly = () => { if (writes) throw Error(READ_ONLY); };
+    if (front?.db && front.profile && (!own || String(own.profileId).toLowerCase() === String(front.id).toLowerCase())) {
+      const source = mysqlSource(front.id), catalogOf = name => database.sources ? sources.peek(front.id, name) : name === source.names.current ? database.liveCatalogSnapshot?.() : undefined;
+      if (source.isReadOnly) readOnly();
+      return { source, current: own?.database || source.names.current, openData: (object, options) => database.openMysqlObjectData(object, undefined, { ...options, sourceId: source.id }),
+        isView: (schema, name) => Boolean(catalogOf(schema)?.views?.some(item => String(item?.name).toLowerCase() === name.toLowerCase())) };
     }
     const document = own && vscode.workspace.textDocuments?.find(item => String(item.uri) === String(file)), held = document && await database.consoleObjects?.(document);
     if (!held) throw Error('Connect the data source of this table first.');
@@ -368,7 +478,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       return editors.open(source, { schema: name, name: table, target: column ? { kind: 'column', name: column, table } : undefined });
     }
     if (typeof table !== 'string' || !table) throw Error('Put the caret on a table or a column of the connected database.');
-    const { source, current, isView } = await mysqlOf(file), own = schema || current;
+    const { source: whole, current, isView } = await mysqlOf(file), own = schema || current, source = inSchema(whole, own);
     if (view || isView(own, table)) return editors.openView(source, { schema: own, name: table });
     return editors.open(source, { schema: own, name: table, target: column ? { kind: 'column', name: column, table } : undefined });
   }
@@ -385,7 +495,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       source = liveSource(mine, 'sqlite'); own = schema || source.names.current || 'main';
     } else {
       const made = await mysqlOf(file);
-      source = made.source; own = schema || made.current;
+      own = schema || made.current; source = inSchema(made.source, own);
     }
     if (kind === 'view') return editors.openView(source, { schema: own });
     if (kind === 'table') return editors.open(source, { schema: own });
@@ -404,6 +514,10 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
   }
 
   const transfer = createDataTransfer(vscode, { execute, sources: places, withProgress, memory });
+  /** The window can make a table in any schema of any data source it offers. */
+  async function importData(request) {
+    try { return await transfer.importData(request); } finally { for (const id of [...written]) { written.delete(id); await readAgain(id, sources.has(id) ? sources.shown?.(id) ?? [] : []); } }
+  }
   /** The tables and views the selected rows stand for, with their data source. */
   async function dataOf(item, items, only) {
     // A folder of columns, keys or the like stands for its table.
@@ -417,17 +531,18 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     return transfer.exportData(source, targets.map(({ schema, name, kind }) => ({ schema, name, kind })));
   }
   async function copyTable(item, items) {
-    const { source, targets } = await dataOf(item, items);
-    return transfer.importData({ from: targets.map(({ schema, name, kind }) => ({ kind: 'table', source: source.id, schema, name, place: `${schema ? `${schema} ` : ''}[${source.name}]`, dataOnly: true, ...(kind === 'view' && { view: true }) })) });
+    const { source, targets } = await dataOf(item, items); source.assertCurrent();
+    return importData({ from: targets.map(({ schema, name, kind }) => ({ kind: 'table', source: source.id, schema, name, place: `${schema ? `${schema} ` : ''}[${source.name}]`, dataOnly: true, ...(kind === 'view' && { view: true }) })) });
   }
   async function importFiles(item) {
     const row = selected(item), source = sourceOf(row), target = targetOf(row);
     if (source.family === 'jdbc') throw Error('Rocketbrain imports into MySQL, MariaDB and SQLite.');
-    assertWritable([row]);
+    assertWritable([row], source);
     const schema = [...upwards(row)].map(node => node.schemaName ?? (node.kind === 'source-schema' ? node.label : undefined)).find(Boolean) ?? target?.schema ?? source.names.current;
     const files = await vscode.window.showOpenDialog({ title: 'Import Data from File(s)', canSelectMany: true, openLabel: 'Open' });
     if (!files?.length) return { state: 'cancelled' };
-    return transfer.importData({ from: files.map(file => ({ kind: 'file', path: file.fsPath })), to: { source: source.id, schema, ...(target?.kind === 'table' && { table: target.name }) } });
+    source.assertCurrent();
+    return importData({ from: files.map(file => ({ kind: 'file', path: file.fsPath })), to: { source: source.id, schema, ...(target?.kind === 'table' && { table: target.name }) } });
   }
   /** Run ▸ Import Data from File(s)… puts the files into the data source of the SQL editor in front, at the schema it works in. */
   async function importIntoEditor() {
@@ -435,22 +550,23 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     if (!editor?.profileId) throw Error('Open a query console, or choose a data source for this file.');
     const source = places.ofId(editor.profileId);
     if (source.family === 'jdbc') throw Error('Rocketbrain imports into MySQL, MariaDB and SQLite.');
-    if (source.family === 'mysql' && database.activeConnectionProfile?.()?.writeProtection?.connectionReadOnly) throw Error('The selected data source is read only.');
+    if (source.isReadOnly) throw Error(READ_ONLY);
     const files = await vscode.window.showOpenDialog({ title: 'Select Path', canSelectMany: true, openLabel: 'Open' });
     if (!files?.length) return { state: 'cancelled' };
-    return transfer.importData({ from: files.map(file => ({ kind: 'file', path: file.fsPath })), to: { source: source.id, schema: editor.database || source.names.current || (source.family === 'sqlite' ? 'main' : undefined) } });
+    source.assertCurrent();
+    return importData({ from: files.map(file => ({ kind: 'file', path: file.fsPath })), to: { source: source.id, schema: editor.database || source.names.current || (source.family === 'sqlite' ? 'main' : undefined) } });
   }
   function runScript(item) {
     const row = selected(item), source = sourceOf(row);
     source.assertCurrent();
-    return scripts().runOn({ id: source.id, namespace: [...upwards(row)].map(node => node.schemaName ?? (node.kind === 'source-schema' ? node.label : undefined)).find(Boolean) ?? source.names.current });
+    return scripts().runOn({ id: source.id, namespace: schemaOf(row, source) });
   }
 
   let preview;
   async function rename(item) {
     const row = selected(item), source = sourceOf(row), target = targetOf(row);
     if (!target || target.kind === 'schema') throw Error('Select an object to rename.');
-    assertWritable([row]);
+    assertWritable([row], source);
     return renameTarget(source, target, row);
   }
   /** Rename… (Shift+F6) of a table, view or column a SQL editor names: the Rename window of DataGrip 2026.3 for that object of the
@@ -471,16 +587,16 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       : { family: source.family, kind: view ? 'view' : 'table', schema: own, name: table };
     return renameTarget(source, target);
   }
-  async function renameTarget(source, target, row) {
-    const writer = await renamer(target, source.names, source.script);
+  async function renameTarget(whole, target, row) {
+    const source = inSchema(whole, target.schema), writer = await renamer(target, source.names, source.script);
     preview = writer;
     let answer;
-    try { answer = await execute('rocketbrain.desktop.renameObject', { kind: WORDS[target.kind] ?? target.type ?? target.kind, name: target.name ?? `${target.kind} #${target.number}`, preview: PREVIEW }); }
+    try { answer = await execute('rocketbrain.desktop.renameObject', { kind: WORDS[target.kind] ?? target.type ?? target.kind, name: target.name ?? `${target.kind} #${target.number}`, preview: PREVIEW, ...source.family === 'mysql' && { source: source.name } }); }
     finally { if (preview === writer) preview = undefined; }
     if (!answer?.name) return { state: 'cancelled' };
     source.assertCurrent();
     // The names of tables and columns also stand in the SQL files of the project, which speak to the source of Database Explorer.
-    const named = source.family === 'mysql' && !source.ofConsole && !target.other && (target.kind === 'table' || target.kind === 'column' && target.tableKind === 'table');
+    const named = source.family === 'mysql' && !source.ofConsole && sources.front()?.id === source.id && target.schema === source.names.current && (target.kind === 'table' || target.kind === 'column' && target.tableKind === 'table');
     const files = named && await renames().sourceRename({ kind: target.kind, database: target.schema, table: target.table ?? target.name, ...(target.kind === 'column' && { column: target.name }) }, answer.name).catch(() => undefined);
     const result = await run(source, writer(answer.name), 'Rename');
     if (files && result.state === 'applied' && !await files.write()) {
@@ -500,7 +616,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     const { kind, schema, name, table, tableKind } = target, place = table && kind !== 'trigger' ? { kind, name } : undefined;
     if (source.family === 'mysql') {
       const object = { schema, name: place ? table : name, kind: place ? tableKind : kind };
-      return objectSources.openTableDefinition(object, place, kind === 'trigger' ? { name: table, kind: 'table' } : undefined);
+      return objectSources.openTableDefinition(object, place, kind === 'trigger' ? { name: table, kind: 'table' } : undefined, { sourceId: source.id });
     }
     if (source.family === 'sqlite') return execute('rocketbrain.sqlite.openSavedDefinition', { profileId: source.id, revision: source.item.revision, name: place ? table : name, kind: kind === 'trigger' ? kind : place ? tableKind : kind, table, place });
     return objectSources.openSourceDefinition(jdbcDefinition(source, target));
@@ -534,18 +650,21 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     const lite = item.engine === 'sqlite', source = liveSource(item, lite ? 'sqlite' : 'jdbc');
     return objectSources.locateSourceDefinition(lite ? sqliteDefinition(source, target) : jdbcDefinition(source, target));
   }
-  function editData(item) {
+  async function editData(item) {
     // F4 can arrive before the keys know that a data source was selected after an object.
-    if (!item && !treePlace(database.selectedDatabaseExplorerItem?.())) return execute('rocketbrain.connections.openFocusedDatabaseObject');
+    if (!treePlace(item ?? database.selectedDatabaseExplorerItem?.())) return execute('rocketbrain.connections.openFocusedDatabaseObject');
     const row = selected(item), source = sourceOf(row), target = targetOf(row), name = target?.table ?? target?.name, kind = target?.table ? target.tableKind : target?.kind;
     if (!['table', 'view'].includes(kind)) throw Error('Select a table or view in Database Explorer.');
-    if (source.family === 'mysql') return database.openMysqlObjectData({ schema: target.schema, name, kind });
+    // The tab connects its data source, and says itself why that failed.
+    if (source.family === 'mysql') return database.openMysqlObjectData({ schema: target.schema, name, kind }, undefined, { sourceId: source.id });
     return live().openTable(source.item, [...upwards(row)].find(node => node.objectTarget)?.objectTarget.object ?? { name, schema: target.schema, kind });
   }
   function copyReference(item, items) {
-    const rows = several(item, items);
+    const rows = several(item, items), known = new Map();
+    // The names alone need no connection, and say the same whichever server the source leads to by now.
+    const namesOfRow = row => { if (treePlace(row).family !== 'mysql') return sourceOf(row).names; const { id } = belongingOf(row); if (!known.has(id)) known.set(id, namesIn(id)); return known.get(id); };
     return copy(rows.map(row => {
-      const { names } = sourceOf(row), target = targetOf(row), parts = (target.kind === 'schema' ? [target.name] : [target.schema, target.table, target.name]).filter(part => part !== undefined && part !== null);
+      const names = namesOfRow(row), target = targetOf(row), parts = (target.kind === 'schema' ? [target.name] : [target.schema, target.table, target.name]).filter(part => part !== undefined && part !== null);
       if (!parts.length) throw Error('This engine has no schemas, so this row has no name to copy.');
       return parts.map(names.label).join('.');
     }).join('\n'));
@@ -561,7 +680,12 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     return execute(command, at, ...(at === row && items?.length > 1 ? [items] : []));
   }]));
   // A data source has no place in this tree; its Refresh is the one of the source.
-  const refresh = item => treePlace(item ?? database.selectedDatabaseExplorerItem?.()) ? passed.refresh(item) : execute('rocketbrain.db.explorer.refresh', ...(item ? [item] : []));
+  /** What is refreshed for each of the chosen rows is for that command to say. */
+  const refresh = (item, items) => {
+    const all = items?.length > 1 ? items : !item && database.selectedDatabaseExplorerItems?.() || [], [, ...kinds] = ACTIONS.refresh, row = item ?? database.selectedDatabaseExplorerItem?.();
+    const whole = node => treePlace(node)?.family === 'mysql' ? [...upwards(node)].find(({ kind }) => kinds.includes(kind)) ?? node : node;
+    return all.length > 1 && all.includes(row) ? execute(ACTIONS.refresh[0], whole(row), all.map(whole)) : treePlace(row) ? passed.refresh(item) : execute(ACTIONS.refresh[0], ...(item ? [item] : []));
+  };
   const adds = Object.fromEntries(Object.entries({ newColumn: 'column', newKey: 'key', newForeignKey: 'foreignKey', newIndex: 'index', newCheck: 'check', newTrigger: 'trigger' }).map(([name, add]) => [name, item => editObject(item, { add })]));
   // Find Usages of a table, a view or a column, in every engine (docs/desktop-04580-sql-find-usages.md).
   // SQL Generator of a schema, a folder of tables or views, a table or a view opens its tool window (docs/desktop-04640-sql-generator.md).
@@ -571,7 +695,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     const row = selected(item), { family, place } = treePlace(row);
     if (!['schema', 'tables', 'views', 'table', 'view'].includes(place)) throw Error('SQL Generator works on a schema, a folder of tables or views, a table or a view.');
     if (!generator) throw Error('The SQL Generator window is not available.');
-    const source = sourceOf(row), toConsole = text => newConsole(source, text);
+    const source = sourceOf(row), toConsole = text => newConsole(inSchema(source, schemaOf(row, source)), text);
     tellCut([row]);
     if (family !== 'sqlite') return generator.show({ generate: otherText(row, source, family, place), console: toConsole, can: CAN[family] ?? canOf(source.names) });
     const what = ['table', 'view'].includes(place) ? targetOf(row) : await folderOf(row, source);
@@ -608,8 +732,9 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
    * it: { id, name, dialect, left, objects: [{ schema, kind, name, write({ qualify, place }) }] }. `left` counts what the engine gives no text for.
    */
   async function dumpOf(item) {
-    const row = item ?? database.selectedDatabaseExplorerItem?.(), place = row && treePlace(row)?.place;
-    if (!row) throw Error('Select a data source in Database Explorer.');
+    const chosen = item ?? database.selectedDatabaseExplorerItem?.();
+    if (!chosen) throw Error('Select a data source in Database Explorer.');
+    const row = await database.liveRows?.ready(chosen) ?? chosen, place = treePlace(row)?.place;
     const source = place ? sourceOf(row) : places.ofId(live()?.ofNode(row)?.id ?? [...upwards(row)].find(node => node.kind === 'profile')?.profileId), { family } = source;
     const known = target => ['table', 'view', 'procedure', 'function'].includes(target.kind);
     async function inside(schemaRow) {
@@ -636,11 +761,21 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       : source.script(object, { ...qualify !== 'auto' && { qualified: qualify === 'always' } });
     return { id: source.id, name: source.name, dialect: source.names.dialect ?? family, left: found.length - objects.length, objects: objects.map(object => ({ schema: object.schema, kind: object.kind, name: object.name, write: write(object) })) };
   }
-  const actions = { ...passed, ...adds, sqlGenerator, dumpDdl: item => execute('rocketbrain.db.ddl.dump', ...(item ? [item] : [])), findUsages: item => execute('rocketbrain.sql.findUsages', selected(item)), showUsages: item => execute('rocketbrain.sql.showUsages', selected(item)), newTable: item => editObject(item, { create: 'table' }), newView: item => editObject(item, { create: 'view' }), modify: item => editObject(item), modifyNamed, renameNamed, editDataNamed, newNamed, editorPreview: editors.preview, editorApply: editors.apply, transfer: transfer.answer, exportData, copyTable, importFiles, importIntoEditor, runScript, refresh, editData, goToDdl, copyReference, runRoutine, rename, drop, dropPrimaryKey, truncate,
+  /**
+   * What the window of Import Data and Copy Table asks. The rows of one MySQL or MariaDB source cannot go into another one while only one of them can be
+   * connected: the first would lose its connection in the middle. That is told before a table is made.
+   */
+  function answerTransfer(request) {
+    const { action, from, to } = request ?? {}, ids = [from?.kind === 'table' ? from.source : undefined, to?.source];
+    if (['target', 'statement'].includes(action) && ids[0] !== ids[1] && (sources.maxConnected ?? 1) < 2 && ids.every(id => id !== undefined && sources.has(id)))
+      return { error: `Only one MySQL or MariaDB data source can be connected at a time, so the rows of ${sources.record(ids[0]).profile?.name} cannot be copied to ${sources.record(ids[1]).profile?.name}.` };
+    return transfer.answer(request);
+  }
+  const actions = { ...passed, ...adds, sqlGenerator, dumpDdl: item => execute('rocketbrain.db.ddl.dump', ...(item ? [item] : [])), findUsages: item => execute('rocketbrain.sql.findUsages', selected(item)), showUsages: item => execute('rocketbrain.sql.showUsages', selected(item)), newTable: item => editObject(item, { create: 'table' }), newView: item => editObject(item, { create: 'view' }), modify: item => editObject(item), modifyNamed, renameNamed, editDataNamed, newNamed, editorPreview: editors.preview, editorApply: editors.apply, transfer: answerTransfer, exportData, copyTable, importFiles, importIntoEditor, runScript, refresh, editData, goToDdl, copyReference, runRoutine, rename, drop, dropPrimaryKey, truncate,
     selectAll: item => write('selectAll', item), selectFirst: item => write('selectFirst', item), insertRows: item => write('insertRows', item), updateRows: item => write('updateRows', item), deleteRows: item => write('deleteRows', item),
     viewDefinition: item => write('viewDefinition', item),
-    copyDdl: async (item, items) => copy(await ddlOfAll(item, items)), copyOriginalDdl: async (item, items) => copy(await ddlOfAll(item, items, { original: true })),
-    ddlToConsole: async (item, items) => { const row = selected(item), text = await ddlOfAll(row, items); return newConsole(sourceOf(row), text); },
+    copyDdl: async (item, items) => copy(madeText(await ddlOfAll(item, items))), copyOriginalDdl: async (item, items) => copy(madeText(await ddlOfAll(item, items, { original: true }))),
+    ddlToConsole: async (item, items) => { const row = selected(item), text = madeText(await ddlOfAll(row, items, { toRun: true })); return newConsole(sourceOf(row), text); },
     renamePreview: name => {
       if (!preview) return { error: 'The window was closed.' };
       try { return { text: statements(preview(String(name))) }; } catch (error) { return { error: error.message }; }
@@ -651,15 +786,32 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     definitionOf: { value: async (id, target) => places.ofId(id).script(ofView(target), { original: false }) }, locateDefinition: { value: locateDefinition }, exportGrid: { value: transfer.exportGrid } });
 }
 
+// What these get is no row: a name in an editor, or a question of a window that is open.
+const NO_ROW = new Set(['modifyNamed', 'renameNamed', 'editDataNamed', 'newNamed', 'renamePreview', 'transfer', 'importIntoEditor', 'editorPreview', 'editorApply']);
+
 function registerTreeObjects(context, vscode, dependencies) {
-  const generator = dependencies.generator ?? registerSqlGeneratorWindow(context, vscode, { memory: dependencies.memory });
+  const { database, dbConnections } = dependencies, generator = dependencies.generator ?? registerSqlGeneratorWindow(context, vscode, { memory: dependencies.memory });
   const actions = createTreeObjects(vscode, { ...dependencies, generator });
+  /** The command of an action on rows. It gets them as they are over the connection of their data source, see db/live-row.js. */
+  function onRows(id, action) {
+    const run = database.liveRows?.command(id, action); if (!run) return action;
+    return (item, items, ...more) => {
+      const chosen = database.selectedDatabaseExplorerItems?.() ?? [], row = item ?? database.selectedDatabaseExplorerItem?.();
+      // A data source itself has no place in this tree. It is not connected for an action that has nothing to do with it.
+      if (row?.kind === 'profile') return action(item, items, ...more);
+      // One of several chosen rows stands for all of them, also where only that one is handed over.
+      return run(item, items ?? (item && chosen.length > 1 && chosen.includes(item) ? chosen : undefined), ...more);
+    };
+  }
   for (const [name, action] of Object.entries(actions)) {
-    context.subscriptions.push(vscode.commands.registerCommand(`rocketbrain.db.tree.${name}`, async (...values) => {
-      try { return await action(...values); } catch (error) {
-        // Whoever stops the reading of tables knows it.
-        if (/_CANCELLED$/u.test(error.code ?? '')) return { state: 'cancelled' };
-        void vscode.window.showErrorMessage(error.message); return undefined;
+    const id = `rocketbrain.db.tree.${name}`, run = NO_ROW.has(name) ? action : onRows(id, action);
+    context.subscriptions.push(vscode.commands.registerCommand(id, async (...values) => {
+      const told = dbConnections?.toldFailures, before = told?.mark?.();
+      try { return await run(...values); } catch (error) {
+        // Whoever stops the reading of tables knows it, and a balloon may have told why a data source was not connected.
+        if (/_CANCELLED$/u.test(error.code ?? '') && !error.isOvertaken) return { state: 'cancelled' };
+        if (!told?.isTold?.(error, before)) void vscode.window.showErrorMessage(error.message);
+        return undefined;
       }
     }));
   }

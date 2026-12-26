@@ -7,7 +7,7 @@ const scheme = 'rocketbrain-view-impact';
 const unavailable = '{"status":"unavailable","message":"Inspect view impact again on the current database connection."}';
 const maxDocuments = 8;
 
-function registerViewImpact(vscode, { inspect, check, currentFrame }) {
+function registerViewImpact(vscode, { inspect, check, isCurrent, currentFrame }) {
   const changed = new vscode.EventEmitter(), documents = new Map();
 
   function forget(key) {
@@ -34,7 +34,7 @@ function registerViewImpact(vscode, { inspect, check, currentFrame }) {
       return inspect(query => observeViewImpact(query, request), currentFrame(), assertActive).then(({ value }) => value);
     },
     async open(request, frame = currentFrame()) {
-      const { value, epoch } = await vscode.window.withProgress({
+      const { value } = await vscode.window.withProgress({
         location: vscode.ProgressLocation.Notification, title: 'Inspecting database view impact', cancellable: true
       }, async (_progress, token) => {
         const assertActive = () => { if (token.isCancellationRequested) throw new vscode.CancellationError(); };
@@ -44,7 +44,7 @@ function registerViewImpact(vscode, { inspect, check, currentFrame }) {
       const uri = vscode.Uri.from({ scheme, path: '/' + randomUUID() + '/View Impact.json' });
       const key = uri.toString();
       while (documents.size >= maxDocuments) forget(documents.keys().next().value);
-      documents.set(key, { uri, epoch, text: JSON.stringify(value, null, 2) + '\n' });
+      documents.set(key, { uri, frame, text: JSON.stringify(value, null, 2) + '\n' });
       try {
         const document = await vscode.workspace.openTextDocument(uri);
         check(frame);
@@ -56,8 +56,9 @@ function registerViewImpact(vscode, { inspect, check, currentFrame }) {
         throw error;
       }
     },
-    invalidate(epoch, mysql) {
-      for (const [key, entry] of documents) if (!mysql || entry.epoch !== epoch) forget(key);
+    /** Forgets the reports whose source lost its connection. Those of other sources stay. */
+    invalidate() {
+      for (const [key, { frame }] of documents) if (!isCurrent(frame)) forget(key);
     },
     dispose() {
       documents.clear();

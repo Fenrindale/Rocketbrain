@@ -32,4 +32,4 @@ function connectedProfile(database, { id, name } = {}) {
   return database.activeConnectionProfile();
 }
 
-module.exports = { connectedProfile, isConnectedSource, isSourceRow, notConnected, rowSource };
+module.exports = { connectedProfile, isSourceRow, notConnected, rowSource };

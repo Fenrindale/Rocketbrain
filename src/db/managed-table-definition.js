@@ -55,6 +55,8 @@ async function mysqlScript(what, query, load, { original = false, qualified, ren
     const { rows } = await query("SELECT ROUTINE_NAME,ROUTINE_TYPE FROM information_schema.ROUTINES WHERE BINARY ROUTINE_SCHEMA=BINARY ? AND ROUTINE_TYPE IN ('PROCEDURE','FUNCTION')", [schema]);
     found.push(...rows.map(([name, type]) => ({ name, kind: type.toLowerCase() })).filter(wanted).sort(order));
   }
+  // Nothing is an answer for an empty schema only.
+  if (!found.length && !(await query('SELECT SCHEMA_NAME FROM information_schema.SCHEMATA WHERE BINARY SCHEMA_NAME=BINARY ?', [schema])).rows.length) throw Error(`The schema ${schema} is not on the server any more. Refresh the data source in Database Explorer.`);
   const texts = [];
   for (const object of found) {
     texts.push(await renderDefinition(object.loaded ?? await load({ schema, name: object.name, kind: object.kind }), query, { original, qualified: qualified ?? !every, heading: false, facts: facts && { ...facts, options: object.options ?? '' } }));

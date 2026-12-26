@@ -95,6 +95,13 @@ test('the count of a source without a choice of schemas is a box that cannot be 
   assert.equal(template.resourceLabel.lastResource.description, '1');
 });
 
+test('the count of a list of schemas that was cut is a box too', () => {
+  const action = { id: 'rocketbrain.db.explorer.selectSchema' }, renderer = createRenderer([action], () => {}), template = renderer.renderTemplate({ classList: { add() {} } });
+  const shown = description => { renderer.renderElement({ element: { handle: 'p', contextValue: 'rocketbrain.connectionProfileActive', description } }, 0, template); return template.schemaCount.hidden ? undefined : template.schemaCount.textContent; };
+  assert.deepEqual(['2 of 5000+', '2 of 3', '2 of ?', '2 of +', '2 of ?+', '2+'].map(shown), ['2 of 5000+', '2 of 3', '2 of ?', undefined, undefined, undefined]);
+  const [test1] = /\/\^\\d\+\(\?: of .*?\$\//u.exec(patchSchemaCountAction(sourceFixture)), pattern = new RegExp(test1.slice(1, -1), 'u'); assert.deepEqual(['2 of 5000+', '2 of ?', '2 of ?+'].map(text => pattern.test(text)), [true, true, false], 'the same in the source');
+});
+
 test('inactive and unavailable rows keep their description without a schema count button', () => {
   const action = { id: 'rocketbrain.db.explorer.selectSchema' };
   const renderer = createRenderer([action], () => assert.fail('inactive row opened schemas'));

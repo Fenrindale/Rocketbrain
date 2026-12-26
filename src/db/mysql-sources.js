@@ -168,7 +168,7 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
     readStarted.set(catalog, started);
     if (isDefault) { Object.assign(record, { metadata: catalog, schema: objectsOf(catalog) }); record.fingerprints.clear(); }
     // Without the server's rules for names a catalog is of no use to a console.
-    if (catalog.semanticContextObserved) void contents.put(placeOf(record), catalog.database, catalog, started);
+    if (catalog.semanticContextObserved && isName(catalog.database)) void contents.put(placeOf(record), catalog.database, catalog, started);
     else if (isDefault) tell(record, 'contents', { schema: catalog.database, from: 'read' });
     return isDefault || catalog.semanticContextObserved === true;
   }
@@ -239,7 +239,7 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
         Object.assign(one, { db: undefined, epoch: undefined, metadata: null, schema: [], label: undefined, mysql: false, offlineMetadata: undefined, tableLayoutConnection: undefined,
           connectedProfile: null, place: undefined, database: undefined, savedKey: undefined });
         // A read that waits for the new connection of its own source goes on with it, also when another source takes the place of the old one before.
-        one.fingerprints.clear(); if (one !== record && !(from === 'replaced' && one.connecting)) for (const job of [...one.jobs]) job.stop(cancelled(DISCONNECTED));
+        one.fingerprints.clear(); if (one !== record && !(from === 'replaced' && one.connecting)) for (const job of [...one.jobs]) job.stop(Object.assign(cancelled(DISCONNECTED), from === 'replaced' && { isOvertaken: true }));
       }
       if (leaving.includes(inFront)) inFront = undefined;
       if (record) { Object.assign(record, connection, { epoch: nextEpoch() }); if (isFront || !inFront) inFront = record; }
@@ -255,8 +255,8 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
   }
 
   /** One attempt to connect a source. Who comes while it runs waits for `connecting.result`; `connecting.stop` ends it at once for all of them. */
-  function attemptOf(record, { quiet, isFront, isDirect = false }, work) {
-    const attempt = { quiet, isFront, stopped: undefined, candidate: undefined, at: undefined }, { promise: ended, reject } = Promise.withResolvers(), aborter = new AbortController();
+  function attemptOf(record, { quiet, isFront, isDirect = false, signal }, work) {
+    const attempt = { quiet, isFront, waiting: 0, stopped: undefined, candidate: undefined, at: undefined }, { promise: ended, reject } = Promise.withResolvers(), aborter = new AbortController();
     attempt.signal = aborter.signal;
     attempt.stop = error => {
       if (attempt.stopped || record.connecting !== attempt) return;
@@ -274,7 +274,17 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
       }
     })();
     attempt.result = Promise.race([run, ended]); attempt.result.catch(() => {});
-    return attempt.result;
+    return waitFor(record, attempt, signal);
+  }
+  /** The result of an attempt for one who may give up by `signal`: he gets the reason at once, and with the last of those who wait the attempt ends. Without a signal nobody gives up. */
+  function waitFor(record, attempt, signal) {
+    attempt.waiting++; if (!signal) return attempt.result;
+    const { promise: gone, reject } = Promise.withResolvers(), leave = () => {
+      reject(signal.reason); if (--attempt.waiting || record.connecting !== attempt) return;
+      profiles.withdraw?.(record.id); attempt.stop(signal.reason);
+    };
+    if (signal.aborted) leave(); else signal.addEventListener('abort', leave, { once: true });
+    return Promise.race([attempt.result, gone]).finally(() => signal.removeEventListener('abort', leave));
   }
   /** The other sources whose connections have to go for one more. */
   const surplusFor = record => { const others = connected().filter(one => one !== record); return others.slice(0, Math.max(0, others.length + 1 - maxConnected)); };
@@ -293,8 +303,13 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
     };
     /** Two sources that are refreshed one after the other are both read: this one waits with its connection until the other one has all its schemas, or was disconnected. */
     const room = async () => {
-      while (state.switching || surplusFor(record).some(isBeingRead)) { if (attempt.at) reads(undefined); await news.promise; if (attempt.stopped) throw attempt.stopped; assertOpen(); }
-      check();
+      // The status bar says which source this one waits for (source-states.js).
+      const waitFor = one => { const name = one && (one.profile?.name ?? one.label); if (attempt.at || attempt.waitsFor !== name) { attempt.waitsFor = name; reads(undefined); } };
+      while (state.switching || surplusFor(record).some(isBeingRead)) {
+        waitFor(surplusFor(record).find(isBeingRead));
+        await news.promise; if (attempt.stopped) throw attempt.stopped; assertOpen();
+      }
+      waitFor(undefined); check();
     };
     const reads = at => { attempt.at = at; if (!attempt.stopped) tell(record, 'state'); };
     state.candidates.add(db); attempt.candidate = db;
@@ -309,7 +324,7 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
         const kept = await contents.schema(place, database); metadata = kept ? asLastKnown(kept) : null;
       }
       check();
-      if (metadata && !failure) { readStarted.set(metadata, started); if (metadata.semanticContextObserved) void contents.put(place, metadata.database, metadata, started); }
+      if (metadata && !failure) { readStarted.set(metadata, started); if (metadata.semanticContextObserved && isName(database)) void contents.put(place, metadata.database, metadata, started); }
       if (attempt.quiet && surplusFor(record).length) throw cancelled(TAKEN);
       const inThePlace = () => [...record.db ? [record] : [], ...surplusFor(record), ...offline ? [offline] : []]; let leaving;
       do {
@@ -364,13 +379,13 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
     if (record !== inFront) { inFront = record; tell(record, 'state', { from: 'front' }); }
     return record;
   }
-  async function connect(id, { quiet = false, front = !quiet } = {}) {
+  async function connect(id, { quiet = false, front = !quiet, signal } = {}) {
     const record = known(id), shown = () => front && record.db ? bringForward(id) : record; assertOpen();
     if (isReady(record)) return shown();
     const under = record.connecting;
-    if (under) try { await under.result; return shown(); } catch (error) {
+    if (under) try { await waitFor(record, under, signal); return shown(); } catch (error) {
       // The user asks while somebody in the background tries, who may not ask for a password.
-      if (quiet || !under.quiet || under.stopped) throw error; return connect(id, { quiet, front });
+      if (quiet || !under.quiet || under.stopped || signal?.aborted) throw error; return connect(id, { quiet, front, signal });
     }
     if (quiet) {
       if (record.db) throw cancelled('This data source was changed after it was connected. Connect it again.');
@@ -379,7 +394,7 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
       if (connected().length >= maxConnected) throw cancelled(TAKEN);
     }
     assertRoom(record);
-    return attemptOf(record, { quiet, isFront: front }, async attempt => {
+    return attemptOf(record, { quiet, isFront: front, signal }, async attempt => {
       const isDone = await profiles.connect(record.id, { quiet, signal: attempt.signal });
       if (isReady(record) || attempt.stopped) return;
       if (quiet && isDone === false) throw cancelled('Connect this data source first. It asks for a password.');
@@ -396,14 +411,14 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
       const sessions = sessionsOf(record);
       if (sessions.some(session => session.busy)) throw inTheWay('Finish the database operation before disconnecting this data source.');
       if (record.db) assertIdle(record, 'deactivated');
-      return [...sessions, ...treeSessions(record)].map(({ id: session, connectionId, inTransaction, outcomeUnknown, needsReconnect, editors = 0 }) =>
-        ({ id: session, connectionId, inTransaction: Boolean(inTransaction), outcomeUnknown: Boolean(outcomeUnknown), needsReconnect: Boolean(needsReconnect), editorCount: editors }));
+      return [...sessions, ...treeSessions(record)].map(({ id: session, connectionId, inTransaction, outcomeUnknown, needsReconnect, editors = 0, hasDraft }) =>
+        ({ id: session, connectionId, inTransaction: Boolean(inTransaction), outcomeUnknown: Boolean(outcomeUnknown), needsReconnect: Boolean(needsReconnect), editorCount: editors, hasDraft: Boolean(hasDraft) }));
     };
     const sessions = inspect(), own = record.epoch, hasTree = Boolean(record.db);
     if (!hasTree && !hasSession(record)) { record.error = undefined; tell(record, 'state'); return { state: wasConnecting ? 'disconnected' : 'already-disconnected', activeCatalog: false, sessionsClosed: 0 }; }
     const risk = { inTransaction: sessions.some(session => session.inTransaction), outcomeUnknown: sessions.some(session => session.outcomeUnknown),
-      editorCount: sessions.reduce((total, { editorCount }) => total + (editorCount > 1 ? editorCount : 0), 0) };
-    if ((risk.inTransaction || risk.outcomeUnknown || risk.editorCount) && await confirm?.(risk) !== true) return { state: 'retained' };
+      editorCount: sessions.reduce((total, { editorCount }) => total + (editorCount > 1 ? editorCount : 0), 0), hasDraft: sessions.some(session => session.hasDraft) };
+    if ((risk.inTransaction || risk.outcomeUnknown || risk.editorCount || risk.hasDraft) && await confirm?.(risk) !== true) return { state: 'retained' };
     if (state.switching || record.epoch !== own || JSON.stringify(inspect()) !== JSON.stringify(sessions)) throw inTheWay('The data source sessions changed. Review the disconnect again.');
     record.error = undefined;
     const close = async () => workbench.closeSessions(record.id), sessionsClosed = hasTree ? await replace([record], 'deactivated', { beforeClose: close }) : await close();
@@ -446,14 +461,14 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
   }
   async function read(record, job) {
     const wasConnected = isReady(record) || job.force && Boolean(record.connecting);
-    await connect(record.id, { quiet: job.quiet });
+    await connect(record.id, { quiet: job.quiet, front: job.front });
     if (job.stopped) throw job.stopped; if (!record.db) throw cancelled(DISCONNECTED);
     if (record.work.size) throw inTheWay('Finish the current database operation before refreshing metadata.');
     const { db, database } = record, guard = guardOf(record), result = { read: [], failed: [], gone: [], report: undefined };
     const assertCurrent = () => { if (job.stopped) throw job.stopped; if (!guard()) throw cancelled(DISCONNECTED); };
     record.work.add(READING); record.reading = job; tell(record, 'state');
     try {
-      let schemas = job.schemas ?? (job.names || job.incremental ? [database] : [...new Set([database, ...shownOf(record)])]);
+      let schemas = job.schemas ?? (job.names || job.incremental ? [database] : [...new Set([database, ...shownOf(record)])].filter(isName));
       if (!wasConnected && isWhole(record) && schemas.includes(database)) { result.read.push(database); schemas = schemas.filter(schema => schema !== database); }
       else if ((job.names || job.incremental) && schemas[0] === database) {
         job.at = { schema: database, index: 1, count: 1 }; tell(record, 'state');
@@ -503,9 +518,9 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
     job.over = run.then(over, over); job.result = Promise.race([run, ended]); job.result.catch(() => {});
     return job;
   }
-  async function refresh(id, { schemas, names, incremental = false, force = false, quiet = false, signal } = {}) {
+  async function refresh(id, { schemas, names, incremental = false, force = false, quiet = false, front = !quiet, signal } = {}) {
     const record = known(id); assertOpen(); if (signal?.aborted) throw cancelled(NOT_READ);
-    const wish = { schemas: schemas && [...new Set([schemas].flat())], names: names && [...new Set([names].flat())], incremental, force, quiet };
+    const wish = { schemas: schemas && [...new Set([schemas].flat())], names: names && [...new Set([names].flat())], incremental, force, quiet, front };
     if (wish.schemas && !wish.schemas.length || wish.names && (!wish.names.length || wish.schemas?.length > 1)) throw Error('Choose a schema, or objects of one schema.');
     const job = record.jobs.find(one => covers(record, one, wish)) ?? jobOf(record, wish);
     job.waiters++; if (!signal) return job.result;
@@ -536,7 +551,7 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
 
   return {
     /** The record of a source. An error for an id that is neither saved nor connected; `has` tells that without an error. */
-    record: known, has: id => find(id) !== undefined,
+    record: known, has: id => find(id) !== undefined, maxConnected,
     /** All saved sources in their order, and those that are connected without being saved. */
     records: all,
     /** The source that `state` shows, or undefined while there is none. bringForward(id) makes a connected source that one, at once and without closing anything. */
@@ -546,7 +561,7 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
     /** Connects a source the user asked for, also again when its profile leads elsewhere since, and brings it to the front unless `front` is false. One attempt for all who ask
      * meanwhile. The record; or an error with `failure`: { kind, code, text, detail }, or with the code ROCKETBRAIN_CANCELLED when the user cancelled or somebody ended it.
      * `quiet` is for what happens by itself: it never asks and never takes the connection of another source. For a minute after a failure it gets that failure, and after a
-     * refused password always, until the profile was changed or the user connected. */
+     * refused password always, until the profile was changed or the user connected. `signal` ends the waiting, and the attempt when nobody else waits for it. */
     connect,
     /** Takes a connection as the profile managers prepared it, with or without a saved source, once its default schema was read. When only that read failed and the source is
      * saved, it is connected all the same, with what was kept and an error. The record; a failure is the error of the service. Then nothing has changed. */
@@ -556,7 +571,7 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
     /** Ends what is read of a source, and leaves consoles and data tabs with their connections. False when nothing was. */
     stopReading,
     /** Deactivate: ends what is connecting or reading at once, then closes the tree connection, the consoles and the data tabs of the source. What was read stays.
-     * confirm({ inTransaction, outcomeUnknown, editorCount }) is asked where work would be lost. { state: 'disconnected' | 'already-disconnected' | 'retained', activeCatalog, sessionsClosed }. */
+     * confirm({ inTransaction, outcomeUnknown, editorCount, hasDraft }) is asked where work would be lost. { state: 'disconnected' | 'already-disconnected' | 'retained', activeCatalog, sessionsClosed }. */
     disconnect,
     /** Reads the names of all schemas and every shown schema, the default one first, or only `schemas`, or `names` in one of them; `incremental` compares the objects of the default
      * schema and reads those that changed. Connects first. Each schema is there as soon as it was read; one that fails keeps its last known objects and the next one follows.
@@ -593,7 +608,7 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
      * default schema is read before the connection is there for others. readAt: when its schemas were listed. */
     stateOf(id) {
       const record = known(id);
-      return { phase: phase(record), error: record.error, tree: Boolean(record.db), session: hasSession(record), reading: (record.connecting ?? record.reading)?.at, readAt: workbench.isTrusted() ? contents.peekHead(placeOf(record))?.readAt : undefined };
+      return { phase: phase(record), error: record.error, tree: Boolean(record.db), session: hasSession(record), reading: (record.connecting ?? record.reading)?.at, waitsFor: record.connecting?.waitsFor, readAt: workbench.isTrusted() ? contents.peekHead(placeOf(record))?.readAt : undefined };
     },
     /** Whether the tree, a console or a data tab of the source is connected. False for an unknown id. */
     isConnected: id => { const record = find(id); return record !== undefined && isConnected(record); },

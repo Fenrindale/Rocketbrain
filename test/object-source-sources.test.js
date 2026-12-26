@@ -78,10 +78,10 @@ test('the definition of a table is read again from its own source after another 
   window.passwords.delete('a'); await sources.connect(ids.b); await assert.rejects(objects.refresh(uri), /Connect A in Database Explorer/u); assert.deepEqual(window.questions('b'), []);
 });
 
-test('to read a definition brings no source to the front, and to see its rows does', async t => {
+test('neither to read a definition nor to see its rows brings a source to the front', async t => {
   const window = start(t, { maxConnected: 2 }), { objects, ids, sources, vscode, opened, run } = window; await both(window);
   await objects.openTableDefinition(orders, undefined, undefined, { sourceId: ids.a }); const { uri } = vscode.window.activeTextEditor.document; assert.match(window.text(uri), /a_id/u); assert.equal(sources.front().id, ids.b);
-  await run('rocketbrain.db.openDdlTableData', uri); assert.deepEqual([opened, sources.front().id], [[['data', ids.a, orders]], ids.a]);
+  await run('rocketbrain.db.openDdlTableData', uri); assert.deepEqual([opened, sources.front().id], [[['data', ids.a, orders]], ids.b]);
 });
 
 test('a row of Database Explorer opens the object of its own source', async t => {

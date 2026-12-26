@@ -6,7 +6,6 @@
 
 const OBJECTS = { table: 'table', 'virtual table': 'table', dictionary: 'table', view: 'view', 'materialized view': 'view', routine: 'routine', procedure: 'routine', function: 'routine' };
 const ELEMENTS = { column: 'column', key: 'key', 'foreign key': 'foreignKey', index: 'index', check: 'check', trigger: 'trigger', projection: 'index' };
-const MYSQL = new Set(['schema', 'catalogSchema', 'activeKind', 'catalogKind', 'table', 'column', 'catalogObject']);
 const folderOf = place => ({ index: 'indexes' })[place] ?? `${place}s`;
 
 /** The rows above this one, the row itself first. */
@@ -21,10 +20,13 @@ function familyOf(node) {
   return undefined;
 }
 
-/** { family, place, other, fixed } of a row below a data source, or nothing for rows without a menu of their own. */
+/**
+ * { family, place, other, fixed } of a row below a data source, or nothing for rows without a menu of their own. `mixed`: a folder of names that begin alike that holds
+ * tables and views alike, as the objects of the schema stand in no folders of their kinds. It counts as a folder of tables.
+ */
 function treePlace(node) {
   const family = familyOf(node);
-  let place;
+  let place, mixed = false;
   switch (node?.kind) {
     case 'schema': case 'catalogSchema': case 'source-schema': place = 'schema'; break;
     case 'activeKind': case 'catalogKind': place = folderOf(OBJECTS[node.objectKind]); break;
@@ -37,14 +39,17 @@ function treePlace(node) {
       const folder = node.prefixFolder ? [...upwards(node.parent)].find(at => !at.prefixFolder) : node;
       const kind = OBJECTS[folder?.objectKind] ?? ELEMENTS[folder?.elementKind];
       place = kind ? folderOf(kind) : folder !== node ? treePlace(folder)?.place : undefined;
+      // Such a folder right below its schema is never the schema: what is done to it is done to what is in it.
+      if (place === 'schema') { place = 'tables'; mixed = true; }
       break;
     }
     default: if (/-object$/u.test(node?.kind ?? '') && node.objectTarget) place = OBJECTS[String(node.objectTarget.object?.kind ?? '').toLowerCase()] ?? (/VIEW/iu.test(node.objectTarget.object?.kind ?? '') ? 'view' : 'table');
   }
   if (!family || !place || place.startsWith('undefined')) return undefined;
-  const at = family === 'mysql' ? [...upwards(node)].find(row => MYSQL.has(row.kind)) : undefined;
-  return { family, place,
-    other: at !== undefined && (['catalogSchema', 'catalogKind'].includes(at.kind) || at.kind === 'catalogObject' && at.schemaName !== at.catalogDatabase),
+  // The parts of a table name no schema. The nearest row above them that does is theirs.
+  const at = family === 'mysql' ? [...upwards(node)].find(row => row.schemaName !== undefined) : undefined;
+  return { family, place, ...mixed && { mixed },
+    other: at !== undefined && at.schemaName !== at.catalogDatabase,
     fixed: [...upwards(node)].some(row => /ReadOnly$/u.test(row.contextValue ?? '')) };
 }
 

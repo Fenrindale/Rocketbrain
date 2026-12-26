@@ -176,23 +176,20 @@ test('a table shows its definition and Show table preview, which reads the first
   workbench.dispose();
 });
 
-test('Ctrl+Q on a row the extension does not describe is the Quick Documentation of MySQL while MySQL is connected', async () => {
-  const mysql = [];
-  const workbench = createWorkbench('datagrip', false, 1, [], { externalCommands: { 'rocketbrain.db.sourceDocumentation': () => undefined,
-    'rocketbrain.sql.documentationFromExplorer': () => { mysql.push('asked'); return true; } } });
+test('Ctrl+Q on a row of MySQL shows its popup, connected or not, and nothing on the rows of a driver', async () => {
+  // The extension answers for the row that is chosen there, and has nothing for one of a JDBC driver.
+  let answer;
+  const failures = [], workbench = createWorkbench('datagrip', false, 1, [], { onNotificationError: error => failures.push(error.message), externalCommands: { 'rocketbrain.db.sourceDocumentation': () => undefined, 'rocketbrain.sql.rowDocumentation': () => { if (answer instanceof Error) throw answer; return answer; } } });
   await flush();
   const document = workbench.root.ownerDocument, row = document.createElement('div');
   row.className = 'monaco-list-row focused'; row.isConnected = true;
   document.activeElement = { closest: selector => selector === '.monaco-list' ? { querySelector: () => row } : null };
-  await workbench.commands.executeCommand('rocketbrain.desktop.sourceDocumentation'); await flush();
-  assert.deepEqual(mysql, []);
-  workbench.updateContext('rocketbrain.mysqlConnected', true);
-  await workbench.commands.executeCommand('rocketbrain.desktop.sourceDocumentation'); await flush();
-  assert.deepEqual(mysql, ['asked']);
-  workbench.updateContext('rocketbrain.offlineMetadataActive', true);
-  await workbench.commands.executeCommand('rocketbrain.desktop.sourceDocumentation'); await flush();
-  assert.deepEqual(mysql, ['asked']);
-  assert.equal(workbench.root.children.some(child => child.className === 'rb-source-doc'), false);
+  const popups = async () => { await workbench.commands.executeCommand('rocketbrain.desktop.sourceDocumentation'); await flush(); return workbench.root.children.filter(child => child.className === 'rb-source-doc').length; };
+  workbench.updateContext('rocketbrain.mysqlConnected', true); assert.equal(await popups(), 0, 'a source in front is no reason to show something');
+  workbench.updateContext('rocketbrain.mysqlConnected', false);
+  answer = { title: 'orders', rows: [['Data Source', 'A'], ['Schema', 'shop'], ['Table', 'orders']], contents: [], code: 'create table orders' }; assert.equal(await popups(), 1);
+  // What went wrong is told, and the popup of the row before is gone.
+  row.isConnected = false; answer = Error('The settings were changed.'); assert.deepEqual([await popups(), failures], [0, ['The settings were changed.']]);
   workbench.dispose();
 });
 

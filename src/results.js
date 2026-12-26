@@ -1,5 +1,6 @@
 'use strict';
 const crypto = require('node:crypto');
+const { VIEW: SAVED_TABLE } = require('./db/restored-tables');
 const path = require('node:path');
 const { spreadsheetText } = require('./sql');
 const { words } = require('./db/sql-lexis');
@@ -471,7 +472,7 @@ class ResultsView {
 <button id="return-source-row" type="button" hidden>Back to Source Row</button>
 <section id="script-result-sets" aria-label="Captured results" hidden><label><span id="script-result-label">Statement result</span> <select id="script-result-selection"></select></label><button id="open-script-statement" type="button">Open Captured Statement</button></section>
 <div id="message" role="status" aria-live="polite">Run SQL from the editor with Ctrl+Enter.</div>
-<div id="table-load-error-actions" hidden><button id="retry-table-load" type="button">Retry Table Load</button></div>
+<div id="table-load-error-actions" hidden>${liveTable ? '<button id="retry-table-load" type="button" aria-keyshortcuts="Control+F5">Load Data</button><span aria-hidden="true">Ctrl+F5</span>' : '<button id="retry-table-load" type="button">Retry Table Load</button>'}</div>
 <div id="running-result-tools" hidden><button id="cancel-result-query" type="button" title="Ctrl+F2" aria-keyshortcuts="Control+F2">Cancel Query</button></div>
 <section id="result-layout" aria-label="Result view options" hidden><div id="result-row-navigation" hidden><button id="result-row-previous">Previous Row</button><span id="result-row-status" role="status"></span><button id="result-row-next">Next Row</button></div><button id="result-local-filter-toggle" type="button" aria-pressed="false">Enable Local Filter</button><span id="result-local-filter-status" role="status"></span><button id="result-columns" type="button" aria-haspopup="dialog" aria-controls="result-column-picker" aria-expanded="false" aria-keyshortcuts="Control+F12">Manage Columns</button><div id="result-cell-tools" role="group" aria-label="Selected cell actions" hidden><button id="copy-cell" type="button" disabled>Copy Cell</button><button id="copy-row" type="button" title="Copy the captured row in query order, including hidden columns" disabled>Copy Row</button><button id="view-cell-record" type="button" disabled>View Record</button><button id="edit-selected-cell" type="button" hidden>Edit Cell</button></div></section>
 <div id="result-cell-menu" role="menu" aria-label="Result cell actions" hidden></div>
@@ -1112,7 +1113,8 @@ class ResultsView {
     const record = this.history.find(item => item.id === id);
     if (record) Object.assign(record, { tableSchema: schema, tableKind: kind });
   }
-  openTablePanel(id) {
+  /** `given`: the tab a table had in the window before. */
+  openTablePanel(id, given) {
     const record = this.history.find(item => item.id === id && item.surface === 'table' && !item.closing);
     if (!record) throw Error('The table data editor is no longer available. Open the table again.');
     const previous = this.tablePanels.get(id);
@@ -1120,9 +1122,12 @@ class ResultsView {
     const v = this.vscode;
     if (typeof v.window?.createWebviewPanel !== 'function') throw Error('The central table data editor is unavailable.');
     // DataGrip 2026.3 names the tab of table data by the table and its data source alone: `crate [second.sqlite]` (docs/desktop-04660-search-everywhere-column.md).
-    const panel = v.window.createWebviewPanel('rocketbrain.tableData', record.live ? `${record.tableName} [${record.sourceLabel}]` : record.tableName || record.clientLabel,
+    const title = record.live ? `${record.tableName} [${record.sourceLabel}]` : record.tableName || record.clientLabel;
+    // Only a table that can be found again after a restart has the type of the tabs that come back (db/restored-tables.js).
+    const panel = given ?? v.window.createWebviewPanel(record.address ? SAVED_TABLE : 'rocketbrain.tableData', title,
       { viewColumn: v.ViewColumn?.Active, preserveFocus: false },
       { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [v.Uri.joinPath(this.context.extensionUri, 'dist')] });
+    if (given) given.title = title;
     if (record.live && v.ThemeIcon) panel.iconPath = new v.ThemeIcon(/view/iu.test(record.tableKind ?? '') ? 'eye' : 'table');
     const entry = { panel, id, ready: false };
     this.tablePanels.set(id, entry);
@@ -1132,7 +1137,7 @@ class ResultsView {
       if (active && record.live) this.followTable(record);
       void v.commands?.executeCommand?.('setContext', 'rocketbrain.navigationPath', active ? JSON.stringify(tablePath(record)) : undefined);
     };
-    locate(true);
+    if (!given || given.active) locate(true);
     panel.onDidChangeViewState?.(event => locate(event.webviewPanel.active));
     panel.onDidDispose?.(() => locate(false));
     // A table with a connection of its own has the toolbar, the paging and the grid of a console result.
@@ -1408,11 +1413,11 @@ class ResultsView {
     return next;
   }
   /** The tab of a table that has a connection of its own (live-table.js). `pager` reads its pages. */
-  beginLiveTable({ key, table, schema, kind, sql, source, clientId, dialect, pager }) {
+  beginLiveTable({ key, table, schema, kind, sql, source, clientId, dialect, address, panel, pager }) {
     const id = this.begin(sql, source, { dialect, readOnly: false, table, tableKey: key, surface: 'table' }), record = this.history.find(item => item.id === id);
-    Object.assign(record, { live: true, tableSchema: schema, tableKind: kind, clientLabel: `${record.clientLabel} [${record.sourceLabel}]`, ...(clientId && { clientId }) });
+    Object.assign(record, { live: true, tableSchema: schema, tableKind: kind, clientLabel: `${record.clientLabel} [${record.sourceLabel}]`, ...(clientId && { clientId }), ...(address && { address }) });
     this.pageFetchers.set(record, pager);
-    try { this.openTablePanel(id); } catch (error) { this.dropTableResult(id); throw error; }
+    try { this.openTablePanel(id, panel); } catch (error) { this.dropTableResult(id); throw error; }
     return id;
   }
   /** The data source of an open table was given another name. */

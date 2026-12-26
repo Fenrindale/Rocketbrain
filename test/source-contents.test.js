@@ -122,6 +122,10 @@ test('a file that cannot be understood counts as never read, stays, and gives wa
   const [file] = await schemas(), whole = JSON.parse(await textOf(file)), good = await fs.promises.readFile(file), pack = change => zlib.gzipSync(JSON.stringify({ ...whole, ...change }));
   const cases = { 'cut off': good.subarray(0, good.length - 20), 'no gzip': Buffer.from('{"format":'), empty: Buffer.alloc(0), 'another version': pack({ version: 2 }), 'another format': pack({ format: 'rocketbrain-outline' }), 'another schema': pack({ schema: 'stock' }),
     'the catalog of another schema': pack({ catalog: { ...whole.catalog, database: 'stock' } }), 'another source': pack({ source: hash(TWO) }), 'another server': pack({ target: hash('else') }), 'no tables': pack({ catalog: { database: 'shop' } }), 'no mark': pack({ started: undefined }) };
+  // In the right frame, but not what the rows of Database Explorer count on.
+  const [table] = whole.catalog.tables, inCatalog = change => pack({ catalog: { ...whole.catalog, ...change } }), inTable = change => inCatalog({ tables: [{ ...table, ...change }] });
+  Object.assign(cases, { 'no table': inCatalog({ tables: [null] }), 'a table without a name': inTable({ name: 7 }), 'an index without columns': inTable({ indexes: [{ name: 'i' }] }), 'a foreign key without columns': inTable({ foreignKeys: [{ name: 'f' }] }), 'columns that are words': inTable({ columns: ['id'] }),
+    'no list of triggers': inCatalog({ triggers: null }), 'no list of routines': inCatalog({ routines: null }), 'a word for the objects that are gone': inCatalog({ refresh: { staleObjects: 'all' } }) });
   for (const [name, bytes] of Object.entries(cases)) {
     await fs.promises.writeFile(file, bytes); store = start();
     assert.equal(await store.schema(source, 'shop'), undefined, name); assert.equal(await store.has(source, 'shop'), false, `${name}: known after the look`); assert.equal(store.peek(source, 'shop'), undefined, name);

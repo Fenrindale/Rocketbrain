@@ -18,7 +18,7 @@ const EDIT = 'rocketbrain.db.tree.editData', MOVED = /^error: (?:Rocketbrain: )?
 
 /** A window with the data sources A and B. `since(mark(), wanted)`: the statements that were sent meanwhile, as 'C: SELECT ...'. */
 async function start(t, more = {}) {
-  const log = [], servers = Object.fromEntries(Object.keys(PORTS).map(name => [name, schemaServer(SCHEMAS, { answer: sql => {
+  const log = [], servers = Object.fromEntries(Object.keys(PORTS).map(name => [name, schemaServer(structuredClone(SCHEMAS), { answer: sql => {
     log.push(`${name}: ${sql}`); return /^SELECT [^@]*FROM (?:`?\w+`?\.)?`?trees/su.test(sql) ? [[1, `row of ${name}`]] : /^SHOW CREATE TABLE/u.test(sql) ? [['trees', `CREATE TABLE \`trees\` (\n  \`c0\` int NOT NULL COMMENT 'text of ${name}'\n) ENGINE=InnoDB`]] : undefined;
   } })]));
   t.mock.method(require('mysql2'), 'createConnection', options => servers[Object.keys(PORTS).find(name => PORTS[name] === options.port)].createConnection(options));
@@ -105,18 +105,66 @@ test('SQL Generator and Dump to DDL of a data source write nothing of the one th
   const { window, trees, mark, since } = await start(t); await window.refresh('A'); const row = await trees('A');
   await window.onRow('rocketbrain.db.tree.sqlGenerator', row); const shown = generated.at(-1), [object] = (await window.treeObjects.dumpOf(row)).objects;
   assert.match(await shown.generate({ mode: 'create' }), /text of A/u); assert.match(await object.write({}), /text of A/u);
-  await window.refresh('B'); const from = mark(), CHANGED = /^The selected database catalog is disconnected or changed\. Refresh and select it again\.$/u;
-  for (const work of [() => shown.generate({ mode: 'create' }), () => shown.generate({ mode: 'truncate' }), () => object.write({})]) await assert.rejects(async () => work(), error => CHANGED.test(error.message));
-  assert.deepEqual(since(from, /SHOW CREATE/u), []);
+  // They go on after another source was connected: each text is asked of the server of its own source.
+  for (const [work, wanted] of [[() => shown.generate({ mode: 'create' }), /text of A/u], [() => shown.generate({ mode: 'truncate' }), /^truncate table trees;/u], [() => object.write({}), /text of A/u]]) {
+    await window.refresh('B'); const from = mark(); assert.match(await work(), wanted); assert.deepEqual(since(from, /SHOW CREATE/u).filter(line => !line.startsWith('A: ')), []);
+  }
 });
 
 test('a command with a row works on the data source of the row, not on the one that is connected', { timeout: 60000 }, async t => {
-  const { window, trees, mark, since } = await start(t); await window.refresh('A'); const row = await trees('A'); await window.refresh('B'); const from = mark();
-  for (const command of ['rocketbrain.openTableSnapshot', 'rocketbrain.db.refreshObjectMetadata', 'rocketbrain.openTable']) {
-    const { said } = await window.watch(() => window.run(command, row)); await window.settled(); assert.match(said.join('\n'), /changed/u, command);
+  const { window, trees, mark, since } = await start(t); await window.refresh('A'); const row = await trees('A');
+  // Both hand on the bare name of the table, so the source of the row comes to the front for them.
+  for (const command of ['rocketbrain.openTableSnapshot', 'rocketbrain.db.refreshObjectMetadata']) {
+    await window.refresh('B'); await window.settled(); const from = mark(); await window.watch(() => window.run(command, row)); await window.settled();
+    assert.equal(window.database.activeConnectionProfile().name, 'A', command); const asked = since(from, /trees|information_schema/u); assert.ok(asked.length > 0 && asked.every(line => line.startsWith('A: ')), command);
   }
-  assert.deepEqual(since(from, /trees/u), []);
+  await window.refresh('B'); await window.settled(); const from = mark();
   await window.watch(async () => window.run('rocketbrain.db.refreshObjectMetadata', await trees('B'))); assert.ok(since(from, /information_schema/u).every(line => line.startsWith('B: ')));
+  // The rows of a table are not asked of the source in front: that of the row is connected for them.
+  assert.deepEqual(await window.table(() => window.run('rocketbrain.openTable', row)), { at: 'A / app / trees', rows: [['1', 'row of A']] }); assert.deepEqual(since(from, /FROM trees/u), ['A: SELECT t.* FROM trees t LIMIT 501']);
+});
+
+test('rows for an import or a copy go to the server the window was opened for, or nowhere', { timeout: 90000 }, async t => {
+  const { window, change, mark, since, trees } = await start(t), { vscode, editor } = window, folder = await fs.mkdtemp(path.join(require('node:os').tmpdir(), 'rocketbrain-which-')), file = path.join(folder, 'rows.csv'); t.after(() => fs.rm(folder, { recursive: true, force: true }));
+  await fs.writeFile(file, 'c0,c1\n2,second\n'); let during = async () => {}; vscode.window.showOpenDialog = async () => { await during('dialog'); return [vscode.Uri.file(file)]; };
+  const said = /The settings of this data source were changed\. Select the object again\./u, columns = [{ name: 'c0', type: 'int', from: 'c0' }];
+  for (const [command, moment] of [['importFiles', 'dialog'], ['importFiles', 'asked'], ['importFiles', 'answered'], ['copyTable', 'answered'], ['importFiles', 'never']]) await t.test(`${command}, changed: ${moment}`, async () => {
+    await change('A', { port: PORTS.A }); assert.deepEqual(await window.refresh('A'), []); const row = await trees('A'), told = [], id = window.idOf('A'); during = async at => { if (at === moment) { await change('A', { port: PORTS.C }); await window.refresh('B'); } };
+    editor.answers.set('rocketbrain.desktop.importData', async ({ id: number, from: [from], to = { source: id, schema: 'app' } }) => {
+      const ask = async (action, more) => { const answer = await window.run('rocketbrain.db.tree.transfer', { id: number, action, ...more }); if (answer.error) told.push(answer.error); return answer; };
+      await ask('places'); await during('asked'); if (command === 'importFiles' && (await ask('target', { from, to: { source: id, schema: 'app' }, name: 'arrivals' })).error) return undefined;
+      await during('answered'); return { list: [{ from: { ...from, header: true }, to: { source: id, schema: 'app', table: 'arrivals', existing: false, columns } }] };
+    });
+    const from = mark(), { said: messages } = await window.watch(() => window.onRow(`rocketbrain.db.tree.${command}`, row)); await window.settled();
+    const writes = since(from, /^[ABC]: (?:create|insert|drop)/iu), all = [...told, ...messages].join('\n');
+    if (moment === 'never') { assert.deepEqual(writes.map(line => line.slice(0, 15)), ['A: create table', 'A: insert into ']); assert.doesNotMatch(all, said); return; }
+    assert.deepEqual(writes, []); assert.match(all, said);
+  });
+});
+
+test('a definition of a schema that somebody else dropped is an error, and the clipboard keeps its text', { timeout: 60000 }, async t => {
+  const { window, servers } = await start(t), { vscode } = window; await window.refresh('A'); await window.schemaCatalog.select(['app', 'other'], window.idOf('A')); await window.settled(); await window.refresh('A'); await window.refresh('B');
+  const ways = [['other'], ['other', 'tables']], names = ['copyDdl', 'copyOriginalDdl', 'ddlToConsole'], rows = await Promise.all(ways.map(way => window.row('A', ...way))); vscode.env.clipboard.text = 'before';
+  const press = async (name, row) => { const before = vscode.window.activeTextEditor, { said } = await window.watch(() => window.onRow(`rocketbrain.db.tree.${name}`, row)); assert.deepEqual([vscode.env.clipboard.text, vscode.window.activeTextEditor === before], ['before', true], name); return said; };
+  servers.A.schemas.other = []; for (const row of rows) for (const name of names) assert.deepEqual(await press(name, row), ['error: There is nothing here to generate a definition of.'], name);
+  delete servers.A.schemas.other; for (const row of rows) for (const name of names) assert.deepEqual(await press(name, row), ['error: The schema other is not on the server any more. Refresh the data source in Database Explorer.'], name);
+});
+
+test('a statement that a row writes into a console means the table of the row, also when the console works in another schema', { timeout: 90000 }, async t => {
+  for (const sessionControl of [undefined, 'shared-introspection', 'single-shared']) await t.test(`sessions: ${sessionControl ?? 'as they are by default'}`, async t => {
+    const { window, trees } = await start(t, sessionControl && { sessionControl }), { vscode, editor } = window; await window.refresh('A'); vscode.SnippetString = class { constructor(value) { this.value = value; } };
+    const document = await window.console('A', 'select 1;'); await window.execute(document); const inserted = [], { showTextDocument } = vscode.window;
+    vscode.window.showTextDocument = async (...values) => { const shown = await showTextDocument(...values); shown.insertSnippet = async ({ value }) => { inserted.push(value); return true; }; return shown; };
+    const template = async () => { const { said } = await window.watch(async () => window.onRow('rocketbrain.db.tree.deleteRows', await trees('A'))); return [inserted.splice(0), said]; };
+    const shared = Boolean(sessionControl), text = name => [[`\ndelete\nfrom \${1:${name}}\nwhere$2;`], []];
+    assert.deepEqual(await template(), text(shared ? 'app.trees' : 'trees'), 'another console can take a common session elsewhere');
+    const observed = await window.run('rocketbrain.consoleToolbar.schemaState', document.uri); await window.run('rocketbrain.consoleToolbar.setSchema', { resource: document.uri, observed, schema: 'other' });
+    assert.equal(window.database.editorSource(document.uri).database, 'other'); assert.deepEqual(await template(), text('app.trees'));
+    // A new console has a session of its own, or the common one.
+    editor.answers.set('rocketbrain.desktop.statements', ({ texts }) => ({ key: Object.keys(texts)[0], text: Object.values(texts)[0], console: true }));
+    const { said } = await window.watch(async () => window.onRow('rocketbrain.db.tree.drop', await trees('A'))); assert.deepEqual(said, []);
+    assert.equal(vscode.window.activeTextEditor.document.getText(), `${shared ? 'use app;\n\n' : ''}drop table trees;\n`);
+  });
 });
 
 test('a data source that was renamed has its new name in the windows and data tabs that are opened then', { timeout: 60000 }, async t => {

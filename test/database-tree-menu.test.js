@@ -3,6 +3,7 @@
 const test = require('node:test'), assert = require('node:assert/strict'), path = require('node:path');
 const { buildSync } = require('esbuild');
 const recorded = require('./fixtures/database-tree-menus.json');
+const { ROW_COMMANDS } = require('../src/db/live-row');
 
 const bundle = file => {
   const code = buildSync({ entryPoints: [path.join(__dirname, '..', 'desktop', 'workbench', file)], bundle: true, write: false, format: 'cjs', platform: 'node', external: ['vs/*'] }).outputFiles[0].text, module = { exports: {} };
@@ -61,7 +62,31 @@ test('SQL Generator is on where DataGrip had it on, for the rows of every engine
   const generator = place => menus.get(place).items.find(item => item.t === 'SQL Scripts')?.s?.find(item => item.t === 'SQL Generator…');
   for (const place of ['sqlite.schema', 'sqlite.tables', 'sqlite.views', 'sqlite.table', 'sqlite.view', 'mysql.schema', 'mysql.tables', 'mysql.views', 'mysql.table', 'mysql.view']) assert.equal(generator(place).c, 'rocketbrain.db.tree.sqlGenerator', place);
   for (const place of ['sqlite.column', 'sqlite.index', 'sqlite.trigger', 'mysql.column', 'mysql.routine']) assert.equal(generator(place)?.c, undefined, place);
-  // The SQLite menus also serve the rows of JDBC drivers, and a schema other than the one connected keeps it off.
-  assert.doesNotMatch(generator('sqlite.table').e ?? '', /tree\\\.jdbc/u);
-  assert.match(generator('mysql.schema').e, /\\\.other/u);
+  // The SQLite menus also serve the rows of JDBC drivers. A schema other than the one connected has it too, as its text is asked by source and schema.
+  for (const place of ['sqlite.table', 'mysql.schema', 'mysql.table']) assert.equal(generator(place).e, undefined, place);
+});
+
+/** A row of the menu of a place, by its titles. */
+const rowOf = (place, ...titles) => { let items = menus.get(place).items, found; for (const title of titles) { found = items.find(item => item.t === title); items = found?.s ?? []; } return found; };
+test('Add Bookmark of a menu is the F11 of its row, and a folder has none', () => {
+  const places = [...menus.keys()].filter(place => /^(?:mysql|sqlite)\./u.test(place)), folders = places.filter(place => /s$/u.test(place));
+  assert.ok(folders.length > 10);
+  for (const place of places) assert.deepEqual([rowOf(place, 'Tools', 'Add Bookmark')].map(item => item && [item.k, item.c, item.e]), [folders.includes(place) ? undefined : ['F11', 'rocketbrain.db.tree.key.bookmark', undefined]], place);
+});
+
+test('Quick Documentation of a menu is on where Ctrl+Q shows something, and what F4 does on a folder is left off', () => {
+  const at = Object.fromEntries([...menus.keys()].filter(place => /^(?:mysql|sqlite)\./u.test(place)).map(place => [place, rowOf(place, 'Quick Documentation')]).filter(([, item]) => item.c).map(([place, item]) => [place, [item.c, item.e]]));
+  // A driver of another engine tells no page: its rows have the menus of SQLite.
+  const popup = ['rocketbrain.desktop.sourceDocumentation', '!(viewItem =~ /\\.tree\\.jdbc/)'], places = ['schema', 'table', 'view', 'column', 'key', 'foreignKey', 'index', 'check', 'trigger'];
+  assert.deepEqual(at, Object.fromEntries([...places, 'routine'].map(place => `mysql.${place}`).concat(places.map(place => `sqlite.${place}`)).map(place => [place, popup])));
+  for (const place of ['mysql.tables', 'sqlite.columns']) assert.equal(rowOf(place, 'Open the List').c, undefined, place);
+});
+
+test('what still works in the default schema of the connection only is off on the rows of another one, and the rest goes by its row', () => {
+  const flat = items => items.flatMap(item => item === '-' ? [] : item.s ? flat(item.s) : [item]);
+  const lines = [...menus].filter(([place]) => place.startsWith('mysql.')).flatMap(([, menu]) => flat(menu.items)).filter(item => ROW_COMMANDS[item.c]), bound = new Set();
+  // db/live-row.js refuses such a row for an action that hands on the bare name of a table.
+  for (const { t, c, e = '' } of lines) { assert.equal(/\\\.other/u.test(e), ROW_COMMANDS[c].startsWith('front'), `${t}: ${c} is ${ROW_COMMANDS[c]}`); if (/\\\.other/u.test(e)) bound.add(c.replace('rocketbrain.', '')); }
+  assert.deepEqual([...bound].sort(), ['db.tree.diagnosticFiles', 'db.tree.diagram', 'db.tree.diagramPopup', 'db.tree.generatePojos', 'db.tree.runRoutine', 'schema.compareOriginProfile']);
+  for (const place of ['mysql.table', 'mysql.view', 'sqlite.schema']) assert.equal(rowOf(place, 'Compare Schema Structure With…').c, undefined, place);
 });

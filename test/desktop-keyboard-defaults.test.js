@@ -257,7 +257,7 @@ test('DataGrip Explorer, DB Files and Gradle keys resolve only in their owning c
     listFocus: true, editorTextFocus: false, inputFocus: false,
     inQuickInput: false, inQuickOpen: false, terminalFocus: false,
     isWorkspaceTrusted: true, workspaceFolderCount: 1, webviewId: undefined,
-    'rocketbrain.mysqlConnected': true, 'rocketbrain.databaseTreePlace': 'mysql.table',
+    'rocketbrain.databaseSourceKnown': true, 'rocketbrain.databaseTreePlace': 'mysql.table',
     'rocketbrain.offlineMetadataActive': false, 'rocketbrain.db.explorer.profileSelected': false,
     'rocketbrain.db.explorer.consoleSourceSelected': false,
     'rocketbrain.connections.sourceSelected': false,
@@ -266,7 +266,7 @@ test('DataGrip Explorer, DB Files and Gradle keys resolve only in their owning c
     'rocketbrain.dbFiles.consoleSelected': true,
     'rocketbrain.dbFiles.providerConsoleSelected': false };
   const gradle = { ...database, 'rocketbrain.workspaceMode': 'intellij',
-    focusedView: 'rocketbrain.gradleProjects', 'rocketbrain.mysqlConnected': false };
+    focusedView: 'rocketbrain.gradleProjects', 'rocketbrain.databaseSourceKnown': false };
   for (const compiled of [false, true]) {
     const bindings = evaluateProfile(compiled, true);
     const resolves = (chord, state) => resolveProfileKey(bindings, chord, state);
@@ -279,10 +279,10 @@ test('DataGrip Explorer, DB Files and Gradle keys resolve only in their owning c
       ['f5', 'copyTable', ['mysql.table', 'sqlite.view', 'jdbc.table', 'mysql.keys', 'mysql.table.fixed'], ['mysql.schema', 'mysql.tables', 'sqlite.column', '']],
       ['ctrl+b', 'goToDdl', ['mysql.table', 'sqlite.index', 'jdbc.key', 'mysql.routine'], ['mysql.schema', 'sqlite.indexes', '']],
       ['ctrl+alt+shift+c', 'copyReference', ['mysql.schema', 'sqlite.column'], ['mysql.tables', '']],
-      ['ctrl+alt+shift+g', 'copyDdl', ['mysql.schema', 'mysql.triggers', 'sqlite.keys'], ['mysql.column', 'sqlite.columns', '']],
+      ...['ctrl+alt+shift+g', 'ctrl+shift+c'].map(chord => [chord, 'copyDdl', ['mysql.schema', 'mysql.triggers', 'sqlite.keys', 'jdbc.table', 'mysql.table.other'], ['mysql.column', 'sqlite.columns', '']]),
       ['ctrl+alt+shift+b', 'ddlToConsole', ['mysql.trigger', 'sqlite.tables', 'jdbc.table'], ['mysql.columns', 'sqlite.trigger', 'sqlite.triggers', '']],
       ['ctrl+f5', 'refresh', ['mysql.schema', 'sqlite.columns', 'jdbc.index.fixed'], ['']],
-      ['ctrl+alt+g', 'sqlGenerator', ['sqlite.schema', 'sqlite.tables', 'sqlite.views', 'sqlite.table', 'sqlite.view', 'sqlite.table.fixed', 'mysql.schema', 'mysql.table', 'jdbc.table', 'jdbc.views'], ['sqlite.column', 'sqlite.table.other', 'mysql.table.other', 'mysql.column', 'jdbc.index', '']]
+      ['ctrl+alt+g', 'sqlGenerator', ['sqlite.schema', 'sqlite.tables', 'sqlite.views', 'sqlite.table', 'sqlite.view', 'sqlite.table.fixed', 'mysql.schema', 'mysql.table', 'mysql.table.other', 'jdbc.table', 'jdbc.views'], ['sqlite.column', 'mysql.column', 'jdbc.index', '']]
     ]) {
       for (const place of on) assert.equal(at(chord, place), command, `${chord} on ${place}`);
       for (const place of off) assert.equal(at(chord, place), undefined, `${chord} on ${place}`);
@@ -687,6 +687,32 @@ test('Find and Replace in Files keys open the owned dialog in both workspace mod
   }
 });
 
+test('the keys of a MySQL or MariaDB source go by its own row, not by the source in front', () => {
+  const tree = { 'rocketbrain.workspaceMode': 'datagrip', focusedView: 'rocketbrain.databases', listFocus: true, isWorkspaceTrusted: true, workspaceFolderCount: 1,
+    'rocketbrain.hasDatabaseProfiles': true, 'rocketbrain.databaseTreePlace': '' };
+  const source = { ...tree, 'rocketbrain.connections.sourceSelected': true, 'rocketbrain.db.explorer.consoleSourceSelected': true }, mysql = { ...source, 'rocketbrain.db.explorer.profileSelected': true };
+  const states = {
+    'kept, nothing connected': { ...mysql, 'rocketbrain.databaseSourceKnown': true },
+    'never read, another one in front': { ...mysql, 'rocketbrain.mysqlConnected': true },
+    'SQLite, MySQL in front': { ...source, 'rocketbrain.databaseSourceKnown': true, 'rocketbrain.mysqlConnected': true },
+    'a row of a kept source': { ...tree, 'rocketbrain.databaseTreePlace': 'mysql.table', 'rocketbrain.databaseSourceKnown': true },
+    'a gray schema of a kept source': { ...tree, 'rocketbrain.databaseSourceKnown': true },
+    'no row, a source in front': { ...tree, 'rocketbrain.mysqlConnected': true }
+  };
+  const refresh = 'db.explorer.refresh', force = 'db.explorer.forceRefresh', copy = 'db.explorer.copyDdl';
+  for (const compiled of [false, true]) {
+    const bindings = evaluateProfile(compiled, true), pressed = state => ['ctrl+f5', 'ctrl+shift+f5', 'ctrl+alt+shift+g', 'ctrl+shift+c'].map(chord => resolveProfileKey(bindings, chord, state)?.replace('rocketbrain.', ''));
+    assert.deepEqual(Object.fromEntries(Object.entries(states).map(([name, state]) => [name, pressed(state)])), {
+      'kept, nothing connected': [refresh, force, copy, copy],
+      'never read, another one in front': [refresh, force, undefined, undefined],
+      'SQLite, MySQL in front': [refresh, undefined, undefined, undefined],
+      'a row of a kept source': ['db.tree.refresh', force, 'db.tree.copyDdl', 'db.tree.copyDdl'],
+      'a gray schema of a kept source': [refresh, undefined, undefined, undefined],
+      'no row, a source in front': [undefined, undefined, undefined, undefined]
+    });
+  }
+});
+
 test('test and Database Explorer keys use separate mode, focus, and selection guards', () => {
   const bindings = evaluateProfile(false);
   const find = (key, command) => bindings.find(row => row[0] === key && row[1] === command)?.[2] || '';
@@ -702,12 +728,13 @@ test('test and Database Explorer keys use separate mode, focus, and selection gu
   assert.deepEqual(JSON.parse(sqlRuns[1][3]), { files: true });
   assert.match(find('ctrl+shift+f10', 'rocketbrain.connections.selectSourceConsole'),
     /datagrip.*focusedView == rocketbrain.connections.*sourceSelected/);
-  for (const [key, command] of [
-    ['ctrl+alt+shift+g', 'rocketbrain.db.explorer.copyDdl'],
+  for (const [key, command, ...more] of [
+    ['ctrl+shift+c', 'rocketbrain.db.explorer.copyDdl', 'databaseSourceKnown'],
+    ['ctrl+alt+shift+g', 'rocketbrain.db.explorer.copyDdl', 'databaseSourceKnown'],
     ['ctrl+shift+f5', 'rocketbrain.db.explorer.forceRefresh']
   ]) {
     const when = find(key, command);
-    for (const clause of ['datagrip', 'listFocus', 'focusedView == rocketbrain.databases', 'mysqlConnected']) {
+    for (const clause of ['datagrip', 'listFocus', 'focusedView == rocketbrain.databases', 'profileSelected', ...more]) {
       assert.ok(when.includes(clause), `${key} lacks ${clause}`);
     }
   }
@@ -770,7 +797,7 @@ test('DataGrip DDL keys use source and table scope observed in Database Explorer
     row[1] === 'rocketbrain.db.explorer.copyDdl');
   const console = bindings.find(row => row[0] === 'ctrl+alt+shift+b' &&
     row[1] === 'rocketbrain.db.tree.ddlToConsole');
-  assert.match(copy?.[2] ?? '', /rocketbrain\.connections\.sourceSelected/);
+  assert.match(copy?.[2] ?? '', /rocketbrain\.db\.explorer\.profileSelected/);
   assert.match(console?.[2] ?? '', /rocketbrain\.databaseTreePlace/);
   assert.doesNotMatch(console?.[2] ?? '', /rocketbrain\.connections\.sourceSelected/);
 });
@@ -1090,7 +1117,7 @@ test('DataGrip Database Explorer Ctrl+Q opens the selected object in Documentati
   assert.match(explorer, /rocketbrain\.workspaceMode == datagrip/u);
   assert.match(explorer, /listFocus && !editorTextFocus/u);
   assert.match(explorer, /focusedView == rocketbrain\.databases/u);
-  assert.match(explorer, /rocketbrain\.mysqlConnected && !rocketbrain\.offlineMetadataActive/u);
+  assert.match(explorer, /rocketbrain\.databaseTreePlace =~ .*mysql/u);
   assert.match(explorer, /isWorkspaceTrusted/u);
   const sqlWindow = rows.find(([, command]) => command === 'rocketbrain.sql.documentationToolWindow')?.[2];
   assert.match(sqlWindow, /editorTextFocus/u);
@@ -1229,7 +1256,7 @@ test('DB tree and text editor shortcuts have disjoint scope and preserve results
   const savedView = '(focusedView == rocketbrain.databases || focusedView == rocketbrain.connections)';
   expect('rocketbrain.connections.openFocusedDatabaseObject', 'f4', ...tree, 'focusedView == rocketbrain.databases');
   expect('rocketbrain.sql.openTableData', 'f4', ...text, 'editorLangId == sql', 'rocketbrain.sqlToolbarActiveCatalog');
-  expect('rocketbrain.db.explorer.refresh', 'ctrl+f5', ...tree, '(rocketbrain.mysqlConnected || rocketbrain.db.explorer.consoleSourceSelected)', 'focusedView == rocketbrain.databases');
+  expect('rocketbrain.db.explorer.refresh', 'ctrl+f5', ...tree, '(rocketbrain.databaseSourceKnown || rocketbrain.db.explorer.consoleSourceSelected)', 'focusedView == rocketbrain.databases');
   expect('rocketbrain.schemaCatalog.refresh', 'ctrl+f5', ...tree, 'rocketbrain.mysqlConnected', 'focusedView == rocketbrain.schemaCatalog');
   // Deactivate has a key only while the source of the chosen row is connected, connecting or read.
   expect('rocketbrain.connections.disconnectSelectedSource', 'ctrl+f2', ...tree, savedView, 'rocketbrain.databaseSourceConnected');

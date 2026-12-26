@@ -321,11 +321,13 @@ test('Deactivate ends a read at once, and what was read until then stays', async
 test('Deactivate asks where work would be lost, and closes consoles and data tabs too', async () => {
   const { sources, state, sessions, servers, ids: { a, b } } = fakeSources({ servers: two }); await sources.connect(a); const risks = [], own = { db: {}, connected: true };
   sessions.push({ sourceId: a, id: 'console-1', kind: 'console', inTransaction: true, editors: 2, ...own }, { sourceId: a, id: 'table-1', kind: 'table', ...own }, { sourceId: b, id: 'console-2', kind: 'console', inTransaction: true, ...own });
-  assert.deepEqual(await sources.disconnect(a, { confirm: async risk => { risks.push(risk); return false; } }), { state: 'retained' }); assert.deepEqual([risks, state.mysql, sessions.length, servers.a.open.size], [[{ inTransaction: true, outcomeUnknown: false, editorCount: 2 }], true, 3, 1]);
+  assert.deepEqual(await sources.disconnect(a, { confirm: async risk => { risks.push(risk); return false; } }), { state: 'retained' }); assert.deepEqual([risks, state.mysql, sessions.length, servers.a.open.size], [[{ inTransaction: true, outcomeUnknown: false, editorCount: 2, hasDraft: false }], true, 3, 1]);
   assert.deepEqual(await sources.disconnect(a), { state: 'retained' }, 'without somebody to ask nothing is lost');
   await assert.rejects(sources.disconnect(a, { confirm: async () => { sessions[1].inTransaction = true; return true; } }), /sessions changed. Review the disconnect again/); assert.equal(servers.a.open.size, 1);
   sessions[0].busy = true; await assert.rejects(sources.disconnect(a), /Finish the database operation/); sessions[0].busy = false; sources.record(a).work.add('schema-ddl'); await assert.rejects(sources.disconnect(a), /Finish the database operation/); sources.record(a).work.clear();
   assert.deepEqual(await sources.disconnect(a, { confirm: async () => true }), { state: 'disconnected', activeCatalog: true, sessionsClosed: 2 }); assert.deepEqual([sessions.map(({ id }) => id), servers.a.open.size], [['console-2'], 0]);
+  // Changes in a data tab that nobody submitted are work as well.
+  Object.assign(sessions[0], { inTransaction: false, hasDraft: true }); assert.deepEqual(await sources.disconnect(b, { confirm: async risk => { risks.push(risk); return false; } }), { state: 'retained' }); assert.deepEqual(risks.at(-1), { inTransaction: false, outcomeUnknown: false, editorCount: 0, hasDraft: true });
   assert.deepEqual([sources.phaseOf(b), sources.stateOf(b).tree, sources.stateOf(b).session], ['connected', false, true], 'a console alone is a connection of the source'); assert.deepEqual(await sources.disconnect(b, { confirm: async () => true }), { state: 'disconnected', activeCatalog: false, sessionsClosed: 1 }); assert.equal(sources.phaseOf(b), 'never');
 });
 

@@ -41,7 +41,17 @@ function detailOf(kind, item) {
 }
 const nameOf = (kind, item) => item.name ?? `${kind === 'foreign key' ? 'foreign-key' : kind} #${item.number}`;
 
-function createTreeRows(vscode, options = () => defaults) {
+/**
+ * What a part of a table is called in an id: by its name, or by its number where it has none. A name of digits only stands in quotes, as up to 0.498.0 a
+ * number there was the place of the part, and colours were saved with it.
+ */
+function partName(item) { const name = item.name ?? `~${item.number}`; return /^\d+$/u.test(name) ? JSON.stringify(name) : name; }
+
+/**
+ * partsByName: the ids of columns, keys and the like go by their names, so they stay when another one comes before them, and each has `part`, which tells it
+ * from the others of its table. Without it they go by their places. renamed([[id by place, id by name]]) tells which rows got another id, each time some are made.
+ */
+function createTreeRows(vscode, options = () => defaults, { partsByName = false, renamed = () => {} } = {}) {
   const visible = kind => !options().hiddenKinds.includes(kind);
   /** A row with the rows below it. `children` is asked when the row is opened. */
   function row(parent, label, { id, kind, icon, description, tooltip, children, ...more }) {
@@ -57,10 +67,22 @@ function createTreeRows(vscode, options = () => defaults) {
   }
   const folder = (parent, label, count, more) => row(parent, label, { id: label, kind: 'source-folder', icon: 'folder', description: count ? String(count) : undefined, ...more });
 
-  function element(parent, kind, item, at, owner) {
+  function element(parent, kind, item, id, owner, more) {
     const detail = options().commentsInsteadOfDetails ? item.comment || undefined : [owner ? `on ${owner}` : '', detailOf(kind, item)].filter(Boolean).join(' ');
     const icon = kind === 'column' ? item.primaryKey ? 'key' : item.foreignKey ? 'references' : ICONS.column : ICONS[kind];
-    return row(parent, nameOf(kind, item), { id: `${kind}:${at}`, kind: 'source-element', icon, description: detail, elementKind: kind, element: item, owner, ...item.row });
+    return row(parent, nameOf(kind, item), { id, kind: 'source-element', icon, description: detail, elementKind: kind, element: item, owner, ...more, ...item.row });
+  }
+  /** The rows of all parts of one kind below a row. `owners`: the table of each one, where they are of several. */
+  function parts(parent, kind, items, owners = []) {
+    const places = items.map((_, at) => `${kind}:${at}`); if (!partsByName) return items.map((item, at) => element(parent, kind, item, places[at], owners[at]));
+    const seen = new Set(), made = items.map((item, at) => {
+      const owner = owners[at], own = partName(item), idOf = name => `${kind}:${owner === undefined ? name : JSON.stringify([owner, name])}`; let name = own;
+      // MariaDB gives the check of a column the name of the column, which a check of the table may have too.
+      for (let more = 2; seen.has(idOf(name)); more++) name = `${own} ${more}`;
+      seen.add(idOf(name)); return element(parent, kind, item, idOf(name), owner, { part: `${kind}:${name}` });
+    });
+    renamed(made.map(({ id }, at) => [`${parent.id}/${places[at]}`, id]));
+    return made;
   }
   /** The folders in a table, or its elements themselves when they are not grouped. */
   function elements(parent, detail, only) {
@@ -68,8 +90,8 @@ function createTreeRows(vscode, options = () => defaults) {
     for (const [kind, label] of ELEMENTS) {
       if (!visible(kind) || only && !only.includes(kind)) continue;
       const items = detail[FIELDS[kind]] ?? [];
-      if (!objectElements) found.push(...items.map((item, at) => element(parent, kind, item, at)));
-      else if (items.length || showEmptyGroups && !RARE.has(kind)) found.push(folder(parent, label, items.length, { elementKind: kind, children: self => items.map((item, at) => element(self, kind, item, at)) }));
+      if (!objectElements) found.push(...parts(parent, kind, items));
+      else if (items.length || showEmptyGroups && !RARE.has(kind)) found.push(folder(parent, label, items.length, { elementKind: kind, children: self => parts(self, kind, items) }));
     }
     return found;
   }
@@ -96,7 +118,7 @@ function createTreeRows(vscode, options = () => defaults) {
     });
     return rows;
   }
-  const sorted = objects => [...objects].sort((one, other) => order(options())(one.name, other.name));
+  const sorted = objects => [...objects].sort((one, other) => order(options())(one.name, other.name)), byLabel = (one, other) => order(options())(String(one.label), String(other.label));
 
   function objectRows(parent, schema) {
     const { groupSchemaObjects, showEmptyGroups, elementsUnderSchema } = options(), found = [], shown = schema.objects.filter(object => visible(object.kind));
@@ -113,7 +135,7 @@ function createTreeRows(vscode, options = () => defaults) {
       const all = [];
       for (const object of sorted(objects)) for (const item of (await object.details())[FIELDS[kind]] ?? []) all.push({ owner: object.name, item });
       all.sort((one, other) => Number(other.item.primary ?? 0) - Number(one.item.primary ?? 0) || order(options())(nameOf(kind, one.item), nameOf(kind, other.item)));
-      return all.map(({ owner, item }, at) => element(self, kind, item, at, owner));
+      return parts(self, kind, all.map(({ item }) => item), all.map(({ owner }) => owner));
     } }));
   }
   /** The time a schema was read, as the original writes it behind the name. */
@@ -123,7 +145,7 @@ function createTreeRows(vscode, options = () => defaults) {
   }
   function serverRows(parent, server) {
     return SERVER.filter(([kind, label]) => visible(kind) && server[label]?.length).map(([kind, label]) =>
-      folder(parent, label, server[label].length, { children: self => server[label].map((item, at) => element(self, kind, item, at)) }));
+      folder(parent, label, server[label].length, { children: self => server[label].map((item, at) => element(self, kind, item, `${kind}:${at}`)) }));
   }
   /** The rows below a data source. `outline` is { schemas: [{ name, objects }], server, loadedAt }. */
   function outlineRows(parent, outline) {
@@ -134,7 +156,7 @@ function createTreeRows(vscode, options = () => defaults) {
     else found.push(...serverRows(parent, outline.server));
     return found;
   }
-  return { row, folder, elements, outlineRows, objectRows, schemaElements, prefixed, visible, sorted };
+  return { row, folder, elements, outlineRows, objectRows, schemaElements, prefixed, visible, sorted, byLabel };
 }
 
 module.exports = { createTreeRows, detailOf, kindOf, KINDS, ELEMENTS };

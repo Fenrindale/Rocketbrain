@@ -18,8 +18,11 @@ function partOf(model, target) {
   return found && { kind: kind === 'indexes' && model.keys.includes(found) ? 'keys' : kind, id: found.id };
 }
 
-/** The Create and Modify window of tables and views. The window holds the changed object; the statements for it are written here. */
-function createTableEditor({ execute, newConsole, withProgress, say }) {
+/**
+ * The Create and Modify window of tables and views. The window holds the changed object; the statements for it are written here.
+ * `unannounced(id, work)` keeps the balloon of a failure away that the window shows itself (source-states.js).
+ */
+function createTableEditor({ execute, newConsole, withProgress, say, unannounced = (_id, work) => work() }) {
   const windows = new Map(), loading = new Set();
   // A key that is pressed again while the structure is being read does not open a second window.
   async function once(source, what, work) {
@@ -50,7 +53,7 @@ function createTableEditor({ execute, newConsole, withProgress, say }) {
   async function openView(source, { schema, name }) {
     const before = name === undefined ? undefined : await once(source, ['view', schema, name], () => source.viewModel({ schema, name }));
     if (name !== undefined && !before) return { state: 'opening' };
-    return show({ source, schema, before, view: true }, String(++count), 'rocketbrain.desktop.viewEditor', { family: source.family, name: before?.name ?? 'view_name', definer: before?.definer ?? '', source: before?.source ?? 'select * from my_table' });
+    return show({ source, schema, before, view: true }, String(++count), 'rocketbrain.desktop.viewEditor', { family: source.family, place: `${schema} [${source.name}]`, name: before?.name ?? 'view_name', definer: before?.definer ?? '', source: before?.source ?? 'select * from my_table' });
   }
   async function show(entry, id, command, request) {
     const { source } = entry;
@@ -72,7 +75,7 @@ function createTableEditor({ execute, newConsole, withProgress, say }) {
       const entry = found(id), { source } = entry, list = changes(entry, model, settings, true);
       if (!list.length) return { state: 'unchanged' };
       source.assertCurrent();
-      const outcome = await withProgress(entry.before ? `Modify ${(entry.before.table ?? entry.before).name}` : `Create ${(model.table ?? model).name}`, signal => source.run(list, { signal }));
+      const outcome = await withProgress(entry.before ? `Modify ${(entry.before.table ?? entry.before).name}` : `Create ${(model.table ?? model).name}`, signal => unannounced(source.id, () => source.run(list, { signal })));
       if (!outcome.failure) return { state: 'applied' };
       // SQLite takes all statements back when one fails.
       if (!outcome.completed || source.family === 'sqlite') return { error: outcome.failure.message };

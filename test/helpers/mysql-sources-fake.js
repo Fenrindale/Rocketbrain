@@ -16,11 +16,13 @@ const wrongPassword = () => serviceError('ER_ACCESS_DENIED_ERROR', 'MySQL reject
 const lost = () => serviceError('PROTOCOL_CONNECTION_LOST', 'The database connection was lost. Reconnect this console explicitly; a write may have completed.');
 const readTooLong = () => serviceError('ROCKETBRAIN_TIMEOUT', 'The query exceeded 120000 ms.');
 
-/** A catalog as MysqlService.metadata() gives it. `tables`: names, or whole tables. */
+/** A catalog as MysqlService.metadata() gives it. `tables`: names, or whole tables, and also { name, kind: 'procedure' | 'function' | 'trigger', table } for what else a schema has. */
 function catalogOf(database, tables = [], more) {
   const objects = tables.map(table => typeof table === 'string' ? { name: table } : table).map(table => ({ kind: 'table', columns: [{ name: 'id', type: 'int', primaryKey: true, nullable: false, ordinal: 1 }], indexes: [], foreignKeys: [], checks: [], ...table }));
   return { database, revision: 1, scope: 'database', complete: true, dialect: 'mariadb', serverVersion: '11.4.4-MariaDB', sqlMode: ['STRICT_TRANS_TABLES'], tableNameCaseSensitive: true, semanticContextObserved: true,
-    tables: objects.filter(({ kind }) => kind === 'table'), views: objects.filter(({ kind }) => kind === 'view'), routines: [], triggers: [], coverage: { tables: 'loaded', columns: 'loaded', indexes: 'loaded', foreignKeys: 'loaded', checks: 'loaded' }, warnings: [], ...more };
+    tables: objects.filter(({ kind }) => kind === 'table'), views: objects.filter(({ kind }) => kind === 'view'), routines: objects.filter(({ kind }) => ['procedure', 'function'].includes(kind)).map(({ name, kind }) => ({ name, type: kind.toUpperCase() })),
+    triggers: objects.filter(({ kind }) => kind === 'trigger').map(({ name, table }) => ({ name, table, timing: 'BEFORE', event: 'INSERT' })),
+    coverage: { tables: 'loaded', columns: 'loaded', indexes: 'loaded', foreignKeys: 'loaded', checks: 'loaded', routines: 'loaded', triggers: 'loaded' }, warnings: [], ...more };
 }
 
 /**

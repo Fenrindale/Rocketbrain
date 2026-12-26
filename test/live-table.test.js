@@ -5,7 +5,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { tableStatement, sortColumns, fieldChoices } = require('../src/live-table');
+const { LiveConsoleService } = require('../src/db/live/console-service');
 const { MysqlTables } = require('../src/db/live/mysql-tables');
+const { createSqliteSource } = require('../src/db/live/sqlite-source');
 const { tablesOf, tablePage, runtime } = require('./helpers/live-table');
 const { mariaService } = require('./helpers/result-console');
 
@@ -50,6 +52,14 @@ test('the last page of a table ends with its last row, also where large values e
   await host.fetchResultPage(record, -500, 500);
   assert.deepEqual([record.result.rows.length, Number(record.result.rows.at(-1)[0]), record.result.truncated, record.result.startRow, record.countedRows], [read, 400, false, 401 - read, 400]);
   assert.deepEqual(output().slice(-3), ['SELECT COUNT(*) FROM wide t ', 'SELECT t.* FROM wide t LIMIT 501', `SELECT t.* FROM wide t LIMIT 501 OFFSET ${400 - read}`]);
+});
+
+test('a table in a session that consoles use too is read and changed under the name of its schema', async t => {
+  // A console may have taken the session to another schema by the time the rows are read again or the changes are sent.
+  const { open, output, send, read } = await tablesOf(t, { service: file => Object.assign(new LiveConsoleService(createSqliteSource({ file })), { needsSchema: true }) }), record = await open();
+  assert.deepEqual([record.error, record.result.edit.name, output()], [undefined, 'main.big', ['(connected) SELECT t.* FROM main.big t LIMIT 11']]);
+  await send(record, 'submitChanges', { modelId: record.result.edit.modelId, changes: { updates: [{ rowId: record.result.edit.rowIds[0], values: { label: { kind: 'value', text: 'new' } } }], inserts: [], deletes: [] } });
+  assert.deepEqual([record.gridError, read('select label from big where n = 1'), output().filter(text => text.startsWith('UPDATE'))], [undefined, ['new'], ["UPDATE main.big SET label = 'new' WHERE n = 1"]]);
 });
 
 test('Export Data reads every row of an open MySQL or MariaDB table', async t => {
@@ -390,6 +400,14 @@ test('a condition that fails once more stays in the field of a table that could 
   // Enter on its way while the host reads the same rows again: it is answered as well, behind them.
   const arrive = holdMessages(), release = hold(); await page.click('#table-where'); await page.keyboard.press('Control+a'); await enter('goneas > 5'); const again = tables.open({ key: 'big', where: 'alsogone > 3' }); arrive(); await settled(); assert.equal(record.state, 'running'); release(); await again; await settled(); assert.match(record.error, /goneas/u); assert.deepEqual(await texts(), ['goneas > 5', '']);
   await page.click('#table-where'); await page.keyboard.press('Control+a'); await enter('n > 3'); await settled(); assert.deepEqual([record.state, record.result.rows.length, await texts(), errors], ['done', 10, ['n > 3', ''], []]);
+});
+
+test('Enter in WHERE while the table is still connected stays in the field when that fails, and Load Data takes it', { skip: runtime.skip, timeout: 90000 }, async t => {
+  let opened = 0, door, isDown = true; const service = file => { const own = new LiveConsoleService(createSqliteSource({ file })), { openSession } = own; own.openSession = async (...given) => { opened++; await door?.promise; if (isDown) throw Error('The server is away.'); return openSession.apply(own, given); }; return own; };
+  const { record, page, errors, settled, texts, enter, send } = await tablePage(t, { service }); assert.deepEqual([record.state, record.error, opened], ['error', 'The server is away.', 1]);
+  door = Promise.withResolvers(); const again = send(record, 'reloadTable'); await settled(); assert.equal(record.state, 'running'); await page.click('#table-where'); await enter('n > 3'); await settled(); door.resolve(); await again; await settled(); await settled();
+  assert.deepEqual([opened, record.state, record.tableQuery.where, await texts()], [2, 'error', 'n > 3', ['n > 3', '']]); isDown = false; await send(record, 'reloadTable'); await settled();
+  assert.deepEqual([opened, record.state, record.result.rows[0][0], await texts(), errors], [3, 'done', '4', ['n > 3', ''], []]);
 });
 
 test('Enter behind Ctrl+A runs the condition and takes no choice into it', { skip: runtime.skip, timeout: 90000 }, async t => {

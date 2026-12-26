@@ -62,6 +62,9 @@ function fieldChoices(dialect, columns) {
  *
  * `memory` keeps the WHERE and ORDER BY of a table: { read(key), write(key, value) }.
  */
+/** Whether the tab of a table has changes that were not submitted, or are on their way. */
+const hasChanges = record => Boolean(record?.hasDraft || record?.review || record?.bulkDraft || record?.editBusy);
+
 class LiveTables {
   constructor({ results, grid, trusted = () => true, pageSize = () => 500, memory = { read: () => undefined, write: () => {} }, sessionsChanged = () => {} }) {
     Object.assign(this, { results, grid, trusted, pageSize, memory, sessionsChanged });
@@ -80,7 +83,7 @@ class LiveTables {
     const { key, server } = request, record = this.results.tableRecord(key), held = record ? this.tables.get(record.id) : this.kept.get(key)?.item;
     if (held && held.server !== server) {
       const { inTransaction, outcomeUnknown } = this._state(held) ?? {};
-      if (inTransaction || outcomeUnknown || record?.hasDraft || record?.review || record?.bulkDraft || record?.editBusy) {
+      if (inTransaction || outcomeUnknown || hasChanges(record)) {
         // The tab says itself what is left to do there.
         await this._open({ key });
         throw Error('This table is still open with the rows of the server its data source had before, and has changes that are not committed. Commit them or roll them back, then open the table again.');
@@ -90,13 +93,17 @@ class LiveTables {
     return this._open(request);
   }
   /** Shows the tab of a table, opens the one again that was closed with an open transaction, or makes a new one. */
-  async _open({ key, server, source, table, schema, kind, dialect, createService, openDefinition, openRelated, changed = () => {}, where, column }) {
+  async _open({ key, server, source, table, schema, kind, dialect, createService, openDefinition, openRelated, changed = () => {}, where, column, address, panel, waits = false }) {
     const existing = this.results.tableRecord(key);
     if (existing) {
+      // The table was opened anew before its tab of the last window was shown.
+      panel?.dispose();
       if (source) this.results.nameTableSource(existing.id, source.name);
       this.results.openTablePanel(existing.id);
       const item = this.tables.get(existing.id);
       if (item && where !== undefined) await this._apply(item, { where }, true);
+      // One without rows, as its server did not answer or it waits, is asked for once more.
+      else if (item && existing.state === 'error') await this._apply(item, {});
       this._choose(existing.id, column);
       return existing.id;
     }
@@ -112,7 +119,7 @@ class LiveTables {
       return { sql, run: () => this._reading(item, async () => { const result = await item.service.query(sql, { sessionId: SESSION, maxRows: 1 }); item.total = Number(result.rows[0]?.[0]); return result; }) };
     };
     const sql = this._statement(item, 0, item.limit);
-    const id = item.id = this.results.beginLiveTable({ key, table: item.table, schema: item.schema, kind: item.kind, sql, source: item.source.name, dialect: item.dialect, clientId: item.clientId, pager: {
+    const id = item.id = this.results.beginLiveTable({ key, table: item.table, schema: item.schema, kind: item.kind, sql, source: item.source.name, dialect: item.dialect, clientId: item.clientId, address, panel, pager: {
       statement: (skip, limit) => this._statement(item, skip, limit),
       fetch: (skip, limit) => this._read(item, skip, limit),
       read: (signal, each) => this._reading(item, () => item.service.readRows(this._statement(item, 0), { sessionId: SESSION, signal }, each)),
@@ -123,7 +130,7 @@ class LiveTables {
     this.tables.set(id, item);
     this._show(item);
     this._choose(id, column);
-    await this._first(item);
+    if (waits) this.results.editState(id, { state: 'error', waits: true }); else await this._first(item);
     return id;
   }
   // The page chooses the cell when it draws the rows; `at` tells one request from the next.
@@ -146,8 +153,9 @@ class LiveTables {
     if (item.connected) return;
     const { database } = await item.service.openSession(SESSION, { readOnly: false });
     Object.assign(item, { connected: true, database }); this.sessionsChanged();
-    // A table of another schema than the connection's own needs its schema in the statements. How names are written is known now as well.
-    item.name = [item.schema && database && item.schema !== database && item.schema, item.table].filter(Boolean).map(name => quoteName(name, item.dialect, item.service.naming)).join('.');
+    // A table of another schema than the connection's own needs its schema in the statements, and so does one whose session a console can take to another
+    // schema at any time. How names are written is known now as well.
+    item.name = [item.schema && (item.service.needsSchema || database && item.schema !== database) && item.schema, item.table].filter(Boolean).map(name => quoteName(name, item.dialect, item.service.naming)).join('.');
   }
   /** Reading alone begins no transaction: the one a driver opens for it in Manual mode ends with it. */
   async _reading(item, action) {
@@ -179,6 +187,8 @@ class LiveTables {
   async _first(item) {
     const { id } = item;
     try {
+      // Cancel ends the connection of the data source as well, while the tab waits for it.
+      if (!item.connected && item.service.isLate) { this.results.queryCancellations.set(this._record(id), () => item.service.cancel(SESSION)); this.results.send(); }
       await this._connect(item);
       if (WRITTEN[item.dialect]) item.list = selectList(item.dialect, (await Promise.resolve(item.service.gridTable({ table: item.table, schema: item.schema }, SESSION)).catch(() => undefined))?.columns, item.service.naming);
       if (this.tables.get(id) !== item) return;
@@ -235,8 +245,13 @@ class LiveTables {
     await this.results.whenIdle(record);
     const { next } = item;
     item.next = item.turn = undefined;
-    if (this.tables.get(item.id) === item) await this._apply(item, next);
+    if (this.tables.get(item.id) !== item) return;
+    if (this._isUnconnected(item, record)) this._keep(item, next); else await this._apply(item, next);
   }
+  /** Whether the attempt to connect the source of a tab has ended without a connection. What waited for that attempt is no reason for another one: the user cancelled it, or closed the question for the password, or the server refused it. */
+  _isUnconnected(item, record) { return !item.connected && record.state === 'error'; }
+  /** Puts a query into the fields of a tab without rows, where Load Data takes it from. */
+  _keep(item, { where = item.where, order = item.order }) { Object.assign(item, { where: where.trim(), order: order.trim() }); this._show(item); }
   async _readWith(item, record, { where = item.where, order = item.order }, isGiven) {
     const previous = { where: item.where, order: item.order, total: item.total };
     if (record.hasDraft && !await this.grid.leaveChanges(item.id)) { this._show(item); return; }
@@ -244,7 +259,7 @@ class LiveTables {
     // Shown at once, so that what is typed while the rows are read stays.
     if (isGiven) this._show(item);
     if (item.where !== previous.where) { item.total = undefined; this.results.forgetCount(record); }
-    if (record.state !== 'done') { this.results.editState(item.id, { state: 'running', error: undefined }); await this._first(item); return; }
+    if (record.state !== 'done') { this.results.editState(item.id, { state: 'running', error: undefined, waits: undefined }); await this._first(item); return; }
     try { await this.results.fetchResultPage(record, 0, record.pageLimit ?? item.limit, { again: true }); }
     catch (error) {
       // The rows stay. The fields keep what was typed, so that it can be corrected.
@@ -270,7 +285,8 @@ class LiveTables {
     try {
       if (message.type === 'queryTable') {
         if (![message.where, message.order].every(value => typeof value === 'string' && value.length <= 8192)) return;
-        await this._apply(item, { where: message.where.trim(), order: message.order.trim() });
+        const query = { where: message.where.trim(), order: message.order.trim() };
+        if (message.waited && this._isUnconnected(item, record)) this._keep(item, query); else await this._apply(item, query);
       } else if (message.type === 'reloadTable' && record.state === 'error') await this._apply(item, {});
       else if (message.type === 'setTransactionMode') await this._transaction(item, message.mode === 'manual' ? 'manual' : 'auto');
       else if (message.type === 'commitChanges' || message.type === 'submitCommitChanges') {
@@ -298,7 +314,7 @@ class LiveTables {
   }
   /** The sessions of the open tables, as Output and Deactivate need them. */
   sessions() {
-    return [...this.tables.values(), ...[...this.kept.values()].map(entry => entry.item)].filter(item => item.connected).map(item => ({ key: item.key, clientId: item.clientId, sourceId: item.source.id, state: this._state(item) }));
+    return [...this.tables.values(), ...[...this.kept.values()].map(entry => entry.item)].filter(item => item.connected).map(item => ({ key: item.key, clientId: item.clientId, sourceId: item.source.id, state: this._state(item), hasDraft: hasChanges(this.results.tableRecord(item.key)) }));
   }
   canOpenDefinition(id) { return Boolean(this.tables.get(id)?.openDefinition); }
   openDefinition(id) { return this.tables.get(id)?.openDefinition?.(); }

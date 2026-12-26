@@ -29,6 +29,8 @@ const { scanSqlConsoleParameters, createSqlConsoleParameterReview } = require('.
 const { createConsoleRunMarks } = require('./db/console-run-marks');
 const { createDataCompare } = require('./data-compare-vscode');
 const { qualifiedSqlName } = require('./db/object-reference');
+const { rowAction } = require('./db/row-action');
+const { rowSource } = require('./db/row-source');
 const { SELECT_IN, selectInProject, selectOpenedFileInProject, COPY_REFERENCE, COPY_PATH, copyProjectReference } = require('./project-tree');
 const { followDisk } = require('./follow-disk');
 const demoHistoryKey = require('node:crypto').createHash('sha256').update('rocketbrain:sqlite-demo').digest('hex');
@@ -98,6 +100,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     label: disconnectedLabel, mysql: false, sampleData, desktop, running: new Set(), connecting: new Set(), switching: false, disposed: false, candidates: new Set(), epoch: 0 };
   // Without a list of the saved data sources, `profileOf` tells of the ones that are being connected.
   const askedSources = new Map(), savedSources = sourceList ?? (() => [...askedSources.values()].flatMap(id => { const profile = profileOf(id); return profile ? [{ id, profile }] : []; }));
+  // The saved data sources before the last change of them.
+  let keptSources = new Set();
   // Each data source with its connection and what was read of it. From here on `state` shows the fields of the one in front.
   const sources = require('./db/mysql-sources').createMysqlSources({ state, contents, profiles: { list: savedSources, connect: connectSource, withdraw: withdrawSource },
     shownStore: require('./db/shown-schemas').createShownSchemas({ memento: context.workspaceState, recordOf: id => sources.record(id) }),
@@ -434,7 +438,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   const activities = new Map();
   const clientOf = id => activities.get(id) ?? (profileSessions.has(id) ? { db: profileSessions.get(id).db, sourceId: profileSessions.get(id).profile.id } : sessionClient(id));
   /** The connection and the source of each session that runs or opens. One that nobody knows any more has neither. */
-  const activeSessions = () => [...new Set([...state.running, ...state.connecting, ...consoleRuns.keys()])].map(id => clientOf(id) ?? {});
+  const activeSessions = without => [...new Set([...state.running, ...state.connecting, ...consoleRuns.keys()])].filter(id => without === undefined || id !== without).map(id => clientOf(id) ?? {});
   /** Whether something runs over a source. What nobody knows the connection of counts for each of them. */
   const isBusy = ({ id, db, work }) => work.size > 0 || activeSessions().some(session => session.db === undefined || session.db === db || isSame(session.sourceId, id));
   /** The source of a session, for what runs alone there. Null for one of another engine. */
@@ -462,7 +466,10 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   const editorSessions = ({ db }) => [...bindings.values()].filter(binding => binding.db === db).map(binding => db.getSessionState(binding.id));
   const isUnsettled = session => session?.inTransaction || session?.outcomeUnknown || session?.needsReconnect;
   function streamFor(db){let manager=streamManagers.get(db);if(!manager){manager=new(require('./db/import-stream').StreamImporter)(db,{onStateChange:()=>{reconcileStreamTransactions();updateStatus();}});streamManagers.set(db,manager);}return manager;}
-  async function closeDatabaseResources(db){const manager=streamManagers.get(db);if(manager){await manager.dispose();streamManagers.delete(db);}await mysqlTables.retire(db,()=>db.dispose());}
+  /** The console that works over the connection of Database Explorer, as in the modes in which the clients of a data source share one session: [id, record], or undefined. */
+  const sharingConsole=db=>[...profileSessions].find(([,record])=>record.db===db&&record.ownsDb===false);
+  // Such a console goes on with its connection, its transaction and its temporary tables, and closes it in the end.
+  async function closeDatabaseResources(db){const heir=sharingConsole(db)?.[1];if(heir)heir.ownsDb=true;const manager=streamManagers.get(db);if(manager){await manager.dispose();streamManagers.delete(db);}if(!heir)await mysqlTables.retire(db,()=>db.dispose());}
   // The catalog that others were told of last.
   let toldCatalog;
   function tellCatalog(more) {
@@ -803,15 +810,16 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
    */
   function assertSourceFree(record, reason) {
     reconcileStreamTransactions();
-    const isEnd = reason === 'deactivated';
-    if (activeSessions().some(({ db, sourceId }) => db === undefined || db === record.db || isEnd && isSame(sourceId, record.id))) throw connectionError(isEnd ? 'Finish the database operation before disconnecting this data source.' : 'Wait for the running query or database switch to finish.');
+    const isEnd = reason === 'deactivated', staying = reason === 'replaced' ? sharingConsole(record.db)?.[0] : undefined;
+    if (activeSessions(staying).some(({ db, sourceId }) => db === undefined || db === record.db || isEnd && isSame(sourceId, record.id))) throw connectionError(isEnd ? 'Finish the database operation before disconnecting this data source.' : 'Wait for the running query or database switch to finish.');
     if (pendingTableDraft(record)) throw connectionError(`Apply or discard pending table drafts before ${isEnd ? 'disconnecting this data source' : 'changing the database connection'}.`);
   }
   /** Asks before the transactions of consoles and tables end with the connection of a data source. */
-  async function mayCloseSource({ db, mysql }) {
-    if ([...profileSessions.values()].some(record => record.db === db && record.ownsDb === false)) throw connectionError('Close shared profile consoles before changing the active data source.');
+  async function mayCloseSource({ db, mysql }, { reason } = {}) {
+    // Where another connection takes the place, a console that shares this one keeps it: closeDatabaseResources.
+    const staying = sharingConsole(db)?.[0]; if (staying && reason !== 'replaced') throw connectionError('Close shared profile consoles before changing the active data source.');
     const isPending = binding => {
-      if (binding.db !== db) return false;
+      if (binding.db !== db || binding.id === staying) return false;
       try {
         const session = db.getSessionState(binding.id);
         return session.inTransaction || session.outcomeUnknown;
@@ -833,6 +841,11 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   }
   // What is asked of the server while the tree is drawn is put off while connections change, so it is drawn once more after that.
   let isTreeBehind = false;
+  // In the desktop every saved source has the rows that were read of it last. An action takes one through liveRows, which connects its source first.
+  if (desktop) schemaTree.attachSources?.(sources, { memento: context.workspaceState });
+  const liveRows = require('./db/live-row').createLiveRows({ sources, tree: schemaTree, toldFailures: () => toldFailures });
+  const ofRow = (id, action) => rowAction({ liveRows }, id, action);
+  context.subscriptions.push(liveRows);
   context.subscriptions.push(sources.onDidChange(({ sourceId, kind, from }) => {
     const isFront = sources.front() !== undefined && isSame(sources.front().id, sourceId);
     if (kind === 'state' && sources.has(sourceId)) { watchWork(sources.record(sourceId)); updateStatus(); }
@@ -1545,7 +1558,11 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         profileBindings.delete(key);
         if (binding.documentClosed && isVirtualProfileConsole({ uri: binding.uri })) profileFiles.remove(binding.uri);
       }
-      if (target.ownsDb !== false) return mysqlTables.retire(target.db, () => target.db.dispose());
+      if (target.ownsDb !== false) {
+        // Data tabs can still use the connection. The transaction and the temporary tables of the console end all the same.
+        if (mysqlTables.isUsed(target.db)) await target.db.closeSession(id);
+        return mysqlTables.retire(target.db, () => target.db.dispose());
+      }
     }
     const tables = tableBindingsForSession(id), db = target?.db ?? consoleDatabase(id);
     for (const table of tables) {
@@ -1826,7 +1843,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     };
     const owner = dedicated ? profileSessions.get(binding.id) : undefined;
     const gridConsole = dedicated && db.gridTable ? { service: db, sessionId: binding.id, dialect: live ?? 'mysql', sql: executionSql, current: sameConsole,
-      openDefinition: live ? owner?.openDefinition : desktop && owner?.profile ? object => openConsoleDefinition(owner.profile, object, owner.server) : undefined,
+      openDefinition: live ? owner?.openDefinition : desktop && owner?.profile ? object => openConsoleDefinition(owner.profile, object, owner.place?.target ?? owner.server) : undefined,
       openRelated: live ? owner?.openRelated : desktop && owner?.profile ? (object, where) => openMysqlData(owner, object, where) : undefined } : undefined;
     // Without the focus, and once for all statements of a run: what is typed meanwhile belongs to the editor.
     const showOutput = async () => {
@@ -2156,13 +2173,6 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   command('rocketbrain.results.openWindow', () => results.openResultsWindow({ focus: true }));
   command('rocketbrain.results.closeWindow', () => results.closeResultsWindow());
   command('rocketbrain.results.closeAllTabs', () => results.closeAllResultTabs());
-  // A double-click on an unconnected data source in Database Explorer runs the Connect its row used to run on a click.
-  command('rocketbrain.db.explorer.connectSelected', async () => {
-    const connect = databaseTreeView?.visible ? databaseTreeView.activeItem?.connectCommand : undefined;
-    if (!connect?.command) return false;
-    await vscode.commands.executeCommand(connect.command, ...(connect.arguments || []));
-    return true;
-  });
   command('rocketbrain.db.gridStatusAction', action => results.gridStatusAction(action));
   command('rocketbrain.results.toggleGroupTabs', () => results.toggleOutputGroupTabs());
   void Promise.resolve(vscode.commands.executeCommand?.('setContext', 'rocketbrain.results.groupTabs', results.outputGroupTabs()))
@@ -2285,7 +2295,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     return runSql(selectedSql(editor, {allowProfile:true}), editor.document,{userQuery:true});
   }
   const { openTable, openMysqlData, openMysqlObjectData } = require('./db/mysql-table-data').createMysqlTableData({ state, sources, desktop, liveTables, mysqlTables,
-    openSql, runSql, openMysqlTable, openConsoleDefinition });
+    openSql, runSql, openMysqlTable, openConsoleDefinition, unannounced: (id, work) => toldFailures?.unannounced?.(id, work) ?? work() });
   async function openMysqlTable({ db, epoch, name, key, sql, assertTable, connection, profileSessionId }) {
     const existing = results.tableRecord(key);
     if (existing) {
@@ -2415,14 +2425,22 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     assertSource();
     return vscode.window.showTextDocument(document, { preview: false, selection: location.range });
   }
-  // The definition is read by Database Explorer, so it has to show the data source of the console, on the `server` (targetOf) the console is connected to.
-  async function openConsoleDefinition(profile, { schema, name }, server) {
-    const inFront = () => { const now = sources.front()?.connectedProfile; return now?.id === profile.id ? now : undefined; };
-    const shown = () => inFront() && (server === undefined || targetOf(inFront()) === server) ? liveCatalogIdentity() : null;
-    if (!shown()) await vscode.commands.executeCommand('rocketbrain.connections.connect', profile.id);
-    const capture = shown();
-    if (!capture && inFront() && liveCatalogIdentity()) throw Error('These rows are from the server this data source had before its settings were changed. Open the table from Database Explorer again.');
-    if (capture) await openResultObjectDefinition(capture, { schema: schema ?? capture.database, name }, () => {});
+  /** The definition of a table or view whose rows are shown, from the source with the id of `profile`. `server` is where the connection of the rows leads (targetOf): another server says nothing about them. */
+  async function openConsoleDefinition({ id }, { schema: named, name, kind }, server) {
+    const record = sources.record(id), schema = named ?? record.database ?? record.profile?.database;
+    // The profile of a connection does not name its user and its tunnel, so a console without a place in the store is compared with the one of the tree connection.
+    if (server !== undefined && server !== record.target && !(record.db && record.savedKey === record.key && server === targetOf(record.connectedProfile))) {
+      throw Error('These rows are from the server this data source had before its settings were changed. Open the table from Database Explorer again.');
+    }
+    if (!openTableDefinition) throw Error('The definitions of tables are not ready yet. Try again.');
+    // A result of a console knows the name only.
+    const known = kind ? undefined : await sources.load(record.id, schema);
+    return openTableDefinition({ schema, name, kind: kind ?? (known?.views.some(view => view.name === name) ? 'view' : 'table') }, undefined, undefined, { sourceId: record.id });
+  }
+  /** The row of an object below its own source, in any schema that is shown. Undefined for a connection without a saved source, whose rows have no address. */
+  async function shownRowOf(record, { schema, name, kind }) {
+    if (!record?.profile) return undefined;
+    return (await schemaTree.rowsOf((kind ? [kind] : ['table', 'view']).map(kind => ({ sourceId: record.id, schema, kind, name })))).find(Boolean);
   }
   async function revealDatabaseObject(object, column, document, assertSource) {
     const { validName } = require('./db/join-catalog');
@@ -2443,33 +2461,33 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (!validName(object?.schema) || !validName(object.name) || column !== undefined && !validName(column)) {
       throw Error('Choose a visible database object or column.');
     }
-    if (object.schema === catalog.database && (!object.kind || ['table', 'view'].includes(object.kind)) && databaseTreeView) {
-      const { schema } = activeDatabaseTreeSchema(schemaTree, state);
-      const item = schemaTree.findActiveTable(schema, object);
-      const target = column ? item && schemaTree.findColumn(item, column) : item;
-      if (!target) throw Error('This object or column is absent from the current database tree. Refresh the catalog.');
+    if (databaseTreeView) {
+      const isDefault = object.schema === catalog.database && (!object.kind || ['table', 'view'].includes(object.kind)), row = await shownRowOf(sources.front(), object);
+      const item = row ?? (isDefault ? schemaTree.findActiveTable(activeDatabaseTreeSchema(schemaTree, state).schema, object) : undefined), target = column && item ? schemaTree.findColumn(item, column) : item;
+      if (!target && (item || isDefault)) throw Error('This object or column is absent from the current database tree. Refresh the catalog.');
       assertCurrent();
-      await databaseTreeView.reveal(target, { select: true, focus: true });
-      return { ...object, ...(column && { column }) };
+      if (target) {
+        await databaseTreeView.reveal(target, { select: true, focus: true });
+        return { ...object, ...(column && { column }) };
+      }
     }
     if (!revealCatalogObject) throw Error('Choose an object in the current database schema.');
     return revealCatalogObject(object, assertCurrent);
   }
+  /** What the chosen row is for Generate, whose windows and consoles are those of the source in front: nothing for a row of another source. Its schema is that of the row. */
   function captureDatabaseTreeTarget() {
-    const catalog = liveCatalogIdentity();
-    const item = databaseTreeView?.visible && databaseTreeView.activeItem;
-    if (!catalog || !item || (!item.table && !['database', 'schema'].includes(item.kind)) ||
-        item.catalogConnection !== catalog.connection || item.catalogEpoch !== catalog.epoch ||
-        item.catalogDatabase !== catalog.database || item.kind === 'schema' && item.schemaName !== catalog.database) return;
+    const catalog = liveCatalogIdentity(), item = databaseTreeView?.visible && databaseTreeView.activeItem;
+    if (!catalog || !item || !item.table && !['database', 'schema'].includes(item.kind) || item.catalogConnection !== catalog.connection || item.catalogEpoch !== catalog.epoch || item.catalogDatabase !== catalog.database) return;
+    const { id } = sources.front(), schema = liveRows.address(item)?.schema ?? catalog.database;
+    const isThere = () => { const known = sources.peek(id, schema); return !known || [...known.tables, ...known.views].some(({ name }) => name === item.table.name); };
     const assertCurrent = () => {
       const current = liveCatalogIdentity();
       if (!vscode.workspace.isTrusted || !databaseTreeView.visible || databaseTreeView.activeItem?.id !== item.id ||
-          current?.connection !== catalog.connection || current?.epoch !== catalog.epoch || current?.database !== catalog.database ||
-          item.table && !state.schema.includes(item.table)) {
+          current?.connection !== catalog.connection || current?.epoch !== catalog.epoch || current?.database !== catalog.database || item.table && !isThere()) {
         throw Error('The focused database object changed. Open Generate again.');
       }
     };
-    return { schema: catalog.database, ...(item.table?.kind === 'table' && { table: item.table.name }), assertCurrent };
+    return { schema, ...(item.table?.kind === 'table' && { table: item.table.name }), assertCurrent };
   }
   function captureSqlConsoleOrigin(document) {
     const sql = sqlActionContext(document);
@@ -2505,6 +2523,14 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   command('rocketbrain.db.copyObjectReference', async target => {
     const item = target ?? (databaseTreeView?.visible ? databaseTreeView.activeItem : undefined);
     if (!item) return;
+    // A row below a data source has all names itself, so nothing is connected for them.
+    const at = liveRows.address(item);
+    if (at) {
+      if (!vscode.workspace.isTrusted || !sources.has(at.sourceId)) throw Error('The database tree changed. Choose the object again.');
+      const names = { schema: [at.schema], 'uninspected schema': [at.schema ?? at.name], table: [at.schema, at.name], view: [at.schema, at.name], column: [at.schema, at.table, at.name] }[at.kind];
+      if (!names) throw Error('Choose a schema, a table, a view or a column.');
+      return vscode.env.clipboard.writeText(qualifiedSqlName('mysql', ...names));
+    }
     if (state.disposed || state.switching || state.offlineMetadata || (state.mysql && !vscode.workspace.isTrusted)) {
       throw Error('The database tree changed. Choose the object again.');
     }
@@ -2544,15 +2570,23 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (item.catalogOffline || item.catalogConnection !== front.tableLayoutConnection || item.catalogEpoch !== front.epoch || item.catalogProfileId !== front.connectedProfile?.id) {
       throw Error('The selected database catalog is disconnected or changed. Refresh and select it again.');
     }
+    // The callers go on with the bare name of the table, which means the one of the default schema.
+    if (item.schemaName !== undefined && item.schemaName !== front.database) throw Error(`This works in the default schema of the data source only. That is "${front.database}" of ${front.connectedProfile?.name ?? 'this connection'}.`);
   }
-  command('rocketbrain.openTableSnapshot', async item => {
+  command('rocketbrain.openTableSnapshot', ofRow('rocketbrain.openTableSnapshot', async item => {
     assertRowInFront(item);
     const name = typeof item === 'string' ? item : item?.table?.name;
     const selected = name ?? await vscode.window.showQuickPick(state.schema.filter(table => table.kind === 'table').map(table => table.name),
       { title: 'Choose a Table for a Read Snapshot' });
     if (selected) return openTableSnapshot(selected);
+  }));
+  // It reads the source of the chosen row of Database Explorer, whichever one that is, and connects it first. Without such a row it is the one in front.
+  command('rocketbrain.refresh', async () => {
+    project.refresh();
+    const row = databaseTreeView?.visible ? databaseTreeView.activeItem : undefined, id = row && rowSource(row)?.id;
+    if (id !== undefined) return sources.has(id) ? refreshShown(id) : vscode.commands.executeCommand('rocketbrain.db.explorer.refresh', row);
+    if (sources.front() || sampleData) await refreshShown();
   });
-  command('rocketbrain.refresh', async () => { project.refresh(); await refreshShown(); });
   command('rocketbrain.db.forceRefreshMetadata', async wanted => {
     await refreshShown(wanted?.sourceId, wanted?.schema);
     return { state: 'refreshed', database: state.metadata?.database ?? null };
@@ -2570,7 +2604,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     return report;
   }
   command('rocketbrain.db.refreshIncrementalMetadata', async () => describeRefresh(await refreshLiveObjects()));
-  command('rocketbrain.db.refreshObjectMetadata', async input => {
+  command('rocketbrain.db.refreshObjectMetadata', ofRow('rocketbrain.db.refreshObjectMetadata', async input => {
     assertRowInFront(input);
     let names = input?.table?.name ? [input.table.name] : input?.names;
     if (!names) {
@@ -2582,7 +2616,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       names = chosen.map(item => item.label);
     }
     return describeRefresh(await refreshLiveObjects(names));
-  });
+  }));
   /** The demo says what it holds once nothing is connected. */
   async function readOffline() {
     const { db } = state;
@@ -2593,6 +2627,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   async function disconnect() {
     const front = sources.front();
     if (!front) return;
+    if (sessionsOf(front.id).some(session => session.hasDraft)) throw connectionError('Submit or discard the changes in the data tabs before disconnecting this data source.');
     await sources.detach(front.id);
     await readOffline();
     await liveTables.closeSource(front.id);
@@ -2613,9 +2648,9 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     for (const [id, { db }] of consolesOf(sourceId)) add(db, id, 'console');
     for (const { id, db, sourceId: own } of bindings.values()) if (isSame(own, sourceId)) add(db, id, 'console');
     for (const { id, db, table, sourceId: own } of tableSessions.values()) if (isSame(own, sourceId)) add(db, id, 'table', table);
-    for (const { key, sourceId: own, state: { connectionId, inTransaction, connected = true } = {} } of liveTables.sessions()) if (isSame(own, sourceId)) {
+    for (const { key, sourceId: own, hasDraft, state: { connectionId, inTransaction, connected = true } = {} } of liveTables.sessions()) if (isSame(own, sourceId)) {
       const [engine, , , table] = JSON.parse(key);
-      found.set(key, { id: key, db: undefined, engine, kind: 'table', name: table, connected, connectionId, inTransaction: Boolean(inTransaction), outcomeUnknown: false, needsReconnect: false, busy: false, editors: 0 });
+      found.set(key, { id: key, db: undefined, engine, kind: 'table', name: table, connected, connectionId, inTransaction: Boolean(inTransaction), outcomeUnknown: false, needsReconnect: false, busy: false, editors: 0, hasDraft });
     }
     for (const [db, own] of pendingProfileSources) if (isSame(own, sourceId)) found.set(db, { id: undefined, db, kind: 'console', connected: false, busy: true, editors: 0 });
     return [...found.values()];
@@ -2650,8 +2685,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     const sessions = inspect();
     if (!sessions.length) return { state: 'already-disconnected' };
     const risk = { inTransaction: sessions.some(session => session.inTransaction), outcomeUnknown: sessions.some(session => session.outcomeUnknown),
-      editorCount: sessions.reduce((total, { editors }) => total + (editors > 1 ? editors : 0), 0) };
-    if ((risk.inTransaction || risk.outcomeUnknown || risk.editorCount) && await ask(risk) !== true) return { state: 'retained' };
+      editorCount: sessions.reduce((total, { editors }) => total + (editors > 1 ? editors : 0), 0), hasDraft: sessions.some(session => session.hasDraft) };
+    if ((risk.inTransaction || risk.outcomeUnknown || risk.editorCount || risk.hasDraft) && await ask(risk) !== true) return { state: 'retained' };
     if (JSON.stringify(inspect()) !== JSON.stringify(sessions)) throw connectionError('The data source sessions changed. Review the disconnect again.');
     return { state: 'disconnected', activeCatalog: false, sessionsClosed: await closeSourceSessions(profileId) };
   }
@@ -2773,7 +2808,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     const view = vscode.window.createTreeView('rocketbrain.databases',
       { treeDataProvider: schemaTree, canSelectMany: true });
     databaseTreeView = view;
-    require('./db/explorer-selection-vscode').registerExplorerSelection(context, vscode, { state, view, schemaTree, databaseTreeSelectionEvents, command });
+    schemaTree.attachView?.(view);
+    require('./db/explorer-selection-vscode').registerExplorerSelection(context, vscode, { state, sources, view, schemaTree, databaseTreeSelectionEvents, command });
     // The Project header ends its tree buttons with Collapse All, as in IntelliJ IDEA.
     const projectView = vscode.window.createTreeView('rocketbrain.project', { treeDataProvider: project, canSelectMany: true,
       showCollapseAll: true, ...desktop && { dragAndDropController: require('./project-files-vscode').createProjectDrag(vscode) } });
@@ -2941,7 +2977,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       const result = await disconnectProfileSource(profileId, async risk => {
       const detail = [risk.inTransaction ? 'Uncommitted transactions will be rolled back.' : '',
         risk.outcomeUnknown ? 'An interrupted write has an uncertain outcome.' : '',
-        risk.editorCount ? `${risk.editorCount} linked editors will lose their current sessions.` : '']
+        risk.editorCount ? `${risk.editorCount} linked editors will lose their current sessions.` : '',
+        risk.hasDraft ? 'Changes in data tabs that are not submitted will be lost.' : '']
         .filter(Boolean).join(' ');
       const answer = await vscode.window.showWarningMessage('Disconnect these data source sessions?',
         { modal: true, detail }, 'Disconnect Sessions');
@@ -2959,6 +2996,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     openLiveConsole,
     /** The MySQL and MariaDB data sources by their id (db/mysql-sources.js). What asks `state`, and the calls below without an id, mean the one in front. */
     sources,
+    /** The rows of Database Explorer for actions (db/live-row.js): address, ready, adapt and command. */
+    liveRows,
     /** The consoles and data tabs of a source, also of another engine: [{ id, db, kind, name, connected, connectionId, inTransaction, outcomeUnknown, needsReconnect, busy, editors }]. */
     sourceSessions: sessionsOf, onDidChangeSourceSessions: sourceSessionEvents.event,
     /** `read(id)` is the tooltip of a data source row: how many connections it has (connection-profiles-vscode.js). */
@@ -2990,9 +3029,11 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     },
     /** Whether a data source is still among the saved ones: a console and a SQL file go on naming theirs once it was removed. */
     isSavedSource: id => consoleConnector?.available(id) ?? true,
-    /** A saved data source was changed or removed. A console without a connection was checked with what is known of its source, which may be another server now. */
-    sourcesChanged() {
+    /** A saved data source was changed or removed; `ids` are those there are now. A console without a connection was checked with what is known of its source, which may be another server now. */
+    sourcesChanged(ids) {
       if (state.disposed) return;
+      // Nobody can read what was kept of a source that was removed.
+      if (ids) { const saved = new Set(ids); for (const id of keptSources) if (!saved.has(id)) void contents?.forget(id); keptSources = saved; }
       if (vscode.workspace.textDocuments.some(document => document.languageId === 'sql' && isQueryFile(document) && !catalogSession(document))) profileSessionEvents.fire();
     },
     onEditorFilesChange(listener) { editorFilesChanged = listener; },

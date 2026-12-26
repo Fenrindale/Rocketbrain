@@ -53,6 +53,13 @@ test('what the profile manager connects names the schema too, and so does the re
   const last = servers.a.shut('shop'), changed = sources.refresh(ids.a, { incremental: true }); await settle(); assert.deepEqual(running(), ['A: Introspecting schema shop']); last(); await changed;
 });
 
+test('a source that waits for another one names it, so that a silent server there is no riddle here', async () => {
+  const { sources, states, servers, ids, running } = watched({ servers: { a: { schemas: { shop: ['orders'], stock: ['items'] } }, b: {} } }); await sources.setShown(ids.a, ['shop', 'stock']);
+  const stock = servers.a.shut('stock'), first = sources.refresh(ids.a); await settle(); assert.equal(running().length, 1); const second = states.connecting({ id: ids.b, name: 'B' }, () => sources.connect(ids.b)); await settle();
+  assert.deepEqual(running(), ['A: Introspecting schema stock', 'B: Waiting until A has been read']); assert.equal(sources.stateOf(ids.b).waitsFor, 'A');
+  stock(); await first; await second; assert.deepEqual([running(), sources.stateOf(ids.b).waitsFor], [[], undefined]);
+});
+
 test('a source whose server closed all connections has none, and can still be deactivated', async () => {
   const { sources, states, servers, sessions, ids, word, tooltip, of } = watched({}); await sources.connect(ids.a); sessions.push(session(ids.a, 7)); assert.equal(tooltip('a'), '2 connections');
   servers.a.open.clear(); sessions[0].connected = false; assert.deepEqual([word('a'), tooltip('a'), states.isConnected(of('a'))], ['open', '0 connections', true]);
@@ -256,6 +263,13 @@ test('Deactivate of the chosen row ends its read, and nobody says that it was ca
     assert.deepEqual([await host.run('rocketbrain.connections.disconnectSelectedSource', other), keysOf(host)], [undefined, [false, false, false]], other.kind);
   }
   assert.equal(sources.isConnected(ids.a), true);
+});
+
+test('Jump to Query Console of a row lists the consoles of its source, whichever row is chosen', async t => {
+  const host = await extension(); t.after(() => host.api.dispose()); const { ids } = host, asked = [], jump = row => host.run('rocketbrain.connections.selectSourceConsole', row);
+  t.mock.method(host.vscode.commands, 'executeCommand', (command, target) => { if (command === 'rocketbrain.db.files.pickSourceConsole') asked.push(target.profileId); });
+  host.choose('a'); await jump({ kind: 'table', label: 'orders', parent: { kind: 'profile', profileId: ids.b, label: 'B' } }); await jump({ kind: 'profile', profileId: ids.b, label: 'B' }); await jump();
+  assert.deepEqual(asked, [ids.b, ids.b, ids.a]);
 });
 
 test('a command that failed with a balloon shows no error message beside it', async t => {

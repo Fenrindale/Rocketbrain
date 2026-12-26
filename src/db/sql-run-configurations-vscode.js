@@ -250,6 +250,8 @@ function registerSqlRunConfigurations(context, vscode, { database, dbConnections
 
   // Run SQL Script… and the Database Script of Run/Debug Configurations.
   const scriptRuns = createScriptRuns(vscode, { places, runTask, async connect(id) {
+    // The script goes to its source by the id, so the one in front stays there.
+    if (database.sources?.has(id)) { await database.sources.connect(id, { front: false }); return; }
     const saved = dbConnections.list().some(row => row.id === id);
     if (saved && !(database.liveCatalogIdentity() && database.activeConnectionProfile?.()?.id === id)) await vscode.commands.executeCommand('rocketbrain.connections.connect', id);
   } });

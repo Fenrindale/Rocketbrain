@@ -60,4 +60,10 @@ function failureOf(error) {
   return { kind, code, text, detail: [diagnosis.sqlState && `[${diagnosis.sqlState}]`, said ?? (isOurs ? undefined : code)].filter(Boolean).join(' ') || undefined };
 }
 
-module.exports = { failureOf };
+/**
+ * Whether the user himself ended what fails with this error, so that nobody has to tell him. A source that did not get its connection because another one was asked for later
+ * says `isOvertaken`: what was asked for there did not happen, and he does not know it.
+ */
+const endedByUser = error => error?.code === 'ROCKETBRAIN_CANCELLED' && !error.isOvertaken;
+
+module.exports = { endedByUser, failureOf };

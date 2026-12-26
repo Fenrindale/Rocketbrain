@@ -3,7 +3,7 @@
 const { randomUUID } = require('node:crypto');
 const { normalizeRequest, observeRoutineUsages } = require('./catalog-routine-usages');
 
-function registerCatalogUsages(vscode, { inspect, check, currentFrame, captureFileUsages, openRoutine }) {
+function registerCatalogUsages(vscode, { inspect, check, isCurrent, currentFrame, captureFileUsages, openRoutine }) {
   const reports = new Map();
 
   async function capture(request, frame = currentFrame(), token) {
@@ -68,7 +68,10 @@ function registerCatalogUsages(vscode, { inspect, check, currentFrame, captureFi
     return report;
   }
 
-  return { capture, open, browse, clear: () => reports.clear() };
+  /** Forgets the reports whose source lost its connection. Those of other sources stay. */
+  function invalidate() { for (const [id, { frame }] of reports) if (!isCurrent(frame)) reports.delete(id); }
+
+  return { capture, open, browse, invalidate, clear: () => reports.clear() };
 }
 
 module.exports = { registerCatalogUsages };

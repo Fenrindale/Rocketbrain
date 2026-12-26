@@ -8,6 +8,7 @@ const { createDocumentCatalogs } = require('./document-catalog');
 const { catalogLookup, sqlReferences, usageTarget, usagesIn, isLocal } = require('./sql-usages');
 const { parseSql, LIMITS } = require('./sql-tree');
 const { treePlace, upwards } = require('./tree-place');
+const { namedSource, sourceIdOfRow } = require('./row-action');
 const { connectedProfile, rowSource } = require('./row-source');
 const { unreadTables, withColumns } = require('./named-columns');
 const { findSqlFiles } = require('../inspections/sql-files');
@@ -74,27 +75,43 @@ function registerSqlUsages(vscode, { context, database, live, sources }) {
     const catalog = documents.front();
     return { name: database.activeConnectionProfile?.()?.name ?? '', catalog, dialect: catalog?.dialect ?? 'mysql' };
   }
+  /**
+   * What was read last of a saved MySQL or MariaDB source, for a row in one of its schemas: { id, name, catalog, dialect, lookupIn }. Nothing is connected for it. lookupIn(uri) finds
+   * the names of a text: one without a schema in the schema of its console or in the default one, and one with a schema there and nowhere else.
+   */
+  async function sourceOfSchema(id, schema) {
+    const { profile, database: open } = sources.record(id), standard = open ?? profile?.database, all = new Map();
+    for (const name of new Set([schema, standard, ...sources.shown(id)])) { const found = name === undefined ? undefined : await sources.load(id, name); if (found) all.set(name.toLowerCase(), catalogLookup(found)); }
+    const catalog = await sources.load(id, schema); if (!catalog) return undefined;
+    const lookupIn = uri => {
+      const home = uri === undefined ? schema : documents.sourceOf({ uri })?.schema ?? standard;
+      return Object.assign(parts => all.get(String(parts.length > 1 ? parts[parts.length - 2].value : home).toLowerCase())?.(parts), { has: name => [...all.values()].some(lookup => lookup.has(name)) });
+    };
+    return { id, name: profile?.name ?? '', catalog, dialect: catalog.dialect ?? 'mysql', lookupIn };
+  }
   /** The table, view or column of a row of Database Explorer with its data source. */
   async function sourceOfRow(row) {
     const place = treePlace(row), rows = [...upwards(row)]; if (!place) return undefined;
     const object = rows.find(at => at.table || at.objectTarget || at.kind === 'catalogObject'), own = object?.objectTarget?.object ?? object?.object ?? object?.table;
     if (!own?.name) return undefined;
     const column = place.place === 'column' ? row.column?.name ?? labelOf(row) : undefined, item = live()?.ofNode(row);
-    // Only the rows of MySQL and MariaDB are read from the connection Database Explorer has, and only those of the source it is connected to.
     if (!item && (place.family !== 'mysql' || !rowSource(row)?.id && !database.activeConnectionProfile?.())) return undefined;
-    const source = item ?? connectedProfile(database, rowSource(row));
-    const catalog = item ? await catalogWith(`"${own.name.replaceAll('"', '""')}"`, { id: item.id, key: live().catalogKey(item.id) ?? '' }, () => live().catalog(item.id), names => live().columnsOf(item.id, names)) : database.liveCatalogSnapshot?.();
+    const saved = !item && sources && namedSource(row) !== undefined, wanted = rows.find(at => at.schemaName)?.schemaName;
+    const known = saved ? await sourceOfSchema(sourceIdOfRow(sources, row), wanted ?? own.schema) : undefined; if (saved && !known) return undefined;
+    // Without the saved sources only the connection Database Explorer has is known.
+    const source = item ?? known ?? connectedProfile(database, rowSource(row));
+    const catalog = known ? known.catalog : item ? await catalogWith(`"${own.name.replaceAll('"', '""')}"`, { id: item.id, key: live().catalogKey(item.id) ?? '' }, () => live().catalog(item.id), names => live().columnsOf(item.id, names)) : database.liveCatalogSnapshot?.();
     if (!catalog) return undefined;
-    // That catalog holds one schema: a table of another one is not taken for the table that has its name there.
-    const schema = !item && rows.find(at => at.schemaName)?.schemaName || own.schema || own.catalog, lookup = catalogLookup(catalog);
+    // The catalog holds one schema: a table of another one is not taken for the table that has its name there.
+    const schema = !item && wanted || own.schema || own.catalog, lookup = catalogLookup(catalog);
     const table = lookup([...schema ? [{ value: schema }] : [], { value: own.name }]) ?? (item ? lookup([{ value: own.name }]) : undefined);
     if (!table) return undefined;
     const named = column === undefined ? undefined : table.columns.find(name => name.toLowerCase() === column.toLowerCase()); if (column !== undefined && named === undefined) return undefined;
     const target = named === undefined ? { key: `table:${table.schema}\0${table.name}`.toLowerCase(), kind: table.kind, schema: table.schema, name: table.name }
       : { key: `column:${table.schema}\0${table.name}\0${named}`.toLowerCase(), kind: 'column', schema: table.schema, table: table.name, tableKind: table.kind, name: named };
-    return { source: { id: source.id, name: source.name || '', catalog, dialect: item?.dialect ?? catalog.dialect ?? 'mysql' }, target };
+    return { source: known ?? { id: source.id, name: source.name || '', catalog, dialect: item?.dialect ?? catalog.dialect ?? 'mysql' }, target };
   }
-  const optionsOf = source => ({ dialect: source.dialect, ansiQuotes: source.catalog?.sqlMode?.includes?.('ANSI_QUOTES') === true, lookup: source.catalog ? catalogLookup(source.catalog) : undefined });
+  const optionsOf = (source, uri) => ({ dialect: source.dialect, ansiQuotes: source.catalog?.sqlMode?.includes?.('ANSI_QUOTES') === true, lookup: source.lookupIn?.(uri) ?? (source.catalog ? catalogLookup(source.catalog) : undefined) });
 
   /** What the caret stands on: { target, source, uri, text } or undefined. */
   async function underCaret() {
@@ -138,10 +155,11 @@ function registerSqlUsages(vscode, { context, database, live, sources }) {
 
   /** The places of a target: { uri, line, column, endLine, endColumn, type, access, unit }. */
   async function placesOf(found, chosen = {}) {
-    const { target, source, uri } = found, options = optionsOf(source), places = [], notes = [];
+    const { target, source, uri } = found, places = [], notes = [];
     const read = (file, text, isConsole) => {
       if (typeof text !== 'string') return;
       if (!isLocal(target) && target.kind !== 'column' && !text.toLowerCase().includes(target.name.toLowerCase())) return;
+      const options = optionsOf(source, vscode.Uri.parse(file));
       const parsed = parseSql(text, options), at = placeReader(text), type = access => isConsole ? CONSOLE_USE : isLocal(target) ? 'Unclassified' : access === 'write' ? 'Value write' : 'Value read';
       const put = (start, end, rest) => { const from = at(start), to = at(end); places.push({ uri: file, line: from.line, column: from.column, endLine: to.line, endColumn: to.column, ...rest }); };
       if (parsed.open) notes.push('A SQL file with an open string or comment was not read.');
@@ -151,7 +169,7 @@ function registerSqlUsages(vscode, { context, database, live, sources }) {
     };
     if (isLocal(target)) {
       // The statement may have moved: the same name at the same turn is looked for again.
-      const text = await textOf(vscode.Uri.parse(uri)) ?? found.text; if (text !== found.text) { const again = usageTarget(text, Math.min(target.start, text.length), options); if (again?.kind !== target.kind || again.name !== target.name) return { places, notes }; Object.assign(target, again); }
+      const text = await textOf(vscode.Uri.parse(uri)) ?? found.text; if (text !== found.text) { const again = usageTarget(text, Math.min(target.start, text.length), optionsOf(source)); if (again?.kind !== target.kind || again.name !== target.name) return { places, notes }; Object.assign(target, again); }
       read(uri, text, Boolean(database.consoleSourceOf?.(vscode.Uri.parse(uri))));
       return { places, notes };
     }

@@ -182,6 +182,7 @@ async function activate(context) {
     {database,desktop,jdbc,sqlite,duckdb,profileState,globalProfileState,getJavaHome,sources:jdbcSources,getMode:()=>workspaceMode});activeDbConnections=dbConnections;
   database.attachSavedConnectionTree(dbConnections.tree);
   if (profileState.unreadable?.length) require('./db/project-profile-recovery-vscode').reportUnreadableSources(vscode, java.output, profileState);
+  if (desktop) context.subscriptions.push(require('./db/restored-tables').registerRestoredTables(vscode, { database }));
   if (profileState.sourceImport) {
     const { imported, skipped, forestPresent } = profileState.sourceImport;
     const notice = [
@@ -415,7 +416,7 @@ async function activate(context) {
     { database, objectSources, dbConnections, schemaCatalog, sqlAnalysis, dbAuthoring,
       dialectOf: document => database.liveConsoleDialect(document) ?? (database.describeEditorFile(document.uri) ? 'mysql' : sqlFileDialect(document.uri)) }));
   if (desktop) context.subscriptions.push(require('./db/sql-documentation-vscode').registerSqlDocumentation(vscode, sqlAnalysis,
-    { database, dbConnections, schemaCatalog, sized: database.sendDocumentationSize }));
+    { database, dbConnections, sized: database.sendDocumentationSize }));
   if (desktop) context.subscriptions.push(require('./db/sql-intentions-vscode').registerSqlIntentions(vscode, { database, sources: database.sources,
     consoleCatalog: sqlAnalysis.consoleCatalog, sqliteCatalog: () => sqlite.intentionCatalog(), readOnly: sqlAnalysis.analysisOnly,
     consoleDialect: uri => dbConnections?.liveConsoles?.ofFile(uri)?.dialect }));
@@ -497,6 +498,7 @@ async function activate(context) {
   context.subscriptions.push(devContainers);
   const schemaComparison=require('./db/schema-diff-vscode').registerSchemaComparison(context,vscode,{
     capture:options=>database.captureSchemaSnapshot(options),
+    ofRow:(id,action)=>require('./db/row-action').rowAction(database,id,action),
     chooseOrigin:dbConnections.chooseSchemaComparisonOrigin,
     prepare:request=>database.previewSchemaMigration(request),
     apply:request=>database.applySchemaMigration(request),

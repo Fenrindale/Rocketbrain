@@ -175,10 +175,9 @@ export function connectDocumentation(host: DocumentationHost) {
 		const list = active?.closest?.('.monaco-list') ?? host.tree(), row = list?.querySelector<HTMLElement>('.monaco-list-row.focused') ?? undefined;
 		if (row && shown?.row === row && row.isConnected) { if (!shown.focus?.()) shown.toolWindow(); return; }
 		if (await windowTakes(true)) { shown?.close(); return; }
-		const found = await host.run<SourceDocumentation>('rocketbrain.db.sourceDocumentation');
+		// The first knows the rows of a SQLite file, the second those of a MySQL or MariaDB source, connected or not. Neither knows those of a driver.
+		const found = await host.run<SourceDocumentation>('rocketbrain.db.sourceDocumentation') ?? await host.run<SourceDocumentation>('rocketbrain.sql.rowDocumentation').catch(error => { host.say(error); return undefined; });
 		shown?.close();
-		// Other rows keep the Quick Documentation of MySQL (installed 0.438.0).
-		if (!found && host.key('rocketbrain.mysqlConnected') === true && host.key('rocketbrain.offlineMetadataActive') !== true) return void host.run('rocketbrain.sql.documentationFromExplorer').catch(host.say);
 		if (!found || !row?.isConnected) return;
 		const box = row.getBoundingClientRect(), icon = row.querySelector<HTMLElement>('.custom-view-tree-node-item-icon')?.getBoundingClientRect();
 		present(found, { left: icon?.left ?? box.left, top: box.top, bottom: box.bottom }, row, true);

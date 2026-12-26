@@ -42,3 +42,10 @@ test('the SQL files that use a name are changed after the database, unless one o
     assert.deepEqual(h.counts, { ddlCalls: 0, sourceCalls: 1, refreshCalls: 0 });
   } finally { await h.api.dispose(); }
 });
+test('a table of another schema is never renamed as the one with its name in the schema of the connection', async () => {
+  const h = host(), commands = new Map(), errors = [], asked = []; await h.api.dispose();
+  h.vscode.commands.registerCommand = (id, action) => { commands.set(id, action); return { dispose() {} }; }; h.database.catalogSnapshot = () => ({ database: 'fixture', tables: [{ name: 'people', kind: 'table', columns: [] }] });
+  h.vscode.window = { showErrorMessage: async text => { errors.push(text); }, showInputBox: async () => { asked.push('name'); } };
+  const api = registerSchemaRename({}, h.vscode, { database: h.database, sqlAnalysis: h.sqlAnalysis }), rename = schemaName => commands.get('rocketbrain.schema.renameTable')({ table: { name: 'people' }, schemaName });
+  try { await rename('archive'); assert.deepEqual([errors.length, asked], [1, []]); assert.match(errors[0], /different database/u); await rename('fixture'); assert.deepEqual([errors.length, asked], [1, ['name']]); } finally { await api.dispose(); }
+});
