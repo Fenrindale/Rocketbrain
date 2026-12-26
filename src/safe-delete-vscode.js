@@ -69,9 +69,10 @@ function createSafeDeleteSearch(vscode, { java, localUri, folderOf }) {
         return isWanted && document?.isDirty ? document.getText() : own.text;
       } catch (error) { if (error.code !== 'ENOENT') unread.push(file); return undefined; }
     }
-    // A word that stands everywhere isn't shown everywhere. So many usages are more than enough to ask before anything goes away.
+    // A word that stands everywhere isn't shown everywhere, and does not take the place of the real usages of its file. So many are more than
+    // enough to ask before anything goes away.
     const found = (file, text, item) => {
-      const list = hits.get(file) ?? []; if (!list.length) { if (hits.size >= MAX_FOUND) return; hits.set(file, list); texts.set(file, text); }
+      const own = hits.get(file) ?? { uses: [], words: [] }, list = item.nonCode ? own.words : own.uses; if (!hits.has(file)) { if (hits.size >= MAX_FOUND) return; hits.set(file, own); texts.set(file, text); }
       if (list.length < MAX_ROWS) list.push(item);
     };
 
@@ -145,7 +146,7 @@ function createSafeDeleteSearch(vscode, { java, localUri, folderOf }) {
     // The engine is asked first. What a file plainly says is taken where the engine names nothing in that file, as with an old index.
     const named = new Set(engine.map(item => `${item.type.fullName}\0${keyOf(item.file)}`)), list = [];
     const early = [...engine, ...shown.filter(item => !item.type.isJava || !JAVA.test(item.file) || !named.has(`${item.type.fullName}\0${keyOf(item.file)}`))];
-    const late = [...hits].flatMap(([file, items]) => items.filter(item => !item.package || !left.has(item.package)).map(item => ({ ...item, file, text: texts.get(file) })));
+    const late = [...hits].flatMap(([file, { uses, words }]) => [...uses, ...words].filter(item => !item.package || !left.has(item.package)).map(item => ({ ...item, file, text: texts.get(file) })));
     const taken = new Map(), rank = item => item.nonCode ? 1 : 0;
     for (const item of [...early, ...late.sort((a, b) => rank(a) - rank(b))]) {
       const id = keyOf(item.file), own = taken.get(id) ?? []; if (own.length >= MAX_FOUND || own.some(other => other.start < item.end && item.start < other.end)) continue;

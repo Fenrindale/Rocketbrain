@@ -26,14 +26,14 @@ async function open(t, state = {}) {
     window.done = []; window.state = { asks: true, project: true, busy: false, programs: [], kept: {}, windows: 1, ...state };
     window.connect = (id, own) => { const commands = {}; const question = made.connectExitQuestion({ root: document.querySelector('.monaco-workbench'), id, asks: () => own.asks, dontAsk: async () => { if (own.locked) throw Error('Settings cannot be written.'); own.asks = false; done.push('never'); },
       hasProject: () => own.project, isBusy: () => own.busy, programs: () => own.programs, read: key => own.kept[key] ?? null, write: (key, value) => { own.kept[key] = value; },
-      windowCount: async () => { if (own.windows === 'broken') throw Error('no answer'); return own.windows; }, bringToFront: async () => { done.push('front'); }, quit: async () => { done.push('quit'); }, command: (name, run) => { commands[name] = run; } });
-      return { ...question, exit: () => commands['rocketbrain.desktop.exit']() }; };
+      opensBeside: () => own.beside === true, openFolders: async () => own.folders ?? [], windowCount: async () => { if (own.windows === 'broken') throw Error('no answer'); return own.windows; }, bringToFront: async () => { done.push('front'); }, quit: async () => { done.push('quit'); }, command: (name, run) => { commands[name] = run; } });
+      return { ...question, exit: () => commands['rocketbrain.desktop.exit'](), endPrograms: () => commands['rocketbrain.desktop.endPrograms']() }; };
     window.own = connect(1, window.state); document.querySelector('#before').focus();
     // The answer to Code OSS: 'none' when nothing is asked, else whether the window stays.
     window.end = reason => { window.answer = 'waiting'; const asked = made.askBeforeShutdown(reason); if (!asked) window.answer = 'none'; else void asked.then(stays => { window.answer = stays ? 'stays' : 'ends'; }); };
   }, state);
   const settled = () => page.evaluate(() => new Promise(resolve => setTimeout(() => resolve(window.answer), 30)));
-  const seen = () => page.evaluate(() => { const box = document.querySelector('.rb-dialog-backdrop:last-child .rb-dialog'); return box && { title: box.querySelector('.rb-dialog-title').textContent, text: box.querySelector('.rb-gitd-text').textContent, role: box.getAttribute('role'),
+  const seen = () => page.evaluate(() => { const box = [...document.querySelectorAll('.rb-dialog')].at(-1); return box && { title: box.querySelector('.rb-dialog-title').textContent, text: box.querySelector('.rb-gitd-text').textContent, role: box.getAttribute('role'),
     buttons: [...box.querySelectorAll('.rb-dialog-actions button')].map(item => item.textContent), boxes: [...box.querySelectorAll('label')].map(item => item.textContent), focused: document.activeElement?.textContent }; });
   return { page, settled, seen, end: async reason => { await page.evaluate(reason => end(reason), reason); return settled(); }, set: values => page.evaluate(values => { Object.assign(state, values); }, values), done: () => page.evaluate(() => done.splice(0)), count: () => page.locator('.rb-dialog').count() };
 }
@@ -81,6 +81,19 @@ test('each running program is asked about before the window ends', options, asyn
   const { exitProgramsKey } = await exit.page.evaluate(() => ({ exitProgramsKey: made.exitProgramsKey })), keys = fs.readFileSync(path.join(workbench, 'rocketbrainDebugConnect.ts'), 'utf8'); assert.ok(keys.includes(`debugAskStorageKey = '${exitProgramsKey}'`));
   assert.deepEqual(await exit.page.evaluate(key => state.kept[key], exitProgramsKey), '{"terminate":false}'); await exit.set({ kept: { [exitProgramsKey]: '{"parallel":false}' } }); await exit.end(QUIT); await exit.page.getByText("Don't ask again").click(); await exit.page.keyboard.press('Enter'); await exit.settled();
   assert.deepEqual(await exit.page.evaluate(key => state.kept[key], exitProgramsKey), '{"parallel":false,"terminate":false}');
+});
+
+test('the programs are asked about before another project or an update is prepared, and only once', options, async t => {
+  const exit = await open(t, { programs: ['Shop', 'Till'] }), { page } = exit, ask = async what => { await page.evaluate(what => { window.before = 'waiting'; const asked = what === 'update' ? own.endPrograms() : made.askBeforeOpening('file:///d%3A/work/till', what); if (!asked) window.before = 'none'; else void asked.then(answer => { window.before = answer; }); }, what); await exit.settled(); }, told = async () => { await exit.settled(); return page.evaluate(() => before); };
+  await ask({ forceNewWindow: false }); assert.equal((await exit.seen()).title, "Process 'Shop' Is Running"); await page.keyboard.press('Enter'); await exit.settled(); await page.keyboard.press('Escape'); assert.equal(await told(), true, 'the window stays');
+  await exit.end(LOAD); assert.equal((await exit.seen()).title, "Process 'Shop' Is Running", 'after Cancel it is asked again'); await page.keyboard.press('Escape'); await exit.settled();
+  await ask({}); await page.keyboard.press('Enter'); await exit.settled(); await page.keyboard.press('Enter'); assert.equal(await told(), false); assert.equal(await exit.end(LOAD), 'ends'); assert.equal(await exit.count(), 0, 'what was answered is not asked twice');
+  await exit.set({ programs: ['Shop', 'Mill'] }); await exit.end(QUIT); assert.equal((await exit.seen()).title, "Process 'Mill' Is Running", 'another one is'); await page.keyboard.press('Escape'); await exit.settled(); await exit.set({ programs: ['Shop'] });
+  await ask('update'); await page.keyboard.press('Escape'); assert.equal(await told(), false); await ask('update'); await page.keyboard.press('Enter'); assert.equal(await told(), true); assert.equal(await exit.end(QUIT), 'ends');
+  // A window of its own ends nothing here.
+  await ask({ forceNewWindow: true }); assert.equal(await told(), 'none'); await exit.set({ beside: true }); await ask({}); assert.equal(await told(), 'none'); await ask({ forceReuseWindow: true }); assert.equal((await exit.seen()).title, "Process 'Shop' Is Running"); await page.keyboard.press('Escape'); await exit.set({ beside: false, programs: [] }); await ask({}); assert.equal(await told(), 'none');
+  // Nor does a folder that has a window already: that one only comes forward.
+  await exit.set({ programs: ['Shop'], folders: ['file:///d%3A/Work/Till/'] }); await ask({}); assert.equal(await told(), false); assert.equal(await exit.count(), 0);
 });
 
 test('File > Exit asks once and ends all windows, also when Alt+F4 comes in between', options, async t => {
@@ -144,9 +157,9 @@ test('Settings shows what the question about a program keeps, and asks again', a
 });
 
 test('Code OSS asks nothing of its own any more', () => {
-  for (const [patch, name] of [[exitPatch.patchWindow, 'electron-browser/window'], [exitPatch.patchCommand, 'electron-browser/desktop.contribution'], [exitPatch.patchDetached, 'browser/auxiliaryWindowService'], [exitPatch.patchTerminal, 'browser/terminalService']]) assert.throws(() => patch('export class Another {}'), error => error.message.includes(`Unexpected original src/vs/workbench/`) && error.message.includes(name));
+  for (const [patch, name] of [[exitPatch.patchWindow, 'electron-browser/window'], [exitPatch.patchCommand, 'electron-browser/desktop.contribution'], [exitPatch.patchDetached, 'browser/auxiliaryWindowService'], [exitPatch.patchTerminal, 'browser/terminalService'], [exitPatch.patchOpening, 'browser/actions/workspaceCommands']]) assert.throws(() => patch('export class Another {}'), error => error.message.includes(`Unexpected original src/vs/workbench/`) && error.message.includes(name));
   assert.throws(() => exitPatch.patchText('export class Another {}', exitPatch.windowEdits), /missing or repeated/);
-  const patcher = fs.readFileSync(path.join(__dirname, '..', 'desktop', 'patch-workbench.cjs'), 'utf8'); assert.match(patcher, /\[exitWindowPath, patchExitWindow\], \[exitCommandPath, patchExitCommand\], \[exitDetachedPath, patchExitDetached\], \[exitTerminalPath, patchExitTerminal\]/); assert.match(patcher, /for \(const \[file, text\] of exitPatched\) fs\.writeFileSync\(file, text\);/);
+  const patcher = fs.readFileSync(path.join(__dirname, '..', 'desktop', 'patch-workbench.cjs'), 'utf8'); assert.match(patcher, /\[exitWindowPath, patchExitWindow\], \[exitCommandPath, patchExitCommand\], \[exitDetachedPath, patchExitDetached\], \[exitTerminalPath, patchExitTerminal\], \[exitOpeningPath, patchExitOpening\]/); assert.match(patcher, /for \(const \[file, text\] of exitPatched\) fs\.writeFileSync\(file, text\);/);
 });
 
 const checkout = process.env.ROCKETBRAIN_CODEOSS_SOURCE, pinned = checkout && fs.existsSync(path.join(checkout, exitPatch.windowPath)) ? false : 'no checkout of the pinned Code OSS';
@@ -160,4 +173,12 @@ test('the patched window waits for the answer, and Exit of the File menu is the 
   const method = /private onBeforeShutdown\(\{ veto, reason \}: BeforeShutdownEvent\): void \{([\s\S]*?)\n\t\}/.exec(window)[1], ran = new Function('askBeforeShutdown', 'veto', 'reason', method), shown = [], own = { progressOnBeforeShutdown: reason => shown.push(reason) };
   ran.call(own, () => undefined, () => assert.fail('nothing to wait for'), CLOSE); assert.deepEqual(shown.splice(0), [CLOSE]);
   return Promise.all([true, false].map(async stays => { let held; ran.call(own, async reason => { assert.equal(reason, CLOSE); return stays; }, (answer, id) => { held = answer; assert.equal(id, 'veto.confirmBeforeClose'); }, CLOSE); assert.equal(await held, stays); })).then(() => assert.deepEqual(shown, [CLOSE]));
+});
+
+test('a folder that is opened in this window waits for the answer about its programs, and Cancel is told to who opens it', { skip: pinned }, async () => {
+  const opening = exitPatch.patchOpening(fs.readFileSync(path.join(checkout, exitPatch.openingPath), 'utf8')); esbuild.transformSync(opening, { loader: 'ts' }); assert.match(opening, /^import \{ askBeforeOpening \} from '\.\.\/rocketbrainExitQuestion\.js';$/mu);
+  const [, body] = /id: 'vscode\.openFolder',\n\thandler: \(accessor[^\n]*=> (\{\n[\s\S]*?\n\t\}),\n/u.exec(opening), run = new Function('askBeforeOpening', 'ICommandService', 'URI', 'hasWorkspaceFileExtension', 'Schemas', 'accessor', 'uriComponents', 'arg', esbuild.transformSync(`function handler() ${body}`, { loader: 'ts' }).code + 'return handler();');
+  const opened = [], commands = { executeCommand: async (id, [folder], options) => { opened.push([id, folder.folderUri, options.forceNewWindow]); return undefined; } }, open = (answer, arg) => run((folder, options) => { assert.deepEqual([folder, options.forceNewWindow], ['the folder', arg?.forceNewWindow]); return answer && Promise.resolve(answer === 'stays'); }, 0, { from: value => value }, () => false, { untitled: 'untitled' }, { get: () => commands }, 'the folder', arg);
+  assert.equal(await open('stays', { forceNewWindow: false }), false); assert.deepEqual(opened.splice(0), []);
+  for (const answer of ['ends', undefined]) { assert.equal(await open(answer, { forceNewWindow: false }), undefined); assert.deepEqual(opened.splice(0), [['_files.windowOpen', 'the folder', false]]); }
 });

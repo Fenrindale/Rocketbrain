@@ -113,6 +113,8 @@ test('the path is no part of the command line, and the application is started as
   assert.equal(args.join(' ').includes('업무'), false); assert.ok(args.includes('-NoProfile'));
   assert.deepEqual(options.env, { ...own, ROCKETBRAIN_OPENED_FILE: file }); assert.equal(options.cwd, 'D:\\업무');
   assert.equal(options.windowsHide, true);
+  // Windows may ask which application to take, and nobody has to answer that within a time.
+  assert.equal('timeout' in options, false);
 });
 
 test('Compare with Clipboard takes the editor in front, with a file or without one', async () => {

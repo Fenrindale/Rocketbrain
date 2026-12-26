@@ -22,6 +22,7 @@ const { loginRefused } = require('./login-refused');
 const { thisComputer } = require('./server-host');
 const { connectWithPassword } = require('./source-password-prompt');
 const { withSourcePasswords } = require('./source-passwords');
+const { passwordNotes } = require('./password-notes');
 const { createConnectionAttempts } = require('./connection-attempts');
 const { createTreeRows } = require('./source-tree');
 const { dialectOf } = require('./live/jdbc-source');
@@ -69,7 +70,7 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
   const passwordStore = createPostgreSqlPasswordStore(profileState, context.secrets,
     { sessionId: vscode.env?.sessionId });
   const removeProfile = api.remove.bind(api);
-  api.remove = (id, ...args) => passwordStore.remove(id, () => removeProfile(id, ...args));
+  api.remove = (id, ...args) => { api.stopConnecting(id); return passwordStore.remove(id, () => removeProfile(id, ...args)); };
   const closeProfile = api.close.bind(api);
   api.close = () => { const id = api.active()?.id; closeProfile(); if (id) passwordStore.expireSession(id); };
   expirePreviousPasswordOnOpen(api, passwordStore);
@@ -100,7 +101,7 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
   const sourceAdapter = withSourcePasswords(createCustomJdbcSourceAdapter({ state: profileState,
     isTrusted: () => vscode.workspace.isTrusted, driverApi: api,
     changed: () => database?.refreshDatabaseExplorer() }),
-    { engine: 'custom-jdbc', label: 'JDBC', isTrusted: () => vscode.workspace.isTrusted, passwords: { state: context.workspaceState, secrets: context.secrets, sessionId: vscode.env?.sessionId } });
+    { engine: 'custom-jdbc', label: 'JDBC', isTrusted: () => vscode.workspace.isTrusted, passwords: { state: passwordNotes(context, profileState), secrets: context.secrets, sessionId: vscode.env?.sessionId } });
   api.dialogSourceAdapter = sourceAdapter;
   const connectionDiagnostics = createJdbcConnectionDiagnostics();
   const driverLogCapture = createJdbcDriverLogCapture();
@@ -403,6 +404,8 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
   }
   api.dialogAdapter = {
     storesPasswords: passwordStore.available,
+    /** Whether what was typed as the password of one of these two may also go to the other. */
+    sameTarget(left, right) { return targetOf(this.normalize(left)) === targetOf(this.normalize(right)); },
     list() {
       return api.list().filter(item => item.postgresql).map(item => ({
         id: item.id,
@@ -472,6 +475,8 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
       const checks = verify && policy === 'forever' && typeof password === 'string';
       let saved;
       if (existing) {
+        // A connect with the old settings would be waited for, and would then keep its password for the new ones.
+        api.stopConnecting(draft.id);
         if (checks) await this.test({ profile, password: credential });
         saved = await passwordStore.withPolicyChange(draft.id, policy, credential,
           () => api.updatePostgreSql(draft.id, { name: draft.name, user: draft.user,

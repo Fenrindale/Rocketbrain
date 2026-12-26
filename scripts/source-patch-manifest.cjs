@@ -48,6 +48,7 @@ const tracked = [
   'src/vs/platform/contextview/browser/contextMenuHandler.ts',
   'src/vs/workbench/api/common/extHostDecorations.ts',
   'src/vs/workbench/browser/actions/listCommands.ts',
+  'src/vs/workbench/browser/actions/workspaceCommands.ts',
   'src/vs/workbench/browser/parts/editor/editor.ts',
   'src/vs/editor/contrib/hover/browser/markerHoverParticipant.ts',
   'src/vs/editor/common/services/markerDecorationsService.ts',

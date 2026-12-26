@@ -169,7 +169,7 @@ test('the Save box of an engine has all its choices where its passwords are kept
   const secrets = { get: async key => kept.get(key), store: async (key, value) => kept.set(key, value), delete: async key => kept.delete(key) };
   const make = passwords => createH2DialogAdapter({ state, passwords, approve: async () => true, approveSource: async () => true, getJavaHome: () => path.resolve('jdk'),
     inspect: async file => ({ jar: file, driverClass: 'org.h2.Driver', sha256: 'a'.repeat(64), size: 1000, libraries: [], classpathFingerprint: 'b'.repeat(64) }) });
-  const enabled = snapshot => snapshot.passwordPolicies.filter(item => item.enabled).map(item => item.id);
+  const enabled = snapshot => snapshot.passwordPolicies.filter(item => item.enabled).map(item => item.id), passwords = () => [...kept.values()].map(value => JSON.parse(value)[1]);
   const plain = open('H2', 'h2Adapter', make());
   assert.deepEqual(enabled(plain.snapshot()), ['never']);
   assert.equal(plain.snapshot().selected.passwordPolicy, 'never');
@@ -184,13 +184,13 @@ test('the Save box of an engine has all its choices where its passwords are kept
   await edit(dialog, { name: 'Books', jar });
   let result = await dialog.dispatch({ action: 'apply', credentialsById: { [dialog.snapshot().selectedId]: { password: 'typed' } } });
   assert.equal(result.problem, null);
-  assert.deepEqual([result.selected.passwordPolicy, result.selected.hasSavedPassword, [...kept.values()]], ['forever', true, ['typed']]);
+  assert.deepEqual([result.selected.passwordPolicy, result.selected.hasSavedPassword, passwords()], ['forever', true, ['typed']]);
   assert.equal(JSON.stringify([result, ...values]).includes('typed'), false);
   // Duplicate takes the password with it, as long as the copy means the same server.
   await dialog.dispatch({ action: 'duplicate' });
   result = await dialog.dispatch({ action: 'apply' });
   assert.equal(result.problem, null);
-  assert.deepEqual([...kept.values()], ['typed', 'typed']);
+  assert.deepEqual(passwords(), ['typed', 'typed']);
   await dialog.dispatch({ action: 'duplicate' });
   await edit(dialog, { host: 'other.example.org' });
   result = await dialog.dispatch({ action: 'apply' });
@@ -238,7 +238,7 @@ test('the data sources of a project keep what was chosen for another computer', 
   const common = () => ({ id: randomUUID(), revision: randomUUID(), name: 'Shop', user: 'reader', jar, host: 'db.example.org', connectionType: 'default' });
   const route = postgresqlRoute({ connectionType: 'url-only', tls: 'verify-ca', ca, schema: 'Sales Data', jdbcUrl: 'jdbc:postgresql://db.example.org:5432/My-Shop?sslmode=verify-ca&ApplicationName=Shop' }), id = randomUUID();
   const records = {
-    'rocketbrain.jdbc.profiles.v1': { version: 2, profiles: [{ id, name: 'Shop', user: 'reader', selectedVersion: id, versions: [{ id, name: 'Driver', ...approved('org.postgresql.Driver') }], postgresql: route }] },
+    'rocketbrain.jdbc.profiles.v1': { version: 2, profiles: [{ id, name: 'Shop', user: 'reader', selectedVersion: id, versions: [{ id, name: 'Driver', ...approved('org.postgresql.Driver'), classpathFingerprint: undefined }], postgresql: route }] },
     'rocketbrain.sqlserver.profiles.v1': { version: 1, profiles: [{ ...common(), port: 1433, instance: '', database: 'Shop Data', trustServerCertificate: true, approved: approved('com.microsoft.sqlserver.jdbc.SQLServerDriver') }] },
     'rocketbrain.h2.profiles.v1': { version: 1, profiles: [{ ...common(), connectionType: 'remote', port: 9092, database: '~/books', approved: approved('org.h2.Driver') }] },
     'rocketbrain.cockroach.profiles.v1': { version: 1, profiles: [{ ...common(), port: 26257, database: 'My-Shop', schema: 'public', tlsMode: 'require', authMode: 'user-password', approved: approved('org.postgresql.Driver') }] }

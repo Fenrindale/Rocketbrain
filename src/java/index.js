@@ -371,7 +371,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
   }
   // Every build goes to the engine through here, because of the annotation processors that fail in it or never end.
   const engineBuilds = createEngineBuilds(vscode, { server: () => client, memory: context.workspaceState, output, restart: () => javaModeActive() ? api.restart() : api.stop(),
-    programsRun: () => debuggerController?.hasActiveSessions() || api.workbench?.hasActiveRunsOrTasks(),
+    programsRun: () => debuggerController?.hasActiveSessions() || api.workbench?.hasActiveRunsOrTasks(), gradleWanted: () => config().get('annotationProcessing.gradleEnabled', true) === true,
     built: (answer, uris) => { buildStart?.built(answer, uris); if (!uris && client) processors.built(client, answer); },
     async ownBuilding(enabled) {
       if (!client?.isRunning() || !lastSettings || disposed || lastSettings.java.autobuild?.enabled === enabled) return;

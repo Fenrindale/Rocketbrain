@@ -206,6 +206,14 @@ function workbenchOf(connect){
  return workbench;
 }
 
+/** Whether what was typed as the password of one of these two profiles may also go to the other. */
+const sameCredentialTarget=(left,right)=>Boolean(right)&&left.user===right.user&&
+ left.host===right.host&&left.port===right.port&&
+  JSON.stringify(transportKey(left.transport))===JSON.stringify(transportKey(right.transport))&&
+  JSON.stringify(left.ssh)===JSON.stringify(right.ssh)&&
+  JSON.stringify(left.tls)===JSON.stringify(right.tls)&&
+  JSON.stringify(left.auth)===JSON.stringify(right.auth);
+
 /** `isConnected(id)` tells whether a data source has a connection, `disconnect(id)` closes it. */
 function createConnectionProfiles({state,secrets,connect,disconnect,getActiveProfile=()=>null,isConnected=id=>getActiveProfile()?.id===id,isTrusted,createService,createTunnel=openTunnel,
  openProfileConsole,hasProfileConsole=()=>false,applySessionMode,getJavaHome=()=>undefined,sessionId}={}){
@@ -292,12 +300,6 @@ function createConnectionProfiles({state,secrets,connect,disconnect,getActivePro
   void queue.run(id,clear);return false;
  }
  function forgetReplaced(previousId,id){if(previousId&&previousId!==id)forget(previousId);}
- const sameCredentialTarget=(left,right)=>Boolean(right)&&left.user===right.user&&
-  left.host===right.host&&left.port===right.port&&
-   JSON.stringify(transportKey(left.transport))===JSON.stringify(transportKey(right.transport))&&
-   JSON.stringify(left.ssh)===JSON.stringify(right.ssh)&&
-   JSON.stringify(left.tls)===JSON.stringify(right.tls)&&
-   JSON.stringify(left.auth)===JSON.stringify(right.auth);
  async function credentials(profile,value,{openBaoToken,signal}={}){
   if(usesOpenBao(profile)){
    if(!profile.auth.origin)throw fail('Configure the local OpenBao credential reference in the profile editor.');
@@ -762,4 +764,4 @@ function createConnectionProfiles({state,secrets,connect,disconnect,getActivePro
  } });
  return api;
 }
-module.exports={normalizeProfile,normalizeProfileComment,normalizeDeclaredServerVersion,onlyDeclaredServerVersionChanged,createConnectionProfiles,persistedProfileOnFailure,profileRequiresClientPassphrase,profileUsesJksTrust,profileRequiresSshCredential};
+module.exports={sameCredentialTarget,normalizeProfile,normalizeProfileComment,normalizeDeclaredServerVersion,onlyDeclaredServerVersionChanged,createConnectionProfiles,persistedProfileOnFailure,profileRequiresClientPassphrase,profileUsesJksTrust,profileRequiresSshCredential};

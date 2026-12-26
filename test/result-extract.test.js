@@ -88,6 +88,11 @@ test('the other extractors write what the preview of the original shows', () => 
   assert.equal(write('csv', { transpose: true, rowHeader: true }).split('\n')[1], 'box_id,1,2,,1');
 });
 
+test('a format that needs all rows at once takes more of them than a call has arguments', () => {
+  const rows = Array.from({ length: 200000 }, (_, at) => [String(at)]);
+  for (const id of ['csv', 'pretty', 'python-dataframe']) assert.ok(createResultExtract({ columns: ['n'], rows }, id, { table: 'many', dialect: 'sqlite' }).includes('199999'), id);
+});
+
 test('an extractor without rows still writes a whole text, and bytes are written as bytes', () => {
   const empty = id => createExtractor(id, item).end();
   assert.deepEqual([empty('csv'), empty('json'), empty('insert'), empty('sql-insert-multirow'), empty('xml')], ['', '[]', '', '', '<?xml version="1.0" encoding="UTF-8"?>\n<data>\n</data>\n']);

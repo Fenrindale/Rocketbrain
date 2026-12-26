@@ -2293,7 +2293,7 @@
       vscode.postMessage({ type: 'cancelResultQuery', id: record.id });
     }
   }
-  function changed(record, returnFocus, draw = render) {
+  function changed(record, returnFocus, draw = render, told) {
     const item = draft(record); item.revision++; record.review = undefined;
     if (!record.sessionState?.outcomeUnknown) record.editError = undefined;
     const snapshot = localDraftSnapshot(item);
@@ -2311,7 +2311,7 @@
     }
     recoverableDrafts.set(record.id, structuredClone(snapshot));
     vscode.postMessage({ type: 'draftChanged', id: record.id,modelId:record.result.edit.modelId,count: count(item),
-      draftRevision: item.revision, localDraft: retained ? snapshot : null });
+      draftRevision: item.revision, localDraft: retained ? snapshot : null, ...(told && { told }) });
     persist(); draw(returnFocus);
   }
   function submitCompletedCellImmediately(record, previousCount, previousRevision) {
@@ -2785,9 +2785,9 @@
     const field = typingField ??= makeTypingField();
     if (field.parentElement !== cell) cell.prepend(field);
     field.value = '';
-    const { result } = current(), { column } = cellPositions.get(cell);
+    const record = current(), { result } = record, { column } = cellPositions.get(cell), row = lineOf(cell)?.row;
     // The number of a changed row is not written in it.
-    field.setAttribute('aria-label', `Row ${rowNumber(result, Number(cell.parentElement.dataset.resultRowIndex))}, column ${result.columns[column]}: ${cell.textContent.slice(0, 1000)}`);
+    field.setAttribute('aria-label', `Row ${row ? shownRowNumber(record, row) : rowNumber(result, Number(cell.parentElement.dataset.resultRowIndex))}, column ${result.columns[column]}: ${cell.textContent.slice(0, 1000)}`);
     field.focus({ preventScroll: true });
   }
   function beginTyping(field) {
@@ -2857,10 +2857,11 @@
     const from = lineAt(position)?.at ?? -1;
     const columns = columnOrder(resultLayout(record)).filter(index => !resultLayout(record).hidden.has(index)), first = columns.indexOf(position.column);
     const item = draft(record), { updates, inserts } = item, values = [];
+    let left = 0;
     try {
       for (const [down, cells] of lines.entries()) {
         const row = gridLines[from + down]?.place(columns[0]);
-        if (!row || draft(record).deletes.has(row.rowId)) continue;
+        if (!row || draft(record).deletes.has(row.rowId)) { left++; continue; }
         for (const [right, text] of cells.entries()) {
           const column = record.result.edit.columns[columns[first + right]];
           if (column?.editable && !row.inserted && isCut(record, record.result.edit.rowIds.indexOf(row.rowId), columns[first + right])) throw Error(cutMessage(column.name));
@@ -2868,7 +2869,9 @@
         }
       }
       stageCells(record, values);
-      changed(record, position);
+      const across = Math.max(...lines.map(cells => cells.length)), beside = Math.max(0, first + across - columns.length);
+      const told = (count, all, what, place) => count ? [`${count} of the ${all} pasted ${what} ${count === 1 ? 'has' : 'have'} no ${place} here and ${count === 1 ? 'was' : 'were'} left out.`] : [];
+      changed(record, position, render, [...told(left, lines.length, 'lines', 'row'), ...told(beside, across, 'columns', 'column')].join(' '));
     } catch (error) {
       // All of it goes in or nothing.
       Object.assign(item, { updates, inserts });
@@ -3821,11 +3824,11 @@
   // counted in parts, so that the page goes on: then nothing comes back yet, and `whenDone` is called when they are there.
   const AT_ONCE = 50000, COUNTING = '…';
   let counted;
-  function gridAggregates(record, rows = localSortedRows(record, resultRows(record)), whenDone) {
+  function gridAggregates(record, whenDone) {
     const choice = gridChoice(), { size } = choice;
-    if (size <= AT_ONCE) { const counter = countCells(record, choice, rows); counter.next(Infinity); return aggregatesOf(counter.found, choice); }
-    if (counted?.choice !== choice || counted.rows !== rows) {
-      const own = counted = { choice, rows, values: undefined, waiting: new Set() }, counter = countCells(record, choice, rows);
+    if (size <= AT_ONCE) { const counter = countCells(record, choice); counter.next(Infinity); return aggregatesOf(counter.found, choice); }
+    if (counted?.choice !== choice) {
+      const own = counted = { choice, values: undefined, waiting: new Set() }, counter = countCells(record, choice);
       const step = () => {
         if (counted !== own || gridChoice() !== choice) return;
         if (!counter.next(AT_ONCE)) { setTimeout(step); return; }
@@ -3837,14 +3840,13 @@
     if (!counted.values && whenDone) counted.waiting.add(whenDone);
     return counted.values;
   }
-  function countCells(record, { lines, columns }, rows) {
+  function countCells(record, { lines, columns }) {
     const found = { digits: [], places: [], values: 0, rows: 0 };
     let at = 0;
     /** Counts so many cells more; true at the end. */
     const next = cells => {
       for (let end = Math.min(lines.length, at + Math.ceil(cells / columns.length)); at < end; at++) {
-        const row = rows[lines[at].index];
-        if (!row) continue;
+        const { row } = lines[at];
         found.rows++;
         for (const index of columns) {
           const value = localRowValue(record, row, index), number = decimalOf(value);
@@ -3893,8 +3895,8 @@
       const { lines, columns, size } = shown ? gridChoice() : NOTHING, position = shown && cellPositions.get(gridTabCell);
       let status = null;
       if (position && position.result === record?.id && position.mode === 'grid') {
-        const visible = columnOrder(resultLayout(record)).filter(index => !resultLayout(record).hidden.has(index)), values = gridAggregates(record, undefined, reportGridStatus);
-        status = { row: size ? rowNumber(record.result, lines[0].index) : 0, column: size ? visible.indexOf(columns[0]) + 1 : 0,
+        const visible = columnOrder(resultLayout(record)).filter(index => !resultLayout(record).hidden.has(index)), values = gridAggregates(record, reportGridStatus);
+        status = { row: size ? shownRowNumber(record, lines[0].row) : 0, column: size ? visible.indexOf(columns[0]) + 1 : 0,
           cells: size, rows: size ? lines.length : 0, aggregator, value: values ? values.find(([name]) => name === aggregator)[1] ?? missingAggregate : COUNTING,
           all: centralTable || sideMode, copy: record.chart?.revision !== undefined && !record.hasDraft };
       }
@@ -4187,6 +4189,8 @@
     if (!cell || !directEditing(record) || resultLayout(record).mode !== 'grid' || state.sort.length && !sortThroughOrderBy(record)) { render(); return; }
     const enabled = renderTools(record, record.result), row = sideRowOf(record, cell), line = lineOf(cell);
     if (line) line.row = row;
+    // The selection is the same one, but what it adds up to is not.
+    counted = undefined;
     if (gridSheet) gridSheet.isEnabled = enabled;
     if (resultFind) resultFind.lines = undefined;
     fillGridCell(cell, record, row, position.column, enabled);
@@ -4283,7 +4287,7 @@
   function drawSideAggregates(record, size) {
     const table = document.createElement('table');
     table.id = 'side-panel-aggregates';
-    if (size) for (const [name, value] of gridAggregates(record, undefined, askForSidePanel) ?? aggregatorNames.map(name => [name, COUNTING])) {
+    if (size) for (const [name, value] of gridAggregates(record, askForSidePanel) ?? aggregatorNames.map(name => [name, COUNTING])) {
       if (sideSettings.off.has(name)) continue;
       const row = table.insertRow(), label = row.insertCell(), result = row.insertCell();
       label.textContent = label.title = name;
@@ -4403,7 +4407,7 @@
         content.append(edit);
       }
     } else {
-      const stats = gridAggregates(record, rows) ?? [];
+      const stats = gridAggregates(record, () => { if (current() === record) renderDockedRecord(record); }) ?? [];
       const list = document.createElement('dl');
       list.className = 'docked-record-aggregates';
       for (const [name, value] of stats) {
@@ -4678,6 +4682,16 @@
     if (pending?.kind === 'default' || row.inserted && !pending) return 'DEFAULT';
     return pending ? pending.kind === 'null' ? null : pending.text : row.values[index];
   }
+  /** Two values of a column of numbers: by what they are worth, and what is no number behind them. */
+  function byNumber(a, b, collator) {
+    const left = decimalOf(a), right = decimalOf(b);
+    if (!left || !right) return left ? -1 : right ? 1 : collator.compare(String(a), String(b));
+    const difference = Number(a) - Number(b);
+    if (difference) return difference;
+    // More digits than an ordinary number holds.
+    const places = Math.max(left.places, right.places), whole = ({ digits, places: own }) => BigInt(digits) * 10n ** BigInt(places - own), one = whole(left), other = whole(right);
+    return one < other ? -1 : one > other ? 1 : 0;
+  }
   const sortedRows = new WeakMap();
   function localSortedRows(record, rows) {
     const state = localFilterState(record);
@@ -4685,7 +4699,7 @@
     const rules = JSON.stringify(state.sort), kept = sortedRows.get(rows);
     if (kept?.rules === rules) return kept.sorted;
     const collator = new Intl.Collator(undefined, { numeric: true });
-    const columns = record.result.columns;
+    const numbers = new Set(record.chart?.numeric);
     const sorted = rows.map((row, index) => ({ row, index })).sort((left, right) => {
       if (left.row.inserted !== right.row.inserted) return left.row.inserted ? 1 : -1;
       for (const rule of state.sort) {
@@ -4693,7 +4707,7 @@
         if (index < 0) continue;
         const a = localRowValue(record, left.row, index), b = localRowValue(record, right.row, index);
         const difference = a === null || a === undefined ? b === null || b === undefined ? 0 : 1
-          : b === null || b === undefined ? -1 : collator.compare(String(a), String(b));
+          : b === null || b === undefined ? -1 : numbers.has(index) ? byNumber(a, b, collator) : collator.compare(String(a), String(b));
         if (difference) return rule.direction === 'desc' ? -difference : difference;
       }
       return left.index - right.index;
@@ -4986,9 +5000,7 @@
   }
   function selectedCellLinkKind(record, position, forToolbar = true) {
     if (!workspaceTrusted || record.hasDraft || record.review || record.editBusy || position.inserted) return;
-    const result = record.result, first =
-      (result.browse?.window?.firstPage ?? result.browse?.page ?? 0) * (result.browse?.pageSize || 0) + 1;
-    const value = result.rows[position.number - first]?.[position.column];
+    const result = record.result, value = result.rows[position.number - rowNumber(result, 0)]?.[position.column];
     if (typeof value !== 'string' || value.length > 2048) return;
     try {
       const url = new URL(value.trim());
@@ -5496,8 +5508,8 @@
     const match = /^\s*(\d+)?\s*(?::\s*(\d+)\s*)?$/.exec(input.value), first = rowNumber(record.result, 0), last = rowNumber(record.result, record.result.rows.length - 1);
     if (!match || !match[1] && !match[2] || !visible.length) return closeRowPicker();
     const column = match[2] ? visible[Math.min(Math.max(Number(match[2]), 1), visible.length) - 1] : rowPicker.position?.column ?? visible[0];
-    const number = Math.min(Math.max(match[1] ? Number(match[1]) : rowPicker.position?.number ?? first, first), last), index = number - first;
-    const line = lineWith(index), state = queryPages.get(record.id), loaded = resultRows(record).filter(item => localFilterVisible(record, item)).findIndex(item => item.number === number);
+    const number = Math.min(Math.max(match[1] ? Number(match[1]) : rowPicker.position?.number ?? first, first), last), isAsked = row => !row.inserted && row.number === number, lineThere = () => gridLines.find(line => isAsked(line.row));
+    const line = lineThere(), state = queryPages.get(record.id), loaded = localSortedRows(record, resultRows(record)).filter(item => localFilterVisible(record, item)).findIndex(isAsked);
     if (line || record.result.browse || !state?.enabled || loaded < 0) return closeRowPicker(line?.cell(column));
     state.page = Math.floor(loaded / state.pageSize);
     state.start = (state.offset ?? 0) + state.page * state.pageSize;
@@ -5505,7 +5517,7 @@
     $('result-row-picker').close();
     clearGridRange();
     render();
-    focusGridCell(lineWith(index)?.cell(column));
+    focusGridCell(lineThere()?.cell(column));
   }
 
   function openGridFind(record, cell) {
@@ -6472,7 +6484,7 @@
 
   function copyAggregationResult(record) {
     if (current()?.id !== record.id || record.hasDraft || record.chart?.revision === undefined) return;
-    const values = gridAggregates(record, undefined, () => { if (current() === record) copyAggregationResult(record); });
+    const values = gridAggregates(record, () => { if (current() === record) copyAggregationResult(record); });
     if (values) send('copyAggregate', { revision: record.chart.revision, text: values.find(([name]) => name === aggregator)[1] ?? missingAggregate });
   }
 

@@ -15,6 +15,7 @@ const fail = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_JDBC_
 const cancelled = () => Object.assign(Error('The JDBC source operation was cancelled.'),
   { code: 'ROCKETBRAIN_JDBC_CANCELLED' });
 
+const badSource = () => fail('Enter a source name, approved driver, credential-free JDBC URL, and user name.');
 function validSourceJdbcUrl(value) {
   if (typeof value !== 'string' || !value.length || value.length > 2048 ||
       !jdbcPattern.test(value) || /[\x00-\x1f\x7f{}]/u.test(value)) return false;
@@ -30,9 +31,7 @@ function normalizeCustomJdbcSource(value) {
       typeof value.user !== 'string' || value.user.length > 128 ||
       /[\x00-\x1f\x7f]/u.test(value.user) ||
       value.driverVersionId !== undefined && !idPattern.test(value.driverVersionId) ||
-      value.driverFingerprint !== undefined && !hashPattern.test(value.driverFingerprint)) {
-    throw fail('Enter a source name, approved driver, credential-free JDBC URL, and user name.');
-  }
+      value.driverFingerprint !== undefined && !hashPattern.test(value.driverFingerprint)) throw badSource();
   return { ...(value.id && { id: value.id }), name: value.name.trim(),
     driverId: value.driverId, jdbcUrl: value.jdbcUrl, user: value.user,
     ...(value.driverVersionId && { driverVersionId: value.driverVersionId }),
@@ -133,6 +132,8 @@ function createCustomJdbcSourceAdapter({ state, isTrusted = () => true, driverAp
     trusted();
     const normalized = normalizeCustomJdbcSource(profile),
       approved = resolveDriver(normalized, rebindDriver === true);
+    // An older version may have saved such a URL. It is still read, but not written again.
+    if (!credentialFreeJdbcUrl(normalized.jdbcUrl, true)) throw badSource();
     const rows = stored(), old = normalized.id && rows.find(item => item.id === normalized.id);
     if (old ? old.revision !== expectedRevision : expectedRevision !== undefined && expectedRevision !== null) {
       throw fail('The custom JDBC data source changed. Reopen its settings.');
@@ -158,6 +159,8 @@ function createCustomJdbcSourceAdapter({ state, isTrusted = () => true, driverAp
         throw fail('The approved JDBC driver changed after the test. Test it again.');
       }
     }
+    // A connect with the old settings would only end in an error now.
+    if (old) attempts.stop(old.id);
     await state.update(storageKey, { version: 1, sources: next });
     if (opened?.id === item.id) close();
     changed();
@@ -169,6 +172,7 @@ function createCustomJdbcSourceAdapter({ state, isTrusted = () => true, driverAp
     if (!row || row.revision !== expectedRevision) {
       throw fail('The custom JDBC data source changed. Reopen its settings.');
     }
+    attempts.stop(id);
     await state.update(storageKey, { version: 1, sources: rows.filter(item => item.id !== id) });
     if (opened?.id === id) close();
     changed();

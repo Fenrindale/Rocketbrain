@@ -8,6 +8,8 @@ const path = require('node:path');
 const { readSourceFile, readSourceUrl } = require('../src/db/data-source-url');
 const { h2JdbcUrl } = require('../src/db/h2-jdbc-route');
 const { hsqldbJdbcUrl } = require('../src/db/hsqldb-jdbc-route');
+const { derbyJdbcUrl } = require('../src/db/derby-jdbc-route');
+const { sqlServerJdbcUrl } = require('../src/db/sqlserver-dialog-adapter');
 const { createQueryFile, kindOfDatabase } = require('../src/db/database-files');
 
 test('a URL fills the fields of its driver and names the source after the database and the host', () => {
@@ -42,6 +44,37 @@ test('a password in the URL is left out and said', () => {
     assert.equal(found.secret, true, url);
     assert.doesNotMatch(JSON.stringify(found), /hidden/, url);
   }
+});
+
+test('what a URL asks of the protection of the connection is kept in a field, or the option is named', () => {
+  const read = (engine, url) => { try { return readSourceUrl(engine, url).values; } catch (error) { assert.equal(error.code, 'ROCKETBRAIN_DIALOG', url); return error.message; } };
+  for (const [engine, url] of [['mysql', 'jdbc:mysql://db.example/shop?sslMode=VERIFY_IDENTITY&characterEncoding=utf8'], ['mysql', 'mysql://db.example/shop?ssl-mode=verify_identity'], ['mariadb', 'jdbc:mariadb://db.example/shop?sslMode=verify-full']])
+    assert.deepEqual(read(engine, url).tls, { mode: 'verify', serverName: 'db.example' }, url);
+  assert.deepEqual(read('mysql', 'jdbc:mysql://10.0.0.7/shop?sslMode=VERIFY_IDENTITY').tls, { mode: 'verify', serverName: '' }, 'the window asks for the name of the certificate');
+  for (const [engine, url, option] of [['mysql', 'jdbc:mysql://db.example/shop?sslMode=REQUIRED', /sslMode=REQUIRED/], ['mysql', 'jdbc:mysql://db.example/shop?useSSL=true', /useSSL/], ['mariadb', 'jdbc:mariadb://db.example/shop?sslMode=trust', /sslMode=trust/],
+    ['mysql', 'jdbc:mysql://db.example/shop?sslMode=VERIFY_IDENTITY&trustCertificateKeyStorePassword=hidden', /trustCertificateKeyStorePassword of/], ['mariadb', 'jdbc:mariadb://db.example/shop?serverSslCert=C:/ca.pem', /serverSslCert/],
+    ['clickhouse', 'jdbc:clickhouse://db.example:8443/shop?ssl=true', /ssl.*not encrypted/], ['clickhouse', 'jdbc:ch://db.example/shop?sslmode=strict', /sslmode/], ['derby', 'jdbc:derby://db.example:1527/shop;ssl=peerAuthentication', /ssl.*not encrypted/]]) {
+    assert.match(read(engine, url), option, url);
+    assert.doesNotMatch(read(engine, url), /hidden/, url);
+  }
+  for (const [engine, url] of [['mysql', 'jdbc:mysql://db.example/shop?sslMode=DISABLED'], ['mysql', 'jdbc:mysql://db.example/shop?useSSL=false&useUnicode=true'], ['clickhouse', 'jdbc:clickhouse://db.example:7777/shop?ssl=false&compress=0'], ['derby', 'jdbc:derby://db.example:1527/shop;ssl=off']])
+    assert.deepEqual([read(engine, url).host, read(engine, url).tls], ['db.example', undefined], url);
+  const trust = value => read('sqlserver', `jdbc:sqlserver://db.example:1433;databaseName=shop;encrypt=true;trustServerCertificate=${value}`).trustServerCertificate;
+  assert.deepEqual([trust('true'), trust('TRUE'), trust('false')], [true, true, undefined]);
+});
+
+test('the URL that the window shows is read back as the same source', () => {
+  const own = { id: '00000000-0000-4000-a000-000000000097', name: 'Shop', user: 'sa', jar: path.resolve('derbytools.jar'), host: 'db.example', port: 7777, connectionType: 'remote' };
+  for (const [engine, make, names] of [['sqlserver', sqlServerJdbcUrl, ['My Shop', 'shop.v2', '가게']], ['h2', h2JdbcUrl, ['My Shop', '~/shop']], ['hsqldb', hsqldbJdbcUrl, ['My Shop']], ['derby', derbyJdbcUrl, ['My Shop']]]) for (const database of names) {
+    const url = make({ ...own, database });
+    assert.equal(readSourceUrl(engine, url).values.database, database, url);
+  }
+  assert.equal(readSourceUrl('sqlserver', 'jdbc:sqlserver://db.example;databaseName={a;b}}c};user=sam').values.database, 'a;b}c');
+});
+
+test('a percent sign that stands for nothing gets a sentence of ours', () => {
+  for (const [engine, url] of [['postgresql', 'jdbc:postgresql://db.example/100%'], ['mysql', 'jdbc:mysql://db.example/a%2'], ['h2', 'jdbc:h2:tcp://db.example/100%'], ['clickhouse', 'jdbc:clickhouse://db.example/50%25%']])
+    assert.throws(() => readSourceUrl(engine, url), error => error.code === 'ROCKETBRAIN_DIALOG' && /%25/.test(error.message), url);
 });
 
 test('a URL of another driver or without a host is refused', () => {

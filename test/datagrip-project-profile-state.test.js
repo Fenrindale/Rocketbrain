@@ -32,6 +32,16 @@ function sqliteRecord(f, name = 'legacy') {
     revision: randomUUID() }] };
 }
 
+const approvedBy = (jar, driverClass) => ({ jar, sha256: 'a'.repeat(64), size: 1, driverClass, classpathFingerprint: 'b'.repeat(64), libraries: [] });
+function h2Record(f, name) {
+  const jar = path.join(f.folder, 'h2.jar');
+  return { version: 1, profiles: [{ id: randomUUID(), name, user: 'sa', jar, connectionType: 'remote', host: 'localhost', port: 9092, database: 'books', revision: randomUUID(), approved: approvedBy(jar, 'org.h2.Driver') }] };
+}
+function jdbcRecord(f, name) {
+  const id = randomUUID();
+  return { version: 2, profiles: [{ id, name, selectedVersion: id, versions: [{ ...approvedBy(path.join(f.folder, 'own.jar'), 'demo.Driver'), classpathFingerprint: undefined, id, name: 'Initial driver' }] }] };
+}
+
 test('legacy metadata migrates once, while secrets and another project stay isolated', async t => {
   const f = await fixture(t);
   const profile = normalizeProfile({ id: randomUUID(), name: 'Legacy MySQL', host: '127.0.0.1',
@@ -149,8 +159,8 @@ test('project updates survive restart, serialize, and reject an older window', a
   const first = await createDataGripProjectProfileState(f);
   const stale = await createDataGripProjectProfileState(f);
   await Promise.all([
-    first.update('rocketbrain.sqlite.profiles.v1', { version: 1, profiles: [{ name: 'first' }] }),
-    first.update('rocketbrain.h2.profiles.v1', { version: 1, profiles: [{ name: 'second' }] })
+    first.update('rocketbrain.sqlite.profiles.v1', sqliteRecord(f, 'first')),
+    first.update('rocketbrain.h2.profiles.v1', h2Record(f, 'second'))
   ]);
   await assert.rejects(stale.update('rocketbrain.oracle.profiles.v1', { version: 1, profiles: [] }),
     /changed in another window/);
@@ -267,7 +277,7 @@ test('unexpected legacy credential fields and URL credentials never enter projec
 test('a cancelled project switch does not alter sources and a missing record cannot silently reset them', async t => {
   const f = await fixture(t);
   const first = await createDataGripProjectProfileState(f);
-  await first.update('rocketbrain.jdbc.profiles.v1', { version: 2, profiles: [{ name: 'reviewed' }] });
+  await first.update('rocketbrain.jdbc.profiles.v1', jdbcRecord(f, 'reviewed'));
   // Open Project cancellation never creates another project state; the current
   // project remains active until a new window/reload chooses its root.
   const cancelled = await createDataGripProjectProfileState(f);
@@ -280,7 +290,7 @@ test('a cancelled project switch does not alter sources and a missing record can
 test('corruption and failed replacement preserve the last committed project data sources', async t => {
   const f = await fixture(t);
   const initial = await createDataGripProjectProfileState(f);
-  await initial.update('rocketbrain.oracle.profiles.v1', { version: 1, profiles: [{ name: 'old' }] });
+  await initial.update('rocketbrain.sqlite.profiles.v1', sqliteRecord(f, 'old'));
   const original = await fs.readFile(initial.recordPath, 'utf8');
   const failingFileSystem = { ...fs, async rename() { throw Error('simulated write failure'); } };
   const failing = await createDataGripProjectProfileState({ ...f, fileSystem: failingFileSystem });
@@ -288,7 +298,7 @@ test('corruption and failed replacement preserve the last committed project data
     { version: 1, profiles: [{ name: 'new' }] }), /simulated write failure/);
   assert.equal(await fs.readFile(initial.recordPath, 'utf8'), original);
   await assert.rejects(fs.lstat(initial.recordPath + '.lock'), { code: 'ENOENT' });
-  assert.equal((await createDataGripProjectProfileState(f)).get('rocketbrain.oracle.profiles.v1')
+  assert.equal((await createDataGripProjectProfileState(f)).get('rocketbrain.sqlite.profiles.v1')
     .profiles[0].name, 'old');
   await fs.writeFile(initial.recordPath, '{}');
   await assert.rejects(createDataGripProjectProfileState(f), error => {

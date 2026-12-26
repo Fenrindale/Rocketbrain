@@ -12,6 +12,7 @@ const { createLiveConsoles } = require('./live/live-consoles');
 const { createJdbcSources } = require('./live/jdbc-source');
 const { createDataSourceDialogSession } = require('./data-source-dialog-session');
 const { readSourceFile, readSourceUrl } = require('./data-source-url');
+const { passwordNotes } = require('./password-notes');
 const { openSavedSource } = require('./source-password-prompt');
 const { parseDataSourceSnippet } = require('./datagrip-project-files');
 const { createDataSourceTemplates } = require('./data-source-templates');
@@ -281,8 +282,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  getJavaHome=()=>vscode.workspace.getConfiguration?.('rocketbrain.java')?.get('javaHome'),
  sources=createJdbcSources({getJavaHome,getMemory:()=>vscode.workspace.getConfiguration('rocketbrain.database').get('jdbcMemory')}),
  createService=config=>new MysqlService(config,{reportActivity:database.activityLog?.createReporter()})}){
- // What the Save boxes say stands in the state of the workspace: the profiles can go to a file of the project, and take no other fields.
- const passwords={state:context.workspaceState,secrets:context.secrets,sessionId:vscode.env?.sessionId};
+ const passwords={state:passwordNotes(context,profileState),secrets:context.secrets,sessionId:vscode.env?.sessionId};
  const managerOptions={secrets:context.secrets,connect:database.connectMysql,disconnect:database.disconnectMysql,getActiveProfile:database.activeConnectionProfile,isTrusted:()=>vscode.workspace.isTrusted,createService,openProfileConsole:database.openProfileConsole,hasProfileConsole:database.hasProfileConsole,applySessionMode:database.applySessionMode,getJavaHome,sessionId:vscode.env?.sessionId};
  const projectManager=createConnectionProfiles({state:profileState,...managerOptions});
  const globalManager=desktop&&globalProfileState

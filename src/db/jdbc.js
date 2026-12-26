@@ -174,7 +174,7 @@ function credentials(value) {
 
 /** What the driver said, for the window. A driver may repeat what it was given, so nothing is taken from it where the URL holds a secret. */
 function tellerOf({ url, password }) {
-  if (!credentialFreeJdbcUrl(url)) return () => undefined;
+  if (!credentialFreeJdbcUrl(url, true)) return () => undefined;
   const hide = withoutPassword(password);
   return (state, number, sentence) => engineSentence(state, number, hide(sentence));
 }

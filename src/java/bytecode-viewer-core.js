@@ -33,7 +33,7 @@ function physicalFile(file, limit) {
 // project and of Gradle itself.
 const SOURCE_FOLDERS = [['src/main/java', 'main'], ['src/test/java', 'test'],
   ['target/generated-sources/annotations', 'main'], ['target/generated-test-sources/test-annotations', 'test'],
-  ['bin/generated-sources/annotations', 'main'],
+  ['bin/generated-sources/annotations', 'main'], ['bin/generated-test-sources/annotations', 'test'],
   ['build/generated/sources/annotationProcessor/java/main', 'main'], ['build/generated/sources/annotationProcessor/java/test', 'test']]
   .map(([folder, sourceSet]) => ({ parts: folder.split('/'), sourceSet }));
 

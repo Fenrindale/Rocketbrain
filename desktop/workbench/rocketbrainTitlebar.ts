@@ -2846,7 +2846,8 @@ class RocketbrainWorkbench {
 			isBusy: () => this.context.getContextKeyValue('rocketbrain.sqlRunning') === true || [...backgroundJobs].some(job => job.cancel && (job.title || job.message)),
 			// A program that was only attached to goes on.
 			programs: () => (this.debugging?.windows?.running ?? []).filter(run => run.session.configuration.request !== 'attach').map(run => run.name),
-			read: storedText, write: storeText, windowCount: () => this.nativeHost.getWindowCount(), bringToFront: () => this.nativeHost.focusWindow({ mode: 2 /* Force */ }), quit: () => this.nativeHost.quit(),
+			read: storedText, write: storeText, windowCount: () => this.nativeHost.getWindowCount(), opensBeside: () => this.configuration.getValue('window.openFoldersInNewWindow') === 'on',
+			openFolders: async () => (await this.openProjectWindows()).map(({ workspace }) => String(workspace && ('uri' in workspace ? workspace.uri : 'configPath' in workspace && workspace.configPath))), bringToFront: () => this.nativeHost.focusWindow({ mode: 2 /* Force */ }), quit: () => this.nativeHost.quit(),
 			command: (id, run) => this.disposables.add(CommandsRegistry.registerCommand(id, run)) }));
 		connectMigrationMaps({ dialogs: windows.dialogs, command: (id, run) => this.disposables.add(CommandsRegistry.registerCommand(id, (_, request: unknown) => run(request))) });
 		this.disposables.add(connectEmptyEditor({ groups: this.editorGroups, command: (id, run) => this.disposables.add(CommandsRegistry.registerCommand(id, run)) })); void this.commands.executeCommand('rocketbrain.desktop.emptyEditor.connect');
@@ -5317,11 +5318,13 @@ class RocketbrainWorkbench {
 				showTest: !unsupportedSection && !state.selectedDdl && state.section !== 'Data Source Templates', disableTest: !state.actions.test && !canReviewTrust || busy,
 			});
 			actions.append(makeButton('OK', () => { void act('ok'); }, true, !state.actions.ok || busy));
+			// A password that is typed for a saved source is a change too, as the Save box says. The session gets it with Apply.
+			const canApply = state.actions.apply || state.actions.ok && state.selected?.passwordPolicy !== 'never' && Boolean(passwords.get(state.selectedId || ''));
 			const pendingChanges = state.dataSources.some(row => row.dirty) ||
-				Boolean(state.pendingRemovals?.length) || state.customDrivers?.some(row => row.dirty) || state.actions.apply;
+				Boolean(state.pendingRemovals?.length) || state.customDrivers?.some(row => row.dirty) || canApply;
 			const closeLabel = state.appliedChanges > 0 && !pendingChanges ? 'Close' : 'Cancel';
 			actions.append(makeButton(closeLabel, () => { void cancel(); }, false, !state.actions.cancel || busy));
-			actions.append(makeButton('Apply', () => { void act('apply'); }, false, !state.actions.apply || busy));
+			actions.append(makeButton('Apply', () => { void act('apply'); }, false, !canApply || busy));
 			if (preserveDrafts && (Object.keys(pendingPatch).length || Object.keys(pendingDriverPatch).length ||
 				pendingPolicy !== undefined)) markPending();
 		};

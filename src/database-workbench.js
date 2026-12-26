@@ -1872,7 +1872,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         cancel: () => cancelBoundQuery(binding, db) ?? false
       });
       // MySQL and MariaDB consoles run without a practical timeout; the other engines keep their own bounds.
-      const consoleLimits = db.consoleQueryLimits ? { ...db.consoleQueryLimits, maxRows: Math.min(pageLimit, db.mostRows ?? 5000) } : { maxRows: 500, timeoutMs: 5000 };
+      // Only the statement of a console takes as many rows as a grid holds. The connection that plain files share takes 5,000 of them.
+      const consoleLimits = db.consoleQueryLimits ? { ...db.consoleQueryLimits, maxRows: Math.min(pageLimit, dedicated && db.mostRows || 5000) } : { maxRows: 500, timeoutMs: 5000 };
       if (range) mark = runMarks.begin(document, range);
       startedAt = performance.now();
       try {

@@ -7,6 +7,8 @@ import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
 export interface GitDialogHost {
 	readonly root: HTMLElement;
+	/** Where a dialog hangs that must not stand in the root. */
+	readonly layer?: HTMLElement;
 	closeDialog: (() => void) | undefined;
 	menu(point: { x: number; y: number }, label: string, entries: RecordedMenuEntry[]): void;
 	pickFile(file: string): Promise<string | undefined>;
@@ -357,7 +359,7 @@ export function layerOf(root: HTMLElement, place: HTMLElement | null): HTMLEleme
 	while (layer?.parentElement && layer.parentElement !== root) layer = layer.parentElement;
 	return layer;
 }
-export function gitDialog<T>(host: Pick<GitDialogHost, 'root' | 'closeDialog' | 'focusBack'>, options: { title: string; width: number; height?: number; ok?: string; cancel?: string | null; help?: boolean; mark?: 'question' | 'warning' | 'info'; text?: string; label?: string; free?: boolean },
+export function gitDialog<T>(host: Pick<GitDialogHost, 'root' | 'layer' | 'closeDialog' | 'focusBack'>, options: { title: string; width: number; height?: number; ok?: string; cancel?: string | null; help?: boolean; mark?: 'question' | 'warning' | 'info'; text?: string; label?: string; free?: boolean },
 	build: (body: HTMLElement, frame: GitDialogFrame<T>) => { focus?: HTMLElement; read(): T | undefined; leave?(): Promise<boolean> }): Promise<T | undefined> {
 	// A free dialog leaves the window behind it usable, and others can be opened beside it.
 	const document = host.root.ownerDocument, previous = document.activeElement as HTMLElement | null, under = layerOf(host.root, previous), outer = host.closeDialog;
@@ -416,7 +418,7 @@ export function gitDialog<T>(host: Pick<GitDialogHost, 'root' | 'closeDialog' | 
 		// The one that was pressed last stands before the others.
 		dialog.addEventListener('mousedown', () => { for (const other of host.root.querySelectorAll<HTMLElement>('.rb-dialog-backdrop.rb-gitd-first')) other.classList.remove('rb-gitd-first'); backdrop.classList.add('rb-gitd-first'); }, true);
 	}
-	host.root.append(backdrop); (built.focus ?? accept).focus();
+	(host.layer ?? host.root).append(backdrop); (built.focus ?? accept).focus();
 	// A popup under it, over which a key opened this dialog, has ended with the focus, and is no window to go back to.
 	below = host.closeDialog; if (!options.free) host.closeDialog = close;
 	if (built.focus instanceof document.defaultView!.HTMLInputElement) built.focus.select();

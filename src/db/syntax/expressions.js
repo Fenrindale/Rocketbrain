@@ -334,7 +334,7 @@ class Expressions extends Reader {
   type() {
     return this.deeper(() => {
       const { start } = this.token ?? this.fail();
-      if (this.accept('SETOF')) { const type = this.type(); type.isSet = true; return type; }
+      if (this.accept('SETOF')) { const type = this.type(); type.isSet = true; type.start = start; return type; }
       if (this.oracle && this.is('REF') && this.kindAt(1) === 'word') { this.take(); if (this.accept('CURSOR')) return this.node('type', start, { name: 'REF CURSOR', parts: [], arguments: [] }); }
       // TYPE OF t.a and ROW TYPE OF t of MariaDB are t.a%TYPE and t%ROWTYPE.
       if (this.dialect === 'mariadb') { const isRow = this.is('ROW') && this.next(1, 'TYPE') && this.next(2, 'OF'); if (isRow || this.is('TYPE') && this.next(1, 'OF')) { this.at += isRow ? 3 : 2; return this.node('type', start, { name: '', parts: this.path(), arguments: [], reference: isRow ? 'ROWTYPE' : 'TYPE' }); } }

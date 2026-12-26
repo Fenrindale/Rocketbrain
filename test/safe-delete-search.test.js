@@ -136,6 +136,25 @@ test('a script is imported without its ending', () => {
   assert.deepEqual(read('app/lib/index.js', "require('./lib')"), ['lib path']);
   assert.deepEqual([read('app/util.ts', "import a from './util.js';"), paths('app/util.ts', [...files, 'app/util.js'], "import a from './util.js';", { file: 'app/main.ts', bases: [''] })], [['util path'], []], 'the script that is made of it, unless that is a file of its own');
 });
+test('a script is found behind an alias and below another folder, and as the index of one', () => {
+  const files = ['web/src/components/Button.tsx', 'web/src/components/index.ts', 'web/src/Card.tsx', 'web/src/pages/Card.tsx', 'web/src/App.tsx', 'web/index.ts'], read = (gone, text, file = 'web/src/App.tsx') => paths(gone, files, text, { file, bases: [''] });
+  const button = text => read('web/src/components/Button.tsx', text);
+  assert.deepEqual([button("from '@/components/Button'"), button("from '~/components/Button.tsx'"), button("from 'src/components/Button'"), button("from '@components/Button'"), button("from '@web/components/Button'"), button("from '$components/Button'"), button("from '$lib/components/Button'")], [['Button path'], ['Button.tsx path'], ['Button path'], ['Button path'], ['Button path'], ['Button path'], ['Button path']]);
+  assert.deepEqual([button("from '@/other/Button'"), button("from '@acme/Button'"), button('const Button = 1; a.Button; https://a.example/components/Button')], [[], [], []], 'another file, a package and names in code');
+  assert.deepEqual([read('web/src/Card.tsx', "from '@/Card'"), read('web/src/pages/Card.tsx', "from '@/Card'"), read('web/src/components/Button.tsx', "from '@/Button'")], [['Card path'], [], ['Button path']], 'one name behind an alias means the file that is further up');
+  assert.deepEqual([read('web/src/components/index.ts', "from '@/components'"), read('web/src/components/', "from '@/components'; from '@/components/Button'")], [['components path'], ['components path', 'components path']]);
+  const index = (text, file) => read('web/index.ts', text, file);
+  assert.deepEqual([index("from '..'"), index("require('.')", 'web/b.ts'), index("import('./')", 'web/b.ts'), index("from '../..'", 'web/src/pages/Card.tsx')], [['.. path'], ['. path'], ['. path'], ['../.. path']]);
+  assert.deepEqual([index("'a.b'.split('.'); path.join(a, '..')"), index("from '.'")], [[], []], 'a text of points, and the index of another folder');
+});
+test('a page and a bundle of texts are named without their ending', () => {
+  const files = ['src/templates/orders/list.html', 'src/templates/part/head.html', 'src/i18n/messages.properties', 'src/texts.properties'], read = (gone, text, file = 'src/app/F.java') => paths(gone, files, text, { file });
+  const list = text => read('src/templates/orders/list.html', text); assert.deepEqual([list('return "orders/list";'), list('return "other/list"; int list = a.list;'), read('src/templates/part/head.html', '<div th:replace="~{part/head :: x}">', 'src/templates/a.html')], [['list path'], [], ['head path']]);
+  const messages = (text, file) => read('src/i18n/messages.properties', text, file);
+  assert.deepEqual([messages('getBundle("i18n.messages")'), messages('basename=classpath:i18n/messages', 'src/app.properties'), messages('spring.messages.basename=i18n.messages', 'src/app.properties')], [['messages path'], ['messages path'], ['messages path']]);
+  assert.deepEqual([messages('import i18n.messages; "/i18n/messages"'), messages('x = i18n.messages', 'src/a.js'), messages('getBundle("messages")')], [[], [], []], 'a class, a value and an address have such names too');
+  assert.deepEqual([read('src/texts.properties', 'ResourceBundle.getBundle("texts"); "texts"'), read('src/i18n/', 'getBundle("i18n.messages")'), read('src/templates/orders/', 'return "orders/list";')], [['texts path'], ['messages path'], ['orders path']]);
+});
 
 test('names are found in comments, strings and other files, and never in code', () => {
   const words = (terms, file, text) => createWordFinder(terms)(file, text).map(({ start, end }) => `${text.slice(0, start).split('\n').length}:${text.slice(start, end)}`);

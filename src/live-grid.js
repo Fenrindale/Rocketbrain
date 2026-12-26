@@ -175,7 +175,7 @@ class LiveGrid {
       const { console, record } = this._open(id);
       if (message.type === 'draftChanged') {
         if (message.modelId !== record.result.edit.modelId || !Number.isInteger(message.count) || message.count < 0 || !Number.isInteger(message.draftRevision)) return;
-        this.results.editState(id, { hasDraft: message.count > 0, draftCount: message.count, draftRevision: message.draftRevision, ...(!record.editBusy && { review: undefined }) });
+        this.results.editState(id, { hasDraft: message.count > 0, draftCount: message.count, draftRevision: message.draftRevision, ...(!record.editBusy && { review: undefined }), ...(typeof message.told === 'string' && { gridError: { message: message.told.slice(0, 500) } }) });
         return;
       }
       if (message.type === 'invalidateReview') { if (!record.editBusy) this.results.editState(id, { review: undefined }); return; }

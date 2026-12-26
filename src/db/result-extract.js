@@ -144,7 +144,7 @@ function createExtractor(id, about, options = {}) {
   const begin = () => count ? '' : writer.head?.() ?? '';
   return {
     push(rows) {
-      if (writer.all) { kept.push(...rows); return ''; }
+      if (writer.all) { for (const row of rows) kept.push(row); return ''; }
       let text = rows.length ? begin() : '';
       for (const row of rows) text += writer.row(row, count++);
       return text;

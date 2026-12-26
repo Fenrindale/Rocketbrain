@@ -15,9 +15,9 @@ const maxVersions = 8;
 const fail = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_JDBC_PROFILE' });
 const validId = value => typeof value === 'string' && /^[a-f0-9-]{36}$/i.test(value);
 const validName = value => typeof value === 'string' && value.trim() && value.length <= 80 && !/[\x00-\x1f\x7f]/.test(value);
-const validUrlTemplate = value => typeof value === 'string' && value.length <= 2048 &&
+const validUrlTemplate = (value, isNew = false) => typeof value === 'string' && value.length <= 2048 &&
   (!value || /^jdbc:[a-z][a-z0-9_-]{0,63}:/i.test(value)) && !/[\x00-\x1f\x7f]/.test(value) &&
-  credentialFreeJdbcUrl(value);
+  credentialFreeJdbcUrl(value, isNew);
 const customDriverRevision = item => JSON.stringify([item.name, item.user || '', item.urlTemplate || '',
   item.selectedVersion, item.versions.map(version => [version.id, version.name, version.driverClass,
     version.jar, version.libraries.map(library => library.jar), version.classpathFingerprint])]);
@@ -71,7 +71,7 @@ function selected(item) { return item.versions.find(entry => entry.id === item.s
 function view(item) { return structuredClone({ ...selected(item), ...item }); }
 function genericSettings({ name, user, urlTemplate }) {
   if (!validName(name) || typeof user !== 'string' || user.length > 128 ||
-      /[\x00-\x1f\x7f]/.test(user) || !validUrlTemplate(urlTemplate)) {
+      /[\x00-\x1f\x7f]/.test(user) || !validUrlTemplate(urlTemplate, true)) {
     throw fail('Enter a driver name, user, and credential-free JDBC URL template.');
   }
   return { name: name.trim(), user, urlTemplate };
@@ -161,7 +161,7 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome, read = runJdbc, isS
       if (user !== undefined && (typeof user !== 'string' || user.length > 128 || /[\x00-\x1f\x7f]/.test(user))) {
         throw fail('Enter a JDBC user name without control characters.');
       }
-      if (urlTemplate !== undefined && !validUrlTemplate(urlTemplate)) {
+      if (urlTemplate !== undefined && !validUrlTemplate(urlTemplate, true)) {
         throw fail('Enter a JDBC URL template without embedded credentials or control characters.');
       }
       const current = target && profiles().find(item => item.id === target);

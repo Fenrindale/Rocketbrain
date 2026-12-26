@@ -178,6 +178,7 @@ async function activate(context) {
   const dbConnections=require('./db/connection-profiles-vscode').registerConnectionProfiles(context,vscode,
     {database,desktop,jdbc,sqlite,duckdb,profileState,globalProfileState,getJavaHome,sources:jdbcSources,getMode:()=>workspaceMode});activeDbConnections=dbConnections;
   database.attachSavedConnectionTree(dbConnections.tree);
+  if (profileState.unreadable?.length) require('./db/project-profile-recovery-vscode').reportUnreadableSources(vscode, java.output, profileState);
   if (profileState.sourceImport) {
     const { imported, skipped, forestPresent } = profileState.sourceImport;
     const notice = [

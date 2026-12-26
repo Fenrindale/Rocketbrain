@@ -16,6 +16,9 @@ const NEVER = new Set(['.git', '.hg', '.svn', '.idea', '.gradle', '.metadata', '
 const SCRIPTS = new Set(['bin', 'build']);
 const NOT_TEXT = /\.(?:class|jar|zip|gz|7z|war|ear|png|jpe?g|gif|ico|bmp|webp|pdf|woff2?|ttf|otf|exe|dll|so|dylib|sqlite|db|mp[34]|iml)$/iu;
 const JAVA = /\.java$/iu, CODE = /\.(?:java|kts?|groovy|gradle|scala)$/iu, SCRIPT = /\.(?:[cm]?[jt]sx?|vue|css|scss|less)$/iu;
+// What a script, a page or a bundle of texts may be named without. The first ones are the scripts that stand for their folder as index.
+const ENDINGS = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs', '.vue', '.css', '.scss', '.less', '.html', '.htm', '.jsp', '.ftl', '.ftlh', '.hbs', '.mustache', '.properties'], INDEXES = ENDINGS.slice(0, 9).map(ending => '/index' + ending);
+const BUNDLE = /\.properties$/iu, isIndex = file => SCRIPT.test(file) && /^index\./iu.test(path.basename(file));
 // AROUND: how far a path is looked for on both sides of a name. MOST: after so many places in one file no more are looked for.
 const WORD = /^[\p{L}\p{Nl}_$]/u, STOP = /[\s"'`<>()[\]{}|*?:;,=!#&“”‘’「」『』《》〈〉]/u, AROUND = 512, MOST = 2000;
 // What Korean writes right behind a name. The name ends before it, as before a blank.
@@ -202,10 +205,13 @@ const plainPath = text => { let clean = text; try { clean = decodeURI(text); } c
  */
 function createPathFinder(entries, { bases, files, folders }) {
   const anchors = new Map(), stems = new Map(), gone = entries.map(entry => ({ ...entry, parts: keyOf(entry.file).split(path.sep) }));
+  const isThere = file => ['', ...ENDINGS, ...INDEXES].some(ending => files.has(keyOf(file + ending)));
   const plain = name => isWindows ? name.toLowerCase() : name, add = (map, name, entry) => { map.set(plain(name), [...map.get(plain(name)) ?? [], entry]); };
   for (const entry of gone) {
     const name = path.basename(entry.file); for (const item of spellings(name)) add(anchors, item, entry);
-    if (!entry.directory && SCRIPT.test(name)) add(stems, /^index\./iu.test(name) ? path.basename(path.dirname(entry.file)) : name.replace(SCRIPT, ''), entry);
+    // A bundle in a folder is named with points, so the name of the folder does not lead to it.
+    for (const file of entry.directory ? [...files.values()].filter(item => BUNDLE.test(item) && contained(entry.file, item)) : ENDINGS.includes(path.extname(name).toLowerCase()) ? [entry.file] : [])
+      add(stems, isIndex(file) ? path.basename(path.dirname(file)) : path.parse(file).name, { file, parts: keyOf(file).split(path.sep), entry });
     // Paths begin below a source or resource folder, so the folder that holds it is not in them.
     for (const base of entry.directory ? bases.filter(root => contained(entry.file, root)) : []) {
       const depth = keyOf(base).length + 1;
@@ -215,30 +221,39 @@ function createPathFinder(entries, { bases, files, folders }) {
   for (const map of [anchors, stems]) for (const [name, list] of map) map.set(name, [...new Set(list)]);
   const pattern = names => names.length ? new RegExp(`(?<![\\p{L}\\p{N}_$-])(?:${names.sort((a, b) => b.length - a.length).map(literal).join('|')})(?=${PARTICLE}?(?![\\p{L}\\p{N}_$-]))`, isWindows ? 'giu' : 'gu') : undefined;
   const words = pattern([...anchors.keys()]), short = pattern([...stems.keys()]), isInside = (entry, file) => entry.directory ? contained(entry.file, file) : keyOf(entry.file) === keyOf(file);
-  /** 'here' when a path of a file in a folder leads to the entry, 'other' when it leads to something that stays. */
-  function leads(entry, folder, given) {
+  /** 'here' when a path of a file in a folder leads to the entry, 'other' when it leads to something that stays. isScript: whether an alias of scripts may begin it. */
+  function leads(entry, folder, given, isScript = false) {
     const clean = plainPath(given), names = clean.split('/').filter(part => part && part !== '.'); if (!names.length) return undefined;
     if (/^[a-z]:\//iu.test(clean)) return isInside(entry, clean) ? 'here' : 'other';
     const isTop = clean.startsWith('/'), below = names.join(path.sep);
     if (!isTop) { const near = path.resolve(folder, below); if (isInside(entry, near)) return 'here'; if (files.has(keyOf(near)) || folders.has(keyOf(near))) return 'other'; }
     if (isTop && isInside(entry, clean) || bases.some(base => isInside(entry, path.resolve(base, below)))) return 'here';
     // Two names in a row say enough, wherever the path begins, or one with something behind it that the folder has.
-    const parts = names.filter(part => part !== '..').map(plain);
-    for (let at = parts.lastIndexOf(entry.parts.at(-1)); at >= 0; at = at ? parts.lastIndexOf(entry.parts.at(-1), at - 1) : -1) {
-      const front = parts.slice(0, at + 1), behind = parts.slice(at + 1); if (front.some((part, index) => part !== entry.parts.at(index - front.length)) || !entry.directory && behind.length) continue;
-      if (front.length > 1 || behind.length && files.has(keyOf(path.join(entry.file, ...behind)))) return 'here';
+    // Only the build knows which folder an alias of scripts means: @/a and ~/a, or @web/a and $web/a, which may be the name of the folder too.
+    const parts = names.filter(part => part !== '..').map(plain), alias = isScript && /^[@~$]/u.test(parts[0] ?? '') ? parts[0].slice(1) : undefined;
+    for (const own of alias === undefined ? [parts] : [...alias ? [[alias, ...parts.slice(1)]] : [], parts.slice(1)]) for (let at = own.lastIndexOf(entry.parts.at(-1)); at >= 0; at = at ? own.lastIndexOf(entry.parts.at(-1), at - 1) : -1) {
+      const front = own.slice(0, at + 1), behind = own.slice(at + 1); if (front.some((part, index) => part !== entry.parts.at(index - front.length)) || !entry.directory && behind.length) continue;
+      if (front.length > 1 || alias === '' && !behind.length && !isAbove(entry) || behind.length && isThere(path.join(entry.file, ...behind))) return 'here';
     }
     return bases.some(base => files.has(keyOf(path.resolve(base, below))) || folders.has(keyOf(path.resolve(base, below)))) ? 'other' : undefined;
   }
+  /** Whether the same name stands further up as well: one name behind an alias means that one then, unless this one is right in src. */
+  function isAbove({ parts }) { return parts.at(-2) !== 'src' && parts.some((_part, index) => index > 0 && index < parts.length - 1 && [files, folders].some(all => all.has([...parts.slice(0, index), parts.at(-1)].join(path.sep)))); }
+  /** Whether a path without an ending leads to a file. A bundle of texts may be named like a class, in code between quotes only, and never from the top. */
+  function leadsShort(item, file, text, start, end, given) {
+    const isBundle = BUNDLE.test(item.file), isDotted = isBundle && !given.includes('/'); if (isBundle && given.startsWith('/') || isDotted && (CODE.test(file) || SCRIPT.test(file)) && !/["'`]/u.test(text[end - given.length - 1] ?? '')) return false;
+    const asked = isDotted ? given.replaceAll('.', '/') : given; if (!asked.includes('/') && !(isBundle && /\bgetBundle\(\s*"$/u.test(text.slice(Math.max(0, start - 40), start)))) return false;
+    return leads(item, path.dirname(file), asked + (isIndex(item.file) ? '/' + path.basename(item.file) : path.extname(item.file)), SCRIPT.test(file)) === 'here';
+  }
   /** Places as { start, end, entry, isPath }; without isPath only the name stands there. */
   return (file, text) => {
-    const folder = path.dirname(file), found = [];
+    const folder = path.dirname(file), isScript = SCRIPT.test(file), found = [], take = (start, end, item) => { if (item && !found.some(other => other.start < end && start < other.end)) found.push({ start, end, entry: item.entry, isPath: true }); };
     for (const match of words ? text.matchAll(words) : []) {
       if (found.length >= MOST) break;
       const start = match.index, end = start + match[0].length, given = pathsAround(text, start, end), isPathlike = given.some(item => /[\\/]/u.test(item));
       for (const entry of anchors.get(plain(match[0])) ?? []) {
         const names = spellings(path.basename(entry.file)), isName = names.some(item => plain(item) === plain(match[0])); if (!isName && !isPathlike) continue;
-        const answers = given.map(item => leads(entry, folder, item));
+        const answers = given.map(item => leads(entry, folder, item, isScript));
         if (answers.includes('here')) {
           // A name that stands alone is a path between quotes, brackets or behind an @, and a word like others in a sentence.
           if (isPathlike || !entry.directory && path.extname(entry.file) && /["'`(<=@]/u.test(text[start - 1] ?? '') && /^["'`)>#?;,\s]?$/u.test(text[end] ?? '')) { found.push({ start, end, entry, isPath: true }); break; }
@@ -248,11 +263,19 @@ function createPathFinder(entries, { bases, files, folders }) {
         if (entry.directory ? standsAlone(text, start, end) : !(text[start - 1] === '.' && /[\p{L}\p{N}]/u.test(text[start - 2] ?? '')) && !/^\.[\p{L}\p{N}]/u.test(text.slice(end, end + 2))) { found.push({ start, end, entry }); break; }
       }
     }
-    if (short && (SCRIPT.test(file) || /\.(?:html?|mdx?)$/iu.test(file))) for (const match of text.matchAll(short)) {
-      const start = match.index, end = start + match[0].length, given = plainPath(pathsAround(text, start, end)[0] ?? ''), whole = keyOf(path.resolve(folder, given)); if (!/^\.{1,2}\//u.test(given) || files.has(whole)) continue;
+    const hasImports = isScript || /\.(?:html?|mdx?)$/iu.test(file), indexes = hasImports ? [...stems.values()].flat().filter(item => isIndex(item.file)) : [];
+    // The index of a folder that is imported by nothing but . or ..
+    if (indexes.length) for (const match of text.matchAll(/\b(?:from|import|require)\s*\(?\s*(["'`])(\.{1,2}(?:\/\.\.)*)\/?\1/gu)) {
+      const start = match.index + match[0].indexOf(match[1]) + 1, own = keyOf(path.resolve(folder, match[2])); take(start, start + match[2].length, indexes.find(item => keyOf(path.dirname(item.file)) === own));
+    }
+    for (const match of short ? text.matchAll(short) : []) {
+      if (found.length >= MOST) break;
+      const start = match.index, end = start + match[0].length; if (!/[\\/."]/u.test(text[start - 1] ?? '')) continue;
+      const given = plainPath(pathsAround(text, start, end)[0] ?? ''), items = stems.get(plain(match[0])) ?? [];
+      if (!/^\.{1,2}\//u.test(given)) { take(start, end, items.find(item => leadsShort(item, file, text, start, end, given))); continue; }
+      const whole = keyOf(path.resolve(folder, given)); if (!hasImports || files.has(whole)) continue;
       // TypeScript names the script that is made of a file: ./util.js for util.ts.
-      const near = whole.replace(SCRIPT, ''), entry = (stems.get(plain(match[0])) ?? []).find(item => { const stem = keyOf(item.file).replace(SCRIPT, ''); return stem === near || stem === path.join(near, 'index'); });
-      if (entry && !found.some(item => item.start < end && start < item.end)) found.push({ start, end, entry, isPath: true });
+      const near = whole.replace(SCRIPT, ''); take(start, end, items.find(item => { const stem = keyOf(item.file).replace(SCRIPT, ''); return stem === near || stem === path.join(near, 'index'); }));
     }
     return found;
   };

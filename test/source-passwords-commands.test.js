@@ -50,7 +50,7 @@ test('a kept password connects without a question, and one that the server refus
     assert.ok(await own.run('rocketbrain.h2.openSaved', target));
     assert.deepEqual(passwords, ['first', 'first', 'first', 'wrong', 'second']);
     assert.match(own.asked[1][1], /did not take/u);
-    assert.deepEqual([...own.kept.values()], ['second']);
+    assert.deepEqual([...own.kept.values()].map(value => JSON.parse(value)[1]), ['second']);
     assert.equal(JSON.stringify([...own.values]).includes('second'), false, 'no password beside the profile');
     assert.deepEqual(own.said, []);
   } finally { await own.api.dispose(); }

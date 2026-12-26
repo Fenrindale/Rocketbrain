@@ -118,6 +118,7 @@ async function registerDesktopUpdater(context, vscode, options = {}) {
   const { version } = installed;
 
   const updater = options.updater || makeUpdater();
+  const start = options.startInstaller || startInstaller;
   const now = options.now || Date.now;
   const setTimer = options.setTimer || setTimeout;
   const clearTimer = options.clearTimer || clearTimeout;
@@ -194,7 +195,9 @@ async function registerDesktopUpdater(context, vscode, options = {}) {
       await verifyPublisher(download.file, candidate.installer.authenticode);
       await verifyFile(download.file, candidate.installer);
       if (disposed || !isCurrent()) return;
-      launched = await startInstaller(download.file, installed.directory, download.cleanup,
+      // After Cancel the window stays, and an installer that waits for its end would install whenever somebody closes the IDE later.
+      if (await vscode.commands.executeCommand('rocketbrain.desktop.endPrograms') === false || disposed || !isCurrent()) return;
+      launched = await start(download.file, installed.directory, download.cleanup,
         () => !disposed && isCurrent());
       if (!launched) return;
       await vscode.commands.executeCommand('workbench.action.quit');

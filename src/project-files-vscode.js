@@ -66,6 +66,8 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
   const allRoots = async () => (await project.availableSourceRoots({ includeFallback: false })).map(uri => uri.fsPath);
   const sourceRoots = async () => (await allRoots()).filter(root => path.basename(root).toLowerCase() !== 'resources');
   const request = (method, params) => java.projectFiles.request(method, params);
+  // The next build clears a generated folder, so it is no place for own sources, and its packages get their names from the build.
+  const ownRoots = roots => roots.filter(root => !project.folderRole?.(root)?.generated);
 
   // ---- The selected rows ----
   // A file or a directory of the Project tree, or of the Files window (src/db/datagrip-files-vscode.js).
@@ -143,7 +145,7 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
     if (!target || more.length) return;
     let places = [target.file];
     if (target.kind === 'package') {
-      const all = (await Promise.all(roots.map(async root => { const place = path.join(root, ...target.packageName.split('.')); return await exists(place) ? place : undefined; }))).filter(Boolean);
+      const all = (await Promise.all(ownRoots(roots).map(async root => { const place = path.join(root, ...target.packageName.split('.')); return await exists(place) ? place : undefined; }))).filter(Boolean);
       if (all.length > 1) {
         const answer = await ask(packageQuestion(target.packageName, all, target.file));
         if (!answer) return;
@@ -257,7 +259,8 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
     for (let isAgain = false; ; isAgain = true) {
       await saveGone(targets);
       const isJava = getMode() !== 'database', roots = isJava ? await allRoots() : [], found = await finished(() => usages.run(targets, options, { roots, isJava })); if (!found) return undefined;
-      const fresh = usages.newOf(found.usages, seen.usages), notes = found.notes.filter(note => !seen.notes.has(note));
+      // Files that change in every search would have it repeated for ever, so the user decides after the second one.
+      const isRestless = isAgain && !found.isStill, fresh = usages.newOf(found.usages, seen.usages), notes = [...found.notes, ...isRestless ? ['Files of the project changed while they were searched.'] : []].filter(note => !seen.notes.has(note));
       if (!fresh.length && !notes.length) { if (found.isStill || isAgain) return removeSearched(targets); continue; }
       if (fresh.length) {
         const answer = await ask({ kind: 'conflicts', title: 'Conflicts Detected', ok: 'Refactor Anyway', conflicts: usages.rowsOf(fresh, folder), find: true });
@@ -317,7 +320,7 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
       if (answer.action === 'root') return moveToRoot(first, roots);
     }
     const packages = types && first.sourceRoot ? await javaPackages(first.sourceRoot, first.packageName) : [first.packageName ?? ''];
-    const request = moveForm(targets, { packages, roots, folder: to ?? path.dirname(first.file), project: folder });
+    const request = moveForm(targets, { packages, roots: ownRoots(roots), folder: to ?? path.dirname(first.file), project: folder });
     if (to && types) { const root = roots.filter(place => contained(place, to)).sort((a, b) => b.length - a.length)[0]; if (root) { request.folder.value = shownPath(root); request.package.value = path.relative(root, to).split(path.sep).filter(Boolean).join('.'); } }
     if (to && !types) request.folder.value = shownPath(to);
     for (;;) {
@@ -350,7 +353,7 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
     return undefined;
   }
   async function moveToRoot(target, roots) {
-    const own = path.relative(target.sourceRoot, target.file), places = roots.map(root => path.join(root, own)).filter(place => !same(place, target.file));
+    const own = path.relative(target.sourceRoot, target.file), places = ownRoots(roots).map(root => path.join(root, own)).filter(place => !same(place, target.file));
     if (!places.length) { await refuse('Cannot Move', 'The project has no other source root.'); return; }
     const answer = await ask({ kind: 'form', title: 'Move Directory to Source Root', ok: 'OK', width: 516, label: `Move:   ${shownPath(target.file)}`, folder: { value: shownPath(places[0]), choices: places.map(shownPath), caption: 'Source Roots', under: true } });
     if (!answer) return;
@@ -467,7 +470,7 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
   const freeCommand = (id, action) => subscriptions.push(vscode.commands.registerCommand(id, async (...args) => {
     try { return await action(...args); } catch (error) { await refuse('Project', error?.message ?? String(error)); return undefined; }
   }));
-  freeCommand('rocketbrain.project.sourceRoots', sourceRoots);
+  freeCommand('rocketbrain.project.sourceRoots', async () => ownRoots(await sourceRoots()));
   command('rocketbrain.project.rename', rename);
   command('rocketbrain.project.renameFile', renameFile);
   command('rocketbrain.project.delete', remove);

@@ -24,21 +24,21 @@ function folder(t) {
 }
 
 test('the sources that the engine generates for a Gradle project are generated ones of the main part', t => {
-  const { root, at } = folder(t), names = ['src/main/java', 'bin/generated-sources/annotations', 'src/test/java', 'bin/generated-sources-of-mine', 'target/generated-sources/annotations', 'build/generated/sources/annotationProcessor/java/main'];
+  const { root, at } = folder(t), names = ['src/main/java', 'bin/generated-sources/annotations', 'src/test/java', 'bin/generated-sources-of-mine', 'target/generated-sources/annotations', 'build/generated/sources/annotationProcessor/java/main', 'bin/generated-test-sources/annotations'];
   for (const name of names) fs.mkdirSync(at(name), { recursive: true });
   const project = { root, name: 'shop', tool: 'gradle', libraries: [], sourceRoots: names.map(name => ({ id: name, path: at(name), packages: [] })) };
   // The engine marks the folder with nothing but that it may be missing.
   describeSourceLayout(project, [{ kind: 3, path: at(names[0]), output: at('bin/main'), attributes: {} }, { kind: 3, path: at(names[1]), attributes: { optional: 'true' } }, { kind: 3, path: at(names[2]), output: at('bin/test'), attributes: { test: 'true' } }], at('bin/default'));
-  assert.deepEqual(project.sourceRoots.map(({ id, scope, generated }) => [id, scope, generated]), [[names[0], 'main', false], [names[1], 'main', true], [names[2], 'test', false], [names[3], 'unspecified', false], [names[4], 'unspecified', true], [names[5], 'unspecified', true]]);
+  assert.deepEqual(project.sourceRoots.map(({ id, scope, generated }) => [id, scope, generated]), [[names[0], 'main', false], [names[1], 'main', true], [names[2], 'test', false], [names[3], 'unspecified', false], [names[4], 'unspecified', true], [names[5], 'unspecified', true], [names[6], 'test', true]]);
   assert.equal(project.sourceRoots[1].outputPath, at('bin/default'));
-  assert.deepEqual([names[1], names[4], names[0], 'elsewhere'].map(name => isGeneratedFolder(root, at(name))), [true, true, false, false]);
+  assert.deepEqual([names[1], names[4], names[6], names[0], 'elsewhere'].map(name => isGeneratedFolder(root, at(name))), [true, true, true, false, false]);
 });
 
 test('Show Bytecode finds the class of a generated source where Maven, Gradle and the engine put it', t => {
   const { root, at, write, compiled } = folder(t), text = 'package shop; public class BoatMapperImpl {}\n';
   for (const [source, output, label] of [
     ['target/generated-sources/annotations', 'target/classes', 'Maven target/classes'], ['target/generated-test-sources/test-annotations', 'target/test-classes', 'Maven target/test-classes'],
-    ['app/bin/generated-sources/annotations', 'app/bin/default', 'Eclipse bin/default'], ['lib/build/generated/sources/annotationProcessor/java/main', 'lib/build/classes/java/main', 'Gradle build/classes/java/main']]) {
+    ['app/bin/generated-sources/annotations', 'app/bin/default', 'Eclipse bin/default'], ['app/bin/generated-test-sources/annotations', 'app/bin/test', 'Eclipse bin/test'], ['lib/build/generated/sources/annotationProcessor/java/main', 'lib/build/classes/java/main', 'Gradle build/classes/java/main']]) {
     const file = write(`${source}/shop/BoatMapperImpl.java`, text), made = compiled(`${output}/shop/BoatMapperImpl.class`);
     assert.deepEqual(classCandidates(file, text, root).map(item => [item.file, item.label, item.internalName]), [[made, label, 'shop/BoatMapperImpl']], source);
   }

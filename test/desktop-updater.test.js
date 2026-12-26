@@ -435,6 +435,29 @@ test('an unanswered update notification does not hold the scheduler or start ins
     assert.deepEqual(host.errors, []);
   });
 
+test('Quit & Install asks about running programs before it starts the installer, and Cancel throws the download away',
+  { skip: process.platform !== 'win32' || process.arch !== 'x64' }, async t => {
+    // Windows really looks for the signature. Of a text it only says that there is none when the name is one of a script. Nothing runs it.
+    const folder = await stageDirectory(t), file = path.join(folder, 'setup.ps1'), candidate = { version: '0.42.0', releaseUrl: `${repo}/releases/tag/desktop-v0.42.0`,
+      installer: { bytes: contents.length, sha256: digest(contents), authenticode: 'unsigned-development' } };
+    for (const answer of [false, true]) {
+      const host = installedDiscoveryHost(t), done = [];
+      host.vscode.window.showInformationMessage = async (message, ...buttons) => buttons.find(button => button === 'Download Update');
+      host.vscode.window.showWarningMessage = async (_message, _options, button) => button;
+      host.vscode.commands.executeCommand = async id => { if (id !== 'setContext') done.push(id); return id === 'rocketbrain.desktop.endPrograms' ? answer : undefined; };
+      host.options.updater = { async check() { return candidate; },
+        async stage() { await fsp.writeFile(file, contents); return { file, cleanup: async () => { done.push('thrown away'); await fsp.rm(file, { force: true }); } }; } };
+      host.options.startInstaller = async (started, _directory, onExit) => { assert.equal(started, file); done.push('installer'); await onExit(); return true; };
+      await registerDesktopUpdater(host.context, host.vscode, host.options);
+      await host.commands.get('rocketbrain.desktop.checkForUpdates')();
+      assert.deepEqual(host.errors, []);
+      assert.deepEqual(done, answer ? ['rocketbrain.desktop.endPrograms', 'installer', 'thrown away', 'workbench.action.quit']
+        : ['rocketbrain.desktop.endPrograms', 'thrown away']);
+      host.context.subscriptions.forEach(item => item.dispose());
+      t.mock.restoreAll();
+    }
+  });
+
 test('a newer release supersedes an unanswered notification and invalidates its old choice',
   { skip: process.platform !== 'win32' || process.arch !== 'x64' }, async t => {
     const host = installedDiscoveryHost(t);

@@ -30,6 +30,13 @@ test('Safe Delete of a file finds the paths to it, and its name in other files w
   assert.deepEqual(await view.run('safeDeleteSelected', notes), { deleted: 1 }); assert.equal(await exists(view.at('src/demo/notes.txt')), false);
 });
 
+test('a file that is named without its ending is not deleted without a question', async t => {
+  const view = await host(t); await write(view, { 'web/src/components/Button.tsx': 'export const B = 1;\n', 'web/src/App.tsx': "import { B } from '@/components/Button';\n", 'src/i18n/messages.properties': 'a=b\n', 'src/app/Texts.java': 'package app;\n\nclass Texts { Object all = java.util.ResourceBundle.getBundle("i18n.messages"); }\n' });
+  for (const [row, uses] of [[view.row('web/src/components/Button.tsx'), ['Unclassified App.tsx:1']], [directory(view, 'web/src/components'), ['Unclassified App.tsx:1']], [view.row('src/i18n/messages.properties'), ['Unclassified Texts.java:3']]]) {
+    await look(view, row, ok()); assert.deepEqual(rows(view), uses); assert.equal(await exists(row.resourceUri.fsPath), true);
+  }
+});
+
 test('Safe Delete of a package looks for every class in it, and a use inside of it is none', async t => {
   const view = await host(t), demo = directory(view, 'src/demo');
   await write(view, { 'src/demo/Other.java': 'package demo;\n\nclass Other { Calc calc; }\nclass Second { }\n', 'src/demo/deep/Low.java': 'package demo.deep;\n\npublic class Low { }\n', 'src/app/Main.java': MAIN + 'class More extends demo.deep.Low { }\n', 'beans.xml': '<bean class="demo.Calc"/>\n<scan base="demo.deep"/>\n' });
@@ -105,6 +112,17 @@ test('a file that is written while the search runs is searched once more, and a 
   await fs.rm(view.at('src/app/Late.java')); view.answers.set('references', async () => { count++; await write(view, { 'app.log': 'one\ntwo ' + count }); return []; }); count = 0;
   view.steps.length = 0; view.steps.push(BOTH); assert.deepEqual([await view.run('safeDeleteSelected', calc), count], [{ deleted: 1 }, 1]);
 });
+test('files that change in the second search too are told before anything goes away', async t => {
+  const view = await host(t), calc = view.row('src/demo/Calc.java'); let count = 0; await fs.rm(view.at('src/app/Main.java'));
+  await write(view, { 'test/demo/CalcTest.java': 'package demo;\nclass CalcTest { void m() { Calc(); } }\n' }); // Its name is there, so the engine is asked.
+  view.answers.set('references', async () => { count++; await write(view, count === 1 ? { 'docs/new.md': 'x\n' } : { 'src/app/Main.java': MAIN }); return []; });
+  await look(view, calc); assert.deepEqual([count, view.asked.at(-1).title, view.asked.at(-1).text], [2, 'Safe Delete', 'Usages may be missing, because not everything was searched:\n\nFiles of the project changed while they were searched.']);
+  assert.equal(await exists(view.at('src/demo/Calc.java')), true);
+  // With another change behind each answer the question comes once.
+  count = 0; await fs.rm(view.at('src/app/Main.java')); view.answers.set('references', async () => { await write(view, { 'docs/new.md': 'x'.repeat(++count + 1) }); return []; }); view.asked.length = 0; view.steps.length = 0; view.steps.push(BOTH, ANYWAY);
+  assert.deepEqual([await view.run('safeDeleteSelected', calc), view.asked.length], [{ deleted: 1 }, 2]);
+});
+
 test('what is typed into a file that goes away is saved before it goes', async t => {
   const view = await host(t), saved = [], calc = view.row('src/demo/Calc.java');
   view.steps.push(BOTH, () => { view.vscode.workspace.textDocuments = [{ uri: uri(view.at('src/demo/Calc.java')), isDirty: true, version: 7, getText: () => CALC + '// more\n', async save() { saved.push(await exists(view.at('src/demo/Calc.java'))); this.isDirty = false; return true; } }]; return ANYWAY; });
@@ -128,6 +146,11 @@ test('more usages than the window takes are told', async t => {
   // A file that is one long line, as scripts and data often are.
   await fs.rm(view.at('docs/more.md')); await write(view, { 'docs/many.md': '[' + ('"src/demo/notes.txt",' + ' '.repeat(20_000)).repeat(400) + '1]' }); view.steps.length = 0; view.steps.push(BOTH, ANYWAY); const start = Date.now();
   assert.deepEqual([await view.run('safeDeleteSelected', view.row('src/demo/notes.txt')), view.asked.at(-1).conflicts.length], [{ deleted: 1 }, 400]); assert.ok(Date.now() - start < 4000);
+});
+
+test('a file full of the name still shows the real path to what goes away', async t => {
+  const view = await host(t); await write(view, { 'docs/big.md': 'notes.txt is here\n'.repeat(600) + '[n](../src/demo/notes.txt)\n' });
+  await look(view, view.row('src/demo/notes.txt')); assert.deepEqual([view.asked[1].conflicts.length, rows(view)[0], view.told], [500, 'Unclassified big.md:601', ['Conflicts Detected shows the first 500 of 501 usages.']]);
 });
 
 test('what could not be searched is told before the deletion, and a link is never followed', async t => {

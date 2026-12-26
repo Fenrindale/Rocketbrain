@@ -15,10 +15,11 @@ function windowsLaunch(file, environment = process.env) {
   // What the editor tells its own processes would start another Electron application as one of them, and the modules of a newer PowerShell do
   // not load in this one.
   const env = Object.fromEntries(Object.entries(environment).filter(([name]) => !/^(?:ELECTRON_|VSCODE_|CHROME_|NODE_OPTIONS$|PSModulePath$)/iu.test(name)));
+  // There is no time limit: Windows waits here for the user when it asks which application to take, or whether a downloaded file may be opened.
   return {
     program: path.win32.join(environment.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
     args: ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', SCRIPT],
-    options: { cwd: path.win32.dirname(file), env: { ...env, ROCKETBRAIN_OPENED_FILE: file }, stdio: 'ignore', windowsHide: true, timeout: 30_000 }
+    options: { cwd: path.win32.dirname(file), env: { ...env, ROCKETBRAIN_OPENED_FILE: file }, stdio: 'ignore', windowsHide: true }
   };
 }
 

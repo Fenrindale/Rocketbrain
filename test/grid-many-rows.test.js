@@ -96,6 +96,25 @@ test('a selection reaches over rows that are not drawn: it is painted, counted, 
   assert.deepEqual(errors, []);
 });
 
+test('with a changed cell a selection of everything is added up too, once, and a new value counts', options, async t => {
+  const { page, errors, keys, at, vscode, settled } = await manyOf(t), states = [], whole = ROWS * (ROWS + 1) / 2 * 1.5;
+  vscode.commands.executeCommand = async (id, state) => { if (id === 'rocketbrain.desktop.gridStatus' && state) states.push(state); };
+  const sum = async () => { for (let turn = 0; turn < 100 && (states.at(-1)?.cells !== 4 * ROWS || states.at(-1).value === '…'); turn++) await page.waitForTimeout(50); return states.at(-1).value; };
+  await at(1, 2).click(); await page.keyboard.type('x'); await keys('Enter'); await settled();
+  await keys('Control+a');
+  assert.equal(await sum(), String(whole));
+  states.length = 0; await page.waitForTimeout(500);
+  assert.equal(states.length, 0, 'the page counts no more');
+  // The same tab at the side, before and after a value is typed there.
+  await keys('Escape'); await at(1, 3).click(); await keys('Shift+Enter'); await settled();
+  await at(1, 3).click(); await keys('Control+a');
+  assert.equal(await sum(), String(whole));
+  await page.locator('#side-panel-value').click(); await page.keyboard.press('Control+a'); await page.keyboard.type('1000.5'); await settled();
+  await page.locator('#side-tab-aggregates').click();
+  await page.waitForFunction(text => [...document.querySelectorAll('#side-panel-aggregates tr')].some(row => row.textContent === text), 'SUM' + (whole + 1000), { timeout: 10000 });
+  assert.deepEqual(errors, []);
+});
+
 test('Find, Jump to Row and the local filter know the rows that are not drawn', options, async t => {
   const { page, errors, keys, at, seen, scroll } = await manyOf(t);
   await at(1, 1).click();

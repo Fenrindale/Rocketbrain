@@ -137,6 +137,13 @@ create package kinds as type row_type is record (id number, name varchar2(20)); 
   assert.deepEqual(rowsOf('create table t (id integer primary key, name text) without rowid; pragma foreign_keys = on;', 'sqlite'), ['table t', '  key id | integer', '  column name | text', 'statement pragma foreign_keys = on']);
 });
 
+test('a function that returns a set says so in both of its rows', () => {
+  for (const [dialect, returns, type] of [['postgresql', 'returns setof t', 'setof t'], ['postgresql', 'RETURNS SETOF app.t', 'SETOF app.t'], ['postgresql', 'returns setof /* all */ record', 'setof record'], ['cockroach', 'returns setof t', 'setof t'], ['postgresql', 'returns int', 'int']]) {
+    const text = `create function f(a int) ${returns} language plpgsql as $$ begin return query select 1; end $$;`, [made] = sqlStructure(text, { dialect }), below = made.children.at(-1), word = returns.split(' ')[0];
+    assert.deepEqual([made.name, below.name, text.slice(below.at, below.until), text.slice(below.start, below.end)], [`f(int): ${type}`, `${word} ${type}`, word, returns], `${dialect}: ${returns}`);
+  }
+});
+
 test('what CREATE makes is told by the words before the kind, not by a kind that comes later', () => {
   assert.deepEqual(rowsOf(`create extension if not exists pgcrypto with schema public;
 create publication changes for table orders; create operator class by_size for type int using btree as storage int; create cast (a as b) without function;

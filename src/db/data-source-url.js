@@ -2,6 +2,7 @@
 
 // New Data Source from URL and from a file: the fields a new draft starts with. Only the connection fields are read; a
 // password or another secret in the address is left out, and the caller is told so.
+const { isIP } = require('node:net');
 const { basename, dirname } = require('node:path');
 const { readPostgresOptions } = require('./postgresql-url-options');
 const { urlHost } = require('./server-host');
@@ -20,13 +21,15 @@ function server(rest, port, separator = '/') {
   const [address, query = ''] = rest.split('?', 2);
   const at = address.lastIndexOf('@', address.indexOf(separator) < 0 ? undefined : address.indexOf(separator));
   const account = at < 0 ? '' : address.slice(0, at), place = at < 0 ? address : address.slice(at + 1);
-  const match = /^(\[[0-9a-f:.]+\]|[^:/[\]\s,]+)(?::(\d{1,5}))?(?:\/([^\s]*))?$/iu.exec(place);
+  const match = /^(\[[0-9a-f:.]+\]|[^:/[\]\s,]+)(?::(\d{1,5}))?(?:\/(.*))?$/iu.exec(place);
   if (!match) throw fail('Use an address with one host, an optional port and a database.');
   const options = new Map([...new URLSearchParams(query)].map(([key, value]) => [key.toLowerCase(), value]));
   const [user, secret] = account.split(':', 2).map(text => { try { return decodeURIComponent(text); } catch { return text; } });
   const number = match[2] ? Number(match[2]) : port;
   if (!(number >= 1 && number <= 65535)) throw fail('Use a port between 1 and 65535.');
-  return { host: match[1].replace(/^\[|\]$/gu, ''), port: number, database: decodeURIComponent(match[3] ?? ''), user: user || options.get('user') || '',
+  let database;
+  try { database = decodeURIComponent(match[3] ?? ''); } catch { throw fail('Write a percent sign in the name of the database as %25.'); }
+  return { host: match[1].replace(/^\[|\]$/gu, ''), port: number, database, user: user || options.get('user') || '',
     secret: Boolean(secret) || [...options.keys()].some(key => SECRET.test(key)) };
 }
 
@@ -62,7 +65,27 @@ function firebirdAddress(rest) {
   return pick({ ...server((slash < 0 ? address : address.slice(0, slash)) + (query && '?' + query), DEFAULT_PORTS.firebird), database: slash < 0 ? '' : address.slice(slash + 1) });
 }
 
-// The options SQL Server and Derby write after semicolons.
+/** The options that ask for a protected connection. One of these is never lost without a word. The others only tune the driver. */
+const protections = rest => [...new URLSearchParams(rest.split('?').slice(1).join('?'))]
+  .filter(([name, value]) => /ssl|tls|certificate|truststore|keystore/iu.test(name) && !/^(?:false|none|disabled?|preferred)$/iu.test(value));
+const unencrypted = (engine, name) => fail(`A ${engine} data source cannot keep the option ${name.slice(0, 60)} of the URL: its connection is not encrypted. Remove the option to go on without.`);
+// The window has a connection to MySQL and MariaDB that is checked to the end, or one without encryption, and nothing between the two.
+function mysqlAddress(engine, rest) {
+  const isMode = name => /^ssl-?mode$/iu.test(name), isChecked = ([name, value]) => isMode(name) && /^verify[-_](?:identity|full)$/iu.test(value);
+  const found = server(rest, DEFAULT_PORTS[engine]), asked = protections(rest), lost = asked.find(option => !isChecked(option));
+  if (lost) throw fail(`A ${engine === 'mysql' ? 'MySQL' : 'MariaDB'} data source cannot keep the option ${(isMode(lost[0]) ? lost.join('=') : lost[0]).slice(0, 60)} of the URL. Remove it, and choose TLS on the SSH/SSL page.`);
+  return pick(found, asked.length ? { tls: { mode: 'verify', serverName: isIP(found.host) ? '' : found.host } } : {});
+}
+function clickhouseAddress(rest) {
+  const [lost] = protections(rest);
+  if (lost) throw unencrypted('ClickHouse', lost[0]);
+  return pick(server(rest, DEFAULT_PORTS.clickhouse));
+}
+
+/** The properties of SQL Server: a value that is more than a plain word stands in braces there, and a closing one in it is written twice. */
+const sqlServerProperties = text => new Map([...text.matchAll(/([^=;]+)=(?:\{((?:[^}]|\}\})*)\}|([^;]*))/gu)].map(([, name, inBraces, plain]) =>
+  [name.trim().toLowerCase(), inBraces?.replaceAll('}}', '}') ?? plain]));
+// The options Derby and H2 write after semicolons.
 function properties(text) {
   return new Map(text.split(';').filter(Boolean).map(item => { const at = item.indexOf('='); return at < 0 ? [item.toLowerCase(), ''] : [item.slice(0, at).trim().toLowerCase(), item.slice(at + 1)]; }));
 }
@@ -71,17 +94,18 @@ const pick = ({ host, port, database, user, secret }, more = {}) => ({ values: {
 const readers = {
   postgresql: postgresAddress,
   cockroach: cockroachAddress,
-  mysql: rest => pick(server(rest, DEFAULT_PORTS.mysql)),
-  mariadb: rest => pick(server(rest, DEFAULT_PORTS.mariadb)),
-  clickhouse: rest => pick(server(rest, DEFAULT_PORTS.clickhouse)),
+  mysql: rest => mysqlAddress('mysql', rest),
+  mariadb: rest => mysqlAddress('mariadb', rest),
+  clickhouse: clickhouseAddress,
   firebird: firebirdAddress,
   sqlite: rest => ({ values: { file: rest.split('?', 1)[0] } }),
   duckdb: rest => ({ values: { file: rest.split('?', 1)[0] } }),
   sqlserver(rest) {
-    const [address, ...more] = rest.split(';'), options = properties(more.join(';')), [place, instance] = address.split('\\', 2);
+    const [address, ...more] = rest.split(';'), options = sqlServerProperties(more.join(';')), [place, instance] = address.split('\\', 2);
     const port = instance?.split(':')[1], found = server(instance === undefined ? place : `${place}${port ? ':' + port : ''}`, DEFAULT_PORTS.sqlserver);
     return pick({ ...found, database: options.get('databasename') ?? options.get('database') ?? '', user: options.get('user') ?? options.get('username') ?? '',
-      secret: found.secret || [...options.keys()].some(key => SECRET.test(key)) }, instance ? { instance: instance.split(':')[0] } : {});
+      secret: found.secret || [...options.keys()].some(key => SECRET.test(key)) },
+      { ...instance && { instance: instance.split(':')[0] }, ...options.get('trustservercertificate')?.toLowerCase() === 'true' && { trustServerCertificate: true } });
   },
   oracle(rest) {
     const match = /^(?:([^/@\s]+)(?:\/([^@\s]*))?)?@(?:\/\/)?([^:/\s]+)(?::(\d{1,5}))?([:/])([\w$#.-]+)$/u.exec(rest);
@@ -105,6 +129,7 @@ const readers = {
   },
   derby(rest) {
     const [address, ...more] = rest.split(';'), options = properties(more.join(';')), secret = [...options.keys()].some(key => SECRET.test(key));
+    if (!/^(?:off)?$/iu.test(options.get('ssl') ?? '')) throw unencrypted('Derby', 'ssl');
     if (address.startsWith('//')) return pick({ ...server(address.slice(2), DEFAULT_PORTS.derby), user: options.get('user') ?? '', secret }, { connectionType: 'remote' });
     return { values: { connectionType: 'embedded', path: address.replace(/^directory:/iu, '') }, secret };
   }

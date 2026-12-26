@@ -56,6 +56,18 @@ const additionalProfileKeys = new Set([
   'rocketbrain.firebird.profiles.v1', 'rocketbrain.clickhouse.profiles.v1',
   'rocketbrain.dynamodbLocal.profiles.v1'
 ]);
+// Where the entries of each list stand, and the version that a new one gets. The list of MySQL and MariaDB is an array itself.
+const lists = new Map([...additionalProfileKeys, 'rocketbrain.sqlite.profiles.v1', 'rocketbrain.sqlserver.profiles.v1',
+  'rocketbrain.oracle.profiles.v1', 'rocketbrain.h2.profiles.v1'].map(key => [key, { name: 'profiles', version: 1 }]));
+lists.set('rocketbrain.jdbc.profiles.v1', { name: 'profiles', version: 2 });
+lists.set(jdbcSourcesKey, { name: 'sources', version: 1 });
+lists.set(jdbcLogSettingsKey, { name: 'entries', version: 1 });
+lists.set(mysqlKey, {});
+const entriesOf = (key, value) => key === mysqlKey ? value : value?.[lists.get(key).name];
+function withEntries(key, value, entries) {
+  const { name, version } = lists.get(key);
+  return name ? { ...(value ?? { version }), [name]: entries } : entries;
+}
 const allowed = new Set(profileKeys);
 const migrationKey = 'rocketbrain.datagripProjectProfileMigration.v2';
 const legacyOwnerKey = 'rocketbrain.datagripProjectProfileLegacyOwner.v1';
@@ -211,7 +223,12 @@ function migratedValue(key, value) {
   if (additionalProfileKeys.has(key) || key === jdbcSourcesKey || key === jdbcLogSettingsKey) {
     return additionalMetadata(key, value);
   }
-  const safe = checkedLegacy(value);
+  return checkedValue(key, checkedLegacy(value));
+}
+function checkedValue(key, safe) {
+  if (additionalProfileKeys.has(key) || key === jdbcSourcesKey || key === jdbcLogSettingsKey) {
+    return additionalMetadata(key, safe);
+  }
   try {
     if (key === postgresqlScopeKey || key === postgresqlSavedKey || key === postgresqlPoliciesKey) {
       return postgresqlMetadata(key, safe);
@@ -233,7 +250,8 @@ function migratedValue(key, value) {
         if (!uuid(item.revision)) throw Error('invalid SQL Server revision');
         const profile = sqlServerProfile(item);
         return { ...profile, revision: item.revision,
-          approved: approval(item.approved, 'com.microsoft.sqlserver.jdbc.SQLServerDriver', profile.jar) };
+          // The approved file is the one that a link in the chosen path leads to.
+          approved: approval(item.approved, 'com.microsoft.sqlserver.jdbc.SQLServerDriver', item.approved?.jar) };
       }) };
     if (key === 'rocketbrain.oracle.profiles.v1') return { version: 1,
       profiles: profileCollection(safe, 32).map(item => {
@@ -253,6 +271,44 @@ function migratedValue(key, value) {
     throw fail('The legacy data source metadata is invalid. Review it before migration.');
   }
   throw fail('Unknown legacy data source setting.');
+}
+
+/**
+ * Takes out of a record what this version cannot read: single entries of the lists, and settings that it does not know. Mostly a later version
+ * wrote them. They are no reason to refuse the others, and are written back as they are with each change.
+ */
+function takeAside(values) {
+  const aside = { entries: {}, settings: {} };
+  for (const [key, value] of Object.entries(values)) {
+    if (!allowed.has(key)) { aside.settings[key] = value; delete values[key]; continue; }
+    const all = lists.has(key) ? entriesOf(key, value) : undefined;
+    if (!Array.isArray(all)) continue;
+    const isReadable = entry => {
+      try { checkedValue(key, withEntries(key, value, [entry])); return true; } catch { return false; }
+    };
+    const readable = all.filter(isReadable);
+    if (readable.length === all.length) continue;
+    aside.entries[key] = all.filter(entry => !readable.includes(entry));
+    values[key] = withEntries(key, value, readable);
+  }
+  return aside;
+}
+const idOf = entry => entry?.id ?? entry?.profile?.id ?? entry?.key;
+function withAside(values, { entries, settings }) {
+  const all = { ...settings, ...values };
+  for (const [key, others] of Object.entries(entries)) {
+    const own = entriesOf(key, all[key]) ?? [], ids = new Set(own.map(idOf));
+    // One that was made anew under the same id, as by an import of settings, replaces it.
+    all[key] = withEntries(key, all[key], [...own, ...others.filter(entry => idOf(entry) === undefined || !ids.has(idOf(entry)))]);
+  }
+  return all;
+}
+/** The names of the data sources that stand aside. */
+function namesAside({ entries, settings }) {
+  const nameOf = entry => entry?.name ?? entry?.profile?.name;
+  return [...Object.entries(entries).filter(([key]) => key !== jdbcLogSettingsKey).flatMap(([, others]) => others),
+    ...Object.values(settings).flatMap(value => [value?.profiles, value?.sources].find(Array.isArray) ?? [])]
+    .map(entry => typeof nameOf(entry) === 'string' && nameOf(entry).trim() ? nameOf(entry).slice(0, 120) : 'one without a name');
 }
 
 async function withLock(fileSystem, lockPath, action) {
@@ -293,17 +349,17 @@ function checkedRecord(contents, identity, scopeId) {
   catch { throw fail('The project data source record is invalid. Restore it before opening connections.'); }
   if (![1, 2].includes(record?.version) || record.identity !== identity || !record.values ||
       typeof record.values !== 'object' || Array.isArray(record.values) ||
-      Object.keys(record.values).some(key => !allowed.has(key)) ||
       record.values[secretScopeKey] !== 'datagrip-' + scopeId) {
     throw fail('The project data source record does not match this project. Restore it before opening connections.');
   }
   for (const key of [postgresqlScopeKey, postgresqlSavedKey, postgresqlPoliciesKey]) {
     if (Object.hasOwn(record.values, key)) postgresqlMetadata(key, record.values[key]);
   }
+  const aside = takeAside(record.values);
   for (const key of [...additionalProfileKeys, jdbcSourcesKey, jdbcLogSettingsKey]) {
     if (Object.hasOwn(record.values, key)) record.values[key] = additionalMetadata(key, record.values[key]);
   }
-  return record.values;
+  return { values: record.values, aside };
 }
 
 async function createDataGripProjectProfileState({ storageDirectory, workspaceState, projectRoot,
@@ -347,9 +403,9 @@ async function createDataGripProjectProfileState({ storageDirectory, workspaceSt
   let contents = await readRecord();
   let sourceImport = null;
 
-  let values;
+  let values, aside = { entries: {}, settings: {} };
   async function replace(next, expectedHash) {
-    const text = JSON.stringify({ version: 2, identity, values: next }, null, 2) + '\n';
+    const text = JSON.stringify({ version: 2, identity, values: withAside(next, aside) }, null, 2) + '\n';
     if (Buffer.byteLength(text, 'utf8') > maxBytes) throw fail('The project has too many data source settings.');
     const temp = path.join(directory, '.' + scopeId + '.' + randomUUID() + '.tmp');
     const lockPath = recordPath + '.lock';
@@ -403,7 +459,7 @@ async function createDataGripProjectProfileState({ storageDirectory, workspaceSt
     return value;
   };
   if (contents !== undefined) {
-    values = checkedRecord(contents, identity, scopeId);
+    ({ values, aside } = checkedRecord(contents, identity, scopeId));
     if (checkedMarker(marker()) !== 'complete') await workspaceState.update(markerKey, 'complete');
   } else {
     if (checkedMarker(marker()) === 'complete') {
@@ -414,7 +470,7 @@ async function createDataGripProjectProfileState({ storageDirectory, workspaceSt
       // finish the same first-open while this one waits for the lock.
       contents = await readRecord();
       if (contents !== undefined) {
-        values = checkedRecord(contents, identity, scopeId);
+        ({ values, aside } = checkedRecord(contents, identity, scopeId));
       } else {
         const sourceFiles = canonical ? await readDataGripProjectFiles(canonical, fileSystem) :
           { profiles: [], skipped: 0, forest: { present: false, supported: false } };
@@ -488,7 +544,8 @@ async function createDataGripProjectProfileState({ storageDirectory, workspaceSt
     await withLock(fileSystem, path.join(directory, 'legacy-migration.lock'), async () => {
       const current = await readRecord();
       if (current === undefined) throw fail('The project data source record is missing. Restore it before opening connections.');
-      const currentValues = checkedRecord(current, identity, scopeId);
+      const { values: currentValues, aside: others } = checkedRecord(current, identity, scopeId);
+      aside = others;
       if (recordVersion(current) === 1) {
         const next = { ...currentValues, [postgresqlScopeKey]: randomUUID() };
         delete next[postgresqlSavedKey];
@@ -507,6 +564,8 @@ async function createDataGripProjectProfileState({ storageDirectory, workspaceSt
   let pending = Promise.resolve();
   const state = {
     scopeId, recordPath, identity, sourceImport,
+    /** The names of the data sources in the record that this version cannot read. */
+    unreadable: namesAside(aside),
     get(key, fallback) {
       if (!allowed.has(key)) throw fail('Unknown project data source setting: ' + key);
       return Object.hasOwn(values, key) ? clone(values[key]) : fallback;
@@ -548,4 +607,4 @@ async function createDataGripProjectProfileState({ storageDirectory, workspaceSt
   }
 }
 
-module.exports = { createDataGripProjectProfileState, profileKeys, migrationKey, checkedRecord };
+module.exports = { createDataGripProjectProfileState, profileKeys, migrationKey };

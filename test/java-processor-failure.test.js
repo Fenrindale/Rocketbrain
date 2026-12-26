@@ -18,8 +18,9 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function until(isSo, text) { for (let left = 400; left--; await wait(5)) if (isSo()) return; assert.fail(text ?? 'it did not come to that'); }
 function stopper() { const heard = new Set(); return { token: { isCancellationRequested: false, onCancellationRequested(run) { heard.add(run); return { dispose: () => heard.delete(run) }; } }, stop() { this.token.isCancellationRequested = true; for (const run of [...heard]) run(); } }; }
 
-/** A project whose modules have a processor each: 'good' runs, 'javac' throws in the engine, 'broken' is a module that fails without one, 'endless' never ends. */
-function shop(t, kinds, { gradle = false, memory = new Map(), patience, entries } = {}) {
+/** A project whose modules have a processor each: 'good' runs, 'javac' throws in the engine, 'broken' is a module that fails without one, 'endless' never ends,
+ * 'twice' writes a class that another source folder of the module has too. gradleWanted: the setting for processors of Gradle projects. */
+function shop(t, kinds, { gradle = false, memory = new Map(), patience, entries, gradleWanted } = {}) {
   const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'rb-processors-'))); t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const uriOf = name => pathToFileURL(path.join(root, name) + path.sep).href, buildFile = name => path.join(root, name, gradle ? 'build.gradle' : 'pom.xml');
   for (const name of Object.keys(kinds)) { fs.mkdirSync(path.join(root, name)); fs.writeFileSync(buildFile(name), gradle ? '' : `<project><parent><artifactId>shop</artifactId></parent><artifactId>${name}</artifactId></project>`); }
@@ -36,7 +37,9 @@ function shop(t, kinds, { gradle = false, memory = new Map(), patience, entries 
       for (const name of names) { const one = state.get(name); if (!isWhole && one.isKnown) continue; one.isKnown = true; const output = path.join(root, name, 'target', 'classes', name); fs.rmSync(output, { recursive: true, force: true });
         one.classes = !(one.on && ['javac', 'endless'].includes(kinds[name])) && kinds[name] !== 'broken'; if (one.classes) { fs.mkdirSync(output, { recursive: true }); fs.writeFileSync(path.join(output, 'Main.class'), ''); } if (one.on && kinds[name] === 'endless') { isStuck = true; return undefined; } if (!one.classes) failed.push(name); }
       if (failed.length && !isAlone) builds.noted(`2026. 12. 25. Failed to build workspace.\norg.eclipse.core.internal.resources.ResourceException: Errors occurred during the build.\n${failed.map(name => `Contains: Errors running builder 'Java Builder' on project '${own.nameOf(name)}'.`).join('\n')}`);
-      return failed.length ? 0 : 1;
+      const twice = names.filter(name => kinds[name] === 'twice'), madeBy = name => path.join(root, name, 'bin', 'generated-sources', 'annotations');
+      for (const name of twice) { fs.rmSync(madeBy(name), { recursive: true, force: true }); if (state.get(name).on) { fs.mkdirSync(path.join(madeBy(name), 'sea'), { recursive: true }); fs.writeFileSync(path.join(madeBy(name), 'sea', 'QShip.java'), ''); } }
+      return failed.length ? 0 : twice.some(name => state.get(name).on) ? 2 : 1;
     };
     const own = { asked, nameOf: name => name, builds: () => asked.filter(item => /^(?:full|changes|debug)/u.test(item)).splice(0), isOwnBuilding: () => ownBuilding,
       setOwnBuilding(isOn) { ownBuilding = isOn; asked.push(isOn ? 'own on' : 'own off'); if (isOn) own.buildAlone(); },
@@ -70,7 +73,7 @@ function shop(t, kinds, { gradle = false, memory = new Map(), patience, entries 
   }
   function open() { // The window, whose memory for this project outlives it.
     builds = createEngineBuilds(vscode, { server: () => client, memory: kept, output: { appendLine: line => lines.push(line), error: line => lines.push(line), show: () => shown.push('the log') }, restart: async () => { restarts.push(client); client.end(); start(); },
-      programsRun: () => runs, ownBuilding: async isOn => client.setOwnBuilding(isOn), built: (result, uris) => built.push([result, uris?.length]), patience: patience ?? 60, lasting: 20 });
+      programsRun: () => runs, gradleWanted, ownBuilding: async isOn => client.setOwnBuilding(isOn), built: (result, uris) => built.push([result, uris?.length]), patience: patience ?? 60, lasting: 20 });
     builds.onDidSay(text => said.push(text));
   }
   open();
@@ -185,6 +188,28 @@ test('another build file gives the processors one more try, for Gradle as well, 
     kinds.sea = 'javac'; await view.run({ full: true }); fs.appendFileSync(path.join(view.root, gradle ? 'settings.gradle' : 'pom.xml'), '\n'); view.start(); view.log(); await view.builds.given();
     assert.deepEqual(view.log(), [...gradle ? ['sea enabled'] : [], 'full sea', 'sea disabled', 'full sea', 'own on']); assert.deepEqual([view.kept(), view.shown.length], [['sea'], 1]);
   }
+});
+
+test('the settings leave the processors of Gradle projects off, whatever its build files say', async t => {
+  const kinds = { core: undefined, sea: 'javac' }; let isWanted = true; const view = shop(t, kinds, { gradle: true, gradleWanted: () => isWanted }); view.start(); await view.builds.given(); await view.run({ full: true });
+  isWanted = false; kinds.sea = 'good'; fs.appendFileSync(view.buildFile('sea'), '// newer'); view.log(); await view.builds.given(); assert.deepEqual([view.log(), view.state.get('sea').on, view.kept()], [[], false, ['sea']]);
+  // The try is still to come when they are allowed again.
+  isWanted = true; await view.builds.given(); assert.deepEqual([view.log(), view.state.get('sea').on, view.kept()], [['sea enabled', 'full sea'], true, []]);
+});
+
+// Measured with Gradle 9.1.0: it generates into a folder that the module compiles, as with QueryDSL, and the engine generated the same class into a folder of its own.
+test('a Gradle module whose source folder has the generated classes already is compiled without its processors', async t => {
+  const entries = root => ['src/main/java', 'build/generated/querydsl', 'bin/generated-sources/annotations'].map(name => ({ kind: 3, path: path.join(root, ...name.split('/')) }));
+  const made = (view, name) => { const folder = path.join(view.root, name, 'build', 'generated', 'querydsl', 'sea'); fs.mkdirSync(folder, { recursive: true }); fs.writeFileSync(path.join(folder, 'QShip.java'), ''); };
+  const TWICE = 'Gradle generates into a source folder of sea, and the Java engine generated the same classes once more. So the annotation processors were switched off in the engine. Build it with Gradle to run them.';
+  const view = shop(t, { core: 'good', sea: 'twice' }, { gradle: true, entries }); made(view, 'sea'); view.start(); await view.builds.given(); view.log();
+  assert.equal(await view.run(), 1); assert.deepEqual(view.log(), ['changes all', 'sea disabled', 'full all']); assert.deepEqual([view.shown, view.kept(), view.said], [[[TWICE, 'Open Log']], ['sea'], ['Compiling sea again without annotation processors', TWICE]]);
+  view.open(); view.start(); view.log(); await view.builds.given(); assert.equal(await view.run({ full: true }), 1); assert.deepEqual([view.log(), view.shown.length], [['own on', 'full all'], 1], 'the next window begins without them');
+  // Only one module is built, and the other one has them twice.
+  const part = shop(t, { core: 'good', sea: 'twice' }, { gradle: true, entries }); made(part, 'sea'); part.start(); part.log(); const { sendRequest } = part.client; part.client.sendRequest = async (method, params, token) => { const answer = await sendRequest(method, params, token); return method === 'java/buildProjects' && params.identifiers.length === 1 ? 2 : answer; };
+  assert.equal(await part.run({ uris: [part.uriOf('core')] }), 1); assert.deepEqual(part.log(), ['changes core', 'sea disabled', 'full core+sea']);
+  // Errors in the project with a generated folder that nothing else compiles: the processors are needed.
+  const other = shop(t, { core: 'good', sea: 'twice' }, { gradle: true, entries }); other.start(); other.log(); assert.equal(await other.run({ full: true }), 2); assert.deepEqual([other.log(), other.shown, other.state.get('sea').on], [['full all'], [], true]);
 });
 
 test('a processor that never ends: Stop, the next build leads to the question, and the engine starts again without it', async t => {

@@ -74,6 +74,9 @@ function resultName(value) {
 const aggregators = new Set(['AVG', 'COEFFICIENT_OF_VARIATION', 'COLS', 'COUNT', 'COUNT_NUMS', 'MAX', 'MEDIAN', 'MIN', 'ROWS', 'SUM']);
 let statusGrid;
 
+// The number of the first row on hand, as the page counts them: another page of a query begins at result.startRow.
+const firstRowNumber = ({ browse, startRow }) => browse ? (browse.window?.firstPage ?? browse.page ?? 0) * (browse.pageSize || 0) + 1 : startRow > 1 ? startRow : 1;
+
 class ResultsView {
   constructor(vscode, context, { resultPaged, leaveGridChanges, canOpenDefinition, openDefinition, tableTransaction, editAction, relatedAction, relatedReturn, datasetAction, resultClosed, tablePanelClosed, focusQueryEditor, canFocusQueryEditor, clientSessions, querySessionForEditor,
     revealObject, openObjectDefinition, streamImportAction, compareData, exportGrid } = {}) {
@@ -1715,9 +1718,7 @@ class ResultsView {
         windowId !== result.browse?.window?.id) {
       throw Error('The captured result changed. Select the cell again.');
     }
-    const first = (result.browse?.window?.firstPage ?? result.browse?.page ?? 0) *
-      (result.browse?.pageSize || 0) + 1;
-    const index = rowNumber - first;
+    const index = rowNumber - firstRowNumber(result);
     if (index < 0 || index >= result.rows.length ||
         rowId !== (result.edit || result.relatedRows)?.rowIds?.[index] ||
         !Array.isArray(result.rows[index]) || result.rows[index].length <= column) {
@@ -1740,9 +1741,7 @@ class ResultsView {
         windowId !== result.browse?.window?.id) {
       throw Error('The captured result changed. Select the cell again.');
     }
-    const first = (result.browse?.window?.firstPage ?? result.browse?.page ?? 0) *
-      (result.browse?.pageSize || 0) + 1;
-    const index = rowNumber - first;
+    const index = rowNumber - firstRowNumber(result);
     const model = result.edit || result.relatedRows;
     if (index < 0 || index >= result.rows.length ||
         modelId !== model?.modelId || rowId !== model?.rowIds?.[index] ||

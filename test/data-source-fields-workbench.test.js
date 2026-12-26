@@ -126,6 +126,18 @@ test('the drivers of HSQLDB and Derby are those for files and those for servers,
   }
 });
 
+test('Apply is there for a password that was typed for a saved source, also after its test', async () => {
+  const id = randomUUID(), h2Adapter = adapter('h2', { storesPasswords: true });
+  h2Adapter.saved.set(id, { id, revision: randomUUID(), engine: 'h2', driverStatus: 'ready', passwordPolicy: 'forever', hasSavedPassword: true,
+    profile: { id, name: 'Books', user: 'sa', jar, connectionType: 'remote', host: 'db.example.org', port: 9092, database: 'books' } });
+  const item = await openWindow({ h2Adapter, selectedId: id }, { add: false }), isGray = () => item.button('Apply').disabled;
+  assert.equal(isGray(), true);
+  await item.type('Password', 'new'); await item.press('Test Connection');
+  assert.deepEqual([h2Adapter.calls.map(([name, request]) => [name, request.password]), isGray(), Boolean(item.button('Cancel'))], [[['test', 'new']], false, true]);
+  await item.press('Apply');
+  assert.deepEqual([h2Adapter.calls.at(-1)[0], h2Adapter.calls.at(-1)[1].password, isGray()], ['save', 'new', true]);
+});
+
 test('the password of a source of an own driver goes with Apply only where it can be kept', async () => {
   const id = '55555555-5555-4555-8555-555555555555', driverId = '33333333-3333-4333-8333-333333333333';
   const driver = { id: driverId, revision: 'd1', profile: { id: driverId, name: 'Fixture JDBC', driverClass: 'fixture.sql.Driver', jar, libraries: [], urlTemplate: '', user: '' } };

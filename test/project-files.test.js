@@ -162,6 +162,15 @@ test('Move of a package first asks where to, and lists the other source roots', 
   assert.equal(await view.read('test/demo/Calc.java'), CALC, 'the package is the same');
 });
 
+test('the folder that a build fills is no place for own sources, and Rename leaves its packages alone', async t => {
+  const view = await host(t), QCALC = 'package demo;\n\npublic class QCalc {\n}\n'; await view.addGenerated('bin/generated-sources/annotations', { 'demo/QCalc.java': QCALC }); view.answers.set('workspace/willRenameFiles', () => ({ changes: {} }));
+  view.steps.push(undefined); await view.run('moveSelected', view.row('src/demo/Calc.java')); assert.deepEqual(view.asked[0].folder.choices, [view.at('src'), view.at('test')]);
+  await fs.rm(view.at('test/demo'), { recursive: true }); view.steps.push({ action: 'root', checks: [] }, undefined); await view.run('moveSelected', view.row('src/demo')); assert.deepEqual(view.asked.at(-1).folder.choices, [view.at('test/demo')]);
+  assert.deepEqual(await view.run('sourceRoots'), [view.at('src'), view.at('test')], 'what the Copy Class window offers');
+  view.asked.length = 0; view.steps.push(ok({ name: 'sums' })); await view.run('rename', view.row('src/demo')); assert.deepEqual(view.asked.map(request => request.title), ['Rename'], 'there is one directory of the package only');
+  assert.deepEqual([await exists(view.at('src/sums/Calc.java')), await view.read('bin/generated-sources/annotations/demo/QCalc.java')], [true, QCALC]);
+});
+
 test('Move refuses a directory outside the project or inside itself', async t => {
   const view = await host(t);
   view.steps.push(ok({ folder: path.dirname(view.root) }), request => ok({ folder: path.join(view.root, 'docs', 'inner') })(request), undefined);

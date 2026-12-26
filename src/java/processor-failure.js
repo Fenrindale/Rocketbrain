@@ -17,9 +17,13 @@ const PROCESSING = 'org.eclipse.jdt.core.compiler.processAnnotations', OUTPUT = 
 const COMMAND = 'workspace/executeCommand', WORKSPACE = 'java/buildWorkspace', PROJECTS = 'java/buildProjects', RESTART = 'Restart Java Engine', LOG = 'Open Log';
 const BUILD_FILES = ['pom.xml', 'build.gradle', 'build.gradle.kts', 'settings.gradle', 'settings.gradle.kts', 'gradle.properties', 'gradle/libs.versions.toml'];
 
-const wentThrough = answer => [1, 2, 'SUCCEED', 'WITH_ERROR'].includes(answer), isFailed = answer => answer === 0 || answer === 'FAILED';
+// Where the engine generates the sources of a Gradle module.
+const OWN = /^bin[\\/]generated-(?:test-)?sources(?:[\\/]|$)/u;
+
+const wentThrough = answer => [1, 2, 'SUCCEED', 'WITH_ERROR'].includes(answer), isFailed = answer => answer === 0 || answer === 'FAILED', hasErrors = answer => answer === 2 || answer === 'WITH_ERROR';
 const keyOf = root => process.platform === 'win32' ? path.resolve(root).toLowerCase() : path.resolve(root);
 const textOf = file => { try { return fs.readFileSync(file, 'utf8'); } catch { return undefined; } };
+const partOf = (uris, isFullBuild) => [PROJECTS, { identifiers: uris.map(uri => ({ uri })), isFullBuild }], wholeOf = uris => partOf(uris, true);
 const listOf = names => names.slice(0, 3).join(', ') + (names.length > 3 ? ` and ${names.length - 3} more` : ''), namesOf = modules => listOf(modules.map(one => one.name));
 
 /** What the build files say that decide about a module, its own and those of the folders above it up to the one that was opened. */
@@ -42,6 +46,14 @@ function isNamed(root, name) {
 function holds(folder, ending) {
   try { return fs.readdirSync(folder, { withFileTypes: true }).some(item => item.isDirectory() ? holds(path.join(folder, item.name), ending) : item.name.endsWith(ending)); } catch { return false; }
 }
+/**
+ * Whether the engine generated a source for a Gradle module that another source folder of it has too. A build script may let Gradle generate into
+ * one of its source folders, as is usual with QueryDSL. The engine generates into a folder of its own, and then the class is there twice.
+ */
+function hasTwice(root, { [ENTRIES]: entries }) {
+  const folders = (Array.isArray(entries) ? entries : []).filter(one => one?.kind === 3 && typeof one.path === 'string').map(one => one.path), isOwn = folder => OWN.test(path.relative(root, folder)), others = folders.filter(folder => !isOwn(folder));
+  return folders.filter(isOwn).some(own => { try { return fs.readdirSync(own, { recursive: true }).some(name => name.endsWith('.java') && others.some(other => fs.existsSync(path.join(other, name)))); } catch { return false; } });
+}
 /** Whether a module has Java files in one of its source folders and none of their classes. Those of tests go to a place of their own. */
 function lacksClasses({ [OUTPUT]: output, [ENTRIES]: entries }) {
   const sources = (Array.isArray(entries) ? entries : []).filter(one => one?.kind === 3 && typeof one.path === 'string');
@@ -51,11 +63,12 @@ function lacksClasses({ [OUTPUT]: output, [ENTRIES]: entries }) {
 /**
  * The way of all builds to the engine.
  * server(): the client that runs. memory: where the modules without processors are kept, for this project. output: the log of the Java part.
- * restart(): starts the engine anew; programsRun(): whether that would end something. ownBuilding(isOn): switches the engine's building after
- * each change. built(answer, uris): told after a build of everything. patience: how long the engine may say nothing in a build that comes
- * after one that was stopped before its end. lasting: from when on a build is one that is kept in mind until it ends.
+ * restart(): starts the engine anew; programsRun(): whether that would end something. gradleWanted(): whether the settings let processors of
+ * Gradle projects run in the engine. ownBuilding(isOn): switches the engine's building after each change. built(answer, uris): told after a
+ * build of everything. patience: how long the engine may say nothing in a build that comes after one that was stopped before its end. lasting:
+ * from when on a build is one that is kept in mind until it ends.
  */
-function createEngineBuilds(vscode, { server, memory, output, restart, programsRun = () => false, ownBuilding = async () => {}, built = () => {}, patience = 20_000, lasting = 2000 }) {
+function createEngineBuilds(vscode, { server, memory, output, restart, programsRun = () => false, gradleWanted = () => true, ownBuilding = async () => {}, built = () => {}, patience = 20_000, lasting = 2000 }) {
   const told = new Set(), listeners = new Set();
   // What is known of the engine that runs. names: the modules that its log named in this build; heard: when it said something last;
   // isBuilding: it began to build by itself; isBroken: a build left modules without classes, and one of changes would say nothing of it;
@@ -104,6 +117,17 @@ function createEngineBuilds(vscode, { server, memory, output, restart, programsR
     return found;
   }
 
+  /** The Gradle modules that have a generated class twice, as long as their processors are on. That is asked for only after a build with errors. */
+  async function doubled(client, own) {
+    const found = [];
+    for (const one of await projectsOf(client)) {
+      if (!['generated-sources', 'generated-test-sources'].some(name => fs.existsSync(path.join(one.root, 'bin', name)))) continue;
+      const settings = await settingsOf(client, one, ENTRIES);
+      if (settings[PROCESSING] === 'enabled' && own.tried.get(one.uri) !== stampOf(one.root, tops()) && hasTwice(one.root, settings)) found.push({ ...one, isDoubled: true });
+    }
+    return found;
+  }
+
   /**
    * Waits for what the engine has to get through with. Somebody who gave up on that before gets the question when it still says nothing, and
    * after an engine that hung in this window everybody does: another processor can be the next one.
@@ -146,10 +170,11 @@ function createEngineBuilds(vscode, { server, memory, output, restart, programsR
   }
 
   const say = text => { for (const listener of [...listeners]) listener(text); };
-  function tell(modules, isStuck = false) {
-    const names = namesOf(modules), next = `Build ${modules.length > 1 ? 'these modules' : 'it'} with Maven or Gradle to run them.`;
+  function tell(modules, why = 'fails') {
+    const names = namesOf(modules), next = `Build ${modules.length > 1 ? 'these modules' : 'it'} with ${why === 'twice' ? '' : 'Maven or '}Gradle to run them.`;
     // After a build that did not end nobody knows for sure whose processor it was.
-    const text = isStuck ? `A build in the Java engine did not end, so the annotation processors of ${names} were switched off in it. ${next}` : `The annotation processors of ${names} cannot run in the Java engine and were switched off. ${next}`, news = modules.filter(one => !told.has(one.uri));
+    const text = { fails: `The annotation processors of ${names} cannot run in the Java engine and were switched off. ${next}`, stuck: `A build in the Java engine did not end, so the annotation processors of ${names} were switched off in it. ${next}`,
+      twice: `Gradle generates into a source folder of ${names}, and the Java engine generated the same classes once more. So the annotation processors were switched off in the engine. ${next}` }[why], news = modules.filter(one => !told.has(one.uri));
     output.appendLine(text); say(text);
     if (modules.length > 3) output.appendLine('They are ' + modules.map(one => one.name).join(', ') + '.');
     output.appendLine('A change of the build files gives them another try.');
@@ -164,15 +189,16 @@ function createEngineBuilds(vscode, { server, memory, output, restart, programsR
     const off = [], isStopped = () => cancellation?.isCancellationRequested, wasBroken = own.isBroken;
     const everything = async () => {
       // What the engine compiles by itself can break off in the same moment. A build of everything has brought those classes too, one of some modules not.
-      own.names.clear(); if (uris) own.isBroken = wasBroken; const answer = await ask(client, own, whole, cancellation); if (wentThrough(answer) && !uris) own.isBroken = false;
+      own.names.clear(); if (uris) own.isBroken = wasBroken; const answer = await ask(client, own, uris && off.length ? wholeOf([...new Set([...uris, ...off.map(one => one.uri)])]) : whole, cancellation); if (wentThrough(answer) && !uris) own.isBroken = false;
       built(answer, uris); return answer;
     };
     own.names.clear();
     let answer = isWhole ? await everything() : await ask(client, own, first, cancellation);
     try {
-      // The engine goes on after a module that fails, but one behind it can come to light only when that one is compiled.
-      for (let round = 0; isFailed(answer) && round < 3 && !isStopped(); round++) {
-        const modules = (await failing(client, own)).filter(one => !off.some(other => other.uri === one.uri)); if (!modules.length) break;
+      // The engine goes on after a module that fails, but one behind it can come to light only when that one is compiled. A module that goes without
+      // its processors now is compiled in any case.
+      for (let round = 0; (isFailed(answer) || hasErrors(answer)) && round < 3 && !isStopped(); round++) {
+        const modules = (await (isFailed(answer) ? failing : doubled)(client, own)).filter(one => !off.some(other => other.uri === one.uri)); if (!modules.length) break;
         for (const one of modules) { await switchTo(client, one, 'disabled'); off.push(one); }
         say(`Compiling ${namesOf(modules)} again without annotation processors`);
         answer = await everything();
@@ -186,7 +212,8 @@ function createEngineBuilds(vscode, { server, memory, output, restart, programsR
     const isHelped = one => wentThrough(answer) || isFailed(answer) && own.names.size > 0 && !own.names.has(one.name) && ![...own.names].some(name => isNamed(one.root, name));
     const helped = off.filter(isHelped);
     for (const one of off) if (!helped.includes(one)) { own.tried.set(one.uri, stampOf(one.root, tops())); await switchTo(client, one, 'enabled').catch(error => output.appendLine('Java build: ' + error.message)); }
-    if (helped.length) { await remember(helped); tell(helped); }
+    if (helped.length) await remember(helped);
+    for (const [why, modules] of [['fails', helped.filter(one => !one.isDoubled)], ['twice', helped.filter(one => one.isDoubled)]]) if (modules.length) tell(modules, why);
     return answer;
   }
 
@@ -206,8 +233,8 @@ function createEngineBuilds(vscode, { server, memory, output, restart, programsR
       const settings = await settingsOf(client, one, NATURES, ...wary ? [OUTPUT, ENTRIES] : []), isOn = settings[PROCESSING] === 'enabled';
       if (record && !isKept) {
         // The build files are others than then, so the processors get another chance. Only Gradle's import leaves them off by itself. For Maven it
-        // is still to come when they are off, and until then the record stays.
-        if (!isOn && !settings[NATURES]?.includes?.(GRADLE)) continue;
+        // is still to come when they are off, and until then the record stays. So it does while the settings leave them off for every Gradle project.
+        if (!isOn && !(settings[NATURES]?.includes?.(GRADLE) && gradleWanted())) continue;
         await keep({ [keyOf(one.root)]: undefined }); if (!isOn) await switchTo(client, one, 'enabled');
         if (wary) suspects.push(one); else tries.push(one);
       } else if (isOn) (isKept ? off : suspects).push(one);
@@ -219,12 +246,12 @@ function createEngineBuilds(vscode, { server, memory, output, restart, programsR
     const empty = suspects.filter(one => one.isEmpty), fresh = wary?.isAgain || !empty.length ? suspects : empty;
     for (const one of [...off, ...fresh]) await switchTo(client, one, 'disabled');
     await remember(fresh); own.careful = careful = undefined;
-    if (fresh.length) tell(fresh, true);
-    if (off.length) output.appendLine(`The annotation processors of ${namesOf(off)} stay switched off in the Java engine: they cannot run there.`);
+    if (fresh.length) tell(fresh, 'stuck');
+    if (off.length) output.appendLine(`The annotation processors of ${namesOf(off)} stay switched off in the Java engine, as after an earlier build.`);
     const uris = [...off, ...fresh, ...tries].map(one => one.uri);
     if (uris.length) {
       own.isDoubtful ||= tries.length > 0;
-      await inTurn(own, () => attempt(client, own, undefined, { whole: [PROJECTS, { identifiers: uris.map(uri => ({ uri })), isFullBuild: true }], uris, isWhole: true })); await tellOpenFilesAnew(vscode, client);
+      await inTurn(own, () => attempt(client, own, undefined, { whole: wholeOf(uris), uris, isWhole: true })); await tellOpenFilesAnew(vscode, client);
     }
     // The build that the engine before it was not through with. Asked for here, it leads to the question when it does not end this time either.
     if (own.isWary) { own.isWary = false; own.isDoubtful = true; await inTurn(own, () => attempt(client, own, [WORKSPACE, false], { whole: [WORKSPACE, true], isWhole: own.isBroken })); }
@@ -298,8 +325,7 @@ function createEngineBuilds(vscode, { server, memory, output, restart, programsR
       const answer = await inTurn(own, async () => {
         if (isStopped()) throw givenUp();
         if (own.isBroken && !full) { full = true; uris = undefined; onEverything?.(); }
-        const part = isFull => ({ identifiers: uris.map(uri => ({ uri })), isFullBuild: isFull });
-        const whole = uris ? [PROJECTS, part(true)] : [WORKSPACE, true], changes = debug ? [COMMAND, debug] : uris ? [PROJECTS, part(false)] : [WORKSPACE, false], how = { whole, uris, cancellation };
+        const whole = uris ? wholeOf(uris) : [WORKSPACE, true], changes = debug ? [COMMAND, debug] : uris ? partOf(uris, false) : [WORKSPACE, false], how = { whole, uris, cancellation };
         let given = await attempt(client, own, changes, { ...how, isWhole: full });
         // The engine was compiling by itself, and a module broke off there: the build of changes had nothing left to do and says that all is well.
         if (!full && own.isBroken && !isFailed(given) && !isStopped()) { full = true; onEverything?.(); given = await attempt(client, own, undefined, { whole: [WORKSPACE, true], cancellation, isWhole: true }); }

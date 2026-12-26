@@ -23,6 +23,8 @@ const memory = () => {
   const values = new Map();
   return { values, state: { get: key => structuredClone(values.get(key)), async update(key, value) { values.set(key, structuredClone(value)); } } };
 };
+/** The passwords in the secret storage, each of which stands beside the mark of the place it was typed for. */
+const passwordsIn = kept => [...kept.values()].map(value => JSON.parse(value)[1]);
 const wrongPassword = () => withEngineSentence(Object.assign(Error('failed'), { code: 'ROCKETBRAIN_JDBC_SERVER', sqlState: '28000' }), '[28000][28000] Wrong user name or password');
 
 /** H2 sources whose servers take one password each, with an editor that can be closed and opened again. */
@@ -51,7 +53,7 @@ test('Forever keeps a password in the secret storage only, and connects with it 
   const f = fixture();
   const row = await f.save({}, { password: 'right', passwordPolicy: 'forever' });
   assert.deepEqual([row.passwordPolicy, row.hasSavedPassword, row.hasAvailablePassword], ['forever', true, true]);
-  assert.deepEqual([...f.kept.values()], ['right']);
+  assert.deepEqual(passwordsIn(f.kept), ['right']);
   assert.equal(f.notes().includes('right'), false);
   // The record of the sources is one that older versions read: nothing new may stand in it.
   assert.equal(f.notes().includes('assword'), true);
@@ -71,7 +73,7 @@ test('Apply works before there is a password, and the first connection keeps the
   await assert.rejects(openRow(f.adapter, row, 'mistyped'), { sqlState: '28000' });
   assert.equal(f.kept.size, 0, 'a refused password is not kept');
   await openRow(f.adapter, row, 'right');
-  assert.deepEqual([...f.kept.values()], ['right']);
+  assert.deepEqual(passwordsIn(f.kept), ['right']);
   assert.equal(f.adapter.list()[0].hasSavedPassword, true);
 });
 
@@ -108,9 +110,9 @@ test('a password that the server refused is not sent again, stays until a new on
   await assert.rejects(openRow(f.adapter, row), { passwordNeeded: true });
   assert.equal(f.sent.length, before, 'three attempts can lock an account');
   assert.deepEqual([f.adapter.list()[0].hasSavedPassword, f.adapter.list()[0].hasAvailablePassword], [true, false]);
-  assert.deepEqual([...f.kept.values()], ['right']);
+  assert.deepEqual(passwordsIn(f.kept), ['right']);
   await openRow(f.adapter, row, 'changed');
-  assert.deepEqual([...f.kept.values()], ['changed']);
+  assert.deepEqual(passwordsIn(f.kept), ['changed']);
   await openRow(f.adapter, row);
   // A server that is away says nothing about the password.
   f.failure = Object.assign(Error('refused'), { code: 'ECONNREFUSED' });
@@ -171,11 +173,11 @@ test('a source that is not saved leaves the kept password as it was', async () =
   await assert.rejects(f.adapter.save({ profile: row.profile, expectedRevision: randomUUID(), password: 'other', passwordPolicy: 'never' }), /changed/);
   await assert.rejects(f.adapter.save({ profile: { ...row.profile, port: 0 }, expectedRevision: row.revision, password: 'other', passwordPolicy: 'never' }), /port of an H2 server/);
   await assert.rejects(f.adapter.remove({ id: row.id, expectedRevision: randomUUID() }), /changed/);
-  assert.deepEqual([...f.kept.values()], ['right']);
+  assert.deepEqual(passwordsIn(f.kept), ['right']);
   assert.equal(f.adapter.list()[0].passwordPolicy, 'forever');
   f.refusesDriver = true;
   await assert.rejects(f.save({ name: 'New' }, { password: 'typed', passwordPolicy: 'forever' }), /approval was cancelled/);
-  assert.deepEqual([...f.kept.values()], ['right']);
+  assert.deepEqual(passwordsIn(f.kept), ['right']);
 });
 
 test('nothing is read from the secret storage before the folder is trusted', async () => {
@@ -236,7 +238,7 @@ test('a source with a driver of its own keeps its password in the same way', asy
   await adapter.open({ id: row.id, password: 'right' });
   await adapter.open({ id: row.id });
   assert.deepEqual(sent, ['wrong', 'right', 'right']);
-  assert.deepEqual([...kept.values()], ['right']);
+  assert.deepEqual(passwordsIn(kept), ['right']);
   // PostgreSQL takes the connection over without a word to this adapter. For session is over then.
   const again = await adapter.save({ profile: row.profile, expectedRevision: row.revision, password: 'right', passwordPolicy: 'forSession' });
   await adapter.open({ id: again.id });
@@ -249,13 +251,14 @@ test('only the answer about a user or a password counts as a refused login', () 
   const said = (state, sentence) => withEngineSentence(Object.assign(Error('failed'), { code: 'ROCKETBRAIN_JDBC_SERVER', sqlState: state }), `[${state}] ${sentence}`);
   for (const error of [said('28P01', 'FATAL: password authentication failed for user "reader"'), said('28000', 'Wrong user name or password'), said('28000', 'Your user name and password are not defined. [SQLState:28000, ISC error code:335544472]'), said('S0001', '[18456] Login failed for user'),
     Object.assign(Error('ORA-01017: invalid credential'), { vendorCode: 1017 }), said('08004', 'Connection authentication failure occurred.  Reason: Invalid authentication..'),
-    withEngineSentence(Error('failed'), 'Code: 516. DB::Exception: default: Authentication failed'), Object.assign(Error('safe'), { connectionDiagnostic: said('28P01', 'FATAL: password') })]) {
+    withEngineSentence(Error('failed'), 'Code: 516. DB::Exception: default: Authentication failed'), said('28000', 'FATAL: LDAP authentication failed for user "reader"'), Object.assign(Error('safe'), { connectionDiagnostic: said('28P01', 'FATAL: password') })]) {
     assert.equal(loginRefused(error), true, error.message);
   }
   for (const error of [undefined, Error('Login'), said('08001', 'Connection refused'), said('3D000', 'FATAL: database "x" does not exist'), said('08004', 'The connection was refused because the database was not found.'),
     said('28000', 'Use of database at location X.FDB is not allowed by server configuration [SQLState:28000, ISC error code:335544831]'),
     said('28000', 'Incompatible wire encryption levels requested on client and server [SQLState:28000, ISC error code:335545064]'),
-    said('28000', 'FATAL: no pg_hba.conf entry for host "10.0.0.7", user "reader", database "app", no encryption'), said('28000', 'FATAL: role "reader" is not permitted to log in')]) {
+    said('28000', 'FATAL: no pg_hba.conf entry for host "10.0.0.7", user "reader", database "app", no encryption'), said('28000', 'FATAL: role "reader" is not permitted to log in'),
+    said('28000', 'FATAL: pg_hba.conf rejects connection for host "10.0.0.7", user "reader", database "app", no encryption'), said('28000', '치명적오류: 이 컴퓨터의 연결은 pg_hba.conf 파일에 없습니다')]) {
     assert.equal(loginRefused(error), false, error?.message);
   }
 });
@@ -280,7 +283,7 @@ test('connecting asks for a password only when none is kept, and again while the
   f.accepted = 'changed';
   assert.equal(await open(f.adapter.list()[0]), undefined);
   assert.match(asked[0].prompt, /did not take/);
-  assert.deepEqual([...f.kept.values()], ['right']);
+  assert.deepEqual(passwordsIn(f.kept), ['right']);
   // Another failure ends it: a new password would not help.
   f.failure = Object.assign(Error('no route'), { code: 'EHOSTUNREACH' });
   answers.push('changed');

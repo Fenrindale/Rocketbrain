@@ -38,4 +38,12 @@ function reportProjectProfileFailure(vscode, output, error) {
     });
 }
 
-module.exports = { reportProjectProfileFailure, reviewRecord };
+function reportUnreadableSources(vscode, output, { unreadable, recordPath }) {
+  const review = 'Review Data Source Record';
+  const names = unreadable.slice(0, 3).join(', ') + (unreadable.length > 3 ? ` and ${unreadable.length - 3} more` : '');
+  void Promise.resolve(vscode.window.showWarningMessage(
+    `This version of Rocketbrain cannot read these data sources: ${names}. They stay in the project as they are, and the others work.`, review))
+    .then(choice => choice === review ? reviewRecord(vscode, output, recordPath) : undefined).catch(() => {});
+}
+
+module.exports = { reportProjectProfileFailure, reportUnreadableSources, reviewRecord };

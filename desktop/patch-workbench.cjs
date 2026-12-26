@@ -14,7 +14,7 @@ const { debugEditorActionsPath, debugEditorActionsSha256, patchDebugEditorAction
 const { sourcePath: breakpointGutterPath, sourceSha256: breakpointGutterSha256,
   patchBreakpointGutter, patchBreakpointHint, patchBreakpointLook } = require('./java-gutter-breakpoints.cjs');
 const { sourcePath: breakpointModePath, patchSource: patchBreakpointModeSource, widgetPath: breakpointWidgetPath, patchWidget: patchBreakpointWidget, servicePath: debugServicePath, patchService: patchDebugService } = require('./debug-breakpoint-mode.cjs');
-const { windowPath: exitWindowPath, patchWindow: patchExitWindow, commandPath: exitCommandPath, patchCommand: patchExitCommand, detachedPath: exitDetachedPath, patchDetached: patchExitDetached, terminalPath: exitTerminalPath, patchTerminal: patchExitTerminal } = require('./exit-question.cjs');
+const { windowPath: exitWindowPath, patchWindow: patchExitWindow, commandPath: exitCommandPath, patchCommand: patchExitCommand, detachedPath: exitDetachedPath, patchDetached: patchExitDetached, terminalPath: exitTerminalPath, patchTerminal: patchExitTerminal, openingPath: exitOpeningPath, patchOpening: patchExitOpening } = require('./exit-question.cjs');
 const { sourcePath: editorTabClosePath, patchSource: patchEditorTabCloseSource,
   patchCompiled: patchEditorTabCloseCompiled } = require('./editor-tab-close-selection.cjs');
 const { sourcePath: editorTabPlacementPath, patchSource: patchEditorTabPlacementSource,
@@ -396,7 +396,7 @@ function installSourcePatch(checkout) {
   const breakpointModeFile = path.join(checkout, breakpointModePath), breakpointModePatched = patchBreakpointModeSource(fs.readFileSync(breakpointModeFile, 'utf8'));
   const breakpointWidgetFile = path.join(checkout, breakpointWidgetPath), breakpointWidgetPatched = patchBreakpointWidget(fs.readFileSync(breakpointWidgetFile, 'utf8'));
   const debugServiceFile = path.join(checkout, debugServicePath), debugServicePatched = patchDebugService(fs.readFileSync(debugServiceFile, 'utf8'));
-  const exitPatched = [[exitWindowPath, patchExitWindow], [exitCommandPath, patchExitCommand], [exitDetachedPath, patchExitDetached], [exitTerminalPath, patchExitTerminal]].map(([name, patch]) => [path.join(checkout, name), patch(fs.readFileSync(path.join(checkout, name), 'utf8'))]);
+  const exitPatched = [[exitWindowPath, patchExitWindow], [exitCommandPath, patchExitCommand], [exitDetachedPath, patchExitDetached], [exitTerminalPath, patchExitTerminal], [exitOpeningPath, patchExitOpening]].map(([name, patch]) => [path.join(checkout, name), patch(fs.readFileSync(path.join(checkout, name), 'utf8'))]);
   const editorTabCloseFile = path.join(checkout, editorTabClosePath);
   const editorTabPlacementFile = path.join(checkout, editorTabPlacementPath);
   const sideTabsFile = path.join(checkout, sideTabsPath);

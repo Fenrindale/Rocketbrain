@@ -89,6 +89,19 @@ const terminalSha256 = '9905ecc1bab807ec1746629cecffec1a61c181944b60783460a568ad
 const terminalListener = "\t\tthis._register(_lifecycleService.onBeforeShutdown(async e => e.veto(this._onBeforeShutdown(e.reason), 'veto.terminal')));\n";
 const terminalEdits = [[terminalListener, `${terminalListener}\t\tthis._register(_lifecycleService.onShutdownVeto(() => { this._isShuttingDown = false; }));\n`]];
 
+const openingPath = 'src/vs/workbench/browser/actions/workspaceCommands.ts';
+const openingSha256 = 'ebc4b2a3f48e9263dae2c2a9b87e21d4dcf98bc5a83a7de69a0b92e8d4de9aac';
+// vscode.openFolder answered the same whether the window took the folder or stayed because of a running program. Now it asks about the programs first
+// and answers false after Cancel, as those who open a folder expect it.
+const openingCall = "\t\treturn commandService.executeCommand('_files.windowOpen', [workspaceToOpen, ...filesToOpen], options);\n";
+const openingEdits = [
+  ["import { ILocalizedString } from '../../../platform/action/common/action.js';\n", "import { ILocalizedString } from '../../../platform/action/common/action.js';\nimport { askBeforeOpening } from '../rocketbrainExitQuestion.js';\n"],
+  [openingCall, `\t\tconst open = () => commandService.executeCommand('_files.windowOpen', [workspaceToOpen, ...filesToOpen], options);
+\t\tconst asked = askBeforeOpening(uri, options);
+\t\treturn asked ? asked.then(stays => stays ? false : open()) : open();
+`]
+];
+
 function patchText(source, changes) {
   return changes.reduce((text, [from, to]) => {
     if (text.split(from).length !== 2) throw new Error('A pinned place of the question before the exit is missing or repeated.');
@@ -105,4 +118,5 @@ const patcher = (name, sha256, changes) => source => {
 module.exports = { windowPath, windowEdits, patchWindow: patcher(windowPath, windowSha256, windowEdits),
   commandPath, commandEdits, patchCommand: patcher(commandPath, commandSha256, commandEdits),
   detachedPath, detachedEdits, patchDetached: patcher(detachedPath, detachedSha256, detachedEdits),
-  terminalPath, terminalEdits, patchTerminal: patcher(terminalPath, terminalSha256, terminalEdits), patchText };
+  terminalPath, terminalEdits, patchTerminal: patcher(terminalPath, terminalSha256, terminalEdits),
+  openingPath, openingEdits, patchOpening: patcher(openingPath, openingSha256, openingEdits), patchText };

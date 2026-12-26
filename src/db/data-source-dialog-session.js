@@ -1,7 +1,7 @@
 'use strict';
 
 const {randomUUID}=require('node:crypto');
-const {normalizeProfile,normalizeProfileComment,normalizeDeclaredServerVersion,onlyDeclaredServerVersionChanged}=require('./connection-profiles');
+const {normalizeProfile,sameCredentialTarget,normalizeProfileComment,normalizeDeclaredServerVersion,onlyDeclaredServerVersionChanged}=require('./connection-profiles');
 const {sessionControl}=require('./session-control');
 const {providers,providerFor,userJdbcEntryAvailable}=require('./data-source-provider-catalog');
 const {postgresJdbcEndpointUrl,postgresUrlValues,postgresUrlExtras}=require('./postgresql-jdbc');
@@ -290,6 +290,9 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
  /** Whether something keeps the passwords of an engine, so that its Save box has more to offer than Never. */
  const storesPasswords=engine=>['mysql','mariadb','mysql-family','postgresql'].includes(engine)||registry.get(engine)?.storesPasswords===true;
  const newPolicy=engine=>!registry.dedicated(engine)||registry.get(engine).storesPasswords===true?'forever':'never';
+ /** Whether what was typed as the password of one of these two sources may also go to the other. */
+ const sameTarget=(engine,left,right)=>registry.dedicated(engine)?registry.get(engine).sameTarget?.(left,right)===true:
+  left.provider===right.provider&&sameCredentialTarget(left,right);
  function assertPolicy(engine,policy){
   if(policy!=='never'&&!storesPasswords(engine))
    throw dialogFail((passwordless[engine]||`${engineNames[engine]||engine} passwords are not stored by this dialog.`)+' Choose Never.');
@@ -982,6 +985,13 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    }else{
     const credentials=request.credentialsById&&typeof request.credentialsById==='object'&&!Array.isArray(request.credentialsById)
      ?request.credentialsById:{};
+    // A password that was typed for a saved source changes it as well, unless it is not to be kept. Only the connect that failed after the
+    // last Apply takes it without that.
+    for(const [id,credential] of Object.entries(credentials)){
+     const row=credential?.password?entry(id):null;
+     if(!row||row.created||row.dirty||row.passwordPolicy==='never'||pendingConnection?.id===id)continue;
+     row.dirty=true;drafts.set(id,row);
+    }
     lastApply={attempted:removed.size+driverRemovals.size+templateRemovals.size+templateDrafts.size+
      [...schemaDrafts.values()].filter(schemaDirty).length+
      [...drafts.values(),...driverDrafts.values()].filter(row=>row.dirty).length,
@@ -1066,8 +1076,10 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
       continue;
      }
      const profile=registry.dedicated(row.engine)?row.profile:normalizeProfile(row.profile);
-     const password=credential.password===undefined&&row.duplicateFrom&&row.passwordPolicy!=='never'
-      ?credentials[row.duplicateFrom.id]?.password:credential.password;
+     // What was typed for the original goes with the copy only to the same server. The original is saved after it, so its draft still stands.
+     const original=row.duplicateFrom&&entry(row.duplicateFrom.id);
+     const password=credential.password===undefined&&original&&row.passwordPolicy!=='never'&&sameTarget(row.engine,row.profile,original.profile)
+      ?credentials[original.profile.id]?.password:credential.password;
      const duplicateSource=row.duplicateFrom&&existing(row.duplicateFrom.id);
      const sourcePolicy=duplicateSource&&(duplicateSource.passwordPolicy||
       (duplicateSource.hasSavedPassword?'forever':'never'));
