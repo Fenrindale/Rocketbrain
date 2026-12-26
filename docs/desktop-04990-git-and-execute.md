@@ -1,4 +1,4 @@
-# Desktop 0.499.0: 커밋 전후의 검사, 브랜치를 바꿀 때 남는 변경, 새 파일과 Git
+# Desktop 0.499.0: 커밋 전후의 검사, 브랜치를 바꿀 때 남는 변경, 실행 범위
 
 Git으로 일할 때 원본에는 있고 우리에게 없던 작은 일들을 모았다. 콘솔에서 실행한 문장의 표시도 원본의 자리로 옮겼다.
 
@@ -41,15 +41,28 @@ Git으로 일할 때 원본에는 있고 우리에게 없던 작은 일들을 �
 
 - Log의 오른쪽 파일 목록에 있는 View Options의 **Show Diff Preview**를 켜면, 고른 파일의 비교가 창 안에 나온다. F7과 Shift+F7이 차이 사이를 다닌다. 커밋을 여러 개 고르면 가장 오래된 커밋의 앞과 가장 새로운 커밋의 뒤를 비교한다.
 
+## 비교 화면의 설정
+
+Local History, Git 창, Show Diff Preview, Shelf와 Stash의 비교에서 톱니 단추의 목록이 모두 동작한다.
+
+- **무시할 차이**: None, Trim whitespaces, Ignore whitespaces, Ignore whitespaces and empty lines, Ignore imports and formatting. 뒤의 셋은 전에 흐리게만 보였다. Ignore imports and formatting은 import 문과 줄을 나눈 자리의 차이를 세지 않는다.
+- **강조 단위**: Words, Lines, Split changes, Characters, None. Split changes는 한 덩어리 안에서 서로 떨어진 변경을 따로 센다. Characters는 낱말이 아니라 글자로 칠한다.
+
 ## 콘솔
 
 - 실행한 문장의 표시(체크, 오류)가 원본처럼 줄 번호의 오른쪽에 선다. 전에는 왼쪽에 있었다.
+- **Ctrl+Enter가 실행할 범위**를 Settings > Database > Query Execution에서 모두 고를 수 있다. 전에는 Ask what to execute와 Smallest statement뿐이었다.
+  - 캐럿이 문장 안에 있을 때: 가장 작은 하위 쿼리, 문장, 배치, 스크립트 전체, 캐럿부터 끝까지.
+  - 캐럿이 문장 밖에 있을 때: 아무것도 하지 않기, 스크립트 전체, 캐럿 아래 전부.
+  - 고른 글이 있을 때: 한 문장으로, 문장마다, 또는 걸친 문장 전부로 넓혀서(Smart expand to script).
+- **Execute (2)와 Execute (3)**가 생겼다. 저마다 위의 선택과 Open results in new tab을 따로 가진다. 단축키는 Keymap에서 준다. Search Everywhere에서도 찾을 수 있다.
 
 ## 원본에서 확인한 것
 
 - Add File to Git 창의 크기(440x239), 물음표, 문장, 파일의 전체 경로, Don't ask again, Add와 Cancel. Cancel 뒤에 파일은 Unversioned Files에 남는다.
 - Commit 창 옵션의 이름과 순서, Confirmation 페이지의 줄과 고를 수 있는 값.
 - 실행한 문장의 표시가 서는 자리.
+- 비교 화면의 설정 목록에 있는 이름과 순서. Query Execution 페이지의 세 항목과 고를 수 있는 값.
 - Smart Checkout, Force Checkout, Don't Checkout이라는 단추의 이름과 창 제목.
 
 ## 스스로 정한 것
@@ -67,6 +80,11 @@ Git으로 일할 때 원본에는 있고 우리에게 없던 작은 일들을 �
 - changelist로 끌 때 포인터 옆의 글과, 어느 줄에 놓을 수 있는지.
 - Log의 Diff Preview가 서는 자리는 History 탭의 Diff Preview Location을 따른다. 파일을 고르지 않았으면 비어 있다.
 - 비교 탭 하나가 여러 파일을 차례로 보인다. 원본에서 탭 이름이 어떻게 바뀌는지는 보지 못했다.
+- 빈 줄이나 import를 세지 않을 때 양쪽의 줄 수가 달라지면 Collapse Unchanged Fragments가 접지 않는다. 비교 편집기는 양쪽에서 같은 줄 수만 접을 수 있다.
+- import는 글의 모양으로 안다. `import`로 시작해 이름 하나를 드는 줄(Java, Kotlin, 간단한 Python)만 해당한다. 5,000자가 넘는 변경은 Characters에서도 낱말로 칠한다.
+- Align Changes In Side-by-Side Diff와 Synchronize Scrolling은 언제나 켜진 채다. 비교 편집기가 양쪽을 늘 맞춘다.
+- Execute의 선택은 원본의 이름과 도움말을 보고 만들었다. Largest statement는 캐럿이 있는 문장 전체, 배치는 SQL Server에서 GO와 GO 사이다. Smart expand는 고른 글에 문장의 끝이 들어 있을 때만 넓히고, 아니면 고른 글만 보낸다.
+- Execute (2)와 (3)의 Shortcut 줄에 있는 Assign은 누를 수 없다. 원본에서 누른 결과를 보지 않았다.
 - Apply Patch 창에 "Analyze and apply patch from clipboard on the fly" 칸은 넣지 않았다. 그 일을 하는 부분이 없다.
 
 ## 확인
@@ -74,6 +92,8 @@ Git으로 일할 때 원본에는 있고 우리에게 없던 작은 일들을 �
 - `test/commit-checks.test.js`, `test/commit-message-checks.test.js`: 언제 무엇이 도는지, 무엇이 커밋을 멈추는지.
 - `test/git-changes-in-the-way.test.js`: 실제 Git 저장소로 Smart, Force, 병합, rebase, pull, update와 되돌려 놓을 수 없는 변경, Local History.
 - `test/file-tracking.test.js`: 새 파일의 질문과 기억한 답, 옮긴 파일과 폴더, 대소문자만 바꾼 이름, 무시하는 폴더로 옮긴 파일.
+- `test/diff-rules.test.js`: 무시할 차이와 강조 단위를 Code OSS의 실제 계산과 함께.
+- `test/query-execution-settings.test.js`: 선택마다 무엇이 실행되는지, GO와 글 속의 GO, Execute (2)와 (3)의 선택.
 - `test/git-log-preview.test.js`, `test/compare-next-file.test.js`, `test/git-apply-patch-places.test.js`, `test/console-run-marks.test.js`, `test/desktop-git-changelists.test.js`.
 
 ## 설치본 결과

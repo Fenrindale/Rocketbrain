@@ -1,7 +1,7 @@
 import { gitButton, gitPart } from './rocketbrainGitDialogs.js';
 import { gitSash } from './rocketbrainGitWindow.js';
 import { historySettingRows } from './rocketbrainLocalHistory.js';
-import type { HistoryDiffOptions, HistorySide, HistoryWords, LocalHistoryHost } from './rocketbrainLocalHistory.js';
+import type { HistoryDiffOptions, HistorySide, LocalHistoryHost } from './rocketbrainLocalHistory.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN GIT SELECTION HISTORY
@@ -27,7 +27,7 @@ export interface GitSelectionRequest {
 }
 
 // What was chosen stays while the IDE runs.
-const selectionView = { options: { columns: 2, folded: false, trim: false, blanks: false, numbers: true, guides: false, wrap: false } as HistoryDiffOptions, words: 'words' as HistoryWords, changesOnly: true };
+const selectionView = { options: { columns: 2, folded: false, ignore: 'none', words: 'words', blanks: false, numbers: true, guides: false, wrap: false } as HistoryDiffOptions, changesOnly: true };
 
 export async function showGitSelectionHistory(host: LocalHistoryHost, request: GitSelectionRequest): Promise<void> {
 	const frame = await host.open('History for Selection', { width: 1200, height: 792 }), document = frame.root.ownerDocument;
@@ -51,7 +51,7 @@ export async function showGitSelectionHistory(host: LocalHistoryHost, request: G
 	const upper = gitPart(document, 'div', 'rb-gsh-upper'); upper.append(tools, note, titles, content, blank);
 	const apply = () => {
 		side.setAttribute('aria-pressed', String(selectionView.options.columns === 2)); single.setAttribute('aria-pressed', String(selectionView.options.columns === 1)); fold.setAttribute('aria-pressed', String(selectionView.options.folded));
-		content.classList.toggle('rb-lh-lines', selectionView.words !== 'words'); content.classList.toggle('rb-lh-plain', selectionView.words === 'none');
+		content.classList.toggle('rb-lh-lines', selectionView.options.words === 'lines' || selectionView.options.words === 'none'); content.classList.toggle('rb-lh-plain', selectionView.options.words === 'none');
 		titles.classList.toggle('rb-lh-stacked', selectionView.options.columns === 1 && !oneSided); diff.options({ ...selectionView.options, columns: oneSided ? 1 : selectionView.options.columns }); diff.layout();
 	};
 	const counted = () => { const count = diff.count(); differences.textContent = count === undefined || oneSided ? '' : count ? `${count} difference${count === 1 ? '' : 's'}` : 'No differences'; previous.disabled = next.disabled = !count; };

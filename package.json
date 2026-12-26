@@ -1138,6 +1138,18 @@
         "enablement": "isWorkspaceTrusted"
       },
       {
+        "command": "rocketbrain.sql.execute2",
+        "title": "Execute (2)",
+        "category": "Database",
+        "enablement": "isWorkspaceTrusted && editorLangId == sql"
+      },
+      {
+        "command": "rocketbrain.sql.execute3",
+        "title": "Execute (3)",
+        "category": "Database",
+        "enablement": "isWorkspaceTrusted && editorLangId == sql"
+      },
+      {
         "command": "rocketbrain.sql.executeToFile",
         "title": "Execute to File",
         "category": "Rocketbrain",
@@ -4293,6 +4305,60 @@
           "enum": ["Exactly as a single statement", "Exactly as separate statements", "Smart expand to script"],
           "scope": "resource",
           "description": "Database | Query Execution | Execute: choose how selected SQL is divided into statements."
+        },
+        "rocketbrain.database.execute2.caretInside": {
+          "type": "string",
+          "default": "Ask what to execute",
+          "enum": ["Ask what to execute", "Smallest subquery or statement", "Smallest statement", "Largest statement", "Largest statement or batch", "Whole script", "Everything from caret"],
+          "scope": "resource",
+          "description": "Database | Query Execution | Execute (2): choose SQL execution scope when the caret is inside a statement."
+        },
+        "rocketbrain.database.execute2.caretOutside": {
+          "type": "string",
+          "default": "Nothing",
+          "enum": ["Nothing", "Whole script", "Everything below caret"],
+          "scope": "resource",
+          "description": "Database | Query Execution | Execute (2): choose SQL execution scope when the caret is outside a statement."
+        },
+        "rocketbrain.database.execute2.selection": {
+          "type": "string",
+          "default": "Exactly as separate statements",
+          "enum": ["Exactly as a single statement", "Exactly as separate statements", "Smart expand to script"],
+          "scope": "resource",
+          "description": "Database | Query Execution | Execute (2): choose how selected SQL is divided into statements."
+        },
+        "rocketbrain.database.execute2.openResultsInNewTab": {
+          "type": "boolean",
+          "default": false,
+          "scope": "resource",
+          "description": "Database | Query Execution | Execute (2): open each SELECT query result in a new tab."
+        },
+        "rocketbrain.database.execute3.caretInside": {
+          "type": "string",
+          "default": "Ask what to execute",
+          "enum": ["Ask what to execute", "Smallest subquery or statement", "Smallest statement", "Largest statement", "Largest statement or batch", "Whole script", "Everything from caret"],
+          "scope": "resource",
+          "description": "Database | Query Execution | Execute (3): choose SQL execution scope when the caret is inside a statement."
+        },
+        "rocketbrain.database.execute3.caretOutside": {
+          "type": "string",
+          "default": "Nothing",
+          "enum": ["Nothing", "Whole script", "Everything below caret"],
+          "scope": "resource",
+          "description": "Database | Query Execution | Execute (3): choose SQL execution scope when the caret is outside a statement."
+        },
+        "rocketbrain.database.execute3.selection": {
+          "type": "string",
+          "default": "Exactly as separate statements",
+          "enum": ["Exactly as a single statement", "Exactly as separate statements", "Smart expand to script"],
+          "scope": "resource",
+          "description": "Database | Query Execution | Execute (3): choose how selected SQL is divided into statements."
+        },
+        "rocketbrain.database.execute3.openResultsInNewTab": {
+          "type": "boolean",
+          "default": false,
+          "scope": "resource",
+          "description": "Database | Query Execution | Execute (3): open each SELECT query result in a new tab."
         },
         "rocketbrain.database.splitGenericAnsi": {
           "type": "string",

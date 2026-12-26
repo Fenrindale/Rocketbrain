@@ -4,6 +4,7 @@ import { URI } from '../../base/common/uri.js';
 import { EditorExtensionsRegistry } from '../../editor/browser/editorExtensions.js';
 import { CodeEditorWidget } from '../../editor/browser/widget/codeEditor/codeEditorWidget.js';
 import { DiffEditorWidget } from '../../editor/browser/widget/diffEditor/diffEditorWidget.js';
+import { IDiffProviderFactoryService } from '../../editor/browser/widget/diffEditor/diffProviderFactoryService.js';
 import { Range } from '../../editor/common/core/range.js';
 import { ILanguageService } from '../../editor/common/languages/language.js';
 import { TrackedRangeStickiness } from '../../editor/common/model.js';
@@ -12,6 +13,7 @@ import { IModelService } from '../../editor/common/services/model.js';
 import { ITextModelService } from '../../editor/common/services/resolverService.js';
 import { CommandsRegistry } from '../../platform/commands/common/commands.js';
 import { IInstantiationService } from '../../platform/instantiation/common/instantiation.js';
+import { ServiceCollection } from '../../platform/instantiation/common/serviceCollection.js';
 import type { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
 import type { IAuxiliaryWindow, IAuxiliaryWindowService } from '../services/auxiliaryWindow/browser/auxiliaryWindowService.js';
 import { IEditorService } from '../services/editor/common/editorService.js';
@@ -23,6 +25,7 @@ import type { GitMergeLines, GitMergeRequest, GitMergeSide, GitMergeView } from 
 import type { HistoryDiff, HistorySide, HistoryWindow, LocalHistoryHost } from './rocketbrainLocalHistory.js';
 import type { GitDialogHost } from './rocketbrainGitDialogs.js';
 import { previewServices } from './rocketbrainPreviewServices.js';
+import { DiffRulesProvider } from './rocketbrainDiffRules.js';
 import { showRecordedMenu } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN LOCAL HISTORY CONNECT
@@ -41,8 +44,13 @@ let modelCount = 0;
 // The diff editor with the two contents. The right side is the document itself when it is the file as it is now.
 function createHistoryDiff(accessor: ServicesAccessor, container: HTMLElement, changed: () => void): HistoryDiff {
 	const instantiation = accessor.get(IInstantiationService), models = accessor.get(IModelService), languages = accessor.get(ILanguageService), texts = accessor.get(ITextModelService);
-	const services = previewServices(instantiation), editor = services.createInstance(DiffEditorWidget, container, { automaticLayout: true, originalEditable: false, readOnly: true, minimap: { enabled: false }, scrollBeyondLastLine: false, useInlineViewWhenSpaceIsLimited: false, renderMarginRevertIcon: false, renderGutterMenu: false, renderOverviewRuler: false, fixedOverflowWidgets: true, enableSplitViewResizing: true }, {});
-	const lifetime = new DisposableStore(); let shown = new DisposableStore(), turn = 0, numbers = true, lone = false, starts: [number, number] = [0, 0];
+	// The differences come from Code OSS or from the rules of the Settings menu.
+	const rules = new DiffRulesProvider(accessor.get(IDiffProviderFactoryService).createDiffProvider({ diffAlgorithm: 'advanced' }), isEven => folding(isEven));
+	const outer = previewServices(instantiation), services = outer.createChild(new ServiceCollection([IDiffProviderFactoryService, { _serviceBrand: undefined, createDiffProvider: () => rules }])), editor = services.createInstance(DiffEditorWidget, container, { automaticLayout: true, originalEditable: false, readOnly: true, minimap: { enabled: false }, scrollBeyondLastLine: false, useInlineViewWhenSpaceIsLimited: false, renderMarginRevertIcon: false, renderGutterMenu: false, renderOverviewRuler: false, fixedOverflowWidgets: true, enableSplitViewResizing: true }, {});
+	const lifetime = new DisposableStore(); let folded = false, isEven = true;
+	// Unchanged parts fold on both sides at once, so they have to be equally long.
+	function folding(value = isEven): void { isEven = value; if (!lifetime.isDisposed) editor.updateOptions({ hideUnchangedRegions: { enabled: folded && isEven } }); }
+	let shown = new DisposableStore(), turn = 0, numbers = true, lone = false, starts: [number, number] = [0, 0];
 	lifetime.add(editor.onDidUpdateDiff(changed));
 	const text = (side: HistorySide, store: DisposableStore): ITextModel => {
 		const path = `/${side.name ?? 'file'}`, model = models.createModel(side.text ?? '', languages.createByFilepathOrFirstLine(URI.file(path)), URI.from({ scheme: historyScheme, path, query: String(++modelCount) }));
@@ -52,7 +60,7 @@ function createHistoryDiff(accessor: ServicesAccessor, container: HTMLElement, c
 	const numbering = () => { editor.getOriginalEditor().updateOptions({ lineNumbers: lone ? 'off' : count(starts[0]) }); editor.getModifiedEditor().updateOptions({ lineNumbers: count(starts[1]) }); };
 	const drop = () => { editor.setModel(null); shown.dispose(); shown = new DisposableStore(); };
 	// The documents go before the editor: a disposed editor refuses to let them go, and they would stay open.
-	lifetime.add({ dispose: () => { turn++; drop(); } }); lifetime.add(editor); lifetime.add(services);
+	lifetime.add({ dispose: () => { turn++; drop(); } }); lifetime.add(editor); lifetime.add(services); lifetime.add(outer);
 	return {
 		async show(left, right) {
 			const mine = ++turn, store = new DisposableStore(), own = !!right.uri && !right.part;
@@ -75,8 +83,8 @@ function createHistoryDiff(accessor: ServicesAccessor, container: HTMLElement, c
 		clear() { turn++; drop(); },
 		layout() { editor.layout(); },
 		options(value) {
-			numbers = value.numbers;
-			editor.updateOptions({ renderSideBySide: value.columns === 2, hideUnchangedRegions: { enabled: value.folded }, ignoreTrimWhitespace: value.trim, renderWhitespace: value.blanks ? 'all' : 'none', guides: { indentation: value.guides }, wordWrap: value.wrap ? 'on' : 'off', diffWordWrap: value.wrap ? 'on' : 'off' });
+			numbers = value.numbers; folded = value.folded; folding(); rules.set(value);
+			editor.updateOptions({ renderSideBySide: value.columns === 2, ignoreTrimWhitespace: value.ignore === 'trim', renderWhitespace: value.blanks ? 'all' : 'none', guides: { indentation: value.guides }, wordWrap: value.wrap ? 'on' : 'off', diffWordWrap: value.wrap ? 'on' : 'off' });
 			numbering();
 		},
 		step(by) { editor.goToDiff(by < 0 ? 'previous' : 'next'); },

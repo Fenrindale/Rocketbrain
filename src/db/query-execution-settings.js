@@ -26,9 +26,9 @@ const DEFAULTS = Object.freeze({
   warnUnsafeQueries: true
 });
 const SUPPORTED = Object.freeze({
-  executeCaretInside: Object.freeze(['Ask what to execute', 'Smallest statement']),
-  executeCaretOutside: Object.freeze(['Nothing']),
-  executeSelection: Object.freeze(['Exactly as a single statement', 'Exactly as separate statements']),
+  executeCaretInside: OPTIONS.executeCaretInside,
+  executeCaretOutside: OPTIONS.executeCaretOutside,
+  executeSelection: OPTIONS.executeSelection,
   splitGenericAnsi: Object.freeze([])
 });
 const BOOLEAN_KEYS = Object.freeze(['reviewParameters', 'showExecutionTime', 'warnUnsafeQueries']);
@@ -57,10 +57,13 @@ function validateSettings(input = DEFAULTS) {
   return settings;
 }
 
-function readQueryExecutionSettings(get) {
+/** Each of Execute, Execute (2) and Execute (3) has choices of its own; the rest of the page holds for all of them. */
+const ENTRY_KEYS = Object.freeze({ executeCaretInside: 'caretInside', executeCaretOutside: 'caretOutside', executeSelection: 'selection' });
+function readQueryExecutionSettings(get, entry = 1) {
   if (typeof get !== 'function') throw fail('A configuration reader is required.');
+  if (![1, 2, 3].includes(entry)) throw fail('Unknown Execute action.');
   const values = {};
-  for (const [key, fallback] of Object.entries(DEFAULTS)) values[key] = get(key, fallback);
+  for (const [key, fallback] of Object.entries(DEFAULTS)) values[key] = get(entry > 1 && Object.hasOwn(ENTRY_KEYS, key) ? `execute${entry}.${ENTRY_KEYS[key]}` : key, fallback);
   return validateSettings(values);
 }
 
@@ -393,6 +396,33 @@ function isOneOfSeveral(text, statement, rest, options) {
   try { for (const item of rest) if (!isEmptyStatement(text, item)) return true; return false; } catch { return true; }
 }
 
+/** Statements that run one after the other, each with a result and a mark of its own. */
+function runOf(text, statements, scope) {
+  const wanted = statements.filter(item => !isEmptyStatement(text, item));
+  if (!wanted.length) return { kind: 'none', reason: 'no-statement' };
+  return { kind: 'execute', scope, statements: wanted.map(item => item.sql), marks: wanted.map(item => ({ start: item.firstCode, end: codeEnd(text, item) })), ranges: wanted.map(item => ({ start: item.start, end: item.end })) };
+}
+/** The batch around the statement: in SQL Server all from one GO to the next as one text. Other dialects have none. */
+function batchAt(text, statement, dialect) {
+  if (!TRAITS[dialect].batch) return undefined;
+  let from = 0;
+  for (let i = 0; i < text.length; i++) {
+    const after = i === 0 || text[i - 1] === '\n' ? batchEnd(text, i, dialect) : 0;
+    if (after && i >= statement.lastCode) return trimmed(text, from, i);
+    if (after) { from = after; i = after - 1; continue; }
+    // A line of that kind in a text or a comment ends nothing.
+    const skip = STARTS.includes(text[i]) ? lexemeAt(text, i, dialect) : undefined;
+    if (skip) i = skip.end - 1;
+  }
+  return trimmed(text, from, text.length);
+}
+function trimmed(text, start, end) {
+  while (start < end && /\s/u.test(text[start])) start++;
+  while (end > start && /\s/u.test(text[end - 1])) end--;
+  return { start, end };
+}
+const oneRun = (text, { start, end }, scope) => ({ kind: 'execute', scope, statements: [text.slice(start, end)], marks: [{ start, end }], ranges: [{ start, end }] });
+
 /** `input.wholeScript`: where the text has more than one statement, all of it is offered behind the one at the caret. */
 function resolveQueryExecution(input, settingsInput = DEFAULTS) {
   const settings = validateSettings(settingsInput);
@@ -405,13 +435,19 @@ function resolveQueryExecution(input, settingsInput = DEFAULTS) {
     throw fail('The editor selection changed. Choose the SQL again.');
   }
   const selection = start < end;
+  if (selection && settings.executeSelection === 'Smart expand to script') {
+    // With the end of a statement in it, every statement that it touches runs as a whole; otherwise only what is selected runs.
+    const { start: from, end: to } = trimmed(text, start, end); if (from === to) return { kind: 'none', reason: 'empty-selection' };
+    const touched = []; for (const item of statementsFrom(text, from, { dialect, noBackslashEscapes })) { if (item.firstCode >= to) break; if (item.lastCode > from) touched.push(item); }
+    if (touched.some(item => item.end <= to && item.end > from) || touched.length > 1) return runOf(text, touched, 'selection');
+    if (!touched.length) return { kind: 'none', reason: 'empty-selection' };
+    return oneRun(text, { start: from, end: to }, 'selection');
+  }
   if (selection) {
     const inside = text.slice(start, end), statements = splitVisibleStatements(inside, { dialect, noBackslashEscapes }).filter(item => !isEmptyStatement(inside, item));
     if (!statements.length) return { kind: 'none', reason: 'empty-selection' };
     if (settings.executeSelection === 'Exactly as a single statement') {
       if (statements.length !== 1) throw fail('The selection contains multiple SQL statements. Choose separate statements or select one.');
-    } else if (settings.executeSelection !== 'Exactly as separate statements') {
-      throw fail('This selection execution policy is not implemented yet. Choose an enabled policy.');
     }
     return { kind: 'execute', scope: 'selection', statements: statements.map(item => item.sql),
       marks: statements.map(item => ({ start: start + item.firstCode, end: start + codeEnd(inside, item) })),
@@ -422,16 +458,21 @@ function resolveQueryExecution(input, settingsInput = DEFAULTS) {
   const current = near && !isEmptyStatement(text, near) && caret >= near.firstCode && caret <= near.lastCode ? near : undefined;
   if (!current) {
     if (settings.executeCaretOutside === 'Nothing') return { kind: 'none', reason: 'caret-outside-statement' };
-    throw fail('This outside-statement execution policy is not implemented yet. Choose Nothing.');
+    return runOf(text, splitVisibleStatements(text, options).filter(item => settings.executeCaretOutside === 'Whole script' || item.firstCode >= caret), 'script');
   }
-  if (!SUPPORTED.executeCaretInside.includes(settings.executeCaretInside)) {
-    throw fail('This inside-statement execution policy is not implemented yet. Choose an enabled policy.');
+  if (settings.executeCaretInside === 'Whole script' || settings.executeCaretInside === 'Everything from caret') {
+    // From the caret on means from the statement that holds it.
+    return runOf(text, splitVisibleStatements(text, options).filter(item => settings.executeCaretInside === 'Whole script' || item.lastCode >= caret), 'script');
   }
+  if (settings.executeCaretInside === 'Largest statement or batch') { const batch = batchAt(text, current, dialect); if (batch) return oneRun(text, batch, 'batch'); }
   // Like DataGrip, ask when the caret is inside a subquery or a UNION, INTERSECT or EXCEPT branch, and when the text has more than one
   // statement; else the whole statement runs. A caret at the end of the statement counts from its start, so a UNION offers its first branch.
   const at = caret >= codeEnd(text, current) ? current.firstCode : caret;
   const insideSubquery = current.nestedRanges.some(range => at > range.start && at < range.end);
   const insideBranch = Boolean(topBranch(text, current, at));
+  if (settings.executeCaretInside === 'Smallest subquery or statement') {
+    const [smallest] = statementCandidates(text, current, at); if (smallest.start !== current.firstCode || smallest.end !== current.lastCode) return oneRun(text, smallest, 'subquery');
+  }
   if (settings.executeCaretInside === 'Ask what to execute') {
     const isSeveral = input.wholeScript === true && isOneOfSeveral(text, current, reader, options);
     if (insideSubquery || insideBranch || isSeveral) {

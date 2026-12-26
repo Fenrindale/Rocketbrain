@@ -91,7 +91,7 @@ test('History for Selection: the rows, Changes only, the sides and the row menu'
   // The gear has the settings of a difference, Align Changes without its mark.
   await button('Settings').click(); assert.deepEqual((await menu()).slice(0, 2), ['Align Changes In Side-by-Side Diff (off)', 'Synchronize Scrolling (off)']);
   assert.equal(await page.getByRole('menuitemcheckbox', { name: 'Align Changes In Side-by-Side Diff' }).getAttribute('aria-checked'), 'false');
-  await page.getByRole('menu').first().locator('[role^=menuitem]', { hasText: 'Trim whitespaces' }).click(); assert.equal((await told('options')).at(-1).trim, true);
+  await page.getByRole('menu').first().locator('[role^=menuitem]', { hasText: 'Trim whitespaces' }).click(); assert.equal((await told('options')).at(-1).ignore, 'trim');
   await button('Unified viewer').click(); assert.equal((await told('options')).at(-1).columns, 1);
   // Escape closes the window; Changes only stays as it was left.
   await page.locator('.rb-gsh-rows').focus(); await page.keyboard.press('Escape'); await page.evaluate(() => done);

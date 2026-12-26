@@ -439,7 +439,7 @@ test('a History tab shows the chosen commit beside its parent in a diff preview 
   assert.deepEqual([await texts('.rb-gitw-preview .rb-lh-differences'), await texts('.rb-gitw-preview .rb-lh-title')], [['1 difference'], [`${parent.slice(0, 8)}src/App.java`, id.slice(0, 8)]]);
   const [[left, right]] = await page.evaluate('window.previewed.shown');
   assert.deepEqual([left, right], [{ state: 'text', text: 'class App {}\n', name: 'App.java' }, { state: 'text', text: 'class App { int x; }\n', name: 'App.java' }]);
-  assert.deepEqual((await page.evaluate('window.previewed.options')).at(-1), { columns: 1, folded: true, trim: false, blanks: false, numbers: true, guides: false, wrap: false });
+  assert.deepEqual((await page.evaluate('window.previewed.options')).at(-1), { columns: 1, folded: true, ignore: 'none', words: 'words', blanks: false, numbers: true, guides: false, wrap: false });
   const width = await page.$eval('.rb-gitw-preview', node => node.offsetWidth); assert.equal(width, 390);
   // The first commit of the file has no parent side.
   await page.locator('.rb-gitw-main .rb-gitw-commit', { has: page.locator('.rb-gitw-title:text-is("First files")') }).click();

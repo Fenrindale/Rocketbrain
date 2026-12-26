@@ -1804,7 +1804,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     } });
   }
   async function runSql(sql, document = currentDocument(), { connectionEpoch, connectionKey, saved = false,
-    userQuery = false, beforeRun, stopOnExecutionError = false, range, run } = {}) {
+    userQuery = false, beforeRun, stopOnExecutionError = false, range, run, newTab } = {}) {
     if (!sql.trim()) return;
     assertRunnable(document);
     const dedicated = isProfileConsole(document);
@@ -1901,7 +1901,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       const origin = { readOnly: session?.readOnly ?? true, sessionId: binding.id, dialect: db.dialect,
         ...(typeof session?.database === 'string' && session.database && { outputSchema: session.database }),
         ...(session && !dedicated && db === state.db && isBound(binding) && { catalogIdentity: liveCatalogIdentity() }),
-        ...(executionSql !== sql && { editorSql: sql }), ...(dedicated && { clientName: consoleName(document) }),
+        ...(executionSql !== sql && { editorSql: sql }), ...(dedicated && { clientName: consoleName(document) }), ...(newTab !== undefined && { newTab }),
         ...(document?.languageId === 'sql' && { queryEditor: { uri: document.uri.toString(),
           viewColumn: editor?.document === document ? editor.viewColumn : undefined,
           ...(afterLineNumber && { afterLineNumber }),
@@ -2200,10 +2200,12 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   });
   let workspaceQueryRunner, dynamoDbLocalQueryRunner, exportRows = () => { throw Error('Export Data needs Rocketbrain Desktop.'); };
   command('rocketbrain.runQuery', resource => executeAtCaret(resource));
+  command('rocketbrain.sql.execute2', resource => executeAtCaret(resource, { entry: 2 }));
+  command('rocketbrain.sql.execute3', resource => executeAtCaret(resource, { entry: 3 }));
   command('rocketbrain.sql.executeToFile', resource => executeAtCaret(resource, { toFile: true }));
   command('rocketbrain.sql.executeSelection', resource => executeAtCaret(resource, { asOne: true }));
-  /** `toFile`: the rows go to a file. `asOne`: the selection is sent as it is, whatever delimiters stand in it. */
-  async function executeAtCaret(resource, { toFile = false, asOne = false } = {}) {
+  /** `toFile`: the rows go to a file. `asOne`: the selection is sent as it is, whatever delimiters stand in it. `entry`: Execute, Execute (2) or Execute (3), each with its own choices. */
+  async function executeAtCaret(resource, { toFile = false, asOne = false, entry = 1 } = {}) {
     const editor = sqlEditorForAction(vscode, resource);
     if (toFile && !(desktop && isQueryFile(editor?.document))) throw Error('Open a query console, or choose a data source for this file.');
     const workspaceResult = await workspaceQueryRunner?.(editor);
@@ -2245,7 +2247,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       }
       const configuration = vscode.workspace.getConfiguration('rocketbrain.database', document.uri);
       const { readQueryExecutionSettings, resolveQueryExecution } = require('./db/query-execution-settings');
-      const settings = readQueryExecutionSettings((key, fallback) => configuration.get(key, fallback));
+      const settings = readQueryExecutionSettings((key, fallback) => configuration.get(key, fallback), entry), newTab = entry > 1 ? configuration.get(`execute${entry}.openResultsInNewTab`, false) === true : undefined;
       const selection = editor.selection, start = document.offsetAt(selection.start), end = document.offsetAt(selection.end);
       const request = { text: document.getText(), caretOffset: document.offsetAt(selection.active), selectionStart: start, selectionEnd: end,
         dialect: observed.dialect, noBackslashEscapes: observed.sqlMode.includes('NO_BACKSLASH_ESCAPES'),
@@ -2285,7 +2287,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
             throw Error('The SQL editor or its connection changed. Stop the remaining statements.');
           }
           let result;
-          try { result = await runSql(statement, document, { userQuery: true, stopOnExecutionError: true, range: marks[at], run }); }
+          try { result = await runSql(statement, document, { userQuery: true, stopOnExecutionError: true, range: marks[at], run, newTab }); }
           catch (error) { if (!error?.shownInConsole) throw error; }
           if (result === undefined) return results.length ? results : undefined;
           results.push(result);

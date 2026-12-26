@@ -967,7 +967,7 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
   };
   // Database > Query Execution as recorded in DataGrip 2026.3 (orig-dg/settings-query-execution-0232.png, -e2-0232.png and
   // -e3-0232.png): the three Execute actions in a list, the options of the chosen one beside it, and under a line the options
-  // for every action. Rocketbrain runs only the first action; the other two keep the values the original shows.
+  // for every action. Execute (2) and Execute (3) have no key until Keymap gives them one.
   const queryExecutionFields = (): SettingField[] => {
 	const inside = ['Ask what to execute', 'Smallest subquery or statement', 'Smallest statement', 'Largest statement',
 		'Largest statement or batch', 'Whole script', 'Everything from caret'];
@@ -977,28 +977,17 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		values.map(value => ({ value, label: value, ...(supported.includes(value) ? {} : { disabled: true }) }));
 	const execute = (entry: number): SettingField[] => {
 		const row = { group: 'execute', column: 'right' as const, entry };
-		const fixed = (key: string, label: string, value: string, values: string[]): SettingField =>
-			({ key: `fixed:database.execute${entry + 1}.${key}`, label, kind: 'select', description: '', fixed: value,
-				options: options(values), ...row });
 		const shortcut: SettingField = { key: `fixed:database.execute${entry + 1}.shortcut`, label: 'Shortcut:', kind: 'caption',
 			description: '', fixed: '', suffix: entry ? 'Assign' : 'Ctrl+Enter', ...row };
-		if (entry) return [shortcut,
-			fixed('inside', 'When caret inside statement execute:', inside[0], inside),
-			fixed('outside', 'When caret outside statement execute:', outside[0], outside),
-			fixed('selection', 'For selection execute:', selection[1], selection),
-			{ key: `fixed:database.execute${entry + 1}.newTab`, label: 'Open results in new tab', kind: 'checkbox', description: '',
-				fixed: false, ...row }];
+		const key = (first: string, later: string) => 'rocketbrain.database.' + (entry ? `execute${entry + 1}.${later}` : first), named = entry ? `Execute (${entry + 1})` : 'Ctrl+Enter';
 		return [shortcut,
-			{ key: 'rocketbrain.database.executeCaretInside', label: 'When caret inside statement execute:', kind: 'select',
-				source: 'application', description: 'Ctrl+Enter runs the selected scope.',
-				options: options(inside, ['Ask what to execute', 'Smallest statement']), ...row },
-			{ key: 'rocketbrain.database.executeCaretOutside', label: 'When caret outside statement execute:', kind: 'select',
-				source: 'application', description: 'Choose whether Ctrl+Enter does nothing or runs a larger scope.',
-				options: options(outside, ['Nothing']), ...row },
-			{ key: 'rocketbrain.database.executeSelection', label: 'For selection execute:', kind: 'select', source: 'application',
-				description: 'Choose how selected SQL statements are grouped.',
-				options: options(selection, selection.slice(0, 2)), ...row },
-			{ key: 'rocketbrain.database.openResultsInNewTab', label: 'Open results in new tab', kind: 'checkbox',
+			{ key: key('executeCaretInside', 'caretInside'), label: 'When caret inside statement execute:', kind: 'select',
+				source: 'application', description: `${named} runs the selected scope.`, options: options(inside), ...row },
+			{ key: key('executeCaretOutside', 'caretOutside'), label: 'When caret outside statement execute:', kind: 'select',
+				source: 'application', description: `Choose whether ${named} does nothing or runs a larger scope.`, options: options(outside), ...row },
+			{ key: key('executeSelection', 'selection'), label: 'For selection execute:', kind: 'select', source: 'application',
+				description: 'Choose how selected SQL statements are grouped.', options: options(selection), ...row },
+			{ key: key('openResultsInNewTab', 'openResultsInNewTab'), label: 'Open results in new tab', kind: 'checkbox',
 				source: 'application', description: 'Keep each query result in a separate tab.', ...row }];
 	};
 	const split = 'Split a script for execution in Generic and ANSI SQL dialects';

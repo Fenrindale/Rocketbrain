@@ -2,6 +2,7 @@ import { createGitTree, gitButton, gitDialog, gitField, gitInput, gitPart, showG
 import type { GitDialogHost, GitTreeRow } from './rocketbrainGitDialogs.js';
 import { gitSash } from './rocketbrainGitWindow.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
+import type { DiffIgnore, DiffWords } from './rocketbrainDiffRules.js';
 
 // BEGIN ROCKETBRAIN LOCAL HISTORY
 // The Local History windows, laid out as IntelliJ IDEA 2026.3 shows them: the changes at the left, newest first, below them the files of
@@ -12,7 +13,7 @@ export interface HistoryChange { file: string; was?: string; kind: 'create' | 'm
 export interface HistorySide { state: 'none' | 'lost' | 'binary' | 'text'; text?: string; name?: string; uri?: string; from?: number; part?: boolean }
 export interface LocalHistoryRequest { id: string; title: string; name: string; folder: boolean; uri: string; project: string; base: string }
 export type HistoryAsk = <T>(action: string, request?: Record<string, unknown>) => Promise<T & { error?: string }>;
-export interface HistoryDiffOptions { columns: 1 | 2; folded: boolean; trim: boolean; blanks: boolean; numbers: boolean; guides: boolean; wrap: boolean }
+export interface HistoryDiffOptions { columns: 1 | 2; folded: boolean; ignore: DiffIgnore; words: DiffWords; blanks: boolean; numbers: boolean; guides: boolean; wrap: boolean }
 /** The view of the difference, which the workbench makes of its own diff editor. */
 export interface HistoryDiff {
 	show(left: HistorySide, right: HistorySide): Promise<void>;
@@ -34,14 +35,13 @@ const filesWord = (count: number) => `${count} file${count === 1 ? '' : 's'}`;
 const baseName = (file: string) => file.slice(file.lastIndexOf('/') + 1);
 // The words of earlier searches and what was chosen in the menus stay while the IDE runs.
 const searches: { file: string[]; folder: string[] } = { file: [], folder: [] };
-const view = { system: true, directories: true, next: false, options: { columns: 2, folded: false, trim: false, blanks: false, numbers: true, guides: false, wrap: false } as HistoryDiffOptions, words: 'words' as HistoryWords };
-export type HistoryWords = 'words' | 'lines' | 'none';
+const view = { system: true, directories: true, next: false, options: { columns: 2, folded: false, ignore: 'none', words: 'words', blanks: false, numbers: true, guides: false, wrap: false } as HistoryDiffOptions };
 /** The Settings menu (gear) of a history window's difference. History for Selection of Git shows Align Changes without its mark. */
-export function historySettingRows(view: { options: HistoryDiffOptions; words: HistoryWords }, apply: () => void, align = true): RecordedMenuEntry[] {
+export function historySettingRows(view: { options: HistoryDiffOptions }, apply: () => void, align = true): RecordedMenuEntry[] {
 	const { options: set } = view, sides: RecordedMenuEntry[] = set.columns === 2 ? [{ title: 'Align Changes In Side-by-Side Diff', checked: align }, { title: 'Synchronize Scrolling', checked: true }, '-'] : [];
-	const change = (value: Partial<HistoryDiffOptions>) => () => { Object.assign(set, value); apply(); }, mark = (words: HistoryWords) => ({ checked: view.words === words, run: () => { view.words = words; apply(); } });
-	return [...sides, { caption: 'Ignore Differences' }, { title: 'None', checked: !set.trim, run: change({ trim: false }) }, { title: 'Trim whitespaces', checked: set.trim, run: change({ trim: true }) }, { title: 'Ignore whitespaces' }, { title: 'Ignore whitespaces and empty lines' }, { title: 'Ignore imports and formatting' }, '-',
-		{ caption: 'Highlighting Differences' }, { title: 'Lines', ...mark('lines') }, { title: 'Words', ...mark('words') }, { title: 'Split changes' }, { title: 'Characters' }, { title: 'None', ...mark('none') }, '-',
+	const change = (value: Partial<HistoryDiffOptions>) => () => { Object.assign(set, value); apply(); }, ignore = (ignore: DiffIgnore) => ({ checked: set.ignore === ignore, run: change({ ignore }) }), mark = (words: DiffWords) => ({ checked: set.words === words, run: change({ words }) });
+	return [...sides, { caption: 'Ignore Differences' }, { title: 'None', ...ignore('none') }, { title: 'Trim whitespaces', ...ignore('trim') }, { title: 'Ignore whitespaces', ...ignore('blanks') }, { title: 'Ignore whitespaces and empty lines', ...ignore('lines') }, { title: 'Ignore imports and formatting', ...ignore('formatting') }, '-',
+		{ caption: 'Highlighting Differences' }, { title: 'Lines', ...mark('lines') }, { title: 'Words', ...mark('words') }, { title: 'Split changes', ...mark('split') }, { title: 'Characters', ...mark('characters') }, { title: 'None', ...mark('none') }, '-',
 		{ title: 'Appearance', rows: [{ title: 'Show Whitespaces', checked: set.blanks, run: change({ blanks: !set.blanks }) }, { title: 'Show Line Numbers', checked: set.numbers, run: change({ numbers: !set.numbers }) }, { title: 'Show Indent Guides', checked: set.guides, run: change({ guides: !set.guides }) }, { title: 'Soft-Wrap', checked: set.wrap, run: change({ wrap: !set.wrap }) },
 			'-', { caption: 'Breadcrumbs' }, { title: 'Top' }, { title: 'Bottom' }, { title: "Don't Show", checked: true }] }, { title: 'Help', key: 'F1' }];
 }
@@ -194,7 +194,7 @@ export async function showLocalHistory(host: LocalHistoryHost, request: LocalHis
 	let oneSided = false;
 	const apply = () => {
 		side.setAttribute('aria-pressed', String(view.options.columns === 2)); single.setAttribute('aria-pressed', String(view.options.columns === 1)); fold.setAttribute('aria-pressed', String(view.options.folded));
-		content.classList.toggle('rb-lh-lines', view.words !== 'words'); content.classList.toggle('rb-lh-plain', view.words === 'none');
+		content.classList.toggle('rb-lh-lines', view.options.words === 'lines' || view.options.words === 'none'); content.classList.toggle('rb-lh-plain', view.options.words === 'none');
 		titles.classList.toggle('rb-lh-stacked', view.options.columns === 1 && !oneSided); diff.options({ ...view.options, columns: oneSided ? 1 : view.options.columns }); diff.layout();
 	};
 	const counted = () => {

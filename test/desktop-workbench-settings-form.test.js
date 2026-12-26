@@ -535,6 +535,7 @@ test('Query Execution is one page with the Execute list and the options of the c
     ['rocketbrain.database.splitGenericAnsi', 'Into valid ANSI SQL statements or by separator'],
     ['rocketbrain.database.reviewParameters', true], ['rocketbrain.database.showExecutionTime', true],
     ['rocketbrain.database.warnUnsafeQueries', true]]);
+  for (const n of [2, 3]) for (const [key, value] of [['caretInside', 'Ask what to execute'], ['caretOutside', 'Nothing'], ['selection', 'Exactly as separate statements'], ['openResultsInNewTab', false]]) defaults.set(`rocketbrain.database.execute${n}.${key}`, value);
   const writes = [];
   const configurationService = {
     keys: () => ({ default: [...defaults.keys()] }),
@@ -571,7 +572,9 @@ test('Query Execution is one page with the Execute list and the options of the c
     ['false', 'true', 'false']);
   assert.equal(link().textContent, 'Assign');
   assert.deepEqual([control(inside).value, control(inside).disabled, control('For selection execute:').value,
-    control('Open results in new tab').disabled], ['Ask what to execute', true, 'Exactly as separate statements', true]);
+    control('Open results in new tab').disabled], ['Ask what to execute', false, 'Exactly as separate statements', false], 'Execute (2) has choices of its own');
+  assert.deepEqual([...control(inside).children].filter(option => option.disabled), [], 'every choice can be taken');
+  control(inside).value = 'Whole script'; control(inside).listeners.get('change')();
   control('Execute actions').children[2].listeners.get('click')();
   assert.equal(control('Execute actions').children[2].attributes.get('aria-selected'), 'true');
   control('Execute actions').listeners.get('keydown')({ key: 'ArrowDown', preventDefault() { prevented++; } });
@@ -584,7 +587,7 @@ test('Query Execution is one page with the Execute list and the options of the c
   assert.deepEqual(['Review parameters before execution', 'Show query execution time in the editor after query completion',
     'Show warning before running potentially unsafe queries'].map(label => control(label).checked), [true, true, true]);
   all().find(element => element.tag === 'button' && element.textContent === 'Apply').click(); await flush();
-  assert.deepEqual(writes, [['rocketbrain.database.executeCaretInside', 'Smallest statement', 2]]);
+  assert.deepEqual(writes, [['rocketbrain.database.executeCaretInside', 'Smallest statement', 2], ['rocketbrain.database.execute2.caretInside', 'Whole script', 2]]);
 });
 
 test('Output and Results has the Output, Results and Sessions groups of the original DataGrip page', async () => {

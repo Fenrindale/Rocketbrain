@@ -65,7 +65,7 @@ function shelfDiffPart(host: GitWindowHost, ask: GitShelfAsk, files: () => GitFi
 	count.type = 'button'; count.disabled = true; count.title = 'Quickly navigate to a changed file by name';
 	const kinds = gitPart(document, 'span', 'rb-lh-kinds'); kinds.append(side, single);
 	tools.append(previous, next, gitPart(document, 'span', 'rb-gitw-bar'), jump, gitPart(document, 'span', 'rb-gitw-bar'), before, count, after, gitPart(document, 'span', 'rb-gitw-fill'), kinds);
-	const apply = () => { side.setAttribute('aria-pressed', String(columns === 2)); single.setAttribute('aria-pressed', String(columns === 1)); diff.options({ columns, folded: false, trim: false, blanks: false, numbers: true, guides: false, wrap: false }); diff.layout(); };
+	const apply = () => { side.setAttribute('aria-pressed', String(columns === 2)); single.setAttribute('aria-pressed', String(columns === 1)); diff.options({ columns, folded: false, ignore: 'none', words: 'words', blanks: false, numbers: true, guides: false, wrap: false }); diff.layout(); };
 	const text = (id: string | null, path: string) => ask<HistorySide>('revisionText', id ? { id, path } : { path, local: true }).catch((): HistorySide => ({ state: 'lost' }));
 	const show = async (target: GitFile | undefined) => {
 		file = target; const mine = ++turn, list = files(), at = list.findIndex(item => item.path === target?.path);

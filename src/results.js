@@ -1866,7 +1866,7 @@ class ResultsView {
       return false;
     }
   }
-  begin(sql, source, { readOnly = true, sessionId, tableLayoutConnection, table, tableKey, surface, externalTable, scriptCapture, relatedOrigin, queryEditor, cancelQuery, catalogIdentity, outputSchema, fetchPage, countRows, readRows, pageLimit, editorSql, clientName, followsResult, dialect } = {}) {
+  begin(sql, source, { readOnly = true, sessionId, tableLayoutConnection, table, tableKey, surface, externalTable, scriptCapture, relatedOrigin, queryEditor, cancelQuery, catalogIdentity, outputSchema, fetchPage, countRows, readRows, pageLimit, editorSql, clientName, followsResult, newTab, dialect } = {}) {
     const active = this.activeResult();
     const editorResults = this.resultsLocation(queryEditor?.uri) === 'editor';
     const clientKey = table ? `table-result:${this.sequence + 1}` : sessionId || source;
@@ -1876,7 +1876,7 @@ class ResultsView {
     // no rows leaves that tab as it is.
     let reusable;
     if (queryEditor?.uri && !scriptCapture && !relatedOrigin && !table && !tableLayoutConnection && !followsResult &&
-        this.reusableQuery(sql) && !this.openResultsInNewTab()) {
+        this.reusableQuery(sql) && !(newTab ?? this.openResultsInNewTab())) {
       reusable = this.history.findLast(record => record.clientId === clientId &&
         record.sessionId === sessionId && record.source === source &&
         this.queryEditors.get(record)?.uri === queryEditor.uri &&

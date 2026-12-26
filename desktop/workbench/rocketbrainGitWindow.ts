@@ -3,7 +3,7 @@ import type { GitFile, GitTreeRow } from './rocketbrainGitDialogs.js';
 import { createGitActions } from './rocketbrainGitMenus.js';
 import type { GitCommit, GitMark, GitPlace, GitRepo, GitWindowHost } from './rocketbrainGitMenus.js';
 import { historySettingRows } from './rocketbrainLocalHistory.js';
-import type { HistoryDiffOptions, HistorySide, HistoryWords } from './rocketbrainLocalHistory.js';
+import type { HistoryDiffOptions, HistorySide } from './rocketbrainLocalHistory.js';
 import { endWithFocus } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
@@ -550,7 +550,7 @@ function createGitDifference(shared: GitShared, left: string, under: string) {
 }
 // The settings of the diff preview of History tabs stay while the IDE runs. IntelliJ IDEA 2026.3 showed it unified with the unchanged
 // fragments folded (_local/qa-0351/observed.md).
-const gitPreviewView = { options: { columns: 1, folded: true, trim: false, blanks: false, numbers: true, guides: false, wrap: false } as HistoryDiffOptions, words: 'words' as HistoryWords };
+const gitPreviewView = { options: { columns: 1, folded: true, ignore: 'none', words: 'words', blanks: false, numbers: true, guides: false, wrap: false } as HistoryDiffOptions };
 // The diff preview of a History tab and of the Log: the file as the chosen commit left it beside the file of its parent (docs/desktop-03790-git-history-preview.md).
 function createGitPreview(shared: GitShared) {
 	const { host } = shared, document = host.root.ownerDocument, node = gitPart(document, 'div', 'rb-gitw-preview'); let turn = 0, oneSided = false, shownPath = '';
@@ -570,7 +570,7 @@ function createGitPreview(shared: GitShared) {
 	const diff = host.diff!(content, counted);
 	const apply = () => {
 		side.setAttribute('aria-pressed', String(gitPreviewView.options.columns === 2)); single.setAttribute('aria-pressed', String(gitPreviewView.options.columns === 1)); fold.setAttribute('aria-pressed', String(gitPreviewView.options.folded));
-		content.classList.toggle('rb-lh-lines', gitPreviewView.words !== 'words'); content.classList.toggle('rb-lh-plain', gitPreviewView.words === 'none');
+		content.classList.toggle('rb-lh-lines', gitPreviewView.options.words === 'lines' || gitPreviewView.options.words === 'none'); content.classList.toggle('rb-lh-plain', gitPreviewView.options.words === 'none');
 		titles.classList.toggle('rb-lh-stacked', gitPreviewView.options.columns === 1 && !oneSided); diff.options({ ...gitPreviewView.options, columns: oneSided ? 1 : gitPreviewView.options.columns }); diff.layout();
 	};
 	const empty = () => { turn++; diff.clear(); content.hidden = titles.hidden = true; blank.hidden = false; differences.textContent = ''; for (const button of [previous, next, jump, fold, side, single, settings]) button.disabled = true; };

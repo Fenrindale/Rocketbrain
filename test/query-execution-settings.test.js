@@ -14,8 +14,8 @@ test('observed Execute defaults and unsupported choices stay distinct', () => {
   assert.equal(DEFAULTS.reviewParameters, true);
   assert.equal(DEFAULTS.showExecutionTime, true);
   assert.equal(DEFAULTS.warnUnsafeQueries, true);
-  assert.equal(supportedChoices('executeCaretInside').find(item => item.label === 'Whole script').supported, false);
-  assert.equal(supportedChoices('executeSelection').find(item => item.label === 'Smart expand to script').supported, false);
+  for (const key of ['executeCaretInside', 'executeCaretOutside', 'executeSelection']) assert.deepEqual(supportedChoices(key).filter(item => !item.supported), []);
+  assert.equal(supportedChoices('splitGenericAnsi').some(item => item.supported), false);
   assert.deepEqual(validateSettings({}), DEFAULTS);
   assert.deepEqual(readQueryExecutionSettings((key, fallback) => key === 'reviewParameters' ? false : fallback),
     { ...DEFAULTS, reviewParameters: false });
@@ -124,14 +124,7 @@ test('all of the text is offered behind the statement when there is more than on
   assert.deepEqual(ask(three, three.indexOf('SELECT 2'), { ...DEFAULTS, executeCaretInside: 'Smallest statement' }), ['execute', undefined, undefined]);
   assert.equal(resolveQueryExecution({ text: three, caretOffset: three.indexOf('SELECT 2') }).kind, 'execute', 'Explain Plan and Execute to File work on one statement');
 });
-test('unimplemented policies stop execution rather than silently falling back', () => {
-  const text = 'SELECT 1;';
-  assert.throws(() => resolveQueryExecution({ text, caretOffset: 2 },
-    { ...DEFAULTS, executeCaretInside: 'Whole script' }), /not implemented yet/);
-  assert.throws(() => resolveQueryExecution({ text: text + ' ', caretOffset: text.length + 1 },
-    { ...DEFAULTS, executeCaretOutside: 'Whole script' }), /not implemented yet/);
-  assert.throws(() => resolveQueryExecution({ text, caretOffset: 0, selectionStart: 0, selectionEnd: text.length },
-    { ...DEFAULTS, executeSelection: 'Smart expand to script' }), /not implemented yet/);
+test('a text that cannot be divided stops the run', () => {
   assert.throws(() => splitVisibleStatements('SELECT /* unclosed'), /block comment is not closed/);
 });
 
@@ -163,4 +156,30 @@ test('the three boxes of Query Execution are read by a run: on at first, off onl
   // Each of them is asked for where a statement runs.
   const workbench = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/database-workbench.js'), 'utf8');
   for (const key of ['reviewParameters', 'showExecutionTime', 'warnUnsafeQueries']) assert.ok(workbench.includes(`executionSwitch(document, '${key}')`), key);
+});
+
+test('each choice of When caret inside, When caret outside and For selection runs its own part of the text', () => {
+  const text = "select 1;\n\nselect * from (select id from a where x = 1) t;\n-- note\n\nselect 3 union select 4;\n", at = part => text.indexOf(part), run = (settings, caret, more) => { const found = resolveQueryExecution({ text, caretOffset: caret, dialect: 'mysql', noBackslashEscapes: false, ...more }, { ...DEFAULTS, ...settings }); return found.kind === 'execute' ? found.marks.map(({ start, end }) => text.slice(start, end)) : found.kind; };
+  const second = 'select * from (select id from a where x = 1) t', third = 'select 3 union select 4', inside = (choice, caret, more) => run({ executeCaretInside: choice }, caret, more), outside = (choice, caret) => run({ executeCaretOutside: choice }, caret);
+  assert.deepEqual(inside('Smallest subquery or statement', at('id from')), ['select id from a where x = 1']); assert.deepEqual(inside('Smallest subquery or statement', at('* from')), [second]);
+  assert.deepEqual(inside('Smallest subquery or statement', at('4;')), ['select 4']); assert.deepEqual(inside('Smallest statement', at('id from')), [second]); assert.deepEqual(inside('Largest statement', at('id from')), [second]); assert.deepEqual(inside('Largest statement or batch', at('id from')), [second]);
+  assert.deepEqual(inside('Whole script', at('id from')), ['select 1', second, third]); assert.deepEqual(inside('Everything from caret', at('id from')), [second, third]); assert.deepEqual(inside('Everything from caret', at('3 union')), [third]);
+  const gap = at('\n\nselect * ') + 1; assert.equal(outside('Nothing', gap), 'none'); assert.deepEqual(outside('Whole script', gap), ['select 1', second, third]); assert.deepEqual(outside('Everything below caret', gap), [second, third]); assert.equal(outside('Everything below caret', text.length), 'none');
+  // A selection that begins and ends inside of statements.
+  const selected = (from, to) => run({ executeSelection: 'Smart expand to script' }, to, { selectionStart: from, selectionEnd: to }); assert.deepEqual(selected(at('id from'), at('3 union')), [second, third]); assert.deepEqual(selected(at('id from'), at(' where x')), ['id from a'], 'no end of a statement in it'); assert.deepEqual(selected(3, 9), ['select 1']); assert.equal(selected(gap, gap + 1), 'none');
+  assert.deepEqual(selected(at('\n\nselect * '), at(' (select')), ['select * from'], 'the statement before the selection is not touched');
+});
+
+test('the largest statement or batch of SQL Server reaches from GO to GO', () => {
+  const text = "use shop;\nGO\ndeclare @a int = 1;\nselect @a;\nselect '\nGO\n';\ngo\nselect 9\n", run = caret => { const { statements, scope } = resolveQueryExecution({ text, caretOffset: caret, dialect: 'sqlserver', noBackslashEscapes: false }, { ...DEFAULTS, executeCaretInside: 'Largest statement or batch' }); return [scope, statements]; };
+  assert.deepEqual(run(text.indexOf('9')), ['batch', ['select 9']]); assert.deepEqual(run(2), ['batch', ['use shop;']]);
+  assert.deepEqual(run(text.indexOf("select '") + 2), ['batch', ["declare @a int = 1;\nselect @a;\nselect '\nGO\n';"]]);
+  assert.deepEqual(run(text.indexOf('select @a') + 2), ['batch', ["declare @a int = 1;\nselect @a;\nselect '\nGO\n';"]], 'GO in a text of another statement of the batch');
+});
+
+test('Execute (2) and Execute (3) read choices of their own and share the rest of the page', () => {
+  const stored = { executeCaretInside: 'Smallest statement', 'execute2.caretInside': 'Whole script', 'execute2.selection': 'Smart expand to script', 'execute3.caretOutside': 'Whole script', reviewParameters: false }, read = entry => { const { executeCaretInside, executeCaretOutside, executeSelection, reviewParameters } = readQueryExecutionSettings((key, fallback) => stored[key] ?? fallback, entry); return [executeCaretInside, executeCaretOutside, executeSelection, reviewParameters]; };
+  assert.deepEqual(read(1), ['Smallest statement', 'Nothing', 'Exactly as separate statements', false]); assert.deepEqual(read(), read(1));
+  assert.deepEqual(read(2), ['Whole script', 'Nothing', 'Smart expand to script', false]); assert.deepEqual(read(3), ['Ask what to execute', 'Whole script', 'Exactly as separate statements', false]);
+  assert.throws(() => readQueryExecutionSettings((key, fallback) => fallback, 4), /Unknown Execute action/u);
 });

@@ -68,7 +68,8 @@ test('the history of a file: rows, sides, search and revert', { skip: runtime.sk
 
   await button('Unified viewer').click(); assert.equal((await rig.told('options')).at(-1).columns, 1); await button('Side-by-side viewer').click();
   await button('Settings').click(); assert.deepEqual((await page.getByRole('menu').first().locator('[role^=menuitem]').allTextContents()).map(text => text.trim()).slice(0, 5), ['Align Changes In Side-by-Side Diff', 'Synchronize Scrolling', 'None', 'Trim whitespaces', 'Ignore whitespaces']);
-  await rig.menu('Trim whitespaces'); assert.equal((await rig.told('options')).at(-1).trim, true); await button('Settings').click(); await rig.menu('None');
+  await rig.menu('Trim whitespaces'); assert.equal((await rig.told('options')).at(-1).ignore, 'trim'); await button('Settings').click(); await rig.menu('Ignore whitespaces and empty lines'); assert.equal((await rig.told('options')).at(-1).ignore, 'lines'); await button('Settings').click(); await rig.menu('Characters'); assert.deepEqual([(await rig.told('options')).at(-1).words, await page.locator('.rb-lh-lines').count()], ['characters', 0]);
+  await button('Settings').click(); await rig.menu('Words'); await button('Settings').click(); await rig.menu('None');
   await list.nth(1).click(); await page.keyboard.press('F7'); await page.keyboard.press('F4'); assert.deepEqual([await rig.told('steps'), (await rig.told('jumps')).length], [[1], 1]);
 
   await list.last().click(); await button('Revert Selected and Later Changes').click(); const ask = page.getByRole('alertdialog'); await ask.waitFor(); assert.match(await ask.locator('.rb-gitd-text').textContent(), /^Put a\.txt back to how it was before "Modify a\.txt" of /u); await shot('lh-ask');
