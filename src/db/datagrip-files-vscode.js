@@ -12,6 +12,7 @@ const { followDisk } = require('../follow-disk');
 const { hearDisk } = require('../disk-events');
 const { contained } = require('../project-files');
 const { tellCreated } = require('../made-files');
+const { createProjectDrag } = require('../project-files-vscode');
 const { rowSource } = require('./row-source');
 
 async function relativeToTreeRoot(rootPath, targetPath) {
@@ -759,7 +760,7 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
     void vscode.commands.executeCommand('setContext', 'rocketbrain.dbFiles.managedConsoleActive', managedActive());
     publishOpenedFile();
   }
-  view = vscode.window.createTreeView(viewId, { treeDataProvider: provider, canSelectMany: true });
+  view = vscode.window.createTreeView(viewId, { treeDataProvider: provider, canSelectMany: true, dragAndDropController: createProjectDrag(vscode, viewId) });
   subscriptions.push(view, view.onDidChangeActiveItem(publishSelection), ...view.onDidChangeSelection ? [view.onDidChangeSelection(publishSelection)] : [], view.onDidChangeVisibility(() => { publishSelection(); publishOpenedFile(); }),
     vscode.window.onDidChangeActiveTextEditor(publishActiveEditor));
   const actions = { selectOpenedFile, newScratch, newConsole, openConsole, openDefaultConsole, pickSourceConsole, newDirectory, renameConsole,

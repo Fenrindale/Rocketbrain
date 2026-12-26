@@ -111,6 +111,14 @@ test('a source is tested while another one is still being connected, and the oth
   again(); assert.equal((await testing).connected, true);
 });
 
+test('a source with open consoles takes another name, folder and colour, and no other server', async t => {
+  const named = [], { api, here, saved } = await manager(t, { nameProfileConsoles: (...call) => named.push(call) }); here.consoles.add(A);
+  const next = await api.save({ profile: { ...profile(A), name: 'Shop', group: 'Work', color: 'green', comment: 'the till' }, expectedRevision: saved.A.revision, verify: false });
+  assert.deepEqual([next.profile.name, next.profile.group, next.profile.color, next.revision, named], ['Shop', 'Work', 'green', saved.A.revision + 1, [[A, 'Shop']]]);
+  await assert.rejects(api.save({ profile: { ...next.profile, host: 'z.test' }, expectedRevision: next.revision, verify: false }), /dedicated SQL sessions/u);
+  here.consoles.clear(); assert.equal((await api.save({ profile: { ...next.profile, host: 'z.test' }, expectedRevision: next.revision, verify: false })).profile.host, 'z.test'); assert.equal(named.length, 1, 'the name is the same');
+});
+
 test('two sources connected one right after the other are both connected, in that order', async t => {
   const { api, log, gate, here } = await manager(t), open = gate.shut('a.test');
   const both = [api.connect({ id: A }), api.connect({ id: B })];

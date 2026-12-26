@@ -3194,6 +3194,11 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     onDidChangeProfileSessions: profileSessionEvents.event,
     onDidChangeManagedSqlSource: managedSqlSourceEvents.event,
     hasProfileConsole: id => [...profileSessions.values()].some(item => item.profile.id === id),
+    /** Another name of a data source: its open consoles go on under it. */
+    nameProfileConsoles(id, name) {
+      for (const item of profileSessions.values()) if (item.profile.id === id) Object.assign(item, { profile: { ...item.profile, name }, label: name + ' · ' + item.profile.database });
+      updateStatus();
+    },
     schema: () => structuredClone(state.schema),
     catalogSnapshot:()=>analysisMetadata()?structuredClone(analysisMetadata()):null,
     liveCatalogSnapshot:()=>state.mysql&&!state.offlineMetadata&&state.metadata?structuredClone(state.metadata):null,

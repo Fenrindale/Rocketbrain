@@ -295,7 +295,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  const passwords={state:passwordNotes(context,profileState),secrets:context.secrets,sessionId:vscode.env?.sessionId};
  const areSeveral=database.sources?.maxConnected>1,hasConnection=id=>database.sources.has(id)&&Boolean(database.sources.record(id).db);
  const managerOptions={secrets:context.secrets,connect:database.connectMysql,disconnect:database.disconnectMysql,getActiveProfile:database.activeConnectionProfile,
-  ...areSeveral&&{areSeveral,isConnected:hasConnection},isTrusted:()=>vscode.workspace.isTrusted,createService,openProfileConsole:database.openProfileConsole,hasProfileConsole:database.hasProfileConsole,applySessionMode:database.applySessionMode,getJavaHome,sessionId:vscode.env?.sessionId};
+  ...areSeveral&&{areSeveral,isConnected:hasConnection},isTrusted:()=>vscode.workspace.isTrusted,createService,openProfileConsole:database.openProfileConsole,hasProfileConsole:database.hasProfileConsole,nameProfileConsoles:database.nameProfileConsoles,applySessionMode:database.applySessionMode,getJavaHome,sessionId:vscode.env?.sessionId};
  const projectManager=createConnectionProfiles({state:profileState,...managerOptions});
  const globalManager=desktop&&globalProfileState
   ? createConnectionProfiles({state:globalProfileState,...managerOptions}) : null;

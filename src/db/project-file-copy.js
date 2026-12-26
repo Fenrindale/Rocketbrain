@@ -28,7 +28,7 @@ async function noSymlinks(source) {
   for (const entry of await fs.readdir(source)) await noSymlinks(path.join(source, entry));
 }
 
-async function copyProjectFile({ source, directory, name, roots, allowExternalDirectory = false }) {
+async function copyProjectFile({ source, directory, name, roots, allowExternalDirectory = false, allowExternalSource = false }) {
   validateCopyName(name);
   if (typeof source !== 'string' || typeof directory !== 'string' || !Array.isArray(roots) || !roots.length) {
     throw Error('Choose a project file and target directory.');
@@ -36,7 +36,7 @@ async function copyProjectFile({ source, directory, name, roots, allowExternalDi
   const realRoots = await Promise.all(roots.map(root => fs.realpath(root)));
   const realSource = await fs.realpath(source);
   const realDirectory = await fs.realpath(directory);
-  if (!realRoots.some(root => inside(root, realSource)) ||
+  if (!allowExternalSource && !realRoots.some(root => inside(root, realSource)) ||
       !allowExternalDirectory && !realRoots.some(root => inside(root, realDirectory))) {
     throw Error('The source must be in an open or attached project directory. Choose the external target with Browse.');
   }

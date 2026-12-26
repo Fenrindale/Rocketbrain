@@ -360,6 +360,9 @@ export function connectTreeSearch(host: TreeSearchHost): { dispose(): void } {
 	const noteStructure = (shown: unknown) => { const given = shown as SqlStructureShown | undefined; if (given && (['ddl', 'dml', 'other', 'select'] as const).every(group => typeof given[group] === 'boolean')) sqlStructureShown.shown = { ddl: given.ddl, dml: given.dml, other: given.other, select: given.select }; };
 	sqlStructureShown.ask = shown => { void host.run('rocketbrain.sql.structure.show', shown).then(noteStructure, host.say); };
 	disposables.push({ dispose: () => { sqlStructureShown.ask = undefined; } });
+	// Whether Ctrl was held when rows or files were let go last. The extension that takes them copies them then.
+	let isCtrlDrop = false; const dropped = (event: DragEvent) => { isCtrlDrop = event.ctrlKey; };
+	host.root.addEventListener('drop', dropped, true); disposables.push({ dispose: () => host.root.removeEventListener('drop', dropped, true) }, host.command('rocketbrain.desktop.dropWithCtrl', async () => isCtrlDrop));
 	for (const [id, run] of Object.entries(commands)) disposables.push(host.command(id, (...args) => Promise.resolve(run(...args)).catch(host.say)));
 	// A member of Structure: the caret goes to its name in the editor. The keys of the editor then act on it there.
 	const member = (accessor: ServicesAccessor) => {

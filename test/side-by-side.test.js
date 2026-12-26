@@ -43,6 +43,16 @@ test('three data sources stay connected, and only what happens in front is told 
   await window.deactivate('A'); assert.deepEqual([h.connected(), h.front(), database.liveCatalogIdentity()], [['B', 'C'], undefined, null]);
 });
 
+test('a data source gets another name while its console has an open transaction', async t => {
+  const h = await start(t), { window, database, editor, services } = h, id = window.idOf('A'); await window.refresh('A');
+  const console = await window.console('A', 'select 1;\n'); assert.deepEqual(await window.execute(console), { rows: [[1]] }); await window.vscode.window.showTextDocument(console); await window.run('rocketbrain.beginTransaction', console.uri);
+  const work = () => database.sources.openWorkOf(id).length, before = work(); assert.equal(before > 0, true); const open = h.open('A');
+  editor.answers.set('rocketbrain.desktop.projectItemDialog', async ({ name }) => ({ action: 'ok', name: name.value + ' shop' }));
+  assert.deepEqual(await h.press('rocketbrain.connections.renameSelectedSource', 'A'), []); await window.settled();
+  const shown = await services(); assert.deepEqual([Object.keys(shown), work(), h.open('A')], [['A shop', 'B', 'C'], before, open]);
+  assert.deepEqual(await window.execute(console), { rows: [[1]] }); assert.equal(database.sources.record(id).label, 'A shop · app'); await window.run('rocketbrain.rollback', console.uri); assert.equal(work(), 0);
+});
+
 test('a slow server holds up nobody, and a source that was asked for before comes too late for the front', async t => {
   const h = await start(t), { window, login, logins } = h, { promise, resolve } = Promise.withResolvers(), begun = logins.length; login.A = promise;
   const first = h.press(REFRESH, 'A'); for (let turn = 0; turn < 400 && logins.length === begun; turn++) await delay(5);

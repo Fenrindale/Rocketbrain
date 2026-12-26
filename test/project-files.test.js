@@ -6,7 +6,9 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const fs = require('node:fs/promises');
+const os = require('node:os');
 const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 const { conflictRow, deleteForm, describeTarget, engineEdits, moveForm, nameProblem, packageEdit, pathRows, renameForm, safeDeleteForm, topMost } = require('../src/project-files');
 const { createMoveGuard, createProjectDrag } = require('../src/project-files-vscode');
 const { CALC, DIRECTORY, FILE, MAIN, TEST, exists, host, ok, rangeAt, uri } = require('./project-files-fixture');
@@ -207,7 +209,7 @@ test('rows that are dragged onto a folder open the Move window for it', async t 
     for (const { value } of data.values()) JSON.stringify(value); // as the editor does
     await drag.handleDrop(target, data);
   };
-  assert.deepEqual(drag.dropMimeTypes, ['application/vnd.code.tree.rocketbrain.project']);
+  assert.deepEqual(drag.dropMimeTypes, ['application/vnd.code.tree.rocketbrain.project', 'text/uri-list', 'files']);
   await fs.mkdir(view.at('tool'), { recursive: true }); await fs.writeFile(view.at('tool/pom.xml'), '<project/>\n');
   view.steps.push(ok()); await drop([view.row('tool')], view.row('docs')); assert.deepEqual([view.asked[0].title, view.asked[0].heading, view.asked[0].folder.value], ['Move', `Move directory ${view.at('tool')}`, view.at('docs')]);
   assert.deepEqual([await exists(view.at('tool')), await view.read('docs/tool/pom.xml')], [false, '<project/>\n']);
@@ -218,6 +220,35 @@ test('rows that are dragged onto a folder open the Move window for it', async t 
   view.steps.push(undefined); await drop([view.row('docs/readme.md'), view.row('docs/Calc.java')], view.row('src/demo')); assert.equal(await exists(view.at('docs/readme.md')), true); assert.equal(view.asked.length, 4);
   await drop([view.row('docs/readme.md')], view.row('docs')); await drop([view.row('docs')], view.row('docs')); await drop([view.row('docs')], view.row('docs/tool')); await drop([{ contextValue: 'rocketbrain.project.libraries' }], view.row('docs')); await drop([view.row('docs')], { contextValue: 'rocketbrain.project.libraries' }); await drop([view.row('docs')], undefined);
   assert.deepEqual([view.asked.length, view.refusals], [4, []]);
+});
+
+test('Ctrl copies the rows that are dragged, and files from outside the program are copied into the folder they are dropped on', async t => {
+  const view = await host(t), outside = await fs.mkdtemp(path.join(os.tmpdir(), 'rb-outside-')); t.after(() => fs.rm(outside, { recursive: true, force: true }));
+  await fs.mkdir(path.join(outside, 'plans')); await fs.writeFile(path.join(outside, 'plans', 'roof.txt'), 'tiles\n'); await fs.writeFile(path.join(outside, 'Lamp.java'), 'package shelf;\n\npublic class Lamp {\n}\n');
+  let isCtrl = true; view.vscode.DataTransferItem = class { constructor(value) { this.value = value; } };
+  view.vscode.commands.executeCommand = (run => (id, ...args) => id === 'rocketbrain.desktop.dropWithCtrl' ? isCtrl : /project\.(?:move|copySelected|copyFromOutside)/u.test(id) ? view.run(id.split('.').at(-1), ...args) : run(id, ...args))(view.vscode.commands.executeCommand);
+  view.vscode.Uri.parse ??= text => view.vscode.Uri.file(decodeURIComponent(new URL(text).pathname).replace(/^\/([A-Za-z]:)/u, '$1'));
+  const drag = createProjectDrag(view.vscode), data = new Map(); drag.handleDrag([view.row('docs/readme.md')], data);
+  view.steps.push(ok()); await drag.handleDrop(view.row('src/app'), data); assert.deepEqual([view.asked[0].title, view.asked[0].folder.value], ['Copy', view.at('src/app')]);
+  assert.deepEqual([await exists(view.at('docs/readme.md')), await exists(view.at('src/app/readme.md'))], [true, true]);
+
+  const names = ['plans', 'Lamp.java'].map(name => path.join(outside, name)), list = names.map(name => pathToFileURL(name).href).join('\r\n');
+  const drop = async (target, isFiles = true) => { const item = isFiles ? { asFile: () => ({ name: 'plans' }) } : {}; await drag.handleDrop(target, new Map([['', item], ['text/uri-list', { asString: async () => list }]])); };
+  isCtrl = false; view.steps.push(ok()); await drop(view.row('src/app/Main.java')); assert.deepEqual([view.asked[1].heading, view.asked[1].folder.value], ['Copy specified files and directories', view.at('src/app')]);
+  assert.equal(await view.read('src/app/plans/roof.txt'), 'tiles\n'); assert.match(await view.read('src/app/Lamp.java'), /^package app;/u, 'a class gets the package of its new place');
+  assert.deepEqual([await exists(names[0]), await fs.readFile(names[1], 'utf8')], [true, 'package shelf;\n\npublic class Lamp {\n}\n'], 'they stay where they were');
+  // The addresses of a tab of an editor are no files, and a row that is no folder of the project takes nothing.
+  await drop(view.row('docs'), false); await drop({ contextValue: 'rocketbrain.project.libraries' }); await drop(undefined); assert.deepEqual([view.asked.length, view.refusals], [2, []]);
+});
+
+test('the rows of Files are dragged as those of the Project window are', async t => {
+  const view = await host(t); view.vscode.DataTransferItem = class { constructor(value) { this.value = value; } };
+  const sent = [], row = (name, kind) => ({ resourceUri: view.vscode.Uri.file(view.at(name)), contextValue: `rocketbrain.dbFiles.${kind}`, parent: {} }), drag = createProjectDrag({ ...view.vscode, commands: { executeCommand: async (...call) => { sent.push(call); } } }, 'rocketbrain.dbFiles');
+  assert.equal(drag.dropMimeTypes[0], 'application/vnd.code.tree.rocketbrain.dbfiles');
+  for (const target of [row('.', 'projectRoot'), row('src', 'directory'), row('src/app/Main.java', 'file.typed'), row('x.sql', 'console')]) {
+    const data = new Map(); drag.handleDrag([row('docs/readme.md', 'file.typed'), row('notes.sql', 'console')], data); await drag.handleDrop(target, data);
+  }
+  const moves = sent.filter(([id]) => id === 'rocketbrain.project.moveSelected'); assert.deepEqual(moves.map(([, , rows, to]) => [rows.length, path.normalize(to)]), [[1, path.normalize(view.at('.'))], [1, path.normalize(view.at('src'))], [1, path.normalize(view.at('src/app'))]]);
 });
 
 test('Paste copies what was copied and moves what was cut', async t => {

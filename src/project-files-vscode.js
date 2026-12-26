@@ -14,7 +14,8 @@ const { Stopped, createSafeDeleteSearch } = require('./safe-delete-vscode');
 
 const DIALOG = 'rocketbrain.desktop.projectItemDialog', REFUSE = 'rocketbrain.desktop.refusalDialog', CLIPBOARD = 'rocketbrain.desktop.fileClipboard';
 const FILE = 'rocketbrain.project.file', DIRECTORY = 'rocketbrain.project.directory';
-const FILES_ROW = /^rocketbrain\.dbFiles\.(?:file|directory|excludedFile|excludedDirectory)$/u;
+// A file row of Files says ".typed" when its file type is overridden.
+const FILES_ROW = /^rocketbrain\.dbFiles\.(?:file(?:\.typed)?|directory|excludedFile|excludedDirectory)$/u, FILES_ROOT = /^rocketbrain\.dbFiles\.(?:projectRoot|attachedRoot)$/u;
 const MAX_SOURCES = 5000;
 // The searches that were chosen: one class shares them with Safe Delete of the editor (src/java/refactoring-flows.js).
 const EDITOR_SEARCHES = 'rocketbrain.java.refactoring', SEARCHES = 'rocketbrain.project.safeDelete';
@@ -33,17 +34,28 @@ function createMoveGuard() {
   };
 }
 
-/** Rows of the Project view that are dragged onto a folder, or onto a file in it, ask for their new place in the Move window, as with F6. */
-function createProjectDrag(vscode) {
+/**
+ * Rows of the Project view, or of Files, that are dragged onto a folder, or onto a file in it, ask for their new place in the Move window, as with F6.
+ * With Ctrl held they are copied, and so is what comes from outside the program.
+ */
+function createProjectDrag(vscode, viewId = 'rocketbrain.project') {
   // The type the editor gives to what is dragged out of this view.
-  const DRAGGED = 'application/vnd.code.tree.rocketbrain.project', isFile = row => [FILE, DIRECTORY].includes(row?.contextValue) && localUri(row.resourceUri);
+  const DRAGGED = `application/vnd.code.tree.${viewId.toLowerCase()}`, isFile = row => ([FILE, DIRECTORY].includes(row?.contextValue) || FILES_ROW.test(row?.contextValue ?? '')) && localUri(row.resourceUri);
+  const isFolder = row => /irectory$/u.test(row.contextValue) || FILES_ROOT.test(row.contextValue), URIS = 'text/uri-list';
+  // Files of the desktop or of Windows Explorer. A tab or a row of another view that is dragged here has addresses, but no files.
+  async function fromOutside(data) {
+    let isFiles = false; for (const [, item] of data) if (item.asFile?.()) isFiles = true;
+    return !isFiles ? [] : String(await data.get(URIS)?.asString() ?? '').split(/\r?\n/u).filter(line => line && !line.startsWith('#')).map(line => vscode.Uri.parse(line)).filter(localUri).slice(0, 1000);
+  }
   return {
-    dragMimeTypes: [], dropMimeTypes: [DRAGGED],
+    dragMimeTypes: [], dropMimeTypes: [DRAGGED, URIS, 'files'],
     // The editor makes a text of what is dragged, which the rows of the tree with their parents and children are not made for.
     handleDrag(rows, data) { const files = rows.filter(isFile).map(({ resourceUri, contextValue }) => ({ resourceUri, contextValue })); if (files.length) data.set(DRAGGED, new vscode.DataTransferItem(files)); },
     async handleDrop(target, data) {
-      const dragged = data.get(DRAGGED)?.value; if (!isFile(target) || !Array.isArray(dragged)) return;
-      const to = target.contextValue === DIRECTORY ? target.resourceUri.fsPath : path.dirname(target.resourceUri.fsPath);
+      const dragged = data.get(DRAGGED)?.value; if (!isFile(target) && !(FILES_ROOT.test(target?.contextValue ?? '') && localUri(target.resourceUri))) return;
+      const to = isFolder(target) ? target.resourceUri.fsPath : path.dirname(target.resourceUri.fsPath);
+      if (!Array.isArray(dragged)) { const files = await fromOutside(data); if (files.length) await vscode.commands.executeCommand('rocketbrain.project.copyFromOutside', files, to); return; }
+      if (await vscode.commands.executeCommand('rocketbrain.desktop.dropWithCtrl') === true) { await vscode.commands.executeCommand('rocketbrain.project.copySelected', dragged[0], dragged, to); return; }
       // Nothing is asked for a row that is let go where it is, or in itself.
       const rows = dragged.filter(row => !same(path.dirname(row.resourceUri.fsPath), to) && !contained(row.resourceUri.fsPath, to));
       if (rows.length) await vscode.commands.executeCommand('rocketbrain.project.moveSelected', rows[0], rows, to);
@@ -367,9 +379,20 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
   }
 
   // ---- Copy ----
+  /** Files and directories that are not in the project, such as those dropped here from Windows Explorer. Their own place keeps them. */
+  async function copyFromOutside(files, to) {
+    if (disposed || typeof to !== 'string' || !Array.isArray(files)) return;
+    if (!vscode.workspace.isTrusted) throw Error('Trust the project before changing its files.');
+    const entries = [];
+    for (const uri of files.filter(localUri)) { const stat = await fs.stat(uri.fsPath).catch(() => undefined); if (stat) entries.push({ file: path.normalize(uri.fsPath), directory: stat.isDirectory() }); }
+    if (!entries.length) return;
+    return copyTargets(await targetsOf(topMost(entries), []), getMode() === 'database' ? [] : await sourceRoots(), to, true);
+  }
   async function copy(item, items, to) {
     const { targets, roots } = await chosen('Copy', item, items) ?? {};
-    if (!targets) return;
+    return targets && copyTargets(targets, roots, to);
+  }
+  async function copyTargets(targets, roots, to, allowExternalSource = false) {
     const [first] = targets;
     // One class has a dialog of its own (src/java/copy-class.js).
     if (targets.length === 1 && first.kind === 'type' && !to) return execute('rocketbrain.java.copy', vscode.Uri.file(first.file));
@@ -386,7 +409,7 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
         for (const each of names) if (await exists(path.join(directory, each))) throw Error(`'${each}' is already there.`);
         await vscode.workspace.saveAll(false);
         await fs.mkdir(directory, { recursive: true });
-        for (const [index, target] of targets.entries()) made.push(await copyProjectFile({ source: target.file, directory, name: names[index], roots: (vscode.workspace.workspaceFolders || []).map(folder => folder.uri.fsPath) }));
+        for (const [index, target] of targets.entries()) made.push(await copyProjectFile({ source: target.file, directory, name: names[index], allowExternalSource, roots: (vscode.workspace.workspaceFolders || []).map(folder => folder.uri.fsPath) }));
         await packagesOfCopies(made, roots);
         project.refresh();
         tellCreated(vscode, made.map(file => vscode.Uri.file(file)));
@@ -480,7 +503,8 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
   command('rocketbrain.project.safeDelete', goOn);
   command('rocketbrain.project.safeDeleteSelected', removeSafely);
   command('rocketbrain.project.moveSelected', (item, items, to) => move(item, items, typeof to === 'string' ? to : undefined));
-  command('rocketbrain.project.copySelected', (item, items) => copy(item, items));
+  command('rocketbrain.project.copySelected', (item, items, to) => copy(item, items, typeof to === 'string' ? to : undefined));
+  command('rocketbrain.project.copyFromOutside', copyFromOutside);
   freeCommand('rocketbrain.project.cutFiles', take(true));
   freeCommand('rocketbrain.project.copyFiles', take(false));
   command('rocketbrain.project.pasteFiles', paste);
