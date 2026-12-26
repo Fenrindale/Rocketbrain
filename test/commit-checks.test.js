@@ -87,6 +87,9 @@ test('the window waits with a commit that something was found for, and shows its
   const head = async () => (await git(repo.root, ['log', '-1', '--format=%s'])).trim(), notes = () => page.evaluate(() => window.notes.map(note => [note.kind, note.title, note.text, note.links])), link = title => page.evaluate(title => window.noteLinks.find(item => item.title === title).run(), title);
   const tick = name => page.locator('.rb-gitw-row, [role=treeitem]').filter({ hasText: name }).last().locator('input[type=checkbox]').click(), clear = () => page.evaluate(() => { window.notes = []; });
 
+  // A question that came up while the window was opening keeps the keyboard.
+  assert.deepEqual(await page.evaluate(async () => { const ask = document.createElement('div'), ok = document.createElement('button'); ask.setAttribute('aria-modal', 'true'); ask.append(ok); document.body.append(ask); ok.focus(); await window.committing.open({}); const kept = document.activeElement === ok; ask.remove(); await window.committing.open({}); return [kept, document.activeElement.className]; }), [true, 'rb-gitc-message']);
+
   // The options: what is on, a choice behind a link, and the popup that stays while its list is open.
   await page.click('[aria-label="Show Commit Options"]'); const label = id => page.$eval(`label[for="rb-gitc-option-${id}"]`, node => node.textContent), box = id => page.$eval(`#rb-gitc-option-${id}`, node => [node.checked, node.disabled]);
   assert.deepEqual([await box('reformat-code'), await box('analyze-code'), await box('update-copyright'), await box('run-advanced-checks-after-a-commit-is-done')], [[false, false], [true, false], [false, true], [true, false]]);

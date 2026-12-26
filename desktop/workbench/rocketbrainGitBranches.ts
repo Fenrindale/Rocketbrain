@@ -628,7 +628,9 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 		remove: value => ask<boolean>('shelfRemove', { value }), done: () => reload() });
 	node.append(page, shelf.node, stash.node); stash.node.hidden = shelf.node.hidden = true; say(); press(); ready();
 	// The message is chosen as a whole, so that typing starts a new one; one that was given stays.
-	const focus = () => { if (node.isConnected) { wantsFocus = false; message.focus(); if (!given) message.select(); } else wantsFocus = true; };
+	// A question that came up while the window was opening keeps the keyboard.
+	const isBelow = () => [...document.querySelectorAll('[aria-modal="true"]')].some(open => !open.contains(node));
+	const focus = () => { if (node.isConnected) { wantsFocus = false; if (isBelow()) return; message.focus(); if (!given) message.select(); } else wantsFocus = true; };
 	// A popup of the window closes with Escape, a press outside it, or the next popup.
 	const popup = (element: HTMLElement, place: () => void, first: HTMLElement, isOwn: (place: Element) => boolean = () => false) => {
 		closePopup?.(); host.root.append(element); place();
