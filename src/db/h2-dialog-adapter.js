@@ -3,7 +3,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
-const { examineJdbcDriver, runJdbc } = require('./jdbc');
+const { examineChosenDriver, runJdbc } = require('./jdbc');
 const { h2Profile, h2JdbcUrl, validJar } = require('./h2-jdbc-route');
 
 const storageKey = 'rocketbrain.h2.profiles.v1';
@@ -16,7 +16,7 @@ const selectedKinds = new Set(['TABLE', 'BASE TABLE']);
 
 function createH2DialogAdapter({ state, isTrusted = () => true, changed = () => {}, getJavaHome,
   approve = async () => false, approveSource = async () => false,
-  inspect = examineJdbcDriver, run = runJdbc, fileSystem = fs }) {
+  inspect = examineChosenDriver, run = runJdbc, fileSystem = fs }) {
   let disposed = false, active;
   let pending = Promise.resolve();
   const approvals = new Map();

@@ -117,6 +117,7 @@ Database Explorer
 
 - 테이블을 두 번 눌러 여는 것, 오른쪽 클릭 메뉴, Refresh가 PostgreSQL과 직접 넣은 드라이버의 데이터 소스에서도 된다.
 - Rename, Drop, Truncate Table, SQL Generator의 문장을 엔진의 말로 쓴다. 전에는 MySQL의 말로 써서 거절당했다. 엔진에 없는 선택은 창에 나오지 않는다.
+- 드라이버 JAR을 파일 창에서 골라도 데이터 소스가 남는다. Windows의 파일 창은 드라이브 문자를 소문자로 주는데(`d:\…`), 지금까지는 H2 데이터 소스가 저장한 뒤 목록에서 사라졌고 HSQLDB, Derby, Firebird, CockroachDB, ClickHouse는 맞는 JAR을 거절했다. 링크로 이어진 폴더의 JAR도 이제 쓸 수 있다.
 - 만든 정의를 다시 실행하면 모든 컬럼이 생긴다. 전에는 Derby에서 45개 가운데 24개, HSQLDB에서 54개 가운데 22개만 생겼다.
 - 정의에 외래 키의 ON DELETE와 ON UPDATE, 계산하는 컬럼, 해시 인덱스와 조건이 있는 인덱스가 들어간다. 250개가 넘는 컬럼과 긴 기본값도 잘리지 않는다.
 - 테이블 여러 개의 Drop, Truncate, Copy DDL은 연결 하나로 읽는다. 30개에 69초 걸리던 것이 3초쯤 걸린다. 오래 걸리면 진행 표시가 나오고 취소할 수 있다.

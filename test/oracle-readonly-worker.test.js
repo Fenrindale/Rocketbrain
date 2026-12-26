@@ -17,7 +17,7 @@ const executable = name => path.join(javaHome, 'bin', process.platform === 'win3
 
 test('owned Oracle fixture reaches JDBC worker only after a server read-only transaction',
   { skip: !javaHome }, async () => {
-    const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-oracle-read-'));
+    const folder = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), 'rocketbrain-oracle-read-'));
     const classes = path.join(folder, 'classes'), jar = path.join(folder, 'oracle-fixture.jar');
     try {
       await fs.mkdir(classes);

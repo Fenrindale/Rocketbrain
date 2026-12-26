@@ -41,7 +41,7 @@ process.stdin.on('data', chunk => {
 });
 `;
 
-const folder = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'rocketbrain-worker-answers-')), temp = path.join(folder, 'temp'), kept = path.join(folder, 'kept');
+const folder = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'rocketbrain-worker-answers-')), temp = path.join(folder, 'temp'), kept = path.join(folder, 'kept');
 const javaHome = path.join(folder, 'jdk'), jar = path.join(folder, 'driver.jar'), script = path.join(folder, 'driver-process.cjs');
 for (const directory of [temp, kept, path.join(javaHome, 'bin')]) fs.mkdirSync(directory, { recursive: true });
 fs.writeFileSync(path.join(kept, 'of-the-user.txt'), 'kept');

@@ -3,7 +3,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
-const { examineJdbcDriver, openJdbcSession } = require('./jdbc');
+const { examineChosenDriver, openJdbcSession } = require('./jdbc');
 const { derbyProfile, derbyLibraries, derbyDriverClass, derbyJdbcUrl } = require('./derby-jdbc-route');
 const { connectionValidationError } = require('./connection-test-diagnostics');
 
@@ -19,7 +19,7 @@ const assertEmbedded = profile => {
 
 function createDerbyDialogAdapter({ state, isTrusted = () => true, changed = () => {}, getJavaHome,
   approve = async () => false, approveSource = async () => false,
-  inspect = examineJdbcDriver, open = openJdbcSession, fileSystem = fs }) {
+  inspect = examineChosenDriver, open = openJdbcSession, fileSystem = fs }) {
   let disposed = false, active, pending = Promise.resolve();
   const approvals = new Map(), sourceApprovals = new Map();
   const trusted = () => {

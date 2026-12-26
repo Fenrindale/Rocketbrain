@@ -1,7 +1,7 @@
 'use strict';
 
 const { randomUUID } = require('node:crypto');
-const { examineJdbcDriver, runJdbc } = require('./jdbc');
+const { examineChosenDriver, runJdbc } = require('./jdbc');
 const { firebirdProfile, firebirdJdbcUrl, validJar } = require('./firebird-jdbc-route');
 const { connectionValidationError } = require('./connection-test-diagnostics');
 
@@ -14,7 +14,7 @@ const objectKinds = new Set(['TABLE', 'BASE TABLE', 'VIEW']);
 
 function createFirebirdDialogAdapter({ state, isTrusted = () => true, changed = () => {}, getJavaHome,
   approve = async () => false, approveSource = async () => false,
-  inspect = examineJdbcDriver, run = runJdbc }) {
+  inspect = examineChosenDriver, run = runJdbc }) {
   let disposed = false, active, pending = Promise.resolve(), connectGeneration = 0;
   const approvals = new Map(), sourceApprovals = new Map();
   const trusted = () => {

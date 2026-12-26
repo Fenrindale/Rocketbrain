@@ -133,6 +133,13 @@ async function examineJdbcDriver(file, driver, signal, libraries = []) {
   return { ...primary, driverClass: driver, libraries: additional, classpathFingerprint: classpathFingerprint(driver, artifacts) };
 }
 
+/** The same with the paths as they were chosen. The window of Windows gives a small drive letter, a folder may be a link or have a short name, and a
+ * data source is found again by the path it was saved with. The contents are compared at every start of the driver. */
+async function examineChosenDriver(file, driver, signal, libraries = []) {
+  const plan = await examineJdbcDriver(file, driver, signal, libraries);
+  return { ...plan, jar: file, libraries: plan.libraries.map((item, index) => ({ ...item, jar: libraries[index] })) };
+}
+
 async function javaExecutable(home, purpose = 'JDBC') {
   if (!localPath(home)) throw fail('JAVA', 'Configure an independent Rocketbrain Java JDK for ' + purpose + '.');
   try {
@@ -549,5 +556,5 @@ async function openJdbcSession({ javaHome, profile, credential, signal }) {
   }
 }
 
-module.exports = { examineJdbcDriver, runJdbc, openJdbcSession, namesFrom, readReport, reportQuery, inspectClasspath, credentials, classpathFingerprint, maxLibraries, javaExecutable,
+module.exports = { examineChosenDriver, examineJdbcDriver, runJdbc, openJdbcSession, namesFrom, readReport, reportQuery, inspectClasspath, credentials, classpathFingerprint, maxLibraries, javaExecutable,
   jvmLanguage, removeWorkerFolder, copyJdbcDriverArtifact: driverCopy };

@@ -2,7 +2,7 @@
 
 const { createHash, randomUUID } = require('node:crypto');
 const fs = require('node:fs/promises');
-const { examineJdbcDriver, openJdbcSession } = require('./jdbc');
+const { examineChosenDriver, openJdbcSession } = require('./jdbc');
 const { validatePostgreSqlQuery } = require('./postgresql-jdbc');
 const { cockroachProfile, cockroachJdbcUrl } = require('./cockroach-jdbc-route');
 
@@ -16,7 +16,7 @@ const tableKinds = new Set(['TABLE', 'BASE TABLE', 'VIEW']);
 
 function createCockroachDialogAdapter({ state, getJavaHome, isTrusted = () => true,
   changed = () => {}, approve = async () => false, approveSource = async () => false,
-  inspect = examineJdbcDriver, open = openJdbcSession }) {
+  inspect = examineChosenDriver, open = openJdbcSession }) {
   let disposed = false, active, pending = Promise.resolve();
   const driverApprovals = new Map(), sourceApprovals = new Map();
   const trusted = () => {
