@@ -2,6 +2,8 @@
 
 const { treePlace, placeValue } = require('./tree-place');
 
+const ROUNDS = 60;
+
 /** What is chosen in Database Explorer: the context keys of its toolbar and menus, and the commands of the keys that act on the chosen table. */
 function registerExplorerSelection(context, vscode, { state, sources, view, schemaTree, databaseTreeSelectionEvents, command }) {
   /** The chosen table or view. One of a saved data source counts in every schema and without a connection, as the tab of its rows connects by itself. */
@@ -31,10 +33,12 @@ function registerExplorerSelection(context, vscode, { state, sources, view, sche
       : row.kind === 'profile' || /-profile$/u.test(row.kind) ? 'source' : row.kind === 'group' ? '' : 'other');
     databaseTreeSelectionEvents.fire();
   }
-  // A refresh forgets the selected row until the view has asked for the rows again.
-  let selectionTimer;
-  context.subscriptions.push(view, view.onDidChangeActiveItem(publishTableSelection), ...view.onDidChangeSelection ? [view.onDidChangeSelection(publishTableSelection)] : [], view.onDidChangeVisibility(publishTableSelection),
-    schemaTree.onDidChangeTreeData(() => { publishTableSelection(); clearTimeout(selectionTimer); selectionTimer = setTimeout(publishTableSelection, 500); selectionTimer.unref?.(); }),
+  // A refresh forgets the selected row until the view has asked for the rows again, and nobody says when it has. A row that was chosen before is looked for until it is
+  // back, for half a minute at most: the toolbar would stay off beside a row that looks chosen, and a click on it changes nothing. It may be gone for good.
+  let selectionTimer, isChosen = Boolean(view.activeItem);
+  const lookAgain = rounds => { selectionTimer = setTimeout(() => { if (view.activeItem || rounds === ROUNDS || rounds === 0) publishTableSelection(); if (!view.activeItem && isChosen && rounds) lookAgain(rounds - 1); }, 500); selectionTimer.unref?.(); };
+  context.subscriptions.push(view, view.onDidChangeActiveItem(() => { isChosen = Boolean(view.activeItem); publishTableSelection(); }), ...view.onDidChangeSelection ? [view.onDidChangeSelection(publishTableSelection)] : [], view.onDidChangeVisibility(publishTableSelection),
+    schemaTree.onDidChangeTreeData(() => { isChosen ||= Boolean(view.activeItem); publishTableSelection(); clearTimeout(selectionTimer); lookAgain(ROUNDS); }),
     { dispose: () => clearTimeout(selectionTimer) });
   command('rocketbrain.openSelectedTable', () => {
     const item = selectedTable();
