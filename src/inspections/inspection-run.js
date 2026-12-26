@@ -8,7 +8,7 @@ const { SEVERITIES, shownInspections, toolState } = require('./profile');
 
 const ANNOTATOR = 'Annotator';
 // How a tree counts the problems of a level: "3 warnings", "1 weak warning".
-const LEVEL_WORDS = Object.freeze({ ERROR: ['error', 'errors'], WARNING: ['warning', 'warnings'], DEBUGGER_SUGGESTION: ['debugger suggestion', 'debugger suggestions'], 'WEAK WARNING': ['weak warning', 'weak warnings'],
+const LEVEL_WORDS = Object.freeze({ ERROR: ['error', 'errors'], WARNING: ['warning', 'warnings'], TODO: ['TODO', 'TODOs'], DEBUGGER_SUGGESTION: ['debugger suggestion', 'debugger suggestions'], 'WEAK WARNING': ['weak warning', 'weak warnings'],
   'SERVER PROBLEM': ['server problem', 'server problems'], GRAMMAR_ERROR: ['grammar error', 'grammar errors'], TYPO: ['typo', 'typos'], STYLE_SUGGESTION: ['style suggestion', 'style suggestions'], 'TEXT ATTRIBUTES': ['text attribute', 'text attributes'], INFO: ['info', 'info'] });
 const NAMES = problemTable(), ORDER = new Map(SEVERITIES.map(([name], index) => [name, index]));
 

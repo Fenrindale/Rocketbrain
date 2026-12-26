@@ -4149,6 +4149,59 @@
           "additionalProperties": { "type": "string", "maxLength": 40 },
           "description": "Version Control | Commit: the severity of the checks of the message (blank, body, subject); one that is not named is a warning."
         },
+        "rocketbrain.vcs.commit.reformat": {
+          "type": "boolean",
+          "default": false,
+          "description": "Version Control | Commit: the files of a commit are laid out before it."
+        },
+        "rocketbrain.vcs.commit.rearrange": {
+          "type": "boolean",
+          "default": false,
+          "description": "Version Control | Commit: the members of the Java files of a commit are put in order before it."
+        },
+        "rocketbrain.vcs.commit.optimizeImports": {
+          "type": "boolean",
+          "default": false,
+          "description": "Version Control | Commit: the imports of the Java files of a commit are put in order before it."
+        },
+        "rocketbrain.vcs.commit.cleanup": {
+          "type": "boolean",
+          "default": false,
+          "description": "Version Control | Commit: the fixes of Code Cleanup are made in the files of a commit before it."
+        },
+        "rocketbrain.vcs.commit.cleanupProfile": {
+          "type": "string",
+          "default": "",
+          "maxLength": 200,
+          "description": "Version Control | Commit: the inspection profile of Cleanup; without one, that of the project."
+        },
+        "rocketbrain.vcs.commit.analyze": {
+          "type": "boolean",
+          "default": true,
+          "description": "Version Control | Commit: the files of a commit are inspected, and errors in them and warnings on changed lines are told."
+        },
+        "rocketbrain.vcs.commit.analyzeProfile": {
+          "type": "string",
+          "default": "",
+          "maxLength": 200,
+          "description": "Version Control | Commit: the inspection profile of Analyze code; without one, that of the project."
+        },
+        "rocketbrain.vcs.commit.todo": {
+          "type": "boolean",
+          "default": true,
+          "description": "Version Control | Commit: TODOs on the lines a commit adds or changes are told."
+        },
+        "rocketbrain.vcs.commit.todoFilter": {
+          "type": "string",
+          "default": "",
+          "maxLength": 200,
+          "description": "Version Control | Commit: the filter of Check TODO; without one, every pattern counts."
+        },
+        "rocketbrain.vcs.commit.afterCommit": {
+          "type": "boolean",
+          "default": true,
+          "description": "Version Control | Commit: Analyze code and Check TODO run once the commit is made. Otherwise, and for Commit and Push, they run first and the commit waits when they find something."
+        },
         "rocketbrain.vcs.shelf.removeApplied": {
           "type": "boolean",
           "default": false,

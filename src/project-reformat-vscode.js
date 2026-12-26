@@ -70,34 +70,8 @@ function createFilesReformat(vscode, { filesSelection, isDisposed }) {
   return createReformat(vscode, { rows, isDisposed, mask: '*.sql', width: 574 });
 }
 
-function createReformat(vscode, { rows, isDisposed, mask: defaultMask, width }) {
-  const ask = request => vscode.commands.executeCommand('rocketbrain.desktop.projectItemDialog', request);
-  const trusted = () => { if (vscode.workspace.isTrusted !== true) throw Error('Trust the project before changing its files.'); };
-  // Include subdirectories is on for a directory with directories inside, and off and unavailable for one without, as in both originals.
-  async function nested(directory) {
-    const entries = await vscode.workspace.fs.readDirectory(directory);
-    return entries.some(([, type]) => type & vscode.FileType.Directory && !(type & vscode.FileType.SymbolicLink));
-  }
-  async function filesOf(chosen, { subdirectories = true, mask } = {}) {
-    const out = [], seen = new Set();
-    const add = uri => {
-      const key = uri.fsPath.toLowerCase();
-      if (seen.has(key)) return;
-      if (out.length >= MAX_FILES) throw Error(`More than ${MAX_FILES} files are chosen. Choose fewer.`);
-      seen.add(key); out.push(uri);
-    };
-    const visit = async (directory, depth) => {
-      const entries = await vscode.workspace.fs.readDirectory(directory);
-      for (const [name, type] of entries.sort((a, b) => a[0].localeCompare(b[0]))) {
-        const uri = vscode.Uri.joinPath(directory, name);
-        if (type & vscode.FileType.SymbolicLink) continue;
-        if (type & vscode.FileType.Directory) { if (subdirectories && depth < 32 && !SKIPPED.has(name)) await visit(uri, depth + 1); }
-        else if (type & vscode.FileType.File && (!mask || mask.test(name))) add(uri);
-      }
-    };
-    for (const row of chosen) if (row.directory) await visit(row.uri, 0); else add(row.uri);
-    return out;
-  }
+/** What lays out a document and what puts its imports in order, for the commands below and for the checks before a commit (src/vcs/commit-checks-vscode.js). */
+function createFileSteps(vscode, { isDisposed }) {
   // Nothing to change and nobody who could say are the same empty answer of the editor. Only the second is a failure: the engine of the
   // language could not do it, or there was none to ask.
   async function answered(document, answer, { failure, isAsked }) {
@@ -150,6 +124,38 @@ function createReformat(vscode, { rows, isDisposed, mask: defaultMask, width }) 
     });
     return { changed, failed, reason };
   }
+  return { answered, apply, organize, format, each };
+}
+
+function createReformat(vscode, { rows, isDisposed, mask: defaultMask, width }) {
+  const { organize, format, each } = createFileSteps(vscode, { isDisposed });
+  const ask = request => vscode.commands.executeCommand('rocketbrain.desktop.projectItemDialog', request);
+  const trusted = () => { if (vscode.workspace.isTrusted !== true) throw Error('Trust the project before changing its files.'); };
+  // Include subdirectories is on for a directory with directories inside, and off and unavailable for one without, as in both originals.
+  async function nested(directory) {
+    const entries = await vscode.workspace.fs.readDirectory(directory);
+    return entries.some(([, type]) => type & vscode.FileType.Directory && !(type & vscode.FileType.SymbolicLink));
+  }
+  async function filesOf(chosen, { subdirectories = true, mask } = {}) {
+    const out = [], seen = new Set();
+    const add = uri => {
+      const key = uri.fsPath.toLowerCase();
+      if (seen.has(key)) return;
+      if (out.length >= MAX_FILES) throw Error(`More than ${MAX_FILES} files are chosen. Choose fewer.`);
+      seen.add(key); out.push(uri);
+    };
+    const visit = async (directory, depth) => {
+      const entries = await vscode.workspace.fs.readDirectory(directory);
+      for (const [name, type] of entries.sort((a, b) => a[0].localeCompare(b[0]))) {
+        const uri = vscode.Uri.joinPath(directory, name);
+        if (type & vscode.FileType.SymbolicLink) continue;
+        if (type & vscode.FileType.Directory) { if (subdirectories && depth < 32 && !SKIPPED.has(name)) await visit(uri, depth + 1); }
+        else if (type & vscode.FileType.File && (!mask || mask.test(name))) add(uri);
+      }
+    };
+    for (const row of chosen) if (row.directory) await visit(row.uri, 0); else add(row.uri);
+    return out;
+  }
   // What became of the files: how many changed and how many could not be done, or why nothing was done.
   const say = ({ changed, failed, reason }, done, nothing) => {
     const text = changed ? `${done} ${changed} ${changed === 1 ? 'file' : 'files'}${failed ? `, ${failed} could not be done` : ''}` : failed ? reason : nothing;
@@ -200,4 +206,4 @@ function createReformat(vscode, { rows, isDisposed, mask: defaultMask, width }) 
   return { reformatCode, optimizeImports, filesOf, rows };
 }
 
-module.exports = { MAX_FILES, maskPattern, missingFormatter, missingImports, shownPath, createProjectReformat, createFilesReformat };
+module.exports = { MAX_FILES, maskPattern, missingFormatter, missingImports, shownPath, createFileSteps, createProjectReformat, createFilesReformat };

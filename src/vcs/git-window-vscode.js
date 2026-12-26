@@ -15,6 +15,7 @@ const selection = require('./git-selection-history');
 const shelf = require('./git-shelf');
 const patches = require('./git-patch');
 const changelists = require('./git-changelists');
+const { createCommitChecks } = require('./commit-checks-vscode');
 
 const REQUEST = 'rocketbrain.gitWindow.request', CHANGED = 'rocketbrain.desktop.gitWindowChanged', VIEW = 'rocketbrain.gitLog';
 const NONE = 'rocketbrain-no-revision', SHELF = 'rocketbrain-shelf', PATCHED = 'rocketbrain-patched';
@@ -25,7 +26,7 @@ const PREVIEW_LIMIT = 5 * 1024 * 1024;
 const CHANGES = ['mergeChanges', 'indexChanges', 'workingTreeChanges', 'untrackedChanges'];
 const isSameChanges = (lists, before) => lists.every((list, at) => list.length === before[at].length && list.every(({ uri, status }, index) => status === before[at][index].status && uri?.path === before[at][index].uri?.path));
 // What changes the files on the disk or takes them as they are there.
-const TAKES_FILES = { ops: new Set(['shelve', 'unshelve', 'createPatch', 'applyPatch', 'patchShelf', 'files']), actions: new Set(['checkout', 'newBranch', 'merge', 'rebase', 'checkoutRebase', 'pull', 'pullWith', 'mergeWith', 'rebaseWith', 'stash', 'unstash', 'add', 'rollback',
+const TAKES_FILES = { ops: new Set(['commitBefore', 'shelve', 'unshelve', 'createPatch', 'applyPatch', 'patchShelf', 'files']), actions: new Set(['checkout', 'newBranch', 'merge', 'rebase', 'checkoutRebase', 'pull', 'pullWith', 'mergeWith', 'rebaseWith', 'stash', 'unstash', 'add', 'rollback',
   'commitFiles', 'update', 'updateProject', 'cherryPick', 'revert', 'reset', 'undoCommit', 'reword', 'drop', 'squash', 'rebaseFrom', 'moveBack', 'abort', 'proceed', 'skip']) };
 const pad = (value, size = 2) => String(value).padStart(size, '0');
 const stamp = date => `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.${pad(date.getMilliseconds(), 3)}`;
@@ -42,6 +43,7 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
     if (console_.length > CONSOLE_LIMIT) console_.splice(0, console_.length - CONSOLE_LIMIT);
     notify('console');
   } });
+  const checks = createCommitChecks(vscode, { git: (root, args, options) => data.git(root, args, options), isJava: () => getMode() === 'intellij', isDisposed: () => disposed });
   // The originals write what is typed to the disk before Git works with the files, so that nothing on the screen is missing in a commit, a
   // stash or a shelf. A file of the commit that cannot be saved stops it.
   async function save(root, paths = []) {
@@ -276,9 +278,19 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
       const skipped = listed?.filter(path => !listed.some(folder => folder.endsWith('/') && path !== folder && path.startsWith(folder)));
       // The window draws so many of a group and says how many there are.
       const shown = list => list.slice(0, UNVERSIONED_LIMIT), totals = { unversioned: unversioned.length, ...skipped ? { ignored: skipped.length } : {} };
+      Object.assign(limits, { checks: checks.settings() });
       const lists = await changelists.read(runner(repo.root), repo.root, files, at);
       return { files, lists, unversioned: shown(unversioned), ...skipped ? { ignored: shown(skipped) } : {}, totals, last: last ? { author: last[0], message: last.slice(1).join('\0').replace(/\s+$/, '') } : null, limits, conflicts: merge.conflicts, merge: merge.message };
     },
+    // The checks around a commit (docs/desktop-05010-git-and-execute.md): before it, after it, the boxes of Show Commit Options, what their
+    // links choose from, and the list of what was found.
+    async commitBefore({ key, paths, push }) { const repo = await repository(key); for (const file of paths) absolute(repo.root, file); return checks.before(repo.root, { paths, push }); },
+    async commitAfter({ key, paths, id, push }) {
+      const repo = await repository(key); for (const file of paths) absolute(repo.root, file); return checks.after(repo.root, { paths, id: await actions.commitOf(repo.root, id), push });
+    },
+    commitOption({ name, value }) { return checks.set({ name, value }); },
+    commitChoices() { return checks.choices(); },
+    commitFound({ id, show }) { return show ? checks.show(id) : checks.drop(id); },
     // The changelists of the Commit tool window (docs/desktop-04570-commit-changelists.md). Files Git does not know are added before they go to
     // a list. A comment kept while the message is typed asks for no new reading of the changes.
     async changelist({ key, how, add = [], quiet = false, ...request }) {

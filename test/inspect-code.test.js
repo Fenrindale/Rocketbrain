@@ -202,3 +202,21 @@ test('the answer of the inspector is read line by line', () => {
   const answer = readInspection(['in\t3', 'owner\t1\t\tclass\tpublic\t\t0\t6\t7\tA', 'problem\tunused\t6\t7\t\t1\tNever used', 'fix\tDelete', 'edit\t0\t9\t', 'end', ''].join('\n')); assert.deepEqual(answer.files.get(3)[0].edits, [[0, 9, '']]); assert.equal(answer.files.get(3)[0].fix, 'Delete'); assert.equal(answer.owners.get(1).label, 'A');
   assert.throws(() => readInspection('in\t3\n'), /./u, 'an answer that breaks off');
 });
+
+test('the files of a commit: errors everywhere, warnings and TODOs on its lines, and the results only when somebody wants them', async t => {
+  const text = `${sample.replace('int right[] = left;', 'int right[] = left; // TODO turn it round')}// TODO an old one\n`;
+  const files = { 'src/shop/Shelf.java': text, 'src/shop/Broken.java': 'package shop;\nclass Broken { ?? }\n', 'src/shop/Fresh.java': 'package shop;\nclass Fresh { int some[]; } // FIXME name it\n', 'src/shop/Other.java': 'package shop;\nclass Other { int some[]; }\n' };
+  const view = world(t, files, { read: stand }), at = ['Shelf', 'Broken', 'Fresh'].map(name => view.at(`src/shop/${name}.java`)); view.vscode.workspace.getConfiguration = () => ({ get: (_name, usual) => usual });
+  // Fresh.java has no lines of its own: Git does not know it, so all of it is new.
+  const ask = more => view.run('commit', { do: 'check', files: at, lines: { [at[0]]: [[9, 9]], [at[1]]: [] }, analyze: true, todo: { filter: '' }, title: 'the files to commit', ...more }), report = await ask();
+  assert.deepEqual([report.counts, report.files.map(file => path.basename(file)).sort()], [{ WARNING: 2, ERROR: 1, TODO: 2 }, ['Broken.java', 'Fresh.java', 'Shelf.java']]); assert.equal(view.shown.length, 0, 'nothing opens by itself');
+  await view.run('commit', { do: 'show', id: report.id }); const shown = view.last(); assert.equal(shown.id, report.id);
+  assert.deepEqual(shown.files.map(file => [file.name, file.problems.map(item => `${item.line} ${item.id} ${item.level}`)]).sort(), [['Broken.java', ['2 Annotator ERROR']], ['Fresh.java', ['2 CStyleArrayDeclaration WARNING', '2 TODO TODO']], ['Shelf.java', ['9 CStyleArrayDeclaration WARNING', '9 TODO TODO']]]);
+  assert.deepEqual([shown.inspections.TODO.name, all(shown).filter(item => item.id === 'TODO').map(item => item.message).sort()], ['TODO', ['FIXME name it', 'TODO turn it round']]);
+  await assert.rejects(view.run('commit', { do: 'show', id: report.id }), /not there any more/u);
+  // Once more over the same files says the same; a filter, no analysis, nothing found, and what a profile is called.
+  await view.act({ do: 'rerun' }); assert.deepEqual(ids(view.last()), ids(shown));
+  view.vscode.workspace.getConfiguration = () => ({ get: (name, usual) => /todoFilters$/u.test(name) ? [{ name: 'Fixes', patterns: ['fixme'] }] : usual });
+  assert.deepEqual((await ask({ analyze: false })).counts, { TODO: 2 }); assert.deepEqual((await ask({ analyze: false, todo: { filter: 'Fixes' } })).counts, { TODO: 1 }); assert.deepEqual(await ask({ analyze: false, todo: undefined }), { counts: {} }); assert.deepEqual(await ask({ files: [at[0]], lines: { [at[0]]: [[1, 1]] } }), { counts: {} });
+  assert.deepEqual((await view.run('commit', { do: 'profiles' })).list.map(item => item.name), ['Default']); await assert.rejects(view.run('commit', { do: 'toString' }), /not known/u);
+});

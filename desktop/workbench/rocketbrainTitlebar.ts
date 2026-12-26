@@ -15105,7 +15105,7 @@ class RocketbrainWorkbench {
 		// Version Control > File Status Colors stages workbench.colorCustomizations for Git's file colors. Taking the last color out
 		// stages the saved value when nothing was saved, so it leaves no pending change; otherwise Apply removes the setting.
 		// Version Control > Commit stages the Git commit message checks of the Source Control input.
-		const commitPage = createCommitPage(this, { content, java: this.currentMode() === 'java', value: stagedValue, stage: stageValue, menu: (point, label, entries) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, entries); } });
+		const commitPage = createCommitPage(this, { content, java: this.currentMode() === 'java', value: stagedValue, stage: stageValue, choices: async () => { const answer = await this.commandService.executeCommand<any>('rocketbrain.gitWindow.request', { op: 'commitChoices' }); if (!answer?.value) throw Error(answer?.error); return answer.value; }, menu: (point, label, entries) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, entries); } });
 		// Version Control > Issue Navigation: its menu and dialogs go over the Settings dialog, which leaves Escape to them.
 		const issueNavigationPage = createIssueNavigationPage(this, {
 			content, java: this.currentMode() === 'java', layer: () => this.root, value: stagedValue, stage: stageValue,

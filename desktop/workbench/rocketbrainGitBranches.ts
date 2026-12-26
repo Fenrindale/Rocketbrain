@@ -195,7 +195,12 @@ export async function showGitFileRevisions(host: GitWindowHost, window: GitWindo
 // the commit.
 // The rest of the message part of Settings > Version Control > Commit: clear begins with an empty message, blank asks for an empty line
 // below the first one, show and wrap are the boxes of Limit body line, severity has the severity of each check that is not a warning.
-export interface GitCommitLimits { on: boolean; body: number; subject: number | null; clear?: boolean; blank?: boolean; show?: boolean; wrap?: boolean; severity?: Partial<Record<'blank' | 'body' | 'subject', string>> }
+export interface GitCommitLimits { on: boolean; body: number; subject: number | null; clear?: boolean; blank?: boolean; show?: boolean; wrap?: boolean; severity?: Partial<Record<'blank' | 'body' | 'subject', string>>; checks?: GitCommitChecks }
+// The checks around a commit (src/vcs/commit-checks-vscode.js): the boxes, and what the links behind them chose; an empty choice is the
+// profile of the project or every TODO.
+export interface GitCommitChecks { reformat: boolean; rearrange: boolean; optimizeImports: boolean; cleanup: boolean; analyze: boolean; todo: boolean; afterCommit: boolean; cleanupProfile: string; analyzeProfile: string; todoFilter: string }
+export interface GitCommitChoices { profiles: { key: string; name: string; current: boolean }[]; filters: string[] }
+interface GitCommitFound { isStopped?: boolean; id?: string; text?: string }
 // conflicts: the files a merge left unmerged; merge: the message Git keeps for the merge that runs (docs/desktop-03830-git-merge-state.md).
 interface GitCommitChanges { files: GitFile[]; unversioned: string[]; ignored?: string[]; totals?: { unversioned: number; ignored?: number }; last: { author: string; message: string } | null; limits?: GitCommitLimits; conflicts?: string[]; merge?: string | null; lists?: GitChangelist[] }
 // The lines of a message past Settings > Version Control > Commit: Limit body line and Limit subject line. Without a limit of its
@@ -453,13 +458,23 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 	};
 	const later = () => { view.clearTimeout(waiting); waiting = view.setTimeout(() => void reload(), 300); };
 	// The checked files, the message and Amend go to Git; the unversioned ones are added first.
-	const run = async (push: boolean) => {
+	const run = async (push: boolean, isAnyway = false) => {
 		const files = chosen(), text = message.value, amending = amend.checked;
 		if (!text.trim()) { say(files.length || amending ? 'Specify commit message' : 'Select files to commit and specify commit message'); return; }
 		if (!files.length && !amending) { say('Select files to commit'); return; }
 		say(); commit.disabled = commitPush.disabled = true;
+		const paths = files.map(file => file.path), show = (id: string) => void ask('commitFound', { id, show: true }).catch(failure => host.notify('error', 'The results could not be shown', (failure as Error).message));
+		let made: { id?: string } | undefined;
 		try {
-			await ask('action', { name: 'commitFiles', args: { paths: files.flatMap(file => file.previous ? [file.path, file.previous] : [file.path]), add: files.filter(file => file.status === '?').map(file => file.path), message: text, amend: amending,
+			// What puts the files in order works before the commit, and the checks as well if they are not left for afterwards. A commit that
+			// something was found for waits for the user.
+			const found = isAnyway || !files.length ? undefined : await ask<GitCommitFound>('commitBefore', { paths, push });
+			if (found?.isStopped) return;
+			if (found?.text) {
+				const { id } = found; let isUsed = false; const once = (work: () => void) => () => { if (!isUsed) { isUsed = true; work(); } };
+				host.notify('warning', amending ? 'Amend checks failed' : 'Commit checks failed', found.text, [{ title: amending ? 'Amend Anyway' : 'Commit Anyway', run: once(() => void run(push, true)) }, ...id ? [{ title: 'Show details', run: () => show(id) }] : []]); return;
+			}
+			made = await ask<{ id?: string }>('action', { name: 'commitFiles', args: { paths: files.flatMap(file => file.previous ? [file.path, file.previous] : [file.path]), add: files.filter(file => file.status === '?').map(file => file.path), message: text, amend: amending,
 				...commitAuthor.trim() ? { author: commitAuthor.trim() } : {}, signoff: signOff } });
 		} catch (failure) { host.notify('error', 'Commit failed', (failure as Error).message); return; }
 		finally { commit.disabled = commitPush.disabled = false; }
@@ -470,6 +485,10 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 		// Amend gives the message from before it back; a commit ends the message of the changelist.
 		if (amending) { amend.checked = false; message.value = activeList().comment; } else { message.value = ''; typed = true; await keep(); }
 		tree.checked.clear(); before = new Set(); await reload();
+		// Nobody waits for these: they tell of themselves when they found something.
+		if (made?.id && paths.length && !isAnyway) void ask<GitCommitFound>('commitAfter', { paths, id: made.id, push }).then(({ id, text: words }) => {
+			if (id) host.notify('warning', 'Commit contains problems', words, [{ title: 'Show details', run: () => show(id) }, { title: 'Ignore', run: () => void ask('commitFound', { id }).catch(() => undefined) }]);
+		}, failure => host.notify('error', 'The commit could not be checked', (failure as Error).message));
 		if (push) await window.actions.push();
 	};
 	amend.type = 'checkbox'; amend.id = 'rb-gitc-amend'; amendLabel.htmlFor = amend.id; amend.setAttribute('aria-label', 'Amend');
@@ -611,12 +630,12 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 	// The message is chosen as a whole, so that typing starts a new one; one that was given stays.
 	const focus = () => { if (node.isConnected) { wantsFocus = false; message.focus(); if (!given) message.select(); } else wantsFocus = true; };
 	// A popup of the window closes with Escape, a press outside it, or the next popup.
-	const popup = (element: HTMLElement, place: () => void, first: HTMLElement) => {
+	const popup = (element: HTMLElement, place: () => void, first: HTMLElement, isOwn: (place: Element) => boolean = () => false) => {
 		closePopup?.(); host.root.append(element); place();
 		const close = () => { element.remove(); document.removeEventListener('pointerdown', outside, true); if (closePopup === close) closePopup = undefined; };
-		const outside = (event: Event) => { if (!element.contains(event.target as Node)) close(); };
+		const outside = (event: Event) => { if (!element.contains(event.target as Node) && !isOwn(event.target as Element)) close(); };
 		element.addEventListener('keydown', event => { if (event.key !== 'Escape') return; event.preventDefault(); event.stopPropagation(); close(); message.focus(); });
-		document.addEventListener('pointerdown', outside, true); endWithFocus(element, close, () => message.focus()); closePopup = close; first.focus(); return close;
+		document.addEventListener('pointerdown', outside, true); endWithFocus(element, close, () => message.focus(), isOwn); closePopup = close; first.focus(); return close;
 	};
 	// Commit Message History stands on the message box at its left edge. Typing filters the messages; Enter or a click puts one in the box.
 	const showHistory = () => {
@@ -645,8 +664,8 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 		box.append(filter, items); fill();
 		const close = popup(box, place, filter);
 	};
-	// Show Commit Options stands on the button at its left edge. Author and Sign-off commit go to Git; the checks keep the marks the
-	// original shows and are off (_local/qa-0351/observed.md).
+	// Show Commit Options stands on the button at its left edge. Author and Sign-off commit go to Git; the checks are the settings of
+	// Version Control > Commit. Three rows have nothing behind them yet and are off.
 	const showOptions = () => {
 		const java = host.mode() === 'java', box = gitPart(document, 'div', 'rb-gitc-options');
 		box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Commit Options');
@@ -654,19 +673,39 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 		const choice = (text: string, checked: boolean, link?: string, on = false) => {
 			const row = gitPart(document, 'div', 'rb-gitc-options-row'), input = gitPart(document, 'input') as HTMLInputElement, label = gitPart(document, 'label', '', text);
 			input.type = 'checkbox'; input.checked = checked; input.disabled = !on; input.id = `rb-gitc-option-${text.replace(/\W+/g, '-').toLowerCase()}`; label.htmlFor = input.id; row.append(input, label);
-			if (link) { const go = gitPart(document, 'button', 'rb-gitc-link', link) as HTMLButtonElement; go.type = 'button'; go.disabled = true; row.append(go); }
-			return { row, input };
+			let go: HTMLButtonElement | undefined; if (link) { go = gitPart(document, 'button', 'rb-gitc-link', link) as HTMLButtonElement; go.type = 'button'; go.disabled = true; row.append(go); }
+			return { row, input, label, go };
+		};
+		// A box that is a setting, and the choice behind its link.
+		const kept = changes.limits?.checks, save = async (name: keyof GitCommitChecks, value: boolean | string) => {
+			try { const now = await ask<GitCommitChecks>('commitOption', { name, value }); if (changes.limits) changes.limits.checks = now; Object.assign(kept!, now); } catch (failure) { host.notify('error', 'The option could not be saved', (failure as Error).message); }
+		};
+		const bound = (text: string, name: 'reformat' | 'rearrange' | 'optimizeImports' | 'cleanup' | 'analyze' | 'todo' | 'afterCommit', link?: string) => {
+			const made = choice(text, kept ? kept[name] : name === 'analyze' || name === 'todo' || name === 'afterCommit', link, !!kept);
+			made.input.addEventListener('change', () => void save(name, made.input.checked)); return made;
+		};
+		const pick = ({ go, label }: { go?: HTMLButtonElement; label: HTMLElement }, name: 'cleanupProfile' | 'analyzeProfile' | 'todoFilter', words: (chosen: string) => string) => {
+			if (!go || !kept) return; go.disabled = false; let choices: Promise<GitCommitChoices> | undefined;
+			const rows = async () => { const { profiles, filters } = await (choices ??= ask<GitCommitChoices>('commitChoices')); return name === 'todoFilter' ? [{ key: '', title: 'Show All' }, ...filters.map(filter => ({ key: filter, title: filter }))] : profiles.map(profile => ({ key: profile.current ? '' : profile.key, title: profile.name })); };
+			const draw = async () => { const chosen = kept[name] ? (await rows()).find(row => row.key === kept[name])?.title : undefined; label.textContent = words(chosen ?? ''); };
+			if (kept[name]) void draw().catch(() => undefined);
+			go.addEventListener('click', () => void rows().then(list => {
+				const at = go.getBoundingClientRect(), chosen = list.some(row => row.key === kept[name]) ? kept[name] : '';
+				if (box.isConnected) host.menu({ x: at.left, y: at.bottom + 2 }, go.textContent!, list.map(row => ({ title: row.title, checked: row.key === chosen, run: () => void save(name, row.key).then(draw).catch(() => undefined) })));
+			}, failure => host.notify('error', 'The choices could not be read', (failure as Error).message)));
 		};
 		const who = gitPart(document, 'div', 'rb-gitc-options-author'), whoLabel = gitPart(document, 'label', '', 'Author:'), whoInput = gitPart(document, 'input') as HTMLInputElement;
 		whoInput.id = 'rb-gitc-option-author'; whoLabel.htmlFor = whoInput.id; whoInput.value = commitAuthor; whoInput.spellcheck = false; whoInput.addEventListener('input', () => { commitAuthor = whoInput.value; }); who.append(whoLabel, whoInput);
 		const sign = choice('Sign-off commit', signOff, undefined, true);
 		sign.row.title = 'Ends the message with a Signed-off-by line for the name and e-mail Git commits with'; sign.input.addEventListener('change', () => { signOff = sign.input.checked; });
-		const checks = java ? [choice('Reformat code', false), choice('Rearrange code', false), choice('Optimize imports', false), choice('Cleanup', false, 'Choose profile'), choice('Check malicious dependencies', false), choice('Update copyright', false)]
-			: [choice('Reformat code', false), choice('Cleanup', false, 'Choose profile')];
+		const cleanup = bound('Cleanup', 'cleanup', 'Choose profile'), analyze = bound('Analyze code', 'analyze', 'Choose profile'), todo = bound('Check TODO', 'todo', 'Configure');
+		pick(cleanup, 'cleanupProfile', name => name ? `Cleanup with '${name}' profile` : 'Cleanup'); pick(analyze, 'analyzeProfile', name => name ? `Analyze code with '${name}' profile` : 'Analyze code'); pick(todo, 'todoFilter', name => name ? `Check TODO (${name})` : 'Check TODO');
+		const checks = java ? [bound('Reformat code', 'reformat'), bound('Rearrange code', 'rearrange'), bound('Optimize imports', 'optimizeImports'), cleanup, choice('Check malicious dependencies', false), choice('Update copyright', false)]
+			: [bound('Reformat code', 'reformat'), cleanup];
 		box.append(section('Git'), who, sign.row, section('Commit Checks'), ...checks.map(item => item.row), section('Advanced Commit Checks'),
-			choice('Analyze code', true, 'Choose profile').row, choice('Check TODO', true, 'Configure').row, choice('Run Configuration', false, 'Choose configuration').row,
-			gitPart(document, 'div', 'rb-gitc-options-line'), choice('Run advanced checks after a commit is done', true).row, gitPart(document, 'div', 'rb-gitc-options-note', 'A failed check does not stop the commit'));
-		popup(box, () => { const gear = options.getBoundingClientRect(); box.style.left = `${Math.max(8, Math.min(gear.left, view.innerWidth - box.offsetWidth - 8))}px`; box.style.top = `${Math.max(8, gear.top - box.offsetHeight)}px`; }, sign.input);
+			analyze.row, todo.row, choice('Run Configuration', false, 'Choose configuration').row,
+			gitPart(document, 'div', 'rb-gitc-options-line'), bound('Run advanced checks after a commit is done', 'afterCommit').row, gitPart(document, 'div', 'rb-gitc-options-note', 'A failed check does not stop the commit'));
+		popup(box, () => { const gear = options.getBoundingClientRect(); box.style.left = `${Math.max(8, Math.min(gear.left, view.innerWidth - box.offsetWidth - 8))}px`; box.style.top = `${Math.max(8, gear.top - box.offsetHeight)}px`; }, sign.input, place => !!place.closest?.('.rb-tool-window-context-menu'));
 	};
 	// The Commit, Shelf and Stash tabs stand in place of the name of the tool window while the repository has shelves or stashes;
 	// without them the window has its name only (IntelliJ IDEA 2026.3 with and without a stash, and with a shelf).

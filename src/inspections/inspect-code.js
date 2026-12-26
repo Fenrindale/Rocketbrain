@@ -15,6 +15,8 @@ const { statementAround, suppressEdit: suppressSqlEdit } = require('./sql/suppre
 const { SQL_CHECKS } = require('./sql-checks');
 const { sqlFiles } = require('./sql-files');
 const { levelOf } = require('./sql-live');
+const { scanTodoText } = require('../db/todo-model');
+const { normalizedSettings } = require('../db/todo-vscode');
 
 // Inspect Code…, Run Inspection by Name…, Code Cleanup…, Silent Code Cleanup and View Offline Inspection Results…
 // (docs/desktop-03330-inspect-code.md): asks for the scope, lets the inspections of the profile run over its files and hands the result
@@ -22,9 +24,10 @@ const { levelOf } = require('./sql-live');
 // inspections (sql-live.js), other languages through the checks that an open file gets.
 
 const COMMANDS = Object.freeze({ inspect: 'rocketbrain.java.inspectCode', byName: 'rocketbrain.java.runInspection', cleanup: 'rocketbrain.java.codeCleanup', silent: 'rocketbrain.java.silentCodeCleanup',
-  offline: 'rocketbrain.java.offlineInspections', act: 'rocketbrain.java.inspections.act' });
+  offline: 'rocketbrain.java.offlineInspections', act: 'rocketbrain.java.inspections.act', commit: 'rocketbrain.java.inspections.commit' });
 const ASK = 'rocketbrain.desktop.inspections.ask', FIND = 'rocketbrain.desktop.inspections.find', SHOW = 'rocketbrain.desktop.inspections.show', ASK_EXPORT = 'rocketbrain.desktop.inspections.export';
-const MOST_PROBLEMS = 20_000, MOST_TEXTS = 2000, MOST_OTHERS = 400, MOST_OUTSIDE = 2000, MOST_FILE = 4 * 1024 * 1024, AT_ONCE = 40, PASSES = 8;
+const MOST_PROBLEMS = 20_000, MOST_TEXTS = 2000, MOST_OTHERS = 400, MOST_OUTSIDE = 2000, MOST_FILE = 4 * 1024 * 1024, AT_ONCE = 40, PASSES = 8, MOST_KEPT = 5;
+const TODO = 'TODO', MOST_WAIT = 30_000;
 const OTHERS = /\.(?:json|jsonc|css|scss|less|jsx?|mjs|cjs|tsx?|mts|cts|md|markdown|sql)$/iu, SCRIPTS = /\.(?:jsx?|mjs|cjs|tsx?|mts|cts)$/iu, NAMING = /\.(?:xml|ya?ml|properties|factories|imports)$/iu;
 const count = (number, one, many = `${one}s`) => `${number} ${number === 1 ? one : many}`;
 
@@ -36,8 +39,8 @@ function maskTest(value) {
   return name => (!yes.length || yes.some(rule => rule.test.test(name))) && !rules.some(rule => rule.not && rule.test.test(name));
 }
 
-/** engine: () => { javaHome, serverPath }; inspections: what registerInspections answers. */
-function registerInspectCode(context, vscode, { java, inspections, output, read = inspectJava, engine = bundledEngine, settle = 900, git }) {
+/** engine: () => { javaHome, serverPath }; inspections: what registerInspections answers; live: the inspections of open Java files (java-live.js). */
+function registerInspectCode(context, vscode, { java, inspections, live, output, read = inspectJava, engine = bundledEngine, settle = 900, git }) {
   const runs = new Map(), subscriptions = [], modeNow = () => inspections.mode?.() ?? 'java', rows = new Map([...catalog('database'), ...catalog('java')].map(row => [row.id, row]));
   const names = Object.entries(problemTable()).filter(([code]) => code.startsWith('java:')).map(([code, id]) => [code.slice(5), id]);
   // The tabs outlive the extension when it starts again, so the numbers go on from the time.
@@ -97,6 +100,24 @@ function registerInspectCode(context, vscode, { java, inspections, output, read 
     return found;
   }
 
+  // Java as the editor reads it: each file by itself, with the errors of the engine. The files of a commit are read this way.
+  async function liveProblems(files, tools, signal, progress) {
+    const found = new Map(), wanted = files.filter(file => /\.java$/iu.test(file)); let done = 0;
+    for (const file of wanted) {
+      signal?.throwIfAborted?.();
+      try {
+        const document = await vscode.workspace.openTextDocument(vscode.Uri.file(file)), state = await live.inspect(document, MOST_WAIT);
+        // Here the number of a declaration is its place in the list; reported() asks for them by numbers from 1.
+        const owners = new Map((state?.file.owners ?? []).map((owner, index) => [index + 1, { ...owner, up: owner.up === undefined ? undefined : owner.up + 1 }]));
+        const problems = (state?.file.problems ?? []).filter(item => tools[item.id] && !item.isOffered).map(({ level: _level, ...item }) => ({ ...item, owner: item.owner === undefined ? undefined : item.owner + 1 }));
+        for (const item of vscode.languages.getDiagnostics(document.uri)) if (item.severity === vscode.DiagnosticSeverity.Error && item.source === 'Java') problems.push({ id: 'java:', level: 'ERROR', message: item.message, start: document.offsetAt(item.range.start), end: document.offsetAt(item.range.end) });
+        found.set(key(file), { problems, owners, isText: true });
+      } catch (error) { note(error); }
+      progress?.(++done, wanted.length);
+    }
+    return found;
+  }
+
   // The other languages are checked when a file is open, so each is opened without being shown, and its problems are taken once they rest.
   async function openProblems(files, signal, progress) {
     const { isSql } = sqlFiles(context, vscode), found = new Map(), chosen = files.filter(file => OTHERS.test(file) || isSql(file)).slice(0, MOST_OTHERS);
@@ -139,11 +160,11 @@ function registerInspectCode(context, vscode, { java, inspections, output, read 
   }
 
   // One file of the result: its problems in the order of the text, with the declarations they stand in.
-  async function reported(file, modules, problems, owners, state) {
+  async function reported(file, modules, problems, owners, state, isText = false) {
     let text; try { text = await textOf(file); } catch { return undefined; }
     const report = new InspectedFile(written(file), text), numbers = new Map();
     // The inspector counts the mark at the start of some files as a character.
-    const mark = owners && (await fs.promises.readFile(file, 'utf8').catch(() => '')).charCodeAt(0) === 0xfeff ? 1 : 0;
+    const mark = owners && !isText && (await fs.promises.readFile(file, 'utf8').catch(() => '')).charCodeAt(0) === 0xfeff ? 1 : 0;
     const place = owner => {
       const about = owner && owners.get(owner); if (!about) return undefined;
       const name = `${about.kind} ${about.start} ${about.end}`; if (numbers.has(name)) return numbers.get(name);
@@ -165,13 +186,13 @@ function registerInspectCode(context, vscode, { java, inspections, output, read 
   }
 
   // The problems of a scope with one profile. cleanup: only the inspections whose fixes Code Cleanup applies.
-  async function inspect(request, { signal, progress, cleanup = false } = {}) {
+  async function inspect(request, { signal, progress, cleanup = false, isLive = false } = {}) {
     await vscode.workspace.saveAll?.(false);
     const modules = await modulesNow(), fits = request.mask ? maskTest(request.mask) : undefined; signal?.throwIfAborted?.();
     const files = (await scopeFiles(request.scope, request.tests, modules)).filter(file => !fits || fits(path.basename(file)));
     const { tools, order } = wantedTools(inspections.profileOf(request.profile), modeNow(), { only: request.only, cleanup });
     if (tools[request.only] && request.options) tools[request.only] = withOptions(request.only, tools[request.only], request.options);
-    const javaFound = await javaProblems(files, modules, tools, signal, (done, total) => progress?.(`${done} of ${total} Java files`)); signal?.throwIfAborted?.();
+    const javaFound = await (isLive ? liveProblems(files, tools, signal, (done, total) => progress?.(`${done} of ${total} Java files`)) : javaProblems(files, modules, tools, signal, (done, total) => progress?.(`${done} of ${total} Java files`))); signal?.throwIfAborted?.();
     const scopes = new Map();
     if (Object.values(tools).some(tool => tool.scopes.length)) {
       const uris = files.map(file => String(vscode.Uri.file(file)));
@@ -193,13 +214,37 @@ function registerInspectCode(context, vscode, { java, inspections, output, read 
         if (level === 'TEXT ATTRIBUTES' && !request.only) return undefined; // Only colours the editor: every counter of a loop would be a line of the list.
         if (total >= MOST_PROBLEMS) { more = true; return undefined; }
         total++; return level;
-      });
+      }, own?.isText);
       if (report) result.push(report);
     }
     return { files: result, inspected: files.length, more };
   }
 
+  /** The files of a commit: the errors in them, the warnings on the lines it changed, and the TODOs it brings. Weaker marks say nothing here, as in the originals. */
+  async function inspectCommit(request, how) {
+    const { lines, analyze, todo } = request.commit, { files } = request.scope, { current } = await inspections.profileList(), profile = request.profile || current;
+    const found = analyze ? await inspect({ ...request, profile }, { ...how, isLive: Boolean(live) && profile === current }) : { files: [], inspected: files.length, more: false };
+    // Lines of a new file are not told: all of them are.
+    const isChanged = (file, from, to) => { const own = lines[key(file)]; return !own || own.some(([first, end]) => first <= to && from <= end); };
+    for (const file of found.files) {
+      const starts = file.lines(); file.problems = file.problems.filter(item => { const { line, endLine } = file.place(item, starts); return item.level === 'ERROR' || item.level === 'WARNING' && isChanged(file.path, line, endLine); });
+    }
+    if (todo) {
+      const { patterns, filters, multiline } = normalizedSettings(vscode), filter = filters.find(item => item.name === todo.filter);
+      const named = await execute('rocketbrain.project.findModules') ?? [], modules = (named.length ? named : folders()).map(item => ({ ...item, sources: [], uses: [] }));
+      for (const file of files) {
+        let text; try { text = await textOf(file); } catch { continue; } const starts = [0]; for (let at = text.indexOf('\n'); at >= 0; at = text.indexOf('\n', at + 1)) starts.push(at + 1);
+        const items = scanTodoText(text, path.basename(file), patterns, { multiline, ...filter ? { filterPatternIds: new Set(filter.patterns) } : {} }).filter(item => isChanged(file, item.line, item.line))
+          .map(item => { const start = starts[item.line - 1] + item.column - 1, [first] = item.text.split('\n'); return { id: TODO, message: first, start, end: start + first.length }; });
+        if (!items.length) continue; const report = await reported(file, modules, items, undefined, () => 'TODO'), known = found.files.find(item => key(item.path) === key(file));
+        if (known) known.problems.push(...report.problems); else found.files.push(report);
+      }
+    }
+    found.files = found.files.filter(file => file.problems.length); return found;
+  }
+
   const aboutOf = id => {
+    if (id === TODO) return { name: 'TODO', group: 'General', help: 'A TODO on a line that the commit adds or changes.' };
     if (id === ANNOTATOR) return { name: 'Annotator', group: 'General', help: 'Reports errors that keep the code from being compiled or read.' };
     const row = rows.get(id); return { name: row?.name ?? id, group: row?.group ?? 'General', language: row?.language, help: CHECKS[id]?.help ?? '' };
   };
@@ -215,7 +260,7 @@ function registerInspectCode(context, vscode, { java, inspections, output, read 
           const owner = file.owners[item.owner], { member, type } = suppressPlaces(file, item);
           return { number: item.number, id: item.id, level: item.level, message: item.message, owner: item.owner, ...file.place(item, starts), ...item.edits ? { fixes: waysOf(item).map(way => way.fix) } : {},
             // A declaration that nothing uses is a row of its own.
-            ...item.id === 'unused' && owner?.start === item.start ? { isMember: true } : {}, ...!run.isOffline && item.id !== ANNOTATOR && (member || type || item.quiet) ? { quiet: item.quiet ?? [...member ? [member.kind] : [], ...type ? ['class'] : []] } : {} };
+            ...item.id === 'unused' && owner?.start === item.start ? { isMember: true } : {}, ...!run.isOffline && item.id !== ANNOTATOR && item.id !== TODO && (member || type || item.quiet) ? { quiet: item.quiet ?? [...member ? [member.kind] : [], ...type ? ['class'] : []] } : {} };
         }) };
     });
     return { id: run.id, title: run.title, project: projectName(), profile: run.profile, ...run.request?.only ? { only: run.request.only } : {}, ...run.isOffline ? { isOffline: true } : {}, inspections: used, words: LEVEL_WORDS, files, ...run.more ? { more: true } : {} };
@@ -230,7 +275,7 @@ function registerInspectCode(context, vscode, { java, inspections, output, read 
   // A text that is typed in is looked up in every report that is open.
   const list = report => { report.byPath = new Map(); for (const file of report.files) report.byPath.set(key(file.path), [...report.byPath.get(key(file.path)) ?? [], file]); };
   async function run(report) {
-    const found = await withProgress('Inspecting code…', how => inspect(report.request, how)); if (!found || disposed) return undefined;
+    const found = await withProgress('Inspecting code…', how => report.request.commit ? inspectCommit(report.request, how) : inspect(report.request, how)); if (!found || disposed) return undefined;
     list(Object.assign(report, found, { next: 1 }));
     if (!report.files.length) {
       const about = report.request.only ? `'${rows.get(report.request.only).name}' found nothing.` : 'No problems found.';
@@ -294,7 +339,7 @@ function registerInspectCode(context, vscode, { java, inspections, output, read 
     return done;
   }
 
-  async function cleanUp(request) {
+  async function cleanUp(request, { isQuiet = false } = {}) {
     const changed = new Set(); let fixed = 0;
     const isDone = await withProgress('Cleaning up code…', async how => {
       // A fix can make room for the next one.
@@ -305,9 +350,28 @@ function registerInspectCode(context, vscode, { java, inspections, output, read 
       }
       await vscode.workspace.saveAll?.(false); return true;
     });
-    if (isDone) void vscode.window.showInformationMessage(fixed ? `Code cleanup fixed ${count(fixed, 'problem')} in ${count(changed.size, 'file')}.` : `Nothing to clean up in ${inWords(request.scope)}.`);
-    return fixed;
+    if (isDone && !isQuiet) void vscode.window.showInformationMessage(fixed ? `Code cleanup fixed ${count(fixed, 'problem')} in ${count(changed.size, 'file')}.` : `Nothing to clean up in ${inWords(request.scope)}.`);
+    return isDone ? fixed : undefined;
   }
+  // The checks around a commit (src/vcs/commit-checks-vscode.js). What a check found is kept, and shown when somebody wants to see it.
+  const found = new Map(), commitWork = {
+    profiles: () => inspections.profileList(),
+    clean: ({ files, profile }) => cleanUp({ scope: { kind: 'files', files }, tests: true, profile }, { isQuiet: true }),
+    async check({ files, lines, analyze, profile, todo, title, isBehind }) {
+      trusted(); const request = { scope: { kind: 'files', files, label: title }, tests: true, profile, commit: { analyze, todo, lines: Object.fromEntries(Object.entries(lines).map(([file, own]) => [key(file), own])) } };
+      // After the commit nobody waits for it, so it tells of itself only in the status bar.
+      const work = how => inspectCommit(request, how), report = await (isBehind ? vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: 'Checking files in commit' }, () => work({})) : withProgress('Running commit checks…', work));
+      if (!report || disposed) return { isStopped: true }; const counts = {}; for (const file of report.files) for (const item of file.problems) counts[item.level] = (counts[item.level] ?? 0) + 1;
+      if (!report.files.length) return { counts }; const id = String(++last); found.set(id, { id, request, title, profile: profileName(profile), next: 1, ...report }); for (const old of [...found.keys()].slice(0, -MOST_KEPT)) found.delete(old);
+      return { id, counts, files: report.files.map(file => file.path) };
+    },
+    async show({ id }) {
+      const report = found.get(id); if (!report) throw Error('These results are not there any more. Commit again to check the files anew.');
+      found.delete(id); list(report); for (const file of report.files) await fresh(file); runs.set(id, report); await execute(SHOW, picture(report)); return id;
+    },
+    drop: ({ id }) => { found.delete(id); },
+  };
+  const commit = ({ do: what, ...request } = {}) => { if (!Object.hasOwn(commitWork, what)) throw Error('This work around a commit is not known.'); return commitWork[what](request); };
   async function codeCleanup(item, items) { trusted(); const answer = await asked('cleanup', fileAt(item, items)); return answer?.scope ? cleanUp(requestOf(answer)) : undefined; }
   async function silentCleanup(item, items) {
     trusted(); const { place } = await describe(fileAt(item, items), { changes: false, scopes: false }), { current } = await inspections.profileList();
@@ -409,10 +473,10 @@ function registerInspectCode(context, vscode, { java, inspections, output, read 
     throw Error('This action of the inspection results is not known.');
   }
 
-  for (const [name, action] of Object.entries({ inspect: inspectCode, byName, cleanup: codeCleanup, silent: silentCleanup, offline, act })) {
+  for (const [name, action] of Object.entries({ inspect: inspectCode, byName, cleanup: codeCleanup, silent: silentCleanup, offline, act, commit })) {
     subscriptions.push(vscode.commands.registerCommand(COMMANDS[name], async (...args) => {
       if (disposed) return undefined;
-      try { return await action(...args); } catch (error) { note(error); if (name === 'act') throw error; void vscode.window.showErrorMessage(error.message); return undefined; }
+      try { return await action(...args); } catch (error) { note(error); if (name === 'act' || name === 'commit') throw error; void vscode.window.showErrorMessage(error.message); return undefined; }
     }));
   }
   const changes = vscode.workspace.onDidChangeTextDocument?.(({ document, contentChanges }) => {

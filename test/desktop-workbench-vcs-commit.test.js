@@ -11,6 +11,7 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
 // The Git commit message checks with the desktop defaults: off, 72 for every line, no limit of the first line's own.
 const own = name => `rocketbrain.vcs.commit.${name}`;
 const defaults = () => new Map([[own('clearMessage'), false], [own('blankLine'), false], [own('showMargin'), true], [own('wrap'), false], [own('severity'), {}],
+  ...['reformat', 'rearrange', 'optimizeImports', 'cleanup'].map(name => [own(name), false]), ...['analyze', 'todo', 'afterCommit'].map(name => [own(name), true]), ...['cleanupProfile', 'analyzeProfile', 'todoFilter'].map(name => [own(name), '']),
   ['git.inputValidation', false], ['git.inputValidationLength', 72], ['git.inputValidationSubjectLength', null]]);
 
 const open = async (mode, stored = {}) => {
@@ -22,6 +23,7 @@ const open = async (mode, stored = {}) => {
     async updateValue(key, value, ...rest) { writes.push([key, value, ...rest]); if (value === undefined) values.delete(key); else values.set(key, value); },
   };
   const workbench = createWorkbench(mode, false, 1, [], { configurationService });
+  workbench.commands.registerCommand?.('rocketbrain.gitWindow.request', () => ({ value: {} }));
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'vcs-commit' });
   await flush();
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
@@ -41,7 +43,7 @@ const open = async (mode, stored = {}) => {
   return { all, rows, row, checks, options, margin, select, tick, button, apply, writes, text, menu };
 };
 
-test('Commit has the originals\' inspections, check groups and links, with the checks before a commit off', async () => {
+test('Commit has the originals\' inspections, check groups and links; three checks have nothing behind them', async () => {
   const groups = {
     intellij: ['Reformat code', 'Rearrange code', 'Optimize imports', 'Cleanup', 'Check malicious dependencies', 'Update copyright'],
     datagrip: ['Reformat code', 'Cleanup'],
@@ -51,14 +53,14 @@ test('Commit has the originals\' inspections, check groups and links, with the c
     assert.deepEqual(page.rows().map(item => [item.children[0].textContent, item.children[1].checked, Boolean(item.children[1].disabled)]),
       [['Blank line between subject and body', false, false], ['Limit body line', false, false], ['Limit subject line', false, false]]);
     assert.equal(page.rows()[0].attributes.get('aria-selected'), 'true');
-    assert.deepEqual(page.checks(), [['Clear initial commit message', false, false], ...groups[mode].map(name => [name, false, true]),
-      ['Analyze code', true, true], ['Check TODO', true, true], ['Run Configuration', false, true],
-      ['Run advanced checks after a commit is done', true, true]]);
+    assert.deepEqual(page.checks(), [['Clear initial commit message', false, false], ...groups[mode].map(name => [name, false, ['Check malicious dependencies', 'Update copyright'].includes(name)]),
+      ['Analyze code', true, false], ['Check TODO', true, false], ['Run Configuration', false, true],
+      ['Run advanced checks after a commit is done', true, false]]);
     assert.deepEqual(page.all().filter(element => element.className.startsWith('rb-commit-heading ')).map(element => element.children[0].textContent),
       ['Commit Checks', 'Advanced Commit Checks']);
     assert.deepEqual(page.all().filter(element => element.className.startsWith('rb-settings-link rb-commit-link'))
       .map(element => [element.textContent, element.disabled]),
-    [['Choose profile', true], ['Choose profile', true], ['Configure', true], ['Choose configuration', true]]);
+    [['Choose profile', false], ['Choose profile', false], ['Configure', false], ['Choose configuration', true]]);
     assert.deepEqual(page.options().children.map(page.text), ['Severity:', 'Warning']);
   }
 });

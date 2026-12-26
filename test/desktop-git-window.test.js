@@ -717,12 +717,12 @@ test('the Commit tool window groups its rows, shows ignored files, and keeps its
   await entry('last commit').click();
   assert.deepEqual([await page.$eval('#rb-gitc-amend', node => node.checked), await page.$eval('.rb-gitc-message', node => node.value)], [true, 'Three']);
   await page.click('#rb-gitc-amend');
-  // Show Commit Options: Author and Sign-off commit work; the checks keep their marks and are off.
+  // Show Commit Options: Author, Sign-off commit and the checks work; three have nothing behind them yet.
   assert.equal(await page.$eval('[aria-label="Commit Message History"]', node => node.disabled), true, 'no messages yet');
   await page.click('[aria-label="Show Commit Options"]');
   assert.deepEqual(await texts('.rb-gitc-options-section'), ['Git', 'Commit Checks', 'Advanced Commit Checks']);
   assert.deepEqual(await page.$$eval('.rb-gitc-options-row', list => list.map(row => `${row.querySelector('input').disabled ? '-' : ''}${row.querySelector('input').checked ? '✓' : ''}${row.querySelector('label').textContent}`)),
-    ['Sign-off commit', '-Reformat code', '-Rearrange code', '-Optimize imports', '-Cleanup', '-Check malicious dependencies', '-Update copyright', '-✓Analyze code', '-✓Check TODO', '-Run Configuration', '-✓Run advanced checks after a commit is done']);
+    ['Sign-off commit', 'Reformat code', 'Rearrange code', 'Optimize imports', 'Cleanup', '-Check malicious dependencies', '-Update copyright', '✓Analyze code', '✓Check TODO', '-Run Configuration', '✓Run advanced checks after a commit is done']);
   assert.equal(await page.evaluate(() => document.activeElement.id), 'rb-gitc-option-sign-off-commit');
   const gear = await page.$eval('[aria-label="Show Commit Options"]', node => node.getBoundingClientRect().top), shown = await page.$eval('.rb-gitc-options', node => node.getBoundingClientRect().bottom);
   assert.ok(Math.abs(gear - shown) < 1, 'the options stand on the button');

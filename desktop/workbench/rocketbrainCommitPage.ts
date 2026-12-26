@@ -11,15 +11,20 @@ import type { RecordedMenuEntry } from './rocketbrainTitlebarMenu.js';
 // The two limits are the Git commit message checks of the Source Control input: Limit body line turns them on
 // (git.inputValidation) with its right margin as the line limit (git.inputValidationLength); Limit subject line gives the first
 // line a limit of its own (git.inputValidationSubjectLength), and without it the first line follows the body limit. The rest of the
-// message part is rocketbrain.vcs.commit.* and acts in the Commit tool window (docs/desktop-05010-git-and-execute.md). The checks have
-// no Rocketbrain behavior yet and keep the recorded values, off.
+// message part is rocketbrain.vcs.commit.* and acts in the Commit tool window (docs/desktop-05010-git-and-execute.md), and so do the
+// checks (src/vcs/commit-checks-vscode.js). Check malicious dependencies, Update copyright and Run Configuration have no Rocketbrain
+// behavior yet and keep the recorded values, off.
 export type CommitInspection = 'blank' | 'body' | 'subject';
 interface CommitPageContext {
 	content: HTMLElement; java: boolean;
 	value(key: string): unknown; stage(key: string, value: unknown): void;
 	menu(point: { x: number; y: number }, label: string, entries: RecordedMenuEntry[]): void;
+	// What the links of Cleanup, Analyze code and Check TODO choose from.
+	choices(): Promise<CommitChoices>;
 }
-export const commitKeys = { clear: 'rocketbrain.vcs.commit.clearMessage', blank: 'rocketbrain.vcs.commit.blankLine', show: 'rocketbrain.vcs.commit.showMargin', wrap: 'rocketbrain.vcs.commit.wrap', severity: 'rocketbrain.vcs.commit.severity', check: 'git.inputValidation', body: 'git.inputValidationLength', subject: 'git.inputValidationSubjectLength' };
+interface CommitChoices { profiles: { key: string; name: string; current: boolean }[]; filters: string[] }
+export const commitKeys = { clear: 'rocketbrain.vcs.commit.clearMessage', blank: 'rocketbrain.vcs.commit.blankLine', show: 'rocketbrain.vcs.commit.showMargin', wrap: 'rocketbrain.vcs.commit.wrap', severity: 'rocketbrain.vcs.commit.severity', reformat: 'rocketbrain.vcs.commit.reformat', rearrange: 'rocketbrain.vcs.commit.rearrange', imports: 'rocketbrain.vcs.commit.optimizeImports', cleanup: 'rocketbrain.vcs.commit.cleanup', cleanupProfile: 'rocketbrain.vcs.commit.cleanupProfile',
+	analyze: 'rocketbrain.vcs.commit.analyze', analyzeProfile: 'rocketbrain.vcs.commit.analyzeProfile', todo: 'rocketbrain.vcs.commit.todo', todoFilter: 'rocketbrain.vcs.commit.todoFilter', after: 'rocketbrain.vcs.commit.afterCommit', check: 'git.inputValidation', body: 'git.inputValidationLength', subject: 'git.inputValidationSubjectLength' };
 // A right margin as typed: whole numbers from 1, anything else is not staged.
 export function marginValue(text: string): number | undefined {
 	const value = /^\s*(\d{1,4})\s*$/.exec(text)?.[1];
@@ -29,8 +34,8 @@ export function marginValue(text: string): number | undefined {
 export function createCommitPage(host: any, ctx: CommitPageContext) {
 	const element = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string): HTMLElementTagNameMap[K] =>
 		host.element(tag, className);
-	let selected: CommitInspection = 'blank';
-	const page = { controls: new Map<string, HTMLElement>(), render: () => render(), reset: () => { selected = 'blank'; } };
+	let selected: CommitInspection = 'blank', choices: Promise<CommitChoices> | undefined;
+	const page = { controls: new Map<string, HTMLElement>(), render: () => render(), reset: () => { selected = 'blank'; choices = undefined; } };
 	const on = (inspection: CommitInspection) => inspection === 'body' ? ctx.value(commitKeys.check) === true
 		: inspection === 'subject' ? typeof ctx.value(commitKeys.subject) === 'number' : ctx.value(commitKeys.blank) === true;
 	// The severity of each inspection, by its name in the profiles of the inspections; only what differs from Warning is kept.
@@ -61,6 +66,20 @@ export function createCommitPage(host: any, ctx: CommitPageContext) {
 	const link = (name: string) => {
 		const button = element('button', 'rb-settings-link rb-commit-link'); button.type = 'button'; button.textContent = name; button.disabled = true;
 		return button;
+	};
+	// The link behind a box chooses a profile or a filter; the box says which one it is, and the link stands behind these words.
+	const choose = (button: HTMLButtonElement, label: HTMLElement, key: string, words: (chosen: string) => string) => {
+		const rows = async () => { const { profiles, filters } = await (choices ??= ctx.choices()); return key === commitKeys.todoFilter ? [{ key: '', title: 'Show All' }, ...filters.map(filter => ({ key: filter, title: filter }))] : profiles.map(profile => ({ key: profile.current ? '' : profile.key, title: profile.name })); };
+		const now = () => String(ctx.value(key) ?? ''), failed = () => { choices = undefined; };
+		button.disabled = false; page.controls.set(key, button);
+		if (now()) void rows().then(list => {
+			const chosen = list.find(row => row.key === now()); if (!chosen) return;
+			label.children[1].textContent = words(chosen.title); if (label.offsetWidth) button.style.left = `${label.offsetLeft + label.offsetWidth + 9}px`;
+		}, failed);
+		button.addEventListener('click', () => void rows().then(list => {
+			const box = button.getBoundingClientRect(), chosen = list.some(row => row.key === now()) ? now() : '';
+			ctx.menu({ x: box.left, y: box.bottom + 2 }, button.textContent!, list.map(row => ({ title: row.title, checked: row.key === chosen, run: () => { ctx.stage(key, row.key); render(); } })));
+		}, failed));
 	};
 	const heading = (name: string, className: string) => {
 		const row = element('div', `rb-commit-heading ${className}`);
@@ -131,29 +150,30 @@ export function createCommitPage(host: any, ctx: CommitPageContext) {
 		}
 		for (const item of Array.from(options.children)) if (!active) item.classList.add('rb-commit-off');
 		const checks = heading('Commit Checks', 'rb-commit-checks');
-		const rows: HTMLElement[] = [];
-		const add = (name: string, checked: boolean, className: string, after?: string) => {
-			const row = check(name, checked, `rb-commit-check ${className}`).label;
+		// The links look for their place once the page stands.
+		const rows: HTMLElement[] = [], choosing: (() => void)[] = [];
+		const add = (name: string, className: string, key?: string) => {
+			const row = key ? set(name, key, `rb-commit-check ${className}`) : check(name, false, `rb-commit-check ${className}`).label;
 			rows.push(row);
-			if (after) { const next = link(after); next.classList.add(`${className}-link`); rows.push(next); }
+			if (key === commitKeys.cleanup) { const next = link('Choose profile'); next.classList.add(`${className}-link`); rows.push(next); choosing.push(() => choose(next, row, commitKeys.cleanupProfile, chosen => `Cleanup with '${chosen}' profile`)); }
 		};
-		const names = ctx.java ? ['Reformat code', 'Rearrange code', 'Optimize imports', 'Cleanup', 'Check malicious dependencies', 'Update copyright']
-			: ['Reformat code', 'Cleanup'];
-		names.forEach((name, index) => add(name, false, `rb-commit-check-${index + 1}`, name === 'Cleanup' ? 'Choose profile' : undefined));
+		const names: [string, string?][] = ctx.java ? [['Reformat code', commitKeys.reformat], ['Rearrange code', commitKeys.rearrange], ['Optimize imports', commitKeys.imports], ['Cleanup', commitKeys.cleanup], ['Check malicious dependencies'], ['Update copyright']]
+			: [['Reformat code', commitKeys.reformat], ['Cleanup', commitKeys.cleanup]];
+		names.forEach(([name, key], index) => add(name, `rb-commit-check-${index + 1}`, key));
 		const advanced = heading('Advanced Commit Checks', 'rb-commit-advanced');
 		const extra: HTMLElement[] = [];
-		const more = (name: string, checked: boolean, className: string, after: string) => {
-			extra.push(check(name, checked, `rb-commit-check ${className}`).label);
-			const next = link(after); next.classList.add(`${className}-link`); extra.push(next);
+		const more = (name: string, className: string, after: string, key?: string, choice?: string, words: (chosen: string) => string = () => name) => {
+			const row = key ? set(name, key, `rb-commit-check ${className}`) : check(name, false, `rb-commit-check ${className}`).label;
+			const next = link(after); next.classList.add(`${className}-link`); extra.push(row, next); if (choice) choosing.push(() => choose(next, row, choice, words));
 		};
-		more('Analyze code', true, 'rb-commit-analyze', 'Choose profile');
-		more('Check TODO', true, 'rb-commit-todo', 'Configure');
-		more('Run Configuration', false, 'rb-commit-run', 'Choose configuration');
+		more('Analyze code', 'rb-commit-analyze', 'Choose profile', commitKeys.analyze, commitKeys.analyzeProfile, chosen => `Analyze code with '${chosen}' profile`);
+		more('Check TODO', 'rb-commit-todo', 'Configure', commitKeys.todo, commitKeys.todoFilter, chosen => `Check TODO (${chosen})`);
+		more('Run Configuration', 'rb-commit-run', 'Choose configuration');
 		const line = element('div', 'rb-commit-line');
-		const after = check('Run advanced checks after a commit is done', true, 'rb-commit-check rb-commit-after').label;
+		const after = set('Run advanced checks after a commit is done', commitKeys.after, 'rb-commit-check rb-commit-after');
 		const comment = element('div', 'rb-commit-comment'); comment.textContent = 'A check that fails here does not stop the commit';
 		root.append(caption, list, options, checks, ...rows, advanced, ...extra, line, after, comment);
-		content.append(title, root);
+		content.append(title, root); for (const work of choosing) work();
 	};
 	return page;
 }
