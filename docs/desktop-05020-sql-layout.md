@@ -630,4 +630,15 @@ MySQL과 MariaDB에서는 서버의 `ANSI_QUOTES`와 `NO_BACKSLASH_ESCAPES`도 �
 
 ## 설치본 결과
 
-설치본 확인 전.
+0.502.0 설치본을 받아 설치하고 눌러 봤다(2026-12-27).
+
+- 앱 두 개로 눌렀다. 첫 빌드에서 세 가지를 찾아 고치고 다시 빌드했다(위). 고친 것, 콘솔, 파일, 폴더와 메뉴는 고친 빌드에서, 나머지는 첫 빌드에서 확인했다.
+- **콘솔**: `Ctrl+Alt+L`이 SQLite 콘솔의 문장을 정리한다. 캐럿은 있던 낱말에 남고, `Ctrl+Z` 한 번에 모두 돌아온다. 고른 문장만 정리하면 나머지는 그대로다.
+- **파일**: 방언을 정하지 않은 PostgreSQL, Oracle, SQL Server, MySQL 파일에서 함수, 프로시저와 질의가 정리기가 내놓는 글과 똑같이 정리되었다.
+- **그대로 두는 것**: 닫히지 않은 따옴표 앞의 문장만 정리되고, 상태 표시줄이 몇째 줄부터 그대로 두었는지 말한다. 방언을 모르는 파일에서 Quote를 고르면 문장을 그대로 두고 방언을 정하라고 말한다.
+- **Reformat File 창**: Do not keep line breaks를 켜고 Whole file로 실행하니 빈 줄까지 이어졌다. Files에서 폴더를 고르고 `Ctrl+Alt+L`을 누르면 창이 뜨고, Run을 누르면 안의 파일이 모두 정리된다.
+- **설정 화면**: Keywords를 To upper로 바꾸면 미리 보기가 바뀌고 Apply가 켜진다. 저장하면 콘솔과 템플릿이 그 설정을 따르고, 처음 값으로 돌리면 저장된 것이 비워진다. 여덟 탭, Oracle 페이지, Preview dialect, 톱니 메뉴를 열어 보았다.
+- **옛 설정**: `rocketbrain.sql.formatting.keywordCase`를 적어 두어도 그대로 듣는다.
+- **템플릿**: sel, ins, upd, del을 채우면 넣은 줄이 정리된다. `Ctrl+Shift+Enter`로 마친 문장도 그렇다.
+- 누르지 못한 것: MySQL, MariaDB, PostgreSQL 서버에 연결된 콘솔(시험으로만 확인), 프로젝트의 코드 스타일 파일 가져오기, 신뢰하지 않은 폴더에서 옛 설정 옮기기, Inline과 Table alias 뒤의 정리, 이름 틀을 바꾼 Create Table 창.
+- 주 메뉴의 켜진 행은 Java 429개(꺼짐 98), Database 255개(꺼짐 66)다. 두 모드를 합친 켜진 행은 680개로, 원본 메뉴 행 841개의 80.9%다.
