@@ -370,8 +370,9 @@ export function connectTreeSearch(host: TreeSearchHost): { dispose(): void } {
 		return editor;
 	};
 	disposables.push(CommandsRegistry.registerCommand('rocketbrain.desktop.structure.goTo', (accessor: ServicesAccessor) => void member(accessor)));
-	for (const [name, key] of [['usages', 'alt+f7'], ['documentation', 'ctrl+q']]) {
-		disposables.push(CommandsRegistry.registerCommand(`rocketbrain.desktop.structure.${name}`, (accessor: ServicesAccessor) => {
+	for (const [name, own] of [['usages', 'alt+f7'], ['documentation', 'ctrl+q'], ['key']]) {
+		disposables.push(CommandsRegistry.registerCommand(`rocketbrain.desktop.structure.${name}`, (accessor: ServicesAccessor, given?: unknown) => {
+			const key = own ?? given; if (typeof key !== 'string') return;
 			const keys = accessor.get(IKeybindingService), target = member(accessor)?.getDomNode();
 			if (target) keys.dispatchByUserSettingsLabel(key, document.activeElement ?? target);
 		}));

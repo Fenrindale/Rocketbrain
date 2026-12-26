@@ -768,6 +768,27 @@ test('F5 in Files copies the selected Files item even when an editor shows anoth
   } finally { await ui.dispose(); }
 });
 
+test('the keys of a row work on it without opening it first, and leave a row alone that they have nothing for', async t => {
+  const h = await host(); t.after(() => h.dispose()); await fs.mkdir(path.join(h.project, 'daily')); await fs.writeFile(path.join(h.project, 'one.sql'), 'SELECT 1;');
+  const [root] = await h.api.provider.getChildren(), rows = await h.api.provider.getChildren(root), sent = [], execute = h.vscode.commands.executeCommand;
+  h.vscode.workspace.getWorkspaceFolder = file => file.fsPath.startsWith(h.project) ? { uri: uri(h.project) } : undefined;
+  h.vscode.commands.executeCommand = async (id, ...args) => { sent.push([id, ...args]); return execute(id, ...args); };
+  const key = async (row, name) => { h.vscode.view.activeItem = row; sent.length = 0; h.calls.shown.length = 0; await h.handlers.get(commands.rowKey)(name); return [...sent.map(([id, ...args]) => [id, ...args.map(String)]), ...h.calls.shown]; };
+  const file = rows.find(row => row.kind === 'file'), folder = rows.find(row => row.kind === 'directory'), name = String(file.resourceUri), place = String(folder.resourceUri);
+  assert.deepEqual(await key(file, 'split'), [name]); assert.equal(h.calls.shownOptions.at(-1).viewColumn, h.vscode.ViewColumn.Beside);
+  // It is open by now, so the new window gets a copy; after its tab is closed it goes there itself.
+  assert.deepEqual(await key(file, 'window'), [['workbench.action.copyEditorToNewWindow'], name]); h.vscode.window.tabGroups.all = [];
+  assert.deepEqual(await key(file, 'window'), [['workbench.action.moveEditorToNewWindow'], name]);
+  assert.deepEqual([await key(folder, 'split'), await key(folder, 'window')], [[], []]);
+  for (const row of [file, folder]) {
+    const at = row === file ? name : place;
+    assert.deepEqual([...await key(row, 'bookmark'), ...await key(row, 'mnemonic'), ...await key(row, '4'), ...await key(row, 'git')], [['rocketbrain.bookmarks.toggleResource', at], ['rocketbrain.bookmarks.assignResource', at],
+      ['rocketbrain.bookmarks.setResource', at, '4'], ['rocketbrain.desktop.git', row === file ? 'addFile' : 'addFolder', at]]);
+  }
+  const console = { kind: 'console', resourceUri: await h.api.newConsole({ kind: 'consoleSource', profileId }), profileId };
+  assert.deepEqual([await key(console, 'bookmark'), await key(console, 'git'), await key(null, 'split')], [[], [], []]); assert.deepEqual(await key(console, 'split'), [String(console.resourceUri)]); assert.deepEqual(h.calls.errors, []);
+});
+
 test('several chosen rows are told together, and the keys work on all of them', async t => {
   const h = await host(); t.after(() => h.dispose());
   for (const name of ['one.sql', 'two.sql']) await fs.writeFile(path.join(h.project, name), 'SELECT 1;');

@@ -368,6 +368,22 @@ function registerBookmarks(vscode, context) {
     save();
   }
 
+  // Ctrl+F11 on a bookmark of the window: its key, and what is written about it. The key of another bookmark moves here after a question.
+  async function assignMark(mark) {
+    if (!marks.includes(mark)) return;
+    const picked = await chooseKey(mark, true, 'Assign Bookmark Mnemonic');
+    if (!picked || !marks.includes(mark)) return;
+    const previous = marks.find(item => item.mnemonic === picked.key && item !== mark);
+    if (previous) {
+      const answer = await vscode.window.showWarningMessage(`Move bookmark ${picked.key} to this item?`, { modal: true }, 'Move Bookmark');
+      if (answer !== 'Move Bookmark' || !marks.includes(previous) || !marks.includes(mark)) return;
+      marks.splice(marks.indexOf(previous), 1);
+    }
+    mark.mnemonic = picked.key;
+    if (picked.note) mark.description = picked.note; else if (picked.note === '') delete mark.description;
+    save();
+  }
+
   // Open All Bookmarked Files of a list: each file once, at its first bookmark.
   async function openAll(name) {
     const seen = new Set();
@@ -431,7 +447,8 @@ function registerBookmarks(vscode, context) {
     register('expandAll', expandAll),
     register('moveToList', moveToList),
     register('deleteList', deleteList),
-    // The keys of the row that is chosen in the window, as the menus of the rows show them: Delete, F2 and F4.
+    // The keys of the row that is chosen in the window, as the menus of the rows show them: Delete, F2, F4 and Ctrl+F11.
+    register('assignSelected', () => assignMark(view.selection?.[0])),
     register('deleteSelected', () => { const [row] = view.selection ?? []; return row?.isList ? deleteList(row) : row && prune(mark => mark === row); }),
     register('renameSelected', () => { const [row] = view.selection ?? []; return row?.isList ? renameList(row) : renameMark(row); }),
     register('openSelected', () => { const [row] = view.selection ?? []; return row?.isList ? openAll(row.name) : open(row); })

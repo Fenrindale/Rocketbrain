@@ -286,6 +286,9 @@ test('Delete, F2 and F4 act on the row that is chosen in the Bookmarks window', 
   await f.invoke('deleteSelected');
   assert.match(f.notices.at(-1), /Later/);
   assert.deepEqual(provider.getChildren().map(list => list.name), ['Project']);
+  // Ctrl+F11 gives the chosen bookmark a key. A list has none, and a list without a choice changes nothing.
+  f.window.pick = item => item.label === '7'; tree.selection = [rows()[0]]; await f.invoke('assignSelected'); assert.equal(rows()[0].mnemonic, '7'); assert.equal(rows().length, 1);
+  tree.selection = [provider.getChildren()[0]]; await f.invoke('assignSelected'); assert.equal(rows()[0].mnemonic, '7');
   tree.selection = [];
-  await f.invoke('deleteSelected'); await f.invoke('renameSelected'); await f.invoke('openSelected');
+  await f.invoke('deleteSelected'); await f.invoke('renameSelected'); await f.invoke('openSelected'); await f.invoke('assignSelected');
 });

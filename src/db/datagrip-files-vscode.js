@@ -46,7 +46,8 @@ const commands = {
   openInRightSplit: 'rocketbrain.db.files.openInRightSplit',
   duplicateConsole: 'rocketbrain.db.files.duplicateConsole',
   moveConsole: 'rocketbrain.db.files.moveConsole',
-  deleteConsole: 'rocketbrain.db.files.deleteConsole'
+  deleteConsole: 'rocketbrain.db.files.deleteConsole',
+  rowKey: 'rocketbrain.db.files.rowKey'
 };
 // console.sql comes before console_1.sql, and console_2.sql before console_10.sql.
 const byName = (a, b) => a.replace(/\.sql$/iu, '').localeCompare(b.replace(/\.sql$/iu, ''), undefined, { numeric: true });
@@ -471,6 +472,24 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
     const document = await vscode.workspace.openTextDocument(item.resourceUri);
     return vscode.window.showTextDocument(document, { viewColumn: vscode.ViewColumn.Beside, preview: false });
   }
+  /** A key on the chosen row, without opening the file first. A row that a key has nothing for stays as it is. */
+  async function rowKey(name) {
+    const item = selected(), uri = item?.resourceUri, run = (id, ...args) => vscode.commands.executeCommand(id, ...args);
+    if (!uri || !['file', 'directory', 'console'].includes(item.kind)) return;
+    const isFolder = item.kind === 'directory', inProject = Boolean(vscode.workspace.getWorkspaceFolder?.(uri));
+    if (name === 'split') { if (!isFolder) await openInRightSplit(item); return; }
+    if (name === 'window') {
+      if (isFolder) return; trusted();
+      // A file that is open here already stays open here too.
+      const isOpen = (vscode.window.tabGroups?.all ?? []).some(group => group.tabs.some(tab => tab.input?.uri?.toString() === uri.toString()));
+      await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri), { preview: false }); await run(`workbench.action.${isOpen ? 'copy' : 'move'}EditorToNewWindow`); return;
+    }
+    if (!inProject) return;
+    if (name === 'bookmark') await run('rocketbrain.bookmarks.toggleResource', uri);
+    else if (name === 'mnemonic') await run('rocketbrain.bookmarks.assignResource', uri);
+    else if (/^\d$/u.test(name)) await run('rocketbrain.bookmarks.setResource', uri, name);
+    else if (name === 'git') await run('rocketbrain.desktop.git', isFolder ? 'addFolder' : 'addFile', uri);
+  }
   async function copyItem(target, items) {
     trusted();
     if (!isDataGripMode()) throw Error('Switch to DataGrip mode before copying a project file.');
@@ -744,7 +763,7 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
   subscriptions.push(view, view.onDidChangeActiveItem(publishSelection), ...view.onDidChangeSelection ? [view.onDidChangeSelection(publishSelection)] : [], view.onDidChangeVisibility(() => { publishSelection(); publishOpenedFile(); }),
     vscode.window.onDidChangeActiveTextEditor(publishActiveEditor));
   const actions = { selectOpenedFile, newScratch, newConsole, openConsole, openDefaultConsole, pickSourceConsole, newDirectory, renameConsole,
-    copyItem, openInRightSplit,
+    copyItem, openInRightSplit, rowKey,
     duplicateConsole, moveConsole, deleteConsole };
   for (const [name, id] of Object.entries(commands)) subscriptions.push(vscode.commands.registerCommand(id, async (...args) => {
     try {

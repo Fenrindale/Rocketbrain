@@ -1507,6 +1507,7 @@ test('the rows of the trees answer F4, the usage keys, Delete and the keys of Ex
       const structure = { ...mode, focusedView: 'outline' }, bookmarks = { ...mode, focusedView: 'rocketbrain.bookmarks.view' }, problems = { ...mode, sideBarFocus: false, panelFocus: true, focusedView: 'workbench.panel.markers.view' };
       one('f4', structure, 'rocketbrain.desktop.structure.goTo'); one('ctrl+b', structure, 'rocketbrain.desktop.structure.goTo');
       one('alt+f7', structure, 'rocketbrain.desktop.structure.usages'); one('ctrl+q', structure, 'rocketbrain.desktop.structure.documentation');
+      for (const key of ['shift+f6', 'f6', 'alt+delete', 'ctrl+h', 'f11']) one(key, structure, mode === java && 'rocketbrain.desktop.structure.key'); one('ctrl+f11', bookmarks, 'rocketbrain.bookmarks.assignSelected');
       one('delete', bookmarks, 'rocketbrain.bookmarks.deleteSelected'); one('f2', bookmarks, 'rocketbrain.bookmarks.renameSelected'); one('f4', bookmarks, 'rocketbrain.bookmarks.openSelected');
       one('f4', problems, 'list.select');
       // Expand All and Collapse All in any tree; the same keys fold in the editor.
@@ -1517,6 +1518,9 @@ test('the rows of the trees answer F4, the usage keys, Delete and the keys of Ex
       one('ctrl+numpad_add', { ...editor, 'rocketbrain.workspaceMode': mode['rocketbrain.workspaceMode'] }, 'editor.unfold');
       one('ctrl+-', { ...editor, 'rocketbrain.workspaceMode': mode['rocketbrain.workspaceMode'] }, 'editor.fold');
     }
+    // The keys of a row of Files. A console has no bookmark and is in no repository.
+    for (const key of ['shift+enter', 'shift+f4', 'f11', 'ctrl+f11', 'ctrl+shift+4', 'ctrl+alt+a']) one(key, { ...files, gitOpenRepositoryCount: 1, 'rocketbrain.dbFiles.fileSelected': true }, 'rocketbrain.db.files.rowKey');
+    for (const key of ['shift+enter', 'shift+f4', 'f11']) one(key, { ...files, 'rocketbrain.dbFiles.consoleSelected': true }, key !== 'f11' && 'rocketbrain.db.files.rowKey');
     // Safe Delete of a file or a directory of the Project view and of Files.
     one('alt+delete', { ...project, 'rocketbrain.project.directorySelected': true }, 'rocketbrain.project.safeDeleteSelected');
     one('alt+delete', { ...files, 'rocketbrain.dbFiles.fileSelected': true }, 'rocketbrain.project.safeDeleteSelected');

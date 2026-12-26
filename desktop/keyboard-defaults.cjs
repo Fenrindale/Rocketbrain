@@ -284,6 +284,9 @@ const newBindings = [
   ['ctrl+shift+f', 'rocketbrain.project.findInFiles', databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && !inputFocus'],
   // Reformat Code of the chosen file or directory of the Files window.
   ['ctrl+alt+l', 'rocketbrain.db.files.reformatCode', databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && !inputFocus && rocketbrain.dbFiles.fileSelected && isWorkspaceTrusted'],
+  // The keys of a row of Files that its menu shows or that the other trees answer (docs/desktop-05000-several-connections.md).
+  ...[['shift+enter', 'split'], ['shift+f4', 'window'], ['f11', 'bookmark'], ['ctrl+f11', 'mnemonic'], ['ctrl+alt+a', 'git', ' && gitOpenRepositoryCount > 0'], ...[...'0123456789'].map(digit => ['ctrl+shift+' + digit, digit])]
+    .map(([key, name, more = '']) => [key, 'rocketbrain.db.files.rowKey', databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && !inputFocus && isWorkspaceTrusted && ' + (['split', 'window'].includes(name) ? '(rocketbrain.dbFiles.fileSelected || rocketbrain.dbFiles.consoleSelected)' : 'rocketbrain.dbFiles.fileSelected') + more, name]),
   ['ctrl+d', 'rocketbrain.db.files.compareWith', databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && !inputFocus && rocketbrain.dbFiles.fileSelected'],
   ['ctrl+shift+r', 'rocketbrain.project.replaceInFiles', databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && !inputFocus'],
   ['ctrl+shift+f', 'rocketbrain.desktop.findInFilesDialog', workspace + ' && rocketbrain.workspaceMode == intellij'],
@@ -465,8 +468,11 @@ const newBindings = [
   // A member of Structure: F4 and Ctrl+B go to it in the editor, Alt+F7 and Ctrl+Q act on it there as the editor's keys do.
   ...[['f4', 'goTo'], ['ctrl+b', 'goTo'], ['alt+f7', 'usages'], ['ctrl+q', 'documentation']]
     .map(([key, name]) => [key, 'rocketbrain.desktop.structure.' + name, toolTree + ' && focusedView == outline']),
+  // Its refactorings, usages, hierarchies and bookmarks: the editor's own keys, with the caret at the member.
+  ...['shift+f6', 'f6', 'ctrl+f6', 'ctrl+shift+f6', 'ctrl+alt+n', 'alt+delete', 'ctrl+alt+shift+t', 'ctrl+alt+f7', 'ctrl+h', 'ctrl+alt+h', 'ctrl+shift+i', 'f11', 'ctrl+f11']
+    .map(key => [key, 'rocketbrain.desktop.structure.key', javaWorkspace + ' && ' + toolTree + ' && focusedView == outline', key]),
   // The rows of Bookmarks have the keys their menus show (DataGrip 2026.3); F4 on a bookmark goes to its place.
-  ...[['delete', 'deleteSelected'], ['f2', 'renameSelected'], ['f4', 'openSelected']]
+  ...[['delete', 'deleteSelected'], ['f2', 'renameSelected'], ['f4', 'openSelected'], ['ctrl+f11', 'assignSelected']]
     .map(([key, name]) => [key, 'rocketbrain.bookmarks.' + name, toolTree + ' && focusedView == rocketbrain.bookmarks.view']),
   // F4 on a problem goes to its place in the editor, as Enter does.
   ['f4', 'list.select', toolTree + ' && focusedView == workbench.panel.markers.view'],

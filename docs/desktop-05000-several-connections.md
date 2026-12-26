@@ -29,6 +29,9 @@
   - Attach Data Source: 고른 SQL 파일 모두에 한 소스를 잇는다. 목록의 앞에는 고른 파일의 방언에 모두 맞는 소스가 나온다.
   - 쿼리 콘솔의 Delete: 고른 콘솔을 한 번 묻고 함께 지운다.
   - 고르지 않은 줄에서 메뉴를 열면 그 줄 하나에만 듣는다.
+- **Files 창의 줄에서 키가 바로 듣는다.** Shift+Enter(오른쪽에 열기), Shift+F4(새 창), F11과 Ctrl+F11과 Ctrl+Shift+숫자(북마크), Ctrl+Alt+A(Git에 추가). 전에는 파일을 먼저 열어야 했다. 쿼리 콘솔에는 앞의 둘만 듣는다.
+- **Structure 창의 멤버에서 편집기의 키가 듣는다**(Java 모드). Shift+F6, F6, Ctrl+F6, Ctrl+Shift+F6, Ctrl+Alt+N, Alt+Delete, Ctrl+Alt+Shift+T, Ctrl+Alt+F7, Ctrl+H, Ctrl+Alt+H, Ctrl+Shift+I, F11, Ctrl+F11. 커서가 그 멤버의 이름으로 가고, 거기서 편집기의 키를 누른 것과 같다.
+- **Bookmarks 창의 Ctrl+F11**이 고른 북마크에 글쇠를 준다.
 - **Project 창의 Ctrl+D**가 한 줄에서도 듣는다. 비교할 파일을 묻는다. 전에는 두 줄을 골랐을 때만 비교했다.
 
 ## 앞에 있는 소스

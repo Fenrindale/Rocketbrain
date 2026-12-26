@@ -236,6 +236,9 @@ test('F4 and Alt+F7 on a row, and the keys of a member of Structure', async () =
   w.registered.get('rocketbrain.desktop.structure.usages')();
   w.registered.get('rocketbrain.desktop.structure.documentation')();
   assert.deepEqual(w.state.dispatched, [['alt+f7', w.editor], ['ctrl+q', w.editor]]);
+  // Any other key of the editor is told by its binding.
+  w.registered.get('rocketbrain.desktop.structure.key')('shift+f6'); w.registered.get('rocketbrain.desktop.structure.key')();
+  assert.deepEqual(w.state.dispatched.splice(2).map(([key, target]) => [key, target === w.editor]), [['shift+f6', true]]);
   tree.focus = [{ label: 'no member' }];
   w.registered.get('rocketbrain.desktop.structure.usages')();
   assert.equal(w.state.dispatched.length, 2);
