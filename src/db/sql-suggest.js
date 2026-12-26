@@ -182,6 +182,20 @@ function suggestSql(text, offset, { dialect = 'sqlite', catalog, source = '', la
   return { start: statement.start + start, end: statement.start + end, isWhole: Boolean(typed) && !isCut, place, items: typed ? meant(found, typed.toLowerCase(), place) : found };
 }
 
+/**
+ * The same with the names of several data sources: `known` holds { catalog, source } of each. What only a data source can tell stands first, in the
+ * order of `known`, and the words of SQL once behind it.
+ */
+function suggestFrom(known, text, offset, options = {}) {
+  const lists = (known.length ? known : [{}]).map(item => suggestSql(text, offset, { ...options, ...item })); if (lists.length === 1) return lists[0];
+  const seen = new Set(), names = [], words = [];
+  for (const item of lists.flatMap(({ items }) => items)) {
+    const key = JSON.stringify([item.kind, item.label, item.tail, item.type]); if (seen.has(key)) continue; seen.add(key);
+    (NAMES.has(item.kind) || item.kind === 'columns' ? names : words).push(item);
+  }
+  return { ...lists[0], isWhole: lists.every(({ isWhole }) => isWhole), items: [...names, ...words] };
+}
+
 /** Where an alias can stand without AS. */
 const NAMED = new Set(['column', 'afterTable', 'joinTable', 'afterAlias', 'updated']);
 /** What a data source calls its own. The other rows are words of SQL. */
@@ -237,4 +251,4 @@ function joinConditions(item, object, alias, write, there) {
   return item.columns.filter(column => !column.primaryKey && !/^id$/iu.test(column.name) && object.columns?.some(other => sameName(other.name, column.name) && !other.primaryKey)).map(column => part(column.name, object.columns.find(other => sameName(other.name, column.name)).name));
 }
 
-module.exports = { PLACES, initials, placeAfter, sqlWords, statementAround, suggestSql };
+module.exports = { PLACES, initials, placeAfter, sqlWords, statementAround, suggestFrom, suggestSql };

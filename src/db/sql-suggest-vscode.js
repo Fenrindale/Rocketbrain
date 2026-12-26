@@ -1,6 +1,6 @@
 'use strict';
 
-const { statementAround, suggestSql } = require('./sql-suggest');
+const { statementAround, suggestFrom, suggestSql } = require('./sql-suggest');
 const { analysisOf } = require('./sql-vscode');
 const { targetOf } = require('./source-contents');
 const { createHash } = require('node:crypto');
@@ -43,9 +43,10 @@ function keptStructures(vscode, folder, { contents, profileOf = () => undefined 
 
 /**
  * `dialectOf`, `sourceOf` and `idOf` tell the dialect of a document, the name and the id of its data source, `catalogOf` what that holds, and
- * `contents` with `profileOf` what it held (keptStructures).
+ * `contents` with `profileOf` what it held (keptStructures). `knownOf(document, structures)` is for a file that belongs to no data source: the names of
+ * all that speak its dialect, as { dialect, known } (known-names.js), or undefined where the file is not one of those.
  */
-function registerSqlSuggestions(vscode, { dialectOf, sourceOf = () => '', idOf = () => undefined, catalogOf, globalState, folder, contents, profileOf }) {
+function registerSqlSuggestions(vscode, { dialectOf, sourceOf = () => '', idOf = () => undefined, catalogOf, globalState, folder, contents, profileOf, knownOf = () => undefined }) {
   const recent = () => globalState?.get(RECENT, []) ?? [], structures = folder && keptStructures(vscode, folder, { contents, profileOf });
   // The catalog of a very large data source is another one each time a statement names a table whose columns were not read, so it is not written at a key.
   const writing = new Map(), keepLater = (id, catalog) => { clearTimeout(writing.get(id)); const timer = setTimeout(() => { writing.delete(id); void structures.keep(id, catalog); }, 2000); timer.unref?.(); writing.set(id, timer); };
@@ -54,12 +55,13 @@ function registerSqlSuggestions(vscode, { dialectOf, sourceOf = () => '', idOf =
     // The text as it is now, also for an answer that takes a moment: the editor fits the list to what was typed meanwhile. Without a list it would show none.
     const whole = document.getText(), text = whole.replace(/\r\n/gu, '\n'), before = whole.slice(0, document.offsetAt(position)).replace(/\r\n/gu, '\n').length; let isLate = false;
     if (structures) { const id = idOf(document); if (id && catalog) { if (catalog.coverage?.columns === 'partial') keepLater(id, catalog); else void structures.keep(id, catalog); } else if (id) catalog = await structures.read(id); }
-    const dialect = catalog?.dialect ?? dialectOf(document) ?? 'mysql';
+    const others = await knownOf(document, structures); if (others) catalog = undefined;
+    const dialect = others?.dialect ?? catalog?.dialect ?? dialectOf(document) ?? 'mysql';
     if (catalog?.coverage?.columns === 'partial') {
       const own = statementAround(text, before, dialect), columns = await analysisOf(vscode)?.columnsNamed(document, text.slice(own.start, own.end));
       isLate = columns?.isLate === true; if (columns?.isNew) catalog = catalogOf(document) ?? catalog;
     }
-    const lately = new Set(recent().filter(key => /^(?:table|view|column) /u.test(key)).map(key => key.slice(key.indexOf(' ') + 1))), found = suggestSql(text, before, { dialect, catalog, source, lately });
+    const lately = new Set(recent().filter(key => /^(?:table|view|column) /u.test(key)).map(key => key.slice(key.indexOf(' ') + 1))), found = others ? suggestFrom(others.known, text, before, { dialect, lately }) : suggestSql(text, before, { dialect, catalog, source, lately });
     const start = position.translate(0, found.start - before), end = position.translate(0, found.end - before), order = new Map(recent().map((key, index) => [key, index]));
     const items = found.items.map((value, index) => {
       const item = new vscode.CompletionItem({ label: value.label, ...value.tail ? { detail: value.tail } : {}, ...value.type ? { description: value.type } : {} }, vscode.CompletionItemKind[KINDS[value.kind]]), swallow = value.swallow ?? 0, late = order.get(keyOf(value));
