@@ -102,7 +102,8 @@ jobs:
           $source = Join-Path $root 'CodeOSS'
           Push-Location $source
           try {
-            npm ci
+            # A download breaks off now and then. npm ci begins with an empty folder, so it can simply be run again.
+            & { $PSNativeCommandUseErrorActionPreference = $false; npm ci; if ($LASTEXITCODE -ne 0) { Write-Host '::warning::npm ci failed and is run once more.'; npm ci } }
             if ($LASTEXITCODE -ne 0) { throw 'Code OSS dependency install failed.' }
           } finally {
             Pop-Location
@@ -120,7 +121,7 @@ jobs:
           try {
             # The Windows build does not stop at a wrong type or a name that a module never imports, so the types are asked for by themselves.
             & { $PSNativeCommandUseErrorActionPreference = $false; npm run typecheck-client }
-            if ($LASTEXITCODE -ne 0) { Write-Host '::warning::The patched Code OSS source has type errors; see the lines above.' }
+            if ($LASTEXITCODE -ne 0) { throw 'The patched Code OSS source has type errors; see the lines above.' }
             npm run gulp -- vscode-win32-x64
             if ($LASTEXITCODE -ne 0) { throw 'Code OSS Windows source build failed.' }
           } finally {
