@@ -1,4 +1,4 @@
-import { createGitTree, gitButton, gitCount, gitFileRows, gitPart, gitShortId, showGitConfirm, showGitPaths, showGitPeriod } from './rocketbrainGitDialogs.js';
+import { createGitTree, gitButton, gitCount, gitFileRows, gitPart, gitShortId, gitThrough, gitTreeLeaves, showGitConfirm, showGitPaths, showGitPeriod } from './rocketbrainGitDialogs.js';
 import type { GitFile, GitTreeRow } from './rocketbrainGitDialogs.js';
 import { createGitActions } from './rocketbrainGitMenus.js';
 import type { GitCommit, GitMark, GitPlace, GitRepo, GitWindowHost } from './rocketbrainGitMenus.js';
@@ -270,11 +270,11 @@ function createGitDetails(shared: GitShared, kind?: 'changes' | 'paths') {
 	const { host, view, actions } = shared, document = host.root.ownerDocument;
 	const node = gitPart(document, 'div', 'rb-gitw-right'), tools = gitPart(document, 'div', 'rb-gitw-tools'), files = gitPart(document, 'div', 'rb-gitw-files'), note = gitPart(document, 'div', 'rb-gitw-blank'), details = gitPart(document, 'div', 'rb-gitw-details');
 	details.tabIndex = 0; details.setAttribute('role', 'region'); details.setAttribute('aria-label', 'Commit details'); if (kind) node.classList.add(`rb-gitw-${kind}`);
-	let commits: GitDetails[] = [], ticket = 0, opened = new Set<string>(); const sides = new Map<string, { file: GitFile; id: string; left?: string }>(), closed = new Set<string>();
+	let commits: GitDetails[] = [], drawn: GitTreeRow[] = [], ticket = 0, opened = new Set<string>(); const sides = new Map<string, { file: GitFile; id: string; left?: string }>(), closed = new Set<string>();
 	const picked = () => tree.picked().filter(row => sides.has(row.key)).map(row => sides.get(row.key)!);
-	const diff = (list = picked()) => { for (const item of (list.length ? list : [...sides.values()].slice(0, 1)).slice(0, 20)) actions.fileDiff(item.file, item.id, item.left); };
+	const diff = (list = picked()) => actions.throughDiff(gitThrough(list, gitTreeLeaves(drawn).flatMap(row => sides.get(row.key) ?? []), item => ({ file: item.file, left: item.left ?? `${item.id}^`, right: item.id })));
 	const tree = createGitTree(document, { label: 'Changed files', many: true, closed, select: () => tell(), open: row => { const item = sides.get(row.key); if (item) diff([item]); },
-		menu: (rows, point) => { const list = rows.filter(row => sides.has(row.key)).map(row => sides.get(row.key)!); if (list.length) host.menu(point, 'Changed files', actions.fileMenu(list.map(item => item.file), { id: list[0].id, left: list[0].left, single: commits.length === 1 && commits[0].parents < 2, changes: !!kind })); },
+		menu: (rows, point) => { const list = rows.filter(row => sides.has(row.key)).map(row => sides.get(row.key)!); if (list.length) host.menu(point, 'Changed files', actions.fileMenu(list.map(item => item.file), { id: list[0].id, left: list[0].left, single: commits.length === 1 && commits[0].parents < 2, changes: !!kind, diff: () => diff(list) })); },
 		key: event => {
 			if (event.ctrlKey && !event.shiftKey && !event.altKey && event.code === 'KeyD') { diff(); return true; }
 			const [item] = picked(); if (!kind || event.key !== 'F4' || event.ctrlKey || event.shiftKey || event.altKey || !item || item.file.status === 'D') return false;
@@ -310,7 +310,7 @@ function createGitDetails(shared: GitShared, kind?: 'changes' | 'paths') {
 			rows.push(...gitFileRows([...all.values()].map(item => item.file), { module: module(), directory: view.directory })); for (const [path, item] of all) sides.set(`file:${path}`, item);
 			if (!all.size) note.append(gitPart(document, 'div', '', 'No changed files'));
 		}
-		tree.show(rows); note.hidden = !note.childElementCount; tree.node.hidden = !note.hidden; tell();
+		tree.show(drawn = rows); note.hidden = !note.childElementCount; tree.node.hidden = !note.hidden; tell();
 	};
 	const drawDetails = () => {
 		details.hidden = sash.hidden = !kind && !view.details; details.style.height = `${view.widths.details}px`;
@@ -490,7 +490,8 @@ function createGitCompareTab(shared: GitShared, a: string, b: string, open: (tab
 function createGitChangesTab(shared: GitShared, left: string, right: string | null): GitTab {
 	const { host, view, actions } = shared, document = host.root.ownerDocument, node = gitPart(document, 'div', 'rb-gitw-changes'), text = gitPart(document, 'div', 'rb-gitw-changes-text'), bar = gitPart(document, 'div', 'rb-gitw-tools'), note = gitPart(document, 'div', 'rb-gitw-blank');
 	let files: GitFile[] = [], from = left, to = right, swapped = false, stale = true; const closed = new Set<string>(), name = (value: string) => gitShortId(value);
-	const diff = (list: GitFile[]) => { for (const file of list.slice(0, 20)) if (right !== null) void shared.ask('diff', { file: swapped ? back(file) : file, left: swapped ? to : from, right: swapped ? from : to }).catch(error => host.notify('error', 'The file could not be compared', error.message)); else actions.local(file, from); };
+	const shownRows = () => gitFileRows(files, { module: host.mode() === 'java' && view.module ? shared.repo()?.name : undefined, directory: view.directory });
+	const diff = (list: GitFile[]) => actions.throughDiff(gitThrough(list, gitTreeLeaves(shownRows()).flatMap(row => row.data ? [row.data as GitFile] : []), file => right !== null ? { file: swapped ? back(file) : file, left: swapped ? to : from, right: swapped ? from : to } : actions.localRequest(file, from)));
 	const back = (file: GitFile): GitFile => ({ ...file, status: file.status === 'A' ? 'D' : file.status === 'D' ? 'A' : file.status, path: file.previous ?? file.path, previous: file.previous ? file.path : undefined });
 	const picked = () => tree.picked().map(row => row.data as GitFile | undefined).filter((file): file is GitFile => !!file);
 	const tree = createGitTree(document, { label: 'Changed files', many: true, closed, select: () => tell(), open: row => row.data && diff([row.data as GitFile]), key: event => { if (event.ctrlKey && !event.shiftKey && event.code === 'KeyD') { diff(picked()); return true; } return false; } });
@@ -500,7 +501,7 @@ function createGitChangesTab(shared: GitShared, left: string, right: string | nu
 	const draw = () => {
 		const bold = (value: string) => gitPart(document, 'b', '', value), swap = gitPart(document, 'button', 'rb-gitd-link', 'Swap branches'); swap.type = 'button'; swap.addEventListener('click', () => { swapped = !swapped; draw(); });
 		const tree_ = [document.createTextNode('the working tree on '), bold(actions.current())], other = [document.createTextNode('the files in '), bold(name(from))], sides = right === null ? swapped ? [other, tree_] : [tree_, other] : [[bold(name(swapped ? to! : from))], [bold(name(swapped ? from : to!))]];
-		text.replaceChildren('What differs between ', ...sides[0], ' and ', ...sides[1], '. ', swap); tree.show(gitFileRows(files, { module: host.mode() === 'java' && view.module ? shared.repo()?.name : undefined, directory: view.directory })); note.hidden = files.length > 0; tell();
+		text.replaceChildren('What differs between ', ...sides[0], ' and ', ...sides[1], '. ', swap); tree.show(shownRows()); note.hidden = files.length > 0; tell();
 	};
 	const load = async () => { try { const result = await shared.ask<{ left: string; right: string | null; files: GitFile[] }>('compare', { left, right }); files = result.files; from = result.left; to = result.right; note.textContent = 'No differences'; } catch (error) { files = []; note.textContent = (error as Error).message; } draw(); };
 	bar.append(show, get, eye, gitPart(document, 'span', 'rb-gitw-fill'), gitButton(document, 'expand-all', 'Expand All', () => tree.setAll(true)), gitButton(document, 'collapse-all', 'Collapse All', () => tree.setAll(false))); const body = gitPart(document, 'div', 'rb-gitw-files'); body.append(tree.node, note); node.append(text, bar, body); note.hidden = true;
@@ -516,7 +517,8 @@ function createGitDifference(shared: GitShared, left: string, under: string) {
 	const tools = gitPart(document, 'div', 'rb-gitw-tools'), box = gitPart(document, 'div', 'rb-gitw-files'), note = gitPart(document, 'div', 'rb-gitw-blank');
 	let files: GitFile[] = [], from = left, ticket = 0; const closed = new Set<string>();
 	const picked = () => tree.picked().map(row => row.data as GitFile | undefined).filter((file): file is GitFile => !!file);
-	const diff = (list: GitFile[]) => { for (const file of list.slice(0, 20)) void shared.ask('diff', { file, left: from, local: true, title: file.path.split('/').at(-1) }).catch(error => host.notify('error', 'The file could not be compared', (error as Error).message)); };
+	const shownRows = () => gitFileRows(files, { module: host.mode() === 'java' && view.module ? shared.repo()?.name : undefined, directory: view.directory });
+	const diff = (list: GitFile[]) => actions.throughDiff(gitThrough(list, gitTreeLeaves(shownRows()).flatMap(row => row.data ? [row.data as GitFile] : []), file => ({ file, left: from, local: true, title: file.path.split('/').at(-1) })));
 	const tree = createGitTree(document, { label: 'Changed files', many: true, closed, select: () => tell(), open: row => row.data && diff([row.data as GitFile]),
 		key: event => { if (!event.ctrlKey || event.shiftKey || event.altKey || event.code !== 'KeyD') return false; diff(picked().length ? picked() : files.slice(0, 1)); return true; } });
 	const refresh = gitButton(document, 'refresh', 'Refresh', () => void load()), show = gitButton(document, 'diff', 'Show Diff', () => diff(picked().length ? picked() : files.slice(0, 1)));
@@ -525,7 +527,7 @@ function createGitDifference(shared: GitShared, left: string, under: string) {
 	const group = gitButton(document, 'eye', 'Group By', button => { const place = button.getBoundingClientRect(); host.menu({ x: place.left, y: place.bottom + 2 }, 'Group By', [{ caption: 'Group By' }, toggle('Directory', 'directory', 'Ctrl+Alt+P'), ...host.mode() === 'java' ? [toggle('Module', 'module', 'Ctrl+Alt+M')] : []]); });
 	const expand = gitButton(document, 'expand-all', 'Expand All', () => tree.setAll(true)), collapse = gitButton(document, 'collapse-all', 'Collapse All', () => tree.setAll(false));
 	const tell = () => { show.disabled = !files.length; get.disabled = !picked().length; expand.disabled = collapse.disabled = !files.length; };
-	const draw = () => { tree.show(gitFileRows(files, { module: host.mode() === 'java' && view.module ? shared.repo()?.name : undefined, directory: view.directory })); note.hidden = !!files.length; tell(); };
+	const draw = () => { tree.show(shownRows()); note.hidden = !!files.length; tell(); };
 	const load = async () => {
 		const now = ++ticket;
 		try { const result = await shared.ask<{ left: string; files: GitFile[] }>('compare', { left, right: null, under }); if (now !== ticket) return; files = result.files; from = result.left; note.textContent = 'No differences'; }

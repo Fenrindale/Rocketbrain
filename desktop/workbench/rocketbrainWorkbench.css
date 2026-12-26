@@ -6923,8 +6923,9 @@
 	border: 1px solid var(--vscode-settings-dropdownBorder, var(--vscode-panel-border));
 	border-radius: 4px;
 	background: transparent;
-	color: var(--vscode-disabledForeground);
+	color: var(--vscode-foreground);
 }
+.monaco-workbench.rb-workbench .rb-commit-options > .rb-commit-severity:disabled { color: var(--vscode-disabledForeground); }
 .monaco-workbench.rb-workbench .rb-commit-options-subject > .rb-commit-severity { left: 77px; }
 .monaco-workbench.rb-workbench .rb-commit-options > input.rb-settings-input.rb-commit-margin {
 	left: 76px;
@@ -9395,7 +9396,11 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-gitc-message:focus { border-color: var(--vscode-focusBorder); }
 .monaco-workbench.rb-workbench .rb-gitc-author { color: var(--vscode-descriptionForeground); }
 .monaco-workbench.rb-workbench .rb-gitc-name { color: var(--vscode-textLink-foreground); }
-.monaco-workbench.rb-workbench .rb-gitc-limit { color: var(--vscode-editorWarning-foreground); }
+.monaco-workbench.rb-workbench .rb-gitc-message.rb-gitc-margin { background-image: linear-gradient(to right, transparent calc(8px + var(--rb-margin) * 1ch), var(--vscode-editorRuler-foreground, var(--rb-border)) calc(8px + var(--rb-margin) * 1ch), var(--vscode-editorRuler-foreground, var(--rb-border)) calc(9px + var(--rb-margin) * 1ch), transparent calc(9px + var(--rb-margin) * 1ch)); background-attachment: local; }
+.monaco-workbench.rb-workbench .rb-gitc-limit { display: flex; flex-direction: column; color: var(--vscode-editorWarning-foreground); }
+.monaco-workbench.rb-workbench .rb-gitc-limit[hidden] { display: none; }
+.monaco-workbench.rb-workbench .rb-gitc-limit > :is([data-severity="ERROR"], [data-severity="SERVER PROBLEM"]) { color: var(--vscode-editorError-foreground); }
+.monaco-workbench.rb-workbench .rb-gitc-limit > :not([data-severity="ERROR"], [data-severity="WARNING"], [data-severity="SERVER PROBLEM"]) { color: var(--vscode-editorInfo-foreground); }
 .monaco-workbench.rb-workbench .rb-gitc-error { display: flex; align-items: center; gap: 5px; color: var(--vscode-errorForeground); }
 .monaco-workbench.rb-workbench .rb-gitc-buttons { display: flex; align-items: center; gap: 6px; }
 /* The Stash tab: the stashes above, the files of the selected one below its own toolbar, then Apply and Pop. */

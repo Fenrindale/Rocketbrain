@@ -1,4 +1,4 @@
-import { createGitTree, gitBrowse, gitButton, gitChoice, gitCount, gitDialog, gitFileRows, gitInput, gitPart, gitRollbackCount, showGitPatch } from './rocketbrainGitDialogs.js';
+import { createGitTree, gitBrowse, gitButton, gitChoice, gitCount, gitDialog, gitFileRows, gitInput, gitPart, gitRollbackCount, gitThrough, showGitPatch } from './rocketbrainGitDialogs.js';
 import { gitChangelistFields } from './rocketbrainGitChangelists.js';
 import type { GitChangelist, GitChangelistChoice } from './rocketbrainGitChangelists.js';
 import type { GitFile, GitTreeRow } from './rocketbrainGitDialogs.js';
@@ -223,8 +223,8 @@ export function createGitShelfPane(host: GitWindowHost, request: GitShelfAsk, se
 		return shelf && { shelf, files: whole || !files.size ? shelf.files : [...files] };
 	};
 	const fail = (title: string) => (failure: unknown) => host.notify('error', title, (failure as Error).message);
-	// The diff of the first chosen file; Rocketbrain shows one file in a diff editor, where the original goes through all of them.
-	const showDiff = (tab = false, local = false) => { const found = target(); if (found?.files[0]) void ask('shelfDiff', { id: found.shelf.id, path: found.files[0].path, tab, local }).catch(fail('The file could not be compared')); };
+	// The first chosen file, with the others behind it: Compare Next File goes on through them.
+	const showDiff = (tab = false, local = false) => { const found = target(), request = found && gitThrough(found.files, found.shelf.files, file => ({ id: found.shelf.id, path: file.path, local })); if (request) void ask('shelfDiff', { ...request, tab }).catch(fail('The file could not be compared')); };
 	const unshelve = async (silently: boolean) => {
 		const found = target(); if (!found || found.shelf.recycled) return;
 		const remove = await settings.remove().catch(() => false);

@@ -2,7 +2,7 @@ import { URI } from '../../base/common/uri.js';
 import { CommandsRegistry } from '../../platform/commands/common/commands.js';
 import { IFileDialogService } from '../../platform/dialogs/common/dialogs.js';
 import type { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
-import { createGitTree, gitButton, gitCount, gitFileRows, gitPart, gitRollbackCount, gitShortId, gitStatusColor, showGitPatch } from './rocketbrainGitDialogs.js';
+import { createGitTree, gitButton, gitCount, gitFileRows, gitPart, gitRollbackCount, gitShortId, gitStatusColor, gitThrough, gitTreeLeaves, showGitPatch } from './rocketbrainGitDialogs.js';
 import { createGitChangesWindow } from './rocketbrainGitChanges.js';
 import { askGitListDelete, gitChangesMenu, gitListKey, gitListsOf, showGitChangelistForm } from './rocketbrainGitChangelists.js';
 import type { GitChangelist, GitChangelistChoice, GitChangesActions, GitChangesTarget } from './rocketbrainGitChangelists.js';
@@ -193,18 +193,34 @@ export async function showGitFileRevisions(host: GitWindowHost, window: GitWindo
 // The Commit tool window of IntelliJ IDEA 2026.3 (docs/desktop-03740-git-commit-window.md): Commit and Stash in the title, the tool
 // bar, the changes and the unversioned files with boxes, then Amend, the message and the buttons. Only the checked files go into
 // the commit.
-export interface GitCommitLimits { on: boolean; body: number; subject: number | null }
+// The rest of the message part of Settings > Version Control > Commit: clear begins with an empty message, blank asks for an empty line
+// below the first one, show and wrap are the boxes of Limit body line, severity has the severity of each check that is not a warning.
+export interface GitCommitLimits { on: boolean; body: number; subject: number | null; clear?: boolean; blank?: boolean; show?: boolean; wrap?: boolean; severity?: Partial<Record<'blank' | 'body' | 'subject', string>> }
 // conflicts: the files a merge left unmerged; merge: the message Git keeps for the merge that runs (docs/desktop-03830-git-merge-state.md).
 interface GitCommitChanges { files: GitFile[]; unversioned: string[]; ignored?: string[]; totals?: { unversioned: number; ignored?: number }; last: { author: string; message: string } | null; limits?: GitCommitLimits; conflicts?: string[]; merge?: string | null; lists?: GitChangelist[] }
 // The lines of a message past Settings > Version Control > Commit: Limit body line and Limit subject line. Without a limit of its
 // own the first line follows the body limit.
 export function gitCommitLimits(message: string, limits: GitCommitLimits | undefined): { line: number; over: number; limit: number }[] {
-	if (!limits?.on) return [];
-	return message.split(/\r?\n/).flatMap((line, index) => { const limit = index === 0 ? limits.subject ?? limits.body : limits.body; return line.length > limit ? [{ line: index + 1, over: line.length - limit, limit }] : []; });
+	if (!limits) return [];
+	return message.split(/\r?\n/).flatMap((line, index) => { const limit = index === 0 && limits.subject || (limits.on ? limits.body : Infinity); return line.length > limit ? [{ line: index + 1, over: line.length - limit, limit }] : []; });
 }
 export function gitLimitText(found: readonly { line: number; over: number; limit: number }[]): string {
 	const shown = found.slice(0, 3).map(item => `Line ${item.line} is ${item.over} ${item.over === 1 ? 'character' : 'characters'} past ${item.limit}`);
 	return shown.join(' · ') + (found.length > 3 ? ` · ${found.length - 3} more` : '');
+}
+/** What the checks say of a message, by their severities, the text below the first line first. */
+export function gitMessageProblems(message: string, limits: GitCommitLimits | undefined): { severity: string; text: string }[] {
+	const found = new Map<string, string[]>(), add = (check: 'blank' | 'body' | 'subject', text: string) => { if (!text) return; const severity = limits?.severity?.[check] ?? 'WARNING'; found.set(severity, [...found.get(severity) ?? [], text]); };
+	if (limits?.blank && message.split(/\r?\n/)[1]?.trim()) add('blank', 'Line 2 should be blank');
+	const over = gitCommitLimits(message, limits), isSubject = (item: { line: number }) => item.line === 1 && !!limits?.subject;
+	add('subject', gitLimitText(over.filter(isSubject))); add('body', gitLimitText(over.filter(item => !isSubject(item))));
+	return [...found].map(([severity, texts]) => ({ severity, text: texts.join(' · ') }));
+}
+/** Where a line that was typed past the margin breaks: the last blank before it that has words on both sides. The caret stands behind what was typed. */
+export function gitWrapAt(text: string, caret: number, margin: number): number | undefined {
+	const start = text.lastIndexOf('\n', caret - 1) + 1; if (caret - start <= margin) return undefined;
+	const line = text.slice(start, caret), at = line.lastIndexOf(' ', margin);
+	return at > 0 && line.slice(0, at).trim() ? start + at : undefined;
 }
 // What to check when the window is opened by a command: every change (Commit…), the given files (Commit File…) or the files under a
 // folder (Commit Directory…). A message given stands in the editor (Undo Commit, Fixup and Squash Into of the Git window).
@@ -224,14 +240,15 @@ function createGitStashPane(host: GitWindowHost, ask: <T>(op: string, details?: 
 		...shown.untracked.length ? [{ key: 'untracked', text: `Untracked files on ${current()?.branch ?? 'HEAD'}`, detail: gitCount(shown.untracked.length, 'file'),
 			rows: gitFileRows(shown.untracked.map(path => ({ status: '?', path })), { directory: true, id: 'new:' }) }] : []];
 	// A file of the stash beside the commit the stash was made on; a file Git did not know beside nothing.
-	const diff = (file: GitFile, tab = false) => {
-		if (!shown) return; const untracked = file.status === '?', { id, untrackedId } = shown;
-		void ask('diff', { file: untracked ? { status: 'A', path: file.path } : file, left: `${id}^1`, right: untracked ? untrackedId : id, title: name(file.path), tab })
+	const diff = (chosen: readonly GitFile[], tab = false) => {
+		if (!shown) return; const { id, untrackedId } = shown;
+		const request = gitThrough(chosen, firstFiles(), file => { const untracked = file.status === '?'; return { file: untracked ? { status: 'A', path: file.path } : file, left: `${id}^1`, right: untracked ? untrackedId : id, title: name(file.path) }; });
+		if (request) void ask('diff', { ...request, tab })
 			.catch(failure => host.notify('error', 'The file could not be compared', (failure as Error).message));
 	};
 	const pickedFiles = () => files.picked().filter(row => row.data).map(row => row.data as GitFile);
-	const firstFiles = () => { const all = (rows: GitTreeRow[]): GitFile[] => rows.flatMap(row => row.rows ? all(row.rows) : row.data ? [row.data as GitFile] : []); return all(fileRows()); };
-	const showDiff = (tab = false) => { for (const file of (pickedFiles().length ? pickedFiles() : firstFiles()).slice(0, 20)) diff(file, tab); };
+	const firstFiles = () => gitTreeLeaves(fileRows()).flatMap(row => row.data ? [row.data as GitFile] : []);
+	const showDiff = (tab = false) => diff(pickedFiles(), tab);
 	const unstash = async (pop: boolean) => {
 		const stash = current(); if (!stash) return;
 		try { await ask('action', { name: 'unstash', args: { ref: stash.ref, id: stash.id, pop } }); }
@@ -251,7 +268,7 @@ function createGitStashPane(host: GitWindowHost, ask: <T>(op: string, details?: 
 	};
 	const list = createGitTree(document, { label: 'Stashes', select: () => void read(), menu: (_rows, point) => menu(point),
 		key: event => { if (event.key.toLowerCase() === 'd' && event.ctrlKey && !event.shiftKey && !event.altKey) { showDiff(); return true; } return false; } });
-	const files = createGitTree(document, { label: 'Changes', many: true, closed: new Set(['untracked']), open: row => { if (row.data) diff(row.data as GitFile); },
+	const files = createGitTree(document, { label: 'Changes', many: true, closed: new Set(['untracked']), open: row => { if (row.data) diff([row.data as GitFile]); },
 		menu: (_rows, point) => host.menu(point, 'Changes', [{ title: 'Show Diff', key: 'Ctrl+D', run: () => showDiff() }, { title: 'Show Diff in a New Tab', run: () => showDiff(true) }]) });
 	const draw = () => {
 		files.show(fileRows()); showButton.disabled = !shown || !firstFiles().length;
@@ -349,11 +366,11 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 	};
 	const rows = () => top().flatMap(all);
 	const ask = <T>(op: string, details: object = {}) => { const repo = window.repo(); if (!repo) throw Error('There is no Git repository in this project.'); return host.request<T>(op, { key: repo.key, ...details }); };
-	const diff = (file: GitFile, tab = false) => void Promise.resolve().then(() => ask('diff', { file: file.status === '?' ? { status: 'A', path: file.path } : file, left: 'HEAD', local: true, title: name(file.path), ...tab ? { tab } : {} })).catch(failure => host.notify('error', 'The file could not be compared', (failure as Error).message));
+	const diff = (chosen: readonly GitFile[], tab = false) => void Promise.resolve().then(() => ask('diff', { ...gitThrough(chosen, gitTreeLeaves(top()).filter(row => row.data && !row.key.startsWith('ignored:')).map(row => row.data as GitFile), file => ({ file: file.status === '?' ? { status: 'A', path: file.path } : file, left: 'HEAD', local: true, title: name(file.path) })), ...tab ? { tab } : {} })).catch(failure => host.notify('error', 'The file could not be compared', (failure as Error).message));
 	// Show on Double-Click: the diff, or the file in the editor (a deleted file has only its diff).
 	const place = (file: GitFile) => URI.file(`${window.repo()?.root ?? ''}/${file.path}`);
 	const jump = (file: GitFile) => void host.run('vscode.open', place(file)).catch(failure => host.notify('error', 'The file could not be opened', (failure as Error).message));
-	const show = (file: GitFile) => { if (source && window.repo() && file.status !== 'D') jump(file); else diff(file); };
+	const show = (file: GitFile) => { if (source && window.repo() && file.status !== 'D') jump(file); else diff([file]); };
 	const tree = createGitTree(document, { label: 'Changes', checks: true, many: true, closed, menuBeside: true, menu: (_rows, point) => host.menu(point, 'Changes', gitChangesMenu(target(), actions, host.mode())), select: () => ready(), open: row => { const file = row.data as GitFile | undefined; if (file && file.status !== '!') show(file); }, check: () => { settle(); draw(); }, drag: () => dragged(),
 		// Ctrl+Alt+P and Ctrl+Alt+M turn Group By Directory and Module, as the View Options rows show.
 		key: event => {
@@ -400,7 +417,9 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 		const amending = amend.checked; amend.disabled = lastLink.disabled = !changes.last; history.disabled = !messages().length;
 		commit.textContent = amending ? 'Amend Commit' : 'Commit'; commitPush.textContent = amending ? 'Amend Commit and Push…' : 'Commit and Push…';
 		author.replaceChildren(...amending && changes.last ? [gitPart(document, 'span', '', 'By '), gitPart(document, 'span', 'rb-gitc-name', changes.last.author)] : []); author.hidden = !amending;
-		limit.textContent = gitLimitText(gitCommitLimits(message.value, changes.limits)); limit.hidden = !limit.textContent;
+		const problems = gitMessageProblems(message.value, changes.limits), limits = changes.limits, lined = !!limits?.on && limits.show !== false;
+		limit.replaceChildren(...problems.map(item => { const part = gitPart(document, 'span', '', item.text); part.dataset.severity = item.severity; return part; })); limit.hidden = !problems.length;
+		message.classList.toggle('rb-gitc-margin', lined); if (lined) message.style.setProperty('--rb-margin', String(limits!.body));
 	};
 	const reload = async () => {
 		const now = ++ticket; stale = false;
@@ -418,7 +437,7 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 		turn(stashFocus ? 'stash' : shelfFocus !== false ? 'shelf' : tab, stashFocus || shelfFocus !== false); stashFocus = false; shelfFocus = false;
 		changes = found; regroup();
 		// The message is the comment of the active changelist, so it is there again when the window opens the next time.
-		if (!begun) { begun = true; if (!message.value) message.value = activeList().comment; }
+		if (!begun) { begun = true; if (!message.value && !changes.limits?.clear) message.value = activeList().comment; }
 		// As in the original, the message Git keeps for the merge fills an empty box, and goes again with the merge. A rebase that stops
 		// again keeps the message of the next commit; it takes the place of the last one if the box still holds that unchanged.
 		if (changes.merge && !amend.checked && (!message.value.trim() || mergeText !== undefined && changes.merge !== mergeText && message.value === mergeText)) {
@@ -474,6 +493,12 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 	// last commit ▾ has one row, which checks Amend.
 	lastLink.addEventListener('click', () => { const box = lastLink.getBoundingClientRect(); host.menu({ x: box.left, y: box.bottom + 4 }, 'Amend', [{ title: 'last commit', checked: true, run: () => { if (!amend.checked && changes.last) { amend.checked = true; amendChanged(); } } }]); });
 	message.placeholder = 'Commit Message'; message.spellcheck = false; message.setAttribute('aria-label', 'Commit Message');
+	// Wrap when typing reaches right margin. The break is typed too, so Ctrl+Z takes it back.
+	const wrap = () => {
+		const caret = message.selectionStart, at = changes.limits?.on && changes.limits.wrap && caret === message.selectionEnd ? gitWrapAt(message.value, caret, changes.limits.body) : undefined; if (at === undefined) return;
+		message.setSelectionRange(at, at + 1); document.execCommand('insertText', false, '\n'); message.setSelectionRange(caret, caret);
+	};
+	message.addEventListener('input', event => { if ((event as InputEvent).inputType === 'insertText' && !(event as InputEvent).isComposing) wrap(); }); message.addEventListener('compositionend', wrap);
 	message.addEventListener('input', () => { typed = true; say(); press(); view.clearTimeout(keeping); keeping = view.setTimeout(() => void keep(), 1000); }); message.addEventListener('change', () => void keep());
 	commit.type = commitPush.type = 'button'; commit.addEventListener('click', () => void run(false)); commitPush.addEventListener('click', () => void run(true));
 	const options = gitButton(document, 'gear', 'Show Commit Options', () => showOptions());
@@ -541,7 +566,7 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 		commit: commitChosen, move: () => void moveChosen(), create: () => void createList(), drop: () => void dropList(), edit: () => void editList(), refresh: () => void reload(),
 		activate: () => { const { lists: [list] } = target(); if (list) void changelist('activate', { id: list.id }); },
 		rollback: () => { const files = known(); void window.actions.rollbackDialog(files.length ? files.map(item => item.path) : undefined); },
-		diff: tab => { const [first] = target().files; if (first) diff(first, tab); },
+		diff: tab => { const { files } = target(); if (files.length) diff(files, tab); },
 		// The files chosen themselves open; a row with files below it opens its first one.
 		source: () => { const rows = tree.picked().filter(row => row.data).map(row => row.data as GitFile); for (const item of (rows.length ? rows : target().files.slice(0, 1)).filter(item => item.status !== 'D').slice(0, 20)) jump(item); },
 		copyPath: () => { const rows = target().files.map(item => ({ resourceUri: place(item), contextValue: 'rocketbrain.project.file' })); elsewhere('rocketbrain.project.copyPathReference', rows[0], rows); },

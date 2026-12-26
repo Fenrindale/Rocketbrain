@@ -1,4 +1,4 @@
-import { confirmGitRemove, gitShortId, showGitAsk, showGitConfirm, showGitDefineRemote, showGitMessage, showGitNewBranch, showGitPatch,
+import { confirmGitRemove, gitShortId, gitThrough, showGitAsk, showGitConfirm, showGitDefineRemote, showGitMessage, showGitNewBranch, showGitPatch,
 	showGitPush, showGitRebase, showGitRemotes, showGitRenameBranch, showGitReset, showGitRebaseRun, showGitResetHead, showGitRollback, showGitRun, showGitStash, showGitUpdate, showGitWorktree } from './rocketbrainGitDialogs.js';
 import { gitListKey, gitListsOf, showGitChangelist } from './rocketbrainGitChangelists.js';
 import type { GitChangelist } from './rocketbrainGitChangelists.js';
@@ -188,6 +188,7 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 	const remoteNamed = async (name: string) => (await ask<GitRemote[]>('action', { name: 'remotes' })).find(item => item.name === name);
 	const removeRemote = async (name: string) => { const remote = await remoteNamed(name); if (remote && await confirmGitRemove(host, remote)) await act('removeRemote', { name }, "Couldn't remove the remote"); };
 
+	const throughDiff = (request: object | undefined) => { if (request) void ask('diff', request).catch(error => host.notify('error', 'The file could not be compared', error.message)); };
 	const fileDiff = (file: GitFile, right: string, left?: string) => void ask('diff', { file, left: left ?? `${right}^`, right }).catch(error => host.notify('error', 'The file could not be compared', error.message));
 	const push = async (branch?: string, upTo?: string) => {
 		let info: GitPushInfo;
@@ -321,12 +322,13 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 	const take = async (kind: 'get' | 'revert' | 'pick', files: readonly GitFile[], id: string, title: string) => {
 		try { const { count } = await ask<{ count: number }>('files', { id, files, take: kind }); host.notify('info', title, count === 1 ? files[0].path : `${count} files`); } catch (error) { host.notify('error', `${title} failed`, (error as Error).message); }
 	};
-	const local = (file: GitFile, id: string) => void ask('diff', { file: { ...file, status: file.status === 'D' ? 'M' : 'C' }, left: id, local: true, title: `${file.path.split('/').at(-1)} (${gitShortId(id)}) and Local` }).catch(error => host.notify('error', 'The file could not be compared', error.message));
+	const localRequest = (file: GitFile, id: string) => ({ file: { ...file, status: file.status === 'D' ? 'M' : 'C' }, left: id, local: true, title: `${file.path.split('/').at(-1)} (${gitShortId(id)}) and Local` });
+	const local = (file: GitFile, id: string) => throughDiff(localRequest(file, id));
 	// changes: the menu of the Changes tool window, which has Edit Source and Copy Revision Number (_local/qa-0351/observed.md).
-	const fileMenu = (files: readonly GitFile[], at: { id: string; left?: string; single: boolean; parents?: boolean; changes?: boolean }): RecordedMenuEntry[] => {
+	const fileMenu = (files: readonly GitFile[], at: { id: string; left?: string; single: boolean; parents?: boolean; changes?: boolean; diff?(): void }): RecordedMenuEntry[] => {
 		const one = files.length === 1 ? files[0] : undefined, left = at.left ?? `${at.id}^`, some = files.length > 0;
 		const row = (title: string, run: (() => void) | undefined | false, key?: string) => ({ title, run: run || undefined, ...key ? { key } : {} });
-		const diff = () => { for (const file of files.slice(0, 20)) fileDiff(file, at.id, at.left); };
+		const diff = at.diff ?? (() => throughDiff(gitThrough(files, files, file => ({ file, left, right: at.id }))));
 		const source = row('Edit Source', one && one.status !== 'D' && (() => void ask('openLocal', { path: one.path }).catch(error => host.notify('error', 'The file could not be opened', error.message))), 'F4');
 		if (at.changes) return [row('Show Diff', some && diff, 'Ctrl+D'), row('Show Diff in a New Tab', some && diff), row('Compare with Local', one && one.status !== 'D' && (() => local(one, at.id))), row('Compare Before with Local', one && one.status !== 'A' && (() => local({ ...one, path: one.previous ?? one.path }, left))), source,
 			row('Open Repository Version', one && one.status !== 'D' && (() => void ask('openRevision', { file: one, id: at.id }).catch(error => host.notify('error', 'The file could not be opened', error.message)))), '-',
@@ -407,7 +409,7 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 			diff: file => void ask('diff', { file, left: 'HEAD', local: true, title: file.path.split('/').at(-1) }).catch(error => host.notify('error', 'The file could not be compared', error.message)) });
 		if (choice) await act('rollback', choice, 'The changes could not be rolled back');
 	};
-	return { abort, abortMerge, abortCherryPick, continueRebase, skipCommit, abortRebase, conflicts, addFile, addFolder, ignoreFile, currentRevision, rollbackDialog, checkout, cherryPick, commitMenu, copyRevision, current, deletable, fetch, fileDiff, fileMenu, local, newBranch, newTag, proceed, push, refMenu, refsMenu, remotes, remoteGroupMenu, remoteMenu, remove, rename, reword,
+	return { abort, abortMerge, abortCherryPick, continueRebase, skipCommit, abortRebase, conflicts, addFile, addFolder, ignoreFile, currentRevision, rollbackDialog, checkout, cherryPick, commitMenu, copyRevision, current, deletable, fetch, fileDiff, throughDiff, localRequest, fileMenu, local, newBranch, newTag, proceed, push, refMenu, refsMenu, remotes, remoteGroupMenu, remoteMenu, remove, rename, reword,
 		pullDialog, mergeDialog, rebaseDialog, resetHead, stashDialog, currentFileDiff,
 		take, updatable, update, updateProject, worktree, checkoutRevision: async () => {
 			const text = await showGitAsk(host, { title: 'Checkout', caption: 'Enter reference (branch, tag) name or commit hash:', width: 326 }); if (!text) return;

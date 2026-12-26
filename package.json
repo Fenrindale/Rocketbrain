@@ -503,6 +503,8 @@
       { "command": "rocketbrain.vcs.commit.show", "title": "Show Commit", "category": "Git", "icon": "$(check)", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.vcs.log.refresh", "title": "Refresh Git Log", "category": "Git", "icon": "$(refresh)", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.vcs.commit.refresh", "title": "Refresh Commit Changes", "category": "Git", "icon": "$(refresh)", "enablement": "isWorkspaceTrusted" },
+      { "command": "rocketbrain.vcs.compareNextFile", "title": "Compare Next File", "category": "Git", "icon": "$(arrow-right)", "enablement": "rocketbrain.vcs.compareNext" },
+      { "command": "rocketbrain.vcs.comparePreviousFile", "title": "Compare Previous File", "category": "Git", "icon": "$(arrow-left)", "enablement": "rocketbrain.vcs.comparePrevious" },
       { "command": "rocketbrain.vcs.shelveHunks", "title": "Shelve Git Worktree Hunks", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.vcs.shelves", "title": "Manage Git Shelf", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.sql.editEmbedded", "title": "Edit Embedded Language", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && resourceScheme == file && (editorLangId == java || editorLangId == xml || editorLangId == sql)" },
@@ -2996,6 +2998,8 @@
         { "submenu": "rocketbrain.results.snapshotsMenu", "when": "view == rocketbrain.results && isWorkspaceTrusted && workspaceFolderCount > 0", "group": "rocketbrainResults@1" }
       ],
       "editor/title": [
+        { "command": "rocketbrain.vcs.comparePreviousFile", "when": "isInDiffEditor && (rocketbrain.vcs.compareNext || rocketbrain.vcs.comparePrevious)", "group": "navigation@-31" },
+        { "command": "rocketbrain.vcs.compareNextFile", "when": "isInDiffEditor && (rocketbrain.vcs.compareNext || rocketbrain.vcs.comparePrevious)", "group": "navigation@-30" },
         { "command": "rocketbrain.runQuery", "when": "resourceLangId == sql && rocketbrain.sqlToolbarRunnable && !rocketbrain.dbFiles.managedConsoleActive && !rocketbrain.profileDdlEditor", "group": "navigation@1" },
         { "command": "rocketbrain.cancelQuery", "when": "resourceLangId == sql && rocketbrain.sqlToolbarCanCancel && !rocketbrain.dbFiles.managedConsoleActive && !rocketbrain.profileDdlEditor", "group": "navigation@2" },
         { "command": "rocketbrain.consoleMode", "when": "resourceLangId == sql && rocketbrain.sqlToolbarIdleSession && !rocketbrain.dbFiles.managedConsoleActive && !rocketbrain.profileDdlEditor", "group": "navigation@3" },
@@ -4118,6 +4122,32 @@
             }
           },
           "description": "Version Control | Issue Navigation: commit message text in the Git log that matches a pattern becomes a link to its issue. Only http and https links open."
+        },
+        "rocketbrain.vcs.commit.clearMessage": {
+          "type": "boolean",
+          "default": false,
+          "description": "Version Control | Commit: the Commit tool window opens with an empty message, not with the comment of the active changelist."
+        },
+        "rocketbrain.vcs.commit.blankLine": {
+          "type": "boolean",
+          "default": false,
+          "description": "Version Control | Commit: a commit message with text right below its first line is pointed out."
+        },
+        "rocketbrain.vcs.commit.showMargin": {
+          "type": "boolean",
+          "default": true,
+          "description": "Version Control | Commit: a line in the message field stands at the right margin while Limit body line is on."
+        },
+        "rocketbrain.vcs.commit.wrap": {
+          "type": "boolean",
+          "default": false,
+          "description": "Version Control | Commit: a line of the message goes on below once it is typed past the right margin, while Limit body line is on."
+        },
+        "rocketbrain.vcs.commit.severity": {
+          "type": "object",
+          "default": {},
+          "additionalProperties": { "type": "string", "maxLength": 40 },
+          "description": "Version Control | Commit: the severity of the checks of the message (blank, body, subject); one that is not named is a warning."
         },
         "rocketbrain.vcs.shelf.removeApplied": {
           "type": "boolean",

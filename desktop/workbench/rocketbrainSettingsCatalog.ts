@@ -1888,6 +1888,11 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 	{ id: 'vcs-changelists', path: ['Version Control', 'Changelists'], fields: changelistsFields() },
 	// Version Control > Commit (rocketbrainCommitPage.ts draws it; the two limits are the Git commit message checks).
 	{ id: 'vcs-commit', path: ['Version Control', 'Commit'], fields: [
+		{ key: 'rocketbrain.vcs.commit.clearMessage', label: 'Clear initial commit message', kind: 'text', description: '' },
+		{ key: 'rocketbrain.vcs.commit.blankLine', label: 'Blank line between subject and body', kind: 'text', description: '' },
+		{ key: 'rocketbrain.vcs.commit.severity', label: 'Severity:', kind: 'text', description: '' },
+		{ key: 'rocketbrain.vcs.commit.showMargin', label: 'Show right margin', kind: 'text', description: '' },
+		{ key: 'rocketbrain.vcs.commit.wrap', label: 'Wrap when typing reaches right margin', kind: 'text', description: '' },
 		{ key: 'git.inputValidation', label: 'Limit body line', kind: 'text', description: '' },
 		{ key: 'git.inputValidationLength', label: 'Right margin:', kind: 'text', description: '' },
 		{ key: 'git.inputValidationSubjectLength', label: 'Limit subject line', kind: 'text', description: '' },

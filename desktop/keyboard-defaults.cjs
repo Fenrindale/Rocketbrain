@@ -741,6 +741,9 @@ const newBindings = [
   ['ctrl+alt+shift+up', 'workbench.action.editor.previousChange', editor + ' && !isInDiffEditor && quickDiffDecorationCount != 0'],
   ['f7', 'workbench.action.compareEditor.nextChange', diffEditor],
   ['shift+f7', 'workbench.action.compareEditor.previousChange', diffEditor],
+  // Compare Next File and Compare Previous File of a comparison with a list of files behind it (Commit, Log, Shelf, Stash).
+  ['alt+shift+right', 'rocketbrain.vcs.compareNextFile', diffEditor + ' && rocketbrain.vcs.compareNext'],
+  ['alt+shift+left', 'rocketbrain.vcs.comparePreviousFile', diffEditor + ' && rocketbrain.vcs.comparePrevious'],
   ['ctrl+alt+r', 'diffEditor.revert', diffEditor + ' && diffEditorModifiedWritable && !editorReadonly'],
   ['ctrl+alt+a', 'rocketbrain.desktop.acceptRightDiff', diffEditor],
   ['ctrl+shift+d', 'rocketbrain.desktop.compareOptions', diffEditor],

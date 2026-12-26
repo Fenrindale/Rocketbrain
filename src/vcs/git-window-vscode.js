@@ -100,6 +100,30 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
   }
   // The texts of Show Difference of Apply Patch, by the query of their address; the last 20 are kept.
   const patched = new Map();
+  // The comparison tabs with a list of files behind them (gitThrough of rocketbrainGitDialogs.ts), by their two sides: Compare Next File
+  // (Alt+Shift+Right) and Compare Previous File (Alt+Shift+Left) go on in the same place.
+  const compared = new Map(), sidesOf = tab => tab?.input?.original && tab.input.modified ? `${tab.input.original}\n${tab.input.modified}` : '';
+  const activeTab = () => vscode.window.tabGroups?.activeTabGroup?.activeTab;
+  let nextTold = false, previousTold = false;
+  const tellCompared = async () => {
+    const found = compared.get(sidesOf(activeTab())), next = !!found?.among[found.at + 1], previous = !!found?.among[found.at - 1];
+    if (next !== nextTold) { nextTold = next; await vscode.commands.executeCommand('setContext', 'rocketbrain.vcs.compareNext', next); }
+    if (previous !== previousTold) { previousTold = previous; await vscode.commands.executeCommand('setContext', 'rocketbrain.vcs.comparePrevious', previous); }
+  };
+  const compare = async (request, before, after, title) => {
+    const { op, key, among, at, tab } = request, sides = `${before}\n${after}`; compared.delete(sides);
+    if (Array.isArray(among) && among[at]) { compared.set(sides, { op, key, among, at }); if (compared.size > 100) compared.delete(compared.keys().next().value); }
+    await vscode.commands.executeCommand('vscode.diff', before, after, title, { preview: tab !== true }); await tellCompared();
+    return true;
+  };
+  const compareFile = async by => {
+    const tab = activeTab(), found = compared.get(sidesOf(tab)), target = found?.among[found.at + by]; if (!target) return false;
+    try { await handlers[found.op]({ ...target, op: found.op, key: found.key, among: found.among, at: found.at + by, tab: !tab.isPreview }); }
+    catch (error) { void vscode.window.showErrorMessage(String(error?.message ?? error)); return false; }
+    // A tab that was kept makes room for the one that took its place.
+    if (!tab.isPreview && activeTab() !== tab) await Promise.resolve(vscode.window.tabGroups.close(tab)).catch(() => undefined);
+    return true;
+  };
 
   const handlers = {
     // Repositories, branches, tags and the stars of a repository.
@@ -182,14 +206,14 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
     clearConsole() { console_.length = 0; return console_; },
 
     // A file of a commit beside the one before it, beside the working tree, or two branches.
-    async diff({ key, file, left, right, local = false, title, tab = false }) {
+    async diff(request) {
+      const { key, file, left, right, local = false, title } = request;
       const repo = await repository(key), name = file.path.split('/').at(-1);
       const before = await revisionUri(repo.root, file.previous ?? file.path, file.status === 'A' ? null : left);
       const target = vscode.Uri.file(absolute(repo.root, file.path));
       const exists = !local || await fs.access(target.fsPath).then(() => true, () => false);
       const after = local ? exists ? target : vscode.Uri.from({ scheme: NONE, path: '/' + file.path }) : await revisionUri(repo.root, file.path, file.status === 'D' ? null : right);
-      await vscode.commands.executeCommand('vscode.diff', before, after, title ?? `Repository Diff: ${name}`, { preview: tab !== true });
-      return true;
+      return compare(request, before, after, title ?? `Repository Diff: ${name}`);
     },
     // History for Selection: the commits of a file with the lines of the editor as each of them left them, and where those lines
     // stood in the file of a commit that did not change them.
@@ -247,6 +271,8 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
       // Settings > Version Control > Commit: Limit body line (git.inputValidation, git.inputValidationLength) and Limit subject line.
       const settings = vscode.workspace.getConfiguration?.('git'), whole = value => Number.isInteger(value) && value > 0 ? value : null;
       const limits = { on: settings?.get('inputValidation') === true, body: whole(settings?.get('inputValidationLength')) ?? 72, subject: whole(settings?.get('inputValidationSubjectLength')) };
+      const own = vscode.workspace.getConfiguration?.('rocketbrain.vcs.commit'), severity = own?.get('severity');
+      Object.assign(limits, { clear: own?.get('clearMessage') === true, blank: own?.get('blankLine') === true, show: own?.get('showMargin') !== false, wrap: own?.get('wrap') === true, severity: severity && typeof severity === 'object' ? severity : {} });
       const skipped = listed?.filter(path => !listed.some(folder => folder.endsWith('/') && path !== folder && path.startsWith(folder)));
       // The window draws so many of a group and says how many there are.
       const shown = list => list.slice(0, UNVERSIONED_LIMIT), totals = { unversioned: unversioned.length, ...skipped ? { ignored: skipped.length } : {} };
@@ -306,17 +332,16 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
     },
     // Show Diff: the file of the commit the shelf was made on beside the file kept on the shelf. Compare with Local: the kept file
     // beside the file as it is now.
-    async shelfDiff({ key, id, path: file, local = false, tab = false }) {
+    async shelfDiff(request) {
+      const { key, id, path: file, local = false } = request;
       const repo = await repository(key), found = await shelf.fileOf((args, options) => actions.git(repo.root, args, options), repo.root, { id, path: file }), name = found.path.split('/').at(-1);
       const kept = found.after ? vscode.Uri.from({ scheme: SHELF, path: '/' + found.path, query: found.after }) : vscode.Uri.from({ scheme: NONE, path: '/' + found.path });
       if (local) {
         const target = vscode.Uri.file(absolute(repo.root, found.path)), exists = await fs.access(target.fsPath).then(() => true, () => false);
-        await vscode.commands.executeCommand('vscode.diff', kept, exists ? target : vscode.Uri.from({ scheme: NONE, path: '/' + found.path }), `${name} (Shelf) and Local`, { preview: tab !== true });
-        return true;
+        return compare(request, kept, exists ? target : vscode.Uri.from({ scheme: NONE, path: '/' + found.path }), `${name} (Shelf) and Local`);
       }
       const before = await revisionUri(repo.root, found.previous ?? found.path, found.status === 'A' ? null : found.base);
-      await vscode.commands.executeCommand('vscode.diff', before, kept, `Shelf: ${name}`, { preview: tab !== true });
-      return true;
+      return compare(request, before, kept, `Shelf: ${name}`);
     },
     // Git > Patch (docs/desktop-03810-git-patch.md). Create Patch from Local Changes and Create Patch… of the Shelf tab write the
     // patch to a file, or give its text for To clipboard.
@@ -437,6 +462,8 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
     try { if (TAKES_FILES.ops.has(request.op) && trusted()) await save('', []); return { value: await handlers[request.op](request) }; }
     catch (error) { return { error: String(error?.message ?? error) }; }
   }));
+  listeners.push(vscode.commands.registerCommand('rocketbrain.vcs.compareNextFile', () => compareFile(1)), vscode.commands.registerCommand('rocketbrain.vcs.comparePreviousFile', () => compareFile(-1)));
+  if (vscode.window.tabGroups?.onDidChangeTabs) listeners.push(vscode.window.tabGroups.onDidChangeTabs(() => void tellCompared()), vscode.window.tabGroups.onDidChangeTabGroups(() => void tellCompared()));
   // The files kept on a shelf, read only, for the diffs of the Shelf tab; the files with a patch, for Show Difference of Apply Patch.
   if (vscode.workspace.registerTextDocumentContentProvider) listeners.push(vscode.workspace.registerTextDocumentContentProvider(SHELF, { provideTextDocumentContent: uri => shelf.readKept(uri.query) }),
     vscode.workspace.registerTextDocumentContentProvider(PATCHED, { provideTextDocumentContent: uri => patched.get(uri.query) ?? '' }));
@@ -449,7 +476,7 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
   }));
   listeners.push(vscode.commands.registerCommand('rocketbrain.vcs.log.refresh', () => notify('repository')));
   listeners.push(vscode.commands.registerCommand('rocketbrain.vcs.tag.new', () => vscode.commands.executeCommand('rocketbrain.desktop.git', 'newTag')));
-  if (vscode.workspace.onDidChangeConfiguration) listeners.push(vscode.workspace.onDidChangeConfiguration(event => { if (event.affectsConfiguration('rocketbrain.vcs.issueNavigation')) notify('repository'); if (['git.inputValidation', 'git.inputValidationLength', 'git.inputValidationSubjectLength'].some(key => event.affectsConfiguration(key))) notify('changes'); }));
+  if (vscode.workspace.onDidChangeConfiguration) listeners.push(vscode.workspace.onDidChangeConfiguration(event => { if (event.affectsConfiguration('rocketbrain.vcs.issueNavigation')) notify('repository'); if (['git.inputValidation', 'git.inputValidationLength', 'git.inputValidationSubjectLength', 'rocketbrain.vcs.commit'].some(key => event.affectsConfiguration(key))) notify('changes'); }));
 
   // Commits, checkouts and fetches from elsewhere reach the window through the Git extension.
   void (async () => {
