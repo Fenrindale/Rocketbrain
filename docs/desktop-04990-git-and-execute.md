@@ -57,6 +57,13 @@ Local History, Git 창, Show Diff Preview, Shelf와 Stash의 비교에서 톱니
   - 고른 글이 있을 때: 한 문장으로, 문장마다, 또는 걸친 문장 전부로 넓혀서(Smart expand to script).
 - **Execute (2)와 Execute (3)**가 생겼다. 저마다 위의 선택과 Open results in new tab을 따로 가진다. 단축키는 Keymap에서 준다. Search Everywhere에서도 찾을 수 있다.
 
+## 0.498.0 설치본에서 고친 것
+
+- **Project 트리의 Ctrl+Z.** 트리에서 지우거나 옮기거나 이름을 바꾼 파일이 Ctrl+Z로 돌아오지 않고, 옆 편집기에서 마지막으로 친 글자가 대신 되돌아갔다. 0.497.0과 0.498.0의 문서는 고쳤다고 적었지만, 그때 고친 것은 Code OSS의 트리였고 Rocketbrain의 Project 트리는 그 트리가 아니다. 이제 Project 트리와 Files 트리의 Ctrl+Z와 Ctrl+Shift+Z는 파일에 한 일만 되돌린다. 되돌릴 것이 없으면 아무 일도 하지 않는다. 되돌리기 전에 원본처럼 `Undo Deleting file Shape.java?`라고 묻는다. 편집기에서 그런 일을 되돌릴 때도 같은 말로 묻는다.
+- **한 번에 실행한 SELECT 여러 개.** 마지막 결과의 탭만 남았다. 이제 문장마다 탭이 하나씩 남는다. 같은 것을 다시 실행하면 같은 탭들을 차례로 다시 쓴다. 탭은 마흔 개까지 남는다. 전에는 여덟 개였다.
+- **표의 빠른 더블클릭.** Refresh 바로 뒤에 표를 빠르게 더블클릭하면 열리지 않고 행이 펼쳐질 때가 있었다. 첫 클릭이 고른 행을 확장이 알아본 뒤에야 두 번째 클릭을 받았기 때문이다. 이제 행이 스스로 표라고 말하므로 기다리지 않는다.
+- **거절된 로그인의 까닭.** MariaDB의 잠긴 계정으로 연결하면 `[HY000]`만 나왔다. 이제 계정이 잠겼다고 말한다. 만료된 비밀번호, 지원하지 않는 로그인 방식, 연결을 받지 않는 서버도 말로 알린다.
+
 ## 원본에서 확인한 것
 
 - Add File to Git 창의 크기(440x239), 물음표, 문장, 파일의 전체 경로, Don't ask again, Add와 Cancel. Cancel 뒤에 파일은 Unversioned Files에 남는다.
@@ -84,6 +91,8 @@ Local History, Git 창, Show Diff Preview, Shelf와 Stash의 비교에서 톱니
 - import는 글의 모양으로 안다. `import`로 시작해 이름 하나를 드는 줄(Java, Kotlin, 간단한 Python)만 해당한다. 5,000자가 넘는 변경은 Characters에서도 낱말로 칠한다.
 - Align Changes In Side-by-Side Diff와 Synchronize Scrolling은 언제나 켜진 채다. 비교 편집기가 양쪽을 늘 맞춘다.
 - Execute의 선택은 원본의 이름과 도움말을 보고 만들었다. Largest statement는 캐럿이 있는 문장 전체, 배치는 SQL Server에서 GO와 GO 사이다. Smart expand는 고른 글에 문장의 끝이 들어 있을 때만 넓히고, 아니면 고른 글만 보낸다.
+- 파일에 한 일을 되돌리기 전의 질문에서 원본의 말을 본 것은 지운 파일뿐이다. 옮기기, 이름 바꾸기, 새 파일의 말은 같은 꼴로 정했다.
+- 한 번에 실행한 SELECT가 지난번보다 적으면 남는 탭은 그대로 둔다. 원본에서 어떻게 되는지는 보지 못했다.
 - Execute (2)와 (3)의 Shortcut 줄에 있는 Assign은 누를 수 없다. 원본에서 누른 결과를 보지 않았다.
 - Apply Patch 창에 "Analyze and apply patch from clipboard on the fly" 칸은 넣지 않았다. 그 일을 하는 부분이 없다.
 
@@ -94,6 +103,8 @@ Local History, Git 창, Show Diff Preview, Shelf와 Stash의 비교에서 톱니
 - `test/file-tracking.test.js`: 새 파일의 질문과 기억한 답, 옮긴 파일과 폴더, 대소문자만 바꾼 이름, 무시하는 폴더로 옮긴 파일.
 - `test/diff-rules.test.js`: 무시할 차이와 강조 단위를 Code OSS의 실제 계산과 함께.
 - `test/query-execution-settings.test.js`: 선택마다 무엇이 실행되는지, GO와 글 속의 GO, Execute (2)와 (3)의 선택.
+- `test/tree-undo.test.js`, `test/explorer-undo.test.js`: 트리의 Ctrl+Z가 무엇을 되돌리고 언제 그치는지, 고정한 Code OSS의 되돌리기 서비스가 무엇을 묻는지.
+- `test/results.test.js`: 한 번에 실행한 문장들의 탭. `test/desktop-workbench-database-explorer-clicks.test.js`: 빠른 두 번째 클릭. `test/source-failure.test.js`: 잠긴 계정.
 - `test/git-log-preview.test.js`, `test/compare-next-file.test.js`, `test/git-apply-patch-places.test.js`, `test/console-run-marks.test.js`, `test/desktop-git-changelists.test.js`.
 
 ## 설치본 결과
