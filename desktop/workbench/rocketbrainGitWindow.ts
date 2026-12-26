@@ -467,7 +467,7 @@ function createGitLogTab(shared: GitShared, tools: { fixed: boolean; filters?: G
 	node.append(strip, side, branches, first, main, second, right.node); regex.setAttribute('aria-pressed', 'false'); words.setAttribute('aria-pressed', 'false'); wipe.hidden = !input.value;
 	const Observer = (document.defaultView as (Window & typeof globalThis) | null)?.ResizeObserver, watcher = Observer ? new Observer(fit) : undefined; watcher?.observe(bar);
 	// Show Diff Preview of the View Options over the files: what is chosen there stands beside the log. The location is the one of the History tabs
-	// (docs/desktop-05010-git-and-execute.md).
+	// (docs/desktop-04990-git-and-execute.md).
 	const preview = gitPreviewIn(shared, outer, () => view.preview, 'previewSize', () => right.current()); right.previewed(() => preview.renew());
 	let toParents = view.toParents;
 	const redraw = () => {

@@ -284,7 +284,7 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
       const lists = await changelists.read(runner(repo.root), repo.root, files, at);
       return { files, lists, unversioned: shown(unversioned), ...skipped ? { ignored: shown(skipped) } : {}, totals, last: last ? { author: last[0], message: last.slice(1).join('\0').replace(/\s+$/, '') } : null, limits, conflicts: merge.conflicts, merge: merge.message };
     },
-    // The checks around a commit (docs/desktop-05010-git-and-execute.md): before it, after it, the boxes of Show Commit Options, what their
+    // The checks around a commit (docs/desktop-04990-git-and-execute.md): before it, after it, the boxes of Show Commit Options, what their
     // links choose from, and the list of what was found.
     async commitBefore({ key, paths, push }) { const repo = await repository(key); for (const file of paths) absolute(repo.root, file); return checks.before(repo.root, { paths, push }); },
     async commitAfter({ key, paths, id, push }) {

@@ -1,7 +1,7 @@
 'use strict';
 
 // The checks around a commit (Show Commit Options in the Commit tool window and Settings > Version Control > Commit;
-// docs/desktop-05010-git-and-execute.md): what puts the files in order before it, and what looks for problems in them. The inspections and
+// docs/desktop-04990-git-and-execute.md): what puts the files in order before it, and what looks for problems in them. The inspections and
 // Code Cleanup are those of Inspect Code (src/inspections/inspect-code.js), the layout, the imports and the order of the members those of
 // the editor (src/project-reformat-vscode.js, src/java/rearrange.js).
 

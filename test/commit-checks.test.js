@@ -1,6 +1,6 @@
 'use strict';
 
-// The checks around a commit (Show Commit Options; docs/desktop-05010-git-and-execute.md): what runs when, what stops the commit, and that
+// The checks around a commit (Show Commit Options; docs/desktop-04990-git-and-execute.md): what runs when, what stops the commit, and that
 // what is typed is saved before Git works with the files. The inspections themselves are in inspect-code.test.js.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

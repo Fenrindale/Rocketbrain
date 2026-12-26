@@ -11,7 +11,7 @@ import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 // The two limits are the Git commit message checks of the Source Control input: Limit body line turns them on
 // (git.inputValidation) with its right margin as the line limit (git.inputValidationLength); Limit subject line gives the first
 // line a limit of its own (git.inputValidationSubjectLength), and without it the first line follows the body limit. The rest of the
-// message part is rocketbrain.vcs.commit.* and acts in the Commit tool window (docs/desktop-05010-git-and-execute.md), and so do the
+// message part is rocketbrain.vcs.commit.* and acts in the Commit tool window (docs/desktop-04990-git-and-execute.md), and so do the
 // checks (src/vcs/commit-checks-vscode.js). Check malicious dependencies, Update copyright and Run Configuration have no Rocketbrain
 // behavior yet and keep the recorded values, off.
 export type CommitInspection = 'blank' | 'body' | 'subject';

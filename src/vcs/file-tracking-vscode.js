@@ -1,7 +1,7 @@
 'use strict';
 
 // What Git is told of files that are made and moved in Rocketbrain (Settings > Version Control > Confirmation;
-// docs/desktop-05010-git-and-execute.md). A new file is asked about, added or left alone. A file Git knows stays the same file for it when it
+// docs/desktop-04990-git-and-execute.md). A new file is asked about, added or left alone. A file Git knows stays the same file for it when it
 // gets another name or place. Files that come from elsewhere, or that Git makes itself, are not looked at.
 
 const fs = require('node:fs/promises');

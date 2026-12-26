@@ -1,6 +1,6 @@
 'use strict';
 
-// Show Diff Preview of the Log tab (docs/desktop-05010-git-and-execute.md). The one of the History tabs is in desktop-git-window.test.js.
+// Show Diff Preview of the Log tab (docs/desktop-04990-git-and-execute.md). The one of the History tabs is in desktop-git-window.test.js.
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { browserRuntime } = require('./helpers/browser-runtime');

@@ -1,7 +1,7 @@
 'use strict';
 
 // Compare Next File and Compare Previous File: one comparison tab goes through the files of the list it came from
-// (docs/desktop-05010-git-and-execute.md).
+// (docs/desktop-04990-git-and-execute.md).
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');

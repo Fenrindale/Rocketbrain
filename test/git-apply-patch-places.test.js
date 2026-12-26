@@ -1,7 +1,7 @@
 'use strict';
 
 // Apply Patch from Clipboard…, Apply Patch… of a project without Git, and Add to .gitignore of a folder
-// (docs/desktop-05010-git-and-execute.md).
+// (docs/desktop-04990-git-and-execute.md).
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');

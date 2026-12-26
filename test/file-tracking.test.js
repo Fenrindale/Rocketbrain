@@ -1,6 +1,6 @@
 'use strict';
 
-// Add File to Git, and files that stay the same file for Git when they move (docs/desktop-05010-git-and-execute.md).
+// Add File to Git, and files that stay the same file for Git when they move (docs/desktop-04990-git-and-execute.md).
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');

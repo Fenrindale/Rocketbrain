@@ -548,7 +548,7 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 		await changelist('move', { paths: files.map(item => item.path), add: files.filter(item => item.status === '?').map(item => item.path), ...listed(choice), ...made ? { made } : {} });
 	};
 	// The chosen files go to the changelist they are dropped on, unversioned ones into Git too, as with Move to Another Changelist
-	// (docs/desktop-05010-git-and-execute.md).
+	// (docs/desktop-04990-git-and-execute.md).
 	const dragged = () => {
 		const { files } = target(); if (!files.length) return undefined;
 		return { text: gitCount(files.length, 'file'), onto: (top: GitTreeRow) => {
@@ -751,7 +751,7 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 	};
 	// Apply Patch…: the file chooser, then Apply Patch; Import to Shelf gives the new shelf, for the Shelf tab. The row of a patch file in
 	// the Project view gives that file and skips the chooser (docs/desktop-03940-apply-patch-file.md). Apply Patch from Clipboard… has no
-	// file at all, and a project without Git no shelf (docs/desktop-05010-git-and-execute.md).
+	// file at all, and a project without Git no shelf (docs/desktop-04990-git-and-execute.md).
 	const applyPatch = async (given?: string, pasted = false): Promise<string | undefined> => {
 		const repo = window.repo(), key = repo?.key ?? '', ask = <T>(op: string, details: object) => host.request<T>(op, { key, ...details });
 		const pick = (from: string) => host.run('rocketbrain.desktop.pickPath', { open: from, title: 'Select Path' }) as Promise<string | undefined>;

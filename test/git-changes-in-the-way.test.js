@@ -1,6 +1,6 @@
 'use strict';
 
-// Changes that are in the way of a checkout, a merge, a rebase or an update (docs/desktop-05010-git-and-execute.md).
+// Changes that are in the way of a checkout, a merge, a rebase or an update (docs/desktop-04990-git-and-execute.md).
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');

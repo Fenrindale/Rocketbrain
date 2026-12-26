@@ -547,7 +547,7 @@ export function showGitAsk(host: GitDialogHost, request: { title: string; captio
 		return { focus: input, read: () => input.value.trim() || undefined };
 	});
 }
-// Git Checkout Problem and Git Merge Problem: changed files are in the way (labels of IntelliJ IDEA 2026.3; docs/desktop-05010-git-and-execute.md).
+// Git Checkout Problem and Git Merge Problem: changed files are in the way (labels of IntelliJ IDEA 2026.3; docs/desktop-04990-git-and-execute.md).
 export function showGitBlocked(host: GitDialogHost, request: { operation: 'Checkout' | 'Merge'; files: readonly string[] }): Promise<'smart' | 'force' | undefined> {
 	const document = host.root.ownerDocument, { operation, files } = request, isCheckout = operation === 'Checkout';
 	return gitDialog<'smart' | 'force'>(host, { title: `Git ${operation} Problem`, width: 560, ok: `Smart ${operation}`, cancel: `Don't ${operation}` }, (body, frame) => {

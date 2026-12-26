@@ -24,7 +24,7 @@ test('a patch file of the Project view has Apply Patch… right after Paste', as
   // IntelliJ IDEA 2026.3 on a patch file of ps-observe: Paste, Apply Patch…, then the line before Find Usages.
   assert.deepEqual(names('rocketbrain.project.file.patch'), ['Copy Path/Reference…', 'Paste', 'Apply Patch…']);
   assert.deepEqual(names('rocketbrain.project.file.patch.source'), ['Copy Path/Reference…', 'Paste', 'Apply Patch…']);
-  // Without Git too (docs/desktop-05010-git-and-execute.md).
+  // Without Git too (docs/desktop-04990-git-and-execute.md).
   assert.deepEqual(names('rocketbrain.project.file.patch', 0), ['Copy Path/Reference…', 'Paste', 'Apply Patch…']);
   assert.equal(names('rocketbrain.project.file').includes('Apply Patch…'), false);
   assert.equal(names('rocketbrain.project.directory.mark-plain.marks').some(row => row.startsWith('Apply Patch')), false);
