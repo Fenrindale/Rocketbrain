@@ -100,7 +100,7 @@ test('the WHERE and ORDER BY fields offer the columns of the table, then functio
   // The key of the table is marked, and every column tells its type and the short name of the table.
   assert.deepEqual(where.slice(0, 2), [{ label: 'n', kind: 'column', tail: ' (t)', type: 'integer', key: true }, { label: 'label', kind: 'column', tail: ' (t)', type: 'text' }]);
   assert.deepEqual([...new Set(where.map(item => item.kind))], ['column', 'function', 'keyword']);
-  assert.deepEqual(where.find(item => item.label === 'abs'), { label: 'abs', kind: 'function', tail: '(…)', type: 'real', insert: 'abs($0)' });
+  assert.deepEqual(where.find(item => item.label === 'abs'), { label: 'abs', kind: 'function', tail: '(any)', type: 'any', insert: 'abs($0)' });
   const words = list => list.filter(item => item.kind === 'keyword').map(item => item.label);
   for (const word of ['AND', 'OR', 'LIKE', 'IS NULL', 'NOT IN', 'BETWEEN', 'CASE']) assert.ok(words(where).includes(word), word);
   for (const word of ['ASC', 'DESC', 'NULLS LAST']) assert.ok(words(order).includes(word) && !words(where).includes(word), word);

@@ -36,8 +36,10 @@ async function place(t, { when, projects = [['app', 'maven']], quiet = { outside
   t.after(() => own.service.dispose());
   own.file = name => path.join(root, ...name.split('/'));
   own.open = name => { const file = own.file(name), document = { uri: uri(file), text: fs.readFileSync(file, 'utf8'), isDirty: false, isClosed: false, getText() { return this.text; } }; documents.push(document); return document; };
-  own.type = (document, text) => { document.text = text; document.isDirty = true; fire('onDidChangeTextDocument', { document }); };
+  // As Code OSS tells it: the first change of a saved document comes before the document counts as changed, then an event without a change.
+  own.type = (document, text) => { document.text = text; fire('onDidChangeTextDocument', { document }); if (document.isDirty) return; setImmediate(() => { document.isDirty = true; fire('onDidChangeTextDocument', { document }); }); };
   own.save = document => { fs.writeFileSync(document.uri.fsPath, document.text); document.isDirty = false; fire('disk', document.uri); };
+  own.reread = document => fire('onDidChangeTextDocument', { document });
   own.write = (name, text) => { const file = own.file(name), isNew = !fs.existsSync(file); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); fire(isNew ? 'new' : 'disk', uri(file)); };
   own.press = id => handlers.get(id)();
   own.found = (name, tool) => { model.projects.push({ root: own.file(name), tool }); fire('model'); };
@@ -86,6 +88,13 @@ test('what another program wrote is loaded by itself, and what somebody types on
   const any = await place(t, { when: 'any' }), document = any.open('app/pom.xml');
   any.type(document, NEWER); await until(() => any.shown === 'Maven'); assert.deepEqual(any.loads, []);
   any.save(document); await until(() => any.loads.length === 1);
+});
+
+test('one change of a saved file is not taken for one from outside, also when it is saved later', async t => {
+  const p = await place(t), document = p.open('app/pom.xml'); p.type(document, NEWER); await until(() => p.shown === 'Maven'); await rest(80); assert.deepEqual(p.loads, []);
+  p.save(document); await rest(80); assert.deepEqual(p.loads, []); assert.equal(p.shown, 'Maven');
+  // An open file that another program wrote is read by the editor again: that is no typing.
+  const other = await place(t), open = other.open('app/pom.xml'); other.write('app/pom.xml', NEWER); open.text = NEWER; other.reread(open); await until(() => other.loads.length === 1);
 });
 
 test('an outside change beside typed text waits for the press', async t => {

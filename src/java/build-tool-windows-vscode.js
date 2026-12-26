@@ -215,7 +215,7 @@ function registerBuildToolWindows(vscode, workbench, output, context) {
           M.buildFingerprint(item.project.root) !== item.fingerprint ||
           M.hash(fs.readFileSync(item.file,'utf8')) !== item.digest ||
           M.verifiedModuleGraph(item.project.root,tool,roots())?.fingerprint !== item.moduleFingerprint) {
-        throw M.fail('The reviewed build descriptor or module graph changed. Refresh and review it again.');
+        throw Object.assign(M.fail('The reviewed build descriptor or module graph changed. Refresh and review it again.'),{isChangedMeanwhile:true});
       }
     }
     // The reload of a build takes its modules with it, all but one that only holds modules of its own.
@@ -245,7 +245,11 @@ function registerBuildToolWindows(vscode, workbench, output, context) {
         projects.map(project => project.root).filter(other => M.inside(other,root)).sort((a,b) => a.length-b.length)[0] ?? root));
       if (!wanted.size) continue;
       const nodes = [...models[tool].nodes.values()].filter(node => node.kind === 'project' && wanted.has(node.root));
-      isWhole = nodes.length > 0 && await attempt(tool,true,async () => (await reloadReviewed(tool,review(tool,nodes))).length > 0) === true && isWhole;
+      isWhole = nodes.length > 0 && await attempt(tool,true,async () => {
+        try { return (await reloadReviewed(tool,review(tool,nodes))).length > 0; }
+        // A file written again while it was loaded counts as changed still: the bar is back, or it is loaded once more. That is no failure to tell.
+        catch (error) { if (error?.isChangedMeanwhile) return false; throw error; }
+      }) === true && isWhole;
     }
     return isWhole;
   }

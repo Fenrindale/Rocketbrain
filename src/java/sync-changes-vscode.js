@@ -83,7 +83,10 @@ function registerSyncChanges(vscode, workbench, load, { note = () => {}, quiet =
     // Its first reading looks again when it is through.
     if (!file.isKnown) return;
     if (said !== file.now) {
-      file.now = said; file.isTyped = documentOf(file.path)?.isDirty === true;
+      // What the disk doesn't say as well was typed here. The first change of a saved document is told before the document counts as changed.
+      const onDisk = documentOf(file.path) ? await saidBy(file.path, { disk: true }) : said;
+      if (disposed || turn !== file.turn || files.get(M.fileKey(file.path)) !== file) return;
+      file.now = said; file.isTyped = said !== onDisk || documentOf(file.path)?.isDirty === true;
       // A notice that was put away comes back with the next change.
       isHidden = false; automatically();
     }

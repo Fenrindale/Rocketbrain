@@ -357,6 +357,8 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
  async function ensureProject(value){if(!snapshot.projects.length)await refresh();return project(value);}
  // What a build file is compared by: a .project by what it says, because the engine writes into it, and by its bytes for a caller that wrote it.
  const descriptorDigests=file=>{const text=fs.readFileSync(file,'utf8');return[...path.basename(file)==='.project'?[descriptionDigest(text)]:[],M.hash(text)];};
+ // Somebody wrote a build file while it was loaded. Sync Changes tells this from a load that failed.
+ const changedMeanwhile=message=>Object.assign(M.fail(message),{isChangedMeanwhile:true});
  // Who keeps what a project was last loaded from hears of each reload: { roots, tool } when it starts, and the answer is called when it is through.
  const reloadListeners=new Set();
  const onReload=listener=>{reloadListeners.add(listener);return{dispose(){reloadListeners.delete(listener);}};};
@@ -529,18 +531,18 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
    }
   }
   if(options.expectedFingerprint&&M.buildFingerprint(root)!==options.expectedFingerprint){
-   throw M.fail('The reviewed project build files changed during import. Refresh and review the project again.');
+   throw changedMeanwhile('The reviewed project build files changed during import. Refresh and review the project again.');
   }
   if(selectedDescriptor&&options.expectedDescriptorDigest&&descriptorDigests(selectedDescriptor)[0]!==reviewedDescriptor){
-   throw M.fail('The reviewed project descriptor changed during import. Refresh and review the project again.');
+   throw changedMeanwhile('The reviewed project descriptor changed during import. Refresh and review the project again.');
   }
    if(options.expectedModuleFingerprint&&M.verifiedModuleGraph(root,expectedModel,workspace)?.fingerprint!==
      options.expectedModuleFingerprint){
-    throw M.fail('The reviewed project module graph changed during import. Refresh and review the project again.');
+    throw changedMeanwhile('The reviewed project module graph changed during import. Refresh and review the project again.');
    }
    if(moduleReview&&reviewedModules()?.fingerprint!==
      options.expectedModuleReviewFingerprint){
-    throw M.fail('The reviewed Gradle module declarations changed during import. Refresh and review the project again.');
+    throw changedMeanwhile('The reviewed Gradle module declarations changed during import. Refresh and review the project again.');
    }
   if(buildIdentity&&(M.buildFingerprint(root)!==buildIdentity||
      members&&JSON.stringify(M.mavenReactorMembers(root,workspace))!==JSON.stringify(members)||

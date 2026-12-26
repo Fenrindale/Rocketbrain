@@ -211,6 +211,9 @@ test('Sync Changes loads the projects of changed build files without a question,
   const resync=f.workbench.resyncProject; f.workbench.resyncProject=async options=>{if(options.projectUri===f.projects[2].uri)throw Error('Not today.');return resync.call(f.workbench,options);};
   assert.equal(await f.service.loadChanged([{tool:'maven',root:second},{tool:'gradle',root:f.gradle}]),false);
   assert.equal(f.calls.reload.length,3); assert.deepEqual(f.calls.errors,['Maven: Not today.']);
+  // A build file that is written again in the meantime is no failure: it is loaded once more or the bar is back.
+  f.workbench.resyncProject=async () => {throw Object.assign(Error('The build files changed during import.'),{isChangedMeanwhile:true});};
+  assert.equal(await f.service.loadChanged([{tool:'maven',root:second}]),false); assert.deepEqual(f.calls.errors,['Maven: Not today.']);
   f.service.dispose();
 });
 
