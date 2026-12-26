@@ -228,7 +228,8 @@ test('files are dragged from one changelist to another, unversioned ones into Gi
   const { page, until, row, choose, ok, lists, git } = await open(t);
   await choose('Lamp.java', 'New Changelist…'); await page.fill('.rb-gitd input.rb-dialog-input', 'Lamps'); await ok();
   await until(['[ ]*Changes 2 files', '[ ]Lamp.java src', '[ ]Room.java src', 'Lamps', '[ ]Unversioned Files 1 file']);
-  const place = async name => { const box = await row(name).boundingBox(); return [box.x + 60, box.y + box.height / 2]; };
+  // The rows are drawn anew when Git has answered, so that one can be away for a moment.
+  const place = async name => { let box; while (!(box = await row(name).boundingBox())) await page.waitForTimeout(20); return [box.x + 60, box.y + box.height / 2]; };
   const over = async (from, to) => { await page.mouse.move(...await place(from)); await page.mouse.down(); await page.mouse.move(...(await place(from)).map((value, at) => value + (at ? 0 : 12))); await page.mouse.move(...await place(to), { steps: 4 }); };
   const seen = () => page.evaluate(() => [document.querySelector('.rb-gitw-dragged')?.textContent, document.querySelector('.rb-gitw-dragged')?.classList.contains('rb-gitw-dragged-no'), document.querySelector('.rb-gitw-drop .rb-gitw-text')?.textContent]);
   // Both files of the list, chosen before; over their own list there is nothing to drop on.
