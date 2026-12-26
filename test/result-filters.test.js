@@ -34,11 +34,11 @@ test('result pins survive bounded history pressure and names cannot mutate a run
   assert.throws(() => view.setResultTab(pin, { pinned: true }), /completed result/);
   view.finish(pin, { columns: ['n'], rows: [[1]] });
   assert.deepEqual(view.setResultTab(pin, { name: '  Evidence  ', pinned: true }), { id: pin, name: 'Evidence', pinned: true });
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < 44; i++) {
     const id = view.begin('SELECT 2', 'DB');
     view.finish(id, { columns: ['n'], rows: [[2]] });
   }
-  assert.equal(view.history.length, 8);
+  assert.equal(view.history.length, 40);
   assert.equal(view.history[0].id, pin);
   assert.equal(view.history[0].tabName, 'Evidence');
   assert.ok(!closed.includes(pin));

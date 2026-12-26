@@ -626,6 +626,23 @@ test('DataGrip query result setting reuses an unpinned tab per SQL editor and se
   assert.ok(host.hasResult(write));
 });
 
+test('the statements of one run keep a tab each, and the next run takes them over', () => {
+  const host = new ResultsView({ workspace: { getConfiguration: () => ({ get: () => false }) } }, { subscriptions: [] });
+  const query = (sql, run, more) => { const id = host.begin(sql, 'fixture', { queryEditor: { uri: 'file:///query.sql' }, sessionId: 'session-a', run, ...more }); host.finish(id, { columns: ['v'], rows: [[1]], rowCount: 1, durationMs: 1 }); return id; };
+  const ids = () => host.history.map(item => item.id), one = {}, two = {}, three = {}, four = {};
+  const first = [1, 2, 3].map(n => query('SELECT ' + n, one)); assert.deepEqual(ids(), first);
+  const second = [1, 2, 3].map(n => query('SELECT ' + n, two)); assert.deepEqual(ids(), second, 'the same run again has as many tabs as before');
+  const single = query('SELECT 4', three); assert.deepEqual(ids(), [second[1], second[2], single]);
+  const longer = [5, 6].map(n => query('SELECT ' + n, four)); assert.deepEqual(ids(), [second[2], ...longer], 'the tab of the last run goes first, then those before it');
+  host.setResultTab(longer[0], { pinned: true }); const fresh = query('SELECT 7', {}); assert.deepEqual(ids(), [second[2], longer[0], fresh]);
+});
+
+test('a run of many statements keeps all its tabs', () => {
+  const host = new ResultsView({ workspace: { getConfiguration: () => ({ get: () => false }) } }, { subscriptions: [] }), run = {};
+  const list = Array.from({ length: 24 }, (_, n) => { const id = host.begin('SELECT ' + n, 'fixture', { queryEditor: { uri: 'file:///query.sql' }, sessionId: 'session-a', run }); host.finish(id, { columns: ['v'], rows: [[n]], rowCount: 1, durationMs: 1 }); return id; });
+  assert.deepEqual(host.history.map(item => item.id), list);
+});
+
 test('query result reuse keeps table previews, script captures, and drafts separate', () => {
   const host = new ResultsView({ workspace: { getConfiguration: () => ({ get: () => false }) } },
     { subscriptions: [] });
@@ -1420,13 +1437,13 @@ test('actual result Webview renders database values as text and routes history/c
     assert.equal(await page.locator('#export').isDisabled(), true);
   });
 
-  await t.test('history is bounded to eight records', async () => {
-    for (let count = 0; count < 10; count++) {
+  await t.test('history is bounded to forty records', async () => {
+    for (let count = 0; count < 42; count++) {
       const id = host.begin('SELECT 1', 'Offline demo');
       host.finish(id, { columns: ['n'], rows: [[1]], rowCount: 1, truncated: false, durationMs: 1 });
     }
     await lastPost;
-    assert.equal(await page.locator('#tabs button').count(), 8);
+    assert.equal(await page.locator('#tabs button').count(), 40);
     assert.equal(await page.getByRole('tab', { name: `Result ${firstId}`, exact: true }).count(), 0);
   });
 

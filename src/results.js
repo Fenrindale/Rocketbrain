@@ -34,6 +34,8 @@ const isPageSize = size => Number.isInteger(size) && size >= 1 && size <= 214748
 /** The most rows one reading of a result brings, as the service that read it tells. The one of MySQL and MariaDB does not. */
 const mostRowsOf = result => result?.mostRows ?? 5000;
 /** What the setting may hold: 0 is All. */
+// The result tabs of all consoles together.
+const mostResults = 40;
 const isDefaultPageSize = size => size === 0 || isPageSize(size);
 const tsvField = value => spreadsheetText(value).replace(/[\t\r\n]/gu, ' ');
 function sqlClientId(uri, sessionId) {
@@ -108,7 +110,7 @@ class ResultsView {
     this.streamImportAction = streamImportAction;
     this.focusQueryEditor = focusQueryEditor;
     this.canFocusQueryEditor = canFocusQueryEditor;
-    this.querySessionForEditor = querySessionForEditor; this.clientSessions = clientSessions; this.editorSql = new WeakMap(); this.replacedTabs = new WeakMap();
+    this.querySessionForEditor = querySessionForEditor; this.clientSessions = clientSessions; this.editorSql = new WeakMap(); this.replacedTabs = new WeakMap(); this.runs = new WeakMap();
     this.selectedResultId = undefined;
     this.databaseOutput = createDatabaseOutput();
     this.queryPlans = [];
@@ -1866,7 +1868,7 @@ class ResultsView {
       return false;
     }
   }
-  begin(sql, source, { readOnly = true, sessionId, tableLayoutConnection, table, tableKey, surface, externalTable, scriptCapture, relatedOrigin, queryEditor, cancelQuery, catalogIdentity, outputSchema, fetchPage, countRows, readRows, pageLimit, editorSql, clientName, followsResult, newTab, dialect } = {}) {
+  begin(sql, source, { readOnly = true, sessionId, tableLayoutConnection, table, tableKey, surface, externalTable, scriptCapture, relatedOrigin, queryEditor, cancelQuery, catalogIdentity, outputSchema, fetchPage, countRows, readRows, pageLimit, editorSql, clientName, followsResult, newTab, run, dialect } = {}) {
     const active = this.activeResult();
     const editorResults = this.resultsLocation(queryEditor?.uri) === 'editor';
     const clientKey = table ? `table-result:${this.sequence + 1}` : sessionId || source;
@@ -1877,7 +1879,7 @@ class ResultsView {
     let reusable;
     if (queryEditor?.uri && !scriptCapture && !relatedOrigin && !table && !tableLayoutConnection && !followsResult &&
         this.reusableQuery(sql) && !(newTab ?? this.openResultsInNewTab())) {
-      reusable = this.history.findLast(record => record.clientId === clientId &&
+      const free = this.history.filter(record => record.clientId === clientId && !(run && this.runs.get(record) === run) &&
         record.sessionId === sessionId && record.source === source &&
         this.queryEditors.get(record)?.uri === queryEditor.uri &&
         (!editorResults ||
@@ -1886,18 +1888,21 @@ class ResultsView {
         this.reusableQuery(record.sql) && record.state === 'done' &&
         Boolean(record.result?.columns?.length) && (!record.result.edit || record.result.edit.direct === true) &&
         !record.tabPinned && !record.closing && !this.queryPanels.has(record.id) && !this.protectedResult(record));
+      // The statements of one run keep a tab each. The next run takes them over in their order.
+      const last = free.at(-1), before = last && this.runs.get(last);
+      reusable = before ? free.find(record => this.runs.get(record) === before) : last;
     }
     if (surface === 'table') {
       if (this.history.filter(record => record.surface === 'table').length >= 12) {
         throw Error('Close a table data editor before opening another table. Up to twelve tables can remain open.');
       }
-    } else while (this.history.filter(record => record.surface !== 'table').length >= 8) {
+    } else while (this.history.filter(record => record.surface !== 'table').length >= mostResults) {
       const free = record => record.surface !== 'table' && record.id !== relatedOrigin?.id && record !== reusable &&
         !record.closing && !record.tabPinned && !this.queryPanels.has(record.id) && !this.protectedResult(record);
       // Statements without a result have no tab, so they go before any tab does.
       const hidden = this.history.findIndex(record => free(record) && this.queryEditors.has(record) && !record.result?.columns?.length);
       const removable = hidden >= 0 ? hidden : this.history.findIndex(free);
-      if (removable < 0) throw new Error('All eight result tabs are pinned or contain active work. Unpin or close a result before opening another.');
+      if (removable < 0) throw new Error(`All ${mostResults} result tabs are pinned or contain active work. Unpin or close a result before opening another.`);
       const [removed] = this.history.splice(removable, 1);
       this.releaseAllRetiredQueryPanels(removed.id);
       this.disposeInlineView(removed.id);
@@ -1911,6 +1916,7 @@ class ResultsView {
         ...(externalTable && { externalTable: true }) }), ...(dialect && dialect !== 'mysql' && { dialect }), ...(pageLimit && { pageLimit }) };
     if (editorSql) this.editorSql.set(record, editorSql);
     if (reusable) this.replacedTabs.set(record, reusable);
+    if (run) this.runs.set(record, run);
     if (scriptCapture) record.scriptCapture = scriptCapture;
     if (relatedOrigin) record.relatedOrigin = relatedOrigin;
     if (queryEditor) this.queryEditors.set(record, queryEditor);

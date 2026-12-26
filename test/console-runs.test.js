@@ -35,6 +35,8 @@ async function sqliteConsole(t, text) {
   const finished = () => { for (const item of api?.results() ?? []) if (item.state === 'done') done.add(item.id); return done.size; };
   let api;
   vscode.commands.executeCommand = (command, ...args) => {
+    // The desktop draws the marks itself.
+    if (command === 'rocketbrain.desktop.consoleMarks') { drawn.set('done', args[0].done); return Promise.resolve(true); }
     if (command === 'setContext') { finished(); contexts.set(args[0], args[1]); for (const each of [...watching]) each(); }
     if (command === 'rocketbrain.results.focus') calls.push(args[0]?.preserveFocus ? 'output' : 'output with the focus');
     return execute(command, ...args);
@@ -117,7 +119,7 @@ test('text that is typed during a run neither stops it nor moves its marks to ot
   assert.deepEqual([host.shell.errors, typed, host.finished()], [[], true, 5]);
   await new Promise(resolve => setTimeout(resolve, 600));
   // Typing clears the marks of what ran before it. Those after it stand at their own statements.
-  const marked = [...host.drawn].find(([kind, list]) => /^gutterIconPath/u.test(kind) && list.length)?.[1].map(range => range.start.line);
+  const marked = host.drawn.get('done');
   assert.deepEqual(marked.map(line => document.text.split('\n')[line]), ['select 3;', 'select 4;', 'select 5;']);
 });
 

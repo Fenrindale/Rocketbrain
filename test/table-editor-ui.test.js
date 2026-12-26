@@ -61,10 +61,10 @@ test('table editing UI stages, reviews and applies real SQL without losing trans
   }
   const hostile = '<img src="https://evil.invalid/x" onerror="window.__xss=true">\'; DROP TABLE people; --';
   await edit('title', hostile); await edit('nullable_text', null); await edit('amount', '1234567890123456789012.12345678');
-  for (let i = 0; i < 9; i++) { const id = host.begin('SELECT 1', 'Other result'); host.finish(id, { columns: ['n'], rows: [[1]], rowCount: 1, durationMs: 1 }); }
+  for (let i = 0; i < 41; i++) { const id = host.begin('SELECT 1', 'Other result'); host.finish(id, { columns: ['n'], rows: [[1]], rowCount: 1, durationMs: 1 }); }
   await lastPost;
   assert.ok(host.history.some(record => record.id === originalId), 'New results must not evict a table with drafts.');
-  assert.equal(host.history.length, 8);
+  assert.equal(host.history.length, 40);
   await page.getByRole('tab', { name: `Result ${originalId}`, exact: true }).click();
   assert.match(await page.locator('#draft-count').textContent(), /1 staged/);
   await page.setContent(host.view.webview.html, { waitUntil: 'networkidle' }); await lastPost;

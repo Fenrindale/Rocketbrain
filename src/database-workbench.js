@@ -1901,7 +1901,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       const origin = { readOnly: session?.readOnly ?? true, sessionId: binding.id, dialect: db.dialect,
         ...(typeof session?.database === 'string' && session.database && { outputSchema: session.database }),
         ...(session && !dedicated && db === state.db && isBound(binding) && { catalogIdentity: liveCatalogIdentity() }),
-        ...(executionSql !== sql && { editorSql: sql }), ...(dedicated && { clientName: consoleName(document) }), ...(newTab !== undefined && { newTab }),
+        ...(executionSql !== sql && { editorSql: sql }), ...(dedicated && { clientName: consoleName(document) }), ...(newTab !== undefined && { newTab }), ...(run && { run }),
         ...(document?.languageId === 'sql' && { queryEditor: { uri: document.uri.toString(),
           viewColumn: editor?.document === document ? editor.viewColumn : undefined,
           ...(afterLineNumber && { afterLineNumber }),
