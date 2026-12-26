@@ -104,9 +104,11 @@ test('the marks of the last run stay while the list is open, and when it is clos
   const { vscode, execute, popup, document, errors } = await consoleOf(t), [editor] = vscode.window.visibleTextEditors, drawn = new Map(), seen = [];
   Object.assign(vscode, { Range: class { constructor(start, end) { Object.assign(this, { start, end }); } }, ThemeColor: class {} });
   vscode.window.createTextEditorDecorationType = options => ({ kind: Object.keys(options)[0], dispose() {} });
+  // The desktop draws the check marks itself.
+  vscode.commands.registerCommand('rocketbrain.desktop.consoleMarks', async ({ done }) => { drawn.set('done', done); return true; });
   editor.setDecorations = ({ kind }, list) => drawn.set(kind, list.map(range => (range.range ?? range).start.line));
   document.lineAt = line => { const text = document.text.split('\n')[line]; return { text, range: { end: { line, character: text.length } } }; };
-  const text = 'select 1;\nselect 2;', marks = () => [drawn.get('gutterIconPath'), drawn.get('after')], run = at => execute(text, at);
+  const text = 'select 1;\nselect 2;', marks = () => [drawn.get('done'), drawn.get('after')], run = at => execute(text, at);
   popup.during = () => { seen.push(marks()); };
   await run('select 2'); assert.deepEqual(marks(), [[1], [1]]);
   // The text of this console is given anew for each run and not typed, which alone would take the marks away.

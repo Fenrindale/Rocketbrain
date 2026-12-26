@@ -35,15 +35,20 @@ function createConsoleRunMarks(vscode, { showError = () => {}, showMarks } = {})
   const editorsOf = document => (vscode.window.visibleTextEditors ?? []).filter(editor => editor.document === document && editor.setDecorations);
   const rangeOf = (document, { start, end }) => new vscode.Range(document.positionAt(start), document.positionAt(end));
   const startOf = (document, mark) => mark.at ??= document.positionAt(mark.start);
-  const LISTS = {
-    running: (document, marks) => marks.filter(item => item.state === 'running').map(item => rangeOf(document, item)),
-    frame: (document, marks, last) => last && last.state !== 'running' ? [rangeOf(document, last)] : [],
+  // Which statements have a mark beside the number of their line.
+  const MARKED = {
     // A refused statement marks its line, even after others of that line ran.
     done(document, marks) {
       const refused = new Set(marks.filter(item => item.state === 'failed').map(item => startOf(document, item).line));
-      return marks.filter(item => item.state === 'done' && !item.undone && !refused.has(startOf(document, item).line)).map(item => new vscode.Range(item.at, item.at));
+      return marks.filter(item => item.state === 'done' && !item.undone && !refused.has(startOf(document, item).line));
     },
-    failed: (document, marks) => marks.filter(item => item.state === 'failed' && !item.undone).map(item => new vscode.Range(startOf(document, item), item.at)),
+    failed: (document, marks) => marks.filter(item => item.state === 'failed' && !item.undone)
+  };
+  const LISTS = {
+    running: (document, marks) => marks.filter(item => item.state === 'running').map(item => rangeOf(document, item)),
+    frame: (document, marks, last) => last && last.state !== 'running' ? [rangeOf(document, last)] : [],
+    done: (document, marks) => MARKED.done(document, marks).map(item => new vscode.Range(item.at, item.at)),
+    failed: (document, marks) => MARKED.failed(document, marks).map(item => new vscode.Range(startOf(document, item), item.at)),
     time(document, marks) {
       // Two statements of one line share its end; the later one says its time there.
       const times = new Map(marks.filter(item => item.ms !== undefined && !item.undone).map(item => [document.positionAt(item.end).line, item]));
@@ -59,7 +64,7 @@ function createConsoleRunMarks(vscode, { showError = () => {}, showMarks } = {})
     const { document, last } = shown, from = performance.now(), editors = editorsOf(document), kinds = editors.length && decorations();
     // These belong to the text, not to an editor: they go also while the console is behind another tab.
     if (showMarks && (all || shown.changed.has('done') || shown.changed.has('failed'))) {
-      const lines = kind => [...new Set(LISTS[kind](document, [...shown.marks]).map(range => range.start.line))];
+      const lines = kind => [...new Set(MARKED[kind](document, [...shown.marks]).map(item => startOf(document, item).line))];
       void showMarks({ resource: document.uri.toString(), done: lines('done'), failed: lines('failed') });
     }
     if (kinds) {
