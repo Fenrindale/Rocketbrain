@@ -33,6 +33,7 @@ function registerDatabaseServices(context, vscode, { database, dbConnections, ge
         .get('showInternalSessionsInServices', false) === true,
       activeSessionMode: trusted ? database.activeSessionMode?.() : null,
       activeLabel: trusted ? database.source() : undefined, activeCatalog,
+      ...(trusted && database.serviceConnections && { connections: database.serviceConnections() }),
       sessions: trusted ? database.sessions() : [],
       profileSessions: trusted ? database.profileSessionList() : [],
       tableClients: trusted ? database.serviceClients?.() || [] : [],
@@ -66,7 +67,7 @@ function registerDatabaseServices(context, vscode, { database, dbConnections, ge
       tableSnapshot: 'Table snapshot ' + number.slice(0, 8) };
     const node = new vscode.TreeItem(labels[session.kind] || session.id,
       session.clients.length || session.unlistedClients ? Collapsed : None);
-    node.id = 'db-services:session:' + session.id;
+    node.id = 'db-services:session:' + (['admin', 'introspection'].includes(session.kind) ? source.id + ':' : '') + session.id;
     node.kind = 'session';
     node.parent = parent;
     node.sourceId = source.id;

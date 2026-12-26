@@ -21,40 +21,42 @@ function sessionStatus(session) {
 /** The session the clients of a connection share: `default`, or `source-<n>` where each connection has a name of its own (mysql-sources.js). */
 const isSharedSession = id => /^(?:default|source-\d+)$/u.test(id);
 
+/**
+ * connections: the sources whose tree is connected, as { profile, label, catalog, mode, defaultSession, introspectionSession }. Without the list the fields of
+ * the same names tell of the only one, which is in front. A session or a table without a `sourceId` is one of the source in front.
+ */
 function servicesSnapshot({ profiles = [], activeProfile, activeLabel, activeCatalog, sessions = [],
   profileSessions = [], documents = [], tableClients = [], defaultSession, introspectionSession,
-  trusted = false, showInternalSessions = false, activeSessionMode } = {}) {
+  trusted = false, showInternalSessions = false, activeSessionMode, connections } = {}) {
+  const UNSAVED = '@active-catalog', open = new Map();
+  for (const one of connections ?? [{ profile: activeProfile, label: activeLabel, catalog: activeCatalog, mode: activeSessionMode, defaultSession, introspectionSession }]) {
+    if (one.catalog) open.set(one.profile?.id || UNSAVED, one);
+  }
   const sourceById = new Map();
   for (const row of profiles) {
     const profile = row.profile || row;
     if (!profile?.id || sourceById.has(profile.id)) continue;
     sourceById.set(profile.id, {
       id: profile.id, name: profile.name, schema: profile.database, color: profile.color,
-      revision: row.revision, activeCatalog: activeProfile?.id === profile.id && Boolean(activeCatalog),
-      ...(activeProfile?.id === profile.id && activeCatalog && { catalogToken: activeCatalog }),
+      revision: row.revision, activeCatalog: open.has(profile.id),
+      ...(open.has(profile.id) && { catalogToken: open.get(profile.id).catalog }),
       saved: true, connected: row.connected === true, sessionControl: profile.sessionControl || 'legacy', sessions: []
     });
   }
-  let activeId = activeProfile?.id;
-  if (activeCatalog && activeId && !sourceById.has(activeId)) {
-    sourceById.set(activeId, { id: activeId, name: activeProfile.name || activeLabel || 'Database',
-      schema: activeProfile.database || activeCatalog.database, activeCatalog: true,
-      catalogToken: activeCatalog, saved: false, sessionControl: activeProfile.sessionControl || 'legacy', sessions: [] });
-  } else if (activeCatalog && !activeId) {
-    activeId = '@active-catalog';
-    sourceById.set(activeId, { id: activeId, name: activeLabel || activeCatalog.database || 'Database',
-      schema: activeCatalog.database, activeCatalog: true, catalogToken: activeCatalog,
-      saved: false, sessions: [] });
-  }
-  if (activeCatalog && activeId && activeSessionMode && sourceById.has(activeId)) {
-    const source = sourceById.get(activeId);
-    source.sessionControl = activeSessionMode.mode;
-    if (activeSessionMode.pending) source.pendingSessionControl = activeSessionMode.pending;
+  const activeId = activeProfile?.id ?? (activeCatalog ? UNSAVED : undefined);
+  for (const [id, { profile, label, catalog, mode }] of open) {
+    if (!sourceById.has(id)) sourceById.set(id, { id, name: profile?.name || label || (profile ? undefined : catalog.database) || 'Database',
+      schema: profile?.database || catalog.database, activeCatalog: true, catalogToken: catalog, saved: false,
+      ...(profile && { sessionControl: profile.sessionControl || 'legacy' }), sessions: [] });
+    if (!mode) continue;
+    const source = sourceById.get(id);
+    source.sessionControl = mode.mode;
+    if (mode.pending) source.pendingSessionControl = mode.pending;
   }
   const sessionById = new Map();
   for (const row of sessions) {
     if (!row?.id) continue;
-    const sourceId = row.profile?.id || activeId;
+    const sourceId = row.profile?.id || row.sourceId || activeId;
     if (!sourceId || !sourceById.has(sourceId)) continue;
     sessionById.set(row.id, { id: row.id, sourceId, connected: row.connected === true,
       connectionId: row.connectionId ?? null, readOnly: row.readOnly === true,
@@ -77,12 +79,13 @@ function servicesSnapshot({ profiles = [], activeProfile, activeLabel, activeCat
       transactionCapable: (row.linkedEditors || 0) > 0, dedicated: true });
     sessionById.set(row.id, session);
   }
-  for (const [kind, row] of [['admin', defaultSession], ['introspection', introspectionSession]]) {
-    if (!activeCatalog || !activeId || !row?.id || !sourceById.has(activeId)) continue;
+  for (const [sourceId, own] of open) for (const [kind, row] of [['admin', own.defaultSession], ['introspection', own.introspectionSession]]) {
+    if (!row?.id) continue;
     const sharedDefault = kind === 'admin' && ['single-shared', 'shared-introspection']
-      .includes(sourceById.get(activeId).sessionControl);
-    if (sessionById.has(row.id) || !showInternalSessions && !sharedDefault) continue;
-    sessionById.set(row.id, { id: row.id, sourceId: activeId, connected: row.connected === true,
+      .includes(sourceById.get(sourceId).sessionControl);
+    if (sessionById.get(row.id)?.sourceId === sourceId || !showInternalSessions && !sharedDefault) continue;
+    // Such sessions of two sources have the same id. No editor works in them, so nothing looks for them by it.
+    sessionById.set(sessionById.has(row.id) ? `${sourceId} ${row.id}` : row.id, { id: row.id, sourceId, connected: row.connected === true,
       connectionId: row.connectionId ?? null, readOnly: row.readOnly === true,
       autocommit: row.autocommit, inTransaction: row.inTransaction === true,
       outcomeUnknown: row.outcomeUnknown === true, needsReconnect: row.needsReconnect === true,
@@ -98,13 +101,14 @@ function servicesSnapshot({ profiles = [], activeProfile, activeLabel, activeCat
       sourceId: session.sourceId, sessionId: session.id });
   }
   for (const row of tableClients) {
+    const own = row?.sourceId ?? activeId;
     if (row?.kind !== 'table' || !Number.isSafeInteger(row.resultId) || !row.sessionId ||
-        !row.session || !activeCatalog || !activeId || !sourceById.has(activeId)) continue;
+        !row.session || !open.has(own)) continue;
     let session = sessionById.get(row.sessionId);
     if (!session) {
       if (!row.keyset) continue;
       const state = row.session;
-      session = { id: row.sessionId, sourceId: activeId, connected: state.connected === true,
+      session = { id: row.sessionId, sourceId: own, connected: state.connected === true,
         connectionId: state.connectionId ?? null, readOnly: state.readOnly === true,
         autocommit: state.autocommit, inTransaction: state.inTransaction === true,
         outcomeUnknown: state.outcomeUnknown === true, needsReconnect: state.needsReconnect === true,
@@ -112,7 +116,7 @@ function servicesSnapshot({ profiles = [], activeProfile, activeLabel, activeCat
         kind: 'tableSnapshot', transactionCapable: false, dedicated: false, clients: [] };
       sessionById.set(row.sessionId, session);
     }
-    if (session.sourceId !== activeId || session.connectionId !== row.session.connectionId) continue;
+    if (session.sourceId !== own || session.connectionId !== row.session.connectionId) continue;
     session.clients.push({ kind: 'table', resultId: row.resultId, table: row.table,
       schema: row.schema, label: [row.schema, row.table].filter(Boolean).join('.'),
       sourceId: session.sourceId, sessionId: session.id, open: true });

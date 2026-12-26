@@ -34,14 +34,17 @@ for (const mode of ['single-shared', 'shared-introspection']) test(`the shared s
   const { window, database, editor, sessionOf } = await start(t, mode), idOf = name => database.sources.record(window.idOf(name)).db.sharedSessionId;
   await window.refresh('A'); const own = idOf('A'), one = await editor('select 1;'), other = await editor('select 2;');
   assert.deepEqual([await sessionOf(one), await sessionOf(other)], [own, own], 'both editors work in it');
-  await window.refresh('B'); const others = idOf('B'); assert.notEqual(others, own); assert.equal(await sessionOf(one), undefined, 'the session ended with its connection');
+  await window.refresh('B'); const others = idOf('B'); assert.notEqual(others, own); assert.equal(await sessionOf(one), own, 'it goes on beside the one of the other source');
+  // Two editors work in it, so Deactivate asks.
+  window.editor.choose = ({ choices }) => choices.find(choice => choice === 'Disconnect Data Source');
+  await window.deactivate('A'); assert.equal(await sessionOf(one), undefined, 'the session ended with its connection');
   await window.refresh('A'); assert.ok(![own, others].includes(idOf('A')), 'another connection is another session');
 });
 
 test('a session nobody works in is an error, and nothing reaches the server in front', async t => {
   const { window, servers, database, editor, sessionOf } = await start(t, 'shared-introspection');
   await window.refresh('A'); const old = await sessionOf(await editor('select 1;')); assert.match(old, /^source-/u);
-  await window.refresh('B'); const before = servers.B.asked.length;
+  await window.refresh('B'); await window.deactivate('A'); const before = servers.B.asked.length;
   for (const id of [old, 'default', 'console-99', 'source-99']) await assert.rejects(database.closeConsoleSession(id), /^Error: This database session is closed\. Open the console or the table again\.$/u, id);
   await assert.rejects(database.closeConsoleSession('profile-console-99'), /^Error: The dedicated database session is closed\.$/u);
   assert.equal(servers.B.asked.length, before);

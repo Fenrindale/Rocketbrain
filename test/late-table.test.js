@@ -182,15 +182,16 @@ test('a WHERE that is typed while its source connects is no reason to connect it
   });
 });
 
-test('an action whose source gets no connection because another one was asked for later says so', { timeout: 90000 }, async t => {
+test('an action goes on when its source is connected later than one that was asked for after it', { timeout: 90000 }, async t => {
   t.after(() => { slowTunnel = undefined; }); const h = await start(t, { ssh: { host: 'jump.example.test', port: 22, user: 'solo', knownHostsPath: path.resolve('known_hosts') } }), { window } = h, { editor } = window; await h.keep('A'); await h.keep('B');
   for (const command of ['rocketbrain.db.tree.drop', 'rocketbrain.db.tree.truncate', 'rocketbrain.db.explorer.refresh']) {
     const tunnel = slowTunnel = Promise.withResolvers(), row = await h.row('A'), count = tunnels;
     const acting = window.watch(() => window.onRow(command, row)); await h.until(() => tunnels > count); slowTunnel = undefined;
     assert.deepEqual((await h.open('B')).rows, [['1', 'B app']], command); tunnel.resolve(); const { said, asked } = await acting; await window.settled();
-    assert.equal(said.length, 1, command); assert.match(said[0], /This data source was not connected: another one that was asked for later is connected already\.$/u, command);
-    assert.deepEqual(asked.filter(({ id }) => /database\./u.test(id)), [], 'nothing is asked for a table of a source without a connection');
-    editor.press({ type: 'closeResult', id: h.tabs()[0].id }); await window.deactivate('B'); await window.settled();
+    assert.deepEqual(said, [], command); assert.deepEqual(['A', 'B'].map(name => window.database.sources.isConnected(window.idOf(name))), [true, true], command);
+    // Drop and Truncate ask with the statement for their own source.
+    if (!command.endsWith('refresh')) assert.match(asked.find(({ id }) => id === 'rocketbrain.desktop.statements').args[0].title, /\[A\]$/u, command);
+    editor.press({ type: 'closeResult', id: h.tabs()[0].id }); for (const name of ['A', 'B']) await window.deactivate(name); await window.settled();
   }
   // Who ends it himself knows it.
   const tunnel = slowTunnel = Promise.withResolvers(), count = tunnels, row = await h.row('A'), acting = window.watch(() => window.onRow('rocketbrain.db.tree.drop', row)); await h.until(() => tunnels > count); slowTunnel = undefined;

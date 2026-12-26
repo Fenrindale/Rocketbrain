@@ -128,8 +128,8 @@ test('rows for an import or a copy go to the server the window was opened for, o
   const { window, change, mark, since, trees } = await start(t), { vscode, editor } = window, folder = await fs.mkdtemp(path.join(require('node:os').tmpdir(), 'rocketbrain-which-')), file = path.join(folder, 'rows.csv'); t.after(() => fs.rm(folder, { recursive: true, force: true }));
   await fs.writeFile(file, 'c0,c1\n2,second\n'); let during = async () => {}; vscode.window.showOpenDialog = async () => { await during('dialog'); return [vscode.Uri.file(file)]; };
   const said = /The settings of this data source were changed\. Select the object again\./u, columns = [{ name: 'c0', type: 'int', from: 'c0' }];
-  for (const [command, moment] of [['importFiles', 'dialog'], ['importFiles', 'asked'], ['importFiles', 'answered'], ['copyTable', 'answered'], ['importFiles', 'never']]) await t.test(`${command}, changed: ${moment}`, async () => {
-    await change('A', { port: PORTS.A }); assert.deepEqual(await window.refresh('A'), []); const row = await trees('A'), told = [], id = window.idOf('A'); during = async at => { if (at === moment) { await change('A', { port: PORTS.C }); await window.refresh('B'); } };
+  for (const [command, moment, next = 'A'] of [['importFiles', 'dialog'], ['importFiles', 'asked'], ['importFiles', 'answered'], ['importFiles', 'answered', 'B'], ['copyTable', 'answered'], ['copyTable', 'answered', 'B'], ['importFiles', 'never']]) await t.test(`${command}, changed: ${moment}, then ${next} was refreshed`, async () => {
+    await change('A', { port: PORTS.A }); assert.deepEqual(await window.refresh('A'), []); const row = await trees('A'), told = [], id = window.idOf('A'); during = async at => { if (at === moment) { await change('A', { port: PORTS.C }); await window.refresh(next); } };
     editor.answers.set('rocketbrain.desktop.importData', async ({ id: number, from: [from], to = { source: id, schema: 'app' } }) => {
       const ask = async (action, more) => { const answer = await window.run('rocketbrain.db.tree.transfer', { id: number, action, ...more }); if (answer.error) told.push(answer.error); return answer; };
       await ask('places'); await during('asked'); if (command === 'importFiles' && (await ask('target', { from, to: { source: id, schema: 'app' }, name: 'arrivals' })).error) return undefined;
@@ -138,7 +138,7 @@ test('rows for an import or a copy go to the server the window was opened for, o
     const from = mark(), { said: messages } = await window.watch(() => window.onRow(`rocketbrain.db.tree.${command}`, row)); await window.settled();
     const writes = since(from, /^[ABC]: (?:create|insert|drop)/iu), all = [...told, ...messages].join('\n');
     if (moment === 'never') { assert.deepEqual(writes.map(line => line.slice(0, 15)), ['A: create table', 'A: insert into ']); assert.doesNotMatch(all, said); return; }
-    assert.deepEqual(writes, []); assert.match(all, said);
+    assert.deepEqual(writes, []); assert.match(all, next === 'A' ? said : /The settings of this data source were changed after it was connected/u);
   });
 });
 

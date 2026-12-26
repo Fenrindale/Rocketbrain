@@ -188,9 +188,25 @@ test('with two connections both stay, and the third takes the place of the oldes
   const { sources, state, servers, ids: { a, b, c } } = fakeSources({ servers: { ...two, c: {} }, maxConnected: 2 }); await sources.connect(a); await sources.connect(b);
   assert.deepEqual([servers.a.open.size, servers.b.open.size, sources.front().id], [1, 1, b]);
   assert.equal(sources.bringForward(a), sources.record(a)); assert.deepEqual([namesOf(state.metadata), servers.b.open.size], [['orders'], 1], 'coming to the front closes nothing');
-  await sources.connect(b); assert.deepEqual([sources.front().id, servers.b.logins], [b, 1]); await assert.rejects(sources.connect(c, { quiet: true }), /Another data source is connected/); await sources.connect(c); assert.deepEqual([servers.a.open.size, servers.b.open.size, servers.c.open.size, sources.front().id], [0, 1, 1, c]);
+  await sources.connect(b); assert.deepEqual([sources.front().id, servers.b.logins], [b, 1]); await assert.rejects(sources.connect(c, { quiet: true }), /As many data sources are connected as can be at once/); await sources.connect(c); assert.deepEqual([servers.a.open.size, servers.b.open.size, servers.c.open.size, sources.front().id], [0, 1, 1, c]);
   assert.throws(() => sources.bringForward(a), /Connect this data source first/); assert.equal(sources.front().id, c);
   await sources.detach(c); assert.deepEqual([sources.front(), state.mysql, servers.b.open.size], [undefined, false, 1], 'nobody else comes to the front by himself');
+});
+
+test('three sources that are connected in the same moment are all connected, and the one that was asked for last is in front', async () => {
+  for (const order of [['a', 'b', 'c'], ['c', 'b', 'a'], ['b', 'c', 'a']]) {
+    const { sources, state, servers, ids } = fakeSources({ servers: { ...two, c: { schemas: { shop: ['cups'] } } }, maxConnected: 16 }), opens = Object.fromEntries(order.map(name => [name, servers[name].shut('shop')]));
+    const all = ['a', 'b', 'c'].map(name => sources.connect(ids[name])); await settle(); for (const name of order) opens[name](); await Promise.all(all);
+    assert.deepEqual([['a', 'b', 'c'].map(name => [servers[name].logins, servers[name].open.size]), sources.front().id, namesOf(state.metadata), state.switching], [Array(3).fill([1, 1]), ids.c, ['cups'], false], order.join());
+    // Closing one of the others touches neither the front nor who waits for it.
+    const { epoch } = state; await sources.disconnect(ids.a); assert.deepEqual([state.epoch, sources.front().id, servers.a.open.size, servers.b.open.size], [epoch, ids.c, 0, 1]);
+  }
+});
+
+test('one that is not saved goes when another source is connected, and the saved ones stay', async () => {
+  const { sources, servers, rows, ids: { a, b } } = fakeSources({ servers: two, maxConnected: 16 }), { user, host, port } = rows[0].profile; await sources.connect(b);
+  const record = await sources.attach({ host, port, user, database: 'shop', password: 'right' }); assert.deepEqual([sources.front().id, servers.b.open.size], [record.id, 1]);
+  await sources.connect(a); assert.deepEqual([sources.has(record.id), sources.front().id, servers.a.open.size, servers.b.open.size], [false, a, 1, 1]);
 });
 
 test('a connection without a saved source works as before and leaves nothing behind', async context => {

@@ -24,12 +24,12 @@ async function start(t, more) {
   return Object.assign(own, { place, window, server, logins, press: async (command, name) => (await window.watch(async () => window.onRow(command, await window.row(name)))).said });
 }
 
-test('Deactivate on a data source whose connection still waits for its turn: it is not connected a moment later', async t => {
+test('Deactivate on a data source whose connection is still being made beside another one: it is not connected a moment later', async t => {
   const h = await start(t), { window, logins, press } = h, { promise, resolve } = Promise.withResolvers(), begun = logins.length;
   h.login = promise; const first = press(REFRESH, 'A'); while (logins.length === begun) await delay(5);
   const second = press(REFRESH, 'B'); await delay(50); assert.deepEqual(await press('rocketbrain.db.explorer.disconnectSource', 'B'), []);
   h.login = undefined; resolve(); await first; assert.deepEqual(await second, [], 'who ended it needs no message'); await window.settled();
-  assert.deepEqual([(await window.source('A')).active, (await window.source('B')).active, logins.includes(PORTS.B, begun)], [true, false, false]);
+  assert.deepEqual([(await window.source('A')).active, (await window.source('B')).active, logins.includes(PORTS.B, begun)], [true, false, true], 'both were asked at the same time');
   assert.deepEqual(await press(REFRESH, 'B'), []); assert.equal(window.database.activeConnectionProfile().name, 'B', 'asked for again it is connected');
 });
 
@@ -45,7 +45,7 @@ test('a console without a connection is checked again when its data source is ch
 });
 
 test('with a data source that is removed goes what was kept of it, and nothing of the others', async t => {
-  const { place, window } = await start(t), { dbConnections } = window; for (const name of ['A', 'B']) await window.refresh(name); await window.deactivate('B');
+  const { place, window } = await start(t), { dbConnections } = window; for (const name of ['A', 'B']) { await window.refresh(name); await window.deactivate(name); }
   const kept = async () => { await delay(100); return (await place.disk()).filter(({ name }) => name.includes('source-contents') && !name.endsWith('.json')).length; }; assert.equal(await kept(), 2);
   const { id, revision, profile } = dbConnections.list().find(row => row.profile.name === 'A'); await dbConnections.save({ profile: { ...profile, name: 'AA' }, expectedRevision: revision, password: 'word', rememberPassword: true }); assert.equal(await kept(), 2, 'a changed one keeps its own');
   await dbConnections.remove({ id, expectedRevision: revision + 1 }); assert.equal(await kept(), 1); assert.equal((await window.source('B')).count, '1 of 3');
@@ -78,13 +78,13 @@ test('Execute in a console whose server closed the connection tells how to go on
   await window.vscode.window.showTextDocument(document); await window.run('rocketbrain.reconnectSession'); assert.deepEqual(await window.execute(document), { rows: [[1]] });
 });
 
-test('a source that is refreshed while another one is still read waits for it, and both are read', async t => {
+test('a source that is refreshed while another one is still read does not wait for it, and both are read', async t => {
   const { window, press, server } = await start(t), { schemaCatalog, database, editor } = window, id = window.idOf('A'); server.schemas.other = [{ name: 'stones', columns: 1 }];
   await window.refresh('A'); await schemaCatalog.select(['app', 'other'], id); await window.settled(); await window.deactivate('A');
   const held = Promise.withResolvers(), begun = Promise.withResolvers(); server.wait = (sql, values) => { if (!/^SELECT TABLE_NAME, TABLE_TYPE/u.test(sql) || !values.includes('other')) return undefined; begun.resolve(); return held.promise; };
   const first = press(REFRESH, 'A'); await begun.promise; const second = press(REFRESH, 'B'); await delay(100);
-  assert.deepEqual([database.sources.front().id, database.sources.phaseOf(id), database.sources.phaseOf(window.idOf('B'))], [id, 'reading', 'connecting']);
-  held.resolve(); assert.deepEqual([await first, await second], [[], []]); await window.settled(); assert.deepEqual([database.sources.front().id, editor.messages], [window.idOf('B'), []]);
+  assert.deepEqual([await second, database.sources.front().id, database.sources.phaseOf(id), database.sources.phaseOf(window.idOf('B'))], [[], window.idOf('B'), 'reading', 'connected']);
+  held.resolve(); assert.deepEqual(await first, []); await window.settled(); assert.deepEqual([database.sources.front().id, editor.messages], [window.idOf('B'), []]);
   assert.deepEqual((await database.sources.load(id, 'other')).tables.map(({ name }) => name), ['stones'], 'what was read of the first one stays');
 });
 

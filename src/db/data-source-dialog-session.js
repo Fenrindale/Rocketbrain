@@ -240,26 +240,26 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
      row.dirty?'Apply the connection settings before choosing schemas.':
      'Connect this saved data source before choosing schemas.')};
  }
+ /** Whether the tree of a source is connected. Several can be at once. */
+ const isConnected=id=>database?.sources?Boolean(database.sources.has(id)&&database.sources.record(id).db):database?.activeConnectionProfile?.()?.id===id;
  function assertSchemaBinding(draft){
   const row=entry(draft.sourceId),saved=existing(draft.sourceId);
   if(!row||row.created||row.dirty||!saved||saved.revision!==draft.revision||
-   row.profile.database!==draft.database||database?.activeConnectionProfile?.()?.id!==draft.sourceId||
-   !sameOffer(schemaCatalog?.currentOffer?.(),draft.offer))
+   row.profile.database!==draft.database||!isConnected(draft.sourceId)||
+   !sameOffer(schemaCatalog?.currentOffer?.(draft.sourceId),draft.offer))
    throw dialogFail('The selected data source or schema catalog changed. Reopen Schemas.');
  }
  async function loadSchemas(){
   const row=current();
   if(!row||!['mysql','mariadb'].includes(row.engine)||schemaDrafts.has(row.profile.id))return snapshot();
-  const id=row.profile.id,offer=schemaCatalog?.currentOffer?.(),saved=existing(id);
+  const id=row.profile.id,saved=existing(id),offer=saved&&isConnected(id)?schemaCatalog?.currentOffer?.(id):undefined;
   schemaIssues.delete(id);
   if(!schemaCatalog||!database||row.created||row.dirty||!saved||
-   saved.revision!==row.revision||database.activeConnectionProfile?.()?.id!==id||
-   !offer||offer.database!==row.profile.database)return snapshot();
+   saved.revision!==row.revision||!offer||offer.database!==row.profile.database)return snapshot();
   try{
-   const visible=await schemaCatalog.visibleSchemas();
-   if(!sameOffer(schemaCatalog.currentOffer(),offer)||existing(id)?.revision!==row.revision||
-    database.activeConnectionProfile?.()?.id!==id)throw dialogFail('The schema catalog changed. Reopen Schemas.');
-   const baseline=schemaCatalog.selection()?.schemas;
+   const visible=await schemaCatalog.visibleSchemas(id);
+   if(!isConnected(id)||!sameOffer(schemaCatalog.currentOffer(id),offer)||existing(id)?.revision!==row.revision)throw dialogFail('The schema catalog changed. Reopen Schemas.');
+   const baseline=schemaCatalog.selection(id)?.schemas;
    if(!Array.isArray(baseline)||baseline.some(name=>!visible.names.includes(name)))
     throw dialogFail('The selected schemas are outside the loaded catalog pages. Load them in Database Explorer first.');
    schemaDrafts.set(id,{sourceId:id,revision:row.revision,database:row.profile.database,offer,
@@ -277,12 +277,11 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   return known.concat([...drafts.values()].filter(row=>row.created&&!removed.has(row.profile.id)));
  }
  function pendingSessionModeChanges(){
-  const activeId=database?.activeConnectionProfile?.()?.id;
   return [...drafts.values()].flatMap(row=>{
    if(!row.dirty||row.created||!['mysql','mariadb','mysql-family'].includes(row.engine))return [];
    const saved=existing(row.profile.id);
    if(!saved||saved.profile.sessionControl===row.profile.sessionControl||
-      activeId!==row.profile.id&&!database?.hasProfileConsole?.(row.profile.id))return [];
+      !isConnected(row.profile.id)&&!database?.hasProfileConsole?.(row.profile.id))return [];
    return [{id:row.profile.id,name:row.profile.name,
     from:saved.profile.sessionControl||'legacy',to:row.profile.sessionControl||'legacy'}];
   });
@@ -1119,7 +1118,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     for(const draft of schemaDrafts.values())if(schemaDirty(draft)){
      assertSchemaBinding(draft);
      await schemaCatalog.select(draft.selected,draft.offer);
-     draft.baseline=[...draft.selected];draft.offer=schemaCatalog.currentOffer();
+     draft.baseline=[...draft.selected];draft.offer=schemaCatalog.currentOffer(draft.sourceId);
      appliedChanges++;batchApplied++;
     }
     lastApply={...lastApply,applied:batchApplied};

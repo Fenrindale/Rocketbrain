@@ -48,7 +48,7 @@ for (const mode of MODES.slice(1)) test(`a console keeps its connection, its tra
   await window.refresh('B'); await window.refresh('A'); const console = await window.console('A', 'select 1;\n'); assert.deepEqual(await window.execute(console), { rows: [[1]] }); await press(console, 'rocketbrain.beginTransaction');
   const work = () => database.sources.openWorkOf(idOfA).map(({ kind, inTransaction, connectionId }) => [kind, inTransaction, connectionId]), before = work(); assert.deepEqual(before.map(([kind, isOpen]) => [kind, isOpen]), [['console', true]]);
   const { promise, resolve } = Promise.withResolvers(), begun = Promise.withResolvers(); waits.A = sql => { if (!/^select 1;?$/u.test(sql)) return undefined; begun.resolve(); return promise; };
-  const running = window.execute(console); await begun.promise; const { at, error } = await openB(); assert.deepEqual([at, error, database.sources.front().id], ['B / app / trees', undefined, window.idOf('B')]);
+  const running = window.execute(console); await begun.promise; const { at, error } = await openB(); assert.deepEqual([at, error, database.sources.front().id, database.sources.isConnected(window.idOf('B'))], ['B / app / trees', undefined, idOfA, true]);
   resolve(); assert.deepEqual([await running, work(), window.editor.messages], [{ rows: [[1]] }, before, []], 'it is the same session');
   await press(console, 'rocketbrain.rollback'); assert.deepEqual(work(), []); assert.ok(open() > 0); await window.deactivate('A'); assert.equal(open(), 0, 'and it ends with the console');
 });

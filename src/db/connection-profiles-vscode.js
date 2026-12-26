@@ -277,7 +277,8 @@ async function promptProfileCredentials(vscode, record, signal) {
 }
 async function reviewSessionModeChange(vscode, database, previous, next) {
  if(previous?.sessionControl===next?.sessionControl)return undefined;
- const connected=database.activeConnectionProfile?.()?.id===previous?.id||database.hasProfileConsole?.(previous?.id);
+ const isOpen=id=>id!==undefined&&(database.activeConnectionProfile?.()?.id===id||database.sources?.has(id)&&Boolean(database.sources.record(id).db));
+ const connected=isOpen(previous?.id)||database.hasProfileConsole?.(previous?.id);
  if(!connected)return undefined;
  const answer=await vscode.window.showWarningMessage('Apply Changes',{
   modal:true,
@@ -292,7 +293,9 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  sources=createJdbcSources({getJavaHome,getMemory:()=>vscode.workspace.getConfiguration('rocketbrain.database').get('jdbcMemory')}),
  createService=config=>new MysqlService(config,{reportActivity:database.activityLog?.createReporter()})}){
  const passwords={state:passwordNotes(context,profileState),secrets:context.secrets,sessionId:vscode.env?.sessionId};
- const managerOptions={secrets:context.secrets,connect:database.connectMysql,disconnect:database.disconnectMysql,getActiveProfile:database.activeConnectionProfile,isTrusted:()=>vscode.workspace.isTrusted,createService,openProfileConsole:database.openProfileConsole,hasProfileConsole:database.hasProfileConsole,applySessionMode:database.applySessionMode,getJavaHome,sessionId:vscode.env?.sessionId};
+ const areSeveral=database.sources?.maxConnected>1,hasConnection=id=>database.sources.has(id)&&Boolean(database.sources.record(id).db);
+ const managerOptions={secrets:context.secrets,connect:database.connectMysql,disconnect:database.disconnectMysql,getActiveProfile:database.activeConnectionProfile,
+  ...areSeveral&&{areSeveral,isConnected:hasConnection},isTrusted:()=>vscode.workspace.isTrusted,createService,openProfileConsole:database.openProfileConsole,hasProfileConsole:database.hasProfileConsole,applySessionMode:database.applySessionMode,getJavaHome,sessionId:vscode.env?.sessionId};
  const projectManager=createConnectionProfiles({state:profileState,...managerOptions});
  const globalManager=desktop&&globalProfileState
   ? createConnectionProfiles({state:globalProfileState,...managerOptions}) : null;
@@ -1250,7 +1253,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    subscriptions.push(database.onDidChangeProfileSessions(()=>{
     const next=new Set(listSessions().map(row=>row.profileId));
     const activeId=database.activeConnectionProfile()?.id;
-    for(const id of sessionProfileIds)if(!next.has(id)&&id!==activeId)manager.expireSessionPassword(id);
+    for(const id of sessionProfileIds)if(!next.has(id)&&id!==activeId)manager.expireSessionPassword(id); // It keeps that of a source whose tree is connected.
     sessionProfileIds=next;
     events.fire();
    }));
@@ -1261,6 +1264,12 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    if(activeProfileId&&activeProfileId!==nextProfileId&&
     !listSessions().some(row=>row.profileId===activeProfileId))manager.expireSessionPassword(activeProfileId);
    activeProfileId=nextProfileId;
+   events.fire();
+  }));
+  // The others come and go beside the one in front, and nobody else tells of them.
+  if(areSeveral)subscriptions.push(database.sources.onDidChange(({sourceId,kind})=>{
+   if(!['connected','disconnected'].includes(kind)||sourceId===database.activeConnectionProfile()?.id)return;
+   if(kind==='disconnected'&&!listSessions().some(row=>row.profileId===sourceId))manager.expireSessionPassword(sourceId);
    events.fire();
   }));
  let captureSource, revealSource;

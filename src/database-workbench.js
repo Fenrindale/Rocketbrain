@@ -106,7 +106,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   const sources = require('./db/mysql-sources').createMysqlSources({ state, contents, profiles: { list: savedSources, connect: connectSource, withdraw: withdrawSource },
     shownStore: require('./db/shown-schemas').createShownSchemas({ memento: context.workspaceState, recordOf: id => sources.record(id) }),
     openService: (config, options) => new MysqlService(config, { reportActivity: activityLog.createReporter(), reportSession: updateStatus, ...options }),
-    log: line => output.appendLine(line),
+    // Database Explorer of the desktop has the rows of all of them. The one of the extension shows what is in front.
+    log: line => output.appendLine(line), maxConnected: desktop && contents ? 16 : 1,
     workbench: { offline: () => ({ db: newDisconnectedDatabase(), label: disconnectedLabel }), isTrusted: () => vscode.workspace.isTrusted,
       assertFree: assertSourceFree, mayClose: mayCloseSource, sessionsOf, closeSessions: closeSourceSessions, close: closeDatabaseResources } });
   // The runs of the consoles, by session. Cancel takes back what is left of a run, also while none of its statements is on the server:
@@ -278,7 +279,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     for (const [uri, binding] of [...[...bindings].filter(([, item]) => connectedSource(item)), ...profileBindings]) {
       let session = sessions.get(binding.id);
       if (!session) {
-        session = { ...consoleDatabase(binding.id).getSessionState(binding.id), editorCount: 0, openEditors: 0 };
+        session = { ...consoleDatabase(binding.id).getSessionState(binding.id), sourceId: binding.sourceId, editorCount: 0, openEditors: 0 };
         if (profileSessions.has(binding.id)) session.profile = profileSessions.get(binding.id).profile;
         sessions.set(binding.id, session);
       }
@@ -288,7 +289,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     for (const binding of tableSessions.values()) {
       if (binding.profileSessionId ? !profileSessions.has(binding.profileSessionId) : !isBound(binding)) continue;
       try {
-        const current = sessions.get(binding.id) || { ...binding.db.getSessionState(binding.id), editorCount: 0,
+        const current = sessions.get(binding.id) || { ...binding.db.getSessionState(binding.id), sourceId: binding.sourceId, editorCount: 0,
           openEditors: 0 };
         current.editorCount++;
         if (binding.resultId && results.hasTablePanel(binding.resultId)) current.openEditors++;
@@ -298,37 +299,40 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     }
     return [...sessions.values()].map(session => ({ ...session, editorClosed: session.openEditors === 0 }));
   }
+  /** The sources whose tree has a connection that is not being closed. */
+  const servedSources = () => state.disposed || !vscode.workspace.isTrusted ? [] : sources.records().filter(record => record.db && record.metadata && !record.closing);
   function serviceClients() {
-    if (state.disposed || state.switching || !state.mysql || !vscode.workspace.isTrusted || !liveCatalogIdentity()) return [];
-    const clients = [];
+    const clients = [], served = servedSources();
     for (const [resultId, context] of tableEditor.contexts) {
       const record = results.history.find(item => item.id === resultId && !item.closing);
-      if (!record || !results.hasTablePanel(resultId) || !context.sessionId ||
-          context.db !== state.db || context.epoch !== state.epoch) continue;
+      const source = served.find(({ db, epoch }) => db === context.db && epoch === context.epoch);
+      if (!record || !results.hasTablePanel(resultId) || !context.sessionId || !source) continue;
       let session;
-      try { session = state.db.getSessionState(context.sessionId); } catch { continue; }
+      try { session = source.db.getSessionState(context.sessionId); } catch { continue; }
       if (record.state !== 'done' || !record.result?.edit ||
           !session.connected || session.needsReconnect ||
           record.result.state?.connectionId !== session.connectionId) continue;
       clients.push({ kind: 'table', resultId, table: context.table,
-        schema: context.relation?.schema || state.profile?.database || state.metadata?.database,
-        sessionId: context.sessionId, catalogEpoch: state.epoch,
+        schema: context.relation?.schema || source.connectedProfile?.database || source.metadata.database, sourceId: source.id,
+        sessionId: context.sessionId, catalogEpoch: source.epoch,
         keyset: Boolean(context.keysetId), session });
     }
     return clients;
   }
-  function defaultServiceSession() {
-    if (state.disposed || state.switching || !state.mysql || !vscode.workspace.isTrusted || !liveCatalogIdentity()) return null;
-    const session = state.db.getSessionState(state.db.sharedSessionId);
+  const servedSession = (source, stateOf) => {
+    if (!servedSources().includes(source)) return null;
+    const session = stateOf(source.db);
     return session.connected || session.needsReconnect || session.outcomeUnknown
-      ? { ...session, catalogEpoch: state.epoch } : null;
-  }
-  function introspectionSession() {
-    if (state.disposed || state.switching || !state.mysql || !vscode.workspace.isTrusted || !liveCatalogIdentity()) return null;
-    const session = state.db.getMetadataSessionState();
-    return session.connected || session.needsReconnect || session.outcomeUnknown
-      ? { ...session, catalogEpoch: state.epoch } : null;
-  }
+      ? { ...session, catalogEpoch: source.epoch } : null;
+  };
+  const defaultServiceSession = (source = frontSource()) => servedSession(source, db => db.getSessionState(db.sharedSessionId));
+  const introspectionSession = (source = frontSource()) => servedSession(source, db => db.getMetadataSessionState());
+  /** Each source whose tree is connected, with the sessions that belong to no editor (db/services-model.js). */
+  const serviceConnections = () => servedSources().map(source => ({ catalog: sources.identity(source.id), label: source.label,
+    // One that was connected without being saved has no name of its own.
+    profile: source.connectedProfile ? { ...source.connectedProfile, id: source.id } : undefined,
+    mode: { mode: source.db.getSessionControl(), pending: source.db.getPendingSessionControl() },
+    defaultSession: defaultServiceSession(source), introspectionSession: introspectionSession(source) }));
   function profileSessionList() {
     if (state.disposed || !vscode.workspace.isTrusted || !profileSessions.size) return [];
     const open = openEditorUris();
@@ -471,9 +475,9 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   // Such a console goes on with its connection, its transaction and its temporary tables, and closes it in the end.
   async function closeDatabaseResources(db){const heir=sharingConsole(db)?.[1];if(heir)heir.ownsDb=true;const manager=streamManagers.get(db);if(manager){await manager.dispose();streamManagers.delete(db);}if(!heir)await mysqlTables.retire(db,()=>db.dispose());}
   // The catalog that others were told of last.
-  let toldCatalog;
+  let toldCatalog, toldFront = { db: state.db, epoch: state.epoch };
   function tellCatalog(more) {
-    toldCatalog = state.metadata;
+    toldCatalog = state.metadata; toldFront = { db: state.db, epoch: state.epoch };
     connectionEvents.fire({ epoch: state.epoch, mysql: state.mysql, metadata: analysisMetadata(), sourceId: sources.front()?.id, ...more });
   }
   /** Tells of a new catalog of the source in front. That its objects are only the last known ones is no other catalog: they have the same names. */
@@ -850,10 +854,10 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   context.subscriptions.push(sources.onDidChange(({ sourceId, kind, from }) => {
     const isFront = sources.front() !== undefined && isSame(sources.front().id, sourceId);
     if (kind === 'state' && sources.has(sourceId)) { watchWork(sources.record(sourceId)); updateStatus(); }
-    // One connection takes the place of another: that is one change.
-    if (kind === 'connected' || kind === 'disconnected' && !sources.front() || from === 'front') {
+    // One connection takes the place of another: that is one change. Whoever works with the source in front hears nothing of the others.
+    if (kind === 'connected' || kind === 'disconnected' && (from !== 'replaced' || !sources.front()) || from === 'front') {
       isTreeBehind = true;
-      tellCatalog({ label: state.label, sourceId, kind });
+      if (toldFront.db !== state.db || toldFront.epoch !== state.epoch) tellCatalog({ label: state.label, sourceId, kind });
       forgetClosed(); schemaTree.refresh(); updateStatus();
     } else if (kind === 'contents' && isFront) noticeCatalog(from === 'stale');
     else if (kind === 'state' && isTreeBehind && !state.switching) { isTreeBehind = false; schemaTree.refresh(); }
@@ -1023,6 +1027,12 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   function consoleDialect(document) {
     return liveDialect(document) ?? (state.mysql || isProfileConsole(document) ? 'mysql' : 'sqlite');
   }
+  // So many consoles have a connection at once: those of one data source, and all of them.
+  const MAX_OF_SOURCE = 12, MAX_CONSOLES = 48;
+  function assertConsoleRoom(sourceId) {
+    const open = [...profileSessions.values()].map(({ profile }) => profile.id), waiting = [...state.connecting].map(id => activities.get(id)?.sourceId), all = [...open, ...waiting];
+    if (all.length >= MAX_CONSOLES || all.filter(id => isSame(id, sourceId)).length >= MAX_OF_SOURCE) throw connectionError('Close an unused query console before opening another.');
+  }
   /** A console of a data source whose engine is neither MySQL nor MariaDB. `createService` makes its connection. */
   async function openLiveConsole({ profile, label, endpoint, routeKey, dialect, createService, changed, openDefinition, openRelated }, { fileUri, right = false, preview = false, shown = false } = {}) {
     if (!vscode.workspace.isTrusted || state.disposed || state.switching) throw connectionError('Trust this open workspace before opening a query console.');
@@ -1031,7 +1041,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     const uri = vscode.Uri.parse(fileUri);
     await assertConsoleFile(uri, profile.id);
     if (profileBindings.has(uri.toString())) throw connectionError('This query console already has a live session.');
-    if (profileSessions.size + state.connecting.size >= 12) throw connectionError('Close an unused query console before opening another.');
+    assertConsoleRoom(profile.id);
     const epoch = ++sequence, id = 'profile-console-' + epoch;
     const db = createService({ reportActivity: activityLog.createReporter(), reportSession: updateStatus });
     state.connecting.add(id); activities.set(id, { db, sourceId: profile.id }); state.candidates.add(db); pendingProfileSources.set(db, profile.id);
@@ -1087,7 +1097,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         return { sessionId: id, uri: editor.document.uri.toString(), profile: { ...record.profile } };
       }
     }
-    if (profileSessions.size + state.connecting.size >= 12) throw connectionError('Close an unused profile console before opening another.');
+    assertConsoleRoom(profile.id);
     const label = profile.name + ' · ' + config.database;
     const epoch = ++sequence, id = 'profile-console-' + epoch;
     // DataGrip's consoles write unless their data source is read-only.
@@ -2627,9 +2637,10 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     const schema = await db.schema();
     if (state.db === db) { state.schema = schema; schemaTree.refresh(); }
   }
-  async function disconnect() {
-    const front = sources.front();
-    if (!front) return;
+  /** Closes the connection of Database Explorer to a data source, or to the one in front. */
+  async function disconnect(id = sources.front()?.id) {
+    const front = id !== undefined && sources.has(id) ? sources.record(id) : undefined;
+    if (!front?.db) return;
     if (sessionsOf(front.id).some(session => session.hasDraft)) throw connectionError('Submit or discard the changes in the data tabs before disconnecting this data source.');
     await sources.detach(front.id);
     await readOffline();
@@ -2693,8 +2704,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (JSON.stringify(inspect()) !== JSON.stringify(sessions)) throw connectionError('The data source sessions changed. Review the disconnect again.');
     return { state: 'disconnected', activeCatalog: false, sessionsClosed: await closeSourceSessions(profileId) };
   }
-  if (sampleData) command('rocketbrain.useDemo', disconnect);
-  command('rocketbrain.disconnect', disconnect);
+  if (sampleData) command('rocketbrain.useDemo', () => disconnect());
+  command('rocketbrain.disconnect', () => disconnect());
   command('rocketbrain.beginTransaction', resource => sessionAction((id, db) => db.begin({ sessionId: id }), resource));
   // The lines Output writes of a console between its statements.
   function noteConsole(document, text, session) {
@@ -3536,7 +3547,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       return binding && (state.mysql || profileSessions.has(binding.id)) ? consoleDatabase(binding.id).getSessionState(binding.id) : null;
     },
     sessions: consoleSessions,
-    serviceClients, defaultServiceSession, introspectionSession,
+    serviceClients, serviceConnections, defaultServiceSession: () => defaultServiceSession(), introspectionSession: () => introspectionSession(),
     async inspectConsoleIsolation(document = currentDocument()) {
       if (!state.mysql && !isProfileConsole(document)) throw new Error('Connect to MySQL or MariaDB before choosing an isolation level.');
       if (!document || document.isClosed || document.languageId !== 'sql') throw new Error('Open a SQL editor first.');

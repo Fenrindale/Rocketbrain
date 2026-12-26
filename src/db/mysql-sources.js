@@ -29,6 +29,7 @@ const LAST_KNOWN = 'The schema could not be read again. These are its last known
 
 const DISCONNECTED = 'The data source was disconnected while it was read.', WITHDRAWN = 'This data source was disconnected before its connection was ready.';
 const CHANGED = 'The database changed while connecting. Connect again.', BUSY = 'Wait for the current database operation first.', NOT_READ = 'The read was cancelled.', TAKEN = 'Another data source is connected. Connect this one to use it.',
+  ALL_TAKEN = 'As many data sources are connected as can be at once. Connect this one to use it.',
   MOVED = 'The settings of this data source were changed after it was connected. Refresh it in Database Explorer first.';
 
 const idOf = id => String(id).toLowerCase(), isName = value => typeof value === 'string' && value !== '';
@@ -45,7 +46,7 @@ const byDefault = { offline: () => ({ db: { schema: async () => [], dispose: asy
  *   it resolves with false when the user cancelled. With `quiet` it never asks: where the password is not known it resolves with false and sends nothing.
  *   Both are asked at each call, so the managers may be made later.
  * openService(config, { sharedSessionId }) => MysqlService. shownStore: { get(id), set(id, names) }, the schemas a source shows.
- * maxConnected: so many sources have a tree connection at once. With 1 a connection takes the place of the one before, as it always was.
+ * maxConnected: so many sources have a tree connection at once. One more takes the place of the one that was connected first. With 1 each takes that of the one before.
  * workbench: what only the workbench knows, all of it optional:
  *   offline() => { db, label }          for the time without a source in front
  *   isTrusted()                         nothing is read or connected before
@@ -59,7 +60,9 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
   const workbench = { ...byDefault, assertFree() { if (state.running.size || state.connecting.size) throw inTheWay(BUSY); }, ...given };
   const records = new Map(), listeners = new Set(), chosen = new Map(), isOwnStore = !contents;
   contents ??= createSourceContents({ now, log });
-  let epoch = state.epoch ?? 0, unsaved = 0, services = 0, inFront, isDisposed = false;
+  let epoch = state.epoch ?? 0, unsaved = 0, services = 0, asked = 0, inFront, isDisposed = false;
+  // The number of the wish that brought the source in front there. One that was asked for before that comes too late for the front.
+  let frontWish = 0;
   // Catalogs with an object or more that could not be read again. No refresh of single objects builds on them.
   const lastKnown = new WeakSet();
   // When the read of a whole schema began, by its catalog. One that got some of its objects anew keeps that time: the others are as old as before.
@@ -113,7 +116,7 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
   // way or wait. refusedLogin: the failure after which nobody but the user tries the password again. stale: attempts that were ended and are not over.
   const makeRecord = (id, row) => takeProfile({ id, profile: undefined, revision: undefined, target: undefined, key: `source:${id}`, epoch: undefined, db: undefined, metadata: null, schema: [], label: undefined,
     mysql: false, offlineMetadata: undefined, tableLayoutConnection: undefined, connectedProfile: null, place: undefined, database: undefined, savedKey: undefined, fingerprints: new Map(), work: new Set(), jobs: [],
-    connecting: undefined, reading: undefined, error: undefined, refusedLogin: undefined, stale: 0, kept: undefined }, row);
+    connecting: undefined, reading: undefined, closing: false, error: undefined, refusedLogin: undefined, stale: 0, kept: undefined }, row);
   const rowOf = id => profiles.list().find(row => idOf(row.id) === idOf(id));
   const isUnsaved = record => record.id?.startsWith('unsaved:') === true;
   /** The record of a saved or a connected source, with its profile as it is saved now. Undefined for any other id. */
@@ -229,12 +232,12 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
   }
   /**
    * Closes the connections of the records `leaving` and gives `record` its new one in the same moment, so nobody sees a state between them.
-   * `state.switching` is set until the closed ones are gone, and who has to wait for that awaits `state.switched`. isFront: whether `record` comes to the front; it does all the same when no other source is there.
+   * `closing` of each of them is set until it is gone. While that is the one in front, `state.switching` is set too, and who has to wait for that awaits `state.switched`. isFront: whether `record` comes to the front; it does all the same when no other source is there.
    */
   async function replace(leaving, from, { record, connection, isFront, beforeClose = async () => {} } = {}) {
-    let settle; state.switched = new Promise(resolve => { settle = resolve; }); state.switching = true;
+    let settle; const isSwitch = leaving.includes(base()); if (isSwitch) { state.switched = new Promise(resolve => { settle = resolve; }); state.switching = true; }
     try {
-      const closed = leaving.map(one => ({ one, was: { ...one } }));
+      const closed = leaving.map(one => ({ one, was: { ...one } })); for (const one of leaving) one.closing = true;
       for (const one of leaving) if (one !== offline) {
         Object.assign(one, { db: undefined, epoch: undefined, metadata: null, schema: [], label: undefined, mysql: false, offlineMetadata: undefined, tableLayoutConnection: undefined,
           connectedProfile: null, place: undefined, database: undefined, savedKey: undefined });
@@ -251,12 +254,12 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
       for (const { one } of closed) if (isUnsaved(one)) { records.delete(idOf(one.id)); void contents.forget(one.id); }
       const wrong = ends.find(end => end.status === 'rejected'); if (wrong) throw wrong.reason;
       return ends[0].value;
-    } finally { state.switching = false; settle(); changed(); for (const one of new Set([...leaving, record])) if (one?.id !== undefined) tell(one, 'state'); }
+    } finally { for (const one of leaving) one.closing = false; if (isSwitch) { state.switching = false; settle(); } changed(); for (const one of new Set([...leaving, record])) if (one?.id !== undefined) tell(one, 'state'); }
   }
 
   /** One attempt to connect a source. Who comes while it runs waits for `connecting.result`; `connecting.stop` ends it at once for all of them. */
   function attemptOf(record, { quiet, isFront, isDirect = false, signal }, work) {
-    const attempt = { quiet, isFront, waiting: 0, stopped: undefined, candidate: undefined, at: undefined }, { promise: ended, reject } = Promise.withResolvers(), aborter = new AbortController();
+    const attempt = { quiet, isFront, wish: ++asked, waiting: 0, stopped: undefined, candidate: undefined, at: undefined }, { promise: ended, reject } = Promise.withResolvers(), aborter = new AbortController();
     attempt.signal = aborter.signal;
     attempt.stop = error => {
       if (attempt.stopped || record.connecting !== attempt) return;
@@ -286,8 +289,12 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
     if (signal.aborted) leave(); else signal.addEventListener('abort', leave, { once: true });
     return Promise.race([attempt.result, gone]).finally(() => signal.removeEventListener('abort', leave));
   }
-  /** The other sources whose connections have to go for one more. */
-  const surplusFor = record => { const others = connected().filter(one => one !== record); return others.slice(0, Math.max(0, others.length + 1 - maxConnected)); };
+  /** The other sources whose connections have to go for one more. No row leads back to one that is not saved, so it always goes. */
+  const surplusFor = record => {
+    const others = connected().filter(one => one !== record), saved = others.filter(one => !isUnsaved(one));
+    return [...others.filter(isUnsaved), ...saved.slice(0, Math.max(0, saved.length + 1 - maxConnected))];
+  };
+  const taken = () => cancelled(maxConnected === 1 ? TAKEN : ALL_TAKEN);
   // One that is itself being connected anew may wait for the turn this very attempt has, so nobody waits for it.
   const isBeingRead = one => !one.connecting && one.jobs.some(job => !job.stopped);
   async function answers(db) { try { await db._metadataQuery('SELECT 1', []); return true; } catch { return false; } }
@@ -305,7 +312,7 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
     const room = async () => {
       // The status bar says which source this one waits for (source-states.js).
       const waitFor = one => { const name = one && (one.profile?.name ?? one.label); if (attempt.at || attempt.waitsFor !== name) { attempt.waitsFor = name; reads(undefined); } };
-      while (state.switching || surplusFor(record).some(isBeingRead)) {
+      while (isChanging(record) || surplusFor(record).some(isBeingRead)) {
         waitFor(surplusFor(record).find(isBeingRead));
         await news.promise; if (attempt.stopped) throw attempt.stopped; assertOpen();
       }
@@ -325,24 +332,27 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
       }
       check();
       if (metadata && !failure) { readStarted.set(metadata, started); if (metadata.semanticContextObserved && isName(database)) void contents.put(place, metadata.database, metadata, started); }
-      if (attempt.quiet && surplusFor(record).length) throw cancelled(TAKEN);
+      if (attempt.quiet && surplusFor(record).length) throw taken();
       const inThePlace = () => [...record.db ? [record] : [], ...surplusFor(record), ...offline ? [offline] : []]; let leaving;
       do {
         await room(); leaving = inThePlace();
         for (const one of leaving) { assertIdle(one, 'replaced', one !== record); await workbench.mayClose(one, { reason: 'replaced', next: record }); check(); }
-      } while (state.switching || surplusFor(record).some(isBeingRead) || String(inThePlace().map(one => one.epoch)) !== String(leaving.map(one => one.epoch)));
+      } while (isChanging(record) || surplusFor(record).some(isBeingRead) || String(inThePlace().map(one => one.epoch)) !== String(leaving.map(one => one.epoch)));
       for (const one of leaving) assertIdle(one, 'replaced', one !== record);
       const endpoint = transportLabel(config.transport) || config.host;
       Object.assign(record, { error: failure && { ...failure, at: now() }, refusedLogin: undefined }); attempt.candidate = undefined;
       const connection = { db, metadata, schema: metadata ? objectsOf(metadata) : [], label: profile ? `${profile.name} · ${config.database}` : `${config.database} @ ${endpoint}`, mysql: true, offlineMetadata: undefined,
         tableLayoutConnection, connectedProfile: profile, place, savedKey, database: metadata?.database ?? database };
-      await replace(leaving, 'replaced', { record, connection, isFront: attempt.isFront });
+      const isFront = attempt.isFront && (maxConnected === 1 || attempt.wish > frontWish); if (isFront) frontWish = attempt.wish;
+      await replace(leaving, 'replaced', { record, connection, isFront });
       if (failure && metadata) contents.markStale(place, database, LAST_KNOWN);
     } catch (error) { if (record.db !== db) await db.dispose(); throw error; } finally { state.candidates.delete(db); }
   }
+  /** Whether the connection of a source, or the one whose place it would take, is still being closed. */
+  const isChanging = record => record.closing || state.switching && (record === base() || maxConnected === 1 || !inFront);
   /** Refuses a new connection while something runs over the one whose place it would take. */
   function assertRoom(record) {
-    if (state.switching) throw inTheWay(BUSY);
+    if (isChanging(record)) throw inTheWay(BUSY);
     if (!inFront || maxConnected === 1) assertIdle(base(), 'replaced', base() !== record);
   }
   async function attach(config) {
@@ -358,9 +368,9 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
   }
   async function detach(id) {
     const record = known(id), own = record.epoch; if (!record.db) return false;
-    if (state.switching) throw inTheWay(BUSY);
+    if (record.closing) throw inTheWay(BUSY);
     assertIdle(record, 'detached'); await workbench.mayClose(record, { reason: 'detached' });
-    if (record.epoch !== own || state.switching || isDisposed || state.disposed) throw inTheWay('The connection state changed. Try again.');
+    if (record.epoch !== own || record.closing || isDisposed || state.disposed) throw inTheWay('The connection state changed. Try again.');
     assertIdle(record, 'detached'); await replace([record], 'detached');
     return true;
   }
@@ -376,7 +386,7 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
   }
   function bringForward(id) {
     const record = known(id); if (!record.db) throw inTheWay('Connect this data source first.');
-    if (record !== inFront) { inFront = record; tell(record, 'state', { from: 'front' }); }
+    frontWish = ++asked; if (record !== inFront) { inFront = record; tell(record, 'state', { from: 'front' }); }
     return record;
   }
   async function connect(id, { quiet = false, front = !quiet, signal } = {}) {
@@ -391,7 +401,7 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
       if (record.db) throw cancelled('This data source was changed after it was connected. Connect it again.');
       const kept = record.refusedLogin ?? (record.error && Math.abs(now() - record.error.at) < KEPT_ERROR_MS ? record.error : undefined);
       if (kept) throw asError(kept);
-      if (connected().length >= maxConnected) throw cancelled(TAKEN);
+      if (surplusFor(record).length) throw taken();
     }
     assertRoom(record);
     return attemptOf(record, { quiet, isFront: front, signal }, async attempt => {
@@ -403,7 +413,7 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
     });
   }
   async function disconnect(id, { confirm } = {}) {
-    const record = known(id); if (state.switching) throw inTheWay('Choose an available data source again.');
+    const record = known(id); if (record.closing) throw inTheWay('Choose an available data source again.');
     const wasConnecting = Boolean(record.connecting);
     // What has no connection yet is not wanted any more, and no read that waits may open one.
     if (wasConnecting) { profiles.withdraw?.(record.id); for (const job of [...record.jobs]) job.stop(cancelled(WITHDRAWN)); record.connecting?.stop(cancelled(WITHDRAWN)); }
@@ -419,7 +429,7 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
     const risk = { inTransaction: sessions.some(session => session.inTransaction), outcomeUnknown: sessions.some(session => session.outcomeUnknown),
       editorCount: sessions.reduce((total, { editorCount }) => total + (editorCount > 1 ? editorCount : 0), 0), hasDraft: sessions.some(session => session.hasDraft) };
     if ((risk.inTransaction || risk.outcomeUnknown || risk.editorCount || risk.hasDraft) && await confirm?.(risk) !== true) return { state: 'retained' };
-    if (state.switching || record.epoch !== own || JSON.stringify(inspect()) !== JSON.stringify(sessions)) throw inTheWay('The data source sessions changed. Review the disconnect again.');
+    if (record.closing || record.epoch !== own || JSON.stringify(inspect()) !== JSON.stringify(sessions)) throw inTheWay('The data source sessions changed. Review the disconnect again.');
     record.error = undefined;
     const close = async () => workbench.closeSessions(record.id), sessionsClosed = hasTree ? await replace([record], 'deactivated', { beforeClose: close }) : await close();
     if (!hasTree) { tell(record, 'disconnected', { from: 'deactivated' }); tell(record, 'state'); }
@@ -546,7 +556,7 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
   const isConnected = record => Boolean(record.db) || hasSession(record);
   function identity(id) {
     const record = known(id);
-    return record.db && record.metadata && !state.switching && !isDisposed && !state.disposed ? { sourceId: record.id, connection: record.tableLayoutConnection, epoch: record.epoch, database: record.metadata.database } : null;
+    return record.db && record.metadata && !record.closing && !isDisposed && !state.disposed ? { sourceId: record.id, connection: record.tableLayoutConnection, epoch: record.epoch, database: record.metadata.database } : null;
   }
 
   return {
