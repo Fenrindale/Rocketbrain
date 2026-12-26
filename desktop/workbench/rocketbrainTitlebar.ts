@@ -133,6 +133,7 @@ import { createInlayHintsPage, inlayHintOptions, inlayHintsKey, storedInlayHints
 import './rocketbrainInspectionProblems.js';
 import './rocketbrainIntentionFilter.js';
 import './rocketbrainGutterMarks.js';
+import './rocketbrainConsoleMarks.js';
 import './rocketbrainCodeFolds.js';
 import { connectIntentions } from './rocketbrainIntentionPopup.js';
 import { connectImportHint, importPopupsKey, type ImportHintEditor } from './rocketbrainImportHint.js';
@@ -744,7 +745,7 @@ const mainMenuSpec = createMainMenuSpec<MenuId, MenuWhen>({
 // the tree moves its focus to before it builds its menu is tracked when it lies in a root and is among neither. A Git row then gets
 // the tree's handle, which stands for the file of that row. The tab and editor menus read the two lists themselves.
 const treeGitRows: { roots: string[]; untracked: Set<string>; added: Set<string>; changed: Set<string>; focus: Map<string, URI | undefined>; last?: URI; trees: Set<ITreeView>;
-	tracked?: IContextKey<boolean>; untrackedRow?: IContextKey<boolean>; addedRow?: IContextKey<boolean>; changedRow?: IContextKey<boolean>;
+	tracked?: IContextKey<boolean>; untrackedRow?: IContextKey<boolean>; addedRow?: IContextKey<boolean>; changedRow?: IContextKey<boolean>; belowRow?: IContextKey<boolean>;
 	untrackedFiles?: IContextKey<string[]>; addedFiles?: IContextKey<string[]>; changedFiles?: IContextKey<string[]> } =
 	{ roots: [], untracked: new Set(), added: new Set(), changed: new Set(), focus: new Map(), trees: new Set() };
 const gitRowKey = (uri: string): string => isWindows ? uri.toLowerCase() : uri;
@@ -754,11 +755,13 @@ const markGitRow = (): void => {
 	const added = inside && !untracked && treeGitRows.added.has(key!);
 	treeGitRows.tracked?.set(inside && !untracked && !added); treeGitRows.untrackedRow?.set(untracked); treeGitRows.addedRow?.set(added);
 	treeGitRows.changedRow?.set(inside && !untracked && !added && treeGitRows.changed.has(key!));
+	// Add to .gitignore of a folder that holds files Git does not know.
+	const folder = inside && !treeGitRows.roots.includes(key!) ? `${key}/` : undefined; treeGitRows.belowRow?.set(!!folder && [...treeGitRows.untracked].some(file => file.startsWith(folder)));
 };
 const watchGitRows = (contextKeys: IContextKeyService): void => {
 	treeGitRows.tracked ??= contextKeys.createKey('rocketbrain.git.rowTracked', false); treeGitRows.untrackedRow ??= contextKeys.createKey('rocketbrain.git.rowUntracked', false);
 	treeGitRows.addedRow ??= contextKeys.createKey('rocketbrain.git.rowAdded', false); treeGitRows.changedRow ??= contextKeys.createKey('rocketbrain.git.rowChanged', false);
-	treeGitRows.changedFiles ??= contextKeys.createKey<string[]>('rocketbrain.git.changedFiles', []);
+	treeGitRows.changedFiles ??= contextKeys.createKey<string[]>('rocketbrain.git.changedFiles', []); treeGitRows.belowRow ??= contextKeys.createKey('rocketbrain.git.rowUntrackedBelow', false);
 	treeGitRows.untrackedFiles ??= contextKeys.createKey<string[]>('rocketbrain.git.untrackedFiles', []); treeGitRows.addedFiles ??= contextKeys.createKey<string[]>('rocketbrain.git.addedFiles', []);
 	for (const id of ['rocketbrain.project', 'rocketbrain.dbFiles']) {
 		const tree = (Registry.as<IViewsRegistry>('workbench.registry.view').getView(id) as ITreeViewDescriptor | null)?.treeView;

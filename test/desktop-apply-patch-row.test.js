@@ -8,7 +8,7 @@ const test = require('node:test');
 const { ProjectTree } = require('../src/project-tree');
 const { createWorkbench } = require('./support/desktop-workbench-harness.js');
 
-test('a patch file of the Project view has Apply Patch… right after Paste, on while the project has Git', async () => {
+test('a patch file of the Project view has Apply Patch… right after Paste', async () => {
   const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: { 'rocketbrain.desktop.git': () => undefined } }), registry = workbench.menuRegistry;
   const title = item => item.command?.title ?? (typeof item.title === 'string' ? item.title : item.title?.value);
   const values = (viewItem, count) => ({ view: 'rocketbrain.project', viewItem, gitOpenRepositoryCount: count });
@@ -24,7 +24,8 @@ test('a patch file of the Project view has Apply Patch… right after Paste, on 
   // IntelliJ IDEA 2026.3 on a patch file of ps-observe: Paste, Apply Patch…, then the line before Find Usages.
   assert.deepEqual(names('rocketbrain.project.file.patch'), ['Copy Path/Reference…', 'Paste', 'Apply Patch…']);
   assert.deepEqual(names('rocketbrain.project.file.patch.source'), ['Copy Path/Reference…', 'Paste', 'Apply Patch…']);
-  assert.deepEqual(names('rocketbrain.project.file.patch', 0), ['Copy Path/Reference…', 'Paste', 'Apply Patch… (off)']);
+  // Without Git too (docs/desktop-05010-git-and-execute.md).
+  assert.deepEqual(names('rocketbrain.project.file.patch', 0), ['Copy Path/Reference…', 'Paste', 'Apply Patch…']);
   assert.equal(names('rocketbrain.project.file').includes('Apply Patch…'), false);
   assert.equal(names('rocketbrain.project.directory.mark-plain.marks').some(row => row.startsWith('Apply Patch')), false);
   // The row gives the file of the row the tree has its focus on to the Git window.

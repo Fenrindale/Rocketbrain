@@ -20,15 +20,16 @@ function duration(ms) {
 const GATHER_MS = 50, REST = 50, QUIET_MS = 250;
 const KINDS = ['running', 'frame', 'done', 'failed', 'time'];
 
-function createConsoleRunMarks(vscode, { showError = () => {} } = {}) {
+/** The desktop draws the marks behind the line numbers (showMarks, desktop/workbench/rocketbrainConsoleMarks.ts); elsewhere they stand before them. */
+function createConsoleRunMarks(vscode, { showError = () => {}, showMarks } = {}) {
   // For each console its marks in their order, the last of them, the kinds that changed since they were drawn, and when that was.
   const consoles = new Map();
   let types;
   const decorations = () => types ??= vscode.window.createTextEditorDecorationType && {
     running: vscode.window.createTextEditorDecorationType({ backgroundColor: 'rgba(59, 130, 88, 0.45)' }),
     frame: vscode.window.createTextEditorDecorationType({ border: '1px solid #4E8052' }),
-    done: vscode.window.createTextEditorDecorationType({ gutterIconPath: vscode.Uri.parse(CHECK), gutterIconSize: 'contain' }),
-    failed: vscode.window.createTextEditorDecorationType({ gutterIconPath: vscode.Uri.parse(ERROR), gutterIconSize: 'contain' }),
+    ...showMarks ? {} : { done: vscode.window.createTextEditorDecorationType({ gutterIconPath: vscode.Uri.parse(CHECK), gutterIconSize: 'contain' }),
+      failed: vscode.window.createTextEditorDecorationType({ gutterIconPath: vscode.Uri.parse(ERROR), gutterIconSize: 'contain' }) },
     time: vscode.window.createTextEditorDecorationType({ after: { margin: '0 0 0 2em', color: new vscode.ThemeColor('editorLineNumber.foreground') } })
   };
   const editorsOf = document => (vscode.window.visibleTextEditors ?? []).filter(editor => editor.document === document && editor.setDecorations);
@@ -56,9 +57,15 @@ function createConsoleRunMarks(vscode, { showError = () => {} } = {}) {
   function draw(shown, all = false) {
     clearTimeout(shown.timer); shown.timer = undefined;
     const { document, last } = shown, from = performance.now(), editors = editorsOf(document), kinds = editors.length && decorations();
+    // These belong to the text, not to an editor: they go also while the console is behind another tab.
+    if (showMarks && (all || shown.changed.has('done') || shown.changed.has('failed'))) {
+      const lines = kind => [...new Set(LISTS[kind](document, [...shown.marks]).map(range => range.start.line))];
+      void showMarks({ resource: document.uri.toString(), done: lines('done'), failed: lines('failed') });
+    }
     if (kinds) {
       const marks = [...shown.marks];
       for (const kind of all ? KINDS : shown.changed) {
+        if (!kinds[kind]) continue;
         const list = LISTS[kind](document, marks, last);
         for (const editor of editors) editor.setDecorations(kinds[kind], list);
       }

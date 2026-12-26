@@ -223,3 +223,29 @@ test('Undo Commit… gives the changes of the commit to the chosen list, or to a
   for (let wait = 0; wait < 50 && !calls.some(call => call[0] === 'rocketbrain.vcs.commit.show'); wait++) await page.waitForTimeout(100);
   assert.deepEqual([await lists(), git('log', '-1', '--format=%s')], [['*Changes: src/Lamp.java src/Room.java', 'Pages (Add a page\n\nWith its text): web/page.html'], 'Start']);
 });
+
+test('files are dragged from one changelist to another, unversioned ones into Git too', options, async t => {
+  const { page, until, row, choose, ok, lists, git } = await open(t);
+  await choose('Lamp.java', 'New Changelist…'); await page.fill('.rb-gitd input.rb-dialog-input', 'Lamps'); await ok();
+  await until(['[ ]*Changes 2 files', '[ ]Lamp.java src', '[ ]Room.java src', 'Lamps', '[ ]Unversioned Files 1 file']);
+  const place = async name => { const box = await row(name).boundingBox(); return [box.x + 60, box.y + box.height / 2]; };
+  const over = async (from, to) => { await page.mouse.move(...await place(from)); await page.mouse.down(); await page.mouse.move(...(await place(from)).map((value, at) => value + (at ? 0 : 12))); await page.mouse.move(...await place(to), { steps: 4 }); };
+  const seen = () => page.evaluate(() => [document.querySelector('.rb-gitw-dragged')?.textContent, document.querySelector('.rb-gitw-dragged')?.classList.contains('rb-gitw-dragged-no'), document.querySelector('.rb-gitw-drop .rb-gitw-text')?.textContent]);
+  // Both files of the list, chosen before; over their own list there is nothing to drop on.
+  await row('Lamp.java').click(); await row('Room.java').click({ modifiers: ['Control'] });
+  await over('Lamp.java', 'Changes'); assert.deepEqual(await seen(), ['2 files', true, undefined]);
+  await page.mouse.move(...await place('Lamps')); assert.deepEqual(await seen(), ['2 files', false, 'Lamps']);
+  // Escape leaves them where they are.
+  await page.keyboard.press('Escape'); await page.mouse.up(); assert.deepEqual(await seen(), [undefined, undefined, undefined]);
+  assert.deepEqual(await lists(), ['*Changes: src/Lamp.java src/Room.java', 'Lamps: ']);
+  await over('Lamp.java', 'Lamps'); await page.mouse.up();
+  await until(['*Changes', '[ ]Lamps 2 files', '[ ]Unversioned Files 1 file']);
+  // One of several chosen rows is chosen alone by a click, and dragged alone; a row of a list stands for its list.
+  await row('Lamps').locator('.rb-gitw-twisty').click(); await row('Lamp.java').click(); await row('Room.java').click({ modifiers: ['Control'] }); await row('Room.java').click();
+  assert.deepEqual(await page.$$eval('.rb-gitw-row[aria-selected=true] .rb-gitw-text', list => list.map(node => node.textContent)), ['Room.java']);
+  await over('Room.java', 'Changes'); assert.deepEqual(await seen(), ['1 file', false, 'Changes']); await page.mouse.up();
+  await until(['[ ]*Changes 1 file', '[ ]Room.java src', '[ ]Lamps 1 file', '[ ]Lamp.java src', '[ ]Unversioned Files 1 file']);
+  await row('Unversioned Files').locator('.rb-gitw-twisty').click(); await over('Loose.txt', 'Lamp.java'); await page.mouse.up();
+  await until(['[ ]*Changes 1 file', '[ ]Room.java src', '[ ]Lamps 2 files', '[ ]Lamp.java src', '[ ]Loose.txt work']);
+  assert.deepEqual([await lists(), git('status', '--porcelain', 'Loose.txt').slice(0, 1)], [['*Changes: src/Room.java', 'Lamps: Loose.txt src/Lamp.java'], 'A']);
+});

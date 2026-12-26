@@ -4,6 +4,7 @@
 // tab, answers the window's questions and runs its actions. One command carries them all, so that the window needs no other.
 
 const fs = require('node:fs/promises');
+const os = require('node:os');
 const path = require('node:path');
 const { issueRules: rulesOf, issueSegments } = require('./issue-links');
 const data = require('./git-log-data');
@@ -65,6 +66,15 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
     if (!found) { await refreshRepositories(); found = repositories.find(item => item.key === key); }
     if (!found) throw Error('The Git repository is not in this project any more.');
     return found;
+  }
+  // Where a patch goes: the repository, or the first folder of a project that has none.
+  const pasted = new Set(), outside = root => ({ GIT_CEILING_DIRECTORIES: path.dirname(root) });
+  async function patchPlace(key) {
+    if (key) return repository(key);
+    if (!trusted()) throw Error('Trust the project to apply a patch.');
+    const folder = vscode.workspace.workspaceFolders?.find(item => item.uri.scheme === 'file');
+    if (!folder) throw Error('Open a project to apply a patch.');
+    return { root: folder.uri.fsPath, plain: true };
   }
   const savedFavorites = () => context.workspaceState?.get(FAVORITES) ?? {};
   // main and master, and the ones of the remotes, are favorites until their star is taken away.
@@ -322,9 +332,18 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
       return made.file ?? made.text;
     },
     // Apply Patch: the files of a patch file, then those chosen put on the working tree, or on a new shelf (Import to Shelf).
-    async readPatch({ key, file }) { await repository(key); return patches.readPatch(file); },
+    // A project without Git takes a patch too (VCS > Apply Patch…); it has no key, and its first folder stands for the repository.
+    async readPatch({ key, file }) { await patchPlace(key); return patches.readPatch(file); },
+    // Apply Patch from Clipboard… puts the text into a file of its own, which clipboardPatchDone takes away.
+    async clipboardPatch({ key }) {
+      const { root } = await patchPlace(key), text = await patches.clipboardPatch(await vscode.env.clipboard.readText(), root);
+      const place = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-patch-')), file = path.join(place, 'clipboard.patch'); pasted.add(file);
+      await fs.writeFile(file, text); return patches.readPatch(file);
+    },
+    async clipboardPatchDone({ file }) { if (pasted.delete(file)) await fs.rm(path.dirname(file), { recursive: true, force: true }); return true; },
     async applyPatch({ key, file, paths, list }) {
-      const repo = await repository(key);
+      const repo = await patchPlace(key);
+      if (repo.plain) return patches.applyPatch((args, options) => actions.git(repo.root, args, { ...options, extra: outside(repo.root) }), { file, paths: Array.isArray(paths) ? paths : undefined, plain: true });
       try {
         const { files } = list ? await patches.readPatch(file) : { files: [] };
         const done = await patches.applyPatch(runner(repo.root), { file, paths: Array.isArray(paths) ? paths : undefined });
@@ -341,7 +360,7 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
     },
     // Show Difference of Apply Patch: the file as it is beside the file with the patch.
     async patchDiff({ key, file, path: name }) {
-      const repo = await repository(key), shown = await patches.patchedText(actions.git, { root: repo.root, file, path: name }), title = String(name).split('/').at(-1);
+      const repo = await patchPlace(key), shown = await patches.patchedText(actions.git, { root: repo.root, file, path: name }), title = String(name).split('/').at(-1);
       const token = `${Date.now().toString(36)}${(patched.size).toString(36)}`; patched.set(token, shown.text ?? '');
       while (patched.size > 20) patched.delete(patched.keys().next().value);
       const left = shown.before ? vscode.Uri.file(shown.before) : vscode.Uri.from({ scheme: NONE, path: '/' + name });

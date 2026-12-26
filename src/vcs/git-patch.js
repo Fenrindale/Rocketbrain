@@ -13,8 +13,8 @@ const include = names => names.map(name => `--include=${name.replace(/([*?[\\])/
 
 // The files a patch changes, in the order it has them: the headers of Git (diff --git, new and deleted file mode, rename) and the
 // --- and +++ lines of a plain unified diff. The lines of a hunk are counted, so a line of the text that starts like a header is
-// not taken for one.
-function patchFiles(text) {
+// not taken for one. hunk is told the lines of each hunk by their numbers, and the path the file had.
+function patchFiles(text, hunk = () => {}) {
   const lines = String(text).split('\n'), files = [];
   const name = raw => {
     let value = raw.replace(/\r$/, ''); const tab = value.indexOf('\t'); if (tab >= 0) value = value.slice(0, tab); value = value.trim();
@@ -35,13 +35,13 @@ function patchFiles(text) {
     }
     match = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/.exec(line);
     if (file && match) {
-      let before = match[1] === undefined ? 1 : Number(match[1]), after = match[2] === undefined ? 1 : Number(match[2]);
+      let before = match[1] === undefined ? 1 : Number(match[1]), after = match[2] === undefined ? 1 : Number(match[2]); const first = index + 1;
       while ((before > 0 || after > 0) && index + 1 < lines.length) {
         const next = lines[++index];
         if (next.startsWith('\\')) continue;
         if (next[0] === '-') before--; else if (next[0] === '+') after--; else { before--; after--; }
       }
-      file.open = false; continue;
+      hunk(first, index, file.status === 'A' ? null : file.previous); file.open = false; continue;
     }
     if (!file?.open) continue;
     if (line === 'GIT binary patch' || line.startsWith('Binary files ')) file.open = false;
@@ -59,6 +59,21 @@ function patchFiles(text) {
 
 // The subject of a patch made by git format-patch, for the Comment of Apply Patch.
 const patchComment = text => (/^Subject: (?:\[[^\]]*\] *)?(.*)$/m.exec(String(text).slice(0, 64 * 1024))?.[1] ?? '').trim();
+
+// Apply Patch from Clipboard…: a program the text went through may have turned the ends of its lines. The lines of a file get the
+// ends the file has, unless it has both kinds, and the headers and a new file get plain ones. The text ends with a line end.
+async function clipboardPatch(text, root) {
+  const lines = String(text).replace(/\r\n/g, '\n').replace(/\n*$/, '\n').split('\n'), given = String(text).split('\n'), hunks = [], ends = new Map();
+  if (!patchFiles(lines.join('\n'), (from, to, name) => hunks.push([from, to, name])).length) throw Error('The clipboard holds no patch.');
+  for (const [from, to, name] of hunks) {
+    if (!name) continue;
+    const known = path.resolve(root, ...name.split('/'));
+    if (!ends.has(known)) ends.set(known, await fs.readFile(known, 'latin1').then(own => { const all = own.split('\n').length - 1, long = own.split('\r\n').length - 1; return !all || long && long < all ? 'given' : long ? 'long' : 'short'; }, () => 'given'));
+    const end = ends.get(known);
+    for (let at = from; at <= to; at++) if (!lines[at].startsWith('\\') && (end === 'long' || end === 'given' && given[at]?.endsWith('\r'))) lines[at] += '\r';
+  }
+  return lines.join('\n');
+}
 
 async function readPatch(file) {
   if (typeof file !== 'string' || !path.isAbsolute(file)) throw Error('Choose the patch file.');
@@ -95,13 +110,14 @@ async function localPatch(git, { files, file, reverse = false }) {
 
 // Apply Patch: the chosen files of the patch go on the working tree. When the files changed since the patch was made, Git merges
 // with the help of the files the patch names; conflicts stay marked in the files. The index stays as it was, so a file the patch
-// adds is not added to Git.
-async function applyPatch(git, { file, paths }) {
+// adds is not added to Git. A folder without Git (plain) takes the patch only as it is.
+async function applyPatch(git, { file, paths, plain: alone = false }) {
   const { files } = await readPatch(file);
   const chosen = files.filter(item => !Array.isArray(paths) || paths.includes(item.path));
   if (!chosen.length) throw Error('Select the changes to apply.');
   const only = Array.isArray(paths) ? include(namesOf(chosen)) : [];
   const plain = await git(['apply', '--binary', '--whitespace=nowarn', ...only, file], { allow: [1] });
+  if (plain.code && alone) throw Error(`The patch does not fit the files as they are.\n${(plain.err || plain.out).trim()}`);
   if (plain.code) {
     const merged = await git(['apply', '--3way', '--whitespace=nowarn', ...only, file], { allow: [1] });
     if (merged.code) throw Error(`The patch could not be applied without conflicts.\n${(merged.err || merged.out).trim()}`);
@@ -131,4 +147,4 @@ async function patchedText(run, { root, file, path: name }) {
   } finally { await fs.rm(place, { recursive: true, force: true }); }
 }
 
-module.exports = { patchFiles, patchComment, readPatch, localPatch, applyPatch, patchedText, namesOf, include, head };
+module.exports = { patchFiles, patchComment, clipboardPatch, readPatch, localPatch, applyPatch, patchedText, namesOf, include, head };

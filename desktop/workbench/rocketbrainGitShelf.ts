@@ -154,16 +154,17 @@ export const gitListTarget = ({ name, comment, active, fresh }: GitChangelistCho
 
 // Apply Patch: the patch file, its files with boxes, the changelist and the comment, which
 // is the subject of a patch made by git format-patch. OK puts the chosen files on the working tree; Import to Shelf makes a shelf of
-// them, named by the comment (docs/desktop-03810-git-patch.md).
+// them, named by the comment (docs/desktop-03810-git-patch.md). A patch of the clipboard (pasted) has no file to name, and a project
+// without Git (plain) neither changelists nor a shelf.
 export interface GitPatchRead { file: string; files: GitFile[]; comment: string }
 export interface GitPatchChosen { how: 'apply' | 'shelf'; file: string; paths: string[]; comment: string; list: GitChangelistChoice }
-export function showGitApplyPatch(host: GitWindowHost, first: GitPatchRead, request: { module?: string; lists: readonly GitChangelist[]; read(file: string): Promise<GitPatchRead>; pick(file: string): Promise<string | undefined>;
+export function showGitApplyPatch(host: GitWindowHost, first: GitPatchRead, request: { module?: string; pasted?: boolean; plain?: boolean; lists: readonly GitChangelist[]; read(file: string): Promise<GitPatchRead>; pick(file: string): Promise<string | undefined>;
 	diff(file: GitFile, patch: string): void }): Promise<GitPatchChosen | undefined> {
 	const document = host.root.ownerDocument;
 	return gitDialog<GitPatchChosen>(host, { title: 'Apply Patch', width: 704, height: 732, help: true }, (body, frame) => {
 		let shown = first, turn = 0, named = true;
 		const toShelf = gitPart(document, 'button', 'rb-dialog-button rb-gitd-apply-shelf', 'Import to Shelf');
-		const ready = () => { toShelf.disabled = !checks.files().length; frame.accept.disabled = toShelf.disabled || !named; };
+		const ready = () => { const none = !checks.files().length; toShelf.disabled = none || request.plain === true; frame.accept.disabled = none || !named; };
 		const checks = shelfChecks(document, 'Changes', file => request.diff(file, shown.file), ready);
 		const file = gitInput(document, first.file, 'Patch file name:'), fields = shelfListFields(host, request.lists, first.comment, ok => { named = ok; ready(); }), { comment } = fields;
 		const draw = (read: GitPatchRead) => { shown = read; checks.show(shelfFileRows(read.files, request.module), () => true); comment.value = read.comment; ready(); };
@@ -185,7 +186,7 @@ export function showGitApplyPatch(host: GitWindowHost, first: GitPatchRead, requ
 		const chosen = (how: GitPatchChosen['how']): GitPatchChosen | undefined => { const list = checks.files(); return list.length ? { how, file: shown.file, paths: list.map(item => item.path), comment: comment.value.trim(), list: fields.read() } : undefined; };
 		toShelf.type = 'button'; toShelf.addEventListener('click', () => { const value = chosen('shelf'); if (value && !toShelf.disabled) frame.finish(value); });
 		frame.accept.after(toShelf);
-		body.classList.add('rb-gitd-unshelve', 'rb-gitd-apply'); body.append(place, box, ...fields.nodes);
+		body.classList.add('rb-gitd-unshelve', 'rb-gitd-apply'); body.append(...request.pasted ? [] : [place], box, ...request.plain ? [] : fields.nodes);
 		draw(first);
 		return { focus: checks.tree.node, read: () => chosen('apply') };
 	});

@@ -11,15 +11,15 @@ const sample = 'create table box(id int);\n  select * from box; select * from no
 class Range { constructor(start, end) { Object.assign(this, { start, end }); } }
 class Selection extends Range {}
 
-function fixture(text = sample) {
+function fixture(text = sample, more = {}) {
   const shown = new Map(), errors = [], calls = [];
   const at = offset => { const before = text.slice(0, offset).split('\n'); return { line: before.length - 1, character: before.at(-1).length }; };
   const document = { uri: { toString: () => 'file:/console.sql' }, positionAt: at, lineAt: line => ({ range: { end: { line, character: text.split('\n')[line].length } } }) };
   const editor = { document, setDecorations(type, ranges) { shown.set(type.name, ranges); calls.push([type.name, ranges.length]); }, revealRange() {} };
-  const names = ['running', 'frame', 'done', 'failed', 'time'];
+  const names = more.showMarks ? ['running', 'frame', 'time'] : ['running', 'frame', 'done', 'failed', 'time'];
   const vscode = { Range, Selection, ThemeColor: class {}, Uri: { parse: value => value }, window: { visibleTextEditors: [editor],
     createTextEditorDecorationType: () => ({ name: names.shift(), dispose() {} }) } };
-  return { document, editor, vscode, shown, calls, errors, marks: createConsoleRunMarks(vscode, { showError: value => errors.push(value) }) };
+  return { document, editor, vscode, shown, calls, errors, marks: createConsoleRunMarks(vscode, { showError: value => errors.push(value), ...more }) };
 }
 const lines = ranges => ranges.map(item => item.start.line + ':' + item.start.character);
 
@@ -134,4 +134,28 @@ test('MySQL statements end where their bodies end, or at the delimiter the scrip
   assert.deepEqual(split('create procedure p() begin if 1 then select 1; end if; end; select 2;'), ['create procedure p() begin if 1 then select 1; end if; end;', 'select 2;']);
   assert.deepEqual(split('select 1;\nDELIMITER //\ncreate procedure p() begin select 1; end//\nDELIMITER ;\nselect 3'), ['select 1;', 'create procedure p() begin select 1; end', 'select 3']);
   assert.deepEqual(split('begin; select 1; commit;'), ['begin;', 'select 1;', 'commit;']);
+});
+
+test('the desktop is told the lines with a check mark or an error, also while another tab hides the console', async () => {
+  const told = [], { document, shown, vscode, marks } = fixture(sample, { showMarks: value => told.push(value) }), text = sample;
+  const { marks: ranges } = resolveQueryExecution({ text, caretOffset: 0, selectionStart: 0, selectionEnd: text.length, dialect: 'sqlite' });
+  marks.begin(document, ranges[0]).done(3); marks.begin(document, ranges[1]).done(4); await until(() => told.at(-1).done.length === 2);
+  assert.deepEqual(told.at(-1), { resource: 'file:/console.sql', done: [0, 1], failed: [] });
+  marks.begin(document, ranges[2]).failed(5, 'no such table');
+  assert.deepEqual(told.at(-1), { resource: 'file:/console.sql', done: [0], failed: [1] }, 'a line with a refused statement has the error alone');
+  assert.deepEqual([shown.has('done'), shown.get('time').length], [false, 2]);
+  vscode.window.visibleTextEditors = []; marks.clear(document);
+  assert.deepEqual(told.at(-1), { resource: 'file:/console.sql', done: [], failed: [] });
+});
+
+test('the workbench draws those lines on the text of the console', () => {
+  const commands = new Map(), module_ = { exports: {} }, code = require('esbuild').buildSync({ entryPoints: [require('node:path').join(__dirname, '../desktop/workbench/rocketbrainConsoleMarks.ts')], bundle: true, write: false, format: 'cjs', platform: 'node',
+    external: ['../../editor/*', '../../platform/*'] }).outputFiles[0].text;
+  new Function('module', 'exports', 'require', code)(module_, module_.exports, name => /commands\.js$/.test(name) ? { CommandsRegistry: { registerCommand: (id, run) => commands.set(id, run) } } : { IModelService: 'models' });
+  const calls = [], model = { uri: 'file:/console.sql', getLineCount: () => 3, deltaDecorations: (old, next) => { calls.push([old, next.map(item => [item.range.startLineNumber, item.options.linesDecorationsClassName])]); return next.map((_, at) => `d${calls.length}${at}`); } };
+  const run = request => commands.get('rocketbrain.desktop.consoleMarks')({ get: () => ({ getModels: () => [model] }) }, request);
+  assert.equal(run({ resource: 'file:/console.sql', done: [0, 0, 2, 7, 'x'], failed: [1] }), true);
+  assert.equal(run({ resource: 'file:/console.sql', done: [], failed: [] }), true);
+  assert.deepEqual(calls, [[[], [[1, 'rb-console-mark rb-console-mark-done'], [3, 'rb-console-mark rb-console-mark-done'], [2, 'rb-console-mark rb-console-mark-failed']]], [['d10', 'd11', 'd12'], []]]);
+  assert.deepEqual([run({ resource: 'file:/other.sql', done: [0] }), run()], [false, false]);
 });

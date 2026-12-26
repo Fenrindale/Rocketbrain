@@ -7,7 +7,7 @@ import { createGitChangesWindow } from './rocketbrainGitChanges.js';
 import { askGitListDelete, gitChangesMenu, gitListKey, gitListsOf, showGitChangelistForm } from './rocketbrainGitChangelists.js';
 import type { GitChangelist, GitChangelistChoice, GitChangesActions, GitChangesTarget } from './rocketbrainGitChangelists.js';
 import type { GitFile, GitTreeRow } from './rocketbrainGitDialogs.js';
-import type { GitLink, GitMark, GitWindowHost } from './rocketbrainGitMenus.js';
+import type { GitLink, GitMark, GitRepo, GitWindowHost } from './rocketbrainGitMenus.js';
 import type { GitSelectionRequest, GitSelectionRow } from './rocketbrainGitSelectionHistory.js';
 import { createGitShelfPane, gitListTarget, gitPatchName, showGitApplyPatch, showGitShelve } from './rocketbrainGitShelf.js';
 import type { GitPatchRead, GitShelf, GitShelveChanges } from './rocketbrainGitShelf.js';
@@ -354,7 +354,7 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 	const place = (file: GitFile) => URI.file(`${window.repo()?.root ?? ''}/${file.path}`);
 	const jump = (file: GitFile) => void host.run('vscode.open', place(file)).catch(failure => host.notify('error', 'The file could not be opened', (failure as Error).message));
 	const show = (file: GitFile) => { if (source && window.repo() && file.status !== 'D') jump(file); else diff(file); };
-	const tree = createGitTree(document, { label: 'Changes', checks: true, many: true, closed, menuBeside: true, menu: (_rows, point) => host.menu(point, 'Changes', gitChangesMenu(target(), actions, host.mode())), select: () => ready(), open: row => { const file = row.data as GitFile | undefined; if (file && file.status !== '!') show(file); }, check: () => { settle(); draw(); },
+	const tree = createGitTree(document, { label: 'Changes', checks: true, many: true, closed, menuBeside: true, menu: (_rows, point) => host.menu(point, 'Changes', gitChangesMenu(target(), actions, host.mode())), select: () => ready(), open: row => { const file = row.data as GitFile | undefined; if (file && file.status !== '!') show(file); }, check: () => { settle(); draw(); }, drag: () => dragged(),
 		// Ctrl+Alt+P and Ctrl+Alt+M turn Group By Directory and Module, as the View Options rows show.
 		key: event => {
 			const keys = `${event.ctrlKey ? 'C' : ''}${event.altKey ? 'A' : ''}${event.shiftKey ? 'S' : ''}${event.metaKey ? 'M' : ''} ${event.code}`;
@@ -502,6 +502,16 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 		if (!choice) return;
 		const made = showMoved(files.map(item => item.path), choice);
 		await changelist('move', { paths: files.map(item => item.path), add: files.filter(item => item.status === '?').map(item => item.path), ...listed(choice), ...made ? { made } : {} });
+	};
+	// The chosen files go to the changelist they are dropped on, unversioned ones into Git too, as with Move to Another Changelist
+	// (docs/desktop-05010-git-and-execute.md).
+	const dragged = () => {
+		const { files } = target(); if (!files.length) return undefined;
+		return { text: gitCount(files.length, 'file'), onto: (top: GitTreeRow) => {
+			const list = listOf(top.key), moved = list && files.filter(item => item.status === '?' || !list.paths.includes(item.path)); if (!list || !moved?.length) return undefined;
+			const choice: GitChangelistChoice = { name: list.name, comment: list.comment, active: !!list.active, fresh: false };
+			return () => { const paths = moved.map(item => item.path); showMoved(paths, choice); void changelist('move', { paths, add: moved.filter(item => item.status === '?').map(item => item.path), ...listed(choice) }); };
+		} };
 	};
 	// The tree shows the files in their new list at once, as the originals do; the reading after the move brings what Git and the list
 	// file say (0.458.0 installed: the tree changed 1.2 s after OK). A reading started before this one is old now. A new list gets its id
@@ -676,15 +686,19 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 		} catch (failure) { host.notify('error', 'The patch could not be created', (failure as Error).message); }
 	};
 	// Apply Patch…: the file chooser, then Apply Patch; Import to Shelf gives the new shelf, for the Shelf tab. The row of a patch file in
-	// the Project view gives that file and skips the chooser (docs/desktop-03940-apply-patch-file.md).
-	const applyPatch = async (given?: string): Promise<string | undefined> => {
-		const repo = window.repo(); if (!repo) { host.notify('error', 'There is no Git repository in this project.'); return undefined; }
+	// the Project view gives that file and skips the chooser (docs/desktop-03940-apply-patch-file.md). Apply Patch from Clipboard… has no
+	// file at all, and a project without Git no shelf (docs/desktop-05010-git-and-execute.md).
+	const applyPatch = async (given?: string, pasted = false): Promise<string | undefined> => {
+		const repo = window.repo(), key = repo?.key ?? '', ask = <T>(op: string, details: object) => host.request<T>(op, { key, ...details });
 		const pick = (from: string) => host.run('rocketbrain.desktop.pickPath', { open: from, title: 'Select Path' }) as Promise<string | undefined>;
-		const file = given ?? await pick(repo.root); if (!file) return undefined;
+		const root = repo?.root ?? '', file = pasted ? '' : given ?? await pick(root); if (!file && !pasted) return undefined;
 		let first: GitPatchRead;
-		try { first = await ask<GitPatchRead>('readPatch', { file }); } catch (failure) { host.notify('error', 'The patch could not be read', (failure as Error).message); return undefined; }
-		const module = host.mode() === 'java' ? repo.name : undefined;
-		const choice = await showGitApplyPatch(host, first, { module, lists: lists(), read: name => ask<GitPatchRead>('readPatch', { file: name }), pick: value => pick(value || repo.root),
+		try { first = pasted ? await ask<GitPatchRead>('clipboardPatch', {}) : await ask<GitPatchRead>('readPatch', { file }); } catch (failure) { host.notify('error', 'The patch could not be read', (failure as Error).message); return undefined; }
+		try { return await applyRead(first, { pasted, repo, pick, ask }); } finally { if (pasted) void ask('clipboardPatchDone', { file: first.file }).catch(() => {}); }
+	};
+	const applyRead = async (first: GitPatchRead, { pasted, repo, pick, ask }: { pasted: boolean; repo: GitRepo | undefined; pick(from: string): Promise<string | undefined>; ask<T>(op: string, details: object): Promise<T> }): Promise<string | undefined> => {
+		const module = host.mode() === 'java' ? repo?.name : undefined;
+		const choice = await showGitApplyPatch(host, first, { module, pasted, plain: !repo, lists: lists(), read: name => ask<GitPatchRead>('readPatch', { file: name }), pick: value => pick(value || (repo?.root ?? '')),
 			diff: (one, patch) => void ask('patchDiff', { file: patch, path: one.path }).catch(failure => host.notify('error', 'The file could not be compared', (failure as Error).message)) });
 		if (!choice) return undefined;
 		if (choice.how === 'shelf') {
@@ -812,6 +826,7 @@ export function connectGit(workbench: GitWorkbench) {
 		commitRefresh: () => commitWindow().reload(), unstash: () => showCommit({ stash: true }),
 		shelve: async () => { const id = await commitWindow().shelve(); if (id) await showCommit({ shelf: id }); }, showShelf: () => showCommit({ shelf: true }),
 		createPatch: () => commitWindow().createPatch(), applyPatch: async (argument?: unknown) => { const file = URI.isUri(argument) ? argument as URI : undefined; const id = await commitWindow().applyPatch(file?.scheme === 'file' ? file.fsPath : undefined); if (id) await showCommit({ shelf: id }); },
+		applyClipboardPatch: async () => { const id = await commitWindow().applyPatch(undefined, true); if (id) await showCommit({ shelf: id }); },
 		addFile: tab => { const file = current(tab); return file ? window().actions.addFile(file) : undefined; },
 		ignoreFile: async tab => { const file = current(tab), written = file && await window().actions.ignoreFile(file, false); if (written) await workbench.run('vscode.open', URI.file(written)); },
 		excludeFile: async tab => { const file = current(tab), written = file && await window().actions.ignoreFile(file, true); if (written) await workbench.run('vscode.open', URI.file(written)); },

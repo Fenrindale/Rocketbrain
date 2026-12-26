@@ -3547,6 +3547,8 @@ test('The Project and Files tool windows of a Git project have the Git rows of t
     assert.deepEqual(gitRows('directory').slice(0, 10), ['Commit Directory…', 'Add', 'Add to .gitignore (off)', '-', 'Show Diff (off)', 'Compare with Revision…',
       'Compare with Branch or Tag…', 'Show History', 'Show Current Revision (off)', 'Rollback…']);
     assert.deepEqual(gitRows('directory').slice(10), after);
+    // With a file inside that Git does not know, Add to .gitignore opens.
+    focus({ scheme: 'file', fsPath: 'c:\\work\\src', toString: () => `${root}/src` }); assert.equal(gitRows('directory')[2], 'Add to .gitignore');
     // A row gets the tree's handle, which stands for the file of the row the tree has its focus on.
     focus(app);
     const history = shown(shown('view-item-context', { viewItem: kind('file') }).find(item => title(item) === 'Git' && item.submenu).submenu, { viewItem: kind('file') }).find(item => title(item) === 'Show History');
@@ -8592,7 +8594,7 @@ test('A Git project shows the Git menu recorded in IntelliJ IDEA and DataGrip, w
       assert.deepEqual(workbench.events.slice(before).find(event => event[0] === 'command' && event[1] === 'rocketbrain.desktop.git'), ['command', 'rocketbrain.desktop.git', task], text);
     }
     assert.equal(row('Fetch').command.precondition.evaluate({ getValue: key => key === 'rocketbrain.git.remotes' ? true : undefined }), true);
-    assert.deepEqual(sub('Patch'), ['Create Patch from Local Changes… (off)', 'Apply Patch…', 'Apply Patch from Clipboard… (off)']);
+    assert.deepEqual(sub('Patch'), ['Create Patch from Local Changes… (off)', 'Apply Patch…', 'Apply Patch from Clipboard…']);
     assert.deepEqual(sub('Uncommitted Changes'), ['Shelve Changes… (off)', 'Show Shelf', 'Stash Changes…', 'Unstash Changes… (off)', 'Rollback… (off)',
       ...mode === 'datagrip' ? ['Show Local Changes as UML (off)'] : []]);
     // Shelve Changes… is on while Git tracks a change; Show Shelf opens the Shelf tab (docs/desktop-03800-git-shelf.md); Patch: docs/desktop-03810-git-patch.md.

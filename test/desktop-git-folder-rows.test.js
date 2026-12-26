@@ -17,7 +17,7 @@ const workbench = path.join(__dirname, '..', 'desktop', 'workbench'), read = nam
 
 test('the Git submenu of a folder runs Add, Compare with Revision…, Compare with Branch or Tag…, Show History and Rollback…', () => {
   const git = name => `"c":"rocketbrain.desktop.git","a":"${name}"`;
-  const rows = `"a":"commitDirectory"},{"t":"Add","k":"Ctrl+Alt+A",${git('addFolder')}},{"t":"Add to .gitignore","s":[],"u":1},"-",{"t":"Show Diff","k":"Ctrl+D"},`
+  const rows = `"a":"commitDirectory"},{"t":"Add","k":"Ctrl+Alt+A",${git('addFolder')}},{"t":"Add to .gitignore","w":"rocketbrain.git.rowUntrackedBelow","s":[{"t":".gitignore",${git('ignoreFile')}},{"t":".git/info/exclude",${git('excludeFile')}}]},{"t":"Add to .gitignore","w":"!rocketbrain.git.rowUntrackedBelow","s":[],"u":1},"-",{"t":"Show Diff","k":"Ctrl+D"},`
     + `{"t":"Compare with Revision…",${git('compareFolderRevision')}},{"t":"Compare with Branch or Tag…",${git('compareFolderBranch')}},{"t":"Show History",${git('folderHistory')}},`
     + `{"t":"Show Current Revision"},{"t":"Rollback…","k":"Ctrl+Alt+Z",${git('rollbackFolder')}}`;
   // Once in the Project view of IntelliJ IDEA and once in the Files view of DataGrip. Show Diff and Show Current Revision were off

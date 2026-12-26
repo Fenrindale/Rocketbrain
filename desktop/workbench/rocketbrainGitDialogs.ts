@@ -164,6 +164,9 @@ export function createGitTree(document: Document, options: {
 	openAny?: boolean;
 	// A right click beside the rows gives the menu of the chosen ones.
 	menuBeside?: boolean;
+	// What the chosen rows are when the mouse drags them: the words beside the pointer, and what a drop on a row of the first level, or on
+	// one below it, does. Rows that take nothing give undefined.
+	drag?(rows: GitTreeRow[]): { text: string; onto(top: GitTreeRow): (() => void) | undefined } | undefined;
 }) {
 	const node = gitPart(document, 'div', 'rb-gitw-tree show-file-icons');
 	node.tabIndex = 0; node.setAttribute('role', 'tree'); node.setAttribute('aria-label', options.label);
@@ -247,6 +250,29 @@ export function createGitTree(document: Document, options: {
 	};
 	const at = (event: Event) => (event.target as HTMLElement).closest<HTMLElement>('.rb-gitw-row');
 	const found = (line: HTMLElement | null) => shown[line ? indexOf(line.dataset.key!) : -1]?.row;
+	// The rows go with the mouse from a few pixels on, until the button is let go; Escape leaves them where they were. A press on one of
+	// several chosen rows chooses that one alone only when no drag comes of it.
+	const drag = (from: MouseEvent, still: () => void) => {
+		let load: ReturnType<NonNullable<typeof options.drag>>, words: HTMLElement | undefined, run: (() => void) | undefined;
+		const view = document.defaultView!, mark = (key?: string) => { for (const line of node.querySelectorAll<HTMLElement>('.rb-gitw-row')) line.classList.toggle('rb-gitw-drop', line.dataset.key === key); };
+		const move = (event: MouseEvent) => {
+			if (!event.buttons) { end(); return; }
+			if (!words) {
+				if (Math.abs(event.clientX - from.clientX) + Math.abs(event.clientY - from.clientY) < 6) return;
+				if (!(load = options.drag?.(picked()))) { end(); return; }
+				words = gitPart(document, 'div', 'rb-gitw-dragged', load.text); (node.closest('.monaco-workbench') ?? document.body).append(words);
+			}
+			const box = node.getBoundingClientRect(); if (event.clientY < box.top + 12) node.scrollTop -= 12; else if (event.clientY > box.bottom - 12) node.scrollTop += 12;
+			words.style.left = `${event.clientX + 14}px`; words.style.top = `${event.clientY + 14}px`;
+			const line = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('.rb-gitw-row'); let index = line && node.contains(line) ? indexOf(line.dataset.key!) : -1;
+			while (index >= 0 && shown[index].level) index--;
+			const top = shown[index]?.row; run = top && load!.onto(top); mark(run && top.key); words.classList.toggle('rb-gitw-dragged-no', !run);
+		};
+		const up = () => { const drop = run, dragged = !!words; end(); if (drop) drop(); else if (!dragged) still(); };
+		const key = (event: KeyboardEvent) => { if (event.key === 'Escape' && words) { event.preventDefault(); event.stopPropagation(); end(); } };
+		const end = () => { document.removeEventListener('mousemove', move, true); document.removeEventListener('mouseup', up, true); document.removeEventListener('keydown', key, true); view.removeEventListener('blur', end); words?.remove(); mark(); };
+		document.addEventListener('mousemove', move, true); document.addEventListener('mouseup', up, true); document.addEventListener('keydown', key, true); view.addEventListener('blur', end);
+	};
 	node.addEventListener('mousedown', event => {
 		const line = at(event), row = found(line);
 		if (!row || (event.target as HTMLElement).matches('.rb-gitw-check')) return;
@@ -254,7 +280,9 @@ export function createGitTree(document: Document, options: {
 		event.preventDefault(); node.focus({ preventScroll: true });
 		if ((event.target as HTMLElement).matches('.rb-gitw-twisty') && row.rows) { void toggle(row); return; }
 		if (event.button === 2 && chosen.has(row.key)) return;
-		pick(row.key, event.button === 0 ? event : undefined);
+		const plain = event.button === 0 && !event.ctrlKey && !event.shiftKey && !!options.drag, several = plain && chosen.size > 1 && chosen.has(row.key);
+		if (!several) pick(row.key, event.button === 0 ? event : undefined);
+		if (plain) drag(event, () => { if (several) pick(row.key); });
 	});
 	node.addEventListener('dblclick', event => {
 		const row = found(at(event));

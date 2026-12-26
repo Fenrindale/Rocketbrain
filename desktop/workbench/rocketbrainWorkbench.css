@@ -9032,6 +9032,9 @@
 .monaco-workbench.rb-workbench .rb-gitw-row { display: flex; align-items: center; box-sizing: border-box; min-width: max-content; height: 24px; padding-right: 8px; border-radius: 4px; white-space: nowrap; cursor: default; }
 .monaco-workbench.rb-workbench .rb-gitw-row[aria-selected="true"] { background: var(--vscode-list-inactiveSelectionBackground); color: var(--vscode-list-inactiveSelectionForeground, inherit); }
 .monaco-workbench.rb-workbench .rb-gitw-tree:focus > .rb-gitw-row[aria-selected="true"] { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
+.monaco-workbench.rb-workbench .rb-gitw-tree > .rb-gitw-row.rb-gitw-drop { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; background: var(--vscode-list-dropBackground, var(--vscode-list-inactiveSelectionBackground)); }
+.monaco-workbench.rb-workbench .rb-gitw-dragged { position: fixed; z-index: 3000; padding: 2px 8px; border: 1px solid var(--vscode-widget-border, var(--vscode-focusBorder)); border-radius: 4px; background: var(--vscode-editorWidget-background); color: var(--vscode-foreground); pointer-events: none; }
+.monaco-workbench.rb-workbench .rb-gitw-dragged-no { opacity: .55; }
 .monaco-workbench.rb-workbench .rb-gitw-twisty { flex: none; width: 16px; margin: 0 5px 0 -6px; text-align: center; }
 .monaco-workbench.rb-workbench .rb-gitw-check { flex: none; margin: 0 6px 0 0; }
 .monaco-workbench.rb-workbench .rb-gitw-icon { flex: none; width: 16px; margin-right: 3px; text-align: center; }
@@ -10721,6 +10724,9 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .monaco-list-row:not(.selected) .custom-view-tree-node-item .monaco-decoration-itemColor .label-description { color: var(--vscode-foreground); }
 
 /* Run with Coverage (rocketbrainCoverageWindow.ts, rocketbrainCoverageConnect.ts; docs/desktop-03280-coverage.md): the window with its table, the strip in the editor and what it says. */
+.monaco-workbench.rb-workbench .monaco-editor .rb-console-mark { background: center / 14px 14px no-repeat; pointer-events: none; }
+.monaco-workbench.rb-workbench .monaco-editor .rb-console-mark-done { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3.2L13 5' fill='none' stroke='%2357965C' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+.monaco-workbench.rb-workbench .monaco-editor .rb-console-mark-failed { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='7' fill='%23DB5C5C'/%3E%3Cpath d='M8 4v5M8 11.2v.9' stroke='%23fff' stroke-width='1.7' stroke-linecap='round'/%3E%3C/svg%3E"); }
 .monaco-workbench.rb-workbench .rb-cov { display: flex; flex-direction: column; }
 .monaco-workbench.rb-workbench .rb-cov > .rb-hw-bar { flex: none; }
 .monaco-workbench.rb-workbench .rb-cov > .rb-hw-bar .codicon[aria-pressed="true"], .monaco-workbench.rb-workbench .rb-cov .rb-cov-filtered { background: var(--vscode-toolbar-activeBackground, rgba(120, 120, 120, .3)); }

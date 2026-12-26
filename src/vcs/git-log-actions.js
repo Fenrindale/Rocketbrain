@@ -333,11 +333,13 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
     },
     // One line with the file from the root and a leading slash, at the end of the .gitignore of the root or of .git/info/exclude,
     // as IntelliJ IDEA 2026.3 wrote it. Signs a pattern would read are escaped (a Rocketbrain decision; a plain name was observed).
+    // The line of a folder ends with a slash, so it means only a folder.
     async ignore(root, { path: file, exclude = false }) {
       const [relative] = rootPaths(root, [file]);
       const target = exclude === true ? path.resolve(root, await read(root, ['rev-parse', '--git-path', 'info/exclude'])) : path.join(root, '.gitignore');
       const before = await fs.readFile(target, 'utf8').catch(error => { if (error.code === 'ENOENT') return ''; throw error; });
-      const line = '/' + relative.replace(/[\\*?[\]]/g, '\\$&').replace(/ $/, '\\ ');
+      const isFolder = await fs.stat(path.join(root, relative)).then(found => found.isDirectory(), () => false);
+      const line = '/' + relative.replace(/[\\*?[\]]/g, '\\$&').replace(/ $/, '\\ ') + (isFolder ? '/' : '');
       await fs.mkdir(path.dirname(target), { recursive: true });
       await fs.appendFile(target, (before && !before.endsWith('\n') ? '\n' : '') + line + '\n');
       return { file: target };

@@ -501,7 +501,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   // Editor tab names follow the console's data source and current database (Database | Query Files and Consoles).
   let editorFilesChanged, consoleConnector, nameConsole;
   const consoleName = document => { try { return nameConsole?.(document.uri); } catch { return undefined; } };
-  const runMarks = createConsoleRunMarks(vscode, { showError: value => desktop ? vscode.commands.executeCommand('rocketbrain.desktop.consoleError', value) : undefined });
+  const runMarks = createConsoleRunMarks(vscode, { showError: value => desktop ? vscode.commands.executeCommand('rocketbrain.desktop.consoleError', value) : undefined,
+    showMarks: desktop ? value => vscode.commands.executeCommand('rocketbrain.desktop.consoleMarks', value) : undefined });
   function updateStatus() {
     editorFilesChanged?.();
     const document = currentDocument(), dedicated = isProfileConsole(document);
