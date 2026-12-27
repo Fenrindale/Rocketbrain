@@ -7,6 +7,8 @@ import java.util.Map;
 import java.util.Set;
 import org.eclipse.jdt.core.dom.*;
 import org.eclipse.jdt.internal.compiler.lookup.CompilationUnitScope;
+import org.eclipse.jdt.internal.compiler.lookup.ModuleBinding;
+import org.eclipse.jdt.internal.compiler.lookup.PackageBinding;
 import org.eclipse.jdt.internal.compiler.lookup.ProblemReasons;
 import org.eclipse.jdt.internal.compiler.lookup.ReferenceBinding;
 import org.eclipse.jdt.internal.compiler.lookup.TypeBinding;
@@ -36,9 +38,27 @@ final class Lookup {
   boolean isKnown(String name) { return find(name) != null; }
   /** The same for code of any package. */
   boolean isOpen(String name) { return find(name) instanceof ReferenceBinding t && t.isPublic(); }
+  /** A class by the name that code gives it, "java.util.Map.Entry" as well. */
+  ITypeBinding anyType(String name) {
+    ReferenceBinding found = find(name); if (found == null && name.lastIndexOf('.') > 0 && anyType(name.substring(0, name.lastIndexOf('.'))) instanceof ITypeBinding outer) { String last = name.substring(name.lastIndexOf('.') + 1); for (ITypeBinding one : outer.getDeclaredTypes()) if (one.getName().equals(last)) return one; return null; }
+    return found == null ? null : type(name);
+  }
   ITypeBinding type(String name) { try { return find(name) instanceof ReferenceBinding t && ask("getTypeBinding", new Class<?>[] { TypeBinding.class }, t) instanceof ITypeBinding found ? found : null; } catch (ReflectiveOperationException | RuntimeException e) { return null; } }
   /** The binary name of a class, or null when nobody knows it. */
   String found(String name) { return find(name) instanceof ReferenceBinding t ? id(t) : null; }
+
+  /** Whether packages begin with a name, or are called so. */
+  boolean isPackage(String name) { try { return scope != null && scope.module().getVisiblePackage(new char[][] { name.toCharArray() }) != null; } catch (RuntimeException e) { return false; } }
+  /** A module, and those that it hands on. */
+  private Set<ModuleBinding> handed(String name) {
+    Set<ModuleBinding> all = new java.util.LinkedHashSet<>(); if (scope == null) return all; java.util.ArrayDeque<ModuleBinding> open = new java.util.ArrayDeque<>(); ModuleBinding first = scope.environment().getModule(name.toCharArray()); if (first != null) open.add(first);
+    for (ModuleBinding m; (m = open.poll()) != null; ) if (all.add(m)) open.addAll(List.of(m.getRequiresTransitive())); return all;
+  }
+  boolean isHanded(String name, String by) { return !name.equals(by) && handed(by).stream().anyMatch(m -> name.equals(new String(m.name()))); }
+  /** The classes with one of these short names that the import of a module brings: those of its packages, and of the modules that it hands on. */
+  List<String> brought(String name, java.util.Collection<String> names) {
+    List<String> all = new ArrayList<>(); for (ModuleBinding m : handed(name)) for (PackageBinding p : m.getExports()) if (m.isPackageExportedTo(p, scope.module())) { String in = new String(p.readableName()); for (String one : names) if (isOpen(in + "." + one)) all.add(in + "." + one); } return all;
+  }
 
   // ---- what a short name means
 

@@ -253,6 +253,15 @@ test('changes outside the block and changes of the code are not taken', () => {
   assert.equal(after(text, laidOut(text, block, [{ start: block.from, end: block.to, text: ' {\n            pour();\n        }' }])), 'class Kettle {\n    void boil( ) {\n        while (hot) {\n            pour();\n        }\n', 'one change for the whole range');
 });
 
+test('the braces that the settings force around a statement come with the layout, and only whole pairs of them', () => {
+  const text = 'class Kettle {\n    void boil() {\n        while (hot) {\n    if(full) pour(); // first\n    // then\n  if (cold)\n  for (;;) { stop(); }\n        }\n';
+  const inside = ' {\n            if (full) {\n                pour(); // first\n            }\n            // then\n            if (cold) {\n                for (; ; ) {\n                    stop();\n                }\n            }\n        }';
+  const [block] = closedBlocks(text, [text.lastIndexOf('}') + 1]), of = made => laidOut(text, block, [{ start: block.from, end: block.to, text: made }]);
+  assert.equal(after(text, of(inside)), `${text.slice(0, block.from)}${inside}\n`);
+  assert.equal(of(inside.replace('\n            }\n        }', '\n        }')), undefined, 'one that nobody closes'); assert.equal(of(inside.replace('(full) {', '(full) { {')), undefined);
+  assert.equal(of(inside.replace('stop();', 'stop(); stop();')), undefined, 'something else than a brace');
+});
+
 test('a text block keeps its lines, Windows its line ends and a file its tabs', () => {
   const text = '  void note() {\n  String text = """\n      one\n    two\n      """;\n     send(text);\n  }', formatted = 'void note() {\n    String text = """\n      one\n    two\n      """;\n    send(text);\n}';
   const [block] = closedBlocks(text, [text.length]); assert.equal(after(text, laidOut(text, block, engineEdits(text, formatted, block.from, block.to))), '  void note() {\n      String text = """\n      one\n    two\n      """;\n      send(text);\n  }');

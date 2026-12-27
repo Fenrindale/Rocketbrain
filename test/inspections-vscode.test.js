@@ -61,6 +61,13 @@ test('the preferences file tells the engine the indentation of Java as well', as
   at.editor = { insertSpaces: true, tabSize: 3, indentSize: 'tabSize' }; assert.deepEqual(await style(), ['space', '3', '3']); at.editor = { insertSpaces: false, tabSize: 8, indentSize: 'tabSize' }; assert.deepEqual(await style(), ['tab', '8', '8']);
 });
 
+test('the rest of the page Code Style > Java goes there too', async t => {
+  const { api, at, engine } = await setup(t), of = async (...names) => { const all = await engine(); return names.map(name => all[`org.eclipse.jdt.core.formatter.${name}`]); }, before = await api.engineSettingsUrl();
+  assert.deepEqual(await of('brace_position_for_method_declaration', 'insert_space_before_opening_paren_in_if', 'insert_new_line_before_else_in_if_statement'), ['end_of_line', 'insert', 'do not insert']);
+  at.codeStyle = { METHOD_BRACE_STYLE: 2, SPACE_BEFORE_IF_PARENTHESES: false, ELSE_ON_NEW_LINE: true, NOTHING: 7 }; assert.deepEqual(await of('brace_position_for_method_declaration', 'insert_space_before_opening_paren_in_if', 'insert_new_line_before_else_in_if_statement'), ['next_line', 'do not insert', 'insert']);
+  assert.notEqual(await api.engineSettingsUrl(), before);
+});
+
 test('saving writes only what differs, and the file of the project as the originals name it', async t => {
   const { run, disk, api } = await setup(t), state = await run('state');
   const [project, ide] = state.profiles;

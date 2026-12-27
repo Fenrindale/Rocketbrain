@@ -24,23 +24,33 @@ export interface FileActionsHost {
 
 export const reformatFileStorageKey = 'rocketbrain.workbench.reformatFile.v1';
 
-// Options the originals offer. Rocketbrain runs Optimize imports and Rearrange code, and lays SQL out without the line breaks that
-// it has (docs/desktop-05020-sql-layout.md); the others stay in place, unavailable.
+// Options the originals offer. Rocketbrain runs Optimize imports and Rearrange code, and lays Java and SQL out without the line breaks
+// that they have (docs/desktop-05020-java-layout.md, docs/desktop-05020-sql-layout.md); the others stay in place, unavailable.
 const reformatFileOptionRows = (mode: 'java' | 'database') => mode === 'java'
 	? [{ name: 'optimizeImports', label: 'Optimize imports' }, { name: 'rearrangeCode', label: 'Rearrange code' },
 		{ name: 'codeCleanup', label: 'Code cleanup' }, { name: 'doNotKeepLineBreaks', label: 'Do not keep line breaks' }]
 	: [{ name: 'codeCleanup', label: 'Code cleanup' }, { name: 'doNotKeepLineBreaks', label: 'Do not keep line breaks' }];
 
-export function reformatFileCommands(choice: ReformatFileChoice, mode: 'java' | 'database'): string[] {
+const dropLineBreaksCommand = 'rocketbrain.java.dropLineBreaks';
+
+export function reformatFileCommands(choice: ReformatFileChoice, mode: 'java' | 'database', fileName = ''): string[] {
 	const commands: string[] = [];
 	if (mode === 'java' && choice.optimizeImports) commands.push('editor.action.organizeImports');
 	// Rearranging knows the selection and the file, not the lines that changed.
 	if (mode === 'java' && choice.rearrangeCode && choice.scope !== 'changes') commands.push('rocketbrain.java.rearrangeCode');
 	// The formatter of the extension leaves the line breaks out in the layout that comes next.
-	if (choice.doNotKeepLineBreaks) commands.push('rocketbrain.sql.dropLineBreaks');
+	if (choice.doNotKeepLineBreaks) commands.push(/\.java$/iu.test(fileName) ? dropLineBreaksCommand : 'rocketbrain.sql.dropLineBreaks');
 	commands.push(choice.scope === 'selection' ? 'editor.action.formatSelection'
 		: choice.scope === 'changes' ? 'editor.action.formatChanges' : 'editor.action.formatDocument');
 	return commands;
+}
+
+export async function reformatFile(commands: readonly string[], run: (id: string, ...args: unknown[]) => Promise<unknown>): Promise<void> {
+	// Without a formatter of the extension nobody knows about line breaks, and the layout comes all the same.
+	const drop = (isWanted: boolean) => run(dropLineBreaksCommand, isWanted).catch(() => undefined);
+	try { for (const id of commands) await (id === dropLineBreaksCommand ? drop(true) : run(id)); }
+	// The formatter is asked for nothing when no line has changed, and the next layout of the file is another matter.
+	finally { if (commands.includes(dropLineBreaksCommand)) await drop(false); }
 }
 
 function readReformatFileSettings(host: FileActionsHost): { optimizeImports: boolean; rearrangeCode: boolean; doNotKeepLineBreaks: boolean; changes: boolean } {
@@ -88,7 +98,7 @@ export function showReformatFileDialog(host: FileActionsHost, request: ReformatF
 	scope.append(changes.row, selection.row, file.row);
 	const options = group('Options');
 	const grid = host.element('div', 'rb-dialog-option-grid');
-	const optionInputs = new Map<string, HTMLInputElement>(), usable = new Map<string, boolean>([['optimizeImports', saved.optimizeImports], ['rearrangeCode', saved.rearrangeCode], ...(/\.sql$/iu.test(request.fileName) ? [['doNotKeepLineBreaks', saved.doNotKeepLineBreaks] as [string, boolean]] : [])]);
+	const optionInputs = new Map<string, HTMLInputElement>(), usable = new Map<string, boolean>([['optimizeImports', saved.optimizeImports], ['rearrangeCode', saved.rearrangeCode], ...(/\.(?:java|sql)$/iu.test(request.fileName) ? [['doNotKeepLineBreaks', saved.doNotKeepLineBreaks] as [string, boolean]] : [])]);
 	for (const option of reformatFileOptionRows(request.mode)) {
 		const row = choice('checkbox', option.name, 'on', option.label, usable.has(option.name));
 		row.input.checked = usable.get(option.name) === true;

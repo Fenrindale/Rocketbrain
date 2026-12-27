@@ -218,6 +218,13 @@ test('Create Test writes the chosen class into the test folder and remembers the
   assert.equal(files['test/shop/CrateSmallTest.java'], T.testClass({ library: 'JUnit4', name: 'CrateSmallTest', packageName: 'shop', setUp: true, methods: ['both'] })); assert.equal(seen.settings.createTest.library, 'JUnit4');
 });
 
+test('the caret stands in the first test also when the settings of the page move its lines', async t => {
+  const layout = { withLayout: async (_, [change]) => ({ changes: [{ ...change, text: change.text.replace(/ \{$/gmu, '\n{') }], placeOf: offset => offset }) }, opened = [];
+  const project = classProject(t, { own: { 'main/shop/Crate.java': source, 'test/shop/Other.java': test4('Other') }, file: 'main/shop/Crate.java', caret: 'int both(int', workbench: world(['junit-4.13.2.jar']) }); project.java.layout = layout; project.vscode.window.showTextDocument = async (_, { selection }) => { opened.push(selection.start); };
+  const files = await project.run('createTest', (values, request) => ({ ...values, members: { on: [request.items.find(item => item.kind === 'members').rows[0].id] } })), text = files['test/shop/CrateTest.java'], lines = text.split('\n');
+  assert.match(text, /void both\(\)\n\{\n/u); assert.equal(opened.length, 1); const [{ line, character }] = opened; assert.equal(lines[line].slice(0, character).trim(), '{'); assert.match(lines[line - 1], /void both\(\)$/u);
+});
+
 test('the window sets the superclass of JUnit3, shows inherited methods and checks the names', async t => {
   const own = { 'main/shop/Base.java': 'package shop;\npublic class Base {\n    public int kept() { return 1; }\n}\n', 'main/shop/Crate.java': 'package shop;\npublic class Crate extends Base {\n    public void fill() { }\n}\n' };
   const engine = { 'java/listOverridableMethods': () => ({ methods: [{ name: 'kept', parameters: [], declaringClass: 'shop.Base', declaringClassType: 'class', bindingKey: 'k' }, { name: 'hashCode', parameters: [], declaringClass: 'java.lang.Object', declaringClassType: 'class', bindingKey: 'h' }] }),

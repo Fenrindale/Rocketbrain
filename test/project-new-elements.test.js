@@ -121,6 +121,12 @@ test('New Java Class makes the class in its package with the caret before the br
   assert.deepEqual(h.errors, []);
 });
 
+test('a built-in template is laid out when the project has another code style than the usual one', async t => {
+  const h = await host(t, { settings: { formatter: true, 'rocketbrain.java.codeStyle': { CLASS_BRACE_STYLE: 2 } } });
+  h.steps.push('Java Class', ['Made'], 'File', ['notes.txt']); await h.list(); await h.list(); assert.deepEqual(h.formats.map(([name]) => name), ['Made.java']);
+  const usual = await host(t, { settings: { formatter: true, 'rocketbrain.java.codeStyle': { CLASS_BRACE_STYLE: 1 } } }); usual.steps.push('Java Class', ['Made']); await usual.list(); assert.deepEqual(usual.formats, []);
+});
+
 test('Local History is told what New has made, and the row of a new directory leaves the keyboard alone', async t => {
   const h = await host(t), told = [], shown = [];
   h.commands.set('rocketbrain.localHistory.created', files => { told.push(files.map(({ fsPath }) => path.relative(h.root, fsPath).replaceAll('\\', '/'))); throw Error('There is no history.'); });

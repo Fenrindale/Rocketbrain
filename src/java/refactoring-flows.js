@@ -77,19 +77,26 @@ function createRefactoringTools(vscode, { java, request: send, state, describe }
   }
 
   const isSame = async file => await read(file.uri) === file.before;
-  /** Writes a plan. Its created are new files with their text, its deleted are files that go away. left: places of usages that were excluded in the preview. calls: all of them, when their values change as well, and name: what they call then. */
-  async function write(plan, { left = [], calls, name, label = 'Refactoring' } = {}) {
+  /** Writes a plan. Its created are new files with their text, its deleted are files that go away. left: places of usages that were excluded in the preview. calls: all of them, when their values change as well, and name: what they call then.
+   * isNew: the change brings new code, which gets the layout of Editor > Code Style > Java; isOwn: that code is of makers of our own, which write as the usual settings of that page want it. Answers what was written: written(uri) => { after, placeOf }, the text of the file and where a place of the text that the plan has for it stands there. */
+  async function write(plan, { left = [], calls, name, label = 'Refactoring', isNew = false, isOwn = false } = {}) {
+    const written = new Map(plan.files.map(file => [String(file.uri), { after: file.after, placeOf: offset => offset }]));
     for (const file of plan.files) if (!await isSame(file)) throw new Hint(CHANGED);
     for (const { uri } of plan.created ?? []) if (await fs.stat(uri.fsPath).then(() => true, () => false)) throw new Hint(`There is already a file '${uri.path.split('/').at(-1)}' in this folder.`);
     const edit = new vscode.WorkspaceEdit(), metadata = { needsConfirmation: false, label };
-    for (const { uri, text } of plan.created ?? []) edit.createFile(uri, { overwrite: false, ignoreIfExists: false, contents: new TextEncoder().encode(text) }, metadata);
+    for (const { uri, text } of plan.created ?? []) {
+      const laid = isNew && /\.java$/iu.test(uri.path) ? await java.layout?.withLayout({ uri, languageId: 'java' }, [{ start: 0, end: 0, text }], { before: '', isOwn }) : undefined;
+      const after = laid?.changes[0].text ?? text; written.set(String(uri), { after, placeOf: laid?.placeOf ?? (offset => offset) });
+      edit.createFile(uri, { overwrite: false, ignoreIfExists: false, contents: new TextEncoder().encode(after) }, metadata);
+    }
     for (const file of plan.files) {
       const point = offset => { const { line, character } = pointAt(file.before, offset); return new vscode.Position(line, character); };
       const out = left.filter(item => item.uri === file.uri.toString()).map(item => ({ start: offsetAt(file.before, { line: item.line - 1, character: item.column - 1 }), end: offsetAt(file.before, { line: item.endLine - 1, character: item.endColumn - 1 }) }));
       const own = calls?.filter(item => item.uri.toString() === file.uri.toString()).map(item => [offsetAt(file.before, item.range.start), offsetAt(file.before, item.range.end)]), after = calls && out.length ? keepCalls(file.before, file.after, own, out.map(item => [item.start, item.end]), name) : file.after;
       const edits = !out.length ? file.edits : calls ? after !== undefined && smallChange(file.before, after).edits : file.edits.filter(one => !out.some(item => overlaps(item, one) || one.start === one.end && item.start <= one.start && one.start <= item.end));
       if (!edits) throw new Hint('Nothing was changed: the excluded calls can\'t be told apart from the others here.');
-      for (const one of edits) edit.replace(file.uri, new vscode.Range(point(one.start), point(one.end)), one.text, metadata);
+      const laid = isNew && /\.java$/iu.test(file.uri.path) ? await java.layout?.withLayout(opened(file.uri) ?? { uri: file.uri, languageId: 'java' }, edits, { before: file.before, isOwn }) : undefined; if (laid && laid.changes !== edits) { if (!await isSame(file)) throw new Hint(CHANGED); written.set(String(file.uri), { after: changed(file.before, laid.changes), placeOf: laid.placeOf }); }
+      for (const one of laid?.changes ?? edits) edit.replace(file.uri, new vscode.Range(point(one.start), point(one.end)), one.text, metadata);
     }
     for (const uri of plan.deleted ?? []) edit.deleteFile(uri, { recursive: false, ignoreIfNotExists: false }, metadata);
     for (const item of plan.resources) {
@@ -100,6 +107,7 @@ function createRefactoringTools(vscode, { java, request: send, state, describe }
     // The engine would change the texts once more for a file that gets another place.
     const moves = plan.resources.filter(item => item.kind === 'rename').map(item => [vscode.Uri.parse(item.oldUri), vscode.Uri.parse(item.newUri)]), guard = java.projectFiles?.guard, apply = () => vscode.workspace.applyEdit(edit, { isRefactoring: true });
     if (!await (moves.length && guard ? guard.during(moves, apply) : apply())) throw new Hint('The change could not be written.');
+    return uri => written.get(String(uri));
   }
 
   // ----- Windows and the preview

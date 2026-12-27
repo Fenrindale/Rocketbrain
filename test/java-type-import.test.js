@@ -26,13 +26,13 @@ test('type import drafts preserve source bytes and reject missing or already res
   assert.throws(()=>confirmUnresolvedType(text,selection,uri,[...errors,{uri:'file:///Other.java'}]),/only the selected/);
   const draft=typeImportDraft(text,selection,'java.sql.Date',occurrences);
   assert.equal(draft.text.replace(draft.edit.newText,''),text);
-  assert.match(draft.text,/keep the unused import for separate cleanup\r\nimport java\.sql\.Date;\r\n/);
+  assert.match(draft.text,/^package fixture;\r\n\r\nimport java\.sql\.Date;\r\nimport java\.time\.\*; \/\/ keep the wildcard\r\n/);
   assert.equal(draft.text.slice(draft.selection.start,draft.selection.end),'Date');
   assert.throws(()=>verifyTypeImport({target:'java.util.Date',bindings:[]},'java.sql.Date',draft),/verify/);
   const unqualified='// Header\n/** Type documentation. */\nclass Sample { Date value; }\n',selected=unqualified.indexOf('Date');
   const declared=typeImportSelection(unqualified,selected,selected+4);
   assert.match(typeImportDraft(unqualified,declared,'java.sql.Date',[declared]).text,
-    /^\/\/ Header\nimport java\.sql\.Date;\n\n\/\*\* Type documentation\. \*\//);
+    /^\/\/ Header\n\nimport java\.sql\.Date;\n\n\/\*\* Type documentation\. \*\//);
   assert.deepEqual(typeImportCandidates([
     {title:"Import 'Date' (java.util)",kind:'quickfix'},
     {title:"Import 'Date' (java.sql)",kind:'quickfix'},

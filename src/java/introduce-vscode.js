@@ -236,9 +236,9 @@ function createIntroduce(tools, shown) {
       return tools.preview({ caption: 'Method that gets the parameter', name: label, icon: 'symbol-method', heading: 'Calls to be changed', places: shown ? await shown(usages, 'method') : usages.map(item => tools.pointOf(item)) }, left => tools.write(plan, { left, calls: usages, label: TITLES[kind] }));
     }
     if (state.functional && !state.delegate && !await state.functional.agreed(made.conflicts)) return undefined;
-    await tools.write(plan, { label: state.functional?.title ?? TITLES[kind] });
-    const editor = tools.vscode.window.activeTextEditor, spot = made.used === undefined ? undefined : made.names[made.used][0];
-    if (spot !== undefined && editor?.document === at.document) await selectIn(tools.vscode, editor, made.after, [spot, spot]);
+    const written = (await tools.write(plan, { label: state.functional?.title ?? TITLES[kind], isNew: true }))?.(at.uri);
+    const editor = tools.vscode.window.activeTextEditor, place = made.used === undefined ? undefined : made.names[made.used][0], spot = place === undefined ? undefined : written?.placeOf(place) ?? place;
+    if (spot !== undefined && editor?.document === at.document) await selectIn(tools.vscode, editor, written?.after ?? made.after, [spot, spot]);
     return undefined;
   }
   const remember = (kind, state) => state.functional ? undefined : kind === 'variable' ? keep(kind, { final: state.final, isVar: state.isVar }) : kind === 'parameter' ? keep(kind, { final: state.final }) : keep(kind, { visibility: state.visibility });

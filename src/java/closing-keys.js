@@ -2,7 +2,7 @@
 
 // A typed } lays out the block that it closes, as IntelliJ IDEA 2026.3 does with "Reformat block on typing '}'" of Settings | Editor |
 // General | Smart Keys. The editor has put the brace under the line that the head of the block begins on
-// (desktop/workbench/rocketbrainSmartKeys.ts); here the formatter of the Java engine lays out what stands between the braces, with the
+// (desktop/workbench/rocketbrainSmartKeys.ts); here the formatter of Java lays out what stands between the braces, with the
 // code style of the project, and nothing outside them changes. The comments between them keep their words and lines. Without the
 // engine, or when it takes too long, the block stays as it was typed.
 
@@ -108,8 +108,21 @@ function changedPiece(before, after) {
   return { start: head, end: before.length - tail, text: after.slice(head, after.length - tail) };
 }
 
-/** What a text says apart from its blanks and line ends: its words, its signs and the lines of its comments. */
-const saidIn = text => partsOf(text).map(part => part.value.split(/\r?\n/u).map(line => part.kind === 'comment' ? line.trim() : line).join('\n')).join('\n');
+/** What the parts of a text say apart from its blanks and line ends: its words, its signs and the lines of its comments. */
+const saidIn = parts => parts.map(part => part.value.split(/\r?\n/u).map(line => part.kind === 'comment' ? line.trim() : line).join('\n')).join('\n');
+/**
+ * The parts of a laid out text that were there before: all but the braces that the settings of "Force braces" put around a statement. Nothing when the code says something else. They are looked
+ * for from the end, where the last of several braces is the old one, and a comment tells on which side of it a brace stands.
+ */
+function keptParts(before, made) {
+  const own = piece => piece.value.replace(/\r\n/gu, '\n'), was = partsOf(before), now = partsOf(made), kept = []; let at = was.length - 1, hasComment = false, open = 0;
+  for (const part of now.reverse()) {
+    if (part.kind === 'comment') { kept.push(part); hasComment = true; continue; }
+    if (hasComment) while (was[at]?.kind === 'comment') at--;
+    if (was[at] && was[at].kind === part.kind && own(was[at]) === own(part)) { kept.push(part); at--; hasComment = false; } else if (part.kind !== 'sign' || part.value !== '{' && part.value !== '}') return undefined; else open += part.value === '{' ? 1 : -1;
+  }
+  while (was[at]?.kind === 'comment') at--; return at < 0 && !open ? kept.reverse() : undefined;
+}
 /** How many letters stand before each of some comments and behind the last, without the stars and slashes that a formatter puts in. */
 const lettersBefore = comments => { let sum = 0; return [0, ...comments.map(comment => sum += comment.value.replace(/[\s/*]+/gu, '').length)]; };
 
@@ -120,7 +133,7 @@ const lettersBefore = comments => { let sum = 0; return [0, ...comments.map(comm
  * goes some columns to the right.
  */
 function withComments(before, made, { lead, widthOf, moved, eol }) {
-  const was = partsOf(before), now = partsOf(made), lastLine = (line, piece) => { const from = piece.lastIndexOf('\n') + 1; return from ? piece.slice(from) : line + piece; };
+  const was = partsOf(before), now = keptParts(before, made), lastLine = (line, piece) => { const from = piece.lastIndexOf('\n') + 1; return from ? piece.slice(from) : line + piece; };
   // Only the line that is being written is looked at again: a long text would be read once for every comment.
   let text = '', written = lead, at = 0, next = 0; const write = piece => { text += piece; written = lastLine(written, piece); };
   for (let from = 0; from < was.length; from++, next++) {
@@ -142,20 +155,20 @@ function withComments(before, made, { lead, widthOf, moved, eol }) {
 
 /**
  * A closed block as the formatter made it, as one change of the text, or nothing when it is as it should be. Only the blanks and line
- * ends between the braces may differ, and no comment. The engine counts the depth of a line from the top of the file, while the brace
+ * ends between the braces may differ, and the braces that the settings force around a statement, but no comment. The engine counts the depth of a line from the top of the file, while the brace
  * stands under the line that the head of the block begins on: so the lines move together to where the brace is. The lines of a text
  * block stay as they are.
  */
 function laidOut(text, block, edits, { tabSize = 4, insertSpaces = true } = {}) {
   const inside = edits.filter(edit => edit.start >= block.from && edit.start <= edit.end && edit.end <= block.to && edit.start < block.to).sort((a, b) => a.start - b.start || a.end - b.end);
   if (!inside.length || inside.some((edit, index) => index && edit.start < inside[index - 1].end)) return undefined;
-  const eol = text.includes('\r\n') ? '\r\n' : '\n', before = text.slice(block.from, block.to), values = piece => codeOf(piece).map(token => token.value.replace(/\r\n/gu, '\n')).join('\n'), lead = text.slice(text.lastIndexOf('\n', block.from - 1) + 1, block.from);
+  const eol = text.includes('\r\n') ? '\r\n' : '\n', before = text.slice(block.from, block.to), lead = text.slice(text.lastIndexOf('\n', block.from - 1) + 1, block.from);
   const blanksOf = line => /^[ \t]*/u.exec(line)[0], widthOf = piece => { let width = 0; for (const char of piece) width += char === '\t' ? tabSize - width % tabSize : 1; return width; };
   // A line keeps tabs when it has them; one that began at the margin takes what the editor writes.
   const moved = (line, move) => { const blanks = blanksOf(line), width = Math.max(0, widthOf(blanks) + move), withTabs = blanks.includes('\t') || !insertSpaces && widthOf(blanks) < tabSize; return (withTabs ? '\t'.repeat(Math.floor(width / tabSize)) + ' '.repeat(width % tabSize) : ' '.repeat(width)) + line.slice(blanks.length); };
   let made = '', at = block.from; for (const edit of inside) { made += text.slice(at, edit.start) + edit.text; at = edit.end; }
-  made = (made + text.slice(at, block.to)).replace(/\r?\n/gu, eol); if (!made.endsWith('}') || values(made) !== values(before)) return undefined;
-  made = withComments(before, made, { lead, widthOf, moved, eol }); if (made === undefined || saidIn(made) !== saidIn(before)) return undefined;
+  made = (made + text.slice(at, block.to)).replace(/\r?\n/gu, eol); if (!made.endsWith('}') || !keptParts(before, made)) return undefined;
+  made = withComments(before, made, { lead, widthOf, moved, eol }); const kept = made && keptParts(before, made); if (!kept || saidIn(kept) !== saidIn(partsOf(before))) return undefined;
   const lines = made.split(eol), last = lines.length - 1;
   if (last > 0 && lines[last].trim() === '}') {
     const own = blanksOf(text.slice(text.lastIndexOf('\n', block.to - 1) + 1, block.to)), move = widthOf(own) - widthOf(blanksOf(lines[last])), texts = move ? codeOf(made).filter(token => token.kind === 'text') : [];

@@ -38,8 +38,8 @@ public final class Inspector {
   private static final class Module { String system; int level = 17; boolean isPreview; final List<String> sources = new ArrayList<>(), classpath = new ArrayList<>(); final List<Source> files = new ArrayList<>(); final List<Path> roots = new ArrayList<>(); }
   private static final class Owners { final Report report; final CompilationUnit unit; final Map<ASTNode, Integer> known = new HashMap<>(); Owners(Report report) { this.report = report; unit = report.unit; } }
 
-  private final List<Module> modules = new ArrayList<>(); private final Set<String> on = new HashSet<>(), mentioned = new HashSet<>(); private final List<Path> texts = new ArrayList<>(); private final Map<String, String> options = new HashMap<>(), names = new HashMap<>();
-  private final Map<Integer, List<Report.Problem>> found = new HashMap<>(); private final Map<Integer, Source> sources = new HashMap<>(); private final Usage usage = new Usage(); private PrintWriter out; private final Map<Integer, List<Report.Problem>> waiting = new HashMap<>(); private int owners, done, total, place; private boolean isType; private String answer;
+  private final List<Module> modules = new ArrayList<>(); private final Set<String> on = new HashSet<>(), mentioned = new HashSet<>(); private final List<Path> texts = new ArrayList<>(); private final Map<String, String> options = new HashMap<>(), importStyle = new HashMap<>(), names = new HashMap<>();
+  private final Map<Integer, List<Report.Problem>> found = new HashMap<>(); private final Map<Integer, Source> sources = new HashMap<>(); private final Usage usage = new Usage(); private PrintWriter out; private final Map<Integer, List<Report.Problem>> waiting = new HashMap<>(); private int owners, done, total, place; private boolean isType, isImport; private String answer;
 
   public static void main(String[] args) throws Exception { if (args[0].equals("live")) live(); else new Inspector().run(Path.of(args[0])); }
   private static String plain(String text) { return text.replace("\\", "\\\\").replace("\t", "\\t").replace("\r", "\\r").replace("\n", "\\n"); }
@@ -54,6 +54,7 @@ public final class Inspector {
         case "result": answer = part[1]; break;
         case "option": options.put(part[1], part[2]); break;
         case "check": on.add(part[1]); break;
+        case "imports": importStyle.put(part[1], spoken(part[2])); break;
         case "name": names.put(part[1], part[2]); break;
         case "text": texts.add(Path.of(part[1])); break;
         case "module": modules.add(now = new Module()); break;
@@ -63,7 +64,7 @@ public final class Inspector {
         case "sources": now.sources.add(part[1]); break;
         case "classpath": now.classpath.add(part[1]); break;
         case "root": now.roots.add(Path.of(part[1])); break;
-        case "offer": place = Integer.parseInt(part[2]); isType = part.length > 3 && part[3].equals("types"); break;
+        case "offer": place = Integer.parseInt(part[2]); isType = part.length > 3 && part[3].equals("types"); isImport = part.length > 3 && part[3].equals("imports"); break;
         case "unsaved": sources.get(Integer.parseInt(part[1])).text = spoken(part[2]); break;
         case "file": { Source s = new Source(); s.number = Integer.parseInt(part[1]); s.path = Path.of(part[2]); s.wanted = part[3].equals("1"); s.level = now.level; now.files.add(s); sources.put(s.number, s); break; }
         default: break;
@@ -94,10 +95,11 @@ public final class Inspector {
   private static final Map<String, Usage> KNOWN = new LinkedHashMap<>(16, 0.75f, true) { @Override protected boolean removeEldestEntry(Map.Entry<String, Usage> item) { return size() > 12; } };
   private static void live() throws Exception {
     BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8)); PrintWriter out = new PrintWriter(new OutputStreamWriter(new FileOutputStream(FileDescriptor.out), StandardCharsets.UTF_8)); System.setOut(new PrintStream(OutputStream.nullOutputStream())); Words words = new Words(out); List<String> lines = new ArrayList<>();
-    ExecutorService turns = Executors.newSingleThreadExecutor(work -> { Thread own = new Thread(null, work, "inspections", 64L << 20); own.setDaemon(true); return own; });
+    // A chain of some thousand calls needs a deep stack.
+    java.util.function.Function<String, ExecutorService> thread = name -> Executors.newSingleThreadExecutor(work -> { Thread own = new Thread(null, work, name, 64L << 20); own.setDaemon(true); return own; }); ExecutorService turns = thread.apply("inspections"), questions = thread.apply("questions");
     for (String line = in.readLine(); line != null; line = in.readLine()) {
       if (!line.equals("go")) { lines.add(line); continue; }
-      List<String> asked = lines; lines = new ArrayList<>(); if (asked.stream().anyMatch(item -> item.startsWith("offer\t"))) { offers(asked, out); continue; }
+      List<String> asked = lines; lines = new ArrayList<>(); if (asked.stream().anyMatch(item -> item.startsWith("offer\t"))) { questions.submit(() -> offers(asked, out)); continue; }
       turns.submit(() -> {
         Inspector one = new Inspector(); one.out = out; try { one.read(asked); one.single(words); } catch (Exception | StackOverflowError e) { out.println("failed\t" + plain(String.valueOf(e))); if (System.getProperty("rocketbrain.trace") != null) e.printStackTrace(); }
         out.println("end"); out.flush();
@@ -112,8 +114,13 @@ public final class Inspector {
   private static void offers(List<String> asked, PrintWriter out) {
     StringBuilder answer = new StringBuilder("offers\t").append(asked.stream().filter(item -> item.startsWith("offer\t")).findFirst().orElseThrow().split("\t")[1]).append('\n');
     try {
-      Inspector one = new Inspector(); one.read(asked); Module m = one.modules.stream().filter(item -> !item.files.isEmpty()).findFirst().orElseThrow(); Source s = m.files.get(0); CompilationUnit unit = one.unit(m, s); Report report = new Report(unit, read(s), s.level, Set.of());
+      Inspector one = new Inspector(); one.read(asked); Module m = one.modules.stream().filter(item -> !item.files.isEmpty()).findFirst().orElseThrow(); Source s = m.files.get(0); CompilationUnit unit; boolean isWhole = true;
+      // The compiler tells only so many problems of a file, and each import that leads nowhere is one.
+      if (one.isImport) one.options.put(JavaCore.COMPILER_PB_MAX_PER_UNIT, "100000");
+      try { unit = one.unit(m, s); } catch (RuntimeException | StackOverflowError e) { if (!one.isImport) throw e; isWhole = false; unit = one.unit(m, s, ImportFacts.withoutCode(one.tree(m, s), read(s))); }
+      Report report = new Report(unit, read(s), s.level, Set.of()); report.importStyle = one.importStyle;
       if (one.isType) for (Types.Shown item : Types.at(unit, read(s), one.place)) answer.append("type\t").append(item.start()).append('\t').append(item.end()).append('\t').append(plain(item.type())).append('\n');
+      else if (one.isImport) { for (String line : isWhole ? ImportFacts.of(report) : ImportFacts.of(report, true)) answer.append(line).append('\n'); answer.append("whole\n"); }
       else if (java.util.Arrays.stream(unit.getProblems()).noneMatch(p -> p instanceof CategorizedProblem c && c.getCategoryID() == CategorizedProblem.CAT_SYNTAX)) for (Intentions.Offer item : Intentions.at(report, one.place)) {
         answer.append("title\t").append(plain(item.title())).append('\n'); edits(item.edits(), answer); if (item.value() != null) answer.append("value\t").append(item.value().getStartPosition()).append('\t').append(Code.end(item.value())).append('\n');
         for (int k = 0; k < item.ways().size(); k++) { answer.append("way\t").append(plain(item.ways().get(k).name())).append('\t').append(k == item.now() ? 1 : 0).append('\n'); edits(item.ways().get(k).edits(), answer); }
@@ -126,6 +133,8 @@ public final class Inspector {
     String text = read(s); Known now = known; if (now != null && now.path.equals(s.path.toString()) && now.text.equals(text)) return now.unit;
     CompilationUnit unit = unit(m, s, text); known = new Known(s.path.toString(), text, unit); return unit;
   }
+  /** The tree alone, without what the names mean. */
+  private CompilationUnit tree(Module m, Source s) { ASTParser parser = parser(m, false); parser.setSource(read(s).toCharArray()); parser.setUnitName(s.path.toString().replace('\\', '/')); return (CompilationUnit) parser.createAST(null); }
   private CompilationUnit unit(Module m, Source s, String text) { ASTParser parser = parser(m, true); parser.setSource(text.toCharArray()); parser.setUnitName(s.path.toString().replace('\\', '/')); return complete((CompilationUnit) parser.createAST(null)); }
   /** The library leaves the type arguments of "x instanceof List<?>" out of a lambda, a condition or an assignment that ends with it: each gets all that belongs to it. */
   private static CompilationUnit complete(CompilationUnit unit) {
@@ -205,7 +214,7 @@ public final class Inspector {
   private void ready() { System.out.println("at " + ++done + " " + total); System.out.flush(); }
 
   private boolean inspect(Module m, Source s, CompilationUnit unit, String text) {
-    Report report = new Report(unit, text, s.level, on); report.path = s.path; report.expected = expected(m, s.path); report.isKey = name -> LanguageKeys.holds(name, m.system, m.classpath, texts); boolean broken = false;
+    Report report = new Report(unit, text, s.level, on); report.importStyle = importStyle; report.path = s.path; report.expected = expected(m, s.path); report.isKey = name -> LanguageKeys.holds(name, m.system, m.classpath, texts); boolean broken = false;
     for (IProblem p : unit.getProblems()) {
       boolean syntax = p.isError() && p instanceof CategorizedProblem c && c.getCategoryID() == CategorizedProblem.CAT_SYNTAX; broken |= syntax && !isSpare(unit, text, p); String own = names.get(String.valueOf(p.getID())); if (own != null && !on.contains(own)) continue; Report.Problem problem = new Report.Problem(report, own != null ? own : "java:" + p.getID(), Math.max(0, p.getSourceStart()), Math.max(p.getSourceStart(), p.getSourceEnd()) + 1, p.getMessage()); problem.error = p.isError(); problem.syntax = syntax; if (compiled(report, problem, p.getID())) report.found.add(problem);
     }

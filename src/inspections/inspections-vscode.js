@@ -6,6 +6,8 @@
 // the Java engine only runs on request is switched on through a preferences file of the engine.
 
 const crypto = require('node:crypto');
+const { layoutStyleOf } = require('../java/code-style-vscode');
+const { engineCodeStyle } = require('../java/engine-code-style');
 const { CHECKS, SILENT_OPTIONS, problemTable } = require('./checks');
 const { emptyBlocks } = require('./java-empty-blocks');
 const { PANELS, changedOptions, chosenOptions, optionValues, usableOptions, withOptions } = require('./options');
@@ -273,11 +275,8 @@ function registerInspections(context, vscode, { getMode = () => 'intellij', proj
   // The folder of Code OSS for this has a scheme of its own, which the engine cannot open.
   async function engineSettingsUrl() {
     await ready;
-    // With a file of its own the engine no longer asks for the indentation of the editor, which its fixes and generated code need.
-    const java = vscode.workspace.getConfiguration?.('editor', { languageId: 'java' }), width = Number(java?.get('tabSize')) || 4, indent = Number(java?.get('indentSize')) || width;
-    const style = { 'tabulation.char': java?.get('insertSpaces') === false ? 'tab' : 'space', 'tabulation.size': java?.get('insertSpaces') === false ? width : indent, 'indentation.size': indent,
-      // The values of an array and of an annotation stand without spaces around them, as Editor > Code Style > Java > Spaces has it: new int[]{1, 2}.
-      ...Object.fromEntries(['before_opening', 'after_opening', 'before_closing'].map(place => [`insert_space_${place}_brace_in_array_initializer`, 'do not insert'])) };
+    // With a file of its own the engine no longer asks for the indentation of the editor, which its fixes and generated code need. The page Editor > Code Style > Java has the rest.
+    const style = engineCodeStyle(vscode.workspace.getConfiguration ? layoutStyleOf(vscode, { languageId: 'java' }) : {});
     const text = ['eclipse.preferences.version=1', ...Object.entries(engineOptions(active())).map(([name, value]) => `${name}=${value}`), ...Object.entries(style).map(([name, value]) => `org.eclipse.jdt.core.formatter.${name}=${value}`)].join('\n') + '\n';
     const where = join(ideFolder, 'engine'), uri = join(where, `${crypto.createHash('sha256').update(text).digest('hex').slice(0, 20)}.prefs`);
     try { await files.stat(uri); } catch { await files.createDirectory(where); await write(uri, text); }

@@ -16,7 +16,7 @@ const xml = (tabs = false, width = 4) => Buffer.from(
   `<option name="USE_TAB_CHARACTER" value="${tabs}" />` +
   `<option name="INDENT_SIZE" value="${width}" />` +
   `<option name="TAB_SIZE" value="8" />` +
-  `</value></option><codeStyleSettings language="JAVA"><option name="INDENT_SIZE" value="12" /></codeStyleSettings></code_scheme>`);
+  `</value></option><codeStyleSettings language="Groovy"><option name="INDENT_SIZE" value="12" /></codeStyleSettings></code_scheme>`);
 
 const crcTable = Uint32Array.from({ length: 256 }, (_, initial) => {
   let crc = initial;
@@ -93,6 +93,21 @@ test('IDE code style parser reads only bounded global indentation values', () =>
   assert.throws(() => parseGlobalCodeStyleXml(Buffer.alloc(1024 * 1024 + 1)), /1 MiB/);
 });
 
+test('the style and the indents of Java come from a scheme and from the code style of a project', () => {
+  const scheme = `<code_scheme name="Project" version="173">
+    <option name="RIGHT_MARGIN" value="100" />
+    <JavaCodeStyleSettings><option name="SPACE_WITHIN_RECORD_HEADER" value="true" /><option name="NOT_KNOWN" value="4" /><option name="IMPORT_LAYOUT_TABLE"><value><package name="" withSubpackages="true" static="false" /><emptyLine /><package name="" withSubpackages="true" static="true" /></value></option></JavaCodeStyleSettings>
+    <codeStyleSettings language="kotlin"><option name="BRACE_STYLE" value="3" /></codeStyleSettings>
+    <codeStyleSettings language="JAVA"><option name="BRACE_STYLE" value="2" /><option name="CLASS_BRACE_STYLE" value="1" />
+      <indentOptions><option name="INDENT_SIZE" value="2" /><option name="CONTINUATION_INDENT_SIZE" value="4" /><option name="USE_TAB_CHARACTER" value="true" /></indentOptions></codeStyleSettings>
+  </code_scheme>`;
+  for (const text of [scheme, `<component name="ProjectCodeStyleConfiguration">${scheme}</component>`]) assert.deepEqual(parseGlobalCodeStyleXml(Buffer.from(text)), [
+    { key: 'rocketbrain.java.codeStyle', value: { RIGHT_MARGIN: 100, SPACE_WITHIN_RECORD_HEADER: true, BRACE_STYLE: 2, CONTINUATION_INDENT_SIZE: 4, IMPORT_LAYOUT_TABLE: 'module *|*||static *' }, label: 'Code style of Java' },
+    { key: '[java]', value: { 'editor.tabSize': 4, 'editor.indentSize': 2, 'editor.insertSpaces': false }, isPart: true, label: 'Indents of Java' }]);
+  for (const outside of ['<component name="ProjectDictionaryState">', '<component name="ProjectCodeStyleConfiguration"><state/>']) assert.throws(() => parseGlobalCodeStyleXml(Buffer.from(`${outside}${scheme}</component>`)), /IDE code style/);
+  assert.throws(() => parseGlobalCodeStyleXml(Buffer.from('<component name="ProjectCodeStyleConfiguration"></component>')), /IDE code style/);
+});
+
 test('the style and the indents of SQL come from a scheme and from the code style of a project', () => {
   const scheme = `<code_scheme name="Project" version="173">
     <SqlCodeStyleSettings version="7">
@@ -100,7 +115,7 @@ test('the style and the indents of SQL come from a scheme and from the code styl
       <option name="TYPE_CASE" value="0" /><option name="NOT_KNOWN" value="4" /><option name="INDEX_NAME_TEMPLATE" value="ix_{table}" />
     </SqlCodeStyleSettings>
     <MySQLCodeStyleSettings version="7"><option name="IDENTIFIER_CASE" value="2" /></MySQLCodeStyleSettings>
-    <codeStyleSettings language="JAVA"><option name="KEEP_FIRST_COLUMN_COMMENT" value="false" /></codeStyleSettings>
+    <codeStyleSettings language="kotlin"><option name="KEEP_FIRST_COLUMN_COMMENT" value="false" /></codeStyleSettings>
     <codeStyleSettings language="SQL"><option name="KEEP_LINE_BREAKS" value="false" />
       <indentOptions><option name="INDENT_SIZE" value="2" /><option name="USE_TAB_CHARACTER" value="true" /></indentOptions></codeStyleSettings>
   </code_scheme>`;

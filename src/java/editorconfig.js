@@ -13,6 +13,8 @@ const VALUE = {
   tab_width:value => width(value) !== undefined,
   end_of_line:value => ['lf','crlf'].includes(value)
 };
+// How IntelliJ IDEA lays code out stands there as well (code-style-files.js). Its own names begin with ij_, and their values are kept as they are written.
+const OWN = /^(?:max_line_length|ij_\w+)$/;
 const samePath = (left,right) => !path.relative(left,right);
 
 function width(value) {
@@ -27,15 +29,16 @@ function parseEditorConfig(text) {
     if (!line || /^[#;]/.test(line)) continue;
     if (line.startsWith('[') && line.endsWith(']')) {
       const glob = line.slice(1,-1);
-      section = {glob,settings:new Map()};
+      section = {glob,settings:new Map(),own:new Map()};
       sections.push(section);
       continue;
     }
     const equals = line.indexOf('=');
     if (equals < 0) continue;
-    const key = line.slice(0,equals).trim().toLowerCase(), value = line.slice(equals+1).trim().toLowerCase();
+    const key = line.slice(0,equals).trim().toLowerCase(), written = line.slice(equals+1).replace(/(?:^|\s)[#;].*$/,'').trim(), value = written.toLowerCase();
     if (!section && key==='root') root = value==='true';
     if (section && Object.hasOwn(VALUE,key) && (value==='unset' || VALUE[key](value))) section.settings.set(key,value);
+    if (section && OWN.test(key) && written.length<=4096) section.own.set(key,value==='unset' || key==='max_line_length'?value:written);
   }
   return {root,sections};
 }
@@ -64,9 +67,18 @@ function readConfig(file) {
   return {hash:createHash('sha256').update(bytes).digest('hex'),...parseEditorConfig(new TextDecoder('utf-8',{fatal:true}).decode(bytes))};
 }
 
+/** Where a folder really stands. One that is not there yet will stand below those that are: a new class may come with its package. */
+function realFolder(folder) {
+  try { return fs.realpathSync(folder); }
+  catch (error) {
+    if (error.code!=='ENOENT' || samePath(folder,path.dirname(folder))) throw error;
+    return path.join(realFolder(path.dirname(folder)),path.basename(folder));
+  }
+}
+
 function editorConfig(file,workspace) {
   const root = fs.realpathSync(workspace), directory = path.dirname(file);
-  const location = fs.realpathSync(directory), relative = path.relative(root,location);
+  const location = realFolder(directory), relative = path.relative(root,location);
   if (!samePath(location,directory) || relative==='..' || relative.startsWith('..'+path.sep) || path.isAbsolute(relative)) {
     throw Error('EditorConfig formatting requires a physical local workspace source.');
   }
@@ -78,21 +90,21 @@ function editorConfig(file,workspace) {
     ancestral.push({current,configuration,parsed});
     if (parsed?.root || samePath(root,current)) break;
   }
-  const settings = new Map(), sources = [];
+  const settings = new Map(), own = new Map(), sources = [];
   for (const {current,configuration,parsed} of [...ancestral].reverse()) {
     if (!parsed) continue;
     const target = path.relative(current,file).split(path.sep).join('/');
     for (const section of parsed.sections) {
-      if (!section.settings.size || !matches(target,section.glob)) continue;
+      if (!section.settings.size && !section.own.size || !matches(target,section.glob)) continue;
       sources.push(path.relative(root,configuration));
-      for (const [property,value] of section.settings) {
-        if (value==='unset') settings.delete(property);
-        else settings.set(property,value);
+      for (const [from,to] of [[section.settings,settings],[section.own,own]]) for (const [property,value] of from) {
+        if (value==='unset') to.delete(property);
+        else to.set(property,value);
       }
     }
   }
   const fingerprint = JSON.stringify(ancestral.map(({configuration,parsed})=>[configuration,parsed?.hash || null]));
-  return {settings:Object.fromEntries(settings),sources:[...new Set(sources)],fingerprint};
+  return {settings:Object.fromEntries(settings),own:Object.fromEntries(own),sources:[...new Set(sources)],fingerprint};
 }
 
 function styleOptions(settings,{insertSpaces,tabSize}) {
@@ -104,4 +116,4 @@ function styleOptions(settings,{insertSpaces,tabSize}) {
   return {insertSpaces:usesSpaces,indentSize,tabWidth,endOfLine:settings.end_of_line};
 }
 
-module.exports = {parseEditorConfig,editorConfig,styleOptions};
+module.exports = {parseEditorConfig,editorConfig,realFolder,styleOptions};

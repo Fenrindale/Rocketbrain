@@ -60,7 +60,7 @@ function createJavaStatementCommands(vscode, { java, assertReady, operation, sto
     assertReady(cancellation);
     if (state.state !== 'running' || !state.javaHome) throw Error('Start the configured Java language engine.');
     const release = languageRelease(java, uri.fsPath);
-    const tabSize = Number(editor.options.tabSize);
+    const tabSize = Number(editor.options.indentSize) || Number(editor.options.tabSize);
     const indent = editor.options.insertSpaces === false ? '\t' :
       ' '.repeat(Number.isInteger(tabSize) && tabSize >= 1 && tabSize <= 16 ? tabSize : 4);
     const sourceUri = uri.toString();
@@ -78,7 +78,9 @@ function createJavaStatementCommands(vscode, { java, assertReady, operation, sto
     const patch = safePatch(source, editorStatement);
     if (!patch) return undefined;
     validateClasspath();
-    if (!await writeStep(vscode, editor, [patch], [patch.anchor, patch.active], { text: source, version, within: [active, active] })) {
+    // The code is made as the usual settings want it.
+    const { changes, placeOf } = await java.layout?.withLayout(document, [patch], { isOwn: true }) ?? { changes: [patch], placeOf: offset => offset };
+    if (!await writeStep(vscode, editor, changes, [placeOf(patch.anchor), placeOf(patch.active)], { text: source, version, within: [active, active] })) {
       return undefined;
     }
     editor.revealRange(editor.selection);

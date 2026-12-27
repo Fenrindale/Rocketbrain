@@ -53,14 +53,16 @@ test('Reformat File opens the recorded dialog and runs the chosen scope', async 
   assert.equal(scope.children[0].textContent, 'Scope');
   assert.deepEqual(choices(scope), [['Only changes uncommitted to VCS', 'off'], ['Selected text', 'checked'], ['Whole file', 'on']]);
   assert.equal(options.children[0].textContent, 'Options');
-  assert.deepEqual(choices(options), [['Optimize imports', 'on'], ['Rearrange code', 'on'], ['Code cleanup', 'off'], ['Do not keep line breaks', 'off']]);
+  assert.deepEqual(choices(options), [['Optimize imports', 'on'], ['Rearrange code', 'on'], ['Code cleanup', 'off'], ['Do not keep line breaks', 'on']]);
   assert.deepEqual(footer.children.map(button => button.textContent), ['?', 'Run', 'Cancel']);
-  options.children[1].children[0].children[0].checked = true; options.children[1].children[1].children[0].checked = true;
+  options.children[1].children[0].children[0].checked = true; options.children[1].children[1].children[0].checked = true; options.children[1].children[3].children[0].checked = true;
   footer.children[1].click();
   await running;
   assert.equal(dialog(), undefined);
-  assert.deepEqual(workbench.events.filter(event => event[0] === 'command' && /^editor\.action\.|rearrange/u.test(event[1])).map(event => event[1]),
-    ['editor.action.organizeImports', 'rocketbrain.java.rearrangeCode', 'editor.action.formatSelection']);
+  assert.deepEqual(workbench.events.filter(event => event[0] === 'command' && /^editor\.action\.|rearrange|LineBreaks/u.test(event[1])).map(event => event[1]),
+    ['editor.action.organizeImports', 'rocketbrain.java.rearrangeCode', 'rocketbrain.java.dropLineBreaks', 'editor.action.formatSelection', 'rocketbrain.java.dropLineBreaks']);
+  // The box counts for this layout alone, also when no line has changed and nobody asks the formatter.
+  assert.deepEqual(workbench.events.filter(event => event[1] === 'rocketbrain.java.dropLineBreaks').map(event => event[2]), [true, false]);
   assert.equal(focused, 1);
   // Without a selection the whole file is chosen; Optimize imports keeps its last state.
   selected = false;
@@ -68,12 +70,12 @@ test('Reformat File opens the recorded dialog and runs the chosen scope', async 
   running = open();
   await flush();
   assert.deepEqual(choices(dialog().children[1]), [['Only changes uncommitted to VCS', 'on'], ['Selected text', 'off'], ['Whole file', 'checked']]);
-  assert.deepEqual([0, 1].map(index => dialog().children[2].children[1].children[index].children[0].checked), [true, true]);
+  assert.deepEqual([0, 1, 3].map(index => dialog().children[2].children[1].children[index].children[0].checked), [true, true, true]);
   dialog().children[1].children[1].children[0].checked = true;
   dialog().children[1].children[3].children[0].checked = false;
   dialog().children[3].children[1].click();
   await running;
-  assert.equal(workbench.events.filter(event => event[0] === 'command').at(-1)[1], 'editor.action.formatChanges');
+  assert.deepEqual(workbench.events.filter(event => event[0] === 'command').slice(-2).map(event => event[1]), ['editor.action.formatChanges', 'rocketbrain.java.dropLineBreaks']);
   assert.equal(workbench.events.filter(event => event[1] === 'rocketbrain.java.rearrangeCode').length, 1, 'lines that changed are not rearranged');
   // Cancel runs nothing.
   const before = workbench.events.length;

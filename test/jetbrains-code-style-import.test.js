@@ -126,3 +126,31 @@ test('failed import restores earlier selected settings', async t => {
   assert.equal(vscode.values.get('editor.insertSpaces'), false);
   assert.equal(vscode.values.has('editor.tabSize'), false);
 });
+
+test('the code style of the project is a source, and the indents of Java join what the language has', async t => {
+  const root = path.dirname(await fixture(t, '')), file = path.join(root, '.idea', 'codeStyles', 'Project.xml');
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  await fs.writeFile(file, `<component name="ProjectCodeStyleConfiguration"><code_scheme name="Project" version="173"><JavaCodeStyleSettings><option name="CLASS_COUNT_TO_USE_IMPORT_ON_DEMAND" value="99" /></JavaCodeStyleSettings>
+    <codeStyleSettings language="JAVA"><option name="BRACE_STYLE" value="2" /><indentOptions><option name="INDENT_SIZE" value="2" /></indentOptions></codeStyleSettings></code_scheme></component>`);
+  const vscode = fakeVSCode(file, new Map([['[java]', { 'editor.wordWrap': 'on', 'editor.tabSize': 8 }], ['rocketbrain.java.codeStyle', { ELSE_ON_NEW_LINE: true }]]));
+  vscode.workspace.workspaceFolders = [{ name: 'shop', uri: { scheme: 'file', fsPath: root } }, { name: 'other', uri: { scheme: 'file', fsPath: path.join(root, 'none') } }];
+  const importer = createJetBrainsCodeStyleImport(vscode, { env: {}, platform: 'win32' }), [source, ...rest] = await importer.sources();
+  assert.deepEqual([source.label, source.older, rest], ['Project shop', false, []]);
+  const preview = await importer.previewProfile(source.id), expected = [['rocketbrain.java.codeStyle', { CLASS_COUNT_TO_USE_IMPORT_ON_DEMAND: 99, BRACE_STYLE: 2 }], ['[java]', { 'editor.wordWrap': 'on', 'editor.tabSize': 4, 'editor.indentSize': 2 }]];
+  assert.deepEqual(preview.entries.map(item => [item.key, item.value, item.changed]), expected.map(item => [...item, true]));
+  await importer.apply(preview.token, expected.map(([key]) => key)); assert.deepEqual(vscode.updates, expected);
+});
+
+test('what a scheme does not say of Java goes back to the usual of the IDE', async t => {
+  const root = path.dirname(await fixture(t, '')), file = path.join(root, '.idea', 'codeStyles', 'Project.xml'); await fs.mkdir(path.dirname(file), { recursive: true });
+  const previewOf = async (scheme, there) => {
+    await fs.writeFile(file, `<component name="ProjectCodeStyleConfiguration"><code_scheme name="Project" version="173">${scheme}</code_scheme></component>`); const vscode = fakeVSCode(file, new Map(Object.entries(there))); vscode.workspace.workspaceFolders = [{ name: 'shop', uri: { scheme: 'file', fsPath: root } }];
+    const importer = createJetBrainsCodeStyleImport(vscode, { env: {}, platform: 'win32' }), [source] = await importer.sources(), preview = await importer.previewProfile(source.id); await importer.apply(preview.token, preview.entries.map(item => item.key)); return vscode.updates;
+  };
+  const old = { 'rocketbrain.java.codeStyle': { BRACE_STYLE: 2 }, '[java]': { 'editor.wordWrap': 'on', 'editor.tabSize': 8, 'editor.indentSize': 2, 'editor.insertSpaces': false } }, usual = { 'editor.wordWrap': 'on', 'editor.tabSize': 4, 'editor.indentSize': 4, 'editor.insertSpaces': true };
+  assert.deepEqual(await previewOf('', old), [['rocketbrain.java.codeStyle', {}], ['[java]', usual]]);
+  assert.deepEqual(await previewOf('<codeStyleSettings language="JAVA"><indentOptions><option name="INDENT_SIZE" value="3" /></indentOptions></codeStyleSettings>', old), [['[java]', { ...usual, 'editor.indentSize': 3 }], ['rocketbrain.java.codeStyle', {}]]);
+  // The indents of other languages aren't those of Java.
+  assert.deepEqual(await previewOf('<option name="OTHER_INDENT_OPTIONS"><value><option name="INDENT_SIZE" value="2" /></value></option>', {}), [['editor.tabSize', 2], ['[java]', { 'editor.tabSize': 4 }]]);
+  assert.deepEqual(await previewOf('', {}), []);
+});

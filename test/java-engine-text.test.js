@@ -71,6 +71,12 @@ test('a file that was only opened follows the disk no longer than the editor doe
   isSame(run, document); isSame(run, other); assert.deepEqual(run.said, ['didOpen', 'didOpen', 'didChange whole', 'didChange piece']);
 });
 
+test('a new layout of a long file goes to the engine as the whole text, a small one in its pieces', async t => {
+  const run = await shop(t), document = run.show('Till.java', `class Till {\n${'  int coin;\n'.repeat(1200)}  /* a */ /* a */\n}\n`); run.edit(document, 'class Till', 'class Box'); await run.quiet(); run.said.length = 0;
+  run.editAll(document, '/* a */', '/* b */'); run.editAll(document, '  int', '    int'); run.edit(document, 'coin', 'coins'); await run.quiet();
+  isSame(run, document); assert.deepEqual(run.said.map(item => item.split(' ').length > 3 ? 'many pieces' : item).filter(item => item !== 'didChange piece piece'), ['didChange whole', 'didChange piece']);
+});
+
 test('who types on while a save is written has the text of the editor in the engine, not that of the file', async t => {
   const run = await shop(t), document = run.show('Till.java'); run.edit(document, 'coins', 'coin'); await run.quiet();
   // Nothing follows the save here: the engine has to get the text all the same.

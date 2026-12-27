@@ -193,9 +193,11 @@ test('the bundle script takes a new folder named java-engine', () => {
 const host = process.env.ROCKETBRAIN_JAVA_ENGINE_HOST;
 const real = { skip: host ? false : 'set ROCKETBRAIN_JAVA_ENGINE_HOST to the folder that holds java-engine', timeout: 180000 };
 
-test('the folder holds the inspections compiled for its engine and these sources', real, async t => {
-  const { INSPECTOR_FOLDER, prepareInspector } = require('../src/inspections/java-inspector'), found = bundledEngine.readBundledEngine(path.resolve(host)), own = folder(t);
-  const classes = (await prepareInspector(found, own)).at(-1); assert.equal(path.dirname(classes), path.join(found.root, INSPECTOR_FOLDER)); assert.ok(fs.existsSync(path.join(classes, 'Inspector.class')));
+test('the folder holds the inspections and the layout compiled for its engine and these sources', real, async t => {
+  const { INSPECTOR_FOLDER, prepareInspector } = require('../src/inspections/java-inspector'), { LAYOUT_FOLDER, prepareLayout } = require('../src/java/java-layout'), found = bundledEngine.readBundledEngine(path.resolve(host)), own = folder(t);
+  for (const [prepare, name, main] of [[prepareInspector, INSPECTOR_FOLDER, 'Inspector.class'], [prepareLayout, LAYOUT_FOLDER, 'JavaLayout.class']]) {
+    const classes = (await prepare(found, own)).at(-1); assert.equal(path.dirname(classes), path.join(found.root, name)); assert.ok(fs.existsSync(path.join(classes, main)));
+  }
   assert.deepEqual(fs.readdirSync(own), [], 'nothing is compiled a second time');
 });
 

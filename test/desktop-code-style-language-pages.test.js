@@ -121,7 +121,7 @@ test('Tabs and Indents belongs to the language of the page', async () => {
   view.set(view.control('Tab size:'), '8');
   assert.equal(view.control('Indent:').value, '4');
   view.set(view.boxed('Use tab character'), true);
-  assert.match(view.preview().find(line => line.includes('limit')), /^·{4}private/, 'four columns are less than a tab of eight');
+  assert.match(view.preview().find(line => line.includes('rows')), /^·{4}private/, 'four columns are less than a tab of eight');
   await view.apply();
   assert.deepEqual(view.writes, [['[java]editor.tabSize', 8], ['[java]editor.indentSize', 4], ['[java]editor.insertSpaces', false]].sort((a, b) => view.writes.findIndex(w => w[0] === a[0]) - view.writes.findIndex(w => w[0] === b[0])));
   assert.equal(view.values.has('editor.tabSize'), false, 'the value for every file stays');

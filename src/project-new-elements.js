@@ -6,6 +6,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { contained, physicalDirectory, validIdentifier } = require('./java/file-templates');
+const { codeStyleOf } = require('./java/code-style-vscode');
 const { validResourceName, withSqlEnding } = require('./desktop-new-resource');
 const { tellCreated } = require('./made-files');
 const { BUILTIN, listTemplates, predefinedVariables, renderTemplate, unknownVariables } = require('./file-code-templates');
@@ -163,8 +164,8 @@ function registerNewElements(context, vscode, { project, projectView, getMode, f
     if (!asked) return undefined;
     Object.assign(values, asked);
     const made = renderTemplate(template, values, includes);
-    // A built-in text already has its form; one the user changed is put into the code style of its file type.
-    return wanted.json ? { text: yamlAsJson(made.text) } : { ...made, reformat: template.changed === true && template.reformat };
+    // A built-in text already has the usual form; one the user changed is put into the code style of its file type.
+    return wanted.json ? { text: yamlAsJson(made.text) } : { ...made, reformat: template.changed === true && template.reformat, isStyled: template.reformat };
   }
   async function ensureDirectories(from, parts) {
     let current = await physicalDirectory(from);
@@ -192,6 +193,7 @@ function registerNewElements(context, vscode, { project, projectView, getMode, f
     refresh();
     const uri = vscode.Uri.file(file);
     tellCreated(vscode, [uri]);
+    reformat ||= content.isStyled === true && path.extname(file).toLowerCase() === '.java' && Object.keys(codeStyleOf(vscode, { uri, languageId: 'java' })).length > 0;
     if (!open && !reformat) return uri;
     const document = await vscode.workspace.openTextDocument(uri);
     if (!open) { await formatted(document); return uri; }

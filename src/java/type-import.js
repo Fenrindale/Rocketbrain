@@ -3,6 +3,7 @@
 const {lexJava,rangeAt}=require('../spring/java');
 const {validIdentifier}=require('./file-templates');
 const {editedText}=require('./refactoring');
+const {importEdits}=require('./import-layout');
 
 const UNDEFINED_TYPE='16777218';
 const NOT_RESOLVED=new Set(['compiler.err.cant.resolve.location','compiler.err.cant.resolve']);
@@ -44,7 +45,6 @@ function typeImportDraft(text,selection,fqn,occurrences,{staticMember=false}={})
   if(!qualified(fqn)||fqn.split('.').at(-1)!==selection.name)throw Error(staticMember?'Select a matching qualified Java static member.':'Select a matching qualified Java type.');
   const {tokens,issues}=lexJava(text);
   if(issues.length||!tokens.length)throw Error('Resolve ambiguous Java source tokens before adding an import.');
-  const eol=text.includes('\r\n')?'\r\n':'\n';
   let at=0,previous;
   while(['package','import'].includes(tokens[at]?.text)) {
     const start=at++;
@@ -56,25 +56,13 @@ function typeImportDraft(text,selection,fqn,occurrences,{staticMember=false}={})
     }
     previous=tokens[at++];
   }
-  let insertion=previous?.end??tokens[0].start;
-  if(insertion>selection.start)throw Error('Select an unresolved type outside the package and import declarations.');
-  let replacement='import '+(staticMember?'static ':'')+fqn+';'+eol;
-  if(previous) {
-    const nextLine=text.indexOf('\n',insertion);
-    const lineTail=nextLine<0?text.slice(insertion):text.slice(insertion,nextLine);
-    if(nextLine>=0&&/^[ \t\r]*(?:\/\*[^\r\n]*?\*\/[ \t\r]*)*(?:\/\/[^\r\n]*)?\r?$/.test(lineTail))insertion=nextLine+1;
-    else {
-      if(/\/\*/.test(lineTail))throw Error('Place a multiline import comment on its own line before adding an import.');
-      replacement=eol+replacement;
-    }
-  } else {
-    const prefix=text.slice(0,insertion),comments=[...prefix.matchAll(/\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g)];
-    const attached=comments.at(-1);
-    if(attached?.[0].startsWith('/**')&&!prefix.slice(attached.index+attached[0].length).trim())insertion=attached.index;
-    replacement+=eol;
-  }
-  const edit={range:rangeAt(text,insertion,insertion),newText:replacement};
-  const map=span=>({start:span.start+replacement.length,end:span.end+replacement.length});
+  if((previous?.end??tokens[0].start)>selection.start)throw Error('Select an unresolved type outside the package and import declarations.');
+  const [made]=importEdits(text,[{name:fqn,isStatic:staticMember}]);
+  if(!made)throw Error(staticMember?'The selected static member is already imported.':'The selected Java type is already imported.');
+  const {start,end,text:replacement}=made;
+  if(end>selection.start)throw Error('Select an unresolved type outside the package and import declarations.');
+  const edit={range:rangeAt(text,start,end),newText:replacement},moved=replacement.length-(end-start);
+  const map=span=>({start:span.start+moved,end:span.end+moved});
   return {edit,text:editedText(text,[edit]),selection:map(selection),occurrences:occurrences.map(map)};
 }
 

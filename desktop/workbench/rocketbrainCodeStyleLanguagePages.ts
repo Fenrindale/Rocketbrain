@@ -1,5 +1,6 @@
 import { codeStyleHeader, codeStyleTabStrip, optionKeys } from './rocketbrainCodeStylePage.js';
 import { createDatabaseMiscPage, type MiscRow } from './rocketbrainDatabaseMiscPages.js';
+import { createJavaStyleParts, javaStyleSettings, withJavaStyle } from './rocketbrainJavaCodeStyle.js';
 import { createSqlPreview, sqlChoiceName, sqlCodeStyleTables, sqlEndedBy, sqlRowValue, type SqlPreviewContext } from './rocketbrainSqlCodeStylePage.js';
 // BEGIN ROCKETBRAIN CODE STYLE LANGUAGE PAGES
 // The language pages under Editor > Code Style as recorded in IntelliJ IDEA 2026.3 and DataGrip 2026.3 (orig-idea and
@@ -8,7 +9,8 @@ import { createSqlPreview, sqlChoiceName, sqlCodeStyleTables, sqlEndedBy, sqlRow
 // preview at the right. The preview code is Rocketbrain's own.
 // Tabs and Indents changes the editor settings of the page's languages ("[java]": editor.tabSize and so on). JavaScript, TypeScript, CSS
 // and HTML rows that Code OSS's formatters have a setting for change that setting; where one setting stands behind several rows, the rows
-// change together. The other rows show the recorded value and are disabled.
+// change together. The rows of Java that its formatter knows change one setting (rocketbrainJavaCodeStyle.ts). The other rows show the
+// recorded value and are disabled.
 
 export interface StyleTab {
 	// split: where the preview starts. options: the lines of an option table, boxes: those of a tree of boxes ("- " marks the depth, [x]
@@ -1584,7 +1586,7 @@ export const languageStyleId = (path: string): string => `code-style:${path}`;
 export const languageStyleCatalog = () => [
 	...languageStylePages.map(page => ({ id: languageStyleId(page.path), path: ['Editor', 'Code Style', ...page.path.split(' > ')], ...page.mode ? { mode: page.mode } : {}, language: page.languages[0],
 		text: page.tabs.map(tab => [tab.name, tab.options ?? '', tab.boxes ?? '', ...[...tab.rows?.(600) ?? [], ...tab.below?.(600) ?? []].map(row => 'text' in row ? row.text : '')].join(' ')).join(' '),
-		settings: Object.entries(styleSettings[page.path] ?? {}).map(([row, setting]) => ({ key: setting.key, label: row.split('|').at(-1)! }))
+		settings: page.path === 'Java' ? [{ key: javaCodeStyleKey, label: 'Code style of Java' }] : Object.entries(styleSettings[page.path] ?? {}).map(([row, setting]) => ({ key: setting.key, label: row.split('|').at(-1)! }))
 			.filter((item, at, all) => all.findIndex(other => other.key === item.key) === at) })),
 	...sqlDialectPages.map(page => ({ id: languageStyleId(`SQL > ${page.name}`), path: ['Editor', 'Code Style', 'SQL', page.name], mode: 'database' as const, language: undefined, text: '', settings: [] as { key: string; label: string }[] })),
 ];
@@ -1633,6 +1635,7 @@ const attributeWraps: readonly (readonly [name: string, plain: string, aligned: 
 const attributeWrap = (value: unknown) => attributeWraps.find(([, plain, aligned]) => value && (value === plain || value === aligned)) ?? attributeWraps[1];
 const attributesAligned = (value: unknown) => attributeWraps.some(([, , aligned]) => aligned && aligned === value);
 const wholeNumber = (text: string, current: unknown) => /^\d{1,4}$/.test(text.trim()) ? Number(text) : current;
+const javaCodeStyleKey = 'rocketbrain.java.codeStyle';
 const styleSettings: Record<string, Record<string, StyleSetting>> = {
 	'JavaScript': scriptStyle('javascript'), 'TypeScript': scriptStyle('typescript'),
 	'HTML': {
@@ -1651,7 +1654,13 @@ const styleSettings: Record<string, Record<string, StyleSetting>> = {
 	},
 };
 export const languageStyleLanguages = languageStylePages.flatMap(page => page.languages);
-export const languageStyleKeys = [...new Set(Object.values(styleSettings).flatMap(page => Object.values(page).map(setting => setting.key)))];
+export const languageStyleKeys = [javaCodeStyleKey, ...new Set(Object.values(styleSettings).flatMap(page => Object.values(page).map(setting => setting.key)))];
+let javaRows: ReturnType<typeof javaStyleSettings> | undefined;
+const javaSettings = () => javaRows ??= javaStyleSettings(languageStylePages.find(page => page.path === 'Java')!.tabs.map(({ name, rows, options, boxes }) => ({ name, rows: [
+	...(rows?.(600) ?? []).flatMap(row => row.kind === 'box' ? [{ group: '', label: row.text, box: row.checked }] : row.kind === 'field' || row.kind === 'combo' ? [{ group: '', label: row.text, value: row.value }] : []),
+	...styleOptions(options ?? boxes ?? '').filter(option => option.box !== undefined || option.value !== undefined).map(option => ({ ...option, group: option.parent })),
+] })));
+const settingsOf = (path: string): Record<string, StyleSetting> => path === 'Java' ? javaSettings() : styleSettings[path] ?? {};
 
 // The preview of a script: the code the formatter would leave with the settings above.
 const scriptLines = (types: boolean) => (value: (key: string) => unknown): string[] => {
@@ -1689,11 +1698,6 @@ const sheetLines = (value: (key: string) => unknown): string[] => {
 };
 // The other previews: a tab at the start of a line is one Indent.
 const styleSamples: Record<string, readonly string[] | ((value: (key: string) => unknown) => string[])> = {
-	'Java': ['package shelves;', '', 'import java.util.ArrayList;', 'import java.util.List;', '', '/**', ' * Counts the books that stand on a shelf.', ' *', ' * @param <T> what stands on it', ' */',
-		'public class Shelf<T extends Book> {', '\tprivate final List<T> books = new ArrayList<>();', '\tprivate int limit = 40;', '', '\t@Override', '\tpublic String toString() {',
-		'\t\treturn "shelf of " + books.size();', '\t}', '', '\tpublic int add(T book, int copies) throws FullShelfException {', '\t\tif (books.size() + copies > limit) {',
-		'\t\t\tthrow new FullShelfException(limit);', '\t\t} else {', '\t\t\tfor (int i = 0; i < copies; i++) {', '\t\t\t\tbooks.add(book);', '\t\t\t}', '\t\t}',
-		'\t\tint[] widths = {3, 5, 8};', '\t\treturn limit > 10 ? widths[0] : widths[2];', '\t}', '}'],
 	'Kotlin': ['package shelves', '', 'import kotlin.math.max', '', 'class Shelf<T : Book>(private val limit: Int) {', '\tprivate val books = mutableListOf<T>()', '',
 		'\t/** Adds a book unless the shelf is full. */', '\tfun add(book: T, copies: Int = 1): Boolean {', '\t\tif (books.size + copies > limit) return false', '\t\trepeat(copies) { books += book }',
 		'\t\treturn true', '\t}', '', '\tfun widest(sizes: List<Int>) = sizes.fold(0) { best, size -> max(best, size) }', '', '\tfun describe() = when (books.size) {', '\t\t0 -> "empty"',
@@ -1768,7 +1772,8 @@ interface LanguageStyleContext extends SqlPreviewContext {
 interface StyleState { tab: string; folded: Set<string>; selected: Map<string, string> }
 interface StyleEntry { id: string; group: string; folds: boolean; element: HTMLElement; control?: HTMLElement }
 
-export function createLanguageStylePages(host: any, ctx: LanguageStyleContext) {
+export function createLanguageStylePages(host: any, given: LanguageStyleContext) {
+	const ctx = withJavaStyle(given, javaSettings()), javaParts = createJavaStyleParts(host, ctx);
 	const element = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string): HTMLElementTagNameMap[K] => host.element(tag, className);
 	const said = (tag: 'span' | 'div', className: string, text: string) => { const item = element(tag, className); item.textContent = text; return item; };
 	const fixedBox = (label: string, checked: boolean, className: string) => {
@@ -1796,7 +1801,7 @@ export function createLanguageStylePages(host: any, ctx: LanguageStyleContext) {
 		if (dialect) { renderDialect(dialect); return true; }
 		const page = languageStylePages.find(item => id === languageStyleId(item.path));
 		if (!page) return false;
-		const row = Object.entries(styleSettings[page.path] ?? {}).find(([, setting]) => setting.key === settingKey)?.[0];
+		const row = Object.entries(settingsOf(page.path)).find(([, setting]) => setting.key === settingKey)?.[0];
 		if (row) stateOf(page).tab = row.split('|')[0];
 		render(page);
 		return true;
@@ -1820,7 +1825,7 @@ export function createLanguageStylePages(host: any, ctx: LanguageStyleContext) {
 	const render = (page: StylePage) => {
 		const state = stateOf(page), tabs = tabsOf(page), tab = tabs.find(item => item.name === state.tab) ?? tabs[0];
 		const { root, header } = frame(page.path.replaceAll(' > ', ' › '), Boolean(tab.name));
-		const language = page.languages[0], settings = Object.fromEntries(Object.entries(styleSettings[page.path] ?? {}).filter(([, setting]) => ctx.available(setting.key)));
+		const language = page.languages[0], settings = Object.fromEntries(Object.entries(settingsOf(page.path)).filter(([, setting]) => ctx.available(setting.key)));
 		const tabSize = () => Number(language ? ctx.languageValue(language, 'editor.tabSize') : undefined) || 4;
 		// Indent follows Tab size until it has a value of its own.
 		const indentSize = () => { const own = language ? ctx.languageValue(language, 'editor.indentSize') : undefined; return typeof own === 'number' ? own : tabSize(); };
@@ -1854,6 +1859,7 @@ export function createLanguageStylePages(host: any, ctx: LanguageStyleContext) {
 		const width = (body.clientWidth || 603) - 26;
 		// The rows of a form with the settings behind them.
 		const bind = (row: MiscRow): MiscRow => {
+			if (row.kind === 'table' && page.path === 'Java' && ctx.available(javaCodeStyleKey)) return javaParts.importTable(row, stage) ?? row;
 			if (row.kind !== 'box' && row.kind !== 'field' && row.kind !== 'combo') return row;
 			if (language && row.kind === 'box' && row.text === 'Use tab character') return { ...row, setting: { key: 'editor.insertSpaces', invert: true } };
 			if (language && row.kind === 'field' && (row.text === 'Tab size:' || row.text === 'Indent:')) return { ...row, setting: { key: row.text === 'Indent:' ? 'editor.indentSize' : 'editor.tabSize',
@@ -1908,14 +1914,16 @@ export function createLanguageStylePages(host: any, ctx: LanguageStyleContext) {
 
 		function codePreview() {
 			const pane = preview(' rb-style-preview');
-			const fill = () => fillPreview(pane, page.path, value, indentSize(), tabSize(), spaces());
+			const { [page.path]: sample = [] } = styleSamples, fill = page.path === 'Java' ? () => javaParts.fillPreview(tab.name, { tabSize: tabSize(), indentSize: indentSize(), spaces: spaces() },
+				(lines, { indentSize, tabSize, spaces }) => fillPreview(pane, page.path, lines, indentSize, tabSize, spaces))
+				: () => fillPreview(pane, page.path, typeof sample === 'function' ? sample(value) : sample, indentSize(), tabSize(), spaces());
 			fill(); synced.push(fill);
 			return pane;
 		}
 	};
 
-	const fillPreview = (pane: HTMLElement, path: string, value: (key: string) => unknown, indent: number, tabSize: number, spaces: boolean) => {
-		const sample = styleSamples[path] ?? [], lines = typeof sample === 'function' ? sample(value) : sample, syntax = styleSyntax[path];
+	const fillPreview = (pane: HTMLElement, path: string, lines: readonly string[], indent: number, tabSize: number, spaces: boolean) => {
+		const syntax = styleSyntax[path];
 		pane.replaceChildren(...lines.map((line, at) => {
 			const row = element('div', 'rb-sql-preview-line'); row.setAttribute('data-line', String(at + 1));
 			const levels = /^\t*/.exec(line)![0].length, columns = levels * indent, code = line.slice(levels);
@@ -1987,6 +1995,15 @@ export function createLanguageStylePages(host: any, ctx: LanguageStyleContext) {
 					show(); shown.push(show); controls.set(found.key, select);
 					select.addEventListener('change', () => stage(found.key, names[select.value])); select.addEventListener('keydown', event => event.stopPropagation());
 					control = cell = select;
+				} else if (found?.read && found.write) {
+					const { key, read, write } = found, input = element('input', 'rb-sql-option-select rb-style-option-input'); input.type = 'text'; input.setAttribute('aria-label', option.label); input.tabIndex = -1;
+					const show = () => { if (input.ownerDocument?.activeElement !== input) { input.value = read(value(key)); input.setAttribute('aria-invalid', 'false'); } };
+					show(); shown.push(show); controls.set(key, input);
+					// Without a value of its own a margin is that of the page Code Style.
+					input.placeholder = option.label === 'Hard wrap at:' ? `Default: ${value('editor.wordWrapColumn') ?? 120}` : option.value ?? '';
+					input.addEventListener('input', () => { const text = input.value.trim(), next = write(text, value(key)); stage(key, next); input.setAttribute('aria-invalid', String(read(next) !== text)); });
+					input.addEventListener('blur', show); input.addEventListener('keydown', event => event.stopPropagation());
+					control = cell = input;
 				} else if (option.value !== undefined) {
 					cell = said('span', 'rb-sql-option-value', option.value); cell.setAttribute('aria-disabled', 'true');
 					if (option.choices) cell.title = option.choices.join(', ');

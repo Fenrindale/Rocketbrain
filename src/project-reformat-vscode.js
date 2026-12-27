@@ -91,7 +91,7 @@ function createFileSteps(vscode, { isDisposed }) {
     const heard = await hearEngines(document.uri, ['textDocument/codeAction', 'codeAction/resolve'], () => vscode.commands.executeCommand('vscode.executeCodeActionProvider', document.uri,
       new vscode.Range(0, 0, document.lineCount, 0), kind, 1));
     const action = await answered(document, (heard.answer ?? []).find(item => item && !item.disabled && (item.edit || item.command)), heard);
-    if (action?.edit) return apply(action.edit);
+    if (action?.edit) return action.edit.size === 0 ? false : apply(action.edit);
     if (action?.command?.command) { await vscode.commands.executeCommand(action.command.command, ...action.command.arguments ?? []); return true; }
     return false;
   }

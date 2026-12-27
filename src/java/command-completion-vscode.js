@@ -163,8 +163,8 @@ function registerJavaCommandCompletion(vscode, { java, isActive = () => true }) 
     if (row === 'reformat') {
       const code = C.formatted(place); if (!code) return undefined; const first = text.lastIndexOf('\n', code.start - 1) + 1, asked = range(text.slice(first, code.start).trim() ? code.start : first, code.end);
       // The editor answers with nothing where the engine failed, where none is up and where there is nothing to change. The last is no failure.
-      const { answer: found, failure } = await askEditor(document.uri, ['textDocument/rangeFormatting'], () => execute('vscode.executeFormatRangeProvider', document.uri, asked, options));
-      const reason = found?.length ? undefined : failure ?? await missingEngine(vscode, true); if (reason) throw Error(reason); if (document.getText() !== text) return undefined; const made = C.formatEdits(text, at, place, (found ?? []).map(edit => [document.offsetAt(edit.range.start), document.offsetAt(edit.range.end), edit.newText])); return write(made.edits, [made.caret, made.caret]);
+      const { answer: found, failure, isAnswered } = await askEditor(document.uri, ['textDocument/rangeFormatting'], () => execute('vscode.executeFormatRangeProvider', document.uri, asked, options));
+      const reason = found?.length ? undefined : failure ?? (isAnswered ? undefined : await missingEngine(vscode, true)); if (reason) throw Error(reason); if (document.getText() !== text) return undefined; const made = C.formatEdits(text, at, place, (found ?? []).map(edit => [document.offsetAt(edit.range.start), document.offsetAt(edit.range.end), edit.newText])); return write(made.edits, [made.caret, made.caret]);
     }
     if (row.startsWith('surround:')) {
       const made = C.surroundOf(text, place, row.slice(9), { step: stepAt(C.asRead(text, place), (place.statement ?? place).start, options) }); if (!await write(made.edits, made.select) || !made.isNamed) return undefined;

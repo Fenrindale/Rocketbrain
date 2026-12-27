@@ -6,6 +6,9 @@ const path = require('node:path');
 const yauzl = require('yauzl');
 const { SaxesParser } = require('saxes');
 const { readDataGripZipComponents } = require('./jetbrains-datagrip-zip');
+const { SECTION: JAVA_STYLE } = require('./java/code-style');
+const JAVA = '[java]';
+const { schemeReader } = require('./java/code-style-files');
 
 const MAX_ARCHIVE_BYTES = 16 * 1024 * 1024;
 const MAX_EXPANDED_BYTES = 32 * 1024 * 1024;
@@ -25,6 +28,23 @@ const inside = (root, target) => {
     relative !== '..' && !relative.startsWith('..' + path.sep));
 };
 const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
+
+/** The settings of Java in a scheme: its style, and its indents, which the editor needs as well. */
+function javaEntries({ style, indents: { INDENT_SIZE, TAB_SIZE, USE_TAB_CHARACTER: tabs } }) {
+  // A scheme names only what differs from the usual width of 4.
+  const [size, tabSize] = [INDENT_SIZE, TAB_SIZE].map(value => value >= 1 && value <= 32 ? value : undefined);
+  const indents = { ...size || tabSize ? { 'editor.tabSize': tabSize ?? 4, 'editor.indentSize': size ?? 4 } : {}, ...tabs === undefined ? {} : { 'editor.insertSpaces': !tabs } };
+  return [...Object.keys(style).length ? [{ key: JAVA_STYLE, value: style, label: 'Code style of Java' }] : [], ...Object.keys(indents).length ? [{ key: JAVA, value: indents, isPart: true, label: 'Indents of Java' }] : []];
+}
+
+/** What is there for Java that a scheme doesn't have goes back to the usual, as in the IDE that has this scheme. entries: those of the scheme; valueOf: the value of a setting that is there. */
+function withUsualJava(entries, valueOf) {
+  const all = [...entries], given = all.find(item => item.key === JAVA), before = valueOf(JAVA) ?? {}, others = Object.fromEntries(all.map(item => [item.key, item.value])), usual = {};
+  if (!(JAVA_STYLE in others) && Object.keys(valueOf(JAVA_STYLE) ?? {}).length) all.push({ key: JAVA_STYLE, value: {}, label: 'Code style of Java' });
+  for (const [key, value] of Object.entries({ 'editor.tabSize': 4, 'editor.indentSize': 4, 'editor.insertSpaces': true })) if (given?.value[key] === undefined && ![undefined, value].includes(before[key] ?? others[key] ?? valueOf(key))) usual[key] = value;
+  if (!Object.keys(usual).length) return all; if (!given) return [...all, { key: JAVA, value: usual, isPart: true, label: 'Indents of Java' }];
+  return all.map(item => item === given ? { ...item, value: { ...usual, ...item.value } } : item);
+}
 
 // The options of SQL in a scheme, by the names that src/db/sql-layout/options.js has for them.
 const sqlOption = names => {
@@ -59,7 +79,7 @@ function parseGlobalCodeStyleXml(bytes) {
   }
   const text = decoder.decode(bytes);
   const parser = new SaxesParser({ xmlns: false });
-  const stack = [], values = new Map(), sql = new Map();
+  const stack = [], values = new Map(), sql = new Map(), java = schemeReader();
   let nodes = 0, rootSeen = false;
   parser.on('doctype', () => { throw Error('Code style XML cannot contain a document type.'); });
   parser.on('error', () => { throw Error('The code style XML is not well formed.'); });
@@ -77,7 +97,7 @@ function parseGlobalCodeStyleXml(bytes) {
     } else if (tag.name === 'option' && stack.length > 1 && typeof name === 'string' && typeof value === 'string') {
       const place = sqlOption(stack.slice(1)); if (place !== undefined) sql.set(place + name, value);
     }
-    stack.push({ name: tag.name, optionName: name, language });
+    java.open(tag, stack); stack.push({ name: tag.name, optionName: name, language });
   });
   parser.on('closetag', () => { stack.pop(); });
   parser.write(text).close();
@@ -93,7 +113,7 @@ function parseGlobalCodeStyleXml(bytes) {
   if (/^\d{1,2}$/u.test(width || '') && Number(width) >= 1 && Number(width) <= 16) {
     entries.push({ key: 'editor.tabSize', value: Number(width), label: 'Default indent width' });
   }
-  return [...entries, ...sqlEntries(sql)];
+  return [...entries, ...sqlEntries(sql), ...javaEntries(java.end())];
 }
 
 async function discoverJetBrainsProfiles({ fileSystem = fs, env = process.env,
@@ -164,7 +184,7 @@ async function readProfileCodeStyle(profile, fileSystem = fs) {
     throw Error('The selected IDE code style changed or exceeds 1 MiB.');
   }
   const bytes = await fileSystem.readFile(file);
-  return { fingerprint: sha(bytes), entries: parseGlobalCodeStyleXml(bytes),
+  return { fingerprint: sha(bytes), entries: parseGlobalCodeStyleXml(bytes), isScheme: true,
     source: profile.label + ' · ' + selected };
 }
 
@@ -286,7 +306,7 @@ async function readZipCodeStyle(file, fileSystem = fs) {
   const bytes = await fileSystem.readFile(file);
   if (bytes.length > MAX_ARCHIVE_BYTES) throw Error('The settings ZIP exceeds 16 MiB.');
   const result = await readCodeStylesFromZip(bytes);
-  return { fingerprint: sha(bytes), entries: result.entries,
+  return { fingerprint: sha(bytes), entries: result.entries, isScheme: Boolean(result.scheme),
     source: path.basename(file) + (result.scheme ? ' · ' + result.scheme : ' (no unambiguous code style)') };
 }
 
@@ -376,13 +396,13 @@ async function readZipComponentPreview(file, fileSystem = fs, own) {
     const reasons = [...new Set(entries.map(item => item.reason))];
     return ` ${entries.length} skipped: ${reasons.join('; ')}.`;
   };
-  return { fingerprint: sha(bytes), source: path.basename(file), entries: style.entries, database,
+  return { fingerprint: sha(bytes), source: path.basename(file), entries: style.entries, isScheme: Boolean(style.scheme), database,
     components: [...labels].filter(([id]) => kinds.has(id)).map(([id, label]) => ({
       id, label, supported: id === 'code-style' && style.entries.length > 0 ||
         id === 'global-data-sources' && database.sources.length > 0 ||
         id === 'drivers' && database.drivers.length > 0,
       note: id === 'code-style' && style.entries.length > 0
-        ? 'Only the default indent style and width can be imported.'
+        ? 'The default indents and the code style of Java and SQL can be imported.'
         : id === 'code-style' ? codeStyleUnavailable
           ? 'The Code Style XML is invalid or unsupported. Other components can be imported separately.'
           : 'No single default code style could be selected.'
@@ -396,6 +416,6 @@ async function readZipComponentPreview(file, fileSystem = fs, own) {
     })) };
 }
 
-module.exports = { parseGlobalCodeStyleXml, discoverJetBrainsProfiles,
+module.exports = { parseGlobalCodeStyleXml, withUsualJava, discoverJetBrainsProfiles,
   readProfileCodeStyle, readZipCodeStyle, readCodeStylesFromZip, readKeymapsFromZip,
   readZipComponentPreview };

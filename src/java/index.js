@@ -18,6 +18,8 @@ const { registerSpringFeatures } = require('./spring');
 const { registerJavaDebugger } = require('./debug');
 const { ACTIONS,namedAction,editorAnchor } = require('./extraction-actions');
 const { registerJavaFormatting } = require('./format-vscode');
+const { SECTION: CODE_STYLE } = require('./code-style');
+const { registerJavaLayout, withoutLayouts } = require('./java-layout-vscode');
 const { registerFileStructure } = require('./file-structure-vscode');
 const { resolveNullChecks, nullCheckUpdates } = require('./null-checks');
 const { configureNullChecks } = require('./null-checks-vscode');
@@ -45,6 +47,7 @@ const { createDefinitionTransportTrace } = require('./definition-transport-trace
 const { formatJavaNavigationTrace } = require('./navigation-diagnostics');
 const { createProjectAnalysisMonitor } = require('./project-analysis-core');
 const { registerBasicCompletionCycle, registerSecondBasicCompletion } = require('./second-basic-completion');
+const { ownImportsOf, registerOptimizeImports } = require('./optimize-imports-vscode');
 const { jdtCommand, markJdtCompletions, resolveJdtCompletion,
   runOriginalCompletionCommand, showParametersLater, bracketsLater } = require('./jdt-completion-acceptance');
 const { asksForCommands } = require('./command-completion-vscode');
@@ -783,6 +786,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
         initializationFailedHandler: () => false,
         middleware: {
           ...texts.middleware,
+          // Rocketbrain lays out Java itself. With two formatters the editor would ask which of them to take.
+          handleRegisterCapability: (params, register) => register(api.layout?.isOn ? withoutLayouts(params) : params),
           sendRequest: launch.annotationProcessing.lombok ? guardRenames(toEngine, id => javaText(id), { files: () => vscode.workspace.findFiles('**/*.java', '**/{node_modules,.git,.gradle}/**', 20000), wayTo: id => vscode.workspace.asRelativePath(vscode.Uri.parse(id), false) }) : toEngine,
           sendNotification: addresses?.told(told) ?? told,
           async provideCompletionItem(document, position, how, token, provide) {
@@ -870,10 +875,15 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
             return api.formatting.native(document,range,options,token,()=>next(document,range,options,token));
           },
           async provideCodeActions(document,range,context,token,provide) {
+            // Optimize Imports is Rocketbrain's own: the engine isn't kept waiting for.
+            if (desktop && context?.only?.value === 'source.organizeImports') return [];
             const version = document.version;
             const actions = await provide(document,range,askedContext(inspections,document,context,range),token);
+            // Those that come with their edits: the others get them when they are resolved. Optimize Imports is Rocketbrain's own.
+            const offered = desktop ? await Promise.all((offeredActions(document,range,actions) ?? []).filter(action => action.kind?.value !== 'source.organizeImports').map(action => ownImportsOf(vscode, action))) : offeredActions(document,range,actions);
+            if (api.layout && context?.triggerKind === vscode.CodeActionTriggerKind?.Invoke) for (const action of offered ?? []) await api.layout.laidAction(action);
             if (document.isClosed || document.version !== version || token.isCancellationRequested) return [];
-            return offeredActions(document,range,actions)?.map(action => {
+            return offered?.map(action => {
               const named = namedAction(action.kind?.value,action.title);
               if (!named || named !== ACTIONS.constant && (document.isDirty || range.isEmpty)) return action;
               const reviewed = new vscode.CodeAction(named === ACTIONS.constant ? 'Extract Java Constant…' : action.title,action.kind);
@@ -884,7 +894,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
           },
           async resolveCodeAction(item,token,resolve) {
             if (Object.values(ACTIONS).some(action => action.command === item.command?.command)) return item;
-            try { return await resolve(item,token); } catch (error) {
+            try { const resolved = await resolve(item,token), own = desktop ? await ownImportsOf(vscode, resolved) : resolved; return api.layout ? await api.layout.laidAction(own) : own; } catch (error) {
               // The editor drops this error without a word, and the chosen action would just do nothing.
               if (error?.message === NOT_DONE) vscode.window.setStatusBarMessage(NOT_DONE, 5000);
               throw error;
@@ -1500,6 +1510,16 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     return edits;
   }});
   subscriptions.push(api.formatting);
+  // The layout of Java as IntelliJ IDEA does it. Where it cannot answer, the engine lays out the code as before, if it is there.
+  if(desktop&&bundledEngine()&&context.globalStorageUri){
+    api.layout=registerJavaLayout(vscode,{engine:bundledEngine,storage:path.join(context.globalStorageUri.fsPath,'java-layout'),output,today:(document,range,options,token)=>{
+      const server=client;if(!server?.isRunning?.()||state.state!=='running')return undefined;
+      const {tabSize,insertSpaces}=options,textDocument=server.code2ProtocolConverter.asTextDocumentIdentifier(document);
+      return api.formatting.native(document,range,{tabSize,insertSpaces},token,async()=>server.protocol2CodeConverter.asTextEdits(await server.sendRequest(range?'textDocument/rangeFormatting':'textDocument/formatting',
+        {textDocument,options:{tabSize,insertSpaces},...(range&&{range:{start:{line:range.start.line,character:range.start.character},end:{line:range.end.line,character:range.end.character}}})},token),token));
+    }});
+    subscriptions.push(api.layout);
+  }
   api.constantRefactoring=(params,cancellation)=>refactoringRequest('java/getRefactorEdit',{
     command:'extractConstant',context:params,options:{tabSize:4,insertSpaces:true},commandArguments:[]
   },cancellation);
@@ -1657,6 +1677,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
   } catch (error) {
     output.appendLine(`Quick Definition command unavailable: ${error.message}`);
   }
+  if (desktop) subscriptions.push(registerOptimizeImports(vscode));
   // The auto-import hint over a class name the engine cannot resolve; the workbench draws it.
   try {
     subscriptions.push(require('./import-hint-vscode').registerImportHint(vscode,{java:api}));
@@ -1964,7 +1985,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     const sync=()=>{void serial(syncInspections).catch(error=>output.appendLine(error.message));};
     subscriptions.push(inspections.onDidChange(sync));
     // The same file tells the engine how Java is indented.
-    const styled=vscode.workspace.onDidChangeConfiguration?.(event=>{if(['tabSize','indentSize','insertSpaces'].some(name=>event.affectsConfiguration(`editor.${name}`,{languageId:'java'})))sync();});
+    const styled=vscode.workspace.onDidChangeConfiguration?.(event=>{if(event.affectsConfiguration(CODE_STYLE)||['tabSize','indentSize','insertSpaces','wordWrapColumn'].some(name=>event.affectsConfiguration(`editor.${name}`,{languageId:'java'})))sync();});
     if(styled)subscriptions.push(styled);
   }
   subscriptions.push(vscode.workspace.onDidChangeConfiguration(event=>{

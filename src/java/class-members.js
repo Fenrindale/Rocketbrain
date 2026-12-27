@@ -6,6 +6,7 @@
 
 const { javaFile, partsAround } = require('./java-syntax');
 const { changed, isName } = require('./introduce');
+const layout = require('./import-layout');
 const { packageOf } = require('./usage-target');
 
 const VISIBILITIES = ['public', 'protected', 'private'], COMMENT = /\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/gu;
@@ -260,26 +261,8 @@ function importsFor(own, ranges, { file: target, siblings = new Set(), moved = n
   if (isOpen) for (const item of imports) if (item.simple === '*') take(item.name, item.isStatic, '*');
   return { add: [...add.values()], conflicts: [...new Set(conflicts)] };
 }
-const importText = ({ name, isStatic }) => `import ${isStatic ? 'static ' : ''}${name};`;
-/** Imports stand in groups with an empty line between them: those of others, javax with java, static ones. */
-const importRank = ({ name, isStatic }) => isStatic ? 3 : name.startsWith('java.') ? 2 : name.startsWith('javax.') ? 1 : 0, importGroup = item => [0, 1, 1, 2][importRank(item)];
-const importOrder = (a, b) => importRank(a) - importRank(b) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
-/** The edits that write imports into a file, each beside its neighbours in the alphabet. */
-function importEdits(file, list) {
-  const { text, tokens } = file, eol = eolOf(text), there = importsOf(file), fresh = list.filter(item => !there.some(other => other.name === item.name && other.isStatic === item.isStatic)).sort(importOrder);
-  const between = (a, b) => importGroup(a) === importGroup(b) ? eol : eol + eol; if (!fresh.length) return [];
-  if (!there.length) {
-    const head = tokens[0]?.value === 'package' ? tokens.find(token => token.value === ';')?.end : undefined, lines = fresh.map((item, index) => `${index ? between(fresh[index - 1], item) : ''}${importText(item)}`).join('');
-    if (head !== undefined) return [{ start: head, end: head, text: `${eol}${eol}${lines}${/^\s*\r?\n\s*\r?\n/u.test(text.slice(head)) ? '' : eol}` }];
-    return [{ start: 0, end: 0, text: `${lines}${eol}${eol}` }];
-  }
-  const places = new Map();
-  for (const item of fresh) {
-    const own = there.filter(other => importGroup(other) === importGroup(item)), before = own.length ? own.filter(other => importOrder(other, item) < 0).at(-1) : there.filter(other => importGroup(other) < importGroup(item)).at(-1), next = own[0] ?? there[0], place = before ? before.end : next.start, key = `${place}:${before ? 1 : 0}`;
-    places.set(key, { place, before, next, list: [...places.get(key)?.list ?? [], item] });
-  }
-  return [...places.values()].map(({ place, before, next, list: items }) => ({ start: place, end: place, text: items.map((item, index) => before ? `${between(items[index - 1] ?? before, item)}${importText(item)}` : `${importText(item)}${between(item, items[index + 1] ?? next)}`).join('') }));
-}
+/** The edits that write imports into a file, each beside its neighbours in the table of the code style. */
+const importEdits = (file, list) => layout.importEdits(file.text, list), { importText } = layout;
 /** The edits that take away imports nothing in the text uses any more. Those of before that were unused stay. */
 function unusedImports(before, after) {
   const file = source(after), used = text => { const { tokens } = javaFile(text), names = new Map(); for (const [index, { value }] of tokens.entries()) if (isName(value) && tokens[index - 1]?.value !== '.') names.set(value, 1); for (const match of text.matchAll(/(?:\{@link(?:plain)?\s+|@(?:see|throws|exception)\s+)([\p{L}_$][\p{L}\p{N}_$]*)/gu)) names.set(match[1], 1); return names; };
@@ -395,4 +378,4 @@ function headRemovals(own, word, items) {
   return items.map(item => { const index = part.items.indexOf(item), next = part.items[index + 1]; return next ? { start: item.start, end: next.start, text: '' } : { start: part.items[index - 1].end, end: item.end, text: '' }; });
 }
 
-module.exports = { changed, classAt, classIn, classNamed, classesOf, commentsBefore, eolOf, headEdit, headRemovals, headWords, importEdits, importsFor, importsOf, indented, insertions, localPlaces, localsIn, memberOf, memberText, membersUsed, namesIn, removal, removals, shownMembers, simpleName, source, stepOf, unnamedAt, unusedImports, visibilityIn };
+module.exports = { changed, classAt, classIn, classNamed, classesOf, commentsBefore, eolOf, headEdit, headRemovals, headWords, importEdits, importText, importsFor, importsOf, indented, insertions, localPlaces, localsIn, memberOf, memberText, membersUsed, namesIn, removal, removals, shownMembers, simpleName, source, stepOf, unnamedAt, unusedImports, visibilityIn };

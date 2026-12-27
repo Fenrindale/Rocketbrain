@@ -96,7 +96,7 @@ function extractType(own, { kind, name, toPackage, members, abstracts = new Set(
   const order = { field: 0, method: 1, class: 2, interface: 2 }, inOrder = [...texts].sort((a, b) => order[a.kind] - order[b.kind]);
   const body = inOrder.reduce((now, item, index) => now + (index ? item.kind === 'field' && inOrder[index - 1].kind === 'field' ? eol : `${eol}${eol}` : '') + indent + item.text, '');
   const isAbstract = !isInterface && (own_.some(isHead) || (heads.length > 0 || !!parent && isParentAbstract) && own.members.some(item => item.isOverriding && !OF_OBJECT.has(item.name) && !own_.includes(item))), bases = heads.map(item => item.item.text), over = isInterface ? bases.length ? ` extends ${bases.join(', ')}` : '' : `${parent ? ` extends ${parent.text}` : ''}${bases.length ? ` implements ${bases.join(', ')}` : ''}`;
-  const lines = [toPackage && `package ${toPackage};`, add.length && add.sort((a, b) => Number(a.isStatic) - Number(b.isStatic) || (a.name < b.name ? -1 : 1)).map(item => `import ${item.isStatic ? 'static ' : ''}${item.name};`).join(eol), `public ${isAbstract ? 'abstract ' : ''}${isInterface ? 'interface' : 'class'} ${name}${declared}${over} {${eol}${body}${body ? eol : ''}}`];
+  const lines = [toPackage && `package ${toPackage};`, M.importText(add, eol), `public ${isAbstract ? 'abstract ' : ''}${isInterface ? 'interface' : 'class'} ${name}${declared}${over} {${eol}${body}${body ? eol : ''}}`];
   const created = `${lines.filter(Boolean).join(`${eol}${eol}`)}${eol}`;
 
   // The class itself: what went away is gone, what stays as the body of a head is said to be one.

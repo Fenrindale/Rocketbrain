@@ -49,6 +49,7 @@ const { files: detectedIndentFiles, patchSource: patchDetectedIndentSource } = r
 const { files: editorContextKeyFiles } = require('./editor-context-keys.cjs');
 const { files: commandListFiles, patchSource: patchCommandListSource } = require('./command-completion-list.cjs');
 const { files: diskNewsFiles, patchSource: patchDiskNewsSource } = require('./disk-news.cjs');
+const { files: manyEditsFiles, patchSource: patchManyEditsSource } = require('./many-edits.cjs');
 const { sourcePath: webviewFramePath, patchSource: patchWebviewFrameSource } = require('./webview-frame.cjs');
 const { menubarPath: nativeMenubarPath, menuPath: nativeMenuPath, actionsPath: nativeMenuActionsPath,
   sourceSha256: nativeToggleSourceSha256, patchNativeToggleSources, patchNativeToggleCompiled } = require('./native-toggle-menus.cjs');
@@ -109,7 +110,7 @@ const gitWindowSource = path.join(__dirname, 'workbench', 'rocketbrainGitWindow.
 const gitBranchesModule = 'browser/rocketbrainGitBranches.ts';
 const gitBranchesSource = path.join(__dirname, 'workbench', 'rocketbrainGitBranches.ts');
 // The Run and Debug tool windows, in the order their parts need each other, and the inspections.
-const debugModules = ['SyncChanges', 'BreakpointLook', 'DebugText', 'ConsoleFolds', 'DebugConsole', 'DebugTree', 'TestRunner', 'DebugWindow', 'DebugDialogs', 'StackTrace', 'DebugConnect', 'InspectionProblems', 'InspectionOptions', 'InspectionsPage', 'IntentionsPage', 'IntentionFilter', 'IntentionPopup', 'RunWidget', 'ProjectDialogs', 'DatabaseDialogs', 'DataSourceFields', 'TableEditor', 'DataTransfer', 'LocalHistory', 'PreviewServices', 'DiffRules', 'LocalHistoryConnect', 'GitSelectionHistory', 'GitChanges', 'GitChangelists', 'GitShelf', 'GitConflicts', 'GitMerge', 'IdeWindows', 'PrintWindow', 'MigrationMaps', 'EmptyEditor', 'TypeMigration', 'FindWindow', 'FindConnect', 'DefinitionPopup', 'TargetList', 'BuildWindow', 'HierarchyWindow', 'CoverageWindow', 'CoverageConnect', 'EndpointsWindow', 'DatabaseChangesWindow', 'ServicesWindow', 'HttpResponses', 'HttpViewer', 'HttpToolbar', 'HttpConnect', 'MessagesWindow', 'MarkupWindows', 'MarkupConnect', 'DependencyWindow', 'DependencyConnect', 'InspectionRuns', 'InspectionResults', 'InspectionConnect', 'CodeTools', 'ProjectWizard', 'FullTextSearch', 'Refactoring', 'LiveTemplates', 'Macros', 'StatusWidgets', 'RecentFiles', 'MenuCommands', 'JavaDocumentation', 'Documentation', 'DatabaseExplorer', 'DatabaseTreeMenu', 'InspectionWidget', 'ImportHint', 'UsagesPopup', 'SearchEverywhere', 'SmartKeysJava', 'SmartKeysSql', 'SmartKeys', 'CompletionKeys', 'AskWindows', 'TreeKeys', 'TreeSearch', 'NavigationList', 'CodeFolds', 'EditKeys', 'GutterMarks', 'ExitQuestion', 'ConsoleMarks', 'TreeUndo', 'FileStep'].map(name => ({ tag: name.replace(/(?!^)[A-Z]/g, ' $&').toUpperCase(),
+const debugModules = ['SyncChanges', 'BreakpointLook', 'JavaCodeStyle', 'DebugText', 'ConsoleFolds', 'DebugConsole', 'DebugTree', 'TestRunner', 'DebugWindow', 'DebugDialogs', 'StackTrace', 'DebugConnect', 'InspectionProblems', 'InspectionOptions', 'InspectionsPage', 'IntentionsPage', 'IntentionFilter', 'IntentionPopup', 'RunWidget', 'ProjectDialogs', 'DatabaseDialogs', 'DataSourceFields', 'TableEditor', 'DataTransfer', 'LocalHistory', 'PreviewServices', 'DiffRules', 'LocalHistoryConnect', 'GitSelectionHistory', 'GitChanges', 'GitChangelists', 'GitShelf', 'GitConflicts', 'GitMerge', 'IdeWindows', 'PrintWindow', 'MigrationMaps', 'EmptyEditor', 'TypeMigration', 'FindWindow', 'FindConnect', 'DefinitionPopup', 'TargetList', 'BuildWindow', 'HierarchyWindow', 'CoverageWindow', 'CoverageConnect', 'EndpointsWindow', 'DatabaseChangesWindow', 'ServicesWindow', 'HttpResponses', 'HttpViewer', 'HttpToolbar', 'HttpConnect', 'MessagesWindow', 'MarkupWindows', 'MarkupConnect', 'DependencyWindow', 'DependencyConnect', 'InspectionRuns', 'InspectionResults', 'InspectionConnect', 'CodeTools', 'ProjectWizard', 'FullTextSearch', 'Refactoring', 'LiveTemplates', 'Macros', 'StatusWidgets', 'RecentFiles', 'MenuCommands', 'JavaDocumentation', 'Documentation', 'DatabaseExplorer', 'DatabaseTreeMenu', 'InspectionWidget', 'ImportHint', 'UsagesPopup', 'SearchEverywhere', 'SmartKeysJava', 'SmartKeysSql', 'SmartKeys', 'CompletionKeys', 'AskWindows', 'TreeKeys', 'TreeSearch', 'NavigationList', 'CodeFolds', 'EditKeys', 'GutterMarks', 'ExitQuestion', 'ConsoleMarks', 'TreeUndo', 'FileStep'].map(name => ({ tag: name.replace(/(?!^)[A-Z]/g, ' $&').toUpperCase(),
   module: `browser/rocketbrain${name}.ts`, source: path.join(__dirname, 'workbench', `rocketbrain${name}.ts`) }));
 const menusToolbarsModule = 'browser/rocketbrainMenusToolbars.ts';
 const menusToolbarsSource = path.join(__dirname, 'workbench', 'rocketbrainMenusToolbars.ts');
@@ -457,6 +458,8 @@ function installSourcePatch(checkout) {
     text: patchCommandListSource(file, fs.readFileSync(path.join(checkout, file.sourcePath), 'utf8')) }));
   const diskNews = diskNewsFiles.map(file => ({ name: path.join(checkout, file.sourcePath),
     text: patchDiskNewsSource(file, fs.readFileSync(path.join(checkout, file.sourcePath), 'utf8')) }));
+  const manyEdits = manyEditsFiles.map(file => ({ name: path.join(checkout, file.sourcePath),
+    text: patchManyEditsSource(file, fs.readFileSync(path.join(checkout, file.sourcePath), 'utf8')) }));
   const webviewFrameFile = path.join(checkout, webviewFramePath), webviewFramePatched = patchWebviewFrameSource(fs.readFileSync(webviewFrameFile, 'utf8'));
   const javaDefinition = fs.readFileSync(javaDefinitionFile, 'utf8').replaceAll('\r\n', '\n');
   const javaLinkGesture = fs.readFileSync(javaLinkGestureFile, 'utf8').replaceAll('\r\n', '\n');
@@ -599,6 +602,7 @@ function installSourcePatch(checkout) {
   for (const { name, text } of foldEdges) fs.writeFileSync(name, text);
   for (const { name, text } of commandLists) fs.writeFileSync(name, text);
   for (const { name, text } of diskNews) fs.writeFileSync(name, text);
+  for (const { name, text } of manyEdits) fs.writeFileSync(name, text);
   fs.writeFileSync(webviewFrameFile, webviewFramePatched);
   // The clicks of the keymaps (editor-clicks.cjs) go in first, on the pinned text; the Java patches keep their own anchors.
   fs.writeFileSync(javaDefinitionFile, patchJavaNavigationActionTrace(

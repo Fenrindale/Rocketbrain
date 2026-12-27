@@ -4,6 +4,7 @@
 // the text model with its undo steps and its pairs of brackets, the view model with what it does at a typed sign by itself, and the brackets
 // and quotes of Java and SQL as our extension sets them. Ours is only what an editor widget does between them, and the colors of a line.
 
+const fs = require('node:fs');
 const path = require('node:path');
 const esbuild = require('esbuild');
 const { typedPairs } = require('../../src/typed-pairs');
@@ -12,11 +13,12 @@ const workbench = path.join(__dirname, '..', '..', 'desktop', 'workbench'), neve
 /** A service that knows nothing, but for what `own` says. */
 const loose = (own = {}) => new Proxy(own, { get: (_, key) => key in own ? own[key] : typeof key !== 'string' || key === 'then' ? undefined : /^on[A-Z]/u.test(key) ? never : () => undefined });
 
-/** The modules out of a checkout of Code OSS. */
-async function loadTyping(checkout) {
-  const vs = path.join(path.resolve(checkout), 'src', 'vs'), code = { name: 'code-oss', setup(build) {
+/** The modules out of a checkout of Code OSS. changes: modules of desktop/ that change its sources for our build, such as many-edits.cjs. */
+async function loadTyping(checkout, changes = []) {
+  const vs = path.join(path.resolve(checkout), 'src', 'vs'), changed = new Map(changes.flatMap(({ files, patchSource }) => files.map(file => [path.join(path.resolve(checkout), file.sourcePath), text => patchSource(file, text)]))), code = { name: 'code-oss', setup(build) {
     // Two folders above a module of the workbench are the sources of Code OSS.
     build.onResolve({ filter: /^\.\.\/\.\.\// }, args => path.dirname(args.importer) === workbench ? { path: path.join(vs, args.path.slice(6)).replace(/\.js$/u, '.ts') } : undefined);
+    build.onLoad({ filter: /\.ts$/ }, args => { const change = changed.get(path.normalize(args.path)); return change && { contents: change(fs.readFileSync(args.path, 'utf8')), loader: 'ts' }; });
   } };
   const own = name => JSON.stringify(path.join(workbench, `${name}.ts`));
   const contents = `export { connectSmartKeys } from ${own('rocketbrainSmartKeys')}; export { javaTokens } from ${own('rocketbrainSmartKeysJava')}; export { smartSqlTokens } from ${own('rocketbrainSmartKeysSql')};

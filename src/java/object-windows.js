@@ -153,7 +153,7 @@ function createObjectWindows(tools, shown, classes, methods, { classByName, intr
       after = O.methodToObject(next.after, next.names[next.declared][0], { name, isAnonymous: !isInner, visibility: values.visibility, options: at.options });
     }
     if (after === undefined) throw new Hint('This code can\'t become an object.');
-    await tools.write({ files: [{ uri: at.uri, before: at.text, after, edits: smallChange(at.text, after).edits }], resources: [] }, { label: 'Extract Method Object' });
+    await tools.write({ files: [{ uri: at.uri, before: at.text, after, edits: smallChange(at.text, after).edits }], resources: [] }, { label: 'Extract Method Object', isNew: true });
   }
 
   return { methodObject, parameterObject, newClass, tidy, listed };

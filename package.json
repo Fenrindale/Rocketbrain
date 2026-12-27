@@ -5376,6 +5376,13 @@
           "scope": "application",
           "description": "Editor | General | Smart Keys: Reformat block on typing '}'. A Java block is laid out when its closing brace is typed on a line of its own."
         },
+        "rocketbrain.java.codeStyle": {
+          "type": "object",
+          "additionalProperties": { "type": ["integer", "boolean", "string"] },
+          "default": {},
+          "scope": "resource",
+          "description": "Editor | Code Style | Java: how Reformat Code lays Java out and where imports go. It holds the settings that differ from the usual ones, under the names that they have in the code style files of IntelliJ IDEA, such as METHOD_PARAMETERS_WRAP. The indents are the editor settings of the language Java."
+        },
         "rocketbrain.java.gradleHome": {
           "type": "string",
           "default": "",

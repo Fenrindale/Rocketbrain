@@ -27,6 +27,8 @@ export type MiscRow =
 	| { kind: 'combo'; text: string; top: number; value: string; at: number; width: number; nameLeft?: number; height?: number; bare?: boolean; aria?: string;
 		setting?: { key: string; choices: string[]; read: (value: unknown) => string; write: (choice: string) => unknown; unavailable?: string[] }; enabledBy?: string }
 	| { kind: 'button'; text: string; top: number; left: number; width: number; run?: () => void }
+	// A control that the page itself makes (the import tables of Code Style > Java).
+	| { kind: 'own'; top: number; left: number; width?: number; height?: number; make: () => HTMLElement }
 	// A slider over named marks. One with a setting behind it moves between them, up to the last mark Rocketbrain has a value for.
 	| { kind: 'slider'; text: string; top: number; at: number; width: number; ticks: string[]; value: number; aria?: string;
 		setting?: { key: string; last: number; read: (value: unknown) => number; write: (step: number) => unknown } }
@@ -296,6 +298,9 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 				button.type = 'button'; button.textContent = row.text; button.disabled = !row.run;
 				if (row.run) button.addEventListener('click', row.run);
 				root.append(button);
+			} else if (row.kind === 'own') {
+				const own = place(row.make(), row.top, row.left, row.width); if (row.height) own.style.height = `${row.height}px`;
+				root.append(own);
 			} else if (row.kind === 'slider') {
 				// The marks stand 19 px inside the slider's ends, as the originals draw them.
 				const holder = place(element('div', 'rb-dbmisc-slider'), row.top, row.at, row.width), setting = row.setting;

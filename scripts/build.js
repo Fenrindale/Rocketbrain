@@ -28,7 +28,7 @@ async function build() {
   fs.writeFileSync(path.join(__dirname,'../src/java/testing/branch-evidence-source.json'),JSON.stringify(branchEvidence));
   fs.writeFileSync(path.join(__dirname,'../src/java/coverage-reader-source.json'),JSON.stringify(fs.readFileSync(path.join(__dirname,'../runtime/java-coverage/CoverageReader.java'),'utf8')));
   fs.writeFileSync(path.join(__dirname,'../src/java/dependency-reader-source.json'),JSON.stringify(fs.readFileSync(path.join(__dirname,'../runtime/java-dependencies/DependencyReader.java'),'utf8')));
-  const inspector = require('../src/inspections/inspector-sources').readSources();
+  const { readLayoutSources, readSources } = require('../src/inspections/inspector-sources'), inspector = readSources();
   fs.writeFileSync(path.join(__dirname, '../src/inspections/java-inspector-options.json'), JSON.stringify(require('../src/inspections/options').optionsIn(inspector), null, 1) + '\n');
   fs.writeFileSync(path.join(__dirname,'../src/markup/markup-check-source.json'),JSON.stringify(fs.readFileSync(path.join(__dirname,'../runtime/java-markup/MarkupCheck.java'),'utf8')));
   const signatureDirectory=path.join(__dirname,'../runtime/java-signature/src/rocketbrain/signature');
@@ -49,6 +49,7 @@ async function build() {
   fs.writeFileSync(path.join(__dirname,'../src/java/jakarta-host-source.json'),JSON.stringify(jakartaHost));
   fs.mkdirSync('dist', { recursive: true });
   fs.writeFileSync(path.join('dist', 'java-inspections.json'), JSON.stringify(inspector));
+  fs.writeFileSync(path.join('dist', 'java-layout.json'), JSON.stringify(readLayoutSources()));
   const registration = path.join('dist', 'spring-registration');
   fs.mkdirSync(registration, { recursive: true });
   for(const name of ['RegistrationTrace.java','BootServletRegistrationTrace.java']) {

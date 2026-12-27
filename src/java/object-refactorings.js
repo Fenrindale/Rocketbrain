@@ -199,8 +199,7 @@ function existingObject(target, fields, { makes = true, isNear = true, written =
 /** A new file with one class. ranges: the pieces of the old file that its text names types from. */
 function newFile(own, text, ranges, { toPackage, siblings, moved = new Set() }) {
   const eol = M.eolOf(own.file.text), { add, conflicts } = M.importsFor(own, ranges, { file: { package: toPackage, text: '', tokens: [] }, siblings, moved });
-  const imports = add.sort((a, b) => Number(a.isStatic) - Number(b.isStatic) || (a.name < b.name ? -1 : 1)).map(item => `import ${item.isStatic ? 'static ' : ''}${item.name};`).join(eol);
-  return { text: `${[toPackage && `package ${toPackage};`, imports, text].filter(Boolean).join(`${eol}${eol}`)}${eol}`, conflicts: conflicts.map(word => `'${word}' has no package and can't be named in '${toPackage}'.`) };
+  return { text: `${[toPackage && `package ${toPackage};`, M.importText(add, eol), text].filter(Boolean).join(`${eol}${eol}`)}${eol}`, conflicts: conflicts.map(word => `'${word}' has no package and can't be named in '${toPackage}'.`) };
 }
 
 // ----- Extract Method Object

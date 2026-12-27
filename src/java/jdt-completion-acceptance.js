@@ -1,6 +1,7 @@
 'use strict';
 
 const { followSign, selectIn, writeStep } = require('../one-step-edit');
+const { ownImports } = require('./optimize-imports-vscode');
 
 const jdtCommand = 'rocketbrain.java.afterJdtCompletion';
 const completionContexts = new WeakMap();
@@ -57,6 +58,8 @@ async function resolveJdtCompletion(vscode, item, token, resolve) {
     // this JDT provider, so mark it without changing unrelated providers.
     if (!resolved.command && original) resolved.command = original;
     markItem(vscode, context?.document, context?.position, resolved);
+    // The engine has an order of its own for the import of a class. In the wrong place it is still better than none.
+    const { additionalTextEdits: imports } = resolved; if (context && imports?.length) resolved.additionalTextEdits = await ownImports(vscode, context.document, imports).catch(() => imports);
     // The list was shaped (completion-list.js): the engine knows nothing of that, and its own text would come back here.
     if (about) {
       resolved.command.arguments[1] = about; for (const key of ['insertText', 'sortText', 'filterText']) resolved[key] = item[key];

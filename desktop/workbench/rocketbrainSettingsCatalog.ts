@@ -1636,9 +1636,10 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		{ key: 'rocketbrain.editor.smartKeys.unindentOnBackspace', label: 'Unindent on Backspace', kind: 'select', source: 'application', description: 'How far Backspace goes before the first word of a line.',
 			options: [{ value: 'disabled', label: 'Disabled' }, { value: 'proper', label: 'To proper indent position' },
 				{ value: 'nearest', label: 'To nearest indent position' }] },
-		{ key: 'fixed:smartKeys.reformatOnPaste', label: 'Reformat on paste', kind: 'select', description: '', fixed: 'indentEachLine',
-			options: [{ value: 'none', label: 'None' }, { value: 'indentBlock', label: 'Indent block' },
-				{ value: 'indentEachLine', label: 'Indent each line' }, { value: 'reformatBlock', label: 'Reformat block' }] },
+		// The editor sets the lines of a paste in and can have them laid out; it has nothing for the first two.
+		{ key: 'editor.formatOnPaste', label: 'Reformat on paste', kind: 'select', valueType: 'boolean', source: 'application', description: 'What becomes of pasted code.',
+			options: [{ value: 'none', label: 'None', disabled: true }, { value: 'indentBlock', label: 'Indent block', disabled: true },
+				{ value: 'false', label: 'Indent each line' }, { value: 'true', label: 'Reformat block' }] },
 		{ key: 'fixed:smartKeys.reformatAgain', label: 'Reformat again to remove custom line breaks', kind: 'checkbox', description: '', fixed: false },
 		{ key: 'fixed:smartKeys.javadocClosingTag', label: 'Automatically insert closing tag in JavaDoc', kind: 'checkbox', description: '', fixed: true, section: 'JavaDoc', mode: 'java' },
 		{ key: 'fixed:smartKeys.kotlinConvertPaste', label: 'Convert pasted Java code to Kotlin', kind: 'checkbox', description: '', fixed: true, section: 'Kotlin', mode: 'java' },

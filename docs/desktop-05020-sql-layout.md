@@ -20,7 +20,7 @@ Ctrl+Alt+L이 SQL을 원본과 같은 모양으로 정리한다. 방언 열을 �
 - **라이브 템플릿**: Reformat according to style이 켜진 SQL 템플릿은 끝날 때 넣은 줄을 정리한다.
 - **Auto-Indent Lines**: 줄을 나누거나 잇지 않고 줄의 처음 빈칸만 바꾼다. 이제 모든 방언에서 된다. 읽지 못한 문장의 줄은 그대로다.
 - **Complete Current Statement**: 마무리한 문장을 정리한다.
-- **붙여 넣기**: VS Code의 설정 `editor.formatOnPaste`를 켜면 붙인 부분을 정리한다. 원본의 Reformat on paste 설정은 아직 Rocketbrain에 없다.
+- **붙여 넣기**: Smart Keys의 `Reformat on paste`에서 `Reformat block`을 고르면(`editor.formatOnPaste`) 붙인 부분을 정리한다. 원본의 네 선택 가운데 `None`과 `Indent block`은 아직 고를 수 없다.
 - **테이블 만들기와 바꾸기 창**: Code Generation 탭의 이름 틀로 기본 키, 외래 키, 인덱스의 이름을 짓는다.
 
 ### 방언을 정하는 순서
@@ -150,7 +150,7 @@ MySQL과 MariaDB에서는 서버의 `ANSI_QUOTES`와 `NO_BACKSLASH_ESCAPES`도 �
 - 원본은 읽지 못한 글도 어떻게든 정리한다. 우리는 뜻이 달라질 수 있는 곳을 그대로 둔다. 어디가 그런지는 부분마다 적었다.
 - 읽개는 한 문장에서 2,000개가 넘게 이어진 AND나 깊이 90이 넘는 괄호를 읽지 않는다. 그런 문장은 그대로 남고, 그렇다고 말한다.
 - 원본이 모르는 옵션에서 하는 이상한 모양(MySQL 테이블 옵션 COMMENT가 앞줄에 붙는 것 등)은 자주 나오는 것만 따랐다. MySQL의 `limit 5 lock in share mode`를 원본은 낱말마다 줄을 나누고, 우리는 LOCK부터 한 줄에 둔다.
-- 라이브 템플릿이 한 줄짜리여도 SQL은 정리한다. Java는 여러 줄일 때만 정리한다. 원본은 템플릿을 펼치자마자 정리하고(`del`이 바로 `where;`가 된다), 우리는 마지막 칸을 채운 뒤에 정리한다. 원본에서 sel, ins, upd, del, tab, view를 펼쳐 보았다.
+- 라이브 템플릿이 한 줄짜리여도 정리한다. 원본은 템플릿을 펼치자마자 정리하고(`del`이 바로 `where;`가 된다), 우리는 마지막 칸을 채운 뒤에 정리한다. 원본에서 sel, ins, upd, del, tab, view를 펼쳐 보았다.
 - 들여쓰기는 설정 페이지에서 네 SQL 언어에 같이 쓴다. 원본에는 SQL이 하나뿐이다.
 - 방언이 모르는 글자는 뜻이 달라지지 않게 쓰인 그대로 둔다. MySQL의 `\G`, `%%lockres%%`, `$$`를 모르는 방언의 `$$ … $$`, 붙여 쓴 `*=`, `=*`, `//`, Oracle의 `AND COMPILE JAVA SOURCE` 본문이 그렇다. H2의 겹친 주석은 원본이 아니라 서버가 읽는 대로 읽는다.
 - 클라이언트의 명령(psql의 `\d`, MySQL의 `system ls  -l`, sqlcmd의 `:r`)은 문장 뒤에 있어도 한 글자도 바꾸지 않는다. sqlcmd의 줄은 줄바꿈을 지키지 않는 설정에서도 제 줄에 남는다.
@@ -167,7 +167,7 @@ MySQL과 MariaDB에서는 서버의 `ANSI_QUOTES`와 `NO_BACKSLASH_ESCAPES`도 �
 ## 남은 것
 
 - 스킴 여러 개, Set from…, Duplicate…, Export.
-- Reformat on paste의 선택과 정리하지 않을 파일은 다른 일(R121, R136)에 있다.
+- Reformat on paste의 나머지 두 선택과 정리하지 않을 파일은 다른 일(R121, R136)에 있다.
 - Smart tabs, Continuation indent, Keep indents on empty lines.
 - 방언 페이지에서 방언마다 다른 스타일을 정하는 것. 가져올 때 방언만의 설정을 읽는 것.
 - 탭을 쓰면 원본은 한 번 더 정리할 때 또 바뀐다(이웃 아래에 맞춘 빈칸이 두 번째에는 탭이 된다). 우리는 첫 번째도 두 번째도 원본과 같다.

@@ -2,6 +2,7 @@
 
 const { lexJava } = require('./spring/java');
 const { LANGUAGES } = require('./db/sql-code-style');
+const { codeOf } = require('./java/closing-keys');
 const { askEditor, missingEngine } = require('./java/engine-client');
 
 const maxSourceBytes = 1024 * 1024;
@@ -34,6 +35,19 @@ function javaIndentation(source, formatted) {
   if (before.lineComments.length === after.lineComments.length &&
       before.lineComments.every((token, index) => token.text === after.lineComments[index].text)) {
     before.lineComments.forEach((token, index) => collect(token, after.lineComments[index]));
+  }
+  return changes;
+}
+
+/** The indentation of every line where nothing but blanks differs, those of comments included. The lines of a text block are left out: with one of them alone its value would change. */
+function lineIndentation(source, formatted) {
+  if (source.replace(/\s+/gu, '') !== formatted.replace(/\s+/gu, '')) return undefined;
+  const places = []; for (let at = 0; at < formatted.length; at++) if (/\S/u.test(formatted[at])) places.push(at);
+  const blocks = codeOf(source).filter(token => token.kind === 'text'), changes = []; let seen = 0, start = 0;
+  for (const line of source.split('\n')) {
+    const words = line.replace(/\s+/gu, '').length, own = /^[ \t]*/u.exec(line)[0], replacement = words && prefix(formatted, places[seen]), at = start + own.length;
+    if (replacement && !blocks.some(block => block.start < at && at < block.end)) { const text = formatted.slice(replacement.start, replacement.end); if (text !== own) changes.push({ start, end: at, text }); }
+    seen += words; start += line.length + 1;
   }
   return changes;
 }
@@ -75,11 +89,11 @@ async function reindentEditorLines(vscode, sqlFormatter) {
   let changes, reason;
   try {
     if (document.languageId === 'java') {
-      const { answer: edits, failure } = await askEditor(document.uri, ['textDocument/formatting', 'textDocument/rangeFormatting'],
-        () => vscode.commands.executeCommand('vscode.executeFormatDocumentProvider', document.uri, { tabSize, insertSpaces }));
+      const { answer: edits, failure, isAnswered } = await askEditor(document.uri, ['textDocument/formatting', 'textDocument/rangeFormatting'],
+        () => vscode.commands.executeCommand('vscode.executeFormatDocumentProvider', document.uri, { tabSize: Number.isInteger(editor.options.indentSize) ? editor.options.indentSize : tabSize, insertSpaces, isIndentOnly: true }));
       // Without an engine there is no layout to take the indentation from, which is not the same as nothing to change.
-      reason = edits?.length ? undefined : failure ?? await missingEngine(vscode, true);
-      changes = reason ? [] : javaIndentation(source, formattedSource(document, source, edits));
+      reason = edits?.length ? undefined : failure ?? (isAnswered ? undefined : await missingEngine(vscode, true));
+      const formatted = formattedSource(document, source, edits); changes = reason ? [] : lineIndentation(source, formatted) ?? javaIndentation(source, formatted);
     } else {
       // Statements that cannot be read keep the lines that they have.
       changes = sqlFormatter.lay(document, source, editor.options, { isIndent: true }).edits;
@@ -107,4 +121,4 @@ async function reindentEditorLines(vscode, sqlFormatter) {
   }
 }
 
-module.exports = { javaIndentation, reindentEditorLines };
+module.exports = { javaIndentation, lineIndentation, reindentEditorLines };

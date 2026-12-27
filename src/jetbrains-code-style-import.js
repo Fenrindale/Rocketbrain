@@ -4,16 +4,16 @@ const crypto = require('node:crypto');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { discoverJetBrainsProfiles, parseGlobalCodeStyleXml, readProfileCodeStyle, readZipCodeStyle,
-  readZipComponentPreview } =
+  readZipComponentPreview, withUsualJava } =
   require('./jetbrains-settings-profiles');
 const { entryPattern, ownPreview } = require('./own-settings');
 
 const MAX_SOURCE_BYTES = 1024 * 1024;
 const PREVIEW_LIFETIME_MS = 15 * 60 * 1000;
-const NOT_IMPORTED = 'The default indents and the code style of SQL are supported. Keymaps, color schemes, plugins, accounts, data sources, and other settings are not imported.';
+const NOT_IMPORTED = 'The default indents and the code style of Java and SQL are supported. Keymaps, color schemes, plugins, accounts, data sources, and other settings are not imported.';
 
 // JetBrains documents EditorConfig as an export format for IDE-level code styles.
-// Only global [*] properties with direct Rocketbrain equivalents are imported. The style of SQL is read from XML files.
+// Only global [*] properties with direct Rocketbrain equivalents are imported. The styles of Java and SQL are read from XML files.
 function parseExportedEditorConfig(text) {
   if (typeof text !== 'string' || Buffer.byteLength(text, 'utf8') > MAX_SOURCE_BYTES) {
     throw Error('The exported EditorConfig file must be at most 1 MiB.');
@@ -73,7 +73,7 @@ function createJetBrainsCodeStyleImport(vscode, options = {}) {
     const content = await fileSystem.readFile(file);
     if (content.byteLength > MAX_SOURCE_BYTES) throw Error('The exported EditorConfig file must be at most 1 MiB.');
     return { fingerprint: crypto.createHash('sha256').update(content).digest('hex'),
-      entries: isXml ? parseGlobalCodeStyleXml(Buffer.from(content)) : parseExportedEditorConfig(content.toString('utf8')) };
+      isScheme: isXml, entries: isXml ? parseGlobalCodeStyleXml(Buffer.from(content)) : parseExportedEditorConfig(content.toString('utf8')) };
   }
 
   async function chooseAndPreview() {
@@ -88,7 +88,7 @@ function createJetBrainsCodeStyleImport(vscode, options = {}) {
     if (!selected?.length) return undefined;
     const file = selected[0].fsPath;
     return previewSnapshot(() => readSelectedFile(file),
-      'The default indents, the file endings and the code style of SQL are supported, the latter from the XML file of a scheme or of a project (.idea/codeStyles/Project.xml). Other code style, keymaps, accounts, plugins, and data sources are not imported.',
+      'The default indents, the file endings and the code style of Java and SQL are supported, the latter from the XML file of a scheme or of a project (.idea/codeStyles/Project.xml). Other code style, keymaps, accounts, plugins, and data sources are not imported.',
       file);
   }
 
@@ -107,9 +107,9 @@ function createJetBrainsCodeStyleImport(vscode, options = {}) {
   }
 
   async function previewSnapshot(read, excluded, fallbackSource) {
-    const snapshot = await read();
-    const entries = snapshot.entries.map(({ isPart, ...item }) => {
-      const previous = vscode.workspace.getConfiguration().inspect(item.key)?.globalValue;
+    const snapshot = await read(), valueOf = key => vscode.workspace.getConfiguration().inspect(key)?.globalValue;
+    const entries = (snapshot.isScheme ? withUsualJava(snapshot.entries, valueOf) : snapshot.entries).map(({ isPart, ...item }) => {
+      const previous = valueOf(item.key);
       return { ...item, value: isPart ? { ...previous, ...item.value } : item.value, previous };
     });
     const components = snapshot.components?.map(item =>

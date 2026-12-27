@@ -12,6 +12,7 @@ const { chosenOptions, engineOptions } = require('./inspections-vscode');
 const { InspectedFile, fixEdits, stateIn, suppressEdit, suppressPlaces, suppressStatement, waysOf } = require('./inspection-run');
 const { LiveInspector, Superseded, compiledWith } = require('./java-inspector');
 const { inspections: catalog } = require('./profile');
+const { FACTS: IMPORT_FACTS } = require('../java/optimize-imports-vscode');
 const { SQL_CHECKS } = require('./sql-checks');
 const { showTypeInfo, typeInfoOffset } = require('../type-info');
 
@@ -187,6 +188,8 @@ function registerLiveInspections(context, vscode, { java, inspections, output, e
   }
 
   const editOf = (document, edits) => { const edit = new vscode.WorkspaceEdit(); for (const [start, end, text] of edits) edit.replace(document.uri, new vscode.Range(document.positionAt(start), document.positionAt(end)), text); return edit; };
+  /** The same edits with the code they bring laid out as the page Code Style > Java wants it: they are made as its usual settings do it. */
+  const laid = async (document, edits) => { const found = await java?.layout?.withLayout(document, edits.map(([start, end, text]) => ({ start, end, text })), { isOwn: true }); return found ? found.changes.map(edit => [edit.start, edit.end, edit.text]) : edits; };
   /** What Safe Delete is called for an unused declaration: it looks for usages and asks before it deletes. */
   function deleted(state, item) {
     if (item.id === 'unused' && item.parameter !== undefined) return state.file.text.slice(item.start, item.end);
@@ -208,12 +211,12 @@ function registerLiveInspections(context, vscode, { java, inspections, output, e
     for (const item of problemsAt(state, document.offsetAt(range.start), document.offsetAt(range.end))) {
       const row = rows.get(item.id), diagnostics = [diagnosticOf(document, item)], action = title => { const made = new vscode.CodeAction(title, kind); made.diagnostics = diagnostics; return made; };
       const others = refactorings(state, item);
-      if (item.edits) for (const way of waysOf(item)) { const made = action(shownFix(state, item, way.fix)); made.edit = editOf(document, fixEdits(state.file, [way]).edits); fixes.push({ made, row }); }
+      if (item.edits) for (const way of waysOf(item)) { const made = action(shownFix(state, item, way.fix)), { edits } = fixEdits(state.file, [way]); made.edit = editOf(document, isAsked ? await laid(document, edits) : edits); fixes.push({ made, row }); }
       for (const other of others) { const made = action(other.title); made.command = { command: ACT, title: made.title, arguments: [requestOf(document, other)] }; fixes.push({ made, row }); }
       if (!item.edits && !others.length && !done.has(item.id)) { const made = action(`Inspection '${row.name}' options`); made.command = { command: ACT, title: made.title, arguments: [{ do: 'nothing' }] }; rest.push(made); }
       done.add(item.id);
     }
-    const actions = fixes.map(item => item.made);
+    if (document.version !== state.version) return []; const actions = fixes.map(item => item.made);
     if (fixes.some(({ row }) => row.cleanup)) { const made = new vscode.CodeAction('Cleanup code', kind); made.diagnostics = fixes.find(({ row }) => row.cleanup).made.diagnostics; made.command = { command: CLEANUP, title: made.title }; actions.push(made); }
     return [...actions, ...rest];
   } };
@@ -242,7 +245,9 @@ function registerLiveInspections(context, vscode, { java, inspections, output, e
     const editor = vscode.window.activeTextEditor, at = editor?.document === document && range.contains(editor.selection.active) ? editor.selection.active : range.start, { version } = document;
     const offers = await Promise.resolve().then(async () => live().offers?.({ path: document.uri.fsPath, text, modules: await modulesFor(document) }, document.offsetAt(at)) ?? []).catch(error => { note(error); return []; }); if (token?.isCancellationRequested || document.version !== version) return [];
     previews.set(address(document), { version, edits: new Map(offers.filter(offer => offer.value).map(offer => [offer.title, shownEdits(document, offer.edits)])) });
-    return offers.map(offer => { const made = new vscode.CodeAction(offer.title, kind), request = requestOf(document, offer); if (request) made.command = { command: ACT, title: offer.title, arguments: [request] }; else made.edit = editOf(document, offer.edits); return made; });
+    const isAsked = asked.triggerKind === vscode.CodeActionTriggerKind?.Invoke, made = [];
+    for (const offer of offers) { const one = new vscode.CodeAction(offer.title, kind), request = requestOf(document, offer); if (request) one.command = { command: ACT, title: offer.title, arguments: [request] }; else one.edit = editOf(document, isAsked ? await laid(document, offer.edits) : offer.edits); made.push(one); }
+    return document.version === version ? made : [];
   } };
   subscriptions.push(vscode.languages.registerCodeActionsProvider({ language: 'java', scheme: 'file' }, intentions, { providedCodeActionKinds: [vscode.CodeActionKind.RefactorRewrite] }));
 
@@ -259,6 +264,11 @@ function registerLiveInspections(context, vscode, { java, inspections, output, e
   subscriptions.push(vscode.commands.registerCommand('rocketbrain.java.expressionTypes', async (uri, text, at) => {
     const document = vscode.workspace.textDocuments.find(item => item.uri.toString() === uri?.toString()); if (disposed || !document || vscode.workspace.isTrusted === false || typeof text !== 'string' || text.length > MOST_FILE) return undefined;
     const modules = await modulesFor(document); return modules.length ? live().types?.({ path: document.uri.fsPath, text, modules }, at) : undefined;
+  }));
+  /** What a text of an open file uses, for its imports (src/java/optimize-imports-vscode.js). undefined when nobody can tell. */
+  subscriptions.push(vscode.commands.registerCommand(IMPORT_FACTS, async (uri, text) => {
+    const document = vscode.workspace.textDocuments.find(item => item.uri.toString() === uri?.toString()); if (disposed || !document || vscode.workspace.isTrusted === false || typeof text !== 'string' || text.length > MOST_FILE) return undefined;
+    const modules = await modulesFor(document); return Promise.resolve(live().imports?.({ path: document.uri.fsPath, text, modules })).catch(error => { note(error); return undefined; });
   }));
   /**
    * What Alt+Enter has for a place of a text that need not be the one of the document, for command completion: the repairs of the problems
@@ -300,7 +310,8 @@ function registerLiveInspections(context, vscode, { java, inspections, output, e
     // One that command completion listed. Its places are those of the text as it is now.
     async take({ uri, offer }) {
       const document = await documentAt(uri), request = requestOf(document, offer); if (request) return acts[request.do](request);
-      return vscode.workspace.applyEdit(editOf(document, smallChange(document.getText(), changed(document.getText(), offer.edits.map(([start, end, text]) => ({ start, end, text })))).edits.map(edit => [edit.start, edit.end, edit.text])));
+      const { version } = document, edits = await laid(document, smallChange(document.getText(), changed(document.getText(), offer.edits.map(([start, end, text]) => ({ start, end, text })))).edits.map(edit => [edit.start, edit.end, edit.text]));
+      return document.version === version && vscode.workspace.applyEdit(editOf(document, edits));
     },
     // The name is written in the text, like with Ctrl+Alt+V and Ctrl+Alt+C.
     async introduce({ uri, version, start, end, isConstant }) {
@@ -315,7 +326,7 @@ function registerLiveInspections(context, vscode, { java, inspections, output, e
       const document = await documentAt(uri);
       for (let pass = 0; pass < PASSES; pass++) {
         const state = await stateNow(document, 20_000), { edits } = state ? fixEdits(state.file, state.file.problems.filter(item => item.id === id && item.isOn)) : { edits: [] };
-        if (!edits.length || state.version !== document.version || !await vscode.workspace.applyEdit(editOf(document, edits))) return;
+        if (!edits.length) return; const list = await laid(document, edits); if (state.version !== document.version || !await vscode.workspace.applyEdit(editOf(document, list))) return;
       }
     },
     async suppress({ uri, id, start, where }) {

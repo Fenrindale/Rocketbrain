@@ -86,6 +86,12 @@ function createEditor() {
       document.text = document.text.slice(0, start) + text + document.text.slice(start + old.length); document.version++;
       event('onDidChangeTextDocument').fire({ document, contentChanges: [{ range: new Range(from, to), rangeOffset: start, rangeLength: old.length, text }] });
     },
+    /** All places of a text in one step, the last one first, as the editor tells them. */
+    editAll(document, found, text) {
+      const old = document.text, changes = []; for (let at = old.indexOf(found); at >= 0; at = old.indexOf(found, at + found.length)) changes.unshift(at);
+      const placeOf = offset => { const lines = old.slice(0, offset).split('\n'); return new Position(lines.length - 1, lines.at(-1).length); }; document.text = old.replaceAll(found, () => text); document.version++;
+      event('onDidChangeTextDocument').fire({ document, contentChanges: changes.map(at => ({ range: new Range(placeOf(at), placeOf(at + found.length)), rangeOffset: at, rangeLength: found.length, text })) });
+    },
     /** The editor has written the document to the disk itself. */
     save(document) { event('onDidSaveTextDocument').fire(document); },
     /** Every watcher hears of a file. */

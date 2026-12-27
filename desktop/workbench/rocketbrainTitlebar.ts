@@ -79,7 +79,7 @@ import { keepToolWindowFocus, readUsedToolWindows, structureFollowsCursorKey, se
 	arrangeToolWindowMenu, arrangeToolWindowRows, moveSavedDocumentationRight, passTreeFocus, endWithFocus, showSwitcher, switcherKeys, captureToolWindowLayouts, focusToolWindowMenu, keepFocusAfterPopups, keepMenuInWindow, keepClearOfRightToolWindowBar, setTitleInView, showRecordedMenu, treeRowPlace, statusBarWidgetEntries, statusBarWidgetRows, projectOptionRows, projectToolWindowViewModes, readToolWindowLayouts, toolWindowMenuFor, toolWindowMenuItems, structureViewOptions } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry, StructureSort, SwitcherRow, ToolWindowLayouts, ToolWindowMenuPlace, ToolWindowViewMode } from './rocketbrainToolWindowLayouts.js';
 import { openCloneRepositoryDialog } from './rocketbrainCloneRepository.js';
-import { filePathRows, reformatFileCommands, showFilePathPopup, showReformatFileDialog } from './rocketbrainFileActions.js';
+import { filePathRows, reformatFile, reformatFileCommands, showFilePathPopup, showReformatFileDialog } from './rocketbrainFileActions.js';
 import type { FileActionsHost } from './rocketbrainFileActions.js';
 import { showEditorConfigDialog, showNewListPopup, showNewNamePopup, showRefusalDialog, showResourceBundleDialog, validLocale, validNewList, validNewName } from './rocketbrainNewElement.js';
 import type { NewListRequest, NewNameAnswer, NewNameRequest } from './rocketbrainNewElement.js';
@@ -7098,14 +7098,14 @@ class RocketbrainWorkbench {
 		if (await this.commands.executeCommand('rocketbrain.desktop.missingFormatter')) return;
 		const selection = editor.getSelection();
 		const mode = this.currentMode();
-		const choice = await showReformatFileDialog(this.fileActionsHost(), { fileName: model.uri.path.split('/').pop() || model.uri.path,
+		const fileName = model.uri.path.split('/').pop() || model.uri.path, choice = await showReformatFileDialog(this.fileActionsHost(), { fileName,
 			mode, hasSelection: !!selection && !selection.isEmpty(),
 			underVersionControl: Number(this.context.getContextKeyValue('gitOpenRepositoryCount') ?? 0) > 0 });
 		if (this.disposed) return;
 		// Run and Cancel both return to the editor, as in the originals.
 		editor.focus();
 		if (!choice) return;
-		for (const id of reformatFileCommands(choice, mode)) await this.commands.executeCommand(id);
+		await reformatFile(reformatFileCommands(choice, mode, fileName), (id, ...args) => this.commands.executeCommand(id, ...args));
 	}
 
 	// Ctrl+Alt+F12: the file and the folders above it; the chosen one opens in File Explorer.

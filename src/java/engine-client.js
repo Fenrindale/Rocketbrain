@@ -43,14 +43,15 @@ const listeners = new Set();
 /**
  * Asks through a command of the editor and hears of the requests that fail meanwhile. The editor answers such a command with nothing where an
  * engine failed and where there is nothing alike, and that nobody may tell people. `methods`: the requests behind the command.
- * It answers { answer, failure }, where failure is the sentence for the first of them that failed for this document.
+ * It answers { answer, failure }, where failure is the sentence for the first of them that failed for this document, and isAnswered where
+ * Rocketbrain itself had the answer.
  */
-async function askEditor(uri, methods, ask) { const { answer, failure } = await hearEngines(uri, methods, ask); return { answer, failure }; }
+async function askEditor(uri, methods, ask) { const { isAsked, ...said } = await hearEngines(uri, methods, ask); return said; }
 
 /** The same, and isAsked says whether one of the requests went to an engine at all. */
 async function hearEngines(uri, methods, ask) {
   const own = { address: addressOf(uri), methods, failure: undefined, isAsked: false }; listeners.add(own);
-  try { const answer = await ask(); return { answer, failure: own.failure, isAsked: own.isAsked }; } finally { listeners.delete(own); }
+  try { const answer = await ask(); return { answer, failure: own.failure, isAsked: own.isAsked, ...own.isAnswered && { isAnswered: true } }; } finally { listeners.delete(own); }
 }
 
 /** What a Java engine that nobody can ask is said to be. In every other state it has a sentence of its own for people. */
@@ -74,7 +75,10 @@ async function missingEngine(vscode, isChange = false, isUnasked = false) {
 const isOldRow = (method, error) => method === 'completionItem/resolve' && [error?.message, error?.data].some(text => typeof text === 'string' && /\bInvalid completion proposal\b/u.test(text));
 /** Those who listen for a request. One that names no document, as the one for the edit of a code action, is meant for all of them. */
 const hearing = (method, uri) => [...listeners].filter(own => own.methods.includes(method) && (uri === undefined || addressOf(uri) === own.address));
-function noteFailure(method, uri, text) { for (const own of hearing(method, uri)) own.failure ??= text; }
+/** Answers whether somebody listened. */
+function noteFailure(method, uri, text) { const all = hearing(method, uri); for (const own of all) own.failure ??= text; return all.length > 0; }
+/** Rocketbrain answered it by itself, as the layout of Java does, so whoever gets nothing has nothing to change. */
+function noteAnswer(method, uri) { for (const own of hearing(method, uri)) own.isAsked = own.isAnswered = true; }
 
 /**
  * The hook that every request of the client passes, those of the editor's features and those that Rocketbrain sends itself. What the
@@ -146,7 +150,7 @@ function reopenWhenBack(vscode, selector, open, addressFor = document => documen
   };
 }
 
-const OPEN = 'textDocument/didOpen', CHANGE = 'textDocument/didChange', CLOSE = 'textDocument/didClose';
+const MANY_PIECES = 1000, OPEN = 'textDocument/didOpen', CHANGE = 'textDocument/didChange', CLOSE = 'textDocument/didClose';
 /**
  * Keeps the text that the Java engine has of a document the same as that of the editor. A change goes to the engine as a piece, and the engine
  * puts it where its own copy has that place. Once the two texts differ, all that it says of the file is wrong, and formatting destroys the file.
@@ -157,7 +161,8 @@ const OPEN = 'textDocument/didOpen', CHANGE = 'textDocument/didChange', CLOSE = 
  *
  * So the first change after an opening and after a save takes the whole text along, and the copy is the engine's own from there on: every
  * other change goes as the piece that it is. With a save, and with news of the file, the two texts are compared, as the next change may never
- * come. With a save that is done in the same moment, or somebody could ask in between and be answered from the other text. A project that the
+ * come. With a save that is done in the same moment, or somebody could ask in between and be answered from the other text. So many pieces at once
+ * as a new layout of a long file has also go as the whole text, for the engine puts them in one by one. A project that the
  * engine takes in later knows nothing of the documents that were opened before, so they are opened again.
  *
  * What a message has to carry is noted while the editor tells of it. It is sent a little later, and the document may have gone on by then.
@@ -188,7 +193,7 @@ function createEngineTexts(vscode, tell, addressFor = document => document.uri.t
       didOpen(document, next) { note(document); return next(document); },
       didChange(event, next) {
         const { document } = event, copy = copyOf(document);
-        if (copy?.isOfDisk) { copy.isOfDisk = false; copy.given = document.version; copy.whole = { version: document.version, text: document.getText() }; }
+        if (copy && (copy.isOfDisk || event.contentChanges.length >= MANY_PIECES)) { copy.isOfDisk = false; copy.given = document.version; copy.whole = { version: document.version, text: document.getText() }; }
         return next(event);
       },
       didSave(document, next) { const copy = copyOf(document), saved = next(document); if (copy) copy.isOfDisk = true; return Promise.all([saved, compare(addressFor(document), copy)]); },
@@ -432,4 +437,4 @@ function createBuildStart(vscode, projects, { noticed = 150, passedOn = 350, lon
   };
 }
 
-module.exports = { NOT_DONE, NOT_STARTED, addressesFor, askEditor, createBuildStart, createEngineTexts, createProjectChanges, failureTexts, hearEngines, missingEngine, noteFailure, openedLinks, plainAnswers, quietClient, reopenWhenBack };
+module.exports = { NOT_DONE, NOT_STARTED, addressesFor, askEditor, createBuildStart, createEngineTexts, createProjectChanges, failureTexts, hearEngines, missingEngine, noteAnswer, noteFailure, openedLinks, plainAnswers, quietClient, reopenWhenBack };

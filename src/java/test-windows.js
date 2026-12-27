@@ -156,8 +156,8 @@ function createTestWindows(tools, { inherited }) {
       await keep('createTest', { library: values.library, inherited: values.inherited, parents: [...new Set([...superclass && superclass !== parentOf(values.library) ? [superclass] : [], ...parents])].slice(0, MOST_PARENTS) });
       const text = T.testClass({ library: values.library, name, superclass, packageName, setUp: values.setUp, tearDown: values.tearDown, methods: picked, step: M.stepOf(own, at.options), eol: M.eolOf(at.text) });
       const uri = vscode.Uri.file(path.join(target.root, ...packageName ? packageName.split('.') : [], `${name}.java`)), isNew = target.isNew && !fs.existsSync(target.root);
-      await write({ files: [], resources: [], created: [{ uri, text }] }, { label: 'Create Test' });
-      await show({ uri, at: pointAt(text, T.caretIn(text)) });
+      const { after } = (await write({ files: [], resources: [], created: [{ uri, text }] }, { label: 'Create Test', isNew: true, isOwn: true }))(uri);
+      await show({ uri, at: pointAt(after, T.caretIn(after)) });
       // A module that had no folder for tests is read again, so that the new one belongs to it.
       if (isNew) await readAgain(project(), `Reload ${project().name}`);
       return;

@@ -1,10 +1,11 @@
 'use strict';
 
-const { execFile, spawn } = require('node:child_process');
-const crypto = require('node:crypto');
+const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { clean, escaped, prepareClasses, program, unescaped } = require('../java/own-java');
+const { importSettings } = require('../java/import-layout');
 const { inspectorSources } = require('./inspector-sources');
 
 // Runs the Java inspector (runtime/java-inspections) beside the Java engine: it uses the engine's JDK and its compiler, and is compiled
@@ -15,40 +16,15 @@ const PLUGINS = ['org.eclipse.jdt.core_', 'org.eclipse.jdt.core.compiler.batch_'
   'org.eclipse.core.jobs_', 'org.eclipse.core.contenttype_', 'org.eclipse.equinox.preferences_', 'org.eclipse.text_', 'org.osgi.service.prefs_'];
 // Where the compiled inspector stands in the engine's folder of the desktop app.
 const INSPECTOR_FOLDER = 'java-inspections';
-const program = name => process.platform === 'win32' ? `${name}.exe` : name, spoken = /^(?:_JAVA_OPTIONS|JAVA_TOOL_OPTIONS|JDK_JAVA_OPTIONS|CLASSPATH)$/iu;
 // VS Code writes the letter of a drive small, the Java engine writes it big: the compiler would take one file for two.
 const plain = value => { const text = String(value).replace(/^[a-z](?=:[\\/])/u, letter => letter.toUpperCase()); if (/[\t\r\n]/u.test(text)) throw Error('A path of the project holds a line break or a tab.'); return text; };
-const clean = () => Object.fromEntries(Object.entries(process.env).filter(([name]) => !spoken.test(name)));
-const escaped = text => text.replaceAll('\\', '\\\\').replaceAll('\t', '\\t').replaceAll('\r', '\\r').replaceAll('\n', '\\n');
-const unescaped = text => text.replace(/\\([\\tnr])/gu, (_, letter) => ({ '\\': '\\', t: '\t', n: '\n', r: '\r' })[letter]);
 
-const preparing = new Map(), prepared = 'Inspector.class';
 /** engine: { javaHome, serverPath, root }. Answers the classpath of the inspector. The desktop app has it compiled in the folder of its engine
  * (scripts/java-engine-bundle.js); where it isn't there for this engine and these sources, it is compiled into the folder. */
 function prepareInspector(engine, folder) {
   const plugins = path.join(engine.serverPath, 'plugins'), names = fs.readdirSync(plugins), jars = PLUGINS.map(start => names.filter(name => name.startsWith(start) && name.endsWith('.jar')).sort().at(-1)).filter(Boolean).map(name => path.join(plugins, name));
   if (!jars.length) throw Error('The Java engine has no compiler that can inspect code.');
-  const sources = inspectorSources();
-  const id = crypto.createHash('sha256').update(JSON.stringify([sources, jars.map(file => path.basename(file)), fs.readFileSync(path.join(engine.javaHome, 'release'), 'utf8')])).digest('hex').slice(0, 20), classes = path.join(folder, id);
-  const carried = engine.root && path.join(engine.root, INSPECTOR_FOLDER, id); if (carried && fs.existsSync(path.join(carried, prepared))) return Promise.resolve([...jars, carried]);
-  const classpath = [...jars, classes];
-  if (fs.existsSync(path.join(classes, prepared))) return Promise.resolve(classpath);
-  if (!preparing.has(classes)) preparing.set(classes, (async () => {
-    await fs.promises.mkdir(folder, { recursive: true }); const work = await fs.promises.mkdtemp(path.join(folder, 'new-'));
-    try {
-      const made = path.join(work, 'classes'); await fs.promises.mkdir(made); for (const [name, text] of Object.entries(sources)) await fs.promises.writeFile(path.join(work, name), text);
-      // Only the names, from the folder they are in: Windows takes no command line with some hundred whole paths.
-      await new Promise((resolve, reject) => execFile(path.join(engine.javaHome, 'bin', program('javac')), ['-J-Duser.language=en', '-nowarn', '-proc:none', '-encoding', 'UTF-8', '-cp', jars.join(path.delimiter), '-d', made, ...Object.keys(sources)],
-        { cwd: work, env: clean(), windowsHide: true, encoding: 'utf8', timeout: 300_000, maxBuffer: 16 * 1024 * 1024 }, (error, _out, stderr) => error ? reject(Error(`The Java inspector could not be prepared. ${String(stderr || error.message).trim().split(/\r?\n/u)[0]}`)) : resolve()));
-      // A virus scanner can hold the new files for a moment, and another window may have been faster.
-      for (let turn = 0; ; turn++) {
-        try { await fs.promises.rename(made, classes); break; }
-        catch (error) { if (fs.existsSync(path.join(classes, prepared))) break; if (turn > 40 || !/^(?:EPERM|EACCES|EBUSY)$/u.test(error.code)) throw error; await new Promise(resolve => { setTimeout(resolve, 250); }); }
-      }
-      return classpath;
-    } finally { await fs.promises.rm(work, { recursive: true, force: true }).catch(() => {}); }
-  })().finally(() => preparing.delete(classes)));
-  return preparing.get(classes);
+  return prepareClasses({ engine, folder, name: INSPECTOR_FOLDER, main: 'Inspector', sources: inspectorSources(), jars, what: 'The Java inspector' });
 }
 
 const FLAGS = ['-Dfile.encoding=UTF-8', '-Duser.language=en', '--enable-native-access=ALL-UNNAMED', '--sun-misc-unsafe-memory-access=allow'];
@@ -59,7 +35,7 @@ const lombokOf = modules => modules.flatMap(item => lomboks(item, ({ classpath }
 const settings = ({ level, preview, system, sources, classpath }) => ['module', `level\t${level}`, ...preview ? ['preview'] : [], ...system ? [`system\t${plain(system)}`] : [], ...sources.map(item => `sources\t${plain(item)}`), ...classpath.map(item => `classpath\t${plain(item)}`)];
 const settingsOf = module => written(module, item => [...settings(item), ...item.roots?.map(root => `root\t${plain(root)}`) ?? []].join('\n'));
 
-const asked = ({ checks, names, options, texts }) => [...Object.entries(options).map(([name, value]) => `option\t${name}\t${value}`), ...checks.map(id => `check\t${id}`), ...names.map(([number, id]) => `name\t${number}\t${id}`), ...texts.map(file => `text\t${plain(file)}`)];
+const asked = ({ checks, names, options, texts }) => [...Object.entries(options).map(([name, value]) => `option\t${name}\t${value}`), ...checks.map(id => `check\t${id}`), ...names.map(([number, id]) => `name\t${number}\t${id}`), ...texts.map(file => `text\t${plain(file)}`), ...importSettings().map(([field, value]) => `imports\t${field}\t${escaped(String(value))}`)];
 
 /** What the inspector wrote: the problems of each file, and the declarations they stand in. */
 function readInspection(text) {
@@ -156,6 +132,8 @@ class LiveInspector {
   async offers(source, at) { return readOffers(await this.#ask(source, at)); }
   /** The expressions around a place, the smallest first, and their types: [{ start, end, type }]. */
   async types(source, at) { return (await this.#ask(source, at, '\ttypes')).map(line => line.split('\t')).filter(part => part[0] === 'type').map(part => ({ start: Number(part[1]), end: Number(part[2]), type: unescaped(part[3]) })); }
+  /** What a text needs its imports for (runtime/java-inspections/ImportFacts.java), the parts of each line in a list. undefined: nobody could tell. */
+  async imports(source) { const lines = await this.#ask(source, 0, '\timports'); return lines.at(-1) === 'whole' ? lines.slice(0, -1).map(line => line.split('\t').map(unescaped)) : undefined; }
   async #ask({ path: file, text, options = {}, modules }, at, wanted = '') {
     if (this.isDisposed) return []; if (!this.starting) { this.lombok = lombokOf(modules); this.starting = this.#start(); this.starting.catch(() => { this.starting = undefined; }); }
     if (!this.job) this.#untilRest(); try { await this.starting; } catch { return []; } if (!this.child) return [];

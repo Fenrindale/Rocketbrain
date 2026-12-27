@@ -2,7 +2,7 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { javaIndentation, reindentEditorLines } = require('../src/desktop-reindent-lines');
+const { javaIndentation, lineIndentation, reindentEditorLines } = require('../src/desktop-reindent-lines');
 const { createSqlFormatter } = require('../src/db/sql-code-style');
 
 const join = rows => rows.join('\r\n');
@@ -142,12 +142,22 @@ test('shortcut uses current line and disjoint selections with one undo boundary'
   assert.equal(await indented(source, { selections: [selection(1, 0, 2, 0), selection(3, 2), selection(3, 2, 3, 3)] }), 'SELECT CONCAT(\n               2,\n  3),\n       8\n  FROM transaction_probe;');
 });
 
+test('the lines of comments go along where only blanks differ, and those of a text block stay', () => {
+  const source = 'class A {\n/**\n* so\n*/\n  String a = """\n  x\n  """; /* b\n c */\n}\n', formatted = 'class A {\n    /**\n     * so\n     */\n    String a = """\n            x\n            """; /* b\n     c */\n}\n';
+  assert.equal(apply(source, lineIndentation(source, formatted)), 'class A {\n    /**\n     * so\n     */\n    String a = """\n  x\n  """; /* b\n     c */\n}\n');
+  // Words that came or went, and code that nobody can read.
+  assert.equal(lineIndentation(source, formatted.replace('so', 'so far')), undefined); assert.deepEqual(lineIndentation('class A { "', 'class A { "'), []);
+  assert.equal(apply('int a =\n"\\u0041";\n', lineIndentation('int a =\n"\\u0041";\n', 'int a =\n        "\\u0041";\n')), 'int a =\n        "\\u0041";\n', 'a letter written by its number');
+  // Lines that came or went are no hindrance, and a line that joined another one has no indent.
+  assert.equal(apply('int a;\nint b\n= 1;\n', lineIndentation('int a;\nint b\n= 1;\n', '    int a;\n\n    int b = 1;\n')), '    int a;\n    int b\n= 1;\n');
+});
+
 test('Java shortcut requests document layout, ignores stale results, and retains stock behavior for other languages', async () => {
   const source = 'class Sample {\n int number;\n}';
   const format = [{ range: { start: { line: 1, character: 0 }, end: { line: 1, character: 1 } }, newText: '    ' }];
   const stable = harness(source, 'java', [selection(1, 2)], () => format);
   await reindentEditorLines(stable.vscode);
-  assert.deepEqual(stable.commands, [['vscode.executeFormatDocumentProvider', 'file:///owned', { tabSize: 4, insertSpaces: true }]]);
+  assert.deepEqual(stable.commands, [['vscode.executeFormatDocumentProvider', 'file:///owned', { tabSize: 4, insertSpaces: true, isIndentOnly: true }]]);
   assert.equal(apply(source, stable.transactions[0].edits), 'class Sample {\n    int number;\n}');
   const stale = harness(source, 'java', [selection(1, 2)], document => {
     document.version++;

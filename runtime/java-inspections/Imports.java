@@ -9,13 +9,11 @@ import org.eclipse.jdt.core.dom.*;
 
 /** The import lines of a file, and what becomes of them when a fix names more classes. */
 final class Imports {
-  /** So many classes of one package come with one line. */
-  private static final int MANY = 5;
   /** node: where the line stands, null for a new one. */
   private static final class Line { final String name; ImportDeclaration node; boolean gone, taken; Line(String name, ImportDeclaration node) { this.name = name; this.node = node; } }
 
-  private final Report r; private final String own; private final List<ImportDeclaration> all = new ArrayList<>(); private final Map<Set<String>, List<Report.Edit>> made = new HashMap<>(); private Map<String, Set<String>> used;
-  Imports(Report report) { r = report; own = r.unit.getPackage() == null ? "" : r.unit.getPackage().getName().getFullyQualifiedName(); for (Object item : r.unit.imports()) all.add((ImportDeclaration) item); }
+  private final Report r; private final ImportTable table; private final String own; private final List<ImportDeclaration> all = new ArrayList<>(); private final Map<Set<String>, List<Report.Edit>> made = new HashMap<>(); private Map<String, Set<String>> used;
+  Imports(Report report) { r = report; table = new ImportTable(report.importStyle); own = r.unit.getPackage() == null ? "" : r.unit.getPackage().getName().getFullyQualifiedName(); for (Object item : r.unit.imports()) all.add((ImportDeclaration) item); }
 
   private static String in(String full) { return full.substring(0, Math.max(0, full.lastIndexOf('.'))); }
   private static String last(String full) { return full.substring(full.lastIndexOf('.') + 1); }
@@ -53,7 +51,7 @@ final class Imports {
     for (String in : more.stream().map(Imports::in).distinct().toList()) {
       List<Line> old = now.stream().filter(line -> isClass(line.node) && !line.node.isOnDemand() && in(line.name).equals(in)).toList(); Set<String> names = new HashSet<>(); for (Line line : old) names.add(line.name); for (String full : more) if (in(full).equals(in)) names.add(full);
       // A class of the package would win over the common line.
-      if (names.size() < MANY || isThere(in + ".*") || r.lookup().isKnown(in) || names.stream().anyMatch(full -> r.lookup().isKnown(own.isEmpty() ? last(full) : own + "." + last(full)))) continue;
+      if (!table.isJoined(in, names.size()) || isThere(in + ".*") || r.lookup().isKnown(in) || names.stream().anyMatch(full -> r.lookup().isKnown(own.isEmpty() ? last(full) : own + "." + last(full)))) continue;
       for (Line line : old) line.gone = true; more.removeAll(names); more.add(in + ".*"); joined.addAll(names);
     }
     if (!joined.isEmpty()) clear(now, more, joined); for (String name : more) insert(now, new Line(name, null)); return edits(now);
@@ -66,12 +64,11 @@ final class Imports {
   }
 
   // ---- the place of a line
-  /** Other packages come first, then javax and java, then what is static. */
-  private static int group(Line line) { return line.node == null || isClass(line.node) ? line.name.startsWith("java.") ? 2 : line.name.startsWith("javax.") ? 1 : 0 : line.node.isStatic() ? 3 : -1; }
-  /** Whether a blank line stands between two lines. */
-  private static boolean isApart(Line a, Line b) { return a != null && b != null && group(a) != group(b) && !(Math.min(group(a), group(b)) == 1 && Math.max(group(a), group(b)) == 2); }
+  private int group(Line line) { return table.row(line.name, line.node != null && line.node.isStatic(), line.node != null && Modifier.isModule(line.node.getModifiers())); }
+  /** So many blank lines the table wants between two lines. */
+  private int blanks(Line a, Line b) { return a == null || b == null ? 0 : table.blanks(group(a), group(b)); }
   /** In the order of the alphabet, as far as the lines there have one. A common line takes the place of the first one it stands for. */
-  private static void insert(List<Line> now, Line line) {
+  private void insert(List<Line> now, Line line) {
     boolean isMany = line.name.endsWith(".*"); int at = -1, own = group(line); for (int i = 0; i < now.size(); i++) { Line other = now.get(i); if (other.gone && !isMany) continue; if (group(other) == own && other.name.compareTo(line.name) > 0) { at = i - 1; break; } if (group(other) <= own && (at < 0 || group(now.get(at)) != own || group(other) == own)) at = i; }
     now.add(++at, line); if (isMany && at + 1 < now.size() && now.get(at + 1).gone) { line.node = now.get(at + 1).node; now.get(at + 1).taken = true; }
   }
@@ -85,13 +82,14 @@ final class Imports {
   }
   private void put(List<Report.Edit> edits, List<Line> run, Line before, Line after) {
     if (run.isEmpty()) return; String end = r.text.contains("\r\n") ? "\r\n" : "\n"; StringBuilder text = new StringBuilder(); Line first = run.get(0), last = first;
-    for (Line line : run) { if (line != first) text.append(end).append(isApart(last, line) ? end : ""); text.append("import ").append(line.name).append(";"); last = line; }
-    ASTNode above = before != null ? before.node : r.unit.getPackage(); boolean isBlank = before != null && after != null && r.text(Code.end(before.node), after.node.getStartPosition()).matches("(?s).*\\n[ \\t\\r]*\\n.*");
-    if (after != null && (before == null || !isApart(last, after))) { int at = after.node.getStartPosition(); edits.add(new Report.Edit(at, at, (isApart(before, first) && !isBlank ? end : "") + text + end + (isApart(last, after) ? end : ""))); return; }
+    for (Line line : run) { if (line != first) text.append(end).append(end.repeat(blanks(last, line))); text.append("import ").append(line.name).append(";"); last = line; }
+    // The blank lines that stand there already.
+    ASTNode above = before != null ? before.node : r.unit.getPackage(); int there = before == null || after == null ? 0 : Math.max(0, (int) r.text(behind(before.node), after.node.getStartPosition()).chars().filter(c -> c == '\n').count() - 1);
+    if (after != null && (before == null || blanks(last, after) == 0)) { int at = after.node.getStartPosition(); edits.add(new Report.Edit(at, at, end.repeat(Math.max(0, blanks(before, first) - there)) + text + end + end.repeat(blanks(last, after)))); return; }
     if (above == null) { edits.add(new Report.Edit(0, 0, text + end + end)); return; } int at = behind(above), to = at;
     // Behind the last one stands a blank line, also where the class came at once.
-    String tail = isApart(last, after) && !isBlank ? end : ""; if (after == null) { int from = all.isEmpty() ? at : Math.max(at, behind(all.get(all.size() - 1))), next = from, lines = 0; while (next < r.text.length() && Character.isWhitespace(r.text.charAt(next))) if (r.text.charAt(next++) == '\n') lines++; if (lines == 0 && from == at) to = next; tail = next == r.text.length() ? "" : end.repeat(Math.max(0, 2 - lines)); }
-    edits.add(new Report.Edit(at, to, end + (before == null || isApart(before, first) ? end : "") + text + tail));
+    String tail = end.repeat(Math.max(0, blanks(last, after) - there)); if (after == null) { int from = all.isEmpty() ? at : Math.max(at, behind(all.get(all.size() - 1))), next = from, lines = 0; while (next < r.text.length() && Character.isWhitespace(r.text.charAt(next))) if (r.text.charAt(next++) == '\n') lines++; if (lines == 0 && from == at) to = next; tail = next == r.text.length() ? "" : end.repeat(Math.max(0, 2 - lines)); }
+    edits.add(new Report.Edit(at, to, end + (before == null ? end : end.repeat(blanks(before, first))) + text + tail));
   }
   /** Behind a line, with the comment at its end. */
   private int behind(ASTNode n) { int end = Code.end(n), to = r.text.indexOf('\n', end); if (to < 0) to = r.text.length(); String rest = r.text(end, to).strip(); return rest.startsWith("//") || rest.startsWith("/*") && rest.indexOf("*/") == rest.length() - 2 ? end + r.text(end, to).stripTrailing().length() : end; }

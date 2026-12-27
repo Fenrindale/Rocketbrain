@@ -59,6 +59,8 @@ final class Report {
   java.nio.file.Path path; String expected;
   /** Whether a text is a key of a ".properties" file that this file can see. */
   java.util.function.Predicate<String> isKey = text -> false;
+  /** What the tab Imports of the code style says, as far as it isn't usual (ImportTable). */
+  Map<String, String> importStyle = Map.of();
   final CompilationUnit unit; final String text; final int level; final List<Problem> found = new ArrayList<>();
   private final Set<String> on; private Imports imports; private Lookup lookup; private final Map<Integer, Set<String>> silenced = new HashMap<>();
 

@@ -11,6 +11,7 @@ const { COMPLETE_FILE, JDT_FILE, JDT_SHA256, download, extract } = require('./ja
 const { JDT_VERSION, inspectJavaHome, inspectServerPath, resolveLaunch } = require('../src/java/runtime');
 const { MANIFEST, TESTING_FILES, FOLDER, readBundledEngine } = require('../src/java/bundled-engine');
 const { INSPECTOR_FOLDER, prepareInspector } = require('../src/inspections/java-inspector');
+const { LAYOUT_FOLDER, prepareLayout } = require('../src/java/java-layout');
 const { entryOf, lombokVersion } = require('../src/java/annotation-processing');
 
 const hash = file => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
@@ -80,7 +81,8 @@ function notice({ debuggerSource, testing }) {
     `${lock.gradleWrapper.name} ${lock.gradleWrapper.version}: ${lock.gradleWrapper.license}. The license text is gradle-wrapper/LICENSE.`,
     '  New Gradle projects and modules get a copy of gradlew, gradlew.bat and gradle-wrapper.jar. gradlew.bat got Windows line ends; nothing else was changed.',
     `  Source: ${lock.gradleWrapper.source}`, '',
-    "The Java inspections in java-inspections are Rocketbrain's own code: runtime/java-inspections of https://github.com/Fenrindale/Rocketbrain.", '',
+    "The Java inspections in java-inspections are Rocketbrain's own code: runtime/java-inspections of https://github.com/Fenrindale/Rocketbrain.",
+    "The layout of Java code in java-layout is Rocketbrain's own code: runtime/java-layout of https://github.com/Fenrindale/Rocketbrain.", '',
     ...lock.lombok ? [`${lock.lombok.name} ${lock.lombok.version}: ${lock.lombok.license}. The license text is lombok/LICENSE.`,
       '  The Java engine loads it for projects that use Lombok. Nothing in it was changed.', `  Binary: ${lock.lombok.url}`, ''] : []].join('\r\n');
 }
@@ -137,9 +139,10 @@ async function bundle({ output, cache, 'java-home': unpackedJdk, progress = cons
   await keepOnly(debugFolder, [path.basename(debugging.debugBundlePath)]);
   await keepOnly(testFolder, ['notices', ...TESTING_FILES.map(name => path.basename(testing[name]))]);
   await trim(jdk, server);
-  // The Java inspections, compiled for this engine: the app would need a minute for it at its first start on a slow computer.
-  progress('Compiling the Java inspections');
+  // The Java inspections and the layout of Java code, compiled for this engine: the app would need a minute for it at its first start on a slow computer.
+  progress('Compiling the Java inspections and the Java layout');
   await prepareInspector({ javaHome: jdk, serverPath: server }, path.join(output, INSPECTOR_FOLDER));
+  await prepareLayout({ javaHome: jdk }, path.join(output, LAYOUT_FOLDER));
 
   const relative = file => slash(path.relative(output, file));
   await fsp.writeFile(path.join(output, MANIFEST), JSON.stringify({ schemaVersion: 1, platform: lock.platform,

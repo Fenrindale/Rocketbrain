@@ -127,10 +127,10 @@ function createSignatureWindows(tools, shown, changeClass) {
     const raw = await planOf(result?.edit);
     if (!raw.files.length) { if (isSame(info, values, known)) return; throw new Hint('The method can\'t be changed this way. Check the types and the values.'); }
     const calls = await references(found.uri, found.text, offset), plan = tidy(raw, found.uri.toString(), isDelegate ? calls : [], at.options);
-    if (answer.action === 'refactor') { await write(plan, { label: 'Change Signature' }); return; }
+    if (answer.action === 'refactor') { await write(plan, { label: 'Change Signature', isNew: true }); return; }
     const name = `${info.methodName}(${info.parameters.map(item => item.type).join(', ')})`, { detail } = declaredAt(found.text, offset) ?? {};
     await preview({ caption: 'Method to change signature', name, detail, icon: 'symbol-method', heading: 'References to be changed', places: await shown(isDelegate ? [] : calls, 'method') },
-      left => write(plan, { left, calls, name: values.name, label: 'Change Signature' }));
+      left => write(plan, { left, calls, name: values.name, label: 'Change Signature', isNew: true }));
   }
   const isSame = (info, values, known) => values.name === info.methodName && visibilityOf(info.modifier) === values.visibility && values.type === (info.returnType ?? values.type) && values.parameters.length === info.parameters.length &&
     values.parameters.every((item, index) => item.from === index && item.name === info.parameters[index].name && item.type === info.parameters[index].type) && values.exceptions.join() === known.map(item => simple(item.type)).join();
