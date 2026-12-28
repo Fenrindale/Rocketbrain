@@ -4,7 +4,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { discoverJetBrainsProfiles, parseGlobalCodeStyleXml, readProfileCodeStyle, readZipCodeStyle,
-  readZipComponentPreview, withUsualJava } =
+  readZipComponentPreview, withUsual } =
   require('./jetbrains-settings-profiles');
 const { entryPattern, ownPreview } = require('./own-settings');
 
@@ -108,7 +108,7 @@ function createJetBrainsCodeStyleImport(vscode, options = {}) {
 
   async function previewSnapshot(read, excluded, fallbackSource) {
     const snapshot = await read(), valueOf = key => vscode.workspace.getConfiguration().inspect(key)?.globalValue;
-    const entries = (snapshot.isScheme ? withUsualJava(snapshot.entries, valueOf) : snapshot.entries).map(({ isPart, ...item }) => {
+    const entries = (snapshot.isScheme ? withUsual(snapshot.entries, valueOf) : snapshot.entries).map(({ isPart, ...item }) => {
       const previous = valueOf(item.key);
       return { ...item, value: isPart ? { ...previous, ...item.value } : item.value, previous };
     });

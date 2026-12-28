@@ -37,13 +37,23 @@ function javaEntries({ style, indents: { INDENT_SIZE, TAB_SIZE, USE_TAB_CHARACTE
   return [...Object.keys(style).length ? [{ key: JAVA_STYLE, value: style, label: 'Code style of Java' }] : [], ...Object.keys(indents).length ? [{ key: JAVA, value: indents, isPart: true, label: 'Indents of Java' }] : []];
 }
 
-/** What is there for Java that a scheme doesn't have goes back to the usual, as in the IDE that has this scheme. entries: those of the scheme; valueOf: the value of a setting that is there. */
-function withUsualJava(entries, valueOf) {
-  const all = [...entries], given = all.find(item => item.key === JAVA), before = valueOf(JAVA) ?? {}, others = Object.fromEntries(all.map(item => [item.key, item.value])), usual = {};
-  if (!(JAVA_STYLE in others) && Object.keys(valueOf(JAVA_STYLE) ?? {}).length) all.push({ key: JAVA_STYLE, value: {}, label: 'Code style of Java' });
-  for (const [key, value] of Object.entries({ 'editor.tabSize': 4, 'editor.indentSize': 4, 'editor.insertSpaces': true })) if (given?.value[key] === undefined && ![undefined, value].includes(before[key] ?? others[key] ?? valueOf(key))) usual[key] = value;
-  if (!Object.keys(usual).length) return all; if (!given) return [...all, { key: JAVA, value: usual, isPart: true, label: 'Indents of Java' }];
+/** The indents of one language of the editor that a scheme doesn't have. */
+function withUsualIndents(all, valueOf, key, label) {
+  const given = all.find(item => item.key === key), before = valueOf(key) ?? {}, others = Object.fromEntries(all.map(item => [item.key, item.value])), usual = {};
+  for (const [name, value] of Object.entries({ 'editor.tabSize': 4, 'editor.indentSize': 4, 'editor.insertSpaces': true })) if (given?.value[name] === undefined && ![undefined, value].includes(before[name] ?? others[name] ?? valueOf(name))) usual[name] = value;
+  if (!Object.keys(usual).length) return all; if (!given) return [...all, { key, value: usual, isPart: true, label }];
   return all.map(item => item === given ? { ...item, value: { ...usual, ...item.value } } : item);
+}
+
+const sqlIndentsLabel = language => `Indents of ${{ sql: 'SQL', 'rocketbrain-sqlite': 'SQL for SQLite', 'duckdb-sql': 'SQL for DuckDB' }[language] ?? 'SQL for JDBC sources'}`;
+
+/** What is there for Java and SQL that a scheme doesn't have goes back to the usual, as in the IDE that has this scheme. entries: those of the scheme; valueOf: the value of a setting that is there. */
+function withUsual(entries, valueOf) {
+  const { LANGUAGES, STYLE } = require('./db/sql-code-style');
+  let all = [...entries];
+  for (const [key, label] of [[JAVA_STYLE, 'Code style of Java'], [STYLE, 'Code style of SQL']]) if (!all.some(item => item.key === key) && Object.keys(valueOf(key) ?? {}).length) all.push({ key, value: {}, label });
+  for (const [key, label] of [[JAVA, 'Indents of Java'], ...LANGUAGES.map(language => [`[${language}]`, sqlIndentsLabel(language)])]) all = withUsualIndents(all, valueOf, key, label);
+  return all;
 }
 
 // The options of SQL in a scheme, by the names that src/db/sql-layout/options.js has for them.
@@ -67,7 +77,7 @@ function sqlEntries(found) {
   // A scheme names only what differs from the usual width of 4.
   const indents = { ...size || tabSize ? { 'editor.tabSize': tabSize ?? 4, 'editor.indentSize': size ?? 4 } : {}, ...typeof tabs === 'boolean' ? { 'editor.insertSpaces': !tabs } : {} };
   if (Object.keys(indents).length) for (const language of LANGUAGES) {
-    entries.push({ key: `[${language}]`, value: indents, isPart: true, label: `Indents of ${{ sql: 'SQL', 'rocketbrain-sqlite': 'SQL for SQLite', 'duckdb-sql': 'SQL for DuckDB' }[language] ?? 'SQL for JDBC sources'}` });
+    entries.push({ key: `[${language}]`, value: indents, isPart: true, label: sqlIndentsLabel(language) });
   }
   return entries;
 }
@@ -416,6 +426,6 @@ async function readZipComponentPreview(file, fileSystem = fs, own) {
     })) };
 }
 
-module.exports = { parseGlobalCodeStyleXml, withUsualJava, discoverJetBrainsProfiles,
+module.exports = { parseGlobalCodeStyleXml, withUsual, discoverJetBrainsProfiles,
   readProfileCodeStyle, readZipCodeStyle, readCodeStylesFromZip, readKeymapsFromZip,
   readZipComponentPreview };

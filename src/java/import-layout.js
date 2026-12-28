@@ -1,6 +1,6 @@
 'use strict';
 
-// The import lines of a Java file as IntelliJ IDEA lays them out (docs/desktop-05020-java-layout.md): which lines stand there after Optimize Imports, in which order, with which
+// The import lines of a Java file as IntelliJ IDEA lays them out (docs/desktop-05030-java-layout.md): which lines stand there after Optimize Imports, in which order, with which
 // blank lines, and where a new one goes. Text only: what the file uses comes from the inspector (runtime/java-inspections/ImportFacts.java), the settings are those of the tab
 // Imports (code-style.js).
 

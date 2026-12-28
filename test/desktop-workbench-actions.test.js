@@ -108,7 +108,8 @@ test('DataGrip Reformat File offers only the SQL options', async () => {
   for (const isAgain of [false, true]) {
     const next = workbench.commandRegistry.getCommand('rocketbrain.desktop.reformatFileDialog').handler({}); await flush();
     const shown = workbench.root.querySelector('.rb-dialog-backdrop').children[0], box = shown.children[2].children[1].children[1].children[0]; assert.equal(box.checked, isAgain); box.checked = true;
-    shown.children[3].children[1].click(); await next; assert.deepEqual(commands().slice(-2), ['rocketbrain.sql.dropLineBreaks', 'editor.action.formatDocument']);
+    shown.children[3].children[1].click(); await next; assert.deepEqual(commands().slice(-3), ['rocketbrain.sql.dropLineBreaks', 'editor.action.formatDocument', 'rocketbrain.sql.dropLineBreaks']);
+    assert.deepEqual(workbench.events.filter(event => event[1] === 'rocketbrain.sql.dropLineBreaks').slice(-2).map(event => event[2]), [true, false], 'the wish ends with the window');
   }
   workbench.dispose();
 });

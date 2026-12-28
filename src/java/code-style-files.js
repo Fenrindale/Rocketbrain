@@ -4,7 +4,7 @@ const { SaxesParser } = require('saxes');
 const { CHOICES, byField, readCodeStyle, readTable, tableText, tables } = require('./code-style');
 
 // The Java settings that files of a project have for its code style: the names of .editorconfig that begin with ij_, and the schemes of IntelliJ IDEA (.idea/codeStyles/Project.xml).
-// Both become fields of rocketbrain.java.codeStyle. docs/desktop-05020-java-layout.md
+// Both become fields of rocketbrain.java.codeStyle. docs/desktop-05030-java-layout.md
 
 const INDENTS = Object.freeze(['USE_TAB_CHARACTER', 'TAB_SIZE', 'INDENT_SIZE']), [LAYOUT, DEMAND] = ['IMPORT_LAYOUT_TABLE', 'PACKAGES_TO_USE_IMPORT_ON_DEMAND'];
 

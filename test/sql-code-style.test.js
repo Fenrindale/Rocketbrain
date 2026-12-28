@@ -82,6 +82,7 @@ test('Do not keep line breaks of Reformat File counts for the next layout of tha
   const lay = () => shell.laid(shell.providers.document.own.provideDocumentFormattingEdits(shell.document, { tabSize: 4, insertSpaces: true }));
   assert.equal(lay(), text); await shell.commands['rocketbrain.sql.dropLineBreaks'](); assert.equal(lay(), 'select a, b\nfrom t;'); assert.equal(lay(), text);
   await shell.commands['rocketbrain.sql.dropLineBreaks'](); shell.document.version++; assert.equal(lay(), text, 'the text has changed since');
+  await shell.commands['rocketbrain.sql.dropLineBreaks'](); await shell.commands['rocketbrain.sql.dropLineBreaks'](false); assert.equal(lay(), text, 'the window Reformat File has taken its wish back');
 });
 
 test('several chosen ranges are laid out at once, all without their line breaks', async () => {

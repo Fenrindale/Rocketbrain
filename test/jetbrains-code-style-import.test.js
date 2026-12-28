@@ -141,7 +141,7 @@ test('the code style of the project is a source, and the indents of Java join wh
   await importer.apply(preview.token, expected.map(([key]) => key)); assert.deepEqual(vscode.updates, expected);
 });
 
-test('what a scheme does not say of Java goes back to the usual of the IDE', async t => {
+test('what a scheme does not say of Java and SQL goes back to the usual of the IDE', async t => {
   const root = path.dirname(await fixture(t, '')), file = path.join(root, '.idea', 'codeStyles', 'Project.xml'); await fs.mkdir(path.dirname(file), { recursive: true });
   const previewOf = async (scheme, there) => {
     await fs.writeFile(file, `<component name="ProjectCodeStyleConfiguration"><code_scheme name="Project" version="173">${scheme}</code_scheme></component>`); const vscode = fakeVSCode(file, new Map(Object.entries(there))); vscode.workspace.workspaceFolders = [{ name: 'shop', uri: { scheme: 'file', fsPath: root } }];
@@ -150,7 +150,11 @@ test('what a scheme does not say of Java goes back to the usual of the IDE', asy
   const old = { 'rocketbrain.java.codeStyle': { BRACE_STYLE: 2 }, '[java]': { 'editor.wordWrap': 'on', 'editor.tabSize': 8, 'editor.indentSize': 2, 'editor.insertSpaces': false } }, usual = { 'editor.wordWrap': 'on', 'editor.tabSize': 4, 'editor.indentSize': 4, 'editor.insertSpaces': true };
   assert.deepEqual(await previewOf('', old), [['rocketbrain.java.codeStyle', {}], ['[java]', usual]]);
   assert.deepEqual(await previewOf('<codeStyleSettings language="JAVA"><indentOptions><option name="INDENT_SIZE" value="3" /></indentOptions></codeStyleSettings>', old), [['[java]', { ...usual, 'editor.indentSize': 3 }], ['rocketbrain.java.codeStyle', {}]]);
-  // The indents of other languages aren't those of Java.
-  assert.deepEqual(await previewOf('<option name="OTHER_INDENT_OPTIONS"><value><option name="INDENT_SIZE" value="2" /></value></option>', {}), [['editor.tabSize', 2], ['[java]', { 'editor.tabSize': 4 }]]);
+  // The indents of other languages aren't those of Java and SQL.
+  const sql = ['[sql]', '[rocketbrain-sqlite]', '[duckdb-sql]', '[rocketbrain-jdbc]'];
+  assert.deepEqual(await previewOf('<option name="OTHER_INDENT_OPTIONS"><value><option name="INDENT_SIZE" value="2" /></value></option>', {}), [['editor.tabSize', 2], ...['[java]', ...sql].map(key => [key, { 'editor.tabSize': 4 }])]);
+  const oldSql = { 'rocketbrain.sql.codeStyle': { KEYWORD_CASE: 1 }, '[sql]': { 'editor.wordWrap': 'on', 'editor.tabSize': 2, 'editor.indentSize': 2 } };
+  assert.deepEqual(await previewOf('', oldSql), [['rocketbrain.sql.codeStyle', {}], ['[sql]', { 'editor.wordWrap': 'on', 'editor.tabSize': 4, 'editor.indentSize': 4 }]]);
+  assert.deepEqual((await previewOf('<SqlCodeStyleSettings version="7"><option name="KEYWORD_CASE" value="2" /></SqlCodeStyleSettings>', oldSql)).map(([key, value]) => key === '[sql]' ? value['editor.tabSize'] : value.KEYWORD_CASE), [2, 4]);
   assert.deepEqual(await previewOf('', {}), []);
 });

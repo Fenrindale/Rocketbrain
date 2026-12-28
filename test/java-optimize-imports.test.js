@@ -1,7 +1,7 @@
 'use strict';
 
 // Optimize Imports and the place of a new import (src/java/import-layout.js, runtime/java-inspections/ImportFacts.java, src/java/optimize-imports-vscode.js). What is expected was seen in
-// IntelliJ IDEA 2026.3 (docs/desktop-05020-java-layout.md); the code is Rocketbrain's own. The tests that read Java use the engine of an installed app: ROCKETBRAIN_ENGINE_EXTENSION.
+// IntelliJ IDEA 2026.3 (docs/desktop-05030-java-layout.md); the code is Rocketbrain's own. The tests that read Java use the engine of an installed app: ROCKETBRAIN_ENGINE_EXTENSION.
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

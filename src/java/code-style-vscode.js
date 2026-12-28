@@ -6,7 +6,7 @@ const { SECTION, readCodeStyle } = require('./code-style');
 const { INDENTS, editorConfigStyle } = require('./code-style-files');
 const { editorConfig, realFolder } = require('./editorconfig');
 
-// Which settings of Editor > Code Style > Java count for a file: those of the page, the indents that the editor has for Java, and .editorconfig before both. docs/desktop-05020-java-layout.md
+// Which settings of Editor > Code Style > Java count for a file: those of the page, the indents that the editor has for Java, and .editorconfig before both. docs/desktop-05030-java-layout.md
 
 const width = value => Number.isInteger(value) && value > 0 && value <= 100 ? value : undefined;
 

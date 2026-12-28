@@ -1,7 +1,7 @@
 'use strict';
 
 // Optimize Imports (Ctrl+Alt+O, the Reformat window, on save) and the place of the imports that the Java engine adds, both by the tab Imports of Editor > Code Style > Java
-// (docs/desktop-05020-java-layout.md). The inspector says what a file uses, import-layout.js makes the lines of it.
+// (docs/desktop-05030-java-layout.md). The inspector says what a file uses, import-layout.js makes the lines of it.
 
 const { codeStyleOf } = require('./code-style-vscode');
 const { applied, inTable, joinedEdits, mayJoin, optimizeEdits, replaced, sortedEdits, useCodeStyle } = require('./import-layout');

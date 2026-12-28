@@ -1,4 +1,4 @@
-# Desktop 0.502.0: Java의 Reformat Code
+# Desktop 0.503.0: Java의 Reformat Code
 
 원본은 IntelliJ IDEA 2026.3이다.
 
@@ -649,3 +649,14 @@ Code Generation 탭의 주석 줄 가운데 정리가 따르는 것은 `Enforce 
 ### 시험
 
 - `test/java-layout-wraps.test.js`: 시험 382개. 원본에서 본 모양이고 글은 모두 우리가 지은 것이다. 나누기, 맞추기, 칸, 주석, 탭, 글의 한 범위로 나누어 적었다. 두 번째 정리가 원본과 다르게 바뀌지 않는지도 본다.
+
+## SQL 쪽에서 함께 고친 것
+
+0.502.0에 나간 SQL의 Reformat Code에도 Java를 만들며 찾은 것과 같은 결함이 둘 있었다.
+
+- **Do not keep line breaks가 남던 것**: `Reformat File` 창에서 이것을 켜고 실행했는데 바꿀 줄이 하나도 없으면, 그 뒤의 첫 `Ctrl+Alt+L`까지 줄을 이었다. 이제 창의 일이 끝나면 함께 거둔다.
+- **가져온 스킴에 SQL이 없을 때**: 앞서 쓰던 SQL의 코드 스타일과 들여쓰기가 그대로 남았다. 이제 그 스킴을 쓰는 IDE처럼 처음 값으로 돌아가고, 적용하기 전에 미리 보기가 그것을 보여 준다.
+
+## 설치본 결과
+
+설치본 확인 전.

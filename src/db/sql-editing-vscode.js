@@ -199,7 +199,7 @@ function registerSqlEditing(context,vscode,{database,sqlAnalysis,captureDeclarat
     command('rocketbrain.sql.format',formatEditor),
     // The preview of Editor > Code Style > SQL. Without an answer the page shows a sample of its own.
     vscode.commands.registerCommand('rocketbrain.sql.codeStyle.preview',request=>{try{return require('./sql-code-style-preview').previewOf(request);}catch{return undefined;}}),
-    command('rocketbrain.sql.dropLineBreaks',()=>{const document=vscode.window.activeTextEditor?.document;dropping=document&&{document,version:document.version};}),
+    command('rocketbrain.sql.dropLineBreaks',(isWanted=true)=>{const document=isWanted?vscode.window.activeTextEditor?.document:undefined;dropping=document&&{document,version:document.version};}),
     command('rocketbrain.sql.insertTemplate',chooseTemplate),
     command('rocketbrain.sql.copyReference',copyReference),
     command('rocketbrain.sql.copyFileReferences', selected => copyFileTreeReferences(vscode, selected)),
