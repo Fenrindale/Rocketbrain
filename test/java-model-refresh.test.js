@@ -89,13 +89,13 @@ test('a file that was added, changed, renamed or removed is seen at the next ref
 });
 
 test('a file that is written again right after it was read is read again, also when both times are the same', async t => {
-  const { api, at, packages } = opened(t), { stat, readFile } = fs.promises; let again; t.after(() => Object.assign(fs.promises, { stat, readFile }));
-  // Some clocks tick only every 16 ms, and the times of files with them.
-  const ticks = time => Math.floor(time / 16) * 16, isQuick = file => path.basename(String(file)) === 'Quick.java';
-  fs.promises.stat = async file => { const found = await stat(file); if (isQuick(file)) Object.assign(found, { mtimeMs: ticks(found.mtimeMs), ctimeMs: ticks(found.ctimeMs) }); return found; };
-  fs.promises.readFile = async (file, ...rest) => { const text = await readFile(file, ...rest); if (isQuick(file) && again) { fs.writeFileSync(file, again); again = undefined; } return text; };
+  const { api, at, packages } = opened(t), { stat, readFile } = fs.promises; let again, written; t.after(() => Object.assign(fs.promises, { stat, readFile }));
+  // Some clocks tick only every 16 ms, and the times of files with them. The disk's own time may be a tick behind already, so the one of the writing counts.
+  const isQuick = file => path.basename(String(file)) === 'Quick.java', write = text => { fs.writeFileSync(at('Quick.java'), text); written = Math.floor(Date.now() / 16) * 16; };
+  fs.promises.stat = async file => { const found = await stat(file); if (isQuick(file)) Object.assign(found, { mtimeMs: written, ctimeMs: written }); return found; };
+  fs.promises.readFile = async (file, ...rest) => { const text = await readFile(file, ...rest); if (isQuick(file) && again) { write(again); again = undefined; } return text; };
   for (let n = 0; n < 8; n++) {
-    fs.writeFileSync(at('Quick.java'), `package a${n}; class Quick {}`); again = `package b${n}; class Quick {}`; await api.refresh();
+    write(`package a${n}; class Quick {}`); again = `package b${n}; class Quick {}`; await api.refresh();
     assert.deepEqual(packages((await api.refresh()).projects), { [`b${n}`]: ['Quick.java'], demo: ['Main.java'] });
   }
 });
