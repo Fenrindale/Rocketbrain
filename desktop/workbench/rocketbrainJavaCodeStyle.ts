@@ -73,7 +73,7 @@ const javaStyleNumbers: Record<string, number> = {
 const javaPackages = { field: 'PACKAGES_TO_USE_IMPORT_ON_DEMAND', label: 'Packages to Use Import with \'*\'', usual: 'java.awt.*|javax.swing.*' };
 const javaImportLayout = { field: 'IMPORT_LAYOUT_TABLE', label: 'Import layout', usual: 'module *|*||javax.**|java.**||static *' };
 
-interface JavaStyleRow { group: string; label: string; box?: boolean; value?: string; choices?: readonly string[] }
+export interface JavaStyleRow { group: string; label: string; box?: boolean; value?: string; choices?: readonly string[] }
 export interface JavaStyleSetting { key: string; usual: unknown; names?: Record<string, number>; read?: (value: unknown) => string; write?: (text: string, current: unknown) => unknown }
 // The rows with a setting, by "tab|group|name". rows: those of each tab, from the page itself.
 export function javaStyleSettings(tabs: readonly { name: string; rows: readonly JavaStyleRow[] }[]): Record<string, JavaStyleSetting> {

@@ -1,6 +1,6 @@
 import { codeStyleHeader, codeStyleTabStrip, optionKeys } from './rocketbrainCodeStylePage.js';
 import { createDatabaseMiscPage, type MiscRow } from './rocketbrainDatabaseMiscPages.js';
-import { createJavaStyleParts, javaStyleSettings, withJavaStyle } from './rocketbrainJavaCodeStyle.js';
+import { createJavaStyleParts, javaStyleSettings, withJavaStyle, type JavaStyleRow } from './rocketbrainJavaCodeStyle.js';
 import { createSqlPreview, sqlChoiceName, sqlCodeStyleTables, sqlEndedBy, sqlRowValue, type SqlPreviewContext } from './rocketbrainSqlCodeStylePage.js';
 // BEGIN ROCKETBRAIN CODE STYLE LANGUAGE PAGES
 // The language pages under Editor > Code Style as recorded in IntelliJ IDEA 2026.3 and DataGrip 2026.3 (orig-idea and
@@ -1657,8 +1657,8 @@ export const languageStyleLanguages = languageStylePages.flatMap(page => page.la
 export const languageStyleKeys = [javaCodeStyleKey, ...new Set(Object.values(styleSettings).flatMap(page => Object.values(page).map(setting => setting.key)))];
 let javaRows: ReturnType<typeof javaStyleSettings> | undefined;
 const javaSettings = () => javaRows ??= javaStyleSettings(languageStylePages.find(page => page.path === 'Java')!.tabs.map(({ name, rows, options, boxes }) => ({ name, rows: [
-	...(rows?.(600) ?? []).flatMap(row => row.kind === 'box' ? [{ group: '', label: row.text, box: row.checked }] : row.kind === 'field' || row.kind === 'combo' ? [{ group: '', label: row.text, value: row.value }] : []),
-	...styleOptions(options ?? boxes ?? '').filter(option => option.box !== undefined || option.value !== undefined).map(option => ({ ...option, group: option.parent })),
+	...(rows?.(600) ?? []).flatMap((row): JavaStyleRow[] => row.kind === 'box' ? [{ group: '', label: row.text, box: row.checked }] : row.kind === 'field' || row.kind === 'combo' ? [{ group: '', label: row.text, value: row.value }] : []),
+	...styleOptions(options ?? boxes ?? '').filter(option => option.box !== undefined || option.value !== undefined).map((option): JavaStyleRow => ({ ...option, group: option.parent })),
 ] })));
 const settingsOf = (path: string): Record<string, StyleSetting> => path === 'Java' ? javaSettings() : styleSettings[path] ?? {};
 
