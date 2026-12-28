@@ -1,6 +1,5 @@
 'use strict';
 
-const { SaxesParser } = require('saxes');
 const { CHOICES, byField, readCodeStyle, readTable, tableText, tables } = require('./code-style');
 
 // The Java settings that files of a project have for its code style: the names of .editorconfig that begin with ij_, and the schemes of IntelliJ IDEA (.idea/codeStyles/Project.xml).
@@ -94,7 +93,8 @@ function schemeReader() {
 }
 /** The Java settings of the text of a scheme, which may stand in the component of a project. */
 function schemeStyle(text) {
-  const parser = new SaxesParser({ xmlns: false }), stack = [], reader = schemeReader(); let isOutside = false, nodes = 0, isScheme = false;
+  // The build looks into modules that lead here before the packages are there.
+  const { SaxesParser } = require('saxes'), parser = new SaxesParser({ xmlns: false }), stack = [], reader = schemeReader(); let isOutside = false, nodes = 0, isScheme = false;
   parser.on('doctype', () => { throw Error('Code style XML cannot contain a document type.'); }); parser.on('error', () => { throw Error('The code style XML is not well formed.'); });
   parser.on('opentag', tag => {
     if (++nodes > 20000) throw Error('The code style XML has too many nodes.'); if (!stack.length && !isOutside && tag.name === 'component') { isOutside = true; return; } if (!stack.length && tag.name !== 'code_scheme') throw Error('This is no code style.');

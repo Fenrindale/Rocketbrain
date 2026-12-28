@@ -3,7 +3,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {createHash} = require('node:crypto');
-const {minimatch} = require('minimatch');
+// The build looks into modules that lead here before the packages are there.
+const minimatch = (...given) => require('minimatch').minimatch(...given);
 
 const MAX_BYTES = 64*1024;
 const MAX_LEVELS = 48;
