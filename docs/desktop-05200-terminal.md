@@ -18,3 +18,9 @@ Java와 Database 모드에서 **Settings → Tools → Terminal**을 연다. 터
 ## 검증
 
 격리한 DataGrip 2026.3에서 두 글꼴 선택 목록과 벨·종료의 기본값을 확인했다. 자동 닫기를 끄고 PowerShell에서 `exit`를 실행하자 프로세스가 끝나고 탭은 남았다. Space와 Enter를 누르고 설정을 다시 켠 뒤에도 그 탭이 남았다. 새로 연 세션은 `exit`로 탭이 닫혔다.
+
+소스 회귀 시험 29건과 P0·소스 기여 시험 4건을 통과했다.
+
+Windows x64 [빌드 52612649988](https://github.com/Fenrindale/Rocketbrain/actions/runs/52612649988)를 격리 설치해 **15건**을 확인했다. 설정 취소, 글꼴 두 개의 저장과 복원, 화면 읽기 알림을 유지한 벨 설정 변경, 터미널 헤더에서 설정 열기를 시험했다. Command Prompt 프로세스가 종료된 뒤 Space와 Enter를 눌러도 탭이 유지되고 **Close Tab**으로 닫혔다. 자동 닫기를 다시 켠 후 새 셸은 종료와 함께 닫혔다. 벨의 실제 소리 출력은 확인하지 않았다.
+
+주 메뉴는 0.519.0과 일치했다. Java는 활성 429행·비활성 98행, Database는 활성 260행·비활성 66행이다. Java의 **Code → Convert Java to Kotlin**은 화면에서 접근할 수 없어 비활성으로 집계했다.
