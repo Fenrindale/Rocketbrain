@@ -67,6 +67,15 @@ test('the typed signs of Java', async () => {
   assert.equal((await open('name|;')).type('"'), 'name"|";'); assert.equal((await open('select id|;', { language: 'sql' })).type("'"), "select id'|';"); assert.equal((await open('name|;', { settings: { 'editor.autoClosingQuotes': 'never' } })).type('"'), 'name"|;');
 });
 
+test('closing a JavaDoc tag is independent of generic angle brackets', async () => {
+  const marked = '/** <b| */';
+  assert.equal((await open(marked, { settings: { javadocClosingTag: false } })).type('>'), '/** <b>| */');
+  assert.equal((await open(marked, { settings: { 'editor.autoClosingBrackets': 'never' } })).type('>'), '/** <b>|</b> */');
+  assert.equal((await open(marked, { language: 'sql' })).type('>'), '/** <b>| */');
+  assert.equal((await open('List<T|>', { settings: { javadocClosingTag: false } })).type('>'), 'List<T>|');
+  assert.equal((await open('List<T|>', { settings: { 'editor.autoClosingBrackets': 'never' } })).type('>'), 'List<T>|>');
+});
+
 test('an extension is told of the caret between the signs', async () => {
   // executeEdits told the extension host of a caret behind both signs and never of the right one (seen in the installed 0.486.0 and 0.487.0).
   const pair = await open('int[] a = |;'); pair.type('{'); assert.deepEqual(pair.forced, ['command']);
@@ -83,6 +92,12 @@ test('a typed } that goes over another one leaves its line where it was', async 
 
 const checkout = process.env.ROCKETBRAIN_CODEOSS_SOURCE, real = { skip: checkout ? false : 'set ROCKETBRAIN_CODEOSS_SOURCE to a checkout of the pinned Code OSS' };
 let typing; const typingIn = async (marked, options) => openTyping(await (typing ??= loadTyping(checkout)), marked, options);
+
+test('JavaDoc in the pinned editor places typed text between the tags', real, async () => {
+  const page = await typingIn('/**\n * |\n */\nclass A {}');
+  assert.equal(page.type('<b>bold'), '/**\n * <b>bold|</b>\n */\nclass A {}');
+  assert.equal((await typingIn('/// |')).type('<pre>'), '/// <pre>|</pre>');
+});
 
 test('typed as a whole, a literal that ends in another kind of quote gets no quote too many', real, async () => {
   for (const code of ['char c = \'"\';', 'String s = "say \'x\'";', 'String s = "it\'s";', 'String s = "a\\"";', 'String s = "name = \'" + name + "\'";', 'String s = "\'";', 'String s = "`t`";', 'int at = name.indexOf(\'"\');', 'String s = "";', 'char c = \'x\';', 'char c = \'\\\\\';', 'use("C:\\\\", \'\\\\\', "\\\\\\"");']) assert.equal((await typingIn('class A {\n    |\n}')).type(code), `class A {\n    ${code}|\n}`, code);

@@ -59,14 +59,32 @@ function anonymousHead(proposal, declared, behind = '') {
 }
 
 /**
- * How far what a completed name has behind it already reaches into the rest of its line: its types, and all of it with empty brackets.
- * hasBody: brackets and the braces of an anonymous class follow.
+ * How much of the line belongs to the name: its types, or the types and empty brackets.
+ * Only a proposed anonymous class needs the contents of an existing constructor call.
  */
-function behindName(rest) {
+function behindName(rest, withCall = false) {
   let types = 0, at = /^\s*/u.exec(rest)[0].length;
   if (rest[at] === '<') for (let depth = 0; at < rest.length && !';(){}'.includes(rest[at]); at++) if (rest[at] === '<') depth++; else if (rest[at] === '>' && !--depth) { types = at + 1; break; }
-  const open = types + /^\s*/u.exec(rest.slice(types))[0].length; let close = open; if (rest[open] === '(') for (let depth = 0; close < rest.length; close++) if (rest[close] === '(') depth++; else if (rest[close] === ')' && !--depth) break;
-  return { types, all: types + (/^\s*\(\s*\)/u.exec(rest.slice(types))?.[0].length ?? 0), hasBody: close > open && /^\)\s*\{/u.test(rest.slice(close)) };
+  const all = types + (/^\s*\(\s*\)/u.exec(rest.slice(types))?.[0].length ?? 0);
+  if (!withCall) return { types, all };
+  const open = types + /^\s*/u.exec(rest.slice(types))[0].length;
+  if (rest[open] !== '(') return { types, all, call: '()' };
+  // Parentheses inside literals, comments and nested calls belong to the argument.
+  const code = codeOf(rest.slice(open)), close = partners(code).get(0);
+  if (close === undefined) return { types, all, incomplete: true };
+  const end = open + code[close].end;
+  return { types, all: end, call: all === types ? rest.slice(open, end) : '()', hasBody: code[close + 1]?.value === '{' };
+}
+
+/** Where the type begins in `new Outer.Inner` or `new p.Outer.Inner`. */
+function creationAt(text, start) {
+  const from = text.lastIndexOf('\n', start - 1) + 1, line = text.slice(from, start);
+  if (!line.includes('new')) return undefined;
+  const code = codeOf(line); let at = code.length - 1;
+  while (code[at]?.value === '.' && code[at - 1]?.kind === 'word') at -= 2;
+  if (code[at]?.value !== 'new') return undefined;
+  const qualifier = code.slice(at + 1).map(token => token.value).join('');
+  return { qualifier, start: qualifier ? from + code[at + 1].start : start };
 }
 
 /**
@@ -288,6 +306,7 @@ const isAround = (text, own, other, there) => text.slice(0, own.open) === other.
  */
 async function fillAt(vscode, java, editor, { text, version, place, steps, about }) {
   const { document } = editor; if (text.length > LONGEST) return false; const words = codeOf(text), pairs = partners(words), own = anonymousAt(text, place, words, pairs);
+  if (about.name && own && simpleOf(own.type.split('<')[0]) !== about.name) return false;
   about.isHidden = false; if (about.isApp) {
     // A bracket that is typed can hide the class until the other one is there. One that has lost a brace is gone.
     if (!own || own.type !== (about.type ??= own.type)) return about.sides ? undefined : false; about.sides = { before: own.open + 1, behind: text.length - own.close + 1 };
@@ -395,10 +414,10 @@ const endOf = (text, own, editor, about) => about.isEnded && !about.takeBack && 
  * In the app what is typed between the braces meanwhile stays, and the methods are written around it (typedInto). at: where the braces are,
  * when the editor may not have told yet that its caret stands there.
  */
-async function fillAnonymous(vscode, java, editor, { steps = { undoStopBefore: false, undoStopAfter: true }, tries = 3, patience = PATIENCE, at } = {}) {
+async function fillAnonymous(vscode, java, editor, { steps = { undoStopBefore: false, undoStopAfter: true }, tries = 3, patience = PATIENCE, at, name } = {}) {
   const document = editor?.document; if (document?.languageId !== 'java' || editor.selections.length !== 1 || !editor.selection.isEmpty) return false;
   const caret = () => document.offsetAt(editor.selection.active), begun = Date.now(), isOver = () => Date.now() - begun >= patience, isApp = isRocketbrainDesktop(vscode); let place = at ?? caret(), text = document.getText(), typedAt = 0;
-  const about = { from: editor.selection.active, isApp, isLate: () => typedAt - begun > SETTLING };
+  const about = { from: editor.selection.active, name, isApp, isLate: () => typedAt - begun > SETTLING };
   // The import of the completed name may come in while the engine answers. Its answer is for the text before, so it is asked again
   // where the braces are now. In another editor than the app, braces that something was typed into are left alone.
   const follow = () => { const now = document.getText(); if (now === text) return; const piece = changedPiece(text, now); place = piece.end <= place ? place + piece.text.length - (piece.end - piece.start) : piece.start >= place ? place : caret(); text = now; };
@@ -453,15 +472,17 @@ function ownerBefore(text, start, full, simple) {
  * it is the one that is wanted and whether its constructor takes something; nothing of anything else. rest: what stands behind the name
  * in its line. head: what is written; shown: the same without the class around the type.
  */
-function anonymousClasses(text, start, rest) {
-  const variable = variableBefore(text, start), behind = rest.slice(0, behindName(rest).types).trim(); let stray;
+function anonymousClasses(text, start, rest, site = creationAt(text, start)) {
+  const variable = variableBefore(text, site?.start ?? start), tail = behindName(rest, true), behind = rest.slice(0, tail.types).trim(); let stray;
   return (written, { detail, sortText } = {}) => {
     const proposal = anonymousProposal(written, name => (stray ??= strayNames(text, start))(name)); if (!proposal) return undefined; proposal.generics = plainParameters(text, start, proposal.generics);
-    const simple = simpleOf(proposal.name), full = qualifiedOf(detail, simple), shown = anonymousHead(proposal, variable, behind), owner = proposal.name === simple ? ownerBefore(text, start, full, simple) : '';
+    const simple = simpleOf(proposal.name), full = qualifiedOf(detail, simple);
+    if (site?.qualifier && proposal.name === site.qualifier + simple) proposal.name = simple;
+    const shown = anonymousHead(proposal, variable, behind), owner = !site?.qualifier && proposal.name === simple ? ownerBefore(text, start, full, simple) : '';
     // The engine counts a proposal that fits the expected type among the first: its number begins lower. It doesn't know what is expected
     // where the type of the variable has no import yet, or lacks its types; there the name of the variable's type tells.
-    const isWanted = /^\d{5}8/u.test(sortText ?? '') || variable?.name === proposal.name && (proposal.isOpen || full !== undefined && importsFor(text, [full]).length > 0);
-    return { name: owner + proposal.name, simple, full, isWanted, hasArguments: !/\(\s*\)\s*\{/u.test(written), shown, head: owner + shown };
+    const isWanted = /^\d{5}8/u.test(sortText ?? '') || variable?.name === proposal.name && (Boolean(site?.qualifier) || proposal.isOpen || full !== undefined && importsFor(text, [full]).length > 0);
+    return { name: owner + proposal.name, simple, full, isWanted, hasArguments: !/\(\s*\)\s*\{/u.test(written), shown, head: owner + shown, tail };
   };
 }
 
@@ -472,14 +493,15 @@ function anonymousClasses(text, start, rest) {
 async function anonymousChoices(java, editor, cancellation) {
   const document = editor?.document; if (document?.languageId !== 'java' || editor.selections.length !== 1 || !editor.selection.isEmpty || typeof java?.completionProposals !== 'function') return [];
   const text = document.getText(), caret = document.offsetAt(editor.selection.active); let start = caret; while (isWord(text[start - 1])) start--;
-  if (text.length > LONGEST || codeOf(text.slice(text.lastIndexOf('\n', start - 1) + 1, start)).at(-1)?.value !== 'new') return [];
-  let end = caret; while (isWord(text[end])) end++; const below = text.indexOf('\n', end), read = anonymousClasses(text, start, text.slice(end, below < 0 ? text.length : below));
+  if (text.length > LONGEST) return [];
+  const site = creationAt(text, start); if (!site) return [];
+  let end = caret; while (isWord(text[end])) end++; const below = text.indexOf('\n', end), read = anonymousClasses(text, start, text.slice(end, below < 0 ? text.length : below), site);
   const { line, character } = editor.selection.active, answer = await java.completionProposals({ textDocument: { uri: document.uri.toString() }, position: { line, character } }, cancellation);
   const prefix = text.slice(start, caret).toLowerCase(), found = new Map();
   for (const item of Array.isArray(answer) ? answer : answer?.items ?? []) {
     const written = item?.textEdit?.newText ?? item?.textEditText ?? item?.insertText, proposal = typeof written === 'string' ? read(written, item) : undefined; if (!proposal?.isWanted) continue;
     const { name, simple, head, shown, full } = proposal; if (!simple.toLowerCase().startsWith(prefix) || found.has(head)) continue;
-    found.set(head, { id: `anonymous:${head}`, head, label: `${shown}{...}`, description: full ? full.slice(0, full.lastIndexOf('.')) : '', full: name.includes('.') ? undefined : full, order: String(item.sortText) });
+    found.set(head, { id: `anonymous:${head}`, head, label: `${shown}{...}`, description: full ? full.slice(0, full.lastIndexOf('.')) : '', full: site.qualifier || name.includes('.') ? undefined : full, order: String(item.sortText) });
   }
   return [...found.values()].sort((a, b) => a.order < b.order ? -1 : a.order > b.order ? 1 : 0);
 }
@@ -491,8 +513,10 @@ async function anonymousChoices(java, editor, cancellation) {
  */
 async function writeAnonymous(vscode, java, editor, choice) {
   const { document } = editor, text = document.getText(), caret = document.offsetAt(editor.selection.active); let start = caret, end = caret; while (isWord(text[start - 1])) start--; while (isWord(text[end])) end++;
-  const from = text.lastIndexOf('\n', start - 1) + 1, below = text.indexOf('\n', end), line = text.slice(end, below < 0 ? text.length : below), { types, all, hasBody } = behindName(line), behind = hasBody ? types : all, rest = line.slice(behind), before = codeOf(text.slice(from, start)), eol = document.eol === vscode.EndOfLine?.CRLF ? '\r\n' : '\n';
-  const indent = blanksOf(text.slice(from)), opened = hasBody ? choice.head : `${choice.head}() {${eol}${indent}${stepOf(editor)}`, isCompared = before.at(-2)?.value === '=' && /[=!<>]/u.test(text[from + before.at(-2).start - 1] ?? ''), isLast = ['=', 'return'].includes(before.at(-2)?.value) && !isCompared && !rest.trim(), imports = choice.full ? importsFor(text, [choice.full]) : [];
+  const from = text.lastIndexOf('\n', start - 1) + 1, below = text.indexOf('\n', end), line = text.slice(end, below < 0 ? text.length : below);
+  const { types, all, call, hasBody: existing, incomplete } = behindName(line, true), hasBody = Boolean(existing || incomplete);
+  const behind = hasBody ? types : all, rest = line.slice(behind), before = codeOf(text.slice(from, creationAt(text, start)?.start ?? start)), eol = document.eol === vscode.EndOfLine?.CRLF ? '\r\n' : '\n';
+  const indent = blanksOf(text.slice(from)), opened = hasBody ? choice.head : `${choice.head}${call} {${eol}${indent}${stepOf(editor)}`, isCompared = before.at(-2)?.value === '=' && /[=!<>]/u.test(text[from + before.at(-2).start - 1] ?? ''), isLast = ['=', 'return'].includes(before.at(-2)?.value) && !isCompared && !rest.trim(), imports = choice.full ? importsFor(text, [choice.full]) : [];
   end += behind; const at = start + imports.reduce((sum, change) => sum + change.text.length - (change.end - change.start), 0) + opened.length;
   if (!await writeStep(vscode, editor, [...imports, { start, end, text: hasBody ? opened : `${opened}${eol}${indent}}${isLast ? ';' : ''}` }], [at, at], { text, stopAfter: hasBody })) return false; if (hasBody) return true;
   // Without the engine the braces stay empty; the step of undo ends all the same.
@@ -502,10 +526,29 @@ async function writeAnonymous(vscode, java, editor, choice) {
 
 /** The command that runs behind a completed anonymous class (completion-list.js): the methods, then what the engine wanted to run. */
 function registerAnonymousClass(vscode, { java }) {
-  return vscode.commands.registerCommand(FILL, async original => {
-    await fillAnonymous(vscode, java, vscode.window.activeTextEditor).catch(() => false);
+  // A cursor event can overtake the command that follows a completion. Remember
+  // the inserted braces for that document version only. Undo, a second edit,
+  // or another editor must never redirect this command to a different class.
+  const inserted = new WeakMap();
+  const changes = isRocketbrainDesktop(vscode) && vscode.workspace?.onDidChangeTextDocument?.(({ document, contentChanges, reason }) => {
+    if (document.languageId !== 'java' || !contentChanges?.length) return;
+    inserted.delete(document);
+    if (reason || contentChanges.length !== 1 || vscode.window.activeTextEditor?.document !== document) return;
+    const [{ text, rangeOffset }] = contentChanges;
+    if (!text.endsWith('}') || !Number.isInteger(rangeOffset)) return;
+    const blank = /\) \{\r?\n[ \t]*(?=\r?\n[ \t]*\}$)/u.exec(text);
+    if (blank) inserted.set(document, { version: document.version, at: rangeOffset + blank.index + blank[0].length, time: Date.now() });
+  });
+  const command = vscode.commands.registerCommand(FILL, async (original, name, uri) => {
+    const editor = vscode.window.activeTextEditor, document = editor?.document, recent = inserted.get(document);
+    inserted.delete(document);
+    if (document && (!uri || uri === document.uri.toString())) {
+      const at = recent && name && document.version === recent.version && Date.now() - recent.time < SETTLING ? recent.at : undefined;
+      await fillAnonymous(vscode, java, editor, { at, name }).catch(() => false);
+    }
     return typeof original?.command === 'string' ? vscode.commands.executeCommand(original.command, ...Array.isArray(original.arguments) ? original.arguments : []) : undefined;
   });
+  return { dispose() { command.dispose(); if (changes) changes.dispose(); } };
 }
 
-module.exports = { FILL, anonymousAt, anonymousChoices, anonymousClasses, anonymousHead, anonymousProposal, behindName, classBody, fillAnonymous, importsFor, inDeclaredOrder, methodsIn, registerAnonymousClass, variableBefore, writeAnonymous };
+module.exports = { FILL, anonymousAt, anonymousChoices, anonymousClasses, anonymousHead, anonymousProposal, behindName, classBody, creationAt, fillAnonymous, importsFor, inDeclaredOrder, methodsIn, registerAnonymousClass, variableBefore, writeAnonymous };

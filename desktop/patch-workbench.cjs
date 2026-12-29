@@ -48,6 +48,7 @@ const { files: foldEdgeFiles, patchSource: patchFoldEdgeSource } = require('./fo
 const { files: detectedIndentFiles, patchSource: patchDetectedIndentSource } = require('./detected-indent.cjs');
 const { files: editorContextKeyFiles } = require('./editor-context-keys.cjs');
 const { files: commandListFiles, patchSource: patchCommandListSource } = require('./command-completion-list.cjs');
+const { files: javaParameterInfo } = require('./java-parameter-info.cjs');
 const { files: diskNewsFiles, patchSource: patchDiskNewsSource } = require('./disk-news.cjs');
 const { files: manyEditsFiles, patchSource: patchManyEditsSource } = require('./many-edits.cjs');
 const { sourcePath: webviewFramePath, patchSource: patchWebviewFrameSource } = require('./webview-frame.cjs');
@@ -454,7 +455,7 @@ function installSourcePatch(checkout) {
     text: patchFoldEdgeSource(file, fs.readFileSync(path.join(checkout, file.sourcePath), 'utf8')) }));
   const detectedIndents = [...detectedIndentFiles, ...editorContextKeyFiles].map(file => ({ name: path.join(checkout, file.sourcePath),
     text: patchDetectedIndentSource(file, fs.readFileSync(path.join(checkout, file.sourcePath), 'utf8')) }));
-  const commandLists = commandListFiles.map(file => ({ name: path.join(checkout, file.sourcePath),
+  const commandLists = [...commandListFiles, ...javaParameterInfo].map(file => ({ name: path.join(checkout, file.sourcePath),
     text: patchCommandListSource(file, fs.readFileSync(path.join(checkout, file.sourcePath), 'utf8')) }));
   const diskNews = diskNewsFiles.map(file => ({ name: path.join(checkout, file.sourcePath),
     text: patchDiskNewsSource(file, fs.readFileSync(path.join(checkout, file.sourcePath), 'utf8')) }));

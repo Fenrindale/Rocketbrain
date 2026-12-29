@@ -449,6 +449,8 @@ test('Smart Keys in Java mode adds the IDEA rows: the documentation stub under E
   // The row of the closing brace is a setting of the Java editor here: on at first, and it can be switched off.
   assert.deepEqual([order[4], control("Reformat block on typing '}'").checked, control("Reformat block on typing '}'").disabled], ["Reformat block on typing '}'", true, false]);
   assert.equal(require('../package.json').contributes.configuration.properties['rocketbrain.java.reformatBlockOnBrace'].default, true);
+  const tags = control('Automatically insert closing tag in JavaDoc');
+  assert.deepEqual([tags.checked, tags.disabled], [true, false]);
 });
 
 test('Data Editor and Viewer has the groups and rows of the original DataGrip page', async () => {

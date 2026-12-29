@@ -52,22 +52,28 @@ const stubs = { 'embeddedCodeEditorWidget.js': 'export class EmbeddedCodeEditorW
 /** What went wrong inside a frame or an event, where nobody waits for it. */
 const errors = [];
 
-/** The modules of the list out of a checkout of Code OSS. */
-async function loadList(checkout, isPatched) {
-  const root = path.resolve(checkout), workbench = path.join(__dirname, '..', '..', 'desktop', 'workbench'), patched = new Map(files.map(file => [path.join(root, file.sourcePath), file])), code = {
+const workbench = path.join(__dirname, '..', '..', 'desktop', 'workbench');
+/** Bundle editor modules from the pinned checkout without modifying it. */
+async function loadEditorSources(checkout, contents, patches) {
+  const root = path.resolve(checkout), patched = new Map(patches.map(file => [path.join(root, file.sourcePath), file])), code = {
     name: 'code-oss', setup(build) {
       // The keys of the completion popup are a module of the workbench: two folders above it are the sources of Code OSS.
       build.onResolve({ filter: /^\.\.\/\.\.\// }, args => path.dirname(args.importer) === workbench ? { path: path.join(root, 'src/vs', args.path.slice(6)).replace(/\.js$/u, '.ts') } : undefined);
       build.onResolve({ filter: /^\./ }, args => { const name = path.posix.basename(args.path); return name in stubs || name.endsWith('.css') ? { path: name, namespace: 'stub' } : { path: path.resolve(args.resolveDir, args.path).replace(/\.js$/u, file => fs.existsSync(path.resolve(args.resolveDir, args.path)) ? file : '.ts') }; });
       build.onLoad({ filter: /.*/, namespace: 'stub' }, args => ({ contents: stubs[args.path] ?? '', loader: 'js' }));
-      build.onLoad({ filter: /[\\/]suggest[\\/]browser[\\/].*\.ts$/ }, args => { const file = isPatched && patched.get(path.normalize(args.path)), text = fs.readFileSync(args.path, 'utf8'); return { contents: file ? patchSource(file, text) : text, loader: 'ts' }; });
+      build.onLoad({ filter: /[\\/](suggest|parameterHints)[\\/]browser[\\/].*\.ts$/ }, args => { const file = patched.get(path.normalize(args.path)), text = fs.readFileSync(args.path, 'utf8'); return { contents: file ? patchSource(file, text) : text, loader: 'ts' }; });
     }
   };
+  const { outputFiles: [{ text }] } = await esbuild.build({ stdin: { contents, resolveDir: path.join(root, folder), loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent', plugins: [code], tsconfigRaw: { compilerOptions: { experimentalDecorators: true, useDefineForClassFields: false, target: 'ES2022' } } });
+  const module = { exports: {} }; Function('module', 'exports', 'require', text)(module, module.exports, require); module.exports.setUnexpectedErrorHandler(error => errors.push(error)); return module.exports;
+}
+
+/** The modules of the list out of a checkout of Code OSS. */
+async function loadList(checkout, isPatched) {
   const contents = `export { CompletionModel } from './completionModel.js'; export { CompletionItem } from './suggest.js'; export { SuggestWidget } from './suggestWidget.js'; export { WordDistance } from './wordDistance.js'; export { EditorOption } from '../../../common/config/editorOptions.js'; export { CommitCharacterController } from './suggestCommitCharacters.js'; export { Emitter } from '../../../../base/common/event.js'; export { setUnexpectedErrorHandler } from '../../../../base/common/errors.js'; export { MarkdownString } from '../../../../base/common/htmlContent.js';
     export { SuggestController } from './suggestController.js'; export { SnippetController2 } from '../../snippet/browser/snippetController2.js'; export { TextModel } from '../../../common/model/textModel.js'; export { ViewModel } from '../../../common/viewModel/viewModelImpl.js'; export { MonospaceLineBreaksComputerFactory } from '../../../common/viewModel/monospaceLineBreaksComputer.js'; export { OutgoingViewModelEventKind } from '../../../common/viewModelEventDispatcher.js'; export { EditSources, TextModelEditSource } from '../../../common/textModelEditSource.js'; export { Selection } from '../../../common/core/selection.js'; export { DeleteOperations } from '../../../common/cursor/cursorDeleteOperations.js';
     export { editorOptionsRegistry } from '../../../common/config/editorOptions.js'; export { FontInfo } from '../../../common/config/fontInfo.js'; export { LanguageConfigurationService } from '../../../common/languages/languageConfigurationRegistry.js'; export { LanguageFeatureRegistry } from '../../../common/languageFeatureRegistry.js'; export { _util } from '../../../../platform/instantiation/common/instantiation.js'; export { observableValue } from '../../../../base/common/observable.js'; export { UndoRedoService } from '../../../../platform/undoRedo/common/undoRedoService.js'; export { setInlineCompletionsControllerGetter } from '../../inlineCompletions/browser/controller/common.js'; export { connectCompletionKeys } from ${JSON.stringify(path.join(workbench, 'rocketbrainCompletionKeys.ts'))};`;
-  const { outputFiles: [{ text }] } = await esbuild.build({ stdin: { contents, resolveDir: path.join(root, folder), loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent', plugins: [code], tsconfigRaw: { compilerOptions: { experimentalDecorators: true, useDefineForClassFields: false, target: 'ES2022' } } });
-  const module = { exports: {} }; Function('module', 'exports', 'require', text)(module, module.exports, require); module.exports.setUnexpectedErrorHandler(error => errors.push(error)); return module.exports;
+  return loadEditorSources(checkout, contents, isPatched ? files : []);
 }
 
 /** One editor with a list. isWanted: the user has the window beside the list open for every row; size: the size the user gave the list. */
@@ -177,4 +183,4 @@ function heldClock() {
   };
 }
 
-module.exports = { heldClock, loadList, openEditor, openList, smallPage };
+module.exports = { heldClock, loadEditorSources, loadList, openEditor, openList, smallPage };

@@ -67,8 +67,13 @@ function keywordText(word, { facts, rest }) {
 }
 
 /** What is written of a new object: the engine's brackets, unless the name has brackets or types there already, which stay. */
-function creationText(text, rest) {
+function creationText(text, rest, chooseType = false) {
   const { types, all } = behindName(rest), hasBrackets = /^\s*\(/u.test(rest.slice(types));
+  // Without a target type the first thing to fill is the diamond. Keep
+  // explicit type arguments and any constructor arguments already present.
+  if (chooseType && !types && /<>\(\)$/u.test(text)) {
+    return { text: `${text.slice(0, -4)}<$0>${hasBrackets ? '' : '()'}`, swallow: 0 };
+  }
   if (!types && !hasBrackets) return { text: /<>\(\)$/u.test(text) ? `${text.slice(0, -1)}$0)` : text, swallow: 0 };
   const name = types ? text.replace(/(?:<[\s\S]*>)?\(\)$/u, '') + rest.slice(0, types).trim().replace(/[\\$}]/gu, sign => `\\${sign}`) : text.slice(0, -2);
   return hasBrackets && all === types ? { text: name, swallow: types } : { text: `${name}($0)`, swallow: all };
@@ -88,13 +93,22 @@ function completedText({ name, kind, text, place, facts, rest, isWanted = false,
     const body = /^((?:@Override\s+)?(?:public|protected)[^{]*\{\r?\n\s*)([^$\s][^\r\n]*)(\r?\n\s*\})$/u.exec(text); if (body) return { text: `${body[1]}\${0:${body[2].replace(/[\\$}]/gu, sign => `\\${sign}`)}}${body[3]}`, swallow: 0, isMember: true };
     if (facts.isMember && /^(?:@Override\s|public\s|protected\s)[\s\S]*\}$/u.test(text)) return { text, swallow: 0, isMember: true };
     if (anonymous) {
-      // The type that is expected: types and empty brackets that are there go, and the original writes no semicolon in basic completion.
-      const head = anonymous.head.replace(/[\\$}]/gu, sign => `\\${sign}`), { types, all, hasBody } = behindName(rest); if (anonymous.isWanted && !hasBody) return { text: `${head}() {\n\t$0\n}`, swallow: all, isAnonymous: true };
+      // The arguments are Java source, including any literal snippet metacharacters.
+      const escape = value => value.replace(/[\\$}]/gu, sign => `\\${sign}`);
+      const head = escape(anonymous.head), { types, all, call, hasBody, incomplete } = anonymous.tail ?? behindName(rest, true);
+      if (anonymous.isWanted && !hasBody && !incomplete) return { text: `${head}${escape(call)} {\n\t$0\n}`, swallow: all, isAnonymous: true };
+      if (hasBody && call !== '()') {
+        const open = rest.indexOf('(', types);
+        return { text: `${head}${rest.slice(types, open + 1)}$0`, swallow: open + 1 };
+      }
       // Of another type only the name comes, with the caret behind its brackets. A class that has its braces already gets another name too.
       return types || /^\s*\(/u.test(rest) ? creationText(`${head}()`, rest) : { text: anonymous.hasArguments ? `${head}($0)` : `${head}()`, swallow: 0 };
     }
     if (/;(?:\$\{0\}|\$0)?$/u.test(text) && rest[0] === ';') return { text, swallow: 1 };
-    const created = place.kind !== 'new' ? '' : isWanted ? text : text.replace(BRACES, ''); if (created.endsWith('()')) return creationText(created, rest);
+    if (place.kind === 'new') {
+      const created = (isWanted ? text : text.replace(BRACES, '')).replace(/<>\(\$(?:0|\{0\})\)$/u, '<>()');
+      if (created.endsWith('()')) return creationText(created, rest, !isWanted && (!place.wanted || place.wanted === 'var'));
+    }
   }
   if (place.kind === 'annotation' && !text.includes('(')) return { text: VALUED.has(name) && rest[0] !== '(' ? `${text.trimEnd()}($0)` : text.trimEnd(), swallow: 0 };
   return undefined;

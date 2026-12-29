@@ -50,6 +50,8 @@ test('the engine completes anonymous classes with their methods, whatever the fi
   const { javaHome, serverPath } = JSON.parse(fs.readFileSync(config, 'utf8')), temp = fs.realpathSync.native(os.tmpdir()), root = fs.realpathSync.native(fs.mkdtempSync(path.join(temp, 'rb-anonymous-'))), storage = fs.realpathSync.native(fs.mkdtempSync(path.join(temp, 'rb-anonymous-data-')));
   t.after(() => { for (const folder of [root, storage]) fs.rmSync(folder, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 }); });
   fs.mkdirSync(path.join(root, 'src', 'demo'), { recursive: true }); const first = path.join(root, 'src', 'demo', 'Start.java'); fs.writeFileSync(first, 'package demo;\n\nclass Start {\n}\n');
+  fs.writeFileSync(path.join(root, 'src', 'demo', 'Outer.java'), 'package demo;\n\nclass Outer {\n    interface Inner { void run(); }\n}\n');
+  fs.writeFileSync(path.join(root, 'src', 'demo', 'Gauge.java'), 'package demo;\n\nabstract class Gauge {\n    Gauge(int size) {}\n    abstract int level();\n}\n');
   fs.writeFileSync(path.join(root, 'src', 'demo', 'Jug.java'), 'package demo;\n\nabstract class Jug {\n    protected abstract String pour(String into, int... cups) throws Exception;\n\n    abstract int left();\n}\n'); fs.writeFileSync(path.join(root, 'src', 'demo', 'Menu.java'), 'package demo;\n\ninterface Menu {\n    java.util.List<String> teas();\n}\n');
   const rootUri = pathToFileURL(root).href, settings = serverSettings([{ name: 'JavaSE-25', path: javaHome, default: true }]), lsp = new StdioLsp(resolveLaunch({ javaHome, serverPath, storagePath: storage }));
   try {
@@ -108,6 +110,14 @@ test('the engine completes anonymous classes with their methods, whatever the fi
     await same(smart(inKettle('Comparator<String> order = new Comp|;')), inKettle(`Comparator<String> order = new Comparator<String>${compare};`, IMPORT));
     await same(smart(inKettle('Comparator<? super String> order = new |;', IMPORT)), inKettle(`Comparator<? super String> order = new Comparator<String>${compare};`, IMPORT));
     await same(smart(inKettle('new Thread(new |);')), inKettle(`new Thread(new Runnable${run});`));
+    await same(basic(inKettle('Outer.Inner job = new Outer.Inn|;'), 'Inner'), inKettle(`Outer.Inner job = new Outer.Inner${run};`));
+    await same(smart(inKettle('Outer.Inner job = new Outer.Inn|;')), inKettle(`Outer.Inner job = new Outer.Inner${run};`));
+    const level = inKettle('Gauge g = new Gauge(3) {\n            @Override\n            int level() {\n                «return 0;»\n            }\n        };');
+    await same(basic(inKettle('Gauge g = new Gau|(3);'), 'Gauge'), level);
+    await same(smart(inKettle('Gauge g = new Gau|(3);')), level);
+    const lists = 'import java.util.ArrayList;\nimport java.util.List;\n\n';
+    await same(basic(inKettle('new ArrayLis|;', lists), 'ArrayList'), inKettle('new ArrayList<|>();', lists));
+    await same(basic(inKettle('List<String> names = new ArrayLis|;', lists), 'ArrayList'), inKettle('List<String> names = new ArrayList<>(|);', lists));
     const job = code => `package demo;\n\nclass Kettle {\n    Runnable job() {\n        ${code}\n    }\n}\n`; await same(smart(job('return new |')), job(`return new Runnable${run};`));
   } finally { await lsp.close(); }
 });

@@ -10,7 +10,7 @@ const { applyDesktopExtensionProfile } = require('../desktop/extension-profile.c
 const { createWorkbench } = require('./support/desktop-workbench-harness.js');
 
 // The settings of Rocketbrain behind the rows of Java and SQL (package.json, docs/desktop-04880-java-completion.md, docs/desktop-05010-sync-changes.md).
-const own = Object.entries(require('../package.json').contributes.configuration.properties).filter(([key]) => /^rocketbrain\.(?:editor|sql)\.completion\./u.test(key) || key === 'rocketbrain.java.commandCompletion').map(([key, item]) => [key, item.default]);
+const own = Object.entries(require('../package.json').contributes.configuration.properties).filter(([key]) => /^rocketbrain\.(?:editor|sql)\.completion\./u.test(key) || ['rocketbrain.java.commandCompletion', 'rocketbrain.java.parameterInfoDelay'].includes(key)).map(([key, item]) => [key, item.default]);
 // As the application sets it (desktop/extension-profile.cjs).
 const quickSuggestions = applyDesktopExtensionProfile(require('../package.json')).contributes.configurationDefaults['editor.quickSuggestions'];
 const defaults = new Map([...own, ['editor.quickSuggestions', quickSuggestions],
@@ -37,7 +37,7 @@ const open = async (mode, page, values = new Map()) => {
   const change = (label, value) => {
     const target = control(label);
     if (typeof value === 'boolean') target.checked = value; else target.value = value;
-    target.listeners.get('change')();
+    (target.listeners.get('change') ?? target.listeners.get('input'))();
   };
   const press = async text => {
     all().find(element => element.tag === 'button' && element.textContent === text).click();
@@ -115,6 +115,20 @@ test('Popup has the rows of each original in their order, with the recorded valu
   // The page has no Java rows and IntelliJ IDEA's page has no SQL rows.
   assert.equal(database.control('Basic Completion'), undefined); assert.deepEqual(['Match case:', 'Sort suggestions alphabetically', 'Insert parentheses automatically when applicable'].map(label => database.control(label).disabled), [true, false, false], 'Match case works in Java only');
   assert.equal(java.control('Database:'), undefined);
+});
+
+test('Java Parameter Info delay can be set to zero and follows the popup checkbox', async () => {
+  const label = 'Parameter info popup delay', setting = 'rocketbrain.java.parameterInfoDelay';
+  const { change, press, writes, values, control } = await open('intellij', 'code-completion-popup');
+  assert.equal(control(label).disabled, false);
+  change(label, '0');
+  await press('Apply');
+  assert.deepEqual(writes, [[setting, 0, 2]]);
+  const saved = await open('intellij', 'code-completion-popup', values);
+  assert.equal(saved.control(label).value, '0');
+  saved.change('Show the parameter info popup in', false);
+  assert.equal(saved.control(label).disabled, true);
+  assert.equal((await open('datagrip', 'code-completion-popup', values)).control(label).disabled, true);
 });
 
 test('the Popup rows with Rocketbrain behavior write the editor settings, and checking Show suggestions again restores its default', async () => {

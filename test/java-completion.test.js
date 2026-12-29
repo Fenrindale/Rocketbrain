@@ -94,6 +94,19 @@ test('a completed class keeps the types and the brackets that its name has alrea
   assert.equal(line('Object o = new Thr|;', ['Thread', 'Class', 9164, 'java.lang', 'Thread()']), 'Object o = new Thread();', 'without them the text of the engine stays');
 });
 
+test('a generic constructor without an expected type puts the caret between the angle brackets', () => {
+  for (const text of ['ArrayList<>()', 'ArrayList<>($0)', 'ArrayList<>(${0})']) {
+    const line = (code, order = 9163) => shaped(inMethod(code), [['ArrayList', 'Constructor', order, 'java.util', text]]).line('ArrayList', 'replacing');
+    assert.equal(line('new Arr|;'), 'new ArrayList<$0>();');
+    assert.equal(line('var xs = new Arr|;'), 'var xs = new ArrayList<$0>();');
+    assert.equal(line('new java.util.Arr|;'), 'new java.util.ArrayList<$0>();');
+    assert.equal(line('new Arr|ayList(10);'), 'new ArrayList<$0>(10);');
+    assert.equal(line('new Arr|ayList<String>();'), 'new ArrayList<String>($0);');
+    assert.equal(line('List<String> xs = new Arr|;'), 'List<String> xs = new ArrayList<>($0);');
+    assert.equal(line('take(new Arr|);', 8684), 'take(new ArrayList<>($0));');
+  }
+});
+
 test('a call in front of brackets or letters gets its own, or uses them', () => {
   assert.deepEqual(bracketsAfter('name.substring(1);', 14, true), { move: 1 }); assert.deepEqual(bracketsAfter('name.length();', 11, false), { move: 2 }); assert.deepEqual(bracketsAfter('name.substringabc();', 14, true), { insert: '()', move: 1 }); assert.deepEqual(bracketsAfter('name.lengthabc();', 11, false), { insert: '()', move: 2 }); assert.equal(bracketsAfter('name.length;', 11, false), undefined);
 });

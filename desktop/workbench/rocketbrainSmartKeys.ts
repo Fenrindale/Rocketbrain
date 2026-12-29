@@ -93,10 +93,13 @@ export function connectSmartKeys(host: SmartKeysHost): void {
 	// ---- the typed signs
 	const typed = (editor: ICodeEditor, sign: string, blanks: string | undefined) => {
 		const language = smartLanguageOf(editor.getModel()), isQuote = sign === '"' || sign === '\'' || sign === '`' && language === 'sql'; if (!language || !editor.hasTextFocus()) return; if (['(', '[', '{'].includes(sign)) open(editor); if (language === 'java' && (sign === '}' || sign === ':')) { if (sign === ':' || !over(editor, blanks)) closing(editor, sign); return; } if (!isQuote && !(language === 'java' && ['{', '<', '>', ';'].includes(sign))) return;
-		if ((isQuote ? host.setting('editor.autoClosingQuotes') : sign === ';' ? undefined : host.setting('editor.autoClosingBrackets')) === 'never') return;
+		const closeTag = sign === '>' && isOn('javadocClosingTag');
+		const disabled = (isQuote ? host.setting('editor.autoClosingQuotes') : sign === ';' ? undefined : host.setting('editor.autoClosingBrackets')) === 'never';
+		if (disabled && !closeTag) return;
 		const selection = editor.getSelection(), model = editor.getModel()!; if (!selection) return;
 		if (!selection.isEmpty()) { if (sign === '{') block(editor, model, selection); return; }
-		const place = read(editor), edit = place && (language === 'java' ? javaTyped(place.text, place.at, sign, place.unit) : typedQuote(place.text, place.at, sign, text => smartSqlTokens(text, ['mysql', 'mariadb'].includes(String(host.context('rocketbrain.sql.caretDialect') ?? ''))))); if (place && edit) apply(place, edit);
+		const place = read(editor), edit = place && (language === 'java' ? javaTyped(place.text, place.at, sign, place.unit, closeTag) : typedQuote(place.text, place.at, sign, text => smartSqlTokens(text, ['mysql', 'mariadb'].includes(String(host.context('rocketbrain.sql.caretDialect') ?? '')))));
+		if (place && edit && (!disabled || edit.text.startsWith('</'))) apply(place, edit);
 	};
 	/**
 	 * A typed } goes over the one that stands there, where the braces around it are whole. It closes no block then, and nothing is laid out.

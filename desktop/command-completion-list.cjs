@@ -514,6 +514,13 @@ const files = [
         '\t\t\tif (chosen?.index && rocketbrainGoesOn(chosen.model, this.editor.getModel()?.getLanguageId())) {\n\t\t\t\tindex = Math.max(0, rocketbrainPlace(e.completionModel.items, chosen.item));\n\t\t\t}\n' +
         '\t\t\tif (this.model.state === State.Idle) {\n'],
       ['\t\tthis._lineSuffix.dispose();\n', '\t\tthis._lineSuffix.dispose();\n\t\tthis._requestSuffixes.dispose();\n'],
+      // Enter leaves the rest of the identifier and its call in the document.
+      // Only a replacement takes those arguments into the anonymous class.
+      ['\t\tlet { insertText } = item.completion;\n',
+        '\t\tlet { insertText } = item.completion;\n' +
+        '\t\tif (item.rocketbrainIsOfEngine && info.overwriteAfter === 0 && item.editReplaceEnd.column > item.editInsertEnd.column && insertText.endsWith(\') {\\n\\t$0\\n}\')) {\n' +
+        '\t\t\tconst open = insertText.indexOf(\'(\');\n' +
+        '\t\t\tif (open > 0) {\n\t\t\t\tinsertText = insertText.slice(0, open) + \'() {\\n\\t$0\\n}\';\n\t\t\t}\n\t\t}\n'],
       ['\t\t\ttasks.push(item.resolve(cts.token).then(() => {\n',
         '\t\t\t// Rocketbrain: the answer to a question that is out already is waited for, also when the list closes.\n' +
         '\t\t\titem.rocketbrainIsTaken = true;\n\t\t\ttasks.push(item.resolve(cts.token).then(() => {\n'],

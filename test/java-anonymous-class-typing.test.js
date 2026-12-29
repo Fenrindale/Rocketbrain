@@ -45,19 +45,46 @@ function engineOf(page, { asking, asked }) {
  * `Runnable r = new Runn`, Enter, and the keys: [time behind Enter, key, does]. A letter is typed; does: what a key does that is neither a
  * letter nor an arrow. watch looks at the page every 5 ms, pressed right behind each key.
  */
-async function completed(keys, { name = 'Runnable', asking = 40, isEnded = false, lag = 8, watch = () => {}, pressed = () => {}, head = name === 'Comparator' ? IMPORT : '' } = {}) {
+async function completed(keys, { name = 'Runnable', asking = 40, isEnded = false, lag = 8, commandDelay = 0, watch = () => {}, pressed = () => {}, head = name === 'Comparator' ? IMPORT : '' } = {}) {
   const { frame, list } = await sources(), clock = heldClock(), asked = [];
   try {
     const provider = helper.engineProvider({ rows, telling: 20 }), [types] = TYPES[name], page = twoSides({ list, frame, clock }, around(isEnded ? '|;' : '|', head), { providers: [provider], lag }), pass = async time => { for (; time > 0; time -= 5) { await page.pass(5); watch(page); } };
     registerAnonymousClass(page.vscode, { java: { projectFiles: engineOf(page, { asking, asked }) } }); page.vscode.commands.registerCommand('java.completion.onDidSelect', () => {}); page.vscode.commands.registerCommand(jdtCommand, original => runOriginalCompletionCommand(page.vscode, original));
     for (const sign of `${name}${types} r = new ${name.slice(0, 4)}`) { page.type(sign); await page.pass(60); } await page.pass(400); assert.deepEqual([page.state(), page.rows().length], ['open', 1]); const before = page.text();
-    page.accept(); const run = page.ran.map(([, id]) => provider.commands.get(id)).map(({ command, arguments: given }) => page.run(command, ...given)); assert.equal(run.length, 1); let time = 0;
+    page.accept(); const run = page.ran.map(([, id]) => provider.commands.get(id)).map(async ({ command, arguments: given }) => {
+      if (commandDelay) await later(commandDelay);
+      return page.run(command, ...given);
+    }); assert.equal(run.length, 1); let time = 0;
     for (const [when, key, does] of keys) { await pass(when - time); time = when; if (does) page.press(key, { does: () => does(page) }); else if (key.length === 1 && key !== '\n') page.press(key, { does: () => page.type(key) }); else if (key === '\n') page.press('Enter', { does: () => page.type('\n') }); else page.press(key); pressed(page, key); }
     await pass(7000); await Promise.all(run); return { text: page.text(), shown: page.shown(), page, before, asked };
   } finally { clock.release(); }
 }
 const typing = (letters, from, gap) => [...letters].map((sign, index) => [from + index * gap, sign]);
 const filled = (name, body, end = '') => around(`${name}${TYPES[name][0]} r = new ${name}${TYPES[name][0]}() {\n            @Override\n            ${TYPES[name][1]} {\n${body}\n            }\n        }${end}`, name === 'Comparator' ? IMPORT : '');
+
+test('Enter leaves the suffix and its arguments together; Tab takes the arguments into the anonymous class', real, async () => {
+  const { frame, list } = await sources();
+  for (const suffix of ['', 'ge', 'xyz']) for (const tab of [false, true]) {
+    const clock = heldClock();
+    try {
+      const provider = helper.engineProvider({ rows: (_, position) => [
+        Object.assign(new CompletionItem('Gauge', CompletionItemKind.Constructor), {
+          detail: 'demo.Gauge', sortText: '999998684', filterText: 'Gauge', range: new Range(new Position(position.line, position.character - 3), position),
+          insertText: new SnippetString('Gauge(${1:size}) {\n\t${0}\n}')
+        })
+      ] });
+      const args = '(size(")") + 3)', marked = around(`Gauge g = new Gau|${suffix}${args};`);
+      const page = helper.javaEditor(list, frame, marked, [provider], clock.tick, { editorOptions: { tabSize: 4 } });
+      page.ask(); await page.pass(600);
+      assert.equal(page.state(), 'open');
+      page.accept(tab); await page.pass(100);
+      const insert = suffix && !tab;
+      assert.equal(page.text(), around(`Gauge g = new Gauge${insert ? '()' : args} {\n            \n        }${insert ? suffix + args : ''};`));
+      page.undo(); await page.pass(50);
+      assert.equal(page.text(), marked.replace('|', ''));
+    } finally { clock.release(); }
+  }
+});
 
 test('letters typed right behind the completion stand together in the first method, as in the original', real, async () => {
   const letters = 'int k = 5;';
@@ -112,6 +139,16 @@ test('who goes on below the class at once gets the methods as well', real, async
 
 /** The text behind the caret, without the semicolon that only the engine reads. */
 const behind = shown => shown.slice(shown.indexOf('|')).replace(/\};/gu, '}');
+test('a caret already below the new class when the command arrives stays below its methods', real, async () => {
+  for (const name of ['Comparator', 'Runnable']) {
+    let moved;
+    const { shown } = await completed([[0, 'ArrowDown'], [5, 'ArrowDown']], { name, commandDelay: 45, pressed: page => { moved = behind(page.shown()); } });
+    assert.equal(behind(shown), moved);
+    assert.equal(shown.replace('|', ''), filled(name, name === 'Comparator' ? '                return 0;' : '                '));
+    const undone = await completed([[0, 'Undo', page => page.undo()]], { name, commandDelay: 45 });
+    assert.equal(undone.text, undone.before);
+  }
+});
 test('the caret stays where the arrow keys have put it, and what is typed there replaces nothing', real, async () => {
   for (const asking of [25, 70]) for (let first = 20; first <= 330; first += asking === 25 ? 10 : 25) for (const gap of [12, 26]) {
     const what = `asking ${asking}, first key ${first}, gap ${gap}`; let kept;

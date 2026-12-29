@@ -3270,7 +3270,7 @@ class RocketbrainWorkbench {
 				if (this.configuredQueryResultsLocation() !== 'editor') this.hideInlineResults();
 				this.placeQueryResults(this.configuredQueryResultsLocation());
 			}
-			if (event.affectsConfiguration('rocketbrain.database.displayBalloonNotifications')) this.updateActions();
+			if (event.affectsConfiguration('rocketbrain.database.displayBalloonNotifications') || event.affectsConfiguration('rocketbrain.java.parameterInfoDelay')) this.updateActions();
 		});
 		if (resultsLocationChanged) this.disposables.add(resultsLocationChanged);
 		this.scheduleLayout();
@@ -9052,6 +9052,7 @@ class RocketbrainWorkbench {
 		this.syncNavigationBarVisibility();
 		const hasProject = Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0;
 		this.root.dataset.rocketbrainMode = database ? 'database' : 'java';
+		this.root.dataset.rocketbrainParameterDelay = String(this.configuration.getValue?.<number>('rocketbrain.java.parameterInfoDelay') ?? 1000);
 		this.root.dataset.rocketbrainDatabaseBalloons = this.configuration.getValue?.<boolean>('rocketbrain.database.displayBalloonNotifications') === false
 			? 'hidden' : 'shown';
 		const workspaceName = this.workspace.getWorkspace?.()?.folders?.[0]?.name;

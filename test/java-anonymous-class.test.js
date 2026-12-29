@@ -354,6 +354,42 @@ test('basic completion of the expected interface writes its methods and no semic
   assert.equal(body(three.show()), '        Gauge gauge = new Gauge() {\n            @Override\n            int level() {\n                «return 0;»\n            }\n\n            @Override\n            protected String label(String unit, int... marks) throws Exception {\n                return "";\n            }\n        };', 'the semicolon that is there stays alone');
 });
 
+test('a qualified anonymous class keeps the owner once and gets its methods in basic and smart completion', async () => {
+  const engine = { known: { Inner: [['demo.Outer.Inner', 'run', [], 'public void run() {\n}']] } };
+  const code = inKettle('Outer.Inner job = new Outer.Inn|;'), wanted = '        Outer.Inner job = new Outer.Inner() {\n            @Override\n            public void run() {\n                |\n            }\n        };';
+  for (const proposal of ['Inner() {\n\t${0}\n}', 'Outer.Inner() {\n\t${0}\n}']) {
+    const result = await completed(code, ['Inner', 'Interface', 8684, 'demo.Outer', proposal], { engine });
+    assert.equal(body(result.show()), wanted);
+    const chosen = await smart(code, [raw('Inner', 8684, proposal, 'demo.Outer.Inner')], { engine });
+    assert.equal(body(chosen.show()), wanted);
+    assert.ok(!chosen.text().includes('import demo.Outer.Inner'));
+  }
+  const other = desk(inKettle('Outer.Inn|;')), [item] = listed(other, [proposed(other, ['Inner', 'Interface', 8684, 'demo.Outer', 'Inner() {\n\t${0}\n}'])]);
+  assert.notEqual(item.command.arguments[0]?.command, FILL, 'an ordinary member is not a new object');
+});
+
+test('constructor arguments stay in front of the generated methods, also on Tab and smart completion', async () => {
+  const proposal = 'Gauge(${1:top}) {\n\t${0}\n}', args = ['Gauge', 'Constructor', 8684, 'demo.Kettle', proposal];
+  for (const [part, mode] of [['Gauge|', 'inserting'], ['Gau|ge', 'replacing']]) {
+    const code = inKettle(`Gauge gauge = new ${part}(3);`);
+    const basic = await completed(code, args, { mode }), chosen = await smart(code, [raw('Gauge', 8684, proposal, 'demo.Kettle.Gauge.Gauge(int)')]);
+    assert.equal(body(basic.show()), body(chosen.show()));
+    assert.match(body(basic.show()), /new Gauge\(3\) \{\n +@Override\n +int level\(\)/u);
+    assert.ok(body(basic.show()).endsWith('};'));
+  }
+  for (const expr of ['size(")") + 2', '3 /* ) */', 'x -> { return x + 1; }', '"$0\\\\path"']) {
+    const made = desk(inKettle(`use(new Gau|(${expr}), 4);`)), [item] = listed(made, [proposed(made, args)]);
+    assert.equal(item.insertText.value, `Gauge(${expr.replace(/[\\$}]/gu, sign => `\\${sign}`)}) {\n\t$0\n}`);
+    assert.equal(made.text().slice(made.document.offsetAt(item.range.inserting.end)).split('\n')[0], ', 4);');
+  }
+  for (const rest of ['(3', '(level(3)) /* keep */ { int x; }']) {
+    const made = desk(inKettle(`new Gau|${rest}`)), [item] = listed(made, [proposed(made, args)]);
+    assert.notEqual(item.command.arguments[0]?.command, FILL);
+    made.take(item);
+    assert.equal(body(made.show()).trim(), rest === '(3' ? 'new Gauge|(3' : `new Gauge(|${rest.slice(1)}`);
+  }
+});
+
 test('Tab over a name that is there replaces it with its brackets; without an expected type only the name comes', async () => {
   const over = await completed(inKettle('Runnable job = new Runn|able();'), ['Runnable', 'Interface', 8684, 'java.lang', 'Runnable() {\n\t${0}\n}'], { mode: 'replacing' });
   assert.equal(body(over.show()), '        Runnable job = new Runnable() {\n            @Override\n            public void run() {\n                |\n            }\n        };');
@@ -365,7 +401,7 @@ test('Tab over a name that is there replaces it with its brackets; without an ex
   // A class that has its braces already only gets another name: its brackets and what stands in it stay.
   const renamed = (code, proposal) => { const made = desk(inKettle(code)), [item] = listed(made, [proposed(made, proposal)]); made.take(item, 'replacing'); assert.notEqual(item.command.arguments[0]?.command, FILL, code); return body(made.show()).trim(); }, gauge = ['Gauge', 'Class', 8684, 'demo', 'Gauge(${1:top}) {\n\t${0}\n}'];
   for (const [there, wanted] of [['Comp|arator<String>() {\n            int cups;\n        };', 'Comparator<String>(|) {\n            int cups;\n        };'], ['Runn|able() {};', 'Comparator<String>(|) {};']]) assert.equal(renamed(`Comparator<String> order = new ${there}`, comparator), `Comparator<String> order = new ${wanted}`, there);
-  assert.equal(renamed('Gauge gauge = new Gau|ge(level(3)) {\n        };', gauge), 'Gauge gauge = new Gauge|(level(3)) {\n        };'); assert.equal(renamed('new Gau|ge() {\n        };', gauge), 'new Gauge(|) {\n        };');
+  assert.equal(renamed('Gauge gauge = new Gau|ge(level(3)) {\n        };', gauge), 'Gauge gauge = new Gauge(|level(3)) {\n        };'); assert.equal(renamed('new Gau|ge() {\n        };', gauge), 'new Gauge(|) {\n        };');
   assert.match(body((await completed(inKettle('if (new Comp|) {\n        }'), comparator)).show()), /^ {8}if \(new Comparator<String>\(\) \{\n[\s\S]*\n {8}\}\) \{\n {8}\}$/u, 'the brace of an if is none of a class');
   const plain = await completed(inKettle('new Runna|'), ['Runnable', 'Interface', 9164, 'java.lang', 'Runnable() {\n\t${0}\n};']); assert.equal(body(plain.show()), '        new Runnable()|'); assert.deepEqual(plain.java.asked, [], 'the engine is not asked for methods'); assert.equal(plain.item.command.arguments[0], null);
   const concrete = await completed(inKettle('Thread worker = new Thr|'), ['Thread', 'Class', 8684, 'java.lang', 'Thread() {\n\t${0}\n}']); assert.equal(body(concrete.show()), '        Thread worker = new Thread() {\n            |\n        }', 'a class with nothing to implement keeps what the engine proposed');
@@ -411,7 +447,7 @@ test('the command behind the completion runs what the engine wanted to run', asy
   const made = desk(inKettle('Runnable job = new Runn|')), java = engineOf(made), ran = []; made.vscode.commands.registerCommand('engine.after', (...given) => ran.push(given)); registerAnonymousClass(made.vscode, { java });
   const item = Object.assign(proposed(made, ['Runnable', 'Interface', 8684, 'java.lang', 'Runnable() {\n\t${0}\n}']), { command: { title: 'Count', command: 'engine.after', arguments: [7] } });
   listed(made, [item]); assert.equal(item.command.command, jdtCommand);
-  assert.deepEqual(item.command.arguments[0], { title: 'Implement Methods', command: FILL, arguments: [{ title: 'Count', command: 'engine.after', arguments: [7] }] }); made.take(item); await runOriginalCompletionCommand(made.vscode, item.command.arguments[0]);
+  assert.deepEqual(item.command.arguments[0], { title: 'Implement Methods', command: FILL, arguments: [{ title: 'Count', command: 'engine.after', arguments: [7] }, 'Runnable', String(made.document.uri)] }); made.take(item); await runOriginalCompletionCommand(made.vscode, item.command.arguments[0]);
   assert.deepEqual(ran, [[7]]); assert.equal(java.asked.filter(name => name === 'java/addOverridableMethods').length, 1); assert.match(made.show(), /public void run\(\) \{\n {16}\|\n/u);
   const silent = desk(inKettle('Runnable job = new Runnable() {\n            |\n        }')); registerAnonymousClass(silent.vscode, { java: { projectFiles: { request: async () => { throw Error('The engine is starting.'); } } } });
   await silent.vscode.commands.executeCommand(FILL, null); assert.equal(body(silent.show()), '        Runnable job = new Runnable() {\n            |\n        }', 'without the engine the empty braces stay');
@@ -421,10 +457,19 @@ test('a proposal that the engine has resolved still writes the methods', async (
   const made = desk(inKettle('Comparator<String> order = new Compa|')), java = engineOf(made), sent = []; made.vscode.commands.registerCommand(jdtCommand, original => runOriginalCompletionCommand(made.vscode, original)); registerAnonymousClass(made.vscode, { java });
   const [item] = listed(made, [proposed(made, ['Comparator', 'Interface', 8684, 'java.util', 'Comparator<String>() {\n\t${0}\n}'])]);
   // The engine gets the proposal as plain data and sends it back as a new one: with the text that it knows, and the command that it was given.
-  const resolved = await resolveJdtCompletion(made.vscode, item, {}, async given => { sent.push(JSON.parse(JSON.stringify(given.command))); return Object.assign(new CompletionItem(given.label, given.kind), { sortText: given.sortText, insertText: new SnippetString('Comparator<String>() {\n\t${0}\n}'), range: given.range, command: sent[0], documentation: 'Orders two things.' }); });
-  assert.deepEqual(sent, [{ title: 'Implement Methods', command: FILL, arguments: [null] }]); assert.notEqual(resolved, item); assert.equal(resolved.insertText.value, 'Comparator<String>() {\n\t$0\n}'); assert.equal(resolved.command.command, jdtCommand);
+  const resolved = await resolveJdtCompletion(made.vscode, item, {}, async given => { sent.push(given.command); return Object.assign(new CompletionItem(given.label, given.kind), { sortText: given.sortText, insertText: new SnippetString('Comparator<String>() {\n\t${0}\n}'), range: given.range, command: { command: 'engine.resolved' }, documentation: 'Orders two things.' }); });
+  assert.deepEqual(sent, [undefined]); assert.notEqual(resolved, item); assert.equal(resolved.insertText.value, 'Comparator<String>() {\n\t$0\n}'); assert.equal(resolved.command.command, jdtCommand);
+  assert.deepEqual(resolved.command.arguments[0].arguments, [{ command: 'engine.resolved' }, 'Comparator', String(made.document.uri)]);
   made.take(resolved); await made.vscode.commands.executeCommand(resolved.command.command, ...resolved.command.arguments);
   assert.equal(body(made.show()), '        Comparator<String> order = new Comparator<String>() {\n            @Override\n            public int compare(String o1, String o2) {\n                «return 0;»\n            }\n        }');
+});
+
+test('an anonymous completion cannot fill the class at the caret in another file or of another type', async () => {
+  const made = desk(inKettle('Runnable task = new Runnable() {\n            |\n        };')), java = engineOf(made);
+  registerAnonymousClass(made.vscode, { java });
+  await made.vscode.commands.executeCommand(FILL, null, 'Runnable', 'file:///c:/work/demo/Other.java');
+  await made.vscode.commands.executeCommand(FILL, null, 'Gauge', String(made.document.uri));
+  assert.deepEqual([java.asked, made.written], [[], []]);
 });
 
 // ---- smart completion

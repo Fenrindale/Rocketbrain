@@ -335,15 +335,37 @@ export function typedQuote(text: string, at: number, sign: string, tokensOf: (te
 	return !around || ['word', 'number', 'sign'].includes(around.kind) || isBehind && around.end === at - 1 && !around.open && !['line', 'block', 'doc'].includes(around.kind) ? { start: at, end: at, text: sign, caret: at } : undefined;
 }
 
+const voidTags = new Set(['area', 'base', 'basefont', 'br', 'col', 'embed', 'frame', 'hr', 'img', 'input', 'isindex', 'link', 'meta', 'param', 'source', 'track', 'wbr']);
+
+/** JavaDoc closes a start tag on the current line, except inside an inline
+ * tag or where @param names a type parameter. Keep the spelling of the tag. */
+function closeDocTag(text: string, at: number, token: JavaToken): SmartEdit | undefined {
+	const block = token.kind === 'doc';
+	if (!block && !(token.kind === 'line' && token.value.startsWith('///'))) return undefined;
+	const start = Math.max(token.start + 3, text.lastIndexOf('\n', at - 1) + 1);
+	const line = text.slice(start, at - 1), open = line.lastIndexOf('<');
+	if (open < 0 || open < line.lastIndexOf('>') || line.endsWith('/') || /^[!/?]/u.test(line.slice(open + 1))) return undefined;
+	if (/^\s*\**\s*@param\s+$/u.test(line.slice(0, open))) return undefined;
+	let depth = 0;
+	for (let i = token.start + 3; i < start + open; i++) {
+		if (text[i] === '{' && (depth || text[i + 1] === '@')) depth++;
+		else if (depth && text[i] === '}') depth--;
+	}
+	const name = line.slice(open + 1).split(/\s/u, 1)[0];
+	if (depth || voidTags.has(name.toLowerCase())) return undefined;
+	return { start: at, end: at, text: `</${name}>`, caret: at };
+}
+
 /** What a typed sign brings with it, seen from right behind it: the sign that closes it, a semicolon behind the call, a generic type. */
-export function javaTyped(text: string, at: number, sign: string, unit = 4): SmartEdit | undefined {
+export function javaTyped(text: string, at: number, sign: string, unit = 4, closeTag = true): SmartEdit | undefined {
 	if (sign === '\'' || sign === '"' && text[at - 2] !== '"') return typedQuote(text, at, sign); if (sign === '}' && text[at] !== '}') return undefined;
 	if (sign === '"') {
 		if (text.slice(at - 3, at) !== '"""' || text[at - 4] === '"' || text[at - 4] === '\\') return undefined;
 		const tokens = javaTokens(text), own = tokens.find(token => token.kind === 'text' && token.start === at - 3); if (!own || !own.open && text.slice(at, own.end).includes('\n')) return undefined;
 		let end = at; while (text[end] === '"') end++; const places = new JavaPlaces(text, tokens, unit), pad = `\n${smartBlanks(places.statement(places.code.indexOf(own)) + 2 * unit)}`; return { start: at, end, text: `${pad}"""`, caret: at + pad.length };
 	}
-	const tokens = javaTokens(text), own = tokens.findIndex(token => token.start < at && at <= token.end); if (own < 0 || tokens[own].kind !== 'sign') return undefined;
+	const tokens = javaTokens(text), own = tokens.findIndex(token => token.start < at && at <= token.end); if (own < 0) return undefined;
+	if (tokens[own].kind !== 'sign') return sign === '>' && text[at - 1] === '>' && closeTag ? closeDocTag(text, at, tokens[own]) : undefined;
 	const code = tokens.filter(token => !['line', 'block', 'doc'].includes(token.kind)), index = code.indexOf(tokens[own]), before = code[index - 1], line = text.indexOf('\n', at), rest = text.slice(at, line < 0 ? text.length : line);
 	if (sign === '{' && (before?.value === '=' || before?.value === ']' || before?.value === '->') && !isJavaWord(rest.trimStart()[0]) && !/^[-+*\/%"']/u.test(rest)) return { start: at, end: at, text: '}', caret: at };
 	// A closing brace goes over the one that is there, whether it came with its partner, with Enter or was typed.

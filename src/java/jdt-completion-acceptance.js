@@ -2,6 +2,7 @@
 
 const { followSign, selectIn, writeStep } = require('../one-step-edit');
 const { ownImports } = require('./optimize-imports-vscode');
+const { FILL } = require('./anonymous-class');
 
 const jdtCommand = 'rocketbrain.java.afterJdtCompletion';
 const completionContexts = new WeakMap();
@@ -51,12 +52,18 @@ async function resolveJdtCompletion(vscode, item, token, resolve) {
   const original = item.command.arguments?.[0] || undefined, about = item.command.arguments?.[1];
   // The engine is asked about a copy that has its own command and range. The next letter can ask about the same row while this answer is
   // still out, and it must not find the row without its mark: the text of the engine would come back for it.
-  const asked = Object.assign(Object.create(Object.getPrototypeOf(item)), item, { command: original }, context && { range: context.originalRange });
+  const implement = original?.command === FILL && Array.isArray(original.arguments), engineCommand = implement ? original.arguments[0] ?? undefined : original;
+  const asked = Object.assign(Object.create(Object.getPrototypeOf(item)), item, { command: engineCommand }, context && { range: context.originalRange });
   const resolved = await resolve(asked, token);
   if (resolved) {
     // The resolved LSP item can be a different object. It still belongs to
     // this JDT provider, so mark it without changing unrelated providers.
-    if (!resolved.command && original) resolved.command = original;
+    if (implement) {
+      // Keep our range (it can include existing arguments) and run the engine's
+      // resolved command only after writing the missing methods.
+      resolved.range = item.range;
+      resolved.command = { ...original, arguments: [resolved.command ?? engineCommand ?? null, ...original.arguments.slice(1)] };
+    } else if (!resolved.command && original) resolved.command = original;
     markItem(vscode, context?.document, context?.position, resolved);
     // The engine has an order of its own for the import of a class. In the wrong place it is still better than none.
     const { additionalTextEdits: imports } = resolved; if (context && imports?.length) resolved.additionalTextEdits = await ownImports(vscode, context.document, imports).catch(() => imports);
@@ -131,16 +138,20 @@ async function bracketsLater(vscode, about, bracketsAfter, { pause = 100 } = {})
   const from = editor.document.offsetAt(active), to = from + fix.move; await writeStep(vscode, editor, [{ start: from, end: from, text: fix.insert ?? '' }], [to, to], { within: [from, from], stopBefore: false, stopAfter: false });
 }
 
-/** Parameter Info opens a second after a call was completed and the caret still waits in its empty brackets, as in IntelliJ IDEA. */
-function showParametersLater(vscode, { delay = 1000, later = setTimeout } = {}) {
-  const document = vscode.window.activeTextEditor?.document;
-  if (document?.languageId !== 'java' || vscode.workspace.getConfiguration('editor', document).get('parameterHints.enabled', true) === false) return;
+/** Open Parameter Info only if the caret still waits at the completed call. */
+function showParametersLater(vscode, { delay, later = setTimeout } = {}) {
+  const editor = vscode.window.activeTextEditor, document = editor?.document;
+  const enabled = () => vscode.workspace.getConfiguration('editor', document).get('parameterHints.enabled', true) !== false;
+  if (document?.languageId !== 'java' || editor.selections.length !== 1 || !editor.selection.isEmpty || !enabled()) return;
+  const { line, character } = editor.selection.active, version = document.version;
+  if (document.lineAt(line).text.slice(Math.max(0, character - 1), character + 1) !== '()') return;
+  const ms = delay ?? vscode.workspace.getConfiguration('rocketbrain.java', document).get('parameterInfoDelay', 1000);
   later(() => {
-    const editor = vscode.window.activeTextEditor;
-    if (editor?.document !== document || document.isClosed || editor.selections.length !== 1 || !editor.selection.isEmpty) return;
-    const { line, character } = editor.selection.active;
-    if (/^\(\)$/u.test(document.lineAt(line).text.slice(Math.max(0, character - 1), character + 1))) void vscode.commands.executeCommand('editor.action.triggerParameterHints');
-  }, delay);
+    if (vscode.window.activeTextEditor !== editor || document.isClosed || document.version !== version ||
+        editor.selections.length !== 1 || !editor.selection.isEmpty || !enabled()) return;
+    const at = editor.selection.active;
+    if (at.line === line && at.character === character) void vscode.commands.executeCommand('editor.action.triggerParameterHints');
+  }, Number.isInteger(ms) && ms >= 0 && ms <= 60000 ? ms : 1000);
 }
 
 module.exports = { bracketsLater, jdtCommand, showParametersLater, isMarked, markJdtCompletions, resolveJdtCompletion,

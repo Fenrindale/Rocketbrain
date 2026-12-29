@@ -35,6 +35,22 @@ test('Enter, Backspace and typed signs of Java do what they did in IntelliJ IDEA
   assert.deepEqual(left, ['line comment end', 'line comment start', 'second dot', 'blank line', 'text block', 'backspace pair', 'backspace typed pair', 'backspace quotes', 'line start', 'after method blank', 'empty comment', 'char', 'backspace middle']);
 });
 
+test('JavaDoc start tags, void elements, inline tags and type parameters', async () => {
+  const { javaTyped } = await java;
+  const type = marked => after(['tag', ['>'], marked], javaTyped).text;
+  for (const [head, name] of [['b', 'b'], ['B', 'B'], ['a href="url"', 'a'], ['my-tag', 'my-tag'], ['code', 'code'], ['p', 'p'], ['h2', 'h2'], ['li', 'li']]) {
+    assert.equal(type(`/** <${head}| */`), `/** <${head}>|</${name}> */`);
+  }
+  assert.equal(type('/** <b|later</b> */'), '/** <b>|</b>later</b> */');
+  assert.equal(type('/** @param x <i| */'), '/** @param x <i>|</i> */');
+  assert.equal(type('/** {@code x} <i| */'), '/** {@code x} <i>|</i> */');
+  for (const marked of ['/** <BR| */', '/** <img src="x"| */', '/** <hr| */', '/** <b/| */', '/** </b| */',
+    '/** @param <T| */', '/**\n * @param <T|\n */', '/** {@literal <b|} */', '/** {@link Foo <b|} */', '/** {@code\n * <b|\n * } */',
+    '/** {@code abc {x} <b|} */', '/** <a title=">"| */', '/* <b| */', '// <b|', 'String s = "/** <b| */";']) {
+    assert.equal(type(marked), marked.replace('|', '>|'), marked);
+  }
+});
+
 test('Enter of SQL does what it did in DataGrip', async () => {
   const { sqlEnter } = await sql;
   for (const [dialect, off, own] of [['sqlite', ['column list end'], ['line comment end', 'line comment only', 'line comment before', 'blank', 'item blank end', 'second line from', 'empty']],

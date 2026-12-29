@@ -119,12 +119,17 @@ test('the caret goes into the empty brackets of a new object where a constructor
 });
 
 test('Parameter Info waits a second in the empty brackets of a completed call', () => {
-  const run = ({ text = 'name.substring()', at = 15, leave = false, enabled = true, languageId = 'java' }) => {
+  const run = ({ text = 'name.substring()', at = 15, leave = false, enabled = true, languageId = 'java', delay = 1000, meanwhile }) => {
     const ran = [], waits = [], document = { languageId, isClosed: false, lineAt: () => ({ text }) }, editor = { document, selection: { isEmpty: true, active: { line: 0, character: at } } }; editor.selections = [editor.selection];
-    const host = { window: { activeTextEditor: editor }, workspace: { getConfiguration: () => ({ get: () => enabled }) }, commands: { executeCommand: async id => { ran.push(id); } } };
-    showParametersLater(host, { later: (work, delay) => waits.push([work, delay]) }); if (leave) host.window.activeTextEditor = undefined; for (const [work] of waits) work(); return [ran, waits.map(([, delay]) => delay)];
+    const host = { window: { activeTextEditor: editor }, workspace: { getConfiguration: scope => ({ get: key => scope === 'rocketbrain.java' && key === 'parameterInfoDelay' ? delay : enabled }) }, commands: { executeCommand: async id => { ran.push(id); } } };
+    showParametersLater(host, { later: (work, delay) => waits.push([work, delay]) }); if (leave) host.window.activeTextEditor = undefined;
+    meanwhile?.(editor); for (const [work] of waits) work(); return [ran, waits.map(([, delay]) => delay)];
   };
   assert.deepEqual(run({}), [['editor.action.triggerParameterHints'], [1000]]);
+  assert.deepEqual(run({ delay: 0 }), [['editor.action.triggerParameterHints'], [0]]);
+  assert.deepEqual(run({ delay: -1 })[1], [1000]);
+  assert.deepEqual(run({ delay: 370, meanwhile: e => { e.document.version = 2; } }), [[], [370]]);
+  assert.deepEqual(run({ text: 'x() + y()', at: 2, meanwhile: e => { e.selection.active.character = 8; } })[0], []);
   assert.deepEqual(run({ text: 'name.length()', at: 13 })[0], [], 'behind the brackets'); assert.deepEqual(run({ text: 'run(1)', at: 5 })[0], [], 'an argument is there'); assert.deepEqual(run({ leave: true })[0], []);
   assert.deepEqual(run({ enabled: false }), [[], []]); assert.deepEqual(run({ languageId: 'sql' }), [[], []]);
 });

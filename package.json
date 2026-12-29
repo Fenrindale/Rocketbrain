@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.507.163",
+  "version": "0.508.163",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -3969,6 +3969,12 @@
           "scope": "application",
           "description": "Editor | General | Smart Keys: Insert documentation comment stub. Enter behind /** adds the tags of the declaration below."
         },
+        "rocketbrain.editor.smartKeys.javadocClosingTag": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Editor | General | Smart Keys: Automatically insert closing tag in JavaDoc. Typing > after a start tag adds the closing tag and leaves the caret between the two."
+        },
         "rocketbrain.editor.smartKeys.sqlConcatenation": {
           "type": "boolean",
           "default": true,
@@ -5369,6 +5375,14 @@
           "default": true,
           "scope": "application",
           "description": "Editor | General | Postfix Completion: Show postfix completions as command completions. The Java postfix templates are also in the list of commands."
+        },
+        "rocketbrain.java.parameterInfoDelay": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 60000,
+          "default": 1000,
+          "scope": "application",
+          "description": "Editor | General | Code Completion | Popup: Wait this many milliseconds before showing Java Parameter Info automatically."
         },
         "rocketbrain.java.reformatBlockOnBrace": {
           "type": "boolean",

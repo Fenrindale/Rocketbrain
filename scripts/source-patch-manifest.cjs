@@ -39,6 +39,8 @@ const tracked = [
   'src/vs/editor/contrib/gotoSymbol/browser/goToCommands.ts',
   'src/vs/editor/contrib/gotoSymbol/browser/link/clickLinkGesture.ts',
   'src/vs/editor/contrib/gotoSymbol/browser/link/goToDefinitionAtPosition.ts',
+  'src/vs/editor/contrib/parameterHints/browser/parameterHintsModel.ts',
+  'src/vs/editor/contrib/parameterHints/browser/parameterHintsWidget.ts',
   'src/vs/editor/contrib/suggest/browser/completionModel.ts',
   'src/vs/editor/contrib/suggest/browser/suggest.ts',
   'src/vs/editor/contrib/suggest/browser/suggestCommitCharacters.ts',

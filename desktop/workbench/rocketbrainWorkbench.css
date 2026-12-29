@@ -11287,6 +11287,16 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 /* The bell of the Database mode while the Notifications tool window is open (rocketbrainStatusWidgets.ts). */
 .monaco-workbench.rb-workbench .part.statusbar [id="status.notifications"].rb-pressed { background: var(--vscode-statusBarItem-activeBackground, var(--vscode-toolbar-activeBackground)); border-radius: 4px; }
 
+/* Java Parameter Info: each overload has its own line. The editor owns the scrollable body. */
+.monaco-workbench.rb-workbench .parameter-hints-widget.rb-java-parameters { border-radius: 7px; }
+.monaco-workbench.rb-workbench .parameter-hints-widget.rb-java-parameters .phwrapper > .controls,
+.monaco-workbench.rb-workbench .parameter-hints-widget.rb-java-parameters .body > .docs { display: none; }
+.monaco-workbench.rb-workbench .parameter-hints-widget.rb-java-parameters .body > .signature { padding: 6px 18px; }
+.monaco-workbench.rb-workbench .parameter-hints-widget.rb-java-parameters .signature .code { display: block; padding: 0; font: 13px/20px var(--vscode-font-family, sans-serif); }
+.monaco-workbench.rb-workbench .parameter-hints-widget.rb-java-parameters .rb-parameter-row { padding: 8px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.monaco-workbench.rb-workbench .parameter-hints-widget.rb-java-parameters .rb-parameter-row + .rb-parameter-row { border-top: 1px solid var(--vscode-editorHoverWidget-border, var(--rb-border)); }
+.monaco-workbench.rb-workbench .parameter-hints-widget.rb-java-parameters .rb-parameter-row .parameter.active { color: inherit; font-weight: 700; }
+
 /* The line below the completion popup (docs/desktop-04880-java-completion.md): the keys, in place of the buttons of Code OSS. */
 .monaco-workbench.rb-workbench .monaco-editor .suggest-widget.with-status-bar .suggest-status-bar { align-items: center; box-sizing: border-box; min-height: 26px; padding: 0 8px; border-top: 1px solid var(--vscode-editorSuggestWidget-border, transparent); color: var(--vscode-descriptionForeground); font-size: 11px; }
 .monaco-workbench.rb-workbench .monaco-editor .suggest-widget.with-status-bar .suggest-status-bar::before { content: 'Press Enter to insert, Tab to replace'; }
