@@ -13,6 +13,7 @@ function desktopEditor(text, caretAt, { catalog, end = caretAt, dialect, console
   const document = { uri: { scheme: 'file', toString: () => 'file:///shelf.sql' }, languageId: 'sql', isClosed: false, version: 1, eol,
     getText: () => text, offsetAt, positionAt };
   const calls = [], answers = [], commands = {}, contexts = {}, moved = [], shown = [];
+  let changedCatalog;
   class SnippetString {
     constructor() { this.parts = []; }
     appendText(value) { this.parts.push(value); return this; }
@@ -38,10 +39,10 @@ function desktopEditor(text, caretAt, { catalog, end = caretAt, dialect, console
       executeCommand: async (id, ...args) => { if (id === 'setContext') { contexts[args[0]] = args[1]; shown.push(args[0]); return; } calls.push([id, ...args]); if (['rocketbrain.desktop.refactoring.choose', 'rocketbrain.desktop.refactoring.window', 'rocketbrain.desktop.chooseUnwrap'].includes(id)) return answers.shift(); if (id === 'rocketbrain.desktop.refactoring.hint') return true; } },
   };
   const sqlAnalysis = { virtualActive: () => false, snapshot: () => ({ dialect: 'sqlite' }), prepareRename: () => undefined, catalogTargetAt: () => catalog,
-    consoleCatalog: () => consoleCatalog };
+    consoleCatalog: () => consoleCatalog, onDidChange(listener) { changedCatalog = listener; return { dispose() { changedCatalog = undefined; } }; } };
   const registered = registerSqlRefactorings(vscode, { database: { liveCatalogIdentity: () => ({ connection: 'shelf', epoch: 1 }) }, sqlAnalysis, dialectOf: () => dialect });
   const move = offset => { const place = positionAt(offset); editor.selection = editor.selections[0] = { start: place, end: place, active: place }; for (const listener of moved) listener({ textEditor: editor }); };
-  return { calls, answers, commands, contexts, editor, move, shown, text: () => text, run: () => commands['rocketbrain.sql.refactorThis'](), dispose: () => registered.dispose() };
+  return { calls, answers, commands, contexts, editor, move, shown, catalogChanged: doc => changedCatalog?.(doc), text: () => text, run: () => commands['rocketbrain.sql.refactorThis'](), dispose: () => registered.dispose() };
 }
 
 test('Refactor This shows "Refactor This" with numbered rows: the names, the Extract/Introduce group, a line and Copy File…', async () => {
@@ -249,6 +250,90 @@ test('Ctrl+F6 at a table of a console opens its Modify window, also where the co
   try {
     await host.commands['rocketbrain.sql.changeRoutineSignature']();
     assert.deepEqual(host.calls.at(-1), ['rocketbrain.db.tree.modifyNamed', { uri: 'file:///shelf.sql', schema: undefined, table: 'crate' }]);
+  } finally { host.dispose(); }
+});
+
+test('write statements send Ctrl+F6, Shift+F6 and F4 to the object of the SQL file without running the statement', async () => {
+  const consoleCatalog = { database: 'main', tables: [{ name: 'crate', columns: [{ name: 'id' }, { name: 'label' }] }],
+    views: [{ name: 'ab_view', columns: [{ name: 'label' }] }] };
+  for (const [marked, expected, alias = false] of [
+    ['insert into cr|ate(id, label) values (1, ?);', { table: 'crate' }],
+    ['insert into crate(id, la|bel) values (1, ?);', { table: 'crate', column: 'label' }],
+    ['insert into crate(id, label) values (1, la|bel);', { table: 'crate', column: 'label' }],
+    ['update crate set la|bel =', { table: 'crate', column: 'label' }],
+    ['update [crate] set [la|bel] = ?;', { table: 'crate', column: 'label' }],
+    ['update crate as c set label = ? where c.i|d = 1;', { table: 'crate', column: 'id' }],
+    ['delete from main.crate where cr|ate.id = 1;', { schema: 'main', table: 'crate' }],
+    ['delete from crate where id in (select id from cr|ate);', { table: 'crate' }, true],
+    ['insert into crate(label) select label from ab_|view;', { table: 'ab_view', view: true }, true],
+  ]) {
+    const text = marked.replace('|', ''), host = desktopEditor(text, marked.indexOf('|'), { consoleCatalog, dialect: 'SQLite' });
+    try {
+      assert.equal(host.contexts['rocketbrain.sql.modifyAtCaret'], expected.column ? 'column' : expected.view ? 'view' : 'table', marked);
+      assert.equal(host.contexts['rocketbrain.sql.canRenameAtCaret'], true, marked);
+      assert.equal(!!host.contexts['rocketbrain.sql.tableAliasAtCaret'], alias, marked);
+      for (const [id, target] of [['changeRoutineSignature', 'modifyNamed'], ['renameAtCaret', 'renameNamed'], ['editDataAtCaret', 'editDataNamed']]) {
+        await host.commands['rocketbrain.sql.' + id]();
+        assert.deepEqual(host.calls.pop(), ['rocketbrain.db.tree.' + target, { uri: 'file:///shelf.sql', schema: undefined, ...expected }], marked);
+      }
+      assert.equal(host.text(), text);
+      assert.deepEqual(host.calls, []);
+    } finally { host.dispose(); }
+  }
+});
+
+test('SQLite view columns and hidden table names do not activate database actions; alias rename stays local', async () => {
+  const consoleCatalog = { database: 'main', dialect: 'sqlite', tables: [{ name: 'crate', columns: [{ name: 'id' }] }],
+    views: [{ name: 'ab_view', columns: [{ name: 'id' }] }] };
+  for (const marked of ['update crate set id = (select i|d from ab_view);', 'select cr|ate.id from crate c;', 'select c|.id from crate c;']) {
+    const host = desktopEditor(marked.replace('|', ''), marked.indexOf('|'), { consoleCatalog });
+    try {
+      assert.ok(!host.contexts['rocketbrain.sql.modifyAtCaret'], marked);
+      assert.equal(!!host.contexts['rocketbrain.sql.canRenameAtCaret'], marked.includes('c|.'), marked);
+      await host.commands['rocketbrain.sql.editDataAtCaret']();
+      assert.deepEqual(host.calls, []);
+    } finally { host.dispose(); }
+  }
+});
+
+test('moving the caret reuses only SQL syntax and resolves each database command against the latest catalog', async () => {
+  const consoleCatalog = { database: 'main', dialect: 'mysql', tables: [{ name: 'crate', columns: [{ name: 'label' }] }] };
+  const text = 'update crate set label = "label";', offset = text.lastIndexOf('label') + 1;
+  const host = desktopEditor(text, offset, { consoleCatalog });
+  try {
+    assert.ok(!host.contexts['rocketbrain.sql.modifyAtCaret']);
+    consoleCatalog.sqlMode = ['ANSI_QUOTES'];
+    host.move(offset);
+    assert.equal(host.contexts['rocketbrain.sql.modifyAtCaret'], 'column');
+    consoleCatalog.tables = [];
+    await host.commands['rocketbrain.sql.editDataAtCaret']();
+    assert.deepEqual(host.calls, []);
+    host.move(offset);
+    assert.ok(!host.contexts['rocketbrain.sql.modifyAtCaret']);
+  } finally { host.dispose(); }
+});
+
+test('a catalog arriving after the caret stops updates the menu; Shift+F6 on a CTE stays local', async () => {
+  const consoleCatalog = { database: 'main', dialect: 'sqlite', tables: [], views: [] };
+  const sql = 'with crate as (select 1 as id) select * from crate';
+  const host = desktopEditor(sql, sql.lastIndexOf('crate') + 1, { consoleCatalog });
+  try {
+    assert.ok(!host.contexts['rocketbrain.sql.modifyAtCaret']);
+    consoleCatalog.tables.push({ name: 'crate', columns: [{ name: 'id' }] });
+    host.catalogChanged({});
+    assert.ok(!host.contexts['rocketbrain.sql.modifyAtCaret']);
+    host.catalogChanged(host.editor.document);
+    assert.equal(host.contexts['rocketbrain.sql.modifyAtCaret'], 'table');
+    assert.ok(!host.contexts['rocketbrain.sql.tableAliasAtCaret']);
+    await host.commands['rocketbrain.sql.renameAtCaret']();
+    assert.deepEqual(host.calls.pop(), ['rocketbrain.refactoring.rename']);
+    for (const [command, target] of [['changeRoutineSignature', 'modifyNamed'], ['editDataAtCaret', 'editDataNamed']]) {
+      await host.commands['rocketbrain.sql.' + command]();
+      assert.deepEqual(host.calls.pop(), ['rocketbrain.db.tree.' + target, { uri: 'file:///shelf.sql', schema: undefined, table: 'crate' }]);
+    }
+    consoleCatalog.tables = [];
+    host.catalogChanged();
+    assert.ok(!host.contexts['rocketbrain.sql.modifyAtCaret']);
   } finally { host.dispose(); }
 });
 

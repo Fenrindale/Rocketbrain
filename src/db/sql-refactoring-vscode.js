@@ -8,7 +8,8 @@ const { registerWorkspaceRoutineSignature } = require('./sql-routine-workspace-v
 const { prepareSubqueryAsCte } = require('./sql-subquery-cte');
 const { prepareInline } = require('./sql-inline');
 const { prepareTableAlias } = require('./sql-table-alias');
-const { catalogObjectAt } = require('./sql-catalog-object');
+const { catalogObjectAt, editorObjectAt } = require('./sql-catalog-object');
+const { objectScript } = require('./sql-object-scope');
 const { ExtractHint, extractRoutineEdits, prepareExtractRoutine, routineSignature } = require('./sql-extract-routine');
 const { SQL_DIALECTS } = require('./sql-dialect-mappings');
 
@@ -41,23 +42,36 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis, dialectOf = ()
     { start: document.offsetAt(selection.start), end: document.offsetAt(selection.end) }, cteOptions());
   // Inline… works on the caret alone, as in DataGrip; a selection is read at its active end.
   const inlineAt = (document, selection) => prepareInline(document.getText(), document.offsetAt(selection.active ?? selection.start));
-  const aliasAt = (document, selection) => prepareTableAlias(document.getText(), document.offsetAt(selection.active ?? selection.start), { isTable: knownTables(document, selection) });
-  /** The table, view or column of the data source the caret names: read with the catalog of the file's data source. */
-  function objectAt(document, selection) {
+  // Reuse syntax across caret movements, never the catalog or the result of a
+  // lookup. A connection can change while the text stays the same.
+  const scripts = new WeakMap();
+  function contextAt(document, selection) {
     let catalog;
     try { catalog = sqlAnalysis.consoleCatalog?.(document); } catch { catalog = undefined; }
-    return catalogObjectAt(document.getText(), document.offsetAt(selection.active ?? selection.start), catalog) ?? undefined;
+    const source = catalog ?? sqlAnalysis.snapshot?.();
+    const dialect = dialectOf(document) ?? source?.dialect, sqlMode = source?.sqlMode;
+    const text = document.getText(), offset = document.offsetAt(selection.active ?? selection.start);
+    const key = JSON.stringify([document.version, dialect, sqlMode]);
+    let saved = scripts.get(document);
+    if (saved?.key !== key || saved.parsed?.text !== text) {
+      saved = { key, parsed: objectScript(text, { dialect, sqlMode }) };
+      scripts.set(document, saved);
+    }
+    return { text, offset, catalog, dialect, parsed: saved.parsed };
+  }
+  function objectAt(document, selection, { text, offset, catalog, parsed } = contextAt(document, selection)) {
+    return editorObjectAt(text, offset, catalog, parsed) ?? undefined;
   }
   /** Whether the data source of the file has a table of that name: in its catalog, or as the table the caret is on. */
-  function knownTables(document, selection) {
-    let catalog;
-    try { catalog = sqlAnalysis.consoleCatalog?.(document); } catch { catalog = undefined; }
-    const tables = [...catalog?.tables ?? [], ...catalog?.views ?? []];
-    const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+  function aliasAt(document, selection, { text, offset, catalog, parsed } = contextAt(document, selection)) {
     // Asked only at a table without an alias, so that moving the caret elsewhere reads nothing more.
     const targetOf = () => { try { return sqlAnalysis.catalogTargetAt?.(document, selection.active ?? selection.start); } catch { return undefined; } };
-    return ({ schema, table }) => (schema === undefined || catalog?.database === undefined || same(catalog.database, schema)) && tables.some(item => same(item.name, table)) ||
-      [targetOf()].some(target => target?.kind === 'table' && same(target.table, table) && (schema === undefined || target.database === undefined || same(target.database, schema)));
+    const isTable = ({ schema, table }) => {
+      if (catalog) return !!catalogObjectAt(text, offset, catalog, parsed);
+      const target = targetOf();
+      return target?.kind === 'table' && same(target.table, table) && (schema === undefined || target.database === undefined || same(target.database, schema));
+    };
+    return prepareTableAlias(text, offset, { isTable, parsed, database: catalog?.database, catalog });
   }
   const liveIdentity = () => JSON.stringify(database.liveCatalogIdentity());
   function frame() {
@@ -414,11 +428,13 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis, dialectOf = ()
     catch { /* A closed editor has nothing to inline. */ }
     try { statement = Boolean(usable && caretOnStatement(document.getText(), document.offsetAt(selection.active), { dialect: sqlAnalysis.snapshot?.()?.dialect })); }
     catch { /* A closed editor has no statement. */ }
-    try { alias = Boolean(usable && aliasAt(document, selection)); }
+    let context;
+    try { if (usable) context = contextAt(document, selection); } catch { /* The editor may be closing. */ }
+    try { alias = Boolean(context && aliasAt(document, selection, context)); }
     catch { /* A closed editor has no table. */ }
-    try { modifies = usable ? objectAt(document, selection)?.kind ?? '' : ''; }
+    try { modifies = context ? objectAt(document, selection, context)?.kind ?? '' : ''; }
     catch { /* A closed editor names nothing. */ }
-    try { renames = Boolean(usable && (modifies || localName(document.getText(), document.offsetAt(selection.active), { dialect: sqlAnalysis.snapshot?.()?.dialect }))); }
+    try { renames = Boolean(context && (modifies || localName(context.text, context.offset, { dialect: context.dialect, ansiQuotes: context.catalog?.sqlMode?.includes('ANSI_QUOTES') }))); }
     catch { /* Nothing at the caret can be renamed in the statement. */ }
     // Enter reads strings and comments by the dialect (desktop/workbench/rocketbrainSmartKeys.ts).
     let dialect = ''; try { dialect = document?.languageId === 'sql' ? routineDialect(document) : ''; } catch { /* A closed editor has none. */ }
@@ -451,7 +467,7 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis, dialectOf = ()
   function renameAtCaret(source) {
     if (!source) try { source = frame(); } catch { return vscode.commands.executeCommand('rocketbrain.refactoring.rename'); }
     const found = objectAt(source.document, source.selection);
-    if (!found) return vscode.commands.executeCommand('rocketbrain.refactoring.rename');
+    if (!found || found.local) return vscode.commands.executeCommand('rocketbrain.refactoring.rename');
     return vscode.commands.executeCommand('rocketbrain.db.tree.renameNamed', { uri: String(source.document.uri), schema: found.schema, table: found.table,
       ...found.kind === 'column' ? { column: found.column } : {}, ...found.kind === 'view' ? { view: true } : {} });
   }
@@ -467,7 +483,7 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis, dialectOf = ()
   // open the Modify window of its table with a new one, Table and View the Create window in its schema.
   function newAtCaret(kind, source = frame()) {
     const found = objectAt(source.document, source.selection);
-    if (!found) throw Error('Put the caret on a table, view or column of the data source.');
+    if (!found || found.local) throw Error('Put the caret on a table, view or column of the data source.');
     return vscode.commands.executeCommand('rocketbrain.db.tree.newNamed', { uri: String(source.document.uri), schema: found.schema, table: found.table, kind });
   }
   // The desktop asks for the keys of the place a right-click put the caret before it opens the menu there; the
@@ -481,7 +497,11 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis, dialectOf = ()
   };
   // In a package of 5,000 lines each place costs 40 ms. While a key moves the caret on, only the place where it stops is looked at.
   let moving; const showStopped = () => { clearTimeout(moving); if ((vscode.window.activeTextEditor?.document.getText().length ?? 0) > LONG_TEXT) moving = setTimeout(showSubquery, 100); else showSubquery(); };
-  const watching = [vscode.window.onDidChangeTextEditorSelection?.(showStopped), vscode.window.onDidChangeActiveTextEditor?.(showSubquery), { dispose: () => clearTimeout(moving) }];
+  const watching = [vscode.window.onDidChangeTextEditorSelection?.(showStopped), vscode.window.onDidChangeActiveTextEditor?.(showSubquery),
+    sqlAnalysis.onDidChange?.(document => {
+      const active = vscode.window.activeTextEditor?.document;
+      if (active?.languageId === 'sql' && (!document || document === active)) showStopped();
+    }), { dispose: () => clearTimeout(moving) }];
   showSubquery();
   const subscriptions = [
     ['rocketbrain.sql.refactorThis', refactorThis],

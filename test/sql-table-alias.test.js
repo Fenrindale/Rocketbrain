@@ -76,3 +76,38 @@ test('the statement around the caret is the only one changed', () => {
   const text = 'select crate.id from crate;\nselect crate.id from crate;\n';
   assert.equal(alias(text, text.lastIndexOf('crate') + 1).out, 'select crate.id from crate;\nselect c.id from crate c;\n');
 });
+
+test('only a SELECT source inside a write accepts Table alias; its qualifiers stay within that SELECT', () => {
+  const here = sql => alias(sql.replace('|', ''), sql.indexOf('|'))?.out;
+  for (const sql of ['insert into cr|ate(id) select id from box', 'update cr|ate set label = ?', 'delete from cr|ate where id = ?',
+    'with q as (select id from box) delete from cr|ate where id in (select id from q)', 'select id from ma|in.crate',
+    'update crate set id = (select id from bo|x b)', 'select cr|ate.id from crate'])
+    assert.equal(here(sql), undefined, sql);
+  assert.equal(here('insert into crate(id) select crate.id from cr|ate;'), 'insert into crate(id) select c.id from crate c;');
+  assert.equal(here('delete from crate where crate.id in (select crate.id from cr|ate);'),
+    'delete from crate where crate.id in (select c.id from crate c);');
+  assert.equal(here('update crate as b set id = (select box.id from b|ox where box.id = b.id);'),
+    'update crate as b set id = (select b2.id from box b2 where b2.id = b.id);');
+  assert.equal(here('insert into crate(id) select box.id from b|ox union all select box.id from box;'),
+    'insert into crate(id) select b.id from box b union all select box.id from box;');
+  assert.equal(here("update crate set label = (select 'box.id' from bo|x /* box.id */ where box.id = crate.id)"),
+    "update crate set label = (select 'box.id' from box b /* box.id */ where b.id = crate.id)");
+});
+
+test('alias edits follow correlated references, preserve comments and ignore local names in sibling scopes', () => {
+  const marked = sql => alias(sql.replace('|', ''), sql.indexOf('|'), { isTable, dialect: 'sqlite', database: 'main' })?.out;
+  assert.equal(marked('select main.crate.id from cr|ate where exists (select 1 from box where box.id = crate.id)'),
+    'select c.id from crate c where exists (select 1 from box where box.id = c.id)');
+  assert.equal(marked('select main./* keep */crate.id from main.cr|ate'), undefined);
+  assert.equal(marked('with q as (select crate.id from cr|ate) update crate set label = crate.label;'),
+    'with q as (select c.id from crate c) update crate set label = crate.label;');
+  assert.equal(marked('select crate.*, crate.id from cr|ate where exists (select crate.id from box as crate)'),
+    'select c.*, c.id from crate c where exists (select crate.id from box as crate)');
+});
+
+test('fold alias references like the database, keeping a quoted name distinct in a sibling relation', () => {
+  const sql = 'select crate.id, "CRATE".id from crate, "CRATE"';
+  const postgresql = alias(sql, sql.indexOf('from crate') + 6, { isTable, dialect: 'postgresql' });
+  assert.equal(postgresql.out, 'select c.id, "CRATE".id from crate c, "CRATE"');
+  assert.equal(alias(sql, sql.indexOf('from crate') + 6, { isTable, dialect: 'h2' }), null);
+});
