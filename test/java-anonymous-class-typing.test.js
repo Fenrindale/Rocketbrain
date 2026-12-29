@@ -64,16 +64,19 @@ const filled = (name, body, end = '') => around(`${name}${TYPES[name][0]} r = ne
 
 test('Enter leaves the suffix and its arguments together; Tab takes the arguments into the anonymous class', real, async () => {
   const { frame, list } = await sources();
-  for (const suffix of ['', 'ge', 'xyz']) for (const tab of [false, true]) {
+  for (const suffix of ['', 'ge', 'xyz']) for (const tab of [false, true]) for (const shared of [false, true]) {
     const clock = heldClock();
     try {
-      const provider = helper.engineProvider({ rows: (_, position) => [
-        Object.assign(new CompletionItem('Gauge', CompletionItemKind.Constructor), {
-          detail: 'demo.Gauge', sortText: '999998684', filterText: 'Gauge', range: new Range(new Position(position.line, position.character - 3), position),
-          insertText: new SnippetString('Gauge(${1:size}) {\n\t${0}\n}')
-        })
-      ] });
       const args = '(size(")") + 3)', marked = around(`Gauge g = new Gau|${suffix}${args};`);
+      const provider = helper.engineProvider({ rows: (_, position) => {
+        const start = new Position(position.line, position.character - 3);
+        const through = count => new Range(start, new Position(position.line, position.character + count));
+        const range = shared ? { inserting: through(args.length), replacing: through(suffix.length + args.length) } : new Range(start, position);
+        return [Object.assign(new CompletionItem({ label: 'Gauge' }, CompletionItemKind.Constructor), {
+          detail: 'demo.Gauge', sortText: '999998684', filterText: 'Gauge', range,
+          insertText: new SnippetString('Gauge(${1:size}) {\n\t${0}\n}')
+        })];
+      } });
       const page = helper.javaEditor(list, frame, marked, [provider], clock.tick, { editorOptions: { tabSize: 4 } });
       page.ask(); await page.pass(600);
       assert.equal(page.state(), 'open');

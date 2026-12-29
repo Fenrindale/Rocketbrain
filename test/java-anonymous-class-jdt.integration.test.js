@@ -9,7 +9,7 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const { fileURLToPath, pathToFileURL } = require('node:url');
-const { registerAnonymousClass, anonymousChoices, writeAnonymous } = require('../src/java/anonymous-class');
+const { registerAnonymousClass, anonymousChoices, writeAnonymous, fillAnonymous } = require('../src/java/anonymous-class');
 const { shapeCompletions } = require('../src/java/completion-list');
 const { resolveLaunch, serverSettings } = require('../src/java/runtime');
 const { StdioLsp, until } = require('./helpers/stdio-lsp');
@@ -55,7 +55,7 @@ test('the engine completes anonymous classes with their methods, whatever the fi
   fs.writeFileSync(path.join(root, 'src', 'demo', 'Jug.java'), 'package demo;\n\nabstract class Jug {\n    protected abstract String pour(String into, int... cups) throws Exception;\n\n    abstract int left();\n}\n'); fs.writeFileSync(path.join(root, 'src', 'demo', 'Menu.java'), 'package demo;\n\ninterface Menu {\n    java.util.List<String> teas();\n}\n');
   const rootUri = pathToFileURL(root).href, settings = serverSettings([{ name: 'JavaSE-25', path: javaHome, default: true }]), lsp = new StdioLsp(resolveLaunch({ javaHome, serverPath, storagePath: storage }));
   try {
-    await lsp.request('initialize', { processId: process.pid, rootUri, workspaceFolders: [{ uri: rootUri, name: 'demo' }], capabilities: { workspace: { workspaceFolders: true, configuration: true }, textDocument: { completion: { completionItem: { snippetSupport: true, documentationFormat: ['markdown'], insertReplaceSupport: true, labelDetailsSupport: true, resolveSupport: { properties: ['documentation', 'detail', 'additionalTextEdits'] } }, contextSupport: true } } },
+    await lsp.request('initialize', { processId: process.pid, rootUri, workspaceFolders: [{ uri: rootUri, name: 'demo' }], capabilities: { workspace: { workspaceFolders: true, configuration: true }, textDocument: { completion: { completionList: { itemDefaults: ['editRange', 'insertTextFormat'] }, completionItem: { snippetSupport: true, documentationFormat: ['markdown'], insertReplaceSupport: true, labelDetailsSupport: true, resolveSupport: { properties: ['documentation', 'detail', 'additionalTextEdits'] } }, contextSupport: true } } },
       initializationOptions: { bundles: [], workspaceFolders: [rootUri], settings, extendedClientCapabilities: { classFileContentsSupport: true, overrideMethodsPromptSupport: false } } }, 120000);
     lsp.notify('initialized', {}); lsp.notify('workspace/didChangeConfiguration', { settings });
     const java = { projectFiles: { request: (method, params) => lsp.request(method, params, 60000) }, completionProposals: params => lsp.request('textDocument/completion', { ...params, context: { triggerKind: 1 } }, 60000) }; let count = 0;
@@ -65,9 +65,19 @@ test('the engine completes anonymous classes with their methods, whatever the fi
     /** Basic completion: the first proposal of a name goes in, the command behind it runs, and the import comes when the engine sends it. */
     async function basic(marked, wanted, { isTab = false, typed = '', gap = 30 } = {}) {
       const made = open(marked), vscode = vscodeFor(made.editor), type = typed && windowOf(vscode, made); registerAnonymousClass(vscode, { java });
-      const place = ({ line, character }) => new Position(line, character), ranged = ({ start, end }) => new Range(place(start), place(end)), answer = await until(async () => { const found = await itemsOf(made), list = found?.items ?? found ?? []; return list.some(item => item.label.startsWith(wanted)) ? list : undefined; }, 90000);
-      const from = new Map(), items = answer.map(item => { const own = Object.assign(new CompletionItem(item.labelDetails ? { label: item.label, ...item.labelDetails } : item.label, item.kind - 1), { sortText: item.sortText, filterText: item.filterText, detail: item.detail, insertText: new SnippetString(item.textEdit?.newText ?? item.insertText ?? item.label), range: item.textEdit?.insert ? { inserting: ranged(item.textEdit.insert), replacing: ranged(item.textEdit.replace) } : ranged(item.textEdit?.range), command: { title: 'Accept', command: 'test.accept', arguments: [null] } }); from.set(own, item); return own; });
+      const place = ({ line, character }) => new Position(line, character), ranged = ({ start, end }) => new Range(place(start), place(end)), answer = await until(async () => { const found = await itemsOf(made), list = found?.items ?? found ?? []; return list.some(item => item.label.startsWith(wanted)) ? found : undefined; }, 90000);
+      const from = new Map(), items = (answer.items ?? answer).map(item => {
+        const edit = item.textEdit ?? answer.itemDefaults?.editRange;
+        const own = Object.assign(new CompletionItem(item.labelDetails ? { label: item.label, ...item.labelDetails } : item.label, item.kind - 1), {
+          sortText: item.sortText, filterText: item.filterText, detail: item.detail,
+          insertText: new SnippetString(item.textEdit?.newText ?? item.textEditText ?? item.insertText ?? item.label),
+          range: edit?.insert ? { inserting: ranged(edit.insert), replacing: ranged(edit.replace) } : ranged(edit.range ?? edit),
+          command: { title: 'Accept', command: 'test.accept', arguments: [null] }
+        });
+        from.set(own, item); return own;
+      });
       const shaped = shapeCompletions(vscode, made.document, made.editor.selection.active, { items, isIncomplete: false }).items, item = shaped.find(one => (one.label.label ?? one.label).startsWith(wanted)); assert.ok(item, wanted);
+      if (isTab && wanted === 'Gauge') assert.deepEqual(item.range.inserting.end, made.editor.selection.active);
       const range = item.range.inserting ? item.range[isTab ? 'replacing' : 'inserting'] : item.range, start = made.document.offsetAt(range.start), indent = /^ */u.exec(made.document.getText().slice(made.document.getText().lastIndexOf('\n', start - 1) + 1))[0], body = item.insertText.value.replaceAll('\n', `\n${indent}`).replaceAll('\t', '    '), at = body.indexOf('$0');
       made.put([{ range, text: body.replace('$0', '') }]); const caret = made.document.positionAt(start + (at < 0 ? body.length : at)); made.editor.selection = new Selection(caret, caret);
       const resolving = lsp.request('completionItem/resolve', from.get(item), 60000).then(resolved => { const edits = resolved?.additionalTextEdits ?? []; if (edits.length) made.put(edits.map(edit => ({ range: edit.range, text: edit.newText }))); return edits.length; }), original = item.command.arguments[0];
@@ -115,6 +125,15 @@ test('the engine completes anonymous classes with their methods, whatever the fi
     const level = inKettle('Gauge g = new Gauge(3) {\n            @Override\n            int level() {\n                «return 0;»\n            }\n        };');
     await same(basic(inKettle('Gauge g = new Gau|(3);'), 'Gauge'), level);
     await same(smart(inKettle('Gauge g = new Gau|(3);')), level);
+    await same(basic(inKettle('Gauge g = new Gau|ge(3);'), 'Gauge', { isTab: true }), level);
+    // Enter in the middle inserts an empty constructor before the suffix.
+    // Even with that unfinished statement JDT must see the anonymous type.
+    for (const suffix of ['ge', 'xyz']) {
+      const made = open(inKettle(`Gauge g = new Gauge() {\n            |\n        }${suffix}(3);`)), vscode = vscodeFor(made.editor);
+      windowOf(vscode, made);
+      assert.equal(await fillAnonymous(vscode, java, made.editor, { name: 'Gauge' }), true, made.show());
+      assert.equal(made.show().replaceAll(made.name, 'Kettle'), level.replace('Gauge(3)', 'Gauge()').replace('};', `}${suffix}(3);`));
+    }
     const lists = 'import java.util.ArrayList;\nimport java.util.List;\n\n';
     await same(basic(inKettle('new ArrayLis|;', lists), 'ArrayList'), inKettle('new ArrayList<|>();', lists));
     await same(basic(inKettle('List<String> names = new ArrayLis|;', lists), 'ArrayList'), inKettle('List<String> names = new ArrayList<>(|);', lists));

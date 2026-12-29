@@ -390,6 +390,22 @@ test('constructor arguments stay in front of the generated methods, also on Tab 
   }
 });
 
+test('a shared JDT range covering the call keeps arguments when only a type name is completed', () => {
+  for (const [name, text, result] of [
+    ['GaugeMonitorMBean', 'GaugeMonitorMBean() {\n\t${0}\n}', 'GaugeMonitorMBean'],
+    ['ArrayList', 'ArrayList<>(${0})', 'ArrayList<>']
+  ]) {
+    const made = desk(inKettle('Object other = new |old(23);'));
+    const row = proposed(made, [name, 'Constructor', 9164, 'demo', text]);
+    const start = row.range.start, through = count => new Range(start, made.document.positionAt(made.document.offsetAt(start) + count));
+    row.range = { inserting: through(4), replacing: through(7) };
+    const [item] = listed(made, [row]);
+    assert.equal(item.range.inserting.end.character, start.character);
+    made.take(item, 'replacing');
+    assert.equal(body(made.show()).trim(), `Object other = new ${result}|(23);`);
+  }
+});
+
 test('Tab over a name that is there replaces it with its brackets; without an expected type only the name comes', async () => {
   const over = await completed(inKettle('Runnable job = new Runn|able();'), ['Runnable', 'Interface', 8684, 'java.lang', 'Runnable() {\n\t${0}\n}'], { mode: 'replacing' });
   assert.equal(body(over.show()), '        Runnable job = new Runnable() {\n            @Override\n            public void run() {\n                |\n            }\n        };');

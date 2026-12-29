@@ -94,8 +94,13 @@ function shapeCompletions(vscode, document, position, result, { recent = [], let
     if (site && own.isAnonymous && document.offsetAt((item.range?.inserting ?? item.range)?.start ?? start) === site.start) {
       own.text = text.slice(site.start, place.start).replace(/[\\$}]/gu, sign => `\\${sign}`) + own.text;
     }
-    item.insertText = new vscode.SnippetString(own.text); const { inserting, replacing } = item.range?.inserting ? item.range : { inserting: item.range, replacing: item.range }; if (!inserting || !own.swallow || inserting.start.line !== position.line) continue;
-    const after = document.positionAt(last + own.swallow); item.range = { inserting: last === offset ? new vscode.Range(inserting.start, after) : inserting, replacing: new vscode.Range(replacing.start, after) };
+    item.insertText = new vscode.SnippetString(own.text);
+    const { inserting, replacing } = item.range?.inserting ? item.range : { inserting: item.range, replacing: item.range };
+    if (!inserting || inserting.start.line !== position.line || !own.swallow && !proposal && insertion.kind !== 'new') continue;
+    // JDT's shared insert range can extend past the caret by the length of
+    // the call, even in the middle of a name. Only Tab consumes that suffix.
+    const after = document.positionAt(last + own.swallow);
+    item.range = { inserting: new vscode.Range(inserting.start, last === offset ? after : position), replacing: new vscode.Range(replacing.start, after) };
   }
   for (const item of kept) if (isInside(item) || outer && TYPES.has(kindOf(item)) && item.filterText?.startsWith(outer)) shortenName(vscode, document, item, { outer, start });
   // A package goes on with a dot in code as well as in an import. A typed one takes its place (rocketbrainCompletionKeys.ts). Letters that were
