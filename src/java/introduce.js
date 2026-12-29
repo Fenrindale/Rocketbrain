@@ -135,7 +135,7 @@ function joined(before, edits) {
 function namePlaces(before, after, change, name, near, isCall = false) {
   const fits = (text, start) => {
     const ahead = text.slice(Math.max(0, start - 40), start), isCalled = /^\s*\(/u.test(text.slice(start + name.length, start + name.length + 40));
-    return isCall ? isCalled && !/\.\s*$/u.test(ahead) : !isCalled && (!/(?:\.|::)\s*$/u.test(ahead) || /\bthis\s*\.\s*$/u.test(ahead));
+    return isCall ? isCalled : !isCalled && (!/(?:\.|::)\s*$/u.test(ahead) || /\bthis\s*\.\s*$/u.test(ahead));
   };
   // A word that stood there before can be the new name too: name.trim() becomes trim.
   const old = [...change.stayed].filter(([start, was]) => after.startsWith(name, start) && !/[\p{L}\p{N}_$]/u.test(after[start + name.length] ?? '') && fits(after, start) && !fits(before, was)).map(([start]) => [start, start + name.length]);
@@ -452,7 +452,7 @@ const headEdit = (text, tokens, node, until, words) => {
  * parameters: [{ from, name, type, on, value }]. from is the place in the first head, -1 for one that is new and gets the value in the calls.
  * One that is off becomes a variable of the method.
  */
-function methodEdits(text, at, { visibility, isStatic, parameters } = {}) {
+function methodEdits(text, at, { visibility, isStatic, parameters, callEnds } = {}) {
   const { parts, tokens } = javaFile(text), method = parts.find(node => node.type === 'method' && inside(node.name, at)), edits = [];
   if (!method) throw new Error('The extracted method is not there any more.');
   const name = text.slice(...method.name), first = method.parameters.map((item, from) => ({ from, name: text.slice(...item.name), type: item.type, on: true }));
@@ -466,7 +466,9 @@ function methodEdits(text, at, { visibility, isStatic, parameters } = {}) {
   if (new Set(wanted.filter(item => item.from >= 0).map(item => item.from)).size !== first.length) throw new Error('Every value of the method is needed once.');
   const head = bracketsAfter(tokens, method.name[1]);
   edits.push({ start: head[0], end: head[1], text: kept.map(item => `${item.type} ${item.name}`).join(', ') });
-  for (const call of parts.filter(node => node.type === 'call' && text.slice(...node.name).replace(/^.*\./su, '') === name && node.args.length === first.length)) {
+  // A qualified call of another method with the same name and arity may
+  // already exist. Change arguments only at the sites supplied by JDT.
+  for (const call of parts.filter(node => node.type === 'call' && (!callEnds || callEnds.has(node.name[1])) && text.slice(...node.name).replace(/^.*\.\s*/su, '') === name && node.args.length === first.length)) {
     const [start, end] = bracketsAfter(tokens, call.name[1]);
     edits.push({ start, end, text: kept.map(item => item.from < 0 ? item.value ?? item.name : text.slice(call.args[item.from].start, call.args[item.from].end)).join(', ') });
   }

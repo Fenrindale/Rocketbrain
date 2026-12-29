@@ -39,30 +39,36 @@ function createMoveWindows(tools, shown, classes, { usages, withoutParameter }) 
 
   /** The class of the project with a full name. */
   async function classByName(session, name) {
+    if (!name || !javaPackageName(name)) return;
     const parts = name.split('.').filter(Boolean), read = readFor(session);
     for (let count = parts.length; count > 0; count--) {
       const file = parts.slice(0, count).join('/'), inner = parts.slice(count - 1).join('.');
-      for (const uri of await vscode.workspace.findFiles(`**/${file}.java`, '**/{node_modules,target,build,out,bin,.git}/**', 20)) {
+      const files = await vscode.workspace.findFiles(`**/${file}.java`, '**/{node_modules,target,build,out,bin,.git}/**', 21);
+      if (files.length > 20) return;
+      let match;
+      for (const uri of files) {
         const source = await read(uri).catch(() => undefined), type = source && source.package === parts.slice(0, count - 1).join('.') && M.classNamed(source.text, inner, source);
-        if (type) return { uri, type };
+        if (!type) continue;
+        if (match) return; // More than one module declares this qualified name.
+        match = { uri, type };
       }
+      if (match) return match;
     }
     return undefined;
   }
 
   async function moveStatic(session, here) {
     const { at, own, file } = session, read = readFor(session), list = M.shownMembers(own).filter(item => item.isStatic && item.node && item.kind !== 'interface' || item.kind === 'interface'), siblings = await typesIn(path.dirname(at.uri.fsPath));
-    let found;
     const answer = await ask({ title: 'Move Static Members', width: 573, preview: true, focus: 'to', foot: { id: 'open', label: 'Open in editor' }, items: [{ kind: 'field', id: 'from', label: 'Move members from:', value: own.fullName, fixed: true },
-      { kind: 'field', id: 'to', label: 'To (fully qualified name):', value: '', names: [...siblings].filter(name => name !== own.name).map(name => [file.package, name].filter(Boolean).join('.')), more: true },
+      { kind: 'field', id: 'to', label: 'To (fully qualified name):', value: '', names: [...siblings].filter(name => name !== own.name).map(name => [file.package, name].filter(Boolean).join('.')), more: true, chooseClass: true },
       { kind: 'row', items: [{ kind: 'group', title: 'Members to be moved (static only)', width: 402, items: [{ kind: 'members', id: 'members', height: 164, rows: list.map(item => ({ id: idOf(item), icon: `symbol-${item.kind}`, visibility: item.visibility, label: item.label, isStatic: true, on: item === here })) }] },
         { kind: 'group', title: 'Visibility', items: [{ kind: 'radio', id: 'visibility', value: 'escalate', options: VISIBILITY }] }] }] }, async values => {
-      const name = values.to.trim(); found = name && name !== own.fullName ? await classByName(session, name) : undefined;
+      const name = values.to.trim(), found = name && name !== own.fullName ? await classByName(session, name) : undefined;
       return { block: !found || !values.members.on.length, error: !name || found ? undefined : name === own.fullName ? 'The members are in this class already.' : `There is no class '${name}' in this project.` };
     });
     if (!answer) return;
-    const { values } = answer, target = found ?? await classByName(session, values.to.trim());
-    if (!target) throw new Hint(`There is no class '${values.to.trim()}' in this project.`);
+    const { values } = answer, target = await classByName(session, values.to.trim());
+    if (!target || target.type.fullName === own.fullName) throw new Hint(`Choose a unique destination class other than '${own.fullName}'.`);
     const members = list.filter(item => values.members.on.includes(idOf(item))), conflicts = [], id = at.uri.toString(), isMoved = offset => members.some(item => inRange(item, offset));
     for (const item of members) if (target.type.members.some(other => other.kind === item.kind && other.name === item.name && (item.kind !== 'method' || other.parameters.map(one => M.simpleName(one.type)).join() === item.parameters.map(one => M.simpleName(one.type)).join()))) conflicts.push(`'${target.type.name}' already has '${item.name}'.`);
     if (target.type.isInterface) for (const item of members) if (item.kind === 'field' && !item.isFinal) conflicts.push(`The field '${item.name}' can't stand in an interface.`);
@@ -99,14 +105,16 @@ function createMoveWindows(tools, shown, classes, { usages, withoutParameter }) 
     if (`${own.name}.java` !== name) throw new Hint(`'${own.name}' has no file of its own and can't be moved.`);
     const packages = (await javaPackages(root, file.package)).filter(Boolean), shownFolder = target => `[${workspace?.name ?? ''}] …${path.sep}${path.relative(workspace?.uri.fsPath ?? root, target)}`;
     const answer = await ask({ title: 'Move', width: 440, preview: true, focus: 'package', foot: { id: 'open', label: 'Open in editor' }, items: [{ kind: 'label', strong: true, text: `Move ${own.kind === 'class' ? 'class' : own.kind} ${own.fullName}` },
-      { kind: 'radio', id: 'target', value: 'package', options: [{ id: 'package', label: 'To package', beside: { kind: 'field', id: 'package', value: file.package, names: packages, more: true } }, { id: 'inner', label: 'Make inner class of', off: true, beside: { kind: 'field', id: 'inner', value: '', off: true, more: true } }] },
+      { kind: 'radio', id: 'target', value: 'package', options: [{ id: 'package', label: 'To package', beside: { kind: 'field', id: 'package', value: file.package, names: packages, more: true, packageRoot: root } }, { id: 'inner', label: 'Make inner class of', off: true, beside: { kind: 'field', id: 'inner', value: '', off: true, more: true } }] },
       { kind: 'row', gap: 10, items: [{ kind: 'check', id: 'comments', label: 'Search in comments and strings', on: true }, { kind: 'check', id: 'texts', label: 'Search for text occurrences', on: true }] },
       { kind: 'list', id: 'folder', label: 'Target destination directory:', value: 'same', options: [{ id: 'same', label: shownFolder(root) }], more: true }] }, async values => {
       const next = values.package.trim(), target = path.join(root, ...next.split('.').filter(Boolean)), wrong = next && !javaPackageName(next) ? `'${next}' can't be a package.` : next !== file.package && (await typesIn(target)).has(own.name) ? `'${next}' already has a class '${own.name}'.` : undefined;
       return { error: wrong, block: !!wrong || next === file.package };
     });
     if (!answer) return;
-    const { values } = answer, next = values.package.trim(), uri = vscode.Uri.file(path.join(root, ...next.split('.').filter(Boolean), name)), full = [next, own.name].filter(Boolean).join('.');
+    const { values } = answer, next = values.package.trim();
+    if (next === file.package || !javaPackageName(next)) throw new Hint('Choose a different Java package.');
+    const uri = vscode.Uri.file(path.join(root, ...next.split('.').filter(Boolean), name)), full = [next, own.name].filter(Boolean).join('.');
     const { places, uses, hidden } = await usesOf(session), siblings = await typesIn(folder), made = R.moveFile(file, { toPackage: next, uses, siblings, taken: await typesIn(path.dirname(uri.fsPath)), hidden });
     if (!await agreed(made.conflicts)) return;
     const plan = { files: joined([{ uri: at.uri, text: at.text, edits: made.edits }, ...made.files.map(item => ({ uri: vscode.Uri.parse(item.uri), text: item.file.text, edits: item.edits }))]), resources: [{ kind: 'rename', oldUri: at.uri.toString(), newUri: uri.toString() }] };

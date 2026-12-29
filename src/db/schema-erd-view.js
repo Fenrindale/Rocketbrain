@@ -342,6 +342,7 @@ function diagramClient({ card, maxPosition, nodeSize, edgeRoute, labelPlace }) {
   window.addEventListener('message', event => {
     const message = event.data;
     if (message?.type === 'diagram') {
+      const focusPreview = message.popup && !current && document.activeElement === document.body;
       const preserve = message.keepPositions && layout?.diagram === message.diagram.identity;
       const previous = preserve ? selected : null;
       current = message;
@@ -353,6 +354,9 @@ function diagramClient({ card, maxPosition, nodeSize, edgeRoute, labelPlace }) {
       saved.textContent = message.diagram.partial ? 'Last known · Some columns or relationships are unavailable' : 'Last known';
       byId('toolbar').classList.remove('stale');
       status.textContent = message.popup ? 'Preview. Escape closes it.' : '';
+      // When the preview opens beside the editor, Escape must reach the
+      // webview before the first click. Leave toolbar focus alone on updates.
+      if (focusPreview) viewport.focus({ preventScroll: true });
       if (preserve) draw(); else requestAnimationFrame(fit);
     } else if (message?.token === current?.token && message.type === 'layout') {
       layout = structuredClone(message.layout);

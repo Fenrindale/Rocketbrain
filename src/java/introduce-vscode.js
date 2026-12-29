@@ -5,10 +5,11 @@
 
 const { changed, constantNames, declarationAt, delegateEdit, expressionsAt, fieldEdits, givenName, isName, methodAround, methodEdits, methodNames, moved, movedPlaces, namePlaces, needsOf, replacedPlaces, signatureText, smallChange, splitType, staticNeeds, valueNames } = require('./introduce');
 const { javaFile } = require('./java-syntax');
-const { CHANGED, Hint } = require('./refactoring-flows');
+const { CHANGED, DESKTOP, Hint } = require('./refactoring-flows');
+const { separateCalls, duplicateEdits } = require('./method-duplicates');
 const { tidy } = require('./signature-window');
 const { takenAt } = require('./taken-names');
-const { selectIn } = require('../one-step-edit');
+const { selectIn, writeStep } = require('../one-step-edit');
 
 const TITLES = { variable: 'Introduce Variable', constant: 'Introduce Constant', field: 'Introduce Field', parameter: 'Introduce Parameter', method: 'Extract Method' };
 const PLACES = { method: 'Current method', declaration: 'Field declaration', constructor: 'Class constructors' };
@@ -109,7 +110,7 @@ function createIntroduce(tools, shown) {
     if (kind === 'constant' || kind === 'field') step(fieldEdits(after, places[declaredIndex()][0], { visibility: word(state.visibility), isFinal: kind === 'constant' || state.final === true && state.place !== 'method' }));
     if (kind === 'method' && (state.visibility || state.isStatic || state.parameters)) {
       const at0 = places[declaredIndex()][0], needs = state.isStatic ? staticNeeds(after, at0) ?? [] : [], first = declarationAt(after, at0).node.parameters.map((item, from) => ({ from, name: after.slice(...item.name), type: item.type, on: true }));
-      step(methodEdits(after, at0, { visibility: word(state.visibility ?? 'private'), ...state.isStatic ? { isStatic: true } : {}, parameters: state.parameters?.(first, needs) ?? [...first, ...needs.map(item => ({ from: -1, on: true, value: item.name, ...item }))] }));
+      step(methodEdits(after, at0, { callEnds: new Set(places.map(([, end]) => end)), visibility: word(state.visibility ?? 'private'), ...state.isStatic ? { isStatic: true } : {}, parameters: state.parameters?.(first, needs) ?? [...first, ...needs.map(item => ({ from: -1, on: true, value: item.name, ...item }))] }));
     }
     if (name !== answer.name) {
       const was = answer.name; step([], name);
@@ -127,9 +128,15 @@ function createIntroduce(tools, shown) {
       if (state.final) { const item = declarationAt(after, places[declaredIndex()][0]); step([{ start: item.start, end: item.start, text: 'final ' }]); }
       files = files.map(file => { const here = namePlaces(file.before, file.after, smallChange(file.before, file.after), answer.name), next = described(changed(file.after, here.map(([start, end]) => ({ start, end, text: name }))), answer.name, name); return { ...file, after: next, ...smallChange(file.before, next) }; });
     }
+    let duplicates;
+    if (kind === 'method' && places.length > 2) {
+      const split = separateCalls(at.text, after, range, places, declaredIndex());
+      if (!split) throw new Hint('The extracted calls cannot be matched to the original code. Try selecting a smaller fragment.');
+      ({ after, places, duplicates } = split);
+    }
     const { edits } = smallChange(at.text, after), declared = declaredIndex(), spot = moved(range[0], edits), rest = places.map((place, index) => ({ place, index })).filter(item => item.index !== declared);
     const used = rest.sort((a, b) => Math.abs(a.place[0] - spot) - Math.abs(b.place[0] - spot))[0]?.index;
-    return { after, edits, names: places, name, choices, type, declared, used, declaration: declarationAt(after, places[declared][0]), files, selected, conflicts: answer.conflicts ?? [] };
+    return { after, edits, names: places, name, choices, type, declared, used, duplicates, declaration: declarationAt(after, places[declared][0]), files, selected, conflicts: answer.conflicts ?? [] };
   }
 
   const startState = (kind, at, range) => {
@@ -229,6 +236,21 @@ function createIntroduce(tools, shown) {
   }
   const WINDOWS = { constant: constantWindow, field: fieldWindow, parameter: parameterWindow, method: methodWindow };
 
+  async function review(at, made, name, written) {
+    if (!made.duplicates?.length || !isName(name)) return;
+    const { document, editor } = at, { vscode } = tools, version = document.version;
+    const pending = duplicateEdits(made, name, written);
+    const current = () => !document.isClosed && document.version === version && vscode.window.activeTextEditor === editor &&
+      editor.document === document && document.getText() === pending.after;
+    if (!pending || !current()) return;
+    const ranges = pending.edits.map(({ start, end }) => [start, end]);
+    const chosen = await tools.execute(`${DESKTOP}duplicates`, { uri: String(at.uri), version, ranges });
+    if (!Array.isArray(chosen) || !chosen.length || !current()) return;
+    const included = new Set(chosen);
+    const edits = pending.edits.filter((_, i) => included.has(i));
+    if (edits.length === chosen.length) await writeStep(vscode, editor, edits, undefined, { text: pending.after, version, stopBefore: false, isJoined: true });
+  }
+
   async function finish(kind, at, range, state) {
     const made = await make(kind, at, range, state), plan = planWith(at, made);
     if (state.preview) {
@@ -239,6 +261,7 @@ function createIntroduce(tools, shown) {
     const written = (await tools.write(plan, { label: state.functional?.title ?? TITLES[kind], isNew: true }))?.(at.uri);
     const editor = tools.vscode.window.activeTextEditor, place = made.used === undefined ? undefined : made.names[made.used][0], spot = place === undefined ? undefined : written?.placeOf(place) ?? place;
     if (spot !== undefined && editor?.document === at.document) await selectIn(tools.vscode, editor, written?.after ?? made.after, [spot, spot]);
+    if (kind === 'method' && written) await review(at, made, made.name, written);
     return undefined;
   }
   const remember = (kind, state) => state.functional ? undefined : kind === 'variable' ? keep(kind, { final: state.final, isVar: state.isVar }) : kind === 'parameter' ? keep(kind, { final: state.final }) : keep(kind, { visibility: state.visibility });
@@ -275,6 +298,7 @@ function createIntroduce(tools, shown) {
       }
       await remember(kind, state);
       if (kind === 'parameter') await finish(kind, at, range, state);
+      if (kind === 'method') await review(at, made, answer.name);
       return true;
     }
   }

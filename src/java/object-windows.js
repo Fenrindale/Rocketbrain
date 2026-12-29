@@ -30,7 +30,7 @@ function createObjectWindows(tools, shown, classes, methods, { classByName, intr
   async function newClass({ at, file }) {
     const folder = path.dirname(at.uri.fsPath), root = javaSourceRoot(at.uri.fsPath, file.package), siblings = await typesIn(folder), packages = root ? await javaPackages(root, file.package) : [file.package];
     const folderOf = next => path.join(root ?? folder, ...root ? next.split('.').filter(Boolean) : []);
-    return { root, siblings, items: ({ label = 'Package name:', beside } = {}) => [{ kind: 'field', id: 'package', label, value: file.package, names: packages.filter(Boolean), more: true, off: !root, ...beside ? { beside } : {} }, { kind: 'list', id: 'folder', label: 'Target destination directory:', value: 'same', options: [{ id: 'same', label: 'Leave in same source root' }], more: true, ...beside ? { beside } : {} }],
+    return { root, siblings, items: ({ label = 'Package name:', beside } = {}) => [{ kind: 'field', id: 'package', label, value: file.package, names: packages.filter(Boolean), more: true, off: !root, packageRoot: root, ...beside ? { beside } : {} }, { kind: 'list', id: 'folder', label: 'Target destination directory:', value: 'same', options: [{ id: 'same', label: 'Leave in same source root' }], more: true, ...beside ? { beside } : {} }],
       problem: async (name, next) => next && !javaPackageName(next) ? `'${next}' can't be a package.` : typeNameProblem(name, next === file.package ? siblings : root ? await typesIn(folderOf(next)) : new Set()),
       uriOf: (name, next) => vscode.Uri.file(path.join(folderOf(next), `${name}.java`)) };
   }
@@ -82,12 +82,13 @@ function createObjectWindows(tools, shown, classes, methods, { classByName, intr
       { kind: 'group', title: 'Method to extract parameters from', items: [{ kind: 'field', id: 'method', value: `${own.name}.${member.name}()`, fixed: true }, { kind: 'check', id: 'delegate', label: 'Keep method as delegate' }] },
       { kind: 'group', title: 'Parameter Class', items: [{ kind: 'radio', id: 'where', value: 'new', options: [{ id: 'new', label: 'Create new class', below: [{ kind: 'field', id: 'name', label: 'Name', value: '', beside: 162 }, ...target.items({ label: 'Package name', beside: 162 }).map(item => item.kind === 'list' ? { ...item, beside: undefined } : item)] },
         { id: 'inner', label: 'Create inner class', below: [{ kind: 'field', id: 'innerName', label: 'Name', value: '', beside: 44 }] },
-        { id: 'existing', label: 'Use existing class', below: [{ kind: 'field', id: 'existingName', label: 'Name', value: '', names: classNames, more: true, beside: 44 }, { kind: 'check', id: 'escalate', label: 'Escalate visibility', on: true }, { kind: 'check', id: 'accessors', label: 'Generate accessors', on: true }] }] }] },
+        { id: 'existing', label: 'Use existing class', below: [{ kind: 'field', id: 'existingName', label: 'Name', value: '', names: classNames, more: true, chooseClass: true, beside: 44 }, { kind: 'check', id: 'escalate', label: 'Escalate visibility', on: true }, { kind: 'check', id: 'accessors', label: 'Generate accessors', on: true }] }] }] },
       { kind: 'group', title: 'Parameters to Extract', items: [{ kind: 'slots', id: 'slots', height: 228, rows: parameters.map(item => ({ from: item.from, type: item.type, name: item.name, on: true })) }] }] }, async values => {
       const error = await problem(values), off = { new: ['name', 'package', 'folder'], inner: ['innerName'], existing: ['existingName', 'escalate', 'accessors'] };
       return { error, block: !!error, off: Object.entries(off).flatMap(([id, list]) => id === values.where ? id === 'new' && !target.root ? ['package'] : [] : list) };
     });
     if (!answer) return;
+    known.clear(); // A module may have added or removed a target since the last field check.
     const { values } = answer, wrong = await problem(values); if (wrong) throw new Hint(wrong);
     const picked = chosen(values), isNested = values.where === 'inner', name = values[{ new: 'name', inner: 'innerName', existing: 'existingName' }[values.where]].trim(), type = values.where === 'existing' ? await existing(name) : undefined, toPackage = values.package.trim();
     const generics = O.genericsOf(session, picked.map(item => item.type)), isRecord = !type && release >= 16 && !picked.some(item => item.isWritten), ready = type && reach(type.type, picked, values), fields = ready?.order ?? picked, at_ = field => fields.indexOf(field);

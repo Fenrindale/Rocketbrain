@@ -11,6 +11,7 @@ export interface ProjectDialogHost {
 	readonly root: HTMLElement;
 	closeDialog: (() => void) | undefined;
 	pickFolder(folder: string): Promise<string | undefined>;
+	destination?(request: DestinationRequest): Promise<unknown>;
 	focusBack?(previous: HTMLElement | null): void;
 }
 // wide: alone in its line.
@@ -81,7 +82,8 @@ export function connectProjectDialogs<T extends { toString(): string }>(workbenc
 	command(id: string, run: (request: unknown, clipboard: ProjectClipboard<T>) => unknown): void }): void {
 	const { dialogs } = workbench, clipboard = createProjectClipboard<T>();
 	const host: ProjectDialogHost = { root: dialogs.root, get closeDialog() { return dialogs.closeDialog; }, set closeDialog(value) { dialogs.closeDialog = value; }, focusBack: dialogs.focusBack,
-		pickFolder: folder => workbench.run('rocketbrain.desktop.pickPath', { folder }).then(value => typeof value === 'string' ? value : undefined) };
+		pickFolder: folder => workbench.run('rocketbrain.desktop.pickPath', { folder }).then(value => typeof value === 'string' ? value : undefined),
+		destination: request => workbench.run('rocketbrain.project.javaDestination', request) };
 	workbench.command('rocketbrain.desktop.projectItemDialog', request => {
 		if (!validProjectDialog(request as ProjectDialogRequest)) throw new Error('Choose a file of the project.');
 		return showProjectDialog(host, request as ProjectDialogRequest);
@@ -145,11 +147,209 @@ export function showProjectDialog(outer: ProjectDialogHost, request: ProjectDial
 	if (outer.closeDialog) return Promise.resolve(undefined);
 	const host: GitDialogHost = { root: outer.root, get closeDialog() { return outer.closeDialog; }, set closeDialog(value) { outer.closeDialog = value; }, focusBack: outer.focusBack,
 		menu: () => undefined, pickFile: () => Promise.resolve(undefined), pickFolder: folder => outer.pickFolder(folder) };
-	return request.kind === 'form' ? projectForm(host, request) : request.kind === 'reformat' ? projectReformat(host, request) : request.kind === 'question' ? projectQuestion(host, request)
+	return request.kind === 'form' ? projectForm(host, request, outer.destination) : request.kind === 'reformat' ? projectReformat(host, request) : request.kind === 'question' ? projectQuestion(host, request)
 		: request.kind === 'conflicts' ? projectConflicts(host, request) : projectPaths(outer, request);
 }
 
-function projectForm(host: GitDialogHost, request: ProjectDialogRequest): Promise<ProjectDialogAnswer | undefined> {
+type DestinationRequest = { action: 'packages'; root: string } | { action: 'create'; root: string; parent: string; name: string } | { action: 'classes' };
+type Destination = ProjectDialogHost['destination'];
+
+// A package is selectable even if it only contains other packages. A class
+// and a package of the same name have distinct keys in the Project tab.
+function destinationTree(names: readonly string[], classes: boolean) {
+	const top: GitTreeRow = { key: 'p:', text: classes ? 'Project' : '<default>', icon: classes ? 'root-folder' : 'package', rows: [] };
+	const packages = new Map([['', top]]);
+	for (const name of [...new Set(names)].sort((a, b) => a.localeCompare(b))) {
+		if (!name || name.length > 1024 || name.split('.').some(part => !part)) continue;
+		const parts = name.split('.'), type = classes ? parts.pop() : undefined;
+		let node = top, path = '';
+		for (const part of parts) {
+			path = path ? `${path}.${part}` : part;
+			let child = packages.get(path);
+			if (!child) {
+				child = { key: `p:${path}`, text: part, icon: 'package' };
+				(node.rows ??= []).push(child); packages.set(path, child);
+			}
+			node = child;
+		}
+		if (type) (node.rows ??= []).push({ key: `c:${name}`, text: type, icon: 'symbol-class' });
+	}
+	return { top, packages };
+}
+
+function newPackage(host: GitDialogHost, create: (name: string) => Promise<unknown>) {
+	const document = host.root.ownerDocument;
+	return gitDialog<string>(host, { title: 'New Package', width: 376 }, (body, frame) => {
+		const input = gitInput(document, '', 'Package name');
+		frame.dialog.style.minHeight = '162px';
+		let busy = false;
+		const check = () => { frame.accept.disabled = busy || !input.value.trim(); };
+		body.append(gitPart(document, 'span', 'rb-pd-label', 'Enter a new package name:'), input);
+		input.maxLength = 1024; input.addEventListener('input', check); check();
+		return { focus: input, leave: async () => !busy, read: () => {
+			const name = input.value.trim();
+			if (busy || !name) return;
+			busy = true; input.disabled = true; check();
+			void create(name).catch(() => undefined).then(answer => {
+				const result = answer as { done?: boolean; error?: string } | undefined;
+				if (result?.done === true) { frame.finish(name); return; }
+				busy = false; input.disabled = false; check(); input.focus();
+				frame.say(result?.error || 'The package could not be created.');
+			});
+			return undefined;
+		} };
+	});
+}
+
+function choosePackage(host: GitDialogHost, value: string, names: readonly string[], root: string | undefined, run: Destination) {
+	const document = host.root.ownerDocument;
+	return gitDialog<string>(host, { title: 'Choose Destination Package', width: 540, height: 443 }, (body, frame) => {
+		const line = gitPart(document, 'div', 'rb-pd-package-name'), input = gitInput(document, value, 'Package name');
+		const closed = new Set<string>();
+		let selected = value, source = names, rows = destinationTree(names, false), touched = false;
+		const tree = createGitTree(document, {
+			label: 'Packages', closed,
+			select: ([row], user) => { if (user && row) { touched = true; input.value = selected = row.key.slice(2); } },
+			key: (event, [row]) => event.key === 'Enter' && !!row && !row.rows,
+			open: row => frame.finish(row.key.slice(2))
+		});
+		const show = (name: string, reset = false) => {
+			if (reset) for (const [path, row] of rows.packages) if (path && row.rows) closed.add(row.key);
+			let path = name;
+			while (!rows.packages.has(path)) path = path.slice(0, Math.max(0, path.lastIndexOf('.')));
+			selected = path;
+			while (path) { path = path.slice(0, Math.max(0, path.lastIndexOf('.'))); closed.delete(`p:${path}`); }
+			tree.show([rows.top]); tree.select(`p:${selected}`);
+		};
+		const add = gitButton(document, 'new-folder', 'New Package…', () => {
+			if (!root || !run) return;
+			const parent = selected;
+			void newPackage(host, name => run({ action: 'create', root, parent, name })).then(name => {
+				if (!name || !body.isConnected) return;
+				input.value = parent ? `${parent}.${name}` : name;
+				source = [...source, input.value]; rows = destinationTree(source, false);
+				show(input.value); tree.node.focus();
+			});
+		});
+		add.disabled = true;
+		input.maxLength = 1024;
+		input.addEventListener('input', () => { touched = true; if (rows.packages.has(input.value.trim())) show(input.value.trim()); });
+		line.append(add, input); body.classList.add('rb-pd-destination'); body.append(line, tree.node);
+		show(value, true);
+		queueMicrotask(() => { if (body.isConnected) tree.select(`p:${selected}`); });
+		if (root && run) void run({ action: 'packages', root }).then(answer => {
+			const fresh = (answer as { names?: string[] } | undefined)?.names;
+			if (!body.isConnected || !projectTexts(fresh, 2000)) return;
+			source = fresh; rows = destinationTree(source, false);
+			const typed = input.value.trim();
+			show(touched && !rows.packages.has(typed) ? selected : typed, !touched); add.disabled = false;
+		}, () => undefined);
+		return { focus: tree.node, read: () => selected };
+	});
+}
+
+function chooseClass(host: GitDialogHost, value: string, names: readonly string[], run: Destination) {
+	const document = host.root.ownerDocument;
+	return gitDialog<string>(host, { title: 'Choose Destination Class', width: 541, height: 437 }, (body, frame) => {
+		const strip = gitPart(document, 'div', 'rb-rf-strip'), input = gitInput(document, value, 'Class name');
+		const pane = gitPart(document, 'div', 'rb-pd-class-search'), list = gitPart(document, 'div', 'rb-pd-class-list');
+		strip.setAttribute('role', 'tablist'); list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', 'Matching classes');
+		let all: string[] = [], matches: string[] = [], at = -1, project = false;
+		const closed = new Set<string>();
+		const tree = createGitTree(document, {
+			label: 'Project', closed, select: () => check(), open: row => { if (row.key.startsWith('c:')) frame.finish(row.key.slice(2)); }
+		});
+		const selected = () => {
+			if (!project) return matches[at];
+			const key = tree.picked()[0]?.key;
+			return key?.startsWith('c:') ? key.slice(2) : undefined;
+		};
+		const check = () => { frame.accept.disabled = !selected(); };
+		const pick = (index: number) => {
+			list.children[at]?.setAttribute('aria-selected', 'false');
+			at = Math.min(matches.length - 1, Math.max(0, index));
+			list.children[at]?.setAttribute('aria-selected', 'true');
+			list.children[at]?.scrollIntoView({ block: 'nearest' }); check();
+		};
+		const filter = (keep = false) => {
+			const query = input.value.trim().toLowerCase(), previous = keep ? matches[at] : undefined;
+			const rank = (name: string) => {
+				const lower = name.toLowerCase(), simple = lower.slice(lower.lastIndexOf('.') + 1);
+				return simple === query || lower === query ? 0 : simple.startsWith(query) ? 1 : simple.includes(query) ? 2 : lower.includes(query) ? 3 : 4;
+			};
+			matches = query ? all.filter(name => rank(name) < 4).sort((a, b) => rank(a) - rank(b)).slice(0, 500) : [];
+			list.replaceChildren(...matches.map((name, index) => {
+				const row = gitPart(document, 'div', 'rb-gitw-row'), dot = name.lastIndexOf('.');
+				row.setAttribute('role', 'option'); row.setAttribute('aria-selected', 'false');
+				row.append(gitPart(document, 'span', 'rb-gitw-icon codicon codicon-symbol-class'), gitPart(document, 'span', '', name.slice(dot + 1)));
+				if (dot >= 0) row.append(gitPart(document, 'span', 'rb-gitw-detail', `(${name.slice(0, dot)})`));
+				row.addEventListener('mousedown', event => { event.preventDefault(); pick(index); });
+				row.addEventListener('dblclick', () => frame.finish(name));
+				return row;
+			}));
+			pick(previous ? matches.indexOf(previous) : 0);
+		};
+		input.addEventListener('input', () => filter());
+		input.addEventListener('keydown', event => {
+			if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
+			event.preventDefault(); event.stopPropagation(); pick(at + (event.key === 'ArrowDown' ? 1 : -1));
+		});
+		const tabs = ['Search by Name', 'Project'].map((name, index) => {
+			const button = gitPart(document, 'button', 'rb-rf-tab', name);
+			button.type = 'button'; button.setAttribute('role', 'tab');
+			button.addEventListener('click', () => show(index === 1));
+			button.addEventListener('keydown', event => {
+				if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+				event.preventDefault(); show(!project); tabs[Number(project)].focus();
+			});
+			return button;
+		});
+		const show = (next: boolean) => {
+			project = next;
+			tabs.forEach((tab, i) => tab.setAttribute('aria-selected', String(i === Number(project))));
+			pane.hidden = project; tree.node.hidden = !project; check();
+			(project ? tree.node : input).focus();
+		};
+		const load = (found: readonly string[]) => {
+			all = [...new Set([...names, ...found])].sort((a, b) => a.localeCompare(b)); filter(true);
+			const { top, packages } = destinationTree(all, true);
+			for (const [key, row] of packages) if (key && row.rows) closed.add(row.key);
+			tree.show([top]); check();
+		};
+		body.classList.add('rb-pd-destination'); strip.append(...tabs); pane.append(input, list); body.append(strip, pane, tree.node);
+		load([]); show(false);
+		if (run) void run({ action: 'classes' }).then(answer => {
+			const fresh = (answer as { names?: string[] } | undefined)?.names;
+			if (body.isConnected && projectTexts(fresh, 5000)) load(fresh);
+		}, () => undefined);
+		return { focus: input, read: selected };
+	});
+}
+
+export function destinationField(host: GitDialogHost, input: HTMLInputElement, names: readonly string[], run: Destination,
+	options: { root?: () => string | undefined; classes?: boolean }) {
+	const document = input.ownerDocument, box = gitPart(document, 'div', 'rb-pd-browse'), button = gitPart(document, 'button', 'rb-dialog-button rb-pd-more', '…');
+	button.type = 'button'; button.title = 'Shift+Enter'; button.disabled = input.disabled || input.readOnly;
+	button.setAttribute('aria-label', options.classes ? 'Choose Destination Class' : 'Choose Destination Package');
+	button.addEventListener('click', () => {
+		if (input.disabled || !input.isConnected) return;
+		const root = options.root?.(), previous = input.value;
+		const question = options.classes ? chooseClass(host, previous, names, run) : choosePackage(host, previous, names, root, run);
+		void question.then(value => {
+			if (!input.isConnected || input.disabled || input.value !== previous || options.root?.() !== root) return;
+			input.focus();
+			if (value === undefined || value === input.value) return;
+			input.value = value; input.dispatchEvent(new document.defaultView!.Event('input', { bubbles: true }));
+		});
+	});
+	input.addEventListener('keydown', event => {
+		if (event.key === 'Enter' && event.shiftKey && !button.disabled) { event.preventDefault(); event.stopPropagation(); button.click(); }
+	});
+	box.append(input, button);
+	return { box, button };
+}
+
+function projectForm(host: GitDialogHost, request: ProjectDialogRequest, run: Destination): Promise<ProjectDialogAnswer | undefined> {
 	const document = host.root.ownerDocument;
 	return gitDialog<ProjectDialogAnswer>(host, { title: request.title, width: request.width ?? 427, ok: request.ok ?? 'OK', help: request.help !== false }, (body, frame) => {
 		const made: { name?: HTMLInputElement; pack?: HTMLInputElement; folder?: HTMLInputElement | HTMLSelectElement; open?: HTMLInputElement } = {};
@@ -182,13 +382,14 @@ function projectForm(host: GitDialogHost, request: ProjectDialogRequest): Promis
 		if (request.package) {
 			made.pack = gitInput(document, request.package.value, request.package.caption ?? 'To package'); made.pack.setAttribute('list', words('packages', request.package.names));
 		}
-		if (request.package?.caption) body.append(gitField(document, request.package.caption, browse(made.pack!, true)));
-		else if (made.pack) {
+		const packages = made.pack && destinationField(host, made.pack, request.package!.names, run, { root: () => made.folder?.value }).box;
+		if (request.package?.caption) body.append(gitField(document, request.package.caption, packages!));
+		else if (packages) {
 			const to = gitChoice(document, 'radio', 'To package', true, 'rb-pd-target'), inner = gitChoice(document, 'radio', 'Make inner class of', false, 'rb-pd-target');
 			inner.input.disabled = true;
 			const line = gitPart(document, 'div', 'rb-pd-target'), other = gitPart(document, 'div', 'rb-pd-target');
 			const pick = gitPart(document, 'button', 'rb-dialog-button rb-pd-more', '…'); pick.type = 'button'; pick.disabled = true; pick.setAttribute('aria-label', 'Choose Class');
-			line.append(to.row, browse(made.pack, true)); other.append(inner.row, pick); body.append(line, other);
+			line.append(to.row, packages); other.append(inner.row, pick); body.append(line, other);
 		}
 		if (request.package?.caption) body.classList.add('rb-pd-fields');
 		const checks = (request.checks ?? []).map(item => {

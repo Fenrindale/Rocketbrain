@@ -56,6 +56,81 @@ const variable = { uri: 'file:///p/A.java', kind: 'variable', edits, names, prim
 const body = (name, type = 'int') => `class A {\n    int a(int x) {\n        ${type} ${name} = x * 2;\n        return ${name} + ${name};\n    }\n}\n`;
 
 const settle = r => r.settle();
+test('Process Duplicates visits each range in order, keeps the selection and discards choices on cancel or a stale editor', options, async t => {
+  const { page, see, done } = await open(t, 'a + b, c + d');
+  const start = () => see(() => {
+    editor.model.getValueLength = () => editor.text().length;
+    editor.revealRangeNearTop = range => { editor.revealed = editor.model.getValueInRange(range); };
+    window.last = call('duplicates', { uri: String(editor.model.uri), version: 1, ranges: [[0, 5], [7, 12]] });
+  });
+  const dialog = page.getByRole('alertdialog', { name: 'Process Duplicates' });
+  const click = name => dialog.getByRole('button', { name, exact: true }).click();
+  const marked = () => see(() => [editor.revealed, editor.marks('rb-inplace-other')]);
+  await start();
+  assert.deepEqual(await marked(), ['a + b', ['a + b']]);
+  assert.deepEqual(await dialog.locator('.rb-dialog-actions button').allTextContents(), ['Replace', 'Skip', 'All', 'Cancel']);
+  assert.equal(await see(() => document.activeElement.innerText), 'Replace');
+  assert.ok(await dialog.evaluate(node => [...node.querySelectorAll('.rb-dialog-actions button')].every(button => button.offsetWidth >= 70 && button.scrollWidth <= button.clientWidth)));
+  await page.keyboard.press('Enter');
+  assert.deepEqual(await marked(), ['c + d', ['c + d']]);
+  await click('Skip'); assert.deepEqual(await done(), [0]);
+  await start(); await click('Skip'); await click('Replace'); assert.deepEqual(await done(), [1]);
+  await start(); await click('Skip'); await click('All'); assert.deepEqual(await done(), [0, 1]);
+  await start(); await click('Replace'); await click('Cancel'); assert.equal(await done(), undefined);
+  await start(); await page.keyboard.press('Escape'); assert.equal(await done(), undefined);
+  assert.deepEqual(await see(() => [editor.text(), editor.chosen(), editor.marks('rb-inplace-other')]), ['a + b, c + d', '', []]);
+  await start(); await see(() => editor.type('z')); assert.equal(await done(), undefined);
+  await start(); assert.equal(await done(), undefined); assert.equal(await dialog.count(), 0);
+});
+
+test('the package chooser updates the Move field and asks for validation without closing Move', options, async t => {
+  const r = await open(t, text), { page, see } = r;
+  page.setDefaultTimeout(3500);
+  const pack = { kind: 'field', id: 'package', more: true, value: 'demo', names: ['demo'], packageRoot: '/src' };
+  const request = { title: 'Move', width: 440, focus: 'package', check: 'check', token: '1', items: [
+    { kind: 'radio', id: 'target', value: 'package', options: [{ id: 'package', label: 'To package', beside: pack }] }] };
+  await r.window(request, { names: ['demo', 'sample.api'] });
+  await page.keyboard.press('Shift+Enter');
+  const box = page.getByRole('dialog', { name: 'Choose Destination Package' });
+  assert.deepEqual(await see(() => ran.at(-1)), ['rocketbrain.project.javaDestination', { action: 'packages', root: '/src' }]);
+  await box.getByRole('textbox').fill('sample.api'); await page.keyboard.press('Enter');
+  await r.settle();
+  const values = { target: 'package', package: 'sample.api' };
+  assert.deepEqual(await see(() => ran.at(-1)), ['check', '1', values]);
+  assert.equal(await see(() => document.activeElement.value), 'sample.api');
+  await page.keyboard.press('Enter'); assert.deepEqual(await r.done(), { action: 'refactor', values });
+  await r.window({ ...request, focus: 'ok' }, { off: ['package'] });
+  assert.equal(await page.getByRole('button', { name: 'Choose Destination Package' }).isDisabled(), true);
+});
+
+test('Move Static Members searches by name or chooses a class in the Project tree, keeping equal simple names distinct', options, async t => {
+  const r = await open(t, text), { page, see } = r;
+  page.setDefaultTimeout(3500);
+  await r.window({ title: 'Move Static Members', width: 573, focus: 'to', items: [
+    { kind: 'field', id: 'to', value: '', more: true, names: ['one.Box'], chooseClass: true }] }, { names: ['one.Box', 'two.Box', 'one.Box.Inner'] });
+  const key = text => page.keyboard.press(text);
+  const box = page.getByRole('dialog', { name: 'Choose Destination Class' }), ok = box.getByRole('button', { name: 'OK' });
+  await key('Shift+Enter');
+  assert.deepEqual(await box.evaluate(node => [node.offsetWidth, node.offsetHeight]), [541, 437]);
+  assert.equal(await see(() => document.activeElement.getAttribute('aria-label')), 'Class name');
+  assert.ok(await ok.isDisabled()); await page.keyboard.type('box');
+  assert.deepEqual(await box.getByRole('option').allTextContents(), ['Box(one)', 'Box(two)', 'Inner(one.Box)']);
+  await key('ArrowDown'); await key('Enter');
+  assert.equal(await see(() => document.activeElement.value), 'two.Box');
+  await page.getByRole('button', { name: 'Choose Destination Class' }).click();
+  await box.getByRole('tab', { name: 'Project' }).click();
+  assert.equal(await see(() => document.activeElement.getAttribute('role')), 'tree');
+  assert.ok(await ok.isDisabled());
+  await key('Home'); await key('ArrowDown'); await key('ArrowRight');
+  await box.locator('[data-key="p:one.Box"]').click();
+  assert.ok(await ok.isDisabled());
+  await box.locator('[data-key="c:one.Box"]').click();
+  assert.ok(await ok.isEnabled()); await key('Enter');
+  assert.equal(await see(() => document.activeElement.value), 'one.Box');
+  await key('Shift+Enter'); await key('Escape'); await key('Enter');
+  assert.deepEqual(await r.done(), { action: 'refactor', values: { to: 'one.Box' } });
+});
+
 test('members are chosen in a tree under their classes', options, async t => {
   const r = await open(t, text), { page, see } = r, field = (id, label, more = {}) => ({ id, label, icon: 'symbol-field', visibility: 'private', ...more });
   const groups = [{ id: 'own', label: 'shop.Box', icon: 'symbol-class', rows: [field('b', 'names: List'), field('a', 'count: int', { visibility: 'public', isStatic: true }), field('m', 'kept(): void', { isMissing: true })] }, { id: 'up', label: 'shop.Base', icon: 'symbol-class', rows: [field('o', 'finalize(): void', { isOld: true })] }];

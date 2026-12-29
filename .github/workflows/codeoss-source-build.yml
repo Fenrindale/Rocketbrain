@@ -100,6 +100,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Smart Keys or settings failed.' }
           node --test --test-concurrency=2 test/java-argument-typing.test.js test/java-import-typing.test.js test/java-anonymous-class-typing.test.js test/java-command-introduce.test.js test/one-step-edit.test.js test/writers-typing.test.js test/sql-list-typing.test.js test/sql-completion-middle.test.js
           if ($LASTEXITCODE -ne 0) { throw 'Pinned typing test failed.' }
+          node --test --test-concurrency=2 test/java-method-duplicates.test.js test/java-introduce.test.js test/java-class-refactorings.test.js test/java-object-refactorings.test.js test/project-new-elements.test.js test/desktop-project-dialogs.test.js test/desktop-refactoring-window.test.js
+          if ($LASTEXITCODE -ne 0) { throw 'Java method extraction or destination selection failed.' }
           node --test --test-concurrency=2 test/context-menu-focus.test.js test/desktop-panel-title-layout.test.js test/desktop-clone-dialog.test.js test/desktop-bulb-place.test.js test/editor-tab-side-placement.test.js test/webview-frame.test.js test/debug-breakpoint-mode.test.js
           if ($LASTEXITCODE -ne 0) { throw 'Pinned window, tab, frame or breakpoint test failed.' }
 

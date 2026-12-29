@@ -33,7 +33,11 @@ async function open(t) {
   await page.evaluate(() => {
     const commands = {};
     window.dialogs = { root: document.querySelector('.monaco-workbench'), closeDialog: undefined }; window.results = []; window.ran = [];
-    made.connectProjectDialogs({ dialogs, run: async (...words) => { ran.push(words); return '/work/ps-tests/other'; }, command: (id, run) => { commands[id] = run; } });
+    made.connectProjectDialogs({ dialogs, run: async (...words) => {
+      ran.push(words);
+      if (words[0] === 'rocketbrain.project.javaDestination') return window.destination?.(words[1]);
+      return '/work/ps-tests/other';
+    }, command: (id, run) => { commands[id] = run; } });
     window.copyOne = request => { void commands['rocketbrain.desktop.copyProjectFileDialog'](request).then(answer => results.push(answer ?? null)); };
     window.ask = request => { void commands['rocketbrain.desktop.projectItemDialog'](request).then(answer => results.push(answer ?? null)); };
     window.files = (request, clipboard) => commands['rocketbrain.desktop.fileClipboard'](request, clipboard);
@@ -137,6 +141,65 @@ test('Move of a type has a package and a destination, of a file a directory', { 
   await view.ask(moveQuestion(target(at()), project));
   await view.shot('move-directory');
   assert.deepEqual(await view.buttons(), ['To Directory', 'To Source Root', 'Cancel']);
+});
+
+test('Shift+Enter in Move follows the selected package and New Package creates a child before Move is accepted', { skip: runtime.skip }, async t => {
+  const view = await open(t), { page } = view;
+  page.setDefaultTimeout(3500);
+  await page.evaluate(() => {
+    window.destination = ({ action, name }) => action === 'packages' ? { names: ['', 'demo', 'demo.tools', 'other'] }
+      : name === 'tools' ? { error: 'Already there' } : { done: true };
+  });
+  await view.ask(moveForm([target(at('Level.java'), classText('enum'))], { packages: ['demo'], roots: [source], folder: at(), project }));
+  const packageBox = page.getByRole('dialog', { name: 'Choose Destination Package' });
+  const value = packageBox.getByRole('textbox'), active = () => page.evaluate(() => document.activeElement.getAttribute('role') ?? document.activeElement.value);
+  const selected = () => packageBox.locator('[role=treeitem][aria-selected=true]').getAttribute('data-key');
+  const key = text => page.keyboard.press(text);
+  await key('Shift+Enter');
+  assert.deepEqual(await packageBox.evaluate(n => [n.offsetWidth, n.offsetHeight]), [540, 443]);
+  assert.deepEqual([await active(), await selected(), await value.inputValue()], ['tree', 'p:demo', 'demo']);
+  await key('Home'); assert.deepEqual([await selected(), await value.inputValue()], ['p:', '']);
+  await key('ArrowDown'); await key('Enter'); await key('ArrowDown'); await key('Enter');
+  assert.deepEqual([await selected(), await value.inputValue()], ['p:demo.tools', 'demo.tools']);
+  await value.fill('unknown'); await key('Escape');
+  assert.equal(await active(), 'demo');
+  await page.getByRole('button', { name: 'Choose Destination Package' }).click();
+  await packageBox.getByRole('button', { name: 'New Package…' }).click();
+  const child = page.getByRole('dialog', { name: 'New Package' });
+  assert.equal(await child.getByRole('button', { name: 'OK' }).isDisabled(), true);
+  await page.keyboard.type('tools'); await key('Enter');
+  assert.equal(await child.getByRole('alert').innerText(), 'Already there');
+  await child.getByRole('textbox').fill('extra'); await key('Enter');
+  assert.deepEqual([await active(), await selected(), await value.inputValue()], ['tree', 'p:demo.extra', 'demo.extra']);
+  assert.deepEqual(await page.evaluate(() => ran.at(-1)), ['rocketbrain.project.javaDestination', { action: 'create', root: source, parent: 'demo', name: 'extra' }]);
+  await value.fill('absent'); await key('Enter');
+  assert.equal(await active(), 'demo.extra');
+  assert.deepEqual(await view.results(), []);
+  await key('Escape'); assert.deepEqual(await view.results(), [null]);
+});
+
+test('Copy Class uses the chosen source root, ignores late packages after cancel and accepts the default package', { skip: runtime.skip }, async t => {
+  const view = await open(t), { page } = view, other = path.join(project, 'test');
+  page.setDefaultTimeout(3500);
+  await page.evaluate(() => {
+    window.destination = () => new Promise(resolve => { window.later = resolve; });
+  });
+  await view.ask(copyClassForm(target(at('Level.java'), classText('enum')), { name: 'Level', packageName: 'demo', packages: ['demo'], root: source, roots: [source, other] }));
+  const pack = page.locator('.rb-pd-browse input'), key = text => page.keyboard.press(text);
+  await pack.press('Shift+Enter'); await key('Escape');
+  await page.locator('select').selectOption({ index: 1 });
+  await page.evaluate(() => { window.old = window.later; });
+  await pack.press('Shift+Enter');
+  assert.equal(await page.evaluate(() => ran.at(-1)[1].root), other);
+  await page.evaluate(() => { later({ names: ['', 'second.app'] }); old({ names: ['', 'first'] }); });
+  const box = page.getByRole('dialog', { name: 'Choose Destination Package' });
+  assert.deepEqual(await box.locator('.rb-gitw-text').allTextContents(), ['<default>', 'second']);
+  await box.getByRole('textbox').fill('second.app');
+  assert.equal(await box.locator('[aria-selected=true]').getAttribute('data-key'), 'p:second.app');
+  await box.getByRole('tree').press('Home');
+  await box.getByRole('button', { name: 'OK', exact: true }).click();
+  await key('Enter');
+  assert.deepEqual(await view.results(), [{ action: 'ok', checks: [], name: 'Level', package: '', folder: other, open: true }]);
 });
 
 test('Copy of a file asks for its name and directory, several files for the directory only', { skip: runtime.skip }, async t => {

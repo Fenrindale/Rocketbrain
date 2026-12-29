@@ -9960,6 +9960,14 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-pd-browse { display: flex; flex: 1 1 0; align-items: center; gap: 6px; min-width: 0; }
 .monaco-workbench.rb-workbench .rb-pd-browse > .rb-dialog-input { flex: 1 1 0; min-width: 0; }
 .monaco-workbench.rb-workbench :is(.rb-pd-browse, .rb-pd-target) > .rb-pd-more { flex: 0 0 28px; min-width: 28px; width: 28px; padding: 0; }
+.monaco-workbench.rb-workbench .rb-pd-package-name { display: flex; align-items: center; gap: 8px; }
+.monaco-workbench.rb-workbench .rb-pd-package-name > .rb-dialog-input { flex: 1; min-width: 0; }
+.monaco-workbench.rb-workbench .rb-pd-destination > .rb-gitw-tree,
+.monaco-workbench.rb-workbench .rb-pd-class-list { padding: 4px 6px; border: 1px solid var(--vscode-panel-border, var(--rb-border)); background: var(--vscode-editor-background); }
+.monaco-workbench.rb-workbench .rb-pd-destination > [hidden] { display: none; }
+.monaco-workbench.rb-workbench .rb-pd-class-search { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.monaco-workbench.rb-workbench .rb-pd-class-list { flex: 1; min-height: 0; overflow: auto; }
+.monaco-workbench.rb-workbench .rb-pd-class-list > [aria-selected="true"] { color: var(--vscode-list-activeSelectionForeground); background: var(--vscode-list-activeSelectionBackground); }
 .monaco-workbench.rb-workbench .rb-pd-target { display: flex; align-items: center; min-height: 28px; }
 .monaco-workbench.rb-workbench .rb-pd-target > .rb-dialog-choice { flex: 0 0 140px; }
 .monaco-workbench.rb-workbench .rb-pd-target:not(:has(.rb-pd-browse)) > .rb-dialog-choice { flex: 1 1 auto; }
@@ -10817,6 +10825,8 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 /* Refactorings: the name in the editor and the windows (docs/desktop-03200-refactoring-windows.md, orig-idea/pages-0320). */
 .monaco-editor .rb-inplace-name { outline: 1px solid var(--vscode-focusBorder, #548af7); border-radius: 1px; }
 .monaco-editor :is(.rb-inplace-other, .rb-inplace-new) { background: var(--vscode-rocketbrain-usageReadBackground, rgba(80, 160, 110, .35)); border-radius: 2px; }
+.monaco-workbench.rb-workbench .rb-gitd.rb-method-duplicates > .rb-dialog-actions { margin-left: -48px; gap: 6px; }
+.monaco-workbench.rb-workbench .rb-gitd.rb-method-duplicates > .rb-dialog-actions > .rb-dialog-button { flex: 1; min-width: 0; padding-inline: 5px; min-height: 34px; }
 .monaco-editor .rb-inplace-sign { color: var(--vscode-descriptionForeground); font-size: 85%; cursor: pointer; }
 .monaco-editor .rb-inplace-gear { font-family: codicon; }
 .monaco-editor :is(.rb-inplace-rename, .rb-inplace-comments) { cursor: default; }

@@ -7,6 +7,7 @@ import type { ServicesAccessor } from '../../platform/instantiation/common/insta
 import { IUndoRedoService } from '../../platform/undoRedo/common/undoRedo.js';
 import { createGitTree, gitButton, gitChoice, gitDialog, gitPart } from './rocketbrainGitDialogs.js';
 import type { GitDialogHost, GitTreeRow } from './rocketbrainGitDialogs.js';
+import { destinationField } from './rocketbrainProjectDialogs.js';
 import { endWithFocus, treeRowPlace } from './rocketbrainToolWindowLayouts.js';
 import { showSqlQuickEvaluate } from './rocketbrainDebugDialogs.js';
 import type { SqlQuickAnswer } from './rocketbrainDebugDialogs.js';
@@ -267,7 +268,7 @@ export interface RefactorTreeGroup { id: string; label: string; icon: string; ro
 export type RefactorItem =
 	// code: a name in the font of the code behind the text, tail: what follows it.
 	| { kind: 'label'; text: string; strong?: boolean; width?: number; below?: string; code?: string; tail?: string }
-	| { kind: 'field'; id: string; label?: string; value: string; code?: boolean; fixed?: boolean; off?: boolean; names?: string[]; more?: boolean; width?: number; beside?: number }
+	| { kind: 'field'; id: string; label?: string; value: string; code?: boolean; fixed?: boolean; off?: boolean; names?: string[]; more?: boolean; width?: number; beside?: number; packageRoot?: string; chooseClass?: boolean }
 	| { kind: 'list'; id: string; label?: string; value: string; options: RefactorOption[]; off?: boolean; more?: boolean | string; width?: number; beside?: number }
 	| { kind: 'check'; id: string; label: string; on?: boolean; off?: boolean; indent?: number; wide?: boolean }
 	| { kind: 'radio'; id: string; label?: string; value: string; options: RefactorOption[]; row?: boolean; line?: boolean }
@@ -554,6 +555,12 @@ export function showRefactorWindow(outer: RefactorWindowHost, request: RefactorW
 				case 'field': {
 					const input = textOf(item.value, item.label ?? item.id, item.code); input.readOnly = item.fixed === true; input.disabled = item.off === true; read.set(item.id, () => input.value); write.set(item.id, value => { input.value = value; }); focus.set(item.id, input); if (!item.off) off.set(item.id, value => { input.disabled = value; });
 					if (item.names?.length) { const names = gitPart(document, 'datalist'); names.id = `rb-rf-${item.id}`; names.append(...item.names.map(value => { const option = gitPart(document, 'option'); option.value = value; return option; })); input.setAttribute('list', names.id); body.append(names); }
+					if (item.more && (item.id === 'package' || item.chooseClass)) {
+						const { box, button } = destinationField(host, input, item.names ?? [], data => outer.run('rocketbrain.project.javaDestination', data),
+							{ root: () => item.packageRoot, classes: item.chooseClass });
+						if (!item.off && !item.fixed) off.set(item.id, value => { input.disabled = button.disabled = value; });
+						return width(named(item.label, box, item.beside), item.width);
+					}
 					return width(named(item.label, item.more ? more(input) : input, item.beside), item.width);
 				}
 				case 'list': { const select = listOf(item.options, item.value, item.label ?? item.id); select.disabled = item.off === true; read.set(item.id, () => select.value); focus.set(item.id, select); if (!item.off) off.set(item.id, value => { select.disabled = value; }); return width(named(item.label, item.more ? more(select, item.more) : select, item.beside), item.width); }
@@ -635,6 +642,53 @@ export function chooseNumbered(root: HTMLElement, anchor: { x: number; y: number
 	return { answer, close: () => finish() };
 }
 
+// The extracted method and its first call are already in the editor. The other
+// calls are written together only after the last question. Cancel discards the
+// choices so far; All includes earlier skipped places too.
+interface DuplicateRequest { uri: string; version: number; ranges: [number, number][] }
+async function reviewDuplicates(host: RefactorWindowHost, editor: ICodeEditor, request: DuplicateRequest) {
+	const model = editor.getModel(), { uri, version, ranges } = request;
+	if (!model || model.uri.toString() !== uri || model.getVersionId() !== version || !Array.isArray(ranges) || !ranges.length) return;
+	const length = model.getValueLength();
+	if (!ranges.every((pair, i) => Array.isArray(pair) && pair.length === 2 && pair.every(Number.isSafeInteger) &&
+		pair[0] >= (i ? ranges[i - 1][1] : 0) && pair[0] < pair[1] && pair[1] <= length)) return;
+	const document = host.root.ownerDocument, chosen: number[] = [], top = editor.getScrollTop(), left = editor.getScrollLeft();
+	const marks = editor.createDecorationsCollection([]);
+	const current = () => editor.getModel() === model && model.getVersionId() === version;
+	let dismiss: (() => void) | undefined;
+	const close = () => dismiss?.();
+	const listeners = [editor.onDidChangeModelContent(close), editor.onDidChangeModel(close), editor.onDidDispose(close)];
+	try {
+		for (const [index, [start, end]] of ranges.entries()) {
+			const from = model.getPositionAt(start), to = model.getPositionAt(end);
+			const range = { startLineNumber: from.lineNumber, startColumn: from.column, endLineNumber: to.lineNumber, endColumn: to.column };
+			marks.set([{ range, options: { description: 'rocketbrain-method-duplicate', className: 'rb-inplace-other', stickiness: 1 } }]);
+			editor.revealRangeNearTop(range, 1);
+			const answer = await gitDialog<'replace' | 'skip' | 'all'>(host, {
+				title: 'Process Duplicates', width: 370, mark: 'question', text: 'Replace this occurrence with a method call?', ok: 'Replace'
+			}, (_, frame) => {
+				dismiss = () => frame.finish();
+				frame.dialog.classList.add('rb-method-duplicates');
+				const option = (label: string, action: 'skip' | 'all') => {
+					const button = gitPart(document, 'button', 'rb-dialog-button', label);
+					button.type = 'button'; button.addEventListener('click', () => frame.finish(action)); return button;
+				};
+				frame.accept.after(option('Skip', 'skip'), option('All', 'all'));
+				return { read: () => 'replace' };
+			});
+			dismiss = undefined;
+			if (!answer || !current()) return;
+			if (answer === 'all') return ranges.map((_, i) => i);
+			if (answer === 'replace') chosen.push(index);
+		}
+		return chosen;
+	} finally {
+		for (const listener of listeners) listener.dispose();
+		marks.clear();
+		if (current()) { editor.setScrollTop(top); editor.setScrollLeft(left); }
+	}
+}
+
 // ----- Commands
 
 export interface RefactoringWorkbench {
@@ -646,6 +700,11 @@ export function connectRefactoring(workbench: RefactoringWorkbench) {
 	const on = (id: string, run: (accessor: ServicesAccessor, ...args: any[]) => unknown) => drops.push(CommandsRegistry.registerCommand(id, run));
 	const host: RefactorWindowHost = { root: workbench.root, get closeDialog() { return workbench.dialogs.closeDialog; }, set closeDialog(value) { workbench.dialogs.closeDialog = value; }, focusBack: previous => workbench.dialogs.focusBack?.(previous), run: (command, ...args) => workbench.run(command, ...args) };
 	on('rocketbrain.desktop.refactoring.window', (_, request?: RefactorWindowRequest) => { if (!validRefactorWindow(request)) throw new Error('Choose a refactoring.'); return showRefactorWindow(host, request); });
+	on('rocketbrain.desktop.refactoring.duplicates', (accessor, request?: DuplicateRequest) => {
+		const service = accessor.get(ICodeEditorService), editor = service.getFocusedCodeEditor() ?? service.getActiveCodeEditor();
+		if (request && editor) return reviewDuplicates(host, editor, request);
+		return undefined;
+	});
 	on('rocketbrain.desktop.refactoring.inplace', async (accessor, request?: InplaceRequest) => {
 		const editors = accessor.get(ICodeEditorService), editor = editors.getFocusedCodeEditor() ?? editors.getActiveCodeEditor(), model = editor?.getModel();
 		if (!request || !Array.isArray(request.names) || !request.names[request.primary]) throw new Error('Choose a name to write.');

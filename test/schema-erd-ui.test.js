@@ -209,6 +209,26 @@ test('the diagram editor has the original toolbar, selects, drags, toggles group
   } finally { await browser.close(); }
 });
 
+test('Escape reaches a newly opened preview before a click, and a redraw keeps toolbar focus', {
+  skip: runtime.skip, timeout: 20000
+}, async () => {
+  const diagram = sample('child'), layout = defaultLayout(diagram);
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
+  try {
+    const message = { type: 'diagram', token: 'first', diagram, layout, defaultLayout: layout, popup: true };
+    const { page, sent } = await open(browser, message);
+    const focused = () => page.evaluate(() => document.activeElement.id);
+    assert.equal(await focused(), 'viewport');
+    await page.keyboard.press('Escape');
+    assert.equal((await waitFor(sent, 'closePopup')).token, 'first');
+    await page.locator('#columns').focus();
+    await page.evaluate(data => window.dispatchEvent(new MessageEvent('message', { data })), message);
+    assert.equal(await focused(), 'columns');
+    const editor = await open(browser, { ...message, popup: false });
+    assert.equal(await editor.page.evaluate(() => document.activeElement === document.body), true);
+  } finally { await browser.close(); }
+});
+
 test('the preview does not move nodes and Escape asks to close it; a stale diagram says so', {
   skip: runtime.skip, timeout: 20000
 }, async () => {

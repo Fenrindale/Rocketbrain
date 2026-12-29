@@ -87,6 +87,42 @@ async function host(t, { mode = 'java', settings = {}, last = 'project' } = {}) 
     create: (id, item) => commands.get('rocketbrain.project.newElement')(id, item), list: item => commands.get('rocketbrain.project.newItem')(item) };
 }
 
+test('the Java destination tree creates a subpackage in the selected source folder only', async t => {
+  const h = await host(t), run = h.commands.get('rocketbrain.project.javaDestination');
+  const read = () => run({ action: 'packages', root: h.source });
+  const create = (name, parent = 'demo', root = h.source) => run({ action: 'create', root, parent, name });
+  assert.deepEqual((await read()).names, ['', 'demo']);
+  assert.deepEqual(await create('tools.api'), { done: true });
+  assert.ok(await exists(path.join(h.demo, 'tools', 'api')));
+  assert.deepEqual((await read()).names, ['', 'demo', 'demo.tools', 'demo.tools.api']);
+  assert.ok((await create('tools.api')).error);
+  for (const bad of ['a..b', 'x/y', 'con', 'class', '.tmp', '', '..', 'x\\a']) assert.ok((await create(bad)).error);
+  assert.ok((await create('other', '..')).error);
+  assert.ok((await create('other', '', h.root)).error);
+  assert.ok((await create('other', 'gone')).error);
+  assert.ok(!await exists(path.join(h.source, 'gone')));
+  const alias = path.join(h.source, 'alias');
+  await fs.symlink(h.demo, alias, process.platform === 'win32' ? 'junction' : 'dir');
+  assert.ok((await create('escaped', 'alias')).error);
+  assert.ok(!await exists(path.join(h.demo, 'escaped')));
+  assert.ok(!(await read()).names.includes('alias'));
+  await fs.unlink(alias);
+  h.vscode.workspace.isTrusted = false;
+  assert.ok((await create('forbidden')).error);
+  assert.ok((await read()).error);
+  assert.ok(!await exists(path.join(h.demo, 'forbidden')));
+  assert.equal(h.refreshed(), 1);
+});
+
+test('class destinations include only Java files in project source roots with usable qualified names', async t => {
+  const h = await host(t), run = h.commands.get('rocketbrain.project.javaDestination');
+  h.vscode.workspace.findFiles = async () => ['demo/App.java', 'a/b/Sample.java', 'App.java', 'module-info.java', 'demo/package-info.java',
+    'demo/App.java', '../Other.java', 'a-b/Error.java', 'demo/Other.kt'].map(file => uri(path.resolve(h.source, file)));
+  assert.deepEqual((await run({ action: 'classes' })).names, ['demo.App', 'a.b.Sample', 'App']);
+  const other = await host(t, { mode: 'database' });
+  assert.ok((await other.commands.get('rocketbrain.project.javaDestination')({ action: 'classes' })).error);
+});
+
 test('the New list holds the rows IntelliJ IDEA and DataGrip show for each place', () => {
   const labels = (mode, place) => listRows(mode, place).map(row => row.label);
   const everywhere = ['JavaScript File', 'TypeScript File', 'HTML File', 'Stylesheet', 'Dockerfile', 'Docker Compose File', 'HTTP Request', 'OpenAPI Specification',

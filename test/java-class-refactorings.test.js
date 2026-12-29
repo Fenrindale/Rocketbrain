@@ -146,6 +146,24 @@ test('Move Static Members: the target is looked up, calls follow, and what is ne
   assert.match(moved['till/Till.java'], /return Crate\.made \+ first/u); assert.match(moved['shop/Crate.java'], /public static int made;/u);
 });
 
+test('Move refuses ambiguous destinations even when another module appeared after the field was checked', async t => {
+  const now = classProject(t, { caret: 'both(int', from: 1, own: { ...shopFiles, 'other/till/Till.java': shopFiles['till/Till.java'] } });
+  const choose = values => ({ ...values, to: 'till.Till' });
+  assert.equal(await now.run('move', choose), undefined);
+  assert.equal(now.seen.states[0].block, true);
+  assert.equal(now.seen.windows[0].items[1].chooseClass, true);
+  let checked = false;
+  const find = now.vscode.workspace.findFiles;
+  now.vscode.workspace.findFiles = async (...args) => {
+    const files = await find(...args);
+    if (args[0] === '**/till/Till.java' && !checked) { checked = true; return files.slice(0, 1); }
+    return files;
+  };
+  assert.equal(await now.run('move', choose), undefined);
+  assert.equal(now.seen.states[1].block, false);
+  assert.match(now.seen.hints.at(-1), /unique destination/u);
+});
+
 test('Move changes the package, the imports and the full names, also in comments', async t => {
   const now = classProject(t, { caret: 'class Crate', from: 7 }); assert.equal(await now.run('move', values => ({ ...values, package: 'store.big' })), undefined);
   const [tab] = now.seen.tabs; assert.equal(tab.caption, 'Class to be moved to store.big'); assert.equal(tab.places.filter(place => place.nonCode).length, 1); assert.match(now.seen.asked[0], /'fill' isn't public and is used in line 8 of Sack\.java\./u);

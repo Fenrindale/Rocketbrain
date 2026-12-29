@@ -6,6 +6,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { contained, physicalDirectory, validIdentifier } = require('./java/file-templates');
+const { javaIdentifier, javaPackageName, javaPackages } = require('./java/copy-class');
 const { codeStyleOf } = require('./java/code-style-vscode');
 const { validResourceName, withSqlEnding } = require('./desktop-new-resource');
 const { tellCreated } = require('./made-files');
@@ -14,6 +15,7 @@ const { BUILTIN, listTemplates, predefinedVariables, renderTemplate, unknownVari
 const COMMANDS = Object.freeze({
   newElement: 'rocketbrain.project.newElement',
   answer: 'rocketbrain.project.newElement.answer',
+  destination: 'rocketbrain.project.javaDestination',
   list: 'rocketbrain.project.newItem',
   // The built-in templates, for Settings | Editor | File and Code Templates.
   templates: 'rocketbrain.project.builtinTemplates'
@@ -262,6 +264,43 @@ function registerNewElements(context, vscode, { project, projectView, getMode, f
     await reveal(state, directory);
     return { done: true };
   }
+  // The destination dialog can outlive a change of module, source root or
+  // workspace trust. Resolve the root again for each request, including OK
+  // in New Package. The parent must still exist and be a physical directory.
+  async function destination({ action, root, parent, name } = {}) {
+    trusted();
+    if (database()) throw Error('Choose a Java project.');
+    const sources = await project.availableSourceRoots({ includeFallback: false });
+    const roots = sources.filter(uri => localUri(uri) && folderOf(uri.fsPath) &&
+      path.basename(uri.fsPath).toLowerCase() !== 'resources' && !project.folderRole?.(uri.fsPath)?.generated)
+      .map(uri => uri.fsPath).sort((a, b) => b.length - a.length);
+    if (action === 'classes') {
+      const files = await vscode.workspace.findFiles('**/*.java', '**/{node_modules,target,build,out,bin,.git}/**', 5000);
+      const names = new Set();
+      for (const uri of files) {
+        const base = localUri(uri) && roots.find(folder => contained(folder, uri.fsPath));
+        if (!base || !uri.fsPath.endsWith('.java')) continue;
+        const parts = path.relative(base, uri.fsPath).slice(0, -5).split(path.sep);
+        if (parts.every(javaIdentifier)) names.add(parts.join('.'));
+      }
+      trusted();
+      return { names: [...names] };
+    }
+    const base = typeof root === 'string' && path.isAbsolute(root) && roots.find(folder => same(folder, root));
+    if (!base) throw Error('Choose a Java source folder in this project.');
+    await physicalDirectory(base);
+    if (action === 'packages') {
+      const names = await javaPackages(base, '', { limit: 2000 });
+      trusted();
+      return { names };
+    }
+    const full = parent ? `${parent}.${name}` : name;
+    if (action !== 'create' || !javaPackageName(parent) || typeof name !== 'string' || !name ||
+        !javaPackageName(full) || !full.split('.').every(validResourceName)) throw Error('Enter a valid Java package name.');
+    const from = await physicalDirectory(path.join(base, ...parent ? parent.split('.') : []));
+    trusted();
+    return answerPackage({ place: { sourceRoot: from } }, name);
+  }
   async function reveal(state, directory) {
     refresh();
     if (state.place.fromTree && !database()) await Promise.resolve(execute('rocketbrain.project.revealUri', vscode.Uri.file(directory), { focus: false })).catch(() => {});
@@ -505,6 +544,9 @@ function registerNewElements(context, vscode, { project, projectView, getMode, f
     vscode.commands.registerCommand('rocketbrain.db.files.placeFolder', () => placeOf().then(place => place.directory.replace(/^[a-z]:/u, drive => drive.toUpperCase()), () => undefined)),
     ...require('./db/database-files').registerDatabaseFiles(vscode),
     vscode.commands.registerCommand(COMMANDS.templates, () => BUILTIN.map(template => ({ ...template }))),
+    vscode.commands.registerCommand(COMMANDS.destination, async request => {
+      try { return await destination(request); } catch (error) { return { error: error.message }; }
+    }),
     vscode.commands.registerCommand(COMMANDS.answer, async request => {
       try { return await answer(request); } catch (error) { return { error: error.message }; }
     }));
