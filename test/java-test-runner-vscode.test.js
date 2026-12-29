@@ -45,6 +45,13 @@ const finishCalc = (store, id, state = 'completed') => {
   store.finish(id, state);
 };
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+// Wait for the disk-backed list. Separate runs by a second only where
+// the order of timestamps in the filenames matters.
+async function historyReady(runner, count) {
+  const until = Date.now() + 10000;
+  while (runner.state('none').history.length < count && Date.now() < until) await wait(20);
+  assert.equal(runner.state('none').history.length, count);
+}
 
 test('a run gets its Run window tab when it starts, ends it with the result and tells the workbench of changes', async () => {
   const { vscode, store, testing, processes, executed, opened } = fakes();
@@ -72,7 +79,7 @@ test('a run gets its Run window tab when it starts, ends it with the result and 
 test('Test History keeps runs in files; one opens in a tab that has ended, jumps by class and method, and runs again what discovery knows', async t => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-test-runner-')); t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
   const first = fakes(), runner = registerTestRunner(first.vscode, { testing: first.testing, processes: first.processes, folder: path.join(folder, 'kept') }), told = list => list.executed.filter(([name]) => name === HISTORY).at(-1)?.[1];
-  const id = begin(first.store, { chosen: { kind: 'class', className: 'demo.CalcTest' } }); finishCalc(first.store, id); await wait(250);
+  const id = begin(first.store, { chosen: { kind: 'class', className: 'demo.CalcTest' } }); finishCalc(first.store, id); await historyReady(runner, 1);
   assert.deepEqual(told(first).map(({ id: own, title }) => [own, title]), [[id, 'CalcTest']]); assert.deepEqual(first.commands.get('rocketbrain.java.testRunner.state')(id).history, told(first));
   // A run without a test is not kept.
   const none = first.store.begin({ title: 'Nothing', projects: [project] }); first.store.finish(none, 'completed'); await wait(250); assert.equal(told(first).length, 1); runner.dispose(); first.store.dispose();
@@ -81,7 +88,7 @@ test('Test History keeps runs in files; one opens in a tab that has ended, jumps
   const next = fakes(); next.testing.snapshot = () => ({ state: 'ready', projects: [project], tests: next.known }); next.known = []; next.testing.discover = async () => { next.known = discovered.map(([data, nativeId]) => ({ ...data, projectId: 'one', nativeId })); };
   next.vscode.workspace.findFiles = async pattern => pattern === '**/demo/CalcTest.java' ? [next.vscode.Uri.parse('file:///work/src/demo/CalcTest.java')] : [];
   next.vscode.workspace.openTextDocument = async uri => ({ uri, getText: () => 'package demo;\nimport org.junit.Test;\npublic class CalcTest {\n  @Test\n  public void laterCase() {}\n}\n' });
-  const again = registerTestRunner(next.vscode, { testing: next.testing, processes: next.processes, folder: path.join(folder, 'kept') }), act = next.commands.get('rocketbrain.java.testRunner.act'); await wait(150);
+  const again = registerTestRunner(next.vscode, { testing: next.testing, processes: next.processes, folder: path.join(folder, 'kept') }), act = next.commands.get('rocketbrain.java.testRunner.act'); await historyReady(again, 1);
   const [kept] = told(next); assert.match(kept.id, /^CalcTest - .*\.xml$/u); await next.commands.get('rocketbrain.java.testRunner.show')(kept.id);
   assert.equal(next.opened.length, 1); const shown = next.opened[0].options.window.testRun, { run } = next.commands.get('rocketbrain.java.testRunner.state')(shown); assert.equal(await next.opened[0].code, 1);
   assert.deepEqual([run.title, run.restored, run.state, run.nodes.map(node => `${node.label} ${node.status}`)], ['CalcTest', true, 'completed', ['CalcTest failed', 'addsTwoNumbers passed', 'doublesANumber failed', 'laterCase skipped']]);
@@ -121,7 +128,8 @@ test('a debugged run has no tab of its own: its changes are told, Test History k
     assert.deepEqual([opened.length, told(CHANGED).at(-1)], [0, id]);
     const { run } = commands.get('rocketbrain.java.testRunner.state')(id); assert.deepEqual([run.state, run.debug, run.runningNodeId], ['running', true, nodeId('one', adds.id)]);
     // Another run began meanwhile, as from the editor: the end of this one is told too.
-    executed.length = 0; finishCalc(store, id); const other = begin(store); store.finish(other, 'cancelled'); await wait(250);
+    executed.length = 0; finishCalc(store, id); const other = begin(store); store.finish(other, 'cancelled');
+    await Promise.all([wait(150), historyReady(runner, 2)]);
     assert.ok(told(CHANGED).includes(id)); assert.deepEqual(told(HISTORY).at(-1).map(item => item.id).sort(), [id, other].sort());
     const act = commands.get('rocketbrain.java.testRunner.act');
     await act({ id, action: 'rerun', settings: { debug: true } }); await act({ id, action: 'rerunFailed', settings: { nonStarted: true, debug: true } });
@@ -242,7 +250,7 @@ test('Run Recent Tests has the failed tests first, then the runs, and starts, de
   const two = async () => { await wait(1100); };
   ran('CalcTest', [[adds, 'failed'], [doubles, 'failed']], { chosen: { kind: 'class', className: 'demo.CalcTest' } }); await two();
   // One of them passed since then, and another run was stopped before its first test.
-  ran('CalcTest.addsTwoNumbers', [[adds, 'passed']], { chosen: { kind: 'method', className: 'demo.CalcTest', methodName: 'addsTwoNumbers' } }); await two(); ran('All in demo', [], { owner: 'config-7' }, 'cancelled'); await wait(300);
+  ran('CalcTest.addsTwoNumbers', [[adds, 'passed']], { chosen: { kind: 'method', className: 'demo.CalcTest', methodName: 'addsTwoNumbers' } }); await two(); ran('All in demo', [], { owner: 'config-7' }, 'cancelled'); await historyReady(runner, 3);
   const rows = ['CalcTest.doublesANumber failed', 'CalcTest failed', 'All in demo stopped', 'CalcTest.addsTwoNumbers passed'];
   assert.deepEqual(await press({ at: 0, how: 'run' }), rows); await press({ at: 0, how: 'debug' }); await press({ at: 1, how: 'debug' }); await press({ at: 3, how: 'run' }); await press({ at: 2, how: 'debug' });
   const asked = made => made.ran.splice(0).map(({ includeIds, name, debug }) => [includeIds, name, debug ?? false]);
@@ -254,7 +262,7 @@ test('Run Recent Tests has the failed tests first, then the runs, and starts, de
 
   // After a restart the list comes from the files, and a file that can't be read is left out.
   for (const name of fs.readdirSync(folder)) if (name.startsWith('All_in')) fs.writeFileSync(path.join(folder, name), '<testrun name="All in demo"><oops');
-  const next = fakes(), again = registerTestRunner(next.vscode, { testing: next.testing, processes: next.processes, folder }), pressed = using(next); await wait(150);
+  const next = fakes(), again = registerTestRunner(next.vscode, { testing: next.testing, processes: next.processes, folder }), pressed = using(next); await historyReady(again, 3);
   assert.deepEqual(await pressed({ at: 1, how: 'run' }), rows.filter(row => !row.startsWith('All in'))); await pressed({ at: 0, how: 'debug' });
   assert.deepEqual([asked(next), next.opened.length], [[[['native-calc'], 'CalcTest', false], [['native-doubles'], 'CalcTest.doublesANumber', true]], 0]); again.dispose(); next.store.dispose();
 });
@@ -278,16 +286,16 @@ test('tests that run again by themselves keep the settings of their configuratio
   const settings = { name: 'With settings', owner: 'config-7', jvmArgs: ['-Dshop=open'], env: { SHOP: 'yes' }, inheritEnv: false, workingDirectory: '/work/sub' }, started = [];
   const configurations = { store: { get: id => id === 'config-7' ? { id } : undefined }, runner: { run: async (id, how) => { started.push([id, how]); }, settingsOfTests: async id => id === 'config-7' ? settings : undefined } };
   const first = fakes(), runner = registerTestRunner(first.vscode, { testing: first.testing, processes: first.processes, configurations, folder }), act = first.commands.get('rocketbrain.java.testRunner.act');
-  const id = begin(first.store, { title: 'With settings', owner: 'config-7', chosen: { kind: 'class', className: 'demo.CalcTest' } }); finishCalc(first.store, id); await wait(250);
+  const id = begin(first.store, { title: 'With settings', owner: 'config-7', chosen: { kind: 'class', className: 'demo.CalcTest' } }); finishCalc(first.store, id); await historyReady(runner, 1);
   await act({ id, action: 'rerunFailed', settings: { nonStarted: false, debug: true } }); await act({ id, action: 'rerun' });
   assert.deepEqual(first.ran, [{ ...settings, includeIds: ['native-doubles'], build: false, debug: true }, { ...settings, includeIds: ['native-calc'], build: false }]);
   // The configuration is gone: the tests run without it.
   const other = begin(first.store, { title: 'Other', owner: 'gone' }); finishCalc(first.store, other); first.ran.length = 0; await act({ id: other, action: 'rerunFailed', settings: { nonStarted: false } }); assert.deepEqual(first.ran, [{ includeIds: ['native-doubles'], build: false, name: 'Other' }]);
-  runner.dispose(); first.store.dispose(); await wait(250);
+  await historyReady(runner, 2); runner.dispose(); first.store.dispose();
   // The file names the configuration and nothing of what it holds.
   const kept = fs.readdirSync(folder).filter(name => name.startsWith('With_settings')).map(name => fs.readFileSync(path.join(folder, name), 'utf8')); assert.equal(kept.length, 1); assert.match(kept[0], /config-7/u); assert.doesNotMatch(kept[0], /shop=open|SHOP|sub/u);
 
-  const next = fakes(), again = registerTestRunner(next.vscode, { testing: next.testing, processes: next.processes, configurations, folder }), press = recentOf(next); await wait(150);
+  const next = fakes(), again = registerTestRunner(next.vscode, { testing: next.testing, processes: next.processes, configurations, folder }), press = recentOf(next); await historyReady(again, 2);
   const rows = await press(), at = rows.findIndex(row => row.startsWith('With settings')); assert.ok(at > 0, rows.join()); await press({ at, how: 'debug' }); assert.deepEqual([started, next.ran], [[['config-7', { debug: true }]], []]);
   // From Test History it opens as a run that has ended, which is no program of the configuration.
   await next.commands.get('rocketbrain.java.testRunner.show')(next.commands.get('rocketbrain.java.testRunner.state')('none').history.find(item => item.title === 'With settings').id); assert.deepEqual([next.opened.length, next.opened[0].options.name, next.opened[0].options.owner], [1, 'With settings', undefined]);
@@ -302,14 +310,14 @@ test('Run Recent Tests keeps classes of one name apart, and a run that was stopp
   const known = [...discovered, [other, 'native-calc2'], [sums, 'native-sums'], [rounds, 'native-rounds']], snapshot = () => ({ state: 'ready', projects: [project], tests: known.map(([data, nativeId]) => ({ ...data, projectId: 'one', nativeId })) });
   const made = fakes(), press = recentOf(made), runner = registerTestRunner(made.vscode, { testing: Object.assign(made.testing, { snapshot }), processes: made.processes, folder }), { store } = made;
   const ran = (className, results, end = 'completed') => { const tests = known.filter(([data]) => data.className === className), id = begin(store, { chosen: { kind: 'class', className }, tests: tests.map(([data, nativeId]) => ({ projectId: 'one', data, nativeId })), selectionNativeIds: [tests[0][1]] }); for (const [data, state] of results) store.record(id, 'one', { type: 'finished', state, test: data, ...state === 'failed' && { error: { message: 'no', stack: 'java.lang.AssertionError: no\n\tat demo.CalcTest.doublesANumber(CalcTest.java:17)', frames: [{ uri: 'file:///work/src/demo/CalcTest.java', line: 16 }] } } }, tests.find(([one]) => one === data)[1]); store.finish(id, end); };
-  ran('demo.CalcTest', [[adds, 'passed'], [doubles, 'failed'], [later, 'passed']]); await wait(1100); ran('other.CalcTest', [[sums, 'passed']], 'cancelled'); await wait(300);
+  ran('demo.CalcTest', [[adds, 'passed'], [doubles, 'failed'], [later, 'passed']]); await wait(1100); ran('other.CalcTest', [[sums, 'passed']], 'cancelled'); await historyReady(runner, 2);
   const rows = ['CalcTest.doublesANumber failed', 'CalcTest (demo) failed', 'CalcTest (other) stopped'];
   assert.deepEqual(await press({ at: 1, how: 'run' }), rows); await press({ at: 2, how: 'run' }); assert.deepEqual(made.ran.splice(0).map(item => item.includeIds), [['native-calc'], ['native-calc2']]);
-  runner.dispose(); store.dispose(); await wait(100);
+  runner.dispose(); store.dispose();
 
   // After a restart it is the same list, and F4 on a class goes to the class and not to what failed in it. A package may be called build.
   const next = fakes(), pressed = recentOf(next), again = registerTestRunner(next.vscode, { testing: Object.assign(next.testing, { snapshot }), processes: next.processes, folder }), text = 'import org.junit.Test;\n\npublic class CalcTest {\n  @Test void doublesANumber() {}\n}\n';
-  next.vscode.workspace.findFiles = async pattern => pattern === '**/demo/CalcTest.java' ? ['file:///work/build/copy/demo/CalcTest.java', 'file:///work/src/demo/CalcTest.java'].map(next.vscode.Uri.parse) : []; next.vscode.workspace.openTextDocument = async uri => ({ uri, getText: () => text }); await wait(150);
+  next.vscode.workspace.findFiles = async pattern => pattern === '**/demo/CalcTest.java' ? ['file:///work/build/copy/demo/CalcTest.java', 'file:///work/src/demo/CalcTest.java'].map(next.vscode.Uri.parse) : []; next.vscode.workspace.openTextDocument = async uri => ({ uri, getText: () => text }); await historyReady(again, 2);
   assert.deepEqual(await pressed({ at: 1, how: 'jump' }), rows); await pressed({ at: 0, how: 'jump' }); assert.deepEqual(next.shown, [['/work/src/demo/CalcTest.java', 2], ['/work/src/demo/CalcTest.java', 16]]);
   again.dispose(); next.store.dispose();
 });
@@ -318,8 +326,8 @@ test('a test of a package called build is found again after a restart', async t 
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-test-runner-')); t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
   const place = { className: 'demo.build.CrateTest', uri: 'file:///work/src/demo/build/CrateTest.java', line: 2 }, crate = { id: 'c', kind: 'container', label: 'CrateTest', ...place }, holds = { id: 'c/h', kind: 'test', parentId: 'c', label: 'holds', methodName: 'holds', ...place };
   const first = fakes(), runner = registerTestRunner(first.vscode, { testing: first.testing, processes: first.processes, folder }), id = begin(first.store, { title: 'CrateTest', tests: [[crate, 'n1'], [holds, 'n2']].map(([data, nativeId]) => ({ projectId: 'one', data, nativeId })) });
-  first.store.record(id, 'one', { type: 'finished', state: 'passed', test: holds }, 'n2'); first.store.finish(id, 'completed'); await wait(250); runner.dispose(); first.store.dispose();
+  first.store.record(id, 'one', { type: 'finished', state: 'passed', test: holds }, 'n2'); first.store.finish(id, 'completed'); await historyReady(runner, 1); runner.dispose(); first.store.dispose();
   const next = fakes(), press = recentOf(next), again = registerTestRunner(next.vscode, { testing: next.testing, processes: next.processes, folder }); next.vscode.workspace.openTextDocument = async uri => ({ uri, getText: () => 'import org.junit.Test;\n\npublic class CrateTest {\n  @Test void holds() {}\n}\n' });
-  next.vscode.workspace.findFiles = async pattern => pattern === '**/demo/build/CrateTest.java' ? [next.vscode.Uri.parse(place.uri)] : []; await wait(150);
+  next.vscode.workspace.findFiles = async pattern => pattern === '**/demo/build/CrateTest.java' ? [next.vscode.Uri.parse(place.uri)] : []; await historyReady(again, 1);
   assert.deepEqual(await press({ at: 0, how: 'jump' }), ['CrateTest passed']); assert.deepEqual(next.shown, [['/work/src/demo/build/CrateTest.java', 2]]); again.dispose(); next.store.dispose();
 });
