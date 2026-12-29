@@ -22,3 +22,12 @@ H2 콘솔에는 별도 Explain 버튼이 없다. `EXPLAIN SELECT …` 또는 `EX
 격리된 DataGrip 2026.3에서 PostgreSQL의 두 메뉴와 연산 열, H2의 문장 선택 순서와 결과 그리드를 확인했다. 원본 PostgreSQL 콘솔은 측정을 바로 실행했다. Rocketbrain은 실행 전에 별도로 승인을 받는다.
 
 소스에서 일회용 PostgreSQL 18.7 서버와 JDBC 42.7.15로 주석과 달러 문자열을 포함한 쿼리의 `Select → Sort → Index Scan`, 함수 안의 쓰기 거부, 승인·연결 검사, 두 경로의 취소와 원래 트랜잭션 보존을 확인했다. H2 2.6.260 복제본에서는 안쪽 쿼리의 값 `7`과 두 종류의 `PLAN`, `tableScan`, 측정 시 `scanCount: 2`를 확인했다. 별도 Chromium 시험에서 PostgreSQL의 열·속성·Raw와 H2의 여러 줄 셀을 확인했다.
+
+소스 회귀 155건과 별도 워크벤치 시험 6건이 모두 통과했다. 초기 시험에서 발생한 데이터베이스 준비 시간 초과는 최종 실행에서 재현되지 않았다.
+
+Windows x64 [빌드 52573228068](https://github.com/Fenrindale/Rocketbrain/actions/runs/52573228068)를 격리 설치해 **39건**을 확인했다.
+
+- PostgreSQL 15건: Explain 메뉴, 추정과 측정의 연산 열, `Select → Sort → Index Scan`, 인덱스 속성, 계획·실행 시간, 두 종류의 Raw를 확인했다. 측정을 거절하면 이전 추정이 남았고 콘솔 원문도 유지됐다.
+- H2 24건: 드라이버와 시험 파일 승인, 트리와 정의, Explain 버튼 숨김, `Ctrl+Enter`의 문장 선택 순서, 안쪽 쿼리의 결과 `7`, 여러 줄의 `PLAN` 셀과 측정 시 `scanCount: 2`를 확인했다. `EXPLAIN` 위에서는 선택 창 없이 계획이 열렸다.
+
+주 메뉴는 0.515.0과 일치했다. Java는 활성 429행·비활성 98행, Database는 활성 260행·비활성 66행이었다. Java의 **Code → Convert Java to Kotlin**은 화면에서 접근할 수 없어 비활성으로 집계했다. 메뉴 대조를 마친 뒤 실행 중에 변경된 시험 스크립트가 잘못된 명령을 읽어 종료했다. 두 프로필의 종료 기록과 결과, 설치 영수증, 두 메뉴 파일을 별도로 다시 검사해 위 결과를 확인했다.
