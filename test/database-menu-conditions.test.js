@@ -125,6 +125,17 @@ test('the menu of a MySQL or MariaDB source goes by that source: never read, rea
   assert.deepEqual(inline({ ...base, ...known, viewItem: 'rocketbrain.uninspectedSchema' }), ['db.explorer.refresh']);
 });
 
+test('SQLite Force Refresh uses the registered command condition and the clicked rows with no MySQL connection', () => {
+  const { rows } = desktopMenus();
+  const enabled = keys => rows({ ...base, ...keys }).filter(([title]) => title === 'Diagnostics > Force Refresh').map(row => row[2]);
+  for (const viewItem of ['rocketbrain.sqliteProfile', 'rocketbrain.sqliteProfileActive']) {
+    assert.deepEqual(enabled({ viewItem }), [true]);
+    assert.deepEqual(enabled({ viewItem, 'rocketbrain.db.sqliteSelection': 'sources' }), [true]);
+    assert.deepEqual(enabled({ viewItem, 'rocketbrain.db.sqliteSelection': 'schema', ...front }), [false]);
+    assert.deepEqual(enabled({ viewItem, isWorkspaceTrusted: false }), [false]);
+  }
+});
+
 test('no menu of a row in the desktop changes when another source is connected', () => {
   const { rows, inline } = desktopMenus();
   for (const place of ['', 'schema', 'tables', 'table', 'view', 'routine', 'columns', 'column', 'key', 'foreignKey', 'index', 'trigger']) for (const more of place ? ['', '.other', '.fixed'] : ['']) for (const source of place ? [KEPT_ROW] : [NEVER, KEPT_ROW]) {

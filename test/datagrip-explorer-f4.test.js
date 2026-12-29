@@ -70,5 +70,16 @@ test('registered command publishes selection context and opens the default conso
     selectionChanged();
     assert.equal(contexts.get('rocketbrain.db.explorer.consoleSourceSelected'), false);
     assert.equal(await vscode.commands.executeCommand(commandId), undefined);
+    const sqlite = { kind: 'sqlite-profile', profileId: id }, key = 'rocketbrain.db.explorer.sqliteSourcesSelected';
+    assert.equal(contexts.get(key), false);
+    selected = sqlite;
+    selectionChanged();
+    assert.equal(contexts.get(key), true);
+    database.selectedDatabaseExplorerItems = () => [sqlite, { kind: 'sqlite-profile', profileId: serverId }];
+    selectionChanged();
+    assert.equal(contexts.get(key), true);
+    database.selectedDatabaseExplorerItems = () => [sqlite, { kind: 'source-schema' }];
+    selectionChanged();
+    assert.equal(contexts.get(key), false);
   } finally { await api.dispose(); }
 });

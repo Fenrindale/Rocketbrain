@@ -627,6 +627,7 @@ const newBindings = [
   ['ctrl+d', 'rocketbrain.db.ddl.duplicate', databaseTree + ' && focusedView == rocketbrain.databases && rocketbrain.db.ddlRow == source'],
   ['delete', 'rocketbrain.db.ddl.remove', databaseTree + ' && focusedView == rocketbrain.databases && rocketbrain.db.ddlRow == source && !inQuickOpen'],
   ['ctrl+shift+f5', 'rocketbrain.db.explorer.forceRefresh', mysqlSource],
+  ['ctrl+shift+f5', 'rocketbrain.db.explorer.forceRefresh', databaseTree + ' && focusedView == rocketbrain.databases && rocketbrain.db.explorer.sqliteSourcesSelected'],
   ['ctrl+shift+f5', 'rocketbrain.db.explorer.forceRefresh', treeRow('mysql')],
   ['ctrl+f5', 'rocketbrain.schemaCatalog.refresh', databaseTree + ' && rocketbrain.mysqlConnected && focusedView == rocketbrain.schemaCatalog'],
   ['ctrl+b', 'rocketbrain.schemaCatalog.openFocused', databaseTree + ' && focusedView == rocketbrain.schemaCatalog && rocketbrain.mysqlConnected'],

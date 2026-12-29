@@ -1356,10 +1356,13 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    }
   };
   function publishSelection() {
+   const selected=database.selectedDatabaseExplorerItem?.(),rows=database.selectedDatabaseExplorerItems?.()??[];
+   void vscode.commands.executeCommand('setContext', 'rocketbrain.db.explorer.sqliteSourcesSelected',
+    selected?.kind==='sqlite-profile'&&rows.every(row=>row?.kind==='sqlite-profile'));
    void vscode.commands.executeCommand('setContext', 'rocketbrain.connections.sourceSelected', Boolean(selectedDialogSource()));
    void vscode.commands.executeCommand('setContext', 'rocketbrain.db.explorer.consoleSourceSelected',
-    consoleSource(database.selectedDatabaseExplorerItem?.()));
-   void vscode.commands.executeCommand('setContext', 'rocketbrain.db.ddlRow', ddl?.placeOf(database.selectedDatabaseExplorerItem?.()) ?? '');
+    consoleSource(selected));
+   void vscode.commands.executeCommand('setContext', 'rocketbrain.db.ddlRow', ddl?.placeOf(selected) ?? '');
    publishConsoleAvailability();
    publishSourceKeys();
   }

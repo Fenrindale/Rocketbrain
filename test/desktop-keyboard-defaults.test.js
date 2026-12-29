@@ -694,7 +694,9 @@ test('the keys of a MySQL or MariaDB source go by its own row, not by the source
   const states = {
     'kept, nothing connected': { ...mysql, 'rocketbrain.databaseSourceKnown': true },
     'never read, another one in front': { ...mysql, 'rocketbrain.mysqlConnected': true },
-    'SQLite, MySQL in front': { ...source, 'rocketbrain.databaseSourceKnown': true, 'rocketbrain.mysqlConnected': true },
+    'SQLite, MySQL in front': { ...source, 'rocketbrain.db.explorer.sqliteSourcesSelected': true, 'rocketbrain.databaseSourceKnown': true, 'rocketbrain.mysqlConnected': true },
+    'SQLite after Forget': { ...source, 'rocketbrain.db.explorer.sqliteSourcesSelected': true },
+    'SQLite and schema': { ...source, 'rocketbrain.db.explorer.sqliteSourcesSelected': false },
     'a row of a kept source': { ...tree, 'rocketbrain.databaseTreePlace': 'mysql.table', 'rocketbrain.databaseSourceKnown': true },
     'a gray schema of a kept source': { ...tree, 'rocketbrain.databaseSourceKnown': true },
     'no row, a source in front': { ...tree, 'rocketbrain.mysqlConnected': true }
@@ -705,7 +707,9 @@ test('the keys of a MySQL or MariaDB source go by its own row, not by the source
     assert.deepEqual(Object.fromEntries(Object.entries(states).map(([name, state]) => [name, pressed(state)])), {
       'kept, nothing connected': [refresh, force, copy, copy],
       'never read, another one in front': [refresh, force, undefined, undefined],
-      'SQLite, MySQL in front': [refresh, undefined, undefined, undefined],
+      'SQLite, MySQL in front': [refresh, force, undefined, undefined],
+      'SQLite after Forget': [refresh, force, undefined, undefined],
+      'SQLite and schema': [refresh, undefined, undefined, undefined],
       'a row of a kept source': ['db.tree.refresh', force, 'db.tree.copyDdl', 'db.tree.copyDdl'],
       'a gray schema of a kept source': [refresh, undefined, undefined, undefined],
       'no row, a source in front': [undefined, undefined, undefined, undefined]
