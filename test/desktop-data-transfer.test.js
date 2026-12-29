@@ -120,6 +120,66 @@ test('Copy Table maps the columns and makes the table', { skip: runtime.skip }, 
   assert.equal(await page.locator('.rb-dialog').count(), 0);
 });
 
+test('JDBC Import chooses source, database and schema and waits for the new target before enabling OK', { skip: runtime.skip }, async t => {
+  const { page, dialog, field, button, transfer, until } = await open(t);
+  const answer = transfer.answer;
+  let release, invalid = false;
+  const wait = new Promise(resolve => { release = resolve; });
+  transfer.answer = async request => {
+    if (request.action === 'places') return { sources: [{ id: 'pg', name: 'Books', catalog: 'inventory', schemas: ['sales'] }] };
+    if (request.action === 'target') {
+      const { source, schema, table } = request.to;
+      assert.deepEqual([source, schema], ['pg', 'sales']);
+      if (table === 'view') return { error: 'Choose a base table.' };
+      if (table === 'target') {
+        await wait;
+        return { table, tables: ['target'], existing: true, columns: [{ name: 'id', type: 'int4' }, { name: 'twice', type: 'int4', generated: true }, { name: 'amount', type: 'numeric' }] };
+      }
+      return { table: table || 'box_2', tables: ['target'], existing: false, columns: [{ name: 'id', type: 'integer' }, { name: 'size', type: 'numeric' }] };
+    }
+    if (request.action === 'statement') return invalid ? { error: 'Unknown type.' } : { text: 'create table sales.box_2 (id integer, size numeric)' };
+    return answer(request);
+  };
+  const done = transfer.importData({ from: [{ kind: 'table', source: 'shop', schema: 'main', name: 'box', dataOnly: true }] });
+  await button('Choose').click();
+  const popup = dialog.locator('.rb-dt-popup');
+  await until(() => popup.getByRole('treeitem').allTextContents(), ['Books', 'inventory', 'sales']);
+  assert.deepEqual(await popup.getByRole('treeitem').evaluateAll(rows => rows.map(row => row.getAttribute('aria-level'))), ['1', '2', '3']);
+  await popup.getByRole('treeitem', { name: 'sales' }).dblclick();
+  await until(() => field('Table').inputValue(), 'box_2');
+  await until(() => button('OK').isEnabled(), true);
+  await field('Table').fill('target');
+  assert.equal(await button('OK').isEnabled(), false);
+  assert.equal(await button('Duplicate').isEnabled(), false);
+  release();
+  await until(() => dialog.locator('.rb-dt-mark').textContent(), 'Existing');
+  assert.equal(await field('from: Column 2').isDisabled(), true);
+  assert.deepEqual(await dialog.locator('.rb-dt-mapping select option:checked').allTextContents(), ['<Auto> (id)', '<Auto> <Not mapped>', '<Auto> (size)']);
+  await field('Table').fill('new_table');
+  await until(() => dialog.locator('.rb-dt-mark').textContent(), 'New');
+  await until(() => dialog.locator('.rb-dt-mapping select').count(), 2);
+  await until(() => button('OK').isEnabled(), true);
+  invalid = true;
+  await field('to: Type 1').fill('unknown');
+  assert.equal(await button('OK').isEnabled(), false);
+  await dialog.locator('.rb-te-left .rb-gitw-row').first().click();
+  await dialog.getByText('Unknown type.', { exact: true }).waitFor({ timeout: 4000 });
+  assert.equal(await button('OK').isEnabled(), false);
+  await button('Back').click();
+  invalid = false;
+  await field('to: Type 1').fill('integer');
+  await until(() => button('OK').isEnabled(), true);
+  await field('Table').fill('');
+  await until(() => button('Duplicate').isEnabled(), true);
+  assert.equal(await button('OK').isEnabled(), false);
+  await field('Table').fill('view');
+  await dialog.getByText('Choose a base table.', { exact: true }).waitFor({ timeout: 4000 });
+  assert.equal(await button('OK').isEnabled(), false);
+  await page.keyboard.press('Escape');
+  await page.locator('.rb-gitd-message').getByRole('button', { name: 'OK', exact: true }).click({ timeout: 4000 });
+  assert.deepEqual(await done, { state: 'cancelled' });
+});
+
 test('Import takes a text file, and another source from the New list', { skip: runtime.skip }, async t => {
   const { page, dialog, field, button, row, transfer, until, shot, sql, folder } = await open(t), file = path.join(folder, 'boxes.csv');
   fs.writeFileSync(file, 'id,size,note\n8,1.25,"a, b"\n9,,\n');

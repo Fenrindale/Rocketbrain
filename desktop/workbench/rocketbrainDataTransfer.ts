@@ -81,7 +81,7 @@ export function showExportData(host: GitDialogHost, request: ExportRequest, ask:
 // Import Data from File(s)… and Copy Table to….
 interface From extends TransferFrom { id: string; read?: SourceRead; error?: string; shownError?: string }
 interface Column { name: string; type: string; from?: string | null; auto: string | null; typed?: boolean; off?: boolean }
-interface To { id: string; from: string; source?: string; place?: string; schema?: string; table?: string; shown: string; existing: boolean; tables: string[]; columns: Column[]; mapped?: boolean; log: boolean; file?: string; asNull: boolean; error?: string; here?: number }
+interface To { id: string; from: string; source?: string; place?: string; schema?: string; table?: string; shown: string; existing: boolean; tables: string[]; columns: Column[]; mapped?: boolean; log: boolean; file?: string; asNull: boolean; error?: string; ddlError?: string; here?: number }
 interface Place { source: string; name: string; schema: string; table?: string }
 
 export function showImportData(host: GitDialogHost, request: ImportRequest, ask: TransferAsk): Promise<{ list: { from: TransferFrom; to: TransferTo }[] } | undefined> {
@@ -97,7 +97,9 @@ export function showImportData(host: GitDialogHost, request: ImportRequest, ask:
 		const mapped = (column: Column) => column.off ? null : column.from === undefined ? column.auto : column.from;
 		const pathOf = (to: To) => to.file ?? joined(request.temporary, `${fileName(to.shown || 'import')}.txt`);
 		const pair = (to: To) => ({ from: spec(parent(to)), to: { source: to.source!, schema: to.schema!, table: to.shown, existing: to.existing, columns: to.columns.map(column => ({ name: column.name, type: column.type, from: mapped(column) })), ...(to.log && { errors: pathOf(to) }), asNull: to.asNull } });
-		const ready = (to: To) => complete(parent(to)) && !parent(to).error && !!parent(to).read && !!to.schema && !!to.shown && !to.error && to.columns.some(column => mapped(column) !== null);
+		const loading = new Set<string>(), previews = new Map<string, ReturnType<typeof setTimeout>>();
+		const busy = (to: To) => loading.has(to.id) || loading.has(to.from) || previews.has(to.id);
+		const ready = (to: To) => !busy(to) && complete(parent(to)) && !parent(to).error && !!parent(to).read && !!to.schema && !!to.shown && !to.error && !to.ddlError && to.columns.some(column => mapped(column) !== null);
 
 		// The tree: every source with the tables its rows go to.
 		const tree = createGitTree(document, { label: 'Sources', select: ([row], user) => { if (row && (follow || !user)) choose(row.key, user); else if (row) { chosen = row.key; tools(); } }, menu: (_rows, point) => add(point),
@@ -105,36 +107,64 @@ export function showImportData(host: GitDialogHost, request: ImportRequest, ask:
 		const rows = (): GitTreeRow[] => froms.map(from => ({ key: from.id, text: `from: ${callOf(from)}`, icon: from.kind === 'table' ? 'table' : 'file', detail: from.place, className: complete(from) && !from.error ? '' : 'rb-dt-wrong',
 			pieces: [{ text: 'from: ', className: 'rb-dt-word' }, { text: callOf(from), className: complete(from) ? 'rb-te-new' : '' }], ...(children(from).length ? { rows: children(from).map((to): GitTreeRow => ({ key: to.id, text: `to: ${to.shown}`, icon: 'link', detail: to.place, className: to.schema && !to.error ? '' : 'rb-dt-wrong', pieces: [{ text: 'to: ', className: 'rb-dt-word' }, { text: to.shown }] })) } : {}) }));
 		const draw = () => { tree.show(rows()); if (chosen) tree.select(chosen); title(); tools(); settle(); };
-		const settle = () => { const wrong = tos.find(to => to.error) ?? froms.find(from => from.error); frame.accept.disabled = !tos.length || !tos.every(ready); frame.say(wrong?.error); };
+		const settle = () => { const wrong = tos.find(to => to.error) ?? froms.find(from => from.error); frame.accept.disabled = !tos.length || !tos.every(ready); frame.say(wrong?.error ?? tos.find(to => to.ddlError)?.ddlError); tools(); };
 
 		// What the extension says about a source and about the place its rows go to. An answer to an older question is dropped.
 		const turns = new Map<string, number>(), turn = (id: string) => { const next = (turns.get(id) ?? 0) + 1; turns.set(id, next); return () => turns.get(id) === next; };
+		// Validate every mapping, including those whose page is no longer selected.
+		const statements = new Map<string, string>();
+		const clearPreview = (id: string) => { clearTimeout(previews.get(id)); previews.delete(id); statements.delete(id); };
+		const preview = (to: To) => {
+			clearPreview(to.id);
+			to.ddlError = undefined;
+			if (!to.schema || !to.shown || to.existing || to.error || !parent(to).read || busy(to)) return;
+			const timer = setTimeout(async () => {
+				if (previews.get(to.id) !== timer) return;
+				const answer = await ask<{ text?: string }>('statement', pair(to));
+				if (previews.get(to.id) !== timer) return;
+				previews.delete(to.id);
+				to.ddlError = answer.error;
+				statements.set(to.id, answer.text ?? '');
+				if (targetOf() === to) statement.value = answer.text ?? '';
+				settle();
+			}, 120);
+			previews.set(to.id, timer);
+		};
 		const readFrom = async (from: From, again = false) => {
+			if (!froms.includes(from)) return;
 			const current = turn(from.id); from.error = undefined;
-			if (!complete(from)) { from.read = undefined; for (const to of children(from)) { to.columns = []; to.mapped = false; } draw(); if (sourceOf() === from) show(); return; }
+			for (const to of children(from)) { turn(to.id); loading.delete(to.id); clearPreview(to.id); }
+			if (!complete(from)) { loading.delete(from.id); from.read = undefined; for (const to of children(from)) { to.columns = []; to.mapped = false; } draw(); if (sourceOf() === from) show(); return; }
+			loading.add(from.id); settle();
 			const { error, ...read } = await ask<SourceRead>('read', { from: spec(from), again });
 			if (!current()) return;
+			loading.delete(from.id);
 			from.error = error; from.read = error ? undefined : read as SourceRead;
 			draw(); if (sourceOf() === from) { if (place().from === from && !(fields.contains(document.activeElement) && document.activeElement?.matches('input:not([type=checkbox])'))) page(); else filePart?.(); show(); }
 			await Promise.all(children(from).map(to => { to.mapped = false; return readTo(to); }));
 		};
 		const readTo = async (to: To) => {
+			if (!tos.includes(to)) return;
 			const current = turn(to.id), from = parent(to);
-			to.error = undefined;
-			if (!to.source || !to.schema) {
+			clearPreview(to.id);
+			to.error = to.ddlError = undefined;
+			if (!to.source || !to.schema || to.table === '') {
+				loading.delete(to.id);
 				if (to.table === undefined) to.shown = nameOf(from);
 				if (!to.mapped) to.columns = (from.read?.columns ?? []).map(({ name, type }) => ({ name, type: type.toLowerCase(), auto: name }));
 				draw(); if (place().to === to) refresh(); if (targetOf() === to) show(); return;
 			}
+			loading.add(to.id); settle();
 			const answer = await ask<TargetRead>('target', { from: complete(from) ? spec(from) : undefined, to: { source: to.source, schema: to.schema, ...(to.table !== undefined && { table: to.table }) }, name: complete(from) ? nameOf(from) : 'table_name' });
 			if (!current()) return;
+			loading.delete(to.id);
 			to.error = answer.error;
 			if (!answer.error) {
 				const changed = to.existing !== answer.existing; to.tables = answer.tables; to.shown = answer.table; to.existing = answer.existing;
 				if (answer.existing) { const sources = from.read?.columns ?? []; let next = 0; const held = to.mapped && !changed ? to.columns : []; to.columns = answer.columns.map(({ name, type, generated }): Column => { const auto = generated ? null : sources[next++]?.name ?? null, own = held.find(column => column.name === name); return { name, type, auto, off: generated, ...(own?.from !== undefined && { from: own.from }) }; }); }
 				else if (!to.mapped || changed) { to.mapped = false; to.columns = answer.columns.map(({ name, type }) => ({ name, type, auto: name })); }
 			}
-			draw(); if (place().to === to) refresh(); if (targetOf() === to) show();
+			preview(to); draw(); if (place().to === to) refresh(); if (targetOf() === to) show();
 		};
 
 		const choose = (key: string, user = true, again = false) => {
@@ -155,21 +185,22 @@ export function showImportData(host: GitDialogHost, request: ImportRequest, ask:
 		const remove = () => {
 			const { from, to } = place(), list = tree.rows(), index = list.findIndex(row => row.key === chosen), gone = new Set(from ? [from.id, ...children(from).map(item => item.id)] : to ? [to.id] : []), next = [...list.slice(index + 1), ...list.slice(0, index).reverse()].find(row => !gone.has(row.key));
 			if (!gone.size) return;
+			for (const id of gone) { turn(id); loading.delete(id); clearPreview(id); }
 			for (const items of [froms, tos]) for (let place = items.length - 1; place >= 0; place--) if (gone.has(items[place].id)) items.splice(place, 1);
 			chosen = shown = ''; draw(); if (next) choose(next.key, false); else { page(); show(); }
 		};
 		const duplicate = () => {
 			const { from, to } = place();
-			if (to) { const copy = structuredClone(to); copy.id = `t${++number}`; tos.splice(tos.indexOf(to) + 1, 0, copy); draw(); choose(copy.id, false); return; }
+			if (to) { const copy = structuredClone(to); copy.id = `t${++number}`; tos.splice(tos.indexOf(to) + 1, 0, copy); preview(copy); draw(); choose(copy.id, false); return; }
 			if (!from) return;
-			const copy: From = { ...structuredClone(from), id: `f${++number}` }; froms.splice(froms.indexOf(from) + 1, 0, copy); for (const item of children(from)) tos.push({ ...structuredClone(item), id: `t${++number}`, from: copy.id }); draw(); choose(copy.id, false);
+			const copy: From = { ...structuredClone(from), id: `f${++number}` }; froms.splice(froms.indexOf(from) + 1, 0, copy); for (const item of children(from)) { const child = { ...structuredClone(item), id: `t${++number}`, from: copy.id }; tos.push(child); preview(child); } draw(); choose(copy.id, false);
 		};
 		const neighbour = (by: number) => { const { from, to } = place(), list: { id: string }[] = from ? froms : to ? children(parent(to)) : [], own = from ?? to, next = own && list[list.indexOf(own) + by]; return own && next && { own, next }; };
 		const move = (by: number) => { const found = neighbour(by); if (!found) return; const list = (froms as { id: string }[]).includes(found.own) ? froms as { id: string }[] : tos, one = list.indexOf(found.own), other = list.indexOf(found.next); [list[one], list[other]] = [list[other], list[one]]; draw(); };
 		const button = { add: gitButton(document, 'add', 'New', target => { const box = target.getBoundingClientRect(); add({ x: box.left, y: box.bottom + 2 }); }), remove: gitButton(document, 'remove', 'Delete', remove), copy: gitButton(document, 'copy', 'Duplicate', duplicate), up: gitButton(document, 'arrow-up', 'Up', () => move(-1)), down: gitButton(document, 'arrow-down', 'Down', () => move(1)),
 			follow: gitButton(document, 'go-to-file', 'Edit On Selection', target => { follow = !follow; target.setAttribute('aria-pressed', String(follow)); if (follow && chosen) choose(chosen); }), back: gitButton(document, 'arrow-left', 'Back', () => step(-1)), forward: gitButton(document, 'arrow-right', 'Forward', () => step(1)) };
 		button.follow.setAttribute('aria-pressed', 'true');
-		const tools = () => { const { from, to } = place(); button.remove.disabled = button.copy.disabled = !from && !to; button.up.disabled = !neighbour(-1); button.down.disabled = !neighbour(1); button.back.disabled = at <= 0; button.forward.disabled = at >= history.length - 1; };
+		const tools = () => { const { from, to } = place(); button.remove.disabled = !from && !to; button.copy.disabled = from ? loading.has(from.id) || children(from).some(busy) : !to || busy(to); button.up.disabled = !neighbour(-1); button.down.disabled = !neighbour(1); button.back.disabled = at <= 0; button.forward.disabled = at >= history.length - 1; };
 
 		// A popup with the data sources, their schemas and, for a source of rows, the tables there. A double click or Enter takes one.
 		const pickPlace = (anchor: HTMLElement, tables: boolean, take: (place: Place) => void) => {
@@ -180,10 +211,14 @@ export function showImportData(host: GitDialogHost, request: ImportRequest, ask:
 			box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Choose'); box.append(list.node); box.style.right = `${Math.max(8, around.right - from.right)}px`; box.style.top = `${from.bottom - around.top + 2}px`;
 			box.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); shut(); } });
 			frame.dialog.append(box); document.addEventListener('pointerdown', outside, true); endWithFocus(box, () => shut(false), () => anchor.focus()); list.show([]); list.node.focus();
-			void ask<{ sources?: { id: string; name: string; schemas: string[] }[] }>('places').then(answer => {
+			void ask<{ sources?: { id: string; name: string; catalog?: string; schemas: string[] }[] }>('places').then(answer => {
 				const sources = answer.sources ?? []; names = new Map(sources.map(({ id, name }) => [id, name]));
-				const all = sources.map(({ id, name, schemas }): GitTreeRow => ({ key: id, text: name, icon: 'database', rows: schemas.map((schema): GitTreeRow => ({ key: JSON.stringify([id, schema]), text: schema, icon: 'symbol-namespace', data: { source: id, name, schema }, ...(tables && { rows: [] }) })) }));
-				for (const row of all) { if (sources.length > 1) list.closed.add(row.key); for (const inner of row.rows ?? []) if (inner.rows) list.closed.add(inner.key); }
+				const all = sources.filter(source => source.schemas.length).map(({ id, name, catalog, schemas }): GitTreeRow => {
+					const rows = schemas.map((schema): GitTreeRow => ({ key: JSON.stringify([id, schema]), text: schema, icon: 'symbol-namespace', data: { source: id, name, schema }, ...(tables && { rows: [] }) }));
+					if (tables) for (const row of rows) list.closed.add(row.key);
+					return { key: id, text: name, icon: 'database', rows: catalog ? [{ key: JSON.stringify([id, catalog, 'catalog']), text: catalog, icon: 'database', rows }] : rows };
+				});
+				if (all.length > 1) for (const row of all) list.closed.add(row.key);
 				list.show(all); if (all.length) list.select(all[0].key);
 			});
 		};
@@ -209,12 +244,12 @@ export function showImportData(host: GitDialogHost, request: ImportRequest, ask:
 		const tablePage = (from: From, grid: HTMLElement) => {
 			const table = placeField('Table', () => ({ icon: 'table', text: from.name, detail: from.place, lost: '<Not Specified>' }), target => pickPlace(target, true, found => { Object.assign(from, { source: found.source, schema: found.schema, name: found.table, place: `${found.schema} [${found.name}]`, view: false }); table.write(); void readFrom(from); }));
 			const only = gitChoice(document, 'checkbox', 'Data Only', from.dataOnly !== false); only.input.disabled = from.view === true || from.read?.keys === false;
-			only.input.addEventListener('change', () => { from.dataOnly = only.input.checked; show(); }); grid.append(line('Table', table.holder), wide(only.row));
+			only.input.addEventListener('change', () => { from.dataOnly = only.input.checked; children(from).forEach(preview); settle(); show(); }); grid.append(line('Table', table.holder), wide(only.row));
 		};
 		const filePage = (from: From, grid: HTMLElement) => {
 			const path = gitInput(document, from.path ?? '', 'Path'), charset = gitPart(document, 'select', 'rb-dialog-input'), format = gitPart(document, 'select', 'rb-dialog-input'), holder = gitPart(document, 'span', 'rb-dt-path'), edit = gitButton(document, 'edit', 'Edit Format', () => undefined), columns = gitPart(document, 'table', 'rb-te-grid rb-dt-types');
 			let timer: ReturnType<typeof setTimeout> | undefined;
-			path.addEventListener('input', () => { from.path = path.value.trim(); from.header = from.trim = undefined; clearTimeout(timer); draw(); timer = setTimeout(() => void readFrom(from), 250); });
+			path.addEventListener('input', () => { from.path = path.value.trim(); from.header = from.trim = undefined; turn(from.id); loading.add(from.id); clearTimeout(timer); draw(); timer = setTimeout(() => void readFrom(from), 250); });
 			const browse = browsing(document, path, 'Browse… (Shift+Enter)', async where => (await ask<{ path?: string }>('browse', { what: 'open', title: 'Import Data from File', at: where })).path);
 			charset.append(...request.charsets.map(name => option(document, name, name))); charset.value = from.charset ?? 'UTF-8'; charset.addEventListener('change', () => { from.charset = charset.value; void readFrom(from); });
 			format.append(option(document, '', '<Detect>'), ...formatNames.map(([id, name]) => option(document, id, name))); format.value = from.format ?? ''; format.setAttribute('aria-label', 'Format'); charset.setAttribute('aria-label', 'Charset');
@@ -236,9 +271,9 @@ export function showImportData(host: GitDialogHost, request: ImportRequest, ask:
 			const table = gitInput(document, to.shown, 'Table'), holder = gitPart(document, 'span', 'rb-dt-path'), mark = gitPart(document, 'span', 'rb-dt-mark'), auto = gitButton(document, 'sync', 'Auto', () => { to.table = undefined; to.mapped = false; void readTo(to); }), edit = gitButton(document, 'edit', 'Edit Structure', () => undefined), known = gitPart(document, 'datalist');
 			known.id = `rb-dt-list-${++listNumber}-${++lists}`; table.setAttribute('list', known.id); edit.disabled = true; holder.append(table, mark, auto, edit, known);
 			let timer: ReturnType<typeof setTimeout> | undefined;
-			table.addEventListener('input', () => { to.table = to.shown = table.value.trim(); clearTimeout(timer); draw(); timer = setTimeout(() => void readTo(to), 200); });
+			table.addEventListener('input', () => { to.table = to.shown = table.value.trim(); const current = turn(to.id); clearPreview(to.id); loading.add(to.id); clearTimeout(timer); draw(); show(); timer = setTimeout(() => { if (current()) void readTo(to); }, 200); });
 			const mapping = gitPart(document, 'div', 'rb-dt-mapping'), head = gitPart(document, 'div', 'rb-te-bar'), box = gitPart(document, 'div', 'rb-dt-mapping-rows');
-			const touched = () => { to.mapped = true; settle(); show(); };
+			const touched = () => { to.mapped = true; preview(to); settle(); show(); };
 			const plus = gitButton(document, 'add', 'Add', () => { to.columns.push({ name: 'column_name', type: 'text', auto: null, typed: true }); to.here = to.columns.length - 1; write(); touched(); const input = box.querySelector<HTMLInputElement>('tr:last-child input'); input?.focus(); input?.select(); }), minus = gitButton(document, 'remove', 'Remove', () => { to.columns.splice(to.here ?? -1, 1); to.here = Math.min(to.here ?? 0, to.columns.length - 1); write(); touched(); });
 			const shift = (by: number) => { const here = to.here ?? 0, [item] = to.columns.splice(here, 1); to.here = here + by; to.columns.splice(to.here, 0, item); write(); touched(); }, up = gitButton(document, 'arrow-up', 'Up', () => shift(-1)), down = gitButton(document, 'arrow-down', 'Down', () => shift(1)); head.append(plus, minus, up, down); mapping.append(head, box);
 			const buttons = () => { const here = to.here ?? -1, off = to.existing; plus.disabled = off; minus.disabled = off || !to.columns[here]; up.disabled = off || here < 1; down.disabled = off || here < 0 || here >= to.columns.length - 1; };
@@ -273,12 +308,11 @@ export function showImportData(host: GitDialogHost, request: ImportRequest, ask:
 		statement.readOnly = true; statement.spellcheck = false; statement.setAttribute('aria-label', 'DDL Preview');
 		const reload = gitButton(document, 'refresh', 'Reload Page', () => { const from = sourceOf(); if (from) void readFrom(from, true); });
 		tool.append(reload, gitButton(document, 'edit', 'Modify Source', () => { const from = sourceOf(); if (from) choose(from.id, false); }), about); tabs.append(data, ddl); under.append(tabs, tool, table, statement);
-		let asked = 0, timer: ReturnType<typeof setTimeout> | undefined;
 		const show = () => {
 			const from = sourceOf(), to = targetOf(), both = !!to?.schema && !to.existing, now = both ? lower : 'data'; ddl.hidden = !both;
 			data.setAttribute('aria-selected', String(now === 'data')); ddl.setAttribute('aria-selected', String(now === 'ddl')); tool.hidden = table.hidden = now !== 'data'; statement.hidden = now !== 'ddl';
-			about.textContent = from?.read?.note ?? ''; reload.hidden = from?.kind === 'file'; clearTimeout(timer); const turn = ++asked;
-			if (both && from?.read) timer = setTimeout(() => void ask<{ text?: string }>('statement', pair(to!)).then(answer => { if (turn !== asked) return; statement.value = answer.text ?? ''; if (to!.error !== answer.error) { to!.error = answer.error; settle(); } }), 120); else statement.value = '';
+			about.textContent = from?.read?.note ?? ''; reload.hidden = from?.kind === 'file';
+			statement.value = to && both ? statements.get(to.id) ?? '' : '';
 			if (!from?.read) { table.replaceChildren(gitPart(document, 'div', 'rb-te-none', !from ? '' : from.error ?? (complete(from) ? 'Loading…' : 'Incomplete definition'))); return; }
 			const grid = gitPart(document, 'table', 'rb-te-grid'), top = gitPart(document, 'tr'), number = from.read.columns.map(({ kind, type }) => kind ? ['integer', 'decimal', 'float'].includes(kind) : type !== 'TEXT');
 			top.append(gitPart(document, 'th'), ...from.read.columns.map(({ name }) => gitPart(document, 'th', '', name)));

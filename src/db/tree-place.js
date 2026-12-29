@@ -7,6 +7,8 @@
 const OBJECTS = { table: 'table', 'virtual table': 'table', dictionary: 'table', view: 'view', 'materialized view': 'view', routine: 'routine', procedure: 'routine', function: 'routine' };
 const ELEMENTS = { column: 'column', key: 'key', 'foreign key': 'foreignKey', index: 'index', check: 'check', trigger: 'trigger', projection: 'index' };
 const folderOf = place => ({ index: 'indexes' })[place] ?? `${place}s`;
+const canImport = row => /^(?:h2|hsqldb|derby)-profile$/u.test(row.kind) ||
+  row.kind === 'jdbc-profile' && row.contextValue === 'rocketbrain.jdbcProfileActive' && !row.sourceId && row.importAllowed === true;
 
 /** The rows above this one, the row itself first. */
 function* upwards(node) { for (let at = node; at; at = at.parent) yield at; }
@@ -50,11 +52,13 @@ function treePlace(node) {
   // The parts of a table name no schema. The nearest row above them that does is theirs.
   const at = family === 'mysql' ? [...upwards(node)].find(row => row.schemaName !== undefined) : undefined;
   return { family, place, ...mixed && { mixed },
+    ...(family === 'jdbc' && /^(?:schema|tables?|views|routines|columns|keys|foreignKeys|indexes|checks|triggers)$/u.test(place) &&
+      [...upwards(node)].some(canImport) && { importData: true }),
     ...(family === 'jdbc' && /^views?$/u.test(place) && ![...upwards(node)].some(row => row.viewDdl) && { noViewDdl: true }),
     other: at !== undefined && at.schemaName !== at.catalogDatabase,
     fixed: [...upwards(node)].some(row => /ReadOnly$/u.test(row.contextValue ?? '')) };
 }
 
-const placeValue = found => found && `rocketbrain.tree.${found.family}.${found.place}${found.other ? '.other' : ''}${found.fixed ? '.fixed' : ''}${found.noViewDdl ? '.noViewDdl' : ''}`;
+const placeValue = found => found && `rocketbrain.tree.${found.family}.${found.place}${found.other ? '.other' : ''}${found.fixed ? '.fixed' : ''}${found.noViewDdl ? '.noViewDdl' : ''}${found.importData ? '.importData' : ''}`;
 
 module.exports = { treePlace, placeValue, upwards };

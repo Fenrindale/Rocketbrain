@@ -25,9 +25,41 @@ const KINDS = {
   mysql: { integer: 'bigint', decimal: 'decimal*', float: 'double precision', boolean: 'bool', binary: 'longblob', json: 'text', datetime: 'text', text: 'text' }
 };
 
+// A file is sampled as INTEGER / DOUBLE PRECISION / TEXT. Use a large text
+// type on engines that do not have TEXT. Preserve JDBC sizes on local copies.
+const TEXT_TYPE = { postgresql: 'text', h2: 'character varying', hsqldb: 'varchar(1000000)', derby: 'clob' };
+function jdbcTypeOf(type, jdbcType, from, to) {
+  const name = String(type ?? '').trim().toLowerCase(), base = baseOf(name), size = sizeOf(name);
+  const text = TEXT_TYPE[to];
+  if (from === undefined) return name === 'text' ? text : name;
+  if (from === to) {
+    if (to === 'postgresql') {
+      const plain = { int2: 'smallint', int4: 'integer', int8: 'bigint', serial: 'integer', bigserial: 'bigint', smallserial: 'smallint', bool: 'boolean', float4: 'real', float8: 'double precision' };
+      if (Object.hasOwn(plain, name)) return plain[name];
+      if (base === 'bpchar') return size ? `char(${size})` : 'char';
+    }
+    return name || text;
+  }
+  if (base === 'date') return 'date';
+  if (base === 'time') return 'time';
+  if (['timestamp', 'datetime'].includes(base)) return 'timestamp';
+  if (['varchar', 'character varying', 'character', 'char'].includes(base) && size && /^\d+$/u.test(size) && Number(size) <= (to === 'derby' ? 32672 : 1000000)) return `varchar(${size})`;
+  const kind = kindOf(type, jdbcType);
+  if (kind === 'binary') return to === 'postgresql' ? 'bytea' : 'blob';
+  if (kind === 'boolean') return 'boolean';
+  if (kind === 'integer') return 'bigint';
+  if (kind === 'float') return 'double precision';
+  if (kind === 'decimal') {
+    if (size) return `numeric(${size})`;
+    if (to === 'postgresql') return 'numeric';
+  }
+  return text;
+}
+
 /** The type of a column of a new table. `from` and `to` are dialects, `from` is undefined for a file. Within one engine a column keeps its type as it is. */
 function newType({ type, jdbcType }, from, to) {
   const target = familyOf(to), base = baseOf(type), size = sizeOf(type), sized = name => name.endsWith('*') ? name.slice(0, -1) + (size ? `(${size})` : '') : name;
+  if (Object.hasOwn(TEXT_TYPE, target)) return jdbcTypeOf(type, jdbcType, from, target);
   if (from === undefined) return String(type).toLowerCase();
   if (familyOf(from) === target) return type ? target === 'sqlite' ? String(type).toLowerCase() : String(type) : target === 'sqlite' ? '' : 'text';
   if (base === 'bit') return target === 'sqlite' && (size ?? '1') === '1' ? 'boolean' : KINDS[target].binary;
@@ -42,8 +74,8 @@ function newType({ type, jdbcType }, from, to) {
  * `table`: the written name, `columns`: [{ name, type, notNull }], `keys`: [{ name, primary, columns }],
  * `foreignKeys`: [{ name, columns, table (written), targets, onDelete, onUpdate }]
  */
-function createStatement({ table, columns, keys = [], foreignKeys = [], dialect }) {
-  const label = name => quoteName(name, dialect), mysql = familyOf(dialect) === 'mysql', list = names => `(${names.map(label).join(', ')})`;
+function createStatement({ table, columns, keys = [], foreignKeys = [], dialect, naming }) {
+  const label = name => quoteName(name, dialect, naming), mysql = familyOf(dialect) === 'mysql', list = names => `(${names.map(label).join(', ')})`;
   const rows = columns.map(({ name, type, notNull }) => ({ label: label(name), type, mark: notNull ? 'not null' : mysql ? 'null' : '', below: [] })), ends = [];
   const add = (name, names, line) => {
     const row = names.length === 1 && rows[columns.findIndex(column => column.name === names[0])];
@@ -151,10 +183,18 @@ const oneLine = error => String(error?.message ?? error).replace(/\s+/gu, ' ').t
  * `asNull` writes null in place of a value its column cannot hold. Answers { rows, failed }.
  */
 async function transferRows({ read, target, columns, errors, asNull = false, signal, progress }) {
-  const { service, session, dialect, table } = target, about = columns.map(column => ({ ...column, kind: kindOf(column.type), write: numbers.has(kindOf(column.from?.type, column.from?.jdbcType)) ? newLiteral : literal }));
-  const head = `insert into ${table} (${about.map(column => quoteName(column.name, dialect)).join(', ')})\nvalues `;
+  const { service, session, dialect, table, naming, expectedConnectionId, guard } = target, about = columns.map(column => ({ ...column, kind: kindOf(column.type), write: numbers.has(kindOf(column.from?.type, column.from?.jdbcType)) ? newLiteral : literal }));
+  const head = `insert into ${table} (${about.map(column => quoteName(column.name, dialect, naming)).join(', ')})\nvalues `;
   const insert = rows => head + rows.map(row => row.text).join(',\n       ');
-  const send = sql => service.query(sql, { ...service.consoleQueryLimits, sessionId: session, maxRows: 1, allowUnboundedDml: true, direct: true });
+  const check = () => {
+    if (signal?.aborted) throw Object.assign(Error('The rows were not copied.'), { code: 'ROCKETBRAIN_CANCELLED' });
+    guard?.();
+  };
+  const send = sql => service.query(sql, { ...service.consoleQueryLimits, sessionId: session, expectedConnectionId, maxRows: 1, allowUnboundedDml: true, direct: true });
+  // A failed INSERT leaves PostgreSQL unable to run any other statements.
+  // Undo the entire batch before splitting it, even on a driver that applied a prefix.
+  const recover = errors && Object.hasOwn(TEXT_TYPE, dialect);
+  const mark = 'savepoint rb_import' + (dialect === 'derby' ? ' on rollback retain cursors' : '');
   let done = 0, failed = 0;
   const refuse = async (row, error) => {
     if (!errors) throw error;
@@ -165,11 +205,18 @@ async function transferRows({ read, target, columns, errors, asNull = false, sig
   const ended = () => { const state = service.getSessionState(session); return signal?.aborted || state.needsReconnect === true || state.connected === false || done > 0 && state.inTransaction === false; };
   const put = async rows => {
     if (!rows.length) return;
-    try { await send(insert(rows)); done += rows.length; return; }
+    check();
+    if (recover) await send(mark);
+    let refused;
+    try { check(); await send(insert(rows)); }
     catch (error) {
-      if (!errors || ended()) throw error;
-      if (rows.length === 1) { await refuse(rows[0], error); return; }
+      if (!errors || ended() || recover && !/^(?:22|23)/u.test(error.sqlState ?? '')) throw error;
+      if (recover) await send('rollback to savepoint rb_import');
+      refused = error;
     }
+    if (recover) await send('release savepoint rb_import');
+    if (!refused) { done += rows.length; return; }
+    if (rows.length === 1) { await refuse(rows[0], refused); return; }
     const half = rows.length >> 1;
     await put(rows.slice(0, half)); await put(rows.slice(half));
   };
@@ -187,7 +234,9 @@ async function transferRows({ read, target, columns, errors, asNull = false, sig
     });
     return { text: `(${values.join(', ')})`, refused };
   };
+  check();
   await read(async rows => {
+    check();
     let part = [], size = 0;
     for (const row of rows) {
       const made = written(row);
@@ -196,9 +245,10 @@ async function transferRows({ read, target, columns, errors, asNull = false, sig
       part.push(made); size += made.text.length;
     }
     await put(part);
-    if (signal?.aborted) throw Object.assign(Error('The rows were not copied.'), { code: 'ROCKETBRAIN_CANCELLED' });
+    check();
     progress?.(done + failed);
   }, signal);
+  check();
   return { rows: done, failed };
 }
 

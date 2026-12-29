@@ -11,6 +11,7 @@ const { kindOf, literal, quoteName } = require('./grid-statements');
 const { createExtractor, extractors, fieldKind, isNumber, keptColumns, resultColumns } = require('./result-extract');
 const { workbookWriter } = require('./result-xlsx');
 const { FORMATS, createStatement, delimitedReader, detectFormat, familyOf, fileColumns, newType, transferRows } = require('./data-transfer');
+const jdbc = require('./jdbc-transfer');
 const { selectList } = require('../live-table');
 const { renameOver } = require('../replace-file');
 
@@ -36,12 +37,13 @@ function sheetValue(value, { kind, type, jdbcType }) {
 const stemOf = file => path.basename(file).replace(/\.[^.]+$/u, '') || 'data';
 
 /** Work with a session of its own on a service a data source lends. `run(sql, rows)` gives the result of one statement, `known(table)` what a JDBC driver tells of the columns of a table. */
-async function inSession(service, { readOnly }, work) {
+async function inSession(service, { readOnly, pin = false }, work) {
   const id = 'transfer-' + randomUUID();
-  await service.openSession(id, { readOnly });
-  const run = (sql, rows = 1000) => service.query(sql, { ...service.consoleQueryLimits, sessionId: id, maxRows: rows, allowUnboundedDml: !readOnly, direct: true });
+  const opened = await service.openSession(id, { readOnly });
+  const session = { sessionId: id, ...(pin && { expectedConnectionId: opened.connectionId }) };
+  const run = (sql, rows = 1000) => service.query(sql, { ...service.consoleQueryLimits, ...session, maxRows: rows, allowUnboundedDml: !readOnly, direct: true });
   const known = async ({ schema, name }) => (await Promise.resolve(service.gridTable?.({ table: name, schema }, id)).catch(() => undefined))?.columns ?? [];
-  try { return await work({ id, run, known }); } finally { await Promise.resolve(service.closeSession(id)).catch(() => {}); }
+  try { return await work({ id, run, known, session }); } finally { await Promise.resolve(service.closeSession(id)).catch(() => {}); }
 }
 
 // What the drivers of these do not tell of a column: DuckDB computes it, Firebird always numbers it.
@@ -115,7 +117,7 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
   const windows = new Map();
   let number = 0;
   const say = (text, ...buttons) => vscode.window.showInformationMessage(text, ...buttons), warn = (text, ...buttons) => vscode.window.showWarningMessage(text, ...buttons);
-  const label = (source, { schema, name }, qualify) => source.names.prefix({ schema }, qualify) + source.names.label(name);
+  const label = (source, { schema, name }, qualify) => source.names.prefix({ schema }, qualify ?? (jdbc.supported(source.item) ? 'always' : 'auto')) + source.names.label(name);
   async function show(command, entry, request) {
     const id = `transfer-${++number}`;
     windows.set(id, entry);
@@ -127,7 +129,10 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
    */
   function sourceIn(entry, id) {
     if (!entry.sources.has(id)) entry.sources.set(id, sources.ofId(id));
-    const source = entry.sources.get(id); source.assertCurrent?.(); return source;
+    const source = entry.sources.get(id);
+    source.assertCurrent?.();
+    source.destination?.current?.();
+    return source;
   }
   const found = id => windows.get(String(id)) ?? (() => { throw Error('The window was closed.'); })();
 
@@ -245,13 +250,20 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
   }
 
   // Import Data from File(s)… and Copy Table to….
+  const targetKey = to => JSON.stringify([to.source, to.schema, to.table]);
+  function destination(source, schema) {
+    if (source.isReadOnly) throw Error('The destination is read-only.');
+    if (source.family !== 'jdbc') return;
+    if (!source.destination) throw Error('Choose a connected PostgreSQL, H2, HSQLDB or Derby destination.');
+    return source.destination(schema);
+  }
   /** `from`: [{ kind: 'table', source, schema, name } | { kind: 'file', path }], `to`: { source, schema, table } they go to at first. */
   async function importData({ from, to }) {
-    const entry = { read: new Map(), sources: new Map() };
+    const entry = { read: new Map(), sources: new Map(), targets: new Map() };
     for (const id of [to?.source, ...from.map(({ source }) => source)]) if (id !== undefined) sourceIn(entry, id);
     const answer = await show('rocketbrain.desktop.importData', entry, { from, to, temporary: os.tmpdir(), charsets: CHARSETS });
     if (!answer?.list?.length) return { state: 'cancelled' };
-    return carry(answer.list, entry.sources);
+    return carry(answer.list, entry.sources, entry);
   }
   /** The columns and the first rows of a source: { columns, rows, note, dialect, format, header, trim }. */
   async function readSource(entry, from) {
@@ -262,9 +274,12 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
       return { columns, format, header, trim, detected: guess.format, rows: rows.slice(header ? 1 : 0, (header ? 1 : 0) + PREVIEW).map(row => columns.map((_column, at) => row[at + skip] ?? null)), note: `file: ${path.basename(from.path)}  format: ${{ csv: 'CSV', tsv: 'TSV', pipe: 'Pipe-separated', semicolon: 'Semicolon-separated' }[format]}` };
     }
     const source = sourceIn(entry, from.source), target = { schema: from.schema, name: from.name };
-    return source.lend(service => inSession(service, { readOnly: true }, async on => {
-      const columns = await columnsOf(source, on, target), result = await on.run(selectOf(source, target, columns), PREVIEW);
-      return { columns, dialect: source.names.dialect, rows: result.rows.map(row => row.map(shown)), note: `table: ${from.name}`, keys: source.family !== 'jdbc' };
+    const place = source.destination?.(from.schema);
+    return source.lend(service => inSession(service, { readOnly: true, pin: !!place }, async on => {
+      const info = place && await jdbc.describe(service, on.id, place, from.name);
+      const columns = info?.columns ?? await columnsOf(source, on, target), result = await on.run(selectOf(source, target, columns), PREVIEW);
+      if (place) source.destination(from.schema);
+      return { columns, dialect: source.names.dialect, rows: result.rows.map(row => row.map(shown)), note: `table: ${from.name}`, keys: !!info || source.family !== 'jdbc', ...(info && { key: info.key }) };
     }));
   }
   const keyOf = from => JSON.stringify([from.kind, from.source, from.schema, from.name, from.path, from.charset, from.format, from.header, from.rowHeader, from.trim]);
@@ -277,27 +292,54 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
   }
   /** The tables of a schema, and what the rows of a source would go into there. */
   async function targetOf(entry, { from, to, name }) {
-    const source = sourceIn(entry, to.source), { tables, names } = await source.tableModel({ schema: to.schema }), all = tables.map(table => table.name), taken = new Set([...all, ...names ?? []].map(fold));
-    const wanted = String(to.table ?? '').trim();
+    const source = sourceIn(entry, to.source), place = destination(source, to.schema);
+    const wanted = place ? to.table ?? '' : String(to.table ?? '').trim();
+    const model = place ? await source.lend(service => inSession(service, { readOnly: true, pin: true }, ({ session }) => jdbc.inspect(service, session, place, to)))
+      : await source.tableModel({ schema: to.schema });
+    if (place) {
+      destination(source, to.schema);
+      if (to.table !== undefined) {
+        // A second mapping or an older request can finish after the user
+        // reviewed this table. Never replace the shape behind that review.
+        const key = targetKey(to);
+        if (entry.targets.has(key) && entry.targets.get(key) !== model.shape) throw jdbc.changed();
+        if (model.shape) entry.targets.set(key, model.shape);
+      }
+    }
+    const same = place ? name => name : fold, all = model.tables.map(table => table.name), taken = new Set([...all, ...model.names ?? []].map(same));
     if (to.table !== undefined) {
-      const there = all.find(table => fold(table) === fold(wanted));
-      if (there !== undefined) return { tables: all, table: there, existing: true, columns: (await source.lend(service => inSession(service, { readOnly: true }, on => columnsOf(source, on, { schema: to.schema, name: there })))).map(({ name: column, type, generated }) => ({ name: column, type, ...(generated && { generated }) })) };
-      if (wanted && taken.has(fold(wanted))) throw Error(`The schema has another object called ${wanted}.`);
+      const there = all.find(table => same(table) === same(wanted));
+      if (there !== undefined) return { tables: all, table: there, existing: true, columns: model.columns ?? (await source.lend(service => inSession(service, { readOnly: true }, on => columnsOf(source, on, { schema: to.schema, name: there })))).map(({ name: column, type, generated }) => ({ name: column, type, ...(generated && { generated }) })) };
+      if (wanted && taken.has(same(wanted))) throw Error(`The schema has another object called ${wanted}.`);
     }
     let table = wanted || name;
-    if (to.table === undefined) for (let next = 2; taken.has(fold(table)); next++) table = `${name}_${next}`;
+    if (to.table === undefined) for (let next = 2; taken.has(same(table)); next++) table = `${name}_${next}`;
     const read = from && await described(entry, from).catch(() => undefined);
     return { tables: all, table, existing: false, columns: (read?.columns ?? []).map(column => ({ name: column.name, type: newType(column, read.dialect, source.names.dialect) })) };
   }
   /** The statement for a new table. A copy with more than the data brings the keys and the references of its source along. */
   async function statementOf(entry, { from, to }) {
-    const target = sourceIn(entry, to.source), { dialect } = target.names, about = { table: label(target, { schema: to.schema, name: to.table }), dialect, columns: to.columns.map(({ name, type }) => ({ name, type: String(type).trim() })) };
+    const target = sourceIn(entry, to.source), { dialect, naming } = target.names, about = { table: label(target, { schema: to.schema, name: to.table }), dialect, naming, columns: to.columns.map(({ name, type }) => ({ name, type: String(type).trim() })) };
+    const place = destination(target, to.schema);
     if (!about.columns.length) throw Error('The table has no columns.');
-    for (const { name, type } of about.columns) if (!name || /;|--|\/\*/u.test(type)) throw Error('Enter a name and a type for every column.');
+    for (const { name, type } of about.columns) {
+      if (!name || /;|--|\/\*/u.test(type)) throw Error('Enter a name and a type for every column.');
+      if (place) { jdbc.identifier(name, dialect); jdbc.columnType(type); }
+    }
+    if (place) {
+      jdbc.identifier(to.table, dialect);
+      if (new Set(about.columns.map(column => column.name)).size !== about.columns.length) throw Error('Choose distinct column names.');
+    }
     if (from.kind !== 'table' || from.dataOnly !== false) return createStatement(about);
-    const source = sourceIn(entry, from.source), { columns } = await described(entry, from), { model } = await source.tableModel({ schema: from.schema, name: from.name });
+    const source = sourceIn(entry, from.source), { columns, key } = await described(entry, from);
     const taken = new Map(to.columns.filter(column => column.from != null).map(column => [column.from, column.name]));
     for (const column of about.columns) column.notNull = columns.some(item => item.notNull && taken.get(item.name) === column.name);
+    if (source.family === 'jdbc') {
+      if (!key) throw Error('Use Data Only for this source.');
+      const mapped = key.map(name => taken.get(name));
+      return createStatement({ ...about, keys: mapped.length && mapped.every(Boolean) ? [{ primary: true, columns: mapped }] : [] });
+    }
+    const { model } = await source.tableModel({ schema: from.schema, name: from.name });
     const name = id => model.columns.find(column => column.id === id)?.name, here = source.id === target.id && fold(from.schema ?? '') === fold(to.schema ?? '');
     const parts = list => (list ?? []).map(part => ({ ...part, columns: part.columns.map(({ column }) => taken.get(name(column))), targets: part.columns.map(column => column.target).filter(Boolean) })).filter(part => part.columns.length && part.columns.every(Boolean));
     // The names of references are unique in a MySQL schema.
@@ -307,12 +349,31 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
   }
 
   /** Copies the rows of every pair one after another, each in a transaction of its own. */
-  async function carry(list, known = new Map()) {
-    const entry = { read: new Map(), sources: known }, done = [];
+  async function carry(list, known = new Map(), previews) {
+    const entry = { read: new Map(), sources: known, targets: previews?.targets }, done = [];
     let at = 0;
     try {
+      const review = [];
+      for (const { to } of list) {
+        const target = sourceIn(entry, to.source);
+        const place = destination(target, to.schema);
+        if (place) {
+          jdbc.identifier(to.table, target.names.dialect);
+          if (typeof to.existing !== 'boolean' || to.existing && !entry.targets?.has(targetKey(to))) throw jdbc.changed();
+          const name = label(target, { schema: to.schema, name: to.table });
+          const { catalog } = place;
+          review.push(`${target.name}${catalog ? ` [${catalog}]` : ''}: ${to.existing ? 'Insert into' : 'Create and insert into'} ${name}`);
+        }
+      }
+      // The PostgreSQL preference for reviewed grid edits grants no permission
+      // to import a file or create a table. Ask for this operation separately.
+      if (review.length && await warn('Import data into these JDBC destinations?', { modal: true, detail: review.join('\n') }, 'Import') !== 'Import') return { state: 'cancelled' };
       await withProgress(list.some(({ from }) => from.kind === 'file') ? 'Import Data' : list.length > 1 ? 'Copy Tables' : 'Copy Table', async (signal, progress) => {
-        for (const pair of list) { done.push({ ...pair, ...await carryOne(entry, pair, signal, rows => progress(`${pair.to.table}: ${count(rows)} rows`)) }); at++; }
+        for (const pair of list) {
+          const preview = await previews?.read.get(keyOf(pair.from));
+          done.push({ ...pair, ...await carryOne(entry, pair, signal, rows => progress(`${pair.to.table}: ${count(rows)} rows`), preview) });
+          at++;
+        }
       });
     } catch (error) {
       const { to } = list[at] ?? list.at(-1);
@@ -326,45 +387,96 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
     });
     return { state: 'applied', rows, failed: refused.length };
   }
-  async function carryOne(entry, { from, to }, signal, progress) {
-    const target = sourceIn(entry, to.source), source = from.kind === 'table' ? sourceIn(entry, from.source) : undefined, { dialect } = target.names, read = await described(entry, from);
+  async function carryOne(entry, { from, to }, signal, progress, preview) {
+    const target = sourceIn(entry, to.source), source = from.kind === 'table' ? sourceIn(entry, from.source) : undefined, { dialect, naming } = target.names;
+    const place = destination(target, to.schema), table = label(target, { schema: to.schema, name: to.table });
+    const guard = () => {
+      if (signal?.aborted) throw Error('Import cancelled.');
+      target.assertCurrent?.(); source?.assertCurrent?.();
+      target.destination?.current?.(); source?.destination?.current?.();
+    };
+    guard();
+    if (place && source?.id === target.id && from.schema === to.schema && from.name === to.table) throw Error('Choose a different destination table.');
+    const read = await described(entry, from, !!(place || source?.destination));
+    const shape = value => JSON.stringify([value.columns, value.key]);
+    if (preview && (place || source?.destination) && shape(preview) !== shape(read)) throw Error('The source columns changed. Open Import again.');
     const used = to.columns.filter(column => column.from != null).map(column => ({ ...column, at: -1, from: read.columns.find(item => item.name === column.from) ?? (() => { throw Error(`The source has no column ${column.from}.`); })() }));
     if (!used.length) throw Error('No column of the table has a source.');
     const create = to.existing ? undefined : await statementOf(entry, { from, to });
     if (to.errors && !path.isAbsolute(to.errors)) throw Error('Enter the full path of the file for errors.');
     let errors;
-    const write = async text => { errors ??= await fs.promises.open(to.errors, 'w'); await errors.writeFile(text); };
+    const write = async text => { errors ??= await fs.promises.open(to.errors, place ? 'wx' : 'w'); await errors.writeFile(text); };
     try {
-      return await target.lend(writer => inSession(writer, { readOnly: false }, async ({ id, run }) => {
+      guard();
+      if (place) destination(target, to.schema);
+      return await target.lend(writer => inSession(writer, { readOnly: false, pin: !!place }, async ({ id, run, session }) => {
+        guard();
         // Writing a part of the rows early would have to wait for whoever reads the same file.
         if (dialect === 'sqlite' && source) await run('pragma cache_spill = off');
-        await writer.setAutocommit(false, { sessionId: id });
+        await writer.setAutocommit(false, session);
+        const stop = () => { void Promise.resolve(writer.cancel?.(id)).catch(() => {}); };
+        if (place) signal?.addEventListener('abort', stop, { once: true });
         let made = false;
         try {
-          if (create) { await run(create); made = true; }
-          const about = { target: { service: writer, session: id, dialect, table: label(target, { schema: to.schema, name: to.table }) }, asNull: to.asNull === true, signal, progress, ...(to.errors && { errors: { write } }) };
+          guard();
+          if (place) {
+            destination(target, to.schema);
+            // The text and bytea literals used for Import require standard
+            // PostgreSQL string handling, including when a role overrides it.
+            if (dialect === 'postgresql') await run('set local standard_conforming_strings = on');
+            if (dialect === 'postgresql' && to.existing) await run(`lock table ${table} in row exclusive mode`);
+            const model = await jdbc.inspect(writer, session, place, to);
+            if (to.existing && entry.targets.get(targetKey(to)) !== model.shape) throw jdbc.changed();
+            destination(target, to.schema);
+            guard();
+          }
+          // Derby locks its catalog while CREATE is uncommitted. Open the
+          // reader and check its columns before taking that lock. A failed
+          // read should also leave no new table on engines that commit DDL.
+          const createOnce = async () => {
+            if (!create || made) return;
+            guard();
+            await run(create);
+            made = true;
+          };
+          if (!place || !source) await createOnce();
+          const about = { target: { service: writer, session: id, dialect, naming, table, guard, expectedConnectionId: session.expectedConnectionId }, asNull: to.asNull === true, signal, progress, ...(to.errors && { errors: { write } }) };
           let moved;
           if (source) {
             const own = used.map((column, at) => ({ ...column, at })), sql = selectOf(source, { schema: from.schema, name: from.name }, own.map(column => column.from));
-            moved = await source.lend(reader => inSession(reader, { readOnly: true }, session => transferRows({ ...about, columns: own, read: each => reader.readRows(sql, { sessionId: session.id, signal }, part => each(whole(part))) })));
+            moved = await source.lend(reader => inSession(reader, { readOnly: true, pin: !!source.destination }, async on => {
+              if (source.destination) {
+                const current = await jdbc.describe(reader, on.id, source.destination(from.schema), from.name);
+                if (shape(current) !== shape(read)) throw jdbc.changed();
+              }
+              return transferRows({ ...about, columns: own, read: each => reader.readRows(sql, { ...on.session, signal }, async part => {
+                await createOnce();
+                await each(whole(part));
+              }) });
+            }));
+            await createOnce();
           } else moved = await transferRows({ ...about, columns: used.map(column => ({ ...column, at: read.columns.indexOf(column.from) })),
             read: each => readFileRows(from.path, { charset: from.charset, format: read.format, trim: read.trim, header: read.header, rowHeader: from.rowHeader, width: read.columns.length }, each, signal) });
-          await writer.commit({ sessionId: id });
+          guard();
+          if (place) destination(target, to.schema);
+          source?.destination?.(from.schema);
+          await writer.commit(place ? { ...session, beforeCommit: guard } : session);
           return moved;
         } catch (error) {
-          await Promise.resolve(writer.rollback({ sessionId: id })).catch(() => {});
+          await Promise.resolve(writer.rollback(session)).catch(() => {});
+          if (made && ['h2', 'hsqldb'].includes(dialect)) throw Error(`${error.message} The database commits CREATE TABLE separately. Check ${table} before retrying.`);
           // MySQL keeps a new table when its rows are taken back.
           if (made && familyOf(dialect) === 'mysql') await inSession(writer, { readOnly: false }, session => session.run(`drop table ${label(target, { schema: to.schema, name: to.table })}`)).catch(() => {});
           throw error;
-        }
-      }), { writes: true });
+        } finally { if (place) signal?.removeEventListener('abort', stop); }
+      }), { writes: true, ...(place && { afterTransfer: () => { void warn('Refresh Database Explorer to see the latest tables.'); } }) });
     } finally { await errors?.close().catch(() => {}); }
   }
   async function places(entry) {
     const list = [], items = sources.list();
     // Where one was changed since the window opened, only choosing it is refused.
     for (const { id } of items) try { sourceIn(entry, id); } catch { /* The choice tells. */ }
-    for (const item of items) list.push({ id: item.id, name: item.name, schemas: (await item.schemas().catch(() => [])).filter(name => !HIDDEN.has(fold(name))) });
+    for (const item of items) list.push({ id: item.id, name: item.name, ...(item.catalog && { catalog: item.catalog }), schemas: (await item.schemas().catch(() => [])).filter(name => !HIDDEN.has(fold(name))) });
     return { sources: list };
   }
 

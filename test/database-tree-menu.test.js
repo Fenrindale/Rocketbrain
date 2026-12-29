@@ -35,7 +35,7 @@ test('each menu stands at its own rows of the tree', () => {
   const places = [...menus.keys()];
   const pattern = menu => { const [, one, exact] = /viewItem (?:=~ \/(.+)\/|== (\S+))$/u.exec(menu.scope); return new RegExp(one ?? `^${exact.replaceAll('.', '\\.')}$`, 'u'); };
   for (const [family, name] of [['mysql', 'mysql'], ['sqlite', 'sqlite'], ['sqlite', 'jdbc']]) for (const place of places.filter(item => item.startsWith(family + '.')).map(item => item.split('.')[1])) {
-    for (const more of ['', '.other', '.fixed']) {
+    for (const more of ['', '.other', '.fixed', ...name === 'jdbc' ? ['.importData', '.fixed.importData'] : []]) {
       const value = `rocketbrain.tree.${name}.${place}${more}`;
       assert.deepEqual(places.filter(item => pattern(menus.get(item)).test(value)), [`${family}.${place}`], value);
     }
@@ -73,6 +73,14 @@ test('SQL Generator is on where DataGrip had it on, for the rows of every engine
 
 /** A row of the menu of a place, by its titles. */
 const rowOf = (place, ...titles) => { let items = menus.get(place).items, found; for (const title of titles) { found = items.find(item => item.t === title); items = found?.s ?? []; } return found; };
+test('Import into a JDBC schema or table requires a writable row with import support', () => {
+  for (const place of ['sqlite.table', 'sqlite.schema', 'sqlite.tables']) {
+    const row = rowOf(place, 'Import/Export', 'Import Data from File(s)…');
+    assert.equal(row.c, 'rocketbrain.db.tree.importFiles');
+    assert.equal(row.e, '!(viewItem =~ /\\.fixed/) && (!(viewItem =~ /\\.tree\\.jdbc/) || viewItem =~ /\\.importData/)');
+  }
+  assert.equal(rowOf('sqlite.view', 'Import/Export', 'Import Data from File(s)…'), undefined);
+});
 test('JDBC view DDL actions use the capability of the schema; original text and editing remain separate', () => {
   const gate = '!(viewItem =~ /\\.noViewDdl/)';
   assert.equal(rowOf('sqlite.view', 'Navigation', 'Go to DDL').e, gate);

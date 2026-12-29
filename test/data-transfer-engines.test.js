@@ -81,6 +81,6 @@ test('the file of the refused rows holds the values of a row that cannot be writ
   const read = async each => { await each([['1', '[a, b]'], ['2', "ARRAY['a', 'b']"]]); };
   const result = await transferRows({ read, target: { service, session: 's', dialect: 'h2', table: 'T' }, columns: [{ name: 'N', type: 'INTEGER', at: 0 }, { name: 'TAGS', type: 'CHARACTER VARYING ARRAY', at: 1 }], errors: { write: async text => { lines.push(text); } } });
   assert.deepEqual(result, { rows: 1, failed: 1 });
-  assert.deepEqual(sent, ["insert into T (N, TAGS)\nvalues (2, ARRAY['a', 'b'])"]);
+  assert.deepEqual(sent, ['savepoint rb_import', "insert into T (N, TAGS)\nvalues (2, ARRAY['a', 'b'])", 'release savepoint rb_import']);
   assert.match(lines.join(''), /^-- The elements of TAGS cannot be told apart\..*\ninsert into T \(N, TAGS\)\nvalues \(1, '\[a, b\]'\);\n$/u);
 });

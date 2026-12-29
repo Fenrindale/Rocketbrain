@@ -66,7 +66,7 @@ function createEngineTree(vscode, { name, context = name, adapter, options, kept
           return result;
         } };
     }, now);
-    return { schemas, loadedAt: now.loadedAt, truncated: now.truncated, dialect: name };
+    return { schemas, loadedAt: now.loadedAt, truncated: now.truncated, dialect: name, current };
   }
   return {
     getChildren(parent) {
@@ -121,6 +121,7 @@ function schemaRows(rows, parent, outline) {
     for (const row of found) {
       const isSchema = row.kind === 'source-schema';
       if (isSchema && row.lastKnown) row.contextValue = 'rocketbrain.jdbcOutline';
+      if (isSchema && outline.current) row.isCurrent = outline.current;
       if (isSchema && nameless.has(row.label)) row.schemaName = '';
       if (isSchema && viewDdl) row.viewDdl = true;
       if (outline.truncated && (isSchema || row.kind === 'source-folder' && row.objectKind)) {

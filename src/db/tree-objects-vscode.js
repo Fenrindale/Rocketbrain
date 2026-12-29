@@ -10,6 +10,7 @@ const { sqliteObjectSource } = require('./sqlite-object-editor-vscode');
 const { createTableEditor, sqliteTableModel } = require('./table-editor-vscode');
 const { codeStyleOf, nameTemplates } = require('./sql-code-style');
 const { createDataTransfer } = require('./data-transfer-vscode');
+const jdbcTransfer = require('./jdbc-transfer');
 const { mysqlView, sqliteView } = require('./view-model');
 const { jdbcTable, jdbcView, jdbcScriptText } = require('./jdbc-ddl');
 const { switchOf } = require('./live/jdbc-source');
@@ -102,10 +103,18 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       const { schema, detail } = await readOf(what);
       return jdbcTable({ name: what.table ?? what.name, detail, dialect: item.dialect, naming: live().namingOf?.(item), schema, qualified: true, heading: false, ...(what.table && { only: what }), ...options });
     };
+    const canImport = family === 'jdbc' && jdbcTransfer.supported(item) && !item.readOnly && item.active?.() && live().jdbcCatalog;
+    let destination;
     return { family, id: item.id, name: item.name, item, names: namesOf({ family, dialect: item.dialect, current: item.database, naming: live().namingOf?.(item) }), script, readOf, describe,
+      isReadOnly: item.readOnly,
+      get destination() { return canImport ? destination ??= jdbcTransfer.destination(live(), item) : undefined; },
       tableModel: async ({ name }) => sqliteTableModel(await readTable(item.route().file, name)),
       viewModel: async ({ name }) => { const { view } = await readTable(item.route().file, name); if (!view) throw Error(`${name} is no longer a view. Refresh Database Explorer.`); return sqliteView(view); },
-      run: (sql, options) => live().run(item, sql, options), lend: (work, options) => live().lend(item, work, options), assertCurrent() { if (live().find(item.id)?.revision !== item.revision) throw Error('The data source changed. Select the object again.'); } };
+      run: (sql, options) => live().run(item, sql, options), lend: (work, options) => live().lend(item, work, options), assertCurrent() {
+        trusted();
+        const now = live().find(item.id);
+        if (!now || now.revision !== item.revision || now.server !== item.server) throw Error('The data source changed. Select the object again.');
+      } };
   }
   // The stand-in of a workbench without these sources has the schema of its connection.
   const schemaIn = record => defaultOf(record) ?? record.database;
@@ -198,10 +207,16 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       const saved = (dbConnections.list?.() ?? []).map(({ id, profile }) => ({ id, name: profile.name, schema: profile.database || undefined }));
       return [...saved, ...(live()?.rows() ?? []).filter(({ id }) => !saved.some(row => row.id === id)).map(({ id, name, engine, database: schema }) => ({ id, name, schema: engine === 'sqlite' ? 'main' : schema || undefined }))];
     },
-    /** The data sources the windows about rows can write to: every MySQL and MariaDB source that is not read only, and the SQLite files. */
+    /** The destination chooser does not log in to JDBC sources. */
     list() {
-      const files = (live()?.rows() ?? []).filter(item => item.engine === 'sqlite').map(({ id, name }) => ({ id, name, schemas: async () => ['main'] })), all = sources.records?.() ?? [sources.front()].filter(Boolean);
-      return [...all.filter(record => record.profile && !isReadOnly(record)).map(({ id, profile }) => ({ id, name: profile.name, schemas: () => schemasOf(id) })), ...files];
+      const rows = live()?.rows() ?? [], all = sources.records?.() ?? [sources.front()].filter(Boolean);
+      const files = rows.filter(item => item.engine === 'sqlite').map(({ id, name }) => ({ id, name, schemas: async () => ['main'] }));
+      const jdbc = rows.filter(item => jdbcTransfer.supported(item) && !item.readOnly && item.active?.() && live().jdbcCatalog)
+        .map(item => {
+          const snapshot = live().jdbcCatalog(item);
+          return { id: item.id, name: item.name, catalog: snapshot?.connection?.catalog, schemas: async () => jdbcTransfer.schemaNames(snapshot) };
+        });
+      return [...all.filter(record => record.profile && !isReadOnly(record)).map(({ id, profile }) => ({ id, name: profile.name, schemas: () => schemasOf(id) })), ...files, ...jdbc];
     }
   };
   /** The names of the schemas of a source: from the server while it is connected, else as they were read last. A list of data sources connects none of them. */
@@ -558,16 +573,25 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
   }
   async function copyTable(item, items) {
     const { source, targets } = await dataOf(item, items); source.assertCurrent();
+    if (source.family === 'jdbc' && targets.some(target => target.node?.isCurrent?.() === false)) throw jdbcTransfer.changed();
     return importData({ from: targets.map(({ schema, name, kind }) => ({ kind: 'table', source: source.id, schema, name, place: `${schema ? `${schema} ` : ''}[${source.name}]`, dataOnly: true, ...(kind === 'view' && { view: true }) })) });
   }
   async function importFiles(item) {
     const row = selected(item), source = sourceOf(row), target = targetOf(row);
-    if (source.family === 'jdbc') throw Error('Rocketbrain imports into MySQL, MariaDB and SQLite.');
     assertWritable([row], source);
-    const schema = [...upwards(row)].map(node => node.schemaName ?? (node.kind === 'source-schema' ? node.label : undefined)).find(Boolean) ?? target?.schema ?? source.names.current;
+    const schema = target?.schema ?? [...upwards(row)].map(node => node.schemaName ?? (node.kind === 'source-schema' ? node.label : undefined)).find(Boolean) ?? source.names.current;
+    if (source.family === 'jdbc') {
+      if (!source.destination) throw Error('Select a connected, writable PostgreSQL, H2, HSQLDB or Derby profile. Read-only PostgreSQL profiles cannot import data.');
+      if ([...upwards(row)].some(node => node.isCurrent?.() === false)) throw jdbcTransfer.changed();
+      source.destination(schema);
+    }
     const files = await vscode.window.showOpenDialog({ title: 'Import Data from File(s)', canSelectMany: true, openLabel: 'Open' });
     if (!files?.length) return { state: 'cancelled' };
     source.assertCurrent();
+    if (source.destination) {
+      if ([...upwards(row)].some(node => node.isCurrent?.() === false)) throw jdbcTransfer.changed();
+      source.destination(schema);
+    }
     return importData({ from: files.map(file => ({ kind: 'file', path: file.fsPath })), to: { source: source.id, schema, ...(target?.kind === 'table' && { table: target.name }) } });
   }
   /** Run ▸ Import Data from File(s)… puts the files into the data source of the SQL editor in front, at the schema it works in. */
@@ -575,12 +599,22 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     const uri = vscode.window.activeTextEditor?.document?.uri, editor = uri && database.describeEditorFile?.(uri);
     if (!editor?.profileId) throw Error('Open a query console, or choose a data source for this file.');
     const source = places.ofId(editor.profileId);
-    if (source.family === 'jdbc') throw Error('Rocketbrain imports into MySQL, MariaDB and SQLite.');
     if (source.isReadOnly) throw Error(READ_ONLY);
+    const schema = editor.database || source.destination?.schema || source.names.current || (source.family === 'sqlite' ? 'main' : undefined);
+    if (source.family === 'jdbc') {
+      if (editor.readOnly) throw Error(READ_ONLY);
+      if (!source.destination) throw Error('Connect a supported import destination in Database Explorer.');
+      source.destination(schema);
+    }
     const files = await vscode.window.showOpenDialog({ title: 'Select Path', canSelectMany: true, openLabel: 'Open' });
     if (!files?.length) return { state: 'cancelled' };
     source.assertCurrent();
-    return importData({ from: files.map(file => ({ kind: 'file', path: file.fsPath })), to: { source: source.id, schema: editor.database || source.names.current || (source.family === 'sqlite' ? 'main' : undefined) } });
+    if (source.destination) {
+      const current = database.describeEditorFile(uri);
+      if (current?.profileId !== editor.profileId || current.database !== editor.database || current.readOnly) throw jdbcTransfer.changed();
+      source.destination(schema);
+    }
+    return importData({ from: files.map(file => ({ kind: 'file', path: file.fsPath })), to: { source: source.id, schema } });
   }
   function runScript(item) {
     const row = selected(item), source = sourceOf(row);

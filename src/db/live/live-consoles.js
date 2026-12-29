@@ -27,7 +27,7 @@ const ENGINES = {
  */
 function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdapter, jdbc, adapters = {}, isTrusted = () => true, onRefreshError }) {
   // `server` tells where a source leads from where it led before: everything of its settings but what only names or groups it.
-  const row = (engine, { id, revision, profile: { name, group, color, comment, ...way } }, more) => ({ engine, id, revision, name, server: JSON.stringify(way), ...more });
+  const row = (engine, { id, revision, profile: { name, group, color, comment, ...way } }, more) => ({ engine, id, revision, name, server: JSON.stringify(way), ...(way.readOnly === true && { readOnly: true }), ...more });
   function rows() {
     if (!isTrusted()) return [];
     const found = [];
@@ -35,6 +35,9 @@ function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdap
       endpoint: item.profile.file, open: 'rocketbrain.sqlite.openSaved', target: { profileId: item.id, revision: item.revision }, adapter: sqliteAdapter,
       active: () => true, route: () => ({ file: item.profile.file }), close: () => {} }));
     for (const item of jdbc?.dialogAdapter?.list() ?? []) if (item.engine === 'postgresql') found.push(row('postgresql', item, { label: 'PostgreSQL', kind: 'jdbc-profile', dialect: 'postgresql',
+      // A profile approved for read-only queries cannot be an Import destination.
+      // A profile that allows reviewed edits still needs the Import confirmation.
+      importAllowed: item.profile.postgresqlGridEditing === true,
       database: item.profile.schema || item.profile.database, adapter: jdbc.dialogAdapter, open: 'rocketbrain.jdbc.openProfile', target: { profileId: item.id, revision: item.revision },
       active: () => jdbc.active(item.id)?.id === item.id, route: () => jdbc.consoleRoute(item.id), naming: () => jdbc.catalog(item.id).connection?.names, close: () => jdbc.close(item.id) }));
     for (const item of jdbc?.dialogSourceAdapter?.list() ?? []) found.push(row('custom-jdbc', item, { label: 'Custom JDBC', kind: 'jdbc-profile', driverId: item.profile.driverId, dialect: dialectOf(item.profile.jdbcUrl),
@@ -106,6 +109,7 @@ function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdap
   const changes = new Map(), pending = new Map();
   const owner = item => item.kind === 'jdbc-profile' ? jdbc : item.adapter;
   const token = item => item.kind === 'jdbc-profile' ? jdbc.connectionId(item.id) : item.adapter.status?.(item.id)?.connectionId;
+  const loginId = item => owner(item)?.loginId?.(item.id);
   function catalogKey(id) {
     const item = find(id);
     return item?.active() ? JSON.stringify([item.engine, item.id, item.revision, token(item), changes.get(item.id) ?? 0]) : undefined;
@@ -156,13 +160,23 @@ function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdap
     database.refreshDatabaseExplorer?.();
   }
   /** Lends a connection of the data source to work on its rows. After work that `writes`, Database Explorer reads the source again. */
-  async function lend(item, work, { writes = false } = {}) {
+  async function lend(item, work, { writes = false, afterTransfer } = {}) {
     const connect = await connector(item);
     if (!connect) throw Error(`Connect ${item.name} in Database Explorer first.`);
     const service = new LiveConsoleService(connect());
     try { return await work(service); } finally {
       await service.dispose();
-      if (writes) { if (item.engine === 'sqlite') changed(item, { schema: true }); else await refresh(item); }
+      if (writes) {
+        if (item.engine === 'sqlite') changed(item, { schema: true });
+        else if (afterTransfer) {
+          // A completed commit must not be reported as a failure if the subsequent
+          // refresh fails. Disconnecting during Import must not start a new login.
+          try {
+            const current = find(item.id);
+            if (current?.active() && current.revision === item.revision && current.server === item.server) await refresh(item);
+          } catch { afterTransfer(); }
+        } else await refresh(item);
+      }
     }
   }
   /** Runs statements that change the objects of a data source, then reads it again for Database Explorer. */
@@ -194,7 +208,7 @@ function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdap
   const ofFile = uri => find(database.describeEditorFile?.(uri)?.profileId);
   /** Ends the connection of Database Explorer. The consoles end theirs in the workbench. */
   const close = async item => { item.adapter?.stopConnecting?.(item.id); if (item.active()) await item.close(); };
-  return { rows, find, ofNode, ofFile, namingOf, catalogKey, catalog, columnsOf, schemaNames, schemaOf, openConsole, openTable, lend, run, refresh, remove, close, kinds: new Set(['sqlite-profile', 'jdbc-profile', ...Object.values(ENGINES).map(item => item.kind)]) };
+  return { rows, find, ofNode, ofFile, namingOf, loginId, catalogKey, catalog, columnsOf, schemaNames, schemaOf, openConsole, openTable, lend, run, refresh, remove, close, kinds: new Set(['sqlite-profile', 'jdbc-profile', ...Object.values(ENGINES).map(item => item.kind)]) };
 }
 
 module.exports = { createLiveConsoles, ENGINES };

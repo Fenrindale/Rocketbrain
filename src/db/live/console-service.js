@@ -213,7 +213,7 @@ class LiveConsoleService {
     if (session.readOnly && !holdsReadOnly(this.dialect, session.connection?.state()) && mayWrite(sql, this.dialect)) throw fail('ROCKETBRAIN_READ_ONLY', READ_ONLY);
   }
   /** `page` says that the statement ran before and only other rows of it are wanted, which a statement that changes something must not be asked for. */
-  async query(sql, { sessionId, maxRows = 500, skipRows = 0, timeoutMs = 0, allowUnboundedDml = false, page = false } = {}) {
+  async query(sql, { sessionId, expectedConnectionId, maxRows = 500, skipRows = 0, timeoutMs = 0, allowUnboundedDml = false, page = false } = {}) {
     const session = this._session(sessionId);
     if (page && !runsAgain(sql, this.dialect)) throw fail('ROCKETBRAIN_PAGE_WRITE', 'Only a statement that reads rows can fetch another page.');
     if (session.controller) throw fail('ROCKETBRAIN_SESSION_BUSY', 'This console already has a running query.');
@@ -230,6 +230,7 @@ class LiveConsoleService {
     let answer;
     try {
       const connection = await this._connect(session, controller.signal);
+      this._expect(session, expectedConnectionId);
       this._assertPlace(session);
       this._assertAllowed(session, sql);
       if (session.isPart && ['COMMIT', 'END'].includes(words(sql, this.dialect)[0]?.word)) this._assertWhole(session);
@@ -249,7 +250,7 @@ class LiveConsoleService {
     return this._result(answer, { session, skipRows, started, ended });
   }
   /** Reads every row of a statement in parts: `each({ columns, fields, rows })` is awaited before more is read. Answers the number of rows. */
-  async readRows(sql, { sessionId, size = 500, signal } = {}, each) {
+  async readRows(sql, { sessionId, expectedConnectionId, size = 500, signal } = {}, each) {
     const session = this._session(sessionId);
     if (session.controller) throw fail('ROCKETBRAIN_SESSION_BUSY', 'This console already has a running query.');
     this._assertKept(session);
@@ -257,9 +258,11 @@ class LiveConsoleService {
     if (signal?.aborted) stop(); else signal?.addEventListener('abort', stop, { once: true });
     let connection, rowCount = 0;
     try {
-      connection = await this._connect(session, controller.signal);
+      const connected = await this._connect(session, controller.signal);
+      this._expect(session, expectedConnectionId);
       this._assertPlace(session);
       this._assertAllowed(session, sql);
+      connection = connected;
       const [first] = (await connection.cursor(driverText(sql, this.dialect), { signal: controller.signal })).results ?? [];
       if (!first?.columns.length) throw fail('ROCKETBRAIN_DATABASE', 'This statement gives no rows.');
       let { columns, fields } = gridHead(first, this.dialect);
@@ -267,6 +270,7 @@ class LiveConsoleService {
         part = (await connection.next({ maxRows: size, signal: controller.signal })).results?.at(-1) ?? { rows: [] };
         more = part.truncated === true;
         if (part.columns?.length) ({ columns, fields } = gridHead(part, this.dialect));
+        if (part.cut?.length) throw fail('ROCKETBRAIN_DATABASE', 'The driver returned an incomplete value. The rows cannot be copied.');
         if (part.rows.length || !rowCount) await each({ columns, fields, rows: part.rows });
         if (controller.signal.aborted) throw fail('ROCKETBRAIN_CANCELLED', 'The statement was cancelled.');
       }
@@ -293,8 +297,21 @@ class LiveConsoleService {
     return Object.assign(first, { state: this._state(session), ...(messages.length && { messages }), ...(shown.length > 1 && { more: shown.slice(1).map(grid) }) });
   }
 
+  /** Import checks the destination on the same connection that will receive its rows. */
+  async transferTables({ catalog, schema }, { sessionId, expectedConnectionId }) {
+    const { session, connection } = await this._ready(sessionId);
+    this._expect(session, expectedConnectionId);
+    const state = connection.state();
+    if (!session.readOnly && (state.readOnly || state.autocommit || connection.server?.transactions === false)) throw Error('Import needs a writable connection with transactions.');
+    if (!schema || (state.catalog || '') !== catalog || !(await connection.schemas()).some(row => row.name === schema && (!row.catalog || row.catalog === catalog)))
+      throw Error('Choose a schema of the connected database.');
+    const { tables, truncated } = await connection.tables({ catalog, schema, limit: MOST_TABLES });
+    if (truncated) throw Error('The driver returned an incomplete table list. Choose a smaller schema.');
+    if (this.dialect === 'hsqldb') for (const synonym of await synonymsOf(connection, schema)) tables.push({ ...synonym, catalog, schema });
+    return tables;
+  }
   /** The columns of the table behind a result, with what its grid has to know to change them. Undefined where this is no table of its own. */
-  async gridTable({ table, schema, catalog }, sessionId) {
+  async gridTable({ table, schema, catalog, transfer }, sessionId) {
     const session = this._session(sessionId);
     // These know no schemas: shop.box is a table of another database.
     if (!catalog && ['mysql', 'mariadb'].includes(this.dialect)) [catalog, schema] = [schema, undefined];
@@ -304,13 +321,13 @@ class LiveConsoleService {
     let { columns, truncated } = await connection.columns({ ...place, table, limit: 2000 });
     // Without a schema in the statement the driver may find the name in several.
     const places = new Set(columns.map(item => JSON.stringify([item.catalog, item.schema])));
-    if (!columns.length || truncated || places.size > 1) return undefined;
+    if (!columns.length || truncated || places.size > 1 || columns.some(column => column.table !== columns[0].table)) return undefined;
     const found = columns[0], key = connection.keys ? await connection.keys({ catalog: found.catalog ?? '', schema: found.schema ?? '', table: found.table }) : columns.filter(item => item.primaryKey).map(item => item.name);
     const links = connection.links ? await connection.links({ catalog: found.catalog ?? '', schema: found.schema ?? '', table: found.table }).catch(() => []) : [];
     const linked = new Set(links.flatMap(link => link.columns).map(name => name.toLowerCase()));
     // `home` is the database, where a name needs it as well once the console works in another one.
     const home = byCatalog && found.catalog && found.catalog !== found.schema ? found.catalog : undefined;
-    return { table: found.table, schema: found.schema ?? undefined, catalog: found.catalog ?? undefined, ...(home && { home }), current: (!found.schema || found.schema === at.schema) && (!home || home === at.catalog), keySize: key.length, readOnly: session.readOnly,
+    return { table: found.table, schema: found.schema ?? undefined, catalog: found.catalog ?? undefined, ...(home && { home }), current: (!found.schema || found.schema === at.schema) && (!home || home === at.catalog), keySize: key.length, ...(transfer && { key }), readOnly: session.readOnly,
       columns: columns.map(item => ({ name: item.name, type: typeText(item, this.dialect), kind: kindOf(item.typeName, item.jdbcType ?? undefined), nullable: item.nullable !== false, defaultValue: item.defaultValue ?? null,
         primaryKey: key.includes(item.name), autoIncrement: item.autoIncrement === true, generated: isCalculated(item, this.dialect) === true, foreignKey: linked.has(item.name.toLowerCase()) })) };
   }
@@ -416,13 +433,14 @@ class LiveConsoleService {
     this._observe(session);
     return this._state(session);
   }
-  commit({ sessionId, expectedConnectionId } = {}) {
+  commit({ sessionId, expectedConnectionId, beforeCommit } = {}) {
     return this._change(sessionId, expectedConnectionId, async (connection, session) => {
       if (FAILS_WHOLE.has(this.dialect) && connection.state().inTransaction) await connection.run('SELECT 1', { maxRows: 1 }).catch(error => {
         if (!isOpen(connection)) throw error;
         throw fail('ROCKETBRAIN_TRANSACTION_FAILED', `Nothing was committed: a statement of this transaction failed, and ${connection.server.product} takes back all of its changes then. Roll back and make them again.`);
       });
       this._assertWhole(session);
+      beforeCommit?.();
       await this._commit(session, connection);
     });
   }

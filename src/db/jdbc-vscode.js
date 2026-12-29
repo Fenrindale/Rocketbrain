@@ -385,6 +385,7 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
         node.id = 'jdbc-profile:' + profile.id;
         node.kind = 'jdbc-profile';
         node.profileId = profile.id;
+        node.importAllowed = profile.postgresqlGridEditing === true;
         node.profileRevision = JSON.stringify([profile.name, profile.user || '',
           profile.postgresql, profile.selectedVersion]);
         node.contextValue = active ? 'rocketbrain.jdbcProfileActive' : 'rocketbrain.jdbcProfile';
@@ -427,7 +428,7 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
     const plans = api.supportsPostgreSqlPlans(id);
     // A row reads its table by its number in the list of this connection. Another connection of the same source numbers its objects anew.
     const current = () => here() && api.connectionId(id) === connectionId;
-    return schemaRows(treeRows, parent, { loadedAt: api.loadedAt(id), truncated: catalog.truncated, dialect, schemas: schemasOf(catalog.objects, catalog.connection, (object, index) => {
+    return schemaRows(treeRows, parent, { loadedAt: api.loadedAt(id), truncated: catalog.truncated, dialect, current, schemas: schemasOf(catalog.objects, catalog.connection, (object, index) => {
       const contextValue = !plans ? undefined : ['TABLE', 'BASE TABLE'].includes(object.kind) ? 'rocketbrain.jdbcObjectTable' : ['VIEW', 'MATERIALIZED VIEW'].includes(object.kind) ? 'rocketbrain.jdbcObjectView' : undefined;
       const objectTarget = { profileId: parent.profileId, sourceId: parent.sourceId, connectionId, objectIndex: index, object: { ...object } };
       const details = async () => {
