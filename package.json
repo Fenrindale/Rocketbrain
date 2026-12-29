@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.523.163",
+  "version": "0.524.163",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -3745,6 +3745,18 @@
           "default": true,
           "scope": "application",
           "description": "Editor | General | Code Folding: One-line methods. A method whose body is one short statement is shown on one line when a Java file opens."
+        },
+        "rocketbrain.editor.folding.propertyAccessors": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "Editor | General | Code Folding: Simple property accessors. Fold a getter that reads a field or a setter that assigns its parameter."
+        },
+        "rocketbrain.editor.folding.closures": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Editor | General | Code Folding: Closures. Show a single-method anonymous class with an arrow in modules targeting Java 7 or earlier."
         },
         "rocketbrain.editor.folding.genericParameters": {
           "type": "boolean",

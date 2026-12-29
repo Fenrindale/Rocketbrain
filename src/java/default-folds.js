@@ -13,7 +13,9 @@ const CONTROL = new Set(['if', 'for', 'while', 'switch', 'catch', 'synchronized'
 const KEEPS_LINES = new Set(['if', 'for', 'while', 'do', 'switch', 'try', 'synchronized']);
 const REGION_START = /^\/\/\s*(?:region\b|<editor-fold\b)/, REGION_END = /^\/\/\s*(?:endregion\b|<\/editor-fold>)/;
 const DEFAULTS = { imports: true, fileHeader: true, annotations: false, oneLineMethods: true, genericParameters: true, suppressWarnings: true, documentationComments: false,
-  methodBodies: false, innerClasses: false, anonymousClasses: false, customRegions: false, multilineComments: false, lineComments: false };
+  methodBodies: false, innerClasses: false, anonymousClasses: false, propertyAccessors: false, closures: true,
+  customRegions: false, multilineComments: false, lineComments: false };
+const SINGLE_METHOD = new Map([['Runnable', 'run'], ['Comparator', 'compare'], ['Callable', 'call'], ['ActionListener', 'actionPerformed']]);
 // Type arguments this short are not worth a placeholder.
 const SHORT_ARGUMENTS = 5;
 
@@ -197,15 +199,100 @@ function defaultFolds(text, options = {}, labels) {
     // Behind a header above the brace " {" is added to its line.
     return width(lineText(line).trimEnd()) + (line < L[open] ? 2 : 0) + 1 + lineText(L[open] + 1).trim().length + 2 <= margin;
   };
+  // Match the complete statement. In particular, a boolean expression isn't
+  // a field read, and a setter must assign the actual parameter unchanged.
+  const property = ({ header: head, at }, close) => {
+    if (close - at > 8 || sign(close - 1) !== ';' || sign(head.at(-1)) !== ')') return false;
+    const left = head.findLastIndex(token => sign(token) === '(');
+    if (left < 2) return false;
+    const name = word(head[left - 1]), type = word(head[left - 2]);
+    const field = (first, end) => {
+      if (end - first === 3 && sign(first + 1) === '.' && (word(first) === 'this' || /^[$_\p{Lu}]/u.test(word(first)))) first += 2;
+      return first + 1 === end && !!word(first) && !/^(?:this|super|null|true|false|class)$/.test(word(first));
+    };
+    if (left === head.length - 2 && type !== 'void' && (/^get[\p{Lu}_$]/u.test(name) || type === 'boolean' && /^is[\p{Lu}_$]/u.test(name)))
+      return word(at + 1) === 'return' && field(at + 2, close - 1);
+    const parameter = word(head.at(-2));
+    return /^set[\p{Lu}_$]/u.test(name) && type === 'void' && left < head.length - 3 && !!parameter &&
+      !head.slice(left + 1).some(token => sign(token) === ',') && word(close - 2) === parameter &&
+      sign(close - 3) === '=' && field(at + 1, close - 3) && word(at + 1) !== parameter;
+  };
+
+  // An anonymous class is still the original Java text. Fold the two parts of
+  // its wrapper around the visible body, or put a single short statement between
+  // the boxes. A field, another method or a comment in the wrapper rules it out.
+  const closures = on.beforeJava8 === true && on.closures && !text.includes('\\u');
+  const closureLines = new Map(), localMethods = new Map();
+  const closure = (block, end) => {
+    const { at, method, creation } = block;
+    if (!method || creation === undefined || labelCount >= 1999 || L[end] - L[at] > 512) return false;
+    const { at: start, end: stop } = method;
+    if (end !== stop + 1 || start - at > 128 || stop <= start + 1 || L[start] <= L[at] || L[stop] >= L[end] ||
+      L[creation] !== L[at] || !lastOnLine(stop) || E[start] - S[creation] > 2048 || sign(at - 1) !== ')' || sign(at - 2) !== '(') return false;
+    const type = word(creation + 1);
+    if (!type || sign(creation + 2) === '.' || !['=', '(', ','].includes(sign(creation - 1))) return false;
+    for (let i = creation; i < start; i++) if (['b', 'c', 's'].includes(K[i]) || [';', '{', '}'].includes(sign(i)) && i !== at) return false;
+    let first = at + 1;
+    if (sign(first) === '@' && word(first + 1) === 'Override') first += 2;
+    if (word(first++) !== 'public') return false;
+    let open = first;
+    while (open < start && sign(open) !== '(') open++;
+    if (open < first + 2 || open >= start || sign(start - 1) !== ')') return false;
+    const name = word(open - 1);
+    if (!name || (type === 'Object' ? !['toString', 'equals', 'hashCode'].includes(name) :
+      (localMethods.has(type) ? localMethods.get(type) : SINGLE_METHOD.get(type)) !== name)) return false;
+    const params = [];
+    for (let i = open + 1, part = i; i < start; i++) {
+      if (sign(i) === ')' && i === open + 1) break;
+      if (sign(i) === ',' || sign(i) === ')') {
+        if (i - part < 2 || !word(i - 1) || params.length >= 16) return false;
+        params.push(word(i - 1)); part = i + 1;
+      } else if (!word(i) && !['.', '[', ']'].includes(sign(i))) return false;
+    }
+    const cast = sign(creation - 1) === '=' ? '' : `(${type}) `;
+    const placeholder = `${cast}${type === 'Object' ? name : ''}(${params.join(', ')}) → {`;
+    if (placeholder.length > 256) return false;
+    const head = { kind: 'closure', startLine: L[creation], endLine: L[start], startCharacter: column(creation), placeholder };
+    const tail = { kind: 'closureEnd', startLine: L[stop], endLine: L[end], startCharacter: column(stop), placeholder: '}' };
+    const body = start + 1;
+    const short = L[body] === L[stop - 1] && M[stop - 1] === L[body] && sign(stop - 1) === ';' &&
+      !KEEPS_LINES.has(word(body)) && !K.slice(body, stop - 1).some((kind, i) => kind === 'p' && /[;{}]/.test(sign(body + i))) &&
+      width(lineText(L[creation]).slice(0, column(creation))) + placeholder.length + E[stop - 1] - S[body] + 3 + lineText(L[end]).length - column(end) - 1 <= margin;
+    let ranges;
+    if (short) {
+      ranges = [{ ...head, endLine: L[end], statement: { line: L[body], from: column(body), to: column(stop - 1) + 1 } }];
+    } else {
+      if (!lastOnLine(start) || !firstOnLine(stop)) return false;
+      ranges = [{ ...head, partner: tail.startLine }, { ...tail, partner: head.startLine }];
+    }
+    labelCount += ranges.length;
+    labels?.push(...ranges);
+    folds.push(...ranges);
+    closureLines.set(head.startLine, head.startCharacter);
+    return true;
+  };
   const foldBlock = (block, close) => {
     const open = block.at, from = L[open], to = L[close];
+    const parent = blocks.at(-1);
+    if (closures && block.kind === 'method' && parent?.kind === 'anonymous') parent.method = { at: open, end: close };
+    if (closures && block.kind === 'type' && word(open - 2) === 'interface' && word(open - 1)) {
+      const left = block.declaration;
+      localMethods.set(word(open - 1), left && sign(close - 1) === ';' && left[0] === open + 1 && left.at(-1) === close - 2 ?
+        word(left[left.findIndex(token => sign(token) === '(') - 1]) : '');
+    }
     if (to === from || !lastOnLine(open) || !firstOnLine(close)) return;
     if (block.kind === 'method') {
       const line = firstLine(block);
+      const simple = on.propertyAccessors && property(block, close);
       if (on.oneLineMethods && oneLine(open, close, line)) folds.push({ kind: 'oneLineMethod', startLine: line, endLine: to });
+      else if (simple) whole('propertyAccessor', from, to);
       else if (on.methodBodies && to > from + 1) whole('methodBody', from, to);
-    } else if (block.kind === 'anonymous') { if (on.anonymousClasses && to > from + 1) whole('anonymousClass', from, to); }
-    else if ((block.kind === 'type' || block.kind === 'enum') && block.inner && on.innerClasses && to > from + 1) whole('innerClass', from, to);
+      if (parent?.method?.at === open && folds.at(-1)?.endLine === to) parent.method.fold = folds.at(-1);
+    } else if (block.kind === 'anonymous') {
+      if (closures && closure(block, close)) {
+        if (block.method.fold) block.method.fold.replaced = true;
+      } else if (on.anonymousClasses && to > from + 1) whole('anonymousClass', from, to);
+    } else if ((block.kind === 'type' || block.kind === 'enum') && block.inner && on.innerClasses && to > from + 1) whole('innerClass', from, to);
   };
 
   for (let at = 0; at < count; at++) {
@@ -233,12 +320,14 @@ function defaultFolds(text, options = {}, labels) {
       if (!blocks.length && word(header[0]) === 'import') imports.push([L[header[0]], L[at]]);
       repeatedArguments();
       const top = blocks.at(-1);
+      if (closures && top?.kind === 'type' && word(top.at - 2) === 'interface') top.declaration = header;
       if (top?.constants) top.constants = false;
       header = [];
     } else if (mark === '{') {
       repeatedArguments();
       const sort = kindOf();
-      blocks.push({ kind: sort, at, header, parens, inner: blocks.some(isType), constants: sort === 'enum' });
+      const creation = closures && sort === 'anonymous' ? header.findLast(token => word(token) === 'new') : undefined;
+      blocks.push({ kind: sort, at, header, parens, creation, inner: blocks.some(isType), constants: sort === 'enum' });
       header = []; parens = 0;
     } else if (mark === '}') {
       const block = blocks.pop();
@@ -257,7 +346,11 @@ function defaultFolds(text, options = {}, labels) {
 
   // A statement that goes on behind an anonymous class is read twice.
   const seen = new Set();
-  return folds.filter(fold => { const key = `${fold.kind}:${fold.startLine}:${fold.startCharacter ?? ''}`; return !seen.has(key) && seen.add(key); })
+  return folds.filter(fold => {
+    if (fold.replaced || fold.kind === 'genericParameters' && closureLines.get(fold.startLine) <= fold.startCharacter) return false;
+    const key = `${fold.kind}:${fold.startLine}:${fold.startCharacter ?? ''}`;
+    return !seen.has(key) && seen.add(key);
+  })
     .sort((left, right) => left.startLine - right.startLine || (left.startCharacter ?? -1) - (right.startCharacter ?? -1));
 }
 

@@ -127,6 +127,47 @@ async function opened(text = SAMPLE, change = () => {}, values = {}) {
 }
 const shape = marks => marks.map(({ range, options }) => [range.startLineNumber, range.startColumn, range.endColumn, options.before?.content ?? '', options.after?.content ?? '']);
 
+test('only a trusted local source in a legacy IDEA module gets closure labels', t => {
+  const { legacyModule } = require('../src/java/default-folds-vscode');
+  const { pathToFileURL } = require('node:url');
+  const folder = fs.realpathSync(fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'rb-fold-')));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  const dir = path.join(folder, 'books'), iml = path.join(dir, 'books.iml');
+  fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+  fs.mkdirSync(path.join(folder, '.idea'));
+  fs.writeFileSync(path.join(folder, '.idea', 'misc.xml'), '<project><component name="ProjectRootManager" languageLevel="JDK_1_7"/></project>');
+  const moduleLevel = (level = '') => fs.writeFileSync(iml, `<module><component name="NewModuleRootManager" ${level}>
+    <content url="file://$MODULE_DIR$"><sourceFolder url="file://$MODULE_DIR$/src"/><excludeFolder url="file://$MODULE_DIR$/src/out"/></content>
+    </component></module>`);
+  const file = { scheme: 'file', fsPath: path.join(dir, 'src', 'Action.java') };
+  fs.writeFileSync(file.fsPath, '');
+  const workspace = { isTrusted: true, getWorkspaceFolder: () => ({ uri: { scheme: 'file', fsPath: folder } }) };
+  const read = (chosen = {}, item = file) => legacyModule(workspace, { get: () => chosen }, item);
+  moduleLevel();
+  assert.equal(read(), true);
+  assert.equal(read({ project: '17' }), false);
+  moduleLevel('LANGUAGE_LEVEL="JDK_1_8"');
+  assert.equal(read(), false);
+  moduleLevel('LANGUAGE_LEVEL="JDK_1_7"');
+  assert.equal(read({ project: '17' }), true);
+  assert.equal(read({ modules: { [pathToFileURL(dir).href]: '17' } }), false);
+  assert.equal(read({}, { ...file, scheme: 'untitled' }), false);
+  assert.equal(read({}, { ...file, authority: 'share' }), false);
+  assert.equal(read({}, { ...file, fsPath: iml }), false);
+  fs.mkdirSync(path.join(dir, 'src', 'out'));
+  const excluded = path.join(dir, 'src', 'out', 'Action.java');
+  fs.writeFileSync(excluded, '');
+  assert.equal(read({}, { ...file, fsPath: excluded }), false);
+  workspace.isTrusted = false;
+  assert.equal(read(), false);
+  workspace.isTrusted = true;
+  fs.writeFileSync(path.join(dir, 'pom.xml'), '<project/>');
+  assert.equal(read(), false);
+  fs.unlinkSync(path.join(dir, 'pom.xml'));
+  fs.writeFileSync(path.join(dir, 'second.iml'), '');
+  assert.equal(read(), false);
+});
+
 test('manual Java ranges reuse opening tokens and update with document version and settings', () => {
   const providers = new Map(), settings = {}, host = fakeHost([], settings);
   let reads = 0;

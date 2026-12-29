@@ -125,22 +125,25 @@ test('Code Folding stages the arrows and import folding until Apply, with the or
     assert.equal(field(java, label).checked, false);
   }
   for (const label of ['XML tags', 'Show the first key in folded JSON']) assert.equal(field(java, label).checked, true);
-  for (const [label, checked] of [['Simple property accessors', false],
-    ['"Closures" (anonymous classes implementing one method, before Java 8)', true], ["Replace 'var' with inferred type", false], ['I18n strings', true], ['XML literals', false]]) {
+  const closures = '"Closures" (anonymous classes implementing one method, before Java 8)';
+  for (const [label, checked] of [["Replace 'var' with inferred type", false], ['I18n strings', true], ['XML literals', false]]) {
     assert.equal(field(java, label).checked, checked, label);
     assert.equal(field(java, label).disabled, true, label);
   }
   // What is folded when a Java file opens can be chosen (desktop/workbench/rocketbrainCodeFolds.ts).
   for (const [label, checked] of [['File header', true], ['Annotations', false], ['Documentation comments', false], ['Method bodies', false], ['Custom folding regions', false], ['One-line methods', true], ['Inner classes', false],
-    ['Anonymous classes', false], ['Generic constructor and method parameters', true], ['@SuppressWarnings', true], ['End of line comments sequence', false], ['Multiline comments', false]]) {
+    ['Simple property accessors', false], [closures, true], ['Anonymous classes', false], ['Generic constructor and method parameters', true], ['@SuppressWarnings', true], ['End of line comments sequence', false], ['Multiline comments', false]]) {
     assert.equal(field(java, label).checked, checked, label);
     assert.equal(field(java, label).disabled, false, label);
   }
   writes.length = 0;
   change(java, 'One-line methods', false);
+  change(java, 'Simple property accessors', true);
+  change(java, closures, false);
   change(java, 'Documentation comments', true);
   button(java, 'Apply').click(); await flush();
-  assert.deepEqual(writes.sort(), [['rocketbrain.editor.folding.documentationComments', true, 2], ['rocketbrain.editor.folding.oneLineMethods', false, 2]]);
+  assert.deepEqual(writes.sort(), [['rocketbrain.editor.folding.closures', false, 2], ['rocketbrain.editor.folding.documentationComments', true, 2],
+    ['rocketbrain.editor.folding.oneLineMethods', false, 2], ['rocketbrain.editor.folding.propertyAccessors', true, 2]]);
   writes.length = 0;
   change(java, 'File header', false);
   change(java, 'Annotations', true);

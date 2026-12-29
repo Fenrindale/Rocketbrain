@@ -123,6 +123,76 @@ test('each kind of the page Code Folding can be switched off, and the other kind
     ['methodBody 33-35', 'methodBody 37-39', 'methodBody 41-44', 'methodBody 49-55', 'methodBody 58-62']);
 });
 
+test('simple properties use brace boxes unless a one-line method fits', () => {
+  const kinds = (header, body, options = {}) => defaultFolds(`class Book {\n    int count;\n    boolean ready;\n    ${header} {\n        ${body}\n    }\n}`,
+    { oneLineMethods: false, propertyAccessors: true, ...options }).map(item => item.kind);
+  for (const [header, body] of [['int getOther()', 'return count;'], ['boolean isReady()', 'return this.ready;'],
+    ['void setCount(int count)', 'this.count = count;'], ['public void setOther(int n)', 'count = n;'],
+    ['public static void setCount(final int n)', 'Book.count = n;']]) {
+    assert.deepEqual(kinds(header, body), ['propertyAccessor']);
+    assert.deepEqual(kinds(header, body, { oneLineMethods: true }), ['oneLineMethod']);
+    assert.deepEqual(kinds(header, body, { oneLineMethods: true, rightMargin: 10 }), ['propertyAccessor']);
+    assert.deepEqual(kinds(header, body, { propertyAccessors: false }), []);
+  }
+  for (const [header, body] of [['int count()', 'return count;'], ['int getNum()', 'return getCount();'],
+    ['int isNumber()', 'return count;'], ['boolean isEmpty()', 'return count == 0;'], ['int getLimit()', 'return 55;'],
+    ['boolean isActive()', 'return true;'], ['Object getObject()', 'return null;'], ['int getCount(int n)', 'return n;'],
+    ['void setCount(int n)', 'count = 9;'], ['void setCount(int n)', 'this.count = n + 1;'], ['void store(int n)', 'count = n;'],
+    ['void setCount(int n)', 'n = n;'], ['void setCount(int n)', 'obj.count = n;'], ['int getName()', '/* note */ return count;']])
+    assert.deepEqual(kinds(header, body), [], header);
+});
+
+test('Java 7 closures preserve statements, parameters, assignments and call arguments', () => {
+  const source = `class Book {
+    Runnable a = new Runnable() {
+        @Override
+        public void run() {
+            start();
+            stop();
+        }
+    };
+    Comparator<String> byName = new Comparator<String>() {
+        public int compare(String a, String b) {
+            return a.compareTo(b);
+        }
+    };
+    void execute() {
+        new Thread(new Runnable() {
+            public void run() { a.run(); }
+        }).start();
+    }
+}`;
+  const options = { beforeJava8: true };
+  const labels = [];
+  const folds = defaultFolds(source, options, labels);
+  assert.deepEqual(folds, labels);
+  assert.deepEqual(folds.map(({ startLine, endLine, partner, placeholder }) => [startLine, endLine, partner, placeholder]), [
+    [1, 3, 6, '() → {'], [6, 7, 1, '}'], [8, 12, undefined, '(a, b) → {'], [14, 16, undefined, '(Runnable) () → {']
+  ]);
+  assert.deepEqual(folds.filter(f => f.statement).map(({ statement: { line, from, to } }) => source.split('\n')[line].slice(from, to)),
+    ['return a.compareTo(b);', 'a.run();']);
+  assert.deepEqual(defaultFolds(source, { ...options, oneLineMethods: false }), folds);
+  assert.deepEqual(defaultFolds(source, { ...options, closures: false }), defaultFolds(source));
+  assert.deepEqual(defaultFolds(source).map(f => f.kind), ['genericParameters', 'oneLineMethod']);
+  assert.equal(defaultFolds(source, { ...options, rightMargin: 37 }).filter(f => f.partner !== undefined).length, 4);
+  assert.deepEqual(defaultFolds(source.replaceAll('\n', '\r\n'), options), folds);
+});
+
+test('anonymous wrappers keep additional members, comments, unknown contracts and empty methods visible', () => {
+  const options = { beforeJava8: true, oneLineMethods: false };
+  const make = (type, member, local = '') => `class A {\n${local}\n    ${type} a = new ${type}() {\n        ${member}\n    };\n}`;
+  for (const member of ['int x;\n        public void run() { go(); }', 'public void run() { x(); }\n        public void stop() {}',
+    'public void run() {}', 'public void run() {\n        }', '/* old */ public void run() { x(); }', 'public void stop() { x(); }',
+    'public void run() { x(); } // note', '@Other public void run() { x(); }', 'public void run() { x(); }\n        int y;'])
+    assert.deepEqual(defaultFolds(make('Runnable', member), options), [], member);
+  const listener = 'public void accept(int id) { save(id); }';
+  assert.deepEqual(defaultFolds(make('Listener', listener), options), []);
+  assert.deepEqual(defaultFolds(make('Listener', listener, 'interface Listener { void accept(int id); void reset(); }'), options), []);
+  assert.equal(defaultFolds(make('Listener', listener, 'interface Listener { void accept(int id); }'), options)[0].placeholder, '(id) → {');
+  assert.equal(defaultFolds(make('Object', 'public String toString() { return "book"; }'), options)[0].placeholder, 'toString() → {');
+  assert.equal(defaultFolds(make('Runnable', 'public void run() { use(this); }'), options)[0].placeholder, '() → {');
+});
+
 test('only a complete initial block or consecutive line comments form a file header', () => {
   for (const text of ['\n\n /* first\r\n second */\r\npackage p;', '\n\n // first\n // second\n\n// third\nclass C {}']) {
     assert.deepEqual(defaultFolds(text), [{ kind: 'fileHeader', startLine: 2, endLine: 3, startCharacter: 1, placeholder: '/.../' }]);

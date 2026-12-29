@@ -46,12 +46,16 @@ let files = 0;
  * window shows; settings: those of the window by their whole names; providers: who names ranges; delay: how long the folding waits behind
  * an edit before it asks them anew, 200 ms and more in the app; isMain: false for an editor inside a comparison.
  */
-async function openFolds(code, text, { caret = [1, 1], rows = 40, settings = {}, options: own = {}, providers = [], language = 'java', delay = 0, isMain = true } = {}) {
+async function openFolds(code, text, { caret = [1, 1], rows = 40, settings = {}, options: own = {}, providers = [], language = 'java', delay = 0, isMain = true, moduleFolder } = {}) {
   const listen = () => { const emitter = new code.Emitter(); return [emitter.event, value => emitter.fire(value)]; }, steps = [], undone = [];
   const [onWillExecuteCommand, will] = listen(), [onDidExecuteCommand, did] = listen(), [onDidChangeConfiguration, changedSettings] = listen(), registered = new Map();
-  const uri = `file:///depot/Tab${++files}.txt`, features = new Proxy({}, { get: (known, key) => known[key] ??= new code.LanguageFeatureRegistry() });
+  const file = moduleFolder && path.join(moduleFolder, 'src', `Tab${++files}.java`);
+  if (file) fs.writeFileSync(file, text, { flag: 'wx' });
+  const uri = file ? require('node:url').pathToFileURL(file).href : `file:///depot/Tab${++files}.txt`, features = new Proxy({}, { get: (known, key) => known[key] ??= new code.LanguageFeatureRegistry() });
   const vscode = { commands: { registerCommand: (id, run) => { registered.set(id, run); return { dispose() {} }; } }, window: { visibleTextEditors: [] },
-    workspace: { get textDocuments() { return [{ uri: { toString: () => uri }, languageId: language, version: model.getVersionId(), getText: () => model.getValue() }]; }, getConfiguration: section => ({ get: key => settings[section ? `${section}.${key}` : key] }) } };
+    workspace: { isTrusted: !!file, getWorkspaceFolder: () => ({ uri: { scheme: 'file', fsPath: moduleFolder } }),
+      get textDocuments() { return [{ uri: { scheme: 'file', fsPath: file, toString: () => uri }, languageId: language, version: model.getVersionId(), lineCount: model.getLineCount(), getText: () => model.getValue() }]; },
+      getConfiguration: section => ({ get: key => settings[section ? `${section}.${key}` : key] }) } };
   registerDefaultFolds({ subscriptions: [] }, vscode);
   const context = { createKey: (_, value) => ({ set(next) { value = next; }, reset() {}, get: () => value }), getContextKeyValue: () => undefined, onDidChangeContext: never, bufferChangeEvents: run => run() }, theme = { onDidColorThemeChange: never, getColorTheme: () => ({ type: 'dark' }) };
   const actions = new Map([...code.EditorExtensionsRegistry.getEditorActions()].map(action => [action.id, action]));

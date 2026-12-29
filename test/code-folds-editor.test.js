@@ -12,6 +12,91 @@ const checkout = process.env.ROCKETBRAIN_CODEOSS_SOURCE, real = { skip: checkout
 let loaded;
 const open = async (text, options) => { const { loadFolds, openFolds } = require('./helpers/folds-editor.js'); return openFolds(await (loaded ??= loadFolds(checkout)), text, options); };
 
+function moduleFolder(t, level) {
+  const path = require('node:path'), fs = require('node:fs');
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'rb-folds-')));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir, 'src'));
+  fs.writeFileSync(path.join(dir, 'books.iml'), `<module><component name="NewModuleRootManager" LANGUAGE_LEVEL="JDK_1_${level}">
+    <content url="file://$MODULE_DIR$"><sourceFolder url="file://$MODULE_DIR$/src"/></content></component></module>`);
+  return dir;
+}
+
+const ACTION = `class Book {
+    Runnable later = new Runnable() {
+        @Override
+        public void run() {
+            first();
+            second();
+        }
+    };
+    void start() {
+        new Thread(new Runnable() {
+            public void run() {
+                later.run();
+            }
+        }).start();
+    }
+}`;
+
+test('a legacy closure keeps the two statements visible; both boxes open and collapse together', real, async t => {
+  const page = await open(ACTION, { moduleFolder: moduleFolder(t, 7), settings: { 'rocketbrain.editor.folding.oneLineMethods': false } });
+  t.after(() => page.close());
+  const drawn = ['2     Runnable later = [() → {]', '5             first();', '6             second();', '7     [}];'];
+  assert.deepEqual(page.screen(2, 8), drawn);
+  assert.deepEqual(page.screen(10, 14), ['10         new Thread([(Runnable) () → { ]later.run();[ }]).start();']);
+  assert.equal(page.code.folds.codeFoldLineOf(page.editor, 12), 10);
+  await page.toggle(7);
+  assert.equal(page.screen(2, 8).length, 7);
+  await page.toggle(2);
+  assert.deepEqual(page.screen(2, 8), drawn);
+  await page.run('editor.unfoldAll');
+  assert.equal(page.screen().length, 16);
+  assert.equal(page.model.getValue(), ACTION);
+});
+
+test('Java 8, disabled closures and an opening caret within a wrapper leave the original class visible', real, async t => {
+  for (const [level, closures, caret] of [[8, true, [1, 1]], [7, false, [1, 1]], [7, true, [3, 10]]]) {
+    const page = await open(ACTION, { moduleFolder: moduleFolder(t, level), caret, settings: { 'rocketbrain.editor.folding.closures': closures } });
+    t.after(() => page.close());
+    assert.equal(page.screen(2, 8).length, 7);
+    assert.equal(page.screen(2, 2)[0], '2     Runnable later = new Runnable() {');
+    assert.equal(page.model.getValue(), ACTION);
+  }
+});
+
+test('folded closure labels re-read edits and go away when disabled', real, async t => {
+  const page = await open(ACTION, { moduleFolder: moduleFolder(t, 7) });
+  t.after(() => page.close());
+  page.model.applyEdits([{ range: page.place(12, 17, 12, 22), text: 'again' }]);
+  await page.settle(290);
+  assert.deepEqual(page.screen(10, 14), ['10         new Thread([(Runnable) () → { ]again.run();[ }]).start();']);
+  await page.set('rocketbrain.editor.folding.closures', false);
+  assert.equal(page.screen(2, 8).length, 7);
+  assert.equal(page.screen(10, 14).length, 5);
+  assert.equal(page.model.getValue(), ACTION.replace('later.run()', 'again.run()'));
+});
+
+test('a wrapper that no longer implements the method reopens without changing another closure', real, async t => {
+  const page = await open(ACTION, { moduleFolder: moduleFolder(t, 7) });
+  t.after(() => page.close());
+  page.model.applyEdits([{ range: page.place(4, 21, 4, 24), text: 'other' }]);
+  await page.settle(350);
+  assert.equal(page.screen(2, 8).length, 7);
+  assert.equal(page.screen(10, 14).length, 1);
+  assert.equal(page.model.getValue(), ACTION.replace('void run()', 'void other()'));
+});
+
+test('simple accessors keep their declaration and collapse into a brace box', real, async t => {
+  const text = 'class Stock {\n    int count;\n    int getCount() {\n        return count;\n    }\n    int getDouble() {\n        return count * 2;\n    }\n}';
+  const page = await open(text, { settings: { 'rocketbrain.editor.folding.oneLineMethods': false, 'rocketbrain.editor.folding.propertyAccessors': true } });
+  t.after(() => page.close());
+  assert.deepEqual(page.screen(3, 8), ['3     int getCount() [{...}]', '6     int getDouble() {', '7         return count * 2;', '8     }']);
+  await page.toggle(3);
+  assert.equal(page.screen().length, 9);
+  assert.equal(page.model.getValue(), text);
+});
+
 test('a Java header under the opening caret stays visible until collapsed manually', real, async t => {
   const source = '/*\n * Packages\n */\npackage p;\nclass C {}';
   const providers = [{ provideFoldingRanges: () => [{ start: 1, end: 3 }] }];

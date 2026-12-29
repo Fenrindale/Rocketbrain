@@ -22,7 +22,10 @@ import type { IColorTheme, ICssStyleCollector } from '../../platform/theme/commo
 // repeated type arguments) is a decoration of its own, since the folding model knows whole lines only.
 
 /** A place the extension wants folded; lines and characters count from 0. */
-export interface CodeFold { kind: string; startLine: number; endLine: number; startCharacter?: number; endCharacter?: number; placeholder?: string }
+export interface CodeFold {
+	kind: string; startLine: number; endLine: number; startCharacter?: number; endCharacter?: number; placeholder?: string;
+	statement?: { line: number; from: number; to: number }; partner?: number;
+}
 interface CodeFoldSpan { startLineNumber: number; startColumn: number; endLineNumber: number; endColumn: number; positionLineNumber?: number; positionColumn?: number }
 interface CodeFoldDrop { dispose(): void }
 interface CodeFoldText {
@@ -98,7 +101,7 @@ export interface CodeFoldHost {
 	colours?(line: number, from: number, to: number): unknown;
 }
 /** How the first line of a folded place is drawn: its text from column `from` on gives way to the box and what follows it. */
-export interface CodeFoldDress { line: number; from: number; box: string; text?: { line: number; from: number; to: number }; tail?: string }
+export interface CodeFoldDress { line: number; from: number; box: string; text?: { line: number; from: number; to: number }; tail?: string; suffix?: string }
 
 export const codeFoldBoxClass = 'rocketbrain-fold-box';
 export const codeFoldGoneClass = 'rocketbrain-fold-gone';
@@ -108,6 +111,7 @@ export const codeFoldDressClass = 'rocketbrain-fold-dress';
 export const codeFoldCarriedClass = 'rocketbrain-fold-carried';
 export const codeFoldOneLineKey = 'rocketbrain.editor.folding.oneLineMethods';
 const codeFoldWarningsKey = 'rocketbrain.editor.folding.suppressWarnings';
+const codeFoldClosureKey = 'rocketbrain.editor.folding.closures';
 const codeFoldJsonKey = 'rocketbrain.editor.folding.jsonKeyCount', codeFoldFirstKey = 'rocketbrain.editor.folding.jsonFirstKey';
 const codeFoldXmlKey = 'rocketbrain.editor.folding.xmlEntities', codeFoldTagKey = 'rocketbrain.editor.folding.xmlTags', codeFoldSqlKey = 'rocketbrain.editor.folding.numericUnderscores';
 const codeFoldSql = new Set(['sql', 'duckdb-sql', 'rocketbrain-sqlite', 'rocketbrain-jdbc']);
@@ -115,7 +119,7 @@ export const codeFoldCommand = 'rocketbrain.java.defaultFolds';
 // The files that got their folds in this window: a tab that is shown again keeps what the user made of them.
 export const codeFoldsOpened = new Set<string>();
 // Folds that end on the line of their closing brace are ranges of our own; the others are ranges a provider knows too.
-const codeFoldOwnRanges: ReadonlySet<string> = new Set(['oneLineMethod', 'methodBody', 'innerClass', 'anonymousClass', 'xmlTags']);
+const codeFoldOwnRanges: ReadonlySet<string> = new Set(['oneLineMethod', 'methodBody', 'propertyAccessor', 'innerClass', 'anonymousClass', 'closure', 'closureEnd', 'xmlTags']);
 // Commands that work on the line of the caret take the lines folded into it along. The first of them work on whole lines, also when
 // a part of a line is selected; the others take a selection as it is.
 const codeFoldDuplicate = 'editor.action.duplicateSelection', codeFoldMoveUp = 'editor.action.moveLinesUpAction', codeFoldMoveDown = 'editor.action.moveLinesDownAction';
@@ -156,6 +160,18 @@ function codeFoldJavaLabels(model: CodeFoldText, folds: CodeFold[] | undefined):
 		}
 	}
 	codeFoldJavaCache.set(model, { version: model.getVersionId(), labels });
+}
+
+function codeFoldJavaDress(model: CodeFoldText, label: CodeFold): CodeFoldDress {
+	const line = label.startLine + 1, from = label.startCharacter! + 1, box = label.placeholder!;
+	if (!label.statement && label.kind !== 'closureEnd') return { line, from, box };
+	// Leave everything following the class (including chained calls) outside the box.
+	const last = model.getLineContent(label.endLine + 1), suffix = last.slice(last.indexOf('}') + 1);
+	if (label.statement) {
+		const text = { ...label.statement, line: label.statement.line + 1 };
+		return { line, from, box: `${box} `, text, tail: ' }', suffix };
+	}
+	return { line, from: Math.min(from, last.indexOf('}') + 1), box, suffix };
 }
 
 // The built-in JSON range ends *before* the closing delimiter. Include it for a complete box, so a comma can stay outside
@@ -299,6 +315,7 @@ export class CodeFolds {
 	private readonly drops: CodeFoldDrop[] = [];
 	private readonly dresses: CodeFoldMarks;
 	private readonly inline: CodeFoldMarks;
+	private readonly wrappers: CodeFoldMarks;
 	/** The placeholders of the folds inside a line, in the order of their marks. */
 	private placeholders: string[] = [];
 	/** The texts these folds hide. */
@@ -331,6 +348,7 @@ export class CodeFolds {
 	constructor(private readonly editor: CodeFoldEditor, private readonly host: CodeFoldHost) {
 		this.dresses = editor.createDecorationsCollection();
 		this.inline = editor.createDecorationsCollection();
+		this.wrappers = editor.createDecorationsCollection();
 		this.places = editor.createDecorationsCollection();
 		this.known = editor.createDecorationsCollection();
 		const soon = () => this.soon();
@@ -340,7 +358,11 @@ export class CodeFolds {
 				this.soon();
 				const model = editor.getModel(), language = model?.getLanguageId();
 				if (!model || !language || !host.main()) return;
-				if (language === 'java' && changed(codeFoldWarningsKey)) {
+				if (language === 'java' && (changed(codeFoldWarningsKey) || changed(codeFoldClosureKey))) {
+					if (changed(codeFoldClosureKey) && host.setting(codeFoldClosureKey) === false) {
+						void this.openAll(this.wrappers.getRanges().map(range => range.startLineNumber));
+						this.wrappers.clear();
+					}
 					codeFoldJavaCache.delete(model);
 					this.javaRequest++;
 				}
@@ -362,7 +384,7 @@ export class CodeFolds {
 	dispose(): void {
 		clearTimeout(this.timer); clearTimeout(this.validateTimer); clearTimeout(this.javaTimer); this.turn++;
 		for (const drop of this.drops.splice(0)) drop.dispose();
-		this.dresses.clear(); this.inline.clear(); this.places.clear(); this.known.clear();
+		this.dresses.clear(); this.inline.clear(); this.places.clear(); this.known.clear(); this.wrappers.clear();
 		codeFoldStatements.delete(this.editor);
 	}
 
@@ -415,6 +437,7 @@ export class CodeFolds {
 			const json = model.getLanguageId() === 'json' || model.getLanguageId() === 'jsonc';
 			const java = model.getLanguageId() === 'java', cached = java ? codeFoldJavaCache.get(model) : undefined;
 			const labels = cached?.version === model.getVersionId() ? cached.labels : undefined;
+			if (java && !labels && this.wrappers.getRanges().length) this.refreshJava(model);
 			const visible = this.editor.getVisibleRanges(), top = (visible[0]?.startLineNumber ?? 1) - codeFoldReach, bottom = (visible.at(-1)?.endLineNumber ?? 0) + codeFoldReach;
 			const oneLine = this.host.setting(codeFoldOneLineKey) !== false, margin = Number(this.host.setting('editor.wordWrapColumn')) || 120, tabSize = model.getOptions().tabSize;
 			const piece = (content: string, boxed: boolean, colours?: unknown) => ({ content, cursorStops: codeFoldNoStop, attachedData: codeFoldMark,
@@ -422,6 +445,19 @@ export class CodeFolds {
 			// A fold that was not there at the last look, and that this module has not made, is one the user has closed.
 			const areas = view.getHiddenAreas(), before = new Map(this.known.getRanges().map((range, at) => [range.startLineNumber, this.isUsers[at]]));
 			const folds = areas.filter(area => area.startLineNumber > 1).map(({ startLineNumber }) => ({ line: startLineNumber - 1, isUsers: before.get(startLineNumber - 1) ?? !this.isOurs }));
+			if (labels?.size) {
+				const hidden = new Set(areas.map(area => area.startLineNumber - 1));
+				for (const area of areas) {
+					const line = area.startLineNumber - 1, label = labels.get(line);
+					if (label?.partner === undefined || label.endLine + 1 !== area.endLineNumber || hidden.has(label.partner + 1)) continue;
+					const other = labels.get(label.partner + 1);
+					if (other?.partner !== line - 1) continue;
+					// Opening either box reveals the entire wrapper. Collapsing one
+					// manually also collapses its matching brace, unless the caret is there.
+					if (before.has(label.partner + 1)) void this.openAll([line]);
+					else if (!before.has(line)) this.fold(model, [other]);
+				}
+			}
 			// Those under a larger fold, as in a class that was closed, are the same ones when it is opened again.
 			for (const [line, isUsers] of before) if (areas.some(area => line >= area.startLineNumber && line <= area.endLineNumber)) folds.push({ line, isUsers });
 			if (folds.length !== before.size || folds.some(fold => before.get(fold.line) !== fold.isUsers)) this.learn(folds);
@@ -429,10 +465,10 @@ export class CodeFolds {
 			for (const area of areas) {
 				const line = area.startLineNumber - 1;
 				if (line < 1 || line < top || line > bottom || area.endLineNumber > model.getLineCount()) continue;
-				if (java && !labels && /^\s*(?:@|\/[*/])/.test(model.getLineContent(line))) this.refreshJava(model);
+				if (java && !labels && /^(?:\s*(?:@|\/[*/]|\})|.*\bnew\s)/.test(model.getLineContent(line))) this.refreshJava(model);
 				const label = labels?.get(line);
 				const dress: CodeFoldDress | undefined = label && label.endLine + 1 === area.endLineNumber ?
-					{ line, from: label.startCharacter! + 1, box: label.placeholder! } :
+					codeFoldJavaDress(model, label) :
 					json ? codeFoldJsonDress(model, line, area.endLineNumber, this.host.setting(codeFoldJsonKey) !== false, this.host.setting(codeFoldFirstKey) === true) :
 					model.getLanguageId() === 'xml' ? codeFoldXmlDress(model, line, area.endLineNumber) :
 					codeFoldDress(at => model.getLineContent(at), line, area.endLineNumber, oneLine, margin, tabSize);
@@ -445,8 +481,12 @@ export class CodeFolds {
 					marks.push({ range: { startLineNumber: line, startColumn: end, endLineNumber: line, endColumn: end }, options: { description: 'rocketbrain-fold-dress', showIfCollapsed: true,
 						before: text ? piece(text, false, this.host.colours?.(dress.text!.line, dress.text!.from, dress.text!.to)) : undefined, after: dress.tail ? piece(dress.tail, true) : undefined } });
 				}
+				if (dress.suffix) {
+					marks.push({ range: { startLineNumber: line, startColumn: end, endLineNumber: line, endColumn: end }, options: {
+						description: 'rocketbrain-fold-dress', showIfCollapsed: true, after: piece(dress.suffix, false) } });
+				}
 				dressed.set(line, dress.from);
-				sign += `${line}:${dress.from}:${end}:${dress.box}:${text}:${dress.tail ?? ''}\n`;
+				sign += `${line}:${dress.from}:${end}:${dress.box}:${text}:${dress.tail ?? ''}:${dress.suffix ?? ''}\n`;
 				if (!dress.tail) continue;
 				// A statement that can be read is read as it is: what is wrong with it is shown at its own place, and what the gutter says of it here.
 				statements.set(dress.text!.line, line);
@@ -522,15 +562,33 @@ export class CodeFolds {
 		const turn = this.turn, version = model.getVersionId();
 		this.javaTimer = setTimeout(async () => {
 			const request = ++this.javaRequest;
-			const answer = await this.host.run(codeFoldCommand, model.uri.toString(), { suppressWarnings: this.host.setting(codeFoldWarningsKey) !== false })
+			const answer = await this.host.run(codeFoldCommand, model.uri.toString(), { suppressWarnings: this.host.setting(codeFoldWarningsKey) !== false, closures: this.host.setting(codeFoldClosureKey) !== false })
 				.catch(() => undefined) as { version: number; javaLabels?: CodeFold[] } | undefined;
 			if (turn !== this.turn || this.editor.getModel() !== model || model.getVersionId() !== version) return;
 			this.javaTimer = undefined;
 			if (request !== this.javaRequest) { this.soon(); return; }
 			if (answer?.version !== version || model.getLanguageId() !== 'java') return;
-			codeFoldJavaLabels(model, answer.javaLabels);
+			this.javaLabels(model, answer.javaLabels);
 			this.soon();
 		}, 150);
+	}
+
+	// A changed declaration can invalidate an entire pair. Never leave the old
+	// wrapper collapsed around a different class, or close a newly eligible one.
+	private javaLabels(model: CodeFoldText, folds: CodeFold[] | undefined): void {
+		codeFoldJavaLabels(model, folds);
+		const labels = codeFoldJavaCache.get(model)!.labels;
+		const old = this.wrappers.getRanges();
+		const invalid = old.filter(range => {
+			const label = labels.get(range.startLineNumber);
+			return !label || label.endLine + 1 !== range.endLineNumber || label.kind !== 'closure' && label.kind !== 'closureEnd';
+		});
+		if (invalid.length) void this.openAll(invalid.map(range => range.startLineNumber));
+		const wrappers = [...labels.values()].filter(label => label.kind === 'closure' || label.kind === 'closureEnd');
+		if (old.length || wrappers.length) this.wrappers.set(wrappers.map(label => ({
+			range: { startLineNumber: label.startLine + 1, startColumn: 1, endLineNumber: label.endLine + 1, endColumn: model.getLineMaxColumn(label.endLine + 1) },
+			options: { description: 'rocketbrain-fold-wrapper', stickiness: 1 }
+		})));
 	}
 
 	private inlineEnabled(language: string): boolean {
@@ -566,12 +624,14 @@ export class CodeFolds {
 		const model = this.editor.getModel(), turn = ++this.turn;
 		clearTimeout(this.validateTimer);
 		clearTimeout(this.javaTimer); this.javaTimer = undefined;
-		this.setInline([]); this.dresses.clear(); this.dressed.clear(); this.drawn = '';
+		this.setInline([]); this.dresses.clear(); this.wrappers.clear(); this.dressed.clear(); this.drawn = '';
 		this.places.clear(); this.taken = undefined; this.given.clear(); this.known.clear(); this.isUsers = []; this.isOurs = true;
 		this.caretLine = this.editor.getSelections()?.[0]?.positionLineNumber ?? 0;
 		if (!model || !this.host.main()) return;
 		this.soon();
 		const key = model.uri.toString(), language = model.getLanguageId();
+		const cached = language === 'java' && codeFoldJavaCache.get(model);
+		if (cached && cached.version === model.getVersionId()) this.javaLabels(model, [...cached.labels.values()]);
 		if (codeFoldSql.has(language) ? !this.inlineEnabled(language) : language !== 'java' && language !== 'xml') return;
 		if (codeFoldsOpened.has(key)) return;
 		codeFoldsOpened.add(key);
@@ -594,7 +654,7 @@ export class CodeFolds {
 			if (turn !== this.turn || this.editor.getModel() !== model) { codeFoldsOpened.delete(key); return; }
 			if (model.getLanguageId() !== language || inlineOnly && request !== this.inlineRequest || positions && version !== model.getVersionId()) return;
 			if (answer && Array.isArray(answer.folds) && answer.version === model.getVersionId()) {
-				if (language === 'java') codeFoldJavaLabels(model, answer.javaLabels);
+				if (language === 'java') this.javaLabels(model, answer.javaLabels);
 				const inline = request === this.inlineRequest && this.inlineEnabled(language);
 				this.fold(model, answer.folds.filter(fold => fold.startLine !== fold.endLine ? !inlineOnly : inline &&
 					(!positions || fold.startCharacter !== undefined && fold.endCharacter !== undefined &&
@@ -610,6 +670,13 @@ export class CodeFolds {
 	fold(model: CodeFoldText, folds: readonly CodeFold[]): void {
 		const selections = this.editor.getSelections() ?? [], lines = model.getLineCount();
 		const regions: object[] = [], inside: { span: CodeFoldSpan; placeholder: string }[] = [];
+		const protectedLines = new Set<number>();
+		for (const fold of folds) {
+			if (fold.partner !== undefined && selections.some(selection => selection.startLineNumber <= fold.endLine + 1 &&
+				(selection.endLineNumber > fold.startLine + 1 || selection.endLineNumber === fold.startLine + 1 && selection.endColumn > (fold.startCharacter ?? 0)))) {
+				protectedLines.add(fold.partner);
+			}
+		}
 		let imports = false;
 		for (const fold of folds) {
 			const line = fold.startLine + 1, last = fold.endLine + 1;
@@ -618,7 +685,8 @@ export class CodeFolds {
 				imports ||= fold.kind === 'imports';
 				if (selections.some(selection => selection.startLineNumber <= last && (selection.endLineNumber > line ||
 					selection.endLineNumber === line && fold.startCharacter !== undefined && selection.endColumn > fold.startCharacter))) continue;
-				if (fold.kind === 'oneLineMethod' && this.hasProblem(this.seen(line + 1, last), line)) continue;
+				if (fold.partner !== undefined && protectedLines.has(fold.startLine)) continue;
+				if ((fold.kind === 'oneLineMethod' || fold.statement) && this.hasProblem(this.seen(line + 1, last), line)) continue;
 				regions.push({ startLineNumber: line, endLineNumber: last, isCollapsed: true, source: codeFoldOwnRanges.has(fold.kind) ? 1 : 0 });
 			} else if (fold.placeholder && fold.startCharacter !== undefined && fold.endCharacter !== undefined && fold.endCharacter > fold.startCharacter) {
 				const span = { startLineNumber: line, startColumn: fold.startCharacter + 1, endLineNumber: line, endColumn: fold.endCharacter + 1 };
@@ -809,7 +877,7 @@ class CodeFoldsContribution {
 			beforeCommand: listener => commands.onWillExecuteCommand((event: { commandId: string }) => listener(event.commandId)),
 			afterCommand: listener => commands.onDidExecuteCommand((event: { commandId: string }) => listener(event.commandId)),
 			onSettings: listener => settings.onDidChangeConfiguration((event: { affectsConfiguration(key: string): boolean }) => {
-				if (event.affectsConfiguration(codeFoldOneLineKey) || event.affectsConfiguration(codeFoldWarningsKey) || event.affectsConfiguration('editor.wordWrapColumn') ||
+				if (event.affectsConfiguration(codeFoldOneLineKey) || event.affectsConfiguration(codeFoldWarningsKey) || event.affectsConfiguration(codeFoldClosureKey) || event.affectsConfiguration('editor.wordWrapColumn') ||
 					event.affectsConfiguration(codeFoldJsonKey) || event.affectsConfiguration(codeFoldFirstKey) || event.affectsConfiguration(codeFoldXmlKey) ||
 					event.affectsConfiguration(codeFoldTagKey) || event.affectsConfiguration(codeFoldSqlKey)) listener(key => event.affectsConfiguration(key));
 			}),
