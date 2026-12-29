@@ -109,8 +109,12 @@ test('a text that takes too long ends the process; the others are asked anew, an
 
 test('the classes of the desktop app are taken from the folder of its engine', { skip, timeout: 60_000 }, async t => {
   const own = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-java-layout-')); t.after(() => fs.rmSync(own, { recursive: true, force: true })); const root = path.join(own, 'engine'), kept = path.join(own, 'kept');
-  const [carried] = await prepareLayout(engine, path.join(root, LAYOUT_FOLDER)); assert.ok(fs.existsSync(path.join(carried, 'JavaLayout.class')));
-  assert.deepEqual(await prepareLayout({ ...engine, root }, kept), [carried]); assert.equal(fs.existsSync(kept), false, 'nothing is compiled a second time');
+  // Use the same mock installation for both calls. A current desktop already carries these classes in its own root.
+  const fixture = { ...engine, root }, folder = path.join(root, LAYOUT_FOLDER);
+  const [carried] = await prepareLayout(fixture, folder);
+  assert.equal(path.dirname(carried), folder);
+  assert.ok(fs.existsSync(path.join(carried, 'JavaLayout.class')));
+  assert.deepEqual(await prepareLayout(fixture, kept), [carried]); assert.equal(fs.existsSync(kept), false, 'nothing is compiled a second time');
 });
 
 test('without an engine it says so, and a closed one answers no more', async () => {
