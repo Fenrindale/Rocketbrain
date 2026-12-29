@@ -14,6 +14,7 @@ const { jdbcTable, jdbcView, jdbcScriptText } = require('./jdbc-ddl');
 const { switchOf } = require('./live/jdbc-source');
 const { placeOf } = require('./table-ddl');
 const { registerSqlGeneratorWindow } = require('./sql-generator-window-vscode');
+const { createSqliteRename } = require('./sqlite-rename-vscode');
 
 const PREVIEW = 'rocketbrain.db.tree.renamePreview';
 // The rows the actions of MySQL and MariaDB know. A key, an index or a folder stands for the nearest of them above it.
@@ -41,7 +42,7 @@ const CHANGED = 'The settings of this data source were changed since this row wa
 const plain = ({ kind, schema, name, table, columns, primary, unique, text, names }) => ({ kind, schema, name, table, columns, primary, unique, text, names });
 
 /** The actions of the rows below a data source in Database Explorer, for every engine. `renames` is registerSchemaRename. */
-function createTreeObjects(vscode, { database, dbConnections, objectSources, renames, memory, scripts = () => undefined, generator }) {
+function createTreeObjects(vscode, { database, dbConnections, objectSources, renames, memory, scripts = () => undefined, generator, subscriptions }) {
   const execute = (command, ...values) => vscode.commands.executeCommand(command, ...values), sources = sourcesOf(database);
   const trusted = () => { if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before using the database connection.'); };
   const live = () => dbConnections.liveConsoles, children = async row => await database.databaseExplorerChildren(row) ?? [];
@@ -586,6 +587,8 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     return scripts().runOn({ id: source.id, namespace: schemaOf(row, source) });
   }
 
+  const sqliteRename = createSqliteRename(vscode, database, { execute, withProgress, subscriptions });
+  const renameOptions = 'rocketbrain.database.sqlite.renameSearch';
   let preview;
   async function rename(item) {
     const row = selected(item), source = sourceOf(row), target = targetOf(row);
@@ -609,24 +612,39 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     }
     const target = typeof column === 'string' && column ? { family: source.family, kind: 'column', schema: own, name: column, table, tableKind: view ? 'view' : 'table' }
       : { family: source.family, kind: view ? 'view' : 'table', schema: own, name: table };
-    return renameTarget(source, target);
+    return renameTarget(source, target, undefined, file);
   }
-  async function renameTarget(whole, target, row) {
+  async function renameTarget(whole, target, row, file = vscode.window.activeTextEditor?.document.uri) {
     const source = inSchema(whole, target.schema), writer = await renamer(target, source.names, source.script);
+    const physical = target.kind === 'table' || target.kind === 'column' && target.tableKind === 'table';
+    const current = file?.scheme === 'file' && database.describeEditorFile?.(file)?.profileId === source.id ? file : undefined;
+    const scopes = source.family === 'sqlite' && physical && target.schema === 'main' ? sqliteRename.renameScopes(current, places.runnable()) : undefined;
     preview = writer;
     let answer;
-    try { answer = await execute('rocketbrain.desktop.renameObject', { kind: WORDS[target.kind] ?? target.type ?? target.kind, name: target.name ?? `${target.kind} #${target.number}`, preview: PREVIEW, ...source.family === 'mysql' && { source: source.name } }); }
+    try { answer = await execute('rocketbrain.desktop.renameObject', { kind: WORDS[target.kind] ?? target.type ?? target.kind, name: target.name ?? `${target.kind} #${target.number}`, preview: PREVIEW,
+      ...scopes && { scopes, search: memory?.get(renameOptions) }, ...source.family === 'mysql' && { source: source.name } }); }
     finally { if (preview === writer) preview = undefined; }
     if (!answer?.name) return { state: 'cancelled' };
     source.assertCurrent();
+    const rename = async options => {
+      trusted(); source.assertCurrent();
+      const result = await run(source, writer(answer.name), 'Rename', options);
+      if (result.state === 'applied' && row) await selectRenamed(row, answer.name).catch(() => undefined);
+      return result;
+    };
+    if (scopes) {
+      const scope = scopes.find(item => !item.off && item.id === (answer.scope ?? 'project'));
+      if (!scope) throw Error('Choose an available scope for this SQLite source.');
+      await memory?.update(renameOptions, { loaded: answer.loaded === true, comments: answer.comments !== false, text: answer.text !== false });
+      return sqliteRename.start({ source, target, current, scope, answer, rename });
+    }
     // The names of tables and columns also stand in the SQL files of the project, which speak to the source of Database Explorer.
-    const named = source.family === 'mysql' && !source.ofConsole && sources.front()?.id === source.id && target.schema === source.names.current && (target.kind === 'table' || target.kind === 'column' && target.tableKind === 'table');
+    const named = source.family === 'mysql' && !source.ofConsole && sources.front()?.id === source.id && target.schema === source.names.current && physical;
     const files = named && await renames().sourceRename({ kind: target.kind, database: target.schema, table: target.table ?? target.name, ...(target.kind === 'column' && { column: target.name }) }, answer.name).catch(() => undefined);
-    const result = await run(source, writer(answer.name), 'Rename');
+    const result = await rename();
     if (files && result.state === 'applied' && !await files.write()) {
       void vscode.window.showWarningMessage(`SQL files of the project still use the name '${target.name}'.`);
     }
-    if (result.state === 'applied' && row) await selectRenamed(row, answer.name).catch(() => undefined);
     return result;
   }
 
@@ -820,6 +838,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     viewDefinition: item => write('viewDefinition', item),
     copyDdl: async (item, items) => copy(madeText(await ddlOfAll(item, items))), copyOriginalDdl: async (item, items) => copy(madeText(await ddlOfAll(item, items, { original: true }))),
     ddlToConsole: async (item, items) => { const row = selected(item), text = madeText(await ddlOfAll(row, items, { toRun: true })); return newConsole(sourceOf(row), text); },
+    renameUsagesApply: sqliteRename.renameUsagesApply, renameUsagesClosed: sqliteRename.renameUsagesClosed,
     renamePreview: name => {
       if (!preview) return { error: 'The window was closed.' };
       try { return { text: statements(preview(String(name))) }; } catch (error) { return { error: error.message }; }
@@ -831,11 +850,11 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
 }
 
 // What these get is no row: a name in an editor, or a question of a window that is open.
-const NO_ROW = new Set(['modifyNamed', 'renameNamed', 'editDataNamed', 'newNamed', 'renamePreview', 'transfer', 'importIntoEditor', 'editorPreview', 'editorApply']);
+const NO_ROW = new Set(['modifyNamed', 'renameNamed', 'editDataNamed', 'newNamed', 'renamePreview', 'renameUsagesApply', 'renameUsagesClosed', 'transfer', 'importIntoEditor', 'editorPreview', 'editorApply']);
 
 function registerTreeObjects(context, vscode, dependencies) {
   const { database, dbConnections } = dependencies, generator = dependencies.generator ?? registerSqlGeneratorWindow(context, vscode, { memory: dependencies.memory });
-  const actions = createTreeObjects(vscode, { ...dependencies, generator });
+  const actions = createTreeObjects(vscode, { ...dependencies, generator, subscriptions: context.subscriptions });
   /** The command of an action on rows. It gets them as they are over the connection of their data source, see db/live-row.js. */
   function onRows(id, action) {
     const run = database.liveRows?.command(id, action); if (!run) return action;

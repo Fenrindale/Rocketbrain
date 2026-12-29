@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
+const { pathToFileURL, fileURLToPath } = require('node:url');
 const test = require('node:test');
 const { DatabaseSync } = require('node:sqlite');
 const { SchemaTree } = require('../src/db/database-explorer-tree');
@@ -105,11 +106,15 @@ async function explorer(t) {
   const editors = {}, opened = [], live = createLiveConsoles({ execute: vscode.commands.executeCommand, database: { openLiveTable: async (...values) => { opened.push(values[0]); return 'opened'; }, describeEditorFile: uri => editors[uri] }, sources: {}, sqliteTree: source, sqliteAdapter: adapter });
   let selected = [];
   const shown = [], scripts = { runOn: async target => { shown.push(target); return 'started'; } };
-  const generated = [], actions = createTreeObjects(vscode, { generator: { show: async target => { generated.push(target); return 'shown'; } }, scripts: () => scripts, dbConnections: { liveConsoles: live }, objectSources: {}, database: { describeEditorFile: uri => editors[uri], databaseExplorerChildren: row => tree.getChildren(row), selectedDatabaseExplorerItem: () => selected[0], selectedDatabaseExplorerItems: () => selected, revealDatabaseTreeItem: async row => { shown.push(row); } } });
+  const database = { describeEditorFile: uri => editors[uri], databaseExplorerChildren: row => tree.getChildren(row), selectedDatabaseExplorerItem: () => selected[0], selectedDatabaseExplorerItems: () => selected, revealDatabaseTreeItem: async row => { shown.push(row); } };
+  const memory = new Map(), providers = new Map();
+  vscode.workspace.registerTextDocumentContentProvider = (scheme, provider) => { providers.set(scheme, provider); return { dispose: () => providers.delete(scheme) }; };
+  const generated = [], actions = createTreeObjects(vscode, { generator: { show: async target => { generated.push(target); return 'shown'; } }, scripts: () => scripts, dbConnections: { liveConsoles: live }, objectSources: {}, database,
+    subscriptions: [], memory: { get: key => memory.get(key), update: (key, value) => { memory.set(key, value); } } });
   t.after(async () => { tree.dispose(); await fs.rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
   const all = async () => below(tree, (await tree.getChildren())[0]);
   const at = async (place, label) => (await all()).find(row => treePlace(row)?.place === place && (label === undefined || row.label === label));
-  return { editors, tree, vscode, actions, answers, ran, written, errors, opened, shown, generated, sql, all, at, select: rows => { selected = rows; }, console: () => console.replace(/\r/gu, '') };
+  return { editors, tree, vscode, actions, answers, ran, written, errors, opened, shown, generated, sql, all, at, folder, database, live, saved, providers, select: rows => { selected = rows; }, console: () => console.replace(/\r/gu, '') };
 }
 const names = sql => sql("select name from sqlite_master where name not like 'sqlite%' order by name").map(row => row.name);
 
@@ -513,6 +518,258 @@ test('Rename… of a table, view or column named in an editor of a SQLite source
   assert.deepEqual(await actions.renameNamed({ uri: 'file:///lite.sql', table: 'item' }), { state: 'cancelled' });
   await assert.rejects(actions.renameNamed({ uri: 'file:///lite.sql' }), /Put the caret on a table, view or column/u);
   await assert.rejects(actions.renameNamed({ uri: 'file:///other.sql', table: 'item' }), /Connect the data source/u);
+});
+
+// Real SQLite file and console files; the host keeps the edited versions in memory.
+async function renameProject(t) {
+  const env = await explorer(t), { vscode, answers, actions, editors, folder, database } = env;
+  const uriOf = fsPath => ({ scheme: 'file', fsPath, toString: () => pathToFileURL(fsPath).href });
+  const snapshots = new Map();
+  vscode.Uri = { parse: text => snapshots.get(text) ?? uriOf(fileURLToPath(text)), file: uriOf,
+    from(parts) {
+      const uri = { ...parts, toString: () => `${parts.scheme}:${parts.path}?${parts.query}` };
+      snapshots.set(String(uri), uri);
+      return uri;
+    } };
+  vscode.WorkspaceEdit = class {
+    edits = [];
+    replace(uri, range, text) { this.edits.push({ uri, range, text }); }
+  };
+  const docs = [], batches = [], warnings = [], previews = [];
+  const add = async (name, sql, kind, profileId = 'lite') => {
+    const uri = uriOf(path.join(folder, name));
+    await fs.writeFile(uri.fsPath, sql);
+    const document = { uri, languageId: name.endsWith('.sql') ? 'sql' : 'plaintext', version: 1, getText: () => sql,
+      positionAt: offset => offset, change(text) { this.version++; sql = text; } };
+    if (kind) editors[uri] = { kind, profileId };
+    docs.push(document);
+    return document;
+  };
+  const active = await add('console.sql', 'select box.label from box;\r\nselect * from box;', 'console');
+  const others = await add('different.sql', 'select box.label from box;', 'console', 'other');
+  const attached = await add('attached.sql', 'select label from box;', 'query');
+  const another = await add('another.sql', 'select * from box;', 'console');
+  database.consoleFilesOf = async () => [another.uri.fsPath];
+  database.attachedSqlFiles = () => [[String(attached.uri), 'lite']];
+  vscode.workspace.textDocuments = [active, others];
+  vscode.window.activeTextEditor = { document: active };
+  vscode.workspace.getWorkspaceFolder = () => ({});
+  vscode.workspace.findFiles = async () => docs.map(doc => doc.uri);
+  vscode.workspace.openTextDocument = async uri => uri.scheme === 'file' ? docs.find(doc => String(doc.uri) === String(uri)) :
+    { uri, getText: () => env.providers.get(uri.scheme).provideTextDocumentContent(uri) };
+  vscode.window.showWarningMessage = text => warnings.push(text);
+  vscode.workspace.applyEdit = async edit => {
+    batches.push(edit.edits);
+    for (const { uri, range, text } of edit.edits.toReversed()) {
+      const doc = docs.find(item => String(item.uri) === String(uri)), before = doc.getText();
+      doc.change(before.slice(0, range.start) + text + before.slice(range.end));
+    }
+    return true;
+  };
+  answers['rocketbrain.desktop.findUsagesWindow'] = request => { previews.push(request); };
+  const start = (options = {}, column) => {
+    answers['rocketbrain.desktop.renameObject'] = { name: column ? 'title' : 'crate', scope: 'current', preview: true, ...options };
+    return actions.renameNamed({ uri: String(active.uri), table: 'box', column });
+  };
+  const apply = left => actions.renameUsagesApply(previews.at(-1).id, left);
+  return { ...env, add, start, apply, active, others, attached, another, previews, batches, warnings };
+}
+
+test('SQLite Rename previews only this source, lets a line stay excluded, and leaves text, aliases and other consoles alone', async t => {
+  const { start, apply, active, others, attached, another, add, batches, previews, sql, ran } = await renameProject(t);
+  active.change("select box.label from box;\r\nselect * from box;\r\nselect 'box'; -- box");
+  const note = await add('note.txt', 'box');
+  const sample = await add('sample.sql', 'select * from box; -- box');
+  const answer = await start({ scope: 'project', text: true, comments: true, preview: false });
+  assert.deepEqual(answer, { state: 'preview', found: 10, skipped: 0 });
+  const request = ran.find(([id]) => id === 'rocketbrain.desktop.renameObject')[1];
+  assert.deepEqual(request.scopes.filter(item => !item.off).map(item => item.id), ['project', 'scratches', 'open', 'current']);
+  const preview = previews[0];
+  assert.equal(preview.caption, 'Table to be renamed to crate');
+  assert.equal(preview.detail, 'main [shop.sqlite]');
+  assert.equal(preview.places.filter(item => item.type === 'Usage in comments').length, 2);
+  assert.equal(preview.places.some(item => item.uri === String(others.uri)), false);
+  assert.equal(preview.places.filter(item => item.note).length, 5);
+  assert.deepEqual(sql('select label from box').map(row => row.label), ['seen']);
+  const left = preview.places.filter(place => place.line === 2);
+  assert.equal(left.length, 1);
+  assert.deepEqual(await apply(left), { state: 'applied' });
+  assert.deepEqual([batches.length, batches[0].length], [1, 4]);
+  assert.equal(active.getText(), "select crate.label from crate;\r\nselect * from box;\r\nselect 'box'; -- box");
+  assert.equal(another.getText(), 'select * from crate;');
+  assert.equal(attached.getText(), 'select label from crate;');
+  assert.equal(others.getText(), 'select box.label from box;');
+  assert.equal(note.getText(), 'box');
+  assert.equal(sample.getText(), 'select * from box; -- box');
+  assert.deepEqual(sql('select label from labels').map(row => row.label), ['seen']);
+  await assert.rejects(apply(), /out of date/);
+});
+
+test('SQLite Rename Current File keeps a dependent view and strings, Cancel and stale previews write nothing', async t => {
+  const { start, apply, actions, active, attached, previews, sql } = await renameProject(t);
+  active.change("select label from box where label <> 'label'; -- label");
+  await start({ comments: true }, 'label');
+  assert.equal(previews[0].places.length, 4);
+  actions.renameUsagesClosed({ id: previews[0].id });
+  await assert.rejects(apply(), /out of date/);
+  assert.deepEqual(sql('select label from labels').map(row => row.label), ['seen']);
+  assert.deepEqual(await start({ comments: false, preview: false }, 'label'), { state: 'applied' });
+  assert.equal(active.getText(), "select title from box where title <> 'label'; -- label");
+  assert.equal(attached.getText(), 'select label from box;');
+  assert.deepEqual(sql('select title from labels').map(row => row.title), ['seen']);
+});
+
+test('loaded sources shows read-only views and triggers only in Project Files; SQLite propagates the rename', async t => {
+  const { start, apply, ran, previews, actions, providers, vscode, sql, batches } = await renameProject(t);
+  await start({ loaded: true }, 'label');
+  assert.deepEqual(previews[0].places.map(place => place.type), ['Usage in Database Consoles']);
+  actions.renameUsagesClosed({ id: previews[0].id });
+  const project = { loaded: true, scope: 'project' };
+  await start(project, 'label');
+  assert.deepEqual(ran.filter(([command]) => command === 'rocketbrain.desktop.renameObject')[1][1].search, { loaded: true, comments: true, text: true });
+  const [trigger, view] = previews.at(-1).places;
+  assert.deepEqual([trigger.type, view.type], ['Usage in Triggers', 'Usage in Views']);
+  const uri = vscode.Uri.parse(view.uri), content = () => providers.get(uri.scheme).provideTextDocumentContent(uri);
+  assert.match(content(), /create view labels as select label from box/iu);
+  await assert.rejects(apply([view]), /SQLite maintains/);
+  assert.equal(content(), undefined);
+  await start(project, 'label');
+  sql("drop trigger item_seen; create trigger item_seen after insert on item begin update box set label = 'new'; end;");
+  await assert.rejects(apply(), /schema changed/);
+  await start(project, 'label');
+  assert.deepEqual(await apply(), { state: 'applied' });
+  assert.ok(batches[0].every(edit => edit.uri.scheme === 'file'));
+  assert.match(sql("select sql from sqlite_schema where name='item_seen'")[0].sql, /set title =/iu);
+  assert.equal(sql('select title from labels')[0].title, 'seen');
+});
+
+test('Changes Detected reruns at new offsets, cancels, or continues with only unchanged files', async t => {
+  const { start, apply, answers, active, another, previews, sql, batches } = await renameProject(t);
+  await start({ scope: 'scratches' });
+  const prompt = 'rocketbrain.desktop.renameChanges';
+  active.change('select 1;\nselect * from box;');
+  assert.deepEqual(await apply(), { state: 'cancelled' });
+  assert.deepEqual(sql('select label from box').map(row => row.label), ['seen']);
+  await start({ scope: 'scratches' });
+  answers[prompt] = 'rerun';
+  active.change('select 1;\n\nselect * from box;');
+  assert.equal((await apply()).state, 'preview');
+  assert.equal(previews.at(-1).places.find(item => item.uri === String(active.uri)).line, 3);
+  active.change('select * from box; -- keep');
+  answers[prompt] = 'continue';
+  assert.equal((await apply()).state, 'applied');
+  assert.equal(active.getText(), 'select * from box; -- keep');
+  assert.equal(another.getText(), 'select * from crate;');
+  assert.equal(batches[0].length, 1);
+});
+
+test('SQLite rejects changed schemas, profiles, and stale console bindings before applying a preview', async t => {
+  const { start, apply, active, saved, editors, sql, batches } = await renameProject(t);
+  await start();
+  sql('alter table box add column extra int;');
+  await assert.rejects(apply(), /schema changed/);
+  await start();
+  editors[active.uri].profileId = 'other';
+  assert.equal((await apply()).state, 'cancelled');
+  editors[active.uri].profileId = 'lite';
+  await start();
+  saved[0].revision = 'r2';
+  await assert.rejects(apply(), /source changed/);
+  assert.equal(batches.length, 0);
+  assert.equal(sql('select * from box').length, 1);
+});
+
+test('Explorer Rename handles only open files in scope and refuses a replaced database even with the same schema', async t => {
+  const { actions, answers, apply, active, another, attached, others, previews, sql, at, vscode, folder } = await renameProject(t);
+  const file = path.join(folder, 'shop.sqlite');
+  vscode.window.tabGroups = { all: [{ tabs: [attached, others].map(doc => ({ input: { uri: doc.uri } })) }] };
+  answers['rocketbrain.desktop.renameObject'] = { name: 'crate', preview: true, scope: 'open' };
+  assert.equal((await actions.rename(await at('table', 'box'))).state, 'preview');
+  const files = new Set(previews.at(-1).places.map(place => place.uri));
+  assert.deepEqual(files, new Set([String(active.uri), String(attached.uri)]));
+  assert.ok(!files.has(String(another.uri)));
+  await fs.rename(file, file + '.old');
+  await fs.copyFile(file + '.old', file);
+  await assert.rejects(apply(), /schema changed/);
+  assert.equal(sql('select label from box')[0].label, 'seen');
+  assert.equal(attached.getText(), 'select label from box;');
+});
+
+test('a busy or rebound SQL file cannot receive edits after an SQLite rename preview', async t => {
+  const { start, apply, active, attached, previews, answers, sql, database, batches } = await renameProject(t);
+  let busy = true, revision = 1;
+  database.sqlActionContext = document => ({ edit: true, run: document !== attached || !busy, profile: 'lite', profileRevision: revision });
+  const result = await start({ scope: 'project', preview: false });
+  assert.equal(result.state, 'preview');
+  assert.equal(result.skipped, 1);
+  assert.ok(previews[0].places.every(place => place.uri !== String(attached.uri)));
+  busy = false;
+  revision++;
+  answers['rocketbrain.desktop.renameChanges'] = 'continue';
+  assert.equal((await apply()).state, 'applied');
+  assert.equal(sql('select label from crate')[0].label, 'seen');
+  assert.match(active.getText(), /from box/);
+  assert.equal(batches.length, 0);
+});
+
+test('SQLite Rename rolls back a real DDL error and keeps a previewed console intact', async t => {
+  const { start, apply, active, sql, batches, errors } = await renameProject(t);
+  const text = active.getText();
+  await start({ name: 'item_note' }); // An index, not a table or view in the catalog.
+  assert.deepEqual(await apply(), { state: 'rejected' });
+  assert.match(errors.at(-1), /already.*index.*item_note/i);
+  assert.equal(sql('select label from box')[0].label, 'seen');
+  assert.equal(active.getText(), text);
+  assert.equal(batches.length, 0);
+});
+
+test('SQLite Rename checks the schema under the write lock and rolls back when the source changes before commit', async t => {
+  const { start, apply, active, live, sql, batches, errors, saved } = await renameProject(t);
+  const run = live.run, text = active.getText();
+  await start();
+  live.run = (...args) => {
+    sql('alter table box add column added int;');
+    return run(...args);
+  };
+  assert.equal((await apply()).state, 'rejected');
+  assert.match(errors.at(-1), /schema changed/);
+  assert.equal(sql('select added from box')[0].added, null);
+  await start();
+  live.run = (item, statements, options) => run(item, statements, { ...options,
+    async checkSqlite(connection, signal) {
+      assert.equal(connection.state().inTransaction, true);
+      await options.checkSqlite(connection, signal);
+      const alter = connection.run;
+      connection.run = async (...args) => {
+        const result = await alter(...args);
+        saved[0].revision = 'r2';
+        return result;
+      };
+    }
+  });
+  assert.equal((await apply()).state, 'rejected');
+  assert.match(errors.at(-1), /source changed/);
+  assert.equal(sql('select label from box')[0].label, 'seen');
+  assert.equal(batches.length, 0);
+  assert.equal(active.getText(), text);
+});
+
+test('a failed SQLite change keeps all files; editing during a successful change never replays stale offsets', async t => {
+  const { start, apply, active, live, sql, batches, warnings, errors } = await renameProject(t);
+  const run = live.run;
+  live.run = async () => ({ completed: 0, failure: Error('database is locked') });
+  await start();
+  assert.deepEqual(await apply(), { state: 'rejected' });
+  assert.deepEqual(errors, ['database is locked']);
+  assert.equal(batches.length, 0);
+  assert.equal(sql('select * from box').length, 1);
+  live.run = async (...args) => { const result = await run(...args); active.change('-- changed'); return result; };
+  await start();
+  assert.deepEqual(await apply(), { state: 'applied', files: 'unchanged' });
+  assert.equal(sql('select * from crate').length, 1);
+  assert.equal(batches.length, 0);
+  assert.equal(active.getText(), '-- changed');
+  assert.match(warnings[0], /could not be updated/);
 });
 
 // docs/desktop-04810-console-own-source.md; on two real servers in console-own-source.integration.test.js.

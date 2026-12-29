@@ -11,4 +11,28 @@ function createSqliteSource({ file, existing = false, open = openSqliteConnectio
   return { engine: 'sqlite', dialect: 'sqlite', database: 'main', switches: null, connect, close: async () => {} };
 }
 
-module.exports = { createSqliteSource };
+// Keep the last check of a reviewed schema and its DDL on one connection.
+// A console would be able to reconnect after losing the write lock.
+async function changeSqliteSchema(source, statements, { checkSqlite, guard, signal }) {
+  let connection;
+  try {
+    guard();
+    connection = await source.connect({ readOnly: false, signal });
+    await connection.run('BEGIN IMMEDIATE', { signal });
+    await checkSqlite(connection, signal);
+    for (const sql of statements) {
+      guard();
+      signal.throwIfAborted();
+      await connection.run(sql, { signal });
+    }
+    guard();
+    signal.throwIfAborted();
+    await connection.commit();
+    return { completed: statements.length, attempted: true };
+  } catch (failure) {
+    if (connection?.state().inTransaction) await connection.rollback().catch(() => {});
+    return { completed: 0, attempted: !!connection, failure };
+  } finally { await connection?.close(); }
+}
+
+module.exports = { createSqliteSource, changeSqliteSchema };

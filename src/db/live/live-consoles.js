@@ -2,7 +2,7 @@
 
 const { LiveConsoleService } = require('./console-service');
 const { runStatements } = require('../run-statements');
-const { createSqliteSource } = require('./sqlite-source');
+const { createSqliteSource, changeSqliteSchema } = require('./sqlite-source');
 const { notConnected } = require('../row-source');
 const { sharedAttempt } = require('../source-queue');
 const { dialectOf } = require('./jdbc-source');
@@ -170,9 +170,14 @@ function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdap
     database.assertNoOpenWork?.(item.id, statements);
     const connect = await connector(item);
     if (!connect) throw Error(`Connect ${item.name} in Database Explorer first.`);
-    const service = new LiveConsoleService(connect());
     let outcome;
-    try { outcome = await runStatements(service, statements, options); } finally { await service.dispose(); }
+    if (options?.checkSqlite) {
+      if (item.engine !== 'sqlite') throw Error('Select a SQLite source.');
+      outcome = await changeSqliteSchema(connect(), statements, options);
+    } else {
+      const service = new LiveConsoleService(connect());
+      try { outcome = await runStatements(service, statements, options); } finally { await service.dispose(); }
+    }
     if (item.engine === 'sqlite') changed(item, { schema: true }); else if (outcome.attempted) await refresh(item);
     return outcome;
   }

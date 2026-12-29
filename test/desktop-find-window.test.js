@@ -165,6 +165,17 @@ test('the preview of a refactoring names every declaration and hands the exclude
   await refactor(); await page.waitForTimeout(30); assert.deepEqual(view.calls.at(-1), ['run', 'x.apply', '3'], 'nothing was excluded');
   await view.run('findUsagesWindow', usages, true); await page.waitForTimeout(60); await page.keyboard.press('Delete'); await page.waitForTimeout(30);
   await refactor(); await page.waitForTimeout(30); assert.deepEqual(view.calls.at(-1), ['run', 'x.apply', '3', [{ uri, line: 4, column: 24, endLine: 4, endColumn: 28 }]]);
+  const sql = { ...usages, id: 'sqlite-rename', closed: 'x.discard' };
+  await view.run('findUsagesWindow', sql, true); await page.waitForTimeout(60);
+  await page.keyboard.press('Control+x'); await page.waitForTimeout(30);
+  await refactor(); await page.waitForTimeout(30);
+  assert.deepEqual(view.calls.at(-1), ['run', 'x.apply', '3', [{ uri, line: 4, column: 24, endLine: 4, endColumn: 28 }]]);
+  assert.equal(view.calls.some(call => call[1] === 'x.discard'), false);
+  for (const name of ['Cancel', 'Close Tab']) {
+    await view.run('findUsagesWindow', sql, true); await page.waitForTimeout(60);
+    await page.getByRole('button', { name, exact: true }).click(); await page.waitForTimeout(30);
+    assert.deepEqual(view.calls.slice(-2), [['run', 'x.discard', { id: 'sqlite-rename' }], ['hide']]);
+  }
 });
 
 test('Words in files that are not code have their own heading, the window goes away with its last tab, and nothing found is said beside the button', options, async t => {

@@ -444,8 +444,13 @@ export function createFindWindow(host: FindHost, view: FindView, popup: (start: 
 		const closed = new Set<string>(), excluded = new Set<FindPlace>(), own = gitPart(document, 'div', 'rb-fw-tab'), side = gitPart(document, 'div', 'rb-gitw-side'), body = gitPart(document, 'div', 'rb-fw-body'), left = gitPart(document, 'div', 'rb-fw-left'), right = gitPart(document, 'div', 'rb-fw-right'), foot = gitPart(document, 'div', 'rb-fw-foot');
 		const note = gitPart(document, 'div', 'rb-fw-note'), include = gitPart(document, 'button', 'rb-fw-link', 'Include them'); let noteTimer = 0;
 		include.type = 'button'; include.addEventListener('click', () => { if (query) { query = { ...query, settings: true }; void load().then(() => tree.node.focus()).catch(host.say); } });
-		note.append(gitPart(document, 'span', 'codicon codicon-search'), gitPart(document, 'span', '', 'The settings files of the project were left out.'), include); note.hidden = true; note.setAttribute('role', 'status');
-		const tell = (skipped: boolean) => { const view = document.defaultView!; view.clearTimeout(noteTimer); note.hidden = !skipped; if (skipped) noteTimer = view.setTimeout(() => { note.hidden = true; }, 10000); };
+		const message = gitPart(document, 'span', '');
+		note.append(gitPart(document, 'span', 'codicon codicon-search'), message, include); note.hidden = true; note.setAttribute('role', 'status');
+		const tell = (skipped: boolean, details?: string) => {
+			const view = document.defaultView!; view.clearTimeout(noteTimer); note.hidden = !skipped && !details;
+			message.textContent = details || 'The settings files of the project were left out.'; include.hidden = !skipped;
+			if (skipped) noteTimer = view.setTimeout(() => { note.hidden = true; }, 10000);
+		};
 		const placesOf = (row: GitTreeRow | undefined) => (row?.data as FindPlace[] | undefined) ?? [], leaf = (row: GitTreeRow | undefined) => row && !row.rows && placesOf(row).length > 0 ? row : undefined;
 		const picked = () => [...new Set(tree.picked().flatMap(placesOf))];
 		const open = (how?: { split?: boolean; keep?: boolean }) => { const [place] = picked(); if (place) void host.open(place, how).catch(host.say); };
@@ -465,7 +470,14 @@ export function createFindWindow(host: FindHost, view: FindView, popup: (start: 
 			const walk = (list: GitTreeRow[], isTop: boolean) => { for (const row of list) if (row.rows) { if (opening === 'first' ? !isTop : row.file !== undefined) { if (!first || opening === 'first') closed.add(row.key); first = false; } walk(row.rows, false); } }; walk(rows, true);
 		};
 		const exclude = () => { const list = picked(), out = list.every(place => excluded.has(place)); for (const place of list) if (out) excluded.delete(place); else excluded.add(place); draw(tree.picked()[0]?.key); };
-		const remove = (list = picked()) => { if (!found || !list.length) return; const gone = new Set(list), all = leaves(), at = all.findIndex(row => placesOf(row).some(place => gone.has(place))); found.places = found.places.filter(place => !gone.has(place)); const next = all.slice(at + 1).find(row => placesOf(row).some(place => !gone.has(place))) ?? all.slice(0, Math.max(0, at)).at(-1); draw(next?.key); };
+		const remove = (list = picked()) => {
+			if (!found || !list.length) return;
+			// Removing a usage from a refactoring preview also leaves it out of the edit.
+			if (usages?.actions) for (const place of list) excluded.add(place);
+			const gone = new Set(list), all = leaves(), at = all.findIndex(row => placesOf(row).some(place => gone.has(place)));
+			found.places = found.places.filter(place => !gone.has(place));
+			const next = all.slice(at + 1).find(row => placesOf(row).some(place => !gone.has(place))) ?? all.slice(0, Math.max(0, at)).at(-1); draw(next?.key);
+		};
 		const next = (step: 1 | -1) => { const all = leaves(), [row] = tree.picked(), at = all.findIndex(item => item === row || item.key === row?.key), to = at < 0 ? all[step > 0 ? 0 : all.length - 1] : all[at + step]; if (!to) return; reveal(to.key); tree.select(to.key); open({ keep: true }); };
 		const text = () => { const out: string[] = []; const walk = (list: GitTreeRow[], level: number) => { for (const row of list) { out.push(`${'    '.repeat(level)}${row.pieces ? row.pieces.map(piece => piece.text).join('') : row.text}${row.detail ? `  (${row.detail})` : ''}`); if (row.rows) walk(row.rows, level + 1); } }; walk(rows, 0); return out.join('\n') + '\n'; };
 		const group = (name: keyof FindGrouping) => { const value = !view.grouping[name]; view.grouping[name] = value; if (value && name === 'directory') view.grouping.package = false; if (value && name === 'package') view.grouping.directory = false; save(); for (const tab of tabs) tab.show(); };
@@ -495,7 +507,7 @@ export function createFindWindow(host: FindHost, view: FindView, popup: (start: 
 		side.append(refresh, up, down, gearLine, gear, gitPart(document, 'hr'), button('eye', 'Group By', '', made => { const at = made.getBoundingClientRect(); host.menu({ x: at.right + 2, y: at.top }, 'Group By', grouping()); }), ...toggles, button('expand-all', 'Expand All', '', () => all(false)), button('collapse-all', 'Collapse All', '', () => all(true)), gitPart(document, 'hr'), eye); const folding = gitFoldBar(document, side, host.menu);
 		const change = (label: string, title: string, run: () => void) => { const made = gitPart(document, 'button', 'rb-dialog-button', label); made.type = 'button'; made.title = title; made.addEventListener('click', run); return made; };
 		const changing = [change('Replace All', 'Alt+Shift+Enter', () => void replace().catch(host.say)), change('Replace', 'Alt+Enter', () => void replace(picked()).catch(host.say))], enter = gitPart(document, 'span', 'rb-fd-key', 'Alt+Enter');
-		const act = (action: FindAction) => { const left = [...excluded].map(({ uri, line, column, endLine, endColumn }) => ({ uri, line, column, endLine, endColumn })); if (!action.keep) close(tab); if (action.command) void host.act(action, left).catch(host.say); };
+		const act = (action: FindAction) => { const left = [...excluded].map(({ uri, line, column, endLine, endColumn }) => ({ uri, line, column, endLine, endColumn })); if (!action.keep) close(tab, !!action.command); if (action.command) void host.act(action, left).catch(host.say); };
 		// The buttons below the tree: Replace, or those that came with the usages.
 		const dress = () => { const own = usages?.actions; for (const item of toggles) item.hidden = !usages; folding.fit(); refresh.hidden = !!own; gear.hidden = gearLine.hidden = !!own && !own.some(action => action.again); foot.hidden = own ? !own.length : query?.replace === undefined; foot.replaceChildren(...own ? own.map(action => change(action.label, '', () => act(action))) : [...changing, enter]); };
 		left.append(tree.node); body.append(left, line, right); const main = gitPart(document, 'div', 'rb-fw-main'); main.append(body, foot, note); own.append(side, main); arrange();
@@ -510,6 +522,7 @@ export function createFindWindow(host: FindHost, view: FindView, popup: (start: 
 			else if (usages) { const shown = usages, tables = shown.places.length > 0 && shown.places.every(place => place.table), filled = tables ? shown.places.map(place => ({ ...place, text: place.table!.name, from: 0, to: 0 })) : await host.fill(shown.places); if (asked.signal.aborted) return; const types = new Map(shown.places.map(place => [`${place.uri}:${place.line}:${place.column}`, { type: place.type, nonCode: place.nonCode, note: place.note, unit: place.unit, access: place.access }])); found = { also: shown.also, icon: shown.icon, title: shown.title, caption: shown.caption, name: shown.name, detail: shown.detail, where: shown.where, heading: shown.heading, access: shown.access, places: filled.map(place => ({ ...place, ...types.get(`${place.uri}:${place.line}:${place.column}`) })), more: false, usages: true }; }
 			if (!found) return; const { places } = found; groups = places.some(place => place.table) ? {} : await host.groups([...new Set(places.map(place => place.uri))]).catch(() => ({})); if (asked.signal.aborted) return;
 			const owners = host.mode() === 'java' ? await host.owners(places).catch(() => []) : []; if (asked.signal.aborted) return; places.forEach((place, index) => { place.within = owners[index]; });
+			if (usages?.actions && usages.notes?.length) tell(false, usages.notes.join(' '));
 			excluded.clear(); dress(); fold(); draw(); hint.hidden = found.places.length > 0;
 		};
 		const rerun = async () => { if (usages?.actions) return; if (usages) await host.usagesAgain(usages, false); else await load(); };
@@ -522,7 +535,14 @@ export function createFindWindow(host: FindHost, view: FindView, popup: (start: 
 
 	const select = (tab: FindTab | undefined) => { active = tab; node.replaceChildren(tab ? tab.node : blank); if (tab) tab.show(); drawTabs(); };
 	// The focus was in the closed tab: it goes on to the one shown in its place.
-	const close = (tab: FindTab) => { const index = tabs.indexOf(tab), held = tab.node.contains(document.activeElement); if (index < 0) return; tabs.splice(index, 1); tab.dispose(); const own = usageTabs.get(tab); if (own && !own.actions) host.usagesClosed?.(own.id, own); if (active === tab) select(tabs[Math.min(index, tabs.length - 1)]); else drawTabs(); if (held) active?.focus(); if (!tabs.length) host.hideWindow?.(); };
+	const close = (tab: FindTab, acting = false) => {
+		const index = tabs.indexOf(tab), held = tab.node.contains(document.activeElement); if (index < 0) return;
+		tabs.splice(index, 1); tab.dispose();
+		const own = usageTabs.get(tab);
+		if (own && (!own.actions || own.closed && !acting)) host.usagesClosed?.(own.id, own);
+		if (active === tab) select(tabs[Math.min(index, tabs.length - 1)]); else drawTabs();
+		if (held) active?.focus(); if (!tabs.length) host.hideWindow?.();
+	};
 	const drawTabs = () => {
 		if (!strip) return; const element = (className: string, label: string) => { const button = gitPart(document, 'button', className); button.type = 'button'; button.title = label; button.setAttribute('aria-label', label); return button; };
 		strip.replaceChildren(...tabs.map(tab => {
@@ -535,7 +555,11 @@ export function createFindWindow(host: FindHost, view: FindView, popup: (start: 
 	const pin = (tab: FindTab) => { tab.pinned = !tab.pinned; drawTabs(); };
 	const open = async (query: FindQuery | undefined, usages: FindUsages | undefined, newTab: boolean) => {
 		const before = usages ? tabs.find(tab => usageTabs.get(tab)?.id === usages.id) : undefined, reuse = before ?? (newTab || active?.owner || active?.pinned || usages && !usages.actions && view.usagesInNewTab ? undefined : active);
-		if (reuse) { reuse.same(query, usages); if (usages) usageTabs.set(reuse, usages); else usageTabs.delete(reuse); select(reuse); } else { const tab = create(query, usages); tabs.push(tab); if (usages) usageTabs.set(tab, usages); select(tab); }
+		if (reuse) {
+			const old = usageTabs.get(reuse);
+			if (old?.actions && old.closed && old.id !== usages?.id) host.usagesClosed?.(old.id, old);
+			reuse.same(query, usages); if (usages) usageTabs.set(reuse, usages); else usageTabs.delete(reuse); select(reuse);
+		} else { const tab = create(query, usages); tabs.push(tab); if (usages) usageTabs.set(tab, usages); select(tab); }
 		await host.showWindow();
 	};
 	const migration = async (request: TypeMigrationRequest) => {

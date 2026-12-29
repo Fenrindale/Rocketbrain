@@ -143,25 +143,34 @@ export function showStatements(host: GitDialogHost, request: StatementsRequest):
 }
 
 /** `preview(name)` gives the statements for a new name. */
-export interface ObjectRenameRequest { kind: string; name: string; source?: string }
-export function showObjectRename(host: GitDialogHost, request: ObjectRenameRequest, preview: (name: string) => Promise<string>): Promise<{ name: string } | undefined> {
+interface RenameScope { id: string; label: string; off?: boolean }
+interface RenameSearch { loaded?: boolean; comments?: boolean; text?: boolean }
+interface RenameAnswer extends RenameSearch { name: string; scope?: string; preview?: boolean }
+export interface ObjectRenameRequest { kind: string; name: string; source?: string; scopes?: RenameScope[]; search?: RenameSearch }
+export function showObjectRename(host: GitDialogHost, request: ObjectRenameRequest, preview: (name: string) => Promise<string>): Promise<RenameAnswer | undefined> {
 	const document = host.root.ownerDocument;
-	return gitDialog<{ name: string }>(host, { title: request.source ? `Rename [${request.source}]` : 'Rename', width: 427, ok: 'Refactor', help: true }, (body, frame) => {
+	return gitDialog<RenameAnswer>(host, { title: request.source ? `Rename [${request.source}]` : 'Rename', width: 427, ok: 'Refactor', help: true }, (body, frame) => {
 		const name = gitInput(document, request.name, 'New name'), options = gitPart(document, 'div', 'rb-dbd-rename-options'), statements = previewText(document, 'Preview'), later = gitPart(document, 'button', 'rb-dialog-button', 'Preview');
 		body.classList.add('rb-dbd-rename');
-		// The definitions of other objects and the text of files are not searched, so these say what is done and cannot be changed.
-		const loaded = gitChoice(document, 'checkbox', 'Search in loaded sources', false), comments = gitChoice(document, 'checkbox', 'Search in comments and strings', false), occurrences = gitChoice(document, 'checkbox', 'Search for text occurrences', false);
-		for (const box of [loaded, comments, occurrences]) box.input.disabled = true;
+		const search = !!request.scopes?.length;
+		const loaded = gitChoice(document, 'checkbox', 'Search in loaded sources', search && request.search?.loaded === true), comments = gitChoice(document, 'checkbox', 'Search in comments and strings', search && request.search?.comments !== false), occurrences = gitChoice(document, 'checkbox', 'Search for text occurrences', search && request.search?.text !== false);
+		loaded.input.disabled = comments.input.disabled = occurrences.input.disabled = !search;
 		options.append(loaded.row, occurrences.row, comments.row);
-		const scope = gitPart(document, 'select', 'rb-dialog-input'), files = gitPart(document, 'option', '', 'Project Files');
-		scope.append(files); scope.disabled = true; scope.setAttribute('aria-label', 'Scope');
+		const scope = gitPart(document, 'select', 'rb-dialog-input');
+		for (const item of request.scopes ?? [{ id: 'project', label: 'Project Files' }]) {
+			const option = gitPart(document, 'option', '', item.label);
+			option.value = item.id; option.disabled = item.off === true; option.selected = item.id === 'project'; scope.append(option);
+		}
+		scope.disabled = !search; scope.setAttribute('aria-label', 'Scope');
 		const place = gitPart(document, 'div', 'rb-pd-scope'), more = gitPart(document, 'button', 'rb-dialog-button rb-pd-more', '…'), field = gitField(document, `Rename ${request.kind} '${request.name}' and its usages to:`, name);
 		place.append(gitPart(document, 'span', '', 'Scope:')); more.type = 'button'; more.disabled = true; more.setAttribute('aria-label', 'Choose a scope'); field.classList.add('rb-dbd-stacked');
 		later.type = 'button'; later.disabled = true; frame.accept.after(later);
+		const read = (): RenameAnswer => ({ name: name.value.trim(), ...search ? { scope: scope.value, loaded: loaded.input.checked, comments: comments.input.checked, text: occurrences.input.checked } : {} });
+		later.addEventListener('click', () => { if (search && !later.disabled) frame.finish({ ...read(), preview: true }); });
 		let asked = 0;
 		const check = async () => {
 			const now = ++asked, next = name.value.trim(), same = !next || next === request.name;
-			frame.accept.disabled = true;
+			frame.accept.disabled = later.disabled = true;
 			frame.say(same ? 'Nothing to rename' : undefined);
 			if (same) { statements.value = ''; return; }
 			let text = '', problem: string | undefined;
@@ -169,11 +178,12 @@ export function showObjectRename(host: GitDialogHost, request: ObjectRenameReque
 			// An answer for a name that was typed over is too late.
 			if (now !== asked) return;
 			statements.value = text; frame.say(problem); frame.accept.disabled = Boolean(problem) || !text;
+			later.disabled = !search || frame.accept.disabled;
 		};
 		name.addEventListener('input', () => { void check(); });
 		void check();
 		body.append(field, options, place, line(document, scope, more), previewPart(document, statements, false), statements);
-		return { focus: name, read: () => ({ name: name.value.trim() }) };
+		return { focus: name, read };
 	});
 }
 
@@ -353,12 +363,24 @@ export function connectDatabaseDialogs(workbench: DatabaseDialogsWorkbench): voi
 	});
 	// `preview` names the command of the extension that writes the statements for a name.
 	workbench.command('rocketbrain.desktop.renameObject', async request => {
-		const { kind, name, preview, source } = record(request);
+		const { kind, name, preview, source, scopes, search } = record(request);
 		if (dialogs.closeDialog || !text(kind) || !text(name) || !text(preview)) return undefined;
-		return showObjectRename(host, { kind: text(kind)!, name: text(name)!, source: text(source) }, async next => {
+		const list = Array.isArray(scopes) ? scopes.filter((item): item is RenameScope => !!text(record(item).id) && !!text(record(item).label)) : undefined;
+		const saved = record(search);
+		return showObjectRename(host, { kind: text(kind)!, name: text(name)!, source: text(source), scopes: list?.length ? list : undefined,
+			search: { loaded: saved.loaded === true, comments: saved.comments !== false, text: saved.text !== false } }, async next => {
 			const answer = record(await workbench.run(text(preview)!, next));
 			if (text(answer.error)) throw Error(text(answer.error));
 			return text(answer.text) ?? '';
+		});
+	});
+	workbench.command('rocketbrain.desktop.renameChanges', () => {
+		if (dialogs.closeDialog) return undefined;
+		return gitDialog<'rerun' | 'continue'>(host, { title: 'Changes Detected', width: 470, mark: 'warning', ok: 'Rerun Search',
+			text: 'Files have changed since the search. Run the search again to review them. Continue will rename the database object and update only unchanged files.' }, (body, frame) => {
+			const proceed = gitPart(body.ownerDocument, 'button', 'rb-dialog-button', 'Continue');
+			proceed.type = 'button'; frame.accept.after(proceed); proceed.addEventListener('click', () => frame.finish('continue'));
+			return { focus: frame.accept, read: () => 'rerun' };
 		});
 	});
 	// Evaluate Expression… of a console: `evaluate` names the command of the extension that answers an expression for the console `uri`.

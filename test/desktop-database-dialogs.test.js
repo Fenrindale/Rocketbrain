@@ -131,6 +131,41 @@ test('a window shows the statements it will run, for every choice in it', { skip
   assert.equal(await answer(), undefined);
 });
 
+test('SQLite Rename enables scope, search options and Preview only for a valid new name', { skip: runtime.skip }, async t => {
+  const { page, dialog } = await open(t, { 'the.preview': { text: 'alter table crate rename column title to label;' } });
+  const ask = () => page.evaluate(() => {
+    window.answer = 'open';
+    void commands.renameObject({ kind: 'column', name: 'title', preview: 'the.preview',
+      scopes: [{ id: 'all', label: 'All Places', off: true }, { id: 'project', label: 'Project Files' }, { id: 'current', label: 'Current File' }]
+    }).then(value => { window.answer = value; });
+  });
+  const later = dialog.locator('.rb-dialog-actions button').filter({ hasText: /^Preview$/ });
+  await ask(); await dialog.waitFor();
+  assert.equal(await dialog.getByLabel('Scope', { exact: true }).inputValue(), 'project');
+  assert.deepEqual(await dialog.locator('input[type=checkbox]').evaluateAll(rows => rows.map(row => [row.checked, row.disabled])), [[false, false], [true, false], [true, false]]);
+  assert.ok(await later.isDisabled());
+  await page.keyboard.type('label');
+  await dialog.getByLabel('Scope', { exact: true }).selectOption('current');
+  await dialog.locator('input[type=checkbox]').first().check();
+  await dialog.locator('input[type=checkbox]').nth(1).uncheck();
+  await later.click(); await dialog.waitFor({ state: 'detached' });
+  assert.deepEqual(await page.evaluate(() => answer), { name: 'label', scope: 'current', loaded: true, comments: true, text: false, preview: true });
+  await ask(); await page.keyboard.type('label'); await page.keyboard.press('Enter'); await dialog.waitFor({ state: 'detached' });
+  assert.deepEqual(await page.evaluate(() => answer), { name: 'label', scope: 'project', loaded: false, comments: true, text: true });
+});
+
+test('Changes Detected offers a fresh search, continuing without stale edits, and cancellation', { skip: runtime.skip }, async t => {
+  const { page, dialog } = await open(t);
+  for (const [key, expected] of [['Enter', 'rerun'], ['Continue', 'continue'], ['Escape', undefined]]) {
+    await page.evaluate(() => { window.answer = 'open'; void commands.renameChanges().then(value => { window.answer = value; }); });
+    await dialog.waitFor();
+    assert.deepEqual(await dialog.locator('.rb-dialog-actions button').allTextContents(), ['Rerun Search', 'Continue', 'Cancel']);
+    if (key === 'Continue') await dialog.getByRole('button', { name: key }).click(); else await page.keyboard.press(key);
+    await dialog.waitFor({ state: 'detached' });
+    assert.equal(await page.evaluate(() => answer), expected);
+  }
+});
+
 test('Rename writes its statements while the name is typed', { skip: runtime.skip }, async t => {
   const { page, dialog, shot } = await open(t);
   await page.evaluate(() => { window.asked = []; commands.preview = undefined; });
