@@ -29,6 +29,7 @@ const tracked = [
   'src/vs/editor/common/model/indentationGuesser.ts',
   'src/vs/editor/common/model/pieceTreeTextBuffer/pieceTreeTextBuffer.ts',
   'src/vs/editor/common/model/textModel.ts',
+  'src/vs/editor/common/model/textModelStringEdit.ts',
   'src/vs/editor/common/services/modelService.ts',
   'src/vs/editor/common/viewModel/viewModelImpl.ts',
   'src/vs/editor/common/viewModel/viewModelLines.ts',
@@ -83,6 +84,7 @@ const tracked = [
   'src/vs/workbench/services/editor/common/customEditorLabelService.ts',
   'src/vs/workbench/services/keybinding/browser/keybindingService.ts',
   'src/vs/workbench/services/textfile/common/textFileEditorModel.ts',
+  'src/vs/workbench/services/textMate/browser/backgroundTokenization/textMateWorkerTokenizerController.ts',
   'src/vs/workbench/workbench.desktop.main.ts',
 ];
 const added = [

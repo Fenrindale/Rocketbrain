@@ -39,6 +39,30 @@ test('hints and commits stay with their lines while the text is edited', () => {
   assert.deepEqual(annotateMoved([0, 1, 2, 3], [change(1, 4, 3, 1, '')]), [0, 3]);
 });
 
+test('one line map serves all declarations of a reformatted file, through replacements and undo', () => {
+  const { visionLineMap } = module_.exports;
+  const edit = (startLineNumber, startColumn, endLineNumber, endColumn, text) => ({ range: { startLineNumber, startColumn, endLineNumber, endColumn }, text });
+  const changes = [edit(2, 2, 4, 1, '\r\n'), edit(4, 9, 5, 3, ''), edit(5, 8, 8, 1, '\n\n'), edit(8, 1, 8, 1, '\n'), edit(8, 6, 8, 9, '\n')];
+  const lines = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+  assert.deepEqual(lines.map(visionLineMap(changes.reverse())), [1, 2, 0, 3, 0, 0, 0, 6, 8]);
+  const edits = [], undo = [];
+  let reads = 0;
+  for (let i = 0; i < 1500; ++i) {
+    for (let column = 2; column <= 17; column++) {
+      const change = edit(i + 1, column, i + 1, column, '');
+      Object.defineProperty(change, 'text', { get() { ++reads; return column <= 7 ? '\n    ' : ' '; } });
+      edits.push(change);
+    }
+    undo.push(edit(7 * i + 1, 2, 7 * i + 7, 5, ''));
+  }
+  const move = visionLineMap(edits), back = visionLineMap(undo);
+  for (let i = 0; i < 1500; ++i) {
+    assert.equal(move(i + 1), i * 7 + 1);
+    assert.equal(back(move(i + 1)), i + 1);
+  }
+  assert.equal(reads, edits.length);
+});
+
 test('names and dates of the column, and the state it keeps', () => {
   const name = (author, names) => annotateName({ author, email: 'gvd@example.invalid' }, names);
   assert.deepEqual(['initials', 'last', 'first', 'full', 'email'].map(names => name('Gamma van Dyke', names)), ['GVD', 'Dyke', 'Gamma', 'Gamma van Dyke', 'gvd@example.invalid']);

@@ -96,18 +96,29 @@ export function visionParts(item: { author: string; text: { usages: string; inhe
 	return { beside: parts.filter(part => !part.top).slice(0, limit('vision.beside')), above: parts.filter(part => part.top).slice(0, limit('vision.above')) };
 }
 
-// Where a line has gone after edits; 0 when it was deleted.
-export function visionMovedLine(line: number, changes: readonly VisionChange[]): number {
-	// The changes of one edit do not overlap; from the bottom up none of them moves the place of another.
-	for (const { range, text } of [...changes].sort((a, b) => b.range.startLineNumber - a.range.startLineNumber || b.range.startColumn - a.range.startColumn)) {
-		const added = text.split('\n').length - 1;
-		if (range.endLineNumber < line || range.endLineNumber === line && range.startLineNumber < line && range.endColumn === 1) {
-			line += added - (range.endLineNumber - range.startLineNumber);
-		} else if (range.startLineNumber < line && range.endLineNumber >= line) return 0;
-		else if (range.startLineNumber === line && range.startColumn === 1 && range.endLineNumber === line && range.endColumn === 1) line += added;
+// Where a line has gone after edits; 0 when it was deleted. A reformat can move thousands of
+// declarations. Count the line breaks once for the edit and look up each declaration in that list.
+export function visionLineMap(changes: readonly VisionChange[]): (line: number) => number {
+	const moves: { start: number; after: number; delta: number }[] = [];
+	let delta = 0;
+	for (const { range, text } of [...changes].sort((a, b) => a.range.endLineNumber - b.range.endLineNumber || a.range.endColumn - b.range.endColumn || a.range.startLineNumber - b.range.startLineNumber)) {
+		const removed = range.endLineNumber - range.startLineNumber, added = text.split('\n').length - 1;
+		if (!removed && !added) continue;
+		delta += added - removed;
+		// A replacement ending in column one leaves that line intact, including an insertion before it.
+		moves.push({ start: range.startLineNumber, after: range.endLineNumber + (range.endColumn === 1 ? 0 : 1), delta });
 	}
-	return line;
+	return line => {
+		let lo = 0, hi = moves.length;
+		while (lo < hi) {
+			const mid = (lo + hi) >>> 1;
+			if (moves[mid].after <= line) lo = mid + 1; else hi = mid;
+		}
+		if (lo < moves.length && moves[lo].start < line) return 0;
+		return line + (lo === 0 ? 0 : moves[lo - 1].delta);
+	};
 }
+export function visionMovedLine(line: number, changes: readonly VisionChange[]): number { return visionLineMap(changes)(line); }
 
 /**
  * answered: the languages whose engine has counted something in this window, so that the rows of the next file are there with its declarations.
@@ -361,7 +372,10 @@ function createVisionView(host: CodeVisionHost, editor: VisionEditor, { answered
 		editor.onDidChangeModel(() => { keep(); ++token; items = []; source = undefined; tries = 0; draw(); bring(); refresh(0); }),
 		editor.onDidChangeModelContent(event => {
 			++token; tries = 0;
-			items = items.flatMap(item => { const at = visionMovedLine(item.at, event.changes); return at ? [{ ...item, at }] : []; });
+			if (items.length) {
+				const moved = visionLineMap(event.changes);
+				items = items.flatMap(item => { const at = moved(item.at); return at ? [{ ...item, at }] : []; });
+			}
 			// At once, so that what is typed at the end of a line stands before the hints.
 			draw(); refresh(500);
 		}),
