@@ -12,6 +12,40 @@ const checkout = process.env.ROCKETBRAIN_CODEOSS_SOURCE, real = { skip: checkout
 let loaded;
 const open = async (text, options) => { const { loadFolds, openFolds } = require('./helpers/folds-editor.js'); return openFolds(await (loaded ??= loadFolds(checkout)), text, options); };
 
+test('a Java header under the opening caret stays visible until collapsed manually', real, async t => {
+  const source = '/*\n * Packages\n */\npackage p;\nclass C {}';
+  const providers = [{ provideFoldingRanges: () => [{ start: 1, end: 3 }] }];
+  const page = await open(source, { providers });
+  t.after(() => page.close());
+  assert.deepEqual(page.screen(1, 3), ['1 /*', '2  * Packages', '3  */']);
+  await page.select([page.place(5, 1)]);
+  await page.run('editor.foldAll');
+  assert.deepEqual(page.screen(), ['1 [/.../]', '4 package p;', '5 class C {}']);
+  await page.run('editor.unfoldAll');
+  assert.equal(page.screen().length, 5);
+  assert.equal(page.model.getValue(), source);
+});
+
+test('Java headers and multiline annotation boxes follow edits without closing an expanded range', real, async t => {
+  const source = ['','// top', '// next', 'package p;', '@Deprecated(', '    since = "12")', 'class C {',
+    '    @SuppressWarnings(', '        {"unused", "unchecked"}', '    )', '    int id;', '}'].join('\n');
+  const providers = [{ provideFoldingRanges: () => [{ start: 2, end: 3 }, { start: 5, end: 6 }, { start: 8, end: 10 }] }];
+  const settings = { 'rocketbrain.editor.folding.annotations': true };
+  const page = await open(source, { providers, settings });
+  t.after(() => page.close());
+  assert.deepEqual(page.screen(), ['1 ', '2 [/.../]', '4 package p;', '5 @Deprecated[(...)]', '7 class C {', '8     [/unused, unchecked/]', '11     int id;', '12 }']);
+  await page.toggle(5);
+  await page.model.applyEdits([{ range: page.place(9, 11, 9, 17), text: 'serial' }]);
+  await page.settle(280);
+  assert.deepEqual(page.screen(5, 10), ['5 @Deprecated(', '6     since = "12")', '7 class C {', '8     [/serial, unchecked/]']);
+  assert.equal(page.model.getValue(), source.replace('unused', 'serial'));
+  await page.set('rocketbrain.editor.folding.suppressWarnings', false);
+  await page.settle(260);
+  assert.deepEqual(page.screen(8, 10), ['8     @SuppressWarnings[(...)]']);
+  await page.select([page.place(8, 23)]);
+  assert.equal(page.screen(8, 10).length, 3);
+});
+
 test('folded JSON counts direct keys and elements, includes the closing delimiter and leaves the comma outside', real, async t => {
   const source = ['{', '  "items": [', '    {', '      "id": 1, "id": 2,', '      "name": "a, ] }"', '    },', '    [', '      false', '    ]', '  ],', '  "box": {', '    "one": null', '  }', '}'].join('\n');
   const page = await open(source, { language: 'json', providers: [{ provideFoldingRanges: () => [{ start: 1, end: 13 }, { start: 2, end: 9 }, { start: 3, end: 5 }] }] });

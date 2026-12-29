@@ -107,6 +107,7 @@ async function openFolds(code, text, { caret = [1, 1], rows = 40, settings = {},
     async run(id) {
       will({ commandId: id, args: [] });
       if (id === 'undo') undoRedo.undo(); else if (id === 'redo') undoRedo.redo();
+      else if (id === 'editor.foldAll' || id === 'editor.unfoldAll') await actions.get(id).runEditorCommand(accessor, editor);
       else if (page.commands[id]) await page.commands[id](); else await actions.get(id).run(accessor, editor, {});
       did({ commandId: id, args: [] });
       await settle();

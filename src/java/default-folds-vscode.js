@@ -17,6 +17,20 @@ function registerDefaultFolds(context, vscode) {
     read.rightMargin = Number(settings.get('editor.wordWrapColumn')) || 120;
     return read;
   };
+  // The command and the language provider usually see the same document in succession.
+  const cache = new WeakMap();
+  const java = (document, settings) => {
+    const read = options(), editor = vscode.window.visibleTextEditors.find(item => item.document === document);
+    if (typeof settings?.suppressWarnings === 'boolean') read.suppressWarnings = settings.suppressWarnings;
+    if (Number(editor?.options.tabSize) > 0) read.tabSize = Number(editor.options.tabSize);
+    const key = JSON.stringify(read), previous = cache.get(document);
+    if (previous?.key === key && previous.result.version === document.version) return previous.result;
+    const javaLabels = [];
+    const folds = defaultFolds(document.getText(), read, javaLabels);
+    const result = { version: document.version, folds, javaLabels };
+    cache.set(document, { key, result });
+    return result;
+  };
   // The answer names the version it was read from, so that the workbench never folds a text that has changed meanwhile.
   const answer = (uri, settings) => {
     const document = vscode.workspace.textDocuments.find(item => item.uri.toString() === uri);
@@ -32,12 +46,16 @@ function registerDefaultFolds(context, vscode) {
       const modes = ['mysql', 'mariadb'].includes(dialect) ? sqlContext.modesOf?.(document) : undefined;
       return { version: document.version, folds: sqlNumberFolds(document.getText(), dialect, modes) };
     }
-    if (document.languageId !== 'java') return undefined;
-    const read = options(), editor = vscode.window.visibleTextEditors.find(item => item.document === document);
-    if (Number(editor?.options.tabSize) > 0) read.tabSize = Number(editor.options.tabSize);
-    return { version: document.version, folds: defaultFolds(document.getText(), read) };
+    if (document.languageId === 'java') return java(document, settings);
   };
   context.subscriptions.push(vscode.commands.registerCommand('rocketbrain.java.defaultFolds', answer));
+  if (vscode.languages?.registerFoldingRangeProvider) context.subscriptions.push(vscode.languages.registerFoldingRangeProvider('java', {
+    provideFoldingRanges(document, _context, token) {
+      if (token?.isCancellationRequested || document.lineCount > 50000) return;
+      const { javaLabels } = java(document);
+      if (javaLabels.length) return javaLabels.map(({ startLine, endLine }) => new vscode.FoldingRange(startLine, endLine));
+    }
+  }));
   if (vscode.languages?.registerFoldingRangeProvider) context.subscriptions.push(vscode.languages.registerFoldingRangeProvider('xml', {
     provideFoldingRanges(document) {
       const tags = xmlFolds(document.getText(), { xmlTags: true, xmlEntities: false });

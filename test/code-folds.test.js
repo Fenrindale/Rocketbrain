@@ -127,6 +127,44 @@ async function opened(text = SAMPLE, change = () => {}, values = {}) {
 }
 const shape = marks => marks.map(({ range, options }) => [range.startLineNumber, range.startColumn, range.endColumn, options.before?.content ?? '', options.after?.content ?? '']);
 
+test('manual Java ranges reuse opening tokens and update with document version and settings', () => {
+  const providers = new Map(), settings = {}, host = fakeHost([], settings);
+  let reads = 0;
+  const text = '// a\n// b\n@SuppressWarnings(\n  "old"\n)\nclass A {}';
+  const doc = { uri: { toString: () => 'file:///depot/Marked.java' }, version: 1, languageId: 'java', getText() { reads++; return text; } };
+  const vscode = { ...host.vscode, workspace: { ...host.vscode.workspace, textDocuments: [doc] },
+    languages: { registerFoldingRangeProvider(lang, provider) { providers.set(lang, provider); } },
+    FoldingRange: class { constructor(start, end) { Object.assign(this, { start, end }); } } };
+  const { answer } = registerDefaultFolds({ subscriptions: [] }, vscode);
+  const get = () => answer(doc.uri.toString()).javaLabels.map(label => label.placeholder);
+  const provider = providers.get('java');
+  assert.deepEqual(get(), ['/.../', '/old/']);
+  assert.deepEqual(provider.provideFoldingRanges(doc).map(({ start, end }) => [start, end]), [[0, 1], [2, 4]]);
+  assert.equal(reads, 1);
+  settings[`${FOLD_SETTING}.suppressWarnings`] = false;
+  assert.deepEqual(get(), ['/.../', '(...)']);
+  doc.version++;
+  assert.equal(provider.provideFoldingRanges(doc, null, { isCancellationRequested: true }), undefined);
+  assert.equal(reads, 2);
+  assert.deepEqual(get(), ['/.../', '(...)']);
+  assert.equal(reads, 3);
+});
+
+test('a delayed Java label cannot conceal another range or survive a tab change', async t => {
+  const source = '\n// comment\n// second\npackage p;\nclass C {}';
+  const { editor, model, dresses, part } = await opened(source);
+  t.after(() => part.dispose());
+  assert.deepEqual(shape(dresses.marks()), [[2, 1, 11, '/.../', '']]);
+  editor.regions[0].endLineNumber++;
+  editor.events.hidden.fire(); await settle();
+  assert.deepEqual(shape(dresses.marks()), []);
+  model.edit(source.replace('second', 'third'));
+  editor.events.content.fire({ changes: [] });
+  editor.model = fakeModel('file:///depot/other.txt', source, 'plaintext');
+  editor.events.model.fire(); await settle(250);
+  assert.deepEqual(shape(dresses.marks()), []);
+});
+
 test('a Java file that is new to the window gets the folds of opening through the folding of Code OSS', async () => {
   const { editor, dresses, inline, host, seen, model } = await opened();
   assert.deepEqual(host.commands.calls, ['rocketbrain.java.defaultFolds']);

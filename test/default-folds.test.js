@@ -90,6 +90,7 @@ const rows = (text, options) => defaultFolds(text, options).map(fold => fold.sta
 
 test('a Java file folds its imports, one-line methods, @SuppressWarnings and repeated type arguments on opening', () => {
   assert.deepEqual(rows(SAMPLE), [
+    'fileHeader 0-2',
     'imports 5-7',
     'suppressWarnings 12:0-42 /unchecked, serial/',
     `genericParameters 14:${SAMPLE.split('\n')[14].indexOf('<String, List<Long>>(')}-${SAMPLE.split('\n')[14].indexOf('();')} <~>`,
@@ -104,7 +105,7 @@ test('a Java file folds its imports, one-line methods, @SuppressWarnings and rep
 test('each kind of the page Code Folding can be switched off, and the other kinds can be switched on', () => {
   const none = Object.fromEntries(DEFAULT_FOLD_KINDS.map(kind => [kind, false]));
   assert.deepEqual(rows(SAMPLE, none), []);
-  for (const kind of ['imports', 'oneLineMethods', 'genericParameters', 'suppressWarnings']) {
+  for (const kind of ['fileHeader', 'imports', 'oneLineMethods', 'genericParameters', 'suppressWarnings']) {
     const left = rows(SAMPLE, { [kind]: false }).map(row => row.split(' ')[0]);
     assert.equal(left.includes(kind.replace(/s$/, '')) || left.includes(kind), false, kind);
   }
@@ -120,6 +121,41 @@ test('each kind of the page Code Folding can be switched off, and the other kind
     [18, 22, 26, 33, 37, 41, 49, 51, 58, 69].map(line => `methodBody ${line}-${SAMPLE.split('\n').findIndex((row, at) => at > line && row === SAMPLE.split('\n')[line].replace(/\S.*$/, '}'))}`));
   assert.deepEqual(rows(SAMPLE, { ...none, methodBodies: true, oneLineMethods: true }).filter(row => row.startsWith('methodBody')),
     ['methodBody 33-35', 'methodBody 37-39', 'methodBody 41-44', 'methodBody 49-55', 'methodBody 58-62']);
+});
+
+test('only a complete initial block or consecutive line comments form a file header', () => {
+  for (const text of ['\n\n /* first\r\n second */\r\npackage p;', '\n\n // first\n // second\n\n// third\nclass C {}']) {
+    assert.deepEqual(defaultFolds(text), [{ kind: 'fileHeader', startLine: 2, endLine: 3, startCharacter: 1, placeholder: '/.../' }]);
+    assert.deepEqual(rows(text, { fileHeader: false, lineComments: true, multilineComments: true }), []);
+  }
+  for (const text of ['// first\nclass C {}', '/* first\n second */ class C {}', '/* open\n more', '/** docs\n */\nclass C {}',
+    '// region example\n// detail\n// endregion\nclass C {}', 'package p;\n// body\n// more\nclass C {}']) assert.deepEqual(rows(text), []);
+});
+
+test('Java annotations fold multiline arguments, preserving marker annotations and the declaration', () => {
+  const text = '@Deprecated\n@p.Order(\n    names = {@Part(")")},\n    index = 3\n)\nclass C {\n    @Override @Example("one")\n    void go() {}\n}';
+  const labels = [];
+  assert.deepEqual(defaultFolds(text, {}, labels), []);
+  assert.deepEqual(labels, [{ kind: 'annotation', startLine: 1, endLine: 4, startCharacter: 8, placeholder: '(...)' }]);
+  assert.deepEqual(defaultFolds(text, { annotations: true }), labels);
+  for (const input of ['@A(\n  1) int x;', '@A(\n "x") // keep', '@A(\n  {1,2)\nclass C {}', '@A(\n  2', '@A(\n  "\\u0022")',
+    '@interface A { int n(); }', '@A("one")\n@B("two")\nint x;', 'class C {\n void x(@A(\n   "x")\nString t) {}\n}']) {
+    assert.deepEqual(rows(input, { annotations: true }), [], input);
+  }
+});
+
+test('multiline SuppressWarnings has its own summary and honours its own switch', () => {
+  const input = '  @SuppressWarnings(\n    value = {"a", "b",}\n  )\n  int x;';
+  const label = [{ kind: 'suppressWarnings', startLine: 0, endLine: 2, startCharacter: 2, placeholder: '/a, b/' }];
+  assert.deepEqual(defaultFolds(input), label);
+  assert.deepEqual(defaultFolds(input, { annotations: true }), label);
+  assert.deepEqual(defaultFolds(input, { suppressWarnings: false }), []);
+  assert.deepEqual(defaultFolds(input, { annotations: true, suppressWarnings: false }),
+    [{ kind: 'annotation', startLine: 0, endLine: 2, startCharacter: 19, placeholder: '(...)' }]);
+  for (const value of ['"a" + "b"', '"a", "b"', '{"a", SOME}', 'value = {}', '{"a" "b"}', `"${'x'.repeat(260)}"`]) {
+    assert.deepEqual(rows(`@SuppressWarnings(\n  ${value}\n)`), []);
+  }
+  assert.deepEqual(rows('@custom.SuppressWarnings("x")'), []);
 });
 
 test('a one-line method keeps its lines when the joined line would pass the right margin', () => {

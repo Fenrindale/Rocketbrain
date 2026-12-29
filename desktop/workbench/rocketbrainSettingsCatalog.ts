@@ -896,7 +896,8 @@ const codeFoldingFields = (): SettingField[] => {
 			requires: 'editor.showFoldingControls' },
 		// The originals keep 49 px between Show bottom arrows and Fold by default:, and only 29 px from there to General.
 		{ key: 'fixed:folding.caption', label: 'Fold by default:', kind: 'caption', description: '', fixed: true, spaceBefore: 21 },
-		fold('General', 'fileHeader', 'File header', true, { sectionGap: 9 }),
+		{ ...live('General', 'fileHeader', 'File header', 'Fold the leading comment of a Java file unless the caret is in it.'), sectionGap: 9 },
+		fold('General', 'fileHeader', 'File header', true, { sectionGap: 9, ...database }),
 		{ key: 'editor.foldingImportsByDefault', label: 'Imports', kind: 'checkbox', source: 'application', section: 'General',
 			sectionIndent: true, description: 'Fold the import section when a file opens.' },
 		// These three fold Java files only, so the rows of DataGrip keep their marks.
@@ -910,7 +911,7 @@ const codeFoldingFields = (): SettingField[] => {
 		fold('Java', 'propertyAccessors', 'Simple property accessors', false, java),
 		live('Java', 'innerClasses', 'Inner classes', 'Fold the classes inside a class when a file opens.'),
 		live('Java', 'anonymousClasses', 'Anonymous classes', 'Fold the bodies of anonymous classes when a file opens.'),
-		fold('Java', 'annotations', 'Annotations', false, java),
+		live('Java', 'annotations', 'Annotations', 'Fold multiline annotation arguments when a Java file opens.'),
 		fold('Java', 'closures', '"Closures" (anonymous classes implementing one method, before Java 8)', true, java),
 		live('Java', 'genericParameters', 'Generic constructor and method parameters', 'Show the type arguments of a constructor as <~> where they repeat those of the declared type.'),
 		fold('Java', 'inferredVar', "Replace 'var' with inferred type", false, java),

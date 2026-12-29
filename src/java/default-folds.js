@@ -4,7 +4,7 @@
 // Lines and characters count from 0. A fold of whole lines hides the lines after `startLine` up to and including `endLine`;
 // the folds of a body (oneLineMethod, methodBody, innerClass, anonymousClass) end on the line of the closing brace. They start on
 // the line of the opening one, but for a one-line method whose brace stands alone below its header: that starts on the header.
-// suppressWarnings and genericParameters lie inside one line and carry the text that is drawn in their place.
+// A label replaces text from startCharacter to endCharacter, or through the end of a multiline fold.
 
 // A comment, a text block, a string, a character, a word, a number or one other character.
 const TOKEN = /(\/\/[^\n]*)|(\/\*[\s\S]*?(?:\*\/|$))|("""(?:\\[\s\S]|[^\\])*?(?:"""|$)|"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?)|([\p{L}_$][\p{L}\p{N}_$]*)|(\d[\p{L}\p{N}_.]*)|(\S)/gu;
@@ -12,12 +12,12 @@ const CONTROL = new Set(['if', 'for', 'while', 'switch', 'catch', 'synchronized'
 // A body whose only statement starts with one of these keeps its lines.
 const KEEPS_LINES = new Set(['if', 'for', 'while', 'do', 'switch', 'try', 'synchronized']);
 const REGION_START = /^\/\/\s*(?:region\b|<editor-fold\b)/, REGION_END = /^\/\/\s*(?:endregion\b|<\/editor-fold>)/;
-const DEFAULTS = { imports: true, oneLineMethods: true, genericParameters: true, suppressWarnings: true, documentationComments: false,
+const DEFAULTS = { imports: true, fileHeader: true, annotations: false, oneLineMethods: true, genericParameters: true, suppressWarnings: true, documentationComments: false,
   methodBodies: false, innerClasses: false, anonymousClasses: false, customRegions: false, multilineComments: false, lineComments: false };
 // Type arguments this short are not worth a placeholder.
 const SHORT_ARGUMENTS = 5;
 
-function defaultFolds(text, options = {}) {
+function defaultFolds(text, options = {}, labels) {
   const on = { ...DEFAULTS, ...options };
   const margin = on.rightMargin > 0 ? on.rightMargin : 120, tabSize = on.tabSize > 0 ? on.tabSize : 4;
   const lineStarts = [0];
@@ -47,21 +47,65 @@ function defaultFolds(text, options = {}) {
   let run = null;                // line comments on lines in a row
   const blocks = [], imports = [], regions = [];
   const isType = block => block.kind === 'type' || block.kind === 'enum' || block.kind === 'anonymous' || block.kind === 'constant';
-  const endRun = () => { if (run && !run.header && on.lineComments) whole('lineComments', run.from, run.to); run = null; };
-
-  // @SuppressWarnings with nothing but names in it, on one line: the index of its closing bracket, or -1.
-  const suppressed = at => {
-    if (word(at + 1) !== 'SuppressWarnings' || sign(at + 2) !== '(') return -1;
+  // The same ranges can be folded manually. Supply their labels even when
+  // the corresponding "Fold by default" checkbox is clear.
+  let labelCount = 0;
+  const labelled = (kind, from, to, placeholder, enabled) => {
+    if (labelCount++ >= 2000) return;
+    const fold = { kind, startLine: L[from], endLine: M[to], startCharacter: column(from), placeholder };
+    labels?.push(fold);
+    if (enabled) folds.push(fold);
+  };
+  const endRun = () => {
+    if (run && run.from === 0 && run.to > 0) labelled('fileHeader', 0, run.to, '/.../', on.fileHeader);
+    else if (run && !run.header && on.lineComments) whole('lineComments', L[run.from], L[run.to]);
+    run = null;
+  };
+  // Only literal lists have a reliable summary; constants, comments and
+  // incomplete expressions keep the original spelling.
+  const warningNames = (open, close) => {
+    let at = open + 1;
+    if (word(at) === 'value' && sign(at + 1) === '=') at += 2;
+    const array = sign(at) === '{';
+    if (array) at++;
     const names = [];
-    for (let next = at + 3; next < count && L[next] === L[at]; next++) {
-      const mark = sign(next);
-      if (mark === ')') {
-        if (!names.length) return -1;
-        if (on.suppressWarnings) folds.push({ kind: 'suppressWarnings', startLine: L[at], endLine: L[at], startCharacter: column(at), endCharacter: column(next) + 1, placeholder: `/${names.join(', ')}/` });
-        return next;
+    for (; at < close;) {
+      if (K[at] !== 's' || text[S[at]] !== '"' || text.startsWith('"""', S[at]) || text[E[at] - 1] !== '"' || E[at] - S[at] < 2) break;
+      names.push(text.slice(S[at] + 1, E[at] - 1));
+      at++;
+      if (!array || sign(at) !== ',') break;
+      at++;
+    }
+    if (array && sign(at++) !== '}') return;
+    if (names.length && at === close) {
+      const label = `/${names.join(', ')}/`;
+      if (label.length <= 256 && !/[\r\n\u2028\u2029]/.test(label)) return label;
+    }
+  };
+  const annotation = at => {
+    let name = at + 1;
+    if (!word(name) || word(name) === 'interface') return -1;
+    while (name - at < 64 && sign(name + 1) === '.' && word(name + 2)) name += 2;
+    const open = name + 1;
+    if (sign(open) !== '(' || L[open] !== L[at]) return -1;
+    const brackets = [')'];
+    for (let end = open + 1; end < count && end - at <= 2048 && E[end] - S[at] <= 16384 && L[end] - L[at] <= 256; end++) {
+      const mark = sign(end);
+      if (mark === ';' || brackets.length > 64) break;
+      if (mark === '(' || mark === '{' || mark === '[') brackets.push(mark === '(' ? ')' : mark === '{' ? '}' : ']');
+      if (mark !== ')' && mark !== '}' && mark !== ']') continue;
+      if (brackets.pop() !== mark) break;
+      if (brackets.length) continue;
+      if (text.slice(S[at], E[end]).includes('\\u')) return end;
+      const warnings = word(name) === 'SuppressWarnings' && (name === at + 1 || text.slice(S[at], E[name]) === '@java.lang.SuppressWarnings') &&
+        on.suppressWarnings && warningNames(open, end);
+      if (L[at] === L[end]) {
+        if (warnings) folds.push({ kind: 'suppressWarnings', startLine: L[at], endLine: L[at], startCharacter: column(at), endCharacter: column(end) + 1, placeholder: warnings });
+      } else if (firstOnLine(at) && lastOnLine(end)) {
+        if (warnings) labelled('suppressWarnings', at, end, warnings, true);
+        else labelled('annotation', open, end, '(...)', on.annotations);
       }
-      if (K[next] === 's' && text[S[next]] === '"' && !text.startsWith('"""', S[next]) && text[E[next] - 1] === '"' && E[next] - S[next] > 1) names.push(text.slice(S[next] + 1, E[next] - 1));
-      else if (!(mark === '{' || mark === '}' || mark === ',' || mark === '=' || word(next) === 'value')) return -1;
+      return end;
     }
     return -1;
   };
@@ -171,19 +215,20 @@ function defaultFolds(text, options = {}) {
       if (!firstOnLine(at)) endRun();
       else if (REGION_START.test(comment)) { endRun(); regions.push(L[at]); }
       else if (REGION_END.test(comment)) { endRun(); const from = regions.pop(); if (from !== undefined && on.customRegions) whole('customRegion', from, L[at]); }
-      else if (run && run.to === L[at] - 1) run.to = L[at];
-      else { endRun(); run = { from: L[at], to: L[at], header: !code }; }
+      else if (run && L[run.to] === L[at] - 1) run.to = at;
+      else { endRun(); run = { from: at, to: at, header: !code }; }
       continue;
     }
     endRun();
     if (kind === 'b') {
       const documentation = text.startsWith('/**', S[at]) && E[at] - S[at] > 4;
-      if (firstOnLine(at) && (documentation ? on.documentationComments : code && on.multilineComments)) whole(documentation ? 'docComment' : 'blockComment', L[at], M[at]);
+      if (at === 0 && !documentation && M[at] > L[at] && lastOnLine(at) && text.slice(E[at] - 2, E[at]) === '*/') labelled('fileHeader', at, at, '/.../', on.fileHeader);
+      else if (firstOnLine(at) && (documentation ? on.documentationComments : code && on.multilineComments)) whole(documentation ? 'docComment' : 'blockComment', L[at], M[at]);
       continue;
     }
     code = true;
     const mark = sign(at);
-    if (mark === '@') { const end = suppressed(at); if (end > 0) { at = end; continue; } }
+    if (mark === '@') { const end = annotation(at); if (end > 0) { at = end; continue; } }
     if (mark === ';' && parens === 0) {
       if (!blocks.length && word(header[0]) === 'import') imports.push([L[header[0]], L[at]]);
       repeatedArguments();
