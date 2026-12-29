@@ -7,6 +7,7 @@ const { examineChosenDriver, openJdbcSession, listedName } = require('./jdbc');
 const { connectionProtection } = require('./connection-protection');
 const { withSourcePasswords } = require('./source-passwords');
 const { createConnectionAttempts } = require('./connection-attempts');
+const { createEngineSessions } = require('./engine-sessions');
 const { keepSession } = require('./kept-session');
 const { derbyProfile, derbyLibraries, derbyDriverClass, derbyJdbcUrl } = require('./derby-jdbc-route');
 const { connectionValidationError } = require('./connection-test-diagnostics');
@@ -21,7 +22,7 @@ const { schemaNames } = require('./jdbc-schema-names');
 function createDerbyDialogAdapter({ state, isTrusted = () => true, changed = () => {}, getJavaHome,
   approve = async () => false, approveSource = async () => false,
   inspect = examineChosenDriver, open = openJdbcSession, fileSystem = fs, passwords }) {
-  let disposed = false, active, pending = Promise.resolve();
+  let disposed = false, pending = Promise.resolve();
   const approvals = new Map(), sourceApprovals = new Map(), attempts = createConnectionAttempts('Derby');
   const trusted = () => {
     if (disposed || !isTrusted()) throw fail('Trust the workspace before using Derby data sources.');
@@ -70,7 +71,7 @@ function createDerbyDialogAdapter({ state, isTrusted = () => true, changed = () 
     trusted();
     const endpoint = derbyJdbcUrl(profile);
     // The database Database Explorer is connected to is read again without asking.
-    if (active?.id === profile.id && active.credential.url === endpoint) return;
+    if (profile.id && current(profile.id)?.credential.url === endpoint) return;
     const cached = sourceApprovals.get(profile.id);
     if (cached?.endpoint === endpoint && cached.expires > Date.now()) return;
     if (!await approveSource({ name: profile.name, connectionType: profile.connectionType,
@@ -129,57 +130,37 @@ function createDerbyDialogAdapter({ state, isTrusted = () => true, changed = () 
       return { database: session.catalog.connection.schema || '', serverVersion: session.catalog.connection.version || '' };
     } finally { await session.close(); }
   }
-  async function closeActive() {
-    trusted();
-    const previous = active;
-    active = undefined;
-    if (previous) { changed(); await previous.jdbc.close(); }
-  }
-  function closeSaved() {
-    attempts.stop(active?.id);
-    return closeActive();
-  }
-  function current() {
-    trusted();
-    if (!active) return null;
-    if (!stored().some(item => item.id === active.id && item.revision === active.revision)) {
-      void closeActive(); return null;
-    }
-    return active;
-  }
-  const openSaved = request => attempts.run(request.id, (signal, turn) => openSource(request, signal, turn));
+  const sessions = createEngineSessions({ trusted, stored, attempts, changed,
+    project: catalog => ({ connection: details(catalog), ...schemaNames(catalog),
+      objects: catalog.objects.filter(object => selectedKinds.has(object.kind) &&
+        object.schema === catalog.connection.schema), truncated: catalog.truncated }) });
+  const { current, session } = sessions;
+  const openSaved = request => sessions.connect(request.id, (signal, turn) => openSource(request, signal, turn));
   async function openSource({ id, revision, password }, signal, turn) {
     trusted();
     const saved = stored().find(item => item.id === id && item.revision === revision);
     if (!saved) throw fail('The Derby data source changed. Reopen Database Explorer.');
     await sourceApproval(saved, await existingDatabase(saved));
     signal.throwIfAborted();
-    await closeActive();
+    // An embedded database can be held by just one JVM. Release this file
+    // before refreshing it, leaving the other Derby databases open.
+    if (saved.connectionType === 'embedded' && current(id)) {
+      await sessions.remove(id);
+      changed();
+      signal.throwIfAborted();
+    }
     const jdbc = await keepSession(ended => connect(saved, saved.approved, password, ended), signal);
     try {
       trusted();
       signal.throwIfAborted();
       if (!stored().some(item => item.id === id && item.revision === revision))
         throw fail('The Derby data source changed while connecting.');
-      if (attempts.overtaken(active, { id, revision }, turn)) { await jdbc.close(); return session(); }
-      const other = active;
-      active = { id, revision, turn, connectionId: randomUUID(), jdbc, credential: { url: derbyJdbcUrl(saved), user: saved.user, password },
-        connection: jdbc.catalog.connection, ...schemaNames(jdbc.catalog),
-        objects: jdbc.catalog.objects.filter(object => selectedKinds.has(object.kind) &&
-          object.schema === jdbc.catalog.connection.schema), truncated: jdbc.catalog.truncated };
-      void other?.jdbc.close().catch(() => {});
-      changed();
-      return session();
+      sessions.put({ id, revision, turn, jdbc, credential: { url: derbyJdbcUrl(saved), user: saved.user, password } }, jdbc.catalog);
+      return session(id);
     } catch (cause) { await jdbc.close(); throw cause; }
   }
-  function session() {
-    const opened = current();
-    return opened && { profileId: opened.id, revision: opened.revision,
-      connectionId: opened.connectionId, connection: { ...opened.connection },
-      objects: opened.objects.map(object => ({ ...object })), truncated: opened.truncated, ...schemaNames(opened) };
-  }
   function observedObject(target) {
-    const opened = current();
+    const opened = current(target?.profileId);
     if (!opened || target?.profileId !== opened.id || target.revision !== opened.revision ||
         target.connectionId !== opened.connectionId || !Number.isSafeInteger(target.objectIndex) ||
         target.objectIndex < 0) throw fail('The Derby connection changed. Reopen Database Explorer.');
@@ -201,16 +182,20 @@ function createDerbyDialogAdapter({ state, isTrusted = () => true, changed = () 
     source: stored().find(item => item.id === opened.id).name,
     async load() {
       observedObject(target);
-      return opened.jdbc.run({ operation: 'query', sql, maxRows: 500 });
+      const report = await opened.jdbc.run({ operation: 'query', sql, maxRows: 500 });
+      observedObject(target);
+      return report;
     } };
   }
   async function describeObject(target) {
     const { opened, object } = observedObject(target);
-    return opened.jdbc.run({ operation: 'describe', object });
+    const detail = await opened.jdbc.run({ operation: 'describe', object });
+    observedObject(target);
+    return detail;
   }
   /** The approved driver and the credentials of the open connection, for the consoles of this source. */
   function consoleRoute({ id, revision }) {
-    const opened = current();
+    const opened = current(id);
     const saved = opened && stored().find(item => item.id === opened.id && item.revision === opened.revision);
     if (!saved || opened.id !== id || opened.revision !== revision) throw fail('Connect to the Derby data source first.');
     return { profile: saved.approved, credential: { ...opened.credential }, database: opened.connection?.schema || opened.connection?.catalog || '' };
@@ -232,7 +217,7 @@ function createDerbyDialogAdapter({ state, isTrusted = () => true, changed = () 
       const entry = { ...reviewed, revision: randomUUID(), approved };
       await state.update(storageKey, { version: 1, profiles: [...profiles.filter(item => item.id !== reviewed.id), entry] });
       attempts.stop(reviewed.id); approvals.delete(reviewed.id);
-      if (active?.id === reviewed.id) await closeActive();
+      await sessions.remove(reviewed.id);
       changed();
       return list().find(item => item.id === reviewed.id);
     });
@@ -244,15 +229,13 @@ function createDerbyDialogAdapter({ state, isTrusted = () => true, changed = () 
       if (!previous || previous.revision !== expectedRevision) throw fail('The Derby data source changed. Reopen the dialog.');
       await state.update(storageKey, { version: 1, profiles: profiles.filter(item => item.id !== id) });
       attempts.stop(id); approvals.delete(id);
-      if (active?.id === id) await closeActive();
+      await sessions.remove(id);
       changed();
       return { removed: true };
     });
   }
   return withSourcePasswords({ list, normalize: derbyProfile, test, save, remove, openSaved, session, objectRequest,
-    describeObject, consoleRoute, closeSaved, stopConnecting: attempts.stop, async dispose() { disposed = true; attempts.stop();
-      const previous = active; active = undefined;
-      if (previous) await previous.jdbc.close();
+    describeObject, consoleRoute, ...sessions.commands, async dispose() { disposed = true; await sessions.dispose();
       approvals.clear(); sourceApprovals.clear(); } }, { engine: 'derby', label: 'Derby', limit: 20, passwords, isTrusted });
 }
 

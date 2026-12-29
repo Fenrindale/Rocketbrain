@@ -3,6 +3,7 @@
 const { createHash } = require('node:crypto');
 const { createSourcePasswordStore, passwordPolicies } = require('./source-password-store');
 const { loginRefused } = require('./login-refused');
+const { createConnectionAttempts } = require('./connection-attempts');
 
 const fail = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_DIALOG' });
 const targetFields = ['connectionType', 'host', 'port', 'instance', 'sid', 'service', 'file', 'path', 'jdbcUrl', 'driverId', 'user', 'authMode', 'tlsMode', 'ca', 'trustServerCertificate'];
@@ -37,19 +38,27 @@ function withSourcePasswords(adapter, { engine, label, passwords, limit = 32, is
     persist: kept => state.update(stateKey, { version: 1, ...kept }),
     secretName: (scope, id) => `rocketbrain.${engine}.password.${scope}.${id}` });
   let disposed = false, last;
+  const waiting = createConnectionAttempts(label);
+  // Adapters that keep concurrent connections announce the exact source they
+  // close, including when its driver changes outside the source dialog.
+  const closed = adapter.onDidClose?.(id => store.expireSession(id));
   const ready = () => !disposed && isTrusted();
   const rows = () => adapter.list();
   const openId = () => { if (!ready()) return undefined; const opened = adapter.session ? adapter.session() : adapter.active?.(); return opened?.profileId ?? opened?.id; };
   const sameTarget = profile => { const row = rows().find(item => item.id === profile?.id); return row && targetOf(row.profile) === targetOf(profile) ? row : undefined; };
   /** Opens a source with the password given, or with the one that is kept, and keeps what the server took. */
-  async function connect(id, given, work) {
+  const connect = (id, given, work) => waiting.run(id, signal => open(id, given, work, signal));
+  async function open(id, given, work, signal) {
     const row = ready() ? rows().find(item => item.id === id) : undefined;
     // The adapter says itself what is wrong with the request.
     if (!row || needsNone(row.profile)) return work(needsNone(row?.profile) ? '' : given);
-    const before = openId();
+    const before = closed ? undefined : openId();
     // Something else may have ended the connection: the sources of own drivers share theirs with PostgreSQL.
     if (last && last !== before) store.expireSession(last);
     const password = typeof given === 'string' ? given : unseal(row.profile, await store.read(id));
+    signal.throwIfAborted();
+    const current = () => !signal.aborted && ready() && rows().some(item => item.id === id && item.revision === row.revision);
+    if (!current()) throw fail(`The ${label} data source changed. Reopen it.`);
     if (typeof password !== 'string') throw Object.assign(fail(`Enter the password of ${row.profile.name} to connect.`), { passwordNeeded: true });
     let opened;
     try { opened = await work(password); }
@@ -58,19 +67,24 @@ function withSourcePasswords(adapter, { engine, label, passwords, limit = 32, is
       throw error;
     }
     if (before && before !== id) store.expireSession(before);
-    last = id;
-    try { await store.rememberForConnection(id, seal(row.profile, password), markOf(row.profile)); }
-    catch (error) { await (adapter.closeSaved ?? adapter.close)?.(); throw error; }
+    if (!closed) last = id;
+    const login = adapter.loginId?.(id);
+    const same = () => current() && adapter.loginId?.(id) === login;
+    try { await store.rememberForConnection(id, seal(row.profile, password), markOf(row.profile), same); }
+    catch (error) { if (same()) await (adapter.closeSaved ?? adapter.close)?.(id); throw error; }
     return opened;
   }
   const closing = close => (...args) => {
-    const opened = openId(), closed = close(...args);
+    waiting.stop(args[0] ?? openId());
+    if (closed) return close(...args);
+    const opened = openId(), result = close(...args);
     for (const id of [opened, last]) if (id) store.expireSession(id);
     last = undefined;
-    return closed;
+    return result;
   };
   return {
     ...adapter,
+    stopConnecting(id) { waiting.stop(id); adapter.stopConnecting?.(id); },
     /** The window offers the choices of the Save box only where something keeps them. */
     storesPasswords: store.available,
     /** Whether what was typed as the password of one of these two may also go to the other. */
@@ -105,7 +119,7 @@ function withSourcePasswords(adapter, { engine, label, passwords, limit = 32, is
     ...(adapter.open && { open: ({ password, ...request }) => connect(request.id, password, value => adapter.open({ ...request, password: value })) }),
     ...(adapter.closeSaved && { closeSaved: closing(adapter.closeSaved) }),
     ...(adapter.close && { close: closing(adapter.close) }),
-    dispose() { disposed = true; store.close(); return adapter.dispose?.(); }
+    dispose() { disposed = true; waiting.stop(); closed?.dispose(); store.close(); return adapter.dispose?.(); }
   };
 }
 

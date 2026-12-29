@@ -209,12 +209,13 @@ test('the list of data sources has all of them and connects none, and rows are n
 
 test('Refresh reads what the row stands for, at its own source', async t => {
   const window = await start(t), { ids } = window, orders = await window.row('B', 'shop', 'tables', 'orders'), wanted = async (name, row) => { window.asked.length = 0; await window.act(name, row); return window.asked.map(([id, request]) => [id.replace(/^db\./u, ''), request.sourceId ? { ...request, sourceId: window.letterOf(request.sourceId) } : request]); };
-  for (const [row, more] of [[await window.row('A'), {}], [await inTest(window), { schema: 'shop_test' }], [await inTest(window, 'tables'), { schema: 'shop_test' }], [await inTest(window, 'tables', 'orders'), { schema: 'shop_test' }], [await inTest(window, 'tables', 'orders', 'columns', 'note'), { schema: 'shop_test' }],
-    [await inTest(window, 'routines', 'close_day'), { schema: 'shop_test' }], [await window.row('A', 'shop', 'tables', 'orders'), { schema: 'shop' }], [await window.row('B', 'shop_test', 'tables', 'orders'), { schema: 'shop_test' }]]) {
+  const table = schema => ({ schema, names: ['orders'] });
+  for (const [row, more] of [[await window.row('A'), {}], [await inTest(window), { schema: 'shop_test' }], [await inTest(window, 'tables'), { schema: 'shop_test' }], [await inTest(window, 'tables', 'orders'), table('shop_test')], [await inTest(window, 'tables', 'orders', 'columns', 'note'), table('shop_test')],
+    [await inTest(window, 'routines', 'close_day'), { schema: 'shop_test' }], [await window.row('A', 'shop', 'tables', 'orders'), table('shop')], [await window.row('B', 'shop_test', 'tables', 'orders'), table('shop_test')]]) {
     const letter = window.letterOf(row.sourceId ?? row.profileId); assert.deepEqual(await wanted('explorer.refresh', row), [['forceRefreshMetadata', { sourceId: letter, ...more }]], row.label);
   }
-  // One table of the source in front is read alone, and only there its bare name says enough.
-  assert.deepEqual(await wanted('explorer.refresh', orders), [['refreshObjectMetadata', { table: orders.table }]]); assert.deepEqual(await wanted('refresh', orders), [['refreshObjectMetadata', { table: orders.table }]]);
+  // Even the default schema of the source in front is named explicitly.
+  for (const command of ['explorer.refresh', 'refresh']) assert.deepEqual(await wanted(command, orders), [['forceRefreshMetadata', { sourceId: 'b', ...table('shop') }]]);
   assert.deepEqual(await wanted('explorer.forceRefresh', await inTest(window, 'tables', 'orders')), [['forceRefreshMetadata', { sourceId: 'a' }]]); assert.deepEqual([window.errors, window.sources.front().id], [[], ids.b]);
 });
 
@@ -227,6 +228,7 @@ test('Refresh of several chosen rows reads what each of them stands for, and not
     // One that cannot be read keeps nothing from the others.
     window.answers['db.forceRefreshMetadata'] = ({ schema }) => { if (schema === 'shop') throw Error('The server is away.'); }; assert.equal((await wanted(command, ['shop', 'test'])).length, 2); assert.match(window.errors.splice(0).join(), /The server is away\.$/u); delete window.answers['db.forceRefreshMetadata'];
   }
+  assert.deepEqual(await wanted('explorer.forceRefresh', ['orders', 'items', 'shop', 'folder']), ['forceRefreshMetadata a', 'forceRefreshMetadata b']);
   window.view.selection = [rows.shop, rows.test]; window.asked.length = 0; await window.act('explorer.refresh'); assert.equal(window.asked.length, 2, 'as the key does, which gives no row');
 });
 

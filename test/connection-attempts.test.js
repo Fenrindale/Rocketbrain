@@ -9,6 +9,8 @@ const { randomUUID } = require('node:crypto');
 const { registerConnectionProfiles } = require('../src/db/connection-profiles-vscode');
 const { createConnectionAttempts } = require('../src/db/connection-attempts');
 const { keepSession } = require('../src/db/kept-session');
+const { createLiveConsoles } = require('../src/db/live/live-consoles');
+const { createJdbcSearch } = require('../src/db/jdbc-search');
 
 const cancelled = { code: 'ROCKETBRAIN_JDBC_CANCELLED' }, turn = () => new Promise(resolve => setImmediate(resolve));
 /** Work that only ends when it is told to, like a server that does not answer. */
@@ -66,7 +68,7 @@ function fixture([label, file, create, profile, connection]) {
     async open({ signal, credential }) { await answer('open', signal, credential); at.sessions++; at.made++; return { catalog, ended: () => false, run, async close() { at.sessions--; } }; } });
   const save = async (name, more) => adapter.save({ profile: { ...profile, id: randomUUID(), name, ...more } });
   const open = row => adapter.openSaved({ id: row.id, revision: row.revision, password: file === 'cockroach' ? '' : 'long-password' });
-  const target = () => { const now = adapter.session(); return { ...now, profileId: now.profileId ?? now.id, objectIndex: 0, object: table, ...table }; };
+  const target = id => { const now = adapter.session(id); return { ...now, profileId: now.profileId ?? now.id, objectIndex: 0, object: table, ...table }; };
   // Oracle calls it by another name.
   adapter.session ??= adapter.active;
   return { adapter, at, open, save, target };
@@ -104,21 +106,18 @@ for (const engine of engines) test(`Disconnect ends a connection to ${engine[0]}
   }
 });
 
-for (const engine of engines) test(`two ${engine[0]} sources: leaving one does not end the connect of the other, and the one opened last stays`, async t => {
-  const { adapter, at, open, save } = fixture(engine), first = await save('First'), second = await save('Second', { port: 4711 }), opened = () => { const now = adapter.session(); return now ? now.profileId ?? now.id : undefined; };
+for (const engine of engines) test(`two ${engine[0]} sources: independent connections, same table name, reverse completion order`, async t => {
+  const { adapter, at, open, save, target } = fixture(engine), first = await save('First'), second = await save('Second', { port: 4711 }), opened = () => { const now = adapter.session(); return now ? now.profileId ?? now.id : undefined; };
   t.after(() => adapter.dispose());
-  // Those that keep a session have closed the first one already when they connect.
-  if (!['derby', 'cockroach'].includes(engine[1])) {
-    await open(first);
-    at.silent = 4711;
-    const connecting = open(second).catch(error => error);
-    await waits(at);
-    adapter.closeSaved();
-    await turn();
-    assert.deepEqual([at.stopped, opened()], [0, undefined]);
-    adapter.stopConnecting(second.id);
-    assert.equal((await connecting).code, cancelled.code);
-  }
+  await open(first);
+  at.silent = 4711;
+  const connecting = open(second).catch(error => error);
+  await waits(at);
+  await adapter.closeSaved(first.id);
+  await turn();
+  assert.deepEqual([at.stopped, opened()], [0, undefined]);
+  adapter.stopConnecting(second.id);
+  assert.equal((await connecting).code, cancelled.code);
   // The second one is asked for first and answers last.
   Object.assign(at, { silent: 4711, waiting: [], stopped: 0 });
   const slow = open(second).catch(error => error);
@@ -126,9 +125,34 @@ for (const engine of engines) test(`two ${engine[0]} sources: leaving one does n
   await open(first);
   assert.equal(opened(), first.id, 'it does not wait for the server that does not answer');
   at.silent = false; at.release();
-  // CockroachDB makes one connection after the other, so the first one was ended.
-  if (engine[1] === 'cockroach') assert.equal((await slow).code, cancelled.code); else assert.match((await slow).message, /^A newer .+ connection was made in the meantime\./u);
+  assert.ok(!((await slow) instanceof Error));
   assert.equal(opened(), first.id);
+  const live = createLiveConsoles({ adapters: { [engine[1]]: adapter }, database: {} });
+  const search = createJdbcSearch({ live, trusted: () => true, execute: (_command, request) => request });
+  const one = target(first.id), two = target(second.id);
+  assert.notEqual(one.connectionId, two.connectionId);
+  assert.deepEqual(live.rows().map(row => row.active()), [true, true]);
+  assert.match(live.find(second.id).route().credential.url, /:4711/u);
+  assert.doesNotMatch(live.find(first.id).route().credential.url, /:4711/u);
+  assert.ok(!JSON.stringify([one, two]).includes('long-password'));
+  const matches = search.search('books');
+  assert.deepEqual(matches.map(item => item.source), ['First', 'Second']);
+  for (const [index, request] of [one, two].entries()) {
+    const at = search.open(matches[index].target);
+    assert.equal(at.connectionId, request.connectionId);
+    assert.equal(at.profileId, request.profileId);
+    assert.equal((await adapter.describeObject(at)).columns[0].name, 'ID');
+  }
+  await live.refresh(live.find(second.id));
+  assert.throws(() => search.open(matches[1].target), /changed/u);
+  assert.equal(search.open(matches[0].target).connectionId, one.connectionId);
+  await live.close(live.find(first.id));
+  assert.equal(opened(), second.id);
+  assert.equal(adapter.status(first.id), null);
+  assert.deepEqual(search.search('books').map(item => item.source), ['Second']);
+  await adapter.remove({ id: second.id, expectedRevision: second.revision });
+  assert.equal(opened(), undefined);
+  assert.equal(at.sessions, 0);
 });
 
 for (const engine of engines) test(`Disconnect ends what is being read from ${engine[0]}`, async t => {

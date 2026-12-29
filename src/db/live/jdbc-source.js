@@ -50,7 +50,7 @@ function readRows({ results: [found] = [] }) {
 }
 
 /** The process of one JDBC data source, started for its first connection and ended after its last one. `ready` is awaited before each of them. */
-function createJdbcSource({ engine, dialect, profile, credential, getJavaHome, getMemory, database, start = startJdbcProcess, ready = async () => {}, wait = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
+function createJdbcSource({ engine, dialect, profile, credential, getJavaHome, getMemory, database, start = startJdbcProcess, ready = async () => {}, idle, wait = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
   const route = { ...credential, url: consoleUrl(credential.url) }, name = dialect ?? dialectOf(route.url);
   const made = new Set();
   let running, open = 0, closing = Promise.resolve();
@@ -70,10 +70,12 @@ function createJdbcSource({ engine, dialect, profile, credential, getJavaHome, g
     }
   }
   async function leave() {
-    if (--open > 0 || !running) return;
+    if (--open > 0) return;
+    if (!running) { idle?.(); return; }
     const last = running; running = undefined;
     closing = last.then(found => found.close(), () => {}).catch(() => {});
     await closing;
+    if (!open) idle?.();
   }
   async function connect(options) {
     open++;
@@ -104,8 +106,6 @@ function createJdbcSource({ engine, dialect, profile, credential, getJavaHome, g
   }
   return {
     engine, dialect: name, database, embedded: embedded(route.url), switches: switchOf(name), connect, running: () => open > 0,
-    /** Takes the driver as it is approved now, for the next process. */
-    use(approved) { profile = approved; },
     /** Whether the process runs this driver. */
     drives: other => JSON.stringify(filesOf(other)) === JSON.stringify(filesOf(profile)),
     /** Resolves when no process is being ended any more. */
@@ -130,8 +130,10 @@ function createJdbcSources({ getJavaHome, getMemory, start, wait, read = runJdbc
   const sources = new Map(), reading = new Map();
   // A file is the same one with other options behind it.
   const placeOf = credential => { const url = consoleUrl(credential.url).toLowerCase(); return embedded(url) ? url.replace(/[;?].*$/su, '') : url; };
-  const keyOf = credential => JSON.stringify([consoleUrl(credential.url), credential.user, credential.password ?? '']);
-  const find = credential => { const source = credential?.url && sources.get(keyOf(credential)); return source?.running() ? source : undefined; };
+  // A second approved driver may have the very same URL and login. It must
+  // never inherit a process started with a different class or set of JARs.
+  const keyOf = (credential, profile) => JSON.stringify([consoleUrl(credential.url), credential.user, credential.password ?? '', filesOf(profile)]);
+  const find = (credential, profile) => { const source = credential?.url && sources.get(keyOf(credential, profile)); return source?.running() ? source : undefined; };
   /** Waits until Database Explorer has read. A console that connects before that could not open the file, or would be read-only as long as it lives. */
   async function whenRead(place, signal) {
     if (!reading.has(place) || signal?.aborted) return;
@@ -140,25 +142,34 @@ function createJdbcSources({ getJavaHome, getMemory, start, wait, read = runJdbc
     signal?.removeEventListener('abort', stop);
     if (signal?.aborted) throw failure('ROCKETBRAIN_CANCELLED', 'The statement was cancelled.');
   }
-  /** The consoles of a data source share its process, also those that are opened together and are not connected yet: a file takes one process only. */
+  /** Only a running or closing process belongs in the map. Resolve it on
+   * connect so a console can rejoin after the last process released its file. */
   function source({ engine, dialect, profile, credential, database }) {
-    const key = keyOf(credential), place = placeOf(credential);
-    let known = sources.get(key);
-    if (!known) sources.set(key, known = { place, ...createJdbcSource({ engine, dialect, profile, credential, database, getJavaHome, getMemory, start, wait, ready: signal => whenRead(place, signal) }) });
-    else if (!known.running()) known.use(profile);
-    return { ...known, engine, database, ...(dialect && { dialect, switches: switchOf(dialect) }) };
+    const key = keyOf(credential, profile), place = placeOf(credential);
+    const name = dialect ?? dialectOf(credential.url);
+    function connect(options) {
+      let known = sources.get(key);
+      if (!known) {
+        const idle = () => { if (sources.get(key) === known) sources.delete(key); };
+        known = { place, ...createJdbcSource({ engine, dialect, profile, credential, database, getJavaHome, getMemory,
+          start, wait, idle, ready: signal => whenRead(place, signal) }) };
+        sources.set(key, known);
+      }
+      return known.connect(options);
+    }
+    return { engine, database, dialect: name, switches: switchOf(name), embedded: embedded(credential.url), connect };
   }
   /** Reads in a process of its own while no console of the source is open. */
   async function readAlone(options) {
     const { credential } = options, place = placeOf(credential);
     // The process of the last console may still have the file.
     await Promise.all([...sources.values()].map(item => item.place === place && item.settled()));
-    const found = find(credential);
-    if (found && (!options.own || found.drives(options.profile))) return found.report(options);
+    const found = find(credential, options.profile);
+    if (found) return found.report(options);
     // Consoles of the same database, opened with another password or another option of the URL, have the file. Only their process can tell whether these
     // are right: any other one hears that the file is in use.
     const holder = embedded(credential.url) && [...sources.values()].find(item => item.place === place && item.running());
-    if (holder && (!options.own || holder.drives(options.profile))) return holder.report(options, credential);
+    if (holder && holder.drives(options.profile)) return holder.report(options, credential);
     const job = read(options), jobs = reading.get(place) ?? new Set();
     reading.set(place, jobs.add(job));
     try { return await job; }
@@ -169,10 +180,10 @@ function createJdbcSources({ getJavaHome, getMemory, start, wait, read = runJdbc
   }
   return {
     source, find,
-    /** runJdbc for Database Explorer: through the process of the consoles while one is open. With `own` only where that has the driver of the request. */
+    /** runJdbc for Database Explorer: through a console process that runs the approved driver. */
     async run(options) {
-      const found = find(options.credential), url = options.credential?.url ?? '';
-      return found && (!options.own || found.drives(options.profile)) ? found.report(options) : embedded(url) || readsOnly(url) ? readAlone(options) : read(options);
+      const found = find(options.credential, options.profile), url = options.credential?.url ?? '';
+      return found ? found.report(options) : embedded(url) || readsOnly(url) ? readAlone(options) : read(options);
     },
     /** openJdbcSession for the engines whose explorer keeps its connection. */
     async openSession(options) {

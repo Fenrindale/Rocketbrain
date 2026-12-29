@@ -16,15 +16,16 @@ function quoteIdentifier(value) {
  * can be another table now. `engine` stands in the messages.
  */
 function observedJdbcObject(api, row, engine = '') {
-  const target = row?.objectTarget ?? row, active = api.active(), connectionId = api.connectionId?.(), of = engine && engine + ' ';
+  const target = row?.objectTarget ?? row, sourceId = target?.sourceId ?? target?.profileId;
+  const active = api.active(sourceId), connectionId = api.connectionId?.(sourceId), of = engine && engine + ' ';
   if (!active || target?.profileId !== active.id || !Number.isInteger(target.objectIndex) || target.objectIndex < 0) {
     throw fail(`Select a table or view from the connected ${of}data source.`);
   }
-  const object = target.connectionId === undefined || target.connectionId === connectionId ? api.catalog().objects[target.objectIndex] : undefined;
+  const object = target.connectionId === undefined || target.connectionId === connectionId ? api.catalog(sourceId).objects[target.objectIndex] : undefined;
   if (!object || !target.object || ['catalog', 'schema', 'name', 'kind'].some(key => target.object[key] !== object[key])) {
     throw fail(`The ${of}catalog changed. Refresh and select the object again.`);
   }
-  return { active, object, connectionId };
+  return { active, object, connectionId, sourceId };
 }
 
 function observedPostgreSqlObject(api, row) {
@@ -41,7 +42,7 @@ function observedPostgreSqlObject(api, row) {
 async function openPostgreSqlObjectData({ api, target, progress, publish, openTable }) {
   const selected = observedPostgreSqlObject(api, target);
   const assertCurrent = () => {
-    if (api.active()?.id !== selected.active.id || api.connectionId?.() !== selected.connectionId) {
+    if (api.active(selected.active.id)?.id !== selected.active.id || api.connectionId?.(selected.active.id) !== selected.connectionId) {
       throw Error('The PostgreSQL connection changed. Select the object again.');
     }
     observedPostgreSqlObject(api, target);
@@ -49,7 +50,7 @@ async function openPostgreSqlObjectData({ api, target, progress, publish, openTa
   const load = async () => {
     assertCurrent();
     const started = performance.now();
-    const report = await progress('Loading PostgreSQL Data', signal => api.query(selected.sql, { maxRows: 500, signal }));
+    const report = await progress('Loading PostgreSQL Data', signal => api.query(selected.sql, { maxRows: 500, signal, sourceId: selected.active.id }));
     assertCurrent();
     return { ...report, durationMs: performance.now() - started };
   };

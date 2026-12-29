@@ -209,8 +209,13 @@ test('a query is evaluated in the session of its SQLite console and written to O
   // A change of the objects made elsewhere makes the console read its catalog again.
   const key = api.profileCatalog.key(document);
   assert.equal(api.profileCatalog.key(document), key);
+  api.consoleObjectsChanged('another-source');
+  assert.equal(api.profileCatalog.key(document), key);
+  api.consoleObjectsChanged(id.toUpperCase());
+  const changed = api.profileCatalog.key(document);
+  assert.notEqual(changed, key);
   api.consoleObjectsChanged();
-  assert.notEqual(api.profileCatalog.key(document), key);
+  assert.notEqual(api.profileCatalog.key(document), changed);
   await assert.rejects(api.evaluateInConsole(document, 'select absent'), /no such column: absent/u);
   assert.deepEqual([logged[1].status, /no such column: absent/u.test(logged[1].message)], ['error', true]);
   await assert.rejects(api.evaluateInConsole(document, 'create table made (id integer)'), /Only a query can be evaluated/u);

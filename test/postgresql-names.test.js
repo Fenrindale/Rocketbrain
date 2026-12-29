@@ -131,13 +131,51 @@ test('the rows of a cell edit come with columns of every name, and with none tha
 function windowWith(getText) {
   const said = [], commands = new Map(), none = { dispose() {} };
   const document = { languageId: 'rocketbrain-jdbc', getText, version: 1 };
-  const api = registerJdbc({ env: {}, ProgressLocation: {}, workspace: { isTrusted: true, getConfiguration: () => ({ get: () => null }), registerTextDocumentContentProvider: () => none },
+  const vscode = { env: {}, ProgressLocation: {}, workspace: { isTrusted: true, getConfiguration: () => ({ get: () => null }), registerTextDocumentContentProvider: () => none },
     commands: { registerCommand(name, run) { commands.set(name, run); return none; }, executeCommand: async () => undefined },
     window: { activeTextEditor: { document, selection: { isEmpty: true } }, async showErrorMessage(text) { said.push(text); },
-      withProgress: (_options, work) => work({}, { isCancellationRequested: false, onCancellationRequested: () => none }) } },
+      withProgress: (_options, work) => work({}, { isCancellationRequested: false, onCancellationRequested: () => none }) } };
+  const api = registerJdbc(vscode,
   { workspaceState: { get: (_name, fallback) => fallback, async update() {} }, secrets: { async get() {}, async store() {}, async delete() {} }, subscriptions: [] }, undefined, { getJavaHome: () => null });
-  return { api, said, run: name => commands.get('rocketbrain.jdbc.' + name)() };
+  api.sourceId = () => 'pilot';
+  api.connectionId = id => id === 'pilot' ? 'connection-1' : null;
+  return { api, vscode, said, run: name => commands.get('rocketbrain.jdbc.' + name)() };
 }
+
+test('a measurement review follows its PostgreSQL source when another opens and expires on reconnect during approval', async t => {
+  const sql = 'select id from events', { api, run, vscode, said } = windowWith(() => sql);
+  t.after(() => api.dispose());
+  const request = parsePostgreSqlPlanQuery(sql, 'pilot');
+  const estimate = normalizePostgreSqlPlan({ request, database: 'fixture', relation: '123', version: '17',
+    scopeFingerprint: 'a'.repeat(64), executionSql: request.canonicalSql, raw: '[{"Plan":{"Node Type":"Seq Scan","Relation Name":"events"}}]' });
+  const original = vscode.window.activeTextEditor;
+  let selected = 'first', number = 1, reconnect = false;
+  const measured = [], contexts = new Map();
+  vscode.commands.executeCommand = (_command, name, value) => contexts.set(name, value);
+  vscode.Uri = { from: parts => ({ ...parts, toString: () => parts.path }) };
+  vscode.ViewColumn = { Beside: 2 };
+  vscode.workspace.openTextDocument = async uri => ({ uri, getText: () => renderPostgreSqlPlanReview({ estimate }) });
+  vscode.window.showTextDocument = async document => { vscode.window.activeTextEditor = { document }; };
+  vscode.window.showWarningMessage = async (_message, _options, button) => { if (reconnect) number++; return button; };
+  api.sourceId = () => selected;
+  api.connectionId = id => id === 'first' ? `first-${number}` : 'second';
+  api.supportsPostgreSqlMeasurements = id => id === 'first';
+  api.reviewPostgreSqlMeasurement = async (_sql, { sourceId }) => {
+    assert.equal(sourceId, 'first');
+    selected = 'second';
+    return { id: 'review', expiresAt: Date.now() + 30000, estimate };
+  };
+  api.measurePostgreSqlPlan = async (id, confirmed, { sourceId }) => { measured.push([id, confirmed, sourceId]); return estimate; };
+  for (reconnect of [false, true]) {
+    selected = 'first';
+    vscode.window.activeTextEditor = original;
+    await run('reviewPostgreSqlMeasurement');
+    assert.equal(contexts.get('rocketbrain.postgreSqlMeasurements'), true);
+    await run('measurePostgreSqlPlan');
+    assert.deepEqual(measured, [['review', true, 'first']]);
+  }
+  assert.equal(said.length, 1);
+});
 
 test('a name with a line break is the same one in a file whose lines end with two signs', async () => {
   const asked = [], { api, run } = windowWith(selection => selection ? assert.fail() : 'select "Id"\r\nfrom "two\r\nlines"\r\n');

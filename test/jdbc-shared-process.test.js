@@ -130,9 +130,27 @@ test('a driver that was approved again is used by the next process', async () =>
   const { made, start } = processes(), sources = createJdbcSources({ getJavaHome: () => 'java', start }), about = route('jdbc:h2:tcp://localhost/shop');
   const first = await sources.source({ engine: 'h2', ...about }).connect({ autocommit: true });
   await first.close();
-  await sources.source({ engine: 'h2', ...about, profile: { jar: 'newer.jar' } }).connect({ autocommit: true });
+  await sources.source({ engine: 'h2', ...about, profile: { ...about.profile, jar: 'newer.jar' } }).connect({ autocommit: true });
   assert.deepEqual(made.map(item => item.profile.jar), ['driver.jar', 'newer.jar']);
   await sources.dispose();
+});
+
+test('two drivers approved for the same endpoint and login keep separate processes for consoles and Explorer', async t => {
+  const { made, start } = processes(), sources = createJdbcSources({ getJavaHome: () => 'java', start,
+    read: async () => assert.fail('a matching process was already open') });
+  t.after(() => sources.dispose());
+  const first = route('jdbc:postgresql://localhost/shop');
+  const second = { ...first, profile: { ...first.profile, libraries: [{ sha256: 'c'.repeat(64) }] } };
+  const consoles = [first, second].map(options => sources.source({ engine: 'custom-jdbc', ...options }));
+  const one = await consoles[0].connect({}), two = await consoles[1].connect({});
+  assert.equal(made.length, 2);
+  for (const [index, about] of [first, second].entries()) {
+    assert.deepEqual(await sources.run({ ...about, operation: 'catalog' }), { operation: 'catalog', by: index });
+  }
+  await two.close();
+  assert.equal(made[0].isClosed, false);
+  assert.equal(made[1].isClosed, true);
+  await one.close();
 });
 
 for (const [url, isWaiting] of [['jdbc:h2:tcp://localhost/shop;IFEXISTS=TRUE;ACCESS_MODE_DATA=r', true], ['jdbc:h2:~/shop;ACCESS_MODE_DATA=r', true], ['jdbc:duckdb:C:/data/shop.duckdb', true],

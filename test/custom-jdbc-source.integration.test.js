@@ -63,7 +63,25 @@ test('a central custom JDBC data source uses its pinned H2 driver for Test, Open
       assert.equal(sources.active().id, saved.id);
       const report = await api.query('SELECT TITLE FROM BOOKS ORDER BY ID');
       assert.deepEqual(report.rows, [['source route']]);
+      const secondUrl = seedUrl + '-second';
+      fs.writeFileSync(script, "CREATE TABLE BOOKS (ID INT PRIMARY KEY, TITLE VARCHAR(60)); INSERT INTO BOOKS VALUES (1, 'second route');");
+      const secondSeed = spawnSync(java, ['-cp', jar, 'org.h2.tools.RunScript', '-url', secondUrl,
+        '-user', 'sa', '-script', script], { encoding: 'utf8', windowsHide: true, timeout: 30000 });
+      assert.equal(secondSeed.status, 0);
+      const other = await sources.save({ profile: { ...draft, name: 'Other H2 source', jdbcUrl: secondUrl + ';IFEXISTS=TRUE;ACCESS_MODE_DATA=r' } });
+      const firstConnection = api.connectionId(saved.id);
+      await sources.open({ id: other.id, password: '' });
+      const read = async sourceId => (await api.query('SELECT TITLE FROM BOOKS ORDER BY ID', { sourceId })).rows;
+      assert.deepEqual(await read(saved.id), [['source route']]);
+      assert.deepEqual(await read(other.id), [['second route']]);
+      assert.equal(api.connectionId(saved.id), firstConnection);
+      assert.notEqual(api.connectionId(other.id), firstConnection);
+      sources.close(other.id);
+      assert.equal(sources.active(other.id), null);
+      assert.deepEqual(await read(saved.id), [['source route']]);
+      await sources.open({ id: other.id, password: '' });
       await api.removeGeneric(driver.id, customDriverRevision(api.list().find(item => item.id === driver.id)));
+      for (const id of [saved.id, other.id]) assert.equal(api.connectionId(id), null);
       assert.equal(sources.list()[0].driverStatus, 'missing');
       assert.equal(sources.active(), null);
       await assert.rejects(sources.open({ id: saved.id }), /driver was removed/);

@@ -161,7 +161,7 @@ class SchemaTree {
     // The context menu of a row below a source goes by its place. The row itself keeps the value its own actions look for.
     const place = this.state.desktop && placeValue(treePlace(item));
     // The tooltip of a data source is the number of its connections; one without a connection has none, not even its name.
-    const connections = this.state.desktop && this.connectionsOf && isSourceRow(item) && typeof item.profileId === 'string' ? { tooltip: this.connectionsOf(item.profileId) ?? '' } : undefined;
+    const connections = this.state.desktop && this.connectionsOf && isSourceRow(item) && typeof item.profileId === 'string' ? { tooltip: this.connectionsOf(item.sourceId ?? item.profileId) ?? '' } : undefined;
     // Which rows are open counts only for the ones the view does not have yet: after a restart, and when a source has its rows again.
     const { None, Collapsed, Expanded } = this.vscode.TreeItemCollapsibleState, isOpenAtFirst = item?.collapsibleState === Expanded;
     const open = item?.id && item.collapsibleState !== None && this.isKeptOpen(item) && this.openRows.isOpen(item.id, isOpenAtFirst) !== isOpenAtFirst ? { collapsibleState: isOpenAtFirst ? Collapsed : Expanded } : undefined;

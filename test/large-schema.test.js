@@ -150,9 +150,12 @@ test('a refresh of more than 120 objects asks for the whole schema, and the name
 
 test('a catalog that another connection read is no base for a refresh, however large the schema is', async t => {
   const server = schemaServer({ app: tablesOf(3000) }), service = serviceOn(t, server), before = await service.metadata(), stranger = serviceOn(t, server);
+  assert.equal(service.isCurrentCatalog(before), true);
+  assert.equal(stranger.isCurrentCatalog(before), false);
   await assert.rejects(stranger.refreshCatalog({ before }), /metadata session changed/u);
   await stranger.metadata(); await assert.rejects(stranger.refreshCatalog({ before }), /metadata session changed/u);
   server.connections[0].emit('end');
+  assert.equal(service.isCurrentCatalog(before), false);
   await assert.rejects(service.refreshCatalog({ before }), /metadata session changed/u);
   assert.deepEqual(await service.refreshCatalog({ before: await service.metadata() }), { full: true });
 });

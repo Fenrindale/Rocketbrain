@@ -18,7 +18,7 @@ const FIELDS = ['db', 'schema', 'metadata', 'profile', 'tableLayoutConnection', 
 const WRITABLE = ['schema', 'metadata', 'label', 'offlineMetadata'];
 // So long do callers in the background get the last failure instead of another attempt.
 const KEPT_ERROR_MS = 60_000;
-const MAX_NAMES = 4000, MAX_CHOSEN = 12, READING = 'metadata-refresh';
+const MAX_NAMES = 4000, MAX_CHOSEN = require('./catalog-refresh').limits.selected, READING = 'metadata-refresh';
 // After these the server does not answer. A question that took too long says nothing about the next one.
 const NO_SERVER = ['refused', 'not-found', 'no-answer', 'login', 'certificate', 'ssh', 'cancelled'], isAway = ({ kind, code }) => NO_SERVER.includes(kind) && code !== 'ROCKETBRAIN_TIMEOUT';
 // The server did not let the source in. After any other failure it may still answer, though the schema could not be read.
@@ -66,7 +66,8 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
   // Catalogs with an object or more that could not be read again. No refresh of single objects builds on them.
   const lastKnown = new WeakSet();
   // When the read of a whole schema began, by its catalog. One that got some of its objects anew keeps that time: the others are as old as before.
-  const readStarted = new WeakMap();
+  const readStarted = new WeakMap(), readEpoch = new WeakMap(), readVersion = new WeakMap();
+  const versionOf = record => workbench.schemaVersion?.(record.id) ?? 0;
 
   /** A number that no connection and no console of this window had before. */
   const nextEpoch = () => ++epoch;
@@ -166,9 +167,10 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
     return record.kept.value === true;
   }
   /** Takes over what was read of a schema. `started`: contents.begin() before the read. False when it says too little to take the place of anything. */
-  function take(record, catalog, started) {
+  function take(record, catalog, started, version) {
     const isDefault = Boolean(record.db) && catalog.database === record.database;
-    readStarted.set(catalog, started);
+    readStarted.set(catalog, started); readEpoch.set(catalog, record.epoch);
+    readVersion.set(catalog, version);
     if (isDefault) { Object.assign(record, { metadata: catalog, schema: objectsOf(catalog) }); record.fingerprints.clear(); }
     // Without the server's rules for names a catalog is of no use to a console.
     if (catalog.semanticContextObserved && isName(catalog.database)) void contents.put(placeOf(record), catalog.database, catalog, started);
@@ -245,7 +247,11 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
         one.fingerprints.clear(); if (one !== record && !(from === 'replaced' && one.connecting)) for (const job of [...one.jobs]) job.stop(Object.assign(cancelled(DISCONNECTED), from === 'replaced' && { isOvertaken: true }));
       }
       if (leaving.includes(inFront)) inFront = undefined;
-      if (record) { Object.assign(record, connection, { epoch: nextEpoch() }); if (isFront || !inFront) inFront = record; }
+      if (record) {
+        Object.assign(record, connection, { epoch: nextEpoch() });
+        if (record.metadata && readStarted.has(record.metadata)) readEpoch.set(record.metadata, record.epoch);
+        if (isFront || !inFront) inFront = record;
+      }
       if (inFront) offline = undefined; else offline ??= offlineRecord(workbench.offline(), { epoch: nextEpoch() });
       for (const { one } of closed) if (one.id !== undefined) tell(one, 'disconnected', { from });
       if (record) tell(record, 'connected');
@@ -324,14 +330,17 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
       const tableLayoutConnection = tableLayoutConnectionKey(config, profile), database = profile?.database ?? config.database;
       // A connection that was opened before the profile was changed may lead to another server.
       const place = saved && tableLayoutConnection === tableLayoutConnectionKey(undefined, { ...saved, database }) ? { id: record.id, target: targetOf(saved) } : { id: record.id };
-      const started = contents.begin(); let metadata = null, failure;
+      const started = contents.begin(), version = versionOf(record); let metadata = null, failure;
       try { await db.connectMetadata(); reads({ schema: database, index: 1, count: 1 }); metadata = await db.metadata(); } catch (error) {
         failure = failureOf(error);
         if (!saved || isKeptOut(failure) || attempt.stopped || !await answers(db)) throw error;
         const kept = await contents.schema(place, database); metadata = kept ? asLastKnown(kept) : null;
       }
       check();
-      if (metadata && !failure) { readStarted.set(metadata, started); if (metadata.semanticContextObserved && isName(database)) void contents.put(place, metadata.database, metadata, started); }
+      if (metadata && !failure) {
+        readStarted.set(metadata, started); readVersion.set(metadata, version);
+        if (metadata.semanticContextObserved && isName(database)) void contents.put(place, metadata.database, metadata, started);
+      }
       if (attempt.quiet && surplusFor(record).length) throw taken();
       const inThePlace = () => [...record.db ? [record] : [], ...surplusFor(record), ...offline ? [offline] : []]; let leaving;
       do {
@@ -453,25 +462,37 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
     const gone = (before?.names ?? []).filter(isGone); if (gone.length) void contents.drop(place, gone);
     return { isGone };
   }
-  /** Single objects of the default schema, or all of them compared one by one. Undefined where only the whole schema can be read. */
-  async function readObjects(record, job, assertCurrent) {
-    const { db, metadata: before } = record;
-    if (!isWhole(record) || job.names?.length > MAX_CHOSEN) return undefined;
-    const started = job.names && readStarted.get(before) || contents.begin(); let found;
+  /** Only merge into a catalog from this metadata connection. The service
+   * checks its connection identity again before and after every query. */
+  async function readObjects(record, job, schema, assertCurrent) {
+    const { db } = record, own = schema === record.database;
+    const before = catalogOf(record, schema);
+    if (!before || readEpoch.get(before) !== record.epoch || job.names?.length > MAX_CHOSEN) return undefined;
+    if (own ? !isWhole(record) : contents.staleReason(placeOf(record), schema)) return undefined;
+    const started = job.names && readStarted.get(before) || contents.begin(), version = versionOf(record); let found;
     try {
-      found = await db.refreshCatalog({ before, names: job.names, fingerprints: record.fingerprints,
-        assertCurrent() { assertCurrent(); if (record.metadata !== before) throw inTheWay('The live catalog changed during refresh. Try again.'); } });
+      found = await db.refreshCatalog({ before, schema, names: job.names, fingerprints: own ? record.fingerprints : new Map(),
+        assertCurrent() { assertCurrent(); if (catalogOf(record, schema) !== before) throw inTheWay('The live catalog changed during refresh. Try again.'); } });
     } catch (error) {
       // An error without a code says that the catalog there is does not fit: it is from another session, or the server has other rules by now.
       assertCurrent(); if (error?.code) throw error; return undefined;
     }
     assertCurrent(); if (found.full) return undefined;
-    take(record, found.catalog, started); record.fingerprints = found.fingerprints;
+    take(record, found.catalog, started, version);
+    if (own) record.fingerprints = found.fingerprints;
     return found.report;
   }
   async function read(record, job) {
     const wasConnected = isReady(record) || job.force && Boolean(record.connecting);
-    await connect(record.id, { quiet: job.quiet, front: job.front });
+    if (job.expectedEpoch !== undefined) {
+      // Console DDL must not bring a source forward, reconnect it, or read
+      // through a replacement connection while waiting behind another job.
+      assertOpen();
+      if (find(record.id) !== record || !isReady(record) || record.epoch !== job.expectedEpoch || record.closing) throw cancelled(DISCONNECTED);
+      const session = record.db.getMetadataSessionState();
+      if (!session.connected || session.needsReconnect || session.outcomeUnknown) throw cancelled(DISCONNECTED);
+      if (session.inTransaction) throw inTheWay(BUSY);
+    } else await connect(record.id, { quiet: job.quiet, front: job.front });
     if (job.stopped) throw job.stopped; if (!record.db) throw cancelled(DISCONNECTED);
     if (record.work.size) throw inTheWay('Finish the current database operation before refreshing metadata.');
     const { db, database } = record, guard = guardOf(record), result = { read: [], failed: [], gone: [], report: undefined };
@@ -480,10 +501,11 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
     try {
       let schemas = job.schemas ?? (job.names || job.incremental ? [database] : [...new Set([database, ...shownOf(record)])].filter(isName));
       if (!wasConnected && isWhole(record) && schemas.includes(database)) { result.read.push(database); schemas = schemas.filter(schema => schema !== database); }
-      else if ((job.names || job.incremental) && schemas[0] === database) {
-        job.at = { schema: database, index: 1, count: 1 }; tell(record, 'state');
-        result.report = await readObjects(record, job, assertCurrent);
-        if (result.report) { result.read.push(database); schemas = []; }
+      else if (job.names || job.incremental && schemas[0] === database) {
+        const schema = schemas[0];
+        job.at = { schema, index: 1, count: 1 }; tell(record, 'state');
+        result.report = await readObjects(record, job, schema, assertCurrent);
+        if (result.report) { result.read.push(schema); schemas = []; }
       }
       if (!job.schemas && !job.names && !job.incremental) try {
         const { isGone } = await readHead(record, assertCurrent); result.gone = schemas.filter(isGone); schemas = schemas.filter(schema => !isGone(schema));
@@ -492,10 +514,10 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
       for (const [index, schema] of schemas.entries()) {
         assertCurrent(); if (!job.waiters) throw cancelled(NOT_READ);
         job.at = { schema, index: index + 1, count: schemas.length }; tell(record, 'state');
-        const started = contents.begin();
+        const started = contents.begin(), version = versionOf(record);
         try {
           const catalog = await db.metadata(schema); assertCurrent();
-          if (!take(record, catalog, started)) throw Error('Server SQL mode and identifier rules could not be observed.');
+          if (!take(record, catalog, started, version)) throw Error('Server SQL mode and identifier rules could not be observed.');
           result.read.push(schema);
         } catch (error) {
           assertCurrent(); const failure = failureOf(error), isEnd = endsReading(failure);
@@ -510,6 +532,7 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
   }
   /** Whether a read answers a wish too. One that has begun may have passed what a `force` wish is about. */
   function covers(record, job, wish) {
+    if (job.expectedEpoch !== wish.expectedEpoch) return false;
     if (!job.waiters || job.stopped || wish.force && !job.isWaiting || job.quiet && !wish.quiet && !record.db) return false;
     const same = (one, other) => JSON.stringify(one) === JSON.stringify(other), wanted = wish.schemas ?? (wish.names || wish.incremental ? [databaseOf(record)] : undefined);
     if (job.names || job.incremental) return same([job.schemas, job.names, job.incremental], [wish.schemas, wish.names, wish.incremental]);
@@ -528,9 +551,9 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
     job.over = run.then(over, over); job.result = Promise.race([run, ended]); job.result.catch(() => {});
     return job;
   }
-  async function refresh(id, { schemas, names, incremental = false, force = false, quiet = false, front = !quiet, signal } = {}) {
+  async function refresh(id, { schemas, names, incremental = false, force = false, quiet = false, front = !quiet, signal, expectedEpoch } = {}) {
     const record = known(id); assertOpen(); if (signal?.aborted) throw cancelled(NOT_READ);
-    const wish = { schemas: schemas && [...new Set([schemas].flat())], names: names && [...new Set([names].flat())], incremental, force, quiet, front };
+    const wish = { schemas: schemas && [...new Set([schemas].flat())], names: names && [...new Set([names].flat())], incremental, force, quiet, front, expectedEpoch };
     if (wish.schemas && !wish.schemas.length || wish.names && (!wish.names.length || wish.schemas?.length > 1)) throw Error('Choose a schema, or objects of one schema.');
     const job = record.jobs.find(one => covers(record, one, wish)) ?? jobOf(record, wish);
     job.waiters++; if (!signal) return job.result;
@@ -566,6 +589,12 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
     records: all,
     /** The source that `state` shows, or undefined while there is none. bringForward(id) makes a connected source that one, at once and without closing anything. */
     front: () => inFront, bringForward,
+    // Called at each keystroke. The open connection has its own route even
+    // when the saved profile has changed; do not enumerate profiles here.
+    connectedTree(id, routeKey) {
+      const record = records.get(idOf(id));
+      if (routeKey && record?.db && !record.closing && record.tableLayoutConnection === routeKey) return record;
+    },
     /** `state` with the fields of this source in place of those of the one in front. It has `sourceId` and `work` beside them, and follows the source through its connections. */
     view(id) { const record = known(id); return record.view ??= Object.assign(show(Object.create(state), () => record), { sourceId: record.id, work: record.work }); },
     /** Connects a source the user asked for, also again when its profile leads elsewhere since, and brings it to the front unless `front` is false. One attempt for all who ask
@@ -597,6 +626,16 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
     lend,
     /** What was read of a schema last: `peek` what is in memory, `load` also from the disk. All get the same object, so nobody writes into it. Without a name the default schema. */
     peek(id, schema) { const record = known(id); return workbench.isTrusted() ? catalogOf(record, schema ?? databaseOf(record)) : undefined; },
+    /** Only share a recent, successful Explorer read from this login. Another
+     * change during the read means the console needs its own answer. */
+    forConsole(record, schema) {
+      if (!workbench.isTrusted() || !isReady(record) || record.closing || record.offlineMetadata) return;
+      const catalog = catalogOf(record, schema);
+      if (!catalog?.semanticContextObserved || readEpoch.get(catalog) !== record.epoch || readVersion.get(catalog) !== versionOf(record) ||
+          catalog.refresh?.staleObjects?.length || lastKnown.has(catalog) || contents.staleReason(placeOf(record), schema) ||
+          !(Date.parse(catalog.loadedAt) > now() - 120000) || !record.db.isCurrentCatalog?.(catalog)) return;
+      return catalog;
+    },
     async load(id, schema) { const record = known(id), name = schema ?? databaseOf(record); return workbench.isTrusted() ? catalogOf(record, name) ?? contents.schema(placeOf(record), name) : undefined; },
     /** What the server said of itself: { dialect, serverVersion, sqlMode, tableNameCaseSensitive, names, truncated, kinds, readAt }. Undefined for a source that was never read. */
     head: async id => { const record = known(id); return workbench.isTrusted() ? contents.head(placeOf(record)) : undefined; },

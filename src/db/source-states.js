@@ -113,10 +113,13 @@ function createSourceStates({ mysql = () => undefined, isActive = () => false, o
   }
   /** Follows each source that an adapter opens. */
   function follow(adapter) {
-    const open = adapter.openSaved, openId = () => { const now = adapter.session?.() ?? adapter.active?.(); return now?.profileId ?? now?.id; };
+    const open = adapter.openSaved, openId = id => {
+      const now = adapter.status ? adapter.status(id) : adapter.session?.(id) ?? adapter.active?.(id);
+      return now?.profileId ?? now?.id;
+    };
     adapter.openSaved = request => {
       const row = adapter.list().find(item => item.id === request?.id);
-      return row ? opening({ id: row.id, name: row.profile.name }, () => open(request), { close: () => { if (openId() === row.id) return adapter.closeSaved(); } }) : open(request);
+      return row ? opening({ id: row.id, name: row.profile.name }, () => open(request), { close: () => { if (openId(row.id) === row.id) return adapter.closeSaved(row.id); } }) : open(request);
     };
     return adapter;
   }

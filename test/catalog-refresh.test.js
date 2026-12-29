@@ -64,6 +64,22 @@ function serviceOf(t, tables, options) {
   t.after(() => service.dispose()); return { server, service, tables, shown: () => server.asked.filter(sql => sql.startsWith('SHOW CREATE')).length };
 }
 
+test('an exact refresh outside the default schema uses qualified names and the same metadata connection', async t => {
+  const other = tablesOf(2, { columns: 2 }), server = schemaServer({ app: tablesOf(2, { columns: 1 }), other });
+  const service = new MysqlService({ host: '127.0.0.1', user: 'tester', password: 'test-only', database: 'app' }, server);
+  t.after(() => service.dispose());
+  const before = await service.metadata('other');
+  other[0].columns = 4; other[1].columns = 5;
+  const names = ['t_00000'];
+  const { report, catalog } = await service.refreshCatalog({ before, schema: 'other', names });
+  assert.deepEqual([report.database, report.refreshed, report.failed], ['other', names, []]);
+  assert.deepEqual(catalog.tables.map(table => table.columns.length), [4, 2]);
+  assert.strictEqual(catalog.tables[1], before.tables[1]);
+  assert.deepEqual(server.asked.filter(sql => sql.startsWith('SHOW CREATE')), Array(2).fill('SHOW CREATE TABLE `other`.`t_00000`'));
+  await assert.rejects(service.refreshCatalog({ before, schema: 'app', names }), /full live catalog/);
+  await assert.rejects(service.refreshCatalog({ before: structuredClone(before), schema: 'other', names }), /metadata session changed/);
+});
+
 test('120 objects are compared one by one, and with one more the schema is to be read whole', async t => {
   const { server, service, tables, shown } = serviceOf(t, tablesOf(120, { columns: 2 })), before = await service.metadata();
   const first = await service.refreshCatalog({ before });

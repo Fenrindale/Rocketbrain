@@ -79,6 +79,41 @@ if (!isMainThread) {
     assert.equal(readOf(second.peek(source, 'shop')), 'later'); assert.equal(readOf(await start().schema(source, 'shop')), 'later');
   });
 
+  test('a busy directory or temporary file retries the entire write and respects a newer catalog from another window', async t => {
+    const { start, names } = await place(t), lines = [], first = start({ log: line => lines.push(line) }), second = start();
+    const { mkdir, writeFile } = fs.promises;
+    let directory = false, temporary = false;
+    t.mock.method(fs.promises, 'mkdir', async (dir, options) => {
+      if (options?.recursive && !directory) { directory = true; throw Object.assign(Error('held'), { code: 'EPERM' }); }
+      return mkdir(dir, options);
+    });
+    t.mock.method(fs.promises, 'writeFile', async (file, ...args) => {
+      if (!temporary && String(file).includes('.json.gz.')) {
+        temporary = true;
+        throw Object.assign(Error('held'), { code: 'EBUSY' });
+      }
+      return writeFile(file, ...args);
+    });
+    await first.put(source, 'shop', catalogOf('shop', 'first'));
+    assert.deepEqual([directory, temporary, lines], [true, true, []]);
+    assert.equal(readOf(await second.schema(source, 'shop')), 'first');
+    const started = first.begin(), { promise, resolve } = Promise.withResolvers();
+    t.mock.method(fs.promises, 'writeFile', async (file, ...args) => {
+      if (temporary && String(file).includes('.json.gz.')) {
+        temporary = false;
+        resolve();
+        throw Object.assign(Error('held'), { code: 'EPERM' });
+      }
+      return writeFile(file, ...args);
+    });
+    const writing = first.put(source, 'shop', catalogOf('shop', 'older'), started);
+    await promise;
+    await Promise.all([writing, second.put(source, 'shop', catalogOf('shop', 'newer'), started + 1)]);
+    assert.equal(readOf(await start().schema(source, 'shop')), 'newer');
+    assert.deepEqual(lines, []);
+    assert.equal((await names()).length, 3);
+  });
+
   test('a file that another program holds twice is written all the same, and one that stays held is not', async t => {
     const { start, names } = await place(t), lines = [], store = start({ log: line => lines.push(line) }), { rename } = fs.promises; let refused = 0, times = 2;
     t.mock.method(fs.promises, 'rename', async (...paths) => { if (refused < times) { refused++; throw Object.assign(Error('held'), { code: 'EPERM' }); } return rename(...paths); });

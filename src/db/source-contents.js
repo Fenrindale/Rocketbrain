@@ -212,17 +212,29 @@ function createSourceContents({ root, now = Date.now, limits: given = {}, log = 
       if (slot.isGone || isLater(slot.started, started)) return;
       // Another window may have written a read that began later.
       if (await identityAt(file) !== slot.seen) {
-        let there; try { there = name === undefined ? JSON.parse(((await readFile(file))?.bytes ?? 'null').toString()) : await startOf(file); } catch { /* It is not one of ours, or cut off. */ }
+        let there;
+        try { there = name === undefined ? JSON.parse(((await readFile(file))?.bytes ?? 'null').toString()) : await startOf(file); }
+        catch (error) {
+          // Corrupt data may be replaced. A locked file could hold a newer read.
+          if (BUSY.includes(error.code)) throw error;
+        }
         if (isOwn(slot, there) && isLater(there.started, started)) return;
       }
       // The folder says whose it is even when the names of the schemas were never read.
-      if (name !== undefined) await fs.promises.writeFile(path.join(folder.directory, HEAD_FILE), JSON.stringify({ format: HEAD, ...own }), { flag: 'wx' }).catch(error => { if (missing(error)) throw error; });
+      if (name !== undefined) await fs.promises.writeFile(path.join(folder.directory, HEAD_FILE), JSON.stringify({ format: HEAD, ...own }), { flag: 'wx' }).catch(error => { if (error.code !== 'EEXIST') throw error; });
       await replaceFile(file, bytes); slot.seen = await identityAt(file); unswept += bytes.length;
     };
     for (let attempt = 1; ; attempt++) {
-      await fs.promises.mkdir(folder.directory, { recursive: true });
-      // Another window may forget the source at the same time.
-      try { await alone(folder.directory, put); break; } catch (error) { if (attempt === 3 || !missing(error)) throw error; }
+      try {
+        await fs.promises.mkdir(folder.directory, { recursive: true });
+        await alone(folder.directory, put);
+        break;
+      } catch (error) {
+        // Windows can also refuse the directory or the new temporary file.
+        // Release the lock and compare the other window's timestamp again.
+        if (attempt === 3 || !missing(error) && !BUSY.includes(error.code)) throw error;
+        await pause(attempt * 25);
+      }
     }
     if (unswept > limits.total / 16) { unswept = 0; void clean(); }
   }

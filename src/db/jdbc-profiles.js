@@ -91,18 +91,16 @@ function normalizeStoredProfiles(value) {
 }
 
 /**
- * `read` answers what Database Explorer asks about the open connection: runJdbc, or the process of its consoles. Test Connection asks it too, since a
- * file that a console has open takes no second process, but with `own`: the driver that is tested has to be the one that answers.
- * `isShared(credential)` says that a process of consoles answers, which reads several tables at a time.
+ * `read` answers what Database Explorer asks about the open connection: runJdbc, or the process of its consoles.
+ * `isShared(credential, profile)` says that a process of consoles answers, which reads several tables at a time.
  */
 function createJdbcProfiles({ state, isTrusted, getJavaHome, read = runJdbc, isShared = () => false }) {
   const approvals = new Map();
-  const captures = new Map();
-  const planReviews = new Map();
-  const grids = new Map();
-  const edits = new Map();
-  const describing = new Set();
-  let active, operation, disposed = false;
+  // Two saved sources may use the same approved driver. The source, not the
+  // driver or the catalog name, owns its credentials and reviewed operations.
+  const sessions = new Map(), opening = new Map(), closed = new Set();
+  const describing = new Set(), operations = new Map();
+  let latest, nextTurn = 0, disposed = false;
   function trusted() {
     if (disposed || !isTrusted()) throw fail('Trust the workspace before using custom JDBC profiles.');
   }
@@ -112,12 +110,30 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome, read = runJdbc, isS
       saved.profiles.map(item => profile(item, saved.version === 1)).filter(Boolean) : [];
   }
   const persist = items => state.update(key, { version: 2, profiles: items });
-  function clearSessionWork() { captures.clear(); planReviews.clear(); grids.clear(); edits.clear(); }
-  async function run(action, signal) {
+  function endSession(sourceId) {
+    if (sourceId === undefined) return;
+    operations.get(sourceId)?.abort();
+    for (const controller of describing) if (controller.sourceId === sourceId) controller.abort();
+    const removed = sessions.delete(sourceId);
+    if (latest === sourceId) {
+      latest = undefined;
+      for (const [id, entry] of sessions) if (!latest || entry.turn > sessions.get(latest).turn) latest = id;
+    }
+    if (removed) for (const notify of closed) notify(sourceId);
+  }
+  function close(sourceId = latest) {
+    opening.get(sourceId)?.controller.abort();
+    endSession(sourceId);
+  }
+  function invalidate(driverId) {
+    for (const [id, session] of sessions) if (session.profile.id === driverId) close(id);
+    for (const attempt of opening.values()) if (attempt.driverId === driverId) attempt.controller.abort();
+  }
+  async function run(action, signal, sourceId) {
     trusted();
-    if (operation) throw fail('Finish the current JDBC operation first.');
+    if (operations.has(sourceId)) throw fail('Finish the current JDBC operation first.');
     const controller = new AbortController();
-    operation = controller;
+    operations.set(sourceId, controller);
     const cancel = () => controller.abort();
     signal?.addEventListener('abort', cancel, { once: true });
     if (signal?.aborted) cancel();
@@ -126,12 +142,13 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome, read = runJdbc, isS
       trusted();
       if (controller.signal.aborted) throw fail('The JDBC operation was cancelled.');
       return value;
-    } finally { operation = undefined; signal?.removeEventListener('abort', cancel); }
+    } finally { operations.delete(sourceId); signal?.removeEventListener('abort', cancel); }
   }
   /** The same for one of several readings of the open connection that keep nobody waiting. */
-  async function aside(action, signal) {
+  async function aside(action, signal, sourceId) {
     trusted();
     const controller = new AbortController(), cancel = () => controller.abort();
+    controller.sourceId = sourceId;
     describing.add(controller);
     signal?.addEventListener('abort', cancel, { once: true });
     if (signal?.aborted) cancel();
@@ -142,14 +159,17 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome, read = runJdbc, isS
       return value;
     } finally { describing.delete(controller); signal?.removeEventListener('abort', cancel); }
   }
-  function current() {
+  function matches(saved, profile) {
+    return saved && saved.selectedVersion === profile.selectedVersion && selected(saved).classpathFingerprint === profile.classpathFingerprint &&
+      saved.postgresqlGridEditing === profile.postgresqlGridEditing && saved.user === profile.user &&
+      JSON.stringify(saved.postgresql) === JSON.stringify(profile.postgresql);
+  }
+  function current(sourceId = latest) {
+    const active = sessions.get(sourceId);
     if (!active) throw fail('Open a saved JDBC connection first.');
     const saved = profiles().find(item => item.id === active.profile.id);
-    if (!saved || saved.selectedVersion !== active.profile.selectedVersion || selected(saved).classpathFingerprint !== active.profile.classpathFingerprint ||
-        saved.postgresqlGridEditing !== active.profile.postgresqlGridEditing ||
-        JSON.stringify(saved.postgresql) !== JSON.stringify(active.profile.postgresql)) {
-      active = undefined;
-      clearSessionWork();
+    if (!matches(saved, active.profile)) {
+      invalidate(active.profile.id);
       throw fail('The approved JDBC version changed. Reopen the saved profile.');
     }
     return active;
@@ -190,7 +210,7 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome, read = runJdbc, isS
     return value;
   }
 
-  function retainPlan(plan) {
+  function retainPlan({ captures }, plan) {
     const capture = { ...plan, id: randomUUID(), capturedAt: new Date().toISOString() };
     if (captures.size >= 8) captures.delete(captures.keys().next().value);
     captures.set(capture.id, capture);
@@ -201,8 +221,8 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome, read = runJdbc, isS
     const { profile, credential } = connection;
     const plan = await runJdbc({ javaHome: getJavaHome(), profile, credential, operation, sql, signal: cancellation, planApproval });
     trusted();
-    if (cancellation.aborted || current() !== connection) throw fail('The PostgreSQL plan capture was cancelled.');
-    return retainPlan(plan);
+    if (cancellation.aborted || current(connection.sourceId) !== connection) throw fail('The PostgreSQL plan capture was cancelled.');
+    return retainPlan(connection, plan);
   }
 
   return {
@@ -250,7 +270,7 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome, read = runJdbc, isS
         }
         item.name = name.trim(); item.user = user; item.postgresql = postgresqlRoute(postgresql);
         await persist(catalog);
-        if (active?.profile.id === id) { active = undefined; clearSessionWork(); }
+        invalidate(id);
         return view(item);
       });
     },
@@ -271,7 +291,7 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome, read = runJdbc, isS
         Object.assign(item, normalized);
         if (selectedVersion !== undefined) item.selectedVersion = selectedVersion;
         await persist(catalog);
-        if (active?.profile.id === id) { active = undefined; clearSessionWork(); }
+        invalidate(id);
         return view(item);
       });
     },
@@ -295,7 +315,7 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome, read = runJdbc, isS
         item.selectedVersion = proposal.id;
         await persist(catalog);
         approvals.delete(id);
-        if (active?.profile.id === target) { active = undefined; clearSessionWork(); }
+        invalidate(target);
         return view(item);
       });
     },
@@ -319,8 +339,7 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome, read = runJdbc, isS
         if (item.selectedVersion === versionId) return view(item);
         item.selectedVersion = versionId;
         await persist(catalog);
-        if (active?.profile.id === id) active = undefined;
-        if (!active) clearSessionWork();
+        invalidate(id);
         return view(item);
       });
     },
@@ -338,8 +357,7 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome, read = runJdbc, isS
     remove(id) {
       return run(async () => {
         await persist(profiles().filter(item => item.id !== id));
-        if (active?.profile.id === id) active = undefined;
-        if (!active) clearSessionWork();
+        invalidate(id);
       });
     },
     removeGeneric(id, expectedRevision) {
@@ -349,7 +367,7 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome, read = runJdbc, isS
           throw fail('The custom JDBC driver changed. Reopen its settings.');
         }
         await persist(catalog.filter(entry => entry.id !== id));
-        if (active?.profile.id === id) { active = undefined; clearSessionWork(); }
+        invalidate(id);
       });
     },
     testSaved(id, input, { signal } = {}) {
@@ -375,113 +393,148 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome, read = runJdbc, isS
           credential, operation: 'catalog', signal: cancellation, own: true });
       }, signal);
     },
-    open(id, input, { signal, logLevel, onDriverLog } = {}) {
-      return run(async cancellation => {
-        operation.connects = true;
-        const item = profiles().find(candidate => candidate.id === id);
-        if (!item) throw fail('Select a current approved JDBC profile.');
-        const profile = view(item);
-        const credential = credentials(profile.postgresql ? { ...input, url: postgresJdbcUrl(profile.postgresql) } : input);
+    async open(id, input, { signal, logLevel, onDriverLog, sourceId = id, expectedProfile } = {}) {
+      trusted();
+      const saved = profiles(), item = saved.find(candidate => candidate.id === id);
+      if (!item || !validId(sourceId) || sourceId !== id && (item.postgresql || saved.some(row => row.id === sourceId)))
+        throw fail('Select a current approved JDBC profile.');
+      if (expectedProfile && (expectedProfile.id !== id || !matches(item, expectedProfile)))
+        throw fail('The JDBC profile changed while connecting. Reopen the saved profile.');
+      const profile = view(item);
+      const credential = credentials(profile.postgresql ? { ...input, url: postgresJdbcUrl(profile.postgresql) } : input);
+      if (opening.has(sourceId)) throw fail('Finish the current JDBC operation first.');
+      const turn = ++nextTurn;
+      const controller = new AbortController(), cancellation = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
+      opening.set(sourceId, { driverId: id, controller });
+      try {
+        cancellation.throwIfAborted();
         // Only a process of its own can write a driver log.
         const catalog = await (logLevel ? runJdbc : read)({ javaHome: getJavaHome(), profile, credential, operation: 'catalog',
           signal: cancellation, logLevel, onDriverLog });
         trusted();
         if (cancellation.aborted) throw fail('The JDBC operation was cancelled.');
-        active = { profile, credential, catalog, connectionId: randomUUID() };
-        clearSessionWork();
+        if (!matches(profiles().find(row => row.id === id), profile)) throw fail('The approved JDBC version changed. Reopen the saved profile.');
+        endSession(sourceId);
+        sessions.set(sourceId, { sourceId, turn, profile, credential, catalog, connectionId: randomUUID(), loadedAt: new Date().toISOString(),
+          captures: new Map(), planReviews: new Map(), grids: new Map(), edits: new Map() });
+        if (!latest || turn > sessions.get(latest).turn) latest = sourceId;
         return structuredClone(catalog);
-      }, signal);
+      } finally { opening.delete(sourceId); }
     },
-    active() { return active && isTrusted() ? { id: active.profile.id, name: active.profile.name } : null; },
-    connectionId() { return active && isTrusted() ? active.connectionId : null; },
+    active(sourceId = latest) {
+      const active = sessions.get(sourceId);
+      return active && isTrusted() ? { id: active.profile.id, name: active.profile.name } : null;
+    },
+    sourceId() { return isTrusted() ? latest : undefined; },
+    // Re-reading a list gives its numbered objects a new connectionId. The
+    // login that owns it stays the same until close or another explicit open.
+    loginId(sourceId) { return isTrusted() ? sessions.get(sourceId)?.turn : undefined; },
+    onDidClose(notify) { closed.add(notify); return { dispose: () => closed.delete(notify) }; },
+    connectionId(sourceId = latest) { return isTrusted() ? sessions.get(sourceId)?.connectionId ?? null : null; },
+    loadedAt(sourceId = latest) { return isTrusted() ? sessions.get(sourceId)?.loadedAt : undefined; },
     /** The approved driver and the credentials of the open connection, for the consoles of this source. */
-    consoleRoute() {
+    consoleRoute(sourceId) {
       trusted();
-      const { profile, credential, catalog } = current();
+      const { profile, credential, catalog } = current(sourceId);
       return { profile, credential: { ...credential }, database: catalog.connection.schema || catalog.connection.catalog || '' };
     },
-    catalog() { trusted(); return structuredClone(current().catalog); },
+    catalog(sourceId) { trusted(); return structuredClone(current(sourceId).catalog); },
+    async refreshCatalog(sourceId, connectionId, cancel) {
+      const opened = current(sourceId);
+      if (opened.connectionId !== connectionId) return;
+      const { profile, credential } = opened;
+      const catalog = await aside(signal => read({ javaHome: getJavaHome(), profile, credential, operation: 'catalog', signal }), cancel, sourceId);
+      if (sessions.get(sourceId) !== opened || opened.connectionId !== connectionId || current(sourceId) !== opened) return;
+      const next = { ...opened, catalog, loadedAt: new Date().toISOString(), connectionId: randomUUID(),
+        grids: new Map(), edits: new Map(), planReviews: new Map() };
+      sessions.set(sourceId, next);
+      return next.connectionId;
+    },
     /** Whether the open connection reads tables beside each other. */
-    describesAside: () => Boolean(active && isShared(active.credential)),
-    describe(index, { signal } = {}) {
-      return (this.describesAside() ? aside : run)(async cancellation => {
-        const { profile, credential, catalog } = current();
+    describesAside(sourceId = latest) {
+      const active = sessions.get(sourceId);
+      return Boolean(isTrusted() && active && isShared(active.credential, active.profile));
+    },
+    describe(index, { signal, sourceId = latest } = {}) {
+      return aside(async cancellation => {
+        const { profile, credential, catalog } = current(sourceId);
         const table = Number.isInteger(index) && catalog.objects[index];
         if (!table) throw fail('Select a table or view from the active JDBC catalog.');
         return read({ javaHome: getJavaHome(), profile, credential, operation: 'describe', object: table, signal: cancellation });
-      }, signal);
+      }, signal, sourceId);
     },
-    query(sql, { maxRows, signal } = {}) {
+    query(sql, { maxRows, signal, sourceId = latest } = {}) {
       return run(cancellation => {
-        const { profile, credential } = current();
+        const { profile, credential } = current(sourceId);
         return read({ javaHome: getJavaHome(), profile, credential, operation: 'query', sql, maxRows, signal: cancellation });
-      }, signal);
+      }, signal, sourceId);
     },
-    supportsPostgreSqlPlans() { return Boolean(isTrusted() && active?.profile.postgresql); },
-    supportsPostgreSqlMeasurements() {
+    supportsPostgreSqlPlans(sourceId = latest) { return Boolean(isTrusted() && sessions.get(sourceId)?.profile.postgresql); },
+    supportsPostgreSqlMeasurements(sourceId = latest) {
+      const active = sessions.get(sourceId);
       return Boolean(isTrusted() && active?.profile.postgresql && Number(/^\d+/u.exec(active.catalog.connection.version)?.[0]) >= 17);
     },
-    estimatePostgreSqlPlan(sql, { signal } = {}) {
-      return run(async cancellation => structuredClone(await capturePlan(current(), 'plan', sql, cancellation)), signal);
+    estimatePostgreSqlPlan(sql, { signal, sourceId = latest } = {}) {
+      return run(async cancellation => structuredClone(await capturePlan(current(sourceId), 'plan', sql, cancellation)), signal, sourceId);
     },
-    reviewPostgreSqlMeasurement(sql, { signal } = {}) {
+    reviewPostgreSqlMeasurement(sql, { signal, sourceId = latest } = {}) {
       return run(async cancellation => {
-        const connection = current();
-        if (!this.supportsPostgreSqlMeasurements()) throw fail('Choose an approved PostgreSQL 17 or newer profile for measurement.');
+        const connection = current(sourceId), { planReviews } = connection;
+        if (!this.supportsPostgreSqlMeasurements(sourceId)) throw fail('Choose an approved PostgreSQL 17 or newer profile for measurement.');
         const estimate = await capturePlan(connection, 'plan-review', sql, cancellation);
         const review = { id: randomUUID(), expiresAt: Date.now() + 120000, estimate };
         while (planReviews.size >= 4) planReviews.delete(planReviews.keys().next().value);
         planReviews.set(review.id, { connection, sql, review });
         return structuredClone(review);
-      }, signal);
+      }, signal, sourceId);
     },
-    discardPostgreSqlMeasurement(id) { planReviews.delete(id); },
-    measurePostgreSqlPlan(id, approved, { signal } = {}) {
+    discardPostgreSqlMeasurement(id) { for (const session of sessions.values()) session.planReviews.delete(id); },
+    measurePostgreSqlPlan(id, approved, { signal, sourceId = latest } = {}) {
       return run(async cancellation => {
-        const connection = current(), saved = planReviews.get(id);
+        const connection = current(sourceId), { planReviews } = connection, saved = planReviews.get(id);
         if (approved !== true || !saved || saved.connection !== connection || saved.review.expiresAt <= Date.now()) {
           throw fail('Review this exact PostgreSQL SELECT and explicitly approve its measurement.');
         }
         if (cancellation.aborted) throw fail('The PostgreSQL plan measurement was cancelled.');
         planReviews.delete(id);
         return structuredClone(await capturePlan(connection, 'plan-measure', saved.sql, cancellation, saved.review.estimate));
-      }, signal);
+      }, signal, sourceId);
     },
-    postgreSqlPlanCaptures() {
+    postgreSqlPlanCaptures(sourceId) {
       trusted();
-      current();
+      const { captures } = current(sourceId);
       return [...captures.values()].map(({ id, canonicalSql, capturedAt, table, measured }) => ({ id, canonicalSql, capturedAt, table, measured }));
     },
-    postgreSqlPlanCapture(id) {
+    postgreSqlPlanCapture(id, sourceId) {
       trusted();
-      current();
+      const { captures } = current(sourceId);
       const capture = captures.get(id);
       if (!capture) throw fail('Choose a PostgreSQL plan from the active connection.');
       return structuredClone(capture);
     },
-    comparePostgreSqlPlans(left, right) {
+    comparePostgreSqlPlans(left, right, sourceId) {
       if (left === right) throw fail('Choose two different PostgreSQL plans.');
-      return comparePostgreSqlPlans(this.postgreSqlPlanCapture(left), this.postgreSqlPlanCapture(right));
+      return comparePostgreSqlPlans(this.postgreSqlPlanCapture(left, sourceId), this.postgreSqlPlanCapture(right, sourceId));
     },
-    supportsPostgreSqlGrid() { return Boolean(isTrusted() && active?.profile.postgresqlGridEditing); },
-    previewPostgreSqlGrid(table, { signal } = {}) {
+    supportsPostgreSqlGrid(sourceId = latest) { return Boolean(isTrusted() && sessions.get(sourceId)?.profile.postgresqlGridEditing); },
+    previewPostgreSqlGrid(table, { signal, sourceId = latest } = {}) {
       return run(async cancellation => {
-        const connection = current(), { profile, credential, catalog } = connection;
+        const connection = current(sourceId), { profile, credential, catalog, grids } = connection;
         gridNames(profile, table);
         if (!catalog.objects.some(item => item.schema === profile.postgresql.schema && item.name === table &&
             ['TABLE', 'BASE TABLE'].includes(item.kind))) throw fail('Choose an observed table from the approved PostgreSQL catalog.');
         const preview = await runJdbc({ javaHome: getJavaHome(), profile, credential, operation: 'grid-read', grid: { table }, signal: cancellation });
         trusted();
-        if (cancellation.aborted || current() !== connection) throw fail('The PostgreSQL preview was cancelled.');
+        if (cancellation.aborted || current(sourceId) !== connection) throw fail('The PostgreSQL preview was cancelled.');
         const result = { ...preview, id: randomUUID(), table, database: profile.postgresql.database, schema: profile.postgresql.schema };
         if (grids.size >= 4) grids.delete(grids.keys().next().value);
         grids.set(result.id, { result, expires: Date.now() + gridLifetime });
         return structuredClone(result);
-      }, signal);
+      }, signal, sourceId);
     },
-    preparePostgreSqlGridEdit(gridId, rowIndex, fieldIndex, value) {
+    preparePostgreSqlGridEdit(gridId, rowIndex, fieldIndex, value, sourceId = latest) {
       trusted();
-      const connection = current(), { profile } = connection;
+      const { profile, grids, edits } = current(sourceId);
       const entry = grids.get(gridId);
       if (!entry || entry.expires <= Date.now()) throw fail('Reload the PostgreSQL grid before reviewing a cell change.');
       const grid = entry.result, row = grid.rows[rowIndex], column = grid.columns[fieldIndex];
@@ -499,10 +552,10 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome, read = runJdbc, isS
       edits.set(edit.id, { edit, expires: Date.now() + 120000 });
       return structuredClone(edit);
     },
-    applyPostgreSqlGridEdit(id, approved, { signal } = {}) {
+    applyPostgreSqlGridEdit(id, approved, { signal, sourceId = latest } = {}) {
       let dispatched = false;
       return run(async cancellation => {
-        const { profile, credential } = current(), record = edits.get(id);
+        const { profile, credential, grids, edits } = current(sourceId), record = edits.get(id);
         const preview = record && grids.get(record.edit.gridId);
         if (approved !== true || !preview || preview.expires <= Date.now() || record.expires <= Date.now()) {
           throw fail('Review this PostgreSQL cell edit again before applying it.');
@@ -513,14 +566,20 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome, read = runJdbc, isS
         grids.delete(record.edit.gridId);
         dispatched = true;
         return runJdbc({ javaHome: getJavaHome(), profile, credential, operation: 'grid-update', grid: record.edit, signal: cancellation });
-      }, signal).catch(cause => {
+      }, signal, sourceId).catch(cause => {
         if (!dispatched || ['ROCKETBRAIN_JDBC_GRID_STALE', 'ROCKETBRAIN_JDBC_GRID_SCOPE', 'ROCKETBRAIN_JDBC_JAR'].includes(cause.code)) throw cause;
         throw fail(cause.message + ' Reload the row to confirm the result of this edit before submitting another.');
       });
     },
-    /** Ends the open connection and what is done with it. A connect that runs meanwhile may be that of another source, and has a signal of its own. */
-    close() { if (!operation?.connects) operation?.abort(); for (const controller of describing) controller.abort(); active = undefined; clearSessionWork(); },
-    dispose() { operation?.abort(); this.close(); disposed = true; approvals.clear(); }
+    close,
+    dispose() {
+      disposed = true;
+      for (const controller of operations.values()) controller.abort();
+      for (const { controller } of opening.values()) controller.abort();
+      for (const id of sessions.keys()) endSession(id);
+      closed.clear();
+      approvals.clear();
+    }
   };
 }
 

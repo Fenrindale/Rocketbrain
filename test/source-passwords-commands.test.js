@@ -160,12 +160,14 @@ test('a PostgreSQL source keeps its password over a new name, another database a
   assert.deepEqual([state.problem, row().passwordPolicy, row().hasSavedPassword], [null, 'forever', false], 'Apply works before there is a password');
   await assert.rejects(open(), { passwordNeeded: true });
   await api.dialogAdapter.openSaved({ id, revision: row().revision, password: 'first' });
-  assert.deepEqual([...kept.values()], ['first']);
+  const original = [...kept.values()];
+  assert.equal(original.length, 1);
+  assert.deepEqual(sent, ['first']);
   right = 'second';
   await assert.rejects(open(), { sqlState: '28P01' });
   sent.length = 0;
   state = await apply(dialog => dialog.dispatch({ action: 'edit', values: { name: 'Library', database: 'My-Library', schema: 'Big Books' } }));
-  assert.deepEqual([state.problem, row().profile.name, row().hasSavedPassword, [...kept.values()], sent], [null, 'Library', true, ['first'], []]);
+  assert.deepEqual([state.problem, row().profile.name, row().hasSavedPassword, [...kept.values()], sent], [null, 'Library', true, original, []]);
   await assert.rejects(open(), { passwordNeeded: true });
   assert.deepEqual(sent, [], 'a refused password is not sent again');
   right = 'first';
@@ -173,7 +175,7 @@ test('a PostgreSQL source keeps its password over a new name, another database a
   assert.ok(await open(), 'the server took it in a test');
   state = await apply(dialog => dialog.dispatch({ action: 'duplicate' }));
   assert.equal(state.problem, null);
-  assert.deepEqual([...kept.values()], ['first', 'first']);
+  assert.deepEqual([...kept.values()], [...original, ...original]);
   assert.equal(state.selected.passwordPolicy, 'forever');
   state = await apply(dialog => dialog.dispatch({ action: 'edit', values: { port: 5433 } }));
   assert.deepEqual([state.problem, row().passwordPolicy, row().hasSavedPassword, kept.size], [null, 'forever', false, 1], 'another server never gets it');

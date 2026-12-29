@@ -44,7 +44,9 @@ function createCustomJdbcSourceAdapter({ state, isTrusted = () => true, driverAp
         .every(name => typeof driverApi[name] === 'function')) {
     throw Error('A JDBC source store and approved driver API are required.');
   }
-  let disposed = false, opened;
+  let disposed = false, last;
+  const sessions = new Map();
+  const closed = driverApi.onDidClose?.(id => sessions.delete(id));
   let pending = Promise.resolve();
   const rebindProofs = new Map();
   const trusted = () => {
@@ -162,7 +164,7 @@ function createCustomJdbcSourceAdapter({ state, isTrusted = () => true, driverAp
     // A connect with the old settings would only end in an error now.
     if (old) attempts.stop(old.id);
     await state.update(storageKey, { version: 1, sources: next });
-    if (opened?.id === item.id) close();
+    if (sessions.has(item.id)) close(item.id);
     changed();
     return list().find(row => row.id === item.id);
   });
@@ -174,7 +176,7 @@ function createCustomJdbcSourceAdapter({ state, isTrusted = () => true, driverAp
     }
     attempts.stop(id);
     await state.update(storageKey, { version: 1, sources: rows.filter(item => item.id !== id) });
-    if (opened?.id === id) close();
+    if (sessions.has(id)) close(id);
     changed();
     return { removed: true };
   });
@@ -210,14 +212,15 @@ function createCustomJdbcSourceAdapter({ state, isTrusted = () => true, driverAp
   // Two sources can use the same driver: Disconnect ends the connect of its own one only.
   const attempts = createConnectionAttempts('the JDBC data source');
   const open = ({ signal, ...request } = {}) => attempts.run(request.id, left => connect({ ...request, signal: signal ? AbortSignal.any([signal, left]) : left }));
-  const connect = async ({ id, password, signal, logLevel, onDriverLog }) => {
+  const connect = async ({ id, revision, password, signal, logLevel, onDriverLog }) => {
     trusted();
     const row = stored().find(item => item.id === id);
     if (!row) throw fail('Choose a saved custom JDBC data source.');
+    if (revision !== undefined && row.revision !== revision) throw fail('The custom JDBC data source changed. Reopen its settings.');
     resolveDriver(row);
     let catalog;
     try {
-      catalog = await driverApi.open(row.driverId, credentials(row, password), { signal,
+      catalog = await driverApi.open(row.driverId, credentials(row, password), { signal, sourceId: id,
         ...(logLevel && { logLevel }), ...(onDriverLog && { onDriverLog }) });
     } catch (error) {
       if (signal?.aborted || error?.code === 'ROCKETBRAIN_JDBC_CANCELLED') throw cancelled();
@@ -231,11 +234,11 @@ function createCustomJdbcSourceAdapter({ state, isTrusted = () => true, driverAp
       if (stored().find(item => item.id === row.id)?.revision !== row.revision)
         throw fail('The custom JDBC data source changed. Reopen its settings.');
     } catch (error) {
-      driverApi.close();
+      driverApi.close(id);
       throw error;
     }
-    opened = { id: row.id, revision: row.revision, driverId: row.driverId,
-      connectionId: driverApi.connectionId() };
+    last = id;
+    sessions.set(id, { revision: row.revision, driverId: row.driverId, login: login(id) });
     changed();
     return catalog;
   };
@@ -244,22 +247,34 @@ function createCustomJdbcSourceAdapter({ state, isTrusted = () => true, driverAp
     trusted();
     if (!stored().some(item => item.id === id && item.revision === revision))
       throw fail('The custom JDBC data source changed. Reopen its settings.');
-    return open({ id, password, signal });
+    return open({ id, revision, password, signal });
   };
-  const active = () => {
-    if (disposed || !isTrusted() || !opened || !driverApi.connectionId() ||
-        opened.connectionId !== driverApi.connectionId() || driverApi.active()?.id !== opened.driverId) return null;
-    const row = stored().find(item => item.id === opened.id);
+  const selected = () => driverApi.sourceId ? driverApi.sourceId() : last;
+  const login = id => driverApi.loginId ? driverApi.loginId(id) : driverApi.connectionId(id);
+  const active = (id = selected()) => {
+    const opened = sessions.get(id);
+    if (disposed || !isTrusted() || !opened?.login ||
+        opened.login !== login(id) || driverApi.active(id)?.id !== opened.driverId) return null;
+    const row = stored().find(item => item.id === id);
     if (!row || row.revision !== opened.revision || driverStatus(row) !== 'ready') return null;
     return { id: row.id, name: row.name, driverId: row.driverId, revision: row.revision };
   };
-  function close() {
-    if (opened?.connectionId && opened.connectionId === driverApi.connectionId()) driverApi.close();
-    opened = undefined;
+  function close(id = selected()) {
+    const opened = sessions.get(id);
+    attempts.stop(id);
+    if (opened?.login && opened.login === login(id)) driverApi.close(id);
+    sessions.delete(id);
     changed();
   }
   return { list, normalize: normalizeCustomJdbcSource, test, save, remove, open, openSaved, active, close, stopConnecting: attempts.stop,
-    dispose() { close(); rebindProofs.clear(); disposed = true; } };
+    onDidClose: driverApi.onDidClose, loginId: login,
+    dispose() {
+      disposed = true;
+      attempts.stop();
+      closed?.dispose();
+      for (const id of sessions.keys()) close(id);
+      rebindProofs.clear();
+    } };
 }
 
 module.exports = { createCustomJdbcSourceAdapter, normalizeCustomJdbcSource, validSourceJdbcUrl };

@@ -82,12 +82,17 @@ function explorer(t, engines) {
   const jdbc = registerJdbc(vscode, context, database, { sources });
   const live = createLiveConsoles({ execute: vscode.commands.executeCommand, database, sources, jdbc });
   // As src/db/connection-profiles-vscode.js does.
-  jdbc.attachTableOpener(object => live.openTable(live.rows().find(row => row.kind === 'jdbc-profile' && row.active()), object));
+  jdbc.attachTableOpener((object, id, connectionId) => {
+    const row = live.find(id);
+    assert.ok(row.active());
+    assert.equal(jdbc.connectionId(id), connectionId);
+    return live.openTable(row, object);
+  });
   // The window with the statements of Drop: OK with its first choice.
   commands.set('rocketbrain.desktop.statements', async ({ texts }) => { const [key] = Object.keys(texts); windows.push(texts[key]); return { key, text: texts[key] }; });
   const actions = createTreeObjects(vscode, { database, dbConnections: { liveConsoles: live, list: () => [] }, objectSources: {}, renames: () => undefined });
   t.after(async () => { tree.dispose(); jdbc.dispose(); await sources.dispose(); });
-  return { vscode, tree, jdbc, live, actions, commands, errors, opened, windows, warnings, works,
+  return { vscode, tree, jdbc, live, actions, commands, errors, opened, windows, warnings, works, state, database,
     save: (name, jdbcUrl) => jdbc.dialogSourceAdapter.save({ profile: { name, driverId: DRIVER, jdbcUrl, user: '' } }),
     connect: ({ id }) => commands.get('rocketbrain.jdbc.openSource')({ sourceId: id }),
     connectProfile: () => { const { id, revision } = jdbc.dialogAdapter.list()[0]; return jdbc.dialogAdapter.openSaved({ id, revision, password: 'secret' }); },
@@ -246,7 +251,7 @@ for (const [name, source, at, connect] of [['a driver of the user', 'shop', { ca
     const waiting = [crate.details(), lamp.details()].map(work => work.then(detail => detail.columns?.length, error => error.message));
     await new Promise(setImmediate);
     // Whoever cancels Connect has it back at once, although the driver has not let go of the table yet.
-    const stop = new AbortController(), began = Date.now(), opening = app.jdbc.open(DRIVER, { url: DUCK, user: '', password: '' }, { signal: stop.signal });
+    const stop = new AbortController(), began = Date.now(), opening = app.jdbc.open(item.driverId ?? item.id, { url: DUCK, user: '', password: '' }, { signal: stop.signal, sourceId: item.id });
     stop.abort();
     await assert.rejects(opening, { code: 'ROCKETBRAIN_JDBC_CANCELLED' });
     assert.ok(Date.now() - began < 1000, 'the lock was not waited for');
@@ -381,7 +386,7 @@ test('the type of a column has the digits its engine keeps, as the URL of the so
   }
 });
 
-test('a double-click opens the table of its row, for a driver of the user as for PostgreSQL, and a row of an earlier connection opens nothing', async t => {
+test('a double-click opens the source of its own row while two sources share a driver and PostgreSQL is also connected', async t => {
   const duck = engine({ catalog: 'shop', schema: 'main' }, shop()), other = engine({ catalog: 'shop', schema: 'main' }, shop()), post = engine({ catalog: 'reports', schema: 'public' }, shop({ parted: { kind: 'PARTITIONED TABLE', columns: columns('id') } }));
   const app = explorer(t, { [DUCK]: duck, 'jdbc:duckdb:': other, 'jdbc:postgresql:': post }), click = row => app.commands.get(row.command.command)(...row.command.arguments);
   const first = await app.save('shop', DUCK), second = await app.save('copy', 'jdbc:duckdb:C:/work/copy.duckdb');
@@ -392,18 +397,188 @@ test('a double-click opens the table of its row, for a driver of the user as for
   assert.deepEqual(app.opened.splice(0), [['shop', 'main', 'crate'], ['shop', 'main', 'tall']]);
   // The other source has the same driver and a table of the same name in the same place of its list. It must not be opened for this row.
   await app.connect(second);
+  assert.equal(await click(table), 'crate');
+  const otherTable = await app.row('copy', 'main', 'tables', 'crate');
+  assert.equal(await click(otherTable), 'crate');
+  await app.connectProfile();
+  assert.equal(await click(table), 'crate');
+  assert.deepEqual(app.opened.splice(0), [['shop', 'main', 'crate'], ['copy', 'main', 'crate'], ['shop', 'main', 'crate']]);
+  assert.equal(app.live.ofNode(otherTable).id, second.id);
+  assert.equal(app.live.ofNode(table).id, first.id);
+  assert.equal(app.live.rows().filter(item => item.active()).length, 3);
+  await app.connect(first);
   assert.equal(await click(table), undefined);
   assert.equal(app.errors.pop(), 'Rocketbrain JDBC: The catalog changed. Refresh and select the object again.');
-  await app.connectProfile();
+  await app.live.close(app.live.find(first.id));
   assert.equal(await click(table), undefined);
   assert.equal(app.errors.pop(), 'Rocketbrain JDBC: Select a table or view from the connected data source.');
   assert.deepEqual(app.opened, []);
+  assert.equal(app.live.find(second.id).active(), true);
   // A row of a PostgreSQL profile is opened by its context value (src/db/explorer-selection-vscode.js), so a command would open it twice.
   const row = await app.row('reports', 'public', 'tables', 'crate');
   assert.deepEqual([row.contextValue, row.command], ['rocketbrain.jdbcObjectTable', undefined]);
   assert.equal(await app.commands.get('rocketbrain.jdbc.openObjectData')(row), 'crate');
   assert.equal(await click(await app.row('reports', 'public', 'tables', 'parted')), 'parted');
   assert.deepEqual([app.opened, app.errors], [[['reports', 'public', 'crate'], ['reports', 'public', 'parted']], []]);
+});
+
+test('two PostgreSQL profiles and two sources of one driver keep their own schema, search, results and credentials', async t => {
+  const stores = ['store', 'copy', 'reports', 'archive'].map(name => engine({ catalog: 'shop', schema: 'public' }, { crate: { columns: columns('id', name) } }));
+  const app = explorer(t, { [DUCK]: stores[0], 'jdbc:duckdb:': stores[1], 'jdbc:postgresql://127.0.0.1:5432/reports': stores[2], 'jdbc:postgresql:': stores[3] });
+  const profiles = app.state.get('rocketbrain.jdbc.profiles.v1').profiles, other = structuredClone(profiles[1]);
+  other.id = '33333333-3333-4333-8333-333333333333';
+  other.postgresql.database = other.name = 'archive';
+  profiles.push(other);
+  const search = createJdbcSearch({ live: app.live, jdbc: app.jdbc, trusted: () => true, execute: app.vscode.commands.executeCommand });
+  const custom = app.jdbc.dialogSourceAdapter;
+  const saved = await Promise.all([DUCK, 'jdbc:duckdb:C:/work/copy.duckdb'].map((jdbcUrl, index) =>
+    custom.save({ profile: { id: require('node:crypto').randomUUID(), name: index ? 'copy' : 'store', driverId: DRIVER, jdbcUrl, user: '' },
+      password: 'own' + index, passwordPolicy: 'forSession' })));
+  const pg = app.jdbc.dialogAdapter.list();
+  await Promise.all([...saved.map(row => custom.openSaved(row)), ...pg.map((row, index) => app.jdbc.dialogAdapter.openSaved({ ...row, password: 'own' + (index + 2) }))]);
+  const rows = [...saved, ...pg].map(row => app.live.find(row.id));
+  const targets = search.search('crate');
+  assert.equal(targets.length, 4);
+  const tokens = rows.map(row => app.jdbc.connectionId(row.id));
+  assert.equal(new Set(tokens).size, 4);
+  for (const [index, row] of rows.entries()) {
+    assert.equal(row.active(), true);
+    assert.equal(row.route().credential.password, 'own' + index);
+    const { target } = targets.find(item => item.source === row.name);
+    assert.match(await search.definitionText(target), new RegExp(`\\b${row.name}\\b`, 'iu'));
+    await search.open(target);
+    assert.deepEqual(app.opened.pop(), [row.name, 'public', 'crate']);
+    assert.throws(() => search.open({ ...target, profileId: rows[(index + 1) % 4].id }), /changed/u);
+  }
+  await app.live.close(rows[0]);
+  await app.live.close(rows[2]);
+  assert.deepEqual(rows.map(row => row.active()), [false, true, false, true]);
+  assert.deepEqual(custom.list().map(item => item.hasAvailablePassword), [false, true]);
+  await assert.rejects(custom.openSaved(saved[0]), { passwordNeeded: true });
+  for (const i of [1, 3]) assert.equal(app.jdbc.connectionId(rows[i].id), tokens[i]);
+  await app.live.refresh(rows[1]);
+  assert.notEqual(app.jdbc.connectionId(rows[1].id), tokens[1]);
+  assert.equal(app.jdbc.connectionId(rows[3].id), tokens[3]);
+  await app.jdbc.remove(DRIVER);
+  assert.equal(rows[1].active(), false);
+  assert.equal(custom.list()[1].hasAvailablePassword, false);
+  assert.equal(rows[3].active(), true);
+  assert.deepEqual(app.errors, []);
+});
+
+test('a locked read of one JDBC source does not block or get cancelled by connecting and refreshing another', { timeout: 5000 }, async t => {
+  const store = engine({ schema: 'main' }, shop()), copy = engine({ schema: 'main' }, shop());
+  const app = explorer(t, { [DUCK]: store, 'jdbc:duckdb:': copy });
+  const first = await app.save('shop', DUCK), second = await app.save('copy', 'jdbc:duckdb:C:/work/copy.duckdb');
+  await app.connect(first);
+  store.locked.add('crate');
+  const row = await app.row('shop', 'main', 'tables', 'crate');
+  let ended = false;
+  const reading = row.details().finally(() => { ended = true; });
+  while (!store.asked.includes('crate')) await new Promise(setImmediate);
+  await app.connect(second);
+  await app.live.refresh(app.live.find(second.id));
+  assert.deepEqual((await (await app.row('copy', 'main', 'tables', 'crate')).details()).columns.map(column => column.name), ['id', 'title']);
+  await app.live.close(app.live.find(second.id));
+  assert.equal(ended, false);
+  await app.live.close(app.live.find(first.id));
+  assert.deepEqual(await reading, {});
+});
+
+test('a JDBC editor uses its assigned source across other connections, and never falls back after disconnect', async t => {
+  const app = explorer(t, { [DUCK]: engine({ schema: 'main' }, shop()), 'jdbc:postgresql:': engine({ schema: 'public' }, shop()) });
+  const first = await app.save('shop', DUCK);
+  await app.connect(first);
+  await app.connectProfile();
+  const { jdbc, database, commands, vscode, errors } = app;
+  const editor = { document: { languageId: 'rocketbrain-jdbc', getText: () => 'select 1' }, selection: { isEmpty: true } };
+  vscode.window.activeTextEditor = editor;
+  database.consoleSourceId = doc => doc === editor.document ? first.id : undefined;
+  const results = [];
+  database.publishJdbcResult = ({ source }) => results.push(source);
+  await commands.get('rocketbrain.jdbc.run')();
+  assert.deepEqual(results, ['shop']);
+  assert.equal(jdbc.sourceId(), PROFILE);
+  const newConsoles = [];
+  commands.set('rocketbrain.db.files.newConsole', row => newConsoles.push(row.profileId));
+  const node = await app.row('shop');
+  await commands.get('rocketbrain.jdbc.newQuery')(node);
+  await commands.get('rocketbrain.jdbc.newQuery')(first.id);
+  assert.deepEqual(newConsoles, [first.id, first.id]);
+  await commands.get('rocketbrain.jdbc.close')({});
+  assert.equal(jdbc.sourceId(), PROFILE);
+  await commands.get('rocketbrain.jdbc.close')(first.id);
+  assert.equal(jdbc.active(first.id), null);
+  assert.equal(jdbc.sourceId(), PROFILE);
+  await commands.get('rocketbrain.jdbc.run')();
+  assert.equal(errors.length, 1);
+  assert.deepEqual(results, ['shop']);
+});
+
+test('DDL from a console refreshes only its source after commit and leaves the other source and its search results alone', async t => {
+  const store = engine({ schema: 'main' }, shop()), pg = engine({ schema: 'public' }, shop());
+  const app = explorer(t, { [DUCK]: store, 'jdbc:postgresql:': pg });
+  const source = await app.save('shop', DUCK);
+  await app.connect(source);
+  await app.connectProfile();
+  const { jdbc, database, live } = app, search = createJdbcSearch({ live, jdbc, trusted: () => true });
+  database.openLiveConsole = ({ changed }) => changed;
+  const change = await live.openConsole(live.find(source.id));
+  const other = live.catalogKey(PROFILE), before = live.catalogKey(source.id);
+  const [old] = search.search('crate').filter(item => item.source === 'shop');
+  await change({ schema: true, inTransaction: true });
+  assert.notEqual(live.catalogKey(source.id), before);
+  assert.deepEqual(store.asked, ['catalog']);
+  store.known.set('committed', { columns: columns('id') });
+  const first = change({ schema: true });
+  assert.equal(change({ schema: true }), first);
+  await first;
+  assert.deepEqual(store.asked, ['catalog', 'catalog']);
+  assert.deepEqual(search.search('committed').map(item => item.source), ['shop']);
+  assert.throws(() => search.open(old.target), /changed/u);
+  assert.equal(jdbc.sourceId(), PROFILE);
+  assert.equal(live.catalogKey(PROFILE), other);
+  assert.deepEqual(pg.asked, ['catalog']);
+  const pending = change({ schema: true });
+  await live.close(live.find(source.id));
+  await pending;
+  assert.equal(jdbc.active(source.id), null);
+  assert.deepEqual(store.asked, ['catalog', 'catalog']);
+});
+
+test('a second DDL statement completed during a catalog read triggers another pass, but a disconnect discards the late reply', async t => {
+  const pg = engine({ schema: 'public' }, shop());
+  const app = explorer(t, { jdbc: pg });
+  await app.connectProfile();
+  const { jdbc, database, live } = app;
+  database.openLiveConsole = ({ changed }) => changed;
+  const change = await live.openConsole(live.find(PROFILE));
+  const read = pg.report;
+  function hold() {
+    const started = Promise.withResolvers(), finish = Promise.withResolvers();
+    pg.report = async options => {
+      const answer = await read(options);
+      pg.report = read;
+      started.resolve();
+      await finish.promise;
+      return answer;
+    };
+    return { started: started.promise, release: finish.resolve };
+  }
+  const one = hold(), pending = change({ schema: true });
+  await one.started;
+  pg.known.set('later', { columns: columns('id') });
+  change({ schema: true });
+  one.release();
+  await pending;
+  assert.deepEqual(pg.asked, ['catalog', 'catalog', 'catalog']);
+  assert.equal(jdbc.catalog(PROFILE).objects.at(-1).name, 'later');
+  const two = hold(), late = change({ schema: true });
+  await two.started;
+  await live.close(live.find(PROFILE));
+  two.release();
+  await late;
+  assert.equal(jdbc.active(PROFILE), null);
 });
 
 test('Refresh of a source with a driver of the user reads it again, and keeps what was read when that fails', async t => {

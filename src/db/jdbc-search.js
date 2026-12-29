@@ -11,29 +11,33 @@ const noText = '-- The JDBC driver gives no definition of this object.';
 const schemaOf = (object, connection) => object.schema || object.catalog || connection?.schema || connection?.catalog || '';
 
 function createJdbcSearch({ live, jdbc, execute, trusted, contents }) {
-  // PostgreSQL and user drivers share one catalog. The other providers own
-  // their catalogs; take at most one snapshot per provider, even with many profiles.
+  // PostgreSQL and user drivers use one catalog per source. Adapters that
+  // still hold a single connection only need one snapshot per provider.
   function snapshot(row, taken) {
     if (row.kind === 'jdbc-profile') {
       if (!row.active()) return;
-      const connectionId = jdbc.connectionId();
-      if (connectionId) return { ...jdbc.catalog(), connectionId };
+      const connectionId = jdbc.connectionId(row.id);
+      if (connectionId) return { ...jdbc.catalog(row.id), connectionId };
       return;
     }
-    if (!taken.has(row.adapter)) taken.set(row.adapter, row.adapter.session?.() ?? row.adapter.active?.());
-    const session = taken.get(row.adapter);
+    const key = row.adapter.status ? row.id : row.adapter;
+    if (!taken.has(key)) taken.set(key, row.adapter.session?.(row.id) ?? row.adapter.active?.(row.id));
+    const session = taken.get(key);
     if (!session?.connectionId || (session.profileId ?? session.id) !== row.id || session.revision !== row.revision) return;
     return session.catalog ? { ...session.catalog, connectionId: session.connectionId } : session;
   }
 
-  const kept = contents && createJdbcOutlines({ live, contents, execute, trusted, snapshot });
+  const connectionOf = row => row.kind === 'jdbc-profile' ? jdbc.connectionId(row.id) : row.adapter.status?.(row.id)?.connectionId;
+  const kept = contents && createJdbcOutlines({ live, contents, execute, trusted, snapshot, connectionOf });
   async function searchAll(term, kinds) {
     if (!kept || !trusted() || kinds && !kinds.some(kind => ['table', 'view', 'schema'].includes(kind))) return search(term, kinds);
     const saved = new Map(), taken = new Map();
     for (const row of live.rows()) {
       if (!trusted()) return [];
       if (row.engine === 'sqlite') continue;
-      try { if (snapshot(row, taken)) continue; } catch { continue; }
+      try {
+        if (row.kind === 'jdbc-profile' || row.adapter.status ? row.active() : snapshot(row, taken)) continue;
+      } catch { continue; }
       const catalog = await kept.read(row);
       if (catalog) saved.set(row.id, { row, catalog });
     }

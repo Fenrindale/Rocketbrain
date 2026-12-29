@@ -25,7 +25,7 @@ const ENGINES = {
  *
  * `adapters` holds the saved data sources by engine, `sources` is createJdbcSources.
  */
-function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdapter, jdbc, adapters = {}, isTrusted = () => true }) {
+function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdapter, jdbc, adapters = {}, isTrusted = () => true, onRefreshError }) {
   // `server` tells where a source leads from where it led before: everything of its settings but what only names or groups it.
   const row = (engine, { id, revision, profile: { name, group, color, comment, ...way } }, more) => ({ engine, id, revision, name, server: JSON.stringify(way), ...more });
   function rows() {
@@ -36,22 +36,26 @@ function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdap
       active: () => true, route: () => ({ file: item.profile.file }), close: () => {} }));
     for (const item of jdbc?.dialogAdapter?.list() ?? []) if (item.engine === 'postgresql') found.push(row('postgresql', item, { label: 'PostgreSQL', kind: 'jdbc-profile', dialect: 'postgresql',
       database: item.profile.schema || item.profile.database, adapter: jdbc.dialogAdapter, open: 'rocketbrain.jdbc.openProfile', target: { profileId: item.id, revision: item.revision },
-      active: () => jdbc.active()?.id === item.id && !jdbc.dialogSourceAdapter?.active(), route: () => jdbc.consoleRoute(), naming: () => jdbc.catalog().connection?.names, close: () => jdbc.close() }));
+      active: () => jdbc.active(item.id)?.id === item.id, route: () => jdbc.consoleRoute(item.id), naming: () => jdbc.catalog(item.id).connection?.names, close: () => jdbc.close(item.id) }));
     for (const item of jdbc?.dialogSourceAdapter?.list() ?? []) found.push(row('custom-jdbc', item, { label: 'Custom JDBC', kind: 'jdbc-profile', driverId: item.profile.driverId, dialect: dialectOf(item.profile.jdbcUrl),
       adapter: jdbc.dialogSourceAdapter, open: 'rocketbrain.jdbc.openSource', target: { sourceId: item.id, revision: item.revision },
-      active: () => { const now = jdbc.dialogSourceAdapter.active(); return now?.id === item.id && now.revision === item.revision; }, route: () => jdbc.consoleRoute(), naming: () => jdbc.catalog().connection?.names,
-      close: () => jdbc.dialogSourceAdapter.close() }));
+      active: () => { const now = jdbc.dialogSourceAdapter.active(item.id); return now?.id === item.id && now.revision === item.revision; }, route: () => jdbc.consoleRoute(item.id), naming: () => jdbc.catalog(item.id).connection?.names,
+      close: () => jdbc.dialogSourceAdapter.close(item.id) }));
     for (const [engine, about] of Object.entries(ENGINES)) for (const item of adapters[engine]?.list() ?? []) found.push(row(engine, item, { ...about, dialect: engine, adapter: adapters[engine],
       database: item.profile.schema || item.profile.database || '', target: { profileId: item.id, revision: item.revision },
-      active: () => { const now = adapters[engine].session?.() ?? adapters[engine].active?.(); return Boolean(now) && (now.profileId ?? now.id) === item.id && now.revision === item.revision; },
-      route: () => adapters[engine].consoleRoute({ id: item.id, revision: item.revision }), naming: () => adapters[engine].session?.()?.connection?.names, close: () => adapters[engine].closeSaved() }));
+      active: () => {
+        const adapter = adapters[engine], now = adapter.status?.(item.id) ?? adapter.session?.(item.id) ?? adapter.active?.(item.id);
+        return Boolean(now) && (now.profileId ?? now.id) === item.id && now.revision === item.revision;
+      },
+      route: () => adapters[engine].consoleRoute({ id: item.id, revision: item.revision }), naming: () => adapters[engine].session?.(item.id)?.connection?.names,
+      close: () => adapters[engine].closeSaved(item.id) }));
     return found.map(item => ({ ...item, profile: { name: item.name } }));
   }
   const find = id => typeof id === 'string' ? rows().find(item => item.id.toLowerCase() === id.toLowerCase()) : undefined;
   /** The data source of a row of Database Explorer, also from a table or a folder inside it. */
   function ofNode(node) {
     for (let at = node; at; at = at.parent) {
-      const found = find(at.sourceId) ?? find(at.profileId) ?? rows().find(item => item.driverId && item.driverId === at.profileId && item.active());
+      const found = find(at.sourceId ?? at.objectTarget?.sourceId) ?? find(at.profileId);
       if (found) return found;
     }
     return undefined;
@@ -99,8 +103,17 @@ function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdap
       ...(item.engine === 'sqlite' && { openDefinition: () => openDefinition(item, object.name, object.kind) }) });
   }
   // What a data source holds, for its consoles that have no connection yet; read again after a change that was made here.
-  let changes = 0;
-  function catalogKey(id) { const item = find(id); return item?.active() ? `${item.engine}:${item.revision}:${changes}` : undefined; }
+  const changes = new Map(), pending = new Map();
+  const owner = item => item.kind === 'jdbc-profile' ? jdbc : item.adapter;
+  const token = item => item.kind === 'jdbc-profile' ? jdbc.connectionId(item.id) : item.adapter.status?.(item.id)?.connectionId;
+  function catalogKey(id) {
+    const item = find(id);
+    return item?.active() ? JSON.stringify([item.engine, item.id, item.revision, token(item), changes.get(item.id) ?? 0]) : undefined;
+  }
+  function invalidate(id) {
+    changes.set(id, (changes.get(id) ?? 0) + 1);
+    database.consoleObjectsChanged?.(id);
+  }
   const connected = id => { const item = find(id); if (!item?.active()) throw notConnected(item?.name); return item; };
   /** The catalog of a very large source has the columns of some tables only, and those of `named`. */
   const catalog = async (id, named) => lend(connected(id), service => service.metadata(undefined, { named }));
@@ -108,10 +121,37 @@ function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdap
   const columnsOf = async (id, names) => lend(connected(id), service => service.columnsOf(names));
   /** The names of its schemas, and what one of them holds. */
   const schemaNames = async id => lend(connected(id), service => service.schemaNames()), schemaOf = async (id, name) => lend(connected(id), service => service.metadata(name));
-  // Database Explorer shows a SQLite file as it was when it was read.
+  // Combine a burst of DDL in several consoles into one catalog read. A
+  // statement completed during a read needs one more pass. Never reconnect
+  // from a background task or replace a newer login's list.
+  function schedule(item) {
+    const id = item.id, adapter = owner(item);
+    if (!adapter?.refreshCatalog || !isTrusted() || !item.active()) return;
+    const connectionId = token(item);
+    if (!connectionId) return;
+    const before = pending.get(id);
+    if (before?.connectionId === connectionId) { before.again = true; return before.done; }
+    const job = { connectionId };
+    pending.set(id, job);
+    const current = () => pending.get(id) === job && isTrusted() && find(id)?.revision === item.revision && item.active() && token(item) === job.connectionId;
+    job.done = (async () => {
+      do {
+        await new Promise(resolve => setTimeout(resolve, 150));
+        if (!current()) return;
+        job.again = false;
+        const next = await adapter.refreshCatalog(id, job.connectionId);
+        if (!next) return;
+        job.connectionId = next;
+      } while (job.again && current());
+    })().catch(error => {
+      if (error?.code !== 'ROCKETBRAIN_JDBC_CANCELLED' && current()) onRefreshError?.(item.name);
+    }).finally(() => { if (pending.get(id) === job) pending.delete(id); });
+    return job.done;
+  }
   function changed(item, change) {
-    if (change.schema) { changes++; database.consoleObjectsChanged?.(); }
-    if (item.engine !== 'sqlite' || !change.schema) return;
+    if (!change.schema || !isTrusted()) return;
+    invalidate(item.id);
+    if (item.engine !== 'sqlite') return change.inTransaction ? undefined : schedule(item);
     sqliteTree?.forget(item.id);
     database.refreshDatabaseExplorer?.();
   }
@@ -138,8 +178,10 @@ function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdap
   }
   /** Reads a data source again for Database Explorer, with the password it was connected with. One without a connection connects. */
   function refresh(item) {
-    assertSaved(item); changes++; database.consoleObjectsChanged?.();
+    assertSaved(item); invalidate(item.id);
     if (item.engine === 'sqlite' || !item.active()) return execute(item.open, item.target);
+    const adapter = owner(item);
+    if (adapter.refreshCatalog) return adapter.refreshCatalog(item.id, token(item));
     return item.adapter.openSaved({ id: item.id, revision: item.revision, password: item.route().credential.password });
   }
   const remove = item => { assertSaved(item); return item.adapter.remove({ id: item.id, expectedRevision: item.revision }); };

@@ -54,7 +54,9 @@ test('a new source with a password to keep is checked and saved with one approva
   const at = own();
   const row = await at.adapter.save({ profile: at.profile, password: 'right', passwordPolicy: 'forever', rememberPassword: true, verify: true });
   assert.deepEqual(at.calls, ['approve', 'test', 'save']);
-  assert.deepEqual([row.profile.name, row.hasSavedPassword, [...at.kept.values()]], ['New', true, ['right']]);
+  assert.deepEqual([row.profile.name, row.hasSavedPassword, at.kept.size], ['New', true, 1]);
+  await at.adapter.test({ profile: row.profile });
+  assert.equal(at.calls.at(-1), 'test', 'the approved server still receives the saved password');
   at.api.dispose();
   const wrong = own();
   await assert.rejects(wrong.adapter.save({ profile: wrong.profile, password: 'wrong', passwordPolicy: 'forever', rememberPassword: true, verify: true }), { sqlState: '28P01' });

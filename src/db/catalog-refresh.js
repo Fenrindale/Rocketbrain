@@ -128,8 +128,10 @@ function applyProgramResult(before, coverage, observed, names) {
  * Compares the tables and views of a schema with `before` and reads those that changed, or the named ones: { catalog, report, fingerprints, processed }.
  * { full: true } where the schema is too large for that. The caller then reads it whole.
  */
-async function readCatalogRefresh(query, schema, request, revision) {
-  const { before, fingerprints = new Map(), assertCurrent = () => {} } = request;
+async function readCatalogRefresh(query, database, request, revision) {
+  // DATABASE() is the metadata connection's default, including when inspecting
+  // a different, fully qualified schema on that connection.
+  const { before, schema = database, fingerprints = new Map(), assertCurrent = () => {} } = request;
   const names = selectedNames(request.names);
   if (before?.database !== schema || before.scope !== 'database') throw Error('Refresh the full live catalog first.');
   const deadline = Date.now() + limits.timeMs;
@@ -144,7 +146,7 @@ async function readCatalogRefresh(query, schema, request, revision) {
     return result;
   };
   const start = await identity(checkQuery);
-  if (start.schema !== schema || start.dialect !== before.dialect || start.version !== before.serverVersion ||
+  if (start.schema !== database || start.dialect !== before.dialect || start.version !== before.serverVersion ||
       start.tableNameCaseSensitive !== before.tableNameCaseSensitive || !equal(start.mode.split(',').filter(Boolean), before.sqlMode)) {
     throw Error('The server SQL mode or identifier rules changed. Refresh the full live catalog.');
   }

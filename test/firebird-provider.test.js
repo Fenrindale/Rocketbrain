@@ -102,7 +102,9 @@ test('a delayed older Connect cannot replace the newest Firebird source or reviv
   requests.get(firebirdJdbcUrl(b))(catalog);
   const openedB = await openB;
   requests.get(firebirdJdbcUrl(a))(catalog);
-  await assert.rejects(openA, /newer Firebird connection/);
+  const openedA = await openA;
+  assert.equal(adapter.session(savedA.id).connectionId, openedA.connectionId);
+  assert.notEqual(openedA.connectionId, openedB.connectionId);
   assert.equal(adapter.session().profileId, savedB.id);
   assert.equal(adapter.session().connectionId, openedB.connectionId);
   assert.ok(sourceWarnings.every(warning =>
@@ -114,10 +116,12 @@ test('a delayed older Connect cannot replace the newest Firebird source or reviv
   arrivals = new Promise(resolve => { arrived = resolve; });
   const reconnectA = adapter.openSaved({ id: savedA.id, revision: savedA.revision, password: 'A' });
   await arrivals;
-  // As the command that disconnects the engine does. Leaving the open source alone lets the other one connect.
-  adapter.stopConnecting(); adapter.closeSaved();
+  adapter.closeSaved(savedA.id);
   requests.get(firebirdJdbcUrl(a))(catalog);
   await assert.rejects(reconnectA, { code: 'ROCKETBRAIN_JDBC_CANCELLED' });
+  assert.equal(adapter.session(savedA.id), null);
+  assert.equal(adapter.session().connectionId, openedB.connectionId);
+  adapter.closeSaved(savedB.id);
   assert.equal(adapter.session(), null);
   adapter.dispose();
 });

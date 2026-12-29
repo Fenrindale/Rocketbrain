@@ -1,6 +1,7 @@
 'use strict';
 
 const { randomUUID } = require('node:crypto');
+const { createSourceQueue } = require('./source-queue');
 
 const policies = Object.freeze(['never', 'forSession', 'untilRestart', 'forever']);
 const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
@@ -22,7 +23,7 @@ function createSourcePasswordStore({ label, secrets, sessionId, limit, load, per
   }
   const before = load()?.scope, scope = given ?? (uuid(before) ? before : randomUUID());
   const isSaved = id => notes().saved.includes(id);
-  const sessionPasswords = new Map(), runPasswords = new Map(), refused = new Set();
+  const sessionPasswords = new Map(), runPasswords = new Map(), refused = new Set(), restoring = new Map();
   const available = Boolean(secrets && ['get', 'store', 'delete'].every(name => typeof secrets[name] === 'function'));
   const appSession = typeof sessionId === 'string' && sessionId.length > 0 ? sessionId : null;
   const key = id => {
@@ -79,16 +80,19 @@ function createSourcePasswordStore({ label, secrets, sessionId, limit, load, per
     return undefined;
   }
   const policyOf = id => { const { saved, policy } = lineOf(id); return policy ?? (saved ? 'forever' : 'never'); };
-  return {
+  const api = {
     available,
     has: isSaved,
     policy: policyOf,
     target: id => lineOf(id).target,
     availablePassword: id => !refused.has(id) && (isSaved(id) || sessionPasswords.has(id) || runPasswords.has(id)),
-    expireSession: id => sessionPasswords.delete(id),
+    expireSession(id) {
+      restoring.delete(id);
+      return sessionPasswords.delete(id);
+    },
     /** Keeps the password that just opened a connection, for as long as the Save box of the source says. */
-    async rememberForConnection(id, value, target) {
-      if (typeof value !== 'string') return;
+    async rememberForConnection(id, value, target, current = () => true) {
+      if (typeof value !== 'string' || !current()) return;
       const policy = policyOf(id);
       if (policy === 'forSession') sessionPasswords.set(id, value);
       if (policy === 'untilRestart') {
@@ -107,7 +111,7 @@ function createSourcePasswordStore({ label, secrets, sessionId, limit, load, per
     refuse(id) { refused.add(id); },
     /** The server took the password that is kept, where nothing was opened: in a test. */
     accept(id) { refused.delete(id); },
-    close() { sessionPasswords.clear(); runPasswords.clear(); refused.clear(); },
+    close() { sessionPasswords.clear(); runPasswords.clear(); refused.clear(); restoring.clear(); },
     stored,
     read: async id => refused.has(id) ? undefined : stored(id),
     async withChange(id, value, action) {
@@ -125,28 +129,33 @@ function createSourcePasswordStore({ label, secrets, sessionId, limit, load, per
       if (policy === 'untilRestart' && (!appSession || !available)) throw fail('Until restart password storage is unavailable in this editor session.');
       const keeps = typeof value === 'string', before = await stored(id);
       const previous = await raw(id), previousRun = await rawRun(id), line = lineOf(id), wasRefused = refused.has(id);
-      const oldSession = sessionPasswords.get(id), oldRun = runPasswords.get(id);
+      const oldRun = runPasswords.get(id);
+      if (sessionPasswords.has(id)) restoring.set(id, sessionPasswords.get(id));
       try {
         if (policy === 'forever' && keeps) await secrets.store(key(id), value);
         else if (available) await secrets.delete(key(id));
         sessionPasswords.delete(id); runPasswords.delete(id);
         if (value !== before) refused.delete(id);
-        if (policy === 'forSession' && keeps) sessionPasswords.set(id, value);
         if (policy === 'untilRestart' && keeps) {
           await secrets.store(runKey(id), JSON.stringify({ sessionId: appSession, password: value }));
           runPasswords.set(id, value);
         } else if (available) await secrets.delete(runKey(id));
         await note(id, { saved: policy === 'forever' && keeps, policy, target: policy === 'never' ? undefined : target });
-        return await action();
+        // Saving the profile can close its previous session. The password
+        // entered with this change belongs to the next connection.
+        const result = await action();
+        if (policy === 'forSession' && keeps) sessionPasswords.set(id, value);
+        return result;
       } catch (error) {
         sessionPasswords.delete(id); runPasswords.delete(id);
-        if (oldSession !== undefined) sessionPasswords.set(id, oldSession);
+        // Disconnect may have expired the old login while a save was waiting.
+        if (restoring.has(id)) sessionPasswords.set(id, restoring.get(id));
         if (oldRun !== undefined) runPasswords.set(id, oldRun);
         if (wasRefused) refused.add(id);
         try { await restore(id, previous, line, previousRun); }
         catch { throw fail(`The ${label} password change failed and its previous secret could not be restored.`); }
         throw error;
-      }
+      } finally { restoring.delete(id); }
     },
     async remove(id, action) {
       // Sources of older versions can have an id that is no UUID. They have no password here.
@@ -154,6 +163,14 @@ function createSourcePasswordStore({ label, secrets, sessionId, limit, load, per
       return this.withPolicyChange(id, 'never', undefined, action);
     }
   };
+  // The secret and its storage policy change together. An older save must
+  // finish rolling back before a later one writes, even for the same policy.
+  const queue = createSourceQueue();
+  for (const name of ['withPolicyChange', 'rememberForConnection', 'stored', 'read']) {
+    const action = api[name];
+    api[name] = (id, ...args) => queue.run(id, () => action(id, ...args));
+  }
+  return api;
 }
 
 module.exports = { createSourcePasswordStore, passwordPolicies: policies };

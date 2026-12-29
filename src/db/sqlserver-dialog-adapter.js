@@ -5,6 +5,7 @@ const { randomUUID } = require('node:crypto');
 const { examineJdbcDriver, runJdbc, listedName } = require('./jdbc');
 const { withSourcePasswords } = require('./source-passwords');
 const { createConnectionAttempts } = require('./connection-attempts');
+const { createEngineSessions } = require('./engine-sessions');
 const { validateQuery, tokenize } = require('./sql-policy');
 
 const storageKey = 'rocketbrain.sqlserver.profiles.v1';
@@ -76,7 +77,6 @@ function createSqlServerDialogAdapter({
   approve = async () => false, inspect = examineJdbcDriver, run = runJdbc, passwords
 }) {
   let disposed = false;
-  let active;
   let pending = Promise.resolve();
   const approvals = new Map(), attempts = createConnectionAttempts('SQL Server');
   const mutate = action => {
@@ -138,12 +138,17 @@ function createSqlServerDialogAdapter({
     const connection = connectionDetails(catalog, reviewed.database);
     return { database: connection.catalog, serverVersion: connection.version || '' };
   }
-  function current() {
-    trusted();
-    if (!active) return null;
-    const saved = stored().find(item => item.id === active.id && item.revision === active.revision);
-    if (!saved) { active = undefined; return null; }
-    return active;
+  const sessions = createEngineSessions({ trusted, stored, attempts, changed, read: readCatalog,
+    project(catalog, { database }) {
+      const connection = connectionDetails(catalog, database);
+      const objects = catalog.objects.filter(object => object.catalog === connection.catalog &&
+        ['TABLE', 'BASE TABLE', 'VIEW'].includes(object.kind) &&
+        typeof object.schema === 'string' && typeof object.name === 'string');
+      return { connection, objects, truncated: catalog.truncated === true };
+    } });
+  const { current, session } = sessions;
+  function readCatalog({ profile, credential }, signal) {
+    return run({ javaHome: getJavaHome(), profile, credential, operation: 'catalog', signal });
   }
   function connectionDetails(catalog, database) {
     if (catalog?.connection?.product !== 'Microsoft SQL Server' ||
@@ -153,38 +158,25 @@ function createSqlServerDialogAdapter({
     }
     return catalog.connection;
   }
-  const openSaved = request => attempts.run(request.id, (signal, turn) => connect(request, signal, turn));
+  const openSaved = request => sessions.connect(request.id, (signal, turn) => connect(request, signal, turn));
   async function connect({ id, revision, password }, signal, turn) {
     trusted();
     const saved = stored().find(item => item.id === id && item.revision === revision);
     if (!saved) throw fail('The SQL Server data source changed. Reopen Database Explorer.');
     if (typeof password !== 'string') throw fail('Enter the SQL Server password for this connection.');
     const credential = { url: sqlServerJdbcUrl(saved), user: saved.user, password };
-    const catalog = await run({ javaHome: getJavaHome(), profile: saved.approved,
-      credential, operation: 'catalog', signal });
+    const entry = { id, revision, turn, credential, profile: saved.approved, database: saved.database };
+    const catalog = await readCatalog(entry, signal);
     trusted();
     signal.throwIfAborted();
     if (!stored().some(item => item.id === id && item.revision === revision)) {
       throw fail('The SQL Server data source changed while connecting. Reopen Database Explorer.');
     }
-    const connection = connectionDetails(catalog, saved.database);
-    const objects = catalog.objects.filter(object => object.catalog === connection.catalog &&
-      ['TABLE', 'BASE TABLE', 'VIEW'].includes(object.kind) &&
-      typeof object.schema === 'string' && typeof object.name === 'string');
-    if (attempts.overtaken(active, { id, revision }, turn)) return session();
-    active = { id, revision, turn, connectionId: randomUUID(), credential, connection, objects,
-      truncated: catalog.truncated === true };
-    changed();
-    return session();
-  }
-  function session() {
-    const opened = current();
-    return opened && { profileId: opened.id, revision: opened.revision,
-      connectionId: opened.connectionId, connection: { ...opened.connection },
-      objects: opened.objects.map(object => ({ ...object })), truncated: opened.truncated };
+    sessions.put(entry, catalog);
+    return session(id);
   }
   function observedObject(target) {
-    const opened = current();
+    const opened = current(target?.profileId);
     if (!opened || target?.profileId !== opened.id || target.revision !== opened.revision ||
         target.connectionId !== opened.connectionId || !Number.isSafeInteger(target.objectIndex) ||
         target.objectIndex < 0) throw fail('The SQL Server connection changed. Reopen Database Explorer.');
@@ -226,12 +218,11 @@ function createSqlServerDialogAdapter({
   }
   /** The approved driver and the credentials of the open connection, for the consoles of this source. */
   function consoleRoute({ id, revision }) {
-    const opened = current();
+    const opened = current(id);
     const saved = opened && stored().find(item => item.id === opened.id && item.revision === opened.revision);
     if (!saved || opened.id !== id || opened.revision !== revision) throw fail('Connect to the SQL Server data source first.');
     return { profile: saved.approved, credential: { ...opened.credential }, database: opened.connection?.schema || opened.connection?.catalog || '' };
   }
-  function closeSaved() { attempts.stop(active?.id); trusted(); if (active) { active = undefined; changed(); } }
   async function save({ profile, expectedRevision, rememberPassword }) {
     trusted();
     if (rememberPassword) throw fail('SQL Server passwords are not stored by this dialog. Choose Never.');
@@ -251,7 +242,7 @@ function createSqlServerDialogAdapter({
       await state.update(storageKey, { version: 1,
         profiles: [...profiles.filter(item => item.id !== reviewed.id), entry] });
       attempts.stop(reviewed.id); approvals.delete(reviewed.id);
-      if (active?.id === reviewed.id) active = undefined;
+      sessions.remove(reviewed.id);
       changed();
       return list().find(item => item.id === reviewed.id);
     });
@@ -262,13 +253,12 @@ function createSqlServerDialogAdapter({
       const profiles = stored(), previous = profiles.find(item => item.id === id);
       if (!previous || previous.revision !== expectedRevision) throw fail('The SQL Server data source changed. Reopen the dialog.');
       await state.update(storageKey, { version: 1, profiles: profiles.filter(item => item.id !== id) });
-      attempts.stop(id); approvals.delete(id); changed();
-      if (active?.id === id) active = undefined;
+      attempts.stop(id); approvals.delete(id); sessions.remove(id); changed();
       return { removed: true };
     });
   }
   return withSourcePasswords({ list, normalize, test, save, remove, openSaved, session, objectRequest, describeObject, consoleRoute,
-    closeSaved, stopConnecting: attempts.stop, dispose() { disposed = true; attempts.stop(); active = undefined; approvals.clear(); } }, { engine: 'sqlserver', label: 'SQL Server', passwords, isTrusted });
+    ...sessions.commands, dispose() { disposed = true; sessions.dispose(); approvals.clear(); } }, { engine: 'sqlserver', label: 'SQL Server', passwords, isTrusted });
 }
 
 module.exports = { createSqlServerDialogAdapter, sqlServerJdbcUrl, normalize, storageKey, driverClass };

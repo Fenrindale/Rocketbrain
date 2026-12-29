@@ -252,6 +252,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     clearTimeout(consoleCatalogs.get(id)?.timer);consoleCatalogs.delete(id);
   }
   const consolesOf=id=>[...consoles.values()].filter(item=>item.id===id&&!item.document.isClosed).map(item=>item.document);
+  const analysisKey=document=>profileCatalog?.analysisKey?.(document)??profileCatalog?.key(document);
   /**
    * Reads the columns of tables that the catalog of a console came without, as its data source has very many. Answers whether there are new
    * ones (isNew), and whether some are still to come (isLate) after `most` ms: a data source that is slow, or busy with something longer, is not
@@ -263,7 +264,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     const {asked}=known,fresh=names.filter(name=>!asked.has(name)).slice(0,COLUMNS_AT_ONCE);
     if(fresh.length){
       const reading=profileCatalog.columnsOf(document,fresh).then(columns=>{
-        if(disposed||known.asked!==asked||consoleCatalogs.get(id)!==known||!consolesOf(id).some(own=>profileCatalog.key(own)===id))return;
+        if(disposed||known.asked!==asked||consoleCatalogs.get(id)!==known||!consolesOf(id).some(own=>analysisKey(own)===id))return;
         known.catalog=withColumns(known.catalog,columns);
         known.named=[...new Set([...known.named,...columns.keys()])].slice(-COLUMNS_AT_ONCE);
         for(const own of consolesOf(id))events.fire(own);
@@ -296,7 +297,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     return Boolean(own?.isKnown)&&own.schema!==undefined&&!sessionCatalog(document,own)&&consoleCatalogs.get(consoles.get(document.uri.toString())?.id)?.isChanged===true;
   }
   function sessionCatalog(document,own){
-    const key=document.uri.toString(),id=profileCatalog?.key(document);
+    const key=document.uri.toString(),id=analysisKey(document);
     if(!id)return undefined;
     const seen=consoles.get(key),place=own?.isKnown?JSON.stringify([own.id,own.schema]):undefined,old=seen&&seen.id!==id&&seen.place===place&&place!==undefined?consoleCatalogs.get(seen.id):undefined;
     if(seen?.id!==id)leaveConsole(key);
@@ -311,7 +312,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
   async function readConsoles(id,known){
     if(disposed)return;
     const open=()=>consolesOf(id);
-    const reader=open().find(document=>profileCatalog.key(document)===id);
+    const reader=open().find(document=>analysisKey(document)===id);
     if(reader){
       let catalog;
       const {changes}=known;
@@ -319,7 +320,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
       try{catalog=await profileCatalog.read(reader,known.named);}catch{/* Without a catalog only the checks of the text stay; another try follows after a while. */}
       known.reading=false;
       if(disposed||consoleCatalogs.get(id)!==known)return;
-      if(profileCatalog.key(reader)===id){
+      if(analysisKey(reader)===id){
         if(catalog?.semanticContextObserved||catalog&&liveDialect?.(reader)){known.catalog=catalog;known.before=undefined;known.asked=new Map();}
         known.failures=catalog?0:known.failures+1;
         known.until=changes!==known.changes?0:Date.now()+(catalog?120000:Math.min(120000,15000*2**known.failures));

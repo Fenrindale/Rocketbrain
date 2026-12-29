@@ -22,6 +22,36 @@ async function start(t) {
   window.select(); logins.length = 0; return { window, servers, logins, database: window.database };
 }
 
+test('Refresh groups tables and their columns by source and schema and reads a selected folder whole', { timeout: 60000 }, async t => {
+  const { window, servers, logins } = await start(t);
+  for (const name of ['A', 'B']) await window.refresh(name);
+  const clear = () => { logins.length = 0; for (const server of Object.values(servers)) server.asked.length = 0; };
+  const show = key => servers[key].asked.filter(sql => sql.startsWith('SHOW CREATE'));
+  const refresh = async (...rows) => {
+    window.select(...rows);
+    const { said } = await window.watch(() => window.run('rocketbrain.db.explorer.refresh', rows[0], rows));
+    await window.settled();
+    assert.deepEqual(said, []);
+  };
+  const first = await window.row('A', 'app', 'tables', 'trees'), second = await window.row('B', 'app', 'tables', 'trees');
+  const column = await window.row('A', 'app', 'tables', 'trees', 'columns', 'c0'), other = await window.row('A', 'other', 'tables', 'trees');
+  clear();
+  await refresh(first, column, second, other);
+  assert.deepEqual(show('A'), [...Array(2).fill('SHOW CREATE TABLE `app`.`trees`'), ...Array(2).fill('SHOW CREATE TABLE `other`.`trees`')]);
+  assert.deepEqual(show('B'), Array(2).fill('SHOW CREATE TABLE `app`.`trees`'));
+  assert.deepEqual(logins, []);
+  clear();
+  await refresh(await window.row('A', 'other', 'tables', 'trees'), await window.row('A', 'other', 'tables'));
+  assert.deepEqual(show('A'), []);
+  assert.equal(servers.A.asked.filter(sql => sql.includes('information_schema.COLUMNS')).length, 1);
+  assert.deepEqual(servers.B.asked, []);
+  clear();
+  window.select(await window.row('A', 'other', 'tables', 'trees'), await window.row('B', 'app', 'tables', 'trees'));
+  await window.run('rocketbrain.refresh'); await window.settled();
+  assert.deepEqual(show('A'), Array(2).fill('SHOW CREATE TABLE `other`.`trees`'));
+  assert.deepEqual(show('B'), Array(2).fill('SHOW CREATE TABLE `app`.`trees`'));
+});
+
 test('Copy Reference takes the names of the row, in every schema and without a connection', { timeout: 60000 }, async t => {
   const { window, logins } = await start(t), copied = async (...way) => { window.vscode.env.clipboard.text = undefined; const row = await window.row('B', ...way); await window.onRow('rocketbrain.db.copyObjectReference', row); return window.vscode.env.clipboard.text; };
   assert.deepEqual([await copied('other'), await copied('other', 'tables', 'trees'), await copied('other', 'tables', 'trees', 'columns', 'c2'), await copied('app', 'tables', 'odd name')], ['`other`', '`other`.`trees`', '`other`.`trees`.`c2`', '`app`.`odd name`']);

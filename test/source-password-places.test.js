@@ -110,6 +110,43 @@ test('PostgreSQL: an address that is saved while the source connects ends the co
   }
 });
 
+test('PostgreSQL never reuses a saved password after another window moves the profile to a different server', async t => {
+  for (const policy of ['forSession', 'untilRestart', 'forever']) {
+    const calls = [], at = jdbcSources({ profiles: [postgresSource()], run: async options => { calls.push(options.credential.url); return postgresCatalog; } });
+    t.after(() => at.api.dispose());
+    const [before] = at.adapter.list();
+    await at.adapter.save({ profile: before.profile, expectedRevision: before.revision, password: 'for-original',
+      passwordPolicy: policy, rememberPassword: policy === 'forever' });
+    at.values.get(jdbcKey).profiles[0].postgresql.port++;
+    const [moved] = at.adapter.list();
+    await assert.rejects(at.adapter.openSaved({ id: moved.id, revision: moved.revision }), { passwordNeeded: true });
+    await assert.rejects(at.adapter.test({ profile: moved.profile }), /Enter a PostgreSQL password/);
+    await at.run('rocketbrain.jdbc.openProfile', moved.id);
+    assert.deepEqual(calls, []);
+    assert.equal(at.asked.length, 1);
+  }
+});
+
+test('a password prompt cannot send its answer to a different PostgreSQL or custom JDBC endpoint', async t => {
+  const source = postgresSource(), id = randomUUID(), driver = { id, name: 'Own', selectedVersion: id, versions: [driverVersion(id, 'org.example.Driver')] };
+  const question = Promise.withResolvers(), asked = Promise.withResolvers(), calls = [];
+  const at = jdbcSources({ profiles: [source, driver], type: { shift() { asked.resolve(); return question.promise; } },
+    run: async options => { calls.push(options.credential.url); return postgresCatalog; } });
+  t.after(() => at.api.dispose());
+  const sources = at.api.dialogSourceAdapter;
+  const row = await sources.save({ profile: { name: 'Own source', driverId: id, jdbcUrl: 'jdbc:own://one.example.org/shop', user: 'sa' } });
+  const pg = at.run('rocketbrain.jdbc.openProfile', source.id);
+  await asked.promise;
+  const custom = at.run('rocketbrain.jdbc.openSource', { sourceId: row.id });
+  assert.equal(at.asked.length, 2);
+  source.postgresql.port++;
+  await sources.save({ profile: { ...row.profile, jdbcUrl: 'jdbc:own://two.example.org/shop' }, expectedRevision: row.revision });
+  question.resolve('typed-for-old');
+  await Promise.all([pg, custom]);
+  assert.deepEqual(calls, []);
+  assert.equal(at.api.active(), null);
+});
+
 test('a source that is removed or saved ends its connect, also one with an own driver, and nothing is told', async () => {
   const id = randomUUID(), driver = { id, name: 'Own', user: '', selectedVersion: id, versions: [driverVersion(id, 'org.example.Driver')] };
   for (const what of ['a PostgreSQL source is removed', 'an own source is saved', 'an own source is removed']) {

@@ -39,6 +39,37 @@ test('PostgreSQL password changes roll back when profile mutation fails', async 
   assert.equal(await store.read(id), 'old-secret');
 });
 
+test('an earlier failed save cannot roll a newer password back and does not block other sources', async () => {
+  const f = fixture(), store = createPostgreSqlPasswordStore(f.state, f.secrets);
+  const other = '00000000-0000-4000-a000-000000000074';
+  const started = Promise.withResolvers(), finish = Promise.withResolvers();
+  const failing = store.withChange(id, 'discard', async () => {
+    started.resolve();
+    await finish.promise;
+    throw Error('stale profile');
+  });
+  await started.promise;
+  const next = store.withChange(id, 'second', async () => {});
+  await store.withChange(other, 'independent', async () => {});
+  assert.equal(await store.read(other), 'independent');
+  finish.resolve();
+  await assert.rejects(failing, /stale profile/);
+  await next;
+  assert.equal(await store.read(id), 'second');
+  assert.equal(await store.read(other), 'independent');
+});
+
+test('rollback of a failed profile change cannot restore the password of an expired login', async () => {
+  const f = fixture(), store = createPostgreSqlPasswordStore(f.state, f.secrets);
+  await store.withPolicyChange(id, 'forSession', 'before', async () => {});
+  await assert.rejects(store.withChange(id, 'discard', async () => {
+    store.expireSession(id);
+    throw Error('stale profile');
+  }), /stale profile/);
+  assert.equal(store.policy(id), 'forSession');
+  assert.equal(await store.read(id), undefined);
+});
+
 test('PostgreSQL missing OS secret clears stale marker and unavailable storage refuses Forever', async () => {
   const f = fixture(), store = createPostgreSqlPasswordStore(f.state, f.secrets);
   await store.withChange(id, 'secret', async () => 'saved');

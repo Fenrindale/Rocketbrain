@@ -121,6 +121,7 @@ test('saved custom JDBC source is the explorer node and its query result uses th
     objects: [{ name: 'BOOKS', schema: 'PUBLIC', kind: 'TABLE' }] };
   api.open = async (id, credential, options) => {
     assert.equal(id, driverId);
+    assert.equal(options.sourceId, saved.id);
     assert.equal(credential.url, 'jdbc:fixture://localhost/reports');
     assert.equal(credential.user, 'reader');
     assert.equal(credential.password, 'fixture-secret');
@@ -129,9 +130,12 @@ test('saved custom JDBC source is the explorer node and its query result uses th
     live = randomUUID(); return catalog;
   };
   api.connectionId = () => live;
+  api.loginId = () => live;
+  api.sourceId = () => live ? saved.id : undefined;
   api.active = () => live ? { id: driverId, name: 'Approved Fixture Driver' } : null;
   api.catalog = () => catalog;
-  api.query = async sql => {
+  api.query = async (sql, { sourceId }) => {
+    assert.equal(sourceId, saved.id);
     assert.equal(sql, 'SELECT TITLE FROM BOOKS');
     return { rows: [['observed']] };
   };

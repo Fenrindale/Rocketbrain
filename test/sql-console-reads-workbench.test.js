@@ -2,7 +2,7 @@
 
 // What a console of a data source asks its server for while somebody types, rests the pointer on a name and runs statements. The real workbench,
 // its real MySQL service and the real SQL features run here; only the connection of the driver is a stand-in, which writes down each
-// statement. No database is started.
+// statement. Only the opt-in PostgreSQL test starts a disposable server.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -252,6 +252,46 @@ test('a console is not shown as running while its documentation or its hints ask
   assert.deepEqual([shown, told], [[], 0]);
 });
 
+test('three MySQL consoles share one background read and keep their own sessions for documentation and temporary tables', async t => {
+  const host = await workbench(t), { profileCatalog } = host.api;
+  const docs = [];
+  for (let i = 0; i < 3; i++) docs.push(await host.console('select s.room_id from shelf s;'));
+  assert.equal(new Set(docs.map(profileCatalog.key)).size, 3);
+  const keys = docs.map(profileCatalog.analysisKey);
+  assert.ok(keys[0]); assert.equal(new Set(keys).size, 1);
+  assert.equal(await host.knows(docs[0], 'shelf,room'), 'shelf,room');
+  assert.equal(host.schemas(), 1);
+  assert.ok(docs.every(doc => host.analysis.consoleCatalog(doc) === host.analysis.consoleCatalog(docs[0])));
+  const last = docs[2];
+  await host.show(last);
+  last.type('create temporary table t (id int)'); await host.run();
+  assert.equal(profileCatalog.analysisKey(last), undefined);
+  assert.ok(profileCatalog.analysisKey(docs[0]));
+  assert.deepEqual(host.errors, []);
+});
+
+test('MySQL table changes in a dedicated console reach the Database Explorer catalog', async t => {
+  const host = await workbench(t);
+  await host.editor('select 1;');
+  const source = host.api.sources.front(), document = await host.console('alter table shelf add column width int');
+  const sees = column => source.metadata.tables.find(table => table.name === 'shelf').columns.some(item => item.name === column);
+  assert.equal(sees('width'), false);
+  const reads = host.schemas();
+  await host.run();
+  const shared = await host.api.profileCatalog.read(document);
+  assert.equal(shared, source.metadata);
+  assert.equal(sees('width'), true);
+  assert.equal(host.schemas(), reads + 1);
+  for (let turn = 0; !sees('width') && turn < 80; turn++) await pause(50);
+  assert.equal(sees('width'), true);
+  const before = source.metadata;
+  document.type('select 1;'); await host.run();
+  document.type('create temporary table x (id int)'); await host.run();
+  await pause(350);
+  assert.equal(source.metadata, before);
+  assert.deepEqual(host.errors, []);
+});
+
 test('a table that was changed in the ordinary console of the source is known in its other consoles', async t => {
   const host = await workbench(t), plain = await host.editor('select 1;'), document = await host.console('select s.width from shelf s;');
   const codes = () => (host.problems.get(document.uri.toString()) ?? []).map(item => item.code), wait = async expected => { for (let turn = 0; turn < 60 && codes().join() !== expected; turn++) await pause(50); return codes().join(); };
@@ -276,6 +316,10 @@ test('a table that was changed in the ordinary console of the source is known in
   document.type('select s.height from shelf s;'); assert.equal(await wait('sql.name.column'), 'sql.name.column');
   assert.equal((await script('select 1; alter table shelf add column height int;')).state, 'completed');
   assert.deepEqual(await shelf('height'), ['id', 'room_id', 'width', 'height']); assert.equal(await wait(''), '');
+  const refreshed = () => host.api.sources.front().metadata.tables.find(item => item.name === 'shelf').columns.map(column => column.name);
+  for (let turn = 0; turn < 60 && !refreshed().includes('height'); turn++) await pause(50);
+  assert.deepEqual(refreshed(), ['id', 'room_id', 'width', 'height']);
+  assert.equal(host.analysis.consoleCatalog(document), host.api.sources.front().metadata);
   const before = host.schemas(); assert.equal((await script('select 1; select 2;')).state, 'completed'); await pause(500);
   assert.equal(host.schemas(), before);
 });
@@ -350,12 +394,20 @@ function shop() {
 
 test('a table that PostgreSQL shows to others only after the commit is known then, typed or pressed', async t => {
   const host = await workbench(t), { api, shell } = host, id = randomUUID(), uri = await host.consoleFile(id);
-  const opened = await api.openLiveConsole({ profile: { id, name: 'shop' }, label: 'shop', endpoint: 'here', routeKey: 'postgresql:shop', dialect: 'postgresql', createService: reporters => new LiveConsoleService(shop(), reporters), changed() {} }, { fileUri: uri.toString() });
+  const refreshes = [];
+  const opened = await api.openLiveConsole({ profile: { id, name: 'shop' }, label: 'shop', endpoint: 'here', routeKey: 'postgresql:shop', dialect: 'postgresql',
+    createService: reporters => new LiveConsoleService(shop(), reporters), changed(change) { if (change.schema && !change.inTransaction) refreshes.push(id); } }, { fileUri: uri.toString() });
   const document = await host.opened(uri), run = async sql => { document.type(sql); await host.run(); };
   assert.equal(await host.knows(document, 'crate'), 'crate');
   // With auto-commit the driver says nothing of a transaction that was typed.
-  await run('begin'); await run('create table one (id int)'); assert.equal(await host.knows(document, 'crate'), 'crate'); await run('commit');
+  await run('begin'); await run('create table one (id int)'); assert.equal(await host.knows(document, 'crate'), 'crate');
+  await run('savepoint keep'); await run('rollback /* still open */ to savepoint keep');
+  assert.equal(refreshes.length, 0);
+  await run('commit');
   assert.equal(await host.knows(document, 'crate,one'), 'crate,one');
+  assert.equal(refreshes.length, 1);
+  await run('begin'); await run('create table unwanted (id int)'); await run('rollback');
+  assert.equal(refreshes.length, 2);
   await run('begin'); await run('create table two (id int)'); await host.knows(document, 'crate,one'); await run('end');
   assert.equal(await host.knows(document, 'crate,one,two'), 'crate,one,two');
   // Without it, it goes on telling of one after a COMMIT that was typed.
@@ -364,5 +416,53 @@ test('a table that PostgreSQL shows to others only after the commit is known the
   assert.equal(await host.knows(document, 'crate,one,two,three'), 'crate,one,two,three');
   await run('create table four (id int)'); await host.knows(document, 'crate,one,two,three'); await shell.run('rocketbrain.commit');
   assert.equal(await host.knows(document, 'crate,one,two,three,four'), 'crate,one,two,three,four');
+  assert.equal(refreshes.length, 5);
   assert.deepEqual(host.errors, []);
+});
+
+const { ROCKETBRAIN_POSTGRES_TEST_BIN: bin, ROCKETBRAIN_POSTGRES_TEST_JAR: jar, ROCKETBRAIN_POSTGRES_JAVA_HOME: javaHome } = process.env;
+test('actual PostgreSQL JDBC Explorer sees console DDL only after the transaction ends', { skip: !bin || !jar || !javaHome, timeout: 120000 }, async t => {
+  const { createJdbcProfiles } = require('../src/db/jdbc-profiles');
+  const { createJdbcSources } = require('../src/db/live/jdbc-source');
+  const { startPostgreSqlFixture } = require('./helpers/postgresql-fixture');
+  const host = await workbench(t), fixture = await startPostgreSqlFixture(bin), values = new Map();
+  const sources = createJdbcSources({ getJavaHome: () => javaHome });
+  const jdbc = createJdbcProfiles({ state: { get: key => values.get(key), update: async (key, value) => values.set(key, value) },
+    getJavaHome: () => javaHome, isTrusted: () => true, read: sources.run });
+  t.after(async () => { jdbc.dispose(); await sources.dispose(); await fixture.close(); });
+  await fixture.ownerQuery('GRANT CREATE ON SCHEMA pilot TO rb_fixture');
+  const profile = { name: 'shop', user: fixture.auth.user, jar, driverClass: 'org.postgresql.Driver', postgresql: fixture.route };
+  const { id } = await jdbc.save((await jdbc.prepare(profile)).id, true);
+  await jdbc.open(id, fixture.auth);
+  jdbc.dialogAdapter = { list: () => [{ id, revision: '1', engine: 'postgresql', profile: { name: profile.name, ...fixture.route } }] };
+  const reads = [], again = jdbc.refreshCatalog;
+  jdbc.refreshCatalog = (...args) => { const read = again(...args); reads.push(read); return read; };
+  const live = createLiveConsoles({ jdbc, sources, database: host.api }), uri = await host.consoleFile(id);
+  const { sessionId } = await live.openConsole(live.find(id), { fileUri: uri.toString() });
+  const document = await host.opened(uri), run = async sql => { document.type(sql); await host.run(); assert.deepEqual(host.errors, []); };
+  const visible = () => jdbc.catalog(id).objects.some(table => table.name === 'added');
+  const refreshed = async count => {
+    for (let turn = 0; reads.length < count && turn < 100; turn++) await pause(50);
+    assert.equal(reads.length, count);
+    assert.ok(await reads.at(-1));
+  };
+  await run('BEGIN');
+  await run('CREATE TABLE pilot.added (id int)');
+  await pause(350);
+  assert.equal(reads.length, 0);
+  assert.equal(visible(), false);
+  await run('COMMIT');
+  await refreshed(1);
+  assert.equal(visible(), true);
+  await host.api.configureConsoleSession(sessionId, { autocommit: false });
+  await run('DROP TABLE pilot.added');
+  await pause(350);
+  assert.equal(reads.length, 1);
+  await host.api.controlConsoleSession(sessionId, 'rollback');
+  await refreshed(2);
+  assert.equal(visible(), true);
+  await run('DROP TABLE pilot.added');
+  await host.shell.run('rocketbrain.commit');
+  await refreshed(3);
+  assert.equal(visible(), false);
 });

@@ -31,7 +31,7 @@ const wrongPassword = () => withEngineSentence(Object.assign(Error('failed'), { 
 function fixture({ secrets: withSecrets = true } = {}) {
   const profiles = memory(), project = memory(), kept = new Map(), sent = [], reads = [];
   const secrets = { async get(key) { reads.push(key); return kept.get(key); }, async store(key, value) { kept.set(key, value); }, async delete(key) { kept.delete(key); } };
-  const f = { kept, sent, reads, project, profiles, accepted: 'right', trusted: true, failure: undefined };
+  const f = { kept, sent, reads, project, profiles, secrets, accepted: 'right', trusted: true, failure: undefined };
   f.open = (sessionId = 'run-1') => createH2DialogAdapter({ state: profiles.state, isTrusted: () => f.trusted, getJavaHome: () => path.resolve('jdk'),
     inspect: async file => ({ jar: file, driverClass: 'org.h2.Driver', sha256: digest, size: 1000, libraries: [], classpathFingerprint: 'b'.repeat(64) }),
     approve: async () => !f.refusesDriver, approveSource: async () => true, passwords: { state: project.state, sessionId, ...(withSecrets && { secrets }) },
@@ -48,6 +48,24 @@ function fixture({ secrets: withSecrets = true } = {}) {
 }
 const source = () => ({ id: randomUUID(), name: 'Books', user: 'sa', jar, connectionType: 'remote', host: '127.0.0.1', port: 9092, database: 'books' });
 const openRow = (adapter, row, password) => adapter.openSaved({ id: row.id, revision: row.revision, password });
+
+test('Disconnect during a secret read prevents that connection from starting and leaves another login alone', async () => {
+  const f = fixture(), first = await f.save({}, { password: 'right', passwordPolicy: 'forever' });
+  const second = await f.save({ name: 'Other', port: 9093 }, { password: 'right', passwordPolicy: 'forSession' });
+  const started = Promise.withResolvers(), finish = Promise.withResolvers();
+  const read = f.secrets.get;
+  f.secrets.get = async key => { started.resolve(); await finish.promise; return read(key); };
+  const connecting = openRow(f.adapter, first);
+  await started.promise;
+  f.adapter.closeSaved(first.id);
+  await openRow(f.adapter, second);
+  finish.resolve();
+  await assert.rejects(connecting, { code: 'ROCKETBRAIN_JDBC_CANCELLED' });
+  assert.deepEqual(f.sent.map(item => item[0]), ['127.0.0.1:9093']);
+  assert.equal(f.adapter.status(first.id), null);
+  assert.equal(f.adapter.status(second.id).profileId, second.id);
+  await f.adapter.dispose();
+});
 
 test('Forever keeps a password in the secret storage only, and connects with it after a restart', async () => {
   const f = fixture();
@@ -86,11 +104,15 @@ test('For session ends with the connection, Until restart with the program, and 
   assert.equal(f.adapter.list()[0].hasAvailablePassword, false);
   await openRow(f.adapter, row, 'right');
   assert.equal(f.adapter.list()[0].hasAvailablePassword, true);
-  // A connection to another source ends this one.
+  // Each source keeps its own connection and password lifetime.
   const other = await f.save({ name: 'Other', port: 9093 }, { password: 'right', passwordPolicy: 'never' });
   await openRow(f.adapter, other, 'right');
-  assert.equal(f.adapter.list().find(item => item.id === row.id).hasAvailablePassword, false);
+  assert.equal(f.adapter.list().find(item => item.id === row.id).hasAvailablePassword, true);
   assert.equal(f.adapter.list().find(item => item.id === other.id).hasAvailablePassword, false);
+  const second = f.adapter.status(other.id);
+  f.adapter.closeSaved(row.id);
+  assert.equal(f.adapter.list().find(item => item.id === row.id).hasAvailablePassword, false);
+  assert.deepEqual(f.adapter.status(other.id), second);
 
   row = await f.adapter.save({ profile: row.profile, expectedRevision: row.revision, password: 'right', passwordPolicy: 'untilRestart' });
   assert.equal(f.notes().includes('"right"'), false);

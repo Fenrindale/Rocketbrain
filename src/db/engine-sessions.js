@@ -1,0 +1,107 @@
+'use strict';
+
+const { randomUUID } = require('node:crypto');
+const { schemaNames } = require('./jdbc-schema-names');
+
+/** Catalogs of one JDBC engine, indexed by saved data source. A command without
+ * a row uses the most recently requested connection that is still open.
+ * A command with a row never falls back to a different source. */
+function createEngineSessions({ trusted, stored, attempts, changed, read, project }) {
+  const sessions = new Map(), listeners = new Set(), opening = new Map(), refreshing = new Map();
+  function latest() {
+    let result;
+    for (const entry of sessions.values()) if (!result || entry.turn > result.turn) result = entry;
+    return result?.id;
+  }
+  function remove(id) {
+    const old = sessions.get(id);
+    if (!old) return;
+    sessions.delete(id);
+    refreshing.delete(id);
+    for (const notify of listeners) notify(id);
+    return old.jdbc?.close();
+  }
+  function current(id = latest()) {
+    trusted();
+    const entry = sessions.get(id);
+    if (!entry) return null;
+    if (stored().some(item => item.id === id && item.revision === entry.revision)) return entry;
+    // A different window edited or removed the source.
+    void remove(id)?.catch(() => {});
+    return null;
+  }
+  function closeSaved(id = latest() ?? [...opening.keys()].at(-1)) {
+    trusted();
+    if (!id) return;
+    attempts.stop(id);
+    if (!sessions.has(id)) return;
+    const closing = remove(id);
+    changed();
+    return closing;
+  }
+  // Only another attempt on the same source waits. This also lets embedded
+  // Derby finish releasing a file before another JVM tries to open it.
+  function connect(id, work) {
+    const previous = opening.get(id);
+    const job = attempts.run(id, async (signal, turn) => {
+      if (previous) await previous;
+      signal.throwIfAborted();
+      return work(signal, turn);
+    });
+    const done = job.catch(() => {});
+    opening.delete(id);
+    opening.set(id, done);
+    void done.then(() => { if (opening.get(id) === done) opening.delete(id); });
+    return job;
+  }
+  // A slow connect cannot take the place of a newer connect of the same source.
+  function put(entry, catalog) {
+    const old = sessions.get(entry.id);
+    if (attempts.overtaken(old, entry, entry.turn)) {
+      void entry.jdbc?.close().catch(() => {});
+      return;
+    }
+    sessions.set(entry.id, { ...entry, ...project(catalog, entry), connectionId: randomUUID(), loadedAt: new Date().toISOString() });
+    void old?.jdbc?.close().catch(() => {});
+    changed();
+  }
+  /** Re-read the list after DDL using the existing approval and login. Never
+   * install an answer from before a disconnect, a reconnect or a later read. */
+  async function refreshCatalog(id, connectionId) {
+    const opened = current(id);
+    if (!opened || opened.connectionId !== connectionId) return;
+    return attempts.run(id, async (signal, turn) => {
+      refreshing.set(id, turn);
+      try {
+        const catalog = opened.jdbc ? await opened.jdbc.run({ operation: 'catalog', signal }) : await read(opened, signal);
+        if (signal.aborted || refreshing.get(id) !== turn || current(id) !== opened) return;
+        const next = { ...opened, ...project(catalog, opened), connectionId: randomUUID(), loadedAt: new Date().toISOString() };
+        sessions.set(id, next);
+        changed();
+        return next.connectionId;
+      } finally { if (refreshing.get(id) === turn) refreshing.delete(id); }
+    });
+  }
+  function session(id) {
+    const opened = current(id);
+    return opened && { profileId: opened.id, revision: opened.revision,
+      connectionId: opened.connectionId, connection: { ...opened.connection },
+      objects: opened.objects.map(object => ({ ...object })), truncated: opened.truncated, ...schemaNames(opened) };
+  }
+  // Status, menu and tree checks do not need a copy of thousands of objects.
+  function status(id) {
+    const opened = current(id);
+    return opened && { profileId: opened.id, revision: opened.revision, connectionId: opened.connectionId, loadedAt: opened.loadedAt };
+  }
+  function dispose() {
+    attempts.stop();
+    const closing = Array.from(sessions.keys(), remove);
+    listeners.clear();
+    return Promise.all([...closing, ...opening.values()]);
+  }
+  const onDidClose = notify => { listeners.add(notify); return { dispose: () => listeners.delete(notify) }; };
+  const loginId = id => current(id)?.turn;
+  return { connect, current, session, put, remove, dispose, commands: { status, loginId, refreshCatalog, closeSaved, onDidClose, stopConnecting: attempts.stop } };
+}
+
+module.exports = { createEngineSessions };

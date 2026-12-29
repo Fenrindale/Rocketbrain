@@ -50,16 +50,21 @@ window.addEventListener('message',event=>{
 </script></body></html>`;
 }
 
-async function openPostgreSqlGrid({ vscode, api, progress, table }) {
-  if (!api.supportsPostgreSqlGrid()) throw Error('Open a PostgreSQL profile approved for reviewed cell edits.');
+async function openPostgreSqlGrid({ vscode, api, progress, table, sourceId = api.sourceId?.() }) {
+  if (!api.supportsPostgreSqlGrid(sourceId)) throw Error('Open a PostgreSQL profile approved for reviewed cell edits.');
+  const connectionId = api.connectionId?.(sourceId);
+  const read = signal => {
+    if (connectionId !== api.connectionId?.(sourceId)) throw Error('The PostgreSQL connection changed. Reopen the grid.');
+    return api.previewPostgreSqlGrid(table, { signal, sourceId });
+  };
   if (table === undefined) {
-    const items = api.catalog().objects.filter(item => ['TABLE', 'BASE TABLE'].includes(item.kind))
+    const items = api.catalog(sourceId).objects.filter(item => ['TABLE', 'BASE TABLE'].includes(item.kind))
       .map(item => ({ label: item.name, description: item.schema }));
     const selected = await vscode.window.showQuickPick(items, { title: 'Choose an Observed PostgreSQL Table' });
     if (!selected) return;
     table = selected.label;
   }
-  let grid = await progress('Reading PostgreSQL Grid', signal => api.previewPostgreSqlGrid(table, { signal }));
+  let grid = await progress('Reading PostgreSQL Grid', read);
   const panel = vscode.window.createWebviewPanel('rocketbrain.postgresqlGrid', 'PostgreSQL · ' + grid.table, vscode.ViewColumn.Active,
     { enableScripts: true, localResourceRoots: [] });
   panel.webview.html = gridHtml(grid, randomBytes(24).toString('base64'));
@@ -75,18 +80,18 @@ async function openPostgreSqlGrid({ vscode, api, progress, table }) {
       const value = action === 'Set SQL NULL' ? null : await vscode.window.showInputBox({ title: 'New ' + shown(field.name) + ' Value',
         value: previous?.includes('\n') || previous?.includes('\r') ? '' : previous ?? '', ignoreFocusOut: true, prompt: field.type });
       if (value === undefined || !open) return;
-      const edit = api.preparePostgreSqlGridEdit(grid.id, message.row, message.field, value);
+      const edit = api.preparePostgreSqlGridEdit(grid.id, message.row, message.field, value, sourceId);
       const button = 'Commit One Cell';
       const accepted = await vscode.window.showWarningMessage('Commit this exact PostgreSQL cell change?',
         { modal: true, detail: [[edit.database, edit.schema, edit.table].map(shown).join('.'), shown(edit.identity.column) + ' = ' + edit.identity.value,
           shown(edit.column.name) + ' before  ' + cell(edit.original), shown(edit.column.name) + ' after  ' + cell(edit.replacement)].join('\n') }, button);
       if (accepted !== button || !open) return;
       try {
-        await progress('Committing PostgreSQL Cell', signal => api.applyPostgreSqlGridEdit(edit.id, true, { signal }));
+        await progress('Committing PostgreSQL Cell', signal => api.applyPostgreSqlGridEdit(edit.id, true, { signal, sourceId }));
         if (!open) return;
         await panel.webview.postMessage({ type: 'completed', message: 'Committed. Refreshing the grid…' });
         try {
-          const refreshed = await progress('Refreshing PostgreSQL Grid', signal => api.previewPostgreSqlGrid(table, { signal }));
+          const refreshed = await progress('Refreshing PostgreSQL Grid', read);
           if (!open) return;
           if (refreshed.schema !== grid.schema || refreshed.table !== grid.table) {
             throw Error('The PostgreSQL table changed during refresh.');

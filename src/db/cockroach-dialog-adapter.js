@@ -6,6 +6,7 @@ const { examineChosenDriver, openJdbcSession, listedName } = require('./jdbc');
 const { connectionProtection } = require('./connection-protection');
 const { withSourcePasswords } = require('./source-passwords');
 const { createConnectionAttempts } = require('./connection-attempts');
+const { createEngineSessions } = require('./engine-sessions');
 const { keepSession } = require('./kept-session');
 const { validatePostgreSqlQuery } = require('./postgresql-jdbc');
 const { cockroachProfile, cockroachJdbcUrl } = require('./cockroach-jdbc-route');
@@ -22,7 +23,7 @@ const tableKinds = new Set(['TABLE', 'BASE TABLE', 'VIEW']);
 function createCockroachDialogAdapter({ state, getJavaHome, isTrusted = () => true,
   changed = () => {}, approve = async () => false, approveSource = async () => false,
   inspect = examineChosenDriver, open = openJdbcSession, passwords }) {
-  let disposed = false, active, pending = Promise.resolve();
+  let disposed = false, pending = Promise.resolve();
   const driverApprovals = new Map(), sourceApprovals = new Map(), attempts = createConnectionAttempts('CockroachDB');
   const trusted = () => {
     if (disposed || !isTrusted()) throw fail('Trust the workspace before using CockroachDB data sources.');
@@ -72,7 +73,8 @@ function createCockroachDialogAdapter({ state, getJavaHome, isTrusted = () => tr
   async function sourceApproval(profile) {
     trusted();
     // The cluster Database Explorer is connected to is read again without asking. Connecting still compares its CA file.
-    if (active?.id === profile.id && active.credential.url === cockroachJdbcUrl(profile)) return active.caSha256;
+    const active = profile.id && current(profile.id);
+    if (active && active.credential.url === cockroachJdbcUrl(profile)) return active.caSha256;
     const caSha256 = await caFingerprint(profile);
     const endpoint = `${profile.host}:${profile.port}/${profile.database}`;
     const cached = sourceApprovals.get(profile.id);
@@ -139,71 +141,41 @@ function createCockroachDialogAdapter({ state, getJavaHome, isTrusted = () => tr
       serverVersion: jdbc.cockroachVersion }; }
     finally { await jdbc.close(); }
   }
-  async function closeActive() {
-    const previous = active; active = undefined;
-    if (previous) {
-      try { changed(); }
-      finally { await previous.jdbc.close(); }
-    }
-  }
-  function closeSaved() {
-    const opened = active;
-    attempts.stop(opened?.id);
-    trusted();
-    // A connect that waits for its turn may have made another one by then.
-    return mutate(async () => { trusted(); if (active === opened) await closeActive(); });
-  }
-  function current() {
-    trusted();
-    if (!active) return null;
-    if (!stored().some(item => item.id === active.id && item.revision === active.revision)) {
-      const stale = active;
-      active = undefined;
-      void Promise.resolve().then(() => stale.jdbc.close()).catch(() => {});
-      changed();
-      return null;
-    }
-    return active;
-  }
+  const sessions = createEngineSessions({ trusted, stored, attempts, changed,
+    project: (catalog, { saved }) => ({ connection: details(catalog, saved),
+      objects: catalog.objects.filter(object => object.catalog === saved.database &&
+        object.schema === saved.schema && tableKinds.has(object.kind)),
+      truncated: catalog.truncated === true }) });
+  const { current, session } = sessions;
   function openSaved({ id, revision, password = '' }) {
-    trusted();
-    // One connection is made after the other, and this one would close that of another source again.
-    attempts.stopOthers(id);
-    return attempts.run(id, signal => mutate(async () => {
+    return sessions.connect(id, async (signal, turn) => {
       trusted();
       signal.throwIfAborted();
       const saved = stored().find(item => item.id === id && item.revision === revision);
       if (!saved) throw fail('The CockroachDB data source changed. Reopen Database Explorer.');
       const caSha256 = await sourceApproval(saved);
       signal.throwIfAborted();
-      await closeActive();
+      if (current(id)) {
+        await sessions.remove(id);
+        changed();
+        signal.throwIfAborted();
+      }
       const jdbc = await keepSession(ended => connect(saved, saved.approved, password, caSha256, ended), signal);
       try {
         trusted();
         signal.throwIfAborted();
         if (!stored().some(item => item.id === id && item.revision === revision))
           throw fail('The CockroachDB data source changed while connecting.');
-        active = { id, revision, connectionId: randomUUID(), jdbc, caSha256, credential: { url: cockroachJdbcUrl(saved), user: saved.user, password },
-          connection: jdbc.catalog.connection,
-          objects: jdbc.catalog.objects.filter(object => object.catalog === saved.database &&
-            object.schema === saved.schema && tableKinds.has(object.kind)),
-          truncated: jdbc.catalog.truncated === true };
-        changed();
-        return session();
+        sessions.put({ id, revision, turn, jdbc, caSha256, saved,
+          credential: { url: cockroachJdbcUrl(saved), user: saved.user, password } }, jdbc.catalog);
+        return session(id);
       } catch (cause) {
-        if (active?.jdbc === jdbc) active = undefined;
         await jdbc.close(); throw cause;
       }
-    }));
-  }
-  function session() {
-    const opened = current();
-    return opened && { profileId: opened.id, revision: opened.revision,
-      connectionId: opened.connectionId, connection: { ...opened.connection },
-      objects: opened.objects.map(object => ({ ...object })), truncated: opened.truncated };
+    });
   }
   function observedObject(target) {
-    const opened = current();
+    const opened = current(target?.profileId);
     if (!opened || target?.profileId !== opened.id || target.revision !== opened.revision ||
         target.connectionId !== opened.connectionId || !Number.isSafeInteger(target.objectIndex) ||
         target.objectIndex < 0) throw fail('The CockroachDB connection changed. Reopen Database Explorer.');
@@ -234,7 +206,7 @@ function createCockroachDialogAdapter({ state, getJavaHome, isTrusted = () => tr
   }
   /** The approved driver and the credentials of the open connection, for the consoles of this source. */
   function consoleRoute({ id, revision }) {
-    const opened = current();
+    const opened = current(id);
     const saved = opened && stored().find(item => item.id === opened.id && item.revision === opened.revision);
     if (!saved || opened.id !== id || opened.revision !== revision) throw fail('Connect to the CockroachDB data source first.');
     return { profile: saved.approved, credential: { ...opened.credential }, database: opened.connection?.schema || opened.connection?.catalog || '' };
@@ -254,7 +226,6 @@ function createCockroachDialogAdapter({ state, getJavaHome, isTrusted = () => tr
       return profiles;
     };
     checked();
-    // A connect with the old settings would be waited for.
     attempts.stop(reviewed.id);
     return mutate(async () => {
       const profiles = checked();
@@ -262,7 +233,7 @@ function createCockroachDialogAdapter({ state, getJavaHome, isTrusted = () => tr
       await state.update(storageKey, { version: 1,
         profiles: [...profiles.filter(item => item.id !== reviewed.id), entry] });
       driverApprovals.delete(reviewed.id);
-      if (active?.id === reviewed.id) await closeActive();
+      await sessions.remove(reviewed.id);
       changed();
       return list().find(item => item.id === reviewed.id);
     });
@@ -278,14 +249,14 @@ function createCockroachDialogAdapter({ state, getJavaHome, isTrusted = () => tr
       await state.update(storageKey, { version: 1,
         profiles: profiles.filter(item => item.id !== id) });
       driverApprovals.delete(id); sourceApprovals.delete(id);
-      if (active?.id === id) await closeActive();
+      await sessions.remove(id);
       changed();
       return { removed: true };
     });
   }
   return withSourcePasswords({ list, normalize: cockroachProfile, test, save, remove, openSaved, session,
-    objectRequest, describeObject, consoleRoute, closeSaved, stopConnecting: attempts.stop,
-    async dispose() { disposed = true; attempts.stop(); await pending; await closeActive();
+    objectRequest, describeObject, consoleRoute, ...sessions.commands,
+    async dispose() { disposed = true; await sessions.dispose(); await pending;
       driverApprovals.clear(); sourceApprovals.clear(); } }, { engine: 'cockroach', label: 'CockroachDB', limit: 20, passwords, isTrusted });
 }
 

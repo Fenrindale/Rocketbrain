@@ -4,6 +4,7 @@ const { randomUUID } = require('node:crypto');
 const { examineChosenDriver, runJdbc, listedName } = require('./jdbc');
 const { withSourcePasswords } = require('./source-passwords');
 const { createConnectionAttempts } = require('./connection-attempts');
+const { createEngineSessions } = require('./engine-sessions');
 const { firebirdProfile, firebirdJdbcUrl, validJar } = require('./firebird-jdbc-route');
 const { connectionValidationError } = require('./connection-test-diagnostics');
 
@@ -18,7 +19,7 @@ const { schemaNames } = require('./jdbc-schema-names');
 function createFirebirdDialogAdapter({ state, isTrusted = () => true, changed = () => {}, getJavaHome,
   approve = async () => false, approveSource = async () => false,
   inspect = examineChosenDriver, run = runJdbc, passwords }) {
-  let disposed = false, active, pending = Promise.resolve();
+  let disposed = false, pending = Promise.resolve();
   const approvals = new Map(), sourceApprovals = new Map(), attempts = createConnectionAttempts('Firebird');
   const trusted = () => {
     if (disposed || !isTrusted()) throw fail('Trust the workspace before using Firebird data sources.');
@@ -77,7 +78,7 @@ function createFirebirdDialogAdapter({ state, isTrusted = () => true, changed = 
     trusted();
     const endpoint = firebirdJdbcUrl(profile), cached = sourceApprovals.get(profile.id);
     // The database Database Explorer is connected to is read again without asking.
-    if (active?.id === profile.id && active.credential.url === endpoint) return;
+    if (profile.id && current(profile.id)?.credential.url === endpoint) return;
     if (cached?.endpoint === endpoint && cached.expires > Date.now()) return;
     if (!await approveSource({ name: profile.name, endpoint,
       warning: 'No verified TLS or SSH is configured. Server identity is not verified; do not assume this connection is encrypted. SELECT can invoke server-side code with effects. Use a least-privilege database account on a server you trust.' })) {
@@ -104,16 +105,16 @@ function createFirebirdDialogAdapter({ state, isTrusted = () => true, changed = 
     const connection = connectionDetails(catalog);
     return { database: connection.catalog || reviewed.database, serverVersion: connection.version || '' };
   }
-  function current() {
-    trusted();
-    if (!active) return null;
-    if (!stored().some(item => item.id === active.id && item.revision === active.revision)) {
-      active = undefined;
-      return null;
-    }
-    return active;
+  const sessions = createEngineSessions({ trusted, stored, attempts, changed, read: readCatalog,
+    project: catalog => ({ connection: connectionDetails(catalog),
+      objects: catalog.objects.filter(object => objectKinds.has(object.kind) &&
+        typeof object.name === 'string' && object.name.length <= 128),
+      truncated: catalog.truncated === true, ...schemaNames(catalog) }) });
+  const { current, session } = sessions;
+  function readCatalog({ profile, credential }, signal) {
+    return run({ javaHome: getJavaHome(), profile, credential, operation: 'catalog', signal });
   }
-  const openSaved = request => attempts.run(request.id, (signal, turn) => connect(request, signal, turn));
+  const openSaved = request => sessions.connect(request.id, (signal, turn) => connect(request, signal, turn));
   async function connect({ id, revision, password }, signal, turn) {
     trusted();
     const saved = stored().find(item => item.id === id && item.revision === revision);
@@ -122,29 +123,17 @@ function createFirebirdDialogAdapter({ state, isTrusted = () => true, changed = 
     await sourceApproval(saved);
     signal.throwIfAborted();
     const credential = { url: firebirdJdbcUrl(saved), user: saved.user, password };
-    const catalog = await run({ javaHome: getJavaHome(), profile: saved.approved,
-      credential, operation: 'catalog', signal });
+    const entry = { id, revision, turn, credential, profile: saved.approved };
+    const catalog = await readCatalog(entry, signal);
     trusted();
     signal.throwIfAborted();
     if (!stored().some(item => item.id === id && item.revision === revision))
       throw fail('The Firebird data source changed while connecting. Reopen Database Explorer.');
-    const connection = connectionDetails(catalog);
-    if (attempts.overtaken(active, { id, revision }, turn)) return session();
-    active = { id, revision, turn, connectionId: randomUUID(), connection, credential,
-      objects: catalog.objects.filter(object => objectKinds.has(object.kind) &&
-        typeof object.name === 'string' && object.name.length <= 128),
-      truncated: catalog.truncated === true, ...schemaNames(catalog) };
-    changed();
-    return session();
-  }
-  function session() {
-    const opened = current();
-    return opened && { profileId: opened.id, revision: opened.revision,
-      connectionId: opened.connectionId, connection: { ...opened.connection },
-      objects: opened.objects.map(object => ({ ...object })), truncated: opened.truncated, ...schemaNames(opened) };
+    sessions.put(entry, catalog);
+    return session(id);
   }
   function observedObject(target) {
-    const opened = current();
+    const opened = current(target?.profileId);
     if (!opened || target?.profileId !== opened.id || target.revision !== opened.revision ||
         target.connectionId !== opened.connectionId || !Number.isSafeInteger(target.objectIndex) ||
         target.objectIndex < 0) throw fail('The Firebird connection changed. Reopen Database Explorer.');
@@ -183,12 +172,11 @@ function createFirebirdDialogAdapter({ state, isTrusted = () => true, changed = 
   }
   /** The approved driver and the credentials of the open connection, for the consoles of this source. */
   function consoleRoute({ id, revision }) {
-    const opened = current();
+    const opened = current(id);
     const saved = opened && stored().find(item => item.id === opened.id && item.revision === opened.revision);
     if (!saved || opened.id !== id || opened.revision !== revision) throw fail('Connect to the Firebird data source first.');
     return { profile: saved.approved, credential: { ...opened.credential }, database: opened.connection?.schema || opened.connection?.catalog || '' };
   }
-  function closeSaved() { attempts.stop(active?.id); trusted(); if (active) { active = undefined; changed(); } }
   async function save({ profile, expectedRevision, rememberPassword }) {
     trusted();
     if (rememberPassword) throw fail('Firebird passwords are not saved by this dialog. Choose Never.');
@@ -204,7 +192,7 @@ function createFirebirdDialogAdapter({ state, isTrusted = () => true, changed = 
       const entry = { ...reviewed, revision: randomUUID(), approved };
       await state.update(storageKey, { version: 1, profiles: [...profiles.filter(item => item.id !== reviewed.id), entry] });
       attempts.stop(reviewed.id); approvals.delete(reviewed.id);
-      if (active?.id === reviewed.id) active = undefined;
+      sessions.remove(reviewed.id);
       changed();
       return list().find(item => item.id === reviewed.id);
     });
@@ -217,14 +205,14 @@ function createFirebirdDialogAdapter({ state, isTrusted = () => true, changed = 
         throw fail('The Firebird data source changed. Reopen the dialog.');
       await state.update(storageKey, { version: 1, profiles: profiles.filter(item => item.id !== id) });
       attempts.stop(id); approvals.delete(id); sourceApprovals.delete(id);
-      if (active?.id === id) active = undefined;
+      sessions.remove(id);
       changed();
       return { removed: true };
     });
   }
   return withSourcePasswords({ list, normalize: firebirdProfile, test, save, remove, openSaved, session,
-    objectRequest, describeObject, consoleRoute, closeSaved, stopConnecting: attempts.stop,
-    dispose() { disposed = true; attempts.stop(); active = undefined; approvals.clear(); sourceApprovals.clear(); } }, { engine: 'firebird', label: 'Firebird', limit: 20, passwords, isTrusted });
+    objectRequest, describeObject, consoleRoute, ...sessions.commands,
+    dispose() { disposed = true; sessions.dispose(); approvals.clear(); sourceApprovals.clear(); } }, { engine: 'firebird', label: 'Firebird', limit: 20, passwords, isTrusted });
 }
 
 module.exports = { createFirebirdDialogAdapter, storageKey, driverClass };

@@ -54,13 +54,16 @@ test('PostgreSQL grid command writes only after the exact cell confirmation', as
       return approve ? button : undefined;
     }
   } };
-  const api = { supportsPostgreSqlGrid: () => true, async previewPostgreSqlGrid() {
+  let selected = 'shop';
+  const api = { sourceId: () => selected, supportsPostgreSqlGrid: id => id === 'shop', async previewPostgreSqlGrid(_table, { sourceId }) {
+    assert.equal(sourceId, 'shop');
     previews++;
     return committed ? { ...preview, id: 'refreshed', rows: [{ values: ['9007199254740994', 'after'] }] } : preview;
   },
-    preparePostgreSqlGridEdit(...args) { assert.deepEqual(args, ['preview', 0, 1, 'after']); return edit; },
-    async applyPostgreSqlGridEdit(id, approved) { writes.push({ id, approved }); committed = true; } };
+    preparePostgreSqlGridEdit(...args) { assert.deepEqual(args, ['preview', 0, 1, 'after', 'shop']); return edit; },
+    async applyPostgreSqlGridEdit(id, approved, { sourceId }) { assert.equal(sourceId, 'shop'); writes.push({ id, approved }); committed = true; } };
   await openPostgreSqlGrid({ vscode, api, progress: async (_, action) => action(), table: 'people' });
+  selected = 'copy';
   await receive({ type: 'edit', row: 0, field: 0 });
   assert.deepEqual(confirmations, []);
   await receive({ type: 'edit', row: 0, field: 1 });

@@ -7,6 +7,8 @@ const { generatePojoSource, writePojoSource, validatePojoBatch,
 const { diagnosticFiles, writeIntrospectorFiles } = require('./introspector-diagnostics');
 const { serializeDataSourceSnippet } = require('./datagrip-project-files');
 const { defaultOf, isReadOnly } = require('./kept-rows');
+const { addressOf } = require('./live-row');
+const { limits: refreshLimits } = require('./catalog-refresh');
 
 const commands = Object.freeze({
   connectSource: 'rocketbrain.db.explorer.connectSource',
@@ -231,6 +233,29 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     requireKind(active(item), 'database', 'schema', 'table', 'column');
     return execute('rocketbrain.openConsole');
   }
+  /** The table of a key, check or trigger may be above a folder, or named
+   * by the row when all such parts are grouped directly under the schema. */
+  function mysqlSelection(item) {
+    if (!database.sources || kindOf(item) === 'uninspectedSchema') return;
+    let binding = item;
+    while (binding && !binding.catalogProfileId && binding.kind !== 'profile') binding = binding.parent;
+    if (!binding) return;
+    const sourceId = binding.kind === 'profile' ? binding.profileId : binding.catalogProfileId;
+    if (!database.sources.has(sourceId)) return;
+    const schema = binding.schemaName;
+    const name = ['table', 'column'].includes(kindOf(item)) ? item.table?.name :
+      item.kind === 'source-element' ? addressOf(item)?.table :
+      item.kind === 'catalogObject' && ['table', 'view'].includes(item.object?.kind) ? item.object.name : undefined;
+    return { sourceId, schema, name, binding };
+  }
+  function refreshGroup(group) {
+    trusted();
+    for (const { binding } of group) savedSource(binding);
+    const { sourceId, schema } = group[0];
+    const names = [...new Set(group.map(item => item.name))];
+    const partial = schema !== undefined && names.every(Boolean) && names.length <= refreshLimits.selected;
+    return execute('rocketbrain.db.forceRefreshMetadata', { sourceId, ...schema !== undefined && { schema }, ...partial && { names } });
+  }
   async function refresh(item) {
     const selected = item ?? database.selectedDatabaseExplorerItem?.();
     if (!selected) return execute('rocketbrain.db.forceRefreshMetadata');
@@ -251,20 +276,8 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
       }
       return schemaCatalog.introspectSchema(selected);
     }
-    // Refresh reads every shown schema. DataGrip's also connects a source that has no connection (orig-dg/pages-0305/refreshed.png).
-    if (kindOf(selected) === 'profile' && database.sources?.has(selected.profileId)) {
-      trusted();
-      savedSource(selected);
-      return execute('rocketbrain.db.forceRefreshMetadata', { sourceId: selected.profileId });
-    }
-    // On a schema it reads that one alone. So it does on what is in a schema: a table is read alone only where the source in front has it in its default schema.
-    if (selected.schemaName !== undefined && database.sources?.has(selected.catalogProfileId)) {
-      const { sources } = database, record = sources.record(selected.catalogProfileId), sourceId = record.id;
-      trusted();
-      savedSource(selected);
-      if (['table', 'column'].includes(kindOf(selected)) && record === sources.front() && sources.identity(sourceId) && selected.schemaName === defaultOf(record)) return execute('rocketbrain.db.refreshObjectMetadata', { table: selected.table });
-      return execute('rocketbrain.db.forceRefreshMetadata', { sourceId, schema: selected.schemaName });
-    }
+    const mysql = mysqlSelection(selected);
+    if (mysql) return refreshGroup([mysql]);
     if (kindOf(selected) === 'profile' && (!database.liveCatalogIdentity?.() || !database.liveCatalogSnapshot?.() ||
         database.activeConnectionProfile?.()?.id !== selected.profileId)) return connectSource(selected);
     if (selected.connectCommand && kindOf(selected) !== 'profile') {
@@ -281,26 +294,39 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     return execute('rocketbrain.db.forceRefreshMetadata');
   }
   /** Refresh of all chosen rows, one after the other. What several of them stand in is read once, and one that fails keeps none of the others from it. */
-  async function refreshChosen(item, items) {
+  async function refreshChosen(item, items, force = false) {
     const row = item ?? database.selectedDatabaseExplorerItem?.(), chosen = items?.length > 1 ? items : database.selectedDatabaseExplorerItems?.() ?? [];
-    if (chosen.length < 2 || !chosen.includes(row)) return refresh(item);
-    const { sources } = database, idOf = own => own.catalogProfileId ?? own.profileId, reads = new Map(), isWhole = own => kindOf(own) === 'profile' || own.schemaName === undefined, failures = [];
-    const wholes = new Set(chosen.filter(own => kindOf(own) === 'profile').map(idOf));
-    for (const own of chosen) {
-      const other = otherSource(own), id = idOf(own); let key = own, read = () => refresh(own);
-      if (other) key = other.id;
-      else if (kindOf(own) !== 'uninspectedSchema' && sources?.has(id)) {
-        const request = wholes.has(id) || isWhole(own) ? { sourceId: id } : { sourceId: id, schema: own.schemaName };
-        key = JSON.stringify(request); read = () => { trusted(); savedSource(own); return execute('rocketbrain.db.forceRefreshMetadata', request); };
+    const single = force ? forceRefresh : refresh;
+    if (chosen.length < 2 || !chosen.includes(row)) return single(item);
+    const reads = new Map(), groups = new Map(), failures = [];
+    const requests = chosen.map(own => {
+      const mysql = mysqlSelection(own);
+      return { own, mysql: force && mysql ? { sourceId: mysql.sourceId, binding: mysql.binding } : mysql };
+    });
+    const wholes = new Set(requests.filter(({ mysql }) => mysql && mysql.schema === undefined).map(({ mysql }) => mysql.sourceId));
+    for (const { own, mysql } of requests) {
+      if (!mysql) {
+        const key = otherSource(own)?.id ?? own;
+        if (!reads.has(key)) reads.set(key, () => single(own));
+        continue;
       }
-      if (!reads.has(key)) reads.set(key, read);
+      if (wholes.has(mysql.sourceId) && mysql.schema !== undefined) continue;
+      const key = JSON.stringify([mysql.sourceId, mysql.schema]);
+      if (!groups.has(key)) {
+        const group = [];
+        groups.set(key, group);
+        reads.set(key, () => refreshGroup(group));
+      }
+      groups.get(key).push(mysql);
     }
     for (const read of reads.values()) try { await read(); } catch (error) { failures.push(error); }
     if (failures.length) throw failures[0];
     return { state: 'refreshed' };
   }
   async function forceRefresh(item) {
-    const selected = item ?? database.selectedDatabaseExplorerItem?.(), row = database.sources && selected && savedSource(selected);
+    const selected = item ?? database.selectedDatabaseExplorerItem?.();
+    if (selected && (otherSource(selected) || dbConnections?.ddlSources?.of(selected))) return refresh(selected);
+    const row = database.sources && selected && savedSource(mysqlSelection(selected)?.binding ?? selected);
     // It connects the source of the row.
     if (row) { trusted(); return execute('rocketbrain.db.forceRefreshMetadata', { sourceId: row.id }); }
     requireKind(active(selected), 'profile', 'database', 'schema', 'table', 'column');
@@ -601,7 +627,7 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     return { state: 'created', directory };
   }
   return { capture, connectSource, properties, duplicateSource, selectSchema, disconnectSource,
-    removeSource, newConsole, refresh: refreshChosen, forceRefresh, copyDdl, ddlToConsole, editData, goToDdl,
+    removeSource, newConsole, refresh: refreshChosen, forceRefresh: (item, items) => refreshChosen(item, items, true), copyDdl, ddlToConsole, editData, goToDdl,
     runFunction, runProcedure, newObject,
     newDatabase, newSchema, newView, newTable,
     newColumn, newIndex, newPrimaryKey, newForeignKey, modifyTable, rename,
@@ -627,7 +653,7 @@ function registerDatabaseExplorerActions(context, vscode, dependencies) {
     const run = liveRows ? liveRows.command(command, actions[key]) : actions[key];
     subscriptions.push(vscode.commands.registerCommand(command, async (item, selectedItems) => {
       const told = dependencies.dbConnections?.toldFailures, before = told?.mark();
-      try { return await run(item, ...(['generatePojos', 'refresh'].includes(key) ? [selectedItems] : [])); }
+      try { return await run(item, ...(['generatePojos', 'refresh', 'forceRefresh'].includes(key) ? [selectedItems] : [])); }
       // Disconnect ended what the action waited for, or it was told already.
       catch (error) { if (error.code !== 'ROCKETBRAIN_JDBC_CANCELLED' && !told?.isTold(error, before)) await vscode.window.showErrorMessage('Database Explorer: ' + error.message); }
     }));

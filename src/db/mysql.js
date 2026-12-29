@@ -2021,6 +2021,18 @@ class MysqlService {
   }
   /** Makes the connection that schemas are read with. Without it the first question does. */
   async connectMetadata() { await this._enqueue(this._metadataSession, () => this._ensureConnection(this._metadataSession)); }
+  // A catalog can outlive both the service and its login. Keeping the connection
+  // as a value under the catalog would keep the driver's credentials with it.
+  _rememberCatalog(connection, catalog) {
+    let catalogs = this._catalogConnections.get(connection);
+    if (!catalogs) this._catalogConnections.set(connection, catalogs = new WeakSet());
+    catalogs.add(catalog);
+  }
+  isCurrentCatalog(catalog) {
+    const session = this._metadataSession;
+    return session.connected && !session.needsReconnect && !session.outcomeUnknown && !session.inTransaction &&
+      !session.temporaryNames && this._catalogConnections.get(session.connection)?.has(catalog) === true;
+  }
   async metadata(database = this._options.database) {
     this._assertOpen();
     let connection, lost;
@@ -2049,7 +2061,7 @@ class MysqlService {
     }catch{catalog.semanticContextObserved=false;catalog.warnings.push({area:'semanticContext',message:'Server SQL mode and identifier rules could not be observed.'});}
     if (catalog.semanticContextObserved) {
       await attachCheckMetadata(read, catalog);
-      if (connection && connection === this._metadataSession.connection) this._catalogConnections.set(catalog, connection);
+      if (connection && connection === this._metadataSession.connection) this._rememberCatalog(connection, catalog);
     }
     if (lost || connection && connection !== this._metadataSession.connection) {
       throw lost ?? Error('The metadata session changed. Refresh the full catalog again.');
@@ -2087,17 +2099,17 @@ class MysqlService {
   }
   /** Reads again what changed in a catalog that this connection read. `{ full: true }`: the schema is too large for that, `metadata()` reads it whole. */
   async refreshCatalog(request) {
-    const connection = this._catalogConnections.get(request.before);
+    const connection = this._metadataSession.connection;
     const assertCurrent = () => {
       request.assertCurrent?.();
-      if (!connection || connection !== this._metadataSession.connection) {
+      if (!connection || connection !== this._metadataSession.connection || !this._catalogConnections.get(connection)?.has(request.before)) {
         throw Error('The metadata session changed. Refresh the full catalog first.');
       }
     };
     assertCurrent();
     const result = await this._relationshipCatalog(readCatalogRefresh, { ...request, assertCurrent });
     assertCurrent();
-    if (!result.full) this._catalogConnections.set(result.catalog, connection);
+    if (!result.full) this._rememberCatalog(connection, result.catalog);
     return result;
   }
   relatedRowsCatalog(request) { return this._relationshipCatalog(readRelatedCatalog, request); }

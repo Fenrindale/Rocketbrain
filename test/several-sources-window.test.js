@@ -33,6 +33,21 @@ test('Deactivate on a data source whose connection is still being made beside an
   assert.deepEqual(await press(REFRESH, 'B'), []); assert.equal(window.database.activeConnectionProfile().name, 'B', 'asked for again it is connected');
 });
 
+test('a schema change invalidates only the MySQL consoles of its source', async t => {
+  const { window } = await start(t), { database } = window;
+  const a = await window.console('A', 'select 1;'), b = await window.console('B', 'select 1;');
+  const keys = () => [database.profileCatalog.key(a), database.profileCatalog.key(b)];
+  const [first, second] = keys();
+  assert.ok(first && second);
+  database.consoleObjectsChanged(window.idOf('A'));
+  assert.notEqual(keys()[0], first);
+  assert.equal(keys()[1], second);
+  const [current] = keys();
+  database.consoleObjectsChanged();
+  assert.notEqual(keys()[0], current);
+  assert.notEqual(keys()[1], second);
+});
+
 test('a console without a connection is checked again when its data source is changed', async t => {
   const { window } = await start(t), { database, dbConnections } = window; await window.refresh('A'); await window.console('A', 'select c0 from trees;\n'); window.editor.close(window.vscode.window.activeTextEditor.document);
   await window.deactivate('A'); const document = await window.consoleFile('A'); await window.namesOf(document);

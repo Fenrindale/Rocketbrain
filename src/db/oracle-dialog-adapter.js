@@ -5,6 +5,7 @@ const { randomUUID } = require('node:crypto');
 const { examineJdbcDriver, runJdbc } = require('./jdbc');
 const { withSourcePasswords } = require('./source-passwords');
 const { createConnectionAttempts } = require('./connection-attempts');
+const { createEngineSessions } = require('./engine-sessions');
 const { oracleJdbcEndpoint } = require('./oracle-jdbc-endpoint');
 const { validateOracleSelect, oracleTableSelect } = require('./oracle-read-query');
 
@@ -44,7 +45,7 @@ function normalize(profile) {
 function createOracleDialogAdapter({ state, isTrusted = () => true, changed = () => {},
   getJavaHome = () => undefined, approve = async () => false,
   examine = examineJdbcDriver, run = runJdbc, passwords } = {}) {
-  let disposed = false, pending = Promise.resolve(), active = null, activePassword = null;
+  let disposed = false, pending = Promise.resolve();
   const approvals = new Set(), attempts = createConnectionAttempts('Oracle');
   const mutate = action => { const job = pending.then(action, action); pending = job.then(() => {}, () => {}); return job; };
   const trusted = () => { if (disposed || !isTrusted()) throw fail('Trust the workspace before using Oracle data sources.'); };
@@ -105,7 +106,7 @@ function createOracleDialogAdapter({ state, isTrusted = () => true, changed = ()
       await state.update(storageKey, { version: 1,
         profiles: [...profiles.filter(item => item.id !== reviewed.id), entry] });
       attempts.stop(reviewed.id);
-      if (active?.id === reviewed.id) { active = null; activePassword = null; }
+      sessions.remove(reviewed.id);
       changed();
       return list().find(item => item.id === reviewed.id);
     });
@@ -117,12 +118,21 @@ function createOracleDialogAdapter({ state, isTrusted = () => true, changed = ()
       if (!previous || previous.revision !== expectedRevision) throw fail('The Oracle data source changed. Reopen the dialog.');
       await state.update(storageKey, { version: 1, profiles: profiles.filter(item => item.id !== id) });
       attempts.stop(id);
-      if (active?.id === id) { active = null; activePassword = null; }
+      sessions.remove(id);
       changed();
       return { removed: true };
     });
   }
-  const openSaved = request => attempts.run(request.id, (signal, turn) => connect(request, signal, turn));
+  const sessions = createEngineSessions({ trusted, stored, attempts, changed,
+    read(opened, signal) {
+      const { profile, credential } = consoleRoute(opened);
+      return run({ javaHome: getJavaHome(), profile, credential, operation: 'catalog', signal });
+    },
+    project(catalog) {
+      if (!/^oracle(?:\s|$)/iu.test(catalog.connection?.product || '')) throw fail('The approved JDBC driver did not report an Oracle database.');
+      return { catalog: structuredClone(catalog) };
+    } });
+  const openSaved = request => sessions.connect(request.id, (signal, turn) => connect(request, signal, turn));
   async function connect({ id, revision, password = '' }, signal, turn) {
     trusted();
     const row = list().find(item => item.id === id && item.revision === revision);
@@ -132,26 +142,26 @@ function createOracleDialogAdapter({ state, isTrusted = () => true, changed = ()
     signal.throwIfAborted();
     if (!list().some(item => item.id === id && item.revision === revision))
       throw fail('The Oracle data source changed while connecting. Reopen Database Explorer.');
-    if (attempts.overtaken(active, { id, revision }, turn)) return result;
-    active = { id, revision, turn, connectionId: randomUUID(), catalog: result.catalog };
-    activePassword = password;
-    changed();
+    sessions.put({ id, revision, turn, password }, result.catalog);
     return result;
   }
-  const activeSource = () => active && list().some(item => item.id === active.id && item.revision === active.revision) ? active : null;
+  function activeSource(id) {
+    const opened = sessions.current(id);
+    return opened && { id: opened.id, revision: opened.revision, connectionId: opened.connectionId, catalog: structuredClone(opened.catalog) };
+  }
   /** The approved driver and the credentials of the open connection, for the consoles of this source. */
   function consoleRoute({ id, revision }) {
     trusted();
-    const opened = activeSource(), row = opened && list().find(item => item.id === id && item.revision === revision);
-    if (!row || opened.id !== id || opened.revision !== revision || activePassword === null) throw fail('Connect to the Oracle data source first.');
+    const opened = sessions.current(id), row = opened && list().find(item => item.id === id && item.revision === revision);
+    if (!row || opened.id !== id || opened.revision !== revision) throw fail('Connect to the Oracle data source first.');
     const reviewed = normalize(row.profile);
     return { profile: { jar: reviewed.jar, sha256: reviewed.sha256, size: reviewed.size, classpathFingerprint: reviewed.classpathFingerprint, driverClass, libraries: [] },
-      credential: { url: reviewed.jdbcUrl, user: reviewed.user, password: activePassword }, database: opened.catalog?.connection?.schema || reviewed.user.toUpperCase() };
+      credential: { url: reviewed.jdbcUrl, user: reviewed.user, password: opened.password }, database: opened.catalog?.connection?.schema || reviewed.user.toUpperCase() };
   }
-  async function readTable({ connectionId, sql }) {
+  async function readTable({ id, connectionId, sql }) {
     trusted();
-    const opened = activeSource();
-    if (!opened || opened.connectionId !== connectionId || activePassword === null)
+    const opened = sessions.current(id);
+    if (!opened || opened.connectionId !== connectionId)
       throw fail('The Oracle connection changed. Open a new query console.');
     const row = list().find(item => item.id === opened.id && item.revision === opened.revision);
     if (!row) throw fail('The Oracle data source changed. Reopen Database Explorer.');
@@ -161,15 +171,15 @@ function createOracleDialogAdapter({ state, isTrusted = () => true, changed = ()
     const report = await attempts.run(opened.id, signal => run({ javaHome: getJavaHome(), profile: {
       jar: reviewed.jar, sha256: reviewed.sha256, size: reviewed.size,
       classpathFingerprint: reviewed.classpathFingerprint, driverClass, libraries: [] },
-    credential: { url: reviewed.jdbcUrl, user: reviewed.user, password: activePassword },
+    credential: { url: reviewed.jdbcUrl, user: reviewed.user, password: opened.password },
     operation: 'query', sql: query.sql, maxRows: 500, signal }));
     trusted();
-    if (activeSource()?.connectionId !== connectionId) throw fail('The Oracle connection changed while running the query.');
+    if (sessions.current(id)?.connectionId !== connectionId) throw fail('The Oracle connection changed while running the query.');
     return report;
   }
   function observedObject(target) {
     trusted();
-    const opened = activeSource();
+    const opened = sessions.current(target?.profileId);
     if (!opened || opened.id !== target?.profileId || opened.revision !== target.revision ||
         opened.connectionId !== target.connectionId || !Number.isInteger(target.objectIndex))
       throw fail('The Oracle table changed. Refresh Database Explorer.');
@@ -191,11 +201,10 @@ function createOracleDialogAdapter({ state, isTrusted = () => true, changed = ()
     const source = list().find(row => row.id === opened.id && row.revision === opened.revision)?.profile.name;
     return { key: JSON.stringify(['oracle', opened.id, opened.revision, opened.connectionId,
       object.catalog, object.schema, object.name]), table: object.name, kind: object.kind, sql, source,
-    load: () => readTable({ connectionId: opened.connectionId, sql }) };
+    load: () => readTable({ id: opened.id, connectionId: opened.connectionId, sql }) };
   }
-  function closeSaved() { attempts.stop(active?.id); trusted(); if (active) { active = null; activePassword = null; changed(); } }
-  return withSourcePasswords({ list, normalize, test, save, remove, openSaved, consoleRoute, objectRequest, describeObject, closeSaved, stopConnecting: attempts.stop, active: activeSource,
-    dispose() { disposed = true; attempts.stop(); active = null; activePassword = null; approvals.clear(); } }, { engine: 'oracle', label: 'Oracle', passwords, isTrusted });
+  return withSourcePasswords({ list, normalize, test, save, remove, openSaved, consoleRoute, objectRequest, describeObject, ...sessions.commands, active: activeSource,
+    dispose() { disposed = true; sessions.dispose(); approvals.clear(); } }, { engine: 'oracle', label: 'Oracle', passwords, isTrusted });
 }
 
 module.exports = { createOracleDialogAdapter, normalize, storageKey, driverClass };

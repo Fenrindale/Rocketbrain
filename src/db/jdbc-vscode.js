@@ -36,7 +36,27 @@ const dialogError = message => connectionValidationError('ROCKETBRAIN_DIALOG', m
 const ownSentence = /^ROCKETBRAIN_(?:DIALOG|POSTGRES_GRID|JDBC_(?:OBJECT|(?:PLAN|GRID)_[A-Z]+))$/u;
 const staleConsoleError = () => Object.assign(Error('The JDBC data source changed.'),
   { code: 'ROCKETBRAIN_JDBC_CONSOLE_STALE' });
+/** The database and schema can change without changing who gets a password. */
+const targetOf = ({ user, route, postgresql }) => {
+  const { host, port, tls, ca } = route ?? postgresql;
+  return JSON.stringify([user, host, port, tls, ca ?? null]);
+};
+// Keep the destination with the secret. Another window may still have the
+// previous profile in memory while the same id now refers to a new server.
+const secretPrefix = 'rocketbrain-postgresql-v1:';
+const markOf = profile => createHash('sha256').update(targetOf(profile)).digest('hex');
+const seal = (profile, value) => typeof value === 'string' ? secretPrefix + JSON.stringify([markOf(profile), value]) : undefined;
+function unseal(profile, value) {
+  // Older profiles have a plain SecretStorage value. A successful login or
+  // Apply upgrades it without changing the key or the storage policy.
+  if (!value?.startsWith(secretPrefix)) return value;
+  try {
+    const pair = JSON.parse(value.slice(secretPrefix.length));
+    if (Array.isArray(pair) && pair[0] === markOf(profile) && typeof pair[1] === 'string') return pair[1];
+  } catch { /* Ask again for an unreadable entry. */ }
+}
 function expirePreviousPasswordOnOpen(api, passwordStore) {
+  if (api.onDidClose) return api.onDidClose(id => passwordStore.expireSession(id));
   const open = api.open.bind(api);
   api.open = async (...args) => {
     const previousId = api.active()?.id;
@@ -48,15 +68,17 @@ function expirePreviousPasswordOnOpen(api, passwordStore) {
 function registerJdbc(vscode, context, database, { profileState = context.workspaceState,
   getJavaHome = () => vscode.workspace.getConfiguration('rocketbrain.java').get('javaHome'), sources } = {}) {
   const api = createJdbcProfiles({ state: profileState, isTrusted: () => vscode.workspace.isTrusted,
-    getJavaHome, ...(sources && { read: sources.run, isShared: credential => Boolean(sources.find?.(credential)) }) });
-  // The connection does one thing at a time and refuses a second one. Rows that are opened together therefore read their tables one after the
-  // other, unless the process of the consoles reads them. A new connection does not wait until a lock lets them end: it stops them.
-  let last = Promise.resolve();
-  const reading = new Set(), cancelled = () => Object.assign(Error('JDBC operation cancelled.'), { code: 'ROCKETBRAIN_JDBC_CANCELLED' });
+    getJavaHome, ...(sources && { read: sources.run, isShared: (credential, profile) => Boolean(sources.find?.(credential, profile)) }) });
+  // Serialize reads of each source separately. A locked table must not delay
+  // or cancel an unrelated source, even when they use the same driver.
+  const last = new Map(), reading = new Map();
+  const cancelled = () => Object.assign(Error('JDBC operation cancelled.'), { code: 'ROCKETBRAIN_JDBC_CANCELLED' });
   /** Does this work when its turn comes. Whoever cancels it before does not wait for the others. */
-  const inLine = async (work, signal) => {
-    const turn = last.then(() => { if (signal?.aborted) throw cancelled(); return work(); });
-    last = turn.catch(() => {});
+  const inLine = async (work, signal, id) => {
+    const turn = (last.get(id) ?? Promise.resolve()).then(() => { if (signal?.aborted) throw cancelled(); return work(); });
+    const done = turn.catch(() => {});
+    last.set(id, done);
+    void done.then(() => { if (last.get(id) === done) last.delete(id); });
     if (!signal) return turn;
     let leave;
     const left = new Promise((_resolve, reject) => { leave = () => reject(cancelled()); signal.addEventListener('abort', leave, { once: true }); if (signal.aborted) leave(); });
@@ -72,44 +94,62 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
   const removeProfile = api.remove.bind(api);
   api.remove = (id, ...args) => { api.stopConnecting(id); return passwordStore.remove(id, () => removeProfile(id, ...args)); };
   const closeProfile = api.close.bind(api);
-  api.close = () => { const id = api.active()?.id; closeProfile(); if (id) passwordStore.expireSession(id); };
+  api.close = (id = api.sourceId()) => {
+    if (!id) return;
+    attempts.stop(id);
+    closeProfile(id);
+    refreshSources();
+  };
   expirePreviousPasswordOnOpen(api, passwordStore);
   // The connects that run or wait for their turn: Disconnect on the row of their data source ends them.
   const openNow = api.open, attempts = createConnectionAttempts('the data source');
+  const stopReading = id => { for (const [stop, owner] of reading) if (owner === id) stop.abort(); };
   api.open = (id, input, options) => {
-    for (const stop of reading) stop.abort();
-    return attempts.run(id, left => {
+    const sourceId = options?.sourceId ?? id;
+    stopReading(sourceId);
+    return attempts.run(sourceId, left => {
       const signal = options?.signal ? AbortSignal.any([options.signal, left]) : left;
-      return inLine(() => openNow(id, input, { ...options, signal }), signal);
+      return inLine(() => openNow(id, input, { ...options, signal }), signal, sourceId);
     });
   };
   api.stopConnecting = attempts.stop;
   /** Reads what is in a table for its row. `current()` says whether the row still belongs to the open connection. */
-  async function readRow(index, current, token) {
-    const stop = new AbortController(), work = async () => current() ? api.describe(index, { signal: stop.signal }) : undefined;
+  async function readRow(sourceId, index, current, token) {
+    const stop = new AbortController(), work = async () => current() ? api.describe(index, { signal: stop.signal, sourceId }) : undefined;
     const cancellation = token?.onCancellationRequested?.(() => stop.abort());
-    reading.add(stop);
-    try { return await (current() && api.describesAside() ? work() : inLine(work, token && stop.signal)); }
+    reading.set(stop, sourceId);
+    try { return await (current() && api.describesAside(sourceId) ? work() : inLine(work, token && stop.signal, sourceId)); }
     catch (error) {
       if (token?.isCancellationRequested) return undefined;
-      if (!stop.signal.aborted) throw error;
+      if (!stop.signal.aborted) { if (!current()) return; throw error; }
       // The row goes with its connection, once the other one is open.
-      await last;
+      await last.get(sourceId);
       if (current()) throw Error('This table was not read, because another data source was being connected. Open the row again.');
       return undefined;
     } finally { reading.delete(stop); cancellation?.dispose(); }
   }
   api.describeObserved = (target, token) => {
-    const { connectionId } = observedJdbcObject(api, target);
-    return readRow(target.objectIndex, () => !token?.isCancellationRequested && connectionId === api.connectionId(), token);
+    const { connectionId, sourceId } = observedJdbcObject(api, target);
+    return readRow(sourceId, target.objectIndex, () => !token?.isCancellationRequested && connectionId === api.connectionId(sourceId), token);
   };
   context.subscriptions.push({ dispose: () => passwordStore.close() });
   let kept;
   api.attachOutlines = outlines => { kept = outlines; };
   function refreshSources() {
+    void updateContext();
     kept?.remember();
     database?.refreshDatabaseExplorer();
   }
+  const reread = api.refreshCatalog;
+  api.refreshCatalog = async (id, connectionId) => {
+    if (!connectionId || api.connectionId(id) !== connectionId) return;
+    stopReading(id);
+    const next = await attempts.run(id, signal => inLine(() => {
+      if (api.connectionId(id) === connectionId) return reread(id, connectionId, signal);
+    }, signal, id));
+    if (next) refreshSources();
+    return next;
+  };
   const sourceAdapter = withSourcePasswords(createCustomJdbcSourceAdapter({ state: profileState,
     isTrusted: () => vscode.workspace.isTrusted, driverApi: api,
     changed: refreshSources }),
@@ -120,22 +160,32 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
   const persistedLogSettings = createJdbcLogSettingsState(profileState);
   const restoredLogSettings = new Map();
   const output = new Map();
+  const outputOwners = new WeakMap();
   const planPreviews = new Map();
+  context.subscriptions.push(api.onDidClose(id => {
+    for (const [key, preview] of planPreviews) if (preview.sourceId === id) planPreviews.delete(key);
+    for (const [key, result] of output) if (result.sourceId === id) output.delete(key);
+  }));
+  function updateContext() {
+    const id = editorSource();
+    return Promise.all([
+      vscode.commands.executeCommand('setContext', 'rocketbrain.jdbcConnected', Boolean(api.active())),
+      vscode.commands.executeCommand('setContext', 'rocketbrain.postgreSqlPlans', api.supportsPostgreSqlPlans(id)),
+      vscode.commands.executeCommand('setContext', 'rocketbrain.postgreSqlMeasurements', api.supportsPostgreSqlMeasurements(id)),
+      vscode.commands.executeCommand('setContext', 'rocketbrain.postgreSqlGrid', api.supportsPostgreSqlGrid(id))
+    ]);
+  }
+  api.updateContext = updateContext;
+  if (vscode.window.onDidChangeActiveTextEditor) context.subscriptions.push(vscode.window.onDidChangeActiveTextEditor(updateContext));
   const command = (name, fn) => context.subscriptions.push(vscode.commands.registerCommand('rocketbrain.jdbc.' + name, async (...args) => {
     try { return await fn(...args); }
     catch (cause) {
       if (cause?.code !== 'ROCKETBRAIN_JDBC_CANCELLED')
         void vscode.window.showErrorMessage('Rocketbrain JDBC: ' + (ownSentence.test(cause?.code) ? cause.message : safeJdbcError(cause)));
-    } finally {
-      void vscode.commands.executeCommand('setContext', 'rocketbrain.jdbcConnected', Boolean(api.active()));
-      void vscode.commands.executeCommand('setContext', 'rocketbrain.postgreSqlPlans', api.supportsPostgreSqlPlans());
-      void vscode.commands.executeCommand('setContext', 'rocketbrain.postgreSqlMeasurements', api.supportsPostgreSqlMeasurements());
-      void vscode.commands.executeCommand('setContext', 'rocketbrain.postgreSqlGrid', api.supportsPostgreSqlGrid());
-      refreshSources();
-    }
+    } finally { refreshSources(); }
   }));
   context.subscriptions.push(api, sourceAdapter, vscode.workspace.registerTextDocumentContentProvider(scheme, {
-    provideTextDocumentContent(uri) { return output.get(uri.path.split('/')[1]) || 'This JDBC result has expired.'; }
+    provideTextDocumentContent(uri) { return output.get(uri.path.split('/')[1])?.text ?? 'This JDBC result has expired.'; }
   }));
   context.subscriptions.push({ dispose: () => { connectionDiagnostics.clear(); driverLogCapture.clear(); } });
   function logIdentity(source, profile) {
@@ -168,18 +218,19 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
     if (settings.captureSummary) connectionDiagnostics.setEnabled(key, true, scope);
   }
 
-  async function showDocument(title, text, options = { preview: true }) {
+  async function showDocument(title, text, options = { preview: true }, sourceId) {
     const id = randomUUID();
     while (output.size >= 8) output.delete(output.keys().next().value);
-    output.set(id, text);
+    output.set(id, { text, sourceId });
     const uri = vscode.Uri.from({ scheme, path: '/' + id + '/' + title });
     const document = await vscode.workspace.openTextDocument(uri);
+    if (sourceId) outputOwners.set(document, sourceId);
     await vscode.window.showTextDocument(document, options);
     return document;
   }
 
-  async function show(title, value, text) {
-    await showDocument(title, text ?? JSON.stringify(value, null, 2));
+  async function show(title, value, text, sourceId) {
+    await showDocument(title, text ?? JSON.stringify(value, null, 2), undefined, sourceId);
     return value;
   }
 
@@ -282,7 +333,14 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
   }
 
   // The user of a PostgreSQL source stands in its settings. The list of the approved drivers lets connect as somebody else.
-  async function openProfile(profile, askUser = false) {
+  async function keepPassword(profile, password, signal) {
+    const { id } = profile;
+    const login = api.loginId(id), current = () => !signal.aborted && login === api.loginId(id);
+    try { await passwordStore.rememberForConnection(id, seal(profile, password), undefined, current); }
+    catch (error) { if (current() && api.active(id)?.id === id) api.close(id); throw error; }
+  }
+  const openProfile = (profile, askUser = false) => attempts.run(profile.id, signal => promptProfile(profile, askUser, signal));
+  async function promptProfile(profile, askUser, waiting) {
     const url = profile.postgresql ? '' : await vscode.window.showInputBox({ title: 'JDBC Connection URL', password: true });
     if (url === undefined) return;
     const user = !askUser && profile.postgresql && profile.user ? profile.user : await vscode.window.showInputBox({ title: 'JDBC User Name', value: profile.user || '' });
@@ -291,18 +349,19 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
     const identity = logIdentity(null, profile);
     restoreLogSettings(identity);
     const connect = async given => {
-      const password = given ?? (keeps ? await passwordStore.read(profile.id) : undefined);
+      const password = given ?? (keeps ? unseal(profile, await passwordStore.read(profile.id)) : undefined);
+      waiting.throwIfAborted();
       if (password === undefined) throw Object.assign(dialogError('Enter the PostgreSQL password to connect.'), { passwordNeeded: true });
       const log = identity.supported ? driverLogCapture.begin(identity.key, identity.scope, identity.driverClass) : {};
       try {
         const opened = await connectionDiagnostics.capture(identity.key, () =>
           progress('Opening JDBC Connection', signal => api.open(profile.id, { url, user, password },
-            { signal, ...log })), identity.scope);
+            { signal: AbortSignal.any([signal, waiting]), expectedProfile: profile, ...log })), identity.scope);
         // Nothing stays connected behind an error.
-        if (keeps) await passwordStore.rememberForConnection(profile.id, password).catch(error => { if (api.active()?.id === profile.id) api.close(); throw error; });
+        if (keeps) await keepPassword(profile, password, waiting);
         return opened;
       } catch (error) {
-        if (keeps && given === undefined && loginRefused(error)) passwordStore.refuse(profile.id);
+        if (keeps && given === undefined && loginRefused(error) && unseal(profile, await passwordStore.stored(profile.id)) === password) passwordStore.refuse(profile.id);
         throw error;
       }
     };
@@ -319,7 +378,7 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
       if (!vscode.workspace.isTrusted) return [];
       if (!parent) {
        const approved = api.list().filter(profile => profile.postgresql).map(profile => {
-        const active = api.active()?.id === profile.id;
+        const active = api.active(profile.id)?.id === profile.id;
         const node = new vscode.TreeItem(profile.name, active
           ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None);
         node.id = 'jdbc-profile:' + profile.id;
@@ -335,7 +394,7 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
         return node;
        });
        const custom = sourceAdapter.list().map(row => {
-         const active = sourceAdapter.active()?.id === row.id;
+         const active = sourceAdapter.active(row.id)?.id === row.id;
          const node = new vscode.TreeItem(row.profile.name, active
            ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None);
          node.id = 'jdbc-source:' + row.id;
@@ -358,23 +417,22 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
     }
   };
   const treeRows = createTreeRows(vscode, () => database?.explorerViewOptions?.read() ?? viewDefaults);
-  let catalogSeen;
   /** The rows below a connected source: the catalog its connection read. */
   function connectedRows(parent, dialect) {
-    const here = () => parent.profileId === api.active()?.id && (!parent.sourceId || sourceAdapter.active()?.id === parent.sourceId);
+    const id = parent.sourceId ?? parent.profileId;
+    const here = () => parent.profileId === api.active(id)?.id && (!parent.sourceId || sourceAdapter.active(id)?.revision === parent.sourceRevision);
     if (!here()) return [];
-    const catalog = api.catalog(), connectionId = api.connectionId();
-    if (catalogSeen?.connectionId !== connectionId) catalogSeen = { connectionId, at: new Date().toISOString() };
-    const plans = api.supportsPostgreSqlPlans();
+    const catalog = api.catalog(id), connectionId = api.connectionId(id);
+    const plans = api.supportsPostgreSqlPlans(id);
     // A row reads its table by its number in the list of this connection. Another connection of the same source numbers its objects anew.
-    const current = () => here() && api.connectionId() === connectionId;
-    return schemaRows(treeRows, parent, { loadedAt: catalogSeen.at, truncated: catalog.truncated, dialect, schemas: schemasOf(catalog.objects, catalog.connection, (object, index) => {
+    const current = () => here() && api.connectionId(id) === connectionId;
+    return schemaRows(treeRows, parent, { loadedAt: api.loadedAt(id), truncated: catalog.truncated, dialect, schemas: schemasOf(catalog.objects, catalog.connection, (object, index) => {
       const contextValue = !plans ? undefined : ['TABLE', 'BASE TABLE'].includes(object.kind) ? 'rocketbrain.jdbcObjectTable' : ['VIEW', 'MATERIALIZED VIEW'].includes(object.kind) ? 'rocketbrain.jdbcObjectView' : undefined;
       const objectTarget = { profileId: parent.profileId, sourceId: parent.sourceId, connectionId, objectIndex: index, object: { ...object } };
       const details = async () => {
-        const detail = await readRow(index, current).catch(error => { throw tellingError(error); });
+        const detail = await readRow(id, index, current).catch(error => { throw tellingError(error); });
         if (!detail || !current()) return unread();
-        const result = driverDetail(detail, dialectOf(api.consoleRoute().credential.url));
+        const result = driverDetail(detail, dialectOf(api.consoleRoute(id).credential.url));
         kept?.detail(parent.sourceId ?? parent.profileId, objectTarget, result);
         return result;
       };
@@ -404,8 +462,6 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
     if (await approve(plan)) return api.save(plan.id, true);
   });
   api.dialogDriverAdapter = createCustomDriverDialogAdapter(api, { approve });
-  /** To whom a password goes, and under which protection. The database and the schema of a server do not matter. */
-  const targetOf = ({ user, route }) => JSON.stringify([user, route.host, route.port, route.tls, route.ca ?? null]);
   const lately = new Map();
   /**
    * Whether these JARs may run for a source. They were approved when it was saved, or for a draft of it within the last five minutes. Another
@@ -463,7 +519,7 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
       const draft = this.normalize(profile);
       const previous = this.list().find(row => row.id === draft.id);
       const kept = password === undefined && previous && targetOf(draft) === targetOf(this.normalize(previous.profile));
-      if (kept) password = await passwordStore.stored(draft.id);
+      if (kept) password = unseal(draft, await passwordStore.stored(draft.id));
       if (typeof password !== 'string') throw dialogError('Enter a PostgreSQL password for this test.');
       const existing = api.list().find(item => item.id === draft.id);
       const plan = await api.prepare({ name: draft.name, user: draft.user, jar: draft.jar,
@@ -491,14 +547,14 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
         throw dialogError('PostgreSQL password storage is unavailable. Choose Never.');
       const sameTarget = existing && targetOf(draft) === targetOf(this.normalize(existing.profile));
       const credential = typeof password === 'string' ? password :
-        sameTarget ? await passwordStore.stored(draft.id) : undefined;
+        sameTarget ? unseal(draft, await passwordStore.stored(draft.id)) : undefined;
       const checks = verify && policy === 'forever' && typeof password === 'string';
       let saved;
       if (existing) {
         // A connect with the old settings would be waited for, and would then keep its password for the new ones.
         api.stopConnecting(draft.id);
         if (checks) await this.test({ profile, password: credential });
-        saved = await passwordStore.withPolicyChange(draft.id, policy, credential,
+        saved = await passwordStore.withPolicyChange(draft.id, policy, seal(draft, credential),
           () => api.updatePostgreSql(draft.id, { name: draft.name, user: draft.user,
             postgresql: draft.route, expectedRevision }));
       } else {
@@ -508,7 +564,7 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
         if (!await approveFor(draft, plan)) throw dialogError('The PostgreSQL driver approval was cancelled.');
         // The JARs that were just approved are the ones that are kept: the check asks no second time.
         if (checks) await api.testPrepared(plan.id, { user: draft.user, password: credential }, true);
-        saved = await passwordStore.withPolicyChange(plan.id, policy, credential,
+        saved = await passwordStore.withPolicyChange(plan.id, policy, seal(draft, credential),
           () => api.save(plan.id, true));
       }
       refreshSources();
@@ -518,24 +574,10 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
       const row = this.list().find(item => item.id === id && item.revision === revision);
       if (!row) throw dialogError('The PostgreSQL data source changed. Reopen it.');
       const passwordPolicy = passwordStore.policy(id), same = targetOf(this.normalize(row.profile)) === targetOf(this.normalize(profile));
-      return this.save({ profile, password: same ? await passwordStore.stored(id) : undefined, passwordPolicy, rememberPassword: passwordPolicy === 'forever' });
+      return this.save({ profile, password: same ? unseal(this.normalize(profile), await passwordStore.stored(id)) : undefined, passwordPolicy, rememberPassword: passwordPolicy === 'forever' });
     },
-    async openSaved({ id, revision, password }) {
-      const row = this.list().find(item => item.id === id && item.revision === revision);
-      if (!row) throw dialogError('The PostgreSQL data source changed. Reopen it.');
-      const credential = typeof password === 'string' ? password : await passwordStore.read(id);
-      if (typeof credential !== 'string') throw Object.assign(dialogError('Enter the PostgreSQL password to connect.'), { passwordNeeded: true });
-      let catalog;
-      try { catalog = await api.open(id, { url: '', user: row.profile.user, password: credential }); }
-      catch (error) { if (loginRefused(error) && await passwordStore.stored(id) === credential) passwordStore.refuse(id); throw error; }
-      if (!this.list().some(item => item.id === id && item.revision === revision)) {
-        if (api.active()?.id === id) api.close();
-        throw dialogError('The PostgreSQL data source changed while connecting. Reopen it.');
-      }
-      try { await passwordStore.rememberForConnection(id, credential); }
-      catch (error) { if (api.active()?.id === id) api.close(); throw error; }
-      refreshSources();
-      return catalog;
+    openSaved(request) {
+      return attempts.run(request.id, signal => openSavedProfile(request, signal));
     },
     stopConnecting: id => api.stopConnecting(id),
     async remove({ id, expectedRevision }) {
@@ -546,6 +588,25 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
       return { removed: true };
     }
   };
+  async function openSavedProfile({ id, revision, password }, signal) {
+    const adapter = api.dialogAdapter;
+    const row = adapter.list().find(item => item.id === id && item.revision === revision);
+    if (!row) throw dialogError('The PostgreSQL data source changed. Reopen it.');
+    const expectedProfile = api.list().find(item => item.id === id);
+    const credential = typeof password === 'string' ? password : unseal(expectedProfile, await passwordStore.read(id));
+    signal.throwIfAborted();
+    if (typeof credential !== 'string') throw Object.assign(dialogError('Enter the PostgreSQL password to connect.'), { passwordNeeded: true });
+    let catalog;
+    try { catalog = await api.open(id, { url: '', user: row.profile.user, password: credential }, { signal, expectedProfile }); }
+    catch (error) { if (loginRefused(error) && unseal(expectedProfile, await passwordStore.stored(id)) === credential) passwordStore.refuse(id); throw error; }
+    if (!adapter.list().some(item => item.id === id && item.revision === revision)) {
+      if (api.active(id)?.id === id) api.close(id);
+      throw dialogError('The PostgreSQL data source changed while connecting. Reopen it.');
+    }
+    await keepPassword(expectedProfile, credential, signal);
+    refreshSources();
+    return catalog;
+  }
   command('dialogPickDriverJar', async () => {
     const [picked] = await vscode.window.showOpenDialog({ title: 'Select PostgreSQL JDBC driver JAR',
       canSelectFiles: true, canSelectFolders: false, canSelectMany: false, filters: { JAR: ['jar'] } }) || [];
@@ -592,12 +653,13 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
       throw staleConsoleError();
     const identity = logIdentity(row, null);
     restoreLogSettings(identity);
-    const catalog = await connectWithPassword({ vscode, label: 'JDBC', row, connect: password => {
+    const catalog = await attempts.run(id, waiting => connectWithPassword({ vscode, label: 'JDBC', row, connect: password => {
+      waiting.throwIfAborted();
       const log = identity.supported ? driverLogCapture.begin(identity.key, identity.scope, identity.driverClass) : {};
       return connectionDiagnostics.capture(identity.key, () =>
-        progress('Opening JDBC Data Source', signal => sourceAdapter.open({ id, password, signal, ...log })),
+        progress('Opening JDBC Data Source', signal => sourceAdapter.open({ id, revision: row.revision, password, signal, ...log })),
       identity.scope);
-    } });
+    } }));
     if (!catalog) return;
     void vscode.window.showInformationMessage('Opened ' + row.profile.name + ' · ' + catalog.connection.product + '.');
     return catalog;
@@ -691,47 +753,73 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
     return { driverLogging: Boolean(level), ...(level && { level }),
       captureSummary: connectionDiagnostics.isEnabled(key, scope) };
   });
-  command('newQuery', async () => {
-    const opened = sourceAdapter.active() || api.active();
-    if (!opened) throw Error('Open a saved JDBC connection first.');
-    return vscode.commands.executeCommand('rocketbrain.db.files.newConsole', { profileId: opened.id });
+  function editorSource() {
+    const document = vscode.window.activeTextEditor?.document;
+    if (document?.uri?.scheme === scheme) return outputOwners.get(document) ?? output.get(document.uri.path.split('/')[1])?.sourceId ?? null;
+    return (document && (database?.consoleSourceId?.(document) ?? database?.describeEditorFile?.(document.uri)?.profileId)) ?? api.sourceId();
+  }
+  function selectedSource(row) {
+    if (row === undefined) return api.sourceId();
+    const target = row?.objectTarget ?? row;
+    return typeof target === 'string' ? target : target?.sourceId ?? target?.profileId;
+  }
+  function checkConnection(sourceId, connectionId) {
+    if (!sourceId || !connectionId || api.connectionId(sourceId) !== connectionId) throw staleConsoleError();
+  }
+  command('newQuery', async row => {
+    const sourceId = selectedSource(row);
+    if (!sourceId || !api.active(sourceId)) throw Error('Open a saved JDBC connection first.');
+    return vscode.commands.executeCommand('rocketbrain.db.files.newConsole', { profileId: sourceId });
   });
   command('run', async () => {
     const sql = jdbcSql();
     const editor = vscode.window.activeTextEditor;
-    const source = sourceAdapter.active() || api.active();
-    const connectionId = api.connectionId();
+    const sourceId = editorSource(), connectionId = api.connectionId(sourceId);
+    const source = sourceAdapter.active(sourceId) || api.active(sourceId);
+    if (!source || !sourceId) throw Error('Open a saved JDBC connection first.');
     const started = performance.now();
-    const result = await progress('Running JDBC Query', signal => api.query(sql, { signal }));
-    if (!source || api.connectionId() !== connectionId)
+    const result = await progress('Running JDBC Query', signal => {
+      if (api.connectionId(sourceId) !== connectionId) throw staleConsoleError();
+      return api.query(sql, { signal, sourceId });
+    });
+    if (api.connectionId(sourceId) !== connectionId)
       throw Error('The JDBC connection changed. Run the query again.');
     if (database?.publishJdbcResult) {
       await database.publishJdbcResult({ sql, source: source.name,
         report: { ...result, durationMs: performance.now() - started }, editor });
     } else {
-      await show('query-results.json', result);
+      await show('query-results.json', result, undefined, sourceId);
     }
     return result;
   });
   command('estimatePostgreSqlPlan', async () => {
-    const sql = planSql();
-    const result = await progress('Estimating PostgreSQL Plan', signal => api.estimatePostgreSqlPlan(sql, { signal }));
-    return show('postgresql-estimated-plan.txt', result, renderPostgreSqlPlan(result));
+    const sql = planSql(), sourceId = editorSource(), connectionId = api.connectionId(sourceId);
+    const result = await progress('Estimating PostgreSQL Plan', signal => {
+      checkConnection(sourceId, connectionId);
+      return api.estimatePostgreSqlPlan(sql, { signal, sourceId });
+    });
+    return show('postgresql-estimated-plan.txt', result, renderPostgreSqlPlan(result), sourceId);
   });
   command('reviewPostgreSqlMeasurement', async () => {
     const sql = planSql(), source = vscode.window.activeTextEditor.document, version = source.version;
-    const review = await progress('Reviewing PostgreSQL Measurement', signal => api.reviewPostgreSqlMeasurement(sql, { signal }));
+    const sourceId = editorSource(), connectionId = api.connectionId(sourceId);
+    const review = await progress('Reviewing PostgreSQL Measurement', signal => {
+      checkConnection(sourceId, connectionId);
+      return api.reviewPostgreSqlMeasurement(sql, { signal, sourceId });
+    });
     try {
       if (source.isClosed || source.version !== version) throw Error('The JDBC SQL changed. Review the exact current selection again.');
       const text = renderPostgreSqlPlanReview(review);
       const document = await showDocument('postgresql-measurement-review.txt', text,
-        { preview: false, viewColumn: vscode.ViewColumn.Beside });
-      while (planPreviews.size >= 4) {
-        const key = planPreviews.keys().next().value;
+        { preview: false, viewColumn: vscode.ViewColumn.Beside }, sourceId);
+      checkConnection(sourceId, connectionId);
+      const previous = [...planPreviews].filter(([, preview]) => preview.sourceId === sourceId);
+      if (previous.length >= 4) {
+        const [[key]] = previous;
         api.discardPostgreSqlMeasurement(planPreviews.get(key).review.id);
         planPreviews.delete(key);
       }
-      planPreviews.set(document.uri.toString(), { review, source, version, text });
+      planPreviews.set(document.uri.toString(), { review, source, version, text, sourceId, connectionId });
       return { ...review, reviewUri: document.uri.toString() };
     } catch (error) { api.discardPostgreSqlMeasurement(review.id); throw error; }
   });
@@ -739,6 +827,7 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
     const document = vscode.window.activeTextEditor?.document;
     const key = document?.uri.toString(), preview = planPreviews.get(key);
     const fresh = () => preview && planPreviews.get(key) === preview && preview.review.expiresAt > Date.now() &&
+      api.connectionId(preview.sourceId) === preview.connectionId &&
       !preview.source.isClosed && preview.source.version === preview.version && document.getText() === preview.text;
     if (!fresh()) throw Error('Open a current PostgreSQL measurement review for the unchanged JDBC SQL editor.');
     const { estimate, id } = preview.review;
@@ -748,48 +837,66 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
     if (choice !== 'Measure Reviewed SELECT') return;
     if (!fresh()) throw Error('The approved SQL or review changed during confirmation. Review it again.');
     planPreviews.delete(key);
-    const result = await progress('Measuring PostgreSQL Plan', signal => api.measurePostgreSqlPlan(id, true, { signal }));
-    return show('postgresql-measured-plan.txt', result, renderPostgreSqlPlan(result));
+    const result = await progress('Measuring PostgreSQL Plan', signal => {
+      checkConnection(preview.sourceId, preview.connectionId);
+      return api.measurePostgreSqlPlan(id, true, { signal, sourceId: preview.sourceId });
+    });
+    return show('postgresql-measured-plan.txt', result, renderPostgreSqlPlan(result), preview.sourceId);
   });
   command('openPostgreSqlPlanJson', async () => {
-    const captures = api.postgreSqlPlanCaptures();
+    const sourceId = editorSource(), captures = api.postgreSqlPlanCaptures(sourceId);
     if (!captures.length) throw Error('Capture a PostgreSQL plan first.');
     const selected = await chooseCapture('Open Original PostgreSQL Plan JSON', captures);
     if (!selected) return;
-    const result = api.postgreSqlPlanCapture(selected.id);
-    return show(result.measured ? 'postgresql-measured-plan.json' : 'postgresql-estimated-plan.json', result, result.raw);
+    const result = api.postgreSqlPlanCapture(selected.id, sourceId);
+    return show(result.measured ? 'postgresql-measured-plan.json' : 'postgresql-estimated-plan.json', result, result.raw, sourceId);
   });
   command('comparePostgreSqlPlans', async () => {
-    const captures = api.postgreSqlPlanCaptures();
+    const sourceId = editorSource(), captures = api.postgreSqlPlanCaptures(sourceId);
     if (captures.length < 2) throw Error('Capture two PostgreSQL plans from this connection first.');
     const left = await chooseCapture('Choose Baseline PostgreSQL Plan', captures);
     if (!left) return;
     const right = await chooseCapture('Choose Candidate PostgreSQL Plan', captures.filter(item => item.id !== left.id));
     if (!right) return;
-    return show('postgresql-plan-comparison.json', api.comparePostgreSqlPlans(left.id, right.id));
+    return show('postgresql-plan-comparison.json', api.comparePostgreSqlPlans(left.id, right.id, sourceId), undefined, sourceId);
   });
   let tableOpener;
-  /** Opens tables with a connection of their own: `open(object)`. */
+  /** Opens data using the source that supplied this row, including when several sources share one driver. */
   api.attachTableOpener = open => { tableOpener = open; };
-  command('openPostgreSqlGrid', table => openPostgreSqlGrid({ vscode, api, progress, table }));
-  command('openObjectData', target => tableOpener ? tableOpener(observedJdbcObject(api, target).object) : openPostgreSqlObjectData({ api, target, progress,
-    ...(database?.openJdbcTableData && { openTable: value => database.openJdbcTableData(value) }),
-    publish: database?.publishJdbcResult ? value => database.publishJdbcResult(value) :
-      value => show('query-results.json', value.report) }));
+  command('openPostgreSqlGrid', table => openPostgreSqlGrid({ vscode, api, progress, table, sourceId: editorSource() }));
+  command('openObjectData', target => {
+    if (tableOpener) {
+      const { object, sourceId, connectionId } = observedJdbcObject(api, target);
+      return tableOpener(object, sourceId, connectionId);
+    }
+    return openPostgreSqlObjectData({ api, target, progress,
+      ...(database?.openJdbcTableData && { openTable: value => database.openJdbcTableData(value) }),
+      publish: database?.publishJdbcResult ? value => database.publishJdbcResult(value) :
+        value => show('query-results.json', value.report) });
+  });
   command('openObjectGrid', target => {
-    const { object } = observedPostgreSqlObject(api, target);
+    const { object, active } = observedPostgreSqlObject(api, target);
     if (!['TABLE', 'BASE TABLE'].includes(object.kind)) throw Error('Choose a PostgreSQL table for cell editing.');
-    return openPostgreSqlGrid({ vscode, api, progress, table: object.name });
+    return openPostgreSqlGrid({ vscode, api, progress, table: object.name, sourceId: active.id });
   });
   command('browse', async () => {
-    const catalog = api.catalog();
+    const sourceId = editorSource(), connectionId = api.connectionId(sourceId), catalog = api.catalog(sourceId);
     const rows = catalog.objects.map((item, index) => ({ index, label: [item.catalog, item.schema, item.name].filter(Boolean).join('.'), description: item.kind }));
     const selected = await vscode.window.showQuickPick(rows, { title: 'Browse JDBC Tables and Views',
       placeHolder: catalog.truncated ? 'First 5,000 objects from the driver' : undefined });
     if (!selected) return;
-    return show('table-columns.json', await progress('Inspecting JDBC Columns', signal => api.describe(selected.index, { signal })));
+    return show('table-columns.json', await progress('Inspecting JDBC Columns', signal => {
+      if (api.connectionId(sourceId) !== connectionId) throw staleConsoleError();
+      return api.describe(selected.index, { signal, sourceId });
+    }), undefined, sourceId);
   });
-  command('close', () => { api.stopConnecting(); sourceAdapter.stopConnecting(); api.close(); output.clear(); planPreviews.clear(); });
+  command('close', row => {
+    const id = selectedSource(row);
+    if (!id) return;
+    sourceAdapter.stopConnecting(id);
+    api.close(id);
+    if (!api.active()) { output.clear(); planPreviews.clear(); }
+  });
   return api;
 }
 

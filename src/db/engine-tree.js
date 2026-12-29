@@ -41,20 +41,25 @@ function createEngineTree(vscode, { name, context = name, adapter, options, kept
   const rows = createTreeRows(vscode, options), { Collapsed, None } = vscode.TreeItemCollapsibleState;
   let seen;
   const session = row => {
-    const now = opened ? opened(row) : adapter.session?.();
+    const now = opened ? opened(row) : adapter.session?.(row.id);
     if (!now || !opened && (now.profileId !== row.id || now.revision !== row.revision)) return undefined;
+    const status = adapter.status?.(row.id);
+    if (status?.connectionId === now.connectionId && status?.loadedAt) return { ...now, loadedAt: status.loadedAt };
     if (seen?.connectionId !== now.connectionId) seen = { connectionId: now.connectionId, at: new Date().toISOString() };
     return { ...now, loadedAt: seen.at };
   };
   function outline(row, now) {
-    const current = () => session(row)?.connectionId === now.connectionId;
+    const current = () => (adapter.status?.(row.id) ?? session(row))?.connectionId === now.connectionId;
     const schemas = schemasOf(now.objects, now.connection, (object, index) => {
       const target = { profileId: row.id, revision: row.revision, connectionId: now.connectionId, objectIndex: index, object: { ...object } }, data = openable(object, now);
       return { row: { kind: `${name}-object`, objectTarget: target, isCurrent: current, contextValue: `rocketbrain.${context}Object${data ? '' : 'ReadOnly'}`,
           ...(data && { command: { command: `rocketbrain.${context}.openObject`, title: 'Open Data', arguments: [target] } }) },
         details: async () => {
           if (!current()) return unread();
-          const [detail, extra] = await Promise.all([describe(target), more?.(target)]).catch(error => { throw tellingError(error); });
+          const [detail, extra] = await Promise.all([describe(target), more?.(target)]).catch(error => {
+            if (!current()) return [];
+            throw tellingError(error);
+          });
           if (!current()) return unread();
           const result = { ...driverDetail(detail, name), ...extra };
           kept?.detail(row.id, target, result);

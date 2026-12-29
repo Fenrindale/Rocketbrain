@@ -16,6 +16,31 @@ const { rowsBelow } = require('./helpers/tree-rows');
 const jar = path.resolve('test', 'fixtures', 'approved-h2.jar');
 const makeProfile = () => ({ id: randomUUID(), name: 'H2 local', user: 'sa', jar,
   connectionType: 'remote', host: '127.0.0.1', port: 9092, database: 'fixture' });
+
+test('a slow catalog cannot win over a later refresh or replace a connection opened in the meantime', async t => {
+  const { createEngineSessions } = require('../src/db/engine-sessions');
+  const { createConnectionAttempts } = require('../src/db/connection-attempts');
+  const reads = [], row = { id: randomUUID(), revision: randomUUID() };
+  const sessions = createEngineSessions({ attempts: createConnectionAttempts('H2'), trusted() {}, stored: () => [row], changed() {},
+    read() { const wait = Promise.withResolvers(); reads.push(wait); return wait.promise; },
+    project: name => ({ objects: [{ name }] }) });
+  t.after(() => sessions.dispose());
+  const open = name => sessions.connect(row.id, (_signal, turn) => sessions.put({ ...row, turn }, name));
+  const refresh = () => sessions.commands.refreshCatalog(row.id, sessions.commands.status(row.id).connectionId);
+  await open('first');
+  const first = refresh(), second = refresh();
+  reads[0].resolve('too early');
+  assert.equal(await first, undefined);
+  reads[1].resolve('newest');
+  assert.ok(await second);
+  assert.equal(sessions.session(row.id).objects[0].name, 'newest');
+  const late = refresh();
+  await open('reconnected');
+  reads[2].resolve('too late');
+  assert.equal(await late, undefined);
+  assert.equal(sessions.session(row.id).objects[0].name, 'reconnected');
+});
+
 test('an H2 server on another computer is reached by name or address, and its database is not opened as read-only for the others', () => {
   const remote = { ...makeProfile(), host: 'DB.example.org', database: '~/shop/Orders 2026' };
   assert.equal(h2JdbcUrl(remote), 'jdbc:h2:tcp://db.example.org:9092/~/shop/Orders 2026;IFEXISTS=TRUE');

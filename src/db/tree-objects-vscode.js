@@ -715,6 +715,9 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
   /** What is refreshed for each of the chosen rows is for that command to say. */
   const refresh = (item, items) => {
     const all = items?.length > 1 ? items : !item && database.selectedDatabaseExplorerItems?.() || [], [, ...kinds] = ACTIONS.refresh, row = item ?? database.selectedDatabaseExplorerItem?.();
+    // The multi-source Explorer knows which table owns a key or trigger.
+    // Replacing the selection with ancestors here loses that information.
+    if (database.sources && row) return execute(ACTIONS.refresh[0], row, ...(all.length > 1 && all.includes(row) ? [all] : []));
     const whole = node => treePlace(node)?.family === 'mysql' ? [...upwards(node)].find(({ kind }) => kinds.includes(kind)) ?? node : node;
     return all.length > 1 && all.includes(row) ? execute(ACTIONS.refresh[0], whole(row), all.map(whole)) : treePlace(row) ? passed.refresh(item) : execute(ACTIONS.refresh[0], ...(item ? [item] : []));
   };

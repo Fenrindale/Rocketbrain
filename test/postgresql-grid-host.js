@@ -31,6 +31,9 @@ async function verifyPostgreSqlGrid(api, { bin, jar, nativePreview }) {
     assert.equal(profiles[1].postgresqlGridEditing, true);
     const catalog = await api.open(approval.id, fixture.auth);
     assert.equal(api.supportsPostgreSqlGrid(), true);
+    assert.equal(api.active(readonly.id).id, readonly.id);
+    assert.equal(api.supportsPostgreSqlGrid(readonly.id), false);
+    const originalConnection = api.connectionId(approval.id);
     assert.deepEqual((await api.query('SHOW transaction_read_only')).rows, [['on']]);
     await assert.rejects(api.query('UPDATE grid_people SET note = NULL'), /read-only|read statement/);
     await assert.rejects(api.previewPostgreSqlGrid('grid_generated'), { code: 'ROCKETBRAIN_JDBC_GRID_SCOPE' });
@@ -45,6 +48,10 @@ async function verifyPostgreSqlGrid(api, { bin, jar, nativePreview }) {
     let edit = api.preparePostgreSqlGridEdit(grid.id, 0, index('note'), unicode);
     assert.equal(edit.identity.value, first);
     assert.equal(edit.original, null);
+    assert.throws(() => api.preparePostgreSqlGridEdit(grid.id, 0, index('note'), unicode, readonly.id), /Reload/);
+    await assert.rejects(api.applyPostgreSqlGridEdit(edit.id, true, { sourceId: readonly.id }), /review .* again/i);
+    await api.refreshCatalog(readonly.id, api.connectionId(readonly.id));
+    assert.equal(api.connectionId(approval.id), originalConnection);
     await assert.rejects(api.applyPostgreSqlGridEdit(edit.id, false), /review .* again/i);
     assert.equal((await fixture.query(`SELECT note IS NULL FROM pilot.grid_people WHERE id=${first};`)).trim(), 't');
     assert.deepEqual(await api.applyPostgreSqlGridEdit(edit.id, true), { identity: first, value: unicode, committed: true });
@@ -88,6 +95,11 @@ async function verifyPostgreSqlGrid(api, { bin, jar, nativePreview }) {
     await fixture.ownerQuery('ALTER TABLE pilot.grid_people DROP COLUMN spare; ALTER TABLE pilot.grid_people ADD COLUMN spare text;');
     await assert.rejects(api.applyPostgreSqlGridEdit(edit.id, true), { code: 'ROCKETBRAIN_JDBC_GRID_STALE' });
     assert.equal((await fixture.query(`SELECT spare IS NULL AND note IS NULL AND count_value=3 FROM pilot.grid_people WHERE id=${first};`)).trim(), 't');
+    grid = await inspect('grid_people');
+    edit = api.preparePostgreSqlGridEdit(grid.id, 0, index('note'), 'stale');
+    await api.refreshCatalog(approval.id, originalConnection);
+    await assert.rejects(api.applyPostgreSqlGridEdit(edit.id, true), /review .* again/i);
+    assert.equal((await fixture.query(`SELECT note IS NULL FROM pilot.grid_people WHERE id=${first};`)).trim(), 't');
 
     return { server: fixture.version, driver: catalog.connection.driverVersion, nativeGrid: Boolean(nativePreview), exactBigint: true,
       nullableUnicode: true, originalValueReviewed: true, independentApproval: true, queryStillReadOnly: true,

@@ -12,7 +12,7 @@ const canOpen = object => kindOf(object.kind) !== 'dictionary';
 
 /** Only names and structure survive Disconnect. The opaque ticket identifies an outline in
  * this window, without putting a profile revision or a route into a document. */
-function createJdbcOutlines({ contents, live, trusted, snapshot, execute }) {
+function createJdbcOutlines({ contents, live, trusted, snapshot, connectionOf, execute }) {
   const sources = new Map();
   function remember() {
     if (!trusted()) return;
@@ -26,6 +26,8 @@ function createJdbcOutlines({ contents, live, trusted, snapshot, execute }) {
         if (entry) void contents.forget(source.id);
         sources.set(source.id, entry = { source });
       }
+      // An event of another source must not copy this entire catalog again.
+      if (entry.connectionId && connectionOf?.(row) === entry.connectionId) continue;
       // Do not save what a one-off sign-in as another PostgreSQL user saw.
       if (row.engine === 'postgresql' && row.active()) {
         const { profile, credential } = row.route();
