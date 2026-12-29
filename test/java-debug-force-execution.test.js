@@ -92,7 +92,7 @@ function line(tag) {
 test('two real JDT/JDI Java sessions isolate forced steps and preserve conditioned, counted and target-line breakpoints', {
   skip:!runtimeConfig && 'Provision the independent Java debugger.',timeout:180000
 }, async t => {
-  const {javaHome,serverPath,debugBundlePath} = JSON.parse(await fs.readFile(runtimeConfig,'utf8'));
+  const {javaHome,serverPath,debugBundlePath,offlineDebugProject} = JSON.parse(await fs.readFile(runtimeConfig,'utf8'));
   const build = resolveDebugBundle(debugBundlePath,serverPath)?.build;
   if (!FORCE_EXECUTION_BUILDS.includes(build)) {
     return t.skip('The independent Java debugger needs the managed force-execution build.');
@@ -115,7 +115,18 @@ test('two real JDT/JDI Java sessions isolate forced steps and preserve condition
   await fs.mkdir(path.dirname(file),{recursive:true});
   await fs.writeFile(file,java.join('\n'),{flag:'wx'});
   await fs.writeFile(coldFile,coldSource,{flag:'wx'});
-  await fs.copyFile(path.join(__dirname,'fixtures','java','debugger','pom.xml'),path.join(project,'pom.xml'));
+  if (offlineDebugProject === true) {
+    // The force-execution fixture has no dependencies. An explicit source
+    // root lets JDT build it without resolving Maven plugins on a clean host.
+    await fs.writeFile(path.join(project, '.project'),
+      '<projectDescription><name>advanced-debug</name><projects/>' +
+      '<buildSpec><buildCommand><name>org.eclipse.jdt.core.javabuilder</name><arguments/></buildCommand></buildSpec>' +
+      '<natures><nature>org.eclipse.jdt.core.javanature</nature></natures></projectDescription>');
+    await fs.writeFile(path.join(project, '.classpath'),
+      '<classpath><classpathentry kind="src" path="src/main/java"/>' +
+      '<classpathentry kind="con" path="org.eclipse.jdt.launching.JRE_CONTAINER"/>' +
+      '<classpathentry kind="output" path="bin"/></classpath>');
+  } else await fs.copyFile(path.join(__dirname,'fixtures','java','debugger','pom.xml'),path.join(project,'pom.xml'));
   const settings = serverSettings([{name:'JavaSE-25',path:javaHome,default:true}]);
   const launch = resolveLaunch({javaHome,serverPath,debugBundlePath,storagePath:path.join(root,'jdt')});
   const lsp = new StdioLsp(launch);
