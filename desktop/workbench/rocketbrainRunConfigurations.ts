@@ -1,6 +1,7 @@
 import { showStructurePopup } from './rocketbrainProjectStructure.js';
 import type { StructureRow } from './rocketbrainProjectStructure.js';
 import { endWithFocus } from './rocketbrainToolWindowLayouts.js';
+import type { TerminalVariables } from './rocketbrainTerminalEnvironment.js';
 
 // BEGIN ROCKETBRAIN RUN CONFIGURATIONS DIALOG
 // Run | Edit Configurations… and Edit configuration templates…: the Run/Debug Configurations dialog laid out as IntelliJ IDEA 2026.3
@@ -265,6 +266,81 @@ function runcChild<T>(host: RunConfigurationsHost, options: { title: string; wid
 			event.stopPropagation();
 		});
 		(focus ?? ok).focus();
+	});
+}
+// Terminal settings share the Run dialog's child window. A project secret
+// stays masked even while editing; the parent process environment isn't read.
+export function editTerminalVariables(host: RunConfigurationsHost, initial: TerminalVariables,
+	validate: (input: TerminalVariables) => boolean): Promise<TerminalVariables | undefined> {
+	const changes = { include: initial.include, rows: initial.rows.map(row => ({ ...row })) };
+	const el = host.element.bind(host);
+	return runcChild<TerminalVariables>(host, { title: 'Environment Variables', width: 500, height: 500 }, (body, ok) => {
+		const bar = el('div', 'rb-runc-list-tools'), table = el('div', 'rb-runc-list-rows rb-runc-env-table');
+		const frame = el('div', 'rb-runc-list rb-runc-env'), heading = el('div', 'rb-runc-pick-heading');
+		const include = el('input', 'rb-ps-check-input'), label = el('label', 'rb-ps-check rb-runc-check');
+		const note = el('div', 'rb-runc-pick-heading');
+		note.setAttribute('role', 'status');
+		const tool = (label: string, icon: string) => {
+			const button = el('button', 'rb-ps-tool');
+			button.type = 'button'; button.title = label; button.setAttribute('aria-label', label);
+			button.append(el('span', `codicon codicon-${icon}`)); bar.append(button);
+			return button;
+		};
+		const add = tool('Add', 'add'), remove = tool('Remove', 'remove');
+		tool('Copy', 'copy').disabled = tool('Paste', 'clippy').disabled = true;
+		let selected = -1;
+		const update = () => {
+			ok.disabled = !validate(changes);
+			remove.disabled = selected < 0;
+			add.disabled = changes.rows.length >= 128;
+			note.textContent = ok.disabled ? 'Use unique variable names and single-line values within the size limit.' :
+				'New local shells and their child processes can read these values. System values are hidden.';
+		};
+		const draw = (focus = false) => {
+			const header = el('div', 'rb-runc-table-head'), name = el('span', ''), value = el('span', '');
+			name.textContent = 'Name'; value.textContent = 'Value';
+			header.append(name, value); table.replaceChildren(header);
+			const lines: HTMLElement[] = [];
+			changes.rows.forEach((row, i) => {
+				const line = el('div', 'rb-runc-table-row');
+				lines.push(line); table.append(line);
+				for (const key of ['name', 'value'] as const) {
+					const field = el('input', 'rb-ps-input');
+					field.setAttribute('aria-label', `${key === 'name' ? 'Name' : 'Value'} ${i + 1}`);
+					field.type = key === 'name' ? 'text' : 'password';
+					field.autocomplete = 'off'; field.spellcheck = false;
+					field.value = row[key];
+					field.addEventListener('input', () => { row[key] = field.value; update(); });
+					field.addEventListener('focus', () => {
+						selected = i;
+						lines.forEach((other, index) => other.setAttribute('aria-selected', String(index === selected)));
+						update();
+					});
+					line.append(field);
+				}
+			});
+			if (!lines.length) {
+				const empty = el('div', 'rb-runc-list-empty'); empty.textContent = 'No variables'; table.append(empty);
+			}
+			update();
+			if (focus) (lines[selected]?.querySelector('input') ?? add).focus();
+		};
+		add.addEventListener('click', () => {
+			if (add.disabled) return;
+			selected = changes.rows.length; changes.rows.push({ name: '', value: '' }); draw(true);
+		});
+		remove.addEventListener('click', () => {
+			if (selected < 0) return;
+			changes.rows.splice(selected, 1); selected = Math.min(selected, changes.rows.length - 1); draw(true);
+		});
+		heading.textContent = 'User environment variables:';
+		include.type = 'checkbox'; include.checked = changes.include;
+		include.addEventListener('change', () => { changes.include = include.checked; update(); });
+		const text = el('span', ''); text.textContent = 'Include system environment variables:';
+		label.append(include, text); frame.append(bar, table);
+		body.classList.add('rb-runc-env-body'); body.append(heading, frame, label, note);
+		draw();
+		return { focus: add, read: () => validate(changes) ? changes : undefined };
 	});
 }
 // Tab goes round inside the dialog.

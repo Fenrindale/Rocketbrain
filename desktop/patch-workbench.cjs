@@ -165,6 +165,9 @@ const colorSchemePagesModule = 'browser/rocketbrainColorSchemePages.ts';
 const colorSchemePagesSource = path.join(__dirname, 'workbench', 'rocketbrainColorSchemePages.ts');
 const systemSettingsPagesModule = 'browser/rocketbrainSystemSettingsPages.ts';
 const systemSettingsPagesSource = path.join(__dirname, 'workbench', 'rocketbrainSystemSettingsPages.ts');
+const terminalEnvironmentModule = 'browser/rocketbrainTerminalEnvironment.ts';
+const terminalEnvironmentSource = path.join(__dirname, 'workbench', 'rocketbrainTerminalEnvironment.ts');
+const { processPath: terminalManagerPath, patchTerminalEnvironment } = require('./terminal-environment.cjs');
 const templateFieldSource = path.join(__dirname, 'workbench', 'rocketbrainTemplateField.ts');
 const postfixPageSource = path.join(__dirname, 'workbench', 'rocketbrainPostfixPage.ts');
 const shellCss = path.join(__dirname, 'workbench', 'rocketbrainWorkbench.css');
@@ -382,6 +385,8 @@ function patchJavaNavigationActionTrace(source, compiled = false, kind = 'defini
 }
 
 function installSourcePatch(checkout) {
+  const terminalManager = path.join(checkout, terminalManagerPath);
+  const terminalManagerText = patchTerminalEnvironment(fs.readFileSync(terminalManager, 'utf8'));
   const entry = path.join(checkout, sourceEntry);
   const original = fs.readFileSync(entry, 'utf8').replaceAll('\r\n', '\n');
   verify(sourceEntry, digest(original), base.sourceSha256);
@@ -567,6 +572,8 @@ function installSourcePatch(checkout) {
   fs.writeFileSync(path.join(path.dirname(entry), colorSchemeSamplesModule), fs.readFileSync(colorSchemeSamplesSource, 'utf8'), { flag: 'wx' });
   fs.writeFileSync(path.join(path.dirname(entry), colorSchemePagesModule), fs.readFileSync(colorSchemePagesSource, 'utf8'), { flag: 'wx' });
   fs.writeFileSync(path.join(path.dirname(entry), systemSettingsPagesModule), fs.readFileSync(systemSettingsPagesSource, 'utf8'), { flag: 'wx' });
+  fs.writeFileSync(path.join(path.dirname(entry), terminalEnvironmentModule), fs.readFileSync(terminalEnvironmentSource, 'utf8'), { flag: 'wx' });
+  fs.writeFileSync(terminalManager, terminalManagerText);
   fs.writeFileSync(browserFile, browserPatched);
   fs.writeFileSync(nativeFile, nativePatched);
   fs.writeFileSync(keyboardFile, keyboardPatched);
@@ -866,7 +873,10 @@ function compiledRegistration(source = fs.readFileSync(moduleSource, 'utf8')) {
   if (!systemSettingsPagesBody) throw new Error('The System Settings pages module body was not found.');
   const systemSettingsPagesRegistration = transformSync(systemSettingsPagesBody.replaceAll('\r\n', '\n')
     .replace(/^export /gm, ''), { loader: 'ts', target: 'es2022' }).code;
-  const registration = transformSync(withStyles(body.replaceAll('\r\n', '\n')), {
+  const terminalVariables = /^\/\/ BEGIN ROCKETBRAIN TERMINAL ENVIRONMENT\r?\n([\s\S]+?)^\/\/ END ROCKETBRAIN TERMINAL ENVIRONMENT\r?$/m.exec(
+    fs.readFileSync(terminalEnvironmentSource, 'utf8'))?.[1];
+  if (!terminalVariables) throw new Error('The terminal environment module body was not found.');
+  const registration = transformSync(`const ISecretStorageService = pe("secretStorageService");\n${terminalVariables.replace(/^export /gm, '')}\n` + withStyles(body.replaceAll('\r\n', '\n')), {
     loader: 'ts',
     target: 'es2022',
     tsconfigRaw: { compilerOptions: { experimentalDecorators: true } },

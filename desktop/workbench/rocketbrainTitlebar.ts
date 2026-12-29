@@ -22,6 +22,7 @@ import { IQuickInputService, IQuickPickItem } from '../../platform/quickinput/co
 import { Registry } from '../../platform/registry/common/platform.js';
 import { IWorkspaceContextService } from '../../platform/workspace/common/workspace.js';
 import { IWorkspaceTrustManagementService } from '../../platform/workspace/common/workspaceTrust.js';
+import { ISecretStorageService } from '../../platform/secrets/common/secrets.js';
 import { IAccessibilitySignalService } from '../../platform/accessibilitySignal/browser/accessibilitySignalService.js';
 import { IThemeService } from '../../platform/theme/common/themeService.js';
 import { IWorkspacesService } from '../../platform/workspaces/common/workspaces.js';
@@ -145,7 +146,8 @@ import { createEditorBanner, setEditorInset, editorBannerHeight, gitConflictBann
 import type { DownloadJdkInfo, EditorBannerSpec, SdkPopupJdk, SqlDialectsRequest } from './rocketbrainEditorBanner.js';
 import { openStructureDialog, showBuildArtifacts } from './rocketbrainProjectStructure.js';
 import type { StructureActions } from './rocketbrainProjectStructure.js';
-import { openRunConfigurationsDialog } from './rocketbrainRunConfigurations.js';
+import { editTerminalVariables, openRunConfigurationsDialog } from './rocketbrainRunConfigurations.js';
+import { terminalVariablesPage, terminalProject, validTerminalVariables } from './rocketbrainTerminalEnvironment.js';
 import type { RunConfigurationsOptions } from './rocketbrainRunConfigurations.js';
 import { advancedSettingsMatch, advancedSettingsQueryStems, createSettingsPages, defaultFileColors, readFileColors, quickListsSetting,
   quickListCommandPrefix, quickListActionNumber, readQuickLists, orderSettingsPages, terminalFontStack } from './rocketbrainSettingsCatalog.js';
@@ -1850,6 +1852,7 @@ class RocketbrainWorkbench {
 		@ILifecycleService lifecycle: ILifecycleService,
 		@ICustomEditorLabelService private readonly editorNames: ICustomEditorLabelService,
 		@ILanguageService private readonly languages: ILanguageService,
+		@ISecretStorageService private readonly secretStorage: ISecretStorageService,
 	) {
 		this.root = layout.mainContainer;
 		const collectWidgets = () => this.statusBarWidgetMenuItems();
@@ -14399,7 +14402,17 @@ class RocketbrainWorkbench {
 		// HTTP Proxy: a choice not yet saved, set once the page exists; its rows are drafts like any other.
 		let httpProxyChoice = (): boolean => false;
 		let trustedChanged = (): boolean => false;
-		const hasPending = () => drafts.size > 0 || pluginDrafts.size > 0 || keybindingDrafts.size > 0 ||
+		const terminalVariables = terminalVariablesPage(this.secretStorage, {
+			project: () => !closed && isWindows && this.secretStorage
+				? terminalProject(this.workspace.getWorkspace(), this.workspaceTrust.isWorkspaceTrusted?.() === true) : undefined,
+			editable: () => !busy && !closed && this.closeDialog === finish,
+			edit: values => editTerminalVariables(this.fileActionsHost(), values, validTerminalVariables),
+			child: () => this.closeDialog,
+			status: (text, redraw) => { message = text; if (redraw) renderPage(); updateFooter(); }
+		});
+		if (this.workspaceTrust.onDidChangeTrust) subscriptions.add(this.workspaceTrust.onDidChangeTrust(terminalVariables.invalidate));
+		if (this.workspace.onDidChangeWorkspaceFolders) subscriptions.add(this.workspace.onDidChangeWorkspaceFolders(terminalVariables.invalidate));
+		const hasPending = () => terminalVariables.dirty || drafts.size > 0 || pluginDrafts.size > 0 || keybindingDrafts.size > 0 ||
 			Boolean(toolbarDraft) || Boolean(mainMenuDraft) || Boolean(ideaMappingDraft) || Boolean(databaseMappingDraft) ||
 			Boolean(quickListsPage.draft) || todoChanged() || fileScopeDraft?.dirty === true || Boolean(fileColorsPage.draft) ||
 			fileTypesController.dirty || httpProxyChoice() || trustedChanged();
@@ -14421,6 +14434,7 @@ class RocketbrainWorkbench {
 		};
 		const finish = () => {
 			if (closed || busy) return;
+			terminalVariables.close();
 			pendingQueryChooserEscape = undefined;
 			quickListsPage.closePicker?.();
 			closeTodoChildDialog?.();
@@ -16150,6 +16164,7 @@ class RocketbrainWorkbench {
 		// A language's value belongs to the page of that language only.
 		const draftOn = (page: (typeof pages)[number], draft: SettingDraft) => page.fields.some(field => field.key === draft.field.key && field.override === draft.field.override);
 		const pageChanged = (page: (typeof pages)[number]): boolean => {
+			if (page.id === 'tools-terminal' && terminalVariables.dirty) return true;
 			if (colorSchemePages.owns(page.id)) return colorSchemePages.changed(page.id);
 			if (page.id === 'vcs-file-status-colors') return fileStatusColorsPage.changed();
 			if (Array.from(drafts.values()).some(draft => draftOn(page, draft))) return true;
@@ -16188,6 +16203,7 @@ class RocketbrainWorkbench {
 				case 'file-types': fileTypesController.revert(); break;
 				case 'http-proxy': httpProxyPage.reset(); break;
 				case 'trusted-locations': trustedLocationsPage.reset(); break;
+				case 'tools-terminal': terminalVariables.reset(); break;
 				case 'editor-inspections': inspectionsPage.revert(); break;
 				case 'file-templates': fileTemplatesPage.reset(); break;
 				case 'editor-live-templates': liveTemplatesState.model = undefined; break;
@@ -16801,6 +16817,16 @@ class RocketbrainWorkbench {
 					? 'rb-settings-field rb-settings-git-executable-field' : 'rb-settings-field');
 				const label = this.element('span', 'rb-settings-field-name');
 				if (advanced) markMatches(label, field.label); else label.textContent = field.label;
+				if (field.key === 'fixed:terminal.environment') {
+					const summary = this.element('input', 'rb-settings-input'), edit = this.element('button', 'rb-clone-button');
+					const group = this.element('div', 'rb-terminal-variables');
+					summary.type = 'text'; summary.readOnly = true; summary.setAttribute('aria-label', field.label);
+					edit.type = 'button'; edit.textContent = '…'; edit.setAttribute('aria-label', 'Edit environment variables');
+					group.append(summary, edit); row.dataset.kind = 'text'; row.classList.add('rb-settings-punctuated');
+					row.append(label, group); container().append(row);
+					terminalVariables.attach(summary, edit, field.description ?? '');
+					continue;
+				}
 				let control: HTMLInputElement | HTMLSelectElement;
 				if (field.kind === 'select') {
 					const input = this.element('select', 'rb-clone-select');
@@ -17142,6 +17168,14 @@ class RocketbrainWorkbench {
 			}
 			busy = true; message = 'Applying changes…'; updateFooter();
 			let applied = 0, failed = 0, pluginApplied = 0;
+			if (terminalVariables.dirty) {
+				try {
+					await terminalVariables.save(); applied++;
+				} catch {
+					busy = false; message = 'Could not save terminal variables. Check workspace trust, secure storage and changes in other windows.';
+					updateFooter(); return false;
+				}
+			}
 			const selectedTabLimitDraft = [...drafts.values()].find(draft => draft.field.key === 'workbench.editor.limit.value');
 			const selectedTabLimit = Number(selectedTabLimitDraft?.value ??
 				configuration.getValue?.<number>('workbench.editor.limit.value') ??

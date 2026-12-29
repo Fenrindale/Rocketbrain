@@ -18,7 +18,7 @@ const defaults = () => new Map([['terminal.integrated.cwd', undefined], ['termin
   ['terminal.integrated.middleClickBehavior', 'default'], ['terminal.integrated.sendKeybindingsToShell', false],
   ['terminal.integrated.shellIntegration.enabled', true], ['terminal.integrated.cursorStyle', 'block']]);
 
-const open = async (mode, stored = {}) => {
+const open = async (mode, stored = {}, settings = {}) => {
   const writes = [], values = new Map(Object.entries(stored)), known = defaults();
   const configurationService = {
     keys: () => ({ default: [...known.keys()] }),
@@ -26,7 +26,7 @@ const open = async (mode, stored = {}) => {
     getValue: key => values.has(key) ? values.get(key) : known.get(key),
     async updateValue(key, value, ...rest) { writes.push([key, value, ...rest]); if (value === undefined) values.delete(key); else values.set(key, value); },
   };
-  const workbench = createWorkbench(mode, false, 1, [], { configurationService });
+  const workbench = createWorkbench(mode, false, 1, [], { configurationService, ...settings });
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'tools-terminal' });
   await flush();
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
@@ -123,6 +123,91 @@ test('Audible bell changes sound alone and Close session uses the application se
     cancel.button('Cancel').click();
     assert.deepEqual(cancel.writes, []);
   }
+});
+
+const projectId = '0123456789abcdef0123456789abcdef';
+const folder = { uri: { scheme: 'file', fsPath: 'C:\\Sample', path: '/C:/Sample', toString: () => 'file:///C:/Sample' } };
+const environmentKey = 'rocketbrain.terminal.variables.v1.' + projectId;
+async function terminalPage(mode, data, trusted = true) {
+  let changed;
+  const trustService = { isWorkspaceTrusted: () => trusted, onDidChangeTrust(fn) { changed = fn; return { dispose() {} }; } };
+  const secretStorageService = {
+    type: 'persisted', async get(key) { return data.get(key); },
+    async set(key, value) { data.set(key, value); }, async delete(key) { data.delete(key); },
+  };
+  const page = await open(mode, {}, { workspaceId: projectId, workspaceFolders: [folder], trustService, secretStorageService });
+  const child = () => page.workbench.root.querySelector('.rb-runc-child-backdrop');
+  const find = (text, elem = child()) => elem.getAttribute('aria-label') === text || elem.textContent === text
+    ? elem : elem.children.map(n => find(text, n)).find(Boolean);
+  const toggle = () => page.control('Environment variables:').listeners.get('keydown')({
+    key: 'Enter', shiftKey: true, preventDefault() {}, stopPropagation() {},
+  });
+  return { ...page, child, toggle, find, revoke() { trusted = false; changed(false); } };
+}
+test('Tools > Terminal stages masked project variables independently of user and workspace settings', async () => {
+  const data = new Map();
+  const page = await terminalPage('intellij', data);
+  const field = () => page.control('Environment variables:');
+  assert.equal(field().disabled, false);
+  assert.equal(field().readOnly, true);
+  page.toggle();
+  page.find('Add').click();
+  assert.equal(page.find('OK').disabled, true);
+  assert.equal(page.find('Value 1').type, 'password');
+  assert.equal(page.find('Copy').disabled, true);
+  assert.equal(page.find('Paste').disabled, true);
+  page.change(page.find('Name 1'), 'RB_EXAMPLE');
+  page.change(page.find('Value 1'), 'one;two=3');
+  assert.equal(page.find('OK').disabled, false);
+  page.find('Add').click();
+  page.change(page.find('Name 2'), 'rb_example');
+  assert.equal(page.find('OK').disabled, true);
+  page.find('Remove').click();
+  page.find('OK').click(); await flush();
+  assert.equal(field().value, 'RB_EXAMPLE=••••');
+  assert.equal(data.size, 0);
+  await page.apply();
+  assert.deepEqual(page.writes, []);
+  assert.equal(data.size, 1);
+  assert.deepEqual(JSON.parse(data.get(environmentKey)), {
+    folder: folder.uri.toString(), include: true, rows: [{ name: 'RB_EXAMPLE', value: 'one;two=3' }],
+  });
+  const database = await terminalPage('datagrip', data);
+  assert.equal(database.control('Environment variables:').value, 'RB_EXAMPLE=••••');
+  database.all().find(n => n.getAttribute('aria-label') === 'Edit environment variables').click();
+  database.change(database.find('Value 1'), 'temporary');
+  database.find('Cancel').click(); await flush();
+  assert.equal(database.button('Apply').disabled, true);
+  database.toggle();
+  assert.equal(database.find('Value 1').value, 'one;two=3');
+  database.find('Name 1').listeners.get('focus')();
+  database.find('Remove').click(); database.find('OK').click(); await flush();
+  assert.equal(data.size, 1);
+  await database.apply();
+  assert.equal(data.size, 0);
+  assert.deepEqual(database.writes, []);
+});
+test('terminal variables reject stale saves, cancel with Settings and discard the editor on loss of trust', async () => {
+  const data = new Map(), key = 'Environment variables:';
+  const page = await terminalPage('datagrip', data);
+  page.toggle(); page.find('Add').click(); page.change(page.find('Name 1'), 'EXAMPLE');
+  page.find('OK').click(); await flush();
+  page.button('Cancel').click(); await flush();
+  assert.equal(data.size, 0);
+  const other = await terminalPage('intellij', data);
+  other.toggle(); other.find('Add').click(); other.change(other.find('Name 1'), 'LOCAL');
+  other.find('OK').click(); await flush();
+  const updated = JSON.stringify({ folder: folder.uri.toString(), include: false, rows: [] });
+  data.set(environmentKey, updated);
+  await other.apply();
+  assert.equal(other.button('Apply').disabled, false);
+  assert.equal(data.get(environmentKey), updated);
+  other.toggle(); other.revoke(); await flush();
+  assert.ok(!other.child());
+  assert.equal(other.control(key).disabled, true);
+  assert.equal(other.control(key).value, '');
+  assert.equal(other.button('Apply').disabled, true);
+  assert.equal((await terminalPage('intellij', data, false)).control(key).disabled, true);
 });
 
 const checkout = process.env.ROCKETBRAIN_CODEOSS_SOURCE;

@@ -8036,6 +8036,9 @@
 .monaco-workbench.rb-workbench .rb-settings-aligned > .rb-settings-field[data-kind] > :is(.rb-settings-input, .rb-clone-select) {
 	justify-self: start;
 }
+.monaco-workbench.rb-workbench .rb-terminal-variables { display: flex; width: 512px; gap: 4px; }
+.monaco-workbench.rb-workbench .rb-terminal-variables > .rb-settings-input { min-width: 0; flex: 1; }
+.monaco-workbench.rb-workbench .rb-terminal-variables > .rb-clone-button { width: 32px; min-width: 32px; padding: 0; }
 /* A disabled radio button still shows which choice is selected, as the original's grey dot does; Chromium draws both disabled
    buttons as the same grey circle in a dark theme. */
 .monaco-workbench.rb-workbench :is(.rb-settings-radio-input, .rb-dbmisc-radio > .rb-dbmisc-check, .rb-gitd .rb-dialog-choice-input[type="radio"], .rb-dbgd-popup .rb-dialog-choice-input[type="radio"]):disabled {

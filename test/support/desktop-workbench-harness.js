@@ -627,6 +627,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       if (serviceId === 'accessibilitySignalService') return accessibilitySignalIdentifier;
       if (serviceId === 'themeService') return themeIdentifier;
       if (serviceId === 'lifecycleService') return decorate;
+      if (serviceId === 'secretStorageService') return decorate;
       if (['debugService', 'modelService', 'textModelService', 'openerService', 'instantiationService', 'markerService', 'ILanguageFeaturesService', 'languageService'].includes(serviceId)) return decorate;
       assert.equal(serviceId, 'nativeHostService');
       return nativeHostIdentifier;
@@ -910,7 +911,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       async openEditor(...args) { events.push(['open-editor', ...args]); } },
     { getGroup: settings.getGroup ?? (() => undefined) },
     { isInsideWorkspace: settings.isInsideWorkspace ?? (() => true),
-      getWorkspace: () => ({ folders: settings.workspaceFolders ?? [] }),
+      getWorkspace: () => ({ id: settings.workspaceId, folders: settings.workspaceFolders ?? [] }),
       onDidChangeWorkspaceFolders: () => ({ dispose() {} }) },
     { get lastFocusedList() { return settings.focusedList ?? { getFocus: () => settings.focusedRows ?? [] }; } },
     settings.workspacesService ?? { getRecentlyOpened: async () => ({ workspaces: settings.recentProjects ?? [], files: [] }),
@@ -940,6 +941,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     { onWillShutdown(fn) { shutdownListeners.add(fn); return { dispose() { shutdownListeners.delete(fn); } }; } },
     customEditorLabels,
     settings.languageService ?? { guessLanguageIdByFilepathOrFirstLine: file => /\.(?:sql|ddl|fnc|pck|pk[bs]|pls|prc|tp[bs]|trg|vw)$/iu.test(file.path) ? 'sql' : 'plaintext' },
+    settings.secretStorageService,
   );
 
   const header = title.querySelector('.rb-workbench-header');
