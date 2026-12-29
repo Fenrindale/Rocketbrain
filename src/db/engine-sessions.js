@@ -101,7 +101,7 @@ function createEngineSessions({ trusted, stored, attempts, changed, read, projec
   }
   const onDidClose = notify => { listeners.add(notify); return { dispose: () => listeners.delete(notify) }; };
   const loginId = id => current(id)?.turn;
-  return { connect, current, session, put, remove, dispose, commands: { status, loginId, refreshCatalog, closeSaved, onDidClose, stopConnecting: attempts.stop } };
+  return { connect, current, session, put, remove, dispose, commands: { status, loginId, refreshCatalog, closeSaved, onDidClose, stopConnecting: attempts.stop, connectionPending: attempts.pending } };
 }
 
 module.exports = { createEngineSessions };

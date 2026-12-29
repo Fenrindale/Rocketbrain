@@ -19,10 +19,14 @@ const hang = signal => new Promise((_resolve, reject) => signal.addEventListener
 test('running work ends with one error when it is stopped, and work of another source goes on', async () => {
   const attempts = createConnectionAttempts('Example'); let finish;
   const first = attempts.run('a', hang), second = attempts.run('b', () => new Promise(resolve => { finish = resolve; }));
+  assert.equal(attempts.pending('a'), true);
   attempts.stop('a');
   await assert.rejects(first, { ...cancelled, message: 'The connection to Example was cancelled.' });
+  assert.equal(attempts.pending('a'), false);
+  assert.equal(attempts.pending('b'), true);
   finish('there');
   assert.equal(await second, 'there');
+  assert.equal(attempts.pending('b'), false);
   const late = attempts.run('a', () => new Promise(resolve => { finish = resolve; }));
   attempts.stop();
   finish('too late');

@@ -11,6 +11,7 @@ const { isSourceRow, rowSource } = require('./row-source');
 const { createLiveConsoles } = require('./live/live-consoles');
 const { createJdbcSources } = require('./live/jdbc-source');
 const { createJdbcSearch } = require('./jdbc-search');
+const { watchSourceContents } = require('./contents-focus');
 const { firstDatabaseMatches } = require('../navigation-index');
 const { createDataSourceDialogSession } = require('./data-source-dialog-session');
 const { readSourceFile, readSourceUrl } = require('./data-source-url');
@@ -448,7 +449,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  const toldFailures={mark:sourceStates.mark,isTold:sourceStates.isTold,unannounced:sourceStates.unannounced};
  database.attachToldFailures?.(toldFailures);
  let sqlFileDialect;
- const sqliteTree=sqliteAdapter&&createSqliteProfileTree(vscode,{adapter:sqliteAdapter,options:viewOptions,contents});
+ const sqliteTree=sqliteAdapter&&createSqliteProfileTree(vscode,{adapter:sqliteAdapter,options:viewOptions,contents,
+  changed:()=>{if(!closed)database.refreshDatabaseExplorer?.();}});
  const live=createLiveConsoles({sqliteTree,execute:(id,...args)=>vscode.commands.executeCommand(id,...args),isTrusted:()=>!closed&&vscode.workspace.isTrusted,database,sources,sqliteAdapter,jdbc,
   onRefreshError:name=>void vscode.window.showWarningMessage(`Could not refresh ${name} after the schema change. Refresh the data source in Database Explorer.`),
   adapters:{sqlserver:sqlServerAdapter,oracle:oracleAdapter,h2:h2Adapter,hsqldb:hsqldbAdapter,derby:derbyAdapter,cockroach:cockroachAdapter,firebird:firebirdAdapter,clickhouse:clickhouseAdapter}});
@@ -460,6 +462,9 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   jdbc?.attachOutlines?.(kept);
   subscriptions.push(events.event(kept.remember));
   kept.remember();
+  if(desktop&&vscode.window.onDidChangeWindowState)subscriptions.push(watchSourceContents(vscode,{
+   contents,database,live,sqliteTree,inUse:id=>sourceStates.inUse(id)||jdbc?.connectionPending?.(id),trusted:()=>!closed&&vscode.workspace.isTrusted
+  }));
  }
  if(database.openLiveTable)jdbc?.attachTableOpener?.((object,id,connectionId)=>{
   const row=live.find(id);
@@ -1065,6 +1070,16 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  command('rocketbrain.clickhouse.newQuery',consoleOf('ClickHouse',clickhouseAdapter));
  command('rocketbrain.clickhouse.openObject',tableOf(clickhouseAdapter));
  command('rocketbrain.oracle.openObject',tableOf(oracleAdapter));
+ const clearSqlite=schemas=>async(item,items)=>{
+  trusted();
+  const row=item??database.selectedDatabaseExplorerItem?.();
+  const chosen=Array.isArray(items)&&items.length>1?items:database.selectedDatabaseExplorerItems?.()??[];
+  if(!sqliteTree||row?.kind!=='sqlite-profile')throw Error('Choose a saved SQLite data source.');
+  await sqliteTree.clearCached(chosen.includes(row)?chosen:[row],schemas);
+  if(schemas)database.refreshDatabaseExplorer?.();
+ };
+ command('rocketbrain.sqlite.forgetCachedSchemas',clearSqlite(true));
+ command('rocketbrain.sqlite.clearStoredSources',clearSqlite(false));
  command('rocketbrain.sqlite.openSaved',async target=>{
   trusted();
   const row=sqliteAdapter?.list().find(item=>item.id===target?.profileId&&item.revision===target.revision);

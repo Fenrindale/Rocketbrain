@@ -266,7 +266,7 @@ function createCustomJdbcSourceAdapter({ state, isTrusted = () => true, driverAp
     sessions.delete(id);
     changed();
   }
-  return { list, normalize: normalizeCustomJdbcSource, test, save, remove, open, openSaved, active, close, stopConnecting: attempts.stop,
+  return { list, normalize: normalizeCustomJdbcSource, test, save, remove, open, openSaved, active, close, stopConnecting: attempts.stop, connectionPending: attempts.pending,
     onDidClose: driverApi.onDidClose, loginId: login,
     dispose() {
       disposed = true;

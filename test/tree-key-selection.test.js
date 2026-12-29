@@ -5,6 +5,30 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const { anchor, marks, patchListMarks, patchTreeKeys, selecting } = require('../desktop/tree-key-selection.cjs');
+const { groups, overlay, patchTreeMenuSelection } = require('../desktop/tree-key-selection.cjs');
+
+test('every row of a Database context menu sees the same SQLite selection, including a schema selected first', () => {
+  const source = `${groups}
+    const result = [];
+    for (const element of elements) {
+${overlay}
+      result.push(contextKeyService.get('rocketbrain.db.sqliteSelection'));
+    }
+    return result;`;
+  const patched = patchTreeMenuSelection(source);
+  const run = new Function('elements', patched.replace(groups, ''));
+  const show = (names, id = 'rocketbrain.databases') => run.call({ id, getElementOverlayContexts: () => new Map(),
+    contextKeyService: { createOverlay: ctx => ctx } }, names.map(name => ({ contextValue: 'rocketbrain.' + name })));
+  const sourceRow = 'sqliteProfileActive', schema = 'tree.sqlite.schema';
+  assert.deepEqual(show([sourceRow]), [undefined]);
+  assert.deepEqual(show([sourceRow, sourceRow]), ['sources', 'sources']);
+  assert.deepEqual(show([schema, sourceRow]), ['schema', 'schema']);
+  assert.deepEqual(show([sourceRow, schema, sourceRow]), ['schema', 'schema', 'schema']);
+  assert.deepEqual(show([sourceRow, 'jdbcProfile']), ['mixed', 'mixed']);
+  assert.deepEqual(show([sourceRow, 'tree.sqlite.table']), ['mixed', 'mixed']);
+  assert.deepEqual(show([sourceRow, sourceRow], 'another.view'), [undefined, undefined]);
+  assert.throws(() => patchTreeMenuSelection(patched), /not unique/u);
+});
 
 // Runs the added lines with a tree and a container that stand in for the ones of Code OSS.
 function made() {

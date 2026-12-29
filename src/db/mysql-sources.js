@@ -637,6 +637,12 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
     record: known, has: id => find(id) !== undefined, maxConnected,
     /** All saved sources in their order, and those that are connected without being saved. */
     records: all,
+    canReadSaved({ id, target }) {
+      if (isDisposed || !workbench.isTrusted()) return false;
+      const record = find(id);
+      return !!record && record.target === target &&
+        !record.db && !record.connecting && !record.reading && !record.closing && !hasSession(record);
+    },
     /** The source that `state` shows, or undefined while there is none. bringForward(id) makes a connected source that one, at once and without closing anything. */
     front: () => inFront, bringForward,
     // Called at each keystroke. The open connection has its own route even

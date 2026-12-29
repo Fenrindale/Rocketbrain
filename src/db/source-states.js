@@ -184,7 +184,12 @@ function createSourceStates({ mysql = () => undefined, isActive = () => false, o
     return phase === 'reading' ? sources.stopReading(id) : false;
   }
 
-  return { mark, isTold, unannounced, watch, opening, connecting, stopOpening, follow, snapshot, wordOf, isConnected, tooltipOf, activity, stop };
+  // A login can be waiting for credentials before the adapter reports a
+  // connection. Consoles can also remain connected after the tree closes.
+  function inUse(id) {
+    return [...attempts].some(attempt => attempt.key === idOf(id)) || sessionsOf(id).some(session => session.connected !== false);
+  }
+  return { mark, isTold, unannounced, watch, opening, connecting, stopOpening, follow, snapshot, wordOf, isConnected, tooltipOf, activity, stop, inUse };
 }
 
 module.exports = { createSourceStates };

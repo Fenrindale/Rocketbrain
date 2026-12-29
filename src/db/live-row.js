@@ -46,7 +46,8 @@ const OTHER_COMMANDS = `connectMysql openConsole refresh showQueryResults schema
   desktop.dataSourceTemplates desktop.newSourceFromFile desktop.newSourceFromUrl desktop.newDdlSource desktop.tree.databaseQuickActions schema.openObjectSource schema.createTable
   db.browseObjectNames db.systemCatalog db.cacheMetadata db.openCachedMetadata db.closeCachedMetadata db.removeCachedMetadata schema.saveSnapshot schema.saveSnapshotWithStoredObjects schema.compareSnapshotWithOptions
   schema.compareSavedSnapshots schema.programs schema.programsWithInputs jdbc.addDriver jdbc.showLogSettings
-  sqlite.open sqlite.browse sqlite.chooseEditRuntime sqlite.reviewCellEdit jdbc.openObjectData jdbc.openObjectGrid oracle.openObject h2.openObject hsqldb.openObject derby.openObject cockroach.openObject
+  sqlite.open sqlite.browse sqlite.chooseEditRuntime sqlite.reviewCellEdit sqlite.forgetCachedSchemas sqlite.clearStoredSources
+  jdbc.openObjectData jdbc.openObjectGrid oracle.openObject h2.openObject hsqldb.openObject derby.openObject cockroach.openObject
   firebird.openObject clickhouse.openObject db.ddl.open db.ddl.properties db.ddl.duplicate db.ddl.remove db.workspace.create db.workspace.newConsole db.workspace.remove
   db.tree.transfer db.tree.newNamed db.tree.modifyNamed db.tree.renameNamed db.tree.renamePreview db.tree.editDataNamed db.tree.importIntoEditor db.tree.editorPreview db.tree.editorApply connections.revealSession connections.inspectSessionCatalog connections.closeSession`;
 const idsOf = text => text.split(/\s+/u).map(id => `rocketbrain.${id}`);

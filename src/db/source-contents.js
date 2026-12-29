@@ -20,6 +20,9 @@ const gzip = promisify(zlib.gzip), gunzip = promisify(zlib.gunzip), pause = time
 const LIMITS = { schema: 64 * 1024 * 1024, total: 512 * 1024 * 1024, days: 180 }, DAY = 24 * 60 * 60 * 1000;
 const VERSION = 1, HEAD = 'rocketbrain-source', SCHEMA = 'rocketbrain-schema', HEAD_FILE = 'source.json', LOCK = 'lock';
 const OUTLINE = Symbol('outline');
+// Replacing a SQLite outline with a dated empty record also prevents an older
+// read in a different window from recreating the forgotten structure.
+const FORGOTTEN = Object.freeze({ forgotten: true });
 const formatOf = name => name === undefined ? HEAD : name === OUTLINE ? 'rocketbrain-outline' : SCHEMA;
 const fileOf = name => name === undefined ? HEAD_FILE : name === OUTLINE ? 'outline.json.gz' : `${short(name)}.json.gz`;
 const BUSY = ['EPERM', 'EACCES', 'EBUSY'], hashOf = text => createHash('sha256').update(text).digest('hex'), short = text => hashOf(text).slice(0, 32);
@@ -166,7 +169,7 @@ function createSourceContents({ root, now = Date.now, limits: given = {}, log = 
     return end < 0 ? undefined : JSON.parse(`${text.slice(0, end)}}`);
   }
   /** Reads the file of a slot when it is another one than before. One that cannot be understood counts as never read; it stays, as another version may know it. */
-  async function readSlot(slot) {
+  async function readSlot(slot, eligible) {
     const { name } = slot, file = await readFile(slot.file, { known: slot.seen, most: limits.schema });
     if (!file || file.identity === slot.seen || isLeaving(slot)) return;
     let found, value;
@@ -174,7 +177,8 @@ function createSourceContents({ root, now = Date.now, limits: given = {}, log = 
       if (file.bytes) found = JSON.parse((name === undefined ? file.bytes : await gunzip(file.bytes, { maxOutputLength: limits.schema })).toString('utf8'));
       if (!isOwn(slot, found)) found = undefined;
       else if (name === undefined) value = { ...keepHead(found), readAt: found.readAt };
-      else if (name === OUTLINE) value = keepOutline(found.catalog);
+      else if (name === OUTLINE) value = slot.folder.id.startsWith('sqlite:') && found.catalog?.forgotten === true
+        ? FORGOTTEN : keepOutline(found.catalog);
       else if (found.catalog?.database === name && isCatalog(found.catalog)) {
         value = found.catalog;
         if (isHash(found.server) && isHash(found.stamp)) {
@@ -184,20 +188,21 @@ function createSourceContents({ root, now = Date.now, limits: given = {}, log = 
       }
     } catch { /* cut off, or something else */ }
     // At the same address another server answers since: what the one before held is not shown for it.
-    if (value && typeof name === 'string') { const head = slotIn(slot.folder, undefined), { server } = await load(head) ?? {}; if (server && found.server && server !== found.server && found.started < head.started) value = undefined; }
-    if (slot.isGone || isLeaving(slot) || file.identity === slot.seen) return;
+    if (value && typeof name === 'string') { const head = slotIn(slot.folder, undefined), { server } = await load(head, eligible) ?? {}; if (server && found.server && server !== found.server && found.started < head.started) value = undefined; }
+    if (isDisposed || slot.isGone || isLeaving(slot) || file.identity === slot.seen || eligible && !eligible(slot.folder)) return;
     if (!value) { if (slot.value === undefined) slot.seen = file.identity; return; }
     if (slot.value !== undefined && (isLater(slot.started, found.started) || isAhead(found.started) && !isAhead(slot.started) ||
-        slot.started === found.started && slot.readAt === found.readAt && typeof name !== 'string')) return;
+        slot.started === found.started && (name === undefined && slot.readAt === found.readAt ||
+          name === OUTLINE && value !== FORGOTTEN && (slot.value === FORGOTTEN || slot.readAt > found.readAt)))) return;
     slot.seen = file.identity;
     if (found.started > slot.stale?.at) slot.stale = undefined;
     Object.assign(slot, { value, started: found.started, readAt: found.readAt }); tell(slot.folder.id, name, 'disk');
   }
   /** One read for all who ask at once. */
-  const look = slot => slot.loading ??= readSlot(slot).catch(say('The kept contents of a data source could not be read')).finally(() => { slot.loading = undefined; });
-  async function load(slot) {
+  const look = (slot, eligible) => slot.loading ??= readSlot(slot, eligible).catch(say('The kept contents of a data source could not be read')).finally(() => { slot.loading = undefined; });
+  async function load(slot, eligible) {
     if (!slot) return undefined;
-    if (slot.value === undefined && slot.file && !isLeaving(slot)) { await look(slot); touch(slot.folder); }
+    if (slot.value === undefined && slot.file && !isLeaving(slot)) { await look(slot, eligible); touch(slot.folder); }
     return slot.value;
   }
   /** The time of the head says when the source was used last. Once in a run is enough. */
@@ -213,7 +218,7 @@ function createSourceContents({ root, now = Date.now, limits: given = {}, log = 
     if (name === undefined) bytes = Buffer.from(JSON.stringify({ format: HEAD, ...own, started, ...value }));
     else {
       const origin = originOf(value);
-      const text = name === OUTLINE ? JSON.stringify({ format: formatOf(name), ...own, started, readAt, catalog: value }) :
+      const text = name === OUTLINE ? JSON.stringify({ format: formatOf(name), ...own, started, readAt, ...(value === FORGOTTEN && { forgotten: true }), catalog: value }) :
         JSON.stringify({ format: SCHEMA, ...own, server: origin?.server ?? (await load(slotIn(folder, undefined)))?.server, stamp: origin?.stamp,
           schema: name, started, readAt, catalog: keepCatalog(value) });
       if (Buffer.byteLength(text) > limits.schema) { log('A schema is too large to be kept. It is read again after a restart.'); return; }
@@ -233,7 +238,8 @@ function createSourceContents({ root, now = Date.now, limits: given = {}, log = 
         // Two windows may have refreshed different tables of the same full
         // read. A partial copy based on the old file cannot replace its peer.
         if (isOwn(slot, there) && (isLater(there.started, started) ||
-            typeof name === 'string' && there.started === started && value.refresh?.mode === 'object')) return;
+            there.started === started && (typeof name === 'string' && value.refresh?.mode === 'object' ||
+              name === OUTLINE && there.forgotten === true && value !== FORGOTTEN))) return;
       }
       // The folder says whose it is even when the names of the schemas were never read.
       if (name !== undefined) await fs.promises.writeFile(path.join(folder.directory, HEAD_FILE), JSON.stringify({ format: HEAD, ...own }), { flag: 'wx' }).catch(error => { if (error.code !== 'EEXIST') throw error; });
@@ -324,6 +330,21 @@ function createSourceContents({ root, now = Date.now, limits: given = {}, log = 
     },
     begin,
     outline: source => load(slotOf(source, OUTLINE)),
+    peekOutline: source => known(source, OUTLINE)?.value,
+    async sqliteForgotten(source) {
+      const slot = slotOf(source, OUTLINE);
+      // The marker is under 512 bytes. Avoid unpacking a large saved tree
+      // just to decide whether to start a normal SQLite read.
+      if (slot?.file && !slot.value && !isLeaving(slot)) {
+        const size = await patiently(async () => (await fs.promises.stat(slot.file)).size).catch(() => undefined);
+        if (size <= 512) await load(slot);
+      }
+      return slot?.value === FORGOTTEN;
+    },
+    forgetSqlite(source) {
+      if (!source?.id?.startsWith('sqlite:') || !isHash(source.target)) throw Error('Choose a saved SQLite data source.');
+      return take(slotOf(source, OUTLINE), FORGOTTEN);
+    },
     putOutline(source, outline, started) {
       const kept = keepOutline(outline);
       return kept ? take(slotOf(source, OUTLINE), kept, started) : Promise.resolve();
@@ -370,8 +391,21 @@ function createSourceContents({ root, now = Date.now, limits: given = {}, log = 
       return done;
     },
     /** Looks what other windows have written since, also of the schemas that were asked for and had never been read. */
-    check: () => checking ??= (async () => {
-      for (const folder of [...folders.values()]) for (const slot of [...folder.slots.values()]) if (slot.file && !isLeaving(slot)) await look(slot);
+    check: eligible => checking ??= (async () => {
+      const outlines = [];
+      for (const folder of [...folders.values()]) {
+        if (isDisposed || !folder.directory || eligible && !eligible(folder)) continue;
+        // Check the server identity before considering a schema from disk.
+        const slots = [...folder.slots.values()].sort((a, b) => Number(a.name !== undefined) - Number(b.name !== undefined));
+        for (const slot of slots) {
+          if (isDisposed || eligible && !eligible(folder)) break;
+          if (slot.isGone || isLeaving(slot)) continue;
+          const before = slot.value;
+          await look(slot, eligible);
+          if (slot.name === OUTLINE && slot.value !== before && !slot.isGone) outlines.push({ id: folder.id, target: folder.target });
+        }
+      }
+      return outlines;
     })().finally(() => { checking = undefined; }),
     clean,
     onDidChange(listener) { listeners.add(listener); return { dispose: () => { listeners.delete(listener); } }; },

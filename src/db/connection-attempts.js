@@ -29,6 +29,7 @@ function createConnectionAttempts(label) {
       if (open.id === id && open.revision === revision) return true;
       throw connectionValidationError('ROCKETBRAIN_DIALOG', `A newer ${label} connection was made in the meantime. Connect again to use this data source.`);
     },
+    pending(id) { return [...running].some(attempt => attempt.id === id); },
     /** Ends the work for one data source, or for all of them. */
     stop(id) { for (const attempt of running) if (id === undefined || attempt.id === id) attempt.controller.abort(); }
   };

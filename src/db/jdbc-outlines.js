@@ -84,6 +84,7 @@ function createJdbcOutlines({ contents, live, trusted, snapshot, connectionOf, e
     if (!row || row.engine === 'sqlite') throw Error(changed);
     const source = jdbcTarget(row), entry = sources.get(source.id);
     if (!entry?.catalog || entry.source.target !== source.target || entry.ticket !== target.ticket) throw Error(changed);
+    if (!row.active() && contents.peekOutline && contents.peekOutline(source) !== entry.catalog) throw Error(changed);
     const { schema, object, objectIndex } = target;
     if (schema !== undefined) {
       if (!schema || !schemasOf(entry.catalog.objects, entry.catalog.connection, () => ({}), entry.catalog).some(item => !item.nameless && item.name === schema)) throw Error(changed);

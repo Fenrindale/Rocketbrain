@@ -166,6 +166,13 @@ test('extension bridge saves and reopens a local SQLite profile without MySQL or
     // A column row of Search Everywhere asks for its column.
     await vscode.commands.executeCommand('rocketbrain.sqlite.openSavedObject', { ...object.objectTarget, column: 'id' });
     assert.deepEqual([tableRequests.length, tableRequests[1].table, tableRequests[1].column], [2, 'probe', 'id']);
+    await vscode.commands.executeCommand('rocketbrain.sqlite.clearStoredSources', source);
+    assert.equal((await sqliteTree.search('probe')).length, 1);
+    await vscode.commands.executeCommand('rocketbrain.sqlite.forgetCachedSchemas', source);
+    assert.deepEqual((await source.children()).map(item => item.label), ['No schemas selected']);
+    assert.equal((await sqliteTree.search('probe')).length, 0);
+    await api.liveConsoles.refresh(api.liveConsoles.find(row.id));
+    assert.equal((await sqliteTree.search('probe')).length, 1);
     cancelProgress = true;
     assert.equal(await vscode.commands.executeCommand('rocketbrain.connections.demoSqlite'), undefined);
     assert.equal(api.sqliteDialogAdapter.list().length, 1);

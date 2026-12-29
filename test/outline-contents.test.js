@@ -49,6 +49,93 @@ async function fixture(t) {
   return { start, file, row, source, adapter, disk };
 }
 
+test('focus refreshes a missing SQLite file from another window without opening the file or replacing a live read', async t => {
+  const { start, file, row, source } = await fixture(t);
+  const { tree, contents, rows } = start(), other = start();
+  const { watchSourceContents } = require('../src/db/contents-focus');
+  let focus, paints = 0;
+  const view = { window: { onDidChangeWindowState(fn) { focus = fn; return { dispose() {} }; } } };
+  const watcher = watchSourceContents(view, { contents, sqliteTree: tree, trusted: () => true,
+    database: { refreshDatabaseExplorer: () => ++paints }, live: { find: () => ({ id: row.id, revision: row.revision, engine: 'sqlite', endpoint: file }) } });
+  t.after(() => watcher.dispose());
+  await tree.refresh(row.id, row.revision);
+  const original = (await rows()).map(item => [item.label, item.description]);
+  const saved = await contents.outline(source);
+  const objects = saved.schemas[0].objects.filter(item => item.name === 'books');
+  const updated = { ...saved, schemas: [{ name: 'main', objects }] };
+  await other.contents.putOutline(source, updated, contents.begin() + 10);
+  await focus({ focused: true });
+  assert.equal(await contents.outline(source), saved);
+  await fs.rename(file, file + '.away');
+  await assert.rejects(tree.refresh(row.id, row.revision));
+  await focus({ focused: true });
+  assert.equal(paints, 1);
+  assert.deepEqual((await rows()).map(item => [item.label, item.description]), [['books', 'last known']]);
+  await fs.rename(file + '.away', file);
+  await tree.refresh(row.id, row.revision);
+  assert.deepEqual((await rows()).map(item => [item.label, item.description]), original);
+});
+
+test('Forget All Cached Schemas survives restart and cannot be reversed by a late read in either window', async t => {
+  const { start, row, adapter, disk, file, source } = await fixture(t);
+  const first = start(), other = start();
+  const read = Promise.withResolvers(), started = Promise.withResolvers();
+  const tree = createSqliteProfileTree(vscode, { adapter, contents: first.contents,
+    read: () => { started.resolve(); return read.promise; } });
+  await other.tree.refresh(row.id, row.revision);
+  const old = await other.contents.outline(source), mark = other.contents.begin();
+  const [node] = tree.getChildren();
+  const pending = node.children();
+  await started.promise;
+  await tree.clearCached([node], true);
+  read.resolve(old);
+  assert.deepEqual((await pending).map(item => item.label), ['No schemas selected']);
+  await other.contents.putOutline(source, old, mark);
+  const marker = JSON.parse(gunzipSync(await fs.readFile(await disk())));
+  assert.deepEqual(marker.catalog, { forgotten: true });
+  // Two windows can start in the same millisecond.
+  await other.contents.putOutline(source, old, marker.started);
+  await other.contents.check();
+  assert.equal((await other.contents.outline(source)).forgotten, true);
+  assert.equal(tree.getChildren()[0].description, '…');
+  const next = start();
+  assert.deepEqual(await next.tree.search('books'), []);
+  assert.deepEqual(await next.rows(), []);
+  assert.equal(await next.tree.schemaDocumentation(row.id, 'main'), undefined);
+  assert.equal(outlineDiagram({ dialect: 'sqlite' }, await next.tree.diagramOutline(row.id, row.revision)), undefined);
+  await fs.rename(file, file + '.away');
+  await assert.rejects(next.tree.refresh(row.id, row.revision));
+  assert.deepEqual(await next.rows(), []);
+  await fs.rename(file + '.away', file);
+  await next.tree.refresh(row.id, row.revision);
+  assert.equal((await next.tree.search('books')).length, 1);
+  await next.contents.dispose();
+  assert.ok((await start().contents.outline(source)).schemas);
+});
+
+test('forgetting validates all selected SQLite sources first and leaves unselected revisions alone', async () => {
+  const profiles = ['a', 'b', 'c'].map(id => ({ id, revision: 1, profile: { file: id, name: id } }));
+  const reads = [];
+  const tree = createSqliteProfileTree(vscode, { adapter: { list: () => profiles }, read: async file => {
+    reads.push(file);
+    return { schemas: [{ name: 'main', objects: [{ name: 'books', kind: 'table' }] }] };
+  } });
+  const [a, b] = tree.getChildren();
+  const search = async () => (await tree.search('books')).map(item => item.source);
+  assert.deepEqual(await search(), ['a', 'b', 'c']);
+  await assert.rejects(tree.clearCached([a, { ...b, profileRevision: 2 }], true));
+  await assert.rejects(tree.clearCached([a, { kind: 'profile' }], true));
+  assert.deepEqual(await search(), ['a', 'b', 'c']);
+  await tree.clearCached([a], true);
+  assert.deepEqual(await search(), ['b', 'c']);
+  await tree.clearCached([a, b], true);
+  tree.forget('a');
+  assert.deepEqual(await search(), ['c']);
+  assert.deepEqual(reads, ['a', 'b', 'c']);
+  profiles[0].revision++;
+  assert.deepEqual(await search(), ['a', 'c']);
+});
+
 test('a missing saved SQLite file leaves its outline after restart, but opening it cannot recreate it', async t => {
   const { start, file, row, source, adapter, disk } = await fixture(t);
   const first = start();

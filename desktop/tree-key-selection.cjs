@@ -41,4 +41,23 @@ function patchListMarks(source) {
     '}', '', ''].map(line => line && '\t\t' + line).join('\n') + source.slice(start);
 }
 
-module.exports = { anchor, marks, selecting, patchListMarks, patchTreeKeys };
+// The context menu is the intersection of the menus for the clicked rows. Its
+// actual targets can differ from the previous selection (right-click outside it).
+const groups = '\t\tlet secondaryGroups: Map<string, IAction>[] = [];';
+const overlay = '\t\t\tconst contextKeyService = this.contextKeyService.createOverlay(this.getElementOverlayContexts(element));';
+function patchTreeMenuSelection(source) {
+  for (const text of [groups, overlay]) if (source.split(text).length !== 2) throw Error('The pinned tree menu insertion point was not unique.');
+  return source.replace(groups, `${groups}
+		let sqliteSelection = '';
+		if (this.id === 'rocketbrain.databases' && elements.length > 1) {
+			const sources = elements.filter(row => /^rocketbrain\\.sqliteProfile(?:Active)?$/.test(row.contextValue ?? '')).length;
+			if (sources) {
+				const schemas = elements.filter(row => /^rocketbrain\\.tree\\.sqlite\\.schema\\b/.test(row.contextValue ?? '')).length;
+				sqliteSelection = sources === elements.length ? 'sources' : sources + schemas === elements.length ? 'schema' : 'mixed';
+			}
+		}`).replace(overlay, `			const contexts = this.getElementOverlayContexts(element);
+			if (sqliteSelection) { contexts.set('rocketbrain.db.sqliteSelection', sqliteSelection); }
+			const contextKeyService = this.contextKeyService.createOverlay(contexts);`);
+}
+
+module.exports = { anchor, marks, selecting, groups, overlay, patchListMarks, patchTreeKeys, patchTreeMenuSelection };

@@ -51,6 +51,29 @@ test('a file that nobody has open is read by one process until it is another one
   const other = new DatabaseSync(file); other.exec('alter table item add column more text'); other.close(); for (let turn = 0; turn < 4; turn++) assert.match(await read(), /more/u); assert.equal(started, 2);
 });
 
+test('Clear Stored Sources reads definitions anew without dropping the selected schemas', async t => {
+  const { tree, all, told } = setting(t, 'delete'), before = await all();
+  told();
+  const [source] = tree.getChildren();
+  await assert.rejects(tree.clearCached([source, source], false));
+  await all();
+  assert.deepEqual(told(), []);
+  await tree.clearCached([source], false);
+  assert.deepEqual(await all(), before);
+  assert.deepEqual(told(), ['column', 'definition', 'definition', 'script']);
+});
+
+test('clearing while a file signature is being read cannot refill the text cache with that request', async t => {
+  const { tree, target, told } = setting(t, 'delete');
+  const [source] = tree.getChildren();
+  const pending = tree.definitionText(target());
+  await tree.clearCached([source], false);
+  const before = await pending;
+  assert.equal(await tree.definitionText(target()), before);
+  assert.equal(await tree.definitionText(target()), before);
+  assert.deepEqual(told(), ['definition', 'definition']);
+});
+
 test('two that ask at once share one reading, and what failed is asked again', async t => {
   const { tree, db, target, told } = setting(t, 'delete');
   await Promise.all([1, 2, 3].map(() => tree.tableDocumentation('a', 'item'))); assert.deepEqual(told(), ['definition']);

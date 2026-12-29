@@ -113,6 +113,7 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
     });
   };
   api.stopConnecting = attempts.stop;
+  api.connectionPending = attempts.pending;
   /** Reads what is in a table for its row. `current()` says whether the row still belongs to the open connection. */
   async function readRow(sourceId, index, current, token) {
     const stop = new AbortController(), work = async () => current() ? api.describe(index, { signal: stop.signal, sourceId }) : undefined;

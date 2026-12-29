@@ -78,10 +78,16 @@ async function signOf(file) {
 }
 
 /** The rows of the saved SQLite files. Each file is read when its row is opened for the first time, and again after `forget`. */
-function createSqliteProfileTree(vscode, { adapter, options, contents, read = readOutline, about = readAbout, definition = readDefinition, preview = readPreview, column: columnOf = readColumn, script = readScript }) {
+function createSqliteProfileTree(vscode, { adapter, options, contents, changed, read = readOutline, about = readAbout, definition = readDefinition, preview = readPreview, column: columnOf = readColumn, script = readScript }) {
   const rows = createTreeRows(vscode, options), { Collapsed } = vscode.TreeItemCollapsibleState, kept = new Map();
   const saved = (id, revision) => adapter.list().find(item => item.id === id && item.revision === revision);
   const sameFile = (row, entry) => entry && entry.revision === row.revision && entry.file === row.profile.file;
+  const targetOf = row => sqliteTarget(row.id, row.revision, row.profile.file);
+  const forgotten = row => sameFile(row, kept.get(row.id)) && kept.get(row.id).forgotten;
+  function hideSchemas(row) {
+    kept.set(row.id, { revision: row.revision, file: row.profile.file, forgotten: true });
+    texts.delete(row.id);
+  }
   // Replace only the entry for this read. An older read that finishes late cannot
   // overwrite a newer one or make its failure apply to a different file.
   function begin(row) {
@@ -107,6 +113,14 @@ function createSqliteProfileTree(vscode, { adapter, options, contents, read = re
   async function outline(row) {
     for (;;) {
       const entry = kept.get(row.id);
+      if (!sameFile(row, entry) && contents?.sqliteForgotten) {
+        const empty = await contents.sqliteForgotten(targetOf(row));
+        if (!vscode.workspace.isTrusted || saved(row.id, row.revision)?.profile.file !== row.profile.file)
+          throw Error('The SQLite data source changed. Reopen Database Explorer.');
+        if (kept.get(row.id) !== entry) continue;
+        if (empty) { hideSchemas(row); changed?.(); }
+      }
+      if (forgotten(row)) return { forgotten: true, schemas: [] };
       const pending = (sameFile(row, entry) && entry.outline) || begin(row);
       let found;
       try { found = await pending; }
@@ -125,10 +139,13 @@ function createSqliteProfileTree(vscode, { adapter, options, contents, read = re
   // Every text of Quick Documentation is read by a process of its own. What was read of a file is kept while the file stays the same.
   const texts = new Map();
   async function once(row, what, readText) {
-    const sign = await signOf(row.profile.file), key = JSON.stringify(what);
-    if (sign === undefined) return readText();
+    // Capture the cache before the first await. Clear Stored Sources can
+    // detach it while the file or WAL header is being read.
     let own = texts.get(row.id);
-    if (own?.sign !== sign || own.file !== row.profile.file) texts.set(row.id, own = { sign, file: row.profile.file, found: new Map() });
+    if (!sameFile(row, own)) texts.set(row.id, own = { revision: row.revision, file: row.profile.file, found: new Map() });
+    const sign = await signOf(row.profile.file), key = JSON.stringify(what);
+    if (sign === undefined || texts.get(row.id) !== own) return readText();
+    if (own.sign !== sign) { own.sign = sign; own.found.clear(); }
     if (!own.found.has(key)) {
       const reading = Promise.resolve().then(readText);
       own.found.set(key, reading);
@@ -140,6 +157,7 @@ function createSqliteProfileTree(vscode, { adapter, options, contents, read = re
   const columnTextOf = (row, table, column) => once(row, ['column', table, column], () => columnOf(row.profile.file, table, column));
   const forget = id => {
     const entry = kept.get(id);
+    if (entry?.forgotten) return;
     if (entry?.value) kept.set(id, { revision: entry.revision, file: entry.file, value: entry.value, failed: entry.failed });
     else kept.delete(id);
     texts.delete(id);
@@ -155,6 +173,7 @@ function createSqliteProfileTree(vscode, { adapter, options, contents, read = re
     if (!row) return [];
     try {
       const found = await outline(row);
+      if (found.forgotten) return [rows.row(node, 'No schemas selected', { id: 'none', kind: 'source-empty', description: '…' })];
       return rows.outlineRows(node, { ...found, schemas: found.schemas.map(schema => ({ ...schema,
         // A column of a table can show its Quick Documentation (docs/desktop-04400-column-documentation.md).
         objects: schema.objects.map(object => ({ name: object.name, kind: object.kind, row: objectRow(row, object, found.lastKnown), details: () => object.kind !== 'table' ? object
@@ -227,7 +246,7 @@ function createSqliteProfileTree(vscode, { adapter, options, contents, read = re
     /** The definition of a table or view found by search, for the Preview of Search Everywhere (docs/desktop-04620-search-everywhere-definition.md). */
     async definitionText(target) {
       const row = saved(target?.profileId, target?.revision);
-      if (!row) return '-- The SQLite data source changed. Search again.';
+      if (!row || forgotten(row)) return '-- The SQLite data source changed. Search again.';
       if (typeof target.object?.name !== 'string' || typeof target.constraint === 'string') return NO_TEXT;
       if (typeof target.column === 'string') return (await columnTextOf(row, target.object.name, target.column)).text;
       if (typeof target.trigger === 'string') return (await definitionOf(row, target.trigger, { kind: 'trigger' })).text;
@@ -355,6 +374,37 @@ function createSqliteProfileTree(vscode, { adapter, options, contents, read = re
     },
     /** Reads a file anew: at once for `refresh`, else when its row is opened. */
     forget,
+    async clearCached(nodes, schemas) {
+      if (!vscode.workspace.isTrusted || !nodes.length || !schemas && nodes.length !== 1)
+        throw Error('Choose a saved SQLite data source.');
+      // Validate the whole selection before clearing anything.
+      const selected = nodes.map(node => {
+        const row = node?.kind === 'sqlite-profile' && saved(node.profileId, node.profileRevision);
+        if (!row) throw Error('Select the SQLite data sources again in Database Explorer.');
+        return row;
+      });
+      if (!schemas) return void texts.delete(selected[0].id);
+      await Promise.all(selected.map(row => {
+        hideSchemas(row);
+        return contents?.forgetSqlite(targetOf(row));
+      }));
+    },
+    unavailable(id, revision) {
+      const entry = kept.get(id);
+      return !!entry?.failed && entry.revision === revision;
+    },
+    useSaved(id, target) {
+      const entry = kept.get(id);
+      const row = entry?.failed && vscode.workspace.isTrusted && saved(id, entry.revision);
+      if (!row || row.profile.file !== entry.file) return false;
+      const source = sqliteTarget(id, entry.revision, entry.file);
+      if (source.target !== target) return false;
+      const value = contents.peekOutline(source);
+      if (value?.forgotten) { hideSchemas(row); return true; }
+      if (!value?.schemas || entry.value === value) return false;
+      entry.value = value;
+      return true;
+    },
     async diagramOutline(id, revision) {
       const row = saved(id, revision);
       if (!row || !vscode.workspace.isTrusted) return;
@@ -392,7 +442,7 @@ function createSqliteProfileTree(vscode, { adapter, options, contents, read = re
       return adapter.list().map(row => {
         const node = new vscode.TreeItem(row.profile.name, Collapsed);
         return Object.assign(node, { id: 'sqlite-profile:' + row.id, kind: 'sqlite-profile', profileId: row.id, profileRevision: row.revision, contextValue: 'rocketbrain.sqliteProfileActive',
-          iconPath: new vscode.ThemeIcon('database'), tooltip: row.profile.name + '\n' + row.profile.file, description: '1', children: () => children(node) });
+          iconPath: new vscode.ThemeIcon('database'), tooltip: row.profile.name + '\n' + row.profile.file, description: forgotten(row) ? '…' : '1', children: () => children(node) });
       });
     }
   };

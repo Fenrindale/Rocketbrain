@@ -25,6 +25,20 @@ function watched(options) {
     of: letter => states.snapshot()(fake.ids[letter]), running: () => states.activity().map(({ name, text }) => `${name}: ${text}`) };
 }
 
+test('focus checks exclude a pending login and sessions that survived a tree disconnect', async () => {
+  const { states, sessions, ids } = watched({});
+  const hold = Promise.withResolvers();
+  const ready = states.opening({ id: ids.a, name: 'a' }, () => hold.promise);
+  assert.equal(states.inUse(ids.a), true);
+  assert.equal(states.inUse(ids.b), false);
+  hold.resolve(); await ready;
+  assert.equal(states.inUse(ids.a), false);
+  sessions.push(session(ids.a, 8));
+  assert.equal(states.inUse(ids.a), true);
+  sessions[0].connected = false;
+  assert.equal(states.inUse(ids.a), false);
+});
+
 test('a source is busy while it is connected and read, and only a console or a data tab gives it the dot', async () => {
   const { sources, states, servers, sessions, ids, word, tooltip, of, running, balloons } = watched({ servers: { a: { schemas: { shop: ['orders'], stock: ['items'] } }, b: {} } });
   await sources.setShown(ids.a, ['shop', 'stock']);
