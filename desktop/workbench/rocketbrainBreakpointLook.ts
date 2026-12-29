@@ -174,7 +174,7 @@ export const fieldWatchpoint = (name: string): Parameters<IDebugService['addData
 	accessTypes: ['read', 'write', 'readWrite'], accessType: 'write'
 });
 export function toggleFieldWatchpoint(debug: IDebugService, model: JavaTextModel & { uri: { scheme: string } }, line: number): Promise<void> | undefined {
-	if (!breakpointPlaces.test(model.uri.scheme)) return;
+	if (!breakpointPlaces.test(model.uri.scheme)) return undefined;
 	const here = javaMembersOf(model).filter(member => member.line === line);
 	const [field] = here;
 	if (here.length === 1 && field.kind === 'field' && !field.local && !field.type.includes('$$') && !field.type.endsWith('$')) {
@@ -182,6 +182,7 @@ export function toggleFieldWatchpoint(debug: IDebugService, model: JavaTextModel
 		const existing = debug.getModel().getDataBreakpoints().find(point => point.description === name);
 		return existing ? debug.removeDataBreakpoints(existing.getId()) : debug.addDataBreakpoint(fieldWatchpoint(name));
 	}
+	return undefined;
 }
 // A name before a bracket, with nothing in front of it that only a statement has. Most lines need no look at the whole text.
 const javaHeadLine = /^[^=;"'()]*[\w$]\s*(?:\(|\{\s*$)/u, javaStatementLine = /^\s*(?:\}\s*)?(?:if|for|while|switch|catch|try|do|else|return|throw|new|super|this|synchronized)\b(?!.*\bsynchronized\s+[\w$<])/u;
