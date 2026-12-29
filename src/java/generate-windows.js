@@ -53,9 +53,10 @@ function createGenerateWindows(tools, classes, methods) {
       own = M.classNamed(before, own.path);
     }
     const { edits, placeOf } = G.composed(own, caret, texts, { imports, options: at.options }), made = changed(before, edits);
-    const written = await write({ files: [{ uri: at.uri, before: at.text, after: made, edits: smallChange(at.text, made).edits }], resources: [] }, { label, isNew: true, isOwn: true }), { after, placeOf: moved } = written?.(at.uri) ?? { after: made, placeOf: offset => offset };
+    const behind = text => { const end = text.lastIndexOf('{\n') + 1; return [end, end]; }, [first, last] = (caretOf ?? behind)(texts[0].text);
+    const written = await write({ files: [{ uri: at.uri, before: at.text, after: made, edits: smallChange(at.text, made).edits }], resources: [] }, { label, isNew: true, isOwn: true, caret: isBelow ? undefined : placeOf(0, last) }), { after, placeOf: moved } = written?.(at.uri) ?? { after: made, placeOf: offset => offset };
     const editor = vscode.window.activeTextEditor; if (editor?.document.uri.toString() !== at.uri.toString()) return;
-    const behind = text => { const end = text.lastIndexOf('{\n') + 1; return [end, end]; }, [first, last] = (caretOf ?? behind)(texts[0].text), point = offset => { const { line, character } = pointAt(after, offset); return new vscode.Position(line, character); };
+    const point = offset => { const { line, character } = pointAt(after, offset); return new vscode.Position(line, character); };
     /** Nothing is chosen, and nothing scrolls, where a key came before it. */
     const choose = async (...places) => { const [from, to, top] = places.map(moved); if (await selectIn(vscode, editor, after, [from, to])) editor.revealRange?.(new vscode.Range(point(top), point(to))); };
     if (isBelow) { const end = placeOf(0, texts[0].text.length), below = end + (/^[ \t]*\r?\n(?=[ \t]*\r?\n)/u.exec(made.slice(end))?.[0].length ?? 0); return choose(below, below, below); }

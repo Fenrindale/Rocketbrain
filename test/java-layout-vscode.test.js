@@ -193,6 +193,44 @@ test('new code gets the layout of the page, and what stands around it stays as i
   assert.equal((await of({}, { isOwn: true })).changes, given); assert.notEqual((await of({ METHOD_BRACE_STYLE: 2 }, { isOwn: true })).changes, given);
 });
 
+test('the empty line in which somebody goes on writing keeps the depth of code there', { skip, timeout: 120_000 }, async () => {
+  const text = 'class A {\n    int a;\n}\n', at = text.lastIndexOf('}'), options = { tabSize: 4, insertSpaces: true };
+  const of = async (style, marked, isCaret = true) => {
+    const window = windowOf(text, { settings: { [SECTION]: style }, options }), layouts = createJavaLayouts(window.vscode, window.given), place = marked.indexOf('|'), given = [{ start: at, end: at, text: marked.replace('|', '') }];
+    const { changes, placeOf } = await layouts.withLayout(window.document, given, { isOwn: true, ...isCaret && { caret: at + place } }), after = applyEdits(text, changes), moved = placeOf(at + place); return (after.slice(0, moved) + '|' + after.slice(moved)).slice(at);
+  };
+  const body = '\n    void go() {\n        |\n    }\n';
+  assert.equal(await of({ METHOD_BRACE_STYLE: 2 }, body), '\n    void go()\n    {\n        |\n    }\n}\n');
+  // Next line, each shifted: the code stands deeper than the usual settings have it.
+  assert.equal(await of({ METHOD_BRACE_STYLE: 4 }, body), '\n    void go()\n        {\n            |\n        }\n}\n');
+  assert.equal(await of({ CLASS_BRACE_STYLE: 2 }, '\n    void go(int b) {\n        if (b > 1) {\n            |\n        }\n    }\n'), '\n    void go(int b) {\n        if (b > 1) {\n            |\n        }\n    }\n}\n');
+  // Nobody writes there, or the line has code: it is laid out like the others.
+  assert.equal(await of({ METHOD_BRACE_STYLE: 2 }, body, false), '\n    void go()\n    {\n|\n    }\n}\n');
+  assert.equal(await of({ METHOD_BRACE_STYLE: 2 }, '\n    void go() {\n        |a=1;\n    }\n'), '\n    void go()\n    {\n        |a = 1;\n    }\n}\n');
+});
+
+test('Complete Statement keeps the caret after the tabs in a Windows file', { skip, timeout: 120_000 }, async () => {
+  const text = 'class Demo {\r\n\tvoid run()\r\n}\r\n', at = text.indexOf('()') + 2;
+  const window = windowOf(text, { settings: { [SECTION]: { METHOD_BRACE_STYLE: 2 } }, options: { tabSize: 4, insertSpaces: false } });
+  const given = [{ start: at, end: at, text: ' {\r\n\t\t\r\n\t}' }], caret = at + given[0].text.indexOf('\t\t') + 2;
+  const { changes, placeOf } = await createJavaLayouts(window.vscode, window.given).withLayout(window.document, given, { isOwn: true, caret });
+  const after = applyEdits(text, changes), moved = placeOf(caret);
+  assert.equal(after.slice(0, moved) + '|' + after.slice(moved), 'class Demo {\r\n\tvoid run()\r\n\t{\r\n\t\t|\r\n\t}\r\n}\r\n');
+});
+
+test('an edit across the temporary caret comment cannot enter the document', async () => {
+  const text = 'class A {\n}\n', at = text.indexOf('}'), given = [{ start: at, end: at, text: '    void go() {\n        \n    }\n' }];
+  const caret = at + given[0].text.indexOf('\n    }');
+  const window = windowOf(text, { answer: marked => {
+    assert.equal(marked.slice(caret, caret + 4), '/**/');
+    return [{ start: caret - 1, end: caret + 4, text: '/**/ ' }];
+  } });
+  const { changes, placeOf } = await createJavaLayouts(window.vscode, window.given).withLayout(window.document, given, { caret });
+  assert.deepEqual(changes, given);
+  assert.equal(placeOf(caret), caret);
+  assert.deepEqual(window.said, []);
+});
+
 test('no new code, code that nobody can lay out, and one that takes a whole file: they are written as they are', async () => {
   const text = 'class A {\n    int a;\n}\n', of = async (given, answer) => { const window = windowOf(text, { answer }); return (await createJavaLayouts(window.vscode, window.given).withLayout(window.document, given)).changes; }, never = () => assert.fail('asked');
   const name = [{ start: 18, end: 19, text: 'long' }]; assert.equal(await of(name, never), name); const twice = [{ start: 3, end: 9, text: 'a b' }, { start: 5, end: 7, text: 'c d' }]; assert.equal(await of(twice, never), twice);

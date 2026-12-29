@@ -79,7 +79,7 @@ function createJavaStatementCommands(vscode, { java, assertReady, operation, sto
     if (!patch) return undefined;
     validateClasspath();
     // The code is made as the usual settings want it.
-    const { changes, placeOf } = await java.layout?.withLayout(document, [patch], { isOwn: true }) ?? { changes: [patch], placeOf: offset => offset };
+    const { changes, placeOf } = await java.layout?.withLayout(document, [patch], { isOwn: true, caret: patch.active }) ?? { changes: [patch], placeOf: offset => offset };
     if (!await writeStep(vscode, editor, changes, [placeOf(patch.anchor), placeOf(patch.active)], { text: source, version, within: [active, active] })) {
       return undefined;
     }

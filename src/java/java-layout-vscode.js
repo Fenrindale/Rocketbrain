@@ -18,6 +18,35 @@ const INDENT_ONLY = 'isIndentOnly', STILL = Object.freeze({ ...Object.fromEntrie
 
 /** The most signs of the code before that a change may take away to be laid out: one that takes more writes a whole class or file anew, with code in it that nobody asked about. */
 const REPLACED = 4000;
+/** Stands in the empty line of the caret while the lines around it are laid out, which would take the blanks of that line away. */
+const HOLD = '/**/';
+/** Whether a place in a text has blanks before it and nothing else in its line. */
+function isWaiting(text, place) {
+  const start = text.lastIndexOf('\n', place - 1) + 1, end = text.indexOf('\n', place);
+  return place > start && /^[ \t]+\r?$/u.test(text.slice(start, end < 0 ? text.length : end));
+}
+
+/** Lay out the blank line as a line of code. Only edits strictly outside the temporary comment can go back to the editor. */
+async function layAtCaret(lay, text, { style, ranges, signal }, caret) {
+  if (!ranges.some(([from, to]) => from <= caret && caret <= to) || !isWaiting(text, caret)) {
+    return lay(text, { style, ranges, signal });
+  }
+  const behind = caret + HOLD.length, marked = text.slice(0, caret) + HOLD + text.slice(caret);
+  const shifted = ranges.map(([from, to]) => [from > caret ? from + HOLD.length : from, to >= caret ? to + HOLD.length : to]);
+  const edits = await lay(marked, { style, ranges: shifted, signal });
+  let at = caret;
+  const found = [];
+  for (const edit of edits) {
+    if (edit.end <= caret) {
+      at += edit.text.length - (edit.end - edit.start);
+      found.push(edit);
+    } else if (edit.start >= behind) {
+      found.push({ ...edit, start: edit.start - HOLD.length, end: edit.end - HOLD.length });
+    } else return [];
+  }
+  // If a style joins the line to its neighbours, keep the original insertion and its caret.
+  return isWaiting(applyEdits(text, found), at) ? found : [];
+}
 /** Behind this time code is written as it was made. */
 const PATIENCE = 3000;
 
@@ -72,16 +101,18 @@ function createJavaLayouts(vscode, { engine, storage, output, today, create = op
   /**
    * Changes [{ start, end, text }] of a document that bring new code, with that code laid out as Reformat Code would do it: what stands around it stays as it is. document: one, or { uri, languageId };
    * before: its text; isOwn: the code comes from makers of our own, which write as the usual settings want it. Answers { changes, placeOf }: placeOf(offset) moves a place in the text that the
-   * changes as they were given make. Where nothing can be laid out, now or in time, they stay as they are.
+   * changes as they were given make. caret: such a place, for somebody who goes on writing there: its line gets the depth of code when it is empty. Where nothing can be laid out, now or in time,
+   * they stay as they are.
    */
-  async function withLayout(document, given, { before = document.getText(), isOwn = false } = {}) {
+  async function withLayout(document, given, { before = document.getText(), isOwn = false, caret } = {}) {
     const same = { changes: given, placeOf: offset => offset }, list = given.map(change => ({ ...change, inner: [] })), sorted = [...list].sort((a, b) => a.start - b.start || a.end - b.end); let moved = 0;
     for (const [index, change] of sorted.entries()) { if (index && sorted[index - 1].end > change.start) return same; change.at = change.start + moved; moved += change.text.length - (change.end - change.start); }
     const ranges = sorted.flatMap(change => { const { start, end, text } = smallest(before, change), from = change.at + start - change.start; return /[^\w$.\s]|\S\s+\S/u.test(text) && end - start <= REPLACED ? [[from, from + text.length]] : []; });
     if (!ranges.length || isDisposed || document.languageId !== 'java' || vscode.workspace.isTrusted === false) return same;
     try {
       if (isOwn && !Object.keys(codeStyleOf(vscode, document)).length) return same;
-      const found = await lay(applyEdits(before, sorted), { style: layoutStyleOf(vscode, document, { isWhole: false, config: configOf(vscode, document, note) }), ranges, signal: AbortSignal.timeout(PATIENCE) });
+      const style = layoutStyleOf(vscode, document, { isWhole: false, config: configOf(vscode, document, note) });
+      const found = await layAtCaret(lay, applyEdits(before, sorted), { style, ranges, signal: AbortSignal.timeout(PATIENCE) }, caret);
       for (const edit of found) if (ranges.some(([start, end]) => edit.start >= start && edit.end <= end)) sorted.find(({ at, text }) => edit.start >= at && edit.end <= at + text.length).inner.push(edit);
       return { changes: list.map(({ start, end, text, at, inner }) => ({ start, end, text: applyEdits(text, inner.map(edit => ({ ...edit, start: edit.start - at, end: edit.end - at }))) })),
         placeOf(offset) { let place = offset; for (const { inner } of sorted) for (const { start, end, text } of inner) if (end <= offset) place += text.length - (end - start); else if (start < offset) place += Math.min(0, text.length - (offset - start)); return place; } };
