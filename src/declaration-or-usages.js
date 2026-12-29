@@ -59,7 +59,7 @@ function createDeclarationOrUsages(vscode, isAvailable = () => true) {
 
     // SQL definitions can be unavailable while the live metadata route is busy or withheld.
     // Only a self-definition or the retained DDL provider establishes the reverse route.
-    if (!definitions.length && document.languageId === 'sql' && uri.scheme !== databaseDdlScheme) {
+    if (!definitions.length && document.languageId === 'sql' && uri.scheme !== databaseDdlScheme && uri.scheme !== 'rocketbrain-object-edit') {
       await run('editor.action.goToLocations', [], 'peek', 'No SQL declaration is available at the cursor.');
       return;
     }

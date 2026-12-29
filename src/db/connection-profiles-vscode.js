@@ -1119,11 +1119,11 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   trusted();
   const row=sqliteAdapter?.list().find(item=>item.id===target?.profileId&&item.revision===target.revision);
   if(!row)throw Error('The SQLite data source changed. Reopen Database Explorer.');
-  const {readDefinition}=require('./sqlite-profile-tree');
+   const {sqliteObjectSource}=require('./sqlite-object-editor-vscode');
   const alive=()=>Boolean(sqliteAdapter.list().find(item=>item.id===row.id&&item.revision===row.revision));
   const trigger=target.kind==='trigger',options={...(trigger&&{kind:'trigger'}),...(target.place&&{place:target.place})};
   return openDefinition({key:'sqlite:'+row.id,object:{schema:'main',name:target.name,kind:trigger?'trigger':'table'},source:row.profile.name,alive,
-   read:async()=>({...await readDefinition(row.profile.file,target.name,options),dialect:'sqlite'}),
+    ...sqliteObjectSource(live,row.id,row.revision,row.profile.file,target.name,options),
    openData:()=>live.openTable(live.find(row.id),{name:trigger?target.table:target.name,schema:'main',kind:trigger?'table':target.kind})});
  });
  command('rocketbrain.sqlite.openSavedObject',async target=>{

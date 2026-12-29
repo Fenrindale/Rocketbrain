@@ -60,11 +60,12 @@ function database() {
       all('SELECT count(*) FROM sqlite_schema');
       return { server: { product: 'SQLite', version, driver: 'SQLite', driverVersion: version, quote: '"', transactions: true } };
     },
-    run({ sql, skipRows, maxRows, maxBytes }) {
+    run({ sql, skipRows, maxRows, maxBytes, single }) {
       const word = firstWord(sql);
       // Outside auto-commit the first statement opens the transaction; these keep their own.
       if (manual && !db.isTransaction && !['BEGIN', 'COMMIT', 'END', 'ROLLBACK', 'PRAGMA', 'VACUUM', 'ATTACH', 'DETACH'].includes(word)) db.exec('BEGIN');
       const statement = db.prepare(sql), given = statement.columns();
+      if (single && statement.sourceSQL !== sql) throw Error('Expected exactly one complete SQLite statement.');
       if (!given.length) {
         // What the triggers of the statement changed is not counted.
         const { changes } = statement.run();

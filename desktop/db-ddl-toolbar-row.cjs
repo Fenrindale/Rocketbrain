@@ -25,7 +25,7 @@ function patchBody(original) {
   text = replaceOnce(text, '\tget height(): number {', [
     '\tprivate isManagedDdl(): boolean {',
     '\t\tconst uri = EditorResourceAccessor.getOriginalUri(this.groupView.activeEditor, { supportSideBySide: SideBySideEditor.PRIMARY });',
-    "\t\treturn uri?.scheme === 'rocketbrain-object-source' && uri.query.startsWith('rbDdlProfile=');",
+    "\t\treturn (uri?.scheme === 'rocketbrain-object-source' || uri?.scheme === 'rocketbrain-object-edit') && uri.query.startsWith('rbDdlProfile=');",
     '\t}',
     '',
     '\tget height(): number {',

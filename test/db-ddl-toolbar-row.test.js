@@ -18,7 +18,7 @@ test('DDL toolbar reserves an editor row only for managed object source tabs', (
     '\t}',
   ].join('\n');
   const patched = patchBody(original);
-  assert.match(patched, /scheme === 'rocketbrain-object-source' && uri\.query\.startsWith\('rbDdlProfile='\)/);
+  assert.match(patched, /scheme === 'rocketbrain-object-source' \|\| uri\?\.scheme === 'rocketbrain-object-edit'\) && uri\.query\.startsWith\('rbDdlProfile='\)/);
   const getter = patched.slice(patched.indexOf('get height()'), patched.indexOf('constructor()')).replace('height(): number', 'height()');
   const height = Function('BreadcrumbsControl', 'return Object.getOwnPropertyDescriptor({' + getter + '}, "height").get;')({ HEIGHT: 22 });
   const context = { breadcrumbsContainer: {}, isManagedDdl: () => true, breadcrumbsControl: { isHidden: () => true } };

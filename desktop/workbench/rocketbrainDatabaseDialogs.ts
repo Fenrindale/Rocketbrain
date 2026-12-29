@@ -142,6 +142,29 @@ export function showStatements(host: GitDialogHost, request: StatementsRequest):
 	});
 }
 
+interface MigrationChoice { text: string; console: boolean }
+function showObjectMigration(host: GitDialogHost, sql: string): Promise<MigrationChoice | undefined> {
+	const document = host.root.ownerDocument;
+	const width = Math.max(633, Math.min(1060, 100 + sql.split('\n').reduce((size, row) => Math.max(size, row.length * 8), 0)));
+	return gitDialog<MigrationChoice>(host, { title: 'Object Migration', width, help: false }, (body, frame) => {
+		body.classList.add('rb-dbd-migration');
+		const preview = previewText(document, 'Preview');
+		preview.readOnly = false; preview.value = sql; preview.wrap = 'off';
+		const answer = (console: boolean) => ({ text: preview.value, console });
+		const actions = gitPart(document, 'div', 'rb-dbd-migration-actions');
+		for (const [icon, label] of [['settings-gear', 'Settings'], ['link-external', 'Open query in console']]) {
+			const button = gitPart(document, 'button', `rb-dbd-preview-open codicon codicon-${icon}`);
+			button.type = 'button'; button.title = label; button.setAttribute('aria-label', label);
+			if (icon === 'settings-gear') button.disabled = true;
+			else button.addEventListener('click', () => frame.finish(answer(true)));
+			actions.append(button);
+		}
+		preview.addEventListener('input', () => { frame.accept.disabled = !preview.value.trim(); });
+		body.append(previewPart(document, preview, true, actions), preview);
+		return { focus: frame.accept, read: () => answer(false) };
+	});
+}
+
 /** `preview(name)` gives the statements for a new name. */
 interface RenameScope { id: string; label: string; off?: boolean }
 interface RenameSearch { loaded?: boolean; comments?: boolean; text?: boolean }
@@ -360,6 +383,11 @@ export function connectDatabaseDialogs(workbench: DatabaseDialogsWorkbench): voi
 		const { title, qualify, boxes, reformat, texts } = record(request);
 		if (dialogs.closeDialog || !text(title)) return undefined;
 		return showStatements(host, { title: text(title)!, qualify: qualify === true, boxes: Array.isArray(boxes) ? boxes.filter((item): item is string => typeof item === 'string') : [], reformat: reformat === true, texts: record(texts) as Record<string, string> });
+	});
+	workbench.command('rocketbrain.desktop.objectMigration', request => {
+		const preview = text(record(request).preview);
+		if (dialogs.closeDialog || !preview || preview.length > 262144) return undefined;
+		return showObjectMigration(host, preview);
 	});
 	// `preview` names the command of the extension that writes the statements for a name.
 	workbench.command('rocketbrain.desktop.renameObject', async request => {

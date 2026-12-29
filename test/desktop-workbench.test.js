@@ -110,6 +110,9 @@ test('managed DataGrip table DDL uses a two-action row below tabs', async () => 
   const settings = { activeEditor: { resource }, externalCommands: {
     'rocketbrain.db.refreshObjectSource': uri => calls.push(['refresh', uri]),
     'rocketbrain.db.openDdlTableData': uri => calls.push(['table', uri]),
+    'rocketbrain.db.submitObjectSource': uri => calls.push(['submit', uri]),
+    'rocketbrain.db.rollbackObjectSource': uri => calls.push(['rollback', uri]),
+    'rocketbrain.db.compareObjectSource': uri => calls.push(['compare', uri]),
   }, profileStorage: new Map([['rocketbrain.workbench.mainToolbar.v1', JSON.stringify({ database: ['Run SQL'] })]]) };
   const workbench = createWorkbench('datagrip', false, 1, [], settings);
   const document = workbench.root.ownerDocument;
@@ -132,6 +135,15 @@ test('managed DataGrip table DDL uses a two-action row below tabs', async () => 
   workbench.updateContext('rocketbrain.profileDdlEditor', false); workbench.updateContext('rocketbrain.profileDdlEditor', true);
   assert.deepEqual(row.children[0].children.map(child => [child.getAttribute('aria-label'), child.disabled]),
     [['Submit', true], ['Refresh', false], ['Roll back', true], ['Compare', true], ['Edit Data', false]]);
+  const sqlite = { ...settings.activeEditor.resource, scheme: 'rocketbrain-object-edit' };
+  settings.activeEditor = { resource: sqlite };
+  workbench.updateContext('rocketbrain.db.objectChanged', true);
+  assert.deepEqual(row.children[0].children.map(child => child.disabled), [false, false, false, false, false]);
+  for (const index of [0, 2, 3]) row.children[0].children[index].click();
+  await flush();
+  assert.deepEqual(calls.slice(2), [['submit', sqlite], ['rollback', sqlite], ['compare', sqlite]]);
+  workbench.updateContext('rocketbrain.db.objectChanged', false);
+  assert.deepEqual(row.children[0].children.map(child => child.disabled), [true, false, true, true, false]);
   settings.activeEditor = { resource: { scheme: 'file', path: '/fixture/query.sql', toString: () => 'file:/fixture/query.sql' } };
   workbench.updateContext('rocketbrain.profileDdlEditor', false);
   assert.equal(row.classList.contains('rb-ddl-source-host'), false);

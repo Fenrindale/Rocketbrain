@@ -520,7 +520,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   function updateStatus() {
     editorFilesChanged?.();
     const document = currentDocument(), dedicated = isProfileConsole(document);
-    const profileDdlEditor = document?.uri.scheme === 'rocketbrain-object-source' &&
+    const profileDdlEditor = (document?.uri.scheme === 'rocketbrain-object-source' || document?.uri.scheme === 'rocketbrain-object-edit') &&
       document.uri.query.startsWith('rbDdlProfile=');
     const binding = existingBinding(document);
     const session = (state.mysql || dedicated) && binding ? consoleDatabase(binding.id).getSessionState(binding.id) : null;
@@ -2059,6 +2059,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   }
   function assertRunnable(document) {
     assertNotEventDraft(document);
+    if (document?.uri?.scheme === 'rocketbrain-object-edit') throw Error('Use Submit to review this SQLite definition before applying it.');
     if (analysisOnlySql(document)) throw Error('Exit the saved virtual schema preview before running SQL from this editor.');
   }
   function selectedSql(editor, { allowProfile = false } = {}) {

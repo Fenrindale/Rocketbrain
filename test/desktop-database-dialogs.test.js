@@ -131,6 +131,29 @@ test('a window shows the statements it will run, for every choice in it', { skip
   assert.equal(await answer(), undefined);
 });
 
+test('Object Migration focuses OK, keeps preview edits, and has a separate choice to open the SQL without submitting', { skip: runtime.skip }, async t => {
+  const { page, dialog } = await open(t);
+  const sql = 'drop view v;\n\nCREATE VIEW v AS SELECT 1;';
+  const show = async () => {
+    await page.evaluate(preview => { window.answer = commands.objectMigration({ preview }); }, sql);
+    await dialog.waitFor({ state: 'visible' });
+  };
+  await show();
+  const preview = dialog.getByRole('textbox', { name: 'Preview' });
+  assert.equal(await preview.inputValue(), sql);
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), 'OK');
+  assert.ok(await dialog.getByRole('button', { name: 'Settings' }).isDisabled());
+  await preview.fill(sql.replace('1', '2'));
+  await dialog.getByRole('button', { name: 'OK' }).click();
+  assert.deepEqual(await page.evaluate(() => answer), { text: sql.replace('1', '2'), console: false });
+  await show();
+  await dialog.getByRole('button', { name: 'Open query in console' }).click();
+  assert.deepEqual(await page.evaluate(() => answer), { text: sql, console: true });
+  await show();
+  await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(() => answer), undefined);
+});
+
 test('SQLite Rename enables scope, search options and Preview only for a valid new name', { skip: runtime.skip }, async t => {
   const { page, dialog } = await open(t, { 'the.preview': { text: 'alter table crate rename column title to label;' } });
   const ask = () => page.evaluate(() => {

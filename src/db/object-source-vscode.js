@@ -17,6 +17,7 @@ const { isApplicationSchema, limits: viewImpactLimits } = require('./view-impact
 const { registerViewImpact } = require('./view-impact-vscode');
 const { registerCatalogUsages } = require('./catalog-usages-vscode');
 const { sourcesOf } = require('./front-source');
+const { scheme: editScheme, registerSqliteObjectEditors } = require('./sqlite-object-editor-vscode');
 
 const scheme = 'rocketbrain-object-source';
 
@@ -176,13 +177,18 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     if (!previous) return;
     previous.invalidated = true;
     documents.delete(key);
-    changed.fire(previous.uri);
+    if (previous.base) editable.update();
+    else changed.fire(previous.uri);
   }
 
   /** The oldest definition that no tab shows: those that were only looked up, as under a pointer that moves over names, go first. */
   function leastNeeded() {
     const shown = new Set((vscode.window.tabGroups?.all ?? []).flatMap(group => group.tabs).map(tab => tab.input?.uri?.toString()));
-    return [...documents.keys()].find(key => !shown.has(key)) ?? documents.keys().next().value;
+    const available = [...documents.keys()].filter(key => !documents.get(key).busy && !editable?.dirty(documents.get(key)));
+    const unseen = available.find(key => !shown.has(key));
+    if (unseen) return unseen;
+    if (!available.length) throw Error('Submit or roll back a database object before opening more definitions.');
+    return available.find(key => !documents.get(key).base) ?? available[0];
   }
 
   /** `frame`: that of the connection the text was read over. One with a `sourceAlive` of its own has none. */
@@ -193,15 +199,15 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     const identity = JSON.stringify(value.object);
     const existing = [...documents.values()].find(item => item.epoch === epoch && item.identity === identity &&
       item.presentation === presentation && item.sourceLabel === sourceLabel &&
-      item.singleSourceTitle === singleSourceTitle &&
+      (value.base || item.singleSourceTitle === singleSourceTitle) && Boolean(item.base) === Boolean(value.base) &&
       (!item.sourceAlive || item.sourceAlive()) && (!exact || item.source === value.source && item.rawSource === value.rawSource));
-    if (existing && existing.source !== value.source) {
+    if (existing && !existing.base && existing.source !== value.source) {
       existing.source = value.source;
       changed.fire(existing.uri);
     }
     const filename = [value.object.schema, value.object.name, value.object.kind].join('.').replace(/[\\/:]/g, '_');
     const uri = existing?.uri || vscode.Uri.from(sourceLabel && presentation === 'source'
-      ? { scheme, path: managedTablePath(value.object, sourceLabel),
+      ? { scheme: value.base ? editScheme : scheme, path: managedTablePath(value.object, sourceLabel),
         query: 'rbDdlProfile=' + sourceLabel, fragment: randomUUID() + (singleSourceTitle ? '.plain' : '') }
       : { scheme, path: '/' + randomUUID() + '/' + filename + (presentation === 'source' ? '.sql' : '.txt') });
     const key = uri.toString();
@@ -210,6 +216,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
       while (documents.size >= maxDocuments) forget(leastNeeded());
       retained = { object: { ...value.object }, identity, uri, epoch, presentation, sourceLabel, singleSourceTitle,
         source: value.source, rawSource: value.rawSource, dialect: value.dialect, settings: value.settings, sqlMode, sourceAlive, managedOrigin, sourceId };
+      if (value.base) Object.assign(retained, { base: value.base, saved: value.source, ctime: Date.now(), mtime: Date.now() });
       documents.set(key, retained);
     } else {
       retained.dialect = value.dialect;
@@ -236,6 +243,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
         documents.set(documentKey, retained);
       }
       retained.document = document;
+      if (retained.base) editable.update();
       return document;
     } finally {
       retained.opening--;
@@ -363,6 +371,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
   }
 
   async function refresh(uri = vscode.window.activeTextEditor?.document.uri) {
+    if (uri?.scheme === editScheme) return editable?.refresh(uri);
     const current = uri?.scheme === scheme && documents.get(uri.toString());
     if (!current) throw Error('Open the database object source before refreshing it.');
     if (current.external) {
@@ -402,7 +411,8 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
   }
 
   async function openManagedTableData(uri = vscode.window.activeTextEditor?.document.uri) {
-    const current = uri?.scheme === scheme && documents.get(uri.toString());
+    const current = uri && documents.get(uri.toString());
+    if (current?.base && (!vscode.workspace.isTrusted || !current.sourceAlive())) throw Error('Open the current SQLite definition again.');
     if (current?.external) return current.external.openData();
     if (!current?.sourceAlive || !current.managedOrigin || !current.sourceLabel ||
         current.object.kind !== 'table' ||
@@ -436,14 +446,16 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     const { document, place } = await keepSourceDefinition(given);
     return new vscode.Location(document.uri, new vscode.Range(place, place));
   }
-  async function keepSourceDefinition({ key, object, source, sourceId, read, openData, alive, shown }) {
-    const { text, raw = text, at = 0, kind = object.kind, name = object.name, dialect, settings = {} } = await read();
+  async function keepSourceDefinition({ key, object, source, sourceId, read, openData, alive, shown, migration }) {
+    const { text, raw = text, at = 0, kind = object.kind, name = object.name, dialect, settings = {}, base } = await read();
+    if (alive && !alive()) throw Error('The database profile changed. Open the object source again.');
     let single = false;
     try { single = savedSourceCount?.() === 1; } catch { /* Keep the name of the source in the title. */ }
-    const value = { object: { ...object, kind, name }, source: text, rawSource: raw, dialect, settings };
+    const value = { object: { ...object, kind, name }, source: text, rawSource: raw, dialect, settings,
+      ...editable && migration && base && dialect === 'sqlite' && alive && { base } };
     const document = await retainDocument(value, 'external:' + key, undefined, false, undefined, 'source', undefined, alive, source, single, undefined, sourceId);
     const retained = documents.get(document.uri.toString());
-    if (retained) retained.external = { read, openData, shown };
+    if (retained) retained.external = { read, openData, shown, migration };
     return { document, place: document.positionAt(at) };
   }
 
@@ -667,8 +679,9 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
       }
     }),
     vscode.workspace.onDidCloseTextDocument(document => {
-      if (document.uri.scheme !== scheme) return;
+      if (document.uri.scheme !== scheme && document.uri.scheme !== editScheme) return;
       const key = document.uri.toString(), retained = documents.get(key);
+      if (retained?.base && (retained.busy || editable.dirty(retained))) return;
       if (retained && !retained.opening && (!retained.document || retained.document === document)) documents.delete(key);
     }),
     ...(database.onDidChangeManagedSqlSource ? [database.onDidChangeManagedSqlSource(() => {
@@ -698,6 +711,8 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     command('rocketbrain.db.openDdlTableData', openManagedTableData),
     command('rocketbrain.db.inspectSequence', describeSequence)
   ];
+  const editable = desktop && vscode.workspace.registerFileSystemProvider && vscode.window.onDidChangeActiveTextEditor &&
+    vscode.workspace.onDidChangeTextDocument ? registerSqliteObjectEditors(vscode, documents, command, subscriptions) : undefined;
   if (captureFileUsages) {
     subscriptions.push(vscode.languages.registerReferenceProvider({ language: 'sql', scheme }, { provideReferences: provideSourceReferences }));
   }

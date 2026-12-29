@@ -175,7 +175,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		['Playground', 'Script'].includes(String(options.context('rocketbrain.sqlToolbarResolveMode'))) || attachedSource() !== undefined;
 	const managedDdlActive = () => {
 		const resource = options.activeResource();
-		return options.mode() === 'database' && resource?.scheme === 'rocketbrain-object-source' &&
+		return options.mode() === 'database' && (resource?.scheme === 'rocketbrain-object-source' || resource?.scheme === 'rocketbrain-object-edit') &&
 			resource.query?.startsWith('rbDdlProfile=') &&
 			/^\/Database\/[^/]+\/[^/]+\/(?:tables|views|triggers|routines)\/[^/]+$/.test(resource.path ?? '');
 	};
@@ -314,24 +314,25 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 			ddlToolbar = element('div', 'rb-ddl-source-toolbar');
 			ddlToolbar.setAttribute('role', 'toolbar');
 			ddlToolbar.setAttribute('aria-label', 'Database Object Definition');
-			// Views, triggers and routines are written here in the original; changing one is not possible yet, so those buttons stay off.
 			for (const [label, icon, command] of [
-				...view ? [['Submit', 'arrow-up', '']] as const : [],
+				...view ? [['Submit', 'arrow-up', 'rocketbrain.db.submitObjectSource']] as const : [],
 				['Refresh', 'refresh', 'rocketbrain.db.refreshObjectSource'],
-				...view ? [['Roll back', 'discard', ''], ['Compare', 'diff', '']] as const : [],
+				...view ? [['Roll back', 'discard', 'rocketbrain.db.rollbackObjectSource'], ['Compare', 'diff', 'rocketbrain.db.compareObjectSource']] as const : [],
 				['Edit Data', 'table', 'rocketbrain.db.openDdlTableData'],
 			] as const) {
 				const button = element<HTMLButtonElement>('button', 'rb-ddl-source-action');
 				button.type = 'button'; button.title = label; button.setAttribute('aria-label', label);
 				const symbol = element('span', `codicon codicon-${icon}`);
 				symbol.setAttribute('aria-hidden', 'true'); button.append(symbol);
-				if (command) button.addEventListener('click', () => invoke(command)); else button.dataset.absent = '';
+				if (label !== 'Refresh' && label !== 'Edit Data') button.dataset.needsChange = '';
+				button.addEventListener('click', () => invoke(command));
 				ddlToolbar.append(button);
 			}
 			ddlRow.classList.add('rb-ddl-source-host'); ddlRow.prepend(ddlToolbar); ddlHost = ddlRow;
 		}
+		const changed = options.activeResource()?.scheme === 'rocketbrain-object-edit' && options.context('rocketbrain.db.objectChanged') === true;
 		for (const child of ddlToolbar?.children ?? []) (child as HTMLButtonElement).disabled =
-			(child as HTMLElement).dataset.absent !== undefined || options.context('isWorkspaceTrusted') !== true;
+			((child as HTMLElement).dataset.needsChange !== undefined && !changed) || options.context('isWorkspaceTrusted') !== true;
 		const row = ddlRow ? undefined : managedActive() ? activeBreadcrumbRow() : undefined;
 		const fileName = ddlRow || row ? undefined : fileDialect();
 		const fileRow = fileName === undefined ? undefined : activeBreadcrumbRow();

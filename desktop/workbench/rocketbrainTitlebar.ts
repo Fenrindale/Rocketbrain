@@ -666,7 +666,7 @@ const stateKeys = new Set(['rocketbrain.dbFiles.canSelectOpenedFile', 'rocketbra
 	'rocketbrain.sqlToolbarRunnable', 'rocketbrain.sqlToolbarPendingTransaction',
 	'rocketbrain.sqlToolbarAutocommit', 'rocketbrain.sqlToolbarExplainable', 'rocketbrain.sqlToolbarAnalysable', 'rocketbrain.sqlToolbarCanCancel',
 	'rocketbrain.sqlToolbarSchema', 'rocketbrain.sqlToolbarIntrospectedSchema', 'rocketbrain.sqlToolbarResolveMode',
-	'rocketbrain.sqlInEditorResults', 'rocketbrain.dbFiles.managedConsoleActive', 'rocketbrain.profileDdlEditor',
+	'rocketbrain.sqlInEditorResults', 'rocketbrain.dbFiles.managedConsoleActive', 'rocketbrain.profileDdlEditor', 'rocketbrain.db.objectChanged',
 	'rocketbrain.databaseQuickStart', 'rocketbrain.db.sqlFileToolbar', 'rocketbrain.sqlToolbarDataSource', 'rocketbrain.mysqlConnected',
 ]);
 const modeStateKeys = new Set([modeKey]);
@@ -7351,7 +7351,7 @@ class RocketbrainWorkbench {
 	/** Query consoles and table data stand below their data source, not in the folder Rocketbrain keeps them in. */
 	private databasePath(resource: URI | undefined): string[] | undefined {
 		// The editor of a definition names its place itself; one without a data source has no place to show.
-		if (resource?.scheme === 'rocketbrain-object-source') return resource.query?.startsWith('rbDdlProfile=') && /^\/Database\/[^/]+\/[^/]+\/(?:tables|views|triggers|routines)\/[^/]+$/.test(resource.path) ? resource.path.slice(1).split('/') : [];
+		if (resource?.scheme === 'rocketbrain-object-source' || resource?.scheme === 'rocketbrain-object-edit') return resource.query?.startsWith('rbDdlProfile=') && /^\/Database\/[^/]+\/[^/]+\/(?:tables|views|triggers|routines)\/[^/]+$/.test(resource.path) ? resource.path.slice(1).split('/') : [];
 		if (resource?.scheme === 'webview-panel') {
 			try {
 				const path = JSON.parse(String(this.context.getContextKeyValue('rocketbrain.navigationPath') ?? '[]'));
@@ -7530,7 +7530,7 @@ class RocketbrainWorkbench {
 		const row = this.navigationRow, resource = row ? row.uri : this.editors.activeEditor?.resource, names = row ? undefined : this.databasePath(resource);
 		const run = (work: () => unknown) => () => void Promise.resolve().then(work).catch(error => this.notifications.error(error));
 		if (row?.path || names && names[0] !== 'Database Consoles') {
-			const path = row?.path ?? navigationTreePath(this.databaseTreeRows(), names!.slice(1)), current = path?.at(-1), isDefinition = resource?.scheme === 'rocketbrain-object-source';
+			const path = row?.path ?? navigationTreePath(this.databaseTreeRows(), names!.slice(1)), current = path?.at(-1), isDefinition = resource?.scheme === 'rocketbrain-object-source' || resource?.scheme === 'rocketbrain-object-edit';
 			const rows: readonly ITreeItem[] = (path && path.length > 1 ? path[path.length - 2].children : current ? this.databaseTreeRows() : undefined) ?? [];
 			return rows.map(item => ({ label: navigationRowName(item), icon: item.themeIcon?.id, isCurrent: item === current, run: run(async () => {
 				const command = navigationRowCommand(item, isDefinition), tree = this.databaseTreeView();
@@ -7657,6 +7657,17 @@ class RocketbrainWorkbench {
 	}
 
 	private installSqlConsoleToolbar(window: Window): void {
+		// Editable SQLite definitions are virtual files, so the text-resource
+		// tab label used by the other object definitions does not apply.
+		const nameDefinition = () => {
+			const editor = this.editors.activeEditor, uri = editor?.resource;
+			if (uri?.scheme !== 'rocketbrain-object-edit' || !uri.query.startsWith('rbDdlProfile=')) return;
+			const name = uri.path.split('/').at(-1), profile = uri.query.slice('rbDdlProfile='.length);
+			if (name && profile) (editor as { setPreferredName?(name: string): void }).setPreferredName?.(uri.fragment.endsWith('.plain') ? name : `${name} [${profile}]`);
+		};
+		const labels = this.editors.onDidActiveEditorChange?.(nameDefinition);
+		if (labels) this.disposables.add(labels);
+		nameDefinition();
 		this.sqlConsoleToolbarController = createSqlConsoleToolbar({
 			root: this.root,
 			window,

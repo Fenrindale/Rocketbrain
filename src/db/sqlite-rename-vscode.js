@@ -6,7 +6,7 @@ const { randomUUID } = require('node:crypto');
 const { placeReader } = require('./sql-usages-vscode');
 const { renameUsages, definitionUsages, textUsages, projected, UnreadSql } = require('./sqlite-rename-usages');
 const { objectScript } = require('./sql-object-scope');
-const { createSqliteSource } = require('./live/sqlite-source');
+const { createSqliteSource, sqliteFileId } = require('./live/sqlite-source');
 const { findScopeList } = require('../find-in-files-vscode');
 
 const MAX_FILES = 500, MAX_FILE = 256 * 1024, MAX_BYTES = 8 * 1024 * 1024, MAX_PLACES = 2000;
@@ -17,15 +17,10 @@ const rangeKey = ({ uri, line, column, endLine, endColumn }) => JSON.stringify([
 const cancelled = { state: 'cancelled' };
 const scheme = 'rocketbrain-sqlite-rename';
 
-async function identity(file) {
-  const info = await fs.stat(file, { bigint: true });
-  return `${info.dev}:${info.ino}:${info.birthtimeNs}`;
-}
-
 // Search the current schema read-only, even when the explorer is showing its last known copy.
 async function schemaOf(source, loaded = false, signal) {
   const file = source.item.route().file;
-  const id = await identity(file), connection = await createSqliteSource({ file }).connect({ readOnly: true, signal });
+  const id = await sqliteFileId(file), connection = await createSqliteSource({ file }).connect({ readOnly: true, signal });
   try {
     // Keep the definition text, schema cookie and catalog in the same snapshot.
     const query = async sql => (await connection.run(sql, { signal, maxRows: MAX_FILES, maxBytes: MAX_BYTES, timeoutMs: 30000 })).results[0];
@@ -35,7 +30,7 @@ async function schemaOf(source, loaded = false, signal) {
     const objects = outline.schemas.find(schema => schema.name === 'main')?.objects;
     const definitions = loaded ? await query("SELECT type, name, sql FROM main.sqlite_schema WHERE type IN ('view', 'trigger') AND sql IS NOT NULL ORDER BY type, name") : undefined;
     if (definitions?.truncated || definitions?.cut?.length) throw Error('Too many or oversized SQLite definitions. Narrow the search.');
-    if (!objects || id !== await identity(file)) throw Error('The SQLite file changed. Refresh Database Explorer.');
+    if (!objects || id !== await sqliteFileId(file)) throw Error('The SQLite file changed. Refresh Database Explorer.');
     const catalog = { database: 'main', dialect: 'sqlite', tables: objects.filter(row => row.kind !== 'view'), views: objects.filter(row => row.kind === 'view') };
     const shape = JSON.stringify([version, objects.map(row => [row.name, row.kind, row.columns.map(item => item.name)])]);
     return { catalog, id, shape, version, definitions: definitions?.rows ?? [] };
@@ -246,7 +241,7 @@ function createSqliteRename(vscode, database, { execute, withProgress, subscript
       guard: () => assertCurrent(source),
       async checkSqlite(connection, signal) {
         const version = (await connection.run('PRAGMA main.schema_version', { signal })).results[0].rows[0][0];
-        if (version !== plan.schema.version || await identity(source.item.route().file) !== plan.schema.id)
+        if (version !== plan.schema.version || await sqliteFileId(source.item.route().file) !== plan.schema.id)
           throw Error('The SQLite schema changed. Start Rename again.');
       }
     });

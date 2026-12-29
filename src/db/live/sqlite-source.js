@@ -2,6 +2,12 @@
 
 const { openSqliteConnection } = require('./sqlite-connection');
 const { pathToFileURL } = require('node:url');
+const fs = require('node:fs/promises');
+
+async function sqliteFileId(file) {
+  const info = await fs.stat(file, { bigint: true });
+  return `${info.dev}:${info.ino}:${info.birthtimeNs}`;
+}
 
 /** A SQLite file as the source of consoles. Every console opens the file in a process of its own. */
 function createSqliteSource({ file, existing = false, open = openSqliteConnection }) {
@@ -13,7 +19,7 @@ function createSqliteSource({ file, existing = false, open = openSqliteConnectio
 
 // Keep the last check of a reviewed schema and its DDL on one connection.
 // A console would be able to reconnect after losing the write lock.
-async function changeSqliteSchema(source, statements, { checkSqlite, guard, signal }) {
+async function changeSqliteSchema(source, statements, { checkSqlite, verifySqlite, guard, signal, single }) {
   let connection;
   try {
     guard();
@@ -23,8 +29,9 @@ async function changeSqliteSchema(source, statements, { checkSqlite, guard, sign
     for (const sql of statements) {
       guard();
       signal.throwIfAborted();
-      await connection.run(sql, { signal });
+      await connection.run(sql, { signal, single });
     }
+    if (verifySqlite) await verifySqlite(connection, signal);
     guard();
     signal.throwIfAborted();
     await connection.commit();
@@ -35,4 +42,4 @@ async function changeSqliteSchema(source, statements, { checkSqlite, guard, sign
   } finally { await connection?.close(); }
 }
 
-module.exports = { createSqliteSource, changeSqliteSchema };
+module.exports = { createSqliteSource, changeSqliteSchema, sqliteFileId };

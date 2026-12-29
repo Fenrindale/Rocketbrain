@@ -10000,6 +10000,9 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-dbd-preview-open:hover { background: var(--vscode-toolbar-hoverBackground); }
 .monaco-workbench.rb-workbench .rb-dbd-preview { box-sizing: border-box; flex: none; width: 100%; height: 127px; padding: 6px 9px; resize: none; color: var(--vscode-editor-foreground); background: var(--vscode-editor-background); border: 1px solid var(--vscode-panel-border, var(--rb-border)); font-family: var(--vscode-editor-font-family, Consolas, monospace); font-size: var(--vscode-editor-font-size, 13px); line-height: 1.5; }
 .monaco-workbench.rb-workbench .rb-dbd-rename .rb-dbd-preview { height: 61px; }
+.monaco-workbench.rb-workbench .rb-dbd-migration .rb-dbd-preview { height: 156px; }
+.monaco-workbench.rb-workbench .rb-dbd-migration-actions { display: flex; }
+.monaco-workbench.rb-workbench .rb-dbd-migration-actions button:disabled { opacity: .5; cursor: default; }
 .monaco-workbench.rb-workbench .rb-dbd-stacked { flex-direction: column; align-items: stretch; }
 .monaco-workbench.rb-workbench .rb-dbd-stacked > .rb-dialog-input { flex: none; }
 .monaco-workbench.rb-workbench .rb-dbd-rename-options { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; }

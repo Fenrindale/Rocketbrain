@@ -5,7 +5,8 @@ const { targetOf, targetsOf, tablesOf, outermost, dependentsFirst, namesOf, drop
 const { sourcesOf } = require('./front-source');
 const { defaultOf, isReadOnly } = require('./kept-rows');
 const { driverDetail, unread } = require('./engine-tree');
-const { readOutline, readScript, readTable, readDefinition } = require('./sqlite-profile-tree');
+const { readOutline, readScript, readTable } = require('./sqlite-profile-tree');
+const { sqliteObjectSource } = require('./sqlite-object-editor-vscode');
 const { createTableEditor, sqliteTableModel } = require('./table-editor-vscode');
 const { codeStyleOf, nameTemplates } = require('./sql-code-style');
 const { createDataTransfer } = require('./data-transfer-vscode');
@@ -691,7 +692,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
   function sqliteDefinition({ id, name: source, item }, { kind, name, table, tableKind }) {
     const place = table ? { kind, name } : undefined, own = place ? table : name;
     return { key: 'sqlite:' + id, object: { schema: 'main', name: own, kind: 'table' }, source, alive: () => live().find(id)?.revision === item.revision,
-      read: async () => ({ ...await readDefinition(item.route().file, own, { ...place && { place } }), dialect: 'sqlite' }),
+      ...sqliteObjectSource(live(), id, item.revision, item.route().file, own, { ...place && { place } }),
       openData: () => live().openTable(item, { name: own, schema: 'main', kind: place ? tableKind : kind }) };
   }
   /** Where the definition of a table, view or column stands that a console or a file of a live data source names, as Find Usages names it. Undefined for another file. */

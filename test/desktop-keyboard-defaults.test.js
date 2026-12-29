@@ -1445,6 +1445,10 @@ test('each key of a tool window shows the window first and hides it from there, 
     assert.deepEqual(answering(rules, 'alt+8', { ...page, 'rocketbrain.panelWebviewFocus': false, inputFocus: true, editorTextFocus: true, activePanel: 'workbench.view.extension.rocketbrain-query-panel' }), ['rocketbrain.showDatabaseOutput']);
     // Commit… keeps its own key, which ticks the changes and goes to the message.
     for (const mode of [java, database]) assert.deepEqual(answering(rules, 'ctrl+k', { ...mode, inputFocus: true, editorTextFocus: true }), ['rocketbrain.vcs.commit.show']);
+    const ddl = { ...database, inputFocus: true, editorTextFocus: true, editorLangId: 'sql', resourceScheme: 'rocketbrain-object-edit', 'rocketbrain.db.objectChanged': true };
+    assert.deepEqual(answering(rules, 'ctrl+k', ddl), ['rocketbrain.db.submitObjectSource']);
+    assert.deepEqual(answering(rules, 'ctrl+k', { ...ddl, 'rocketbrain.db.objectChanged': false }), []);
+    assert.deepEqual(answering(rules, 'ctrl+k', { ...ddl, isWorkspaceTrusted: false }), []);
     // Alt+0 is our Commit window in the Database mode too, not the Source Control view of Code OSS.
     assert.equal(rules.some(item => item.command === 'workbench.view.scm'), false);
   }

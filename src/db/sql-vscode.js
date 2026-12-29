@@ -51,7 +51,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     const rule=resolutionScopes.selectScope(folder.uri.fsPath,document.uri.fsPath,rules);
     return rule&&{folder:folder.uri.fsPath,rule};
   }
-  const analysisOnly=document=>Boolean(document&&(document.uri.scheme===overlaySourceScheme||
+  const analysisOnly=document=>Boolean(document&&(document.uri.scheme===overlaySourceScheme||document.uri.scheme==='rocketbrain-object-edit'||
     ddlPreviews.get(document.uri.toString())?.type==='overlay'));
   const virtualActive=document=>analysisOnly(document)||ddlPreviews.has(document.uri.toString())||
     vscode.workspace.isTrusted&&Boolean(configuredScope(document));

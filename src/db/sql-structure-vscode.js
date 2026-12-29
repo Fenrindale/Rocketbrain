@@ -36,7 +36,8 @@ function registerSqlStructure(vscode, getOptions, { dialectOf, globalState, onDi
   let inPopup = stored(POPUP_KEY, group => group === 'ddl'), inWindow = stored(WINDOW_KEY, () => true), provider, disposed = false;
 
   function optionsOf(document) {
-    const known = getOptions?.() ?? undefined, own = OWN_DIALECT[document.languageId] ?? dialectOf?.(document) ?? dialects?.dialectIdFor(document.uri);
+    const known = getOptions?.() ?? undefined, own = document.uri.scheme === 'rocketbrain-object-edit' ? 'sqlite' :
+      OWN_DIALECT[document.languageId] ?? dialectOf?.(document) ?? dialects?.dialectIdFor(document.uri);
     // A file without a dialect is generic SQL. The word DELIMITER belongs to the clients of MySQL alone.
     const dialect = own ?? (document.uri.scheme !== 'file' && document.languageId === 'sql' ? known?.dialect ?? 'mysql' : /^[ \t]*delimiter[ \t]+\S/imu.test(document.getText()) ? 'mysql' : 'generic');
     return { dialect, ansiQuotes: known?.sqlMode?.some?.(mode => /^ANSI(?:_QUOTES)?$/iu.test(mode)) === true };
@@ -52,7 +53,7 @@ function registerSqlStructure(vscode, getOptions, { dialectOf, globalState, onDi
     }
     let entries = step.value;
     // The text of one object is one definition, whatever stands in it.
-    if (document.uri.scheme === OBJECT_SCHEME && entries[0]?.group === 'ddl') entries = [{ ...entries[0], end: text.trimEnd().length }];
+    if ([OBJECT_SCHEME, 'rocketbrain-object-edit'].includes(document.uri.scheme) && entries[0]?.group === 'ddl') entries = [{ ...entries[0], end: text.trimEnd().length }];
     kept.set(document, { version, key, entries }); return entries;
   }
 
