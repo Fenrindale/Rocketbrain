@@ -213,6 +213,7 @@ test('Data Sources and Drivers sets one up: a draft until Apply, with its files,
 test('the page of a DDL data source has the parts of DataGrip in its order, and hands every change on', async t => {
   const { readFileSync } = require('node:fs'), { buildSync } = require('esbuild'), { browserRuntime } = require('./helpers/browser-runtime');
   const folder = path.join(__dirname, '..', 'desktop', 'workbench'), runtime = browserRuntime();
+  if (runtime.skip) return t.skip(runtime.skip);
   const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
   t.after(() => browser.close());
   const tab = await browser.newPage({ viewport: { width: 700, height: 640 } });
