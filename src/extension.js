@@ -178,6 +178,8 @@ async function activate(context) {
   if (oracleDebugger) context.subscriptions.push(oracleDebugger);
   const embeddedLanguage = require('./db/embedded-language-vscode').registerEmbeddedLanguage(vscode, { catalogSnapshot: database.catalogSnapshot });
   context.subscriptions.push(embeddedLanguage);
+  if (desktop) context.subscriptions.push(require('./injection/java-vscode').registerJavaLanguages(vscode,
+    { embeddedLanguage, catalogSnapshot: database.catalogSnapshot }));
   const dbConnections=require('./db/connection-profiles-vscode').registerConnectionProfiles(context,vscode,
     {database,desktop,jdbc,sqlite,duckdb,contents:activeSourceContents,profileState,globalProfileState,getJavaHome,sources:jdbcSources,getMode:()=>workspaceMode});activeDbConnections=dbConnections;
   database.attachSavedConnectionTree(dbConnections.tree);

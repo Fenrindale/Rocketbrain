@@ -111,6 +111,34 @@ test('the dialect and data source buttons ask the extension for their lists unde
   assert.equal(asked.popup, 'listbox');
 });
 
+test('the untitled language list opens at the caret and Escape clears the filter before closing', async t => {
+  const tab = await page(t, 'rocketbrainNewElement');
+  await tab.evaluate(rows => {
+    const root = document.querySelector('.monaco-workbench');
+    const host = { root, element: (tag, name) => { const item = document.createElement(tag); item.className = name; return item; } };
+    window.show = () => { window.answer = 'pending'; void made.showNewListPopup(host, {
+      title: 'Inject language or reference', width: 420, caret: true, untitled: true, speedSearch: true, at: { x: 220, y: 140 }, rows
+    }).then(answer => { window.answer = answer ?? 'closed'; }); };
+    show();
+  }, require('../src/injection/java-languages').languages);
+  const title = tab.locator('.rb-new-title'), rows = tab.getByRole('option');
+  assert.equal(await title.isVisible(), false);
+  const { x, y, width } = await tab.locator('.rb-new-popup').boundingBox();
+  assert.deepEqual([x, y, width], [220, 140, 420]);
+  await tab.keyboard.type('reg');
+  assert.equal(await title.innerText(), 'reg');
+  assert.deepEqual(await rows.allTextContents(), ['RegExp (Regular expression)']);
+  await tab.keyboard.press('Escape');
+  assert.equal(await title.isVisible(), false);
+  assert.equal(await rows.count(), 3);
+  await tab.keyboard.press('Escape');
+  assert.equal(await tab.evaluate(() => answer), 'closed');
+  await tab.evaluate(() => show());
+  await tab.keyboard.type('json');
+  await tab.keyboard.press('Enter');
+  assert.equal(await tab.evaluate(() => answer), 'JSON');
+});
+
 test('the dialect list opens untitled at the point it is given, with a line after its first row and before SQL Dialects…', async t => {
   const tab = await page(t, 'rocketbrainNewElement');
   await tab.evaluate(rows => {

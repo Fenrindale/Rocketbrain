@@ -12,10 +12,11 @@ const javaLanguages = new Set(['sql', 'json', 'regex', 'html']);
 const mapperStatements = new Set(['select', 'insert', 'update', 'delete', 'sql']);
 const unicodeWarning = 'Java Unicode pre-lexing escapes are not fully modeled';
 
-function validateValue(text, language) {
+function validateValue(text, language, draft = false) {
   if (typeof text !== 'string' || !text.isWellFormed() || text.length > limit || text.includes('\0')) {
     throw Error('Use text up to 16,384 characters without NUL or unpaired surrogates.');
   }
+  if (draft) return;
   if (['sql', 'json'].includes(language) && !text.trim()) throw Error('Enter a nonempty SQL or JSON fragment.');
   if (language === 'json') {
     try { JSON.parse(text); }
@@ -80,7 +81,7 @@ function sqlSnippet(text, offset, sqlMode) {
   return { start: token.start, end: token.end, kind: 'sql-literal', text: decoded, sqlMode: [...sqlMode].sort() };
 }
 
-function inspectEmbedded(hostLanguage, language, text, offset, sqlMode) {
+function inspectEmbedded(hostLanguage, language, text, offset, sqlMode, { javaDraft = false } = {}) {
   if (typeof text !== 'string' || Buffer.byteLength(text) > 1024 * 1024 || !Number.isInteger(offset) || offset < 0 || offset >= text.length) {
     throw Error('Open a supported source of up to one MiB and place the cursor inside its fragment.');
   }
@@ -89,7 +90,9 @@ function inspectEmbedded(hostLanguage, language, text, offset, sqlMode) {
   else if (hostLanguage === 'xml' && language === 'sql') snippet = mapperSnippet(text, offset);
   else if (hostLanguage === 'sql' && language === 'json') snippet = sqlSnippet(text, offset, sqlMode);
   else throw Error('Choose a supported Java, MyBatis or SQL fragment.');
-  validateValue(snippet.text, language);
+  // Edit Fragment can start in an unfinished Java literal. replacementFor
+  // always validates the complete value before producing the review edit.
+  validateValue(snippet.text, language, hostLanguage === 'java' && javaDraft);
   return { ...snippet, hostLanguage, language, original: text.slice(snippet.start, snippet.end) };
 }
 

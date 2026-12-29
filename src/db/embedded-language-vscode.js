@@ -39,28 +39,28 @@ function registerEmbeddedLanguage(vscode, { catalogSnapshot }) {
       throw Error('The original source changed or closed. Open its embedded fragment again.');
     }
     const current = inspectEmbedded(source.languageId, snippet.language, source.getText(), position,
-      source.languageId === 'sql' ? sqlMode() : undefined);
+      source.languageId === 'sql' ? sqlMode() : undefined, { javaDraft: session.javaDraft });
     if (current.start !== snippet.start || current.end !== snippet.end || current.original !== snippet.original ||
         JSON.stringify(current.sqlMode) !== JSON.stringify(snippet.sqlMode)) {
       throw Error('The host range or database SQL mode changed. Open the embedded fragment again.');
     }
   }
 
-  async function open(source, position, language) {
+  async function open(source, position, language, { javaDraft = false } = {}) {
     guard();
     if (!validSource(source) || source.isClosed) throw Error('Open a Java, mapper XML, or SQL source file in this workspace.');
     if (sessions.size >= 12) throw Error('Close unused embedded editors before opening a new one.');
     const offset = source.offsetAt(position);
     const snippet = inspectEmbedded(source.languageId, language, source.getText(), offset,
-      source.languageId === 'sql' ? sqlMode() : undefined);
-    const session = { source, snippet, position: offset, version: source.version };
+      source.languageId === 'sql' ? sqlMode() : undefined, { javaDraft });
+    const session = { source, snippet, position: offset, version: source.version, javaDraft };
     const document = await vscode.workspace.openTextDocument({ language: projectionMode(language), content: snippet.text });
     if (document.getText() !== snippet.text) throw Error('The editor could not preserve the fragment’s original line endings.');
     unchanged(session);
     if (sessions.size >= 12) throw Error('Close unused embedded editors before opening a new one.');
     sessions.set(document.uri.toString(), { ...session, document });
     const index = source.languageId === 'java' ? snippet.ends.findIndex(end => end > offset) : -1;
-    const cursor = document.positionAt(index >= 0 ? index : 0);
+    const cursor = document.positionAt(index >= 0 ? index : source.languageId === 'java' ? snippet.text.length : 0);
     await vscode.window.showTextDocument(document, { viewColumn: vscode.ViewColumn.Beside, preview: false,
       selection: new vscode.Range(cursor, cursor) });
     return document;

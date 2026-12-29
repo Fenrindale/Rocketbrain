@@ -1,6 +1,6 @@
 'use strict';
 
-const { lexJava, parseJavaFile, literal, rangeAt } = require('../spring/java');
+const { lexJava, parseJavaTokens, literal, rangeAt } = require('../spring/java');
 const { decodeExpression } = require('../jpa/literals');
 
 const nativeQuery = 'org.springframework.data.jpa.repository.Query';
@@ -100,18 +100,30 @@ function receiverType(tokens, receiverIndex, method, type) {
 }
 
 function scanJavaSql(text) {
-  const lexed = lexJava(text), { tokens } = lexed, fragments = [], unknown = [], claimed = new Set();
+  return scan(text, lexJava(text), false);
+}
+
+// A typed JDBC argument can be completed before its first keyword is whole.
+// Rename and Find Usages always need the full heading and their own scan.
+function javaSqlLiterals(text, lexed) {
+  return scan(text, lexed, true).fragments;
+}
+
+function scan(text, lexed, editing) {
+  const { tokens } = lexed, fragments = [], unknown = [], claimed = new Set();
   const range = (start, end) => rangeAt(text, start, end);
-  const report = (code, reason, start, end) => unknown.push({ code, reason, ...(Number.isInteger(start) && { start, end, range: range(start, end) }) });
+  const report = (code, reason, start, end) => {
+    if (!editing) unknown.push({ code, reason, ...(Number.isInteger(start) && { start, end, range: range(start, end) }) });
+  };
   const relevant = tokens.some(token => token.kind === 'id' && (candidateCalls.has(token.text) || ['Query', 'NativeQuery', 'NamedNativeQuery', 'NamedNativeQueries'].includes(token.text)) ||
-    ['string', 'text-block'].includes(token.kind) && sqlHead.test(decodeExpression([token])?.text || ''));
+    !editing && ['string', 'text-block'].includes(token.kind) && sqlHead.test(decodeExpression([token])?.text || ''));
   if (!relevant) return { fragments, unknown };
   const topology = matches(tokens);
   if (!topology || activeUnicode.test(text) || /\r(?!\n)/.test(text) || lexed.issues.some(issue => !issue.startsWith('Java Unicode pre-lexing'))) {
     report('java-source-uncertain', 'Java lexical boundaries are uncertain; these strings were not bound.');
     return { fragments, unknown };
   }
-  const file = parseJavaFile({ text, uri: 'java-source' });
+  const file = parseJavaTokens({ text, uri: 'java-source' }, lexed);
   const contexts = enclosingTypes(file, tokens, topology);
   let count = 0;
   function claim(parts) {
@@ -125,7 +137,7 @@ function scanJavaSql(text) {
     }
     if (unresolved) { report('java-receiver-uncertain', unresolved, start, end); return; }
     const decoded = decodeExpression(parts);
-    if (!decoded?.text || !decoded.text.isWellFormed() || decoded.text.includes('\0')) {
+    if (!decoded || !editing && !decoded.text || !decoded.text.isWellFormed() || decoded.text.includes('\0')) {
       report('java-sql-dynamic', 'The SQL argument is not one bounded literal or an all-literal concatenation.', start, end);
       return;
     }
@@ -133,11 +145,12 @@ function scanJavaSql(text) {
       report('java-sql-interpolation', 'The SQL contains an expression or template placeholder.', start, end);
       return;
     }
-    if (!sqlHead.test(decoded.text)) {
+    if (!editing && !sqlHead.test(decoded.text)) {
       report('java-sql-form', 'This fragment has no supported SQL statement heading.', start, end);
       return;
     }
-    fragments.push({ ...decoded, start, end, origin });
+    fragments.push({ ...decoded, start, end, origin,
+      ...editing && { literals: parts.filter(token => token.kind === 'string' || token.kind === 'text-block') } });
   }
   function annotations(items) {
     for (const annotation of items) {
@@ -170,12 +183,13 @@ function scanJavaSql(text) {
     const type = method && topology.inside.get(index) === method.body ? receiverType(tokens, index - 2, method, context.type) : undefined;
     if (receivers.get(type)?.has(token.text)) {
       add(parts, nativeMethod(token.text) ? 'entity-manager-native-query' : 'spring-jdbc-sql', token.start, tokens[close].end);
-    } else if (nativeMethod(token.text) || parts.some(part => ['string', 'text-block'].includes(part.kind) &&
-      sqlHead.test(decodeExpression([part])?.text || ''))) {
+    } else if (!editing && (nativeMethod(token.text) || parts.some(part => ['string', 'text-block'].includes(part.kind) &&
+      sqlHead.test(decodeExpression([part])?.text || '')))) {
       add(parts, 'unbound-java-query-call', token.start, tokens[close].end,
         'The call receiver is outside the proven Spring JDBC or JPA declaration scope.');
     }
   }
+  if (editing) return { fragments, unknown };
   for (const token of tokens) {
     if (unknown.length >= 128) break;
     if (!claimed.has(token.start) && ['string', 'text-block'].includes(token.kind) && sqlHead.test(decodeExpression([token])?.text || '')) {
@@ -194,4 +208,4 @@ function javaSourceSpan(fragment, start, end) {
   return { start: first, end: last };
 }
 
-module.exports = { scanJavaSql, javaSourceSpan };
+module.exports = { scanJavaSql, javaSqlLiterals, javaSourceSpan };

@@ -13,11 +13,11 @@ export interface NewElementHost {
 export interface NewListRow { id: string; label: string; icon?: string; shortcut?: string; disabled?: boolean; separator?: boolean; rows?: NewListRow[] }
 // height: the most the list shows before it scrolls, for a long list such as Choose File Type.
 // at: the window point of the popup's top left, under the toolbar button that opened it. untitled: no title line; the title names the
-// list for screen readers and letters do nothing, as in the dialect list of the SQL file toolbar (docs/desktop-04970-sql-structure.md).
+// list for screen readers. Only speedSearch allows typing in an untitled list, as in Inject language or reference.
 // caret: under the caret of the active editor, as Execute asked for a data source there (docs/desktop-04160-execute-asks-data-source.md).
 export interface NewListRequest {
 	title: string; search?: string; rows: NewListRow[]; width?: number; center?: boolean; scroll?: boolean; height?: number;
-	at?: { x: number; y: number }; untitled?: boolean; caret?: boolean;
+	at?: { x: number; y: number }; untitled?: boolean; caret?: boolean; speedSearch?: boolean;
 }
 export interface NewNameKind { label: string; icon?: string; value?: string }
 export interface NewNameRequest {
@@ -31,6 +31,7 @@ export function validNewList(request: NewListRequest): boolean {
 	return Boolean(request) && newElementText(request.title) && Array.isArray(request.rows) && request.rows.length > 0 && request.rows.length <= 200 &&
 		(request.at === undefined || Boolean(request.at) && Number.isFinite(request.at.x) && Number.isFinite(request.at.y)) &&
 		(request.caret === undefined || typeof request.caret === 'boolean') &&
+		(request.speedSearch === undefined || typeof request.speedSearch === 'boolean') &&
 		request.rows.every(row => row && newElementText(row.id) && newElementText(row.label) && (row.rows === undefined || Array.isArray(row.rows) &&
 			row.rows.length > 0 && row.rows.length <= 200 && row.rows.every(inner => inner && newElementText(inner.id) && newElementText(inner.label) && inner.rows === undefined)));
 }
@@ -165,7 +166,7 @@ export function showNewListPopup(host: NewElementHost, request: NewListRequest):
 			selectInner(0);
 			sub.focus();
 		};
-		const isTyped = !field && request.untitled !== true;
+		const isTyped = !field && (request.untitled !== true || request.speedSearch === true);
 		const take = () => { const row = rows[selected]?.row; if (row?.rows) openInner(); else if (row && !row.disabled) finish(row.id); };
 		// Typing narrows the list to the rows with the typed text; without a search field the title gives way to it, as a speed search does.
 		const render = () => {
@@ -191,7 +192,7 @@ export function showNewListPopup(host: NewElementHost, request: NewListRequest):
 				return { row, element };
 			});
 			if (!rows.length) { const empty = host.element('div', 'rb-new-empty'); empty.textContent = 'Nothing found'; list.append(empty); focused.removeAttribute('aria-activedescendant'); }
-			if (!field) { heading.textContent = query ? query : request.title; heading.classList.toggle('rb-new-typed', Boolean(query)); }
+			if (!field) { heading.hidden = !query && request.untitled === true; heading.textContent = query ? query : request.title; heading.classList.toggle('rb-new-typed', Boolean(query)); }
 			selected = 0; select(0);
 		};
 		popup.addEventListener('keydown', event => {
