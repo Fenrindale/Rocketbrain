@@ -11,6 +11,8 @@ const { createWorkbench } = require('./support/desktop-workbench-harness.js');
 const flush = () => new Promise(resolve => setImmediate(resolve));
 // The editor's terminal settings with their Code OSS defaults, and the name of a new session.
 const defaults = () => new Map([['terminal.integrated.cwd', undefined], ['terminal.integrated.fontSize', 14],
+  ['terminal.integrated.fontFamily', ''], ['editor.fontFamily', 'Consolas, "Courier New", monospace'],
+  ['accessibility.signals.terminalBell', { sound: 'on', announcement: 'auto' }], ['rocketbrain.terminal.closeSessionWhenItEnds', true],
   ['terminal.integrated.lineHeight', 1], ['terminal.integrated.defaultProfile.windows', null], ['rocketbrain.terminal.defaultTabName', 'Local'],
   ['terminal.integrated.minimumContrastRatio', 4.5], ['terminal.integrated.copyOnSelection', false],
   ['terminal.integrated.middleClickBehavior', 'default'], ['terminal.integrated.sendKeybindingsToShell', false],
@@ -48,10 +50,11 @@ test('Tools > Terminal has the originals\' groups and rows, with the rows Rocket
   assert.equal(java.control('Terminal engine:').value, 'reworked');
   assert.deepEqual(java.control('Terminal engine:').children.map(option => option.textContent), ['Reworked', 'Classic']);
   for (const label of ['Terminal engine:', 'Show a completion popup as you type:', 'Show completion popup with:', 'Insert suggestion with:',
-    'Environment variables:', 'Font:', 'Fallback:', 'Column width:', 'Use application title as tab name:', 'Show separators between executed commands',
-    'Audible bell', 'Close session when it ends', 'Mouse reporting', 'Move focus to the Editor with:', 'Highlight hyperlinks',
+    'Environment variables:', 'Column width:', 'Use application title as tab name:', 'Show separators between executed commands',
+    'Mouse reporting', 'Move focus to the Editor with:', 'Highlight hyperlinks',
     'Add project JDK to PATH', "Add 'node_modules/.bin' from the project root to %PATH%"]) assert.equal(java.control(label).disabled, true, label);
-  for (const label of ['Start directory:', 'Size:', 'Line height:', 'Shell path:', 'Default tab name:', 'Enforce minimum contrast ratio:',
+  for (const label of ['Start directory:', 'Font:', 'Fallback:', 'Size:', 'Line height:', 'Shell path:', 'Default tab name:', 'Enforce minimum contrast ratio:',
+    'Audible bell', 'Close session when it ends',
     'Minimum contrast ratio', 'Copy to clipboard on selection', 'Paste on middle mouse button click', 'Override IDE shortcuts',
     'Shell integration', 'Cursor shape:']) assert.equal(java.control(label).disabled, false, label);
   assert.equal(java.control('Size:').value, '14');
@@ -70,6 +73,95 @@ test('Tools > Terminal has the originals\' groups and rows, with the rows Rocket
   assert.equal(database.control('Add project JDK to PATH'), undefined);
   assert.equal(database.control("Add 'node_modules/.bin' from the project root to %PATH%"), undefined);
   assert.equal(database.control('Cursor shape:').disabled, false);
+  for (const page of [database, java]) {
+    assert.equal(page.control('Font:').value, 'Consolas');
+    assert.equal(page.control('Fallback:').value, 'Courier New');
+    assert.equal(page.control('Audible bell').checked, true);
+    assert.equal(page.control('Close session when it ends').checked, true);
+  }
+});
+
+test('Tools > Terminal edits both families together, leaves later choices alone and restores inheritance on undo', async () => {
+  const key = 'terminal.integrated.fontFamily';
+  const page = await open('datagrip', { [key]: "'My Font', Fallback, 'Backup', monospace" });
+  assert.equal(page.control('Font:').value, 'My Font');
+  assert.equal(page.control('Fallback:').value, 'Fallback');
+  page.change(page.control('Font:'), 'Consolas');
+  page.change(page.control('Fallback:'), 'Courier New');
+  assert.equal(page.writes.length, 0);
+  await page.apply();
+  assert.deepEqual(page.writes, [[key, '"Consolas", "Courier New", \'Backup\', monospace', 2]]);
+  const inherited = await open('intellij');
+  inherited.change(inherited.control('Fallback:'), 'Consolas');
+  inherited.change(inherited.control('Fallback:'), 'Courier New');
+  assert.equal(inherited.button('Apply').disabled, true);
+  inherited.change(inherited.control('Fallback:'), 'Consolas');
+  await inherited.apply();
+  assert.deepEqual(inherited.writes, [[key, 'Consolas, "Consolas", monospace', 2]]);
+  const custom = await open('intellij', { [key]: '"Family, With Comma", monospace' });
+  assert.equal(custom.control('Font:').disabled, true);
+  assert.equal(custom.control('Fallback:').disabled, true);
+});
+
+test('Audible bell changes sound alone and Close session uses the application setting in both modes', async () => {
+  const bell = 'accessibility.signals.terminalBell', close = 'rocketbrain.terminal.closeSessionWhenItEnds';
+  for (const mode of ['intellij', 'datagrip']) {
+    const stored = { [bell]: { sound: 'auto', announcement: 'off' }, [close]: false };
+    const page = await open(mode, stored);
+    assert.equal(page.control('Audible bell').checked, false);
+    page.change(page.control('Close session when it ends'), true);
+    page.change(page.control('Audible bell'), true);
+    assert.deepEqual(page.writes, []);
+    await page.apply();
+    assert.deepEqual(JSON.parse(JSON.stringify(page.writes)), [[close, true, 2], [bell, { sound: 'on', announcement: 'off' }, 2]]);
+    page.change(page.control('Audible bell'), false);
+    await page.apply();
+    assert.deepEqual(JSON.parse(JSON.stringify(page.writes.at(-1))), [bell, { sound: 'off', announcement: 'off' }, 2]);
+    const cancel = await open(mode, stored);
+    cancel.change(cancel.control('Audible bell'), true);
+    cancel.change(cancel.control('Close session when it ends'), true);
+    cancel.button('Cancel').click();
+    assert.deepEqual(cancel.writes, []);
+  }
+});
+
+const checkout = process.env.ROCKETBRAIN_CODEOSS_SOURCE;
+test('the pinned terminal keeps finished interactive sessions, including after a late view attachment', { skip: !checkout }, () => {
+  const patch = require('../desktop/exit-question.cjs'), esbuild = require('esbuild');
+  const src = patch.patchInstance(require('node:fs').readFileSync(require('node:path').join(checkout, patch.instancePath), 'utf8'));
+  esbuild.transformSync(src, { loader: 'ts', tsconfigRaw: { compilerOptions: { experimentalDecorators: true } } });
+  const body = src.match(/const config = this\.shellLaunchConfig;\n\t\tthis\._keepFinishedSession = [\s\S]*?const waitOnExit = [^\n]+/)[0];
+  const exit = new Function('TerminalLocation', 'ProcessState', esbuild.transformSync(body, { loader: 'ts' }).code + '\nreturn waitOnExit;');
+  const states = { KilledByUser: 2, KilledDuringLaunch: 3 };
+  const run = (shellLaunchConfig, waitOnExit, target = 1, processState = 1, close = false) => {
+    const instance = { target, shellLaunchConfig, waitOnExit, _processManager: { processState },
+      _configurationService: { getValue(key) { assert.equal(key, 'rocketbrain.terminal.closeSessionWhenItEnds'); return close; } } };
+    const value = exit.call(instance, { Panel: 1 }, states);
+    assert.equal(instance._keepFinishedSession, value === 'Session finished.');
+    assert.equal(instance.waitOnExit, waitOnExit);
+    return value;
+  };
+  assert.equal(run({}, undefined, 1, 1, true), undefined);
+  assert.equal(run({}, undefined, 2), undefined);
+  for (const state of Object.values(states)) assert.equal(run({}, undefined, 1, state), undefined);
+  assert.equal(run({}), 'Session finished.');
+  assert.equal(run({ type: 'Local' }), 'Session finished.');
+  for (const flag of [false, true, 'custom', () => 'custom']) assert.equal(run({}, flag), flag);
+  for (const config of [{ type: 'Task' }, { hideFromUser: true }, { isFeatureTerminal: true }, { isExtensionOwnedTerminal: true },
+    { extHostTerminalId: 'test' }, { customPtyImplementation: () => {} }, { attachPersistentProcess: {} }]) {
+    assert.equal(run(config), undefined);
+  }
+  const attach = src.match(/private _attachPressAnyKeyToCloseListener[^{]+\{([\s\S]*?)\n\t\}/)[1];
+  const bind = new Function('dom', 'xterm', esbuild.transformSync(attach, { loader: 'ts' }).code);
+  let registered = 0;
+  for (const keep of [true, false]) {
+    bind.call({ _keepFinishedSession: keep }, { addDisposableListener() { registered++; } }, { textarea: {} });
+    assert.equal(registered, keep ? 0 : 1);
+  }
+  const reset = src.match(/\/\/ Clean up waitOnExit state\n([\s\S]*?)\n\t\t\tif \(reset\)/)[1];
+  const session = { _isExiting: true, _keepFinishedSession: true, _shellLaunchConfig: {} }, xterm = { raw: { options: { disableStdin: true } } };
+  new Function('xterm', reset).call(session, xterm);
+  assert.deepEqual([session._isExiting, session._keepFinishedSession, xterm.raw.options.disableStdin], [false, false, false]);
 });
 
 test('Tools > Terminal stages the editor\'s terminal settings and the session name until Apply', async () => {

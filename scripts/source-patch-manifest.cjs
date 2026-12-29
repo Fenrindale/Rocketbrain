@@ -76,6 +76,7 @@ const tracked = [
   'src/vs/workbench/contrib/debug/browser/debugService.ts',
   'src/vs/workbench/contrib/debug/common/debugModel.ts',
   'src/vs/workbench/contrib/debug/browser/debugEditorActions.ts',
+  'src/vs/workbench/contrib/terminal/browser/terminalInstance.ts',
   'src/vs/workbench/contrib/terminal/browser/terminalService.ts',
   'src/vs/workbench/contrib/webview/browser/pre/index.html',
   'src/vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.contribution.ts',

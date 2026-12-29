@@ -89,6 +89,25 @@ const terminalSha256 = '9905ecc1bab807ec1746629cecffec1a61c181944b60783460a568ad
 const terminalListener = "\t\tthis._register(_lifecycleService.onBeforeShutdown(async e => e.veto(this._onBeforeShutdown(e.reason), 'veto.terminal')));\n";
 const terminalEdits = [[terminalListener, `${terminalListener}\t\tthis._register(_lifecycleService.onShutdownVeto(() => { this._isShuttingDown = false; }));\n`]];
 
+// Tools > Terminal > Close session when it ends. The finished tab stays read-only until explicitly closed.
+// Consult the setting at exit; preserve the launch configuration (including an explicit false) across relaunches.
+const instancePath = 'src/vs/workbench/contrib/terminal/browser/terminalInstance.ts';
+const instanceSha256 = '770034af39e15411a71f87c68b973320b53b669bf28848a1247bd99a7339cdda';
+const instanceEdits = [
+  ['private _isExiting: boolean;', 'private _isExiting: boolean;\n\tprivate _keepFinishedSession = false;'],
+  ['const waitOnExit = this.waitOnExit;', `const config = this.shellLaunchConfig;
+\t\tthis._keepFinishedSession = this.waitOnExit === undefined && this.target === TerminalLocation.Panel &&
+\t\t\tthis._processManager.processState !== ProcessState.KilledByUser && this._processManager.processState !== ProcessState.KilledDuringLaunch &&
+\t\t\tconfig.type !== 'Task' && !config.isFeatureTerminal && !config.isExtensionOwnedTerminal &&
+\t\t\t!config.extHostTerminalId && !config.customPtyImplementation && !config.hideFromUser && !config.attachPersistentProcess &&
+\t\t\tthis._configurationService.getValue<boolean>('rocketbrain.terminal.closeSessionWhenItEnds') === false;
+\t\tconst waitOnExit = this._keepFinishedSession ? 'Session finished.' : this.waitOnExit;`],
+  // When the view attaches after the process exited it calls this same method again.
+  ['if (xterm.textarea && !this._pressAnyKeyToCloseListener) {', 'if (!this._keepFinishedSession && xterm.textarea && !this._pressAnyKeyToCloseListener) {'],
+  ['if (this._isExiting && this._shellLaunchConfig.waitOnExit) {', `if (this._isExiting && (this._shellLaunchConfig.waitOnExit || this._keepFinishedSession)) {
+\t\t\t\tthis._keepFinishedSession = false;`],
+];
+
 const openingPath = 'src/vs/workbench/browser/actions/workspaceCommands.ts';
 const openingSha256 = 'ebc4b2a3f48e9263dae2c2a9b87e21d4dcf98bc5a83a7de69a0b92e8d4de9aac';
 // vscode.openFolder answered the same whether the window took the folder or stayed because of a running program. Now it asks about the programs first
@@ -119,4 +138,5 @@ module.exports = { windowPath, windowEdits, patchWindow: patcher(windowPath, win
   commandPath, commandEdits, patchCommand: patcher(commandPath, commandSha256, commandEdits),
   detachedPath, detachedEdits, patchDetached: patcher(detachedPath, detachedSha256, detachedEdits),
   terminalPath, terminalEdits, patchTerminal: patcher(terminalPath, terminalSha256, terminalEdits),
+  instancePath, patchInstance: patcher(instancePath, instanceSha256, instanceEdits),
   openingPath, openingEdits, patchOpening: patcher(openingPath, openingSha256, openingEdits), patchText };

@@ -159,7 +159,8 @@ test('Settings shows what the question about a program keeps, and asks again', a
 test('Code OSS asks nothing of its own any more', () => {
   for (const [patch, name] of [[exitPatch.patchWindow, 'electron-browser/window'], [exitPatch.patchCommand, 'electron-browser/desktop.contribution'], [exitPatch.patchDetached, 'browser/auxiliaryWindowService'], [exitPatch.patchTerminal, 'browser/terminalService'], [exitPatch.patchOpening, 'browser/actions/workspaceCommands']]) assert.throws(() => patch('export class Another {}'), error => error.message.includes(`Unexpected original src/vs/workbench/`) && error.message.includes(name));
   assert.throws(() => exitPatch.patchText('export class Another {}', exitPatch.windowEdits), /missing or repeated/);
-  const patcher = fs.readFileSync(path.join(__dirname, '..', 'desktop', 'patch-workbench.cjs'), 'utf8'); assert.match(patcher, /\[exitWindowPath, patchExitWindow\], \[exitCommandPath, patchExitCommand\], \[exitDetachedPath, patchExitDetached\], \[exitTerminalPath, patchExitTerminal\], \[exitOpeningPath, patchExitOpening\]/); assert.match(patcher, /for \(const \[file, text\] of exitPatched\) fs\.writeFileSync\(file, text\);/);
+  assert.throws(() => exitPatch.patchInstance('export class Another {}'), /Unexpected original .*terminalInstance\.ts/);
+  const patcher = fs.readFileSync(path.join(__dirname, '..', 'desktop', 'patch-workbench.cjs'), 'utf8'); assert.match(patcher, /\[exitWindowPath, patchExitWindow\], \[exitCommandPath, patchExitCommand\], \[exitDetachedPath, patchExitDetached\], \[exitTerminalPath, patchExitTerminal\], \[exitOpeningPath, patchExitOpening\], \[exitInstancePath, patchExitInstance\]/); assert.match(patcher, /for \(const \[file, text\] of exitPatched\) fs\.writeFileSync\(file, text\);/);
 });
 
 const checkout = process.env.ROCKETBRAIN_CODEOSS_SOURCE, pinned = checkout && fs.existsSync(path.join(checkout, exitPatch.windowPath)) ? false : 'no checkout of the pinned Code OSS';

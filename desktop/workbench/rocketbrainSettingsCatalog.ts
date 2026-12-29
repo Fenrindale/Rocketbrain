@@ -118,6 +118,8 @@ export interface SettingField {
 	preview?: string;
 	// The select also lists the current value when it is not one of the options (a theme from elsewhere).
 	addCurrent?: boolean;
+	// The first two families of terminal.integrated.fontFamily share one draft.
+	terminalFont?: 0 | 1;
 	// The width of the value box or list in the original form, in pixels; rows that follow each other with align put their values
 	// in one column after the longest name (Editor > General: Scroll Offset).
 	width?: number; align?: boolean;
@@ -664,6 +666,28 @@ const postfixFields = (): SettingField[] => [
 // Editor > Live Templates in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-live-templates-0261.json, orig-dg/
 // settings-live-templates-0261.json): the default expand key over the template tree. Rocketbrain's live templates are accepted from
 // the completion list, so the key keeps the recorded Tab.
+// Leave an unfamiliar CSS font stack alone. For a normal list preserve quotes, order and every family after the fallback.
+export function terminalFontStack(value: unknown, editor: unknown) {
+	const saved = typeof value === 'string' ? value : '';
+	const source = saved.trim() || (typeof editor === 'string' && editor.trim()) || 'Consolas, monospace';
+	const chunks = source.split(',').map(name => name.trim());
+	const names = chunks.map(chunk => /^(['"])([^'"]+)\1$/.exec(chunk)?.[2] ?? chunk);
+	const safe = (name: string) => /^[\p{L}\p{N} _.-]{1,128}$/u.test(name) && !!name.trim();
+	const supported = names.every(safe);
+	const pair = [names[0], names[1] || 'monospace'];
+	return {
+		supported, pair,
+		change(primary: string, fallback: string): string {
+			if (!supported || !safe(primary) || !safe(fallback) || primary === pair[0] && fallback === pair[1]) return saved;
+			const result = [...chunks];
+			for (const [index, next] of [primary, fallback].entries()) {
+				if (next !== pair[index]) result[index] = /^(?:monospace|serif|sans-serif|system-ui)$/i.test(next) ? next : `"${next}"`;
+			}
+			return result.join(', ');
+		}
+	};
+}
+
 // Tools > Terminal as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-terminal-0263.json with the rows under
 // the dialog's height in -lower-0263.json, orig-dg/settings-terminal-0263.json; the Terminal engine and Cursor shape lists in
 // orig-idea/settings-terminal-engine-0263.png and -cursor-0263.png). The engine, then four groups: Command Completion, Project
@@ -686,8 +710,10 @@ const terminalFields = (): SettingField[] => {
 		{ key: 'terminal.integrated.cwd', label: 'Start directory:', kind: 'text', section: project, unsetWhenEmpty: true, width: 512, align: true,
 			description: 'The folder a new terminal session starts in. Leave it empty to start in the project folder.' },
 		fixed('environment', 'Environment variables:', '', { kind: 'text', section: project, width: 512, align: true }),
-		fixed('font', 'Font:', 'JetBrains Mono', { kind: 'select', section: font, width: 272, options: [choice('JetBrains Mono')] }),
-		fixed('fallback', 'Fallback:', 'JetBrains Mono', { kind: 'select', inline: true, section: font, width: 272, options: [choice('JetBrains Mono')] }),
+		{ key: 'terminal.integrated.fontFamily', label: 'Font:', kind: 'select', section: font, source: 'application', width: 272,
+			terminalFont: 0, addCurrent: true, description: 'The first font used by the terminal.' },
+		{ key: 'terminal.integrated.fontFamily', label: 'Fallback:', kind: 'select', section: font, source: 'application', width: 272,
+			terminalFont: 1, addCurrent: true, inline: true, description: 'Used for characters missing from the first font.' },
 		{ key: 'terminal.integrated.fontSize', label: 'Size:', kind: 'number', section: font, min: 6, max: 100, width: 50,
 			description: 'The size of the terminal text in pixels.' },
 		{ key: 'terminal.integrated.lineHeight', label: 'Line height:', kind: 'number', inline: true, section: font, min: 1, max: 3, width: 50,
@@ -709,8 +735,10 @@ const terminalFields = (): SettingField[] => {
 			section: application, min: 1, max: 21, requires: 'terminal.integrated.minimumContrastRatio',
 			description: 'The contrast ratio from 1 to 21 that terminal text keeps.' },
 		fixed('separators', 'Show separators between executed commands', true, { section: application }),
-		fixed('bell', 'Audible bell', true, { section: application }),
-		fixed('closeSession', 'Close session when it ends', true, { section: application }),
+		{ key: 'accessibility.signals.terminalBell', label: 'Audible bell', kind: 'checkbox', source: 'application', section: application,
+			description: 'Play the terminal bell sound. Screen reader announcements keep their own setting.' },
+		{ key: 'rocketbrain.terminal.closeSessionWhenItEnds', label: 'Close session when it ends', kind: 'checkbox', source: 'application',
+			section: application, description: 'Clear to keep a finished interactive shell in the Terminal window until you close its tab.' },
 		fixed('mouseReporting', 'Mouse reporting', true, { section: application }),
 		fixed('focusEditor', 'Move focus to the Editor with:', false, { section: application, spaceBefore: 1 }),
 		fixed('focusEditorKey', 'Move focus to the Editor shortcut', 'Escape', { kind: 'select', inline: true, bare: true, width: 103,

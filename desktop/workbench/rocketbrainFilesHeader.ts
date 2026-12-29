@@ -217,7 +217,7 @@ function renderTerminalTabs(options: HTMLButtonElement): void {
 			renderTerminalTabs(options);
 		} })),
 		{ label: '-', run: () => undefined },
-		{ label: 'Settings', run: () => actions.run('rocketbrain.desktop.settingsDialog') },
+		{ label: 'Settings', run: () => actions.run('rocketbrain.desktop.settingsDialog', { page: 'tools-terminal' }) },
 	]));
 	tabs.replaceChildren(...items, add, sessions);
 }

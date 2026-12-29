@@ -85,6 +85,8 @@ test('Terminal sessions are header tabs with New Tab and New Predefined Session 
       ['workbench.action.terminal.newWithProfile {"profileName":"Command Prompt","location":"view"}']);
     assert.deepEqual(await header(), ['Terminal', 'Local', 'Build', 'Local (2)', '*Command Prompt', 'New Tab', 'New Predefined Session',
       'Options', 'Hide'], 'a session from the list is named after its shell');
+    await page.evaluate(() => window.menuItems.at(-1).run());
+    assert.deepEqual(await page.evaluate(() => window.called.splice(0)), ['rocketbrain.desktop.settingsDialog {"page":"tools-terminal"}']);
     await page.evaluate(() => { window.groups.groups.splice(1, 1); window.groups.activeGroupIndex = 0; window.groups.onDidChangeGroups.fire(); });
     assert.deepEqual((await header()).slice(0, 4), ['Terminal', '*Local', 'Local (2)', 'Command Prompt']);
     await page.evaluate(() => window.rb.updateTerminalHeader(window.options, undefined, window.actions));

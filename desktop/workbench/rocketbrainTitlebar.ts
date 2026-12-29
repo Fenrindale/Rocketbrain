@@ -148,7 +148,7 @@ import type { StructureActions } from './rocketbrainProjectStructure.js';
 import { openRunConfigurationsDialog } from './rocketbrainRunConfigurations.js';
 import type { RunConfigurationsOptions } from './rocketbrainRunConfigurations.js';
 import { advancedSettingsMatch, advancedSettingsQueryStems, createSettingsPages, defaultFileColors, readFileColors, quickListsSetting,
-  quickListCommandPrefix, quickListActionNumber, readQuickLists, orderSettingsPages } from './rocketbrainSettingsCatalog.js';
+  quickListCommandPrefix, quickListActionNumber, readQuickLists, orderSettingsPages, terminalFontStack } from './rocketbrainSettingsCatalog.js';
 import type { FileColorsState, RocketbrainQuickList, SettingField } from './rocketbrainSettingsCatalog.js';
 import { IFileService } from '../../platform/files/common/files.js';
 import { registerWorkbenchContribution2, WorkbenchPhase } from '../common/contributions.js';
@@ -1232,6 +1232,7 @@ Registry.as<{ registerDefaultConfigurations(defaults: { overrides: Record<string
 		'editor.minimap.enabled': false,
 		// Their Terminal sessions are tabs in the tool window header (updateTerminalHeader), not a list beside the terminal.
 		'terminal.integrated.tabs.enabled': false,
+		'accessibility.signals.terminalBell': { sound: 'on' },
 		// Editor > Code Style: the originals hard-wrap at 120 columns and draw that right margin line in the editor
 		// (Editor > General > Appearance > Show hard wrap and visual guides is on).
 		'editor.wordWrapColumn': 120, 'editor.rulers': [120],
@@ -16449,6 +16450,12 @@ class RocketbrainWorkbench {
 			let cells: HTMLElement | undefined;
 			// Read after every row exists, because a check box reads the list paired with it.
 			const baselineReads: (() => void)[] = [];
+			const terminalFonts = fields.some(field => field.terminalFont !== undefined) ? (() => {
+				const key = 'terminal.integrated.fontFamily', editor = configuration.getValue?.<string>('editor.fontFamily');
+				const names = fontChoices(editorFontName(editor), family => fontAvailable(this.root.ownerDocument, family));
+				return { options: names.map(value => ({ value, label: value, disabled: false })), inputs: [] as HTMLSelectElement[],
+					saved: terminalFontStack(savedValue(key), editor), shown: terminalFontStack(stagedValue(key), editor) };
+			})() : undefined;
 			for (const [index, field] of fields.entries()) {
 				if (field.section && field.section !== currentSection) {
 					const section = this.element('h4', 'rb-settings-section-heading');
@@ -16785,7 +16792,11 @@ class RocketbrainWorkbench {
 					? inspected?.userValue ?? inspected?.defaultValue
 					: inspected?.workspaceValue ?? inspected?.userValue ?? inspected?.defaultValue;
 				const draftKey = `${fieldTarget}:${field.override ? `[${field.override}]` : ''}${field.key}`;
-				const current = drafts.get(draftKey)?.value ?? value;
+				const draftValue = drafts.get(draftKey)?.value;
+				const current = field.terminalFont !== undefined ? terminalFonts?.shown.pair[field.terminalFont]
+					: draftValue ?? (field.key === 'accessibility.signals.terminalBell'
+						? ((value as { sound?: string } | undefined)?.sound ?? (inspected?.defaultValue as { sound?: string } | undefined)?.sound) === 'on'
+						: value);
 				const row = this.element(field.radio ? 'div' : 'label', page.id === 'git' && field.key === 'rocketbrain.git.executablePath'
 					? 'rb-settings-field rb-settings-git-executable-field' : 'rb-settings-field');
 				const label = this.element('span', 'rb-settings-field-name');
@@ -16793,7 +16804,9 @@ class RocketbrainWorkbench {
 				let control: HTMLInputElement | HTMLSelectElement;
 				if (field.kind === 'select') {
 					const input = this.element('select', 'rb-clone-select');
-					for (const item of field.options || []) {
+					const choices = (field.terminalFont !== undefined ? terminalFonts?.options : field.options) ?? [];
+					if (field.terminalFont !== undefined && terminalFonts) terminalFonts.inputs[field.terminalFont] = input;
+					for (const item of choices) {
 						const option = this.element('option', ''); option.value = item.value; option.textContent = item.label;
 						option.disabled = item.disabled === true;
 						input.append(option);
@@ -16816,7 +16829,7 @@ class RocketbrainWorkbench {
 							: current;
 					const shown = String(effective ?? '');
 					if ((typeof field.fixed === 'string' || field.addCurrent) && shown &&
-						!(field.options || []).some(item => item.value === shown)) {
+						!choices.some(item => item.value === shown)) {
 						const option = this.element('option', ''); option.value = shown; option.textContent = shown;
 						input.append(option);
 					}
@@ -16850,6 +16863,7 @@ class RocketbrainWorkbench {
 				if (field.width !== undefined) { control.style.width = `${field.width}px`; control.style.minWidth = '0'; }
 				if (field.key === options.settingKey) initialSettingFocus = control;
 				control.disabled = field.disabled === true || field.fixed !== undefined || inspected?.policyValue !== undefined ||
+					(field.terminalFont !== undefined && !terminalFonts?.shown.supported) ||
 					(field.key === 'rocketbrain.workbench.editorTabPlacement' &&
 						configuration.inspect('workbench.editor.showTabs')?.policyValue !== undefined);
 				if (field.kind === 'checkbox' && !field.override && !field.pairValues) requiredBoxes.set(field.key, control as HTMLInputElement);
@@ -16859,6 +16873,10 @@ class RocketbrainWorkbench {
 					radioRefresh.get(field.key)?.();
 				});
 				const readDraft = () => {
+					if (field.terminalFont !== undefined && terminalFonts) {
+						const [primary, fallback] = terminalFonts.inputs;
+						return { field, value: terminalFonts.saved.change(primary.value, fallback.value) };
+					}
 					const linked = paired.get(draftKey);
 					return { field: linked?.field ?? field, value: linked?.select ? linked.box.checked ? linked.select.value : linked.off
 						: field.kind === 'checkbox' ? (control as HTMLInputElement).checked : control.value };
@@ -17148,7 +17166,9 @@ class RocketbrainWorkbench {
 			}
 			for (const [id, draft] of [...drafts]) {
 				try {
-					const value = draft.field.editable ? JSON.parse(String(draft.value)) as string[]
+					const value = draft.field.key === 'accessibility.signals.terminalBell'
+						? { ...configuration.inspect<Record<string, unknown>>(draft.field.key)?.userValue, sound: draft.value ? 'on' : 'off' }
+						: draft.field.editable ? JSON.parse(String(draft.value)) as string[]
 						: draft.field.unsetWhenChecked && draft.value === true ||
 						draft.field.unsetWhenUnchecked && draft.value === false ? undefined : draft.field.toggleValues
 						? (draft.value ? draft.field.toggleValues.enabled : draft.field.toggleValues.disabled)
