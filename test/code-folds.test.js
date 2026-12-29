@@ -16,6 +16,7 @@ const { bookmarkBar } = require('./helpers/bookmark-bar.js');
 const root = path.join(__dirname, '..'), source = path.join(root, 'desktop', 'workbench', 'rocketbrainCodeFolds.ts');
 // The names of Code OSS the module imports; what it registers is written down.
 const codeOss = `const seen = globalThis.codeFoldsSeen = { parts: [], defaults: [], themes: [] };
+export const ILanguageFeaturesService = 'languageFeatures', visit = () => { throw Error('Use the real JSON parser in code-folds-editor.test.js'); };
 export const registerEditorContribution = (id, ctor, when) => seen.parts.push({ id, ctor, when }), EditorContributionInstantiation = { Eager: 0, AfterFirstRender: 1 };
 export const Registry = { as: key => ({ registerDefaultConfigurations: rows => seen.defaults.push([key, ...rows]) }) }, registerThemingParticipant = participant => seen.themes.push(participant);
 export const ICommandService = 'commands', IConfigurationService = 'settings', FoldingController = { get: editor => editor.folding }, TokenArray = { create: parts => ({ parts }) };
@@ -84,7 +85,7 @@ function fakeEditor(model, commands, settings = {}) {
       .map(region => ({ startLineNumber: region.startLineNumber + 1, startColumn: 1, endLineNumber: region.endLineNumber, endColumn: 1 })) }),
     onDidChangeModel: events.model.on, onDidChangeHiddenAreas: events.hidden.on, onDidChangeModelContent: events.content.on, onDidChangeModelTokens: events.tokens.on, onDidChangeModelDecorations: events.decorations.on,
     onDidScrollChange: events.scroll.on, onDidChangeCursorPosition: events.caret.on, onMouseDown: events.mouse.on,
-    invokeWithinContext: run => run({ get: id => id === 'commands' ? commands : { getValue: key => settings[key], onDidChangeConfiguration: changed.on } }),
+    invokeWithinContext: run => run({ get: id => id === 'commands' ? commands : id === 'languageFeatures' ? { foldingRangeProvider: { register() {} } } : { getValue: key => settings[key], onDidChangeConfiguration: changed.on } }),
     changeSetting(key, value) { settings[key] = value; changed.fire({ affectsConfiguration: asked => asked === key }); },
     getContainerDomNode: () => ({ closest: selector => selector === '.editor-group-container' && editor.inTab || selector.includes('.monaco-diff-editor') && editor.inComparison ? {} : null }),
     folding: {
@@ -178,7 +179,7 @@ test('a tab that is shown again keeps what the user made of its folds', async ()
   part.dispose();
 });
 
-test('a place the caret stands in is not folded, and a text that is no Java or no tab is left alone', async () => {
+test('the caret, an unrelated language and editors outside a file tab keep their text visible', async () => {
   const inMethod = await opened(SAMPLE, editor => { editor.selections = [selection(13, 9)]; });
   assert.deepEqual(inMethod.editor.restored[0].collapsedRegions.map(range => range.startLineNumber), [3]);
   const inAnnotation = await opened(SAMPLE, editor => { editor.selections = [selection(7, 20)]; });
@@ -589,10 +590,11 @@ test('every live row of the page has its setting, with the default of the origin
   const { codeFoldOneLineKey, codeFoldCommand } = await load();
   const properties = [].concat(require('../package.json').contributes.configuration).flatMap(part => Object.entries(part.properties ?? {})).filter(([key]) => key.startsWith(`${FOLD_SETTING}.`));
   // Imports is the setting of Code OSS; every other kind the extension reads is a setting of this group.
-  assert.deepEqual(Object.fromEntries(properties.map(([key, value]) => [key.slice(FOLD_SETTING.length + 1), value.default])), Object.fromEntries(Object.entries(DEFAULT_FOLDS).filter(([kind]) => kind !== 'imports')));
+  assert.deepEqual(Object.fromEntries(properties.map(([key, value]) => [key.slice(FOLD_SETTING.length + 1), value.default])),
+    { ...Object.fromEntries(Object.entries(DEFAULT_FOLDS).filter(([kind]) => kind !== 'imports')), jsonKeyCount: true, jsonFirstKey: false, xmlEntities: true, xmlTags: false, numericUnderscores: false });
   for (const [key, value] of properties) assert.deepEqual([value.type, value.scope, value.description.startsWith('Editor | General | Code Folding: ')], ['boolean', 'application', true], key);
   const catalog = fs.readFileSync(path.join(root, 'desktop', 'workbench', 'rocketbrainSettingsCatalog.ts'), 'utf8');
-  const live = [...catalog.matchAll(/\blive\('(?:General|Java)', '(\w+)', '([^']+)'/g)].map(match => match[1]);
+  const live = [...catalog.matchAll(/\blive\('(?:General|Java|XML|JSON|SQL)', '(\w+)', '([^']+)'/g)].map(match => match[1]);
   assert.deepEqual(live.sort(), properties.map(([key]) => key.slice(FOLD_SETTING.length + 1)).sort());
   assert.ok(catalog.includes("key: `rocketbrain.editor.folding.${key}`"));
   assert.equal(codeFoldOneLineKey, `${FOLD_SETTING}.oneLineMethods`);

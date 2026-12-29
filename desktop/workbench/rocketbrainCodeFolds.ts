@@ -1,7 +1,9 @@
+import { visit as visitFoldJson } from '../../base/common/json.js';
 import type { ICodeEditor } from '../../editor/browser/editorBrowser.js';
 import { EditorContributionInstantiation, registerEditorContribution } from '../../editor/browser/editorExtensions.js';
 import { StableEditorScrollState } from '../../editor/browser/stableEditorScroll.js';
 import { TokenArray } from '../../editor/common/tokens/lineTokens.js';
+import { ILanguageFeaturesService } from '../../editor/common/services/languageFeatures.js';
 import { FoldingController } from '../../editor/contrib/folding/browser/folding.js';
 import { ICommandService } from '../../platform/commands/common/commands.js';
 import { IConfigurationService } from '../../platform/configuration/common/configuration.js';
@@ -27,6 +29,9 @@ interface CodeFoldText {
 	uri: { toString(): string };
 	getLanguageId(): string;
 	getVersionId(): number;
+	getValueLength(): number;
+	getValue(): string;
+	getPositionAt(offset: number): { lineNumber: number; column: number };
 	/** Comes back to an earlier number when an edit is undone. */
 	getAlternativeVersionId(): number;
 	getLineCount(): number;
@@ -60,6 +65,7 @@ export interface CodeFoldEditor {
 	getDecorationsInRange(range: CodeFoldSpan): readonly CodeFoldSeen[] | null;
 	_getViewModel(): { getHiddenAreas(): CodeFoldSpan[] } | null;
 	onDidChangeModel(listener: () => void): CodeFoldDrop;
+	onDidChangeModelLanguage?(listener: () => void): CodeFoldDrop;
 	onDidChangeHiddenAreas(listener: () => void): CodeFoldDrop;
 	onDidChangeModelContent(listener: (event: { changes: readonly { range: CodeFoldSpan }[] }) => void): CodeFoldDrop;
 	onDidChangeModelTokens(listener: () => void): CodeFoldDrop;
@@ -82,7 +88,7 @@ export interface CodeFoldHost {
 	beforeCommand(listener: (command: string) => void): CodeFoldDrop;
 	afterCommand(listener: (command: string) => void): CodeFoldDrop;
 	/** Tells that a setting the look depends on has changed. */
-	onSettings(listener: () => void): CodeFoldDrop;
+	onSettings(listener: (changed: (key: string) => boolean) => void): CodeFoldDrop;
 	/** Remembers the first visible line; what it answers brings the editor back to it. */
 	keepTop(): () => void;
 	folding(): CodeFoldFolding | null;
@@ -101,11 +107,14 @@ export const codeFoldDressClass = 'rocketbrain-fold-dress';
 /** A mark of a hidden line that stands beside the line which shows its statement. desktop/java-gutter-breakpoints.cjs knows it: a click sets no breakpoint. */
 export const codeFoldCarriedClass = 'rocketbrain-fold-carried';
 export const codeFoldOneLineKey = 'rocketbrain.editor.folding.oneLineMethods';
+const codeFoldJsonKey = 'rocketbrain.editor.folding.jsonKeyCount', codeFoldFirstKey = 'rocketbrain.editor.folding.jsonFirstKey';
+const codeFoldXmlKey = 'rocketbrain.editor.folding.xmlEntities', codeFoldTagKey = 'rocketbrain.editor.folding.xmlTags', codeFoldSqlKey = 'rocketbrain.editor.folding.numericUnderscores';
+const codeFoldSql = new Set(['sql', 'duckdb-sql', 'rocketbrain-sqlite', 'rocketbrain-jdbc']);
 export const codeFoldCommand = 'rocketbrain.java.defaultFolds';
 // The files that got their folds in this window: a tab that is shown again keeps what the user made of them.
 export const codeFoldsOpened = new Set<string>();
 // Folds that end on the line of their closing brace are ranges of our own; the others are ranges a provider knows too.
-const codeFoldOwnRanges: ReadonlySet<string> = new Set(['oneLineMethod', 'methodBody', 'innerClass', 'anonymousClass']);
+const codeFoldOwnRanges: ReadonlySet<string> = new Set(['oneLineMethod', 'methodBody', 'innerClass', 'anonymousClass', 'xmlTags']);
 // Commands that work on the line of the caret take the lines folded into it along. The first of them work on whole lines, also when
 // a part of a line is selected; the others take a selection as it is.
 const codeFoldDuplicate = 'editor.action.duplicateSelection', codeFoldMoveUp = 'editor.action.moveLinesUpAction', codeFoldMoveDown = 'editor.action.moveLinesDownAction';
@@ -133,6 +142,87 @@ const codeFoldBar = ({ description, isWholeLine, className, overviewRuler }: Cod
 	overviewRuler?.position === 1 && (overviewRuler.color as { id?: string } | undefined)?.id === 'charts.blue' ? className : undefined;
 // Only folds near the visible lines are dressed, so a long file costs no more than a short one.
 const codeFoldReach = 100;
+
+// The built-in JSON range ends *before* the closing delimiter. Include it for a complete box, so a comma can stay outside
+// the box and commands like Duplicate operate on the whole member. Count immediate children, including repeated keys.
+interface CodeFoldJsonPair { key: string; value: string }
+interface CodeFoldJsonItem { array: boolean; count: number; first?: CodeFoldJsonPair; named?: CodeFoldJsonPair }
+interface CodeFoldJsonRange extends CodeFoldJsonItem { start: number; end: number; from: number; comma: number }
+const codeFoldJsonCache = new WeakMap<CodeFoldText, { version: number; language: string; ranges: Map<number, CodeFoldJsonRange> }>();
+function codeFoldJsonRanges(model: CodeFoldText): Map<number, CodeFoldJsonRange> {
+	const version = model.getVersionId(), language = model.getLanguageId(), previous = codeFoldJsonCache.get(model);
+	if (previous?.version === version && previous.language === language) return previous.ranges;
+	const ranges = new Map<number, CodeFoldJsonRange>();
+	codeFoldJsonCache.set(model, { version, language, ranges });
+	if (model.getValueLength() > 512 * 1024) return ranges;
+	const stack: (CodeFoldJsonItem & { offset: number; key?: string })[] = [], stop = new Error(), source = model.getValue();
+	const value = () => { const top = stack.at(-1); if (top?.array) top.count++; };
+	const begin = (offset: number, array: boolean) => {
+		if (stack.length >= 128) throw stop;
+		value();
+		stack.push({ offset, array, count: 0 });
+	};
+	const end = (offset: number) => {
+		const item = stack.pop();
+		if (!item) throw stop;
+		const first = model.getPositionAt(item.offset), last = model.getPositionAt(offset);
+		if (last.lineNumber <= first.lineNumber) return;
+		const head = model.getLineContent(first.lineNumber), foot = model.getLineContent(last.lineNumber);
+		if (head.trimEnd().length !== first.column || !/^\s*[\]}]\s*,?\s*$/.test(foot)) return;
+		if (ranges.size >= 5000) throw stop;
+		ranges.set(first.lineNumber, { start: first.lineNumber, end: last.lineNumber, from: first.column, comma: foot.indexOf(','),
+			array: item.array, count: item.count, first: item.first, named: item.named });
+	};
+	try {
+		visitFoldJson(source, {
+			onObjectBegin: offset => begin(offset, false), onArrayBegin: offset => begin(offset, true),
+			onObjectProperty: key => { const item = stack[stack.length - 1]; item.key = key; item.count++; },
+			onLiteralValue: (_, offset, length) => {
+				value();
+				const item = stack.at(-1);
+				if (item?.key === undefined || item.key.length + length > 256) return;
+				const pair = { key: item.key, value: source.slice(offset, offset + length) };
+				item.first ??= pair;
+				if (item.key === 'id' || item.key === 'name') item.named ??= pair;
+			},
+			onArrayEnd: end, onObjectEnd: end,
+			onError: () => { throw stop; }
+		}, { disallowComments: language === 'json', allowTrailingComma: language === 'jsonc' });
+	} catch (error) {
+		if (error !== stop) throw error;
+		ranges.clear();
+	}
+	return ranges;
+}
+
+const codeFoldJsonServices = new WeakSet<ILanguageFeaturesService>();
+function codeFoldJsonProvider(features: ILanguageFeaturesService): void {
+	if (codeFoldJsonServices.has(features)) return;
+	codeFoldJsonServices.add(features);
+	features.foldingRangeProvider.register(['json', 'jsonc'], {
+		provideFoldingRanges(model) {
+			return Array.from(codeFoldJsonRanges(model).values(), ({ start, end }) => ({ start, end })).sort((a, b) => a.start - b.start);
+		}
+	});
+}
+
+function codeFoldJsonDress(model: CodeFoldText, line: number, last: number, counts: boolean, firstKey: boolean): CodeFoldDress | undefined {
+	const region = codeFoldJsonRanges(model).get(line);
+	if (!region || region.end !== last) return undefined;
+	const { from, comma, array, count } = region;
+	const pair = firstKey ? region.first : region.named ?? region.first;
+	const inside = counts || array ? ` ${count} ${array ? 'element' : 'key'}${count === 1 ? '' : 's'} ` :
+		pair ? `${JSON.stringify(pair.key)}: ${pair.value}...` : '...';
+	const text = comma < 0 ? undefined : { line: last, from: comma, to: comma + 1 };
+	return { line, from, box: array ? `[${inside}]` : `{${inside}}`, text };
+}
+
+function codeFoldXmlDress(model: CodeFoldText, line: number, last: number): CodeFoldDress | undefined {
+	const head = model.getLineContent(line).trimEnd(), foot = model.getLineContent(last).trim();
+	const name = /^\s*<([^\s/<>!?]+)(?:\s[^<]*)?>$/.exec(head)?.[1];
+	if (!name || foot !== `</${name}>`) return undefined;
+	return { line, from: head.length, box: '...', text: { line, from: head.length - 1, to: head.length } };
+}
 
 const codeFoldWidth = (text: string, tabSize: number): number => {
 	let cells = 0;
@@ -204,7 +294,9 @@ export class CodeFolds {
 	private stale = false;
 	private caretLine = 0;
 	private turn = 0;
+	private inlineRequest = 0;
 	private timer: ReturnType<typeof setTimeout> | undefined;
+	private validateTimer: ReturnType<typeof setTimeout> | undefined;
 	/** The places of the user's selections while a command works on the lines folded into them. */
 	private readonly places: CodeFoldMarks;
 	/** The first lines of all folds at the last look, and which of the folds the user has closed. What a problem opens is only what this module closed. */
@@ -227,30 +319,59 @@ export class CodeFolds {
 		const soon = () => this.soon();
 		this.drops.push(editor.onDidChangeModel(() => this.shown()), editor.onDidChangeHiddenAreas(soon), editor.onDidChangeModelContent(event => this.edited(event.changes)), editor.onDidScrollChange(soon),
 			editor.onDidChangeModelTokens(() => { this.stale = true; this.soon(); }), editor.onDidChangeModelDecorations(() => { if (this.dressed.size) this.soon(); }), editor.onDidChangeCursorPosition(event => this.caret(event)),
-			editor.onMouseDown(event => this.pressed(event)), host.beforeCommand(command => this.before(command)), host.afterCommand(command => this.after(command)), host.onSettings(soon));
+			editor.onMouseDown(event => this.pressed(event)), host.beforeCommand(command => this.before(command)), host.afterCommand(command => this.after(command)), host.onSettings(changed => {
+				this.soon();
+				const model = editor.getModel(), language = model?.getLanguageId();
+				if (!model || !language || !host.main()) return;
+				if (language === 'xml' && changed(codeFoldXmlKey) || codeFoldSql.has(language) && changed(codeFoldSqlKey)) {
+					this.inlineRequest++;
+					clearTimeout(this.validateTimer);
+					this.setInline([]);
+					if (this.inlineEnabled(language)) void this.ask(model, model.uri.toString(), this.turn, true);
+				}
+			}));
+		if (editor.onDidChangeModelLanguage) this.drops.push(editor.onDidChangeModelLanguage(() => {
+			const model = editor.getModel();
+			if (model) codeFoldsOpened.delete(model.uri.toString());
+			this.shown();
+		}));
 		this.shown();
 	}
 
 	dispose(): void {
-		clearTimeout(this.timer); this.turn++;
+		clearTimeout(this.timer); clearTimeout(this.validateTimer); this.turn++;
 		for (const drop of this.drops.splice(0)) drop.dispose();
 		this.dresses.clear(); this.inline.clear(); this.places.clear(); this.known.clear();
 		codeFoldStatements.delete(this.editor);
 	}
 
 	/** The folds inside a line travel with the state of the tab, and which of the others the user closed; those are kept by Code OSS. */
-	saveViewState(): { inline: [number, number, number, string, string][]; closed?: number[] } | undefined {
+	saveViewState(): { inline?: [number, number, number, string, string][]; closed?: number[]; language?: string; slots?: [number, number, number][] } | undefined {
 		const model = this.editor.getModel(), ranges = this.inline.getRanges(), closed = this.known.getRanges().filter((_, at) => this.isUsers[at]).map(range => range.startLineNumber);
 		if (!model || !ranges.length && !closed.length) return undefined;
+		// Keep only coordinates for SQL and XML. Rebuild their labels from the current tokens before showing anything.
+		const language = model.getLanguageId();
+		if (language === 'xml' || codeFoldSql.has(language)) {
+			return { ...closed.length && { closed }, language, slots: ranges.map(range => [range.startLineNumber, range.startColumn, range.endColumn]) };
+		}
 		return { ...closed.length && { closed }, inline: ranges.map((range, at) => [range.startLineNumber, range.startColumn, range.endColumn,
 			model.getLineContent(range.startLineNumber).slice(range.startColumn - 1, range.endColumn - 1), this.placeholders[at]]) };
 	}
 
 	restoreViewState(state: unknown): void {
-		const model = this.editor.getModel(), { inline: saved, closed } = (state ?? {}) as { inline?: unknown; closed?: unknown };
+		const model = this.editor.getModel(), { inline: saved, closed, language, slots } = (state ?? {}) as { inline?: unknown; closed?: unknown; language?: unknown; slots?: unknown };
 		if (!model || !this.host.main()) return;
 		if (Array.isArray(closed)) this.learn(closed.filter(line => Number.isInteger(line) && line >= 1 && line <= model.getLineCount()).map(line => ({ line, isUsers: true })));
-		if (!Array.isArray(saved)) return;
+		if (typeof language === 'string' && language === model.getLanguageId() && (language === 'xml' || codeFoldSql.has(language)) && Array.isArray(slots)) {
+			this.inlineRequest++;
+			this.setInline([]);
+			if (this.inlineEnabled(language) && slots.length && slots.length <= 2000) {
+				const positions = new Set(slots.filter(slot => Array.isArray(slot) && slot.length === 3 && slot.every(Number.isInteger)).map(slot => slot.join(':')));
+				void this.ask(model, model.uri.toString(), this.turn, true, positions);
+			}
+			return;
+		}
+		if (model.getLanguageId() !== 'java' || !Array.isArray(saved)) return;
 		const marks: { span: CodeFoldSpan; placeholder: string }[] = [];
 		for (const row of saved) {
 			if (!Array.isArray(row)) continue;
@@ -270,6 +391,7 @@ export class CodeFolds {
 		const marks: { range: CodeFoldSpan; options: object }[] = [], dressed = new Map<number, number>(), statements = new Map<number, number>(), troubled: number[] = [];
 		let sign = '';
 		if (model && view && this.host.main()) {
+			const json = model.getLanguageId() === 'json' || model.getLanguageId() === 'jsonc';
 			const visible = this.editor.getVisibleRanges(), top = (visible[0]?.startLineNumber ?? 1) - codeFoldReach, bottom = (visible.at(-1)?.endLineNumber ?? 0) + codeFoldReach;
 			const oneLine = this.host.setting(codeFoldOneLineKey) !== false, margin = Number(this.host.setting('editor.wordWrapColumn')) || 120, tabSize = model.getOptions().tabSize;
 			const piece = (content: string, boxed: boolean, colours?: unknown) => ({ content, cursorStops: codeFoldNoStop, attachedData: codeFoldMark,
@@ -284,7 +406,9 @@ export class CodeFolds {
 			for (const area of areas) {
 				const line = area.startLineNumber - 1;
 				if (line < 1 || line < top || line > bottom || area.endLineNumber > model.getLineCount()) continue;
-				const dress = codeFoldDress(at => model.getLineContent(at), line, area.endLineNumber, oneLine, margin, tabSize);
+				const dress = json ? codeFoldJsonDress(model, line, area.endLineNumber, this.host.setting(codeFoldJsonKey) !== false, this.host.setting(codeFoldFirstKey) === true) :
+					model.getLanguageId() === 'xml' ? codeFoldXmlDress(model, line, area.endLineNumber) :
+					codeFoldDress(at => model.getLineContent(at), line, area.endLineNumber, oneLine, margin, tabSize);
 				if (!dress) continue;
 				const end = model.getLineMaxColumn(line), text = dress.text ? model.getLineContent(dress.text.line).slice(dress.text.from, dress.text.to) : '';
 				marks.push({ range: { startLineNumber: line, startColumn: dress.from, endLineNumber: line, endColumn: end }, options: { description: 'rocketbrain-fold-dress',
@@ -357,9 +481,31 @@ export class CodeFolds {
 
 	private edited(changes: readonly { range: CodeFoldSpan }[]): void {
 		// Lines replaced as one piece, as when the file has changed on disk, leave the marks among them on whatever stands at their old places.
-		if (changes.some(({ range }) => range.endLineNumber > range.startLineNumber)) this.dropInline((range, at) => this.inside(range) !== this.insides[at]);
+		const language = this.editor.getModel()?.getLanguageId() ?? '';
+		if (language === 'xml' || codeFoldSql.has(language) || changes.some(({ range }) => range.endLineNumber > range.startLineNumber)) this.dropInline((range, at) => this.inside(range) !== this.insides[at]);
 		else this.insides = this.inline.getRanges().map(range => this.inside(range));
+		this.validateInline();
 		this.soon();
+	}
+
+	private inlineEnabled(language: string): boolean {
+		return language === 'xml' ? this.host.setting(codeFoldXmlKey) !== false : !codeFoldSql.has(language) || this.host.setting(codeFoldSqlKey) === true;
+	}
+
+	// The spelling can stay the same while a number becomes part of a string, or an entity moves into a comment.
+	// Only remove stale marks. Never close a place that the user has opened to edit.
+	private validateInline(): void {
+		clearTimeout(this.validateTimer);
+		const model = this.editor.getModel(), language = model?.getLanguageId(), turn = this.turn, request = this.inlineRequest;
+		if (!model || !language || !this.insides.length || language !== 'xml' && !codeFoldSql.has(language)) return;
+		this.validateTimer = setTimeout(async () => {
+			if (this.turn !== turn || !this.insides.length) return;
+			const version = model.getVersionId();
+			const answer = await this.host.run(codeFoldCommand, model.uri.toString(), this.settings(language, true)).catch(() => undefined) as { version: number; folds: CodeFold[] } | undefined;
+			if (turn !== this.turn || request !== this.inlineRequest || model !== this.editor.getModel() || model.getVersionId() !== version) return;
+			const valid = new Set(answer?.version === version && Array.isArray(answer.folds) ? answer.folds.map(fold => `${fold.startLine}:${fold.startCharacter}:${fold.endCharacter}:${fold.placeholder}`) : []);
+			this.dropInline((range, at) => !valid.has(`${range.startLineNumber - 1}:${range.startColumn - 1}:${range.endColumn - 1}:${this.placeholders[at]}`));
+		}, 150);
 	}
 
 	private inside(range: CodeFoldSpan): string {
@@ -373,25 +519,41 @@ export class CodeFolds {
 	/** Another text is shown: it is dressed, and a file that is new to this window gets the folds of opening. */
 	private shown(): void {
 		const model = this.editor.getModel(), turn = ++this.turn;
+		clearTimeout(this.validateTimer);
 		this.setInline([]); this.dresses.clear(); this.dressed.clear(); this.drawn = '';
 		this.places.clear(); this.taken = undefined; this.given.clear(); this.known.clear(); this.isUsers = []; this.isOurs = true;
 		this.caretLine = this.editor.getSelections()?.[0]?.positionLineNumber ?? 0;
 		if (!model || !this.host.main()) return;
 		this.soon();
-		const key = model.uri.toString();
-		if (model.getLanguageId() !== 'java' || codeFoldsOpened.has(key)) return;
+		const key = model.uri.toString(), language = model.getLanguageId();
+		if (codeFoldSql.has(language) ? !this.inlineEnabled(language) : language !== 'java' && language !== 'xml') return;
+		if (codeFoldsOpened.has(key)) return;
 		codeFoldsOpened.add(key);
 		void this.ask(model, key, turn);
 	}
 
-	private async ask(model: CodeFoldText, key: string, turn: number): Promise<void> {
+	private settings(language: string, inlineOnly: boolean): object | undefined {
+		if (language === 'xml') return { xmlEntities: this.inlineEnabled(language), xmlTags: !inlineOnly && this.host.setting(codeFoldTagKey) === true };
+		if (codeFoldSql.has(language)) return { numericUnderscores: this.inlineEnabled(language) };
+		return undefined;
+	}
+
+	private async ask(model: CodeFoldText, key: string, turn: number, inlineOnly = false, positions?: ReadonlySet<string>): Promise<void> {
+		const language = model.getLanguageId(), request = this.inlineRequest, version = model.getVersionId();
 		// The extension may still be starting, and its copy of the text may lag behind an edit.
 		for (let attempt = 0; attempt < 12; attempt++) {
 			let answer: { version?: number; folds?: CodeFold[] } | undefined;
-			try { answer = await this.host.run(codeFoldCommand, key) as typeof answer; } catch { answer = undefined; }
+			try { answer = await this.host.run(codeFoldCommand, key, this.settings(language, inlineOnly)) as typeof answer; } catch { answer = undefined; }
 			// The tab was left before its folds came: it gets them the next time it is shown.
 			if (turn !== this.turn || this.editor.getModel() !== model) { codeFoldsOpened.delete(key); return; }
-			if (answer && Array.isArray(answer.folds) && answer.version === model.getVersionId()) { this.fold(model, answer.folds); return; }
+			if (model.getLanguageId() !== language || inlineOnly && request !== this.inlineRequest || positions && version !== model.getVersionId()) return;
+			if (answer && Array.isArray(answer.folds) && answer.version === model.getVersionId()) {
+				const inline = request === this.inlineRequest && this.inlineEnabled(language);
+				this.fold(model, answer.folds.filter(fold => fold.startLine !== fold.endLine ? !inlineOnly : inline &&
+					(!positions || fold.startCharacter !== undefined && fold.endCharacter !== undefined &&
+						positions.has(`${fold.startLine + 1}:${fold.startCharacter + 1}:${fold.endCharacter + 1}`))));
+				return;
+			}
 			await new Promise(done => setTimeout(done, 500 * (attempt + 1)));
 			if (turn !== this.turn || this.editor.getModel() !== model) { codeFoldsOpened.delete(key); return; }
 		}
@@ -504,6 +666,7 @@ export class CodeFolds {
 		if (!model || !selections) return;
 		if (codeFoldOpenCommands.has(command)) {
 			// The key that opens a fold opens the one inside the line of the caret too.
+			if (command === 'editor.unfoldAll') this.inlineRequest++;
 			this.dropInline(range => command === 'editor.unfoldAll' || selections.some(selection => selection.startLineNumber === range.startLineNumber &&
 				selection.startColumn >= range.startColumn && selection.startColumn <= range.endColumn));
 			return;
@@ -589,6 +752,7 @@ class CodeFoldsContribution {
 	private readonly folds: CodeFolds;
 
 	constructor(editor: ICodeEditor) {
+		codeFoldJsonProvider(editor.invokeWithinContext((accessor: ServicesAccessor) => accessor.get(ILanguageFeaturesService)));
 		const commands = editor.invokeWithinContext((accessor: ServicesAccessor) => accessor.get(ICommandService));
 		const settings = editor.invokeWithinContext((accessor: ServicesAccessor) => accessor.get(IConfigurationService));
 		this.folds = new CodeFolds(editor as unknown as CodeFoldEditor, {
@@ -597,7 +761,9 @@ class CodeFoldsContribution {
 			beforeCommand: listener => commands.onWillExecuteCommand((event: { commandId: string }) => listener(event.commandId)),
 			afterCommand: listener => commands.onDidExecuteCommand((event: { commandId: string }) => listener(event.commandId)),
 			onSettings: listener => settings.onDidChangeConfiguration((event: { affectsConfiguration(key: string): boolean }) => {
-				if (event.affectsConfiguration(codeFoldOneLineKey) || event.affectsConfiguration('editor.wordWrapColumn')) listener();
+				if (event.affectsConfiguration(codeFoldOneLineKey) || event.affectsConfiguration('editor.wordWrapColumn') ||
+					event.affectsConfiguration(codeFoldJsonKey) || event.affectsConfiguration(codeFoldFirstKey) || event.affectsConfiguration(codeFoldXmlKey) ||
+					event.affectsConfiguration(codeFoldTagKey) || event.affectsConfiguration(codeFoldSqlKey)) listener(key => event.affectsConfiguration(key));
 			}),
 			keepTop: () => { const state = StableEditorScrollState.capture(editor); return () => state.restore(editor); },
 			folding: () => FoldingController.get(editor) as unknown as CodeFoldFolding | null,

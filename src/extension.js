@@ -299,8 +299,10 @@ async function activate(context) {
   if (desktop) context.subscriptions.push(...require('./typed-pairs').registerTypedPairs(vscode));
   // Reformat Code for SQL (docs/desktop-05020-sql-layout.md). What it asks for is there when it lays something out.
   const { createSqlFormatter, dialectFinder } = require('./db/sql-code-style');
-  const sqlFormatter = createSqlFormatter(vscode, { modesOf: document => sqlAnalysis?.catalogOf(document)?.sqlMode,
-    dialectOf: dialectFinder({ database, analysisOf: () => sqlAnalysis, fileDialect: uri => sqlFileDialect(uri), providerOf: document => savedProfileOf(database.consoleSourceId(document))?.provider }) });
+  const sqlContext = { modesOf: document => sqlAnalysis?.catalogOf(document)?.sqlMode,
+    dialectOf: dialectFinder({ database, analysisOf: () => sqlAnalysis, fileDialect: uri => sqlFileDialect(uri), providerOf: document => savedProfileOf(database.consoleSourceId(document))?.provider }) };
+  const sqlFormatter = createSqlFormatter(vscode, sqlContext);
+  if (desktop) java?.defaultFolds?.setSqlContext(sqlContext);
   if (desktop) require('./desktop-editor-shortcuts').registerDesktopEditorShortcuts(vscode, context,
     { getSqlOptions: () => sqlAnalysis?.snapshot(), dialectOf: document => database.liveConsoleDialect(document) ?? (database.describeEditorFile(document.uri) ? 'mysql' : sqlFileDialect(document.uri)),
       sqlFormatter, inspectJavaSurround: async options => activeJavaSourceAnalysis?.inspectSurround(options),

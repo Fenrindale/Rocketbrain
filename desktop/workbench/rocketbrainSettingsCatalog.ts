@@ -849,15 +849,14 @@ const consoleFields = (mode: 'java' | 'database'): SettingField[] => {
 // Editor > General > Code Folding as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-code-folding-0252.json,
 // orig-dg/settings-code-folding-0253.json): the arrows box with its list on one line, Show bottom arrows under it, then
 // Fold by default: with one titled group per language, indented under it. Clearing the arrows box disables Show bottom arrows
-// and leaves the list usable (orig-dg/settings-code-folding-off-0253.json). The arrows, Imports and the rows of Java files that
-// desktop/workbench/rocketbrainCodeFolds.ts folds on opening have Rocketbrain behavior; the other rows keep the recorded marks.
+// and leaves the list usable (orig-dg/settings-code-folding-off-0253.json). Rows without an implementation keep the recorded marks.
 const codeFoldingFields = (): SettingField[] => {
 	const fold = (section: string, key: string, label: string, value: boolean | string, more: Partial<SettingField> = {}): SettingField =>
 		({ key: `fixed:folding.${key}`, label, kind: 'checkbox', description: '', section, sectionIndent: true, fixed: value, ...more });
 	const java = { mode: 'java' } as const, database = { mode: 'database' } as const;
-	// A row the extension reads when a Java file is opened (src/java/default-folds-vscode.js).
 	const live = (section: string, key: string, label: string, description: string): SettingField =>
-		({ key: `rocketbrain.editor.folding.${key}`, label, kind: 'checkbox', source: 'application', description, section, sectionIndent: true, ...java });
+		({ key: `rocketbrain.editor.folding.${key}`, label, kind: 'checkbox', source: 'application', description, section, sectionIndent: true,
+			...(section === 'Java' || section === 'General' ? java : section === 'SQL' ? database : {}) });
 	return [
 		{ key: 'editor.showFoldingControls', label: 'Show code folding arrows', kind: 'checkbox', source: 'application',
 			description: 'Show folding arrows in the editor gutter.', toggleValues: { enabled: 'mouseover', disabled: 'never' } },
@@ -894,18 +893,18 @@ const codeFoldingFields = (): SettingField[] => {
 		fold('JavaScript', 'objectLiterals', 'Object literals', false, java),
 		fold('JavaScript', 'arrayLiterals', 'Array literals', false, java),
 		fold('JavaScript', 'xmlLiterals', 'XML literals', false, java),
-		fold('JSON', 'jsonKeyCount', 'Show key count in folded JSON', true),
-		fold('JSON', 'jsonFirstKey', 'Show the first key in folded JSON', false, { showDescription: true,
-			description: 'Name the first key of a folded JSON object every time. When this is off, an "id" or "name" key is named if the object has one.' }),
+		live('JSON', 'jsonKeyCount', 'Show key count in folded JSON', 'Show the number of keys in folded objects. Arrays always show their element count.'),
+		{ ...live('JSON', 'jsonFirstKey', 'Show the first key in folded JSON',
+			'When key counts are off, show the first simple property. Clear this option to prefer "id" or "name".'), showDescription: true },
 		fold('Markdown', 'frontMatter', 'Collapse front matter', true),
 		fold('Markdown', 'links', 'Collapse links', true),
 		fold('Markdown', 'tables', 'Collapse tables', false),
 		fold('Markdown', 'codeFences', 'Collapse code fences', false),
 		fold('Markdown', 'tableOfContents', 'Collapse table of contents', true),
-		fold('SQL', 'numericUnderscores', 'Put underscores inside numeric literals (6-digit or longer)', false, database),
-		fold('XML', 'xmlTags', 'XML tags', false),
+		live('SQL', 'numericUnderscores', 'Put underscores inside numeric literals (6-digit or longer)', 'Display underscores in long SQL integers.'),
+		live('XML', 'xmlTags', 'XML tags', 'Fold XML tags when a file opens.'),
 		fold('XML', 'styleAttribute', "HTML 'style' attribute", true),
-		fold('XML', 'xmlEntities', 'XML entities', true),
+		live('XML', 'xmlEntities', 'XML entities', 'Show common XML entities as characters when a file opens.'),
 		fold('XML', 'dataUris', 'Data URIs', true),
 		fold('YAML', 'yamlLimit', 'Limit folded keys and values to', true),
 		fold('YAML', 'yamlLimitLength', 'Folded key and value length', '20', { kind: 'number', inline: true, bare: true,

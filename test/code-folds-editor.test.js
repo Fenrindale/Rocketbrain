@@ -12,6 +12,133 @@ const checkout = process.env.ROCKETBRAIN_CODEOSS_SOURCE, real = { skip: checkout
 let loaded;
 const open = async (text, options) => { const { loadFolds, openFolds } = require('./helpers/folds-editor.js'); return openFolds(await (loaded ??= loadFolds(checkout)), text, options); };
 
+test('folded JSON counts direct keys and elements, includes the closing delimiter and leaves the comma outside', real, async t => {
+  const source = ['{', '  "items": [', '    {', '      "id": 1, "id": 2,', '      "name": "a, ] }"', '    },', '    [', '      false', '    ]', '  ],', '  "box": {', '    "one": null', '  }', '}'].join('\n');
+  const page = await open(source, { language: 'json', providers: [{ provideFoldingRanges: () => [{ start: 1, end: 13 }, { start: 2, end: 9 }, { start: 3, end: 5 }] }] });
+  t.after(() => page.close());
+  assert.equal(await page.regions(), '-1-14 -2-10 -3-6 -7-9 -11-13');
+  for (const line of [3, 7, 11, 2, 1]) await page.toggle(line);
+  assert.deepEqual(page.screen(), ['1 [{ 2 keys }]']);
+  await page.toggle(1);
+  assert.deepEqual(page.screen(), ['1 {', '2   "items": [[ 2 elements ]],', '11   "box": [{ 1 key }]', '14 }']);
+  await page.toggle(2);
+  assert.deepEqual(page.screen(3, 9), ['3     [{ 3 keys }],', '7     [[ 1 element ]]']);
+  await page.set('rocketbrain.editor.folding.jsonKeyCount', false);
+  assert.deepEqual(page.screen(3, 9), ['3     [{"id": 1...}],', '7     [[ 1 element ]]']);
+  for (const line of [3, 7, 11]) await page.toggle(line);
+  assert.equal(await page.regions(), '-1-14 -2-10 -3-6 -7-9 -11-13');
+  assert.equal(page.model.getValue(), source);
+});
+
+test('folded object labels follow direct properties in source order, preserving string escapes', real, async t => {
+  const source = '{\n  "nested": {"id": 17}, "title": "a\\n\\"b", "name": false, "id": 5\n}';
+  const page = await open(source, { language: 'json' });
+  t.after(() => page.close());
+  await page.toggle(1);
+  await page.set('rocketbrain.editor.folding.jsonKeyCount', false);
+  assert.deepEqual(page.screen(), ['1 [{"name": false...}]']);
+  await page.set('rocketbrain.editor.folding.jsonFirstKey', true);
+  assert.deepEqual(page.screen(), ['1 [{"title": "a\\n\\"b"...}]']);
+  await page.set('rocketbrain.editor.folding.jsonKeyCount', true);
+  assert.deepEqual(page.screen(), ['1 [{ 4 keys }]']);
+  assert.equal(page.model.getValue(), source);
+});
+
+test('JSONC ignores comments and trailing commas and drops stale counts after an edit', real, async t => {
+  const page = await open('[\n  /* }, */ 1, // ]\n  {"x": 2},\n]\n', { language: 'jsonc' });
+  t.after(() => page.close());
+  await page.toggle(1);
+  assert.deepEqual(page.screen(1, 4), ['1 [[ 2 elements ]]']);
+  await page.reload(['[', '  1, 2, 3,', ']', '']); await page.settle();
+  if (!(await page.regions()).includes('+1-3')) await page.toggle(1);
+  assert.deepEqual(page.screen(1, 3), ['1 [[ 3 elements ]]']);
+});
+
+test('malformed or deeply nested JSON retains ordinary folding without a count', real, async t => {
+  for (const source of ['{\n  "wrong": 1,\n}', '[\n  ' + '['.repeat(128) + '0' + ']'.repeat(128) + '\n]']) {
+    const page = await open(source, { language: 'json', providers: [{ provideFoldingRanges: () => [{ start: 1, end: 3 }] }] });
+    t.after(() => page.close());
+    await page.toggle(1);
+    assert.deepEqual(page.screen(), [`1 ${source[0]}...`]);
+  }
+});
+
+test('XML folds expand at the caret and when disabled, leaving the source alone', real, async t => {
+  const source = '<x>\n  A &lt; B &amp; C\n</x>';
+  const page = await open(source, { language: 'xml' });
+  t.after(() => page.close());
+  assert.deepEqual(page.screen(2, 2), ['2   A [<] B [&] C']);
+  await page.select([page.place(2, 6)]);
+  assert.deepEqual(page.screen(2, 2), ['2   A &lt; B [&] C']);
+  await page.set('rocketbrain.editor.folding.xmlEntities', false);
+  assert.deepEqual(page.screen(2, 2), ['2   A &lt; B &amp; C']);
+  await page.set('rocketbrain.editor.folding.xmlEntities', true);
+  assert.deepEqual(page.screen(2, 2), ['2   A &lt; B [&] C']);
+  assert.equal(page.model.getValue(), source);
+});
+
+test('opening XML tags by level keeps child tags folded and shows the last angle bracket', real, async t => {
+  const source = '<?xml version="1.0"?>\n<books id="1">\n  <book>\n    A &amp; B\n  </book>\n</books>';
+  const page = await open(source, { language: 'xml', settings: { 'rocketbrain.editor.folding.xmlTags': true },
+    providers: [{ provideFoldingRanges: () => [{ start: 2, end: 6 }, { start: 3, end: 5 }] }] });
+  t.after(() => page.close());
+  assert.deepEqual(page.screen(2), ['2 <books id="1"[...]>']);
+  await page.toggle(2);
+  assert.deepEqual(page.screen(2), ['2 <books id="1">', '3   <book[...]>', '6 </books>']);
+  await page.toggle(3);
+  assert.deepEqual(page.screen(4, 4), ['4     A [&] B']);
+  assert.equal(page.model.getValue(), source);
+});
+
+test('an XML entity moved into a comment or CDATA loses its mark even after restoring a tab', real, async t => {
+  for (const [left, right] of [['<!--', '-->'], ['<![CDATA[', ']]>']]) {
+    const page = await open('<x>\n           \n  &amp;\n   \n</x>', { language: 'xml' });
+    t.after(() => page.close());
+    const state = page.part.saveViewState();
+    assert.deepEqual(page.screen(3, 3), ['3   [&]']);
+    page.model.applyEdits([{ range: page.place(2, 1), text: left }, { range: page.place(4, 1), text: right }]);
+    await page.settle(250);
+    assert.deepEqual(page.screen(3, 3), ['3   &amp;']);
+    page.part.restoreViewState(state);
+    assert.deepEqual(page.screen(3, 3), ['3   &amp;']);
+    await page.settle(250);
+    assert.deepEqual(page.screen(3, 3), ['3   &amp;']);
+  }
+});
+
+test('SQL tab state has coordinates only and cannot obscure a number that has become a string', real, async t => {
+  const page = await open('select 1234567 , 2345678 ;', { language: 'sql', settings: { 'rocketbrain.editor.folding.numericUnderscores': true } });
+  t.after(() => page.close());
+  await page.select([page.place(1, 19)]);
+  const state = JSON.parse(JSON.stringify(page.part.saveViewState()));
+  assert.deepEqual(state, { language: 'sql', slots: [[1, 8, 15]] });
+  await page.select([page.place(1, 1)]);
+  page.part.restoreViewState(state);
+  await page.settle();
+  assert.deepEqual(page.screen(), ['1 select [1_234_567] , 2345678 ;']);
+  page.model.applyEdits([{ range: page.place(1, 7, 1, 8), text: "'" }, { range: page.place(1, 15, 1, 16), text: "'" }]);
+  page.part.restoreViewState(state);
+  await page.settle(230);
+  assert.deepEqual(page.screen(), ["1 select'1234567', 2345678 ;"]);
+});
+
+test('SQL grouping follows its setting and gives way to the caret and new quoting', real, async t => {
+  const source = 'select 1234567, 123456.0,\n  000000, 987654321;';
+  const page = await open(source, { language: 'sql' });
+  t.after(() => page.close());
+  assert.deepEqual(page.screen(1, 1), ['1 select 1234567, 123456.0,']);
+  await page.set('rocketbrain.editor.folding.numericUnderscores', true);
+  assert.deepEqual(page.screen(), ['1 select [1_234_567], 123456.0,', '2   [000_000], [987_654_321];']);
+  await page.select([page.place(1, 10)]);
+  assert.deepEqual(page.screen(1, 1), ['1 select 1234567, 123456.0,']);
+  assert.equal(page.model.getValue(), source);
+  page.model.applyEdits([{ range: page.place(2, 1), text: '--' }]);
+  await page.settle(250);
+  assert.deepEqual(page.screen(2), ['2 --  000000, 987654321;']);
+  await page.set('rocketbrain.editor.folding.numericUnderscores', false);
+  assert.deepEqual(page.screen(1, 1), ['1 select 1234567, 123456.0,']);
+});
+
 const SHELF = [
   'package depot;',            // 1
   '',                          // 2
