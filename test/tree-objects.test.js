@@ -78,7 +78,9 @@ class SnippetString { constructor(value) { this.value = value; } }
 const settings = codeStyle => () => ({ get: (key, usual) => key === 'codeStyle' ? codeStyle ?? usual : usual });
 
 async function explorer(t) {
-  const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'rb-tree-objects-')), file = path.join(folder, 'shop.sqlite');
+  // TEMP can use the short Windows account name. Rename deliberately skips
+  // files reached through a different path from the one on disk.
+  const folder = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), 'rb-tree-objects-')), file = path.join(folder, 'shop.sqlite');
   const sql = text => { const db = new DatabaseSync(file); try { return /^select/iu.test(text) ? db.prepare(text).all() : db.exec(text); } finally { db.close(); } };
   sql(`create table box(id integer primary key, label text);
     create table item(id integer primary key, box_id integer references box(id), note text);
@@ -693,6 +695,22 @@ test('Explorer Rename handles only open files in scope and refuses a replaced da
   await assert.rejects(apply(), /schema changed/);
   assert.equal(sql('select label from box')[0].label, 'seen');
   assert.equal(attached.getText(), 'select label from box;');
+});
+
+test('SQLite Rename skips a console under a linked directory and requests review', async t => {
+  const { folder, database, start, add, previews, actions, sql } = await renameProject(t);
+  const real = path.join(folder, 'real'), link = path.join(folder, 'alias');
+  await fs.mkdir(real);
+  await fs.symlink(real, link, process.platform === 'win32' ? 'junction' : 'dir');
+  try {
+    const linked = await add(path.join('alias', 'more.sql'), 'select * from box;', 'console');
+    database.consoleFilesOf = async () => [linked.uri.fsPath];
+    const result = await start({ scope: 'scratches', preview: false });
+    assert.deepEqual(result, { state: 'preview', found: 3, skipped: 1 });
+    assert.ok(previews[0].places.every(place => place.uri !== String(linked.uri)));
+    actions.renameUsagesClosed({ id: previews[0].id });
+    assert.equal(sql('select * from box').length, 1);
+  } finally { await fs.unlink(link); }
 });
 
 test('a busy or rebound SQL file cannot receive edits after an SQLite rename preview', async t => {
