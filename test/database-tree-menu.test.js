@@ -58,8 +58,9 @@ test('Show Diagram is on for the schemas, tables and views of every engine', () 
   for (const place of ['sqlite.column', 'sqlite.tables']) assert.deepEqual(menus.get(place).items.find(item => item.t === 'Diagrams').s.map(row => row.c), [undefined, undefined], place);
   const kept = menus.get('jdbcOutline');
   assert.match(kept.scope, /viewItem == rocketbrain\.jdbcOutline$/u);
-  assert.deepEqual(kept.items.map(item => item.t), ['Diagrams']);
-  assert.deepEqual(kept.items[0].s.map(item => item.c), ['rocketbrain.db.explorer.diagram', 'rocketbrain.db.explorer.diagramPopup']);
+  assert.deepEqual(kept.items.map(item => item.t), ['Tools', 'Diagrams']);
+  assert.deepEqual(kept.items[0].s, [{ t: 'Full-Text Search…', k: 'Ctrl+Alt+Shift+F', c: 'rocketbrain.db.searchRows' }]);
+  assert.deepEqual(kept.items[1].s.map(item => item.c), ['rocketbrain.db.explorer.diagram', 'rocketbrain.db.explorer.diagramPopup']);
 });
 
 test('SQL Generator is on where DataGrip had it on, for the rows of every engine', () => {

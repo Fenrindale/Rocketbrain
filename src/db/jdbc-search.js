@@ -127,7 +127,7 @@ function createJdbcSearch({ live, jdbc, execute, trusted, contents }) {
       return error?.message === changed ? `-- ${changed}` : noText;
     }
   }
-  return { search, searchAll, open, definitionText, kept };
+  return { search, searchAll, open, definitionText, kept, catalog: row => snapshot(row, new Map()) };
 }
 
 module.exports = { createJdbcSearch };

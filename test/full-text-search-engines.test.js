@@ -14,17 +14,17 @@ class TreeItem { constructor(label, collapsibleState) { this.label = label; this
 class ThemeIcon { constructor(id) { this.id = id; } }
 const TABLES = [{ name: 'RDB$RELATIONS', kind: 'SYSTEM TABLE' }, { name: 'BOOKS', kind: 'TABLE' }, { name: 'LOANS', kind: 'TABLE' }];
 
-function library(t) {
+function library(t, rows = {}) {
   const asked = [], opened = [], ran = [], commands = new Map();
   const connection = () => ({ server: { version: '5.0' }, state: () => ({ open: true, autocommit: true, inTransaction: false, readOnly: true, catalog: null, schema: null }), closed: () => false, onLost() {}, close: async () => {}, setReadOnly: async () => {},
-    tables: async ({ schema }) => ({ tables: schema ? [] : TABLES, truncated: false }), columns: async ({ schema }) => ({ columns: schema ? [] : TABLES.map(({ name }) => ({ table: name, name: 'TITLE', typeName: 'VARCHAR', jdbcType: 12, precision: 40 })), truncated: false }),
+    tables: async ({ schema }) => ({ tables: schema ? [] : rows.tables ?? TABLES, truncated: false }), columns: async ({ schema }) => ({ columns: schema ? [] : rows.columns ?? TABLES.map(({ name }) => ({ table: name, name: 'TITLE', typeName: 'VARCHAR', jdbcType: 12, precision: 40 })), truncated: false }),
     run: async sql => { asked.push(sql); return { results: [{ columns: [{ name: 'TITLE', typeName: 'VARCHAR', jdbcType: 12 }], rows: /BOOKS/u.test(sql) ? [['the one']] : [] }] }; } });
   const vscode = { TreeItem, ThemeIcon, TreeItemCollapsibleState: { None: 0, Collapsed: 1 }, ProgressLocation: { Notification: 15 }, Uri: { parse: text => ({ toString: () => text }) },
     workspace: { isTrusted: true, registerTextDocumentContentProvider: () => ({ dispose() {} }) }, window: { withProgress: (_options, work) => work({ report() {} }, { isCancellationRequested: false, onCancellationRequested: () => ({ dispose() {} }) }) },
     commands: { registerCommand: (id, run) => { commands.set(id, run); return { dispose() {} }; }, executeCommand: async (id, ...args) => { ran.push([id, ...args]); return commands.get(id)?.(...args); } } };
   const adapter = { list: () => [{ id: 'fb', revision: 'r1', profile: { name: 'library' } }], describeObject: async () => ({ columns: [] }),
     session: () => ({ profileId: 'fb', revision: 'r1', connectionId: 'c1', connection: { catalog: '', schema: '' }, objects: TABLES.filter(item => item.kind === 'TABLE') }) };
-  const tree = createFirebirdProfileTree(vscode, { adapter, options: () => defaults }), item = { id: 'fb', name: 'library', engine: 'firebird', dialect: 'firebird', active: () => true, database: '' };
+  const tree = createFirebirdProfileTree(vscode, { adapter, options: () => defaults }), item = { id: 'fb', revision: 'r1', name: 'library', engine: 'firebird', dialect: 'firebird', active: () => true, database: '' };
   const source = { engine: 'firebird', dialect: 'firebird', label: 'Firebird', switches: null, connect: async () => connection(), close: async () => {} };
   const live = { rows: () => [item], find: id => id === 'fb' ? item : undefined, ofNode: () => item, openTable: async (_item, object, where) => { opened.push([object, where]); },
     async lend(_item, work) { const service = new LiveConsoleService(source); try { return await work(service); } finally { await service.dispose(); } } };
@@ -32,8 +32,45 @@ function library(t) {
   const search = registerFullTextSearch(vscode, { context: { globalState: { get: () => undefined, update: async () => {} } }, live: () => live, definition: async about => { definitions.push(about.schema); return undefined; },
     database: { selectedDatabaseExplorerItems: () => selected, databaseExplorerChildren: async row => tree.getChildren(row), describeEditorFile: () => undefined } });
   const below = async (...labels) => { let at; for (const label of labels) at = (await tree.getChildren(at)).find(row => row.label === label); return at; };
-  return { search, below, asked, opened, ran, commands, definitions, choose: (...rows) => { selected = rows; } };
+  return { search, below, asked, opened, ran, commands, definitions, live, item, choose: (...rows) => { selected = rows; } };
 }
+
+test('an offline Firebird schema uses its display name only in the tree and reads the columns after login', async t => {
+  const at = library(t), row = await at.below('library', 'default');
+  row.lastKnown = true;
+  let open = false;
+  at.item.active = () => open;
+  const lend = at.live.lend;
+  at.live.lend = (...args) => { open = true; return lend(...args); };
+  at.live.jdbcOutline = async () => ({ ticket: 'old', objects: TABLES });
+  at.live.jdbcCatalog = () => ({ objects: TABLES });
+  at.choose(row);
+  const facts = await at.search.start();
+  assert.deepEqual(facts.sources[0].schemas, [{ name: 'default', tables: [{ name: 'BOOKS', kind: 'table' }, { name: 'LOANS', kind: 'table' }] }]);
+  const request = { token: facts.token, picked: [{ source: 'fb', schema: 'default', table: 'BOOKS' }], text: 'one', mode: 'contains', columns: 'text', limit: 4 };
+  assert.match((await at.search.preview(request)).text, /Last known/);
+  assert.equal(open, false);
+  assert.deepEqual(await at.search.search(request), { found: 1 });
+  assert.deepEqual(at.asked.map(sql => /FROM (\S+) t/u.exec(sql)[1]), ['BOOKS']);
+  assert.deepEqual(at.definitions, ['']);
+});
+
+test('JDBC results cannot merge a selected table with another catalog or its columns before Full-text Search', async t => {
+  const other = { ...TABLES[1], catalog: 'another' };
+  const column = { table: 'BOOKS', name: 'TITLE', typeName: 'VARCHAR', jdbcType: 12, precision: 40 };
+  for (const changed of [
+    { tables: [...TABLES, other] }, { tables: [other] }, { tables: [{ ...TABLES[1], kind: 'GLOBAL TEMPORARY' }] },
+    { columns: [{ ...column, schema: 'another' }] }, { columns: [{ ...column, catalog: 'another' }] }, { columns: [column, column] }
+  ]) {
+    const rows = {}, at = library(t, rows);
+    at.live.jdbcCatalog = () => ({ objects: TABLES });
+    at.choose(await at.below('library', 'default', 'tables', 'BOOKS'));
+    const facts = await at.search.start();
+    Object.assign(rows, changed);
+    await assert.rejects(at.search.search({ token: facts.token, picked: facts.chosen, text: 'one', mode: 'contains', columns: 'all', limit: 10 }), /changed/);
+    assert.deepEqual(at.asked, []);
+  }
+});
 
 test('a data source without schemas is searched by the names of its tables, and those of the system are left out', async t => {
   const at = library(t);

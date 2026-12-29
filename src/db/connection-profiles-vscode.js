@@ -456,7 +456,9 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   adapters:{sqlserver:sqlServerAdapter,oracle:oracleAdapter,h2:h2Adapter,hsqldb:hsqldbAdapter,derby:derbyAdapter,cockroach:cockroachAdapter,firebird:firebirdAdapter,clickhouse:clickhouseAdapter}});
  const driverSearch=createJdbcSearch({live,jdbc,contents,trusted:()=>!closed&&vscode.workspace.isTrusted,execute:(id,...args)=>vscode.commands.executeCommand(id,...args)});
  const {kept}=driverSearch;
- live.diagramOutline=item=>item.engine==='sqlite'?sqliteTree?.diagramOutline(item.id,item.revision):kept?.read(item);
+ live.jdbcOutline=kept?.read;
+ live.jdbcCatalog=driverSearch.catalog;
+ live.diagramOutline=item=>item.engine==='sqlite'?sqliteTree?.diagramOutline(item.id,item.revision):live.jdbcOutline?.(item);
  live.openDiagramObject=target=>driverSearch.open(target);
  if(kept){
   jdbc?.attachOutlines?.(kept);

@@ -495,7 +495,7 @@ class LiveConsoleService {
    * of the tables comes with its columns, and those of `named`; the others are `unread`. `all` reads every column, for what works on whole tables.
    * The drivers of Oracle, H2 and Derby list the synonyms with the tables, often without columns, and HSQLDB is asked for them.
    */
-  async metadata(database, { named = [], all: isWhole = false, diagram } = {}) {
+  async metadata(database, { named = [], all: isWhole = false, diagram, verifyRows } = {}) {
     this._open();
     const connection = await this._reader(), { name, where } = this._place(connection, database, diagram);
     const { tables: listed, truncated } = await connection.tables({ ...where, limit: MOST_TABLES }); if (this.dialect === 'hsqldb') listed.push(...await synonymsOf(connection, name));
@@ -506,6 +506,8 @@ class LiveConsoleService {
       const outside = item => item.catalog !== where.catalog || item.schema !== where.schema;
       if (tables.some(outside) || columns.some(outside)) throw Error('The driver returned objects outside the selected schema.');
     }
+    // Look at the JDBC qualifiers before grouping by name loses them and can hide duplicate rows.
+    verifyRows?.(tables, columns);
     const objects = new Map(tables.map(item => [item.name, { name: item.name, kind: /VIEW/u.test(item.kind ?? '') ? 'view' : 'table', comment: item.comment, columns: [], indexes: [], foreignKeys: [], checks: [], ...(item.virtual && { virtual: true }), ...(isOfSystem(item) && { system: true }), ...(/SYNONYM/u.test(item.kind ?? '') && { synonym: true }) }]));
     // Which columns are the key decides in PostgreSQL what may stand beside a GROUP BY. Its driver tells the keys of a schema at once, the others would be asked for each table.
     const keys = this.dialect === 'postgresql' && !isCut && connection.schemaKeys ? await connection.schemaKeys(where).catch(error => { if (connection.closed()) throw error; }) : undefined;

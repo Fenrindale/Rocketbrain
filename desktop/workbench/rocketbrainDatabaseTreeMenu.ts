@@ -116,7 +116,8 @@ export function databaseTreeMenus(sources: readonly MainMenuSpecRow[]): ContextM
 	}))), { place: 'database-folder', menu: 'tree', samples: [], scope: 'view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.dataSourceFolder$/', items: folderRows(sources) },
 		{ place: 'database-ddl-source', menu: 'tree', samples: [], scope: 'view == rocketbrain.databases && viewItem == rocketbrain.ddlSource', items: ddlSourceRows(sources) },
 		{ place: 'database-jdbcOutline', menu: 'tree', samples: [], scope: 'view == rocketbrain.databases && viewItem == rocketbrain.jdbcOutline',
-			items: [sub('Diagrams', [row('Show Diagram…', 'Ctrl+Alt+Shift+U', 'rocketbrain.db.explorer.diagram'), row('Show Diagram Popup…', 'Ctrl+Alt+U', 'rocketbrain.db.explorer.diagramPopup')])] },
+			items: [sub('Tools', [row('Full-Text Search…', 'Ctrl+Alt+Shift+F', 'rocketbrain.db.searchRows')]),
+				sub('Diagrams', [row('Show Diagram…', 'Ctrl+Alt+Shift+U', 'rocketbrain.db.explorer.diagram'), row('Show Diagram Popup…', 'Ctrl+Alt+U', 'rocketbrain.db.explorer.diagramPopup')])] },
 		{ place: 'database-ddl-object', menu: 'tree', samples: [], scope: 'view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.ddl(?:Object|Column)$/', items: ddlObjectRows }];
 }
 
